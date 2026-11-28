@@ -2978,6 +2978,50 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
   });
 });
 
+describe("the CLI checks a spec when -Djava.io.tmpdir is missing", () => {
+  const getModule = (extendees: string[]) =>
+    [
+      "---- MODULE M ----",
+      ...extendees.map((name) => `EXTENDS ${name}`),
+      "VARIABLE x",
+      "Init == x = 0",
+      "Next == UNCHANGED x",
+      "====",
+    ].join("\n");
+
+  it.each([
+    ["prints TLC's NoSuchFileException for a spec without standard modules", [], [], true],
+    // Deviation from TLC: TLC fails with a NullPointerException at Naturals and exits with 150.
+    ["prints TLC's NoSuchFileException and reads Naturals", ["Naturals"], [], true],
+    [
+      "prints nothing under TLC 1.7.4, which creates no directory",
+      [],
+      ["-Dtla-ts.tlc=1.7.4"],
+      false,
+    ],
+    // Deviation from TLC: TLC 1.7.4 can't copy Naturals into the directory and exits with 150.
+    ["reads Naturals under TLC 1.7.4", ["Naturals"], ["-Dtla-ts.tlc=1.7.4"], false],
+  ])("%s", (_name, extendees, properties, isExceptionPrinted) => {
+    const base = mkdtempSync(join(tmpdir(), "missing-tmpdir-"));
+    writeFileSync(join(base, "M.tla"), getModule(extendees));
+    writeFileSync(join(base, "M.cfg"), "INIT Init\nNEXT Next");
+    const temporary = join(base, "missing");
+    const result = runCliWith(base, [
+      `-Djava.io.tmpdir=${temporary}`,
+      ...properties,
+      "tlc2.TLC",
+      "-noGenerateSpecTE",
+      "M.tla",
+    ]);
+    rmSync(base, { recursive: true });
+    expect([result.status, result.stdout, result.stderr.replace(/tlc-\d+/, "tlc-N")]).toEqual([
+      0,
+      expect.stringContaining("Model checking completed. No error has been found."),
+      isExceptionPrinted ? `java.nio.file.NoSuchFileException: ${temporary}/tlc-N\n` : "",
+    ]);
+  });
+});
+
 describe("the CLI gives TLCGet the system properties of its Java launch, as TLC's System#getProperty does", () => {
   const files = {
     "P.tla": [

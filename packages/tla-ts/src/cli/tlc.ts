@@ -135,15 +135,18 @@ const getLocatedPath = (path: string) =>
 const getFileUri = (path: string) =>
   `file:${path.replace(/[^\w\-.!~*'():@&=+$,;/\P{ASCII}]|[\p{Cc}\p{Z}]/gu, (character) => encodeURIComponent(character))}`;
 
+const getLibraryDirectoryName = (specPath: string) => `tlc-${getTemporaryName(resolve(specPath))}`;
+
 const createFileDescriber = (
   specPath: string,
   directories: string[],
   java: JavaProperties,
+  temporary: string,
   metadir: string | undefined,
   version: TlcVersion,
 ) => {
-  const temporaryDirectory = getRealPath(java.temporaryDirectory ?? tmpdir());
-  const libraryDirectory = join(temporaryDirectory, `tlc-${getTemporaryName(resolve(specPath))}`);
+  const temporaryDirectory = getRealPath(temporary);
+  const libraryDirectory = join(temporaryDirectory, getLibraryDirectoryName(specPath));
   const jar = getToolsJar(java);
   const rootName = basename(specPath, ".tla");
   const rootPath = getLocatedPath(specPath);
@@ -279,6 +282,13 @@ const checkSpec = async (
   const livenessCheck = args.livenessCheck;
   const version = printer.version;
   printWelcome(printer);
+  const temporary = java.temporaryDirectory ?? tmpdir();
+  // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
+  if (version !== "1.7.4" && !existsSync(temporary)) {
+    console.error(
+      `java.nio.file.NoSuchFileException: ${getJavaPath(`${temporary}/${getLibraryDirectoryName(specPath)}`)}`,
+    );
+  }
   const recoverDirectory = args.recoverDirectory;
   if (recoverDirectory !== undefined) {
     throw existsSync(join(recoverDirectory, "vars.chkpt"))
@@ -400,7 +410,14 @@ const checkSpec = async (
     reportMissingFile ? reportMissingModules174(loadModule, reportMissingFile) : loadModule,
     {
       fileName: specName,
-      describeFile: createFileDescriber(specPath, directories, java, args.metadir, version),
+      describeFile: createFileDescriber(
+        specPath,
+        directories,
+        java,
+        temporary,
+        args.metadir,
+        version,
+      ),
       version,
       rootExtendees: [
         ...getOperatorModules("postcondition"),
