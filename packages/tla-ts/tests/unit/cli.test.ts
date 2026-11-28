@@ -2348,6 +2348,88 @@ describe("the CLI prints a file it parses through a link or an unnormalized path
   });
 });
 
+describe("the CLI searches for a module where TLC's SimpleFilenameToStream does", () => {
+  const getModule = (name: string, extendees: string, printed: string) =>
+    `---- MODULE ${name} ----\nEXTENDS ${extendees}, TLC\nVARIABLE x\nASSUME PrintT(${printed})\nInit == x = 0\nNext == UNCHANGED x\n====`;
+
+  it.each([
+    [
+      "an absolute path, in the spec's directory and not the working directory",
+      "work",
+      false,
+      "/work/spec/Spec.tla",
+      '"spec"',
+    ],
+    [
+      "an absolute path with a library, in the spec's directory first",
+      "work",
+      true,
+      "/work/spec/Both.tla",
+      '<<"spec", "lib">>',
+    ],
+    ["a bare path, in the working directory", "work/spec", false, "Spec.tla", '"spec"'],
+    [
+      "a bare path with a library, in the working directory first",
+      "work/spec",
+      true,
+      "Both.tla",
+      '<<"spec", "lib">>',
+    ],
+    [
+      "a path with a directory part, in the working directory first",
+      "work",
+      false,
+      "spec/Spec.tla",
+      '"cwd"',
+    ],
+    [
+      "a path with a directory part, in that directory next",
+      "",
+      false,
+      "work/spec/Spec.tla",
+      '"spec"',
+    ],
+    // Deviation from TLC: TLC drops the library for the next two paths and exits with 150.
+    [
+      "a path with a directory part and a library, in the library last",
+      "work",
+      true,
+      "spec/Both.tla",
+      '<<"cwd", "lib">>',
+    ],
+    [
+      "a path with a directory part and a library, in the library after that directory",
+      "",
+      true,
+      "work/spec/Both.tla",
+      '<<"spec", "lib">>',
+    ],
+  ])("finds a module of %s", (_name, directory, isLibraryPassed, path, printed) => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "module-search-")));
+    mkdirSync(join(base, "work/spec"), { recursive: true });
+    mkdirSync(join(base, "lib"));
+    const files = {
+      "work/spec/Spec.tla": getModule("Spec", "Ext", "A"),
+      "work/spec/Both.tla": getModule("Both", "Ext, Lib", "<<A, B>>"),
+      "work/spec/Spec.cfg": "INIT Init\nNEXT Next",
+      "work/spec/Both.cfg": "INIT Init\nNEXT Next",
+      "work/Ext.tla": '---- MODULE Ext ----\nA == "cwd"\n====',
+      "work/spec/Ext.tla": '---- MODULE Ext ----\nA == "spec"\n====',
+      "lib/Ext.tla": '---- MODULE Ext ----\nA == "lib"\n====',
+      "lib/Lib.tla": '---- MODULE Lib ----\nB == "lib"\n====',
+    };
+    Object.entries(files).forEach((entry) => writeFileSync(join(base, entry[0]), entry[1]));
+    const result = runCliWith(join(base, directory), [
+      ...(isLibraryPassed ? [`-DTLA-Library=${base}/lib`, "tlc2.TLC"] : []),
+      path.startsWith("/") ? `${base}${path}` : path,
+      "-metadir",
+      `${base}/meta`,
+    ]);
+    rmSync(base, { recursive: true });
+    expect([result.status, result.stdout]).toEqual([0, expect.stringContaining(`\n${printed}\n`)]);
+  });
+});
+
 describe("the CLI fails to open a file as TLC does", () => {
   const getSerialize = (payload: string, path: string, openOptions: string) =>
     `Serialize(<<${payload}>>, "${path}", [format |-> "NDJSON", charset |-> "UTF-8", openOptions |-> <<${openOptions}>>])`;

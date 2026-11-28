@@ -357,8 +357,15 @@ const checkSpec = async (
   if (config instanceof TlaConfigError) return printFailure(config);
   if (!args.isDeadlockChecked) config.checkDeadlock = false;
   const directory = dirname(specPath);
-  // TLC finds a module in the working directory at its absolute path, with no "./" to print.
-  const directories = [directory === "." ? process.cwd() : directory, ...java.libraries];
+  const isAbsoluteSpec = isAbsolute(specPath);
+  // TLC searches the working directory before the directory of a relative spec path.
+  const userDirectory = isAbsoluteSpec ? directory : process.cwd();
+  // Deviation from TLC: TLC drops -DTLA-Library for a relative spec path with a directory part, and tla-ts searches it after that directory.
+  const libraries = [
+    ...(isAbsoluteSpec || directory === "." ? [] : [directory]),
+    ...java.libraries,
+  ];
+  const directories = [userDirectory, ...libraries];
   const loadModule = createModuleLoader(directories);
   const traceSpec = getTraceSpecLocation(
     args,
@@ -373,7 +380,6 @@ const checkSpec = async (
   if (printer.isTool) {
     printer.print(MESSAGE_CODE.startingSany, MESSAGE_LEVEL.none, "Starting SANY...");
   }
-  const isAbsoluteSpec = isAbsolute(specPath);
   const specName = isAbsoluteSpec ? fileName : specPath.replace(/\.tla$/, "");
   const jar = getToolsJar(java);
   const reportMissingFile =
@@ -384,9 +390,9 @@ const checkSpec = async (
     }
   } else if (!existsSync(specPath) && !SANY_STANDARD_MODULES.has(fileName)) {
     printMissingFile(
-      isAbsoluteSpec ? directory : process.cwd(),
+      userDirectory,
       isAbsoluteSpec ? `${fileName}.tla` : `./${specName}.tla`,
-      [...(isAbsoluteSpec || directory === "." ? [] : [directory]), ...java.libraries],
+      libraries,
     );
   }
   const sany = getSanyReport(
