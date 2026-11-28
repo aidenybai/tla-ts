@@ -2063,6 +2063,37 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("covers a CASE of 1,000 arms by finding each arm's node by its expression, as TLC's OpApplNodeWrapper#get does", async () => {
+    const arms = Array.from({ length: 1000 }, (_value, index) => `x = ${-1 - index} -> 0`);
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = CASE ${arms.join(" [] ")} [] OTHER -> (x + 1) % 1000\n====`,
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      1001,
+      1000,
+    ]);
+    expect([
+      ...(result.coverage?.variables.map(
+        (variable) => `<${variable.label}>: ${variable.distinct}`,
+      ) ?? []),
+      ...(result.coverage?.relations.flatMap((relation) => [
+        `<${relation.label}>: ${relation.distinct}:${relation.generated}`,
+        ...relation.expressions.map(
+          (expression) => `  ${expression.location}: ${expression.count}`,
+        ),
+      ]) ?? []),
+    ]).toEqual([
+      "<x line 3, col 10 to line 3, col 10 of module M>: 709",
+      "<Init line 4, col 1 to line 4, col 4 of module M>: 1:1",
+      "  line 4, col 9 to line 4, col 13 of module M: 1",
+      "<Next line 5, col 1 to line 5, col 4 of module M>: 999:1000",
+      "  line 5, col 9 to line 5, col 16934 of module M: 1000",
+    ]);
+  });
+
   it.each([
     [
       "LET F == [n \\in UNION {1..1, {3}} |-> Print(n, n)] IN F \\in {<<1, 2>>}",
