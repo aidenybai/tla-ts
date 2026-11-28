@@ -418,6 +418,12 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
     ts.forEachChild(node, visit);
   };
   for (const sourceFile of sourceFiles) visit(sourceFile);
+  // A program that calls BigInt may convert any integer it writes, as test262's MayNeedBigInt does.
+  if (sourceFiles.some((sourceFile) => /\bBigInt\(/.test(sourceFile.text))) {
+    for (const value of literals.numbers.values()) {
+      if (Number.isSafeInteger(value)) literals.bigints.add(BigInt(value).toString());
+    }
+  }
   // A subclass's calls name the locales of the service it extends.
   for (const [name, service] of subclasses) {
     literals.locales.set(service, [

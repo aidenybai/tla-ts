@@ -2490,6 +2490,26 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("formats the BigInts that a program converts its integers to", () => {
+    const getSource = (expected: string) => `
+      const values = [0, 1000, -2];
+      const result = values.map((value) => BigInt(value).toLocaleString()).join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      const expected = "0|1,000|-2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "0|1000|-2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("constructs the Intl objects whose options read no locale data", () => {
     const getSource = (expected: string) => `
       const read: string[] = [];
