@@ -112,6 +112,11 @@ ChangedStop(name) ==
 AssumedOf(s, name, args) ==
   LET r == ModelCall(s, name, args) IN
   [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r)]
+\* AssumedOf of the arguments that c converts, [s, args], with them, which the later checks of
+\* functions of the same parameters' domains call with rather than converting them again.
+ConvertedAssumedOf(c, name) ==
+  LET outcome == AssumedOf(c.s, name, c.args) IN
+  [thrown |-> outcome.thrown, changed |-> outcome.changed, converted |-> c]
 \* A call of name that a check makes, which stops where it changes what existed as the check
 \* started, as only a step may change the state: the frame reads a function as a check where it
 \* sees no change.
@@ -1525,17 +1530,21 @@ export const planModel = (
   };
   // The bounds that today's check of a function quantifies its parameters over, the first ones
   // of its \A, as many as the function's parameters.
-  const getBounds = (name: string, expression: Expression | undefined): Bound[] => {
+  const findBounds = (name: string, expression: Expression | undefined) => {
     const count = exported.get(name)?.parameters.length ?? 0;
     const collect = (inner: Expression | undefined, found: Bound[]): Bound[] =>
       found.length >= count || inner?.kind !== "Forall"
         ? found
         : collect(inner.body, [...found, ...inner.bounds]);
     const bounds = collect(expression, []);
-    if (bounds.length < count) {
+    return bounds.length < count ? undefined : bounds.slice(0, count);
+  };
+  const getBounds = (name: string, expression: Expression | undefined): Bound[] => {
+    const bounds = findBounds(name, expression);
+    if (bounds === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the domains of ${name}'s parameters`);
     }
-    return bounds.slice(0, count);
+    return bounds;
   };
   const quantify = (bounds: Bound[], body: string) =>
     bounds.length === 0
@@ -1689,8 +1698,23 @@ export const planModel = (
     convertedTables.set(key, table);
     return table;
   };
+  const getDomainsKey = (bounds: Bound[]) =>
+    bounds.map((bound) => getDomainKey(bound.set)).join("\n");
+  const domainCounts = new Map<string, number>();
+  module.assumptions.forEach((assumption) => {
+    if (assumption.expression.kind !== "Identifier") return;
+    const definition = definitions.get(assumption.expression.name);
+    const body = definition?.kind === "Operator" ? definition.body : undefined;
+    const bounds = findBounds(assumption.expression.name, body);
+    if (!isCallCheck(body) || bounds === undefined || bounds.length < 2) return;
+    const key = getDomainsKey(bounds);
+    domainCounts.set(key, (domainCounts.get(key) ?? 0) + 1);
+  });
+  const convertingCalls = new Map<string, string>();
   // The table of each list of arguments' AssumedOf, in the state the module's top level leaves, a
-  // constant, which TLC evaluates once for the ASSUMEs and Init.
+  // constant, which TLC evaluates once for the ASSUMEs and Init. The first table of a list of two
+  // or more domains that another check's parameters share keeps the arguments it converts, in the
+  // order it converts and calls them, and the later tables of those domains call with them.
   const defineCalls = (name: string, bounds: Bound[]) => {
     const defineTable = (domain: string, call: string) =>
       define(
@@ -1703,21 +1727,35 @@ export const planModel = (
       bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`))
     ) {
       const converters = addCheckedFunction(name, bounds);
-      const domains = bounds.map((bound) => getArgumentDomain(bound.set));
+      const domains = bounds.map((bound) => getArgumentDomain(bound.set)).join(" \\X ");
       const table = getConvertedTable(bounds[0].set, converters[0]);
+      const key = getDomainsKey(bounds);
+      const converting = convertingCalls.get(key);
+      if (converting !== undefined) {
+        const check = define(
+          "Check",
+          (operatorName) =>
+            `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args)`,
+        );
+        return defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
+      }
       const converted = converters.map((converter, index) =>
         index === 0 ? "e1 == a[1]" : `e${index + 1} == ${converter}(e${index}.s, a[${index + 1}])`,
       );
+      const args = `<<${bounds.map((_bound, index) => `e${index + 1}.v`).join(", ")}>>`;
+      const isShared = (domainCounts.get(key) ?? 0) > 1;
       const check = define(
         "Check",
         (operatorName) =>
-          `${operatorName}(a) ==\n  LET ${converted.join("\n      ")}\n  IN AssumedOf(e${bounds.length}.s, ${getBinding(name)}, <<${bounds.map((_bound, index) => `e${index + 1}.v`).join(", ")}>>)`,
+          `${operatorName}(a) ==\n  LET ${converted.join("\n      ")}\n  IN ${isShared ? `ConvertedAssumedOf([s |-> e${bounds.length}.s, args |-> ${args}], ${getBinding(name)})` : `AssumedOf(e${bounds.length}.s, ${getBinding(name)}, ${args})`}`,
       );
       const values =
         bounds.length === 1
           ? [`${table}[v]`]
           : bounds.map((_bound, index) => (index === 0 ? `${table}[v[1]]` : `v[${index + 1}]`));
-      return defineTable(domains.join(" \\X "), `ApplyTo(${check}, <<${values.join(", ")}>>)`);
+      const calls = defineTable(domains, `ApplyTo(${check}, <<${values.join(", ")}>>)`);
+      if (isShared) convertingCalls.set(key, calls);
+      return calls;
     }
     const check = defineCheck(name, "AssumedOf", bounds);
     if (bounds.length === 0) return defineTable("{<<>>}", check(started, []));
