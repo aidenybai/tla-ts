@@ -582,13 +582,22 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
   if (isLetOverridden) {
     const getLetAlias = (definition: Definition) =>
       getRootAlias(definition, definition.name, LOCAL_RESOLUTION);
-    const getAddedCopies = (definitions: Definition[]) => {
+    const isEnclosing = (definition: Definition, expression: Expression) => {
+      const expressions = getDefinitionExpressions(definition);
+      for (let current = expressions.pop(); current; current = expressions.pop()) {
+        if (current === expression) return true;
+        expressions.push(...getChildren(current));
+      }
+      return false;
+    };
+    const getAddedCopies = (definitions: Definition[], expression: Expression) => {
       const names = new Set(definitions.map((definition) => definition.name));
       const letCopies = new Set(
         definitions.map((definition) => linked.copySources.get(definition.name)?.letCopies),
       );
       return [...letCopies].flatMap(
-        (copies) => copies?.filter((copy) => !names.has(copy.name)) ?? [],
+        (copies) =>
+          copies?.filter((copy) => !names.has(copy.name) && !isEnclosing(copy, expression)) ?? [],
       );
     };
     const visited = new Set<Expression>();
@@ -605,9 +614,9 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       ) {
         let definitions = expression.definitions.map(getLetAlias);
         for (
-          let added = getAddedCopies(definitions);
+          let added = getAddedCopies(definitions, expression);
           added.length > 0;
-          added = getAddedCopies(definitions)
+          added = getAddedCopies(definitions, expression)
         ) {
           definitions = [...definitions, ...added.map(getLetAlias)];
         }
