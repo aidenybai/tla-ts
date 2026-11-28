@@ -59,6 +59,7 @@ import {
   expectBoolean,
   expectBooleanBody,
   getBuiltin,
+  getBuiltinName,
   getConfigNameDefinition,
   getDefinition,
   getLookupValue,
@@ -849,15 +850,22 @@ const isWideConfigValue = (value: ConfigValue): boolean =>
     ? WIDE_CHARACTER.test(value.value)
     : value.kind === "Set" && value.elements.some(isWideConfigValue);
 
-const isWideExpression = (expression: Expression, checked: Set<Expression>): boolean => {
+const isWideExpression = (
+  expression: Expression,
+  environment: Environment,
+  checked: Set<Expression>,
+): boolean => {
   if (expression.kind === "Selection") {
     if (checked.has(expression.expression)) return false;
     checked.add(expression.expression);
   }
   return (
     (expression.kind === "String" && WIDE_CHARACTER.test(expression.value)) ||
-    (expression.kind === "Apply" && DESERIALIZERS.has(expression.operator)) ||
-    getChildren(expression).some((child) => isWideExpression(child, checked))
+    (expression.kind === "Apply" &&
+      DESERIALIZERS.has(getBuiltinName(expression.operator, environment))) ||
+    (expression.kind === "Identifier" &&
+      DESERIALIZERS.has(getBuiltinName(expression.name, environment))) ||
+    getChildren(expression).some((child) => isWideExpression(child, environment, checked))
   );
 };
 
@@ -871,9 +879,9 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
     ) ||
     [...environment.definitions.values()].some(
       (definition) =>
-        isWideExpression(definition.body, checked) ||
+        isWideExpression(definition.body, environment, checked) ||
         (definition.kind === "Function" &&
-          definition.bounds.some((bound) => isWideExpression(bound.set, checked))),
+          definition.bounds.some((bound) => isWideExpression(bound.set, environment, checked))),
     )
   );
 };

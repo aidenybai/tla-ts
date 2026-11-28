@@ -1442,6 +1442,38 @@ describe("check matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "a source Json module replaces the standard one",
+      'S == JsonDeserialize("f.json")',
+      "",
+      "---- MODULE Json ----\nJsonDeserialize(absoluteFilename) == CHOOSE val : TRUE\n====",
+    ],
+    [
+      "the model substitutes JsonDeserialize for a definition",
+      'Foo(f) == <<"a">>\nS == Foo("f.json")',
+      "CONSTANT Foo <- JsonDeserialize\n",
+      undefined,
+    ],
+    [
+      "an operator takes JsonDeserialize as its argument",
+      'Read(F(_), f) == F(f)\nS == Read(JsonDeserialize, "f.json")',
+      "",
+      undefined,
+    ],
+  ])(
+    "merges states whose deserialized strings differ only above U+00FF when %s",
+    async (_title, definitions, config, json) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Json\nVARIABLE x\n${definitions}\nInit == x \\in {S[i] : i \\in DOMAIN S}\nNext == UNCHANGED x\n====`,
+        config: `${config}INIT Init\nNEXT Next`,
+        loadModule: (name) => (name === "Json" ? json : undefined),
+        readFile: createFileReader(new Map([["f.json", '["ā", "ȁ"]']])),
+      });
+      expect([result.generatedStates, result.distinctStates]).toEqual([3, 1]);
+    },
+  );
+
   it("computes TLCFP with TLC's fingerprint", async () => {
     const result = await check({
       source: `---- MODULE M ----
