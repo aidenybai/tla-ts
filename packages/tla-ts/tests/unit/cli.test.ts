@@ -3023,3 +3023,19 @@ describe("the CLI gives TLCGet the system properties of its Java launch, as TLC'
     ]);
   });
 });
+
+describe("the CLI leaves a missing -Djava.io.tmpdir uncreated, as TLC does", () => {
+  it("checks the spec without a compile cache", () => {
+    const base = mkdtempSync(join(tmpdir(), "missing-tmpdir-"));
+    writeFileSync(
+      join(base, "M.tla"),
+      "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+    );
+    writeFileSync(join(base, "M.cfg"), "INIT Init\nNEXT Next");
+    const temporary = join(base, "missing");
+    const result = runCliWith(base, [`-Djava.io.tmpdir=${temporary}`, "tlc2.TLC", "M.tla"]);
+    const isCreated = existsSync(temporary);
+    rmSync(base, { recursive: true });
+    expect([result.status, isCreated]).toEqual([0, false]);
+  });
+});
