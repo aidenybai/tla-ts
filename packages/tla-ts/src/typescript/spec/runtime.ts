@@ -2448,10 +2448,10 @@ export const getHostTimeZone = (text: string, realm: HostRealm) => {
 };
 
 // The program's HostDateFormat: the English patterns of Temporal's toLocaleString that Node 26
-// recorded (date-formats.ts) for the kinds of object the program names, where it formats a Temporal
-// object, and of an Intl.DateTimeFormat's format, where it formats with one, and the host's default
-// locale and time zone are the table's, English and UTC. Any other key may be one that the host
-// formats and the table leaves out.
+// recorded (date-formats.ts) for the kinds of object the program names or converts another to, as
+// toPlainYearMonth does, where it formats a Temporal object, and of an Intl.DateTimeFormat's
+// format, where it formats with one, and the host's default locale and time zone are the table's,
+// English and UTC. Any other key may be one that the host formats and the table leaves out.
 export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) => {
   const isTemporal = words.has("Temporal") && words.has("toLocaleString");
   const isFormat = words.has("DateTimeFormat") && words.has("format");
@@ -2461,7 +2461,7 @@ export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) 
           const kind = key.slice(0, key.indexOf("|"));
           return kind.startsWith("DateTimeFormat")
             ? isFormat && (kind === "DateTimeFormat" || words.has("Temporal"))
-            : isTemporal && words.has(kind);
+            : isTemporal && (words.has(kind) || words.has(`to${kind}`));
         })
       : [];
   const getEntry = (format: (typeof DATE_FORMATS)[string]) =>

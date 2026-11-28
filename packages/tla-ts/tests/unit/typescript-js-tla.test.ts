@@ -2370,6 +2370,39 @@ describe("compiles scripts by specializing JS.tla", () => {
   );
 
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
+    "formats the Temporal objects that a program converts another to, whose kind it doesn't name",
+    () => {
+      const getSource = (expected: string) => `
+      const date = new Temporal.PlainDate(2000, 1, 1, "gregory");
+      let error = "none";
+      try {
+        new Temporal.PlainDate(2000, 1, 1).toPlainMonthDay().toLocaleString();
+      } catch (caught) {
+        error = (caught as Error).name;
+      }
+      const result = [
+        date.toPlainYearMonth().toLocaleString(),
+        date.toPlainMonthDay().toLocaleString(),
+        error,
+      ].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+      it("agrees with Node", async () => {
+        const expected = "1/2000|1/1|RangeError";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong = "1/2000|1/1|TypeError";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    },
+  );
+
+  describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "reads the time zones that Node takes, by their links and names joined of parts",
     () => {
       const getSource = (expected: string) => `
