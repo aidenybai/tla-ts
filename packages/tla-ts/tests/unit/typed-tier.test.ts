@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { check, type CheckProgress, formatValue } from "../../src";
-import type { SearchStatistics } from "../../src/check";
+import { checkSequentially, type SearchStatistics } from "../../src/check";
 import { getActualProbability } from "../../src/tlc/summary";
 import { formatCallStackLines } from "./check-harness";
 
@@ -10,6 +10,11 @@ const FIXTURES = join(import.meta.dirname, "../fixtures/typed-tier");
 
 // TLC's default set bound, given explicitly, keeps the search on the interpreter.
 const INTERPRETED_SET_SIZE = 1_000_000;
+
+const getModuleLoader = (directory: string) => (module: string) => {
+  const path = join(directory, `${module}.tla`);
+  return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+};
 
 const checkFixture = (
   name: string,
@@ -20,13 +25,31 @@ const checkFixture = (
   check({
     source: readFileSync(join(FIXTURES, `${name}.tla`), "utf8"),
     config: readFileSync(join(FIXTURES, `${name}.cfg`), "utf8"),
-    loadModule: (module) => {
-      const path = join(FIXTURES, `${module}.tla`);
-      return existsSync(path) ? readFileSync(path, "utf8") : undefined;
-    },
+    loadModule: getModuleLoader(FIXTURES),
     isWarningEnabled,
     maxSetSize,
   });
+
+const checkOnTier = async (directory: string, name: string) => {
+  let isTierDeclined = false;
+  const markTierDeclined = () => {
+    isTierDeclined = true;
+    return undefined;
+  };
+  const result = await checkSequentially(
+    {
+      source: readFileSync(join(directory, `${name}.tla`), "utf8"),
+      config: readFileSync(join(directory, `${name}.cfg`), "utf8"),
+      loadModule: getModuleLoader(directory),
+    },
+    performance.now(),
+    markTierDeclined,
+  );
+  return {
+    isTierDeclined,
+    counts: [result.generatedStates, result.distinctStates, result.depth],
+  };
+};
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -767,6 +790,26 @@ describe("typed tier matches TLC", () => {
     };
     expect(await getLines(true)).toEqual(['"x"  TRUE']);
     expect(await getLines(false)).toEqual(['"x"  TRUE']);
+  });
+
+  it.each([
+    ["CardinalitySteps", [6, 5, 5]],
+    ["SequenceSteps", [9, 8, 8]],
+  ])(
+    "compiles %s with FiniteSets and Sequences as source modules, whose operators TLC overrides by module name",
+    async (name, counts) => {
+      expect(await checkOnTier(join(FIXTURES, "source-modules"), name)).toEqual({
+        isTierDeclined: false,
+        counts,
+      });
+    },
+  );
+
+  it("compiles an operator the model substitutes with Len as Len, as TLC applies it", async () => {
+    expect(await checkOnTier(FIXTURES, "SubstitutedLength")).toEqual({
+      isTierDeclined: false,
+      counts: [9, 8, 8],
+    });
   });
 
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
