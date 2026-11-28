@@ -2623,6 +2623,27 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("constructs an Intl object of each value that Intl.supportedValuesOf gives", () => {
+    const getSource = (expected: string) => `
+      const result = Intl.supportedValuesOf("calendar")
+        .map((calendar) => new Intl.Locale("und", { calendar }).calendar)
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = Intl.supportedValuesOf("calendar").join();
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("buddhist", "gregory");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("constructs the Intl objects whose options read no locale data", () => {
     const getSource = (expected: string) => `
       const read: string[] = [];

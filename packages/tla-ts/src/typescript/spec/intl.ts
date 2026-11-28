@@ -31,6 +31,9 @@ interface Literals {
   // The tags that a template or a sum of a literal prefix of subtags and another expression may
   // write, such as `de-u-hc-${value}`, of each subtag sequence the program writes after it.
   tags: Set<string>;
+  // The values that Intl.supportedValuesOf gives of each key the program writes, where it calls
+  // it, which the program may pass on as options.
+  values: Set<string>;
 }
 
 // A service of Intl that HostIntl answers for: the options its constructor reads, by the values a
@@ -330,6 +333,7 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
     locales: new Map(),
     openLocales: new Set(),
     tags: new Set(),
+    values: new Set(),
   };
   const subclasses = new Map<string, string>();
   const prefixes: string[] = [];
@@ -452,6 +456,21 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       if (Number.isSafeInteger(value)) literals.bigints.add(BigInt(value).toString());
     }
   }
+  if (sourceFiles.some((sourceFile) => /\bsupportedValuesOf\b/.test(sourceFile.text))) {
+    for (const key of [
+      "calendar",
+      "collation",
+      "currency",
+      "numberingSystem",
+      "timeZone",
+      "unit",
+    ]) {
+      if (!literals.strings.has(key)) continue;
+      for (const value of Reflect.apply(Intl.supportedValuesOf, Intl, [key]) as string[]) {
+        literals.values.add(value);
+      }
+    }
+  }
   // A subclass's calls name the locales of the service it extends.
   for (const [name, service] of subclasses) {
     literals.locales.set(service, [
@@ -466,7 +485,13 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
 // The option bags that a service's constructor may read: none, and each that an object literal
 // gives, with each property that isn't a literal taking each literal that its option takes.
 const getBags = (service: Service, literals: Literals) => {
-  const candidates = [...literals.strings, ...literals.numbers.values(), true, false];
+  const candidates = [
+    ...literals.strings,
+    ...literals.values,
+    ...literals.numbers.values(),
+    true,
+    false,
+  ];
   // The literals that each option may take, which every bag of it reads.
   const optionCandidates = new Map(
     Object.entries(service.options).map(([name, isValid]) => [name, candidates.filter(isValid)]),
