@@ -443,8 +443,11 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
   for (const prefix of prefixes) {
     for (const subtag of subtags) literals.tags.add(prefix + subtag);
   }
-  // A program that calls BigInt may convert any integer it writes, as test262's MayNeedBigInt does.
-  if (sourceFiles.some((sourceFile) => /\bBigInt\(/.test(sourceFile.text))) {
+  // A program that calls BigInt may convert any integer it writes, as test262's MayNeedBigInt does,
+  // and a BigInt typed array holds 0n until a program writes it.
+  if (
+    sourceFiles.some((sourceFile) => /\bBig(?:Int\(|Int64Array|Uint64Array)/.test(sourceFile.text))
+  ) {
     for (const value of literals.numbers.values()) {
       if (Number.isSafeInteger(value)) literals.bigints.add(BigInt(value).toString());
     }

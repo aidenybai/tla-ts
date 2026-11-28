@@ -2529,6 +2529,17 @@ describe("compiles scripts by specializing JS.tla", () => {
       const result = values.map((value) => BigInt(value).toLocaleString()).join("|");
       if (result !== "${expected}") throw new Error(result);
     `;
+    const getArraySource = (expected: string) => `
+      const result = new BigInt64Array(2).toLocaleString();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("formats the zeros of a BigInt typed array as Node does", async () => {
+      expect(() => runInNewContext(getArraySource("0,0"))).not.toThrow();
+      expect((await checkScript(getArraySource("0,0"))).message).toBeUndefined();
+      expect(() => runInNewContext(getArraySource("0,1"))).toThrow();
+      expect((await checkScript(getArraySource("0,1"))).message).toContain(THREW);
+    });
 
     it("agrees with Node", async () => {
       const expected = "0|1,000|-2";
