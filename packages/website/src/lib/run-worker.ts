@@ -6,6 +6,7 @@ import {
   TlaStackOverflowError,
 } from "../../../tla-ts/src/errors";
 import type { JsTlaHost } from "../../../tla-ts/src/typescript/spec/prepare";
+import { checkCodeLength } from "./code-length";
 import type { CompileRequest, CompileResponse, JsTlaRequest, JsTlaResponse } from "./js-tla-worker";
 import { getErrorResult } from "./run-error";
 import { getSearch, type Search } from "./search";
@@ -42,21 +43,6 @@ const MOST_GRAPH_STATES = 100;
 
 // What stops a check whose graph passed the most states that a run keeps.
 class GraphOmittedError extends Error {}
-
-// The most characters of a program's TLA+ code that the page shows and checks. Chromium's renderer,
-// which the page shares with its worker, ran out of memory to show the code of a script of 35,000
-// numbers, 8.5 million characters, of which 80% is 6.8 million. The worker alone checks up to the
-// CLI's bound.
-const MOST_CODE_CHARACTERS = 6_500_000;
-
-// Stops at a program whose code passes the most characters that the page shows.
-const checkCodeLength = (code: string) => {
-  if (code.length > MOST_CODE_CHARACTERS) {
-    throw new TlaError(
-      `tla-ts can't check a program whose TLA+ spec has more than ${MOST_CODE_CHARACTERS} characters on the website: this program's has ${code.length}, which the page would run out of memory to show`,
-    );
-  }
-};
 
 const getTitle = (result: CheckResult) => {
   const name = result.violation?.name;
