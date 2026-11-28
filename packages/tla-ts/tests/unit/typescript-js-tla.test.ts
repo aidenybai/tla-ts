@@ -1569,7 +1569,34 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript('Date.parse("Thu Jan 01 " + 1970);')).message).toContain(
         "tla-ts can't",
       );
-      expect((await checkScript('"I".toLocaleLowerCase("tr");')).message).toContain("tla-ts can't");
+      expect((await checkScript('"I".toLocaleLowerCase(["t", "r"].join(""));')).message).toContain(
+        "tla-ts can't",
+      );
+    });
+  });
+
+  // A program that names no Intl still reads the host's locale data through a case mapping.
+  describe("maps case in a locale that tailors it as Node does", () => {
+    const getSource = (expected: string) => `
+      const result = [
+        "\u0130".toLocaleLowerCase("tr"),
+        "I".toLocaleLowerCase("az"),
+        "i\u0307".toLocaleUpperCase("lt"),
+        "\u0130".toLocaleLowerCase("und").length,
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "i,\u0131,I,2";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "i,i,I,2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
     });
   });
 

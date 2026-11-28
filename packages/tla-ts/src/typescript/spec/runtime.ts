@@ -2573,7 +2573,11 @@ export const getHostLocale = (
   literals: ReadonlySet<string>,
   realm: HostRealm,
 ) => {
-  if (!["Intl", "toLocaleString", "localeCompare"].some((word) => words.has(word)))
+  if (
+    !["Intl", "toLocaleString", "localeCompare", "toLocaleLowerCase", "toLocaleUpperCase"].some(
+      (word) => words.has(word),
+    )
+  )
     return `HostLocale(tag) == [found |-> "unknown"]`;
   const recorded = new Map(realm.recordedLocales.map((entry) => [entry.tag, entry]));
   const tags = [
