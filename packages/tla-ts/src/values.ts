@@ -513,14 +513,14 @@ export const createWrittenRecord = (
   writtenIndexes: number[],
   writtenRange: Value[],
   writtenNames: Value[],
-) =>
-  setWrittenOrder(
-    createSortedRecord(
-      names,
-      writtenIndexes.map((index) => writtenRange[index]),
-    ),
-    writtenNames,
-  );
+) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const range = new Array<Value>(writtenIndexes.length);
+  for (let index = 0; index < writtenIndexes.length; index++) {
+    range[index] = writtenRange[writtenIndexes[index]];
+  }
+  return setWrittenOrder(createSortedRecord(names, range), writtenNames);
+};
 
 // TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place.
 const forgetOwnWrittenOrder = (value: Value) => {
