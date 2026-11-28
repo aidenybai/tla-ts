@@ -597,8 +597,19 @@ const generateApply = (
     const operation = addReference(generator, builtin.evaluateBinary);
     return `${operation}(${generateExpression(generator, args[0], frame)}, ${generateExpression(generator, args[1], frame)})`;
   }
+  if (!builtin.isLazy && args.every((arg) => isGeneratedValue(arg, frame, environment))) {
+    return `${addReference(generator, builtin)}.evaluate([${args.map((arg) => generateExpression(generator, arg, frame)).join(", ")}], ${frame.context})`;
+  }
   return generateDelegate(generator, expression, frame);
 };
+
+const isGeneratedValue = (argument: Expression, frame: Frame, environment: Environment) =>
+  isValueArgument(argument, environment) &&
+  (argument.kind !== "Identifier" ||
+    !isLocallyResolved(argument) ||
+    frame.locals.has(argument.name) ||
+    frame.bindings.has(argument.name) ||
+    frame.substitutions.has(argument.name));
 
 const isConstructionFree = (
   expression: Expression,
