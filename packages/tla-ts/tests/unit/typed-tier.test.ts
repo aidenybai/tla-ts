@@ -491,6 +491,7 @@ describe("typed tier matches TLC", () => {
     ["ProjectedTorus", 90153, 45076, 5.4e-13],
     ["SymmetricProjection", 98404, 32801, 2.9e-13],
     ["MaskedCounters", 114245, 28561, 2.9e-13],
+    ["PagedTorus", 105801, 52900, 1.1e-13],
   ])(
     "finds the fingerprint distance TLC reports in %s, as the interpreter does",
     async (name, generatedStates, distinctStates, probability) => {
