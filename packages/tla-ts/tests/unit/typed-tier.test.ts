@@ -9,6 +9,11 @@ const FIXTURES = join(import.meta.dirname, "../fixtures/typed-tier");
 // TLC's default set bound, given explicitly, keeps the search on the interpreter.
 const INTERPRETED_SET_SIZE = 1_000_000;
 
+const getModuleLoader = (directory: string) => (module: string) => {
+  const path = join(directory, `${module}.tla`);
+  return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+};
+
 const checkFixture = (
   name: string,
   isWarningEnabled: boolean,
@@ -18,13 +23,19 @@ const checkFixture = (
   check({
     source: readFileSync(join(FIXTURES, `${name}.tla`), "utf8"),
     config: readFileSync(join(FIXTURES, `${name}.cfg`), "utf8"),
-    loadModule: (module) => {
-      const path = join(FIXTURES, `${module}.tla`);
-      return existsSync(path) ? readFileSync(path, "utf8") : undefined;
-    },
+    loadModule: getModuleLoader(FIXTURES),
     isWarningEnabled,
     maxSetSize,
   });
+
+const getCounts = async (directory: string, name: string) => {
+  const result = await check({
+    source: readFileSync(join(directory, `${name}.tla`), "utf8"),
+    config: readFileSync(join(directory, `${name}.cfg`), "utf8"),
+    loadModule: getModuleLoader(directory),
+  });
+  return [result.generatedStates, result.distinctStates, result.depth];
+};
 
 describe("typed tier matches TLC", () => {
   it.each([
@@ -438,6 +449,20 @@ describe("typed tier matches TLC", () => {
     };
     expect(await getLines(true)).toEqual(['"x"  TRUE']);
     expect(await getLines(false)).toEqual(['"x"  TRUE']);
+  });
+
+  it.each([
+    ["CardinalitySteps", [6, 5, 5]],
+    ["SequenceSteps", [9, 8, 8]],
+  ])(
+    "compiles %s with FiniteSets and Sequences as source modules, whose operators TLC overrides by module name",
+    async (name, counts) => {
+      expect(await getCounts(join(FIXTURES, "source-modules"), name)).toEqual(counts);
+    },
+  );
+
+  it("compiles an operator the model substitutes with Len as Len, as TLC applies it", async () => {
+    expect(await getCounts(FIXTURES, "SubstitutedLength")).toEqual([9, 8, 8]);
   });
 
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {

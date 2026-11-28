@@ -28,6 +28,7 @@ import type { Solution } from "./tableau";
 import {
   evaluate,
   findGlobalName,
+  getBuiltinName,
   getDefinition,
   getStartupValue,
   isUniformPredicate,
@@ -1476,8 +1477,8 @@ const getDeclarations = (definitions: LazyDefinition[]) =>
     .map((item) => `let ${item.name}; const ${item.name}f = () => ${item.value.emit()};`)
     .join(" ");
 
-const isBuiltin = (frame: Frame, operator: string, name: string) =>
-  operator === name && !frame.scope.has(name);
+const isBuiltin = (program: Program, frame: Frame, operator: string, name: string) =>
+  getBuiltinName(operator, program.environment) === name && !frame.scope.has(operator);
 
 const bindCode = (scope: TierScope, name: string, type: Type, code: string) =>
   withBinding(scope, name, {
@@ -1868,7 +1869,7 @@ const compileBound = (
       },
     };
   }
-  if (setExpression.kind === "Apply" && isBuiltin(frame, setExpression.operator, "..")) {
+  if (setExpression.kind === "Apply" && isBuiltin(program, frame, setExpression.operator, "..")) {
     const [low, high] = setExpression.args.map((arg) =>
       expectInt(compileValue(program, arg, frame)),
     );
@@ -1880,7 +1881,10 @@ const compileBound = (
       },
     };
   }
-  if (setExpression.kind === "Apply" && isBuiltin(frame, setExpression.operator, "SUBSET")) {
+  if (
+    setExpression.kind === "Apply" &&
+    isBuiltin(program, frame, setExpression.operator, "SUBSET")
+  ) {
     const base = compileValue(program, setExpression.args[0], frame);
     getSetElement(base);
     return {
@@ -1896,7 +1900,7 @@ const compileBound = (
   const isInterval =
     setExpression.kind === "FunctionSet" &&
     setExpression.domain.kind === "Apply" &&
-    isBuiltin(frame, setExpression.domain.operator, "..");
+    isBuiltin(program, frame, setExpression.domain.operator, "..");
   // A domain that isn't constant, such as DOMAIN s, has sequences for functions only where it's an
   // interval 1..n.
   if (
@@ -2157,8 +2161,8 @@ const getDefinitionBody = (program: Program, expression: Expression, frame: Fram
     : undefined;
 };
 
-const isUnion = (expression: Expression & { kind: "Apply" }, frame: Frame) =>
-  expression.args.length === 2 && isBuiltin(frame, expression.operator, "\\cup");
+const isUnion = (program: Program, expression: Expression & { kind: "Apply" }, frame: Frame) =>
+  expression.args.length === 2 && isBuiltin(program, frame, expression.operator, "\\cup");
 
 const getApplied = (program: Program, expression: Expression, frame: Frame) =>
   expression.kind === "Apply" && !frame.scope.has(expression.operator)
@@ -2176,7 +2180,7 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
   const body =
     getDefinitionBody(program, expression, frame) ?? getApplied(program, expression, frame)?.body;
   if (body) return isStructural(program, body, { ...frame, scope: new Map() });
-  if (expression.kind === "Apply" && isUnion(expression, frame)) {
+  if (expression.kind === "Apply" && isUnion(program, expression, frame)) {
     return expression.args.some((set) => isStructural(program, set, frame));
   }
   // TLC filters an enumerated set as it builds the filter, and any other set lazily.
@@ -2191,7 +2195,7 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
   if (
     expression.kind === "Apply" &&
     expression.args.length === 2 &&
-    isBuiltin(frame, expression.operator, "\\")
+    isBuiltin(program, frame, expression.operator, "\\")
   ) {
     return (
       isStructural(program, expression.args[0], frame) &&
@@ -2202,7 +2206,8 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
     expression.kind === "RecordSet" ||
     expression.kind === "FunctionSet" ||
     (expression.kind === "Apply" &&
-      (expression.operator === "SUBSET" || expression.operator === "Seq"))
+      (expression.operator === "SUBSET" ||
+        getBuiltinName(expression.operator, program.environment) === "Seq"))
   );
 };
 
@@ -2258,7 +2263,7 @@ const compileMembership = (
     !isConstantExpression(program, setExpression.domain, frame.scope)
   ) {
     const domain = setExpression.domain;
-    if (domain.kind !== "Apply" || !isBuiltin(frame, domain.operator, "..")) {
+    if (domain.kind !== "Apply" || !isBuiltin(program, frame, domain.operator, "..")) {
       return unsupported();
     }
     const [low, high] = domain.args.map((arg) =>
@@ -2351,12 +2356,12 @@ const compileMembership = (
   const sets =
     setExpression.kind !== "Apply"
       ? undefined
-      : isUnion(setExpression, frame) &&
+      : isUnion(program, setExpression, frame) &&
           (isStructural(program, setExpression, frame) ||
             setExpression.args.some((set) => isInfiniteConstant(program, set, frame)))
         ? setExpression.args
         : setExpression.args.length === 1 &&
-            isBuiltin(frame, setExpression.operator, "UNION") &&
+            isBuiltin(program, frame, setExpression.operator, "UNION") &&
             setExpression.args[0].kind === "SetEnumeration" &&
             setExpression.args[0].elements.length < 2
           ? setExpression.args[0].elements
@@ -2375,7 +2380,7 @@ const compileMembership = (
   if (
     setExpression.kind === "Apply" &&
     setExpression.args.length === 2 &&
-    isBuiltin(frame, setExpression.operator, "\\") &&
+    isBuiltin(program, frame, setExpression.operator, "\\") &&
     (isConstantExpression(program, setExpression.args[1], frame.scope) ||
       isInfiniteConstant(program, setExpression.args[0], frame))
   ) {
@@ -2435,7 +2440,7 @@ const compileMembership = (
   if (setExpression.kind === "Apply" && setExpression.args.length === 1) {
     const operator = setExpression.operator;
     const isBuiltin = resolveDefinition(program, operator) === undefined;
-    if (isBuiltin && operator === "Seq") {
+    if (isBuiltin && getBuiltinName(operator, program.environment) === "Seq") {
       const inner: Type = createVar();
       unify(element.type, { kind: "Seq", element: inner });
       const name = getName(program, "e");
@@ -3141,15 +3146,15 @@ const compileBuiltin = (
   expression: Expression & { kind: "Apply" },
   frame: Frame,
 ): Compiled => {
-  const operator = expression.operator;
   const args = expression.args;
   // TLC takes an operator the model overrides with a value as that value, without its arguments.
-  const global = program.environment.substitutions.has(operator)
-    ? findGlobalName(operator, program.environment)
+  const global = program.environment.substitutions.has(expression.operator)
+    ? findGlobalName(expression.operator, program.environment)
     : undefined;
   if (global?.kind === "Value") return compileConstant(program, global.value);
+  const operator = getBuiltinName(expression.operator, program.environment);
   // TLC's TLCEval enumerates its argument, which the tier's values already are.
-  if (args.length === 1 && isBuiltin(frame, operator, "TLCEval")) {
+  if (args.length === 1 && isBuiltin(program, frame, expression.operator, "TLCEval")) {
     return compileValue(program, args[0], frame);
   }
   if (args.length === 2 && (operator === "\\in" || operator === "\\notin")) {
@@ -3336,7 +3341,9 @@ const compileBuiltin = (
     };
   }
   const isSubSeq = (arg: Expression): arg is ApplyExpression =>
-    arg.kind === "Apply" && arg.args.length === 3 && isBuiltin(frame, arg.operator, "SubSeq");
+    arg.kind === "Apply" &&
+    arg.args.length === 3 &&
+    isBuiltin(program, frame, arg.operator, "SubSeq");
   // Two subsequences are equal when their elements are, which the tier compares where they are.
   if ((operator === "=" || operator === "#" || operator === "/=") && args.every(isSubSeq)) {
     const element = createVar();
@@ -4177,7 +4184,11 @@ const compileSequenceConstruction = (
       };
     }
     const [low, high] = set.args;
-    if (!isBuiltin(frame, set.operator, "..") || low.kind !== "Number" || low.value !== 1) {
+    if (
+      !isBuiltin(program, frame, set.operator, "..") ||
+      low.kind !== "Number" ||
+      low.value !== 1
+    ) {
       return undefined;
     }
     const end = expectInt(compileValue(program, high, frame));
