@@ -75,6 +75,7 @@ export interface Coverage {
   twins: number[];
   lets: (number[] | undefined)[];
   appliedBodies: (AppliedBody[] | undefined)[];
+  children: (Map<Expression, number> | undefined)[];
   roots: number[];
   primary: number[];
   secondary: number[];
@@ -196,6 +197,7 @@ export const createCoverage = (variableCount: number): Coverage => {
     twins: [],
     lets: [],
     appliedBodies: [],
+    children: [],
     roots: [],
     primary: [],
     secondary: [],
@@ -267,6 +269,7 @@ const addNode = (
   coverage.twins.push(-1);
   coverage.lets.push(undefined);
   coverage.appliedBodies.push(undefined);
+  coverage.children.push(undefined);
   coverage.roots.push(parent === -1 ? node : coverage.roots[parent]);
   coverage.primary.push(0);
   coverage.secondary.push(0);
@@ -497,6 +500,13 @@ export const buildCoverage = (
     definition?: Definition,
   ) => {
     const node = addNode(coverage, expression, range, stack.at(-1) ?? -1, isPart);
+    if (expression) {
+      for (let index = stack.length - 1; index >= 0; index--) {
+        const children = (coverage.children[stack[index]] ??= new Map());
+        if (!children.has(expression)) children.set(expression, node);
+        if (!coverage.isPart[stack[index]]) break;
+      }
+    }
     coverage.isPrimed[node] = range !== undefined && primed.has(getRangeKey(range));
     const applied =
       expression === unadopted ? undefined : expression && applications.get(expression);
@@ -916,19 +926,11 @@ export const buildCoverage = (
   });
 };
 
-const findChild = (coverage: Coverage, node: number, expression: Expression): number => {
-  for (let child = coverage.firstChild[node]; child !== -1; child = coverage.nextSibling[child]) {
-    if (coverage.expressions[child] === expression) return child;
-    if (coverage.isPart[child]) {
-      const found = findChild(coverage, child, expression);
-      if (found !== -1) return found;
-    }
-  }
-  return (
-    coverage.appliedBodies[node]?.find((body) => coverage.expressions[body.node] === expression)
-      ?.node ?? -1
-  );
-};
+const findChild = (coverage: Coverage, node: number, expression: Expression) =>
+  coverage.children[node]?.get(expression) ??
+  coverage.appliedBodies[node]?.find((body) => coverage.expressions[body.node] === expression)
+    ?.node ??
+  -1;
 
 export const getCoverageNode = (coverage: Coverage, node: number, expression: Expression) => {
   if (coverage.expressions[node] === expression) return node;
