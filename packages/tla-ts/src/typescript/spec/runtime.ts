@@ -259,10 +259,12 @@ const DEFINITIONS = [
   IF e = 0 THEN NotDefined(s, name) ELSE
   LET env == E(s, e) IN
   IF IsDeclarativeKind(env.kind) /\\ name \\notin DOMAIN env.b THEN IdentifierValue(s, env.outer, name, strict)
-  ELSE IF env.kind \\in {"declarative", "catch", "function"} \\/ (env.kind = "module" /\\ env.b[name].value.type # "import") THEN
-    IF env.b[name].init THEN Ok(s, env.b[name].value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
+  ELSE LET binding == env.b[name] IN
+  IF env.kind \\in {"declarative", "catch", "function"} \\/ (env.kind = "module" /\\ binding.value.type # "import") THEN
+    IF binding.init THEN Ok(s, binding.value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
   ELSE IF env.kind = "global" /\\ name \\in DOMAIN E(s, env.declRec).b THEN
-    IF E(s, env.declRec).b[name].init THEN Ok(s, E(s, env.declRec).b[name].value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
+    LET declared == E(s, env.declRec).b[name] IN
+    IF declared.init THEN Ok(s, declared.value) ELSE ThrowMessage(s, "ReferenceError", BeforeInitialization(name))
   ELSE GetValueThen(GetIdentifierReference(s, e, name, strict))`,
   // A compiled module's code gives the entries and requests that ParseModule (§16.2.1.7.1) reads
   // of the module's parse node, which ModuleNode gives the program's modules as.
