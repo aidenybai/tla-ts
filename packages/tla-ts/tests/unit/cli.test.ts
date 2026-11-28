@@ -7,6 +7,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -2231,6 +2232,119 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
     const result = runCliWith(directory, [...args, "M.tla"]);
     rmSync(directory, { recursive: true });
     expect([result.status, result.stdout]).toEqual([status, expect.stringContaining(line)]);
+  });
+});
+
+describe("the CLI prints a file it parses through a link or an unnormalized path, as TLC's ParseUnit#parseFile does", () => {
+  const ODD_DIRECTORY = "dir with space%é\u00a0#";
+  const createFiles = () => {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), "parsing-file-")));
+    ["real", "libreal", "libfiles", "mono", "monolink", "metareal", ODD_DIRECTORY].forEach(
+      (directory) => mkdirSync(join(base, directory)),
+    );
+    const files = {
+      "real/Spec.tla":
+        "---- MODULE Spec ----\nEXTENDS Ext, Lib\nVARIABLE x\nInit == x = <<A, B>>\nNext == UNCHANGED x\n====",
+      "real/Spec.cfg": "INIT Init\nNEXT Next",
+      "real/Ext.tla": "---- MODULE Ext ----\nA == 1\n====",
+      "libreal/Lib.tla": "---- MODULE Lib ----\nB == 2\n====",
+      "mono/Mono.tla":
+        "---- MODULE Mono ----\nEXTENDS Inner\nVARIABLE x\nInit == x = C\nNext == UNCHANGED x\n====\n---- MODULE Inner ----\nC == 3\n====",
+      "mono/Mono.cfg": "INIT Init\nNEXT Next",
+      "monolink/Mono.cfg": "INIT Init\nNEXT Next",
+    };
+    Object.entries(files).forEach((entry) => writeFileSync(join(base, entry[0]), entry[1]));
+    symlinkSync("real", join(base, "linkdir"));
+    symlinkSync("metareal", join(base, "metalink"));
+    symlinkSync("../mono/Mono.tla", join(base, "monolink/Mono.tla"));
+    symlinkSync("../libreal/Lib.tla", join(base, "libfiles/Lib.tla"));
+    symlinkSync("../libreal/Lib.tla", join(base, ODD_DIRECTORY, "Lib.tla"));
+    return base;
+  };
+  const getParsedFiles = (output: string, base: string) =>
+    output
+      .split("\n")
+      .filter((line) => line.startsWith(`Parsing file ${base}/`))
+      .map((line) =>
+        line.slice("Parsing file ".length).replace(/\/\d+\/Inner\.tla /, "/N/Inner.tla "),
+      );
+
+  it.each([
+    [
+      "a spec in a linked directory and the module beside it",
+      "",
+      (base: string) => [`-DTLA-Library=${base}/libreal`, "tlc2.TLC", `${base}/linkdir/Spec.tla`],
+      (base: string) => [
+        `${base}/real/Spec.tla (file:${base}/linkdir/Spec.tla)`,
+        `${base}/real/Ext.tla (file:${base}/linkdir/Ext.tla)`,
+        `${base}/libreal/Lib.tla`,
+      ],
+    ],
+    [
+      "a linked library module, with its path quoted as java.net.URI quotes it",
+      "",
+      (base: string) => [
+        `-DTLA-Library=${base}/${ODD_DIRECTORY}`,
+        "tlc2.TLC",
+        `${base}/real/Spec.tla`,
+      ],
+      (base: string) => [
+        `${base}/real/Spec.tla`,
+        `${base}/real/Ext.tla`,
+        `${base}/libreal/Lib.tla (file:${base}/dir%20with%20space%25é%C2%A0%23/Lib.tla)`,
+      ],
+    ],
+    [
+      "a library path with a repeated slash and a parent step, which Java's Path keeps",
+      "",
+      (base: string) => [
+        `-DTLA-Library=${base}/real/..//libfiles`,
+        "tlc2.TLC",
+        `${base}/real/Spec.tla`,
+      ],
+      (base: string) => [
+        `${base}/real/Spec.tla`,
+        `${base}/real/Ext.tla`,
+        `${base}/libreal/Lib.tla (file:${base}/real/../libfiles/Lib.tla)`,
+      ],
+    ],
+    [
+      "a spec path that starts with ./",
+      "real",
+      () => ["./Spec.tla"],
+      (base: string) => [
+        `${base}/real/Spec.tla (file:${base}/real/./Spec.tla)`,
+        `${base}/real/Ext.tla`,
+      ],
+    ],
+    [
+      "a linked monolith and the module it holds, at the path it was found by",
+      "",
+      (base: string) => [`${base}/monolink/Mono.tla`],
+      (base: string) => [
+        `${base}/mono/Mono.tla (file:${base}/monolink/Mono.tla)`,
+        `${base}/meta/N/Inner.tla (${base}/monolink/Mono.tla)`,
+      ],
+    ],
+  ])("%s", (_name, directory, getArgs, getLines) => {
+    const base = createFiles();
+    const result = runCliWith(join(base, directory), [
+      ...getArgs(base),
+      "-metadir",
+      `${base}/meta`,
+    ]);
+    rmSync(base, { recursive: true });
+    expect(getParsedFiles(result.stdout, base)).toEqual(getLines(base));
+  });
+
+  it("prints the real path of a monolith's module that it extracts under a linked metadir", () => {
+    const base = createFiles();
+    const result = runCliWith(base, ["-metadir", `${base}/metalink/m`, `${base}/mono/Mono.tla`]);
+    rmSync(base, { recursive: true });
+    expect(getParsedFiles(result.stdout, base)).toEqual([
+      `${base}/mono/Mono.tla`,
+      `${base}/metareal/m/N/Inner.tla (${base}/mono/Mono.tla)`,
+    ]);
   });
 });
 

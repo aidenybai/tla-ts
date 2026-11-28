@@ -7,7 +7,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
 import { parseConfig } from "../config";
@@ -73,6 +73,7 @@ import {
   createModuleLoader,
   findModuleFile,
   getInputPaths,
+  getJavaPath,
   getToolsJar,
   getStandardModulesUrl,
   getTopLevelExitCode,
@@ -81,6 +82,7 @@ import {
   printMissingFile174,
   reportErrors,
   reportMissingModules174,
+  resolveModulePath,
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
@@ -119,6 +121,20 @@ const getStateDump = (values: string[], isDiffTrace: boolean): StateDump => {
 // Deviation from TLC: Java names the directory by a random unsigned long, and tla-ts by what the directory holds, so that each run of a spec prints the same files.
 const getTemporaryName = (contents: string) => getTlcFingerprint([contents]).toString();
 
+// TLC creates the metadir before it parses, and prints the real path of each file it extracts there.
+const getRealPath = (path: string) => {
+  let existing = resolve(path);
+  while (!existsSync(existing)) existing = dirname(existing);
+  return join(realpathSync(existing), relative(existing, resolve(path)));
+};
+
+const getLocatedPath = (path: string) =>
+  getJavaPath(isAbsolute(path) ? path : `${process.cwd()}/${path}`);
+
+// java.net.URI quotes ASCII outside a path's legal characters, and non-ASCII spaces and controls, as UTF-8.
+const getFileUri = (path: string) =>
+  `file:${path.replace(/[^\w\-.!~*'():@&=+$,;/\P{ASCII}]|[\p{Cc}\p{Z}]/gu, (character) => encodeURIComponent(character))}`;
+
 const createFileDescriber = (
   specPath: string,
   directories: string[],
@@ -126,18 +142,31 @@ const createFileDescriber = (
   metadir: string | undefined,
   version: TlcVersion,
 ) => {
-  const temporary = java.temporaryDirectory ?? tmpdir();
-  const temporaryDirectory = existsSync(temporary) ? realpathSync(temporary) : resolve(temporary);
+  const temporaryDirectory = getRealPath(java.temporaryDirectory ?? tmpdir());
   const libraryDirectory = join(temporaryDirectory, `tlc-${getTemporaryName(resolve(specPath))}`);
   const jar = getToolsJar(java);
+  const rootName = basename(specPath, ".tla");
+  const rootPath = getLocatedPath(specPath);
+  const describeLocatedFile = (path: string) => {
+    const realPath = realpathSync(path);
+    return realPath === path || version === "1.7.4"
+      ? realPath
+      : `${realPath} (${getFileUri(path)})`;
+  };
   return (name: string, origin: SanyModuleOrigin) => {
     const fileName = `${name}.tla`;
-    if (origin === "file") return realpathSync(findModuleFile(directories, name) ?? specPath);
+    if (origin === "file") {
+      return describeLocatedFile(
+        name === rootName
+          ? rootPath
+          : getLocatedPath(findModuleFile(directories, name) ?? specPath),
+      );
+    }
     if (version === "1.7.4") return join(temporaryDirectory, fileName);
     if (origin === "root file") {
-      const directory = metadir === undefined ? temporaryDirectory : resolve(metadir);
+      const directory = metadir === undefined ? temporaryDirectory : getRealPath(metadir);
       const root = realpathSync(specPath);
-      return `${join(directory, getTemporaryName(`${root} ${name}`), fileName)} (${root})`;
+      return `${join(directory, getTemporaryName(`${root} ${name}`), fileName)} (${rootPath})`;
     }
     const copy = join(libraryDirectory, fileName);
     return jar === undefined ? copy : `${copy} (${getStandardModulesUrl(jar)}${fileName})`;
@@ -152,8 +181,6 @@ const getEmbeddedConfig = (contents: string, name: string) => {
   const section = getMonolithSection(contents, (line) => marker.test(line));
   return `${trimJava(section?.lines.slice(1, section.isEnded ? -1 : undefined).join("\n") ?? "")}\n`;
 };
-
-const getJavaPath = (path: string) => path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
 
 const getJavaParent = (path: string) => {
   const normalized = getJavaPath(path);
@@ -330,7 +357,8 @@ const checkSpec = async (
   if (config instanceof TlaConfigError) return printFailure(config);
   if (!args.isDeadlockChecked) config.checkDeadlock = false;
   const directory = dirname(specPath);
-  const directories = [directory, ...java.libraries];
+  // TLC finds a module in the working directory at its absolute path, with no "./" to print.
+  const directories = [directory === "." ? process.cwd() : directory, ...java.libraries];
   const loadModule = createModuleLoader(directories);
   const traceSpec = getTraceSpecLocation(
     args,
@@ -613,7 +641,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const findSpec = (path: string) =>
     existsSync(path) || isAbsolute(path)
       ? path
-      : (java.libraries.map((directory) => join(directory, path)).find(existsSync) ?? path);
+      : (java.libraries.map((directory) => resolveModulePath(directory, path)).find(existsSync) ??
+        path);
   const paths = [...new Set(specPaths.map(findSpec))];
   const exitCodes: number[] = [];
   const userFile = parsed.userFile;

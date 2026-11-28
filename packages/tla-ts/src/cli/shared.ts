@@ -1,5 +1,5 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
-import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { delimiter, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   getErrorExitCode,
@@ -36,8 +36,14 @@ export const getInputPaths = (paths: string[]): InputPath[] =>
       : [{ path: arg, isGlobbed: false }],
   );
 
+export const getJavaPath = (path: string) => path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
+
+// Java's Path#resolve keeps "." and "..", which the kernel resolves after a symlink.
+export const resolveModulePath = (directory: string, fileName: string) =>
+  getJavaPath(directory === "" ? fileName : `${directory}/${fileName}`);
+
 export const findModuleFile = (directories: string[], name: string) =>
-  directories.map((directory) => join(directory, `${name}.tla`)).find(existsSync);
+  directories.map((directory) => resolveModulePath(directory, `${name}.tla`)).find(existsSync);
 
 export const createModuleLoader = (directories: string[]) => (name: string) => {
   const path = findModuleFile(directories, name);
