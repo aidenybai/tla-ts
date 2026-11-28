@@ -130,6 +130,7 @@ describe("typed tier matches TLC", () => {
   it.each([
     ["ActionFails", "liveness-violation", "Falls"],
     ["InitialFails", "liveness-violation", "StartsLow"],
+    ["InstancedProcesses", "liveness-violation", "Visits"],
     ["UnionOutside", "invariant-violation", "TypeOK"],
     ["SubsetOutside", "invariant-violation", "TypeOK"],
     ["PrimedShrinks", "liveness-violation", "Shrinks"],
@@ -199,6 +200,7 @@ describe("typed tier matches TLC", () => {
     "PartialStepsReached",
     "LiveComparers",
     "EnabledInstance",
+    "InstancedProcesses",
     "LetFunctionEquality",
     "LiveDeadlock",
     "LiveDeadlockMissed",
