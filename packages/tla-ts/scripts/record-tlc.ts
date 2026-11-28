@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { join } from "node:path";
 import {
-  CORPORA_DIRECTORY,
   EXPECTED_PATH,
+  findManifestModel,
   findModels,
   getTlcArgs,
   getToolPath,
@@ -28,12 +28,6 @@ export interface ExpectedResult {
   tlcMilliseconds: number;
 }
 
-interface ManifestModel {
-  path: string;
-  runtime: string;
-  mode: string;
-}
-
 const MAXIMUM_RECORDED_RUNTIME_SECONDS = 60;
 const CONCURRENCY = 2;
 
@@ -44,15 +38,7 @@ const getSeconds = (runtime: string) =>
 
 const isRecordable = (model: CorpusModel) => {
   if (!model.id.startsWith("examples/")) return true;
-  const root = join(CORPORA_DIRECTORY, "examples");
-  const manifestPath = join(dirname(model.specPath), "manifest.json");
-  if (!existsSync(manifestPath)) return false;
-  const manifest: { modules: { models: ManifestModel[] }[] } = JSON.parse(
-    readFileSync(manifestPath, "utf8"),
-  );
-  const entry = manifest.modules
-    .flatMap((module) => module.models)
-    .find((candidate) => candidate.path === relative(root, model.configPath));
+  const entry = findManifestModel(model.configPath)?.model;
   return (
     entry !== undefined &&
     entry.mode === "exhaustive search" &&
