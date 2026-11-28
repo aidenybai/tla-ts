@@ -4825,6 +4825,38 @@ describe("ports test262's harness includes", () => {
     });
   });
 
+  describe("wellKnownIntrinsicObjects.js", () => {
+    const port =
+      "class Test262Error extends Error {}\n" + readPort("test262-well-known-intrinsic-objects.ts");
+    const uses = `
+      if (Object.getPrototypeOf(async () => {}) !== getWellKnownIntrinsicObject("%AsyncFunction%").prototype) throw new Error("AsyncFunction");
+      if (getWellKnownIntrinsicObject("%ArrayIteratorPrototype%") !== Object.getPrototypeOf([].values())) throw new Error("ArrayIteratorPrototype");
+      if (getWellKnownIntrinsicObject("%Function%") !== Function) throw new Error("Function");
+      let isUnobtainable = false;
+      try {
+        getWellKnownIntrinsicObject("%AsyncFromSyncIteratorPrototype%");
+      } catch (error) {
+        isUnobtainable = String(error).includes("could not obtain");
+      }
+      if (!isUnobtainable) throw new Error("AsyncFromSyncIteratorPrototype");
+    `;
+
+    it("gets each intrinsic that code can reach", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    }, 120_000);
+
+    it("rejects a name that names no intrinsic and tells intrinsics apart", async () => {
+      const unknown = 'getWellKnownIntrinsicObject("%NotSoWellKnownIntrinsicObject%");';
+      expect(getNodeError(port + unknown)).toContain("unknown well-known intrinsic");
+      expect((await checkScript(port + unknown)).message).toContain(THREW);
+      const other =
+        'if (getWellKnownIntrinsicObject("%GeneratorFunction%") === (async function () {}).constructor) throw new Error("same");';
+      expect(getNodeError(port + other)).toBeUndefined();
+      expect((await checkScript(port + other)).message).toBeUndefined();
+    }, 120_000);
+  });
+
   describe("SpiderMonkey's Math shell", () => {
     const port = readPort("test262-sm-math-shell.ts");
     const near = `
