@@ -1160,11 +1160,16 @@ const addConstant = (program: Program, plain: Plain) => {
 const hasStreamedDuplicates = (value: Value) =>
   getStreamedElements(value).length !== getElements(value).length;
 
+const getConstantType = (program: Program, value: Value) => {
+  const type = getValueType(value, program.plains);
+  if (type.kind === "Str" && typeof value === "object") type.isStandIn = true;
+  return type;
+};
+
 const compileConstant = (program: Program, value: Value): Compiled => {
   if (isSetValue(value) && getSize(value) > MAXIMUM_CONSTANT_SET) return unsupported();
-  const type = getValueType(value, program.plains);
-  if (type.kind === "Str" && typeof value === "object") {
-    type.isStandIn = true;
+  const type = getConstantType(program, value);
+  if (type.kind === "Str" && type.isStandIn) {
     return {
       type,
       emit: once(() =>
@@ -5912,8 +5917,10 @@ interface CompiledSpec {
   // since it held of the parent.
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionProperties: ((state: Plain[], next: Plain[]) => boolean)[];
-  // Whether each atom of the temporal properties holds of a state, or of a step to next.
-  liveAtoms: ((state: Plain[], next: Plain[]) => boolean)[];
+  // Whether an atom of the temporal properties holds of a state, or of a step to next, given the
+  // values its template binds.
+  liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
+  liveBindings: { atom: LiveAtom; template: number; bound: Plain[] }[];
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
   // Reads the state at a cursor, and moves the cursor past it.
@@ -5925,19 +5932,110 @@ interface CompiledSpec {
 }
 
 // The scope a temporal property's atom is evaluated in binds values, such as a process of \A p.
-const getAtomScope = (program: Program, scope: Scope | undefined) => {
-  const atomScope = new Map<string, Binding>();
+const getBoundValues = (scope: Scope | undefined) => {
+  const values = new Map<string, Value>();
   for (let current = scope; current !== undefined; current = current.parent) {
     const binding = current.binding;
-    if (atomScope.has(current.name)) continue;
+    if (values.has(current.name)) continue;
     if (binding.kind !== "Value" || binding.argument !== undefined) return unsupported();
-    atomScope.set(current.name, {
-      kind: "Code",
-      compiled: compileConstant(program, binding.value),
-      source: undefined,
-    });
+    values.set(current.name, binding.value);
   }
+  return [...values].map(([name, value]) => ({ name, value }));
+};
+
+interface BoundValue {
+  name: string;
+  value: Value;
+}
+
+const getAtomScope = (
+  program: Program,
+  bound: BoundValue[],
+  parameters: Map<number, LiveParameter>,
+) => {
+  const atomScope = new Map<string, Binding>();
+  bound.forEach((item, index) =>
+    atomScope.set(item.name, {
+      kind: "Code",
+      compiled: parameters.get(index)?.compiled ?? compileConstant(program, item.value),
+      source: undefined,
+    }),
+  );
   return atomScope;
+};
+
+interface LiveParameter {
+  compiled: Compiled;
+  code: string;
+  getPlain: (value: Value) => Plain;
+}
+
+const compileParameter = (program: Program, value: Value): LiveParameter => {
+  const type = getConstantType(program, value);
+  const code = getName(program, "w");
+  const isStandIn = type.kind === "Str" && type.isStandIn;
+  const isDeopted = () => isStandIn && isStructure(resolveType(type));
+  return {
+    compiled: { type, emit: () => (isDeopted() ? "H.deopt()" : code) },
+    code,
+    getPlain: (bound) => (isDeopted() ? 0 : toPlain(bound, type, program.plains)),
+  };
+};
+
+const isSameScalarKind = (left: Value, right: Value) =>
+  typeof left === "object"
+    ? left.kind === "ModelValue" &&
+      typeof right === "object" &&
+      right.kind === "ModelValue" &&
+      left.type === right.type
+    : typeof left === typeof right;
+
+// The nodes an atom compiles. Each instance of a fairness condition builds its own <<A>>_v.
+const getAtomNodes = (atom: LiveAtom) => {
+  if (atom.kind === "Enabled") {
+    const step = atom.step;
+    return step.kind === "AngleAction"
+      ? { node: step.action, subscript: step.subscript }
+      : { node: step, subscript: undefined };
+  }
+  return { node: atom.expression, subscript: atom.kind === "Action" ? atom.subscript : undefined };
+};
+
+const getLiveGroups = (
+  atoms: LiveAtom[],
+  boundValues: BoundValue[][],
+  scope: Scope | undefined,
+) => {
+  const groups: number[][] = [];
+  const byNode = new Map<Expression, number[][]>();
+  atoms.forEach((atom, position) => {
+    const nodes = getAtomNodes(atom);
+    const bound = boundValues[position];
+    const candidates = byNode.get(nodes.node) ?? [];
+    const found = candidates.find((members) => {
+      const leader = atoms[members[0]];
+      const leaderBound = boundValues[members[0]];
+      return (
+        leader.kind === atom.kind &&
+        getAtomNodes(leader).subscript === nodes.subscript &&
+        (leader.scope === scope) === (atom.scope === scope) &&
+        leaderBound.length === bound.length &&
+        leaderBound.every(
+          (item, index) =>
+            item.name === bound[index].name &&
+            (item.value === bound[index].value || isSameScalarKind(item.value, bound[index].value)),
+        )
+      );
+    });
+    if (found) {
+      found.push(position);
+      return;
+    }
+    const members = [position];
+    groups.push(members);
+    byNode.set(nodes.node, [...candidates, members]);
+  });
+  return groups;
 };
 
 const compileSpec = (
@@ -5977,8 +6075,7 @@ const compileSpec = (
       unchanged: compileUnchanged(program, property.subscript, frame),
     };
   });
-  const liveAtoms = temporalAtoms.map((atom) => {
-    const scope = getAtomScope(program, atom.scope);
+  const compileAtom = (atom: LiveAtom, scope: Map<string, Binding>) => {
     const variables = getVariableCodes(program);
     if (atom.kind === "State") {
       const holds = expectBool(
@@ -6024,8 +6121,40 @@ const compileSpec = (
     if (unchanged && isNext) return () => `!(${unchanged.emit()})`;
     const action = expectBool(compileValue(program, atom.expression, frame));
     return () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit());
+  };
+  const boundValues = temporalAtoms.map((atom) => getBoundValues(atom.scope));
+  const groups = getLiveGroups(temporalAtoms, boundValues, check.scope);
+  const templates = groups.map((members) => {
+    const bound = boundValues[members[0]];
+    const parameters = new Map<number, LiveParameter>();
+    bound.forEach((item, index) => {
+      if (members.some((member) => boundValues[member][index].value !== item.value)) {
+        parameters.set(index, compileParameter(program, item.value));
+      }
+    });
+    const holds = compileAtom(temporalAtoms[members[0]], getAtomScope(program, bound, parameters));
+    members
+      .slice(1)
+      .forEach((member) =>
+        parameters.forEach((parameter, index) =>
+          unify(
+            parameter.compiled.type,
+            getConstantType(program, boundValues[member][index].value),
+          ),
+        ),
+      );
+    return { holds, parameters };
   });
   program.variableTypes.forEach((type) => closeType(type));
+  const liveBindings = groups.flatMap((members, template) =>
+    members.map((member) => ({
+      atom: temporalAtoms[member],
+      template,
+      bound: [...templates[template].parameters].map(([index, parameter]) =>
+        parameter.getPlain(boundValues[member][index].value),
+      ),
+    })),
+  );
   const parameters = program.variableTypes.map((_value, index) => `v${index}`).join(", ");
   const unpack = `const [${parameters}] = state;`;
   // A state predicate reads the state through the variables it unpacks, so it holds of a successor
@@ -6162,10 +6291,12 @@ const compileSpec = (
   const nextCode = next();
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
-  const liveAtomCodes = liveAtoms.map(
-    (atom) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${atom()}; }`,
-  );
+  const liveAtomCodes = templates.map((template) => {
+    const names = [...template.parameters.values()].map((parameter) => parameter.code);
+    return names.length === 0
+      ? `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${template.holds()}; }`
+      : `(state, next, bound) => { ${unpack} const [${successor.join(", ")}] = next; const [${names.join(", ")}] = bound; return ${template.holds()}; }`;
+  });
   const actionPropertyCodes = actionProperties.map(
     (property) =>
       `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
@@ -6247,19 +6378,22 @@ const compileSpec = (
     moved,
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
-  return new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", source)(
-    program.constants,
-    program.constantSets,
-    program.bitmaps,
-    ranks,
-    program.indexes,
-    program.lookups,
-    atoms,
-    preimages,
-    new Int32Array(program.plains.values.length),
-    getFullOrbits(preimages),
-    HELPERS,
-  );
+  return {
+    ...new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", source)(
+      program.constants,
+      program.constantSets,
+      program.bitmaps,
+      ranks,
+      program.indexes,
+      program.lookups,
+      atoms,
+      preimages,
+      new Int32Array(program.plains.values.length),
+      getFullOrbits(preimages),
+      HELPERS,
+    ),
+    liveBindings,
+  };
 };
 
 interface Orbits {
@@ -6642,9 +6776,16 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     });
     return path;
   };
-  const holders = new Map(atoms.map((atom, position) => [atom, compiled.liveAtoms[position]]));
-  const holds = (atom: LiveAtom, state: Plain[], next: Plain[]) =>
-    (holders.get(atom) ?? unsupported())(state, next);
+  const holders = new Map(
+    compiled.liveBindings.map((binding) => [
+      binding.atom,
+      { holds: compiled.liveAtoms[binding.template], bound: binding.bound },
+    ]),
+  );
+  const holds = (atom: LiveAtom, state: Plain[], next: Plain[]) => {
+    const holder = holders.get(atom) ?? unsupported();
+    return holder.holds(state, next, holder.bound);
+  };
   const liveFingerprints: number[] = [];
   const live =
     check.liveness &&
