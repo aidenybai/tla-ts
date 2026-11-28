@@ -159,6 +159,95 @@ describe("TLCExt matches TLC", () => {
     },
   );
 
+  // Deviation from TLC: it skips the rebuild at depth 2, reads the state it expands twice in a property, fails with "Attempted to access index 3 of tuple" after a direct Trace, and exits 255 with no error in a property.
+  it.each([
+    [
+      "an invariant at depth 2",
+      'Init == PrintT("init") /\\ x = 0\nNext == x < 3 /\\ x\' = x + 1\nInv == PrintT(<<"inv", x, [i \\in {1} |-> Len(Trace)]>>)',
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+      "success",
+      [
+        '"init"',
+        '<<"inv", 0, <<1>>>>',
+        '"init"',
+        '<<"inv", 1, <<2>>>>',
+        '"init"',
+        '<<"inv", 2, <<3>>>>',
+        '"init"',
+        '<<"inv", 3, <<4>>>>',
+      ],
+    ],
+    [
+      "a property of the state the search expands",
+      'Init == PrintT("init") /\\ x = 0\nNext == x\' = IF x = 3 THEN 1 ELSE x + 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nLive == <>(PrintT(<<"live", x, [i \\in {1} |-> Len(Trace)]>>) /\\ x = 3)',
+      "SPECIFICATION Spec\nPROPERTY Live",
+      "success",
+      [
+        '"init"',
+        '<<"live", 0, <<1>>>>',
+        '"init"',
+        '<<"live", 1, <<2>>>>',
+        '<<"live", 0, <<1>>>>',
+        '"init"',
+        '<<"live", 2, <<3>>>>',
+        '"init"',
+        '<<"live", 1, <<2>>>>',
+        '"init"',
+        '<<"live", 3, <<4>>>>',
+        '"init"',
+        '<<"live", 2, <<3>>>>',
+        '"init"',
+        '<<"live", 1, <<5>>>>',
+        '"init"',
+        '<<"live", 3, <<4>>>>',
+      ],
+    ],
+    [
+      "an invariant after a direct Trace",
+      'Init == PrintT("init") /\\ x = 0\nNext == x < 3 /\\ x\' = x + 1\nInv == PrintT(<<"inv", x, Len(Trace), [i \\in 1..Len(Trace) |-> Trace[i].x], [i \\in {1} |-> Len(Trace)]>>)',
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+      "success",
+      [
+        '"init"',
+        '<<"inv", 0, 1, <<0>>, <<1>>>>',
+        ...Array<string>(5).fill('"init"'),
+        '<<"inv", 1, 2, <<0, 1>>, <<2>>>>',
+        ...Array<string>(6).fill('"init"'),
+        '<<"inv", 2, 3, <<0, 1, 2>>, <<3>>>>',
+        ...Array<string>(7).fill('"init"'),
+        '<<"inv", 3, 4, <<0, 1, 2, 3>>, <<4>>>>',
+      ],
+    ],
+    [
+      "a property past depth 2",
+      'Init == x = 0\nNext == x\' = IF x = 3 THEN 1 ELSE x + 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nXs == [i \\in 1..Len(Trace) |-> Trace[i].x]\nLive == <>(PrintT(<<"live", x, Xs>>) /\\ x = 5)',
+      "SPECIFICATION Spec\nPROPERTY Live",
+      "liveness-violation",
+      [
+        '<<"live", 0, <<0>>>>',
+        '<<"live", 1, <<0, 1>>>>',
+        '<<"live", 0, <<0>>>>',
+        '<<"live", 2, <<0, 1, 2>>>>',
+        '<<"live", 1, <<0, 1>>>>',
+        '<<"live", 3, <<0, 1, 2, 3>>>>',
+        '<<"live", 2, <<0, 1, 2>>>>',
+        '<<"live", 1, <<0, 1, 2, 3, 1>>>>',
+        '<<"live", 3, <<0, 1, 2, 3>>>>',
+      ],
+    ],
+  ])(
+    "reads Trace in the body of a function in %s as the path to the state, unlike TLC",
+    async (_place, definitions, config, status, prints) => {
+      const printed: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\n${definitions}\n====`,
+        config: `${config}\nCHECK_DEADLOCK FALSE`,
+        onPrint: (text) => printed.push(text),
+      });
+      expect([result.status, printed]).toEqual([status, prints]);
+    },
+  );
+
   it.each([
     [
       "the next-state relation",
