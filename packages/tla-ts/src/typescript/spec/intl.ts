@@ -93,6 +93,8 @@ const DIGITS = {
 
 const MOST_BAGS_PER_LITERAL = 256;
 const MOST_ENTRIES = 5000;
+// The pairs of a Collator's strings that a compile compares, to rank them and check the ranks.
+const MOST_COMPARES = 250_000;
 const TABLE_SIZE = 200;
 // A tuple of five or more plain elements in an entry's key, as a service's options, each a constant,
 // a number, or a string's code units, and the shortest answer, that a table shares where its
@@ -816,21 +818,30 @@ const SERVICES: Service[] = [
     },
     getConfig: () => "",
     getMethods: (collator: Intl.Collator, literals, words, most) => {
-      const methods = new Map<string, string | undefined>();
-      if (words.has("compare") || words.has("localeCompare")) {
-        const strings = [...literals.arguments].filter((text) => text.length <= 40);
-        if (getEntryCount(strings.length, false, true) > most) return undefined;
-        const values = strings.map((value) => ({ value, key: getUnitsOf(value) }));
-        for (const left of values) {
-          for (const right of values) {
-            methods.set(
-              `"compare", <<${left.key}, ${right.key}>>`,
-              getValue(collator.compare(left.value, right.value)),
-            );
-          }
-        }
+      const methods = new Map<string, string>();
+      if (!words.has("compare") && !words.has("localeCompare")) return methods;
+      const strings = [...literals.arguments].filter((text) => text.length <= 40);
+      if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
+      // Each string's rank, the count of those it sorts after, whose difference's sign is each
+      // pair's compare where the host orders the strings consistently. Else the table holds none.
+      const ranks = strings.map(
+        (text) => strings.filter((other) => collator.compare(text, other) > 0).length,
+      );
+      const isConsistent = strings.every((left, leftIndex) =>
+        strings.every(
+          (right, rightIndex) =>
+            Math.sign(collator.compare(left, right)) ===
+            Math.sign(ranks[leftIndex] - ranks[rightIndex]),
+        ),
+      );
+      if (!isConsistent) return undefined;
+      for (const [index, text] of strings.entries()) {
+        methods.set(
+          `"rank", <<${getUnitsOf(text)}>>`,
+          `[found |-> "rank", rank |-> ${ranks[index]}]`,
+        );
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: ["localeCompare"],
   },

@@ -2644,6 +2644,49 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  // Each pair of 80 strings is more answers than HostIntl's table holds, and their ranks aren't.
+  describe("compares the strings that a program writes by their ranks in the host's order", () => {
+    const words = [
+      "a",
+      "A",
+      "\u00e1",
+      "\u00e4",
+      "ae",
+      "\u00c4pfel",
+      "apfel",
+      "1",
+      "9",
+      "10",
+      "",
+      " ",
+    ];
+    for (const letter of "bcdefghijklmnopqrstuvwxyz")
+      words.push(letter, letter.toUpperCase(), `${letter}\u0301`);
+    const source = `
+      const words = ${JSON.stringify(words.slice(0, 80))};
+      const collator = new Intl.Collator("de", { sensitivity: "base" });
+      const result = [
+        words.slice().sort(collator.compare).join(),
+        words.slice().sort((left, right) => left.localeCompare(right, "sv")).join(),
+        collator.compare(words[0], words[1]),
+      ].join("|");
+    `;
+    const expected = String(runInNewContext(`${source}\nresult`));
+    const getSource = (text: string) =>
+      `${source}\nif (result !== ${JSON.stringify(text)}) throw new Error(result);`;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(expected.endsWith("|0")).toBe(true);
+      expect((await checkScript(getSource(`${expected.slice(0, -2)}|-1`))).message).toContain(
+        THREW,
+      );
+    });
+  });
+
   describe("constructs the Intl objects whose options read no locale data", () => {
     const getSource = (expected: string) => `
       const read: string[] = [];
@@ -2810,18 +2853,18 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
-    // The host's table holds a Collator's compare of each pair of the strings a program writes,
-    // within its 5,000 entries: 40 strings make 1,600 pairs, and 80 make 6,400.
+    // The host's table holds a Collator's rank of each string a program writes, within its 5,000
+    // entries: 80 strings make 80 ranks, whose 6,400 pairs it couldn't hold, and 5,001 make more.
     const getCompareSource = (count: number) => `
       const words = [${Array.from({ length: count }, (_, index) => `"w${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
 
-    it("compares the strings of a program whose pairs the table holds", async () => {
-      expect((await checkScript(getCompareSource(40))).message).toBeUndefined();
+    it("compares the strings of a program whose ranks the table holds", async () => {
+      expect((await checkScript(getCompareSource(80))).message).toBeUndefined();
     });
 
-    it("stops at a compare of a program whose pairs the table can't hold", async () => {
-      expect((await checkScript(getCompareSource(80))).message).toContain("tla-ts can't");
+    it("stops at a compare of a program whose ranks the table can't hold", async () => {
+      expect((await checkScript(getCompareSource(5001))).message).toContain("tla-ts can't");
     });
   });
 
