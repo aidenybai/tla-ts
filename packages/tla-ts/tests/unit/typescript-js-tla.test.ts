@@ -2554,6 +2554,31 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("reads the locales that a template or a sum writes of a literal prefix", () => {
+    const getSource = (expected: string) => `
+      const result = [
+        ...["h11", "h23"].map(
+          (cycle) =>
+            new Intl.DateTimeFormat(\`de-u-hc-\${cycle}\`, { hour: "numeric" }).resolvedOptions().hourCycle,
+        ),
+        Intl.getCanonicalLocales("und-u-ks-" + ["primary"][0])[0],
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      const expected = "h11,h23,und-u-ks-level1";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "h11,h23,und-u-ks-primary";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("constructs the Intl objects whose options read no locale data", () => {
     const getSource = (expected: string) => `
       const read: string[] = [];

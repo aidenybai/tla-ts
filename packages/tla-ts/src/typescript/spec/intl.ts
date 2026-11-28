@@ -28,6 +28,9 @@ interface Literals {
   // undefined, and whether a call names others.
   locales: Map<string, (string | string[] | undefined)[]>;
   openLocales: Set<string>;
+  // The tags that a template or a sum of a literal prefix of subtags and another expression may
+  // write, such as `de-u-hc-${value}`, of each subtag sequence the program writes after it.
+  tags: Set<string>;
 }
 
 // A service of Intl that HostIntl answers for: the options its constructor reads, by the values a
@@ -326,8 +329,10 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
     objects: [],
     locales: new Map(),
     openLocales: new Set(),
+    tags: new Set(),
   };
   const subclasses = new Map<string, string>();
+  const prefixes: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.name !== undefined) {
       const base = node.heritageClauses?.[0]?.types[0]?.expression;
@@ -415,9 +420,29 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       } else if (list !== undefined) named.push(list);
       else literals.openLocales.add(name);
     }
+    const prefix =
+      ts.isTemplateExpression(node) &&
+      node.templateSpans.length === 1 &&
+      node.templateSpans[0].literal.text === ""
+        ? node.head.text
+        : ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+            (ts.isStringLiteral(node.left) || ts.isNoSubstitutionTemplateLiteral(node.left)) &&
+            getLiteralValue(node.right) === undefined
+          ? node.left.text
+          : undefined;
+    if (prefix !== undefined && /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*-$/.test(prefix)) {
+      prefixes.push(prefix);
+    }
     ts.forEachChild(node, visit);
   };
   for (const sourceFile of sourceFiles) visit(sourceFile);
+  const subtags = [...literals.strings].filter((text) =>
+    /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text),
+  );
+  for (const prefix of prefixes) {
+    for (const subtag of subtags) literals.tags.add(prefix + subtag);
+  }
   // A program that calls BigInt may convert any integer it writes, as test262's MayNeedBigInt does.
   if (sourceFiles.some((sourceFile) => /\bBigInt\(/.test(sourceFile.text))) {
     for (const value of literals.numbers.values()) {
@@ -485,7 +510,7 @@ const getLocaleCandidates = (service: Service, literals: Literals) => {
   // A call whose locales the program computes may take any tag or list of tags it writes.
   const open = names.some((name) => literals.openLocales.has(name))
     ? [
-        ...[...literals.strings].filter(isTag),
+        ...[...literals.strings, ...literals.tags].filter(isTag),
         ...literals.lists.filter((list) => list.length > 1 && list.every(isTag)),
       ]
     : [];
@@ -1492,5 +1517,5 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
           : `HostIntl(key) ==\n  ${defaultLocales.size === 0 ? "" : "LET read == IF Len(key) = 4 /\\ key[1] \\in DOMAIN IntlDefaultLocales /\\ key[2][1] \\in IntlDefaultLocales[key[1]]\n              THEN [key EXCEPT ![2][1] = <<>>]\n              ELSE key\n  IN "}CASE ${[...tables.map((table) => `${tableKey} \\in DOMAIN ${table.name} -> ${table.name}[${tableKey}]`), `OTHER -> [found |-> "unknown"]`].join("\n    [] ")}`,
     },
   ];
-  return { definitions, strings, literals: literals.strings };
+  return { definitions, strings, literals: new Set([...literals.strings, ...literals.tags]) };
 };
