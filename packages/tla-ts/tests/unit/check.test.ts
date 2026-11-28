@@ -1975,6 +1975,40 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("reads the integer an IF tree of <= tests dispatches on once, and again at each test under a prime", async () => {
+    const printed: string[] = [];
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nRead(n) == IF PrintT(<<"read", n>>) THEN n ELSE 0\nPick(n) == LET Id(y) == y IN IF n <= 2 THEN IF n <= 1 THEN "a" ELSE "b" ELSE IF n <= 3 THEN "c" ELSE "d"\nASSUME Pick(Read(3)) = "c"\nInit == x = 0\nNext == x < 5 /\\ x\' = x + 1 /\\ PrintT(<<x, Pick(Read(x)), (Pick(Read(x)))\'>>)\n====',
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      onPrint: (text) => printed.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(printed).toEqual([
+      '<<"read", 3>>',
+      '<<"read", 0>>',
+      '<<"read", 1>>',
+      '<<"read", 1>>',
+      '<<0, "a", "a">>',
+      '<<"read", 1>>',
+      '<<"read", 2>>',
+      '<<"read", 2>>',
+      '<<1, "a", "b">>',
+      '<<"read", 2>>',
+      '<<"read", 3>>',
+      '<<"read", 3>>',
+      '<<2, "b", "c">>',
+      '<<"read", 3>>',
+      '<<"read", 4>>',
+      '<<"read", 4>>',
+      '<<3, "c", "d">>',
+      '<<"read", 4>>',
+      '<<"read", 5>>',
+      '<<"read", 5>>',
+      '<<4, "d", "d">>',
+    ]);
+  });
+
   it("evaluates an argument again under ENABLED when a lazy function keeps the parameter that a compiled call reads first", async () => {
     const printed: string[] = [];
     const result = await check({

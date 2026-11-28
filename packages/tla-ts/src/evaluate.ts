@@ -1421,6 +1421,16 @@ const forceThunk = (thunk: Thunk, context: Context) => {
   return value;
 };
 
+// TLC reads a parameter again at each use, which evaluates its LazyValue again under a prime.
+const isReadCached = (binding: Binding | undefined, value: Value, context: Context) =>
+  binding?.kind === "Value" ||
+  (binding?.kind === "Thunk" &&
+    (binding.isReleased || (context.isPrimed !== true && context.next !== NULL_STATE)) &&
+    binding.cache === value &&
+    binding.control === context.environment.runtime.evalControl &&
+    (binding.state === undefined || binding.state === context.state) &&
+    (binding.next === undefined || binding.next === context.next));
+
 export const getDefinitionClosure = (definition: Definition & { kind: "Operator" }): Closure => ({
   kind: "Closure",
   name: definition.name,
@@ -3712,6 +3722,104 @@ const compileRecord = (recordFields: RecordField[], environment: Environment): E
     );
 };
 
+const getBoundTest = (expression: Expression, environment: Environment) => {
+  if (expression.kind !== "If" || environment.bodyValues.has(expression)) return undefined;
+  const condition = expression.condition;
+  if (
+    condition.kind !== "Apply" ||
+    condition.operator !== "<=" ||
+    condition.args.length !== 2 ||
+    isLocallyResolved(condition)
+  ) {
+    return undefined;
+  }
+  const subject = condition.args[0];
+  const bound = condition.args[1];
+  return subject.kind === "Identifier" &&
+    isLocallyResolved(subject) &&
+    !subject.resolution?.isSelf &&
+    environment.boundSubstitutions.references.get(subject) === undefined &&
+    bound.kind === "Number" &&
+    isTlcInteger(bound.value)
+    ? {
+        subject,
+        bound: bound.value,
+        consequent: expression.consequent,
+        alternative: expression.alternative,
+      }
+    : undefined;
+};
+
+interface BoundRange {
+  expression: Expression;
+  low: number;
+  high: number;
+}
+
+const compileBoundDispatch = (
+  expression: Expression & { kind: "If" },
+  environment: Environment,
+): Evaluator | undefined => {
+  if (environment.coverage || environment.callStack) return undefined;
+  const test = getBoundTest(expression, environment);
+  const lessOrEqual = resolveGlobalOperator("<=", environment);
+  if (
+    test === undefined ||
+    lessOrEqual?.kind !== "Builtin" ||
+    lessOrEqual.name !== "<=" ||
+    lessOrEqual.isLazy ||
+    lessOrEqual.evaluateBinary === undefined
+  ) {
+    return undefined;
+  }
+  const evaluateLessOrEqual = lessOrEqual.evaluateBinary;
+  const name = test.subject.name;
+  const uppers: number[] = [];
+  const leaves: Evaluator[] = [];
+  const pending: BoundRange[] = [{ expression, low: -Infinity, high: Infinity }];
+  for (let range = pending.pop(); range !== undefined; range = pending.pop()) {
+    const inner = getBoundTest(range.expression, environment);
+    if (inner !== undefined && inner.subject.name === name) {
+      pending.push(
+        {
+          expression: inner.alternative,
+          low: Math.max(range.low, inner.bound + 1),
+          high: range.high,
+        },
+        { expression: inner.consequent, low: range.low, high: Math.min(range.high, inner.bound) },
+      );
+    } else if (range.low <= range.high) {
+      uppers.push(range.high);
+      leaves.push(getEvaluator(range.expression, environment));
+    }
+  }
+  const subject = getEvaluator(test.subject, environment);
+  const bound = test.bound;
+  let consequent: Evaluator | undefined;
+  let alternative: Evaluator | undefined;
+  return (context) => {
+    const value = subject(context);
+    if (
+      typeof value === "number" &&
+      isReadCached(lookupScope(context.scope, name), value, context)
+    ) {
+      let low = 0;
+      let high = uppers.length - 1;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (uppers[middle] < value) low = middle + 1;
+        else high = middle;
+      }
+      return leaves[low](context);
+    }
+    const condition = evaluateLessOrEqual(value, bound);
+    if (typeof condition !== "boolean") throw createConditionError(expression, condition);
+    return condition
+      ? (consequent ??= getEvaluator(expression.consequent, environment))(context)
+      : (alternative ??= getEvaluator(expression.alternative, environment))(context);
+  };
+};
+
 const compile = (expression: Expression, environment: Environment): Evaluator => {
   const bodyValue = environment.bodyValues.get(expression);
   if (bodyValue !== undefined) return () => bodyValue;
@@ -3789,6 +3897,8 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
         environment,
       );
     case "If": {
+      const dispatch = compileBoundDispatch(expression, environment);
+      if (dispatch !== undefined) return dispatch;
       const condition = getChildEvaluator(expression.condition);
       const consequent = getChildEvaluator(expression.consequent);
       const alternative = getChildEvaluator(expression.alternative);
