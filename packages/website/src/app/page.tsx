@@ -40,7 +40,7 @@ const Page = () => (
         </div>
       </Hero.Body>
     </Hero.Root>
-    <div className="mt-20 flex flex-col gap-20">
+    <div className="mt-12 flex flex-col gap-12">
       <Section.Root>
         <Section.Title>How it works</Section.Title>
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
