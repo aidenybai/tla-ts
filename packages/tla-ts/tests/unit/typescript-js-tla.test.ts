@@ -4793,6 +4793,110 @@ describe("ports test262's harness includes", () => {
     }, 120_000);
   });
 
+  describe("propertyHelper.js", () => {
+    const port = `
+      class Test262Error extends Error {}
+      function assert(value: unknown, message?: string) {
+        if (value !== true) throw new Test262Error(message);
+      }
+      assert.sameValue = (actual: unknown, expected: unknown, message?: string) =>
+        assert(Object.is(actual, expected), message);
+      ${readPort("test262-property-helper.ts")}
+    `;
+    const uses = `
+      verifyPrimordialCallableProperty(Math, "max", "max", 2, undefined, { restore: true });
+      verifyPrimordialAccessorProperty(Map.prototype, "size", { get: {} }, { restore: true });
+      verifyCallableProperty(Map.prototype, Symbol.iterator, "entries", 0);
+    `;
+
+    it("verifies a built-in function's name and length and a built-in getter", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    });
+
+    it("rejects a built-in function of another length and an accessor with no setter", async () => {
+      const length = 'verifyPrimordialCallableProperty(Math, "max", "max", 1);';
+      expect(getNodeError(port + length)).toContain("max length value should be 1");
+      expect((await checkScript(port + length)).message).toContain(THREW);
+      const setter =
+        'verifyPrimordialAccessorProperty(Map.prototype, "size", { get: {}, set: {} });';
+      expect(getNodeError(port + setter)).toContain("size setter should be a function");
+      expect((await checkScript(port + setter)).message).toContain(THREW);
+    });
+  });
+
+  describe("wellKnownIntrinsicObjects.js", () => {
+    const port =
+      "class Test262Error extends Error {}\n" + readPort("test262-well-known-intrinsic-objects.ts");
+    const uses = `
+      if (Object.getPrototypeOf(async () => {}) !== getWellKnownIntrinsicObject("%AsyncFunction%").prototype) throw new Error("AsyncFunction");
+      if (getWellKnownIntrinsicObject("%ArrayIteratorPrototype%") !== Object.getPrototypeOf([].values())) throw new Error("ArrayIteratorPrototype");
+      if (getWellKnownIntrinsicObject("%Function%") !== Function) throw new Error("Function");
+      let isUnobtainable = false;
+      try {
+        getWellKnownIntrinsicObject("%AsyncFromSyncIteratorPrototype%");
+      } catch (error) {
+        isUnobtainable = String(error).includes("could not obtain");
+      }
+      if (!isUnobtainable) throw new Error("AsyncFromSyncIteratorPrototype");
+    `;
+
+    it("gets each intrinsic that code can reach", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    }, 120_000);
+
+    it("rejects a name that names no intrinsic and tells intrinsics apart", async () => {
+      const unknown = 'getWellKnownIntrinsicObject("%NotSoWellKnownIntrinsicObject%");';
+      expect(getNodeError(port + unknown)).toContain("unknown well-known intrinsic");
+      expect((await checkScript(port + unknown)).message).toContain(THREW);
+      const other =
+        'if (getWellKnownIntrinsicObject("%GeneratorFunction%") === (async function () {}).constructor) throw new Error("same");';
+      expect(getNodeError(port + other)).toBeUndefined();
+      expect((await checkScript(port + other)).message).toBeUndefined();
+    }, 120_000);
+  });
+
+  describe("testIntlNumberFormat.js", () => {
+    const port = readPort("test262-test-intl-number-format.ts");
+    const uses = `
+      const long = getUnitSeparators("ja-JP", "long");
+      if (long.prefix !== " " || long.suffix !== " ") throw new Error(JSON.stringify(long));
+      const narrow = getUnitSeparators("ja-JP", "narrow");
+      if (narrow.prefix !== "" || narrow.suffix !== "") throw new Error(JSON.stringify(narrow));
+    `;
+
+    it("reads the separators around a unit", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    }, 120_000);
+
+    it("rejects a separator that the format leaves out", async () => {
+      const wrong =
+        'if (getUnitSeparators("ja-JP", "short").suffix !== "") throw new Error("short");';
+      expect(getNodeError(port + wrong)).toContain("short");
+      expect((await checkScript(port + wrong)).message).toContain(THREW);
+    }, 120_000);
+  });
+
+  // A part of the shell's run checks every sequence of four of its 39 timestamps, too many for a
+  // unit test, so these run its parts past the last, which check none or read past the timestamps.
+  describe("SpiderMonkey's Date shell", () => {
+    const port = ASSERT + readPort("test262-sm-date-shell.ts");
+
+    it("computes each timestamp's offset", async () => {
+      const uses = "runDSTOffsetCachingTestsFraction(1, 40);";
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    }, 120_000);
+
+    it("rejects the offset of a timestamp past the last", async () => {
+      const past = "runDSTOffsetCachingTestsFraction(9, 8);";
+      expect(getNodeError(port + past)).toContain("NaN !== undefined");
+      expect((await checkScript(port + past)).message).toContain(THREW);
+    }, 120_000);
+  });
+
   describe("SpiderMonkey's Math shell", () => {
     const port = readPort("test262-sm-math-shell.ts");
     const near = `
