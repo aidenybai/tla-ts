@@ -1267,6 +1267,18 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return createOk(state, typeShape(["undefined"]), empty);
     }),
+    // HostTimeIn(values): FALSE where each value is a record without a host field, whose field
+    // names TLC finds unequal to HostTime's before it compares any field's value.
+    define("HostTimeIn", 1, (args) => {
+      const values = getTuple(getValue(args[0]));
+      if (values === undefined) return undefined;
+      for (let index = 0; index < values.length; index++) {
+        const value = values[index];
+        if (!isFunction(value) || value.functionClass !== "record") return undefined;
+        if (getField(value, "host") !== undefined) return undefined;
+      }
+      return false;
+    }),
     createBindingOperator(callReplaced, "HasBinding", 3, getHasBinding),
     createBindingOperator(callReplaced, "GetBindingValue", 4, getBindingValue),
     // KeyIndex(list, v): the first index of the list whose entry isn't Empty and is SameValueZero to
