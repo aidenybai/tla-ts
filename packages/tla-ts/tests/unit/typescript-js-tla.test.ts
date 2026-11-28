@@ -4793,6 +4793,38 @@ describe("ports test262's harness includes", () => {
     }, 120_000);
   });
 
+  describe("propertyHelper.js", () => {
+    const port = `
+      class Test262Error extends Error {}
+      function assert(value: unknown, message?: string) {
+        if (value !== true) throw new Test262Error(message);
+      }
+      assert.sameValue = (actual: unknown, expected: unknown, message?: string) =>
+        assert(Object.is(actual, expected), message);
+      ${readPort("test262-property-helper.ts")}
+    `;
+    const uses = `
+      verifyPrimordialCallableProperty(Math, "max", "max", 2, undefined, { restore: true });
+      verifyPrimordialAccessorProperty(Map.prototype, "size", { get: {} }, { restore: true });
+      verifyCallableProperty(Map.prototype, Symbol.iterator, "entries", 0);
+    `;
+
+    it("verifies a built-in function's name and length and a built-in getter", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    });
+
+    it("rejects a built-in function of another length and an accessor with no setter", async () => {
+      const length = 'verifyPrimordialCallableProperty(Math, "max", "max", 1);';
+      expect(getNodeError(port + length)).toContain("max length value should be 1");
+      expect((await checkScript(port + length)).message).toContain(THREW);
+      const setter =
+        'verifyPrimordialAccessorProperty(Map.prototype, "size", { get: {}, set: {} });';
+      expect(getNodeError(port + setter)).toContain("size setter should be a function");
+      expect((await checkScript(port + setter)).message).toContain(THREW);
+    });
+  });
+
   describe("SpiderMonkey's Math shell", () => {
     const port = readPort("test262-sm-math-shell.ts");
     const near = `

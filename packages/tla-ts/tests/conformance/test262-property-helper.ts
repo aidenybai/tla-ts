@@ -9,6 +9,22 @@ interface Properties {
 interface VerifyOptions {
   label?: string;
   restore?: boolean;
+  verifyProperty?: typeof verifyProperty;
+  verifyCallableProperty?: typeof verifyCallableProperty;
+}
+
+// What verifyAccessorProperty expects of a getter or setter: the function itself, or the name and
+// length of a built-in function.
+interface AccessorExpectation {
+  name?: string;
+  length?: number;
+}
+
+interface AccessorDescriptor {
+  get?: Function | AccessorExpectation;
+  set?: Function | AccessorExpectation;
+  enumerable?: boolean;
+  configurable?: boolean;
 }
 
 // propertyHelper.js takes any value. {} | null | undefined is unknown, spelled out because the
@@ -272,4 +288,161 @@ function verifyPrimordialProperty(
 ) {
   verifyProperty(obj, name, desc, options);
   return true;
+}
+
+// Verifies that obj[name] is a function with the name and length of a built-in function, held as a
+// built-in's data property is unless desc says otherwise.
+function verifyCallableProperty(
+  obj: {} | null | undefined,
+  name: PropertyKey,
+  functionName: string | undefined,
+  functionLength: number,
+  desc?: PropertyDescriptor,
+  options?: VerifyOptions,
+) {
+  const label = (options && options.label) || String(name);
+  const propertyVerifier = (options && options.verifyProperty) || verifyProperty;
+  const value = obj && (obj as Properties)[name];
+  assert.sameValue(typeof value, "function", label + " should be a function");
+  const resolvedDesc =
+    desc === undefined ? { writable: true, enumerable: false, configurable: true, value } : desc;
+  if (
+    desc !== undefined &&
+    !Object.prototype.hasOwnProperty.call(desc, "value") &&
+    !Object.prototype.hasOwnProperty.call(desc, "get")
+  ) {
+    desc.value = value;
+  }
+  propertyVerifier(obj, name, resolvedDesc, options);
+  const resolvedName =
+    functionName !== undefined
+      ? functionName
+      : typeof name === "symbol"
+        ? "[" + name.description + "]"
+        : name;
+  propertyVerifier(
+    value as {},
+    "name",
+    {
+      value: resolvedName,
+      writable: false,
+      enumerable: false,
+      configurable: resolvedDesc.configurable,
+    },
+    { label: label + " name", restore: options && options.restore },
+  );
+  propertyVerifier(
+    value as {},
+    "length",
+    {
+      value: functionLength,
+      writable: false,
+      enumerable: false,
+      configurable: resolvedDesc.configurable,
+    },
+    { label: label + " length", restore: options && options.restore },
+  );
+}
+
+// Verifies that obj[name] is an accessor whose getter and setter are those that desc gives, or
+// built-in functions of the names and lengths that it gives, held as a built-in's accessor is
+// unless desc says otherwise.
+function verifyAccessorProperty(
+  obj: object,
+  name: PropertyKey,
+  desc: AccessorDescriptor,
+  options?: VerifyOptions,
+) {
+  const checkGet = Object.prototype.hasOwnProperty.call(desc, "get");
+  const checkSet = Object.prototype.hasOwnProperty.call(desc, "set");
+  assert(checkGet || checkSet, 'verifyAccessorProperty requires at least one of "get" and "set"');
+  const label = (options && options.label) || String(name);
+  const propertyVerifier = (options && options.verifyProperty) || verifyProperty;
+  const callabilityVerifier = (options && options.verifyCallableProperty) || verifyCallableProperty;
+  const originalDesc = Object.getOwnPropertyDescriptor(obj, name)!;
+  const keyName = typeof name === "symbol" ? "[" + name.description + "]" : name;
+  if (checkGet) {
+    const expectGetter = desc.get;
+    const getterLabel = label + " getter";
+    if (expectGetter === undefined || typeof expectGetter === "function") {
+      assert.sameValue(originalDesc.get, expectGetter, getterLabel);
+    } else {
+      callabilityVerifier(
+        originalDesc,
+        "get",
+        expectGetter.name === undefined ? "get " + keyName : expectGetter.name,
+        expectGetter.length !== undefined ? expectGetter.length : 0,
+        {},
+        { label: getterLabel },
+      );
+    }
+  }
+  if (checkSet) {
+    const expectSetter = desc.set;
+    const setterLabel = label + " setter";
+    if (expectSetter === undefined || typeof expectSetter === "function") {
+      assert.sameValue(originalDesc.set, expectSetter, setterLabel);
+    } else {
+      callabilityVerifier(
+        originalDesc,
+        "set",
+        expectSetter.name === undefined ? "set " + keyName : expectSetter.name,
+        expectSetter.length !== undefined ? expectSetter.length : 1,
+        {},
+        { label: setterLabel },
+      );
+    }
+  }
+  const resolvedDesc: PropertyDescriptor = { get: originalDesc.get, set: originalDesc.set };
+  if (!Object.prototype.hasOwnProperty.call(desc, "enumerable")) {
+    resolvedDesc.enumerable = false;
+  } else if (desc.enumerable !== undefined) {
+    resolvedDesc.enumerable = desc.enumerable;
+  }
+  if (!Object.prototype.hasOwnProperty.call(desc, "configurable")) {
+    resolvedDesc.configurable = true;
+  } else if (desc.configurable !== undefined) {
+    resolvedDesc.configurable = desc.configurable;
+  }
+  propertyVerifier(obj, name, resolvedDesc, options);
+}
+
+function verifyPrimordialCallableProperty(
+  obj: {} | null | undefined,
+  name: PropertyKey,
+  functionName: string | undefined,
+  functionLength: number,
+  desc?: PropertyDescriptor,
+  options?: VerifyOptions,
+) {
+  const resolvedOptions: VerifyOptions = {
+    verifyProperty:
+      options && options.verifyProperty !== undefined
+        ? options.verifyProperty
+        : verifyPrimordialProperty,
+  };
+  if (options && options.label !== undefined) resolvedOptions.label = options.label;
+  if (options && options.restore !== undefined) resolvedOptions.restore = options.restore;
+  return verifyCallableProperty(obj, name, functionName, functionLength, desc, resolvedOptions);
+}
+
+function verifyPrimordialAccessorProperty(
+  obj: object,
+  name: PropertyKey,
+  desc: AccessorDescriptor,
+  options?: VerifyOptions,
+) {
+  const resolvedOptions: VerifyOptions = {
+    verifyProperty:
+      options && options.verifyProperty !== undefined
+        ? options.verifyProperty
+        : verifyPrimordialProperty,
+    verifyCallableProperty:
+      options && options.verifyCallableProperty !== undefined
+        ? options.verifyCallableProperty
+        : verifyPrimordialCallableProperty,
+  };
+  if (options && options.label !== undefined) resolvedOptions.label = options.label;
+  if (options && options.restore !== undefined) resolvedOptions.restore = options.restore;
+  return verifyAccessorProperty(obj, name, desc, resolvedOptions);
 }
