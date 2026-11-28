@@ -978,12 +978,10 @@ const SERVICES: Service[] = [
         ", ",
       )}>>, ${bag.fractionalDigits === undefined ? "Empty" : String(Math.floor(Number(bag.fractionalDigits)))}`,
     getMethods: (format: object, literals, words, most) => {
-      const methods = new Map<string, string | undefined>([
-        [`"construct", <<>>`, `[found |-> "value", value |-> True]`],
-      ]);
+      const methods = new Map<string, string | undefined>();
       if (["format", "formatToParts", "toLocaleString"].some((word) => words.has(word))) {
-        // Each duration is an entry of its own, after construct's.
-        if (methods.size + literals.durations.size > most) return undefined;
+        // Each duration is an entry of its own.
+        if (literals.durations.size > most) return undefined;
         for (const [key, value] of literals.durations) {
           methods.set(
             `"formatToParts", <<${key}>>`,
@@ -1351,6 +1349,14 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         const config = `<<<<${units}>>, ${read}>>`;
         if (configs.has(config)) continue;
         configs.set(config, object);
+        // A DurationFormat's construct, which JS.tla asks before any of its methods, whatever else
+        // the table holds.
+        if (service.name === "DurationFormat") {
+          entries.set(
+            `<<"${service.name}", ${config}, "construct", <<>>>>`,
+            `[found |-> "value", value |-> True]`,
+          );
+        }
         entries.set(
           `<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`,
           `[found |-> "options", pairs |-> <<${pairs.map(([key, value]) => `<<${getUnitsOf(String(key))}, ${value}>>`).join(", ")}>>]`,

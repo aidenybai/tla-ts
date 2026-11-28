@@ -2531,6 +2531,29 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  // The formats of 412 numbers, their negations, and the seven a program always may take are 831
+  // answers, so the default and five of the tags that a program computes fill HostIntl's table
+  // with the options of all fourteen.
+  describe("constructs a DurationFormat whose answers a full table leaves out", () => {
+    const getSource = (expected: string) => `
+      const tags = ["en", "de", "fr", "es", "it", "ja", "ko", "nl", "pt", "ru", "sv", "tr"];
+      const values = [${Array.from({ length: 412 }, (_, index) => index + 0.5).join(", ")}];
+      new Intl.NumberFormat(tags[0]).format(values[0]);
+      const result = new Intl.DurationFormat("en").resolvedOptions().style;
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("short")))).not.toThrow();
+      expect((await checkScript(getSource("short"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("long")))).toThrow();
+      expect((await checkScript(getSource("long"))).message).toContain(THREW);
+    });
+  });
+
   describe("constructs the Intl objects whose options read no locale data", () => {
     const getSource = (expected: string) => `
       const read: string[] = [];
