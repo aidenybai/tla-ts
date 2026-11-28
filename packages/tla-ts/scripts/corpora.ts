@@ -62,15 +62,38 @@ const findCorpusFiles = (isIncluded: (path: string) => boolean): CorpusModule[] 
       .map((path) => ({ id: `${corpus.name}/${relative(root, path)}`, path }));
   });
 
+interface ManifestModel {
+  path: string;
+  runtime: string;
+  mode: string;
+}
+
+interface Manifest {
+  modules: { path: string; models: ManifestModel[] }[];
+}
+
+const EXAMPLES_DIRECTORY = join(CORPORA_DIRECTORY, "examples");
+
+export const findManifestModel = (configPath: string) => {
+  const manifestPath = join(dirname(configPath), "manifest.json");
+  if (!existsSync(manifestPath)) return undefined;
+  const manifest: Manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  return manifest.modules
+    .flatMap((module) =>
+      module.models.map((model) => ({ specPath: join(EXAMPLES_DIRECTORY, module.path), model })),
+    )
+    .find((entry) => entry.model.path === relative(EXAMPLES_DIRECTORY, configPath));
+};
+
 export const findModels = (): CorpusModel[] =>
-  findCorpusFiles(
-    (path) => path.endsWith(".cfg") && existsSync(path.replace(/\.cfg$/, ".tla")),
-  ).map((config) => ({
-    id: config.id,
-    directory: dirname(config.path),
-    specPath: config.path.replace(/\.cfg$/, ".tla"),
-    configPath: config.path,
-  }));
+  findCorpusFiles((path) => path.endsWith(".cfg"))
+    .map((config) => ({
+      id: config.id,
+      directory: dirname(config.path),
+      specPath: findManifestModel(config.path)?.specPath ?? config.path.replace(/\.cfg$/, ".tla"),
+      configPath: config.path,
+    }))
+    .filter((model) => existsSync(model.specPath));
 
 export const findModules = () => findCorpusFiles((path) => path.endsWith(".tla"));
 
