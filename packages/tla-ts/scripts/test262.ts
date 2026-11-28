@@ -164,6 +164,10 @@ const PORTED_INCLUDES = new Map([
   ],
   ["testIntl.js", readFileSync(join(CONFORMANCE_DIRECTORY, "test262-test-intl.ts"), "utf8")],
   [
+    "testIntlNumberFormat.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-test-intl-number-format.ts"), "utf8"),
+  ],
+  [
     "wellKnownIntrinsicObjects.js",
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-well-known-intrinsic-objects.ts"), "utf8"),
   ],

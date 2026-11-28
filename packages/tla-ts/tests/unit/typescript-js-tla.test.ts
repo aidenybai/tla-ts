@@ -4857,6 +4857,28 @@ describe("ports test262's harness includes", () => {
     }, 120_000);
   });
 
+  describe("testIntlNumberFormat.js", () => {
+    const port = readPort("test262-test-intl-number-format.ts");
+    const uses = `
+      const long = getUnitSeparators("ja-JP", "long");
+      if (long.prefix !== " " || long.suffix !== " ") throw new Error(JSON.stringify(long));
+      const narrow = getUnitSeparators("ja-JP", "narrow");
+      if (narrow.prefix !== "" || narrow.suffix !== "") throw new Error(JSON.stringify(narrow));
+    `;
+
+    it("reads the separators around a unit", async () => {
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    }, 120_000);
+
+    it("rejects a separator that the format leaves out", async () => {
+      const wrong =
+        'if (getUnitSeparators("ja-JP", "short").suffix !== "") throw new Error("short");';
+      expect(getNodeError(port + wrong)).toContain("short");
+      expect((await checkScript(port + wrong)).message).toContain(THREW);
+    }, 120_000);
+  });
+
   describe("SpiderMonkey's Math shell", () => {
     const port = readPort("test262-sm-math-shell.ts");
     const near = `
