@@ -58,6 +58,11 @@ const OVERRIDDEN_MODULES = new Map([
   ["Q", "---- MODULE Q ----\nEXTENDS P\nval == None\n===="],
 ]);
 
+const SELF_INSTANCING_MODULES = new Map([
+  ["N", "---- MODULE N ----\nEXTENDS Naturals\nCONSTANT K\nD(a) == a + K\nE(a) == D(a) + 10\n===="],
+  ["O", "---- MODULE O ----\nEXTENDS N\n===="],
+]);
+
 const DUPLICATE_VARIABLE_MODULES = new Map([
   ["P1", "---- MODULE P1 ----\nVARIABLE y\nf1 == y\n===="],
   ["P2", "---- MODULE P2 ----\nVARIABLE y\nf2 == y\n===="],
@@ -472,6 +477,40 @@ describe("INSTANCE matches TLC", () => {
       1,
     ]);
   });
+
+  it.each([
+    ["a LET instance of its module", "LET I == INSTANCE N IN I!D(a) * 2", "<<4, 14, 14, 26>>"],
+    [
+      "a LET instance of a module that extends it",
+      "LET I == INSTANCE O IN I!D(a) * 2",
+      "<<4, 14, 14, 26>>",
+    ],
+    [
+      "a LET instance that substitutes a constant",
+      "LET I == INSTANCE N WITH K <- 5 IN I!D(a) * 2",
+      "<<12, 22, 22, 22>>",
+    ],
+    [
+      "a LET instance, reading the constant an enclosing instance substitutes",
+      "LET I == INSTANCE N IN I!D(a) * 2 + K",
+      "<<5, 15, 15, 33>>",
+    ],
+  ])(
+    "redirects a root definition to a target that calls it through %s, as TLC does",
+    async (_shape, target, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS N\nVARIABLE x\nRepl(a) == ${target}\nInit == x = <<D(1), E(1), LET J == INSTANCE N IN J!E(1), LET W == INSTANCE N WITH K <- 7 IN W!E(1)>>\nNext == UNCHANGED x\nInv == x = ${expected}\n====`,
+        config: "CONSTANTS K = 1 D <- Repl\nINIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) => SELF_INSTANCING_MODULES.get(name),
+      });
+      expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+        "success",
+        2,
+        1,
+        1,
+      ]);
+    },
+  );
 
   it.each([
     [
