@@ -2403,6 +2403,37 @@ describe("compiles scripts by specializing JS.tla", () => {
   );
 
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
+    "rejects a Chinese or Dangi year past Temporal's limits before it computes its months",
+    () => {
+      const getSource = (expected: string) => `
+      let errors = "";
+      for (const year of [999999, -999999]) {
+        try {
+          Temporal.PlainMonthDay.from({ year, monthCode: "M06L", day: 30, calendar: "chinese" });
+        } catch (error) {
+          errors += (error as Error).name + ";";
+        }
+      }
+      const day = Temporal.PlainMonthDay.from({ year: 2000, monthCode: "M05", day: 1, calendar: "dangi" });
+      const result = [errors, day.toString()].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+      it("agrees with Node", async () => {
+        const expected = "RangeError;RangeError;|1972-06-11[u-ca=dangi]";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong = "RangeError;|1972-06-11[u-ca=dangi]";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    },
+  );
+
+  describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "reads the time zones that Node takes, by their links and names joined of parts",
     () => {
       const getSource = (expected: string) => `
