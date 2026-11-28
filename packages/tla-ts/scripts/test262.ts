@@ -159,6 +159,10 @@ const PORTED_INCLUDES = new Map([
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-set-shell.ts"), "utf8"),
   ],
   [
+    "sm/non262-Date-shell.js",
+    readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-date-shell.ts"), "utf8"),
+  ],
+  [
     "sm/non262-TypedArray-shell.js",
     readFileSync(join(CONFORMANCE_DIRECTORY, "test262-sm-typed-array-shell.ts"), "utf8"),
   ],

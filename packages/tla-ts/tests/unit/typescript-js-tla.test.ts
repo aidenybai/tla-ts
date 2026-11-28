@@ -4879,6 +4879,24 @@ describe("ports test262's harness includes", () => {
     }, 120_000);
   });
 
+  // A part of the shell's run checks every sequence of four of its 39 timestamps, too many for a
+  // unit test, so these run its parts past the last, which check none or read past the timestamps.
+  describe("SpiderMonkey's Date shell", () => {
+    const port = ASSERT + readPort("test262-sm-date-shell.ts");
+
+    it("computes each timestamp's offset", async () => {
+      const uses = "runDSTOffsetCachingTestsFraction(1, 40);";
+      expect(getNodeError(port + uses)).toBeUndefined();
+      expect((await checkScript(port + uses)).message).toBeUndefined();
+    }, 120_000);
+
+    it("rejects the offset of a timestamp past the last", async () => {
+      const past = "runDSTOffsetCachingTestsFraction(9, 8);";
+      expect(getNodeError(port + past)).toContain("NaN !== undefined");
+      expect((await checkScript(port + past)).message).toContain(THREW);
+    }, 120_000);
+  });
+
   describe("SpiderMonkey's Math shell", () => {
     const port = readPort("test262-sm-math-shell.ts");
     const near = `
