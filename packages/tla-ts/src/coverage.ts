@@ -1818,8 +1818,13 @@ const getLeadingZeros = (value: bigint) => {
   return high === 0 ? 32 + Math.clz32(Number(value & 0xffffffffn)) : Math.clz32(high);
 };
 
-export const countCoverageVariables = (coverage: Coverage, state: Value[]) =>
+export const countCoverageVariables = (
+  coverage: Coverage,
+  state: Value[],
+  countedState: Value[] | undefined,
+) =>
   state.forEach((value, variable) => {
+    if (value === countedState?.[variable]) return;
     const fingerprint = getTlcFingerprint([value]);
     const register = Number(fingerprint >> BigInt(64 - REGISTER_BITS));
     const rest = BigInt.asUintN(64, (fingerprint << BigInt(REGISTER_BITS)) | (1n << 9n));

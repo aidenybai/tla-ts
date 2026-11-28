@@ -1462,7 +1462,10 @@ const searchStates = (
     }
     if (propertyViolation) reportContinuedViolation("liveness-violation", propertyViolation);
     if (!isNew) return undefined;
-    if (coverage) countCoverageVariables(coverage, successor.state);
+    // TLC counts only successors, so the registers hold none of an initial state's values.
+    if (coverage) {
+      countCoverageVariables(coverage, successor.state, parents[index] === -1 ? undefined : state);
+    }
     if (!isCanonicalizedFirst) canonicalizeState(successor.state);
     markSeenState(seenStates, found.hash, states.length);
     if (pendingStates) {
