@@ -481,8 +481,13 @@ const getBags = (service: Service, literals: Literals) => {
 const getLocaleCandidates = (service: Service, literals: Literals) => {
   const names = [service.name, ...service.callers];
   const named = names.flatMap((name) => literals.locales.get(name) ?? []);
+  const isTag = (text: string) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text);
+  // A call whose locales the program computes may take any tag or list of tags it writes.
   const open = names.some((name) => literals.openLocales.has(name))
-    ? [...literals.strings].filter((text) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text))
+    ? [
+        ...[...literals.strings].filter(isTag),
+        ...literals.lists.filter((list) => list.length > 1 && list.every(isTag)),
+      ]
     : [];
   return [undefined, ...named, ...open];
 };

@@ -2510,6 +2510,27 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("constructs an Intl object of a list of locales that the program names by a variable", () => {
+    const getSource = (expected: string) => `
+      const locales = ["tlh", "id", "en"];
+      const rules = new Intl.PluralRules(locales);
+      const result = [rules.select(1), rules.resolvedOptions().locale].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      const expected = "other|id";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "one|id";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("constructs the Intl objects whose options read no locale data", () => {
     const getSource = (expected: string) => `
       const read: string[] = [];
