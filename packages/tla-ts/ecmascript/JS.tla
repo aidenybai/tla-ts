@@ -5961,7 +5961,8 @@ OrdinaryDefineOwnProperty(s, v, k, d) ==
   IN Ok(SetO(s, v, r.o), Bool(r.ok))
 \* The exotic objects' internal methods, chosen by class. Each returns a result [s, c].
 GetPrototypeOf(s, v) ==
-  IF O(s, v).class = "proxy" THEN ProxyGetPrototypeOf(s, v) ELSE Ok(s, O(s, v).proto)
+  LET o == O(s, v) IN
+  IF o.class = "proxy" THEN ProxyGetPrototypeOf(s, v) ELSE Ok(s, o.proto)
 SetPrototypeOf(s, v, proto) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxySetPrototypeOf(s, v, proto)
@@ -6297,7 +6298,7 @@ CanonicalNumericIndexString(units) ==
        IF NumToString(n) = units THEN Num(n) ELSE Undefined
 \* Testing and comparison (§7.2).
 RequireObjectCoercible(s, v) == IF IsNullish(v) THEN ThrowTypeError(s) ELSE Ok(s, v)
-IsCallable(s, v) == IsObject(v) /\ O(s, v).class \in CallableClasses /\ IsCallableObject(O(s, v))
+IsCallable(s, v) == IsObject(v) /\ LET o == O(s, v) IN o.class \in CallableClasses /\ IsCallableObject(o)
 IsCallableObject(o) == o.class # "proxy" \/ o.slots.callable
 IsConstructor(s, v) ==
   IsObject(v) /\ O(s, v).class \in CallableClasses /\ O(s, v).slots.constructor

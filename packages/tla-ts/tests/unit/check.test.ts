@@ -1975,6 +1975,18 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("evaluates an argument again under ENABLED when a lazy function keeps the parameter that a compiled call reads first", async () => {
+    const printed: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nKeep(a) == IF a THEN [y \\in Nat |-> a] ELSE [y \\in Nat |-> a]\nMark(n) == Keep(n = n)\nC == <<Mark(PrintT(1)), Mark(PrintT(2))>>\nInit == x = 0\nNext == x' = x\nInv == ENABLED (C[2][1] /\\ x' = x)\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      onPrint: (text) => printed.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(printed).toEqual(["1", "2", "2"]);
+  });
+
   it("keeps the tuple of a lazy function whose body names a LET definition when nothing in the spec prints or draws", async () => {
     const result = await check({
       source:

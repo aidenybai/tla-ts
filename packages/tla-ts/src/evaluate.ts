@@ -428,8 +428,10 @@ export const getFieldSelector = (expression: Expression & { kind: "FieldAccess" 
       value.kind === "Function" &&
       value.functionClass === "record"
     ) {
-      const index = value.domain.indexOf(field);
-      if (index !== -1) return value.range[index];
+      const domain = value.domain;
+      for (let index = 0; index < domain.length; index++) {
+        if (domain[index] === field) return value.range[index];
+      }
     }
     if (!isFunctionValue(value)) {
       throw new TlaEvaluationError(
