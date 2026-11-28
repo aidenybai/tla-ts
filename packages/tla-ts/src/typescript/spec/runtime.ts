@@ -2231,7 +2231,7 @@ const LOCAL_PATCHES = [
     from: `IF v.type # "reference" THEN Ok(s, v)`,
     to: `IF v.type # "reference" THEN Ok(s, v)
   ELSE IF v.base.type = "local" THEN LocalValue(s, v.base.slot)
-  ELSE IF v.base.type = "object" /\\ OwnNamedData(O(s, v.base), v.name, GetClasses) THEN Ok(s, O(s, v.base).props[NamedBucket][v.name].value)`,
+  ELSE LET o == O(s, v.base) IN IF v.base.type = "object" /\\ OwnNamedData(o, v.name, GetClasses) THEN Ok(s, o.props[NamedBucket][v.name].value)`,
   },
   {
     name: "PutValue",
@@ -2241,8 +2241,8 @@ const LOCAL_PATCHES = [
     IF s.frame[v.base.slot] = Empty THEN ThrowError(s, "ReferenceError")
     ELSE IF v.base.constant THEN ThrowTypeError(s)
     ELSE LocalInitialize(s, v.base.slot, w)
-  ELSE IF v.base.type = "object" /\\ v.this = Empty /\\ OwnNamedData(O(s, v.base), v.name, SetClasses) /\\ O(s, v.base).props[NamedBucket][v.name].writable = True
-  THEN Ok(SetO(s, v.base, [O(s, v.base) EXCEPT !.props[NamedBucket][v.name].value = w]), Empty)`,
+  ELSE LET o == O(s, v.base) IN IF v.base.type = "object" /\\ v.this = Empty /\\ OwnNamedData(o, v.name, SetClasses) /\\ o.props[NamedBucket][v.name].writable = True
+  THEN Ok(SetO(s, v.base, [o EXCEPT !.props[NamedBucket][v.name].value = w]), Empty)`,
   },
   {
     name: "InitializeReferencedBinding",
@@ -2257,10 +2257,13 @@ const LOCAL_PATCHES = [
   // A bare code's call makes no environment and binds no this, which nothing it runs can observe.
   {
     name: "OrdinaryCallRun",
-    from: `LET p == PrepareForOrdinaryCall(s, f, Undefined)
+    from: `IF O(s, f).slots.classCtor THEN ThrowTypeError(s)
+  ELSE
+    LET p == PrepareForOrdinaryCall(s, f, Undefined)
         b == OrdinaryCallBindThis(p.s, f, p.ctx, this)`,
-    to: `LET fo == O(s, f)
-        p == IF fo.slots.body.bare THEN [s |-> s, ctx |-> Context(fo.slots.env, fo.slots.env, fo.slots.priv, f)]
+    to: `LET fo == O(s, f) IN IF fo.slots.classCtor THEN ThrowTypeError(s)
+  ELSE
+    LET p == IF fo.slots.body.bare THEN [s |-> s, ctx |-> Context(fo.slots.env, fo.slots.env, fo.slots.priv, f)]
              ELSE PrepareForOrdinaryCall(s, f, Undefined)
         b == IF fo.slots.body.bare THEN Ok(p.s, Undefined) ELSE OrdinaryCallBindThis(p.s, f, p.ctx, this)`,
   },
@@ -2315,7 +2318,7 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   {
     name: "LocalValue",
     arity: 3,
-    text: `LocalValue(s, slot, name) == IF s.frame[slot] = Empty THEN ThrowMessage(s, "ReferenceError", BeforeInitialization(name)) ELSE Ok(s, s.frame[slot])`,
+    text: `LocalValue(s, slot, name) == LET value == s.frame[slot] IN IF value = Empty THEN ThrowMessage(s, "ReferenceError", BeforeInitialization(name)) ELSE Ok(s, value)`,
   },
   {
     name: "LocalInitialize",
