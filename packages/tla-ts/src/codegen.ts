@@ -597,10 +597,33 @@ const generateApply = (
     const operation = addReference(generator, builtin.evaluateBinary);
     return `${operation}(${generateExpression(generator, args[0], frame)}, ${generateExpression(generator, args[1], frame)})`;
   }
-  if (!builtin.isLazy && args.every((arg) => isGeneratedValue(arg, frame, environment))) {
-    return `${addReference(generator, builtin)}.evaluate([${args.map((arg) => generateExpression(generator, arg, frame)).join(", ")}], ${frame.context})`;
+  if (
+    !builtin.isLazy &&
+    args.every((arg) => arg.kind === "Lambda" || isGeneratedValue(arg, frame, environment))
+  ) {
+    return `${addReference(generator, builtin)}.evaluate([${args.map((arg) => (arg.kind === "Lambda" ? generateLambda(generator, arg, frame) : generateExpression(generator, arg, frame))).join(", ")}], ${frame.context})`;
   }
   return generateDelegate(generator, expression, frame);
+};
+
+const generateLambda = (
+  generator: Generator,
+  lambda: Expression & { kind: "Lambda" },
+  frame: Frame,
+) => {
+  const values = createLocal(generator);
+  const lambdaFrame = { ...frame, locals: new Map(frame.locals) };
+  const declarations = lambda.params.map((param, index) => {
+    const local = createLocal(generator);
+    lambdaFrame.locals.set(param, local);
+    return `const ${local} = ${values}[${index}];`;
+  });
+  const call = generateHelper(
+    generator,
+    lambdaFrame,
+    (bodyFrame) => `return ${generateExpression(generator, lambda.body, bodyFrame)};`,
+  );
+  return `{ kind: "Operator", name: "LAMBDA", arity: ${lambda.params.length}, call: (${values}) => { ${declarations.join(" ")} return ${call}; } }`;
 };
 
 const isGeneratedValue = (argument: Expression, frame: Frame, environment: Environment) =>
