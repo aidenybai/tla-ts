@@ -34,7 +34,6 @@ interface MazeProps {
 export const Maze = (props: MazeProps) => {
   const [trail, setTrail] = useState<Square[]>([START]);
   const [hasPlayed, setHasPlayed] = useState(false);
-  const isTouch = useMediaQuery("(hover: none) and (pointer: coarse)");
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const player = trail[trail.length - 1];
   const cameFrom = trail.at(-2);
@@ -66,7 +65,7 @@ export const Maze = (props: MazeProps) => {
   return (
     <div
       ref={rootRef}
-      className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[9rem_minmax(0,1fr)] max-sm:items-start max-sm:gap-x-3"
+      className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-start max-sm:gap-x-3"
     >
       <MazeBoard
         label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
@@ -89,32 +88,30 @@ export const Maze = (props: MazeProps) => {
         }}
         className={cn("max-sm:row-span-2", hasBug && "motion-safe:animate-shake")}
       >
-        {!isTouch && (
-          <button
-            type="button"
-            aria-label="Start"
-            disabled={hasPlayed}
-            onClick={() => setHasPlayed(true)}
-            className={cn(
-              "absolute inset-0 flex cursor-pointer items-center justify-center bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none",
-              hasPlayed && "pointer-events-none opacity-0",
-            )}
-          >
-            <span className="grid grid-cols-3 gap-1">
-              {DIRECTIONS.map((direction) => (
-                <KeyCap
-                  key={direction.name}
-                  className={cn(
-                    direction.name === "up" && "col-start-2",
-                    direction.name === "left" && "col-start-1",
-                  )}
-                >
-                  {direction.glyph}
-                </KeyCap>
-              ))}
-            </span>
-          </button>
-        )}
+        <button
+          type="button"
+          aria-label="Start"
+          disabled={hasPlayed}
+          onClick={() => setHasPlayed(true)}
+          className={cn(
+            "absolute inset-0 flex cursor-pointer items-center justify-center bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none pointer-coarse:hidden",
+            hasPlayed && "pointer-events-none opacity-0",
+          )}
+        >
+          <span className="grid grid-cols-3 gap-1">
+            {DIRECTIONS.map((direction) => (
+              <KeyCap
+                key={direction.name}
+                className={cn(
+                  direction.name === "up" && "col-start-2",
+                  direction.name === "left" && "col-start-1",
+                )}
+              >
+                {direction.glyph}
+              </KeyCap>
+            ))}
+          </span>
+        </button>
         {hasBug && (
           <p className="absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-white shadow-raised motion-safe:animate-drop-in">
             <Bug weight="fill" className="size-3" />
@@ -122,24 +119,22 @@ export const Maze = (props: MazeProps) => {
           </p>
         )}
       </MazeBoard>
-      {isTouch && (
-        <div className="grid grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:row-start-2 max-sm:self-end max-sm:justify-self-start">
-          {DIRECTIONS.map((direction) => (
-            <Button
-              key={direction.name}
-              aria-label={`Move ${direction.name}`}
-              onClick={() => call(direction)}
-              className={cn(
-                "size-11 text-base text-foreground",
-                direction.name === "up" && "col-start-2",
-                direction.name === "left" && "col-start-1",
-              )}
-            >
-              {direction.glyph}
-            </Button>
-          ))}
-        </div>
-      )}
+      <div className="hidden pointer-coarse:grid grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:row-start-2 max-sm:self-end max-sm:justify-self-start">
+        {DIRECTIONS.map((direction) => (
+          <Button
+            key={direction.name}
+            aria-label={`Move ${direction.name}`}
+            onClick={() => call(direction)}
+            className={cn(
+              "size-11 text-base text-foreground after:hidden",
+              direction.name === "up" && "col-start-2",
+              direction.name === "left" && "col-start-1",
+            )}
+          >
+            {direction.glyph}
+          </Button>
+        ))}
+      </div>
       <p
         aria-live="polite"
         className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground max-sm:col-start-2 max-sm:row-start-1 max-sm:px-0"
