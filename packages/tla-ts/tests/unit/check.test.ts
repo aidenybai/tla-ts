@@ -1260,6 +1260,29 @@ describe("check matches TLC", () => {
     },
   );
 
+  it.each([
+    ["by default", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", undefined],
+    ["on the interpreter", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", 1000000],
+    [
+      "under the fingerprint TLC takes with a wide string",
+      'Wide == "€"\nInit == y = 1 .. 3\nNext == y\' = {1, 2, 3}',
+      1000000,
+    ],
+    ["as two intervals", "Init == y = 1 .. 3\nNext == y' = 1 .. Cardinality(y)", 1000000],
+    [
+      "as two empty intervals",
+      "Init == y = 1 .. 0\nNext == y' = 5 .. (Cardinality(y) + 3)",
+      1000000,
+    ],
+  ])("stores equal sets as one state %s like TLC", async (_mode, definitions, maxSetSize) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE y\n${definitions}\n====`,
+      config: "INIT Init\nNEXT Next",
+      maxSetSize,
+    });
+    expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([2, 1, 1]);
+  });
+
   it("filters a set by a predicate that ignores the element like TLC", async () => {
     const prints: string[] = [];
     await check({
