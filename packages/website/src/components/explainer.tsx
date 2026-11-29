@@ -639,7 +639,6 @@ export const Explainer = () => {
         for (const row of to.rows) {
           linkedRows.add(row);
           row.style.opacity = String(written);
-          row.style.translate = `${-18 * (1 - written)}px 0`;
         }
         const start = { x: from.right - 8, y: (from.top + from.bottom) / 2 };
         const end = { x: to.left + 4, y: (to.top + to.bottom) / 2 };
@@ -909,9 +908,13 @@ export const Explainer = () => {
           </Panel>
           <Panel
             mark={
-              <span className="rounded-lg bg-[oklch(70%_0.16_250)]/20 px-2.5 py-1 text-2xl font-medium text-[oklch(82%_0.12_250)]">
-                TLA+
-              </span>
+              <img
+                src={`${import.meta.env.BASE_URL}tla-plus-logo.jpg`}
+                alt="TLA+"
+                width={415}
+                height={175}
+                className="h-11 w-auto rounded-md"
+              />
             }
             name="maze.tla"
           >
