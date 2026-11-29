@@ -92,16 +92,17 @@ const CAMERA = {
   amongMany: 0.15,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
-const PLACES = Array.from({ length: 10 }, (_column, column) =>
-  Array.from({ length: 7 }, (_row, row) => ({ column, row: row - 3 })),
-)
-  .flat()
-  .filter((place) => place.column !== 0 || place.row !== 0);
+const PLACES = Array.from({ length: 9 }, (_column, column) =>
+  Array.from({ length: 7 }, (_row, row) => ({ column: column + 1, row: row - 3 })),
+).flat();
 
-// The boards an arrow runs to: the ones nearest the first.
-const POINTED = PLACES.filter((place) => place.column <= 2 && Math.abs(place.row) <= 2).sort(
-  (first, second) => first.column - second.column || first.row - second.row,
-);
+// The boards an arrow runs to: the first, and then the ones nearest it.
+const POINTED = [
+  { column: 0, row: 0 },
+  ...PLACES.filter((place) => place.column <= 2 && Math.abs(place.row) <= 2).sort(
+    (first, second) => first.column - second.column || first.row - second.row,
+  ),
+];
 
 const ease = (from: number, to: number, time: number) => {
   const part = Math.min(1, Math.max(0, (time - from) / (to - from)));
@@ -297,7 +298,11 @@ export const Explainer = () => {
           width: 1,
           depth: 1,
           isNear: true,
-          ...getStep(0, time - PRESS_MS, false),
+          ...getStep(
+            0,
+            time >= ARROWS_MS + 0.6 * HOP_MS ? Number.MAX_SAFE_INTEGER : time - PRESS_MS,
+            false,
+          ),
         },
       ];
       const warping = Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0])));
@@ -309,7 +314,7 @@ export const Explainer = () => {
           const out = (place.column * 9 - GENIE.mouth) / GENIE.length;
           // The arrow's arrival ends a board's check where it stands.
           const hop = POINTED.indexOf(place);
-          const isReached = hop !== -1 && time >= ARROWS_MS + (hop + 0.6) * HOP_MS;
+          const isReached = hop > 0 && time >= ARROWS_MS + (hop + 0.6) * HOP_MS;
           const step = getStep(
             which,
             isReached
@@ -323,8 +328,7 @@ export const Explainer = () => {
             column: place.column,
             row: place.row,
             width: 1,
-            // The boards beside the first, which no genie pours, rise where they stand.
-            depth: place.column === 0 ? ease(RETURN_MS[0], RETURN_MS[1], time) : 1,
+            depth: 1,
             way: distance < 40 ? step.way : undefined,
             isNear: distance < 40,
           });
@@ -376,9 +380,9 @@ export const Explainer = () => {
         );
         arrow.style.strokeDashoffset = String(1 - drawn);
         arrow.style.opacity = String(
-          Math.min(1, drawn * 4) * (1 - ease(HOP_MS * 1.2, HOP_MS * 3, since)) * back,
+          drawn ** 2 * (1 - ease(HOP_MS * 1.2, HOP_MS * 3, since)) * back,
         );
-        const board = boards[PLACES.indexOf(place) + 1];
+        const board = boards[index === 0 ? 0 : PLACES.indexOf(place) + 1];
         const isDone = board !== undefined && board.end !== "none";
         mark.style.left = `${to.x * STAGE.width + 100}px`;
         mark.style.top = `${to.y * STAGE.height - 92}px`;
@@ -387,14 +391,19 @@ export const Explainer = () => {
         mark.dataset.end = board?.end ?? "none";
         mark.textContent = board?.end === "bug" ? "✕" : "✓";
       }
-      const returned = ease(RETURN_MS[0], RETURN_MS[1], time);
-      for (const line of dimmed) line.style.opacity = String(1 - returned);
-      badge.style.opacity = String(1 - returned);
+      // Only the check comes back: the lines over it and the file's name are gone by then.
+      const isBack = time >= RETURN_MS[0];
+      for (const line of dimmed) line.style.opacity = isBack ? "0" : "1";
+      badge.style.opacity = isBack ? "0" : "1";
       const captioned = ease(RETURN_MS[0], RETURN_MS[1], time);
       caption.style.opacity = String(captioned - titled);
       caption.style.translate = `0 ${24 * (1 - captioned)}px`;
       code.style.opacity = String(Math.max(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time), back));
-      code.style.translate = `${-160 * crossed * (1 - ease(RETURN_MS[0], RETURN_MS[1], time))}px 0`;
+      // The code leaves to the left, and its check comes back as its heading does, from below.
+      code.style.translate =
+        time < RETURN_MS[0]
+          ? `${-160 * crossed}px 0`
+          : `0 ${24 * (1 - ease(RETURN_MS[0], RETURN_MS[1], time))}px`;
       // The check rises to the middle of the stage once the lines over it are gone.
       const within = inner.getBoundingClientRect();
       const rise =
