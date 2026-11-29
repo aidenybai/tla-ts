@@ -6535,18 +6535,22 @@ const compileSpec = (
     unprimed,
     false,
   );
-  const compilePredicate = (expression: Expression) =>
-    expectBool(
-      compileValue(program, expression, {
-        scope: new Map(),
-        primed: unprimed,
-        variables: getVariableCodes(program),
-        isNext: false,
-        isLevelKnown: true,
-      }),
-    );
-  const invariants = check.invariants.map(compilePredicate);
-  const constraints = check.constraints.map(compilePredicate);
+  const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
+    const frame = {
+      scope,
+      primed: unprimed,
+      variables: getVariableCodes(program),
+      isNext: false,
+      isLevelKnown: true,
+    };
+    const definition = getDefinitionBody(program, expression, frame);
+    const body = definition?.body ?? expression;
+    return body.kind === "And"
+      ? body.operands.flatMap((operand) => compilePredicate(operand, definition?.scope ?? scope))
+      : [expectBool(compileValue(program, expression, frame))];
+  };
+  const invariants = check.invariants.map((expression) => compilePredicate(expression));
+  const constraints = check.constraints.map((expression) => compilePredicate(expression));
   const successor = program.variableTypes.map(() => getName(program, "n"));
   // [A]_v holds when A does or v is unchanged.
   const actionProperties = check.actionProperties.map((property) => {
@@ -6614,19 +6618,32 @@ const compileSpec = (
   program.enabledTypes.forEach((type) => closeType(type));
   const parameters = program.variableTypes.map((_value, index) => `v${index}`).join(", ");
   const unpack = `const [${parameters}] = state;`;
-  // A state predicate reads the state through the variables it unpacks, so it holds of a successor
-  // with its parent's values of those.
-  const getStatePredicate = (compiled: Compiled) => {
-    const body = compiled.emit();
+  // A state predicate reads the state through the variables it unpacks, so each of its conjuncts
+  // holds of a successor with its parent's values of those.
+  const getUnchanged = (body: string) => {
     const reads = new Set(
       [...body.matchAll(/\bv(\d+)\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
     // A predicate that reads the level holds of a successor whatever its parent's values are.
-    const guard = /\b(state|parent|J)\b/.test(body)
-      ? ""
-      : `if (parent !== undefined${[...reads].map((index) => ` && state[${index}] === parent[${index}]`).join("")}) return true;`;
+    return /\b(state|parent|J)\b/.test(body)
+      ? undefined
+      : `parent !== undefined${[...reads].map((index) => ` && state[${index}] === parent[${index}]`).join("")}`;
+  };
+  const getStatePredicate = (conjuncts: Compiled[]) => {
+    const bodies = conjuncts.map((conjunct) => conjunct.emit());
+    const unchanged = getUnchanged(bodies.join(" "));
+    const guard = unchanged === undefined ? "" : `if (${unchanged}) return true;`;
+    const body =
+      bodies.length === 1
+        ? bodies[0]
+        : bodies
+            .map((inner) => {
+              const kept = getUnchanged(inner);
+              return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
+            })
+            .join(" && ");
     return `(state, parent) => { ${guard} ${unpack} return ${body}; }`;
   };
   const codec: Codec = {

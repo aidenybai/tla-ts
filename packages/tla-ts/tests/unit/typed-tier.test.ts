@@ -193,6 +193,7 @@ describe("typed tier matches TLC", () => {
     ["SymmetricViolation", "invariant-violation", "Few", [20, 9, 1, 6, 6]],
     ["ViolatedStep", "liveness-violation", "Monotone", [37, 23, 3, 8, 8]],
     ["SubsetUnionViolation", "invariant-violation", "Small", [13, 13, 10, 3, 3]],
+    ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
   ])(
     "reports where %s breaks a property as TLC does, as the interpreter does",
     async (name, status, property, counts) => {
