@@ -44,7 +44,7 @@ const SNIPPET = {
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 34_400;
+const LOOP_MS = 32_500;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -55,19 +55,19 @@ const WARP_MS = [5200, 8400];
 const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
 // The arrow hops to the next board this often, and each arrow fades once the next has left.
-const HOP_MS = 95;
+const HOP_MS = 60;
 // The plain dims under the name of what TLA-ts did, and then under how it does it.
-const NAMED_MS = [14_000, 14_700];
-const COMPILED_MS = [16_800, 17_500];
+const NAMED_MS = [12_100, 12_800];
+const COMPILED_MS = [14_900, 15_600];
 // The TLA+ file's head shows this long after the plain dims, and its end this long after.
 const HEAD_MS = 300;
 const TAIL_MS = 5000;
 // The TLA+ gives way to the tree of every state its check reaches, which grows over this long
 // after it shows, and then lights the way to the state that breaks the check.
-const SEARCHED_MS = [23_200, 23_900];
+const SEARCHED_MS = [21_300, 22_000];
 const GROWN_MS = [500, 3600];
 const FOUND_MS = [3700, 4600];
-const TITLE_MS = [28_400, 29_300];
+const TITLE_MS = [26_500, 27_400];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 1];
