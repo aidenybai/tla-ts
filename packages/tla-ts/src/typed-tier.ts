@@ -26,6 +26,7 @@ import {
 import { permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
 import {
+  bindValue,
   evaluate,
   findGlobalName,
   getBuiltinName,
@@ -202,6 +203,7 @@ interface CodeBinding {
     isNext: boolean;
   };
   isSelf?: boolean;
+  constant?: Value;
 }
 
 interface OperatorBinding {
@@ -1392,8 +1394,22 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
   );
 };
 
-const evaluateConstant = (program: Program, expression: Expression) =>
-  evaluate(expression, getContext(program.environment, undefined, undefined));
+const evaluateConstant = (program: Program, expression: Expression, scope: TierScope) =>
+  evaluate(
+    expression,
+    getContext(
+      program.environment,
+      undefined,
+      undefined,
+      [...scope].reduce<Scope | undefined>(
+        (bound, [name, binding]) =>
+          binding.kind === "Code" && binding.constant !== undefined
+            ? bindValue(bound, name, binding.constant)
+            : bound,
+        undefined,
+      ),
+    ),
+  );
 
 const isConstantExpression = (program: Program, expression: Expression, scope: TierScope) => {
   const visit = (inner: Expression): boolean => {
@@ -1402,7 +1418,13 @@ const isConstantExpression = (program: Program, expression: Expression, scope: T
     }
     if (inner.kind === "Identifier" || inner.kind === "Apply") {
       const name = inner.kind === "Identifier" ? inner.name : inner.operator;
-      if (scope.has(name) || inner.resolution?.kind === "Local") return false;
+      const binding = scope.get(name);
+      if (binding) {
+        return (
+          inner.kind === "Identifier" && binding.kind === "Code" && binding.constant !== undefined
+        );
+      }
+      if (inner.resolution?.kind === "Local") return false;
       const global = findGlobalName(name, program.environment);
       if (global?.kind === "Variable") return false;
       if (global?.kind === "Definition") {
@@ -1759,7 +1781,10 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
     if (definition.params.length > 0) return unsupported();
     if (isConstantLevel(definition, program.environment)) {
       // TLC evaluates a constant definition once, as it starts.
-      return compileConstant(program, startup ?? evaluateConstant(program, definition.body));
+      return compileConstant(
+        program,
+        startup ?? evaluateConstant(program, definition.body, new Map()),
+      );
     }
     return inline(program, definition, () =>
       compileValue(program, definition.body, { ...frame, scope: new Map() }),
@@ -1813,7 +1838,7 @@ const compileBound = (
   frame: Frame,
 ): { element: Type; header: (name: string) => string } => {
   if (isConstantExpression(program, setExpression, frame.scope)) {
-    const value = evaluateConstant(program, setExpression);
+    const value = evaluateConstant(program, setExpression, frame.scope);
     if (typeof value === "object" && value.kind === "Interval") {
       return {
         element: createInt(),
@@ -2151,13 +2176,19 @@ const compileQuantifier = (
 };
 
 const getDefinitionBody = (program: Program, expression: Expression, frame: Frame) => {
-  if (expression.kind !== "Identifier" || frame.scope.has(expression.name)) return undefined;
+  if (expression.kind !== "Identifier") return undefined;
+  const binding = frame.scope.get(expression.name);
+  if (binding) {
+    return binding.kind === "Operator" && binding.definition.params.length === 0
+      ? { body: binding.definition.body, scope: binding.scope }
+      : undefined;
+  }
   const global = findGlobalName(expression.name, program.environment);
   return global?.kind === "Definition" &&
     global.definition.kind === "Operator" &&
     global.definition.params.length === 0 &&
     !program.environment.bodyValues.has(global.definition.body)
-    ? global.definition.body
+    ? { body: global.definition.body, scope: new Map<string, Binding>() }
     : undefined;
 };
 
@@ -2169,23 +2200,37 @@ const getApplied = (program: Program, expression: Expression, frame: Frame) =>
     ? resolveDefinition(program, expression.operator)
     : undefined;
 
-const isUnenumerableConstant = (program: Program, expression: Expression, frame: Frame) => {
+const isUnenumerableConstant = (
+  program: Program,
+  expression: Expression,
+  frame: Frame,
+): boolean => {
+  const binding = expression.kind === "Identifier" ? frame.scope.get(expression.name) : undefined;
+  if (binding?.kind === "Operator" && binding.definition.params.length === 0) {
+    return isUnenumerableConstant(program, binding.definition.body, {
+      ...frame,
+      scope: binding.scope,
+    });
+  }
   if (!isConstantExpression(program, expression, frame.scope)) return false;
-  const value = evaluateConstant(program, expression);
+  const value = evaluateConstant(program, expression, frame.scope);
   return typeof value === "object" && !isEnumerable(value);
 };
 
 const isInfiniteConstant = (program: Program, expression: Expression, frame: Frame) => {
   if (!isConstantExpression(program, expression, frame.scope)) return false;
-  const value = evaluateConstant(program, expression);
+  const value = evaluateConstant(program, expression, frame.scope);
   return typeof value === "object" && value.kind === "InfiniteSet";
 };
 
 // Whether membership in a set is tested on its parts rather than by enumerating it.
 const isStructural = (program: Program, expression: Expression, frame: Frame): boolean => {
-  const body =
-    getDefinitionBody(program, expression, frame) ?? getApplied(program, expression, frame)?.body;
-  if (body) return isStructural(program, body, { ...frame, scope: new Map() });
+  const definition = getDefinitionBody(program, expression, frame);
+  if (definition) {
+    return isStructural(program, definition.body, { ...frame, scope: definition.scope });
+  }
+  const applied = getApplied(program, expression, frame);
+  if (applied) return isStructural(program, applied.body, { ...frame, scope: new Map() });
   if (expression.kind === "Apply" && isUnion(program, expression, frame)) {
     return expression.args.some((set) => isStructural(program, set, frame));
   }
@@ -2233,7 +2278,7 @@ const hoistValue = (
   if (!hoisted) return value;
   if (isConstantExpression(program, expression, frame.scope)) {
     // A constant that fails to build fails the compile, so the tier declines it.
-    evaluateConstant(program, expression);
+    evaluateConstant(program, expression, frame.scope);
     return value;
   }
   const name = getName(program, "s");
@@ -2297,7 +2342,7 @@ const compileMembership = (
   }
   if (setExpression.kind === "FunctionSet") {
     const range: Type = createVar();
-    const domain = getElements(evaluateConstant(program, setExpression.domain));
+    const domain = getElements(evaluateConstant(program, setExpression.domain, frame.scope));
     if (domain.length === 0) return unsupported();
     unify(element.type, createFnType(domain, range, program.plains));
     const name = getName(program, "e");
@@ -2320,9 +2365,15 @@ const compileMembership = (
       };
     });
   }
-  const body = getDefinitionBody(program, setExpression, frame);
-  if (body && isStructural(program, body, { ...frame, scope: new Map() })) {
-    return compileMembership(program, element, body, { ...frame, scope: new Map() }, hoisted);
+  const definition = getDefinitionBody(program, setExpression, frame);
+  if (definition && isStructural(program, definition.body, { ...frame, scope: definition.scope })) {
+    return compileMembership(
+      program,
+      element,
+      definition.body,
+      { ...frame, scope: definition.scope },
+      hoisted,
+    );
   }
   const applied = getApplied(program, setExpression, frame);
   if (
@@ -2560,7 +2611,7 @@ const compileMembership = (
     }
   }
   if (isConstantExpression(program, setExpression, frame.scope)) {
-    const value = evaluateConstant(program, setExpression);
+    const value = evaluateConstant(program, setExpression, frame.scope);
     if (typeof value === "object" && value.kind === "InfiniteSet") {
       if (value.name !== "Nat" && value.name !== "Int") return unsupported();
       unify(element.type, createInt());
@@ -2705,11 +2756,12 @@ const compileFilterTest = (
 };
 
 const isFilter = (program: Program, expression: Expression, frame: Frame): boolean => {
+  const definition = getDefinitionBody(program, expression, frame);
+  if (definition) return isFilter(program, definition.body, { ...frame, scope: definition.scope });
   const applied = getApplied(program, expression, frame);
-  const body =
-    getDefinitionBody(program, expression, frame) ??
-    (applied?.isRecursive ? undefined : applied?.body);
-  if (body) return isFilter(program, body, { ...frame, scope: new Map() });
+  if (applied && !applied.isRecursive) {
+    return isFilter(program, applied.body, { ...frame, scope: new Map() });
+  }
   return expression.kind === "SetFilter" && expression.bound.pattern.kind === "Name";
 };
 
@@ -2719,8 +2771,10 @@ const compileFilter = (
   setExpression: Expression,
   frame: Frame,
 ): FilterTest | undefined => {
-  const body = getDefinitionBody(program, setExpression, frame);
-  if (body) return compileFilter(program, element, body, { ...frame, scope: new Map() });
+  const definition = getDefinitionBody(program, setExpression, frame);
+  if (definition) {
+    return compileFilter(program, element, definition.body, { ...frame, scope: definition.scope });
+  }
   const expansion =
     setExpression.kind === "Apply" && getApplied(program, setExpression, frame)
       ? getExpansion(program, setExpression, frame)
@@ -3991,7 +4045,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           ? compileSequenceConstruction(program, pattern.name, bound.set, expression.body, frame)
           : unsupported();
       }
-      const domain = getElements(evaluateConstant(program, bound.set));
+      const domain = getElements(evaluateConstant(program, bound.set, frame.scope));
       if (domain.length === 0) return unsupported();
       const name = getName(program, "f");
       const range: Type = createVar();
@@ -4168,11 +4222,23 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
     if (definition.kind === "Function") {
       return bindFunction(program, definition, { ...frame, scope: current }, names);
     }
-    if (definition.params.length > 0) {
+    const constant =
+      definition.params.length === 0 && isConstantExpression(program, definition.body, current)
+        ? evaluateConstant(program, definition.body, current)
+        : undefined;
+    if (definition.params.length > 0 || (typeof constant === "object" && !isEnumerable(constant))) {
       return withBinding(current, definition.name, {
         kind: "Operator",
         definition,
         scope: current,
+      });
+    }
+    if (constant !== undefined) {
+      return withBinding(current, definition.name, {
+        kind: "Code",
+        compiled: compileConstant(program, constant),
+        source: undefined,
+        constant,
       });
     }
     const value = compileValue(program, definition.body, { ...frame, scope: current });
@@ -4186,9 +4252,9 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
 // TLC evaluates UNCHANGED e outside an action's conjuncts as e' = e, which for a tuple evaluates
 // every element and holds when each is unchanged.
 const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Compiled => {
-  const body = getDefinitionBody(program, expression, frame);
-  if (body?.kind === "Tuple" || body?.kind === "Let")
-    return compileUnchanged(program, body, { ...frame, scope: new Map() });
+  const definition = getDefinitionBody(program, expression, frame);
+  if (definition?.body.kind === "Tuple" || definition?.body.kind === "Let")
+    return compileUnchanged(program, definition.body, { ...frame, scope: definition.scope });
   // INSTANCE binds a substitution as a LET around what it substitutes into.
   if (expression.kind === "Let") {
     const bindings = bindLet(program, expression, frame);
@@ -6275,6 +6341,7 @@ const getCheckScope = (program: Program, scope: Scope | undefined): TierScope =>
       kind: "Code",
       compiled: compileConstant(program, binding.value),
       source: undefined,
+      constant: binding.value,
     });
   }
   return checkScope;
