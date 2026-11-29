@@ -136,11 +136,11 @@ const ExampleHint = () => {
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute top-full right-4 flex -rotate-3 items-start gap-1 font-hand text-2xl text-muted-foreground transition-opacity duration-200 ease-out",
+        "pointer-events-none absolute right-4 bottom-full flex rotate-3 max-sm:hidden items-end gap-1 font-hand text-2xl text-muted-foreground transition-opacity duration-200 ease-out",
         state.hasRun && "opacity-0",
       )}
     >
-      <span className="mt-3">Click me!</span>
+      <span className="mb-3">Click me!</span>
       <svg
         viewBox="0 0 40 40"
         fill="none"
@@ -148,7 +148,7 @@ const ExampleHint = () => {
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="size-10"
+        className="size-10 -scale-y-100"
       >
         <path d="M3 32 C 16 36, 28 28, 30 6" />
         <path d="M23 13 L30 5 L36 14" />
@@ -231,14 +231,7 @@ const ExampleSource = (props: SourceProps) => {
         path={isCompiled ? state.path : undefined}
         onHoverState={state.hoverState}
       >
-        {props.children}
-        <div
-          ref={scrollRef}
-          className="-mx-4 -mt-4 -mb-2 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-4 pb-6"
-        >
-          <Code.Content />
-        </div>
-        <Code.Footer>
+        <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
@@ -264,7 +257,14 @@ const ExampleSource = (props: SourceProps) => {
             isSuggested={state.isBugFound && !state.hasRun}
             onRun={state.run}
           />
-        </Code.Footer>
+        </Code.Header>
+        {props.children}
+        <div
+          ref={scrollRef}
+          className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
+        >
+          <Code.Content />
+        </div>
       </Code.Root>
     </div>
   );
@@ -278,7 +278,7 @@ const ExamplePreview = () => {
   return (
     <div
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-3 sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
       )}
     >
