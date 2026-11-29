@@ -595,6 +595,48 @@ const getFunctionsToInitialize = (functions: ts.FunctionDeclaration[]) => {
 
 const dedupe = (names: string[]) => [...new Set(names)];
 
+const getArgumentCountReads = (nodes: readonly ts.Node[]) => {
+  const reads = new Set<ts.PropertyAccessExpression>();
+  const isCounted = (node: ts.Node): boolean => {
+    if (ts.isIdentifier(node)) {
+      if (node.text === "eval") return false;
+      if (node.text !== "arguments") return true;
+      const read = node.parent;
+      if (
+        !ts.isPropertyAccessExpression(read) ||
+        read.expression !== node ||
+        read.name.text !== "length" ||
+        read.questionDotToken !== undefined ||
+        !isOperand(read)
+      ) {
+        return false;
+      }
+      reads.add(read);
+      return true;
+    }
+    if (
+      (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
+      ts.isClassStaticBlockDeclaration(node)
+    ) {
+      return true;
+    }
+    return ts.forEachChild(node, (child) => (isCounted(child) ? undefined : true)) === undefined;
+  };
+  return nodes.every(isCounted) ? reads : undefined;
+};
+
+const isOperand = (node: ts.Expression) => {
+  const parent = node.parent;
+  if (ts.isBinaryExpression(parent)) {
+    const operator = parent.operatorToken.kind;
+    return operator < ts.SyntaxKind.FirstAssignment || operator > ts.SyntaxKind.LastAssignment;
+  }
+  return (
+    ((ts.isIfStatement(parent) || ts.isSwitchStatement(parent)) && parent.expression === node) ||
+    (ts.isConditionalExpression(parent) && parent.condition === node)
+  );
+};
+
 // Whether code may read the arguments object: it names arguments, outside a nested function
 // that isn't an arrow, or it calls eval.
 const getMayUseArguments = (node: ts.Node): boolean => {
@@ -1060,6 +1102,7 @@ export const specialize = (
   );
   const definitions: CodeDefinition[] = [];
   const words = new Set<string>();
+  const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
   const codes: { id: number; definition?: OperatorDefinition }[] = [];
   // The bodies of the generators, which RunBody runs by their number.
@@ -2219,6 +2262,9 @@ export const specialize = (
             ])
         : (state) => apply("LocalValue", [state, num(slot), getUnits(node.text)]);
     }
+    if (ts.isPropertyAccessExpression(node) && argumentCounts.has(node)) {
+      return value(node.expression, scope);
+    }
     if (
       ts.isPropertyAccessExpression(node) &&
       !ts.isPrivateIdentifier(node.name) &&
@@ -3178,28 +3224,43 @@ export const specialize = (
       !parameterNames.includes("arguments") &&
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
-    const parameterBindings = argumentsNeeded ? [...parameterNames, "arguments"] : parameterNames;
     // An ordinary function's bindings that only its own code reaches are its frame's, which its
     // code makes each time it runs.
-    const locals =
+    const isFrameable =
       flavor === "normal" &&
       ["normal", "arrow", "method", "get", "set"].includes(fn.kind) &&
       body !== undefined &&
       isSimple &&
       !hasDuplicates &&
-      !argumentsNeeded &&
-      (isStrict || getHoistableFunctions(statements).length === 0)
-        ? getLocals(
+      (isStrict || getHoistableFunctions(statements).length === 0);
+    const getFrameLocals = (isCounting: boolean) =>
+      body === undefined
+        ? undefined
+        : getLocals(
             node,
             parameters,
             body,
             [
               { names: dedupe([...parameterNames, ...varScoped.names]), isConst: false },
+              ...(isCounting ? [{ names: ["arguments"], isConst: true }] : []),
               ...lexical,
             ],
             (items) => getLexicalDeclarations(items, true),
             keptByWrapper.get(node),
-          )
+          );
+    const countReads =
+      argumentsNeeded && isFrameable && body !== undefined
+        ? getArgumentCountReads([...parameters, body])
+        : undefined;
+    const countedLocals = countReads === undefined ? undefined : getFrameLocals(true);
+    const isCounted = (countedLocals?.top.get("arguments") ?? 0) !== 0;
+    if (isCounted) countReads?.forEach((read) => argumentCounts.add(read));
+    const isArgumentsMade = argumentsNeeded && !isCounted;
+    const parameterBindings = isArgumentsMade ? [...parameterNames, "arguments"] : parameterNames;
+    const locals = isCounted
+      ? countedLocals
+      : isFrameable && !argumentsNeeded
+        ? getFrameLocals(false)
         : undefined;
     const isLocal = (name: string) => (locals?.top.get(name) ?? 0) !== 0;
     const scope: Scope = {
@@ -3215,7 +3276,7 @@ export const specialize = (
     const isPlain =
       isSimple &&
       !hasDuplicates &&
-      !argumentsNeeded &&
+      !isArgumentsMade &&
       varScoped.names.every((name) => parameterNames.includes(name)) &&
       lexical.length === 0 &&
       functions.length === 0 &&
@@ -3254,7 +3315,7 @@ export const specialize = (
             ),
       );
       // Step 22: the arguments object.
-      if (argumentsNeeded) {
+      if (isArgumentsMade) {
         steps.push(
           letStep([
             "ao",
@@ -3293,7 +3354,7 @@ export const specialize = (
       }
       // Steps 24-26: each parameter bound to its argument, or its initializer's value.
       const paramContext = () => except("ctx", [[[pathTo("lex")], "env"]]);
-      let state = argumentsNeeded ? "s2" : "s1";
+      let state = isArgumentsMade ? "s2" : "s1";
       parameters.forEach((parameter, index) => {
         if (
           ts.isIdentifier(parameter.name) &&
@@ -3406,7 +3467,7 @@ export const specialize = (
       // JS.tla keeps the earlier editions' reading, where a block function named arguments
       // leaves the arguments object, and Node, as the current edition, makes it the function.
       if (
-        argumentsNeeded &&
+        isArgumentsMade &&
         hoistable.some((declaration) => declaration.name?.text === "arguments")
       ) {
         throw new TlaTypeScriptError(
@@ -3548,6 +3609,7 @@ export const specialize = (
           const name = [...(locals?.top ?? [])].find((entry) => entry[1] === index + 1)?.[0];
           const parameter = name === undefined ? -1 : parameterNames.indexOf(name);
           if (isFramed && parameter !== -1) return apply("Arg", ["args", num(parameter + 1)]);
+          if (isCounted && name === "arguments") return apply("IntV", [apply("Len", ["args"])]);
           return name !== undefined && varScoped.names.includes(name) && parameter === -1
             ? "Undefined"
             : "Empty";

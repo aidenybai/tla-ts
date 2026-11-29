@@ -3391,6 +3391,17 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it("stops a CHOOSE whose predicate ignores its element at the first element that fails it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = CHOOSE n \\in 7..2147483647 : 1..3 = {}\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(
+      `${UNEXPECTED_EXCEPTION}Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 5, col 14 to line 5, col 51 of module M`,
+    );
+  });
+
   it("quantifies over a power set too large to build in TLC's order, like TLC", async () => {
     const result = await checkModule(
       [

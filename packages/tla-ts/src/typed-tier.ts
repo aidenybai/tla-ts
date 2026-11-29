@@ -3708,11 +3708,14 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       const predicate = expectBool(
         compileValue(program, expression.body, { ...frame, scope: bounds.scope }),
       );
+      const stop = isUniformPredicate(expression.pattern, expression.body, program.environment)
+        ? " else return H.deopt();"
+        : "";
       // TLC chooses the first element, in its order, that satisfies the predicate.
       return {
         type: bounds.loops[0].element,
         emit: () =>
-          `(() => { ${bounds.getHeaders()} { if (${predicate.emit()}) return ${bounds.loops[0].name}; } return H.deopt(); })()`,
+          `(() => { ${bounds.getHeaders()} { if (${predicate.emit()}) return ${bounds.loops[0].name};${stop} } return H.deopt(); })()`,
       };
     }
     case "SetEnumeration": {
@@ -3743,7 +3746,11 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         compileValue(program, expression.predicate, { ...frame, scope: bounds.scope }),
       );
       const result = getName(program, "r");
-      const stop = isUniformPredicate(expression, program.environment)
+      const stop = isUniformPredicate(
+        expression.bound.pattern,
+        expression.predicate,
+        program.environment,
+      )
         ? ` else return ${result};`
         : "";
       const type: SetType = { kind: "Set", element: loop.element };

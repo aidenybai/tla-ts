@@ -10,7 +10,7 @@ import { startJsTlaWorker } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
-import type { Search, SearchState } from "@/lib/search";
+import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
@@ -136,11 +136,11 @@ const ExampleHint = () => {
     <span
       aria-hidden
       className={cn(
-        "pointer-events-none absolute top-full right-4 flex -rotate-3 items-start gap-1 font-hand text-2xl text-muted-foreground transition-opacity duration-200 ease-out",
+        "pointer-events-none absolute right-4 bottom-full flex rotate-3 max-sm:hidden items-end gap-1 font-hand text-2xl text-muted-foreground transition-opacity duration-200 ease-out",
         state.hasRun && "opacity-0",
       )}
     >
-      <span className="mt-3">Click me!</span>
+      <span className="mb-3">Click me!</span>
       <svg
         viewBox="0 0 40 40"
         fill="none"
@@ -148,7 +148,7 @@ const ExampleHint = () => {
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="size-10"
+        className="size-10 -scale-y-100"
       >
         <path d="M3 32 C 16 36, 28 28, 30 6" />
         <path d="M23 13 L30 5 L36 14" />
@@ -231,14 +231,7 @@ const ExampleSource = (props: SourceProps) => {
         path={isCompiled ? state.path : undefined}
         onHoverState={state.hoverState}
       >
-        {props.children}
-        <div
-          ref={scrollRef}
-          className="-mx-4 -mt-4 -mb-2 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-4 pb-6"
-        >
-          <Code.Content />
-        </div>
-        <Code.Footer>
+        <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
@@ -264,7 +257,14 @@ const ExampleSource = (props: SourceProps) => {
             isSuggested={state.isBugFound && !state.hasRun}
             onRun={state.run}
           />
-        </Code.Footer>
+        </Code.Header>
+        {props.children}
+        <div
+          ref={scrollRef}
+          className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
+        >
+          <Code.Content />
+        </div>
       </Code.Root>
     </div>
   );
@@ -273,40 +273,40 @@ const ExampleSource = (props: SourceProps) => {
 // The game the reader plays, over the code's corner, which a run takes over to play the check out.
 const ExamplePreview = () => {
   const state = exampleContext.useParts();
-  const [closed, setClosed] = useState<Search>();
   const isHidden = state.isPreviewHidden;
   const search = state.result?.search;
-  const replayed = search === closed ? undefined : search;
   return (
     <div
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-3 sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
       )}
     >
       <Button
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
-        className="h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs active:scale-100 max-sm:hidden"
+        className={cn(
+          "h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs not-disabled:active:scale-none max-sm:hidden",
+          isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
+        )}
       >
         Preview
         {isHidden ? <ArrowsOutSimple /> : <Minus />}
       </Button>
       <div
         className={cn(
-          "grid transition-[grid-template-rows,opacity,visibility] duration-[450ms,300ms,450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),ease-out,linear] motion-reduce:transition-none",
-          isHidden
-            ? "invisible grid-rows-[0fr] opacity-0 max-sm:visible max-sm:grid-rows-[1fr] max-sm:opacity-100"
-            : "grid-rows-[1fr]",
+          "grid transition-[grid-template-rows,visibility] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),linear] motion-reduce:transition-none",
+          isHidden ? "sm:invisible sm:grid-rows-[5.95rem_0fr]" : "grid-rows-[5.95rem_1fr]",
         )}
       >
-        <div className="min-h-0 overflow-hidden">
-          <div className="sm:w-52 sm:p-2 sm:pt-0">
-            {replayed ? (
-              <MazeReplay search={replayed} onClose={() => setClosed(replayed)} />
-            ) : (
-              <Maze onBugFound={state.findBug} />
+        <div className="row-span-2 min-h-0 overflow-hidden">
+          <div
+            className={cn(
+              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0",
+              isHidden && "sm:scale-50",
             )}
+          >
+            {search ? <MazeReplay search={search} /> : <Maze onBugFound={state.findBug} />}
           </div>
         </div>
       </div>

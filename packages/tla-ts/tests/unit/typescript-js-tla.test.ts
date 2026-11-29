@@ -428,6 +428,92 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("counts the arguments of a function that reads only arguments.length", () => {
+    const getSource = (expected: string) => `
+      function pair(a: number, b?: number) { if (arguments.length >= 2) return a + (b as number); return (c: number) => a + c; }
+      function count() { switch (arguments.length) { case 0: return "none"; case 1: return "one"; default: return "many"; } }
+      function tested(x?: number) { return arguments.length > 1 ? "extra" : x === undefined ? "missing" : "given"; }
+      function nested(a: number) { const inner = function () { return arguments.length; }; return arguments.length === 1 ? inner(a, a, a) : -1; }
+      function viaArrow(a: number) { const counted = () => arguments.length; return counted() + a; }
+      function indexed(a: number) { return arguments.length > 0 ? arguments[0] : a; }
+      function captured(a: number) { const isMore = () => arguments.length > 1; return isMore() ? "more" : a; }
+      const call = (f: Function, ...values: unknown[]) => f(...values);
+      const result = [pair(1, 2), (pair(1) as (c: number) => number)(5), call(pair, 1, 2, 3), call(count), call(count, 1), call(count, 1, 2), tested(), tested(1), call(tested, 1, 2), nested(4), viaArrow(2), indexed(7), captured(1), call(captured, 1, 2)].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkScript(getSource("3,6,3,none,one,many,missing,given,extra,3,3,7,1,more")))
+          .message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource("3,6,3,none,one,many,missing,given,extra,3,3,7,1,less")))
+          .message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("assigns each enumerable own property of a source as Object.assign does", () => {
+    const getSource = (expected: string) => `
+      const symbol = Symbol("s");
+      const keysOf = (o: object) => Reflect.ownKeys(o).map(String).join("|");
+      const made: any = Object.assign({}, { a: 1, 2: "x", [symbol]: 3, 10: "y", 150: "z" });
+      const merged = Object.assign({ a: 0, b: 1 }, { b: 2, c: 3 }, null, { d: 4 });
+      const hidden = Object.defineProperty({ shown: 1 }, "hidden", { value: 2, enumerable: false });
+      const copied = Object.assign({}, hidden, { get counted() { return 5; } });
+      const log: number[] = [];
+      const withSetter = Object.assign(Object.create({ set s(value: number) { log.push(value); } }), { s: 7, t: 8 });
+      const frozen = Object.create(Object.freeze({ r: 1 }));
+      let readOnly = "none";
+      try { Object.assign(frozen, { q: 1, r: 2 }); } catch (error) { readOnly = error instanceof TypeError ? "TypeError" : "other"; }
+      const closed = Object.preventExtensions({ p: 1 });
+      let notExtensible = "none";
+      try { Object.assign(closed, { p: 2, n: 3 }); } catch (error) { notExtensible = error instanceof TypeError ? "TypeError" : "other"; }
+      const bare = Object.assign(Object.create(null), { a: 1 });
+      class Node { kind = "node"; encoding: string | undefined = undefined; describe() { return this.kind + ":" + this.encoding; } }
+      const node = new Node();
+      const copy = Object.assign(Object.create(Object.getPrototypeOf(node)), node, { encoding: "utf8" });
+      const result = [
+        keysOf(made), made[2] + made[10] + made[150] + made[symbol],
+        keysOf(merged), Object.values(merged).join(""),
+        keysOf(copied), copied.counted,
+        keysOf(withSetter), log.join(""),
+        readOnly, keysOf(frozen), notExtensible, closed.p,
+        keysOf(bare), Object.getPrototypeOf(bare) === null,
+        keysOf(copy), copy.describe(), copy instanceof Node, node.encoding,
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkScript(
+            getSource(
+              "2|10|150|a|Symbol(s),xyz3,a|b|c|d,0234,shown|counted,5,t,7,TypeError,q,TypeError,2,a,true,kind|encoding,node:utf8,true,",
+            ),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkScript(
+            getSource(
+              "2|10|150|a|Symbol(s),xyz3,a|b|c|d,0234,shown|counted,5,t,7,TypeError,,TypeError,2,a,true,kind|encoding,node:utf8,true,",
+            ),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("reads and writes an ordinary object's own data properties as [[Get]] and [[Set]] do", () => {
     const getSource = (expected: string) => `
       const o: any = { a: 1, b: "x" };

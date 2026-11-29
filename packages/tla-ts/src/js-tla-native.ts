@@ -11,7 +11,9 @@ import {
 } from "./evaluate";
 import {
   applyFunction,
+  combineFunctions,
   compareValues,
+  createFunction,
   createSortedFunction,
   createTuple,
   getDomain,
@@ -94,6 +96,7 @@ interface Shapes {
   array: Shape;
   ok: Shape;
   completion: Shape;
+  descriptor: Shape;
 }
 
 // A check's string order sorts a shape's fields, so each check makes its own shapes.
@@ -104,6 +107,7 @@ const createShapes = (): Shapes => ({
   array: createShape(["type", "elems"]),
   ok: createShape(["s", "c"]),
   completion: createShape(["type", "value", "target"]),
+  descriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
 });
 
 // ESNumber's IntLimit: a Number of kind "int" is an integer strictly within it.
@@ -1056,6 +1060,153 @@ const getOwnDescriptor = (
     : absent;
 };
 
+// The classes of the objects that the compiled spec reads and writes through the ordinary internal
+// methods alone.
+const ORDINARY_CLASSES = new Set(["ordinary", "immutableProto"]);
+
+const isOrdinaryObject = (record: Value | undefined): record is FunctionValue => {
+  const kind = getField(record, "class");
+  return typeof kind === "string" && ORDINARY_CLASSES.has(kind);
+};
+
+// The TLA+ boolean of JS.tla's True or False, or undefined for another value.
+const getBoolean = (value: Value | undefined) =>
+  getType(value) === "boolean" ? getField(value, "value") : undefined;
+
+// IsDataDescriptor(d), or undefined where d lacks a field that it reads.
+const isDataDescriptor = (descriptor: Value, absent: Value) => {
+  const value = getField(descriptor, "value");
+  const writable = getField(descriptor, "writable");
+  return value === undefined || writable === undefined
+    ? undefined
+    : !isEqualLikeTlc(value, absent) || !isEqualLikeTlc(writable, absent);
+};
+
+// Whether OrdinarySetWithOwnDescriptor of a key that the receiver doesn't hold, from its prototype,
+// reaches CreateDataProperty through a chain of ordinary objects, none of which holds the key but
+// as a writable data property.
+const isChainWritable = (
+  pages: Value | undefined,
+  proto: Value | undefined,
+  key: Value,
+  absent: Value,
+) => {
+  let current = proto;
+  while (getType(current) === "object") {
+    const record = getHeapEntry(pages, getField(current, "id") ?? 0);
+    if (!isOrdinaryObject(record)) return false;
+    const descriptor = getOwnDescriptor(record, key, absent);
+    if (descriptor === undefined) return false;
+    if (descriptor !== absent) {
+      return (
+        isDataDescriptor(descriptor, absent) === true &&
+        getBoolean(getField(descriptor, "writable")) === true
+      );
+    }
+    current = getField(record, "proto");
+  }
+  return getType(current) === "null";
+};
+
+// PutProp(o, k, d) of a key in the bucket of these units, which o's props don't hold.
+const putNewProp = (record: Value, key: Value, units: number[], descriptor: Value) => {
+  const props = getField(record, "props");
+  const keys = getTuple(getField(record, "keys"));
+  if (!isFunction(props) || keys === undefined) return undefined;
+  const bucket = getBucket(units);
+  const pair = createFunction([[key, descriptor]]);
+  const bucketProps = isElementOf(bucket, getDomain(props))
+    ? applyFunction(props, bucket)
+    : undefined;
+  if (bucketProps !== undefined && !isFunction(bucketProps)) return undefined;
+  const withProps = updateFunction(record, ["props"], 0, () =>
+    bucketProps === undefined
+      ? combineFunctions(createFunction([[bucket, pair]]), props)
+      : updateFunction(props, [bucket], 0, () => combineFunctions(pair, bucketProps)),
+  );
+  return bucket === NAMED_BUCKET
+    ? updateFunction(withProps, ["keys"], 0, () => createTuple(keys.concat([key])))
+    : withProps;
+};
+
+// SetO(s, v, o) as the compiled spec defines it, for the object at an index.
+const setObject = (state: Value, id: number, record: Value) => {
+  const written = getField(state, "written");
+  const mark = getField(getField(state, "writeMark"), "objects");
+  if (typeof written !== "boolean" || typeof mark !== "number") return undefined;
+  const path = [
+    "pages",
+    Math.floor((id - 1) / HEAP_PAGE_SIZE) + 1,
+    ((id - 1) % HEAP_PAGE_SIZE) + 1,
+  ];
+  const withObject = updateFunction(state, ["objs"], 0, (objects) =>
+    updateFunction(objects, path, 0, () => record),
+  );
+  return updateFunction(withObject, ["written"], 0, () => written || id <= mark);
+};
+
+interface Assigned {
+  state: Value;
+  index: number;
+}
+
+// AssignKeys(s, to, from, ks) over the keys up to the first that isn't absent from an ordinary
+// source, one it doesn't hold as enumerable, or a data property it holds as enumerable that an
+// ordinary target doesn't hold and takes as a new one: the state then, and that key's index.
+const assignKeys = (
+  shapes: Shapes,
+  state: Value,
+  to: Value,
+  from: Value,
+  keys: Value[],
+  absent: Value,
+): Assigned | undefined => {
+  const pages = getField(getField(state, "objs"), "pages");
+  const toId = getField(to, "id");
+  const fromId = getField(from, "id");
+  if (typeof toId !== "number" || typeof fromId !== "number" || toId === fromId) return undefined;
+  const source = getHeapEntry(pages, fromId);
+  let target = getHeapEntry(pages, toId);
+  if (!isOrdinaryObject(source) || !isOrdinaryObject(target)) return undefined;
+  const isTrue = createBool(shapes, true);
+  let isWritten = false;
+  let index = 0;
+  for (; index < keys.length; index++) {
+    const key = keys[index];
+    const own = getOwnDescriptor(source, key, absent);
+    if (own === undefined) break;
+    if (own === absent) continue;
+    const isEnumerable = getBoolean(getField(own, "enumerable"));
+    if (isEnumerable === false) continue;
+    const value = getField(own, "value");
+    const units = getIndexUnits(key);
+    if (
+      isEnumerable !== true ||
+      isDataDescriptor(own, absent) !== true ||
+      value === undefined ||
+      isEqualLikeTlc(value, absent) ||
+      units === undefined ||
+      getOwnDescriptor(target, key, absent) !== absent ||
+      getField(target, "ext") !== true ||
+      !isChainWritable(pages, getField(target, "proto"), key, absent)
+    ) {
+      break;
+    }
+    const next = putNewProp(
+      target,
+      key,
+      units,
+      shapes.descriptor([value, isTrue, absent, absent, isTrue, isTrue]),
+    );
+    if (next === undefined) break;
+    target = next;
+    isWritten = true;
+  }
+  if (!isWritten) return index === 0 ? undefined : { state, index };
+  const written = setObject(state, toId, target);
+  return written === undefined ? undefined : { state: written, index };
+};
+
 const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
 
 // Ok(s, v), whose completion's target is Empty.
@@ -1578,6 +1729,33 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
         if (getField(value, "host") !== undefined) return undefined;
       }
       return false;
+    }),
+    // AssignKeys(s, to, from, ks), natively up to a key that it reads otherwise, from which the
+    // TLA+ runs with the state that the keys before it gave.
+    define("AssignKeys", 4, (args, context) => {
+      const state = getValue(args[0]);
+      const to = getValue(args[1]);
+      const from = getValue(args[2]);
+      const keys = getTuple(getValue(args[3]));
+      const constants = context === undefined ? undefined : getBindingConstants(context);
+      if (
+        state === undefined ||
+        to === undefined ||
+        from === undefined ||
+        keys === undefined ||
+        constants === undefined
+      ) {
+        return undefined;
+      }
+      const assigned = assignKeys(shapes, state, to, from, keys, constants.absent);
+      if (assigned === undefined) return undefined;
+      return assigned.index === keys.length
+        ? createOk(shapes, assigned.state, constants.empty, constants.empty)
+        : callReplaced(
+            "AssignKeys",
+            [assigned.state, to, from, createTuple(keys.slice(assigned.index))],
+            context,
+          );
     }),
     createBindingOperator(callReplaced, shapes, "HasBinding", 3, getHasBinding),
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),

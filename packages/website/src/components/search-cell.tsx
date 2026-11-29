@@ -41,7 +41,7 @@ export const SearchCell = (props: SearchCellProps) => {
     states.length > 0 && (
       <span
         className={cn(
-          "flex max-w-1/2 shrink-0 flex-wrap justify-end gap-1 self-start py-px text-xs max-sm:w-full max-sm:max-w-none max-sm:justify-start",
+          "flex max-w-1/2 shrink-0 flex-wrap justify-end gap-1 self-start py-px text-xs max-sm:hidden",
           props.className,
         )}
       >

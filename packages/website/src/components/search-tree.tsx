@@ -50,6 +50,7 @@ interface SearchTreeProps {
   triedCount: number;
   activeId: string | undefined;
   onHover: (stateId: string | undefined) => void;
+  className?: string;
 }
 
 export const SearchTree = (props: SearchTreeProps) => {
@@ -78,7 +79,7 @@ export const SearchTree = (props: SearchTreeProps) => {
       aria-label={`A tree of the ${props.states.length} states TLA-ts tried`}
       viewBox={`0 0 ${WIDTH_PX} ${MARGIN_PX * 2 + depth * row}`}
       onPointerLeave={() => props.onHover(undefined)}
-      className="w-full max-w-[280px] overflow-visible"
+      className={cn("w-full max-w-[280px] overflow-visible", props.className)}
     >
       {tree.nodes.flatMap((node) => {
         const parent = nodesById.get(node.state.parentId ?? "");
