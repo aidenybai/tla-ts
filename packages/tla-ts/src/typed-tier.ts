@@ -3728,7 +3728,8 @@ const compileBuiltin = (
         );
       };
       const empty = [args[0], args[1]].findIndex(
-        (arg) => arg.kind === "Tuple" && arg.elements.length === 0,
+        (arg) =>
+          (arg.kind === "Tuple" || arg.kind === "SetEnumeration") && arg.elements.length === 0,
       );
       if (empty !== -1) {
         const other = values[1 - empty];
@@ -3739,7 +3740,37 @@ const compileBuiltin = (
             if (resolved.kind === "Rec") {
               return `${isEqual ? "" : "!"}H.same(${other.emit()}, ${getEmptyRecordCode(program, resolved)})`;
             }
+            if (resolved.kind === "Set" && isMask(resolved, program.plains)) {
+              return `(${other.emit()}) ${isEqual ? "===" : "!=="} 0`;
+            }
             return `(${other.emit()})${resolved.kind === "Map" ? "[1]" : ""}.length ${isEqual ? "===" : "!=="} 0`;
+          },
+        };
+      }
+      const constant = [args[0], args[1]].findIndex(
+        (arg) => arg.kind === "Tuple" && isConstantExpression(program, arg, frame.scope),
+      );
+      if (constant !== -1) {
+        const other = values[1 - constant];
+        const tuple = evaluateConstant(program, args[constant], frame.scope);
+        return {
+          type: createBool(),
+          emit: () => {
+            const resolved = closeType(other.type);
+            const plain = toPlain(tuple, resolved, program.plains);
+            if (
+              (resolved.kind !== "Seq" && resolved.kind !== "Tup") ||
+              getMap(resolved) ||
+              !Array.isArray(plain) ||
+              plain.some((item) => Array.isArray(item))
+            ) {
+              return `${isEqual ? "" : "!"}H.same(${other.emit()}, ${getPlainCode(program, plain)})`;
+            }
+            const bound = getBinding(program, "t", other.emit());
+            const items = plain.map((item, index) => ` && ${bound.name}[${index}] === ${item}`);
+            return bound.wrap(
+              `${isEqual ? "" : "!"}(${bound.name}.length === ${plain.length}${items.join("")})`,
+            );
           },
         };
       }
