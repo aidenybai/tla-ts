@@ -210,6 +210,8 @@ interface OperatorBinding {
   kind: "Operator";
   definition: OperatorDefinition;
   scope: TierScope;
+  // TLC applies an argument by name, but keeps its value once the body evaluates it.
+  value?: Compiled;
 }
 
 type Binding = CodeBinding | OperatorBinding;
@@ -1546,7 +1548,8 @@ const compileRecursion = (
     const binding = scope.get(param.name);
     if (binding?.kind === "Code") return binding.compiled;
     return binding?.kind === "Operator" && binding.definition.params.length === 0
-      ? compileValue(program, binding.definition.body, { ...frame, scope: binding.scope })
+      ? (binding.value ??
+          compileValue(program, binding.definition.body, { ...frame, scope: binding.scope }))
       : unsupported();
   });
   const getCall = (name: string) => `${name}(${args.map((arg) => arg.emit()).join(", ")})`;
@@ -1615,6 +1618,40 @@ const isBranching = (
   return hasBranches(expression, program.environment, new Set()) || visit(expression);
 };
 
+// Whether an expression reads the next state, looking also into the operators it applies.
+const isAction = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  visited = new Set<Definition>(),
+): boolean => {
+  const visit = (inner: Expression): boolean => {
+    if (inner.kind === "Prime" || inner.kind === "Unchanged" || inner.kind === "Enabled")
+      return true;
+    const name =
+      inner.kind === "Identifier"
+        ? inner.name
+        : inner.kind === "Apply"
+          ? inner.operator
+          : undefined;
+    const binding = name === undefined ? undefined : scope.get(name);
+    if (binding?.kind === "Operator" && !visited.has(binding.definition)) {
+      visited.add(binding.definition);
+      if (isAction(program, binding.definition.body, binding.scope, visited)) return true;
+    }
+    const definition =
+      name === undefined || binding || isLocallyResolved(inner)
+        ? undefined
+        : getDefinition(name, program.environment);
+    if (definition && !visited.has(definition)) {
+      visited.add(definition);
+      if (isAction(program, definition.body, new Map(), visited)) return true;
+    }
+    return getChildren(inner).some(visit);
+  };
+  return visit(expression);
+};
+
 const bindArguments = (
   program: Program,
   definition: OperatorDefinition,
@@ -1641,22 +1678,26 @@ const bindArguments = (
     };
     // TLC passes arguments by name, so a disjunct in one branches where the body uses it as an action,
     // and a variable primed before the step assigns it is one the body may assign.
-    if (isBranching(program, arg, frame.scope) || hasUnassignedPrime(program, arg, frame)) {
+    const isByName =
+      isBranching(program, arg, frame.scope) || hasUnassignedPrime(program, arg, frame);
+    if (isByName && (!names || frame.isNext || isAction(program, arg, frame.scope))) {
       return withBinding(scope, param.name, source);
     }
     const value = compileValue(program, arg, frame);
     const current = frame.isNext ? undefined : source;
-    if (!names || arg.kind === "Identifier" || arg.kind === "Number" || arg.kind === "String") {
+    const isName = arg.kind === "Identifier" || arg.kind === "Number" || arg.kind === "String";
+    if (!names || (!isByName && isName)) {
       return withBinding(scope, param.name, { kind: "Code", compiled: value, source: current });
     }
     // TLC evaluates an argument where the body uses it, and keeps its value, as for a LET.
     const name = getName(program, "l");
     names.push({ name, value });
-    return withBinding(scope, param.name, {
-      kind: "Code",
-      compiled: { type: value.type, emit: () => getLazyCode(name) },
-      source: current,
-    });
+    const compiled = { type: value.type, emit: () => getLazyCode(name) };
+    return withBinding(
+      scope,
+      param.name,
+      isByName ? { ...source, value: compiled } : { kind: "Code", compiled, source: current },
+    );
   }, new Map());
 
 // TLC applies an operator argument by name, in the scope of the caller.
@@ -1754,6 +1795,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   if (binding?.kind === "Code") return binding.compiled;
   if (binding?.kind === "Operator") {
     if (binding.definition.params.length > 0) return unsupported();
+    if (binding.value && !frame.isNext) return binding.value;
     return inline(program, binding.definition, () =>
       compileValue(program, binding.definition.body, { ...frame, scope: binding.scope }),
     );
