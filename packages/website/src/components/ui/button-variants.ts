@@ -8,7 +8,7 @@ const RAISED_CLASS_NAME =
   "border bg-linear-to-b text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_1px_2px_rgb(0_0_0/0.12)] text-shadow-[0_1px_0_rgb(0_0_0/0.15)] hover:brightness-105 not-disabled:active:scale-[0.97] not-disabled:active:shadow-[inset_0_1px_2px_rgb(0_0_0/0.2)] not-disabled:active:brightness-95 disabled:opacity-60";
 
 export const buttonVariants = cva(
-  "relative inline-flex shrink-0 cursor-pointer select-none aria-disabled:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:-inset-1 items-center justify-center gap-1.5 rounded-lg border border-transparent text-sm whitespace-nowrap outline-none transition-[scale,background-color,color] duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "relative inline-flex shrink-0 cursor-pointer select-none aria-disabled:pointer-events-none pointer-coarse:after:absolute pointer-coarse:after:-inset-[7px] items-center justify-center gap-1.5 rounded-lg border border-transparent text-sm whitespace-nowrap outline-none transition-[scale,background-color,color] duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
