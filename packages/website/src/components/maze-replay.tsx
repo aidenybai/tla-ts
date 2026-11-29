@@ -56,7 +56,7 @@ export const MazeReplay = (props: MazeReplayProps) => {
   const square = getSquare(tried);
   const cameFrom = parent && getSquare(parent);
   return (
-    <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[9rem_minmax(0,1fr)] max-sm:items-start max-sm:gap-x-3">
+    <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-start max-sm:gap-x-3">
       <MazeBoard
         className="max-sm:row-span-3"
         label="The maze, with the robot making each move TLA-ts tried."

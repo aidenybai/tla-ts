@@ -12,7 +12,6 @@ import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
 import type { Search, SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
@@ -276,7 +275,6 @@ const ExamplePreview = () => {
   const state = exampleContext.useParts();
   const [closed, setClosed] = useState<Search>();
   const isHidden = state.isPreviewHidden;
-  const isNarrow = useMediaQuery("(max-width: 639px)");
   const search = state.result?.search;
   const replayed = search === closed ? undefined : search;
   return (
@@ -295,11 +293,10 @@ const ExamplePreview = () => {
         {isHidden ? <ArrowsOutSimple /> : <Minus />}
       </Button>
       <div
-        inert={isHidden && !isNarrow}
         className={cn(
-          "grid transition-[grid-template-rows,opacity] duration-[450ms,300ms] ease-[cubic-bezier(0.3,1.15,0.5,1),ease-out] motion-reduce:transition-none",
+          "grid transition-[grid-template-rows,opacity,visibility] duration-[450ms,300ms,450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),ease-out,linear] motion-reduce:transition-none",
           isHidden
-            ? "grid-rows-[0fr] opacity-0 max-sm:grid-rows-[1fr] max-sm:opacity-100"
+            ? "invisible grid-rows-[0fr] opacity-0 max-sm:visible max-sm:grid-rows-[1fr] max-sm:opacity-100"
             : "grid-rows-[1fr]",
         )}
       >
