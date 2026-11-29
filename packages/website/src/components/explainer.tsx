@@ -1,4 +1,5 @@
 import { Play } from "@phosphor-icons/react";
+import { cubicBezier } from "motion";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { examples } from "virtual:site-data";
 import { vec } from "@/lib/sandbox-figure";
@@ -13,12 +14,19 @@ const LOOP_MS = 16_000;
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
 const CROSS_MS = [3000, 4600];
-// Boards leave the first one for their places, while the camera draws back.
-const WARP_MS = [5200, 12_600];
+// The first board stretches and boards shoot out of it to their places, as the camera draws back.
+const WARP_MS = [5200, 8100];
 const TITLE_MS = [12_800, 13_700];
 // How long a board takes to reach its place, and how much later each board farther off leaves.
-const FLIGHT_MS = 1100;
-const WAVE_MS = 330;
+const FLIGHT_MS = 850;
+const WAVE_MS = 120;
+// A board in flight is this many times as long as it is wide when it leaves, and is followed by
+// this many smaller boards, each this part of the flight behind the one before.
+const STREAK = 4;
+const ECHOES = 3;
+const ECHO_LAG = 0.09;
+const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
+const FLIGHT_EASE = cubicBezier(0.22, 1, 0.36, 1);
 const STEP_MS = 170;
 // The part of a step the robot spends moving to its square.
 const GLIDE = 0.75;
@@ -36,11 +44,11 @@ const LAYOUTS = 32;
 // The camera looks down over the plain from in front of it. It starts `near` and ends `far`, and
 // the first board stands this part of the stage's width from the middle at each moment.
 const CAMERA = {
-  near: 17,
+  near: 18.5,
   far: 74,
   lean: vec(0, 0.766, 0.643),
   halfAngle: 0.344,
-  besideCode: 0.23,
+  besideCode: 0.27,
   alone: -0.2,
   amongMany: -0.37,
 };
@@ -154,6 +162,7 @@ export const Explainer = () => {
   const playRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<SVGSVGElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
+  const captionRef = useRef<HTMLParagraphElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -166,7 +175,8 @@ export const Explainer = () => {
     const play = playRef.current;
     const pointer = pointerRef.current;
     const title = titleRef.current;
-    if (!canvas || !code || !play || !pointer || !title) return;
+    const caption = captionRef.current;
+    if (!canvas || !code || !play || !pointer || !title || !caption) return;
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -181,7 +191,11 @@ export const Explainer = () => {
       // A frame's time can be a moment before the clock read that started the loop.
       const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
       const crossed = ease(CROSS_MS[0], CROSS_MS[1], time);
-      const warped = ease(WARP_MS[0], WARP_MS[1], time);
+      const warped = WARP_EASE(
+        Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0]))),
+      );
+      // The first board stretches as the boards burst out of it, and springs back.
+      const burst = Math.sin(Math.PI * Math.min(1, Math.max(0, (time - WARP_MS[0]) / 480)));
       const distance = CAMERA.near * (CAMERA.far / CAMERA.near) ** warped;
       const reach = distance * CAMERA.halfAngle;
       const beside =
@@ -196,6 +210,7 @@ export const Explainer = () => {
           row: 0,
           lift: 0,
           size: 1,
+          stretch: 1 + 0.6 * burst,
           isNear: true,
           ...getStep(0, time - PRESS_MS),
         },
@@ -203,20 +218,24 @@ export const Explainer = () => {
       for (const [index, place] of PLACES.entries()) {
         const since = time - WARP_MS[0] - Math.hypot(place.column, place.row) * WAVE_MS;
         if (since < 0) continue;
-        const flown = Math.min(1, since / FLIGHT_MS);
-        const landed = 1 - (1 - flown) ** 3;
         const which = 1 + ((index * 7) % (LAYOUTS - 1));
         const step = getStep(which, since - FLIGHT_MS);
-        boards.push({
-          ...step,
-          layout: names[which],
-          column: place.column * landed,
-          row: place.row * landed,
-          lift: Math.sin(Math.PI * flown) * 1.2 + (1 - landed) * 0.4,
-          size: 0.1 + 0.9 * flown ** 3,
-          way: distance < 40 ? step.way : undefined,
-          isNear: distance < 40,
-        });
+        for (let echo = since < FLIGHT_MS ? ECHOES : 0; echo >= 0; echo--) {
+          const flown = Math.min(1, since / FLIGHT_MS) - echo * ECHO_LAG;
+          if (flown <= 0) continue;
+          const landed = FLIGHT_EASE(flown);
+          boards.push({
+            ...step,
+            layout: names[which],
+            column: place.column * landed,
+            row: place.row * landed,
+            lift: (1 - landed) * 0.3,
+            size: (0.1 + 0.9 * flown ** 3) * 0.8 ** echo,
+            stretch: 1 + (STREAK - 1) * (1 - flown) ** 2,
+            way: distance < 40 ? step.way : undefined,
+            isNear: distance < 40,
+          });
+        }
       }
       scene.drawPlain(
         {
@@ -231,6 +250,9 @@ export const Explainer = () => {
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
       canvas.style.opacity = String(1 - titled);
       title.style.opacity = String(titled);
+      const captioned = ease(WARP_MS[1] - 900, WARP_MS[1] - 200, time);
+      caption.style.opacity = String(captioned - titled);
+      caption.style.translate = `0 ${24 * (1 - captioned)}px`;
       code.style.opacity = String(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time));
       code.style.translate = `${-160 * crossed}px 0`;
       const pressed = ease(PRESS_MS - 140, PRESS_MS, time) - ease(PRESS_MS, PRESS_MS + 160, time);
@@ -265,8 +287,8 @@ export const Explainer = () => {
           aria-label="A maze whose robot makes the moves TLA-ts tries, and then a plain of mazes."
           className="absolute inset-0 size-full"
         />
-        <div ref={codeRef} className="absolute inset-y-0 left-24 flex items-center">
-          <div className="w-[540px] zoom-[1.45]">
+        <div ref={codeRef} className="absolute inset-y-0 left-16 flex items-center">
+          <div className="w-[520px] zoom-[1.8]">
             <Code.Root source={EXAMPLE.typescript}>
               <Code.Content />
             </Code.Root>
@@ -274,7 +296,7 @@ export const Explainer = () => {
         </div>
         <div
           ref={playRef}
-          className="absolute top-1/2 left-[73%] flex size-44 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
+          className="absolute top-1/2 left-[77%] flex size-40 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
         >
           <Play weight="fill" className="ml-2 size-20" />
         </div>
@@ -282,10 +304,16 @@ export const Explainer = () => {
           ref={pointerRef}
           aria-hidden
           viewBox="0 0 24 24"
-          className="absolute top-[calc(50%+1rem)] left-[calc(73%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
+          className="absolute top-[calc(50%+1rem)] left-[calc(77%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
         >
           <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
         </svg>
+        <p
+          ref={captionRef}
+          className="absolute inset-x-0 bottom-0 bg-linear-to-t from-card via-card/85 to-transparent pt-32 pb-14 text-center font-sans text-5xl font-medium tracking-tight text-foreground"
+        >
+          Check all edge cases
+        </p>
         <div
           ref={titleRef}
           className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-foreground"
