@@ -79,13 +79,17 @@ const LAYOUTS = 32;
 // The camera looks down over the plain from in front of it. It starts `near` and ends `far`, and
 // the first board stands this part of the stage's width from the middle at each moment.
 const CAMERA = {
-  near: 19,
+  near: 16.5,
   far: 70,
-  lean: vec(0, 0.766, 0.643),
   halfAngle: 0.344,
-  besideCode: 0.275,
-  alone: -0.2,
+  besideCode: 0.3,
+  alone: -0.13,
   amongMany: -0.1,
+  // How far round the first board the camera stands, and how high over it, at the start, with
+  // the board alone, and over the plain. It never stops drifting.
+  turn: [-0.42, 0.24, 0.07],
+  tilt: [0.78, 0.8, 0.92],
+  drift: 0.1,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
 const PLACES = Array.from({ length: 12 }, (_column, column) =>
@@ -249,6 +253,7 @@ export const Explainer = () => {
   const arrowsRef = useRef<SVGSVGElement>(null);
   const marksRef = useRef<HTMLDivElement>(null);
   const keysRef = useRef<HTMLDivElement>(null);
+  const bloomRef = useRef<HTMLCanvasElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -265,8 +270,11 @@ export const Explainer = () => {
     const arrows = arrowsRef.current;
     const marks = marksRef.current;
     const keys = keysRef.current;
+    const bloom = bloomRef.current;
     if (!canvas || !code || !play || !pointer || !title || !caption || !arrows || !marks || !keys)
       return;
+    if (!bloom) return;
+    const glow = bloom.getContext("2d");
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -284,13 +292,29 @@ export const Explainer = () => {
       const warped = WARP_EASE(
         Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0]))),
       );
-      const distance = CAMERA.near * (CAMERA.far / CAMERA.near) ** warped;
+      // The camera closes in a little on the first board, and then draws back over the plain.
+      const distance =
+        CAMERA.near * (1 - 0.07 * ease(0, WARP_MS[0], time)) * (CAMERA.far / CAMERA.near) ** warped;
       const reach = distance * CAMERA.halfAngle;
       const beside =
         CAMERA.besideCode +
         (CAMERA.alone - CAMERA.besideCode) * crossed +
         (CAMERA.amongMany - CAMERA.alone) * warped;
-      const target = vec(0.5 - beside * 2 * reach * (STAGE.width / STAGE.height), 0, 0.9);
+      // The first board stands a little under the middle of the stage until the plain pours out.
+      const target = vec(
+        0.5 - beside * 2 * reach * (STAGE.width / STAGE.height),
+        0,
+        0.9 - 2.4 * (1 - crossed),
+      );
+      const turn =
+        CAMERA.turn[0] +
+        (CAMERA.turn[1] - CAMERA.turn[0]) * crossed +
+        (CAMERA.turn[2] - CAMERA.turn[1]) * warped +
+        CAMERA.drift * (time / LOOP_MS);
+      const tilt =
+        CAMERA.tilt[0] +
+        (CAMERA.tilt[1] - CAMERA.tilt[0]) * crossed +
+        (CAMERA.tilt[2] - CAMERA.tilt[1]) * warped;
       const boards: PlainBoard[] = [
         {
           layout: names[0],
@@ -336,7 +360,11 @@ export const Explainer = () => {
         }
       scene.drawPlain(
         {
-          eye: vec(target.x, CAMERA.lean.y * distance, target.z + CAMERA.lean.z * distance),
+          eye: vec(
+            target.x + Math.sin(turn) * Math.cos(tilt) * distance,
+            Math.sin(tilt) * distance,
+            target.z + Math.cos(turn) * Math.cos(tilt) * distance,
+          ),
           target,
           reach,
           fog: [distance * 1.6, distance * 4],
@@ -349,8 +377,18 @@ export const Explainer = () => {
         boards,
         now,
       );
+      glow?.clearRect(0, 0, bloom.width, bloom.height);
+      glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
-      canvas.style.opacity = String(1 - titled);
+      // The plain stays behind the title, dimmed and out of focus.
+      canvas.style.opacity = String(1 - 0.8 * titled);
+      canvas.style.filter = `blur(${10 * titled}px)`;
+      bloom.style.opacity = String(0.75 * (1 - titled));
+      const centre = scene.projectBoard(0, 0);
+      play.style.left = `${centre.x * STAGE.width}px`;
+      play.style.top = `${centre.y * STAGE.height}px`;
+      pointer.style.left = `${centre.x * STAGE.width + 16}px`;
+      pointer.style.top = `${centre.y * STAGE.height + 16}px`;
       title.style.opacity = String(titled);
       const back = ease(RETURN_MS[0], RETURN_MS[1], time) - titled;
       const stage = canvas.getBoundingClientRect();
@@ -403,9 +441,10 @@ export const Explainer = () => {
       pointer.style.translate = `${300 * (1 - arrived)}px ${260 * (1 - arrived)}px`;
       pointer.style.scale = String(1 - 0.14 * pressed);
       // The keys stand under the first board until the others pour out of it.
-      const under = scene.projectBoard(0, 0.52);
-      keys.style.left = `${under.x * STAGE.width}px`;
-      keys.style.top = `${under.y * STAGE.height}px`;
+      // The keys stand in the open under the first board: to its left at first, to its right
+      // once it has crossed the stage.
+      keys.style.left = `${1290 + (1260 - 1290) * crossed}px`;
+      keys.style.top = `${850 + (760 - 850) * crossed}px`;
       keys.style.opacity = String(ease(300, 800, time) - ease(WARP_MS[0] - 500, WARP_MS[0], time));
       const pressedKey = getPressedKey(0, time - PRESS_MS);
       for (const key of keys.children)
@@ -421,10 +460,10 @@ export const Explainer = () => {
   }, []);
 
   return (
-    <main className="dark fixed inset-0 flex cursor-none items-center justify-center overflow-hidden bg-card">
+    <main className="dark fixed inset-0 flex cursor-none items-center justify-center overflow-hidden bg-black">
       <div
         style={{ width: STAGE.width, height: STAGE.height, zoom: scale }}
-        className="relative shrink-0 overflow-hidden"
+        className="relative shrink-0 overflow-hidden bg-black"
       >
         <canvas
           ref={canvasRef}
@@ -432,6 +471,14 @@ export const Explainer = () => {
           aria-label="A maze whose robot makes the moves TLA-ts tries, and then a plain of mazes."
           className="absolute inset-0 size-full"
         />
+        <canvas
+          ref={bloomRef}
+          aria-hidden
+          width={480}
+          height={270}
+          className="pointer-events-none absolute inset-0 size-full mix-blend-screen blur-2xl brightness-150 saturate-150"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgb(0_0_0/0.7)_100%)]" />
         <div
           ref={codeRef}
           className="absolute inset-y-0 left-20 flex flex-col items-start justify-center pb-10"
@@ -451,7 +498,7 @@ export const Explainer = () => {
         </div>
         <div
           ref={playRef}
-          className="absolute top-1/2 left-[77.5%] flex size-40 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
+          className="absolute flex size-40 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_0_70px_oklch(60%_0.16_152/0.55)]"
         >
           <Play weight="fill" className="ml-2 size-20" />
         </div>
@@ -459,7 +506,7 @@ export const Explainer = () => {
           ref={pointerRef}
           aria-hidden
           viewBox="0 0 24 24"
-          className="absolute top-[calc(50%+1rem)] left-[calc(77.5%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
+          className="absolute size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
         >
           <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
         </svg>
@@ -467,7 +514,7 @@ export const Explainer = () => {
           ref={arrowsRef}
           aria-hidden
           viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
-          className="absolute inset-0 size-full fill-none stroke-[oklch(70%_0.16_250)]"
+          className="absolute inset-0 size-full fill-none stroke-[oklch(74%_0.15_250)] drop-shadow-[0_0_14px_oklch(70%_0.18_250/0.9)]"
         >
           <defs>
             <marker
@@ -504,7 +551,7 @@ export const Explainer = () => {
               key={key.name}
               data-key={key.name}
               className={cn(
-                "flex size-[72px] items-center justify-center rounded-2xl border-2 border-border bg-card font-sans text-4xl text-muted-foreground shadow-[0_5px_0_var(--border)] data-[pressed=true]:translate-y-[5px] data-[pressed=true]:border-[oklch(70%_0.16_250)] data-[pressed=true]:bg-[oklch(70%_0.16_250)]/25 data-[pressed=true]:text-foreground data-[pressed=true]:shadow-none",
+                "flex size-[72px] items-center justify-center rounded-2xl border-2 border-white/15 bg-white/5 font-sans text-4xl text-muted-foreground shadow-[0_5px_0_rgb(255_255_255/0.08)] data-[pressed=true]:translate-y-[5px] data-[pressed=true]:border-[oklch(70%_0.16_250)] data-[pressed=true]:bg-[oklch(70%_0.16_250)]/25 data-[pressed=true]:text-foreground data-[pressed=true]:shadow-[0_0_32px_oklch(70%_0.18_250/0.8)]",
                 key.className,
               )}
             >
@@ -516,7 +563,7 @@ export const Explainer = () => {
           {POINTED.map((place) => (
             <span
               key={`${place.column} ${place.row}`}
-              className="absolute flex size-12 -translate-1/2 items-center justify-center rounded-full bg-success text-3xl font-bold text-white opacity-0 shadow-raised transition-[scale] duration-200 ease-out data-[end=bug]:bg-destructive"
+              className="absolute flex size-12 -translate-1/2 items-center justify-center rounded-full bg-success text-3xl font-bold text-white opacity-0 shadow-[0_0_28px_oklch(70%_0.2_150/0.8)] transition-[scale] duration-200 ease-out data-[end=bug]:bg-destructive data-[end=bug]:shadow-[0_0_28px_oklch(62%_0.24_25/0.85)]"
             />
           ))}
         </div>
@@ -539,14 +586,17 @@ export const Explainer = () => {
         </div>
         <div
           ref={titleRef}
-          className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-foreground"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-14 text-foreground"
         >
-          <p className="flex items-center gap-8 font-sans text-9xl font-medium tracking-tight">
+          <div className="flex items-center gap-9 font-pixel text-[168px] leading-none [&_svg]:size-40">
+            <Logo />
+            TLA-ts
+          </div>
+          <p className="flex items-center gap-5 font-sans text-6xl font-medium tracking-tight text-muted-foreground">
             Formally verify
-            <TypeScriptMark className="size-32 text-7xl" />
-            TypeScript
+            <TypeScriptMark className="size-16 text-4xl" />
+            <span className="text-foreground">TypeScript</span>
           </p>
-          <p className="font-pixel text-6xl text-muted-foreground">TLA-ts</p>
         </div>
       </div>
     </main>
