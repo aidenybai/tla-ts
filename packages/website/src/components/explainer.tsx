@@ -1,10 +1,9 @@
 import { Play } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { cubicBezier } from "motion";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { compilations } from "virtual:compilations";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { examples } from "virtual:site-data";
-import type { Source, Token } from "@/lib/site-data";
+import type { Token } from "@/lib/site-data";
 import { vec } from "@/lib/sandbox-figure";
 import { Code } from "./code";
 import { Logo } from "./logo";
@@ -40,12 +39,10 @@ const SNIPPET = {
       breakBefore(line, "return;", "    ").flatMap((row) => breakBefore(row, "MAP[y][x]", "  ")),
     ),
 };
-// The check alone, as the last rows of the code have it.
-const CHECK = { ...SNIPPET, lines: SNIPPET.lines.slice(-2) };
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 27_800;
+const LOOP_MS = 29_200;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -57,10 +54,12 @@ const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
 // The arrow hops to the next board this often, and each arrow fades once the next has left.
 const HOP_MS = 95;
-// The plain dims under the name of what TLA-ts did, and then under the TLA+ it made of the check.
+// What TLA-ts did is named beside the plain, and then the plain dims under how it does it.
 const NAMED_MS = [14_000, 14_700];
-const COMPILED_MS = [16_400, 17_100];
-const TITLE_MS = [21_900, 22_800];
+const COMPILED_MS = [16_800, 17_500];
+// The steps of how it does it show one after another, this long after the plain dims.
+const STEP_AT_MS = [0, 1500, 2400, 4300, 5000];
+const TITLE_MS = [23_200, 24_100];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 0.72];
@@ -178,6 +177,22 @@ const LAYOUT_LIST = Array.from({ length: LAYOUTS }, (_value, index) => {
   };
 });
 
+// The verdicts the last step of how it works shows: most cases pass, and a few have bugs.
+const VERDICTS = [true, true, false, true, true, false, true, true, true, true, true, false];
+
+const PipelineArrow = () => (
+  <svg
+    aria-hidden
+    viewBox="0 0 40 24"
+    className="w-24 shrink-0 fill-none stroke-[oklch(74%_0.15_250)] drop-shadow-[0_0_14px_oklch(70%_0.18_250/0.9)]"
+    strokeWidth={2.5}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M2 12 H36 M27 3 L37 12 L27 21" />
+  </svg>
+);
+
 interface TypeScriptMarkProps {
   className: string;
 }
@@ -261,18 +276,6 @@ export const Explainer = () => {
   const dancerRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLParagraphElement>(null);
   const languageRef = useRef<HTMLDivElement>(null);
-  // The example's TLA+ loads apart from the page, as the home page's does.
-  const [tla, setTla] = useState<Source>();
-  useEffect(() => {
-    void compilations[EXAMPLE.fileName]?.().then((compiled) => setTla(compiled.tla));
-  }, []);
-  // The line of the TLA+ that the check compiles to.
-  const checkTla = useMemo(() => {
-    const at = tla?.code.split("\n").findIndex((line) => line.startsWith("heartIsSafe =="));
-    return tla && at !== undefined && at !== -1
-      ? { code: tla.code, lines: [tla.lines[at]] }
-      : undefined;
-  }, [tla]);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -408,13 +411,18 @@ export const Explainer = () => {
       // The plain stays behind the title, dimmed and out of focus.
       const named = ease(NAMED_MS[0], NAMED_MS[1], time);
       const compiled = ease(COMPILED_MS[0], COMPILED_MS[1], time);
-      canvas.style.opacity = String(1 - 0.6 * named - 0.28 * compiled);
-      canvas.style.filter = `blur(${5 * named + 6 * compiled}px)`;
-      bloom.style.opacity = String(0.75 * (1 - named));
+      canvas.style.opacity = String(1 - 0.88 * compiled);
+      canvas.style.filter = `blur(${10 * compiled}px)`;
+      bloom.style.opacity = String(0.75 * (1 - compiled));
       name.style.opacity = String(named - compiled);
       name.style.translate = `0 ${24 * (1 - named)}px`;
       language.style.opacity = String(compiled - titled);
-      language.style.translate = `0 ${24 * (1 - compiled)}px`;
+      for (const [index, step] of [...language.children].entries())
+        if (step instanceof HTMLElement || step instanceof SVGElement) {
+          const shown = ease(0, 500, time - COMPILED_MS[0] - STEP_AT_MS[index]);
+          step.style.opacity = String(shown);
+          step.style.translate = `${-30 * (1 - shown)}px 0`;
+        }
       const centre = scene.projectBoard(0, 0);
       play.style.left = `${centre.x * STAGE.width}px`;
       play.style.top = `${centre.y * STAGE.height}px`;
@@ -450,7 +458,7 @@ export const Explainer = () => {
         const isDone = board !== undefined && board.end !== "none";
         mark.style.left = `${to.x * STAGE.width + 62}px`;
         mark.style.top = `${to.y * STAGE.height - 54}px`;
-        mark.style.opacity = String(isDone ? ease(RETURN_MS[0], RETURN_MS[1], time) - named : 0);
+        mark.style.opacity = String(isDone ? ease(RETURN_MS[0], RETURN_MS[1], time) - compiled : 0);
         mark.style.scale = isDone ? "1" : "0.4";
         mark.dataset.end = board?.end ?? "none";
         mark.textContent = board?.end === "bug" ? "✕" : "✓";
@@ -620,50 +628,53 @@ export const Explainer = () => {
         </div>
         <p
           ref={nameRef}
-          className="absolute inset-0 flex flex-col items-center justify-center font-sans text-8xl leading-[1.1] font-medium tracking-tight text-muted-foreground"
+          className="absolute inset-y-0 left-20 flex flex-col justify-center gap-3 font-sans text-6xl font-medium tracking-tight text-muted-foreground"
         >
           This is called
-          <span className="text-[150px] text-foreground">model checking</span>
+          <span className="text-8xl leading-[1.05] text-foreground">
+            formal
+            <br />
+            verification
+          </span>
         </p>
         <div
           ref={languageRef}
-          className="absolute inset-0 flex flex-col items-center justify-center gap-7 text-foreground"
+          className="absolute inset-0 flex items-center justify-center gap-10 text-foreground"
         >
-          <div className="flex items-center gap-5 font-sans text-5xl font-medium tracking-tight">
-            <TypeScriptMark className="size-14 text-3xl" />
-            TypeScript
+          <div className="flex h-[420px] w-[440px] flex-col items-center justify-center gap-8 rounded-[40px] border-2 border-white/12 bg-white/4">
+            <TypeScriptMark className="size-36 text-[84px]" />
+            <span className="font-sans text-5xl font-medium tracking-tight">Your TypeScript</span>
           </div>
-          <div
-            style={{ zoom: 2.3, width: 380 }}
-            className="rounded-2xl border border-white/12 bg-white/4 px-5 py-3 *:rounded-none *:bg-transparent *:p-0 *:shadow-none"
-          >
-            <Code.Root source={CHECK}>
-              <Code.Content />
-            </Code.Root>
+          <PipelineArrow />
+          <div className="flex h-[420px] w-[440px] flex-col items-center justify-center gap-6 rounded-[40px] border-2 border-[oklch(70%_0.16_250)]/60 bg-[oklch(70%_0.16_250)]/10 shadow-[0_0_60px_oklch(70%_0.18_250/0.35)]">
+            <span className="font-mono text-[120px] leading-none font-medium tracking-tight">
+              TLA+
+            </span>
+            <span className="text-center font-sans text-4xl leading-tight font-medium tracking-tight text-muted-foreground">
+              a formal
+              <br />
+              verification language
+            </span>
           </div>
-          <svg
-            aria-hidden
-            viewBox="0 0 24 40"
-            className="h-24 fill-none stroke-[oklch(74%_0.15_250)] drop-shadow-[0_0_14px_oklch(70%_0.18_250/0.9)]"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M12 2 V36 M3 27 L12 37 L21 27" />
-          </svg>
-          <div
-            style={{ zoom: 2.3 }}
-            className="rounded-2xl border border-white/12 bg-white/4 px-5 py-3 *:rounded-none *:bg-transparent *:p-0 *:shadow-none"
-          >
-            {checkTla && (
-              <Code.Root source={checkTla}>
-                <Code.Content />
-              </Code.Root>
-            )}
+          <PipelineArrow />
+          <div className="flex h-[420px] w-[440px] flex-col items-center justify-center gap-8 rounded-[40px] border-2 border-white/12 bg-white/4">
+            <span className="grid grid-cols-4 gap-3">
+              {VERDICTS.map((isPassed, index) => (
+                <span
+                  key={index}
+                  className={cn(
+                    "flex size-12 items-center justify-center rounded-full text-2xl font-bold text-white",
+                    isPassed ? "bg-success" : "bg-destructive",
+                  )}
+                >
+                  {isPassed ? "✓" : "✕"}
+                </span>
+              ))}
+            </span>
+            <span className="font-sans text-5xl font-medium tracking-tight">
+              Every case checked
+            </span>
           </div>
-          <p className="font-sans text-5xl font-medium tracking-tight">
-            TLA+ <span className="text-muted-foreground">a formal verification language</span>
-          </p>
         </div>
         <div
           ref={titleRef}
