@@ -4921,67 +4921,142 @@ const readScalar = (cursor: Cursor) => {
   }
 };
 
-const readPlain = (cursor: Cursor, type: Type, plains: Plains): Plain => {
+type PlainReader = (cursor: Cursor) => Plain;
+
+const readPlains = (cursor: Cursor, length: number, read: PlainReader) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const items = new Array<Plain>(length);
+  for (let index = 0; index < length; index++) items[index] = read(cursor);
+  return items;
+};
+
+const readScalars = (cursor: Cursor, length: number, read: PlainReader) => {
+  for (let index = 0; index < length; index++) read(cursor);
+};
+
+// A record that holds its own type reads its fields through the reader it registers first.
+const getPlainReader = (
+  type: Type,
+  plains: Plains,
+  readers: Map<Type, PlainReader>,
+): PlainReader => {
   const resolved = resolveType(type);
-  if (resolved.kind === "Bool") return readScalar(cursor) === 3;
-  if (resolved.kind === "Opt") {
-    const tag = readScalar(cursor);
-    if (tag >= 2) return tag === 3;
-    return getOptionAtom(plains, plains.values[readScalar(cursor)]);
-  }
-  if (resolved.kind === "Int" || resolved.kind === "Str" || resolved.kind === "Mix") {
-    const isAtom = readScalar(cursor) === 1;
-    const scalar = readScalar(cursor);
-    if (resolved.kind === "Str") return addAtom(resolved, plains, plains.values[scalar]);
-    if (resolved.kind !== "Mix" || !isAtom) return scalar;
-    return getMixedAtom(plains, plains.values[scalar]);
-  }
-  const length = readScalar(cursor);
-  const readItems = (element: Type) =>
-    Array.from({ length }, () => readPlain(cursor, element, plains));
-  if (resolved.kind === "Map") {
-    const keys = readItems(resolved.keys.element);
-    const values = readItems(resolved.values.element);
-    return [
-      isMask(resolved.keys, plains)
-        ? keys.reduce<number>((mask, key) => mask | HELPERS.bit(Number(key)), 0)
-        : keys,
-      values,
-    ];
-  }
-  if (resolved.kind === "Rec") {
-    const atoms = Array.from({ length }, () => plains.values[readScalar(cursor)]);
-    // A model value is written as 1 and its atom, unlike a record of one field, whose name is a
-    // string.
-    const [first] = atoms;
-    if (length === 1 && typeof first === "object" && first.kind === "ModelValue") {
-      return toPlain(first, resolved, plains);
+  const known = readers.get(resolved);
+  if (known) return known;
+  switch (resolved.kind) {
+    case "Bool":
+      return (cursor) => readScalar(cursor) === 3;
+    case "Opt":
+      return (cursor) => {
+        const tag = readScalar(cursor);
+        return tag >= 2 ? tag === 3 : getOptionAtom(plains, plains.values[readScalar(cursor)]);
+      };
+    case "Int":
+      return (cursor) => {
+        readScalar(cursor);
+        return readScalar(cursor);
+      };
+    case "Str":
+      return (cursor) => {
+        readScalar(cursor);
+        return addAtom(resolved, plains, plains.values[readScalar(cursor)]);
+      };
+    case "Mix":
+      return (cursor) => {
+        const isAtom = readScalar(cursor) === 1;
+        const scalar = readScalar(cursor);
+        return isAtom ? getMixedAtom(plains, plains.values[scalar]) : scalar;
+      };
+    case "Map": {
+      const readKey = getPlainReader(resolved.keys.element, plains, readers);
+      const readValue = getPlainReader(resolved.values.element, plains, readers);
+      const isKeyMask = isMask(resolved.keys, plains);
+      return (cursor) => {
+        const length = readScalar(cursor);
+        const keys = readPlains(cursor, length, readKey);
+        const values = readPlains(cursor, length, readValue);
+        return [
+          isKeyMask ? keys.reduce<number>((mask, key) => mask | HELPERS.bit(Number(key)), 0) : keys,
+          values,
+        ];
+      };
     }
-    const names = atoms.map(String);
-    const fields: Plain[] = resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, names)];
-    for (const name of names) fields.push(readPlain(cursor, getFieldType(resolved, name), plains));
-    return fields;
-  }
-  if (resolved.kind === "Set" && isMask(resolved, plains)) {
-    let mask = 0;
-    for (let index = 0; index < length; index++) {
-      mask |= HELPERS.bit(Number(readPlain(cursor, resolved.element, plains)));
+    case "Rec": {
+      const fieldReaders = new Map<string, PlainReader>();
+      const read: PlainReader = (cursor) => {
+        const length = readScalar(cursor);
+        // eslint-disable-next-line unicorn/no-new-array
+        const atoms = new Array<string | ModelValue>(length);
+        for (let index = 0; index < length; index++)
+          atoms[index] = plains.values[readScalar(cursor)];
+        // A model value is written as 1 and its atom, unlike a record of one field, whose name is a
+        // string.
+        const first = atoms[0];
+        if (length === 1 && typeof first === "object" && first.kind === "ModelValue") {
+          return toPlain(first, resolved, plains);
+        }
+        const names = atoms.map(String);
+        const fields: Plain[] =
+          resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, names)];
+        for (const name of names) fields.push((fieldReaders.get(name) ?? unsupported)(cursor));
+        return fields;
+      };
+      readers.set(resolved, read);
+      for (const [name, field] of resolved.fields) {
+        fieldReaders.set(name, getPlainReader(field, plains, readers));
+      }
+      return read;
     }
-    return mask;
+    case "Set": {
+      const readElement = getPlainReader(resolved.element, plains, readers);
+      if (!isMask(resolved, plains)) {
+        return (cursor) => readPlains(cursor, readScalar(cursor), readElement);
+      }
+      return (cursor) => {
+        const length = readScalar(cursor);
+        let mask = 0;
+        for (let index = 0; index < length; index++) {
+          mask |= HELPERS.bit(Number(readElement(cursor)));
+        }
+        return mask;
+      };
+    }
+    case "Fn": {
+      const readKey = getPlainReader(resolved.key, plains, readers);
+      const readRange = getPlainReader(resolved.range, plains, readers);
+      return (cursor) => {
+        const length = readScalar(cursor);
+        readScalars(cursor, length, readKey);
+        return readPlains(cursor, length, readRange);
+      };
+    }
+    case "Seq": {
+      const readIndex = getPlainReader(createInt(), plains, readers);
+      const readElement = getPlainReader(resolved.element, plains, readers);
+      return (cursor) => {
+        const length = readScalar(cursor);
+        readScalars(cursor, length, readIndex);
+        return readPlains(cursor, length, readElement);
+      };
+    }
+    case "Tup": {
+      const readIndex = getPlainReader(createInt(), plains, readers);
+      const elementReaders = resolved.elements.map((element) =>
+        getPlainReader(element, plains, readers),
+      );
+      return (cursor) => {
+        const length = readScalar(cursor);
+        if (length !== elementReaders.length) return unsupported();
+        readScalars(cursor, length, readIndex);
+        // eslint-disable-next-line unicorn/no-new-array
+        const items = new Array<Plain>(length);
+        for (let index = 0; index < length; index++) items[index] = elementReaders[index](cursor);
+        return items;
+      };
+    }
+    default:
+      return unsupported;
   }
-  if (resolved.kind === "Fn") {
-    readItems(resolved.key);
-    return readItems(resolved.range);
-  }
-  if (resolved.kind === "Seq") {
-    readItems(createInt());
-    return readItems(resolved.element);
-  }
-  if (resolved.kind === "Tup" && length === resolved.elements.length) {
-    readItems(createInt());
-    return resolved.elements.map((element) => readPlain(cursor, element, plains));
-  }
-  return resolved.kind === "Set" ? readItems(resolved.element) : unsupported();
 };
 
 // Appends a 1 bit for each of count states and then a 0 bit.
@@ -6667,6 +6742,18 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   images.forEach((table) => table.forEach((image) => image && getAtom(program.plains, image)));
   const atoms = getLiveAtoms(check.liveness ?? []);
   const compiled = compileSpec(program, check, atoms);
+  const readers = new Map<Type, PlainReader>();
+  const variableReaders = program.variableTypes.map((type) =>
+    getPlainReader(type, program.plains, readers),
+  );
+  const readInitialState = (cursor: Cursor) => {
+    // eslint-disable-next-line unicorn/no-new-array
+    const state = new Array<Plain>(variableReaders.length);
+    for (let variable = 0; variable < state.length; variable++) {
+      state[variable] = variableReaders[variable](cursor);
+    }
+    return state;
+  };
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
   // For each state expanded, a 1 bit for each new state it found and then a 0 bit, to rebuild the
@@ -6850,7 +6937,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       findFirst((emit) => {
         const cursor: Cursor = { data: initialBytes.data, position: 0 };
         for (let initial = 0; initial < initialStarts.size; initial++) {
-          emit(program.variableTypes.map((type) => readPlain(cursor, type, program.plains)));
+          emit(readInitialState(cursor));
         }
       }, indexes[0]),
     );
@@ -6890,7 +6977,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const cursor: Cursor = { data: initialBytes.data, position: 0 };
   program.level.value = 1;
   for (let index = 0; index < initialStarts.size; index++) {
-    const state = program.variableTypes.map((type) => readPlain(cursor, type, program.plains));
+    const state = readInitialState(cursor);
     const distinct = statistics.distinct;
     const stateIndex = visit(state);
     const isNew = statistics.distinct > distinct;
