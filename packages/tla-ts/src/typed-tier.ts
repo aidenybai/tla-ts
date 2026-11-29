@@ -5661,6 +5661,38 @@ const HELPERS = {
     }
     return set;
   },
+  // Compares the image of a set of atoms with another set by the ranks of their atoms, sorting the
+  // image's ranks in a scratch array as sortImage sorts the image.
+  compareAtomImage: (
+    ranks: Int32Array,
+    image: Int32Array,
+    scratch: Int32Array,
+    set: number[],
+    other: number[],
+  ) => {
+    if (set.length !== other.length) return set.length - other.length;
+    let moves = 0;
+    for (let index = 0; index < set.length; index++) {
+      const rank = ranks[image[set[index]]];
+      let position = index;
+      for (; position > 0 && rank < scratch[position - 1]; position--) {
+        scratch[position] = scratch[position - 1];
+      }
+      scratch[position] = rank;
+      moves += index - position;
+      if (moves > set.length * MAXIMUM_MOVES_PER_ELEMENT) {
+        for (let rest = index + 1; rest < set.length; rest++)
+          scratch[rest] = ranks[image[set[rest]]];
+        scratch.subarray(0, set.length).sort();
+        break;
+      }
+    }
+    for (let index = 0; index < set.length; index++) {
+      const difference = scratch[index] - ranks[other[index]];
+      if (difference !== 0) return difference;
+    }
+    return 0;
+  },
   // Sorts the keys of an image in place, and its values alongside, which may be the map's own.
   sortMap: (compare: Comparer, keys: Plain[], values: Plain[]) => {
     if (keys.length > MAXIMUM_INSERTION_SORT) {
@@ -6363,6 +6395,9 @@ const getImageCompareCode = (
 ): string => {
   const resolved = resolveType(type);
   if (!isPermuted(program, images, resolved)) return getCompareCode(program, type, code, other);
+  if (resolved.kind === "Set" && closeType(resolved.element).kind === "Str") {
+    return `H.compareAtomImage(R, P, V, ${code}, ${other})`;
+  }
   if (!isComparedInPlace(program, images, resolved)) {
     return getCompareCode(
       program,
@@ -6883,6 +6918,7 @@ const compileSpec = (
   let ${smallest.join(", ")}, ${pending.join(", ")};
   const X = new Int32Array(${program.variableTypes.length + 1});
   const T = new Int32Array(Q.length);
+  const V = new Int32Array(R.length);
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
