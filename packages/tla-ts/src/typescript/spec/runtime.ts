@@ -837,11 +837,13 @@ const STACK_DEFINITIONS = [
   ELSE CallObjectAt(r.s, f, this, Val(r), site)`,
   // A call or a new whose callee V8 names by its text where it isn't callable or a constructor.
   `CallNamedAt(site, f, this, r, text) ==
-  IF ~IsAbrupt(r) /\\ ~IsCallable(r.s, f) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a function"))
-  ELSE CallArgumentsAt(site, f, this, r)`,
+  IF IsAbrupt(r) THEN r
+  ELSE IF ~IsCallable(r.s, f) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a function"))
+  ELSE CallObjectAt(r.s, f, this, Val(r), site)`,
   `NewNamedAt(site, constructor, r, text) ==
-  IF ~IsAbrupt(r) /\\ ~IsConstructor(r.s, constructor) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a constructor"))
-  ELSE NewArgumentsAt(site, constructor, r)`,
+  IF IsAbrupt(r) THEN r
+  ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowMessage(r.s, "TypeError", text \\o N(" is not a constructor"))
+  ELSE ConstructObjectAt(r.s, constructor, Val(r), constructor, site)`,
   `NewArgumentsAt(site, constructor, r) ==
   IF IsAbrupt(r) THEN r
   ELSE IF ~IsConstructor(r.s, constructor) THEN ThrowTypeError(r.s)

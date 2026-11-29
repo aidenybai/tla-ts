@@ -58,14 +58,17 @@ const getCaptured = (node: ts.Node, names = new Set<string>(), isInside = false)
 
 // Whether a function's own code, outside the functions and classes in it, reaches environments
 // other than by reading and writing names.
-const isReaching = (node: ts.Node, isArrow: boolean): boolean => {
+const isReaching = (node: ts.Node, isArgumentsBound: boolean): boolean => {
   if (isNested(node) || isType(node)) return false;
   if (
     ts.isWithStatement(node) ||
     ts.isObjectBindingPattern(node) ||
     ts.isArrayBindingPattern(node) ||
     (ts.isDeleteExpression(node) && ts.isIdentifier(node.expression)) ||
-    (!isArrow && ts.isIdentifier(node) && node.text === "arguments" && isReference(node)) ||
+    (!isArgumentsBound &&
+      ts.isIdentifier(node) &&
+      node.text === "arguments" &&
+      isReference(node)) ||
     (ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
       (ts.isObjectLiteralExpression(node.left) || ts.isArrayLiteralExpression(node.left))) ||
@@ -84,7 +87,10 @@ const isReaching = (node: ts.Node, isArrow: boolean): boolean => {
   ) {
     return true;
   }
-  return ts.forEachChild(node, (child) => (isReaching(child, isArrow) ? true : undefined)) ?? false;
+  return (
+    ts.forEachChild(node, (child) => (isReaching(child, isArgumentsBound) ? true : undefined)) ??
+    false
+  );
 };
 
 interface Declared {
@@ -104,8 +110,12 @@ export const getLocals = (
   getBlockDeclarations: (statements: readonly ts.Statement[]) => Declared[],
   kept: ReadonlySet<string> = new Set(),
 ): Locals | undefined => {
-  const isArrow = ts.isArrowFunction(node);
-  if (parameters.some((parameter) => isReaching(parameter, isArrow)) || isReaching(body, isArrow)) {
+  const isArgumentsBound =
+    ts.isArrowFunction(node) || top.some((declared) => declared.names.includes("arguments"));
+  if (
+    parameters.some((parameter) => isReaching(parameter, isArgumentsBound)) ||
+    isReaching(body, isArgumentsBound)
+  ) {
     return undefined;
   }
   const captured = getCaptured(body);

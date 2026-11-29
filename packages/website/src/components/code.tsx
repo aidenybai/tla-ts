@@ -227,12 +227,12 @@ const CodeMore = () => {
   );
 };
 
-interface FooterProps {
+interface HeaderProps {
   children: ReactNode;
 }
 
-const CodeFooter = (props: FooterProps) => (
-  <div className="relative z-10 -mr-4 -mb-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 bg-card items-center gap-1.5 border-t py-2 pr-2.5 pl-4 text-sm">
+const CodeHeader = (props: HeaderProps) => (
+  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b bg-card py-2 pr-2.5 pl-4 text-sm">
     {props.children}
   </div>
 );
@@ -299,7 +299,7 @@ export const Code = {
   Root: CodeRoot,
   Content: CodeContent,
   More: CodeMore,
-  Footer: CodeFooter,
+  Header: CodeHeader,
   Actions: CodeActions,
   Run: CodeRun,
   Copy: CodeCopy,
