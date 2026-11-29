@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Search, SearchState } from "@/lib/search";
-import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { MazeBoard } from "./maze-board";
 import { MAZE_HEART } from "./maze-scene";
@@ -16,8 +15,6 @@ const getSquare = (state: SearchState | undefined) => {
 
 interface MazeReplayProps {
   search: Search;
-  // Puts the board back in the reader's hands.
-  onClose: () => void;
 }
 
 // A small board that plays a search back: the robot makes every move the search made, each from
@@ -58,7 +55,6 @@ export const MazeReplay = (props: MazeReplayProps) => {
   return (
     <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-start max-sm:gap-x-3">
       <MazeBoard
-        className="max-sm:row-span-3"
         label="The maze, with the robot making each move TLA-ts tried."
         view={{
           player: square,
@@ -78,22 +74,16 @@ export const MazeReplay = (props: MazeReplayProps) => {
         triedCount={triedCount}
         activeId={tried?.id}
         onHover={setHoveredId}
+        className="max-sm:max-h-34 max-sm:self-center"
       />
-      <p aria-live="polite" className="px-1 text-xs text-pretty text-muted-foreground tabular-nums">
+      <p
+        aria-live="polite"
+        className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:col-span-2 max-sm:px-0"
+      >
         {isDone
           ? `Tried ${states.length} squares. Reached the heart in ${props.search.states.length - 1} moves.`
           : `Trying move ${triedCount} of ${states.length}.`}
       </p>
-      {isDone && (
-        <Button
-          variant="link"
-          size="inline"
-          onClick={props.onClose}
-          className="self-start justify-self-start px-1 pb-0.5 text-xs"
-        >
-          Play it yourself
-        </Button>
-      )}
     </div>
   );
 };
