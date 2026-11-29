@@ -10,7 +10,7 @@ import { startJsTlaWorker } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
-import type { Search, SearchState } from "@/lib/search";
+import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
@@ -273,10 +273,8 @@ const ExampleSource = (props: SourceProps) => {
 // The game the reader plays, over the code's corner, which a run takes over to play the check out.
 const ExamplePreview = () => {
   const state = exampleContext.useParts();
-  const [closed, setClosed] = useState<Search>();
   const isHidden = state.isPreviewHidden;
   const search = state.result?.search;
-  const replayed = search === closed ? undefined : search;
   return (
     <div
       className={cn(
@@ -287,26 +285,28 @@ const ExamplePreview = () => {
       <Button
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
-        className="h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs active:scale-100 max-sm:hidden"
+        className={cn(
+          "h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs not-disabled:active:scale-none max-sm:hidden",
+          isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
+        )}
       >
         Preview
         {isHidden ? <ArrowsOutSimple /> : <Minus />}
       </Button>
       <div
         className={cn(
-          "grid transition-[grid-template-rows,opacity,visibility] duration-[450ms,300ms,450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),ease-out,linear] motion-reduce:transition-none",
-          isHidden
-            ? "invisible grid-rows-[0fr] opacity-0 max-sm:visible max-sm:grid-rows-[1fr] max-sm:opacity-100"
-            : "grid-rows-[1fr]",
+          "grid transition-[grid-template-rows,visibility] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),linear] motion-reduce:transition-none",
+          isHidden ? "sm:invisible sm:grid-rows-[5.95rem_0fr]" : "grid-rows-[5.95rem_1fr]",
         )}
       >
-        <div className="min-h-0 overflow-hidden">
-          <div className="sm:w-52 sm:p-2 sm:pt-0">
-            {replayed ? (
-              <MazeReplay search={replayed} onClose={() => setClosed(replayed)} />
-            ) : (
-              <Maze onBugFound={state.findBug} />
+        <div className="row-span-2 min-h-0 overflow-hidden">
+          <div
+            className={cn(
+              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0",
+              isHidden && "sm:scale-50",
             )}
+          >
+            {search ? <MazeReplay search={search} /> : <Maze onBugFound={state.findBug} />}
           </div>
         </div>
       </div>
