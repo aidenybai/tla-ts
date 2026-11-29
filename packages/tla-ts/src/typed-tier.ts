@@ -4386,9 +4386,9 @@ const compileFunctionWays = (
   };
 };
 
-// The number of ways an action without primes holds, as TLC branches on it.
+// The number of ways an action that assigns no variable holds, as TLC branches on it.
 const compileWays = (program: Program, expression: Expression, frame: Frame): Compiled => {
-  if (hasPrime(expression)) return unsupported();
+  if (hasStep(program, expression, frame)) return unsupported();
   const getWays = (inner: Expression, scope: TierScope) =>
     compileWays(program, inner, { ...frame, scope });
   const counted = (emit: () => string): Compiled => ({ type: createInt(), emit });
@@ -4749,6 +4749,20 @@ const hasUnassignedPrime = (program: Program, expression: Expression, frame: Fra
   }
   return getChildren(expression).some((child) => hasUnassignedPrime(program, child, frame));
 };
+
+const isAssignedVariable = (program: Program, expression: Expression, frame: Frame) => {
+  if (expression.kind !== "Identifier" || frame.scope.has(expression.name)) return false;
+  const global = findGlobalName(expression.name, program.environment);
+  return global?.kind === "Variable" && frame.primed[global.index] !== undefined;
+};
+
+// TLC evaluates a primed variable that the step has assigned as the value it assigned.
+const hasStep = (program: Program, expression: Expression, frame: Frame): boolean =>
+  expression.kind === "Prime"
+    ? !isAssignedVariable(program, expression.expression, frame)
+    : expression.kind === "Unchanged" ||
+      expression.kind === "Enabled" ||
+      getChildren(expression).some((child) => hasStep(program, child, frame));
 
 const hasPrime = (expression: Expression): boolean =>
   expression.kind === "Prime" ||
