@@ -438,6 +438,18 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     lines: store(shape, getGridEdges(shape, around)),
   });
 
+  let viewProjection = new Float32Array(16);
+
+  // Where a point of the world shows on the canvas, as parts of its width and height.
+  const project = (point: Vec3) => {
+    const at = (row: number) =>
+      viewProjection[row] * point.x +
+      viewProjection[4 + row] * point.y +
+      viewProjection[8 + row] * point.z +
+      viewProjection[12 + row];
+    return { x: 0.5 + (0.5 * at(0)) / at(3), y: 0.5 - (0.5 * at(1)) / at(3) };
+  };
+
   // Clears the canvas at its size on the page and sets the camera. Returns its width over its
   // height.
   const begin = (eye: Vec3, target: Vec3, reach: number, isPerspective = false, fog = [22, 70]) => {
@@ -451,22 +463,19 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const aspect = width / Math.max(height, 1);
-    gl.uniformMatrix4fv(
-      uniforms.viewProjection,
-      false,
-      multiply(
-        isPerspective
-          ? getPerspective(
-              reach,
-              aspect,
-              Math.hypot(eye.x - target.x, eye.y - target.y, eye.z - target.z),
-              0.3,
-              Math.max(120, fog[1] * 1.5),
-            )
-          : getParallel(reach, aspect, 0.3, 120),
-        getView(eye, target),
-      ),
+    viewProjection = multiply(
+      isPerspective
+        ? getPerspective(
+            reach,
+            aspect,
+            Math.hypot(eye.x - target.x, eye.y - target.y, eye.z - target.z),
+            0.3,
+            Math.max(120, fog[1] * 1.5),
+          )
+        : getParallel(reach, aspect, 0.3, 120),
+      getView(eye, target),
     );
+    gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
     gl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
     gl.uniform2f(uniforms.fog, fog[0], fog[1]);
     gl.uniform4f(uniforms.genie, 0, 0, 0, 0);
@@ -535,5 +544,5 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.disable(gl.BLEND);
   };
 
-  return { store, storeWire, begin, pour, draw, drawWire, drawBlended };
+  return { store, storeWire, begin, pour, project, draw, drawWire, drawBlended };
 };

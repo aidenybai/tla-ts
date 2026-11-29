@@ -9,14 +9,24 @@ import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-s
 const EXAMPLE = examples[0];
 
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 16_000;
+const LOOP_MS = 18_000;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
 const CROSS_MS = [3000, 4600];
 // The first board stretches and boards shoot out of it to their places, as the camera draws back.
 const WARP_MS = [5200, 8100];
-const TITLE_MS = [12_800, 13_700];
+// The code comes back beside the plain, and an arrow runs from its check to each board near it.
+const RETURN_MS = [7400, 8300];
+const ARROWS_MS = 8500;
+const ARROW_GAP_MS = 70;
+const ARROW_DRAW_MS = 450;
+// The names in the code that light up in turn while the boards are checked, each for this long.
+const FLASHED = [["x", "y"], ["MOVES"], ["square"], ["MAP"], ["heartIsSafe"]];
+const FLASH_MS = 320;
+// How large the code is beside the plain, next to its size at the start.
+const CODE_SMALL = 0.6;
+const TITLE_MS = [14_600, 15_500];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 0.72];
@@ -47,12 +57,15 @@ const CAMERA = {
   halfAngle: 0.344,
   besideCode: 0.27,
   alone: -0.2,
-  amongMany: -0.37,
+  amongMany: -0.12,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
 const PLACES = Array.from({ length: 9 }, (_column, column) =>
   Array.from({ length: 7 }, (_row, row) => ({ column: column + 1, row: row - 3 })),
 ).flat();
+
+// The boards an arrow runs to: the ones nearest the first.
+const POINTED = PLACES.filter((place) => place.column <= 5);
 
 const ease = (from: number, to: number, time: number) => {
   const part = Math.min(1, Math.max(0, (time - from) / (to - from)));
@@ -127,11 +140,12 @@ const LAYOUT_LIST = Array.from({ length: LAYOUTS }, (_value, index) => {
 });
 
 // A board's check at a moment after it started: where the robot is and what it has reached.
-const getStep = (which: number, since: number) => {
+const getStep = (which: number, since: number, isRepeated: boolean) => {
   const layout = LAYOUT_LIST[which];
   const tried = layout.tried;
   const last = tried.length - 1;
-  const step = since < 0 ? 0 : Math.floor(since / STEP_MS) % (tried.length + REST_STEPS);
+  const steps = since < 0 ? 0 : Math.floor(since / STEP_MS);
+  const step = isRepeated ? steps % (tried.length + REST_STEPS) : steps;
   const isResting = step > last;
   const index = Math.min(step, last);
   const glide = since < 0 ? 1 : Math.min(1, (since % STEP_MS) / STEP_MS / GLIDE);
@@ -160,6 +174,10 @@ export const Explainer = () => {
   const pointerRef = useRef<SVGSVGElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
   const captionRef = useRef<HTMLParagraphElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const flashesRef = useRef<HTMLDivElement>(null);
+  const arrowsRef = useRef<SVGSVGElement>(null);
+  const marksRef = useRef<HTMLDivElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -173,7 +191,23 @@ export const Explainer = () => {
     const pointer = pointerRef.current;
     const title = titleRef.current;
     const caption = captionRef.current;
-    if (!canvas || !code || !play || !pointer || !title || !caption) return;
+    const inner = innerRef.current;
+    const flashes = flashesRef.current;
+    const arrows = arrowsRef.current;
+    const marks = marksRef.current;
+    if (
+      !canvas ||
+      !code ||
+      !play ||
+      !pointer ||
+      !title ||
+      !caption ||
+      !inner ||
+      !flashes ||
+      !arrows ||
+      !marks
+    )
+      return;
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -181,6 +215,30 @@ export const Explainer = () => {
     const scene = createMazeScene(canvas, LAYOUT_LIST[0].map);
     if (!scene) return;
     const names = LAYOUT_LIST.map((layout) => scene.addLayout(layout.map, layout.tried));
+    // A box over each flashed name in the code, placed once the code's font has set its lines.
+    const boxes: { box: HTMLElement; group: number }[] = [];
+    void document.fonts.ready.then(() => {
+      const zoom = inner.getBoundingClientRect().width / inner.offsetWidth;
+      const origin = inner.getBoundingClientRect();
+      const walker = document.createTreeWalker(inner, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode())
+        for (const found of (node.textContent ?? "").matchAll(/\b[A-Za-z]+\b/g)) {
+          const group = FLASHED.findIndex((words) => words.includes(found[0]));
+          if (group === -1) continue;
+          const range = document.createRange();
+          range.setStart(node, found.index);
+          range.setEnd(node, found.index + found[0].length);
+          const rect = range.getBoundingClientRect();
+          const box = document.createElement("div");
+          box.className = "absolute rounded-[3px] bg-primary/40 opacity-0";
+          box.style.left = `${(rect.left - origin.left) / zoom - 2}px`;
+          box.style.top = `${(rect.top - origin.top) / zoom}px`;
+          box.style.width = `${rect.width / zoom + 4}px`;
+          box.style.height = `${rect.height / zoom}px`;
+          flashes.append(box);
+          boxes.push({ box, group });
+        }
+    });
     // ?at=4000 holds the loop at one moment, for a still.
     const held = new URLSearchParams(location.search).get("at");
     const startedAt = performance.now();
@@ -206,7 +264,7 @@ export const Explainer = () => {
           width: 1,
           depth: 1,
           isNear: true,
-          ...getStep(0, time - PRESS_MS),
+          ...getStep(0, time - PRESS_MS, false),
         },
       ];
       const warping = Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0])));
@@ -219,6 +277,7 @@ export const Explainer = () => {
           const step = getStep(
             which,
             time - WARP_MS[0] - (WARP_MS[1] - WARP_MS[0]) * POUR[1] * (1 - out),
+            false,
           );
           boards.push({
             ...step,
@@ -249,11 +308,52 @@ export const Explainer = () => {
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
       canvas.style.opacity = String(1 - titled);
       title.style.opacity = String(titled);
+      const back = ease(RETURN_MS[0], RETURN_MS[1], time) - titled;
+      const stage = canvas.getBoundingClientRect();
+      const check = inner.querySelector<HTMLElement>(
+        `[data-line="${EXAMPLE.typescript.lines.length}"]`,
+      );
+      const from = check?.getBoundingClientRect();
+      for (const [index, place] of POINTED.entries()) {
+        const arrow = arrows.children[index + 1];
+        const mark = marks.children[index];
+        if (!(arrow instanceof SVGPathElement) || !(mark instanceof HTMLElement) || !from) continue;
+        const drawn = ease(0, ARROW_DRAW_MS, time - ARROWS_MS - index * ARROW_GAP_MS) * back;
+        const to = scene.projectBoard(place.column, place.row);
+        const start = {
+          x: ((from.right - stage.left) / stage.width) * STAGE.width + 16,
+          y: ((from.top + from.height / 2 - stage.top) / stage.height) * STAGE.height,
+        };
+        const end = { x: to.x * STAGE.width - 14, y: to.y * STAGE.height };
+        const reach = (end.x - start.x) * 0.5;
+        arrow.setAttribute(
+          "d",
+          `M${start.x} ${start.y} C${start.x + reach} ${start.y} ${end.x - reach} ${end.y} ${end.x} ${end.y}`,
+        );
+        arrow.style.strokeDashoffset = String(1 - drawn);
+        arrow.style.opacity = String(Math.min(1, drawn * 4) * 0.55);
+        const board = boards[PLACES.indexOf(place) + 1];
+        const isDone = board !== undefined && board.end !== "none";
+        mark.style.left = `${to.x * STAGE.width}px`;
+        mark.style.top = `${to.y * STAGE.height}px`;
+        mark.style.opacity = String(isDone ? back : 0);
+        mark.style.scale = isDone ? "1" : "0.4";
+        mark.dataset.end = board?.end ?? "none";
+        mark.textContent = board?.end === "bug" ? "✕" : "✓";
+      }
+      const flashing = Math.floor((time - ARROWS_MS) / FLASH_MS);
+      for (const flash of boxes) {
+        const isLit = time > ARROWS_MS && flashing % FLASHED.length === flash.group;
+        flash.box.style.opacity = String(
+          isLit ? back * (1 - 0.7 * (((time - ARROWS_MS) % FLASH_MS) / FLASH_MS)) : 0,
+        );
+      }
       const captioned = ease(WARP_MS[1] - 900, WARP_MS[1] - 200, time);
       caption.style.opacity = String(captioned - titled);
       caption.style.translate = `0 ${24 * (1 - captioned)}px`;
-      code.style.opacity = String(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time));
-      code.style.translate = `${-160 * crossed}px 0`;
+      code.style.opacity = String(Math.max(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time), back));
+      code.style.translate = `${-160 * crossed * (1 - ease(RETURN_MS[0], RETURN_MS[1], time))}px 0`;
+      inner.style.scale = String(time < RETURN_MS[0] ? 1 : CODE_SMALL);
       const pressed = ease(PRESS_MS - 140, PRESS_MS, time) - ease(PRESS_MS, PRESS_MS + 160, time);
       play.style.opacity = String(1 - ease(PRESS_MS + 120, PRESS_MS + 420, time));
       play.style.scale = String(
@@ -290,10 +390,17 @@ export const Explainer = () => {
           ref={codeRef}
           className="absolute inset-y-0 left-20 flex items-start pt-20 mask-[linear-gradient(to_bottom,black_80%,transparent_97%)]"
         >
-          <div className="w-[400px] zoom-[2.5] *:bg-transparent *:p-0 *:shadow-none">
+          <div
+            ref={innerRef}
+            className="relative w-[400px] origin-top-left zoom-[2.5] *:bg-transparent *:p-0 *:shadow-none"
+          >
             <Code.Root source={EXAMPLE.typescript}>
               <Code.Content />
             </Code.Root>
+            <div
+              ref={flashesRef}
+              className="pointer-events-none absolute inset-0 overflow-visible"
+            />
           </div>
         </div>
         <div
@@ -310,6 +417,45 @@ export const Explainer = () => {
         >
           <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
         </svg>
+        <svg
+          ref={arrowsRef}
+          aria-hidden
+          viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
+          className="absolute inset-0 size-full fill-none stroke-primary"
+        >
+          <defs>
+            <marker
+              id="explainer-arrow"
+              viewBox="0 0 10 10"
+              refX={8}
+              refY={5}
+              markerWidth={5}
+              markerHeight={5}
+              orient="auto"
+            >
+              <path d="M1 1 L9 5 L1 9" className="fill-none stroke-primary" strokeWidth={2} />
+            </marker>
+          </defs>
+          {POINTED.map((place) => (
+            <path
+              key={`${place.column} ${place.row}`}
+              pathLength={1}
+              strokeWidth={3}
+              strokeLinecap="round"
+              strokeDasharray={1}
+              markerEnd="url(#explainer-arrow)"
+              className="opacity-0"
+            />
+          ))}
+        </svg>
+        <div ref={marksRef}>
+          {POINTED.map((place) => (
+            <span
+              key={`${place.column} ${place.row}`}
+              className="absolute flex size-11 -translate-1/2 items-center justify-center rounded-full bg-success text-2xl font-bold text-white opacity-0 shadow-raised transition-[scale] duration-200 ease-out data-[end=bug]:bg-destructive"
+            />
+          ))}
+        </div>
         <p
           ref={captionRef}
           className="absolute inset-x-0 bottom-0 bg-linear-to-t from-card via-card/85 to-transparent pt-48 pb-16 text-center font-sans text-8xl font-medium tracking-tight text-foreground"

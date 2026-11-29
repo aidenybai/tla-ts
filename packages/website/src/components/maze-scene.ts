@@ -552,5 +552,9 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     return { x: Math.floor(hit.x + 3), y: Math.floor(hit.z + 3) };
   };
 
-  return { draw, pick, addLayout, drawPlain };
+  // Where the middle of a board of the plain shows on the canvas, after `drawPlain`.
+  const projectBoard = (column: number, row: number) =>
+    renderer.project(vec(column * PLAIN_PITCH + 0.5, 0.6, row * PLAIN_PITCH + 0.5));
+
+  return { draw, pick, addLayout, drawPlain, projectBoard };
 };
