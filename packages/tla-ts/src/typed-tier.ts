@@ -1151,7 +1151,34 @@ interface Recursion {
   result: Type;
 }
 
-const getName = (program: Program, prefix: string) => `${prefix}${program.names.count++}`;
+type UnreservedPrefix =
+  | "a"
+  | "b"
+  | "e"
+  | "f"
+  | "g"
+  | "h"
+  | "i"
+  | "j"
+  | "k"
+  | "kw"
+  | "l"
+  | "m"
+  | "n"
+  | "o"
+  | "p"
+  | "q"
+  | "r"
+  | "s"
+  | "t"
+  | "u"
+  | "w"
+  | "x"
+  | "y"
+  | "z";
+
+const getName = (owner: Pick<Program, "names">, prefix: UnreservedPrefix) =>
+  `${prefix}${owner.names.count++}`;
 
 const addConstant = (program: Program, plain: Plain) => {
   program.constants.push(plain);
@@ -1324,7 +1351,7 @@ const expectRecord = (type: Type) => {
 
 // A name for code in an expression, and a wrap that binds it there, unless the code only reads a
 // value the expression can read again.
-const getBinding = (program: Program, prefix: string, code: string) => {
+const getBinding = (program: Program, prefix: UnreservedPrefix, code: string) => {
   if (/^[A-Za-z_$][\w$]*(\[\d+\])*$/.test(code))
     return { name: code, wrap: (body: string) => `(${body})` };
   const name = getName(program, prefix);
@@ -2234,7 +2261,9 @@ const compileMembership = (
     const range: Type = createVar();
     unify(element.type, { kind: "Seq", element: range });
     const name = getName(program, "e");
-    const [sequence, first, last] = ["s", "l", "h"].map((prefix) => getName(program, prefix));
+    const [sequence, first, last] = (["s", "l", "h"] satisfies UnreservedPrefix[]).map((prefix) =>
+      getName(program, prefix),
+    );
     return compileHoisting(hoisted, (values) => {
       const inner = compileMembership(
         program,
@@ -3057,13 +3086,13 @@ const compileExcept = (
       const statements = updates.map((update) => {
         const path = update.steps.reduce<{ code: string; target: string | undefined }>(
           (current, step) => {
-            const container = current.target === undefined ? result : getName(program, "c");
+            const container = current.target === undefined ? result : getName(program, "z");
             const copy =
               current.target === undefined
                 ? ""
                 : `const ${container} = ${current.target}.slice(); ${current.target} = ${container}; `;
             const located = step(container);
-            const values = located.isSparse ? getName(program, "v") : container;
+            const values = located.isSparse ? getName(program, "y") : container;
             const copyValues = located.isSparse
               ? `const ${values} = ${container}[1].slice(); ${container}[1] = ${values}; `
               : "";
@@ -4157,7 +4186,7 @@ const compileMapConstruction = (
     type.values.element,
   );
   const keys = getName(program, "s");
-  const values = getName(program, "v");
+  const values = getName(program, "y");
   const mask = getName(program, "m");
   return {
     type,
@@ -4233,7 +4262,7 @@ const compileFunctionWays = (
   );
   const known = program.ways.get(definition);
   if (known) return { type: createInt(), emit: () => `${known}(${argument.emit()})` };
-  const name = getName(program, "c");
+  const name = getName(program, "z");
   const parameter = getName(program, "a");
   const scope = letFunction.getScope();
   const isInDomain = compileMembership(
@@ -5386,7 +5415,7 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
     const known = codec.writers.get(resolved);
     if (known) return `${known}(${code});`;
     if (getRecordSize(resolved) * MAXIMUM_SCALAR_BYTES > RESERVED_BYTES) return unsupported();
-    const writer = `w${codec.names.count++}`;
+    const writer = getName(codec, "w");
     codec.writers.set(resolved, writer);
     codec.functions.push(
       `const ${writer} = (x) => { ${RESERVE_CODE} ${getWriter(codec, resolved, "x", true)} };`,
@@ -5410,7 +5439,7 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
   if (resolved.kind === "Seq" || resolved.kind === "Set") {
     return `${getSequenceWriter(codec, resolved)}(${code});`;
   }
-  const name = `p${codec.names.count++}`;
+  const name = getName(codec, "p");
   if (resolved.kind === "Rec" && resolved.shapes.length > 1) {
     const cases = resolved.shapes.map((shape, tag) => {
       const fields = shape.map((field, index) =>
@@ -5431,7 +5460,7 @@ const isMaskType = (codec: Codec, type: Type) => type.kind === "Set" && isMask(t
 const getSequenceWriter = (codec: Codec, type: SeqType | SetType) => {
   const known = codec.writers.get(type);
   if (known) return known;
-  const name = `w${codec.names.count++}`;
+  const name = getName(codec, "w");
   codec.writers.set(type, name);
   const element = `${name}e`;
   codec.functions.push(
@@ -5453,7 +5482,7 @@ const getReader = (codec: Codec, type: Type): string => {
   if (resolved.kind === "Seq" || resolved.kind === "Set") {
     const known = codec.readers.get(resolved);
     if (known) return `${known}()`;
-    const name = `r${codec.names.count++}`;
+    const name = getName(codec, "r");
     codec.readers.set(resolved, name);
     codec.functions.push(
       `const ${name} = () => { const length = (t = d[i++]) < 128 ? t : rv(t); const items = new Array(length); for (let index = 0; index < length; index++) items[index] = ${getReader(codec, resolved.element)}; return items; };`,
@@ -5463,7 +5492,7 @@ const getReader = (codec: Codec, type: Type): string => {
   if (resolved.kind === "Rec" && resolved.shapes.length > 1) {
     const known = codec.readers.get(resolved);
     if (known) return `${known}()`;
-    const name = `r${codec.names.count++}`;
+    const name = getName(codec, "r");
     codec.readers.set(resolved, name);
     const cases = resolved.shapes.map((shape, tag) => {
       const fields = shape.map((field) => getReader(codec, getFieldType(resolved, field)));
@@ -5537,8 +5566,8 @@ const getKeyWriter = (
     getKeyWriter(program, codec, images, inner, innerCode, isPermuted);
   const varint = `if (t >= 0 && t < 128) d[n++] = t; else n = H.varint(d, n, t);`;
   const getSum = (length: string, element: string) => {
-    const [first, second, start, aligned] = ["h", "h", "h", "h"].map((prefix) =>
-      getName(program, prefix),
+    const [first, second, start, aligned] = (["h", "h", "h", "h"] satisfies UnreservedPrefix[]).map(
+      (prefix) => getName(program, prefix),
     );
     const word = (sum: string) =>
       [0, 8, 16, 24].map((shift) => `d[n++] = (${sum} >>> ${shift}) & 255;`).join(" ");
@@ -5574,7 +5603,7 @@ const getKeyWriter = (
       const known = codec.keyWriters[Number(isPermuted)].get(resolved);
       const call = (writer: string) => `${writer}(${code}${isPermuted ? ", P, G" : ""});`;
       if (known) return call(known);
-      const writer = `kw${codec.names.count++}`;
+      const writer = getName(codec, "kw");
       codec.keyWriters[Number(isPermuted)].set(resolved, writer);
       const body =
         resolved.kind === "Rec"
@@ -5762,7 +5791,9 @@ const getImageCompareCode = (
       other,
     );
   }
-  const [value, against, index] = ["f", "r", "k"].map((prefix) => getName(program, prefix));
+  const [value, against, index] = (["f", "r", "k"] satisfies UnreservedPrefix[]).map((prefix) =>
+    getName(program, prefix),
+  );
   const getLoop = (length: string, source: string, element: Type) =>
     `((${value}, ${against}) => { ${length} for (let ${index} = 0; ${index} < ${value}.length; ${index}++) { const c = ${getImageCompareCode(program, images, element, `${value}[${source}]`, `${against}[${index}]`)}; if (c !== 0) return c; } return 0; })(${code}, ${other})`;
   if (resolved.kind === "Seq") {
@@ -6217,7 +6248,7 @@ const compileSpec = (
   const codec: Codec = {
     plains: program.plains,
     functions: [],
-    names: { count: 0 },
+    names: program.names,
     writers: new Map(),
     readers: new Map(),
     keyWriters: [new Map(), new Map()],

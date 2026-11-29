@@ -212,6 +212,20 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("reads the fourth variable in a map over a set of keys, past the values the map builds, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE MapShadow ----\nEXTENDS Integers, Sequences\nVARIABLES d, f, x, w\nInit == d = {1, 2} /\\ f = [i \\in d |-> 0] /\\ x = 0 /\\ w = <<1, 2, 3>>\nNext == f[1] = 0 /\\ f' = [i \\in d |-> Len(w)] /\\ UNCHANGED <<d, x, w>>\nInv == \\A i \\in DOMAIN f : f[i] # 3\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => formatValue(step.state.f)),
+      [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+    ]).toEqual(["invariant-violation", "Inv", ["<<0, 0>>", "<<3, 3>>"], [2, 2, 0, 2]]);
+  });
+
   it.each([
     "FairProcesses",
     "StarvedProcesses",
