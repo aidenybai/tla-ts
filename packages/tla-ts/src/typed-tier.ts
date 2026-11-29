@@ -3252,6 +3252,7 @@ const ARITHMETIC = new Map([
   ["+", "H.add"],
   ["-", "H.subtract"],
   ["*", "H.multiply"],
+  ["^", "H.power"],
   ["%", "H.modulo"],
   ["\\div", "H.divide"],
 ]);
@@ -5623,6 +5624,8 @@ const HELPERS = {
   add: (left: number, right: number) => checkInteger(left + right),
   subtract: (left: number, right: number) => checkInteger(left - right),
   multiply: (left: number, right: number) => checkInteger(left * right),
+  power: (base: number, exponent: number) =>
+    exponent < 0 || (base === 0 && exponent === 0) ? deopt() : checkInteger(base ** exponent),
   modulo: (left: number, right: number) => (right > 0 ? ((left % right) + right) % right : deopt()),
   // Naturals and Integers differ on -2147483648 \div -1.
   divide: (left: number, right: number) =>
