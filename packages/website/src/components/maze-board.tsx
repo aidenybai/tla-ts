@@ -61,7 +61,7 @@ export const MazeBoard = (props: MazeBoardProps) => {
             if (square) onPick(square);
           })
         }
-        className={cn("relative block aspect-[20/19] w-full", onPick && "cursor-pointer")}
+        className={cn("visible relative block aspect-[20/19] w-full", onPick && "cursor-pointer")}
       />
       {!isDrawn && (
         <svg
