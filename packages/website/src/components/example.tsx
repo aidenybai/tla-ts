@@ -280,27 +280,28 @@ const ExamplePreview = () => {
   return (
     <div
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full motion-reduce:transition-none sm:absolute sm:top-3 sm:right-3",
+        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-3 sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
       )}
     >
       <Button
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
-        className="h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs active:scale-100"
+        className="h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs active:scale-100 max-sm:hidden"
       >
         Preview
         {isHidden ? <ArrowsOutSimple /> : <Minus />}
       </Button>
       <div
-        inert={isHidden}
         className={cn(
-          "grid transition-[grid-template-rows,opacity] duration-[450ms,300ms] ease-[cubic-bezier(0.3,1.15,0.5,1),ease-out] motion-reduce:transition-none",
-          isHidden ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
+          "grid transition-[grid-template-rows,opacity,visibility] duration-[450ms,300ms,450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),ease-out,linear] motion-reduce:transition-none",
+          isHidden
+            ? "invisible grid-rows-[0fr] opacity-0 max-sm:visible max-sm:grid-rows-[1fr] max-sm:opacity-100"
+            : "grid-rows-[1fr]",
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="p-2 pt-0 sm:w-52">
+          <div className="sm:w-52 sm:p-2 sm:pt-0">
             {replayed ? (
               <MazeReplay search={replayed} onClose={() => setClosed(replayed)} />
             ) : (

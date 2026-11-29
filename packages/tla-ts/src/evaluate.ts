@@ -248,6 +248,7 @@ export interface Environment {
   theorems: Map<string, SourceRange>;
   rootKeys: Map<string, string>;
   builtins: Map<string, Builtin>;
+  replacedDefinitions: ReadonlyMap<string, Definition>;
   constants: Map<string, Value>;
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;

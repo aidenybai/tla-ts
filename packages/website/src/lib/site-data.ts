@@ -28,22 +28,22 @@ export interface Mark {
   name: string;
 }
 
-export interface HeadingBlock {
+interface HeadingBlock {
   kind: "heading";
   text: string;
 }
 
-export interface ParagraphBlock {
+interface ParagraphBlock {
   kind: "paragraph";
   text: string;
 }
 
-export interface CodeBlock {
+interface CodeBlock {
   kind: "code";
   source: Source;
 }
 
-export interface TableBlock {
+interface TableBlock {
   kind: "table";
   header: string[];
   rows: string[][];

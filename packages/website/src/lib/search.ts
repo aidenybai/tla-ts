@@ -1,4 +1,4 @@
-export interface StateVariable {
+interface StateVariable {
   name: string;
   value: string;
   isChanged: boolean;
@@ -15,7 +15,7 @@ export interface SearchState {
   isFailing: boolean;
 }
 
-export interface SearchEdge {
+interface SearchEdge {
   fromId: string;
   toId: string;
 }
