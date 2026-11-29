@@ -141,6 +141,7 @@ describe("typed tier matches TLC", () => {
     ["ProductPairs", 7],
     ["LetRecursion", 23],
     ["ZeroBasedFunctions", 37],
+    ["BoundedQueues", 55],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -167,6 +168,7 @@ describe("typed tier matches TLC", () => {
     ["SubSeqRanges", "error", undefined],
     ["MissingFields", "error", undefined],
     ["MissingSegmentRead", "error", undefined],
+    ["UnenumerableImages", "error", undefined],
   ])("reports the property %s violates, as TLC does", async (name, status, property) => {
     const result = await checkFixture(name, true);
     expect([result.status, result.violation?.name]).toEqual([status, property]);
@@ -194,6 +196,7 @@ describe("typed tier matches TLC", () => {
     ["ViolatedStep", "liveness-violation", "Monotone", [37, 23, 3, 8, 8]],
     ["SubsetUnionViolation", "invariant-violation", "Small", [13, 13, 10, 3, 3]],
     ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
+    ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
   ])(
     "reports where %s breaks a property as TLC does, as the interpreter does",
     async (name, status, property, counts) => {
@@ -244,6 +247,7 @@ describe("typed tier matches TLC", () => {
     "ProductPairs",
     "LetRecursion",
     "ZeroBasedFunctions",
+    "BoundedQueues",
     "PrimedExpressions",
     "PowerOverflow",
     "PrimedAliases",

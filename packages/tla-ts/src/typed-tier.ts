@@ -1471,6 +1471,9 @@ interface Frame {
   // Whether a membership in a filter compiles the expression twice, so that one inside it compiles
   // once and each level of nesting costs the same.
   isCompiledTwice?: boolean;
+  // Whether TLC enumerates the set it tests membership in, as it does each set of a UNION it
+  // normalizes, which fails where the set can't be enumerated.
+  isEnumerated?: boolean;
 }
 
 const getVariableCodes = (program: Program) =>
@@ -2319,6 +2322,12 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
   if (expression.kind === "Apply" && isUnion(program, expression, frame)) {
     return expression.args.some((set) => isStructural(program, set, frame));
   }
+  if (expression.kind === "If") {
+    return (
+      isStructural(program, expression.consequent, frame) ||
+      isStructural(program, expression.alternative, frame)
+    );
+  }
   // TLC filters an enumerated set as it builds the filter, and any other set lazily.
   if (expression.kind === "SetFilter") {
     const base = expression.bound.set;
@@ -2343,7 +2352,11 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
     expression.kind === "FunctionSet" ||
     (expression.kind === "Apply" &&
       (expression.operator === "SUBSET" ||
-        getBuiltinName(expression.operator, program.environment) === "Seq"))
+        getBuiltinName(expression.operator, program.environment) === "Seq" ||
+        (expression.args.length === 1 &&
+          expression.args[0].kind === "SetMap" &&
+          isStructural(program, expression.args[0].expression, frame) &&
+          isBuiltin(program, frame, expression.operator, "UNION"))))
   );
 };
 
@@ -2394,6 +2407,33 @@ const compileMembership = (
   frame: Frame,
   hoisted?: HoistedValue[],
 ): Compiled => {
+  if (
+    frame.isEnumerated &&
+    !["FunctionSet", "If", "Identifier", "Apply"].includes(setExpression.kind)
+  ) {
+    return compileSetMembership(
+      program,
+      element,
+      hoistValue(
+        program,
+        compileValue(program, setExpression, frame),
+        setExpression,
+        frame,
+        hoisted,
+      ),
+    );
+  }
+  // TLC tests membership in the set an IF chooses.
+  if (setExpression.kind === "If" && !hoisted) {
+    const condition = expectBool(compileValue(program, setExpression.condition, frame));
+    const [consequent, alternative] = [setExpression.consequent, setExpression.alternative].map(
+      (branch) => compileMembership(program, element, branch, frame),
+    );
+    return {
+      type: createBool(),
+      emit: () => `(${condition.emit()} ? ${consequent.emit()} : ${alternative.emit()})`,
+    };
+  }
   if (
     setExpression.kind === "FunctionSet" &&
     !isConstantExpression(program, setExpression.domain, frame.scope)
@@ -2588,7 +2628,11 @@ const compileMembership = (
   if (setExpression.kind === "Apply" && setExpression.args.length === 1) {
     const operator = setExpression.operator;
     const isBuiltin = resolveDefinition(program, operator) === undefined;
-    if (isBuiltin && getBuiltinName(operator, program.environment) === "Seq") {
+    if (
+      isBuiltin &&
+      getBuiltinName(operator, program.environment) === "Seq" &&
+      !frame.isEnumerated
+    ) {
       const inner: Type = createVar();
       unify(element.type, { kind: "Seq", element: inner });
       const name = getName(program, "e");
@@ -2667,7 +2711,12 @@ const compileMembership = (
       };
     }
     // TLC tests membership in SUBSET S as membership in S of each element.
-    if (isBuiltin && operator === "SUBSET" && isStructural(program, setExpression.args[0], frame)) {
+    if (
+      isBuiltin &&
+      operator === "SUBSET" &&
+      !frame.isEnumerated &&
+      isStructural(program, setExpression.args[0], frame)
+    ) {
       const inner: Type = createVar();
       unify(element.type, { kind: "Set", element: inner });
       const name = getName(program, "e");
@@ -2688,7 +2737,7 @@ const compileMembership = (
         };
       });
     }
-    if (isBuiltin && operator === "SUBSET") {
+    if (isBuiltin && operator === "SUBSET" && !frame.isEnumerated) {
       const base = hoistValue(
         program,
         compileValue(program, setExpression.args[0], frame),
@@ -2704,7 +2753,9 @@ const compileMembership = (
   if (isConstantExpression(program, setExpression, frame.scope)) {
     const value = evaluateConstant(program, setExpression, frame.scope);
     if (typeof value === "object" && value.kind === "InfiniteSet") {
-      if (value.name !== "Nat" && value.name !== "Int") return unsupported();
+      if ((value.name !== "Nat" && value.name !== "Int") || frame.isEnumerated) {
+        return unsupported();
+      }
       unify(element.type, createInt());
       // TLC's Int and Nat hold no untyped model value.
       return {
@@ -2781,6 +2832,45 @@ const compileMembership = (
         const bound = getBinding(program, "e", element.emit());
         return bound.wrap(getTest()(bound.name));
       },
+    };
+  }
+  // TLC tests membership in UNION S in each set of S.
+  if (
+    setExpression.kind === "Apply" &&
+    setExpression.args.length === 1 &&
+    isBuiltin(program, frame, setExpression.operator, "UNION")
+  ) {
+    const images = setExpression.args[0];
+    // TLC builds each set of {e : v \in T} before it tests any, and enumerates each to normalize them.
+    if (images.kind === "SetMap" && !hoisted) {
+      const bounds = compileBounds(program, images.bounds, frame);
+      const test = compileMembership(program, element, images.expression, {
+        ...frame,
+        scope: bounds.scope,
+        isEnumerated: true,
+      });
+      const found = getName(program, "f");
+      return {
+        type: createBool(),
+        emit: () =>
+          `(() => { let ${found} = false; ${bounds.getHeaders()} { if (${test.emit()}) ${found} = true; } return ${found}; })()`,
+      };
+    }
+    const sets = hoistValue(
+      program,
+      compileValue(program, setExpression.args[0], frame),
+      setExpression.args[0],
+      frame,
+      hoisted,
+    );
+    const name = getName(program, "u");
+    const test = compileSetMembership(program, element, {
+      type: getSetElement(sets),
+      emit: () => name,
+    });
+    return {
+      type: createBool(),
+      emit: () => `(${sets.emit()}).some((${name}) => ${test.emit()})`,
     };
   }
   if (hoisted || frame.isCompiledTwice || !isFilter(program, setExpression, frame)) {
@@ -3778,6 +3868,9 @@ const compileBuiltin = (
 };
 
 const compileValue = (program: Program, expression: Expression, frame: Frame): Compiled => {
+  if (frame.isEnumerated) {
+    return compileValue(program, expression, { ...frame, isEnumerated: false });
+  }
   const bodyValue = program.environment.bodyValues.get(expression);
   if (bodyValue !== undefined) return compileConstant(program, bodyValue);
   switch (expression.kind) {
