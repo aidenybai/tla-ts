@@ -167,6 +167,17 @@ export class TlaHeapLimitError extends TlaError {
   }
 }
 
+// A check whose states stored more values than its caller allows, as the website allows its worker,
+// whose heap the page can't bound, and whose running out of heap crashes the tab.
+export class TlaStoreLimitError extends TlaError {
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't check this program within ${limit} stored values: its search passed them at ${states} distinct states`,
+    );
+    this.name = "TlaStoreLimitError";
+  }
+}
+
 export class TlaUncodedError extends TlaEvaluationError {}
 
 export class TlaIncompleteSuccessorError extends TlaEvaluationError {

@@ -15,7 +15,7 @@ import {
   type SourceLocation,
 } from "./ast";
 import { isConstantLevel, isExpressionImpure } from "./dependencies";
-import { isStackOverflow, TlaError } from "./errors";
+import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import {
   createLiveGraph,
   getLiveAtoms,
@@ -6571,14 +6571,15 @@ export const runTypedSearch = (
       isGuessed: false,
     });
   } catch (error) {
-    // The interpreter reports these errors when it reruns the search.
+    // The interpreter reports these errors when it reruns the search, though not a search past the
+    // values its caller lets it store, which the interpreter stores more of.
     if (
       error === UNSUPPORTED ||
       error === UNKNOWN ||
       error === SPARSE ||
       error === TUPLED ||
       error === DEOPT ||
-      error instanceof TlaError ||
+      (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
       // Hosts such as Cloudflare Workers disallow code generation from strings.
       error instanceof EvalError

@@ -124,6 +124,7 @@ export const check = async (options: CheckOptions): Promise<CheckResult> => {
     typeof SharedArrayBuffer !== "function" ||
     options.dump !== undefined ||
     options.coverage !== undefined ||
+    options.maxStoredValues !== undefined ||
     options.isContinued === true ||
     config.view !== undefined ||
     config.postconditions.length > 0 ||

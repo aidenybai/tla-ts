@@ -41,6 +41,15 @@ export interface RunResult {
 // 2.8 GB in six minutes, and filled the worker's memory in nine. The page lists far fewer.
 const MOST_GRAPH_STATES = 100;
 
+// The most values that a check stores, as maxStoredValues counts them. A browser crashes the tab
+// whose worker runs out of heap, and a page can't bound that heap, so a check that would store more
+// stops first. The heap a state holds varies, from 7.6 KB for Solid's solid.js to 160 KB for Effect's
+// Schema.ts in Node, but the heap a value holds doesn't: about 21 bytes for both. In headless
+// Chromium 131, whose renderer gives the worker 4,096 MB, solid.js stops at the bound at 135,598
+// states with 1,203 MB of live heap, its program's included. With the 1,400 MB that a program at the
+// most characters the page checks needs to start its check, that leaves 1,500 MB to spare.
+const MOST_STORED_VALUES = 50_000_000;
+
 // What stops a check whose graph passed the most states that a run keeps.
 class GraphOmittedError extends Error {}
 
@@ -126,6 +135,7 @@ const checkRun = async (
   const graphs: string[] = [];
   const result = await check({
     ...spec,
+    maxStoredValues: MOST_STORED_VALUES,
     dump: isSearchShown ? { path: "search.dot", dot: true, actionLabels: true } : undefined,
     writeFile: (_path, content) =>
       graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
