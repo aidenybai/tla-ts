@@ -1,9 +1,11 @@
 import { Play } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { cubicBezier } from "motion";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
-import type { Token } from "@/lib/site-data";
+import { getHighlightColors } from "@/lib/highlight-colors";
+import type { Source, Token } from "@/lib/site-data";
 import { vec } from "@/lib/sandbox-figure";
 import { Code } from "./code";
 import { Logo } from "./logo";
@@ -54,11 +56,11 @@ const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
 // The arrow hops to the next board this often, and each arrow fades once the next has left.
 const HOP_MS = 95;
-// What TLA-ts did is named beside the plain, and then the plain dims under how it does it.
+// The plain dims under the name of what TLA-ts did, and then under how it does it.
 const NAMED_MS = [14_000, 14_700];
 const COMPILED_MS = [16_800, 17_500];
-// The steps of how it does it show one after another, this long after the plain dims.
-const STEP_AT_MS = [0, 1500, 2400, 4300, 5000];
+// The TLA+ writes itself in beside the TypeScript, a row at a time, over this long.
+const WRITTEN_MS = [700, 5200];
 const TITLE_MS = [23_200, 24_100];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
@@ -177,20 +179,85 @@ const LAYOUT_LIST = Array.from({ length: LAYOUTS }, (_value, index) => {
   };
 });
 
-// The verdicts the last step of how it works shows: most cases pass, and a few have bugs.
-const VERDICTS = [true, true, false, true, true, false, true, true, true, true, true, false];
+// The lines of the example's TLA+ the clip has room for, by how each starts, with a gap between
+// the module's head, its two definitions and its start.
+const TLA_PARTS = [
+  ["---- MODULE", "EXTENDS", "VARIABLE"],
+  ["move("],
+  ["heartIsSafe =="],
+  ["Init =="],
+];
 
-const PipelineArrow = () => (
-  <svg
-    aria-hidden
-    viewBox="0 0 40 24"
-    className="w-24 shrink-0 fill-none stroke-[oklch(74%_0.15_250)] drop-shadow-[0_0_14px_oklch(70%_0.18_250/0.9)]"
-    strokeWidth={2.5}
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M2 12 H36 M27 3 L37 12 L27 21" />
-  </svg>
+// The two declarations the clip links from the TypeScript to the TLA+, each in its own colour: the
+// rows of each, by how its first row starts and how many rows it runs to.
+const LINK_COLORS = getHighlightColors(["move", "heartIsSafe"]);
+const LINKS = [
+  { name: "move", from: "export const move", fromRows: 8, to: "move(", toRows: 2 },
+  {
+    name: "heartIsSafe",
+    from: "export const heartIsSafe",
+    fromRows: 2,
+    to: "heartIsSafe ==",
+    toRows: 2,
+  },
+];
+
+interface RowsBox {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  // How far the first of the rows has shown.
+  shown: number;
+}
+
+// The box round the rows of a declaration in a pane of code, on the stage.
+const getRowsBox = (
+  pane: Element,
+  start: string,
+  count: number,
+  stage: DOMRect,
+): RowsBox | undefined => {
+  const rows = [...pane.querySelectorAll<HTMLElement>("[data-line]")];
+  const first = rows.findIndex((row) => row.textContent.startsWith(start));
+  const last = rows[first + count - 1];
+  if (first === -1 || !last) return undefined;
+  const top = rows[first].getBoundingClientRect();
+  const bottom = last.getBoundingClientRect();
+  const toStage = STAGE.width / stage.width;
+  return {
+    left: (top.left - stage.left) * toStage,
+    right: (top.right - stage.left) * toStage,
+    top: (top.top - stage.top) * toStage,
+    bottom: (bottom.bottom - stage.top) * toStage,
+    shown: Number(rows[first].style.opacity || 1),
+  };
+};
+
+const placeBox = (box: Element | undefined, rows: RowsBox, opacity: number) => {
+  if (!(box instanceof HTMLElement)) return;
+  box.style.left = `${rows.left + 14}px`;
+  box.style.top = `${rows.top - 6}px`;
+  box.style.width = `${rows.right - rows.left - 28}px`;
+  box.style.height = `${rows.bottom - rows.top + 12}px`;
+  box.style.opacity = String(opacity);
+};
+
+interface PanelProps {
+  mark: ReactNode;
+  name: string;
+  children: ReactNode;
+}
+
+// A file of code as an editor shows it: its name over its lines.
+const Panel = (props: PanelProps) => (
+  <div className="flex h-[680px] w-[870px] flex-col overflow-hidden rounded-[28px] border border-white/12 bg-white/3">
+    <div className="flex h-20 shrink-0 items-center gap-4 border-b border-white/10 px-8 font-mono text-3xl text-muted-foreground">
+      {props.mark}
+      {props.name}
+    </div>
+    <div className="relative min-h-0 flex-1 px-8 py-7">{props.children}</div>
+  </div>
 );
 
 interface TypeScriptMarkProps {
@@ -276,6 +343,28 @@ export const Explainer = () => {
   const dancerRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLParagraphElement>(null);
   const languageRef = useRef<HTMLDivElement>(null);
+  const sweepRef = useRef<HTMLDivElement>(null);
+  const linksRef = useRef<HTMLDivElement>(null);
+  // The example's TLA+ loads apart from the page, as the home page's does. The clip shows the
+  // lines of it that its parts name, with the two definitions broken after their `==`.
+  const [tla, setTla] = useState<Source>();
+  useEffect(() => {
+    void compilations[EXAMPLE.fileName]?.().then((compiled) => {
+      const written = compiled.tla.code.split("\n");
+      const lines = TLA_PARTS.flatMap((part, index) => [
+        ...(index === 0 ? [] : [[]]),
+        ...part.flatMap((start) => {
+          const at = written.findIndex((line) => line.startsWith(start));
+          return at === -1
+            ? []
+            : breakBefore(compiled.tla.lines[at], " model'", " ").flatMap((row) =>
+                breakBefore(row, " ApplyTo(NativeCheck", " "),
+              );
+        }),
+      ]);
+      setTla({ code: compiled.tla.code, lines });
+    });
+  }, []);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -300,7 +389,9 @@ export const Explainer = () => {
     const dancer = dancerRef.current;
     const name = nameRef.current;
     const language = languageRef.current;
-    if (!bloom || !narration || !hint || !dancer || !name || !language) return;
+    const sweep = sweepRef.current;
+    const links = linksRef.current;
+    if (!bloom || !narration || !hint || !dancer || !name || !language || !sweep || !links) return;
     const glow = bloom.getContext("2d");
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
@@ -411,18 +502,45 @@ export const Explainer = () => {
       // The plain stays behind the title, dimmed and out of focus.
       const named = ease(NAMED_MS[0], NAMED_MS[1], time);
       const compiled = ease(COMPILED_MS[0], COMPILED_MS[1], time);
-      canvas.style.opacity = String(1 - 0.88 * compiled);
-      canvas.style.filter = `blur(${10 * compiled}px)`;
-      bloom.style.opacity = String(0.75 * (1 - compiled));
+      canvas.style.opacity = String(1 - 0.62 * named - 0.26 * compiled);
+      canvas.style.filter = `blur(${6 * named + 5 * compiled}px)`;
+      bloom.style.opacity = String(0.75 * (1 - named));
       name.style.opacity = String(named - compiled);
       name.style.translate = `0 ${24 * (1 - named)}px`;
       language.style.opacity = String(compiled - titled);
-      for (const [index, step] of [...language.children].entries())
-        if (step instanceof HTMLElement || step instanceof SVGElement) {
-          const shown = ease(0, 500, time - COMPILED_MS[0] - STEP_AT_MS[index]);
-          step.style.opacity = String(shown);
-          step.style.translate = `${-30 * (1 - shown)}px 0`;
-        }
+      // A band of light runs down the TypeScript as the rows of the TLA+ show, one after another.
+      const written = ease(WRITTEN_MS[0], WRITTEN_MS[1], time - COMPILED_MS[0]);
+      const rows = [...language.querySelectorAll<HTMLElement>("[data-tla] [data-line]")];
+      for (const [index, row] of rows.entries()) {
+        const shown = Math.min(1, Math.max(0, written * rows.length - index));
+        row.style.opacity = String(shown);
+        row.style.translate = `${-16 * (1 - shown)}px 0`;
+      }
+      // Each declaration is boxed in its colour on both sides, and joined by an arrow, once the
+      // TLA+ of it is written.
+      const frameBox = canvas.getBoundingClientRect();
+      const panes = language.querySelectorAll("[data-pane]");
+      for (const [index, link] of LINKS.entries()) {
+        const from = panes[0] && getRowsBox(panes[0], link.from, link.fromRows, frameBox);
+        const to = panes[1] && getRowsBox(panes[1], link.to, link.toRows, frameBox);
+        const arrow = links.children[index * 3 + 2];
+        if (!from || !to || !(arrow instanceof SVGElement)) continue;
+        const linked = to.shown * (compiled - titled);
+        placeBox(links.children[index * 3], from, linked);
+        placeBox(links.children[index * 3 + 1], to, linked);
+        const start = { x: from.right - 8, y: (from.top + from.bottom) / 2 };
+        const end = { x: to.left + 4, y: (to.top + to.bottom) / 2 };
+        const bend = (end.x - start.x) / 2;
+        arrow
+          .querySelector(":scope > path")
+          ?.setAttribute(
+            "d",
+            `M${start.x} ${start.y} C${start.x + bend} ${start.y} ${end.x - bend} ${end.y} ${end.x} ${end.y}`,
+          );
+        arrow.style.opacity = String(linked);
+      }
+      sweep.style.top = `${written * 100}%`;
+      sweep.style.opacity = String(written > 0 && written < 1 ? 1 : 0);
       const centre = scene.projectBoard(0, 0);
       play.style.left = `${centre.x * STAGE.width}px`;
       play.style.top = `${centre.y * STAGE.height}px`;
@@ -458,7 +576,7 @@ export const Explainer = () => {
         const isDone = board !== undefined && board.end !== "none";
         mark.style.left = `${to.x * STAGE.width + 62}px`;
         mark.style.top = `${to.y * STAGE.height - 54}px`;
-        mark.style.opacity = String(isDone ? ease(RETURN_MS[0], RETURN_MS[1], time) - compiled : 0);
+        mark.style.opacity = String(isDone ? ease(RETURN_MS[0], RETURN_MS[1], time) - named : 0);
         mark.style.scale = isDone ? "1" : "0.4";
         mark.dataset.end = board?.end ?? "none";
         mark.textContent = board?.end === "bug" ? "✕" : "✓";
@@ -628,53 +746,97 @@ export const Explainer = () => {
         </div>
         <p
           ref={nameRef}
-          className="absolute inset-y-0 left-20 flex flex-col justify-center gap-3 font-sans text-6xl font-medium tracking-tight text-muted-foreground"
+          className="absolute inset-0 flex flex-col items-center justify-center gap-2 font-sans text-8xl font-medium tracking-tight text-muted-foreground"
         >
           This is called
-          <span className="text-8xl leading-[1.05] text-foreground">
-            formal
-            <br />
-            verification
-          </span>
+          <span className="text-[170px] leading-[1.1] text-foreground">formal verification</span>
         </p>
         <div
           ref={languageRef}
-          className="absolute inset-0 flex items-center justify-center gap-10 text-foreground"
+          className="absolute inset-0 flex items-center justify-center gap-28 text-foreground"
         >
-          <div className="flex h-[420px] w-[440px] flex-col items-center justify-center gap-8 rounded-[40px] border-2 border-white/12 bg-white/4">
-            <TypeScriptMark className="size-36 text-[84px]" />
-            <span className="font-sans text-5xl font-medium tracking-tight">Your TypeScript</span>
-          </div>
-          <PipelineArrow />
-          <div className="flex h-[420px] w-[440px] flex-col items-center justify-center gap-6 rounded-[40px] border-2 border-[oklch(70%_0.16_250)]/60 bg-[oklch(70%_0.16_250)]/10 shadow-[0_0_60px_oklch(70%_0.18_250/0.35)]">
-            <span className="font-mono text-[120px] leading-none font-medium tracking-tight">
-              TLA+
-            </span>
-            <span className="text-center font-sans text-4xl leading-tight font-medium tracking-tight text-muted-foreground">
-              a formal
-              <br />
-              verification language
-            </span>
-          </div>
-          <PipelineArrow />
-          <div className="flex h-[420px] w-[440px] flex-col items-center justify-center gap-8 rounded-[40px] border-2 border-white/12 bg-white/4">
-            <span className="grid grid-cols-4 gap-3">
-              {VERDICTS.map((isPassed, index) => (
-                <span
-                  key={index}
-                  className={cn(
-                    "flex size-12 items-center justify-center rounded-full text-2xl font-bold text-white",
-                    isPassed ? "bg-success" : "bg-destructive",
-                  )}
+          <Panel mark={<TypeScriptMark className="size-10 text-xl" />} name="maze.ts">
+            <div
+              data-pane
+              style={{ zoom: 1.93, width: 806 / 1.93 }}
+              className="*:rounded-none *:bg-transparent *:p-0 *:shadow-none"
+            >
+              <Code.Root source={SNIPPET}>
+                <Code.Content />
+              </Code.Root>
+            </div>
+            <div
+              ref={sweepRef}
+              className="pointer-events-none absolute inset-x-0 h-16 -translate-y-1/2 bg-linear-to-b from-transparent via-[oklch(70%_0.16_250)]/25 to-transparent transition-opacity duration-300 ease-out"
+            />
+          </Panel>
+          <Panel
+            mark={
+              <span className="rounded-lg bg-[oklch(70%_0.16_250)]/20 px-2.5 py-1 text-2xl font-medium text-[oklch(82%_0.12_250)]">
+                TLA+
+              </span>
+            }
+            name="maze.tla"
+          >
+            <div
+              data-tla
+              data-pane
+              style={{ zoom: 1.93, width: 806 / 1.93 }}
+              className="*:rounded-none *:bg-transparent *:p-0 *:shadow-none"
+            >
+              {tla && (
+                <Code.Root source={tla}>
+                  <Code.Content />
+                </Code.Root>
+              )}
+            </div>
+          </Panel>
+        </div>
+        <div ref={linksRef} className="pointer-events-none absolute inset-0">
+          {LINKS.flatMap((link) => [
+            <div
+              key={`${link.name} from`}
+              style={{
+                borderColor: LINK_COLORS[link.name],
+                backgroundColor: `color-mix(in oklab, ${LINK_COLORS[link.name]} 12%, transparent)`,
+              }}
+              className="absolute rounded-xl border-2 opacity-0"
+            />,
+            <div
+              key={`${link.name} to`}
+              style={{
+                borderColor: LINK_COLORS[link.name],
+                backgroundColor: `color-mix(in oklab, ${LINK_COLORS[link.name]} 12%, transparent)`,
+              }}
+              className="absolute rounded-xl border-2 opacity-0"
+            />,
+            <svg
+              key={`${link.name} arrow`}
+              aria-hidden
+              viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
+              style={{ color: LINK_COLORS[link.name] }}
+              className="absolute inset-0 size-full fill-none stroke-current opacity-0 drop-shadow-[0_0_12px_currentColor]"
+            >
+              <defs>
+                <marker
+                  id={`explainer-link-${link.name}`}
+                  viewBox="0 0 10 10"
+                  refX={8}
+                  refY={5}
+                  markerWidth={4}
+                  markerHeight={4}
+                  orient="auto"
                 >
-                  {isPassed ? "✓" : "✕"}
-                </span>
-              ))}
-            </span>
-            <span className="font-sans text-5xl font-medium tracking-tight">
-              Every case checked
-            </span>
-          </div>
+                  <path d="M1 1 L9 5 L1 9" strokeWidth={2} />
+                </marker>
+              </defs>
+              <path
+                strokeWidth={5}
+                strokeLinecap="round"
+                markerEnd={`url(#explainer-link-${link.name})`}
+              />
+            </svg>,
+          ])}
         </div>
         <div
           ref={titleRef}
