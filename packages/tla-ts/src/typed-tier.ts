@@ -2496,6 +2496,35 @@ const compileMembership = (
       };
     });
   }
+  // TLC tests a tuple's membership in a product by its length and then by each of its elements.
+  if (setExpression.kind === "Product") {
+    const types = setExpression.factors.map((): Type => createVar());
+    const inner: Type = createVar();
+    if (!program.plains.isTupled) unifyElements(types, inner);
+    unify(
+      element.type,
+      program.plains.isTupled
+        ? { kind: "Tup", elements: types, target: undefined }
+        : { kind: "Seq", element: inner },
+    );
+    const name = getName(program, "e");
+    return compileHoisting(hoisted, (values) => {
+      const tests = setExpression.factors.map((factor, index) =>
+        compileMembership(
+          program,
+          { type: types[index], emit: () => `${name}[${index}]` },
+          factor,
+          frame,
+          values,
+        ),
+      );
+      return {
+        type: createBool(),
+        emit: () =>
+          `((${name}) => ${name}.length === ${tests.length}${tests.map((test) => ` && ${test.emit()}`).join("")})(${readSequence(program, element.type, element.emit())})`,
+      };
+    });
+  }
   const definition = getDefinitionBody(program, setExpression, frame);
   if (definition && isStructural(program, definition.body, { ...frame, scope: definition.scope })) {
     return compileMembership(
