@@ -710,7 +710,7 @@ export const Explainer = () => {
       // The keys stand under the first board until the others pour out of it.
       const under = scene.projectBoard(0, 0.52);
       keys.style.left = `${under.x * STAGE.width}px`;
-      keys.style.top = `${under.y * STAGE.height}px`;
+      keys.style.top = `${Math.min(under.y * STAGE.height - 14, STAGE.height - 244)}px`;
       keys.style.opacity = String(ease(300, 800, time) - ease(WARP_MS[0] - 500, WARP_MS[0], time));
       const pressedKey = getPressedKey(0, time - PRESS_MS);
       for (const key of keys.querySelectorAll<HTMLElement>("[data-key]"))
@@ -814,7 +814,7 @@ export const Explainer = () => {
           ))}
         </svg>
         <div ref={keysRef} className="absolute -translate-x-1/2 perspective-[1100px]">
-          <div className="grid rotate-x-[50deg] grid-cols-3 gap-2 rounded-[22px] bg-[#0c0c0e] p-3 shadow-[inset_0_0_0_2px_rgb(255_255_255/0.06)] transform-3d">
+          <div className="grid rotate-x-[16deg] grid-cols-3 gap-2 rounded-[22px] bg-[#0c0c0e] p-3 shadow-[inset_0_0_0_2px_rgb(255_255_255/0.06)] transform-3d">
             {KEYS.map((key) => (
               <span
                 key={key.name}
