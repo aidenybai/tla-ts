@@ -162,8 +162,10 @@ interface BehaviorGraph<State> {
   nodeTableaux: number[];
   edgeStarts: number[];
   edgeCounts: number[];
+  selfEdges: number[];
   edgeTargets: Pool<Int32Array>;
-  edgeActions: Pool<Uint8Array>;
+  edgeActions: Pool<Int32Array>;
+  fulfillments: Uint8Array;
   stateResults: Pool<Uint8Array>;
   initial: number[];
   firstNodes: Pool<Int32Array>;
@@ -211,6 +213,15 @@ const createPool = <Data extends Int32Array | Uint8Array>(
   create: (length: number) => Data,
 ): Pool<Data> => ({ data: create(1024), length: 0, create });
 
+const reservePool = <Data extends Int32Array | Uint8Array>(pool: Pool<Data>, end: number) => {
+  if (end > pool.data.length) {
+    const data = pool.create(Math.max(2 * pool.data.length, end));
+    data.set(pool.data);
+    pool.data = data;
+  }
+  pool.length = Math.max(pool.length, end);
+};
+
 const writeToPool = <Data extends Int32Array | Uint8Array>(
   pool: Pool<Data>,
   offset: number,
@@ -219,15 +230,26 @@ const writeToPool = <Data extends Int32Array | Uint8Array>(
   length = values.length - start,
 ) => {
   const end = offset + length;
-  if (end > pool.data.length) {
-    const data = pool.create(Math.max(2 * pool.data.length, end));
-    data.set(pool.data);
-    pool.data = data;
-  }
+  reservePool(pool, end);
   for (let position = 0; position < length; position++) {
     pool.data[offset + position] = values[start + position];
   }
-  pool.length = Math.max(pool.length, end);
+};
+
+// An edge holds the results of the action checks as bits, in this many words.
+const getActionWords = (solution: Solution) => (solution.actionChecks.length + 31) >>> 5;
+
+const getActionMask = (solution: Solution, positions: number[]) => {
+  const mask = new Int32Array(getActionWords(solution));
+  for (const position of positions) mask[position >>> 5] |= 1 << (position & 31);
+  return mask;
+};
+
+const hasActions = (actions: Int32Array, offset: number, mask: Int32Array) => {
+  for (let word = 0; word < mask.length; word++) {
+    if ((actions[offset + word] & mask[word]) !== mask[word]) return false;
+  }
+  return true;
 };
 
 const NO_NODE = -1;
@@ -273,6 +295,7 @@ const pushNode = <State>(behavior: BehaviorGraph<State>, state: number, tableauN
   behavior.nodeTableaux.push(tableauNode);
   behavior.edgeStarts.push(UNWRITTEN);
   behavior.edgeCounts.push(0);
+  behavior.selfEdges.push(NO_NODE);
   behavior.nextSiblings.push(NO_NODE);
   return behavior.nodeStates.length - 1;
 };
@@ -295,7 +318,7 @@ const SCC_MARKER = -42;
 
 const UNVISITED = -1;
 
-const MAXIMUM_LINK = Number.MAX_SAFE_INTEGER;
+const MAXIMUM_LINK = 0x7fffffff;
 
 const getLiveFormula = (
   properties: TemporalProperty[],
@@ -720,8 +743,14 @@ export const createLiveGraph = <State>(
     nodeTableaux: [],
     edgeStarts: [],
     edgeCounts: [],
+    selfEdges: [],
     edgeTargets: createPool((length) => new Int32Array(length)),
-    edgeActions: createPool((length) => new Uint8Array(length)),
+    edgeActions: createPool((length) => new Int32Array(length)),
+    fulfillments: Uint8Array.from(
+      (solution.tableau?.nodes ?? []).flatMap((node) =>
+        solution.promises.map((promise) => (isFulfilling(node.particle, promise) ? 1 : 0)),
+      ),
+    ),
     stateResults: createPool((length) => new Uint8Array(length)),
     initial: [],
     firstNodes: createPool(createNodes),
@@ -952,16 +981,18 @@ export const createLiveGraph = <State>(
   ) => {
     const start = behavior.edgeTargets.length;
     const actionCount = behavior.solution.actionChecks.length;
+    const words = getActionWords(behavior.solution);
     writeToPool(behavior.edgeTargets, start, targets);
-    actions.forEach((position, edge) =>
-      writeToPool(
-        behavior.edgeActions,
-        (start + edge) * actionCount,
-        actionResults,
-        position * actionCount,
-        actionCount,
-      ),
-    );
+    reservePool(behavior.edgeActions, (start + actions.length) * words);
+    const edgeActions = behavior.edgeActions.data;
+    for (let edge = 0; edge < actions.length; edge++) {
+      const results = actions[edge] * actionCount;
+      for (let action = 0; action < actionCount; action++) {
+        if (actionResults[results + action] === 1) {
+          edgeActions[(start + edge) * words + (action >>> 5)] |= 1 << (action & 31);
+        }
+      }
+    }
     writeToPool(
       behavior.stateResults,
       behavior.nodeStates[node] * stateResults.length,
@@ -969,6 +1000,8 @@ export const createLiveGraph = <State>(
     );
     behavior.edgeStarts[node] = start;
     behavior.edgeCounts[node] = targets.length;
+    const self = targets.indexOf(node);
+    behavior.selfEdges[node] = self === -1 ? NO_NODE : start + self;
   };
 
   // TLC iterates a state's successors and the state itself in the slot order of a SetOfStates, a hash set whose capacity grows with every set that outgrows it.
@@ -1264,22 +1297,30 @@ export const createLiveGraph = <State>(
     model: Solution["models"][number],
   ): Lasso | undefined => {
     const solution = behavior.solution;
-    const actionCount = solution.actionChecks.length;
+    const words = getActionWords(solution);
+    const edgeActions = behavior.edgeActions.data;
+    const targets = behavior.edgeTargets.data;
+    const allowed = getActionMask(solution, model.eventuallyAlways);
     const getAction = (node: number, edge: number, position: number) =>
-      behavior.edgeActions.data[(behavior.edgeStarts[node] + edge) * actionCount + position] === 1;
+      ((edgeActions[(behavior.edgeStarts[node] + edge) * words + (position >>> 5)] >>>
+        (position & 31)) &
+        1) ===
+      1;
     const isAllowed = (node: number, edge: number) =>
-      model.eventuallyAlways.every((position) => getAction(node, edge, position));
-    const links = new Float64Array(behavior.nodeStates.length).fill(UNVISITED);
+      hasActions(edgeActions, (behavior.edgeStarts[node] + edge) * words, allowed);
+    const links = new Int32Array(behavior.nodeStates.length).fill(UNVISITED);
+    const roots = new Int32Array(behavior.nodeStates.length).fill(NO_NODE);
+    const taken = new Int32Array(words);
     const queue = behavior.initial.filter((node) => isWritten(behavior, node));
     const components: number[] = [];
+    const component: number[] = [];
 
     const isStuttering = (node: number) => {
-      const edge = getNodeSuccessors(behavior, node).indexOf(node);
-      return edge !== -1 && isAllowed(node, edge);
+      const edge = behavior.selfEdges[node];
+      return edge !== NO_NODE && hasActions(edgeActions, edge * words, allowed);
     };
-    const isFulfilled = (node: number, promise: Solution["promises"][number]) =>
-      solution.tableau !== undefined &&
-      isFulfilling(solution.tableau.nodes[behavior.nodeTableaux[node]].particle, promise);
+    const isFulfilled = (node: number, promise: number) =>
+      behavior.fulfillments[behavior.nodeTableaux[node] * solution.promises.length + promise] === 1;
 
     const checkComponent = (root: number) => {
       const top = components.pop() ?? root;
@@ -1287,31 +1328,50 @@ export const createLiveGraph = <State>(
         links[top] = MAXIMUM_LINK;
         return undefined;
       }
-      const members = new Set<number>();
-      const membersByState = new Map<number, number[]>();
+      let size = 0;
       for (let member = top; ; member = components.pop() ?? root) {
-        members.add(member);
-        const siblings = membersByState.get(behavior.nodeStates[member]);
-        if (siblings) siblings.push(member);
-        else membersByState.set(behavior.nodeStates[member], [member]);
+        component[size++] = member;
+        roots[member] = root;
         links[member] = MAXIMUM_LINK;
         if (member === root) break;
       }
-      const isStateSatisfied = model.infinitelyOftenStates.every((position) =>
-        [...members].some((node) => getStateResult(behavior, node, position)),
-      );
-      const isActionSatisfied = model.infinitelyOftenActions.every((position) =>
-        [...members].some((node) =>
-          getNodeSuccessors(behavior, node).some(
-            (next, edge) =>
-              members.has(next) && isAllowed(node, edge) && getAction(node, edge, position),
-          ),
-        ),
-      );
-      const isPromiseSatisfied = solution.promises.every((promise) =>
-        [...members].some((node) => isFulfilled(node, promise)),
-      );
-      if (!isStateSatisfied || !isActionSatisfied || !isPromiseSatisfied) return undefined;
+      const states = model.infinitelyOftenStates;
+      for (let position = 0; position < states.length; position++) {
+        let member = 0;
+        while (member < size && !getStateResult(behavior, component[member], states[position])) {
+          member++;
+        }
+        if (member === size) return undefined;
+      }
+      for (let word = 0; word < words; word++) taken[word] = 0;
+      for (let member = 0; member < size; member++) {
+        const start = behavior.edgeStarts[component[member]];
+        const end = start + behavior.edgeCounts[component[member]];
+        for (let edge = start; edge < end; edge++) {
+          if (roots[targets[edge]] !== root || !hasActions(edgeActions, edge * words, allowed)) {
+            continue;
+          }
+          for (let word = 0; word < words; word++) taken[word] |= edgeActions[edge * words + word];
+        }
+      }
+      const actions = model.infinitelyOftenActions;
+      for (let position = 0; position < actions.length; position++) {
+        if (((taken[actions[position] >>> 5] >>> (actions[position] & 31)) & 1) === 0) {
+          return undefined;
+        }
+      }
+      for (let promise = 0; promise < solution.promises.length; promise++) {
+        let member = 0;
+        while (member < size && !isFulfilled(component[member], promise)) member++;
+        if (member === size) return undefined;
+      }
+      const members = new Set(component.slice(0, size));
+      const membersByState = new Map<number, number[]>();
+      for (const member of members) {
+        const siblings = membersByState.get(behavior.nodeStates[member]);
+        if (siblings) siblings.push(member);
+        else membersByState.set(behavior.nodeStates[member], [member]);
+      }
       return getLasso(root, members, membersByState);
     };
 
@@ -1341,8 +1401,8 @@ export const createLiveGraph = <State>(
               remainingCount--;
             }
           });
-          solution.promises.forEach((promise, position) => {
-            if (!promiseDone[position] && isFulfilled(currentNode, promise)) {
+          solution.promises.forEach((_promise, position) => {
+            if (!promiseDone[position] && isFulfilled(currentNode, position)) {
               promiseDone[position] = true;
               remainingCount--;
             }
@@ -1445,39 +1505,56 @@ export const createLiveGraph = <State>(
       }
     };
 
+    const edgeStarts = behavior.edgeStarts;
+    const edgeCounts = behavior.edgeCounts;
+    const stack: number[] = [];
     for (let position = 0; position < queue.length; position++) {
-      const stack = [queue[position], UNVISITED, 0];
+      if (links[queue[position]] !== UNVISITED) continue;
+      stack[0] = queue[position];
+      stack[1] = UNVISITED;
+      stack[2] = 0;
+      let top = 3;
       let nextLink = 0;
-      while (stack.length >= 3) {
-        const lowLink = stack.pop() ?? 0;
-        const location = stack.pop();
-        const node = stack.pop() ?? 0;
+      while (top >= 3) {
+        const lowLink = stack[--top];
+        const location = stack[--top];
+        const node = stack[--top];
         if (location === SCC_MARKER) {
           if (links[node] === lowLink) {
             const lasso = checkComponent(node);
             if (lasso) return lasso;
           }
-          stack.push(Math.min(stack.pop() ?? lowLink, lowLink));
+          if (top === 0) stack[top++] = lowLink;
+          else stack[top - 1] = Math.min(stack[top - 1], lowLink);
           continue;
         }
         if (links[node] !== UNVISITED) {
-          stack.push(Math.min(lowLink, links[node]));
+          stack[top++] = Math.min(lowLink, links[node]);
           continue;
         }
         links[node] = nextLink;
-        stack.push(lowLink, node, SCC_MARKER);
+        stack[top++] = lowLink;
+        stack[top++] = node;
+        stack[top++] = SCC_MARKER;
         components.push(node);
         let nextLowLink = nextLink++;
-        getNodeSuccessors(behavior, node).forEach((next, edge) => {
-          if (!isWritten(behavior, next)) return;
-          if (!isAllowed(node, edge)) {
+        const start = edgeStarts[node];
+        const end = start + edgeCounts[node];
+        for (let edge = start; edge < end; edge++) {
+          const next = targets[edge];
+          if (!isWritten(behavior, next)) continue;
+          if (!hasActions(edgeActions, edge * words, allowed)) {
             if (links[next] === UNVISITED) queue.push(next);
-            return;
+            continue;
           }
-          if (links[next] === UNVISITED) stack.push(next, UNVISITED);
-          else nextLowLink = Math.min(nextLowLink, links[next]);
-        });
-        stack.push(nextLowLink);
+          if (links[next] === UNVISITED) {
+            stack[top++] = next;
+            stack[top++] = UNVISITED;
+          } else {
+            nextLowLink = Math.min(nextLowLink, links[next]);
+          }
+        }
+        stack[top++] = nextLowLink;
       }
     }
     return undefined;
