@@ -255,7 +255,7 @@ export const getMaximumSetSize = () => Math.max(setBound, VALUE_VEC_CAPACITY);
 export const getSetBoundMessage = () =>
   `Attempted to construct a set with too many elements (>${setBound}).`;
 
-export const addBoundedElement = (elements: Value[], element: Value) => {
+export const addBoundedElement = <Element>(elements: Element[], element: Element) => {
   if (elements.length === getMaximumSetSize()) throw new TlaSetBoundError(getSetBoundMessage());
   elements.push(element);
 };

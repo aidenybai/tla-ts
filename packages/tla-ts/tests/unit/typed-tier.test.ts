@@ -843,6 +843,26 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "(n + 1) :> 0",
+      true,
+      [1, 1, 1],
+      `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>1000000).`,
+    ],
+    ["n :> 0", false, [2, 2, 2], undefined],
+  ])(
+    "combines n keys with %s up to the key TLC's CombineFcn rejects past -maxSetSize",
+    async (added, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE LongCombine ----\nEXTENDS Integers, TLC\nVARIABLES x, n\nInit == x = 0 /\\ n = 1000000\nNext == x = 0 /\\ (([i \\in 1 .. n |-> 0] @@ (${added}))[1] = 0) /\\ x' = 1 /\\ UNCHANGED n\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
   it("declines a state that holds an interval past -maxSetSize, which TLC stores without enumerating", async () => {
     expect(
       await checkOnTier({

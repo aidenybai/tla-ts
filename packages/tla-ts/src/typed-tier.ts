@@ -5293,7 +5293,7 @@ const HELPERS = {
         values.push(right[1][rightIndex++]);
       }
     }
-    return [keys, values];
+    return keys.length > getMaximumSetSize() ? deopt() : [keys, values];
   },
   combineMasks: (left: [number, Plain[]], right: [number, Plain[]]) => {
     const keys = left[0] | right[0];

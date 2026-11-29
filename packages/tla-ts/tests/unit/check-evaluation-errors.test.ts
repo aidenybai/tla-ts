@@ -5037,6 +5037,28 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  const COMBINE_BOUND_FAILURE = `${UNEXPECTED_EXCEPTION}Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to construct a set with too many elements (>10).`;
+
+  it.each([
+    ["[i \\in 1 .. 10 |-> 0] @@ (11 :> 0)", COMBINE_BOUND_FAILURE, [1, 1, 1]],
+    ["[i \\in 1 .. 11 |-> 0] @@ (1 :> 0)", COMBINE_BOUND_FAILURE, [1, 1, 1]],
+    ["[i \\in 1 .. 9 |-> 0] @@ [i \\in 9 .. 11 |-> 0]", COMBINE_BOUND_FAILURE, [1, 1, 1]],
+    ["[i \\in 1 .. 10 |-> 0] @@ (10 :> 0)", undefined, [2, 2, 2]],
+  ])(
+    "bounds %s by -maxSetSize as TLC's CombineFcn adds the domain of f and then the new keys of g",
+    async (combined, message, counts) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (${combined})[1] = 0 /\\ x' = 1\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize: 10,
+      });
+      expect([
+        result.failure?.message,
+        [result.generatedStates, result.distinctStates, result.depth],
+      ]).toEqual([message, counts]);
+    },
+  );
+
   const BOUND_EXCEPTION =
     "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>10).";
   const EQUALITY_EXCEPTION =
