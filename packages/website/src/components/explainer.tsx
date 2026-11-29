@@ -44,7 +44,7 @@ const SNIPPET = {
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 29_200;
+const LOOP_MS = 34_400;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -61,7 +61,12 @@ const NAMED_MS = [14_000, 14_700];
 const COMPILED_MS = [16_800, 17_500];
 // The TLA+ writes itself in beside the TypeScript, a row at a time, over this long.
 const WRITTEN_MS = [700, 5200];
-const TITLE_MS = [23_200, 24_100];
+// The TLA+ gives way to the tree of every state its check reaches, which grows over this long
+// after it shows, and then lights the way to the state that breaks the check.
+const SEARCHED_MS = [23_200, 23_900];
+const GROWN_MS = [500, 3600];
+const FOUND_MS = [3700, 4200];
+const TITLE_MS = [28_400, 29_300];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 0.72];
@@ -277,6 +282,41 @@ const TypeScriptMark = (props: TypeScriptMarkProps) => (
   </span>
 );
 
+// The first board's check as a tree: each state under the state whose move reached it, over the
+// middle of the states its own moves reach. The states with no next state take a column each.
+const TREE = (() => {
+  const tried = LAYOUT_LIST[0].tried;
+  const columns = tried.map(() => 0);
+  const depths = tried.map(() => 0);
+  let leaves = 0;
+  const place = (index: number, depth: number): number => {
+    depths[index] = depth;
+    const children = tried.flatMap((state, child) => (state.parent === index ? [child] : []));
+    if (children.length === 0) {
+      columns[index] = leaves;
+      leaves += 1;
+      return columns[index];
+    }
+    const placed = children.map((child) => place(child, depth + 1));
+    columns[index] = (placed[0] + placed[placed.length - 1]) / 2;
+    return columns[index];
+  };
+  place(0, 0);
+  const depth = Math.max(...depths);
+  // The states on the way to the last one, which reached the heart.
+  const failing = new Set<number>();
+  for (let index = tried.length - 1; index !== -1; index = tried[index].parent) failing.add(index);
+  return {
+    nodes: tried.map((state, index) => ({
+      x: 60 + (columns[index] / Math.max(1, leaves - 1)) * 1480,
+      y: 40 + (depths[index] / depth) * 600,
+      parent: state.parent,
+      isFailing: failing.has(index),
+    })),
+    last: tried.length - 1,
+  };
+})();
+
 // A board's check at a moment after it started: where the robot is and what it has reached.
 // The arrow keys, laid out as a keyboard has them, each with the move it makes.
 const KEYS = [
@@ -345,6 +385,8 @@ export const Explainer = () => {
   const languageRef = useRef<HTMLDivElement>(null);
   const sweepRef = useRef<HTMLDivElement>(null);
   const linksRef = useRef<HTMLDivElement>(null);
+  const treeRef = useRef<HTMLDivElement>(null);
+  const violationRef = useRef<HTMLDivElement>(null);
   // The example's TLA+ loads apart from the page, as the home page's does. The clip shows the
   // lines of it that its parts name, with the two definitions broken after their `==`.
   const [tla, setTla] = useState<Source>();
@@ -391,7 +433,21 @@ export const Explainer = () => {
     const language = languageRef.current;
     const sweep = sweepRef.current;
     const links = linksRef.current;
-    if (!bloom || !narration || !hint || !dancer || !name || !language || !sweep || !links) return;
+    const tree = treeRef.current;
+    const violation = violationRef.current;
+    if (
+      !bloom ||
+      !narration ||
+      !hint ||
+      !dancer ||
+      !name ||
+      !language ||
+      !sweep ||
+      !links ||
+      !tree ||
+      !violation
+    )
+      return;
     const glow = bloom.getContext("2d");
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
@@ -507,7 +563,19 @@ export const Explainer = () => {
       bloom.style.opacity = String(0.75 * (1 - named));
       name.style.opacity = String(named - compiled);
       name.style.translate = `0 ${24 * (1 - named)}px`;
-      language.style.opacity = String(compiled - titled);
+      const searched = ease(SEARCHED_MS[0], SEARCHED_MS[1], time);
+      language.style.opacity = String(compiled - searched);
+      tree.style.opacity = String(searched - titled);
+      const grown = ease(GROWN_MS[0], GROWN_MS[1], time - SEARCHED_MS[0]) * TREE.nodes.length;
+      const found = ease(FOUND_MS[0], FOUND_MS[1], time - SEARCHED_MS[0]);
+      for (const part of tree.querySelectorAll<SVGElement>("[data-state]")) {
+        const index = Number(part.dataset.state);
+        part.style.opacity = String(Math.min(1, Math.max(0, grown - index)));
+        part.style.color =
+          TREE.nodes[index].isFailing && found > 0.5 ? "oklch(64% 0.24 25)" : "oklch(74% 0.15 250)";
+      }
+      violation.style.opacity = String(found);
+      violation.style.scale = String(0.8 + 0.2 * found);
       // A band of light runs down the TypeScript as the rows of the TLA+ show, one after another.
       const written = ease(WRITTEN_MS[0], WRITTEN_MS[1], time - COMPILED_MS[0]);
       const rows = [...language.querySelectorAll<HTMLElement>("[data-tla] [data-line]")];
@@ -525,7 +593,7 @@ export const Explainer = () => {
         const to = panes[1] && getRowsBox(panes[1], link.to, link.toRows, frameBox);
         const arrow = links.children[index * 3 + 2];
         if (!from || !to || !(arrow instanceof SVGElement)) continue;
-        const linked = to.shown * (compiled - titled);
+        const linked = to.shown * (compiled - searched);
         placeBox(links.children[index * 3], from, linked);
         placeBox(links.children[index * 3 + 1], to, linked);
         const start = { x: from.right - 8, y: (from.top + from.bottom) / 2 };
@@ -837,6 +905,51 @@ export const Explainer = () => {
               />
             </svg>,
           ])}
+        </div>
+        <div
+          ref={treeRef}
+          className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-foreground"
+        >
+          <p className="font-sans text-7xl font-medium tracking-tight">
+            <span className="font-mono">TLA+</span> checks every state
+          </p>
+          <div className="relative h-[680px] w-[1600px]">
+            <svg aria-hidden viewBox="0 0 1600 680" className="size-full overflow-visible">
+              {TREE.nodes.map(
+                (node, index) =>
+                  node.parent !== -1 && (
+                    <line
+                      key={index}
+                      data-state={index}
+                      x1={TREE.nodes[node.parent].x}
+                      y1={TREE.nodes[node.parent].y}
+                      x2={node.x}
+                      y2={node.y}
+                      strokeWidth={5}
+                      strokeLinecap="round"
+                      className="stroke-current transition-[color] duration-300 ease-out"
+                    />
+                  ),
+              )}
+              {TREE.nodes.map((node, index) => (
+                <circle
+                  key={index}
+                  data-state={index}
+                  cx={node.x}
+                  cy={node.y}
+                  r={15}
+                  className="fill-current drop-shadow-[0_0_10px_currentColor] transition-[color] duration-300 ease-out"
+                />
+              ))}
+            </svg>
+            <div
+              ref={violationRef}
+              style={{ left: TREE.nodes[TREE.last].x, top: TREE.nodes[TREE.last].y + 34 }}
+              className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
+            >
+              ✕ heartIsSafe violated
+            </div>
+          </div>
         </div>
         <div
           ref={titleRef}
