@@ -1967,6 +1967,9 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       },
     ]);
 
+const getReadError = (base: string, key: string) =>
+  `ThrowMessage(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(${base}) \\o N(" (reading '") \\o MessageKey(s, ${key}) \\o N("')"))`;
+
 // V8's message for an error that JS.tla throws itself, where V8's template and what it inserts
 // are exact: each patch puts ThrowMessage, which throws the error with that message as its own
 // property, in place of JS.tla's throw, which leaves the message to the host. JS.tla's other
@@ -1978,8 +1981,14 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
   ELSE IF IsPropertyReference(v) THEN`,
     to: `ELSE IF IsUnresolvableReference(v) THEN NotDefined(s, v.name.value)
   ELSE IF IsPropertyReference(v) /\\ IsNullish(v.base) /\\ MessageKey(s, v.name) # Empty
-  THEN ThrowMessage(s, "TypeError", N("Cannot read properties of ") \\o PrimitiveToUnits(v.base) \\o N(" (reading '") \\o MessageKey(s, v.name) \\o N("')"))
+  THEN ${getReadError("v.base", "v.name")}
   ELSE IF IsPropertyReference(v) THEN`,
+  },
+  {
+    name: "PropertyValue",
+    from: `ELSE GetValueProperty(s, v, k)`,
+    to: `ELSE IF IsNullish(v) /\\ MessageKey(s, k) # Empty THEN ${getReadError("v", "k")}
+  ELSE GetValueProperty(s, v, k)`,
   },
   {
     name: "GetValue",
@@ -2308,6 +2317,13 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   /\\ NamedBucket \\in DOMAIN o.props
   /\\ k \\in DOMAIN o.props[NamedBucket]
   /\\ IsDataDescriptor(o.props[NamedBucket][k])`,
+  },
+  {
+    name: "PropertyValue",
+    arity: 3,
+    text: `PropertyValue(s, v, k) ==
+  LET o == O(s, v) IN IF v.type = "object" /\\ OwnNamedData(o, k, GetClasses) THEN Ok(s, o.props[NamedBucket][k].value)
+  ELSE GetValueProperty(s, v, k)`,
   },
   {
     name: "LocalReference",
