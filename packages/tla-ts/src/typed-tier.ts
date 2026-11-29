@@ -4138,7 +4138,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return compileIdentifier(program, "@", frame);
     case "Prime": {
       const target = expression.expression;
-      if (target.kind !== "Identifier") return unsupported();
+      if (target.kind !== "Identifier") return compileValue(program, target, getNextFrame(frame));
       const global = findGlobalName(target.name, program.environment);
       const binding = frame.scope.get(target.name);
       if (
