@@ -62,18 +62,19 @@ const COMPILED_MS = [14_900, 15_600];
 // The TLA+ file's head shows this long after the plain dims, and its end this long after.
 const HEAD_MS = 300;
 const TAIL_MS = 5000;
-// The TLA+ gives way to the tree of every state its check reaches, which grows over this long
-// after it shows, and then lights the way to the state that breaks the check.
+// The TLA+ gives way to every state its check reaches, each a board of its own, which pour out on
+// every side of the first over this long after they show. Then each is checked, from the first
+// out, and the one that breaks the check is named.
 const SEARCHED_MS = [21_300, 22_000];
-const GROWN_MS = [500, 3600];
-const FOUND_MS = [3700, 4600];
+const SPREAD_MS = [200, 2700];
+const CHECKED_MS = [2600, 3900];
 const TITLE_MS = [26_500, 27_400];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 1];
 const UNBEND = [0.3, 1];
 // The mouth is the first board's far side. The sides bend over this much of the plain past it.
-const GENIE = { mouth: 4, middle: 0.5, bend: 44, length: 112, narrow: 0.08 };
+const GENIE = { mouth: 4, middle: 0.5, bend: 44, length: 112, narrow: 0.08, round: 0 };
 const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
 const STEP_MS = 170;
 // The part of a step the robot spends moving to its square.
@@ -290,50 +291,28 @@ const TypeScriptMark = (props: TypeScriptMarkProps) => (
 
 // The first board's check as a tree: each state under the state whose move reached it, over the
 // middle of the states its own moves reach. The states with no next state take a column each.
-// The first board's check as a tree that grows outward from its first state: each state stands
-// one ring farther out than the state whose move reached it, at the angle of the middle of the
-// states its own moves reach.
-const TREE_MIDDLE = { x: 800, y: 345 };
-const TREE_REACH = 330;
-const TREE = (() => {
-  const tried = LAYOUT_LIST[0].tried;
-  const columns = tried.map(() => 0);
-  const depths = tried.map(() => 0);
-  let leaves = 0;
-  const place = (index: number, depth: number): number => {
-    depths[index] = depth;
-    const children = tried.flatMap((state, child) => (state.parent === index ? [child] : []));
-    if (children.length === 0) {
-      columns[index] = leaves;
-      leaves += 1;
-      return columns[index];
-    }
-    const placed = children.map((child) => place(child, depth + 1));
-    columns[index] = (placed[0] + placed[placed.length - 1]) / 2;
-    return columns[index];
-  };
-  place(0, 0);
-  const depth = Math.max(...depths);
-  // The states on the way to the last one, which reached the heart, from the first on.
-  const way: number[] = [];
-  for (let index = tried.length - 1; index !== -1; index = tried[index].parent) way.unshift(index);
-  return {
-    nodes: tried.map((state, index) => {
-      const angle = (columns[index] / leaves) * Math.PI * 2 - Math.PI / 2;
-      const reach = (depths[index] / depth) * TREE_REACH;
-      return {
-        x: TREE_MIDDLE.x + Math.cos(angle) * reach * 1.9,
-        y: TREE_MIDDLE.y + Math.sin(angle) * reach,
-        parent: state.parent,
-        // How far along the way to the heart the state is, or -1 off it.
-        step: way.indexOf(index),
-      };
-    }),
-    rings: Array.from({ length: depth }, (_ring, index) => ((index + 1) / depth) * TREE_REACH),
-    way,
-    last: tried.length - 1,
-  };
-})();
+// Where each state of the first board's check stands: the first in the middle, and each later one
+// in the nearest place left round it.
+const STATE_PLACES = Array.from({ length: 81 }, (_place, index) => ({
+  column: (index % 9) - 4,
+  row: Math.floor(index / 9) - 4,
+}))
+  .sort(
+    (first, second) =>
+      Math.hypot(first.column, first.row) - Math.hypot(second.column, second.row) ||
+      Math.atan2(first.row, first.column) - Math.atan2(second.row, second.column),
+  )
+  .slice(0, LAYOUT_LIST[0].tried.length);
+// The states pour out of a ring this far from the middle of the first, over this much ground.
+const STATE_GENIE = {
+  mouth: 0.5,
+  middle: 0.5,
+  bend: 0,
+  length: 46,
+  narrow: 1,
+  bent: 0,
+  round: 4.4,
+};
 
 // The arrow keys, laid out as a keyboard has them, each with the move it makes.
 const KEYS = [
@@ -557,53 +536,87 @@ export const Explainer = () => {
             isNear: distance < 40,
           });
         }
-      scene.drawPlain(
-        {
-          eye: vec(target.x, CAMERA.lean.y * distance, target.z + CAMERA.lean.z * distance),
-          target,
-          reach,
-          fog: [distance * 1.6, distance * 4],
-          genie: {
-            ...GENIE,
-            poured,
-            bent: 1 - ease(UNBEND[0], UNBEND[1], warping) ** 2,
+      const searched = ease(SEARCHED_MS[0], SEARCHED_MS[1], time);
+      const stated = time - SEARCHED_MS[0];
+      const spread = ease(SPREAD_MS[0], SPREAD_MS[1], stated);
+      const tried = LAYOUT_LIST[0].tried;
+      if (stated < 0) {
+        scene.drawPlain(
+          {
+            eye: vec(target.x, CAMERA.lean.y * distance, target.z + CAMERA.lean.z * distance),
+            target,
+            reach,
+            fog: [distance * 1.6, distance * 4],
+            genie: {
+              ...GENIE,
+              poured,
+              bent: 1 - ease(UNBEND[0], UNBEND[1], warping) ** 2,
+            },
           },
-        },
-        boards,
-        held === null ? now : time,
-      );
+          boards,
+          held === null ? now : time,
+        );
+      } else {
+        // Every state of the check is a board, with the robot where that state has it and the
+        // way it took there. The camera draws back from the first as the others pour out.
+        const far = 20 * (62 / 20) ** WARP_EASE(spread);
+        const checked = ease(CHECKED_MS[0], CHECKED_MS[1], stated) * tried.length;
+        scene.drawPlain(
+          {
+            eye: vec(0.5, CAMERA.lean.y * far, 0.9 + CAMERA.lean.z * far),
+            target: vec(0.5, 0, 0.9),
+            reach: far * CAMERA.halfAngle,
+            fog: [far * 1.6, far * 4],
+            genie: { ...STATE_GENIE, poured: (1 - spread) ** 2 },
+          },
+          tried.map((state, index): PlainBoard => {
+            const from = state.parent === -1 ? state.square : tried[state.parent].square;
+            return {
+              layout: names[0],
+              column: STATE_PLACES[index].column,
+              row: STATE_PLACES[index].row,
+              width: 1,
+              depth: 1,
+              player: state.square,
+              hop: 0,
+              yaw: Math.atan2(state.square.x - from.x, state.square.y - from.y),
+              reached: index + 1,
+              way: index > 0 ? index : undefined,
+              end: checked <= index ? "none" : index === tried.length - 1 ? "bug" : "pass",
+              isHeartTaken: index === tried.length - 1,
+              isNear: true,
+            };
+          }),
+          held === null ? now : time,
+        );
+      }
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
       // The plain stays behind the title, dimmed and out of focus.
       const named = ease(NAMED_MS[0], NAMED_MS[1], time);
       const compiled = ease(COMPILED_MS[0], COMPILED_MS[1], time);
-      canvas.style.opacity = String(1 - 0.62 * named - 0.26 * compiled);
-      canvas.style.filter = `blur(${6 * named + 5 * compiled}px)`;
-      bloom.style.opacity = String(0.75 * (1 - named));
+      // The plain dims under the slides, and the states that follow them show in full.
+      const lit = searched - titled;
+      canvas.style.opacity = String(
+        (1 - 0.62 * named - 0.26 * compiled) *
+          (1 - ease(SEARCHED_MS[0] - 400, SEARCHED_MS[0], time)) +
+          lit +
+          0.12 * titled,
+      );
+      canvas.style.filter = `blur(${(6 * named + 5 * compiled) * (1 - searched) + 10 * titled}px)`;
+      bloom.style.opacity = String(0.75 * (1 - named + lit));
       name.style.opacity = String(named - compiled);
       name.style.translate = `0 ${24 * (1 - named)}px`;
-      const searched = ease(SEARCHED_MS[0], SEARCHED_MS[1], time);
       language.style.opacity = String(compiled - searched);
       tree.style.opacity = String(searched - titled);
-      const grown = ease(GROWN_MS[0], GROWN_MS[1], time - SEARCHED_MS[0]) * TREE.nodes.length;
-      const found = ease(FOUND_MS[0], FOUND_MS[1], time - SEARCHED_MS[0]);
-      for (const part of tree.querySelectorAll<SVGElement>("[data-state]")) {
-        const index = Number(part.dataset.state);
-        const node = TREE.nodes[index];
-        const shown = Math.min(1, Math.max(0, grown - index));
-        // The way to the heart lights a state at a time, and the newest states stand out.
-        const isLit = node.step !== -1 && found * TREE.way.length > node.step;
-        part.style.opacity = String(shown);
-        part.style.color = isLit
-          ? "oklch(66% 0.24 25)"
-          : part instanceof SVGCircleElement
-            ? grown - index < 2.5 && found === 0
-              ? "oklch(98% 0 0)"
-              : "oklch(78% 0.12 250)"
-            : "oklch(42% 0.01 260)";
-        if (part instanceof SVGCircleElement) part.style.scale = String(0.4 + 0.6 * shown);
-      }
+      const found = ease(CHECKED_MS[1], CHECKED_MS[1] + 400, stated);
+      const bug = scene.projectBoard(
+        STATE_PLACES[tried.length - 1].column,
+        STATE_PLACES[tried.length - 1].row,
+      );
+      violation.style.left = `${Math.min(Math.max(bug.x * STAGE.width, 260), STAGE.width - 260)}px`;
+      violation.style.top = `${bug.y * STAGE.height - 96}px`;
       violation.style.opacity = String(found);
       violation.style.scale = String(0.8 + 0.2 * found);
       const since = time - COMPILED_MS[0];
@@ -964,63 +977,15 @@ export const Explainer = () => {
             </svg>,
           ])}
         </div>
-        <div
-          ref={treeRef}
-          className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-foreground"
-        >
-          <p className="font-sans text-7xl font-medium tracking-tight">
+        <div ref={treeRef} className="absolute inset-0 text-foreground">
+          <p className="absolute inset-x-0 top-0 bg-linear-to-b from-black via-black/70 to-transparent pt-12 pb-24 text-center font-sans text-7xl font-medium tracking-tight">
             <span className="font-mono">TLA+</span> checks every state
           </p>
-          <div className="relative h-[680px] w-[1600px]">
-            <svg aria-hidden viewBox="0 0 1600 680" className="size-full overflow-visible">
-              {TREE.rings.map((ring) => (
-                <ellipse
-                  key={ring}
-                  cx={TREE_MIDDLE.x}
-                  cy={TREE_MIDDLE.y}
-                  rx={ring * 1.9}
-                  ry={ring}
-                  strokeWidth={1.5}
-                  className="fill-none stroke-white/6"
-                />
-              ))}
-              {TREE.nodes.map(
-                (node, index) =>
-                  node.parent !== -1 && (
-                    <line
-                      key={index}
-                      data-state={index}
-                      x1={TREE.nodes[node.parent].x}
-                      y1={TREE.nodes[node.parent].y}
-                      x2={node.x}
-                      y2={node.y}
-                      strokeWidth={3}
-                      strokeLinecap="round"
-                      className="stroke-current opacity-0 transition-[color] duration-200 ease-out"
-                    />
-                  ),
-              )}
-              {TREE.nodes.map((node, index) => (
-                <circle
-                  key={index}
-                  data-state={index}
-                  cx={node.x}
-                  cy={node.y}
-                  r={index === 0 ? 17 : 12}
-                  className="origin-center fill-current opacity-0 drop-shadow-[0_0_12px_currentColor] transition-[color] duration-200 ease-out [transform-box:fill-box]"
-                />
-              ))}
-            </svg>
-            <div
-              ref={violationRef}
-              style={{
-                left: TREE.nodes[TREE.last].x + 34,
-                top: TREE.nodes[TREE.last].y - 78,
-              }}
-              className="absolute flex origin-bottom-left items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
-            >
-              ✕ heartIsSafe violated
-            </div>
+          <div
+            ref={violationRef}
+            className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
+          >
+            ✕ heartIsSafe violated
           </div>
         </div>
         <div

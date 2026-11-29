@@ -33,6 +33,10 @@ export interface Genie {
   bent: number;
   poured: number;
   narrow: number;
+  // How far from the mouth's middle a round genie's ground starts. A round genie pours out on
+  // every side of its middle, at `mouth` and `middle`, and has no sides to bend. 0 for a straight
+  // one.
+  round: number;
 }
 
 const VERTEX = `#version 300 es
@@ -46,6 +50,7 @@ uniform mat3 uNormals;
 // and the mouth's width over the ground's.
 uniform vec4 uGenie;
 uniform vec3 uGenieAt;
+uniform float uGenieRound;
 out vec3 vNormal;
 out vec3 vLocal;
 out vec3 vWorld;
@@ -56,7 +61,15 @@ void main() {
   vWorld = world.xyz;
   // Past the mouth, the ground slides into it between sides that bend in along a cosine, as the
   // Dock's Genie pours a window into its icon.
-  if (uGenie.z > 0.0 && world.x > uGenie.x) {
+  if (uGenieRound > 0.0) {
+    vec2 from = world.xz - uGenie.xy;
+    float far = length(from);
+    if (far > uGenieRound) {
+      float along = far - uGenieRound - uGenieAt.y * uGenie.w;
+      world.xz = uGenie.xy + (from / far) * (uGenieRound + max(along, 0.0));
+      world.y *= smoothstep(-1.5, 1.5, along);
+    }
+  } else if (uGenie.z > 0.0 && world.x > uGenie.x) {
     float along = world.x - uGenie.x - uGenieAt.y * uGenie.w;
     float past = max(along, 0.0);
     float open = 0.5 - 0.5 * cos(3.14159265 * clamp(past / uGenie.z, 0.0, 1.0));
@@ -416,6 +429,7 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     line: gl.getUniformLocation(program, "uLine"),
     genie: gl.getUniformLocation(program, "uGenie"),
     genieAt: gl.getUniformLocation(program, "uGenieAt"),
+    genieRound: gl.getUniformLocation(program, "uGenieRound"),
   };
 
   const store = (shape: Shape, lines?: number[]): Mesh => {
@@ -479,6 +493,7 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
     gl.uniform2f(uniforms.fog, fog[0], fog[1]);
     gl.uniform4f(uniforms.genie, 0, 0, 0, 0);
+    gl.uniform1f(uniforms.genieRound, 0);
     const theme = isDark() ? THEMES.dark : THEMES.light;
     gl.uniform3fv(uniforms.void, theme.void);
     gl.uniform3fv(uniforms.line, theme.line);
@@ -491,6 +506,7 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
   const pour = (genie: Genie) => {
     gl.uniform4f(uniforms.genie, genie.mouth, genie.middle, genie.bend, genie.length);
     gl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
+    gl.uniform1f(uniforms.genieRound, genie.round);
   };
 
   const draw = (mesh: Mesh, frame: Frame, look: Look) => {
