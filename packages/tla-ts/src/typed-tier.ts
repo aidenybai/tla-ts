@@ -1154,6 +1154,7 @@ interface Recursion {
   name: string;
   params: Type[];
   result: Type;
+  isPassed: boolean[];
 }
 
 const getName = (program: Program, prefix: string) => `${prefix}${program.names.count++}`;
@@ -1547,8 +1548,22 @@ const compileRecursion = (
   scope: TierScope,
   frame: Frame,
 ): Compiled => {
+  const known = program.recursions.get(definition);
+  const isNested = known !== undefined && program.inlining.includes(definition);
+  // A parameter that names a function and that each application passes on stays bound by name.
+  const isPassed = isNested
+    ? known.isPassed
+    : definition.params.map((param, index) => {
+        const named = getNamedFunction(program, param.name, scope);
+        return (
+          named !== undefined &&
+          isLazyFunction(program, named) &&
+          isPassedOn(program, definition, index)
+        );
+      });
+  const params = definition.params.filter((_param, index) => !isPassed[index]);
   // Its applications take their arguments as values, even one bound by name to branch in an action.
-  const args = definition.params.map((param) => {
+  const args = params.map((param) => {
     const binding = scope.get(param.name);
     if (binding?.kind === "Code") return binding.compiled;
     return binding?.kind === "Operator" && binding.definition.params.length === 0
@@ -1557,8 +1572,7 @@ const compileRecursion = (
       : unsupported();
   });
   const getCall = (name: string) => `${name}(${args.map((arg) => arg.emit()).join(", ")})`;
-  const known = program.recursions.get(definition);
-  if (known && program.inlining.includes(definition)) {
+  if (isNested) {
     args.forEach((arg, index) => unify(known.params[index], arg.type));
     return { type: known.result, emit: () => getCall(known.name) };
   }
@@ -1566,10 +1580,11 @@ const compileRecursion = (
     name: getName(program, "r"),
     params: args.map((arg) => arg.type),
     result: createVar(),
+    isPassed,
   };
   program.recursions.set(definition, recursion);
   const names = args.map(() => getName(program, "p"));
-  const bodyScope = definition.params.reduce(
+  const bodyScope = params.reduce(
     (inner, param, index) => bindCode(inner, param.name, recursion.params[index], names[index]),
     scope,
   );
@@ -1584,6 +1599,52 @@ const compileRecursion = (
     emit: () =>
       `((${recursion.name}) => ((${recursion.name} = (${names.join(", ")}) => (${body.emit()})), ${getCall(recursion.name)}))()`,
   };
+};
+
+// Whether a definition names a function of one argument that TLC builds lazily, which the tier
+// expands where it is applied.
+const isLazyFunction = (program: Program, definition: Definition) => {
+  if (isConstantLevel(definition, program.environment)) return false;
+  if (definition.kind === "Function") {
+    return !definition.isSelfReferential && definition.bounds.length === 1;
+  }
+  const body = definition.body;
+  return (
+    definition.params.length === 0 &&
+    body.kind === "FunctionConstruction" &&
+    !isRecursiveConstruction(body) &&
+    body.bounds.length === 1
+  );
+};
+
+// Whether a RECURSIVE operator's body applies a parameter only as a function, and applies the
+// operator itself only with that parameter in its place.
+const isPassedOn = (program: Program, definition: OperatorDefinition, index: number) => {
+  const name = definition.params[index].name;
+  const visit = (inner: Expression): boolean => {
+    if (inner.kind === "Identifier") return inner.name !== name;
+    if (
+      inner.kind === "FunctionApplication" &&
+      inner.function.kind === "Identifier" &&
+      inner.function.name === name
+    ) {
+      return inner.args.every(visit);
+    }
+    if (
+      inner.kind === "Apply" &&
+      (inner.operator === definition.name ||
+        resolveDefinition(program, inner.operator) === definition)
+    ) {
+      const passed = inner.args[index];
+      return (
+        passed?.kind === "Identifier" &&
+        passed.name === name &&
+        inner.args.every((arg, position) => position === index || visit(arg))
+      );
+    }
+    return getChildren(inner).every(visit);
+  };
+  return visit(definition.body);
 };
 
 // Only a recursive definition can reach itself, so another nested in its own inlining is a new use.
@@ -3231,11 +3292,10 @@ const getFunctionExpansion = (
   frame: Frame,
 ) => {
   const target = expression.function;
-  if (target.kind !== "Identifier" || frame.scope.has(target.name)) return undefined;
-  const global = findGlobalName(target.name, program.environment);
-  if (global?.kind !== "Definition") return undefined;
-  const definition = global.definition;
-  if (isConstantLevel(definition, program.environment)) return undefined;
+  if (target.kind !== "Identifier") return undefined;
+  const isBound = frame.scope.has(target.name);
+  const definition = getNamedFunction(program, target.name, frame.scope);
+  if (!definition || isConstantLevel(definition, program.environment)) return undefined;
   if (definition.kind === "Operator") {
     const construction = definition.body;
     const isExpanded =
@@ -3248,9 +3308,29 @@ const getFunctionExpansion = (
       : undefined;
   }
   if (definition.isSelfReferential || !isExpandable(definition.bounds, expression.args)) {
-    return unsupported();
+    return isBound ? undefined : unsupported();
   }
   return expandFunction(program, expression, frame, definition, definition);
+};
+
+// TLC passes an argument by name, and keeps a function it names lazy, so the function it names, or
+// that a LET definition names, is applied without being built.
+const getNamedFunction = (
+  program: Program,
+  name: string,
+  scope: TierScope,
+): Definition | undefined => {
+  const binding = scope.get(name);
+  if (binding) {
+    const source = binding.kind === "Code" ? binding.source : binding;
+    if (!source || source.definition.params.length > 0) return undefined;
+    const body = source.definition.body;
+    return body.kind === "Identifier"
+      ? getNamedFunction(program, body.name, source.scope)
+      : undefined;
+  }
+  const global = findGlobalName(name, program.environment);
+  return global?.kind === "Definition" ? global.definition : undefined;
 };
 
 // TLC's Tool#getFcnContext binds each parameter to its own argument where the arguments match them,
