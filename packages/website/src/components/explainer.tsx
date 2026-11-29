@@ -3,22 +3,47 @@ import { cn } from "cn";
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { examples } from "virtual:site-data";
+import type { Token } from "@/lib/site-data";
 import { vec } from "@/lib/sandbox-figure";
 import { Code } from "./code";
 import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
 
 const EXAMPLE = examples[0];
-// The part of the example a small clip has room to show at a size that reads: its move and check.
+// Breaks a line of code before `text`, and indents the rest under it.
+const breakBefore = (line: Token[], text: string, indent: string): Token[][] => {
+  const at = line
+    .map((token) => token.content)
+    .join("")
+    .indexOf(text);
+  const rows: Token[][] = [[], [{ content: indent, style: {} }]];
+  let passed = 0;
+  for (const token of line) {
+    const cut = Math.min(Math.max(at - passed, 0), token.content.length);
+    if (cut > 0) rows[0].push({ ...token, content: token.content.slice(0, cut) });
+    if (cut < token.content.length) rows[1].push({ ...token, content: token.content.slice(cut) });
+    passed += token.content.length;
+  }
+  return at === -1 ? [line] : rows;
+};
+
+// The part of the example a small clip has room to show at a size that reads: its move and its
+// check, with the two lines too long for the clip broken where a formatter would break them.
 const SNIPPET = {
   ...EXAMPLE.typescript,
-  lines: EXAMPLE.typescript.lines.slice(
-    EXAMPLE.typescript.code.split("\n").findIndex((line) => line.startsWith("export const move")),
-  ),
+  lines: EXAMPLE.typescript.lines
+    .slice(
+      EXAMPLE.typescript.code.split("\n").findIndex((line) => line.startsWith("export const move")),
+    )
+    .flatMap((line) =>
+      breakBefore(line, "return;", "    ").flatMap((row) => breakBefore(row, "MAP[y][x]", "  ")),
+    ),
 };
+// The rows of the check, which are the last of the code.
+const CHECK_ROWS = 2;
 // How many times its size on the site the code is drawn.
-const CODE_ZOOM = 2.75;
+const CODE_ZOOM = 2.63;
 // Where the check stands on the stage while the boards are checked.
-const CHECK_TOP = 500;
+const CHECK_TOP = 545;
 
 const STAGE = { width: 1920, height: 1080 };
 const LOOP_MS = 18_000;
@@ -58,18 +83,20 @@ const LAYOUTS = 32;
 // The camera looks down over the plain from in front of it. It starts `near` and ends `far`, and
 // the first board stands this part of the stage's width from the middle at each moment.
 const CAMERA = {
-  near: 18.5,
+  near: 21,
   far: 46,
   lean: vec(0, 0.766, 0.643),
   halfAngle: 0.344,
-  besideCode: 0.27,
+  besideCode: 0.3,
   alone: -0.2,
-  amongMany: 0.09,
+  amongMany: 0.15,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
-const PLACES = Array.from({ length: 9 }, (_column, column) =>
-  Array.from({ length: 7 }, (_row, row) => ({ column: column + 1, row: row - 3 })),
-).flat();
+const PLACES = Array.from({ length: 10 }, (_column, column) =>
+  Array.from({ length: 7 }, (_row, row) => ({ column, row: row - 3 })),
+)
+  .flat()
+  .filter((place) => place.column !== 0 || place.row !== 0);
 
 // The boards an arrow runs to: the ones nearest the first.
 const POINTED = PLACES.filter((place) => place.column <= 2 && Math.abs(place.row) <= 2).sort(
@@ -243,7 +270,7 @@ export const Explainer = () => {
     const names = LAYOUT_LIST.map((layout) => scene.addLayout(layout.map, layout.tried));
     // Every line of the code but its check dims while the boards are checked.
     const dimmed = [...inner.querySelectorAll<HTMLElement>("[data-line]")].filter(
-      (line) => Number(line.dataset.line) !== SNIPPET.lines.length,
+      (line) => Number(line.dataset.line) <= SNIPPET.lines.length - CHECK_ROWS,
     );
     // ?at=4000 holds the loop at one moment, for a still.
     const held = new URLSearchParams(location.search).get("at");
@@ -296,7 +323,8 @@ export const Explainer = () => {
             column: place.column,
             row: place.row,
             width: 1,
-            depth: 1,
+            // The boards beside the first, which no genie pours, rise where they stand.
+            depth: place.column === 0 ? ease(RETURN_MS[0], RETURN_MS[1], time) : 1,
             way: distance < 40 ? step.way : undefined,
             isNear: distance < 40,
           });
@@ -322,7 +350,9 @@ export const Explainer = () => {
       const back = ease(RETURN_MS[0], RETURN_MS[1], time) - titled;
       const stage = canvas.getBoundingClientRect();
       const check = inner.querySelector<HTMLElement>(`[data-line="${SNIPPET.lines.length}"]`);
-      const from = check?.getBoundingClientRect();
+      const from = inner
+        .querySelector<HTMLElement>(`[data-line="${SNIPPET.lines.length - CHECK_ROWS + 1}"]`)
+        ?.getBoundingClientRect();
       // The end of the check's last row of text, where the arrows leave it.
       const text = document.createRange();
       if (check) text.selectNodeContents(check);
@@ -339,10 +369,10 @@ export const Explainer = () => {
           y: ((written.top + written.height / 2 - stage.top) / stage.height) * STAGE.height,
         };
         const end = { x: to.x * STAGE.width - 130, y: to.y * STAGE.height };
-        const reach = (end.x - start.x) * 0.45;
+        const run = end.x - start.x;
         arrow.setAttribute(
           "d",
-          `M${start.x} ${start.y} C${start.x + reach} ${start.y} ${end.x - reach} ${end.y} ${end.x} ${end.y}`,
+          `M${start.x} ${start.y} C${start.x + run * 0.75} ${start.y} ${end.x - run * 0.35} ${end.y} ${end.x} ${end.y}`,
         );
         arrow.style.strokeDashoffset = String(1 - drawn);
         arrow.style.opacity = String(
@@ -405,14 +435,17 @@ export const Explainer = () => {
           aria-label="A maze whose robot makes the moves TLA-ts tries, and then a plain of mazes."
           className="absolute inset-0 size-full"
         />
-        <div ref={codeRef} className="absolute inset-y-0 left-20 flex flex-col items-start pt-6">
+        <div
+          ref={codeRef}
+          className="absolute inset-y-0 left-20 flex flex-col items-start justify-center pb-10"
+        >
           <div ref={badgeRef} className="flex h-20 items-center gap-5">
             <TypeScriptMark className="size-14 text-3xl" />
             <span className="font-mono text-4xl text-muted-foreground">maze.ts</span>
           </div>
           <div
             ref={innerRef}
-            style={{ zoom: CODE_ZOOM, width: 900 / CODE_ZOOM }}
+            style={{ zoom: CODE_ZOOM, width: 1110 / CODE_ZOOM }}
             className="relative *:rounded-none *:bg-transparent *:p-0 *:shadow-none"
           >
             <Code.Root source={SNIPPET}>
@@ -422,7 +455,7 @@ export const Explainer = () => {
         </div>
         <div
           ref={playRef}
-          className="absolute top-1/2 left-[77%] flex size-40 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
+          className="absolute top-1/2 left-[80%] flex size-36 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
         >
           <Play weight="fill" className="ml-2 size-20" />
         </div>
@@ -430,7 +463,7 @@ export const Explainer = () => {
           ref={pointerRef}
           aria-hidden
           viewBox="0 0 24 24"
-          className="absolute top-[calc(50%+1rem)] left-[calc(77%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
+          className="absolute top-[calc(50%+1rem)] left-[calc(80%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
         >
           <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
         </svg>
@@ -479,7 +512,7 @@ export const Explainer = () => {
         </div>
         <p
           ref={captionRef}
-          className="absolute top-[300px] left-20 font-sans text-8xl font-medium tracking-tight text-foreground"
+          className="absolute top-[395px] left-20 font-sans text-8xl font-medium tracking-tight text-foreground"
         >
           Check all edge cases
         </p>
