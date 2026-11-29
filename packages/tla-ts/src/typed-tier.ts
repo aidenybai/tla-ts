@@ -2037,15 +2037,13 @@ const compileBound = (
         const elements = isMask(range.type, program.plains)
           ? `H.bits(${range.emit()})`
           : range.emit();
-        const sequences = `H.sequences(${elements}, ${limits()})`;
-        const items = getName(program, "s");
-        return getIndexedLoop(
-          program,
-          name,
-          getMap(type)
-            ? `Array.from(${sequences}, (${items}) => ${writeSequence(program, type, items)})`
-            : sequences,
-        );
+        const map = getMap(type);
+        const functions = !map
+          ? "sequences"
+          : isMask(map.keys, program.plains)
+            ? "functionsMask"
+            : "functions";
+        return getIndexedLoop(program, name, `H.${functions}(${elements}, ${limits()})`);
       },
     };
   }
@@ -2416,11 +2414,17 @@ const compileMembership = (
         frame,
         values,
       );
-      // A sequence has the domain 1..Len(s), which an empty interval equals only when s is empty.
       return {
         type: createBool(),
-        emit: () =>
-          `((${sequence}, ${first}, ${last}) => (${last} < ${first} ? ${sequence}.length === 0 : ${first} === 1 && ${sequence}.length === ${last}) && ${sequence}.every((${name}) => ${inner.emit()}))(${readSequence(program, element.type, element.emit())}, ${low.emit()}, ${high.emit()})`,
+        emit: () => {
+          const map = getMap(element.type);
+          if (map) {
+            const keys = isMask(map.keys, program.plains) ? "range" : "interval";
+            return `((${sequence}, ${first}, ${last}) => H.same(${sequence}[0], H.${keys}(${first}, ${last})) && ${sequence}[1].every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
+          }
+          // A sequence has the domain 1..Len(s), which an empty interval equals only when s is empty.
+          return `((${sequence}, ${first}, ${last}) => (${last} < ${first} ? ${sequence}.length === 0 : ${first} === 1 && ${sequence}.length === ${last}) && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
+        },
       };
     });
   }
@@ -5732,6 +5736,14 @@ const HELPERS = {
     map[0] === HELPERS.range(1, map[1].length) ? map[1] : deopt(),
   fromSequence: (values: Plain[]) => [values.map((_value, index) => index + 1), values],
   fromSequenceMask: (values: Plain[]) => [HELPERS.range(1, values.length), values],
+  functions: (elements: Plain[], low: number, high: number) => {
+    const keys = HELPERS.interval(low, high);
+    return HELPERS.sequences(elements, 1, keys.length).map((values) => [keys, values]);
+  },
+  functionsMask: (elements: Plain[], low: number, high: number) => {
+    const keys = HELPERS.range(low, high);
+    return HELPERS.sequences(elements, 1, high - low + 1).map((values) => [keys, values]);
+  },
   lookupScanned: (compare: Comparer, map: Plain[][], key: Plain) => {
     const index = findScannedKey(compare, map[0], key);
     return index === -1 ? deopt() : map[1][index];
