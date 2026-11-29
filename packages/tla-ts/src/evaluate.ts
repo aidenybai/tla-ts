@@ -231,8 +231,28 @@ type Binding = ValueBinding | Thunk | { kind: "Operator"; operator: Operator };
 
 export type ArgumentBinding = ValueBinding | Thunk;
 
+// The arguments that an operator reads before it does anything else that can fail: their indexes in
+// the order it reads them, each marked where the operator reads it kept lazy, and whether nothing
+// that the operator does once it read them can fail. A call that evaluates those arguments as it
+// calls the operator evaluates what their thunks would, in the order they would.
+export interface OperatorHead {
+  reads: HeadRead[];
+  isTotal: boolean;
+}
+
+export interface HeadRead {
+  index: number;
+  isKeptLazy: boolean;
+}
+
+type StrictArgument = Value | ArgumentBinding;
+
 export interface OperatorCode {
   call: (context: Context, ...bindings: ArgumentBinding[]) => Value;
+  // The call with the values of the head's arguments, in the head's order, then the bindings of the
+  // operator's other arguments, in their order.
+  strict: (context: Context, ...args: StrictArgument[]) => Value;
+  head: OperatorHead | undefined;
   isInterpreted: boolean;
 }
 
@@ -2823,7 +2843,13 @@ const isGeneratedOperator = (closure: Closure, environment: Environment) =>
 export const getOperatorCode = (closure: Closure, environment: Environment): OperatorCode => {
   const known = environment.operatorCodes.get(closure.body);
   if (known !== undefined) return known;
-  // An operator's first call interprets it, as most run once, and the second generates it.
+  // The arguments that the head doesn't read, in their order.
+  const getLazyIndexes = (head: OperatorHead) =>
+    closure.params.flatMap((_param, index) =>
+      head.reads.some((read) => read.index === index) ? [] : [index],
+    );
+  // An operator's first call interprets it, as most run once, and the second generates it, whose
+  // code takes the values of its head's arguments.
   const code: OperatorCode = {
     call: (context, ...bindings) => {
       const interpreted = getInterpretedCall(closure, environment);
@@ -2832,11 +2858,44 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
           ? generateOperator(closure, environment)
           : undefined;
         code.isInterpreted = generated === undefined;
-        code.call = generated ?? interpreted;
+        const reads = code.head?.reads ?? [];
+        if (generated === undefined || reads.length === 0) {
+          code.call = generated ?? interpreted;
+          return code.call(laterContext, ...laterBindings);
+        }
+        const lazyIndexes = getLazyIndexes({ reads, isTotal: false });
+        code.strict = generated;
+        code.call = (headContext, ...headBindings) => {
+          const args: StrictArgument[] = [];
+          for (const read of reads) {
+            const readContext = read.isKeptLazy ? toKeepLazyContext(headContext) : headContext;
+            args.push(readBinding(headBindings[read.index], readContext));
+          }
+          for (const index of lazyIndexes) args.push(headBindings[index]);
+          return generated(headContext, ...args);
+        };
         return code.call(laterContext, ...laterBindings);
       };
       return interpreted(context, ...bindings);
     },
+    strict: (context, ...args) => {
+      const reads = code.head?.reads ?? [];
+      const lazyIndexes = getLazyIndexes({ reads, isTotal: false });
+      const bindings: ArgumentBinding[] = [];
+      reads.forEach((read, position) => {
+        bindings[read.index] = {
+          kind: "Value",
+          value: args[position] as Value,
+          argument: undefined,
+          isSelf: false,
+        };
+      });
+      lazyIndexes.forEach((index, position) => {
+        bindings[index] = args[reads.length + position] as ArgumentBinding;
+      });
+      return code.call(context, ...bindings);
+    },
+    head: undefined,
     isInterpreted: false,
   };
   environment.operatorCodes.set(closure.body, code);
