@@ -1300,7 +1300,10 @@ const getComparerCode = (program: Program, type: Type): string => {
     program.comparers.functions.push(`const ${name}s = [${shapeOrder.join(", ")}];`);
     return `if (l[0] !== r[0]) return ${name}s[l[0] * ${orders.length} + r[0]]; switch (l[0]) { ${cases.join(" ")} } return 0;`;
   };
-  program.comparers.functions.push(`const ${name} = (l, r) => { let c; ${getBody()} };`);
+  const isScalar = ["Int", "Bool", "Str", "Mix", "Opt"].includes(resolved.kind);
+  program.comparers.functions.push(
+    `const ${name} = (l, r) => { let c; ${isScalar ? "" : "if (l === r) return 0; "}${getBody()} };`,
+  );
   return name;
 };
 
