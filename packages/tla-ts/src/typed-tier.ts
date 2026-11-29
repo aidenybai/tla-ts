@@ -1550,7 +1550,6 @@ const compileRecursion = (
 ): Compiled => {
   const known = program.recursions.get(definition);
   const isNested = known !== undefined && program.inlining.includes(definition);
-  // A parameter that names a function and that each application passes on stays bound by name.
   const isPassed = isNested
     ? known.isPassed
     : definition.params.map((param, index) => {
@@ -1601,8 +1600,6 @@ const compileRecursion = (
   };
 };
 
-// Whether a definition names a function of one argument that TLC builds lazily, which the tier
-// expands where it is applied.
 const isLazyFunction = (program: Program, definition: Definition) => {
   if (isConstantLevel(definition, program.environment)) return false;
   if (definition.kind === "Function") {
@@ -1617,8 +1614,6 @@ const isLazyFunction = (program: Program, definition: Definition) => {
   );
 };
 
-// Whether a RECURSIVE operator's body applies a parameter only as a function, and applies the
-// operator itself only with that parameter in its place.
 const isPassedOn = (program: Program, definition: OperatorDefinition, index: number) => {
   const name = definition.params[index].name;
   const visit = (inner: Expression): boolean => {
@@ -3313,8 +3308,7 @@ const getFunctionExpansion = (
   return expandFunction(program, expression, frame, definition, definition);
 };
 
-// TLC passes an argument by name, and keeps a function it names lazy, so the function it names, or
-// that a LET definition names, is applied without being built.
+// TLC passes an argument by name and keeps the function it names lazy, so applying it builds nothing.
 const getNamedFunction = (
   program: Program,
   name: string,
@@ -3333,8 +3327,7 @@ const getNamedFunction = (
   return global?.kind === "Definition" ? global.definition : undefined;
 };
 
-// TLC's Tool#getFcnContext binds each parameter to its own argument where the arguments match them,
-// and the names of a tuple to the elements of the one argument.
+// TLC's Tool#getFcnContext binds a tuple's names to the elements of the function's one argument.
 const isExpandable = (bounds: Bound[], args: Expression[]) =>
   bounds.length === 1 ||
   (args.length === bounds.length && bounds.every((bound) => bound.pattern.kind === "Name"));
@@ -5830,8 +5823,6 @@ const HELPERS = {
     }
     return set;
   },
-  // Compares the image of a set of atoms with another set by the ranks of their atoms, sorting the
-  // image's ranks in a scratch array as sortImage sorts the image.
   compareAtomImage: (
     ranks: Int32Array,
     image: Int32Array,
