@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { check, type CheckProgress, formatValue } from "../../src";
-import { checkSequentially, type SearchStatistics } from "../../src/check";
+import { type CheckOptions, checkSequentially, type SearchStatistics } from "../../src/check";
 import { getActualProbability } from "../../src/tlc/summary";
 import { formatCallStackLines } from "./check-harness";
 
@@ -16,38 +16,30 @@ const getModuleLoader = (directory: string) => (module: string) => {
   return existsSync(path) ? readFileSync(path, "utf8") : undefined;
 };
 
+const readFixture = (directory: string, name: string) => ({
+  source: readFileSync(join(directory, `${name}.tla`), "utf8"),
+  config: readFileSync(join(directory, `${name}.cfg`), "utf8"),
+  loadModule: getModuleLoader(directory),
+});
+
 const checkFixture = (
   name: string,
   isWarningEnabled: boolean,
   isTyped = true,
   maxSetSize = isTyped ? undefined : INTERPRETED_SET_SIZE,
-) =>
-  check({
-    source: readFileSync(join(FIXTURES, `${name}.tla`), "utf8"),
-    config: readFileSync(join(FIXTURES, `${name}.cfg`), "utf8"),
-    loadModule: getModuleLoader(FIXTURES),
-    isWarningEnabled,
-    maxSetSize,
-  });
+) => check({ ...readFixture(FIXTURES, name), isWarningEnabled, maxSetSize });
 
-const checkOnTier = async (directory: string, name: string) => {
+const checkOnTier = async (options: CheckOptions) => {
   let isTierDeclined = false;
   const markTierDeclined = () => {
     isTierDeclined = true;
     return undefined;
   };
-  const result = await checkSequentially(
-    {
-      source: readFileSync(join(directory, `${name}.tla`), "utf8"),
-      config: readFileSync(join(directory, `${name}.cfg`), "utf8"),
-      loadModule: getModuleLoader(directory),
-    },
-    performance.now(),
-    markTierDeclined,
-  );
+  const result = await checkSequentially(options, performance.now(), markTierDeclined);
   return {
     isTierDeclined,
     counts: [result.generatedStates, result.distinctStates, result.depth],
+    message: result.failure?.message,
   };
 };
 
@@ -799,7 +791,7 @@ describe("typed tier matches TLC", () => {
   ])(
     "compiles %s with FiniteSets and Sequences as source modules, whose operators TLC overrides by module name",
     async (name, counts) => {
-      expect(await checkOnTier(join(FIXTURES, "source-modules"), name)).toEqual({
+      expect(await checkOnTier(readFixture(join(FIXTURES, "source-modules"), name))).toEqual({
         isTierDeclined: false,
         counts,
       });
@@ -807,11 +799,32 @@ describe("typed tier matches TLC", () => {
   );
 
   it("compiles an operator the model substitutes with Len as Len, as TLC applies it", async () => {
-    expect(await checkOnTier(FIXTURES, "SubstitutedLength")).toEqual({
+    expect(await checkOnTier(readFixture(FIXTURES, "SubstitutedLength"))).toEqual({
       isTierDeclined: false,
       counts: [9, 8, 8],
     });
   });
+
+  it.each([
+    "(1 \\div a) \\in {}",
+    "(1 \\div a) \\in {} \\cup {}",
+    "(1 \\div a) \\notin {}",
+    "~((1 \\div a) \\in {})",
+  ])(
+    "evaluates the element of %s before it tests membership in the empty set, as TLC's Tool does",
+    async (test) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE EmptyMembership ----\nEXTENDS Integers\nVARIABLES x, a\nInit == x = 0 /\\ a = 0\nNext == x = 0 /\\ ${test} /\\ x' = 1 /\\ UNCHANGED a\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({
+        isTierDeclined: true,
+        counts: [1, 1, 1],
+        message: "The second argument of \\div is 0.",
+      });
+    },
+  );
 
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
     const results = await Promise.all(

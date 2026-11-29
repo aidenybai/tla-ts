@@ -2528,7 +2528,13 @@ const compileMembership = (
       };
     }
     const elements = getConstantElements(value);
-    if (elements.length === 0) return { type: createBool(), emit: () => "false" };
+    // TLC evaluates the element before it finds that the empty set holds nothing.
+    if (elements.length === 0) {
+      return {
+        type: createBool(),
+        emit: () => (isInfallible(element) ? "false" : `(${element.emit()}, false)`),
+      };
+    }
     elements.forEach((inner) => unify(element.type, getValueType(inner, program.plains)));
     const bounds = getIntervalBounds(elements);
     if (bounds) {
