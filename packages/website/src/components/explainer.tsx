@@ -17,14 +17,13 @@ const CROSS_MS = [3000, 4600];
 // The first board stretches and boards shoot out of it to their places, as the camera draws back.
 const WARP_MS = [5200, 8100];
 const TITLE_MS = [12_800, 13_700];
-// Each other board draws in where it stands, as a line that widens into the board: this long for
-// each, and this much later for each board farther from the first.
-const GROW_MS = 800;
-const WAVE_MS = 200;
-// A board is this many times as long as it is wide when it starts to draw in.
-const STREAK = 2.35;
+// The plain of other boards pours out of the first board's side as a genie: the ground slides out
+// of the mouth for the first part of the warp, and its sides straighten over the last part.
+const POUR = [0, 0.72];
+const UNBEND = [0.38, 1];
+// The mouth is the first board's far side. The sides bend over this much of the plain past it.
+const GENIE = { mouth: 4, middle: 0.5, bend: 34, length: 84, narrow: 0.1 };
 const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
-const GROW_EASE = cubicBezier(0.22, 1, 0.36, 1);
 const STEP_MS = 170;
 // The part of a step the robot spends moving to its square.
 const GLIDE = 0.75;
@@ -210,29 +209,39 @@ export const Explainer = () => {
           ...getStep(0, time - PRESS_MS),
         },
       ];
-      for (const [index, place] of PLACES.entries()) {
-        const since = time - WARP_MS[0] - Math.hypot(place.column, place.row) * WAVE_MS;
-        if (since < 0) continue;
-        const grown = GROW_EASE(Math.min(1, since / GROW_MS));
-        const which = 1 + ((index * 7) % (LAYOUTS - 1));
-        const step = getStep(which, since - GROW_MS);
-        boards.push({
-          ...step,
-          layout: names[which],
-          column: place.column,
-          row: place.row,
-          width: STREAK + (1 - STREAK) * grown,
-          depth: grown,
-          way: distance < 40 ? step.way : undefined,
-          isNear: distance < 40,
-        });
-      }
+      const warping = Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0])));
+      const poured = 1 - ease(POUR[0], POUR[1], warping);
+      if (time >= WARP_MS[0])
+        for (const [index, place] of PLACES.entries()) {
+          const which = 1 + ((index * 7) % (LAYOUTS - 1));
+          // A board's check starts as it comes out of the mouth.
+          const out = (place.column * 9 - GENIE.mouth) / GENIE.length;
+          const step = getStep(
+            which,
+            time - WARP_MS[0] - (WARP_MS[1] - WARP_MS[0]) * POUR[1] * (1 - out),
+          );
+          boards.push({
+            ...step,
+            layout: names[which],
+            column: place.column,
+            row: place.row,
+            width: 1,
+            depth: 1,
+            way: distance < 40 ? step.way : undefined,
+            isNear: distance < 40,
+          });
+        }
       scene.drawPlain(
         {
           eye: vec(target.x, CAMERA.lean.y * distance, target.z + CAMERA.lean.z * distance),
           target,
           reach,
           fog: [distance * 1.6, distance * 4],
+          genie: {
+            ...GENIE,
+            poured,
+            bent: 1 - ease(UNBEND[0], UNBEND[1], warping),
+          },
         },
         boards,
         now,

@@ -23,12 +23,29 @@ const THEMES = {
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
 };
 
+// A genie over the ground: everything past `mouth` in x slides `poured` of `length` into it,
+// between sides bent `bent` of the way in to `narrow` of their width over `bend` past the mouth.
+export interface Genie {
+  mouth: number;
+  middle: number;
+  bend: number;
+  length: number;
+  bent: number;
+  poured: number;
+  narrow: number;
+}
+
 const VERTEX = `#version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 uniform mat4 uViewProjection;
 uniform mat4 uModel;
 uniform mat3 uNormals;
+// The genie: the mouth's x, the z of its middle, how far past it the sides bend, and how far the
+// ground runs. Then how far the sides are bent in, how far the ground has slid into the mouth,
+// and the mouth's width over the ground's.
+uniform vec4 uGenie;
+uniform vec3 uGenieAt;
 out vec3 vNormal;
 out vec3 vLocal;
 out vec3 vWorld;
@@ -37,6 +54,17 @@ void main() {
   vNormal = normalize(uNormals * normal);
   vec4 world = uModel * vec4(position, 1.0);
   vWorld = world.xyz;
+  // Past the mouth, the ground slides into it between sides that bend in along a cosine, as the
+  // Dock's Genie pours a window into its icon.
+  if (uGenie.z > 0.0 && world.x > uGenie.x) {
+    float along = world.x - uGenie.x - uGenieAt.y * uGenie.w;
+    float past = max(along, 0.0);
+    float open = 0.5 - 0.5 * cos(3.14159265 * clamp(past / uGenie.z, 0.0, 1.0));
+    float width = mix(1.0, mix(uGenieAt.z, 1.0, open), uGenieAt.x);
+    world.x = uGenie.x + past;
+    world.z = uGenie.y + (world.z - uGenie.y) * width;
+    world.y *= smoothstep(-1.5, 1.5, along);
+  }
   gl_Position = uViewProjection * world;
 }`;
 
@@ -386,6 +414,8 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     fog: gl.getUniformLocation(program, "uFog"),
     void: gl.getUniformLocation(program, "uVoid"),
     line: gl.getUniformLocation(program, "uLine"),
+    genie: gl.getUniformLocation(program, "uGenie"),
+    genieAt: gl.getUniformLocation(program, "uGenieAt"),
   };
 
   const store = (shape: Shape, lines?: number[]): Mesh => {
@@ -439,12 +469,19 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     );
     gl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
     gl.uniform2f(uniforms.fog, fog[0], fog[1]);
+    gl.uniform4f(uniforms.genie, 0, 0, 0, 0);
     const theme = isDark() ? THEMES.dark : THEMES.light;
     gl.uniform3fv(uniforms.void, theme.void);
     gl.uniform3fv(uniforms.line, theme.line);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
     return aspect;
+  };
+
+  // Pours the ground past a mouth into it, for what is drawn until the next `begin`.
+  const pour = (genie: Genie) => {
+    gl.uniform4f(uniforms.genie, genie.mouth, genie.middle, genie.bend, genie.length);
+    gl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
   };
 
   const draw = (mesh: Mesh, frame: Frame, look: Look) => {
@@ -498,5 +535,5 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.disable(gl.BLEND);
   };
 
-  return { store, storeWire, begin, draw, drawWire, drawBlended };
+  return { store, storeWire, begin, pour, draw, drawWire, drawBlended };
 };

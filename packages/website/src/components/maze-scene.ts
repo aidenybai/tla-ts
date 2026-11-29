@@ -18,7 +18,7 @@ import {
   type Shape,
   type Vec3,
 } from "@/lib/sandbox-figure";
-import { createRenderer, getCameraAxes, isDark, KIND } from "@/lib/sandbox-render";
+import { createRenderer, getCameraAxes, type Genie, isDark, KIND } from "@/lib/sandbox-render";
 import type { SearchState } from "@/lib/search";
 
 // The board of the example's code: # is a wall and o is the heart.
@@ -72,6 +72,7 @@ export interface PlainCamera {
   target: Vec3;
   reach: number;
   fog: number[];
+  genie: Genie | undefined;
 }
 
 // A state of a board's check: the square it is on, and the state whose move reached it, or -1.
@@ -443,6 +444,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     const colours = isDark() ? DARK : LIGHT;
     const seconds = now / 1000;
     renderer.begin(camera.eye, camera.target, camera.reach, true, camera.fog);
+    if (camera.genie) renderer.pour(camera.genie);
     for (const board of boards) {
       const layout = layouts[board.layout];
       const base = place(
