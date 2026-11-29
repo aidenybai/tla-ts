@@ -59,8 +59,9 @@ const HOP_MS = 95;
 // The plain dims under the name of what TLA-ts did, and then under how it does it.
 const NAMED_MS = [14_000, 14_700];
 const COMPILED_MS = [16_800, 17_500];
-// The TLA+ writes itself in beside the TypeScript, a row at a time, over this long.
-const WRITTEN_MS = [700, 5200];
+// The TLA+ file's head shows this long after the plain dims, and its end this long after.
+const HEAD_MS = 300;
+const TAIL_MS = 5000;
 // The TLA+ gives way to the tree of every state its check reaches, which grows over this long
 // after it shows, and then lights the way to the state that breaks the check.
 const SEARCHED_MS = [23_200, 23_900];
@@ -70,7 +71,7 @@ const TITLE_MS = [28_400, 29_300];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 0.72];
-const UNBEND = [0.38, 1];
+const UNBEND = [0.7, 1];
 // The mouth is the first board's far side. The sides bend over this much of the plain past it.
 const GENIE = { mouth: 4, middle: 0.5, bend: 44, length: 112, narrow: 0.08 };
 const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
@@ -100,9 +101,12 @@ const CAMERA = {
   amongMany: -0.1,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
+// They widen a row at a time from the first board, so the plain fans out of it.
 const PLACES = Array.from({ length: 12 }, (_column, column) =>
   Array.from({ length: 9 }, (_row, row) => ({ column: column + 1, row: row - 4 })),
-).flat();
+)
+  .flat()
+  .filter((place) => Math.abs(place.row) <= place.column);
 
 // The boards an arrow runs to: the first, and then the ones nearest it.
 const POINTED = [
@@ -194,16 +198,19 @@ const TLA_PARTS = [
 ];
 
 // The two declarations the clip links from the TypeScript to the TLA+, each in its own colour: the
-// rows of each, by how its first row starts and how many rows it runs to.
+// rows of each, by how its first row starts and how many rows it runs to, and how long after the
+// plain dims its link starts. A link boxes the TypeScript, draws its arrow across, and then
+// shows the TLA+.
 const LINK_COLORS = getHighlightColors(["move", "heartIsSafe"]);
 const LINKS = [
-  { name: "move", from: "export const move", fromRows: 8, to: "move(", toRows: 2 },
+  { name: "move", from: "export const move", fromRows: 8, to: "move(", toRows: 2, at: 900 },
   {
     name: "heartIsSafe",
     from: "export const heartIsSafe",
     fromRows: 2,
     to: "heartIsSafe ==",
     toRows: 2,
+    at: 2900,
   },
 ];
 
@@ -212,8 +219,7 @@ interface RowsBox {
   right: number;
   top: number;
   bottom: number;
-  // How far the first of the rows has shown.
-  shown: number;
+  rows: HTMLElement[];
 }
 
 // The box round the rows of a declaration in a pane of code, on the stage.
@@ -235,7 +241,7 @@ const getRowsBox = (
     right: (top.right - stage.left) * toStage,
     top: (top.top - stage.top) * toStage,
     bottom: (bottom.bottom - stage.top) * toStage,
-    shown: Number(rows[first].style.opacity || 1),
+    rows: rows.slice(first, first + count),
   };
 };
 
@@ -399,7 +405,6 @@ export const Explainer = () => {
   const dancerRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLParagraphElement>(null);
   const languageRef = useRef<HTMLDivElement>(null);
-  const sweepRef = useRef<HTMLDivElement>(null);
   const linksRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const violationRef = useRef<HTMLDivElement>(null);
@@ -447,7 +452,6 @@ export const Explainer = () => {
     const dancer = dancerRef.current;
     const name = nameRef.current;
     const language = languageRef.current;
-    const sweep = sweepRef.current;
     const links = linksRef.current;
     const tree = treeRef.current;
     const violation = violationRef.current;
@@ -458,7 +462,6 @@ export const Explainer = () => {
       !dancer ||
       !name ||
       !language ||
-      !sweep ||
       !links ||
       !tree ||
       !violation
@@ -601,14 +604,8 @@ export const Explainer = () => {
       }
       violation.style.opacity = String(found);
       violation.style.scale = String(0.8 + 0.2 * found);
-      // A band of light runs down the TypeScript as the rows of the TLA+ show, one after another.
-      const written = ease(WRITTEN_MS[0], WRITTEN_MS[1], time - COMPILED_MS[0]);
-      const rows = [...language.querySelectorAll<HTMLElement>("[data-tla] [data-line]")];
-      for (const [index, row] of rows.entries()) {
-        const shown = Math.min(1, Math.max(0, written * rows.length - index));
-        row.style.opacity = String(shown);
-        row.style.translate = `${-16 * (1 - shown)}px 0`;
-      }
+      const since = time - COMPILED_MS[0];
+      const linkedRows = new Set<HTMLElement>();
       // Each declaration is boxed in its colour on both sides, and joined by an arrow, once the
       // TLA+ of it is written.
       const frameBox = canvas.getBoundingClientRect();
@@ -618,9 +615,17 @@ export const Explainer = () => {
         const to = panes[1] && getRowsBox(panes[1], link.to, link.toRows, frameBox);
         const arrow = links.children[index * 3 + 2];
         if (!from || !to || !(arrow instanceof SVGElement)) continue;
-        const linked = to.shown * (compiled - searched);
-        placeBox(links.children[index * 3], from, linked);
-        placeBox(links.children[index * 3 + 1], to, linked);
+        const present = compiled - searched;
+        const boxed = ease(link.at, link.at + 350, since);
+        const drawn = ease(link.at + 300, link.at + 850, since);
+        const written = ease(link.at + 750, link.at + 1150, since);
+        placeBox(links.children[index * 3], from, boxed * present);
+        placeBox(links.children[index * 3 + 1], to, written * present);
+        for (const row of to.rows) {
+          linkedRows.add(row);
+          row.style.opacity = String(written);
+          row.style.translate = `${-18 * (1 - written)}px 0`;
+        }
         const start = { x: from.right - 8, y: (from.top + from.bottom) / 2 };
         const end = { x: to.left + 4, y: (to.top + to.bottom) / 2 };
         const bend = (end.x - start.x) / 2;
@@ -630,10 +635,19 @@ export const Explainer = () => {
             "d",
             `M${start.x} ${start.y} C${start.x + bend} ${start.y} ${end.x - bend} ${end.y} ${end.x} ${end.y}`,
           );
-        arrow.style.opacity = String(linked);
+        arrow.style.strokeDashoffset = String(1 - drawn);
+        // The arrow's head waits for its line to reach it.
+        arrow.style.setProperty("--head", drawn > 0.95 ? "1" : "0");
+        arrow.style.opacity = String(Math.min(1, drawn * 5) * present);
       }
-      sweep.style.top = `${written * 100}%`;
-      sweep.style.opacity = String(written > 0 && written < 1 ? 1 : 0);
+      // The rest of the TLA+ file frames the two definitions: its head first, and its end last.
+      const others = [...language.querySelectorAll<HTMLElement>("[data-tla] [data-line]")].filter(
+        (row) => !linkedRows.has(row),
+      );
+      for (const [index, row] of others.entries())
+        row.style.opacity = String(
+          0.55 * ease(0, 400, since - (index < others.length / 2 ? HEAD_MS : TAIL_MS)),
+        );
       const centre = scene.projectBoard(0, 0);
       play.style.left = `${centre.x * STAGE.width}px`;
       play.style.top = `${centre.y * STAGE.height}px`;
@@ -878,10 +892,6 @@ export const Explainer = () => {
                 <Code.Content />
               </Code.Root>
             </div>
-            <div
-              ref={sweepRef}
-              className="pointer-events-none absolute inset-x-0 h-16 -translate-y-1/2 bg-linear-to-b from-transparent via-[oklch(70%_0.16_250)]/25 to-transparent transition-opacity duration-300 ease-out"
-            />
           </Panel>
           <Panel
             mark={
@@ -940,10 +950,12 @@ export const Explainer = () => {
                   markerHeight={4}
                   orient="auto"
                 >
-                  <path d="M1 1 L9 5 L1 9" strokeWidth={2} />
+                  <path d="M1 1 L9 5 L1 9" strokeWidth={2} opacity="var(--head)" />
                 </marker>
               </defs>
               <path
+                pathLength={1}
+                strokeDasharray={1}
                 strokeWidth={5}
                 strokeLinecap="round"
                 markerEnd={`url(#explainer-link-${link.name})`}
