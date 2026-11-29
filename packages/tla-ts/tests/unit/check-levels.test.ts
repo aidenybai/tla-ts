@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
 import { createSanyError, createSemanticError } from "../../src/errors";
+import { SANY_STANDARD_MODULES } from "../../src/sany/modules";
 
 describe("level checking matches SANY", () => {
   const checkDefinition = (definition: string) =>
@@ -3306,4 +3307,80 @@ describe("level checking matches SANY", () => {
       );
     },
   );
+
+  describe("levels an operator that a Java override replaces by its source definition, like SANY", () => {
+    const checkWithTlcSource = async (definitions: string) => {
+      const printed: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nVARIABLE x\n${definitions}\nInit == x = 0\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        loadModule: (name) => (name === "TLC" ? SANY_STANDARD_MODULES.get("TLC") : undefined),
+        onPrint: (text) => printed.push(text),
+      });
+      return { result, printed };
+    };
+
+    it.each([
+      ["PrintT(I!Op)", ["1"]],
+      ["Print(I!Op, TRUE)", ["1  TRUE"]],
+      ["Assert(TRUE, I!Op)", []],
+      ["TLCSet(I!Op, 0)", []],
+      ["TLCSet(1, 0) /\\ TLCGet(I!Op) = 0", []],
+    ])(
+      "accepts ASSUME %s, whose source definition ignores the level 1 argument",
+      async (assumption, printed) => {
+        const checked = await checkWithTlcSource(
+          `---- MODULE Inner ----\nVARIABLE k\nOp == k\n====\nI == INSTANCE Inner WITH k <- 1\nASSUME ${assumption}`,
+        );
+        expect([
+          checked.result.status,
+          checked.result.generatedStates,
+          checked.result.distinctStates,
+          checked.printed,
+        ]).toEqual(["success", 2, 1, printed]);
+      },
+    );
+
+    it("evaluates ASSUME PrintT(x) and reports the variable as TLC does", async () => {
+      const checked = await checkWithTlcSource("ASSUME PrintT(x)");
+      expect([
+        checked.result.status,
+        checked.result.violation?.name,
+        checked.result.violation?.message,
+      ]).toEqual([
+        "assumption-violation",
+        "line 4, col 8 to line 4, col 16 of module M",
+        "In evaluation, the identifier x is either undefined or not an operator.\nline 4, col 15 to line 4, col 15 of module M",
+      ]);
+    });
+
+    it.each([
+      [
+        "I == INSTANCE Inner WITH c <- x\nASSUME I!Op",
+        "line 10, col 8 to line 10, col 11",
+        "line 9, col 31 to line 9, col 31",
+      ],
+      [
+        "INSTANCE Inner WITH c <- x\nASSUME Op",
+        "line 10, col 8 to line 10, col 9",
+        "line 9, col 26 to line 9, col 26",
+      ],
+    ])(
+      "evaluates %j, whose instanced definition applies PrintT to the variable, as TLC does",
+      async (instance, assumption, identifier) => {
+        const checked = await checkWithTlcSource(
+          `---- MODULE Inner ----\nEXTENDS TLC\nCONSTANT c\nOp == PrintT(c)\n====\n${instance}`,
+        );
+        expect([
+          checked.result.status,
+          checked.result.violation?.name,
+          checked.result.violation?.message,
+        ]).toEqual([
+          "assumption-violation",
+          `${assumption} of module M`,
+          `In evaluation, the identifier x is either undefined or not an operator.\n${identifier} of module M`,
+        ]);
+      },
+    );
+  });
 });

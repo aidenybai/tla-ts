@@ -357,6 +357,9 @@ export const createEnvironment = (
   const standardExports = new Map<string, Symbols>();
   const standardSources = new Map<string, LinkedModule>();
   const replacedDefinitions = new Map<string, Definition>();
+  // SANY levels the source definition of an operator that a Java override replaces.
+  const getParsedDefinition = (key: string) =>
+    getLinkedDefinition(key) ?? replacedDefinitions.get(key);
   const builtinAliases = new Map<string, string>();
   const standardAliasBodies = new Set<Expression>();
   const runtime = createRuntime(config.checkDeadlock, options.seed);
@@ -455,7 +458,7 @@ export const createEnvironment = (
               (linked.enclosing.has(entry[0]) && !linked.exported.has(entry[0])) ||
               (builtinAliases.has(entry[1].key) && unlinkedDefinitions.has(entry[1].key))
                 ? []
-                : (getLinkedDefinition(entry[1].key) ?? []),
+                : (getParsedDefinition(entry[1].key) ?? []),
             ),
           ),
         ],
@@ -464,7 +467,7 @@ export const createEnvironment = (
         instances: linked.module.instances,
         uses: linked.module.uses,
         extended: linked.extended.map((extended) => extended.module.name),
-        getDefinition: (symbol) => getLinkedDefinition(linked.visible.get(symbol)?.key ?? symbol),
+        getDefinition: (symbol) => getParsedDefinition(linked.visible.get(symbol)?.key ?? symbol),
         getQualifiedName: (symbol) => qualifiedNames.get(linked.visible.get(symbol)?.key ?? symbol),
       };
     },
@@ -1940,7 +1943,7 @@ export const createEnvironment = (
           module: module.name,
           constants: linked.levelConstants,
           variables: linked.levelVariables,
-          getDefinition: (symbol) => getLinkedDefinition(visible.get(symbol)?.key ?? symbol),
+          getDefinition: (symbol) => getParsedDefinition(visible.get(symbol)?.key ?? symbol),
           getQualifiedName: (symbol) => qualifiedNames.get(visible.get(symbol)?.key ?? symbol),
           instances: instanceLevels.instances,
           recursiveSections,
@@ -1956,7 +1959,7 @@ export const createEnvironment = (
           return [...(instanced.get(instance) ?? [])].flatMap((entry) =>
             entry[1].kind === "Definition" &&
             (instance.isLocal || entry[1].key !== instancee?.exported.get(entry[0])?.key)
-              ? (getLinkedDefinition(entry[1].key) ?? [])
+              ? (getParsedDefinition(entry[1].key) ?? [])
               : [],
           );
         },
