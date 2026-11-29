@@ -614,6 +614,7 @@ export interface TlcOrder {
   getDefinitionOrder: (module: string | undefined) => string[];
   getInstanceDeclarations: (module: string) => string[];
   getInstanceDefinitions: (module: string) => string[];
+  hasInstancedDefinition: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
   parseModule: (source: string) => Module;
@@ -648,6 +649,10 @@ export const createTlcOrder = (source: string, loadModule: ModuleLoader): TlcOrd
         .map((entry) => entry.name),
     getInstanceDefinitions: (module) =>
       getInstancedEntries(getContexts().getContext(module)).map((entry) => entry.name),
+    hasInstancedDefinition: (module) =>
+      getInstancedEntries(getContexts().getContext(module)).some(
+        (entry) => entry.kind === "definition" && !entry.isLocal,
+      ),
     // SANY's ModuleNode#getInnerModules walks the module's Context, so inherited modules come too.
     getInnerModuleOrder: (module) =>
       getContexts()
