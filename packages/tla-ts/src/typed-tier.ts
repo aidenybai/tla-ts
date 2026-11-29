@@ -4164,7 +4164,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     // TLC computes ENABLED of a state as whether the action has a successor from it.
     case "Enabled": {
-      if (frame.primed.some((code) => code !== undefined)) return unsupported();
+      if (frame.isNext || frame.primed.some((code) => code !== undefined)) return unsupported();
       const step = compileStep(
         program,
         [{ expression: expression.expression, scope: frame.scope, inlining: [] }],
