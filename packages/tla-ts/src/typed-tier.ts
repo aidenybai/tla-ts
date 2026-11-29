@@ -301,7 +301,6 @@ const DEOPT = { reason: "deopt" };
 const WIDE = { reason: "wide" };
 // A sparse function where a sequence was typed. The search starts again with empty functions open.
 const SPARSE = { reason: "sparse" };
-const TUPLED = { reason: "tupled" };
 // A value's type is still unknown where it is applied, and a later disjunct may reveal it, as an
 // action that sends a message reveals its fields to an earlier action that reads them.
 const UNKNOWN = { reason: "unknown" };
@@ -688,14 +687,8 @@ const getIntervalBounds = (elements: Value[]) => {
   return isInterval ? { low, high: low + elements.length - 1 } : undefined;
 };
 
-// Elements of a tuple that don't unify are kept apart in a second pass.
-const unifyElements = (elements: Type[], element: Type) => {
-  try {
-    elements.forEach((inner) => unify(element, inner));
-  } catch (error) {
-    throw error === UNSUPPORTED && elements.length > 1 ? TUPLED : error;
-  }
-};
+const unifyElements = (elements: Type[], element: Type) =>
+  elements.forEach((inner) => unify(element, inner));
 
 const getValueType = (value: Value, plains: Plains): Type => {
   if (typeof value === "number") return createInt();
@@ -6966,7 +6959,8 @@ export const runTypedSearch = (
         run({ ...plains, ids: new Map(), values: [], ...flags });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
-      if (error === TUPLED && !plains.isTupled) return retry({ isTupled: true });
+      // A second pass keeps the elements of tuples apart, which the first unifies as a sequence's.
+      if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
       if (error === UNKNOWN && !plains.isGuessed) return retry({ isGuessed: true });
       throw error;
     }
@@ -6986,7 +6980,6 @@ export const runTypedSearch = (
       error === UNSUPPORTED ||
       error === UNKNOWN ||
       error === SPARSE ||
-      error === TUPLED ||
       error === DEOPT ||
       error instanceof TlaError ||
       isStackOverflow(error) ||
