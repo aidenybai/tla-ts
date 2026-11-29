@@ -403,8 +403,10 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
             // TypeScript, as transpileModule parses it.
             allowNonTsExtensions: true,
           },
-          // A host of the one file, which needs no file system, so that a browser parses it too.
+          // A host of the one file, which needs no file system, so that a browser parses it too,
+          // and which reads none of its JSDoc, as stripping its types reads none.
           host: {
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
             getSourceFile: (name, languageVersion) =>
               name === fileName
                 ? ts.createSourceFile(name, code, languageVersion, true)
@@ -499,6 +501,8 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
   const options: ts.CreateSourceFileOptions = {
     languageVersion: ts.ScriptTarget.ESNext,
     impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+    // The code runs as Node runs it, which reads no JSDoc.
+    jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
   };
   const sourceFile = ts.createSourceFile(name, code, options, true, ts.ScriptKind.JS);
   // Each such let takes the semicolon that ASI gives it, in place of the space after it where there
