@@ -1,6 +1,5 @@
 import ts from "@typescript/typescript6";
 import type { CompiledSpec, CompileOptions } from "../../compile";
-import { parseModule } from "../../parser";
 import { isScript } from "../context";
 import { isEsModule } from "../exceptions";
 import { createLibrary } from "../program";
@@ -49,6 +48,8 @@ export interface SourceRegion {
 
 export interface JsTlaCompiled extends CompiledSpec {
   regions: SourceRegion[];
+  // The characters of the text of the program's code, which prints only on demand.
+  codeLength: number;
 }
 
 // What compile gives on JS.tla: a script's spec, which runs it as Node does, or a model's, whose
@@ -89,13 +90,14 @@ export const compileJsTla = (
         );
   return {
     name: spec.name,
-    source: parseModule(spec.source),
+    source: spec.source,
     // A spec without variables has a next-state action that TLC reads only within a formula.
     config: isScriptFile
       ? spec.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
       : spec.config,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
+    codeLength: spec.codeLength,
     // The program's code is of the file as tla-ts rewrote it, so a region finds its declaration in
     // the file's own text by the first name it declares.
     regions: spec.regions.flatMap((region) => {

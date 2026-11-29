@@ -137,6 +137,8 @@ const parseLibrary = (
     options: COMPILER_OPTIONS,
     host: {
       ...host,
+      // A declaration file's JSDoc documents its types, which the checker doesn't read.
+      jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
       getSourceFile: (fileName, languageVersion) =>
         fileName === LIBRARY_ROOT
           ? ts.createSourceFile(fileName, "", languageVersion)
@@ -450,10 +452,19 @@ const createRootsProgram = (
   const imports = new Map<ts.SourceFile, string[]>();
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
+    // TypeScript reads the types of a JavaScript file's JSDoc, and the model the tags of a root's,
+    // and nothing reads a TypeScript file's other JSDoc.
+    jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
     // A project that references others compiles their code, as an editor does, rather than the
     // declarations that building them would write.
     useSourceOfProjectReferenceRedirect: () => true,
-    getSourceFile: (fileName, languageVersion) => {
+    getSourceFile: (fileName, given) => {
+      const languageVersion = roots.includes(fileName)
+        ? {
+            ...(typeof given === "object" ? given : { languageVersion: given }),
+            jsDocParsingMode: ts.JSDocParsingMode.ParseAll,
+          }
+        : given;
       const key = `${optionsKey}\n${JSON.stringify(languageVersion)}\n${fileName}`;
       const shared = runFiles?.get(key);
       if (shared !== undefined && (fileName !== source?.path || shared.text === source.text)) {

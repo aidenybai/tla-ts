@@ -1395,7 +1395,8 @@ const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: 
 // A module of definitions as trees and parts as text, one after another, each from a line of its
 // own, as the parser reads the text they print as: the trees laid out as the parser places their
 // nodes, and the text parsed where it is, with the lines of the trees blank; the texts that its
-// tokens add to TLC's order of strings; and its text, which prints on demand.
+// tokens add to TLC's order of strings; its text, which prints on demand; and the characters of that
+// text.
 export const layOutModule = (name: string, parts: readonly (string | OperatorDefinition)[]) => {
   const layout = new Layout(name, true);
   // The text's lines, with each tree's blank, and where each tree's tokens start and end.
@@ -1441,6 +1442,11 @@ export const layOutModule = (name: string, parts: readonly (string | OperatorDef
       ),
     },
     texts,
+    length:
+      parts.reduce((total, part) => total + (typeof part === "string" ? part.length : 0), 0) +
+      layout.length +
+      parts.length -
+      1,
     getText: () => {
       let tree = 0;
       return parts

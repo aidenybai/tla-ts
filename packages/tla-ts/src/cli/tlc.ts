@@ -33,7 +33,6 @@ import { EXIT_STATUS } from "../exit-codes";
 import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
-import { printModule } from "../printer";
 import { simulate } from "../simulate";
 import { CHECK_STACK_MB } from "../worker";
 import {
@@ -402,7 +401,7 @@ const checkSpec = async (
       [...(isAbsoluteSpec || directory === "." ? [] : [directory]), ...java.libraries],
     );
   }
-  const rootSource = compiled && printModule(compiled.source);
+  const rootSource = compiled?.source;
   // A compiled spec is checked from its prepared modules, which SANY's report can't parse from
   // their texts, so its report is the line of the file it compiles.
   if (compiled !== undefined) {
@@ -440,7 +439,7 @@ const checkSpec = async (
   }
   try {
     const source = rootSource ?? readFileSync(specPath, "utf8");
-    const moduleName = compiled?.source.name ?? parseModule(source).name;
+    const moduleName = parseModule(source).name;
     if (moduleName !== fileName) {
       throw new TlaSanyFatalError(
         `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
