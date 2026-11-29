@@ -1261,6 +1261,35 @@ describe("check matches TLC", () => {
   );
 
   it.each([
+    [
+      "an action's \\E",
+      "Next == UNCHANGED x\nInv == ENABLED (\\E i \\in 8 .. 2147483646 : x' = i)",
+    ],
+    [
+      "an action's \\E under a guard on another bound",
+      "Next == UNCHANGED x\nInv == ENABLED (\\E i \\in 8 .. 2147483646, j \\in {0} : j = 0 /\\ x' = i)",
+    ],
+    [
+      "an action's \\A",
+      "Next == \\/ (\\A i \\in 8 .. 2147483646 : i < 2147483646) /\\ x' = 1\n        \\/ UNCHANGED x\nInv == x = 0",
+    ],
+  ])(
+    "walks the interval that bounds %s on the interpreter, where TLC's Tool#contexts exhausts the heap",
+    async (_bound, definitions) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        maxSetSize: 1000000,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
     ["by default", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", undefined],
     ["on the interpreter", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", 1000000],
     [

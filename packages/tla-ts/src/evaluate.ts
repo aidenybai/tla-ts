@@ -114,6 +114,7 @@ import {
   getDomain,
   getFunctionDomain,
   getIntervalElements,
+  getIntervalSize,
   getLazySubsets,
   getStreamedElements,
   getValueNode,
@@ -726,6 +727,14 @@ const someElement = (
   }
   return false;
 };
+
+export const getElementCount = (elements: ReturnType<typeof getQuantifierElements>) =>
+  Array.isArray(elements) ? elements.length : getIntervalSize(elements.low, elements.high);
+
+export const getElementAt = (
+  elements: ReturnType<typeof getQuantifierElements>,
+  position: number,
+): Value => (Array.isArray(elements) ? elements[position] : elements.low + position);
 
 export const mapBoundSets = <Result>(
   bounds: Bound[],
