@@ -249,10 +249,10 @@ interface PanelProps {
   children: ReactNode;
 }
 
-// A file of code as an editor shows it: its name over its lines.
+// A file of code: its name over its lines.
 const Panel = (props: PanelProps) => (
-  <div className="flex h-[680px] w-[870px] flex-col overflow-hidden rounded-[28px] border border-white/12 bg-white/3">
-    <div className="flex h-20 shrink-0 items-center gap-4 border-b border-white/10 px-8 font-mono text-3xl text-muted-foreground">
+  <div className="flex h-[680px] w-[870px] flex-col">
+    <div className="flex h-20 shrink-0 items-center gap-4 px-8 font-mono text-3xl text-muted-foreground">
       {props.mark}
       {props.name}
     </div>
