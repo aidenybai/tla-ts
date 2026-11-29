@@ -1,4 +1,5 @@
 import { Play } from "@phosphor-icons/react";
+import { cn } from "cn";
 import { cubicBezier } from "motion";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { examples } from "virtual:site-data";
@@ -7,6 +8,17 @@ import { Code } from "./code";
 import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
 
 const EXAMPLE = examples[0];
+// The part of the example a small clip has room to show at a size that reads: its move and check.
+const SNIPPET = {
+  ...EXAMPLE.typescript,
+  lines: EXAMPLE.typescript.lines.slice(
+    EXAMPLE.typescript.code.split("\n").findIndex((line) => line.startsWith("export const move")),
+  ),
+};
+// How many times its size on the site the code is drawn.
+const CODE_ZOOM = 2.75;
+// Where the check stands on the stage while the boards are checked.
+const CHECK_TOP = 500;
 
 const STAGE = { width: 1920, height: 1080 };
 const LOOP_MS = 18_000;
@@ -20,9 +32,7 @@ const WARP_MS = [5200, 8100];
 const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
 // The arrow hops to the next board this often, and each arrow fades once the next has left.
-const HOP_MS = 240;
-// How large the code is beside the plain, next to its size at the start.
-const CODE_SMALL = 0.62;
+const HOP_MS = 330;
 const TITLE_MS = [14_600, 15_500];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
@@ -49,12 +59,12 @@ const LAYOUTS = 32;
 // the first board stands this part of the stage's width from the middle at each moment.
 const CAMERA = {
   near: 18.5,
-  far: 54,
+  far: 46,
   lean: vec(0, 0.766, 0.643),
   halfAngle: 0.344,
   besideCode: 0.27,
   alone: -0.2,
-  amongMany: -0.04,
+  amongMany: 0.09,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
 const PLACES = Array.from({ length: 9 }, (_column, column) =>
@@ -62,7 +72,7 @@ const PLACES = Array.from({ length: 9 }, (_column, column) =>
 ).flat();
 
 // The boards an arrow runs to: the ones nearest the first.
-const POINTED = PLACES.filter((place) => place.column <= 4 && Math.abs(place.row) <= 2).sort(
+const POINTED = PLACES.filter((place) => place.column <= 2 && Math.abs(place.row) <= 2).sort(
   (first, second) => first.column - second.column || first.row - second.row,
 );
 
@@ -138,6 +148,23 @@ const LAYOUT_LIST = Array.from({ length: LAYOUTS }, (_value, index) => {
   };
 });
 
+interface TypeScriptMarkProps {
+  className: string;
+}
+
+// The blue square with TS in its corner that marks a TypeScript file.
+const TypeScriptMark = (props: TypeScriptMarkProps) => (
+  <span
+    aria-hidden
+    className={cn(
+      "flex shrink-0 items-end justify-end rounded-[12%] bg-[#3178c6] pr-[0.14em] pb-[0.06em] font-sans leading-none font-bold tracking-tight text-white",
+      props.className,
+    )}
+  >
+    TS
+  </span>
+);
+
 // A board's check at a moment after it started: where the robot is and what it has reached.
 const getStep = (which: number, since: number, isRepeated: boolean) => {
   const layout = LAYOUT_LIST[which];
@@ -176,7 +203,7 @@ export const Explainer = () => {
   const innerRef = useRef<HTMLDivElement>(null);
   const arrowsRef = useRef<SVGSVGElement>(null);
   const marksRef = useRef<HTMLDivElement>(null);
-  const fadeRef = useRef<HTMLDivElement>(null);
+  const badgeRef = useRef<HTMLDivElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -193,7 +220,7 @@ export const Explainer = () => {
     const inner = innerRef.current;
     const arrows = arrowsRef.current;
     const marks = marksRef.current;
-    const fade = fadeRef.current;
+    const badge = badgeRef.current;
     if (
       !canvas ||
       !code ||
@@ -204,7 +231,7 @@ export const Explainer = () => {
       !inner ||
       !arrows ||
       !marks ||
-      !fade
+      !badge
     )
       return;
     // The clip is on the dark theme, whatever theme the page was left in.
@@ -216,7 +243,7 @@ export const Explainer = () => {
     const names = LAYOUT_LIST.map((layout) => scene.addLayout(layout.map, layout.tried));
     // Every line of the code but its check dims while the boards are checked.
     const dimmed = [...inner.querySelectorAll<HTMLElement>("[data-line]")].filter(
-      (line) => Number(line.dataset.line) !== EXAMPLE.typescript.lines.length,
+      (line) => Number(line.dataset.line) !== SNIPPET.lines.length,
     );
     // ?at=4000 holds the loop at one moment, for a still.
     const held = new URLSearchParams(location.search).get("at");
@@ -294,10 +321,12 @@ export const Explainer = () => {
       title.style.opacity = String(titled);
       const back = ease(RETURN_MS[0], RETURN_MS[1], time) - titled;
       const stage = canvas.getBoundingClientRect();
-      const check = inner.querySelector<HTMLElement>(
-        `[data-line="${EXAMPLE.typescript.lines.length}"]`,
-      );
+      const check = inner.querySelector<HTMLElement>(`[data-line="${SNIPPET.lines.length}"]`);
       const from = check?.getBoundingClientRect();
+      // The end of the check's last row of text, where the arrows leave it.
+      const text = document.createRange();
+      if (check) text.selectNodeContents(check);
+      const written = [...text.getClientRects()].at(-1) ?? stage;
       for (const [index, place] of POINTED.entries()) {
         const arrow = arrows.children[index + 1];
         const mark = marks.children[index];
@@ -306,10 +335,10 @@ export const Explainer = () => {
         const drawn = ease(0, HOP_MS * 0.6, since);
         const to = scene.projectBoard(place.column, place.row);
         const start = {
-          x: ((from.right - stage.left) / stage.width) * STAGE.width + 20,
-          y: ((from.top + from.height / 2 - stage.top) / stage.height) * STAGE.height,
+          x: ((written.right - stage.left) / stage.width) * STAGE.width + 24,
+          y: ((written.top + written.height / 2 - stage.top) / stage.height) * STAGE.height,
         };
-        const end = { x: to.x * STAGE.width - 70, y: to.y * STAGE.height };
+        const end = { x: to.x * STAGE.width - 130, y: to.y * STAGE.height };
         const reach = (end.x - start.x) * 0.45;
         arrow.setAttribute(
           "d",
@@ -321,22 +350,29 @@ export const Explainer = () => {
         );
         const board = boards[PLACES.indexOf(place) + 1];
         const isDone = board !== undefined && board.end !== "none";
-        mark.style.left = `${to.x * STAGE.width + 62}px`;
-        mark.style.top = `${to.y * STAGE.height - 58}px`;
+        mark.style.left = `${to.x * STAGE.width + 100}px`;
+        mark.style.top = `${to.y * STAGE.height - 92}px`;
         mark.style.opacity = String(isDone ? back : 0);
         mark.style.scale = isDone ? "1" : "0.4";
         mark.dataset.end = board?.end ?? "none";
         mark.textContent = board?.end === "bug" ? "✕" : "✓";
       }
-      for (const line of dimmed) line.style.opacity = String(1 - 0.72 * Math.max(0, back));
-      fade.style.opacity = String(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time));
+      const returned = ease(RETURN_MS[0], RETURN_MS[1], time);
+      for (const line of dimmed) line.style.opacity = String(1 - returned);
+      badge.style.opacity = String(1 - returned);
       const captioned = ease(RETURN_MS[0], RETURN_MS[1], time);
       caption.style.opacity = String(captioned - titled);
       caption.style.translate = `0 ${24 * (1 - captioned)}px`;
       code.style.opacity = String(Math.max(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time), back));
       code.style.translate = `${-160 * crossed * (1 - ease(RETURN_MS[0], RETURN_MS[1], time))}px 0`;
-      inner.style.scale = String(time < RETURN_MS[0] ? 1 : CODE_SMALL);
-      inner.style.translate = time < RETURN_MS[0] ? "0 0" : "0 64px";
+      // The check rises to the middle of the stage once the lines over it are gone.
+      const within = inner.getBoundingClientRect();
+      const rise =
+        from && time >= RETURN_MS[0]
+          ? CHECK_TOP -
+            (((from.top - within.top) / stage.height) * STAGE.height + inner.offsetTop * CODE_ZOOM)
+          : 0;
+      inner.style.translate = `0 ${rise / CODE_ZOOM}px`;
       const pressed = ease(PRESS_MS - 140, PRESS_MS, time) - ease(PRESS_MS, PRESS_MS + 160, time);
       play.style.opacity = String(1 - ease(PRESS_MS + 120, PRESS_MS + 420, time));
       play.style.scale = String(
@@ -369,12 +405,17 @@ export const Explainer = () => {
           aria-label="A maze whose robot makes the moves TLA-ts tries, and then a plain of mazes."
           className="absolute inset-0 size-full"
         />
-        <div ref={codeRef} className="absolute inset-y-0 left-20 flex items-start pt-20">
+        <div ref={codeRef} className="absolute inset-y-0 left-20 flex flex-col items-start pt-6">
+          <div ref={badgeRef} className="flex h-20 items-center gap-5">
+            <TypeScriptMark className="size-14 text-3xl" />
+            <span className="font-mono text-4xl text-muted-foreground">maze.ts</span>
+          </div>
           <div
             ref={innerRef}
-            className="relative w-[400px] origin-top-left zoom-[2.5] *:rounded-none *:bg-transparent *:p-0 *:shadow-none"
+            style={{ zoom: CODE_ZOOM, width: 900 / CODE_ZOOM }}
+            className="relative *:rounded-none *:bg-transparent *:p-0 *:shadow-none"
           >
-            <Code.Root source={EXAMPLE.typescript}>
+            <Code.Root source={SNIPPET}>
               <Code.Content />
             </Code.Root>
           </div>
@@ -393,10 +434,6 @@ export const Explainer = () => {
         >
           <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
         </svg>
-        <div
-          ref={fadeRef}
-          className="absolute inset-x-0 bottom-0 h-56 w-[1040px] bg-linear-to-t from-card to-transparent"
-        />
         <svg
           ref={arrowsRef}
           aria-hidden
@@ -424,7 +461,7 @@ export const Explainer = () => {
             <path
               key={`${place.column} ${place.row}`}
               pathLength={1}
-              strokeWidth={4}
+              strokeWidth={6}
               strokeLinecap="round"
               strokeDasharray={1}
               markerEnd="url(#explainer-arrow)"
@@ -436,13 +473,13 @@ export const Explainer = () => {
           {POINTED.map((place) => (
             <span
               key={`${place.column} ${place.row}`}
-              className="absolute flex size-9 -translate-1/2 items-center justify-center rounded-full bg-success text-lg font-bold text-white opacity-0 shadow-raised transition-[scale] duration-200 ease-out data-[end=bug]:bg-destructive"
+              className="absolute flex size-16 -translate-1/2 items-center justify-center rounded-full bg-success text-4xl font-bold text-white opacity-0 shadow-raised transition-[scale] duration-200 ease-out data-[end=bug]:bg-destructive"
             />
           ))}
         </div>
         <p
           ref={captionRef}
-          className="absolute top-20 left-20 font-sans text-7xl font-medium tracking-tight text-foreground"
+          className="absolute top-[300px] left-20 font-sans text-8xl font-medium tracking-tight text-foreground"
         >
           Check all edge cases
         </p>
@@ -450,8 +487,10 @@ export const Explainer = () => {
           ref={titleRef}
           className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-foreground"
         >
-          <p className="font-sans text-9xl font-medium tracking-tight">
-            Formally verify TypeScript
+          <p className="flex items-center gap-8 font-sans text-9xl font-medium tracking-tight">
+            Formally verify
+            <TypeScriptMark className="size-32 text-7xl" />
+            TypeScript
           </p>
           <p className="font-pixel text-6xl text-muted-foreground">TLA-ts</p>
         </div>
