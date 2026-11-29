@@ -1050,6 +1050,10 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
         areSameValues(left.domain, right.domain) &&
         areSameValues(left.range, right.range)
       );
+    if (left.kind === "Interval" && right.kind === "Interval")
+      return left.low > left.high
+        ? right.low > right.high
+        : left.low === right.low && left.high === right.high;
     if (left.kind === "LazyFunction" && left.enumerated) return isSame(left.enumerated, right);
     if (right.kind === "LazyFunction" && right.enumerated) return isSame(left, right.enumerated);
     return getValueKey(left) === getValueKey(right);
@@ -5420,6 +5424,15 @@ const computeValueHash = (value: SetValue | FunctionValue) => {
   return hash;
 };
 
+const getIntervalHash = (value: IntervalValue) => {
+  const end = value.low + getIntervalSize(value.low, value.high);
+  let hash = SET_HASH_SEED;
+  for (let element = value.low; element < end; element++) {
+    hash = (hash + getElementContribution(getValueHash(element))) | 0;
+  }
+  return hash;
+};
+
 export const createUnfingerprintableError = (value: Value) =>
   new TlaEvaluationError(
     `TLC has found a state in which the value of a variable contains ${prettyPrint(formatValue(value))}`,
@@ -5487,6 +5500,7 @@ export const getValueHash = (value: Value): number => {
       ? getValueHash(toFiniteFunction(value))
       : UNFINGERPRINTABLE_HASH;
   }
+  if (value.kind === "Interval") return getIntervalHash(value);
   if (!isEnumerable(value)) return UNFINGERPRINTABLE_HASH;
   const charged = getChargedSet(value);
   const set = charged ? toChargedSet(charged, true, toFiniteSet) : toFiniteSet(value);
@@ -5515,10 +5529,12 @@ const getEntryFingerprint = (key: Value, value: Value) =>
     (Math.imul(getValueFingerprint(key), 0x165667b1) + getValueFingerprint(value)) | 0,
   );
 
+const SET_FINGERPRINT_SEED = 0x1b873593;
+
 const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   if (value.kind === "Set") {
     const elements = value.elements;
-    let fingerprint = 0x1b873593;
+    let fingerprint = SET_FINGERPRINT_SEED;
     for (let index = 0; index < elements.length; index++) {
       fingerprint = (fingerprint + getElementFingerprint(elements[index])) | 0;
     }
@@ -5527,6 +5543,15 @@ const computeValueFingerprint = (value: SetValue | FunctionValue) => {
   let fingerprint = 0x4cf5ad43;
   for (let index = 0; index < value.domain.length; index++) {
     fingerprint = (fingerprint + getEntryFingerprint(value.domain[index], value.range[index])) | 0;
+  }
+  return fingerprint;
+};
+
+const getIntervalFingerprint = (value: IntervalValue) => {
+  const end = value.low + getIntervalSize(value.low, value.high);
+  let fingerprint = SET_FINGERPRINT_SEED;
+  for (let element = value.low; element < end; element++) {
+    fingerprint = (fingerprint + getElementFingerprint(element)) | 0;
   }
   return fingerprint;
 };
@@ -5541,6 +5566,7 @@ export const getValueFingerprint = (value: Value): number => {
   }
   if (value.kind === "ModelValue") return value.fingerprint;
   if (value.kind === "LazyFunction") return getValueFingerprint(toFiniteFunction(value));
+  if (value.kind === "Interval") return getIntervalFingerprint(value);
   return isEnumerable(value)
     ? getValueFingerprint(toFiniteSet(value))
     : fingerprintString(getValueKey(value));

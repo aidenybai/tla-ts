@@ -826,6 +826,16 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("declines a state that holds an interval past -maxSetSize, which TLC stores without enumerating", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE LongInterval ----\nEXTENDS Integers\nVARIABLE y\nInit == y = 1 .. 1000001\nNext == UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: true, counts: [2, 1, 1], message: undefined });
+  });
+
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
     const results = await Promise.all(
       [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>

@@ -47,6 +47,17 @@ describe("check with workers matches TLC", () => {
     expect(getCounts(result)).toEqual([890, 251, 11]);
   });
 
+  it("stores 1..3 and {1, 2, 3} as one state like TLC", async () => {
+    const result = await tlaTs.check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE y\nInit == y = 1 .. 3\nNext == y' = {1, 2, 3}\n====",
+      config: "INIT Init\nNEXT Next",
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+    });
+    expect(getCounts(result)).toEqual([2, 1, 1]);
+  });
+
   it("reports an invariant that fails to evaluate on an initial state like one worker", async () => {
     const result = await tlaTs.check({
       source:

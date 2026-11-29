@@ -830,7 +830,10 @@ const isMask = (type: Type, plains: Plains) => {
 };
 
 const getElements = (value: Value) =>
-  isEnumerable(value) ? toFiniteSet(value).elements : unsupported();
+  isEnumerable(value) &&
+  !(typeof value === "object" && value.kind === "Interval" && getSize(value) > getMaximumSetSize())
+    ? toFiniteSet(value).elements
+    : unsupported();
 
 // Sizes an interval from its bounds, and a set of subsets, functions, records or tuples from its parts, before enumerating it.
 const getSize = (value: Value): number => {

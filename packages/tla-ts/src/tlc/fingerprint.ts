@@ -1,5 +1,6 @@
 import {
   createUnfingerprintableError,
+  getIntervalSize,
   getStringRank,
   isFunctionValue,
   isModelValue,
@@ -338,6 +339,11 @@ const extendValue = (value: Value) => {
       extendValue(functionValue.domain[index]);
       extendValue(functionValue.range[index]);
     }
+  } else if (value.kind === "Interval") {
+    const size = getIntervalSize(value.low, value.high);
+    extendSet(size);
+    const end = value.low + size;
+    for (let element = value.low; element < end; element++) extendScalar(element);
   } else {
     const set = value.kind === "Set" ? value : toFingerprintedSet(value);
     if (!set.isNormalized) set.isNormalized = true;
