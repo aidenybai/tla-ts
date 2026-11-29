@@ -314,8 +314,6 @@ const multiply = (first: Float32Array, second: Float32Array) => {
   return product;
 };
 
-export type Renderer = NonNullable<ReturnType<typeof createRenderer>>;
-
 // Returns nothing where the browser has no WebGL2, or cannot build the shader.
 export const createRenderer = (canvas: HTMLCanvasElement) => {
   // See-through where nothing is drawn, so the page shows behind.

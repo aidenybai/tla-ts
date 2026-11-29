@@ -22,6 +22,7 @@ interface DefinitionNames extends Pick<
   | "variableIndex"
   | "builtins"
   | "variables"
+  | "replacedDefinitions"
 > {}
 
 const isLetSubstitute = (definition: Definition) => "isLetSubstitute" in definition;
@@ -143,6 +144,14 @@ interface Edge {
   owner: number;
 }
 
+// A reference to a definition that a builtin replaces, which a check's substitution may give
+// another definition.
+interface ReplacedReference {
+  name: string;
+  flags: number;
+  owner: number;
+}
+
 // The LET definitions that the walk of the definitions meets, numbered as it meets them: each
 // one's innermost enclosing LET definition and the effects of the builtins in its expressions.
 interface LetColumns {
@@ -159,6 +168,7 @@ const collectLocalFacts = (
 ) => {
   const row = new Uint32Array(words);
   const edges: Edge[] = [];
+  const replacedReferences: ReplacedReference[] = [];
   let owner = -1;
   const addEffects = (effects: number) => {
     row[0] |= effects;
@@ -251,6 +261,20 @@ const collectLocalFacts = (
           owner,
         });
       } else {
+        const replaced = environment.replacedDefinitions.get(target);
+        if (replaced) {
+          replacedReferences.push({
+            name,
+            flags:
+              (isInnerLevelCounted ? LEVEL_EDGE : 0) |
+              (isOperatorArgument ||
+              kind === "OperatorReference" ||
+              (kind === "Identifier" && replaced.kind === "Operator" && replaced.params.length > 0)
+                ? 0
+                : BOUND_EDGE),
+            owner,
+          });
+        }
         const builtinName = builtin?.name ?? target;
         const isImpure = IMPURE_BUILTINS.has(builtinName) || builtin?.isStateLevel === true;
         // Reading the level of the state being checked shows nothing and reads the same again.
@@ -329,7 +353,7 @@ const collectLocalFacts = (
     visit(node.body, isInnerLevelCounted, isOperatorArgument, substitutes);
   };
   expressions.forEach((expression) => visit(expression, true, false, undefined));
-  return { row, edges };
+  return { row, edges, replacedReferences };
 };
 
 const WIDE_CHARACTER = /[\u0100-\uffff]/;
@@ -394,11 +418,21 @@ export const getPreparedFacts = (
     words,
     lets,
   );
+  const replaced = local.replacedReferences;
   return {
     row: local.row,
-    names: local.edges.map((edge) => edge.name),
-    edgeFlags: Uint8Array.from(local.edges, getEdgeFlags),
-    owners: Int32Array.from(local.edges, (edge) => edge.owner),
+    names: [
+      ...local.edges.map((edge) => edge.name),
+      ...replaced.map((reference) => reference.name),
+    ],
+    edgeFlags: Uint8Array.from([
+      ...local.edges.map(getEdgeFlags),
+      ...replaced.map((reference) => reference.flags),
+    ]),
+    owners: Int32Array.from([
+      ...local.edges.map((edge) => edge.owner),
+      ...replaced.map((reference) => reference.owner),
+    ]),
     letParents: Int32Array.from(lets.parents),
     letEffects: Uint32Array.from(lets.effects),
     isWide: isWideDefinition(definition, new Set()),

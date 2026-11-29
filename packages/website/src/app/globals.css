@@ -10,7 +10,7 @@
   src:
     local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono Book"),
     local("DejaVu Sans Mono");
-  size-adjust: 99.69%;
+  size-adjust: 99.659%;
 }
 /* Arial with the width of Allo's letters and the height of its lines, so that text keeps its rows
    and its baseline when Allo loads. Arial's bold stands in from the medium weight up, with

@@ -163,8 +163,8 @@ export const Test262Chart = () => {
           </tr>
         </thead>
         <tbody>
-          {TEST262_RUNS.map((run) => (
-            <tr key={run.date + run.passed}>
+          {TEST262_RUNS.map((run, runIndex) => (
+            <tr key={runIndex}>
               <td>{run.label}</td>
               <td>{run.passed.toLocaleString()}</td>
               <td>{getTest262Percent(run)}</td>
