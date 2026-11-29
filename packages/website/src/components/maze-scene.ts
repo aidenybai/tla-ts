@@ -87,6 +87,9 @@ export interface PlainBoard {
   // How many boards across and back from the middle one it stands.
   column: number;
   row: number;
+  // How far over the ground it is, and how large beside a board of full size.
+  lift: number;
+  size: number;
   // Where the robot is, which is between two squares in the middle of a move.
   player: Square;
   hop: number;
@@ -102,7 +105,7 @@ export interface PlainBoard {
 }
 
 // From the middle of one board of a plain to the middle of the next.
-export const PLAIN_PITCH = 9;
+const PLAIN_PITCH = 9;
 const GREEN = [0.24, 0.84, 0.55];
 const WALL_HEIGHT = 0.7;
 const BOT = { size: 0.4, lift: 0.5 };
@@ -442,52 +445,66 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     renderer.begin(camera.eye, camera.target, camera.reach, true, camera.fog);
     for (const board of boards) {
       const layout = layouts[board.layout];
-      const origin = vec(board.column * PLAIN_PITCH, 0, board.row * PLAIN_PITCH);
-      renderer.draw(meshes.cube, place(add(origin, vec(0.5, -0.25, 0.5)), 0, vec(3.5, 0.25, 3.5)), {
-        tone: colours.track,
-        kind: KIND.track,
-      });
+      const base = place(
+        vec(board.column * PLAIN_PITCH, board.lift, board.row * PLAIN_PITCH),
+        0,
+        vec(board.size, board.size, board.size),
+      );
+      renderer.draw(
+        meshes.cube,
+        within(base, place(vec(0.5, -0.25, 0.5), 0, vec(3.5, 0.25, 3.5))),
+        {
+          tone: colours.track,
+          kind: KIND.track,
+        },
+      );
       for (const wall of layout.walls)
         renderer.draw(
           meshes.cube,
-          place(
-            add(origin, add(getGround(wall), vec(0, WALL_HEIGHT / 2, 0))),
-            0,
-            vec(0.5, WALL_HEIGHT / 2, 0.5),
+          within(
+            base,
+            place(
+              add(getGround(wall), vec(0, WALL_HEIGHT / 2, 0)),
+              0,
+              vec(0.5, WALL_HEIGHT / 2, 0.5),
+            ),
           ),
           { tone: colours.block, kind: KIND.box },
         );
       if (!board.isHeartTaken)
         renderer.draw(
           meshes.heart,
-          place(
-            add(
-              origin,
+          within(
+            base,
+            place(
               add(getGround(layout.heart), vec(0, 0.62 + 0.07 * Math.sin(seconds * 2.4), 0)),
+              seconds * 1.6,
             ),
-            seconds * 1.6,
           ),
           { tone: colours.heart, kind: KIND.heart },
         );
-      const at = add(origin, getGround(board.player));
+      const at = getGround(board.player);
       drawBot(
-        place(
-          add(at, vec(0, BOT.lift + board.hop, 0)),
-          board.yaw,
-          vec(BOT.size, BOT.size, BOT.size),
+        within(
+          base,
+          place(
+            add(at, vec(0, BOT.lift + board.hop, 0)),
+            board.yaw,
+            vec(BOT.size, BOT.size, BOT.size),
+          ),
         ),
         colours.wireFill,
         board.isHeartTaken,
         board.isNear,
       );
       renderer.drawBlended(() => {
-        renderer.draw(layout.washes[board.reached - 1], place(add(origin, vec(0, 0.012, 0))), {
+        renderer.draw(layout.washes[board.reached - 1], within(base, place(vec(0, 0.012, 0))), {
           tone: board.end === "pass" ? GREEN : board.end === "bug" ? RED : colours.trail,
           alpha: board.end === "none" ? 0.12 : 0.24,
           isFlat: true,
         });
         if (board.way !== undefined)
-          renderer.draw(layout.ways[board.way], place(add(origin, vec(0, 0.016, 0))), {
+          renderer.draw(layout.ways[board.way], within(base, place(vec(0, 0.016, 0))), {
             tone: board.isHeartTaken ? RED : colours.way,
             isFlat: true,
           });
@@ -496,16 +513,22 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
         );
         renderer.draw(
           meshes.disc,
-          place(add(at, vec(0, isOverWall ? WALL_HEIGHT + 0.01 : 0.016, 0)), 0, vec(0.36, 1, 0.36)),
+          within(
+            base,
+            place(
+              add(at, vec(0, isOverWall ? WALL_HEIGHT + 0.01 : 0.016, 0)),
+              0,
+              vec(0.36, 1, 0.36),
+            ),
+          ),
           { tone: [0, 0, 0], kind: KIND.shadow, alpha: 1 - 0.4 * clamp(board.hop, 0, 1) },
         );
         if (!board.isHeartTaken)
           renderer.draw(
             meshes.disc,
-            place(
-              add(origin, add(getGround(layout.heart), vec(0, 0.016, 0))),
-              0,
-              vec(0.32, 1, 0.32),
+            within(
+              base,
+              place(add(getGround(layout.heart), vec(0, 0.016, 0)), 0, vec(0.32, 1, 0.32)),
             ),
             { tone: colours.heartShadow, kind: KIND.shadow, alpha: 0.9 },
           );

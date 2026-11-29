@@ -1,11 +1,24 @@
+import { Play } from "@phosphor-icons/react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { examples } from "virtual:site-data";
 import { vec } from "@/lib/sandbox-figure";
-import { createMazeScene, MAZE_MAP, PLAIN_PITCH, type PlainBoard, type Tried } from "./maze-scene";
+import { Code } from "./code";
+import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
+
+const EXAMPLE = examples[0];
 
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 20_000;
-// One board fills the stage for this long, and then the camera draws back.
-const HOLD_MS = 1800;
+const LOOP_MS = 16_000;
+// The play button over the first board is pressed at this moment, and the board's check starts.
+const PRESS_MS = 2600;
+// The code leaves, and the board crosses to the left of the stage.
+const CROSS_MS = [3000, 4600];
+// Boards leave the first one for their places, while the camera draws back.
+const WARP_MS = [5200, 12_600];
+const TITLE_MS = [12_800, 13_700];
+// How long a board takes to reach its place, and how much later each board farther off leaves.
+const FLIGHT_MS = 1100;
+const WAVE_MS = 330;
 const STEP_MS = 170;
 // The part of a step the robot spends moving to its square.
 const GLIDE = 0.75;
@@ -20,11 +33,26 @@ const MOVES = [
   [1, 0],
 ];
 const LAYOUTS = 32;
-// The camera looks down over the middle board from in front of it, and ends this many times as
-// far away as it starts.
-const CAMERA = { distance: 13, drawnBack: 8, lean: vec(0, 0.766, 0.643), halfAngle: 0.344 };
-// The robot's ears and cap, and the way to its square, show on boards the camera is this near.
-const NEAR_DISTANCE = 45;
+// The camera looks down over the plain from in front of it. It starts `near` and ends `far`, and
+// the first board stands this part of the stage's width from the middle at each moment.
+const CAMERA = {
+  near: 17,
+  far: 74,
+  lean: vec(0, 0.766, 0.643),
+  halfAngle: 0.344,
+  besideCode: 0.23,
+  alone: -0.2,
+  amongMany: -0.37,
+};
+// The places the boards leave for: to the right of the first board, in rows before and behind it.
+const PLACES = Array.from({ length: 9 }, (_column, column) =>
+  Array.from({ length: 7 }, (_row, row) => ({ column: column + 1, row: row - 3 })),
+).flat();
+
+const ease = (from: number, to: number, time: number) => {
+  const part = Math.min(1, Math.max(0, (time - from) / (to - from)));
+  return part * part * (3 - 2 * part);
+};
 
 const subscribeToResize = (onChange: () => void) => {
   addEventListener("resize", onChange);
@@ -93,11 +121,39 @@ const LAYOUT_LIST = Array.from({ length: LAYOUTS }, (_value, index) => {
   };
 });
 
-// Twenty seconds of TLA-ts checking mazes, on a 1920 by 1080 stage that fits the window, to record.
-// It opens on the example's board and draws back over a plain of other boards, each with its own
-// heart and walls, some of which pass the check.
+// A board's check at a moment after it started: where the robot is and what it has reached.
+const getStep = (which: number, since: number) => {
+  const layout = LAYOUT_LIST[which];
+  const tried = layout.tried;
+  const last = tried.length - 1;
+  const step = since < 0 ? 0 : Math.floor(since / STEP_MS) % (tried.length + REST_STEPS);
+  const isResting = step > last;
+  const index = Math.min(step, last);
+  const glide = since < 0 ? 1 : Math.min(1, (since % STEP_MS) / STEP_MS / GLIDE);
+  const moved = isResting ? 1 : glide * glide * (3 - 2 * glide);
+  const to = tried[index].square;
+  const from = tried[index].parent === -1 ? to : tried[tried[index].parent].square;
+  return {
+    player: { x: from.x + (to.x - from.x) * moved, y: from.y + (to.y - from.y) * moved },
+    hop: Math.sin(Math.PI * moved) * 0.22,
+    yaw: Math.atan2(to.x - from.x, to.y - from.y),
+    reached: index + 1,
+    way: index > 0 ? index : undefined,
+    end: isResting ? (layout.hasBug ? ("bug" as const) : ("pass" as const)) : ("none" as const),
+    isHeartTaken: layout.hasBug && index === last && moved >= 1,
+  };
+};
+
+// Sixteen seconds of TLA-ts checking mazes, on a 1920 by 1080 stage that fits the window, to
+// record. The example's code stands beside its board, the play button over the board is pressed,
+// the board crosses the stage alone, and then boards leave it for a plain of others, each with
+// its own heart and walls, before the title.
 export const Explainer = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const codeRef = useRef<HTMLDivElement>(null);
+  const playRef = useRef<HTMLDivElement>(null);
+  const pointerRef = useRef<SVGSVGElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -106,7 +162,11 @@ export const Explainer = () => {
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const code = codeRef.current;
+    const play = playRef.current;
+    const pointer = pointerRef.current;
+    const title = titleRef.current;
+    if (!canvas || !code || !play || !pointer || !title) return;
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -120,57 +180,70 @@ export const Explainer = () => {
     let frame = requestAnimationFrame(function paint(now) {
       // A frame's time can be a moment before the clock read that started the loop.
       const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
-      const drawnBack = Math.max(0, time - HOLD_MS) / (LOOP_MS - HOLD_MS);
-      const distance = CAMERA.distance * CAMERA.drawnBack ** drawnBack;
-      const steps = Math.floor(time / STEP_MS);
-      const glide = Math.min(1, (time % STEP_MS) / STEP_MS / GLIDE);
-      const eased = glide * glide * (3 - 2 * glide);
-      // The boards the camera can see: more of them ahead of it than behind, and to each side.
-      const columns = Math.ceil((distance * 0.95) / PLAIN_PITCH) + 1;
-      const boards: PlainBoard[] = [];
-      for (
-        let row = -Math.ceil((distance * 0.72) / PLAIN_PITCH) - 1;
-        row <= Math.ceil((distance * 0.42) / PLAIN_PITCH) + 1;
-        row++
-      )
-        for (let column = -columns; column <= columns; column++) {
-          const isMiddle = column === 0 && row === 0;
-          const mixed = Math.abs((column * 73_856_093) ^ (row * 19_349_663));
-          const which = isMiddle ? 0 : 1 + (mixed % (LAYOUTS - 1));
-          const layout = LAYOUT_LIST[which];
-          const tried = layout.tried;
-          const last = tried.length - 1;
-          const step = (steps + (isMiddle ? 0 : mixed % 997)) % (tried.length + REST_STEPS);
-          const isResting = step > last;
-          const index = Math.min(step, last);
-          const moved = isResting ? 1 : eased;
-          const to = tried[index].square;
-          const from = tried[index].parent === -1 ? to : tried[tried[index].parent].square;
-          const isNear = distance < NEAR_DISTANCE || Math.max(Math.abs(column), Math.abs(row)) <= 1;
-          boards.push({
-            layout: names[which],
-            column,
-            row,
-            player: { x: from.x + (to.x - from.x) * moved, y: from.y + (to.y - from.y) * moved },
-            hop: Math.sin(Math.PI * moved) * 0.22,
-            yaw: Math.atan2(to.x - from.x, to.y - from.y),
-            reached: index + 1,
-            way: isNear && index > 0 ? index : undefined,
-            end: isResting ? (layout.hasBug ? "bug" : "pass") : "none",
-            isHeartTaken: layout.hasBug && index === last && moved >= 1,
-            isNear,
-          });
-        }
+      const crossed = ease(CROSS_MS[0], CROSS_MS[1], time);
+      const warped = ease(WARP_MS[0], WARP_MS[1], time);
+      const distance = CAMERA.near * (CAMERA.far / CAMERA.near) ** warped;
+      const reach = distance * CAMERA.halfAngle;
+      const beside =
+        CAMERA.besideCode +
+        (CAMERA.alone - CAMERA.besideCode) * crossed +
+        (CAMERA.amongMany - CAMERA.alone) * warped;
+      const target = vec(0.5 - beside * 2 * reach * (STAGE.width / STAGE.height), 0, 0.9);
+      const boards: PlainBoard[] = [
+        {
+          layout: names[0],
+          column: 0,
+          row: 0,
+          lift: 0,
+          size: 1,
+          isNear: true,
+          ...getStep(0, time - PRESS_MS),
+        },
+      ];
+      for (const [index, place] of PLACES.entries()) {
+        const since = time - WARP_MS[0] - Math.hypot(place.column, place.row) * WAVE_MS;
+        if (since < 0) continue;
+        const flown = Math.min(1, since / FLIGHT_MS);
+        const landed = 1 - (1 - flown) ** 3;
+        const which = 1 + ((index * 7) % (LAYOUTS - 1));
+        const step = getStep(which, since - FLIGHT_MS);
+        boards.push({
+          ...step,
+          layout: names[which],
+          column: place.column * landed,
+          row: place.row * landed,
+          lift: Math.sin(Math.PI * flown) * 1.2 + (1 - landed) * 0.4,
+          size: 0.1 + 0.9 * flown ** 3,
+          way: distance < 40 ? step.way : undefined,
+          isNear: distance < 40,
+        });
+      }
       scene.drawPlain(
         {
-          eye: vec(0.5, CAMERA.lean.y * distance, 0.9 + CAMERA.lean.z * distance),
-          target: vec(0.5, 0, 0.9),
-          reach: distance * CAMERA.halfAngle,
-          fog: [distance * 1.3, distance * 3.2],
+          eye: vec(target.x, CAMERA.lean.y * distance, target.z + CAMERA.lean.z * distance),
+          target,
+          reach,
+          fog: [distance * 1.6, distance * 4],
         },
         boards,
         now,
       );
+      const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
+      canvas.style.opacity = String(1 - titled);
+      title.style.opacity = String(titled);
+      code.style.opacity = String(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time));
+      code.style.translate = `${-160 * crossed}px 0`;
+      const pressed = ease(PRESS_MS - 140, PRESS_MS, time) - ease(PRESS_MS, PRESS_MS + 160, time);
+      play.style.opacity = String(1 - ease(PRESS_MS + 120, PRESS_MS + 420, time));
+      play.style.scale = String(
+        1 - 0.12 * pressed + 0.25 * ease(PRESS_MS + 120, PRESS_MS + 420, time),
+      );
+      const arrived = ease(900, PRESS_MS - 250, time);
+      pointer.style.opacity = String(
+        ease(700, 1000, time) - ease(PRESS_MS + 300, PRESS_MS + 600, time),
+      );
+      pointer.style.translate = `${300 * (1 - arrived)}px ${260 * (1 - arrived)}px`;
+      pointer.style.scale = String(1 - 0.14 * pressed);
       canvas.dataset.ready = "";
       frame = requestAnimationFrame(paint);
     });
@@ -189,14 +262,38 @@ export const Explainer = () => {
         <canvas
           ref={canvasRef}
           role="img"
-          aria-label="A plain of mazes, each with a robot making the moves TLA-ts tries."
+          aria-label="A maze whose robot makes the moves TLA-ts tries, and then a plain of mazes."
           className="absolute inset-0 size-full"
         />
-        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between bg-linear-to-t from-card via-card/80 to-transparent px-16 pt-40 pb-12 font-pixel text-foreground">
-          <p className="font-sans text-7xl font-medium tracking-tight">
-            Find bugs in TypeScript code
+        <div ref={codeRef} className="absolute inset-y-0 left-24 flex items-center">
+          <div className="w-[540px] zoom-[1.45]">
+            <Code.Root source={EXAMPLE.typescript}>
+              <Code.Content />
+            </Code.Root>
+          </div>
+        </div>
+        <div
+          ref={playRef}
+          className="absolute top-1/2 left-[73%] flex size-44 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
+        >
+          <Play weight="fill" className="ml-2 size-20" />
+        </div>
+        <svg
+          ref={pointerRef}
+          aria-hidden
+          viewBox="0 0 24 24"
+          className="absolute top-[calc(50%+1rem)] left-[calc(73%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
+        >
+          <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
+        </svg>
+        <div
+          ref={titleRef}
+          className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-foreground"
+        >
+          <p className="font-sans text-9xl font-medium tracking-tight">
+            Formally verify TypeScript
           </p>
-          <p className="text-5xl">TLA-ts</p>
+          <p className="font-pixel text-6xl text-muted-foreground">TLA-ts</p>
         </div>
       </div>
     </main>
