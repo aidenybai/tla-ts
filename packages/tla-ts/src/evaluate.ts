@@ -3549,13 +3549,14 @@ const hasLocalName = (expression: Expression): boolean =>
   getChildren(expression).some(hasLocalName);
 
 export const isUniformPredicate = (
-  expression: Expression & { kind: "SetFilter" },
+  pattern: BoundPattern,
+  predicate: Expression,
   environment: Environment,
 ) =>
-  expression.bound.pattern.kind === "Name" &&
+  pattern.kind === "Name" &&
   !environment.coverage &&
-  !hasLocalName(expression.predicate) &&
-  !isExpressionImpure([expression.predicate], environment, "varying");
+  !hasLocalName(predicate) &&
+  !isExpressionImpure([predicate], environment, "varying");
 
 export const expectFilterPredicate = (
   value: Value,
@@ -3603,7 +3604,7 @@ const compileSetComprehension = (
     const filterLazily = getLazyFilter(expression, environment);
     const pattern = expression.bound.pattern;
     const coverage = environment.coverage;
-    const isUniform = isUniformPredicate(expression, environment);
+    const isUniform = isUniformPredicate(pattern, expression.predicate, environment);
     return (context) => {
       const base = set(context);
       if (!isReducibleSet(base)) return filterLazily(base, context, coverage?.current);
@@ -3645,6 +3646,7 @@ const compileSetComprehension = (
   const body = getEvaluator(expression.body, environment);
   const evaluateSet = getEvaluator(set, environment);
   const coverage = environment.coverage;
+  const isUniform = isUniformPredicate(expression.pattern, expression.body, environment);
   const choose = (
     context: Context,
     elements: ReturnType<typeof getQuantifierElements>,
@@ -3663,7 +3665,7 @@ const compileSetComprehension = (
         );
       }
       const scope = bindPattern(context.scope, pattern, element);
-      if (!expectBooleanBody(body(withScope(context, scope)), expression)) return false;
+      if (!expectBooleanBody(body(withScope(context, scope)), expression)) return isUniform;
       chosen = getBoundValue(pattern, scope);
       return true;
     });
