@@ -78,6 +78,7 @@ export const Maze = (props: MazeProps) => {
           route: undefined,
           isHeartTaken: hasBug,
           isStill: isReduced,
+          moveMs: 190,
         }}
         onPick={(square) => {
           const direction = DIRECTIONS.find(

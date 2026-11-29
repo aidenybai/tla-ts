@@ -51,6 +51,8 @@ export interface MazeView {
   isHeartTaken: boolean;
   // Whether the reader asked for less motion, so that nothing bobs, turns or glides.
   isStill: boolean;
+  // How long the robot takes to glide to its square.
+  moveMs: number;
 }
 
 // The camera looks down from in front with no perspective, so the board stays a straight grid.
@@ -61,7 +63,6 @@ const REACH = 3.4;
 const WALL_HEIGHT = 0.7;
 const BOT = { size: 0.4, lift: 0.5 };
 const BOT_VISOR = [0.05, 0.62, 0.36, 0.22];
-const MOVE_MS = 190;
 const RED = [0.92, 0.12, 0.2];
 
 // The page's own warm whites, under the sandbox's blue lines.
@@ -233,7 +234,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
         startedAt: now,
         isFirst: false,
       };
-    const progress = smooth(0, 1, clamp((now - step.startedAt) / MOVE_MS, 0, 1));
+    const progress = smooth(0, 1, clamp((now - step.startedAt) / view.moveMs, 0, 1));
     const hop = Math.sin(Math.PI * progress) * 0.22;
     const at = vec(
       blend(step.from.x, step.to.x, progress),

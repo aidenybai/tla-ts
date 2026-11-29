@@ -6,7 +6,9 @@ import { MAZE_HEART } from "./maze-scene";
 import { SearchTree } from "./search-tree";
 
 // How long the robot spends on each move of the search it plays back.
-const TRY_MS = 230;
+const TRY_MS = 115;
+// The part of a move the robot spends gliding to its square.
+const GLIDE = 0.83;
 
 const getSquare = (state: SearchState | undefined) => {
   const values = new Map(state?.variables.map((variable) => [variable.name, variable.value]));
@@ -67,6 +69,7 @@ export const MazeReplay = (props: MazeReplayProps) => {
           route: isDone ? props.search.states.map(getSquare) : undefined,
           isHeartTaken: square.x === MAZE_HEART.x && square.y === MAZE_HEART.y,
           isStill: isReduced,
+          moveMs: TRY_MS * GLIDE,
         }}
       />
       <SearchTree
