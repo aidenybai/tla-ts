@@ -9,7 +9,7 @@ import type { Source, Token } from "@/lib/site-data";
 import { vec } from "@/lib/sandbox-figure";
 import { Code } from "./code";
 import { Logo } from "./logo";
-import { createMazeScene, MAZE_HEART, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
+import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
 
 const EXAMPLE = examples[0];
 // Breaks a line of code before `text`, and indents the rest under it.
@@ -50,7 +50,7 @@ const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
 const CROSS_MS = [3000, 4600];
 // The first board stretches and boards shoot out of it to their places, as the camera draws back.
-const WARP_MS = [5200, 8100];
+const WARP_MS = [5200, 8400];
 // The code comes back beside the plain, and an arrow runs from its check to each board near it.
 const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
@@ -70,8 +70,8 @@ const FOUND_MS = [3700, 4600];
 const TITLE_MS = [28_400, 29_300];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
-const POUR = [0, 0.72];
-const UNBEND = [0.7, 1];
+const POUR = [0, 1];
+const UNBEND = [0.3, 1];
 // The mouth is the first board's far side. The sides bend over this much of the plain past it.
 const GENIE = { mouth: 4, middle: 0.5, bend: 44, length: 112, narrow: 0.08 };
 const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
@@ -290,15 +290,11 @@ const TypeScriptMark = (props: TypeScriptMarkProps) => (
 
 // The first board's check as a tree: each state under the state whose move reached it, over the
 // middle of the states its own moves reach. The states with no next state take a column each.
-// A state of the tree is drawn as a small board with the robot on its square: this wide, with
-// squares this wide inside its edge.
-const TREE_NODE = 50;
-const TREE_INSET = 5;
-const TREE_CELL = (TREE_NODE - TREE_INSET * 2) / 7;
-const TREE_WALLS = MAZE_MAP.flatMap((row, y) =>
-  [...row].flatMap((kind, x) => (kind === "#" ? [{ x, y }] : [])),
-);
-
+// The first board's check as a tree that grows outward from its first state: each state stands
+// one ring farther out than the state whose move reached it, at the angle of the middle of the
+// states its own moves reach.
+const TREE_MIDDLE = { x: 800, y: 345 };
+const TREE_REACH = 330;
 const TREE = (() => {
   const tried = LAYOUT_LIST[0].tried;
   const columns = tried.map(() => 0);
@@ -322,14 +318,18 @@ const TREE = (() => {
   const way: number[] = [];
   for (let index = tried.length - 1; index !== -1; index = tried[index].parent) way.unshift(index);
   return {
-    nodes: tried.map((state, index) => ({
-      x: 70 + (columns[index] / Math.max(1, leaves - 1)) * 1460,
-      y: 34 + (depths[index] / depth) * 610,
-      parent: state.parent,
-      square: state.square,
-      // How far along the way to the heart the state is, or -1 off it.
-      step: way.indexOf(index),
-    })),
+    nodes: tried.map((state, index) => {
+      const angle = (columns[index] / leaves) * Math.PI * 2 - Math.PI / 2;
+      const reach = (depths[index] / depth) * TREE_REACH;
+      return {
+        x: TREE_MIDDLE.x + Math.cos(angle) * reach * 1.9,
+        y: TREE_MIDDLE.y + Math.sin(angle) * reach,
+        parent: state.parent,
+        // How far along the way to the heart the state is, or -1 off it.
+        step: way.indexOf(index),
+      };
+    }),
+    rings: Array.from({ length: depth }, (_ring, index) => ((index + 1) / depth) * TREE_REACH),
     way,
     last: tried.length - 1,
   };
@@ -529,7 +529,8 @@ export const Explainer = () => {
         },
       ];
       const warping = Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0])));
-      const poured = 1 - ease(POUR[0], POUR[1], warping);
+      // The plain pours out fast and settles slowly, with no stop before its sides straighten.
+      const poured = (1 - Math.min(1, warping / POUR[1])) ** 3;
       if (time >= WARP_MS[0])
         for (const [index, place] of PLACES.entries()) {
           const which = 1 + ((index * 7) % (LAYOUTS - 1));
@@ -565,7 +566,7 @@ export const Explainer = () => {
           genie: {
             ...GENIE,
             poured,
-            bent: 1 - ease(UNBEND[0], UNBEND[1], warping),
+            bent: 1 - ease(UNBEND[0], UNBEND[1], warping) ** 2,
           },
         },
         boards,
@@ -596,11 +597,12 @@ export const Explainer = () => {
         part.style.opacity = String(shown);
         part.style.color = isLit
           ? "oklch(66% 0.24 25)"
-          : grown - index < 2.5 && found === 0
-            ? "oklch(96% 0.03 250)"
-            : "oklch(70% 0.15 250)";
-        if (part instanceof SVGGElement) part.style.scale = String(0.5 + 0.5 * shown);
-        else part.style.strokeDashoffset = String(1 - shown);
+          : part instanceof SVGCircleElement
+            ? grown - index < 2.5 && found === 0
+              ? "oklch(98% 0 0)"
+              : "oklch(78% 0.12 250)"
+            : "oklch(42% 0.01 260)";
+        if (part instanceof SVGCircleElement) part.style.scale = String(0.4 + 0.6 * shown);
       }
       violation.style.opacity = String(found);
       violation.style.scale = String(0.8 + 0.2 * found);
@@ -875,7 +877,7 @@ export const Explainer = () => {
           ref={nameRef}
           className="absolute inset-0 flex flex-col items-center justify-center gap-2 font-sans text-8xl font-medium tracking-tight text-muted-foreground"
         >
-          This is called
+          A bug you can find with
           <span className="text-[170px] leading-[1.1] text-foreground">formal verification</span>
         </p>
         <div
@@ -972,67 +974,51 @@ export const Explainer = () => {
           </p>
           <div className="relative h-[680px] w-[1600px]">
             <svg aria-hidden viewBox="0 0 1600 680" className="size-full overflow-visible">
+              {TREE.rings.map((ring) => (
+                <ellipse
+                  key={ring}
+                  cx={TREE_MIDDLE.x}
+                  cy={TREE_MIDDLE.y}
+                  rx={ring * 1.9}
+                  ry={ring}
+                  strokeWidth={1.5}
+                  className="fill-none stroke-white/6"
+                />
+              ))}
               {TREE.nodes.map(
                 (node, index) =>
                   node.parent !== -1 && (
-                    <path
+                    <line
                       key={index}
                       data-state={index}
-                      d={`M${TREE.nodes[node.parent].x} ${TREE.nodes[node.parent].y + TREE_NODE / 2} C${TREE.nodes[node.parent].x} ${(TREE.nodes[node.parent].y + node.y) / 2 + 8} ${node.x} ${(TREE.nodes[node.parent].y + node.y) / 2 - 8} ${node.x} ${node.y - TREE_NODE / 2}`}
-                      pathLength={1}
-                      strokeDasharray={1}
-                      strokeWidth={3.5}
+                      x1={TREE.nodes[node.parent].x}
+                      y1={TREE.nodes[node.parent].y}
+                      x2={node.x}
+                      y2={node.y}
+                      strokeWidth={3}
                       strokeLinecap="round"
-                      className="fill-none stroke-current opacity-0 drop-shadow-[0_0_6px_currentColor] transition-[color] duration-200 ease-out"
+                      className="stroke-current opacity-0 transition-[color] duration-200 ease-out"
                     />
                   ),
               )}
               {TREE.nodes.map((node, index) => (
-                <g
+                <circle
                   key={index}
                   data-state={index}
-                  transform={`translate(${node.x - TREE_NODE / 2} ${node.y - TREE_NODE / 2})`}
-                  className="origin-center opacity-0 transition-[color] duration-200 ease-out [transform-box:fill-box]"
-                >
-                  <rect
-                    width={TREE_NODE}
-                    height={TREE_NODE}
-                    rx={9}
-                    strokeWidth={2.5}
-                    className="fill-[oklch(16%_0.012_260)] stroke-current drop-shadow-[0_0_8px_currentColor]"
-                  />
-                  {TREE_WALLS.map((wall) => (
-                    <rect
-                      key={`${wall.x} ${wall.y}`}
-                      x={TREE_INSET + wall.x * TREE_CELL}
-                      y={TREE_INSET + wall.y * TREE_CELL}
-                      width={TREE_CELL}
-                      height={TREE_CELL}
-                      className="fill-white/22"
-                    />
-                  ))}
-                  <circle
-                    cx={TREE_INSET + (MAZE_HEART.x + 0.5) * TREE_CELL}
-                    cy={TREE_INSET + (MAZE_HEART.y + 0.5) * TREE_CELL}
-                    r={TREE_CELL * 0.42}
-                    className="fill-[oklch(70%_0.2_0)]"
-                  />
-                  <circle
-                    cx={TREE_INSET + (node.square.x + 0.5) * TREE_CELL}
-                    cy={TREE_INSET + (node.square.y + 0.5) * TREE_CELL}
-                    r={TREE_CELL * 0.62}
-                    className="fill-current"
-                  />
-                </g>
+                  cx={node.x}
+                  cy={node.y}
+                  r={index === 0 ? 17 : 12}
+                  className="origin-center fill-current opacity-0 drop-shadow-[0_0_12px_currentColor] transition-[color] duration-200 ease-out [transform-box:fill-box]"
+                />
               ))}
             </svg>
             <div
               ref={violationRef}
               style={{
-                left: TREE.nodes[TREE.last].x,
-                top: TREE.nodes[TREE.last].y + TREE_NODE / 2 + 16,
+                left: TREE.nodes[TREE.last].x + 34,
+                top: TREE.nodes[TREE.last].y - 78,
               }}
-              className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
+              className="absolute flex origin-bottom-left items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
             >
               ✕ heartIsSafe violated
             </div>
