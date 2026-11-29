@@ -1,3 +1,4 @@
+import type { Expression } from "./ast";
 import {
   evaluate,
   getLazyArgument,
@@ -944,14 +945,6 @@ export const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] =
   ];
 };
 
-// The value of a lazy builtin's argument as TLA+ reads it where it applies the argument as a
-// function, which keeps the functions the argument builds lazy, or undefined where the argument
-// isn't an expression to evaluate.
-const getKeepLazyValue = (arg: BuiltinArgument, context: Context | undefined) =>
-  isOperator(arg) && arg.expression !== undefined && context !== undefined
-    ? evaluate(arg.expression, toKeepLazyContext(context))
-    : undefined;
-
 const isLazyFunction = (value: Value) => typeof value === "object" && value.kind === "LazyFunction";
 
 // JS.tla's HeapPageSize and NamedBucket.
@@ -1130,8 +1123,52 @@ const getHasBinding = (
     : undefined;
 };
 
+const getUnitsValue = (value: Value | undefined) => {
+  const units = getTuple(value);
+  return units !== undefined && isIntegers(units) ? value : undefined;
+};
+
+const getModuleRecord = (state: Value, module: Value | undefined) =>
+  typeof module === "number" && module >= 1
+    ? getTuple(getField(state, "modules"))?.[module - 1]
+    : undefined;
+
+const getModuleEnvironment = (state: Value, record: Value | undefined) => {
+  const index = getField(record, "env");
+  return typeof index === "number" && index !== 0 ? getEnvironment(state, index) : undefined;
+};
+
+const getImportValue = (
+  shapes: Shapes,
+  state: Value,
+  target: Value,
+  constants: BindingConstants,
+) => {
+  const environment = getModuleEnvironment(
+    state,
+    getModuleRecord(state, getField(target, "module")),
+  );
+  const name = getUnitsValue(getField(target, "name"));
+  const bindings = getField(environment, "b");
+  const binding =
+    name !== undefined &&
+    getField(environment, "kind") === "module" &&
+    isFunction(bindings) &&
+    isElementOf(name, getDomain(bindings))
+      ? applyFunction(bindings, name)
+      : undefined;
+  const value = getField(binding, "value");
+  const type = getType(value);
+  return value === undefined ||
+    type === undefined ||
+    type === "import" ||
+    getField(binding, "init") !== true
+    ? undefined
+    : createOk(shapes, state, value, constants.empty);
+};
+
 // GetBindingValue(s, e, name, strict) where name is an initialized binding of a declarative
-// environment, other than a module's import, or a data property that an object environment's
+// environment, or a module's import of one, or a data property that an object environment's
 // object, or a global one's, holds as its own.
 const getBindingValue = (
   shapes: Shapes,
@@ -1146,8 +1183,14 @@ const getBindingValue = (
     if (!isFunction(bindings) || !isElementOf(name, getDomain(bindings))) return undefined;
     const binding = applyFunction(bindings, name);
     const value = getField(binding, "value");
-    if (value === undefined || getField(binding, "init") !== true) return undefined;
-    return kind === "module" && (getType(value) ?? "import") === "import"
+    const isModule = kind === "module";
+    const type = getType(value);
+    if (isModule && type === "import" && value !== undefined) {
+      return getImportValue(shapes, state, value, constants);
+    }
+    return value === undefined ||
+      (isModule && type === undefined) ||
+      getField(binding, "init") !== true
       ? undefined
       : createOk(shapes, state, value, constants.empty);
   }
@@ -1173,49 +1216,263 @@ const getBindingValue = (
     : undefined;
 };
 
-// HasBinding or GetBindingValue, which reads its state and environment as E(s, e) reads them, as
-// it applies them, then the name, and never strict where it runs natively. Any other case falls
-// back with the arguments it has read and the rest as they were.
-const createBindingOperator = (
+// The constants that the runtime's TLA+ reads, where it compares descriptors with Absent, which can
+// fail only where Absent isn't an untyped model value.
+const getBindingConstants = (context: Context): BindingConstants | undefined => {
+  const empty = getConstant(context, "Empty");
+  const absent = getConstant(context, "Absent");
+  return empty === undefined ||
+    absent === undefined ||
+    !isModelValue(absent) ||
+    absent.type !== undefined
+    ? undefined
+    : { empty, absent };
+};
+
+// A lazy builtin that reads its arguments' expressions as the TLA+ reads them, and falls back with
+// the values it has read and the rest as lazy arguments.
+const createLazyOperator = (
   callReplaced: CallReplaced,
-  shapes: Shapes,
   name: string,
   arity: number,
-  getBinding: typeof getHasBinding,
+  evaluateLazy: (args: Expression[], context: Context) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,
   arity,
   isLazy: true,
   evaluate: (args, context) => {
-    const state = getKeepLazyValue(args[0], context);
-    const pages = getField(getField(state, "envs"), "pages");
-    if (state === undefined || pages === undefined) {
-      return callReplaced(name, state === undefined ? args : [state, ...args.slice(1)], context);
+    // eslint-disable-next-line unicorn/no-new-array
+    const expressions = new Array<Expression>(args.length);
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+      if (!isOperator(arg) || arg.expression === undefined)
+        return callReplaced(name, args, context);
+      expressions[index] = arg.expression;
     }
-    const index = getKeepLazyValue(args[1], context);
-    const environment = index === undefined ? undefined : getHeapEntry(pages, index);
-    if (index === undefined || environment === undefined) {
-      return callReplaced(name, [state, index ?? args[1], ...args.slice(2)], context);
-    }
-    const nameArgument = args[2];
-    const bindingName = isOperator(nameArgument) ? nameArgument.call([]) : nameArgument;
-    const empty = getConstant(context, "Empty");
-    const absent = getConstant(context, "Absent");
-    // The TLA+ compares descriptors with Absent, which can fail only where Absent isn't an untyped
-    // model value.
-    const result =
-      empty === undefined ||
-      absent === undefined ||
-      !isModelValue(absent) ||
-      absent.type !== undefined
-        ? undefined
-        : getBinding(shapes, state, environment, bindingName, { empty, absent });
-    return result ?? callReplaced(name, [state, index, bindingName, ...args.slice(3)], context);
+    return context === undefined
+      ? callReplaced(name, args, context)
+      : evaluateLazy(expressions, context);
   },
+  evaluateLazy,
   evaluateUnary: undefined,
   evaluateBinary: undefined,
 });
+
+const getLazyArguments = (args: Expression[], from: number, context: Context) =>
+  args.slice(from).map((arg) => getLazyArgument(arg, context));
+
+// HasBinding or GetBindingValue, which reads its state and environment as E(s, e) reads them, as
+// it applies them, then the name, and never strict where it runs natively.
+const createBindingOperator = (
+  callReplaced: CallReplaced,
+  shapes: Shapes,
+  name: string,
+  arity: number,
+  getBinding: typeof getHasBinding,
+) =>
+  createLazyOperator(callReplaced, name, arity, (args, context) => {
+    const keepLazyContext = toKeepLazyContext(context);
+    const state = evaluate(args[0], keepLazyContext);
+    const pages = getField(getField(state, "envs"), "pages");
+    if (pages === undefined) {
+      return callReplaced(name, [state, ...getLazyArguments(args, 1, context)], context);
+    }
+    const index = evaluate(args[1], keepLazyContext);
+    const environment = getHeapEntry(pages, index);
+    if (environment === undefined) {
+      return callReplaced(name, [state, index, ...getLazyArguments(args, 2, context)], context);
+    }
+    const bindingName = evaluate(args[2], context);
+    const constants = getBindingConstants(context);
+    const result =
+      constants === undefined
+        ? undefined
+        : getBinding(shapes, state, environment, bindingName, constants);
+    return (
+      result ??
+      callReplaced(
+        name,
+        [state, index, bindingName, ...getLazyArguments(args, 3, context)],
+        context,
+      )
+    );
+  });
+
+// Whether a name equals the code units, as TLC compares a tuple with another, by length and then by
+// each element up to the first that differs, or undefined where TLC could fail to compare them.
+const isSameUnits = (name: Value | undefined, units: number[]) => {
+  const elements = getTuple(name);
+  if (elements === undefined) return undefined;
+  if (elements.length !== units.length) return false;
+  for (let index = 0; index < units.length; index++) {
+    const element = elements[index];
+    if (typeof element !== "number") return undefined;
+    if (element !== units[index]) return false;
+  }
+  return true;
+};
+
+const findLocalExport = (exports: Value[], units: number[]) => {
+  let found: Value | undefined;
+  for (let index = 0; index < exports.length; index++) {
+    const isSame = isSameUnits(getField(exports[index], "exportName"), units);
+    if (isSame === undefined) return undefined;
+    if (isSame && found === undefined) found = exports[index];
+  }
+  return found;
+};
+
+const isExportName = (exports: Value[], units: number[]) => {
+  for (let index = 0; index < exports.length; index++) {
+    const isSame = isSameUnits(exports[index], units);
+    if (isSame !== false) return isSame;
+  }
+  return false;
+};
+
+const getExportValue = (
+  shapes: Shapes,
+  state: Value,
+  slots: Value,
+  exports: Value[],
+  units: number[],
+  constants: BindingConstants,
+) => {
+  const isExport = isExportName(exports, units);
+  if (isExport !== true) {
+    return isExport === false
+      ? createOk(shapes, state, shapes.type(["undefined"]), constants.empty)
+      : undefined;
+  }
+  const record = getModuleRecord(state, getField(slots, "module"));
+  const kind = getField(record, "kind");
+  const localExports = getTuple(getField(record, "localExports"));
+  if (typeof kind !== "string" || kind === "synthetic" || localExports === undefined) {
+    return undefined;
+  }
+  const localName = getField(findLocalExport(localExports, units), "localName");
+  const environment = getModuleEnvironment(state, record);
+  return localName === undefined || environment === undefined
+    ? undefined
+    : getBindingValue(shapes, state, environment, localName, constants);
+};
+
+const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
+  createLazyOperator(callReplaced, "NamespaceGet", 3, (args, context) => {
+    const keepLazyContext = toKeepLazyContext(context);
+    const state = evaluate(args[0], keepLazyContext);
+    const namespace = evaluate(args[1], keepLazyContext);
+    const object = getHeapEntry(
+      getField(getField(state, "objs"), "pages"),
+      getField(namespace, "id") ?? 0,
+    );
+    const slots = getField(object, "slots");
+    const exports = getTuple(getField(slots, "exports"));
+    const constants = getBindingConstants(context);
+    if (
+      slots === undefined ||
+      getField(slots, "deferred") !== false ||
+      exports === undefined ||
+      constants === undefined
+    ) {
+      return callReplaced(
+        "NamespaceGet",
+        [state, namespace, getLazyArgument(args[2], context)],
+        context,
+      );
+    }
+    if (exports.length === 0)
+      return createOk(shapes, state, shapes.type(["undefined"]), constants.empty);
+    const key = evaluate(args[2], context);
+    const units = getTuple(getField(key, "value"));
+    const result =
+      units === undefined || !isIntegers(units)
+        ? undefined
+        : getExportValue(shapes, state, slots, exports, units, constants);
+    return result ?? callReplaced("NamespaceGet", [state, namespace, key], context);
+  });
+
+const getIdentifierValue = (
+  shapes: Shapes,
+  state: Value,
+  first: Value,
+  name: Value,
+  size: number,
+  constants: BindingConstants,
+) => {
+  let environment: Value | undefined = first;
+  for (let step = 0; step < size && environment !== undefined; step++) {
+    const kind = getField(environment, "kind");
+    if (kind === "global") {
+      const objectEnvironment = getEnvironment(state, getField(environment, "objRec") ?? 0);
+      return getField(objectEnvironment, "withEnv") === false
+        ? getBindingValue(shapes, state, environment, name, constants)
+        : undefined;
+    }
+    const bindings = getField(environment, "b");
+    if (typeof kind !== "string" || !DECLARATIVE_KINDS.has(kind) || !isFunction(bindings)) {
+      return undefined;
+    }
+    if (isElementOf(name, getDomain(bindings))) {
+      return getBindingValue(shapes, state, environment, name, constants);
+    }
+    const outer = getField(environment, "outer");
+    environment =
+      typeof outer === "number" && outer !== 0 ? getEnvironment(state, outer) : undefined;
+  }
+  return undefined;
+};
+
+// IdentifierValue reads strict only where it resolves name through a reference, which a literal
+// TRUE or FALSE gives without failing.
+const isBooleanLiteral = (expression: Expression) =>
+  expression.kind === "Identifier" && (expression.name === "TRUE" || expression.name === "FALSE");
+
+const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
+  createLazyOperator(callReplaced, "IdentifierValue", 4, (args, context) => {
+    if (!isBooleanLiteral(args[3])) {
+      return callReplaced("IdentifierValue", getLazyArguments(args, 0, context), context);
+    }
+    const keepLazyContext = toKeepLazyContext(context);
+    const index = evaluate(args[1], keepLazyContext);
+    if (typeof index !== "number" || index === 0) {
+      return callReplaced(
+        "IdentifierValue",
+        [getLazyArgument(args[0], context), index, ...getLazyArguments(args, 2, context)],
+        context,
+      );
+    }
+    const state = evaluate(args[0], keepLazyContext);
+    const environment = getEnvironment(state, index);
+    const size = getField(getField(state, "envs"), "size");
+    const constants = getBindingConstants(context);
+    if (
+      environment === undefined ||
+      typeof getField(environment, "kind") !== "string" ||
+      typeof size !== "number" ||
+      constants === undefined
+    ) {
+      return callReplaced(
+        "IdentifierValue",
+        [state, index, ...getLazyArguments(args, 2, context)],
+        context,
+      );
+    }
+    const name = evaluate(args[2], context);
+    const result =
+      getUnitsValue(name) === undefined
+        ? undefined
+        : getIdentifierValue(shapes, state, environment, name, size, constants);
+    return (
+      result ??
+      callReplaced(
+        "IdentifierValue",
+        [state, index, name, getLazyArgument(args[3], context)],
+        context,
+      )
+    );
+  });
 
 // JS.tla's operators on its heap and property keys that tla-ts runs natively, while TLC runs the
 // runtime's TLA+: HeapGet, a heap's record at an index, IsArrayIndex, PropBucket, the bucket of an
@@ -1324,6 +1581,8 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
     }),
     createBindingOperator(callReplaced, shapes, "HasBinding", 3, getHasBinding),
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
+    createNamespaceGet(callReplaced, shapes),
+    createIdentifierValue(callReplaced, shapes),
     // KeyIndex(list, v): the first index of the list whose entry isn't Empty and is SameValueZero to
     // v, or 0, where each entry it reaches compares exactly: a Number of kind "int" against
     // another, or a value of another type of JS.tla's, which SameValueZero compares as it is.

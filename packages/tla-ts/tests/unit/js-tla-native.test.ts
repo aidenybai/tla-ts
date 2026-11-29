@@ -8,18 +8,27 @@ const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../../ecmascript");
 
 const CONFIG = "CONSTANTS None = None\nEmpty = Empty\nAbsent = Absent\n";
 
-const UNHANDLED_REJECTION =
-  RUNTIME_DEFINITIONS.find((definition) => definition.name === "UnhandledRejection")?.text ?? "";
+const getRuntimeDefinition = (name: string) =>
+  RUNTIME_DEFINITIONS.find((definition) => definition.name === name)?.text ?? "";
 
-// JS.tla's TLA+ with a compiled spec's UnhandledRejection, under the name of the runtime, whose
-// HeapGet, IsArrayIndex, PropBucket, and UnhandledRejection tla-ts runs natively, and under its own
-// name, whose operators run as written.
+// A compiled spec's IdentifierValue, whose errors throw as ThrowError does, since their messages
+// need the realm of a compiled spec.
+const RUNTIME_ADDITIONS = `${getRuntimeDefinition("UnhandledRejection")}
+NotDefined(s, name) == ThrowError(s, "ReferenceError")
+ThrowMessage(s, kind, units) == ThrowError(s, kind)
+BeforeInitialization(name) == name
+RECURSIVE IdentifierValue(_, _, _, _)
+${getRuntimeDefinition("IdentifierValue")}`;
+
+// JS.tla's TLA+ with a compiled spec's UnhandledRejection and IdentifierValue, under the name of
+// the runtime, whose operators that read a CONSTANT tla-ts runs natively, and under its own name,
+// whose operators run as written.
 const loadModule = (name: string) => {
   const path = join(ECMASCRIPT_DIRECTORY, `${name === "ESRuntime" ? "JS" : name}.tla`);
   if (!existsSync(path)) return undefined;
   const text = readFileSync(path, "utf8");
   if (name !== "ESRuntime" && name !== "JS") return text;
-  const runtime = text.replace(/\n====\s*$/, `\n${UNHANDLED_REJECTION}\n====\n`);
+  const runtime = text.replace(/\n====\s*$/, `\n${RUNTIME_ADDITIONS}\n====\n`);
   return name === "ESRuntime" ? runtime.replace("MODULE JS", "MODULE ESRuntime") : runtime;
 };
 
@@ -264,7 +273,98 @@ ASSUME PrintT(<<
   ToString(GetBindingValue(State, 10, Name(41), FALSE))
 >>)`;
 
+// Namespaces of a module's own exports, with a name exported twice, an import, a binding that isn't
+// initialized and one its environment lacks, an indirect export, a module without an environment,
+// a synthetic module, no exports, a name that isn't units, and a deferred namespace.
+const NAMESPACE_STATE = `${BINDING_STATE}
+Module(env, local, indirect) == [ModuleRecord("source", None, Undefined, <<>>, <<>>, FALSE, <<>>, local, indirect, <<>>) EXCEPT !.env = env, !.loaded = <<2>>]
+Modules == <<Module(6, <<LocalExport(<<120>>, <<120>>), LocalExport(<<106>>, <<105>>), LocalExport(<<107>>, <<122>>)>>,
+                    <<[exportName |-> <<108>>, request |-> 1, isNamespace |-> FALSE, isSource |-> FALSE, isDeferred |-> FALSE, importName |-> <<120>>]>>),
+             Module(2, <<LocalExport(<<120>>, <<120>>), LocalExport(<<121>>, <<121>>), LocalExport(<<120>>, <<121>>)>>, <<>>),
+             Module(0, <<LocalExport(<<120>>, <<120>>)>>, <<>>),
+             [Module(0, <<>>, <<>>) EXCEPT !.kind = "synthetic"]>>
+Namespace(m, exports, isDeferred) == MakeObject(Null, "namespace", [module |-> m, exports |-> exports, deferred |-> isDeferred])
+NamespaceState == [envs |-> HeapOf(Envs), modules |-> Modules, realm |-> [ReferenceErrorPrototype |-> 1], envsHeld |-> 0,
+  objs |-> HeapOf(<<GlobalObject, AccessorObject, ProxyObject,
+                    Namespace(1, <<<<106>>, <<107>>, <<108>>, <<120>>>>, FALSE),
+                    Namespace(2, <<<<120>>, <<121>>>>, FALSE),
+                    Namespace(3, <<<<120>>>>, FALSE),
+                    Namespace(4, <<${getUnits("default")}>>, FALSE),
+                    Namespace(1, <<>>, FALSE),
+                    Namespace(1, <<<<120>>, "x">>, FALSE),
+                    Namespace(1, <<<<120>>>>, TRUE)>>)]`;
+
+const NAMESPACE_GETS = `${NAMESPACE_STATE}
+Gets == <<<<4, <<120>>>>, <<4, <<106>>>>, <<4, <<108>>>>, <<4, <<99>>>>, <<5, <<120>>>>, <<5, <<121>>>>,
+          <<6, <<120>>>>, <<7, ${getUnits("default")}>>, <<9, <<120>>>>>>
+ASSUME PrintT(<<
+  [j \\in 1..Len(Gets) |-> ToString(NamespaceGet(NamespaceState, Obj(Gets[j][1]), Str(Gets[j][2])))],
+  ToString(NamespaceGet(NamespaceState, Obj(8), CHOOSE x \\in {} : TRUE))
+>>)`;
+
+// Environments that IdentifierValue walks from: a function's and a block's to a module's, to the
+// global one, to a with statement's, and to a global one whose object is a proxy, and a module's
+// imports of a module without an environment and of another import.
+const IDENTIFIER_STATE = `${NAMESPACE_STATE}
+Chain == <<[kind |-> "declarative", outer |-> 6, b |-> <<121>> :> Binding(Num(NumIntNum(7)), TRUE, TRUE, FALSE, FALSE)],
+           [kind |-> "function", outer |-> 11, b |-> <<122>> :> Binding(Undefined, TRUE, FALSE, FALSE, FALSE), this |-> Undefined, thisStatus |-> "lexical", fn |-> Obj(1), newTarget |-> Undefined],
+           [kind |-> "declarative", outer |-> 3, b |-> <<>>],
+           [kind |-> "declarative", outer |-> 7, b |-> <<>>],
+           [kind |-> "declarative", outer |-> 10, b |-> <<>>],
+           [kind |-> "module", outer |-> 0, module |-> 1,
+            b |-> (<<106>> :> Binding([type |-> "import", module |-> 3, name |-> <<120>>], FALSE, TRUE, TRUE, FALSE)) @@
+                  (<<107>> :> Binding([type |-> "import", module |-> 1, name |-> <<105>>], FALSE, TRUE, TRUE, FALSE))]>>
+ChainState == [NamespaceState EXCEPT !.envs = HeapOf(Envs \\o Chain)]`;
+
+const IDENTIFIER_VALUES = `${IDENTIFIER_STATE}
+Reads == <<<<12, <<121>>>>, <<12, <<120>>>>, <<12, <<105>>>>, <<12, <<122>>>>, <<13, Name(1)>>, <<13, <<120>>>>,
+           <<13, <<121>>>>, <<13, <<99, 99>>>>, <<14, <<120>>>>, <<15, Name(41)>>, <<5, <<120>>>>, <<8, <<120>>>>,
+           <<2, <<121>>>>, <<0, <<120>>>>, <<16, <<106>>>>, <<16, <<107>>>>>>
+ASSUME PrintT(<<
+  [j \\in 1..Len(Reads) |-> <<ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], TRUE)),
+                              ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], FALSE))>>],
+  [j \\in {1, 6} |-> ToString(IdentifierValue(ChainState, Reads[j][1], Reads[j][2], CHOOSE x \\in {} : TRUE))],
+  ToString(GetBindingValue(ChainState, 6, <<105>>, TRUE)),
+  ToString(GetBindingValue(ChainState, 16, <<107>>, TRUE))
+>>)`;
+
 describe("runs JS.tla's native operators as their TLA+ does", () => {
+  it("reads identifiers as the TLA+ does", { timeout: 180_000 }, async () => {
+    const expected = await getPrinted("JS", IDENTIFIER_VALUES);
+    expect(expected[0]).toBe("success");
+    expect(await getPrinted("ESRuntime", IDENTIFIER_VALUES)).toEqual(expected);
+  });
+
+  it.each([
+    ["a name that isn't units", 'IdentifierValue(ChainState, 12, "x", TRUE)'],
+    [
+      "a strict that fails where a global's reference reads it",
+      "IdentifierValue(ChainState, 13, Name(1), CHOOSE x \\in {} : TRUE)",
+    ],
+    ["an environment past the heap", "IdentifierValue(ChainState, 30, <<120>>, TRUE)"],
+  ])("reads identifiers as the TLA+ does on %s", { timeout: 180_000 }, async (_, expression) => {
+    const body = `${IDENTIFIER_STATE}\nASSUME PrintT(ToString(${expression}))`;
+    const expected = await getPrinted("JS", body);
+    expect(expected[1]).toBeDefined();
+    expect(await getPrinted("ESRuntime", body)).toEqual(expected);
+  });
+
+  it("gets a namespace's exports as the TLA+ does", { timeout: 180_000 }, async () => {
+    const expected = await getPrinted("JS", NAMESPACE_GETS);
+    expect(expected[0]).toBe("success");
+    expect(await getPrinted("ESRuntime", NAMESPACE_GETS)).toEqual(expected);
+  });
+
+  it.each([
+    ["a local name its environment lacks", "Obj(4), Str(<<107>>)"],
+    ["an export name that isn't units", "Obj(9), Str(<<121>>)"],
+    ["a key without a value", "Obj(4), Sym(1)"],
+    ["a deferred namespace", "Obj(10), Str(<<120>>)"],
+  ])("gets a namespace's export as the TLA+ does on %s", { timeout: 180_000 }, async (_, args) => {
+    const body = `${NAMESPACE_STATE}\nASSUME PrintT(ToString(NamespaceGet(NamespaceState, ${args})))`;
+    expect(await getPrinted("ESRuntime", body)).toEqual(await getPrinted("JS", body));
+  });
+
   it("gives the values the TLA+ gives", { timeout: 300_000 }, async () => {
     const checks = getChecks();
     expect(await getOutcomes(checks)).toEqual(checks.map(() => "TRUE"));
