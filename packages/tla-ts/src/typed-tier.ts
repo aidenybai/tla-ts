@@ -1136,6 +1136,9 @@ interface Program {
   indexes: Int32Array[];
   lookups: Map<number, { key: Plain; position: number }[]>[];
   variableTypes: Type[];
+  // ENABLED through an INSTANCE assigns the instance's variables as variables of their own, after
+  // the spec's.
+  enabledTypes: Type[];
   names: { count: number };
   inlining: Definition[];
   recursions: Map<Definition, Recursion>;
@@ -1470,6 +1473,14 @@ interface Frame {
 const getVariableCodes = (program: Program) =>
   program.variableTypes.map((_value, index) => `v${index}`);
 
+const getVariableType = (program: Program, index: number) =>
+  index < program.variableTypes.length
+    ? program.variableTypes[index]
+    : program.enabledTypes[index - program.variableTypes.length];
+
+const getEnabledPrimed = (program: Program) =>
+  [...program.variableTypes, ...program.enabledTypes].map(() => undefined);
+
 const UNASSIGNED_CODE = "H.deopt()";
 
 // An expression primed as a whole reads every variable in the next state, where priming again is an
@@ -1750,7 +1761,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   const global = findGlobalName(name, program.environment);
   if (global?.kind === "Variable") {
     return {
-      type: program.variableTypes[global.index],
+      type: getVariableType(program, global.index),
       emit: () => frame.variables[global.index],
       isInfallible: () => frame.variables[global.index] !== UNASSIGNED_CODE,
     };
@@ -4097,17 +4108,24 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       }
       if (binding || global?.kind !== "Variable") return unsupported();
       const code = frame.primed[global.index] ?? unsupported();
-      return { type: program.variableTypes[global.index], emit: () => code };
+      return { type: getVariableType(program, global.index), emit: () => code };
     }
     case "Unchanged":
       return compileUnchanged(program, expression.expression, frame);
+    // An instance's variable is the value of its substitution, but under a prime the value ENABLED
+    // assigns it.
+    case "EnabledVariable": {
+      if (!frame.isNext) return compileValue(program, expression.substitution, frame);
+      const index = program.environment.variableIndex.get(expression.name) ?? unsupported();
+      return { type: getVariableType(program, index), emit: () => frame.variables[index] };
+    }
     // TLC computes ENABLED of a state as whether the action has a successor from it.
     case "Enabled": {
       if (frame.primed.some((code) => code !== undefined)) return unsupported();
       const step = compileStep(
         program,
         [{ expression: expression.expression, scope: frame.scope, inlining: [] }],
-        frame.primed,
+        getEnabledPrimed(program),
         true,
       );
       return { type: createBool(), emit: () => getEnabledCode(step) };
@@ -4786,16 +4804,31 @@ const compileStep = (
       break;
     }
     case "Unchanged": {
-      const indexes = getProjectedVariables(program, expression.expression, first.scope);
+      const substitutions = new Map<number, Substitution>();
+      const indexes = getVariables(
+        getProjection(program, expression.expression, first.scope, substitutions),
+      );
+      const values = [...substitutions].map(([index, substitution]) => {
+        const value = compileValue(program, substitution.expression, {
+          ...frame,
+          scope: substitution.scope,
+        });
+        unify(getVariableType(program, index), value.type);
+        return { index, name: getName(program, "n"), value };
+      });
+      const getCurrent = (index: number) =>
+        values.find((value) => value.index === index)?.name ?? `v${index}`;
       const assigned = primed.map((code, index) =>
-        indexes.includes(index) && code === undefined ? `v${index}` : code,
+        indexes.includes(index) && code === undefined ? getCurrent(index) : code,
       );
       const tail = compileStep(program, rest, assigned, isEnabled);
       const checks = indexes
         .filter((index) => primed[index] !== undefined)
-        .map((index) => `H.same(${primed[index]}, v${index})`);
+        .map((index) => `H.same(${primed[index]}, ${getCurrent(index)})`);
       return () =>
-        checks.length === 0 ? tail() : `if (${checks.join(" && ")}) { ${tail()} } else H.deopt();`;
+        `{ ${values.map((value) => `const ${value.name} = ${value.value.emit()};`).join(" ")} ${
+          checks.length === 0 ? tail() : `if (${checks.join(" && ")}) { ${tail()} } else H.deopt();`
+        } }`;
     }
     default:
       break;
@@ -4850,9 +4883,7 @@ const getPrimedVariable = (
   const name = expression.expression.name;
   if (scope.has(name)) return undefined;
   const global = findGlobalName(name, program.environment);
-  if (global?.kind !== "Variable") return undefined;
-  // ENABLED through an INSTANCE primes the instance's variables as variables of their own.
-  return global.index < program.variableTypes.length ? global.index : unsupported();
+  return global?.kind === "Variable" ? global.index : undefined;
 };
 
 const compileAssignment = (
@@ -4866,7 +4897,7 @@ const compileAssignment = (
   const name = getName(program, "n");
   const assigned = frame.primed.map((code, position) => (position === index ? name : code));
   const tail = compileStep(program, rest, assigned, isEnabled);
-  const type = program.variableTypes[index];
+  const type = getVariableType(program, index);
   if (expression.operator === "=") {
     const value = expectType(compileValue(program, expression.args[1], frame), type);
     return () => `{ const ${name} = ${value.emit()}; ${tail()} }`;
@@ -4880,9 +4911,28 @@ const compileAssignment = (
 // The variables a tuple of variables stands for, nested as its tuples are.
 type Projection = number | Projection[];
 
-const getProjection = (program: Program, expression: Expression, scope: TierScope): Projection => {
+interface Substitution {
+  expression: Expression;
+  scope: TierScope;
+}
+
+// ENABLED through an INSTANCE keeps an instance's variable unchanged as its substitution's value.
+const getProjection = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  substitutions?: Map<number, Substitution>,
+): Projection => {
   if (expression.kind === "Tuple") {
-    return expression.elements.map((element) => getProjection(program, element, scope));
+    return expression.elements.map((element) =>
+      getProjection(program, element, scope, substitutions),
+    );
+  }
+  if (expression.kind === "EnabledVariable" && substitutions) {
+    const index = program.environment.variableIndex.get(expression.name) ?? unsupported();
+    if (substitutions.has(index)) return unsupported();
+    substitutions.set(index, { expression: expression.substitution, scope });
+    return index;
   }
   if (expression.kind !== "Identifier" || scope.has(expression.name)) return unsupported();
   const global = findGlobalName(expression.name, program.environment);
@@ -4892,7 +4942,7 @@ const getProjection = (program: Program, expression: Expression, scope: TierScop
     global.definition.kind === "Operator" &&
     global.definition.params.length === 0
   ) {
-    return getProjection(program, global.definition.body, new Map());
+    return getProjection(program, global.definition.body, new Map(), substitutions);
   }
   return unsupported();
 };
@@ -6407,16 +6457,17 @@ const compileSpec = (
       const step = compileStep(
         program,
         [{ expression: action, scope, inlining: [] }],
-        unprimed,
+        getEnabledPrimed(program),
         true,
       );
+      const names = [...successor, ...program.enabledTypes.map(() => getName(program, "n"))];
       // TLC fails to evaluate a subscript that reads a variable the step leaves unassigned.
-      const assigned = successor.map((name) => `(${name} ?? H.deopt())`);
+      const assigned = names.map((name) => `(${name} ?? H.deopt())`);
       const unchanged =
         angle && compileUnchanged(program, angle.subscript, { ...frame, primed: assigned });
       return () =>
         unchanged
-          ? getEnabledCode(step, `([${successor.join(", ")}]) => !(${unchanged.emit()})`)
+          ? getEnabledCode(step, `([${names.join(", ")}]) => !(${unchanged.emit()})`)
           : getEnabledCode(step);
     }
     const unchanged = atom.subscript && compileUnchanged(program, atom.subscript, frame);
@@ -6434,6 +6485,7 @@ const compileSpec = (
     return () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit());
   });
   program.variableTypes.forEach((type) => closeType(type));
+  program.enabledTypes.forEach((type) => closeType(type));
   const parameters = program.variableTypes.map((_value, index) => `v${index}`).join(", ");
   const unpack = `const [${parameters}] = state;`;
   // A state predicate reads the state through the variables it unpacks, so it holds of a successor
@@ -6841,6 +6893,10 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     indexes: [],
     lookups: [],
     variableTypes: environment.variables.map(createVar),
+    enabledTypes: Array.from(
+      { length: environment.variableIndex.size - environment.variables.length },
+      createVar,
+    ),
     names: { count: 0 },
     inlining: [],
     recursions: new Map(),
