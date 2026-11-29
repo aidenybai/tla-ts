@@ -352,7 +352,10 @@ const generateChoose = (
     const node = addReference(generator, expression);
     const elements = `choiceElements(${generateExpression(generator, set, bodyFrame)}, ${node}, ${addReference(generator, set)}, ${JSON.stringify(generator.environment.runtime.version)})`;
     bodyFrame.locals.set(name, element);
-    const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};`;
+    const stop = isUniformPredicate(expression.pattern, expression.body, generator.environment)
+      ? " else break;"
+      : "";
+    const test = `if (body(${generateExpression(generator, expression.body, bodyFrame)}, ${node})) return ${element};${stop}`;
     return `const ${list} = ${elements}; ${generateLoop(generator, list, element, test)} return noChoice(${node});`;
   });
 
@@ -372,7 +375,13 @@ const generateSetFilter = (
     const lazy = `if (!isReducible(${base})) return ${filterLazily}(${base}, ${getDelegateContext(generator, expression, bodyFrame)});`;
     const set = generateExpression(generator, expression.bound.set, bodyFrame);
     bodyFrame.locals.set(name, element);
-    const stop = isUniformPredicate(expression, generator.environment) ? " else break;" : "";
+    const stop = isUniformPredicate(
+      expression.bound.pattern,
+      expression.predicate,
+      generator.environment,
+    )
+      ? " else break;"
+      : "";
     const test = `if (filterPredicate(${generateExpression(generator, expression.predicate, bodyFrame)}, ${node})) addBounded(${kept}, ${element});${stop}`;
     return `const ${base} = ${set}; ${lazy} const ${list} = ${base}.kind === "Interval" ? ${base} : finiteElements(${base}); const ${kept} = []; ${generateLoop(generator, list, element, test)} return normalizedSet(${kept});`;
   });
