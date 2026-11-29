@@ -96,8 +96,8 @@ const jsTla = Promise.all([
   getCompilation: loaded.getJsTlaCompilation,
 }));
 
-// The spec that a run checks, and the text of the module that the page shows of it, whose lines a
-// result marks: on JS.tla, the module of the program's code.
+// The spec that a run checks, and the module that the page shows of it, whose lines a result marks:
+// on JS.tla, the module of the program's code, as the compile laid out its tree.
 const getRun = async (request: RunRequest) => {
   const loaded = await jsTla;
   if (request.typescript === undefined) {
@@ -107,14 +107,16 @@ const getRun = async (request: RunRequest) => {
         config: request.config,
         loadModule: (name: string) => request.modules?.[name],
       },
-      shown: request.source,
+      shown: parseModule(request.source),
     };
   }
   const files = request.typescript.files ?? loaded.files;
   const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, loaded.library);
-  const shown = spec.loadModule("ProgramCode") ?? "";
-  checkCodeLength(shown);
-  return { spec, shown };
+  checkCodeLength(spec.codeLength);
+  return {
+    spec,
+    shown: spec.preparedModules.find((prepared) => prepared.name === "ProgramCode")?.module,
+  };
 };
 
 // A check of the spec, with the graph of its search where it's shown, which the check stops keeping
@@ -159,10 +161,9 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   }
   const graphs = checked.graphs;
   const lastStep = result.violation?.trace.at(-1);
-  const module = parseModule(run.shown);
   const getDefinitionLine = (name: string | undefined) =>
-    module.definitions.find((definition) => definition.name === name)?.location.line;
-  const variableLine = module.variables.at(0)?.location.line;
+    run.shown?.definitions.find((definition) => definition.name === name)?.location.line;
+  const variableLine = run.shown?.variables.at(0)?.location.line;
   const violatedLine = getDefinitionLine(
     result.status === "deadlock"
       ? (/\bNEXT\s+(\w+)/.exec(config)?.[1] ?? "Next")
@@ -224,7 +225,7 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       request.files ?? loaded.files,
       loaded.library,
     );
-    checkCodeLength(compilation.tla);
+    checkCodeLength(compilation.tla.length);
     return { ...response, compilation };
   } catch (error) {
     return { ...response, error: getErrorMessage(error, true) };

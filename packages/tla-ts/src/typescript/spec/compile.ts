@@ -68,6 +68,8 @@ export interface JsTlaSpec {
   regions: ProgramRegion[];
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
+  // The characters of the text of the program's code, which prints only on demand.
+  codeLength: number;
 }
 
 export interface JsTlaSteps {
@@ -1619,6 +1621,7 @@ export const compileToJsTla = (
     ),
     regions: program.regions,
     loadModule: code.loadModule,
+    codeLength: laidOut.length,
     preparedModules: [...runtime.modules, view, code.programCode],
   };
 };

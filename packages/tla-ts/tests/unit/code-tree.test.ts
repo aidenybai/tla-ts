@@ -243,6 +243,11 @@ describe("the layout of a program's code", () => {
     );
   });
 
+  it("measures the module's text without printing it", () => {
+    const laidOut = layOutModule("Code", getModuleParts());
+    expect(laidOut.length).toBe(laidOut.getText().length);
+  });
+
   it("gives definitions that print the same text after their names the same shape", () => {
     const shapes = new CodeShapes();
     const getShape = (definition: Definition) => {
