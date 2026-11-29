@@ -457,6 +457,63 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("assigns each enumerable own property of a source as Object.assign does", () => {
+    const getSource = (expected: string) => `
+      const symbol = Symbol("s");
+      const keysOf = (o: object) => Reflect.ownKeys(o).map(String).join("|");
+      const made: any = Object.assign({}, { a: 1, 2: "x", [symbol]: 3, 10: "y", 150: "z" });
+      const merged = Object.assign({ a: 0, b: 1 }, { b: 2, c: 3 }, null, { d: 4 });
+      const hidden = Object.defineProperty({ shown: 1 }, "hidden", { value: 2, enumerable: false });
+      const copied = Object.assign({}, hidden, { get counted() { return 5; } });
+      const log: number[] = [];
+      const withSetter = Object.assign(Object.create({ set s(value: number) { log.push(value); } }), { s: 7, t: 8 });
+      const frozen = Object.create(Object.freeze({ r: 1 }));
+      let readOnly = "none";
+      try { Object.assign(frozen, { q: 1, r: 2 }); } catch (error) { readOnly = error instanceof TypeError ? "TypeError" : "other"; }
+      const closed = Object.preventExtensions({ p: 1 });
+      let notExtensible = "none";
+      try { Object.assign(closed, { p: 2, n: 3 }); } catch (error) { notExtensible = error instanceof TypeError ? "TypeError" : "other"; }
+      const bare = Object.assign(Object.create(null), { a: 1 });
+      class Node { kind = "node"; encoding: string | undefined = undefined; describe() { return this.kind + ":" + this.encoding; } }
+      const node = new Node();
+      const copy = Object.assign(Object.create(Object.getPrototypeOf(node)), node, { encoding: "utf8" });
+      const result = [
+        keysOf(made), made[2] + made[10] + made[150] + made[symbol],
+        keysOf(merged), Object.values(merged).join(""),
+        keysOf(copied), copied.counted,
+        keysOf(withSetter), log.join(""),
+        readOnly, keysOf(frozen), notExtensible, closed.p,
+        keysOf(bare), Object.getPrototypeOf(bare) === null,
+        keysOf(copy), copy.describe(), copy instanceof Node, node.encoding,
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkScript(
+            getSource(
+              "2|10|150|a|Symbol(s),xyz3,a|b|c|d,0234,shown|counted,5,t,7,TypeError,q,TypeError,2,a,true,kind|encoding,node:utf8,true,",
+            ),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkScript(
+            getSource(
+              "2|10|150|a|Symbol(s),xyz3,a|b|c|d,0234,shown|counted,5,t,7,TypeError,,TypeError,2,a,true,kind|encoding,node:utf8,true,",
+            ),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("reads and writes an ordinary object's own data properties as [[Get]] and [[Set]] do", () => {
     const getSource = (expected: string) => `
       const o: any = { a: 1, b: "x" };
