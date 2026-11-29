@@ -53,14 +53,14 @@ const WARP_MS = [5200, 8100];
 const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
 // The arrow hops to the next board this often, and each arrow fades once the next has left.
-const HOP_MS = 330;
+const HOP_MS = 95;
 const TITLE_MS = [14_600, 15_500];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 0.72];
 const UNBEND = [0.38, 1];
 // The mouth is the first board's far side. The sides bend over this much of the plain past it.
-const GENIE = { mouth: 4, middle: 0.5, bend: 34, length: 84, narrow: 0.1 };
+const GENIE = { mouth: 4, middle: 0.5, bend: 44, length: 112, narrow: 0.08 };
 const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
 const STEP_MS = 170;
 // The part of a step the robot spends moving to its square.
@@ -80,22 +80,22 @@ const LAYOUTS = 32;
 // the first board stands this part of the stage's width from the middle at each moment.
 const CAMERA = {
   near: 19,
-  far: 46,
+  far: 70,
   lean: vec(0, 0.766, 0.643),
   halfAngle: 0.344,
   besideCode: 0.275,
   alone: -0.2,
-  amongMany: 0.15,
+  amongMany: -0.1,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
-const PLACES = Array.from({ length: 9 }, (_column, column) =>
-  Array.from({ length: 7 }, (_row, row) => ({ column: column + 1, row: row - 3 })),
+const PLACES = Array.from({ length: 12 }, (_column, column) =>
+  Array.from({ length: 9 }, (_row, row) => ({ column: column + 1, row: row - 4 })),
 ).flat();
 
 // The boards an arrow runs to: the first, and then the ones nearest it.
 const POINTED = [
   { column: 0, row: 0 },
-  ...PLACES.filter((place) => place.column <= 2 && Math.abs(place.row) <= 2).sort(
+  ...PLACES.filter((place) => place.column <= 6 && Math.abs(place.row) <= 4).sort(
     (first, second) => first.column - second.column || first.row - second.row,
   ),
 ];
@@ -190,6 +190,27 @@ const TypeScriptMark = (props: TypeScriptMarkProps) => (
 );
 
 // A board's check at a moment after it started: where the robot is and what it has reached.
+// The arrow keys, laid out as a keyboard has them, each with the move it makes.
+const KEYS = [
+  { name: "up", glyph: "↑", move: [0, -1], className: "col-start-2" },
+  { name: "left", glyph: "←", move: [-1, 0], className: "col-start-1" },
+  { name: "down", glyph: "↓", move: [0, 1], className: "" },
+  { name: "right", glyph: "→", move: [1, 0], className: "" },
+];
+
+// The key of the move a board's robot is in the middle of at a moment after its check started.
+const getPressedKey = (which: number, since: number) => {
+  const tried = LAYOUT_LIST[which].tried;
+  const step = Math.floor(since / STEP_MS);
+  if (since < 0 || step >= tried.length || (since % STEP_MS) / STEP_MS > GLIDE) return undefined;
+  const to = tried[step];
+  if (to.parent === -1) return undefined;
+  const from = tried[to.parent].square;
+  return KEYS.find(
+    (key) => key.move[0] === to.square.x - from.x && key.move[1] === to.square.y - from.y,
+  )?.name;
+};
+
 const getStep = (which: number, since: number, isRepeated: boolean) => {
   const layout = LAYOUT_LIST[which];
   const tried = layout.tried;
@@ -227,6 +248,7 @@ export const Explainer = () => {
   const checkerRef = useRef<HTMLDivElement>(null);
   const arrowsRef = useRef<SVGSVGElement>(null);
   const marksRef = useRef<HTMLDivElement>(null);
+  const keysRef = useRef<HTMLDivElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -242,7 +264,9 @@ export const Explainer = () => {
     const caption = captionRef.current;
     const arrows = arrowsRef.current;
     const marks = marksRef.current;
-    if (!canvas || !code || !play || !pointer || !title || !caption || !arrows || !marks) return;
+    const keys = keysRef.current;
+    if (!canvas || !code || !play || !pointer || !title || !caption || !arrows || !marks || !keys)
+      return;
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -343,7 +367,7 @@ export const Explainer = () => {
           x: ((checker.right - stage.left) / stage.width) * STAGE.width + 28,
           y: ((checker.top + checker.height / 2 - stage.top) / stage.height) * STAGE.height,
         };
-        const end = { x: to.x * STAGE.width - 130, y: to.y * STAGE.height };
+        const end = { x: to.x * STAGE.width - 84, y: to.y * STAGE.height };
         const run = end.x - start.x;
         arrow.setAttribute(
           "d",
@@ -355,8 +379,8 @@ export const Explainer = () => {
         );
         const board = boards[index === 0 ? 0 : PLACES.indexOf(place) + 1];
         const isDone = board !== undefined && board.end !== "none";
-        mark.style.left = `${to.x * STAGE.width + 100}px`;
-        mark.style.top = `${to.y * STAGE.height - 92}px`;
+        mark.style.left = `${to.x * STAGE.width + 62}px`;
+        mark.style.top = `${to.y * STAGE.height - 54}px`;
         mark.style.opacity = String(isDone ? back : 0);
         mark.style.scale = isDone ? "1" : "0.4";
         mark.dataset.end = board?.end ?? "none";
@@ -378,6 +402,15 @@ export const Explainer = () => {
       );
       pointer.style.translate = `${300 * (1 - arrived)}px ${260 * (1 - arrived)}px`;
       pointer.style.scale = String(1 - 0.14 * pressed);
+      // The keys stand under the first board until the others pour out of it.
+      const under = scene.projectBoard(0, 0.52);
+      keys.style.left = `${under.x * STAGE.width}px`;
+      keys.style.top = `${under.y * STAGE.height}px`;
+      keys.style.opacity = String(ease(300, 800, time) - ease(WARP_MS[0] - 500, WARP_MS[0], time));
+      const pressedKey = getPressedKey(0, time - PRESS_MS);
+      for (const key of keys.children)
+        if (key instanceof HTMLElement)
+          key.dataset.pressed = String(key.dataset.key === pressedKey);
       canvas.dataset.ready = "";
       frame = requestAnimationFrame(paint);
     });
@@ -465,11 +498,25 @@ export const Explainer = () => {
             />
           ))}
         </svg>
+        <div ref={keysRef} className="absolute grid -translate-x-1/2 grid-cols-3 gap-2.5">
+          {KEYS.map((key) => (
+            <span
+              key={key.name}
+              data-key={key.name}
+              className={cn(
+                "flex size-[72px] items-center justify-center rounded-2xl border-2 border-border bg-card font-sans text-4xl text-muted-foreground shadow-[0_5px_0_var(--border)] data-[pressed=true]:translate-y-[5px] data-[pressed=true]:border-[oklch(70%_0.16_250)] data-[pressed=true]:bg-[oklch(70%_0.16_250)]/25 data-[pressed=true]:text-foreground data-[pressed=true]:shadow-none",
+                key.className,
+              )}
+            >
+              {key.glyph}
+            </span>
+          ))}
+        </div>
         <div ref={marksRef}>
           {POINTED.map((place) => (
             <span
               key={`${place.column} ${place.row}`}
-              className="absolute flex size-16 -translate-1/2 items-center justify-center rounded-full bg-success text-4xl font-bold text-white opacity-0 shadow-raised transition-[scale] duration-200 ease-out data-[end=bug]:bg-destructive"
+              className="absolute flex size-12 -translate-1/2 items-center justify-center rounded-full bg-success text-3xl font-bold text-white opacity-0 shadow-raised transition-[scale] duration-200 ease-out data-[end=bug]:bg-destructive"
             />
           ))}
         </div>
@@ -477,7 +524,11 @@ export const Explainer = () => {
           ref={captionRef}
           className="absolute inset-y-0 left-20 flex flex-col items-start justify-center gap-12 text-foreground"
         >
-          <p className="font-sans text-8xl font-medium tracking-tight">Check all edge cases</p>
+          <p className="font-sans text-8xl leading-[1.05] font-medium tracking-tight">
+            Check all
+            <br />
+            edge cases
+          </p>
           <div
             ref={checkerRef}
             className="flex items-center gap-7 font-pixel text-8xl [&_svg]:size-24"
