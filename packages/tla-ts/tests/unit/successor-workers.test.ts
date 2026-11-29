@@ -195,4 +195,8 @@ describe("a check on several workers", () => {
       ]),
     );
   }, 300_000);
+
+  it("is the default only for a large program, whose workers start before its search ends", () => {
+    expect(checkGrid([]).stdout).toContain(" with 1 worker on ");
+  }, 120_000);
 });

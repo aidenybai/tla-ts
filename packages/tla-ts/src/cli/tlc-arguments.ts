@@ -10,7 +10,8 @@ export interface TlcArguments {
   configPath: string | undefined;
   seed: bigint | undefined;
   aril: bigint;
-  workers: number;
+  // The workers -workers asks for, or undefined, for TLC's one, or several for a large program.
+  workers: number | undefined;
   coverage: number | undefined;
   livenessCheck: string;
   dump: string[] | undefined;
@@ -50,6 +51,7 @@ export interface TlcArguments {
 export interface SeededArguments extends TlcArguments {
   seed: bigint;
   fingerprintIndex: number;
+  workers: number;
 }
 
 export interface RuntimeInvariantTemplate {
@@ -194,7 +196,7 @@ const createDefaults = (): TlcArguments => ({
   configPath: undefined,
   seed: undefined,
   aril: 0n,
-  workers: 1,
+  workers: undefined,
   coverage: undefined,
   livenessCheck: "default",
   dump: undefined,
@@ -698,8 +700,9 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
 
 const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 
-export const drawSeeds = (args: TlcArguments): SeededArguments => ({
+export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
+  workers: args.workers ?? workers,
   fingerprintIndex: args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIALS),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),
   // TLC seeds the simulator it draws a seed for without -aril.
