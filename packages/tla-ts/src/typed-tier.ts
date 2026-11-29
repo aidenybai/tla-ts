@@ -2169,6 +2169,12 @@ const getApplied = (program: Program, expression: Expression, frame: Frame) =>
     ? resolveDefinition(program, expression.operator)
     : undefined;
 
+const isUnenumerableConstant = (program: Program, expression: Expression, frame: Frame) => {
+  if (!isConstantExpression(program, expression, frame.scope)) return false;
+  const value = evaluateConstant(program, expression);
+  return typeof value === "object" && !isEnumerable(value);
+};
+
 const isInfiniteConstant = (program: Program, expression: Expression, frame: Frame) => {
   if (!isConstantExpression(program, expression, frame.scope)) return false;
   const value = evaluateConstant(program, expression);
@@ -3380,6 +3386,30 @@ const compileBuiltin = (
       emit: () =>
         `${operator === "=" ? "" : "!"}H.sameSubSeqs(${ranges.map((range) => range()).join(", ")})`,
     };
+  }
+  // TLC's isSubsetEq tests each element for membership in the other set, which needn't be enumerable.
+  if (
+    operator === "\\subseteq" &&
+    args.length === 2 &&
+    isUnenumerableConstant(program, args[1], frame)
+  ) {
+    const name = "@subseteq";
+    const location = expression.location;
+    return compileValue(
+      program,
+      {
+        kind: "Forall",
+        bounds: [{ pattern: { kind: "Name", name }, set: args[0] }],
+        body: {
+          kind: "Apply",
+          operator: "\\in",
+          args: [{ kind: "Identifier", name, location }, args[1]],
+          location,
+        },
+        location,
+      },
+      frame,
+    );
   }
   const values = args.map((arg) => compileValue(program, arg, frame));
   if (operator === "SubSeq" && values.length === 3) {
