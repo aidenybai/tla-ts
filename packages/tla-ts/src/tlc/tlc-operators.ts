@@ -25,6 +25,7 @@ import {
 import { createActionRecord, createTlcRecord, setTlcValue } from "./tlcext-operators";
 import { getRandomElement } from "./random";
 import {
+  addBoundedElement,
   ANY_SET,
   createFunction,
   createSet,
@@ -245,10 +246,14 @@ export const createTlcOperators = (
     if (!left) throw createModuleArgumentError("first", "@@", "function", leftValue);
     if (!right) throw createModuleArgumentError("second", "@@", "function", rightValue);
     const leftPairs = getWrittenPairs(left);
-    const addedPairs = getWrittenPairs(right).filter(
-      (pair) => !leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0])),
-    );
-    return createWrittenFunction([...leftPairs, ...addedPairs]);
+    const pairs: [Value, Value][] = [];
+    leftPairs.forEach((pair) => addBoundedElement(pairs, pair));
+    getWrittenPairs(right).forEach((pair) => {
+      if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
+        addBoundedElement(pairs, pair);
+      }
+    });
+    return createWrittenFunction(pairs);
   }),
   defineOperator("ToString", 1, (args) =>
     rankString(formatValue(getValue(args, 0, "ToString"), true)),
