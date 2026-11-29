@@ -428,6 +428,35 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("counts the arguments of a function that reads only arguments.length", () => {
+    const getSource = (expected: string) => `
+      function pair(a: number, b?: number) { if (arguments.length >= 2) return a + (b as number); return (c: number) => a + c; }
+      function count() { switch (arguments.length) { case 0: return "none"; case 1: return "one"; default: return "many"; } }
+      function tested(x?: number) { return arguments.length > 1 ? "extra" : x === undefined ? "missing" : "given"; }
+      function nested(a: number) { const inner = function () { return arguments.length; }; return arguments.length === 1 ? inner(a, a, a) : -1; }
+      function viaArrow(a: number) { const counted = () => arguments.length; return counted() + a; }
+      function indexed(a: number) { return arguments.length > 0 ? arguments[0] : a; }
+      function captured(a: number) { const isMore = () => arguments.length > 1; return isMore() ? "more" : a; }
+      const call = (f: Function, ...values: unknown[]) => f(...values);
+      const result = [pair(1, 2), (pair(1) as (c: number) => number)(5), call(pair, 1, 2, 3), call(count), call(count, 1), call(count, 1, 2), tested(), tested(1), call(tested, 1, 2), nested(4), viaArrow(2), indexed(7), captured(1), call(captured, 1, 2)].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(
+        (await checkScript(getSource("3,6,3,none,one,many,missing,given,extra,3,3,7,1,more")))
+          .message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource("3,6,3,none,one,many,missing,given,extra,3,3,7,1,less")))
+          .message,
+      ).toContain(THREW);
+    });
+  });
+
   describe("reads and writes an ordinary object's own data properties as [[Get]] and [[Set]] do", () => {
     const getSource = (expected: string) => `
       const o: any = { a: 1, b: "x" };
