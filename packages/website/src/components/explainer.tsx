@@ -79,17 +79,13 @@ const LAYOUTS = 32;
 // The camera looks down over the plain from in front of it. It starts `near` and ends `far`, and
 // the first board stands this part of the stage's width from the middle at each moment.
 const CAMERA = {
-  near: 16.5,
+  near: 19,
   far: 70,
+  lean: vec(0, 0.766, 0.643),
   halfAngle: 0.344,
-  besideCode: 0.3,
-  alone: -0.13,
+  besideCode: 0.275,
+  alone: -0.2,
   amongMany: -0.1,
-  // How far round the first board the camera stands, and how high over it, at the start, with
-  // the board alone, and over the plain. It never stops drifting.
-  turn: [-0.42, 0.24, 0.07],
-  tilt: [0.78, 0.8, 0.92],
-  drift: 0.1,
 };
 // The places the boards leave for: to the right of the first board, in rows before and behind it.
 const PLACES = Array.from({ length: 12 }, (_column, column) =>
@@ -292,29 +288,13 @@ export const Explainer = () => {
       const warped = WARP_EASE(
         Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0]))),
       );
-      // The camera closes in a little on the first board, and then draws back over the plain.
-      const distance =
-        CAMERA.near * (1 - 0.07 * ease(0, WARP_MS[0], time)) * (CAMERA.far / CAMERA.near) ** warped;
+      const distance = CAMERA.near * (CAMERA.far / CAMERA.near) ** warped;
       const reach = distance * CAMERA.halfAngle;
       const beside =
         CAMERA.besideCode +
         (CAMERA.alone - CAMERA.besideCode) * crossed +
         (CAMERA.amongMany - CAMERA.alone) * warped;
-      // The first board stands a little under the middle of the stage until the plain pours out.
-      const target = vec(
-        0.5 - beside * 2 * reach * (STAGE.width / STAGE.height),
-        0,
-        0.9 - 2.4 * (1 - crossed),
-      );
-      const turn =
-        CAMERA.turn[0] +
-        (CAMERA.turn[1] - CAMERA.turn[0]) * crossed +
-        (CAMERA.turn[2] - CAMERA.turn[1]) * warped +
-        CAMERA.drift * (time / LOOP_MS);
-      const tilt =
-        CAMERA.tilt[0] +
-        (CAMERA.tilt[1] - CAMERA.tilt[0]) * crossed +
-        (CAMERA.tilt[2] - CAMERA.tilt[1]) * warped;
+      const target = vec(0.5 - beside * 2 * reach * (STAGE.width / STAGE.height), 0, 0.9);
       const boards: PlainBoard[] = [
         {
           layout: names[0],
@@ -360,11 +340,7 @@ export const Explainer = () => {
         }
       scene.drawPlain(
         {
-          eye: vec(
-            target.x + Math.sin(turn) * Math.cos(tilt) * distance,
-            Math.sin(tilt) * distance,
-            target.z + Math.cos(turn) * Math.cos(tilt) * distance,
-          ),
+          eye: vec(target.x, CAMERA.lean.y * distance, target.z + CAMERA.lean.z * distance),
           target,
           reach,
           fog: [distance * 1.6, distance * 4],
@@ -441,10 +417,10 @@ export const Explainer = () => {
       pointer.style.translate = `${300 * (1 - arrived)}px ${260 * (1 - arrived)}px`;
       pointer.style.scale = String(1 - 0.14 * pressed);
       // The keys stand under the first board until the others pour out of it.
-      // The keys stand in the open under the first board: to its left at first, to its right
-      // once it has crossed the stage.
-      keys.style.left = `${1290 + (1260 - 1290) * crossed}px`;
-      keys.style.top = `${850 + (760 - 850) * crossed}px`;
+      // The keys stand under the first board until the others pour out of it.
+      const under = scene.projectBoard(0, 0.52);
+      keys.style.left = `${under.x * STAGE.width}px`;
+      keys.style.top = `${under.y * STAGE.height}px`;
       keys.style.opacity = String(ease(300, 800, time) - ease(WARP_MS[0] - 500, WARP_MS[0], time));
       const pressedKey = getPressedKey(0, time - PRESS_MS);
       for (const key of keys.children)
