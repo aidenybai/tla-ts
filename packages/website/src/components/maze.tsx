@@ -64,7 +64,10 @@ export const Maze = (props: MazeProps) => {
     return () => removeEventListener("keydown", handleKey);
   });
   return (
-    <div ref={rootRef} className="flex flex-col gap-2">
+    <div
+      ref={rootRef}
+      className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[9rem_minmax(0,1fr)] max-sm:items-start max-sm:gap-x-3"
+    >
       <MazeBoard
         label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
         view={{
@@ -84,7 +87,7 @@ export const Maze = (props: MazeProps) => {
           );
           if (direction) call(direction);
         }}
-        className={cn(hasBug && "motion-safe:animate-shake")}
+        className={cn("max-sm:row-span-2", hasBug && "motion-safe:animate-shake")}
       >
         {!isTouch && (
           <button
@@ -120,20 +123,27 @@ export const Maze = (props: MazeProps) => {
         )}
       </MazeBoard>
       {isTouch && (
-        <div className="flex justify-center gap-2">
-          {[DIRECTIONS[1], DIRECTIONS[0], DIRECTIONS[2], DIRECTIONS[3]].map((direction) => (
+        <div className="grid grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:row-start-2 max-sm:self-end max-sm:justify-self-start">
+          {DIRECTIONS.map((direction) => (
             <Button
               key={direction.name}
               aria-label={`Move ${direction.name}`}
               onClick={() => call(direction)}
-              className="size-11 text-base text-foreground"
+              className={cn(
+                "size-11 text-base text-foreground",
+                direction.name === "up" && "col-start-2",
+                direction.name === "left" && "col-start-1",
+              )}
             >
               {direction.glyph}
             </Button>
           ))}
         </div>
       )}
-      <p aria-live="polite" className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground">
+      <p
+        aria-live="polite"
+        className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground max-sm:col-start-2 max-sm:row-start-1 max-sm:px-0"
+      >
         {hasBug
           ? "The wall has a gap. Run the code, and TLA-ts finds it without being told."
           : "Walls are meant to close the heart in. Find a way to it."}

@@ -56,8 +56,9 @@ export const MazeReplay = (props: MazeReplayProps) => {
   const square = getSquare(tried);
   const cameFrom = parent && getSquare(parent);
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[9rem_minmax(0,1fr)] max-sm:items-start max-sm:gap-x-3">
       <MazeBoard
+        className="max-sm:row-span-3"
         label="The maze, with the robot making each move TLA-ts tried."
         view={{
           player: square,
@@ -88,7 +89,7 @@ export const MazeReplay = (props: MazeReplayProps) => {
           variant="link"
           size="inline"
           onClick={props.onClose}
-          className="self-start px-1 pb-0.5 text-xs"
+          className="self-start justify-self-start px-1 pb-0.5 text-xs"
         >
           Play it yourself
         </Button>
