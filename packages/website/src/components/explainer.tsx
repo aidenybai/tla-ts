@@ -6,6 +6,7 @@ import { examples } from "virtual:site-data";
 import type { Token } from "@/lib/site-data";
 import { vec } from "@/lib/sandbox-figure";
 import { Code } from "./code";
+import { Logo } from "./logo";
 import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
 
 const EXAMPLE = examples[0];
@@ -38,13 +39,8 @@ const SNIPPET = {
       breakBefore(line, "return;", "    ").flatMap((row) => breakBefore(row, "MAP[y][x]", "  ")),
     ),
 };
-// The rows of the check, which are the last of the code.
-const CHECK_ROWS = 2;
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
-// Where the check stands on the stage while the boards are checked.
-const CHECK_TOP = 545;
-
 const STAGE = { width: 1920, height: 1080 };
 const LOOP_MS = 18_000;
 // The play button over the first board is pressed at this moment, and the board's check starts.
@@ -83,11 +79,11 @@ const LAYOUTS = 32;
 // The camera looks down over the plain from in front of it. It starts `near` and ends `far`, and
 // the first board stands this part of the stage's width from the middle at each moment.
 const CAMERA = {
-  near: 21,
+  near: 19,
   far: 46,
   lean: vec(0, 0.766, 0.643),
   halfAngle: 0.344,
-  besideCode: 0.3,
+  besideCode: 0.275,
   alone: -0.2,
   amongMany: 0.15,
 };
@@ -227,11 +223,10 @@ export const Explainer = () => {
   const playRef = useRef<HTMLDivElement>(null);
   const pointerRef = useRef<SVGSVGElement>(null);
   const titleRef = useRef<HTMLDivElement>(null);
-  const captionRef = useRef<HTMLParagraphElement>(null);
-  const innerRef = useRef<HTMLDivElement>(null);
+  const captionRef = useRef<HTMLDivElement>(null);
+  const checkerRef = useRef<HTMLDivElement>(null);
   const arrowsRef = useRef<SVGSVGElement>(null);
   const marksRef = useRef<HTMLDivElement>(null);
-  const badgeRef = useRef<HTMLDivElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -245,23 +240,9 @@ export const Explainer = () => {
     const pointer = pointerRef.current;
     const title = titleRef.current;
     const caption = captionRef.current;
-    const inner = innerRef.current;
     const arrows = arrowsRef.current;
     const marks = marksRef.current;
-    const badge = badgeRef.current;
-    if (
-      !canvas ||
-      !code ||
-      !play ||
-      !pointer ||
-      !title ||
-      !caption ||
-      !inner ||
-      !arrows ||
-      !marks ||
-      !badge
-    )
-      return;
+    if (!canvas || !code || !play || !pointer || !title || !caption || !arrows || !marks) return;
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -269,10 +250,6 @@ export const Explainer = () => {
     const scene = createMazeScene(canvas, LAYOUT_LIST[0].map);
     if (!scene) return;
     const names = LAYOUT_LIST.map((layout) => scene.addLayout(layout.map, layout.tried));
-    // Every line of the code but its check dims while the boards are checked.
-    const dimmed = [...inner.querySelectorAll<HTMLElement>("[data-line]")].filter(
-      (line) => Number(line.dataset.line) <= SNIPPET.lines.length - CHECK_ROWS,
-    );
     // ?at=4000 holds the loop at one moment, for a still.
     const held = new URLSearchParams(location.search).get("at");
     const startedAt = performance.now();
@@ -353,24 +330,18 @@ export const Explainer = () => {
       title.style.opacity = String(titled);
       const back = ease(RETURN_MS[0], RETURN_MS[1], time) - titled;
       const stage = canvas.getBoundingClientRect();
-      const check = inner.querySelector<HTMLElement>(`[data-line="${SNIPPET.lines.length}"]`);
-      const from = inner
-        .querySelector<HTMLElement>(`[data-line="${SNIPPET.lines.length - CHECK_ROWS + 1}"]`)
-        ?.getBoundingClientRect();
-      // The end of the check's last row of text, where the arrows leave it.
-      const text = document.createRange();
-      if (check) text.selectNodeContents(check);
-      const written = [...text.getClientRects()].at(-1) ?? stage;
+      const checker = checkerRef.current?.getBoundingClientRect();
       for (const [index, place] of POINTED.entries()) {
         const arrow = arrows.children[index + 1];
         const mark = marks.children[index];
-        if (!(arrow instanceof SVGPathElement) || !(mark instanceof HTMLElement) || !from) continue;
+        if (!(arrow instanceof SVGPathElement) || !(mark instanceof HTMLElement) || !checker)
+          continue;
         const since = time - ARROWS_MS - index * HOP_MS;
         const drawn = ease(0, HOP_MS * 0.6, since);
         const to = scene.projectBoard(place.column, place.row);
         const start = {
-          x: ((written.right - stage.left) / stage.width) * STAGE.width + 24,
-          y: ((written.top + written.height / 2 - stage.top) / stage.height) * STAGE.height,
+          x: ((checker.right - stage.left) / stage.width) * STAGE.width + 28,
+          y: ((checker.top + checker.height / 2 - stage.top) / stage.height) * STAGE.height,
         };
         const end = { x: to.x * STAGE.width - 130, y: to.y * STAGE.height };
         const run = end.x - start.x;
@@ -391,27 +362,11 @@ export const Explainer = () => {
         mark.dataset.end = board?.end ?? "none";
         mark.textContent = board?.end === "bug" ? "✕" : "✓";
       }
-      // Only the check comes back: the lines over it and the file's name are gone by then.
-      const isBack = time >= RETURN_MS[0];
-      for (const line of dimmed) line.style.opacity = isBack ? "0" : "1";
-      badge.style.opacity = isBack ? "0" : "1";
       const captioned = ease(RETURN_MS[0], RETURN_MS[1], time);
       caption.style.opacity = String(captioned - titled);
       caption.style.translate = `0 ${24 * (1 - captioned)}px`;
-      code.style.opacity = String(Math.max(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time), back));
-      // The code leaves to the left, and its check comes back as its heading does, from below.
-      code.style.translate =
-        time < RETURN_MS[0]
-          ? `${-160 * crossed}px 0`
-          : `0 ${24 * (1 - ease(RETURN_MS[0], RETURN_MS[1], time))}px`;
-      // The check rises to the middle of the stage once the lines over it are gone.
-      const within = inner.getBoundingClientRect();
-      const rise =
-        from && time >= RETURN_MS[0]
-          ? CHECK_TOP -
-            (((from.top - within.top) / stage.height) * STAGE.height + inner.offsetTop * CODE_ZOOM)
-          : 0;
-      inner.style.translate = `0 ${rise / CODE_ZOOM}px`;
+      code.style.opacity = String(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time));
+      code.style.translate = `${-160 * crossed}px 0`;
       const pressed = ease(PRESS_MS - 140, PRESS_MS, time) - ease(PRESS_MS, PRESS_MS + 160, time);
       play.style.opacity = String(1 - ease(PRESS_MS + 120, PRESS_MS + 420, time));
       play.style.scale = String(
@@ -448,12 +403,11 @@ export const Explainer = () => {
           ref={codeRef}
           className="absolute inset-y-0 left-20 flex flex-col items-start justify-center pb-10"
         >
-          <div ref={badgeRef} className="flex h-20 items-center gap-5">
+          <div className="flex h-20 items-center gap-5">
             <TypeScriptMark className="size-14 text-3xl" />
             <span className="font-mono text-4xl text-muted-foreground">maze.ts</span>
           </div>
           <div
-            ref={innerRef}
             style={{ zoom: CODE_ZOOM, width: 1110 / CODE_ZOOM }}
             className="relative *:rounded-none *:bg-transparent *:p-0 *:shadow-none"
           >
@@ -464,7 +418,7 @@ export const Explainer = () => {
         </div>
         <div
           ref={playRef}
-          className="absolute top-1/2 left-[80%] flex size-36 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
+          className="absolute top-1/2 left-[77.5%] flex size-40 -translate-1/2 items-center justify-center rounded-full border-2 border-[oklch(40%_0.1_152)] bg-linear-to-b from-[oklch(58%_0.13_152)] to-[oklch(49%_0.12_152)] text-white shadow-[inset_0_2px_0_rgb(255_255_255/0.3),0_12px_40px_rgb(0_0_0/0.45)]"
         >
           <Play weight="fill" className="ml-2 size-20" />
         </div>
@@ -472,7 +426,7 @@ export const Explainer = () => {
           ref={pointerRef}
           aria-hidden
           viewBox="0 0 24 24"
-          className="absolute top-[calc(50%+1rem)] left-[calc(80%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
+          className="absolute top-[calc(50%+1rem)] left-[calc(77.5%+1rem)] size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
         >
           <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
         </svg>
@@ -519,12 +473,19 @@ export const Explainer = () => {
             />
           ))}
         </div>
-        <p
+        <div
           ref={captionRef}
-          className="absolute top-[395px] left-20 font-sans text-8xl font-medium tracking-tight text-foreground"
+          className="absolute inset-y-0 left-20 flex flex-col items-start justify-center gap-12 text-foreground"
         >
-          Check all edge cases
-        </p>
+          <p className="font-sans text-8xl font-medium tracking-tight">Check all edge cases</p>
+          <div
+            ref={checkerRef}
+            className="flex items-center gap-7 font-pixel text-8xl [&_svg]:size-24"
+          >
+            <Logo />
+            TLA-ts
+          </div>
+        </div>
         <div
           ref={titleRef}
           className="absolute inset-0 flex flex-col items-center justify-center gap-10 text-foreground"
