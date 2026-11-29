@@ -875,10 +875,9 @@ export const Explainer = () => {
         </div>
         <p
           ref={nameRef}
-          className="absolute inset-0 flex flex-col items-center justify-center gap-2 font-sans text-8xl font-medium tracking-tight text-muted-foreground"
+          className="absolute inset-0 flex items-center justify-center font-sans text-[170px] font-medium tracking-tight text-foreground"
         >
-          A bug you can find with
-          <span className="text-[170px] leading-[1.1] text-foreground">formal verification</span>
+          formal verification
         </p>
         <div
           ref={languageRef}
