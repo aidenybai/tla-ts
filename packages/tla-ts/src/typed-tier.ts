@@ -4333,6 +4333,16 @@ const getUsedNames = (expression: LetExpression) => {
   return names;
 };
 
+// A RECURSIVE definition in a LET applies itself.
+const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierScope => {
+  const inner = new Map(scope);
+  return inner.set(definition.name, {
+    kind: "Operator",
+    definition,
+    scope: definition.isRecursive ? inner : scope,
+  });
+};
+
 // Binds the definitions of a LET, each compiled where the LET is.
 const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
@@ -4353,11 +4363,7 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
       definition.params.length > 0 ||
       (typeof constant === "object" && !isEnumerable(constant))
     ) {
-      return withBinding(current, definition.name, {
-        kind: "Operator",
-        definition,
-        scope: current,
-      });
+      return bindOperator(current, definition);
     }
     if (constant !== undefined) {
       return withBinding(current, definition.name, {
@@ -4505,11 +4511,7 @@ const bindActionLet = (program: Program, expression: LetExpression, frame: Frame
       hasPrime(definition.body) ||
       isBranching(program, definition.body, current)
     ) {
-      return withBinding(current, definition.name, {
-        kind: "Operator",
-        definition,
-        scope: current,
-      });
+      return bindOperator(current, definition);
     }
     const value = compileValue(program, definition.body, { ...frame, scope: current });
     const name = getName(program, "l");
