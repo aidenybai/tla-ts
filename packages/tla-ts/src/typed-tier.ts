@@ -2972,15 +2972,21 @@ const getFunctionExpansion = (
       definition.params.length === 0 &&
       construction.kind === "FunctionConstruction" &&
       !isRecursiveConstruction(construction) &&
-      construction.bounds.length === 1 &&
-      construction.bounds[0].pattern.kind === "Name";
+      isExpandable(construction.bounds, expression.args);
     return isExpanded
       ? expandFunction(program, expression, frame, definition, construction)
       : undefined;
   }
-  if (definition.isSelfReferential || definition.bounds.length !== 1) return unsupported();
+  if (definition.isSelfReferential || !isExpandable(definition.bounds, expression.args)) {
+    return unsupported();
+  }
   return expandFunction(program, expression, frame, definition, definition);
 };
+
+// TLC's Tool#getFcnContext binds each parameter to its own argument where the arguments match them.
+const isExpandable = (bounds: Bound[], args: Expression[]) =>
+  bounds.every((bound) => bound.pattern.kind === "Name") &&
+  (bounds.length === 1 || args.length === bounds.length);
 
 const expandFunction = (
   program: Program,
@@ -2989,23 +2995,37 @@ const expandFunction = (
   definition: Definition,
   construction: FunctionConstructionExpression | FunctionDefinition,
 ) => {
-  const bound = construction.bounds[0];
-  if (bound.pattern.kind !== "Name") return unsupported();
-  const argument = compileValue(program, getArgument(expression.args, expression.location), frame);
-  const name = getName(program, "a");
-  const isInDomain = compileMembership(
-    program,
-    { type: argument.type, emit: () => name },
-    bound.set,
-    { ...frame, scope: new Map() },
-  );
+  const bounds = construction.bounds;
+  const args =
+    bounds.length === 1 ? [getArgument(expression.args, expression.location)] : expression.args;
+  const parameters = bounds.map((bound, index) => {
+    const pattern = bound.pattern;
+    if (pattern.kind !== "Name") return unsupported();
+    const argument = compileValue(program, args[index], frame);
+    const name = getName(program, "a");
+    const isInDomain = compileMembership(
+      program,
+      { type: argument.type, emit: () => name },
+      bound.set,
+      { ...frame, scope: new Map() },
+    );
+    return { parameter: pattern.name, argument, name, isInDomain };
+  });
+  const names = parameters.map((parameter) => parameter.name).join(", ");
+  const getDomainCode = () =>
+    parameters.map((parameter) => `(${parameter.isInDomain.emit()})`).join(" && ");
   return {
     definition,
     body: construction.body,
-    scope: bindCode(new Map(), bound.pattern.name, argument.type, name),
+    scope: parameters.reduce<TierScope>(
+      (scope, parameter) =>
+        bindCode(scope, parameter.parameter, parameter.argument.type, parameter.name),
+      new Map(),
+    ),
     apply: (body: () => string) =>
-      `((${name}) => (${isInDomain.emit()} ? ${body()} : H.deopt()))(${argument.emit()})`,
-    declare: () => `const ${name} = ${argument.emit()}; if (!(${isInDomain.emit()})) H.deopt();`,
+      `((${names}) => (${getDomainCode()} ? ${body()} : H.deopt()))(${parameters.map((parameter) => parameter.argument.emit()).join(", ")})`,
+    declare: () =>
+      `${parameters.map((parameter) => `const ${parameter.name} = ${parameter.argument.emit()};`).join(" ")} if (!(${getDomainCode()})) H.deopt();`,
   };
 };
 
