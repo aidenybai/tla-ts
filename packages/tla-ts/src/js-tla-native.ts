@@ -84,30 +84,48 @@ const createShape = (written: string[]) => {
   };
 };
 
-const numberShape = createShape(["k", "neg", "i", "m", "e"]);
-const valueShape = createShape(["type", "value"]);
-const typeShape = createShape(["type"]);
-const arrayShape = createShape(["type", "elems"]);
+type Shape = ReturnType<typeof createShape>;
+
+interface Shapes {
+  number: Shape;
+  value: Shape;
+  type: Shape;
+  array: Shape;
+  ok: Shape;
+  completion: Shape;
+}
+
+// A check's string order sorts a shape's fields, so each check makes its own shapes.
+const createShapes = (): Shapes => ({
+  number: createShape(["k", "neg", "i", "m", "e"]),
+  value: createShape(["type", "value"]),
+  type: createShape(["type"]),
+  array: createShape(["type", "elems"]),
+  ok: createShape(["s", "c"]),
+  completion: createShape(["type", "value", "target"]),
+});
 
 // ESNumber's IntLimit: a Number of kind "int" is an integer strictly within it.
 const INT_LIMIT = 1073741824;
 
-const createNumber = (number: Value) => valueShape(["number", number]);
-const createInt = (int: number) =>
-  createNumber(numberShape(["int", int < 0, int, createTuple([]), 0]));
-const createNegativeZero = () => createNumber(numberShape(["nzero", true, 0, createTuple([]), 0]));
-const createBool = (isTrue: boolean) => valueShape(["boolean", isTrue]);
-const createBail = () => typeShape(["bail"]);
+const createNumber = (shapes: Shapes, number: Value) => shapes.value(["number", number]);
+const createInt = (shapes: Shapes, int: number) =>
+  createNumber(shapes, shapes.number(["int", int < 0, int, createTuple([]), 0]));
+const createNegativeZero = (shapes: Shapes) =>
+  createNumber(shapes, shapes.number(["nzero", true, 0, createTuple([]), 0]));
+const createBool = (shapes: Shapes, isTrue: boolean) => shapes.value(["boolean", isTrue]);
+const createBail = (shapes: Shapes) => shapes.type(["bail"]);
 // LArray of a list of lowered values, or undefined where one isn't a lowered value.
-const createArray = (elements: Value[]) =>
+const createArray = (shapes: Shapes, elements: Value[]) =>
   elements.some((element) => getType(element) === undefined)
     ? undefined
     : elements.some((element) => getType(element) === "bail")
-      ? createBail()
-      : arrayShape(["larray", createTuple(elements)]);
+      ? createBail(shapes)
+      : shapes.array(["larray", createTuple(elements)]);
 
 // IntV(n) for an integer n, where it's an "int" Number, or undefined.
-const toInt = (int: number) => (-INT_LIMIT < int && int < INT_LIMIT ? createInt(int) : undefined);
+const toInt = (shapes: Shapes, int: number) =>
+  -INT_LIMIT < int && int < INT_LIMIT ? createInt(shapes, int) : undefined;
 
 // The integer of a Number of kind "int", or undefined for any other value.
 const getInt = (value: Value | undefined) => {
@@ -151,11 +169,11 @@ const getTruth = (value: Value) => {
 const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
 
 // The value of a key of a lowered object's vals, or LBail.
-const getProperty = (object: Value, key: Value) => {
+const getProperty = (shapes: Shapes, object: Value, key: Value) => {
   const values = getField(object, "vals");
   if (!isFunction(values)) return undefined;
   const index = values.domain.findIndex((inner) => valuesEqual(inner, key));
-  return index === -1 ? createBail() : values.range[index];
+  return index === -1 ? createBail(shapes) : values.range[index];
 };
 
 // [o EXCEPT !.vals[k] = v] for a key that o's vals has.
@@ -185,27 +203,29 @@ const keepElements = (list: Value[], test: (element: Value) => boolean | undefin
   return tests.includes(undefined) ? undefined : list.filter((_, index) => tests[index]);
 };
 
-const createSet = (elements: Value[] | undefined) =>
-  elements && arrayShape(["lset", createTuple(elements)]);
+const createSet = (shapes: Shapes, elements: Value[] | undefined) =>
+  elements && shapes.array(["lset", createTuple(elements)]);
 
 // NumberOperation of two "int" Numbers, where its result is an "int" Number or -0.
-const getArithmetic = (operator: Value, left: number, right: number) => {
-  if (operator === "+") return toInt(left + right);
-  if (operator === "-") return toInt(left - right);
+const getArithmetic = (shapes: Shapes, operator: Value, left: number, right: number) => {
+  if (operator === "+") return toInt(shapes, left + right);
+  if (operator === "-") return toInt(shapes, left - right);
   if (operator === "*") {
     if (left <= -32768 || left >= 32768 || right <= -32768 || right >= 32768) return undefined;
     const product = left * right;
-    return product === 0 && (left < 0 || right < 0) ? createNegativeZero() : createInt(product);
+    return product === 0 && (left < 0 || right < 0)
+      ? createNegativeZero(shapes)
+      : createInt(shapes, product);
   }
   if (operator === "%") {
     if (right === 0) return undefined;
-    if (left === 0) return createInt(0);
+    if (left === 0) return createInt(shapes, 0);
     const remainder = Math.abs(left) % Math.abs(right);
     return left > 0
-      ? createInt(remainder)
+      ? createInt(shapes, remainder)
       : remainder === 0
-        ? createNegativeZero()
-        : createInt(-remainder);
+        ? createNegativeZero(shapes)
+        : createInt(shapes, -remainder);
   }
   return undefined;
 };
@@ -222,8 +242,8 @@ const getRelation = (operator: Value, left: number, right: number) =>
           : undefined;
 
 // The results of a callback on a list's elements and their indices, in order.
-const getResults = (elements: Value[], callback: OperatorValue) =>
-  elements.map((element, index) => callback.call([element, createInt(index)]));
+const getResults = (shapes: Shapes, elements: Value[], callback: OperatorValue) =>
+  elements.map((element, index) => callback.call([element, createInt(shapes, index)]));
 
 // The index of the first result that bails or fails test, or -1; undefined where test can't tell.
 const findStop = (results: Value[], test: (truth: boolean) => boolean) => {
@@ -294,6 +314,7 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
 
 export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
+  const shapes = createShapes();
   // An operator of values, which falls back where an argument is an operator.
   const defineValues = (
     name: string,
@@ -311,18 +332,18 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
       const elements = getList(getField(args[0], "elems"));
       if (elements === undefined) return undefined;
-      const results = getResults(elements, callback);
+      const results = getResults(shapes, elements, callback);
       const stop = findStop(results, test);
       return stop === undefined
         ? undefined
         : stop === -1
-          ? createBool(isAll)
+          ? createBool(shapes, isAll)
           : getType(results[stop]) === "bail"
-            ? createBail()
-            : createBool(!isAll);
+            ? createBail(shapes)
+            : createBool(shapes, !isAll);
     });
   return [
     defineValues("IsLComposite", 1, (args) => {
@@ -339,13 +360,13 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
     }),
     defineValues("LOwn", 1, (args) => {
       const type = getType(args[0]);
-      return type === undefined ? undefined : COMPOSITES.has(type) ? createBail() : args[0];
+      return type === undefined ? undefined : COMPOSITES.has(type) ? createBail(shapes) : args[0];
     }),
     defineValues("LTruthy", 1, (args) => getTruthy(args[0])),
     defineValues("LNot", 1, (args) => {
       if (getType(args[0]) === "bail") return args[0];
       const truth = getTruthy(args[0]);
-      return truth === undefined ? undefined : createBool(!truth);
+      return truth === undefined ? undefined : createBool(shapes, !truth);
     }),
     defineValues("LValue", 1, (args) => {
       const type = getType(args[0]);
@@ -354,7 +375,7 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
     defineValues("LGet", 2, (args) => {
       const type = getType(args[0]);
       if (type === undefined) return undefined;
-      if (type === "lobject") return getProperty(args[0], args[1]);
+      if (type === "lobject") return getProperty(shapes, args[0], args[1]);
       lengthUnits ??= getUnits("length");
       sizeUnits ??= getUnits("size");
       const length =
@@ -365,7 +386,11 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
             : type === "lmap" && valuesEqual(args[1], sizeUnits)
               ? getList(getField(args[0], "keys"))?.length
               : -1;
-      return length === undefined ? undefined : length === -1 ? createBail() : toInt(length);
+      return length === undefined
+        ? undefined
+        : length === -1
+          ? createBail(shapes)
+          : toInt(shapes, length);
     }),
     defineValues("LIsIndex", 3, (args) => {
       if (getType(args[1]) !== "number") return getType(args[1]) === undefined ? undefined : false;
@@ -385,37 +410,40 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         if (elements !== undefined && int !== undefined && int >= 0 && int < elements.length) {
           return elements[int];
         }
-        return getType(args[1]) === undefined || elements === undefined ? undefined : createBail();
+        return getType(args[1]) === undefined || elements === undefined
+          ? undefined
+          : createBail(shapes);
       }
       if (type === "lobject" && getType(args[1]) === "string") {
         const key = getField(args[1], "value");
-        return key === undefined ? undefined : getProperty(args[0], key);
+        return key === undefined ? undefined : getProperty(shapes, args[0], key);
       }
-      return type === undefined || getType(args[1]) === undefined ? undefined : createBail();
+      return type === undefined || getType(args[1]) === undefined ? undefined : createBail(shapes);
     }),
     defineValues("LArith", 3, (args) => {
       const left = getInt(args[1]);
       const right = getInt(args[2]);
-      if (left !== undefined && right !== undefined) return getArithmetic(args[0], left, right);
+      if (left !== undefined && right !== undefined)
+        return getArithmetic(shapes, args[0], left, right);
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
       if (leftType === "number" && rightType === "number") return undefined;
       return args[0] === "+" && leftType === "string" && rightType === "string"
         ? undefined
-        : createBail();
+        : createBail(shapes);
     }),
     defineValues("LRelation", 3, (args) => {
       const left = getInt(args[1]);
       const right = getInt(args[2]);
       if (left !== undefined && right !== undefined) {
         const relation = getRelation(args[0], left, right);
-        return relation === undefined ? undefined : createBool(relation);
+        return relation === undefined ? undefined : createBool(shapes, relation);
       }
       const leftType = getType(args[1]);
       const rightType = getType(args[2]);
       if (leftType === undefined || rightType === undefined) return undefined;
-      return leftType === "number" && rightType === "number" ? undefined : createBail();
+      return leftType === "number" && rightType === "number" ? undefined : createBail(shapes);
     }),
     defineValues("LStrict", 2, (args) => {
       const leftType = getType(args[0]);
@@ -423,16 +451,16 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
       if (leftType === undefined || rightType === undefined) return undefined;
       if (PRIMITIVES.has(leftType) && PRIMITIVES.has(rightType)) {
         const isEqual = isStrictlyEqual(args[0], args[1]);
-        return isEqual === undefined ? undefined : createBool(isEqual);
+        return isEqual === undefined ? undefined : createBool(shapes, isEqual);
       }
       return (PRIMITIVES.has(leftType) && COMPOSITES.has(rightType)) ||
         (COMPOSITES.has(leftType) && PRIMITIVES.has(rightType))
-        ? createBool(false)
-        : createBail();
+        ? createBool(shapes, false)
+        : createBail(shapes);
     }),
     defineValues("LPut", 3, (args) => {
       if (getType(args[0]) !== "lobject" || getType(args[2]) === undefined) return undefined;
-      if (getType(args[2]) === "bail") return createBail();
+      if (getType(args[2]) === "bail") return createBail(shapes);
       const values = getField(args[0], "vals");
       return isFunction(values) && values.domain.some((key) => valuesEqual(key, args[1]))
         ? setProperty(args[0], args[1], args[2])
@@ -441,7 +469,7 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
     defineValues("LAssign", 3, (args) => {
       const valueType = getType(args[2]);
       if (valueType === undefined) return undefined;
-      if (valueType === "bail") return createBail();
+      if (valueType === "bail") return createBail(shapes);
       const type = getType(args[0]);
       if (type === "lobject" && getType(args[1]) === "string") {
         const key = getField(args[1], "value");
@@ -467,26 +495,26 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         return undefined;
       }
       return elements.some((element) => getType(element) === "bail")
-        ? createBail()
-        : arrayShape(["larray", args[0]]);
+        ? createBail(shapes)
+        : shapes.array(["larray", args[0]]);
     }),
     defineValues("LSlice", 3, (args) => {
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
       const elements = getList(getField(args[0], "elems"));
       if (elements === undefined) return undefined;
       const start = getRelative(args[1], elements.length, 0);
       const end = getRelative(args[2], elements.length, elements.length);
       if (start === undefined || end === undefined) return undefined;
       return start < 0 || end < 0
-        ? createBail()
-        : createArray(elements.slice(start, Math.max(end, start)));
+        ? createBail(shapes)
+        : createArray(shapes, elements.slice(start, Math.max(end, start)));
     }),
     define("LResults", 2, (args) => {
       const elements = isOperator(args[0]) ? undefined : getList(args[0]);
       return elements === undefined || !isOperator(args[1])
         ? undefined
-        : createTuple(getResults(elements, args[1]));
+        : createTuple(getResults(shapes, elements, args[1]));
     }),
     defineStop("LEvery", (truth) => truth, true),
     defineStop("LSome", (truth) => !truth, false),
@@ -494,22 +522,22 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
       const elements = getList(getField(args[0], "elems"));
       if (elements === undefined) return undefined;
-      return createArray(getResults(elements, callback));
+      return createArray(shapes, getResults(shapes, elements, callback));
     }),
     defineValues("LSetMethod", 3, (args) => {
       const receiverType = getType(args[0]);
       const otherType = getType(args[2]);
       if (receiverType === undefined || otherType === undefined) return undefined;
-      if (receiverType !== "lset" || otherType !== "lset") return createBail();
+      if (receiverType !== "lset" || otherType !== "lset") return createBail(shapes);
       const left = getList(getField(args[0], "elems"));
       const right = getList(getField(args[2], "elems"));
       if (left === undefined || right === undefined) return undefined;
       const types = [...left, ...right].map(getType);
       if (types.includes(undefined)) return undefined;
-      if (types.some((type) => COMPOSITES.has(type ?? ""))) return createBail();
+      if (types.some((type) => COMPOSITES.has(type ?? ""))) return createBail(shapes);
       const isIn = (list: Value[]) => (element: Value) => hasElement(list, element);
       const isOut = (list: Value[]) => (element: Value) => {
         const has = hasElement(list, element);
@@ -524,24 +552,25 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         return hases.includes(true) ? false : hases.includes(undefined) ? undefined : true;
       };
       const toBool = (truth: boolean | undefined) =>
-        truth === undefined ? undefined : createBool(truth);
+        truth === undefined ? undefined : createBool(shapes, truth);
       switch (args[1]) {
         case "union": {
           const kept = keepElements(right, isOut(left));
-          return createSet(kept && [...left, ...kept]);
+          return createSet(shapes, kept && [...left, ...kept]);
         }
         case "intersection":
           return createSet(
+            shapes,
             left.length <= right.length
               ? keepElements(left, isIn(right))
               : keepElements(right, isIn(left)),
           );
         case "difference":
-          return createSet(keepElements(left, isOut(right)));
+          return createSet(shapes, keepElements(left, isOut(right)));
         case "symmetricDifference": {
           const leftKept = keepElements(left, isOut(right));
           const rightKept = keepElements(right, isOut(left));
-          return createSet(leftKept && rightKept && [...leftKept, ...rightKept]);
+          return createSet(shapes, leftKept && rightKept && [...leftKept, ...rightKept]);
         }
         case "isSubsetOf":
           return toBool(left.length <= right.length ? isEvery(left, right) : false);
@@ -550,22 +579,25 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         case "isDisjointFrom":
           return toBool(isNone(left, right));
         default:
-          return createBail();
+          return createBail(shapes);
       }
     }),
     define("LFilter", 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
       if (getType(args[0]) !== "larray")
-        return getType(args[0]) === undefined ? undefined : createBail();
+        return getType(args[0]) === undefined ? undefined : createBail(shapes);
       const elements = getList(getField(args[0], "elems"));
       if (elements === undefined) return undefined;
-      const results = getResults(elements, callback);
-      if (results.some((result) => getType(result) === "bail")) return createBail();
+      const results = getResults(shapes, elements, callback);
+      if (results.some((result) => getType(result) === "bail")) return createBail(shapes);
       const truths = results.map(getTruthy);
       return truths.some((truth) => truth === undefined)
         ? undefined
-        : createArray(elements.filter((_, index) => truths[index]));
+        : createArray(
+            shapes,
+            elements.filter((_, index) => truths[index]),
+          );
     }),
   ];
 };
@@ -646,10 +678,10 @@ const getDouble = (finite: Finite) =>
 // result other than 0 or -0: NumIntNum for an integer strictly within 2^30, and MkNum("fin", ...)
 // of its odd mantissa otherwise. Undefined for 0, -0, NaN, and the infinities, which the TLA+ gives
 // as constants that print their fields in another order.
-const createNumberRecord = (value: number) => {
+const createNumberRecord = (shapes: Shapes, value: number) => {
   if (!Number.isFinite(value) || value === 0) return undefined;
   if (Number.isInteger(value) && Math.abs(value) < INT_LIMIT) {
-    return numberShape(["int", value < 0, value, createTuple([]), 0]);
+    return shapes.number(["int", value < 0, value, createTuple([]), 0]);
   }
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value);
@@ -661,7 +693,7 @@ const createNumberRecord = (value: number) => {
   const limbs: Value[] = [];
   for (let rest = significand >> BigInt(zeros); rest > 0n; rest /= LIMB)
     limbs.push(Number(rest % LIMB));
-  return numberShape([
+  return shapes.number([
     "fin",
     value < 0,
     0,
@@ -674,6 +706,7 @@ const createNumberRecord = (value: number) => {
 // that JavaScript computes, which IEEE 754 rounds as ESNumber does, is finite and nonzero.
 const defineFinite = (
   define: ReturnType<typeof createDefine>,
+  shapes: Shapes,
   name: string,
   compute: (left: number, right: number) => number,
 ) =>
@@ -682,7 +715,7 @@ const defineFinite = (
     const right = getFinite(getValue(args[1]));
     return left === undefined || right === undefined
       ? undefined
-      : createNumberRecord(compute(getDouble(left), getDouble(right)));
+      : createNumberRecord(shapes, compute(getDouble(left), getDouble(right)));
   });
 
 // base ** n for an integer n from 1 to 2200, as PowFinite gives it exactly, where the power's
@@ -701,6 +734,7 @@ const getPower = (base: Finite, power: number) => {
 // normalizes, so it prints its fields in another order.
 export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
+  const shapes = createShapes();
   return [
     define("StrToNum", 1, (args) => {
       const units = getTuple(getValue(args[0]));
@@ -715,12 +749,12 @@ export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] =
       }
       if (value === 0 || value >= INT_LIMIT) return undefined;
       const integer = sign === MINUS ? -value : value;
-      return numberShape(["int", integer < 0, integer, createTuple([]), 0]);
+      return shapes.number(["int", integer < 0, integer, createTuple([]), 0]);
     }),
-    defineFinite(define, "NumAdd", (left, right) => left + right),
-    defineFinite(define, "NumMultiply", (left, right) => left * right),
-    defineFinite(define, "NumDivide", (left, right) => left / right),
-    defineFinite(define, "NumRemainder", (left, right) => left % right),
+    defineFinite(define, shapes, "NumAdd", (left, right) => left + right),
+    defineFinite(define, shapes, "NumMultiply", (left, right) => left * right),
+    defineFinite(define, shapes, "NumDivide", (left, right) => left / right),
+    defineFinite(define, shapes, "NumRemainder", (left, right) => left % right),
     define("NumExponentiate", 2, (args) => {
       const base = getFinite(getValue(args[0]));
       const power = getField(getValue(args[1]), "i");
@@ -731,14 +765,14 @@ export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] =
       const isInt = getField(getValue(args[0]), "k") === "int";
       if (power * (isInt ? magnitude : base.mantissa).toString(2).length > 2200) return undefined;
       const result = getPower(base, power);
-      return result === undefined ? undefined : createNumberRecord(result);
+      return result === undefined ? undefined : createNumberRecord(shapes, result);
     }),
     // MathFloor gives an integral Number back as it is, so only a fraction runs natively.
     define("MathFloor", 1, (args) => {
       const value = getFinite(getValue(args[0]));
       return value === undefined || value.exponent >= 0
         ? undefined
-        : createNumberRecord(Math.floor(getDouble(value)));
+        : createNumberRecord(shapes, Math.floor(getDouble(value)));
     }),
   ];
 };
@@ -1030,12 +1064,10 @@ const getOwnDescriptor = (
 };
 
 const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
-const okShape = createShape(["s", "c"]);
-const completionShape = createShape(["type", "value", "target"]);
 
 // Ok(s, v), whose completion's target is Empty.
-const createOk = (state: Value, value: Value, empty: Value) =>
-  okShape([state, completionShape(["normal", value, empty])]);
+const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
+  shapes.ok([state, shapes.completion(["normal", value, empty])]);
 
 // E(s, e), the environment at an index of a state's envs, or undefined.
 const getEnvironment = (state: Value, index: Value) =>
@@ -1044,13 +1076,13 @@ const getEnvironment = (state: Value, index: Value) =>
 // The descriptor that an object environment's object holds of a name as its own property, where
 // the object is ordinary, so that HasProperty and GetV read it through OrdinaryGetOwnProperty, or
 // undefined. A proxy or any other exotic object, such as a host's, runs the TLA+.
-const getObjectDescriptor = (state: Value, environment: Value, name: Value) => {
+const getObjectDescriptor = (shapes: Shapes, state: Value, environment: Value, name: Value) => {
   const object = getHeapEntry(
     getField(getField(state, "objs"), "pages"),
     getField(getField(environment, "obj"), "id") ?? 0,
   );
   return getField(object, "class") === "ordinary"
-    ? getOwnDescriptor(object, valueShape(["string", name]), undefined)
+    ? getOwnDescriptor(object, shapes.value(["string", name]), undefined)
     : undefined;
 };
 
@@ -1062,6 +1094,7 @@ interface BindingConstants {
 // HasBinding(s, e, name) where e is a declarative environment, a global one whose declarative
 // part or object holds name, or an object one without a with statement whose object holds it.
 const getHasBinding = (
+  shapes: Shapes,
   state: Value,
   environment: Value,
   name: Value,
@@ -1071,24 +1104,29 @@ const getHasBinding = (
   const bindings = getField(environment, "b");
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
     return isFunction(bindings)
-      ? createOk(state, createBool(isElementOf(name, getDomain(bindings))), constants.empty)
+      ? createOk(
+          shapes,
+          state,
+          createBool(shapes, isElementOf(name, getDomain(bindings))),
+          constants.empty,
+        )
       : undefined;
   }
   if (kind === "global") {
     const declarative = getField(getEnvironment(state, getField(environment, "declRec") ?? 0), "b");
     if (!isFunction(declarative)) return undefined;
     if (isElementOf(name, getDomain(declarative))) {
-      return createOk(state, createBool(true), constants.empty);
+      return createOk(shapes, state, createBool(shapes, true), constants.empty);
     }
     const objectEnvironment = getEnvironment(state, getField(environment, "objRec") ?? 0);
     return getField(objectEnvironment, "kind") === "object" && objectEnvironment !== undefined
-      ? getHasBinding(state, objectEnvironment, name, constants)
+      ? getHasBinding(shapes, state, objectEnvironment, name, constants)
       : undefined;
   }
   return kind === "object" &&
     getField(environment, "withEnv") === false &&
-    getObjectDescriptor(state, environment, name) !== undefined
-    ? createOk(state, createBool(true), constants.empty)
+    getObjectDescriptor(shapes, state, environment, name) !== undefined
+    ? createOk(shapes, state, createBool(shapes, true), constants.empty)
     : undefined;
 };
 
@@ -1096,6 +1134,7 @@ const getHasBinding = (
 // environment, other than a module's import, or a data property that an object environment's
 // object, or a global one's, holds as its own.
 const getBindingValue = (
+  shapes: Shapes,
   state: Value,
   environment: Value,
   name: Value,
@@ -1110,7 +1149,7 @@ const getBindingValue = (
     if (value === undefined || getField(binding, "init") !== true) return undefined;
     return kind === "module" && (getType(value) ?? "import") === "import"
       ? undefined
-      : createOk(state, value, constants.empty);
+      : createOk(shapes, state, value, constants.empty);
   }
   if (kind === "global") {
     const declarativeEnvironment = getEnvironment(state, getField(environment, "declRec") ?? 0);
@@ -1119,16 +1158,18 @@ const getBindingValue = (
     const target = isElementOf(name, getDomain(declarative))
       ? declarativeEnvironment
       : getEnvironment(state, getField(environment, "objRec") ?? 0);
-    return target === undefined ? undefined : getBindingValue(state, target, name, constants);
+    return target === undefined
+      ? undefined
+      : getBindingValue(shapes, state, target, name, constants);
   }
   if (kind !== "object") return undefined;
-  const descriptor = getObjectDescriptor(state, environment, name);
+  const descriptor = getObjectDescriptor(shapes, state, environment, name);
   const value = getField(descriptor, "value");
   const writable = getField(descriptor, "writable");
   return value !== undefined &&
     writable !== undefined &&
     (!isEqualLikeTlc(value, constants.absent) || !isEqualLikeTlc(writable, constants.absent))
-    ? createOk(state, value, constants.empty)
+    ? createOk(shapes, state, value, constants.empty)
     : undefined;
 };
 
@@ -1137,6 +1178,7 @@ const getBindingValue = (
 // back with the arguments it has read and the rest as they were.
 const createBindingOperator = (
   callReplaced: CallReplaced,
+  shapes: Shapes,
   name: string,
   arity: number,
   getBinding: typeof getHasBinding,
@@ -1168,7 +1210,7 @@ const createBindingOperator = (
       !isModelValue(absent) ||
       absent.type !== undefined
         ? undefined
-        : getBinding(state, environment, bindingName, { empty, absent });
+        : getBinding(shapes, state, environment, bindingName, { empty, absent });
     return result ?? callReplaced(name, [state, index, bindingName, ...args.slice(3)], context);
   },
   evaluateUnary: undefined,
@@ -1182,6 +1224,7 @@ const createBindingOperator = (
 // back where its operands aren't the common ones.
 export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
+  const shapes = createShapes();
   const heapGet: KeptEvaluation = {
     accepts: (heap) => getField(heap, "pages") !== undefined || isLazyFunction(heap),
     evaluate: (heap, index, context) =>
@@ -1215,9 +1258,9 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
     define("CanonicalNumericIndexString", 1, (args) => {
       const units = getTuple(getValue(args[0]));
       if (units === undefined || !isIntegers(units)) return undefined;
-      if (units.some((unit) => !NUMBER_STRING_UNITS.has(unit))) return typeShape(["undefined"]);
+      if (units.some((unit) => !NUMBER_STRING_UNITS.has(unit))) return shapes.type(["undefined"]);
       const integer = getCanonicalInteger(units);
-      return integer === undefined ? undefined : createInt(integer);
+      return integer === undefined ? undefined : createInt(shapes, integer);
     }),
     define("PropBucket", 1, (args) => {
       const units = getIndexUnits(getValue(args[0]));
@@ -1265,7 +1308,7 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
             return undefined;
         }
       }
-      return createOk(state, typeShape(["undefined"]), empty);
+      return createOk(shapes, state, shapes.type(["undefined"]), empty);
     }),
     // HostTimeIn(values): FALSE where each value is a record without a host field, whose field
     // names TLC finds unequal to HostTime's before it compares any field's value.
@@ -1279,8 +1322,8 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return false;
     }),
-    createBindingOperator(callReplaced, "HasBinding", 3, getHasBinding),
-    createBindingOperator(callReplaced, "GetBindingValue", 4, getBindingValue),
+    createBindingOperator(callReplaced, shapes, "HasBinding", 3, getHasBinding),
+    createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     // KeyIndex(list, v): the first index of the list whose entry isn't Empty and is SameValueZero to
     // v, or 0, where each entry it reaches compares exactly: a Number of kind "int" against
     // another, or a value of another type of JS.tla's, which SameValueZero compares as it is.

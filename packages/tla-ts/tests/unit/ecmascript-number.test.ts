@@ -668,6 +668,21 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(failures).toEqual([]);
   });
 
+  it("builds StrToNum's record in the order of each check's strings", async () => {
+    const getPrinted = async (names: string) => {
+      const printed: string[] = [];
+      await check({
+        source: `---- MODULE NumberOrder ----\nEXTENDS ESNumber, TLC\nCONSTANT Names\nASSUME PrintT(<<StrToNum(<<49>>) = NumIntNum(1), ToString(StrToNum(<<49>>)) = ToString(NumIntNum(1))>>)\n====`,
+        config: `CONSTANT Names = {${names}}\n`,
+        loadModule,
+        onPrint: (text) => printed.push(text),
+      });
+      return printed;
+    };
+    expect(await getPrinted('"e", "m", "i", "neg", "k"')).toEqual(["<<TRUE, TRUE>>"]);
+    expect(await getPrinted('"k", "neg", "i", "m", "e"')).toEqual(["<<TRUE, TRUE>>"]);
+  });
+
   // StrToNum reads only a finite function natively, so a lazy one fails as StringToNumber fails.
   it.each(["[i \\in Nat |-> 49]", "[i \\in Nat |-> CHOOSE x \\in {} : TRUE]"])(
     "fails in StrToNum as StringToNumber does on %s",
