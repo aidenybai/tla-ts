@@ -1,7 +1,7 @@
 import {
   getArgumentName,
   getChildren,
-  getDefinitionExpressions,
+  getOpDefBody,
   type AssumeProve,
   type Assumption,
   type Declaration,
@@ -282,11 +282,6 @@ const getVariableIndex = (variables: string[], declared: string[]) => {
   return index;
 };
 
-const getSubstitutions = (instances: Instance[]) =>
-  instances.flatMap((instance) =>
-    instance.substitutions.map((substitution) => substitution.expression),
-  );
-
 const getProofInstances = (proof: Proof | undefined): Instance[] =>
   proof?.kind === "Steps"
     ? proof.steps.flatMap((step) => [
@@ -300,18 +295,51 @@ const getProofInstances = (proof: Proof | undefined): Instance[] =>
       ])
     : [];
 
-const rejectLiterals = (expressions: Expression[]): void =>
-  expressions.forEach((expression) => {
-    if (expression.kind === "Decimal") throw createRealNumberError(expression);
-    if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
-      throw createBigNumberError(expression);
-    }
-    rejectLiterals(
-      expression.kind === "Let"
-        ? [...getChildren(expression), ...getSubstitutions(expression.instances ?? [])]
-        : getChildren(expression),
-    );
-  });
+// SANY keeps a bounded operator's body in its OpApplNode's args, which SpecProcessor#processConstants walks before the bounds.
+const getConstantChildren = (expression: Expression): Expression[] => {
+  switch (expression.kind) {
+    case "Forall":
+    case "Exists":
+    case "FunctionConstruction":
+      return [expression.body, ...expression.bounds.map((bound) => bound.set)];
+    case "Choose":
+      return expression.set ? [expression.body, expression.set] : [expression.body];
+    case "SetFilter":
+      return [expression.predicate, expression.bound.set];
+    default:
+      return getChildren(expression);
+  }
+};
+
+// A Context lists its OpDefNodes in insertion order, and a RECURSIVE declaration inserts its operator.
+const getConstantOrder = (
+  definitions: Definition[],
+  instances: Instance[],
+  recursive: Declaration[],
+) =>
+  [
+    ...definitions.map((definition): [SourceLocation, Definition | Instance] => [
+      recursive.find((declaration) => declaration.name === definition.name)?.location ??
+        definition.location,
+      definition,
+    ]),
+    ...instances.map((instance): [SourceLocation, Definition | Instance] => [
+      instance.location,
+      instance,
+    ]),
+  ]
+    .toSorted((left, right) => compareLocations(left[0], right[0]))
+    .map((entry) => entry[1]);
+
+const getModuleConstantOrder = (module: Module) =>
+  getConstantOrder(
+    module.units.flatMap((unit) => (unit.kind === "Definition" ? [unit.definition] : [])),
+    module.instances,
+    module.units.flatMap((unit) => (unit.kind === "Recursive" ? unit.declarations : [])),
+  );
+
+const getModuleScope = (module: Module, enclosing: ReadonlyMap<string, Module>) =>
+  new Map([...enclosing, ...module.modules.map((inner): [string, Module] => [inner.name, inner])]);
 
 export const createEnvironment = (
   config: ModelConfig,
@@ -560,18 +588,67 @@ export const createEnvironment = (
     return symbols;
   };
 
-  const rejectModuleLiterals = (module: Module): void => {
-    rejectLiterals([
-      ...module.definitions.flatMap(getDefinitionExpressions),
-      ...module.assumptions.map((assumption) => assumption.expression),
-      ...module.theorems.flatMap((theorem) =>
-        theorem.statement.kind === "AssumeProve" ? [] : [theorem.statement],
-      ),
-      ...getSubstitutions(module.instances),
-    ]);
-    module.modules.forEach(rejectModuleLiterals);
+  const rejectLiterals = (expressions: Expression[], scope: ReadonlyMap<string, Module>): void =>
+    expressions.forEach((expression) => {
+      if (expression.kind === "Decimal") throw createRealNumberError(expression);
+      if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
+        throw createBigNumberError(expression);
+      }
+      if (expression.kind !== "Let") return rejectLiterals(getConstantChildren(expression), scope);
+      rejectDefinitionLiterals(
+        getConstantOrder(
+          expression.definitions,
+          expression.instances ?? [],
+          expression.recursive ?? [],
+        ),
+        scope,
+        false,
+      );
+      rejectLiterals([expression.body], scope);
+    });
+  // SpecProcessor#processConstants reaches a substitute only through the OpDefNodes its INSTANCE brings in.
+  const rejectDefinitionLiterals = (
+    units: (Definition | Instance)[],
+    scope: ReadonlyMap<string, Module>,
+    isInstanced: boolean,
+  ): void =>
+    units.forEach((unit) => {
+      if (isInstanced && unit.isLocal) return;
+      if (unit.kind !== "Instance") return rejectLiterals([getOpDefBody(unit)], scope);
+      if (!order.hasInstancedDefinition(unit.module)) return;
+      rejectLiterals(
+        unit.substitutions.map((substitution) => substitution.expression),
+        scope,
+      );
+      const instanced = scope.get(unit.module);
+      if (instanced) rejectInstancedLiterals(instanced, scope);
+    });
+  const rejectInstancedLiterals = (
+    module: Module,
+    enclosing: ReadonlyMap<string, Module>,
+  ): void => {
+    const scope = getModuleScope(module, enclosing);
+    module.extends.forEach((name) => {
+      const extended = enclosing.get(name);
+      if (extended) rejectInstancedLiterals(extended, enclosing);
+    });
+    rejectDefinitionLiterals(getModuleConstantOrder(module), scope, true);
   };
-  const uncheckedModules = [root];
+  const rejectModuleLiterals = (module: Module, enclosing: ReadonlyMap<string, Module>): void => {
+    const scope = getModuleScope(module, enclosing);
+    rejectDefinitionLiterals(getModuleConstantOrder(module), scope, false);
+    module.modules.forEach((inner) => rejectModuleLiterals(inner, scope));
+    rejectLiterals(
+      [
+        ...module.assumptions.map((assumption) => assumption.expression),
+        ...module.theorems.flatMap((theorem) =>
+          theorem.statement.kind === "AssumeProve" ? [] : [theorem.statement],
+        ),
+      ],
+      scope,
+    );
+  };
+  const uncheckedModules: Module[] = [];
 
   const loadModule = (name: string, importer: string) => {
     const source =
@@ -591,7 +668,6 @@ export const createEnvironment = (
         true,
       );
     }
-    uncheckedModules.push(module);
     return module;
   };
 
@@ -623,6 +699,7 @@ export const createEnvironment = (
     });
     loading.pop();
     linking.pop();
+    uncheckedModules.push(parsed);
     const duplicate = nested.find((module) => closure.has(module.name));
     const loaded =
       duplicate &&
@@ -654,7 +731,9 @@ export const createEnvironment = (
     if (linking.length === 0 && semanticErrors.length > 0) {
       throw createSanyError(semanticErrors, false, undefined, warnings);
     }
-    if (linking.length === 0) uncheckedModules.splice(0).forEach(rejectModuleLiterals);
+    if (linking.length === 0) {
+      uncheckedModules.splice(0).forEach((module) => rejectModuleLiterals(module, new Map()));
+    }
     return { linked, closure };
   };
 

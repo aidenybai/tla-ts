@@ -17991,10 +17991,6 @@ describe("rejecting literals matches TLC", () => {
     ["a decimal in an unused LET", "VARIABLE x\nF == LET h == 1.5 IN 0\nInit == x = 0"],
     ["a decimal in an unnamed theorem", "VARIABLE x\nTHEOREM 1.5 = 1.5\nInit == x = 0"],
     [
-      "a decimal in an instance substitution",
-      "---- MODULE Inner ----\nCONSTANT c\n====\nVARIABLE x\nI == INSTANCE Inner WITH c <- 1.5\nInit == x = 0",
-    ],
-    [
       "a decimal in an unused nested module",
       "VARIABLE x\n---- MODULE Inner ----\nHalf == 1.5\n====\nInit == x = 0",
     ],
@@ -18010,6 +18006,19 @@ describe("rejecting literals matches TLC", () => {
     );
     expect(result.status).toBe("success");
   });
+
+  it.each([
+    ["a decimal", "1.5"],
+    ["an integer literal too big for TLC", "2147483648"],
+  ])(
+    "accepts %s substituted into a module without definitions, which TLC's SpecProcessor#processConstants never reaches",
+    async (_title, literal) => {
+      const result = await checkLiterals(
+        `---- MODULE Inner ----\nCONSTANT c\n====\nVARIABLE x\nI == INSTANCE Inner WITH c <- ${literal}\nInit == x = 0`,
+      );
+      expect(result.status).toBe("success");
+    },
+  );
 
   it.each([
     ["an unused definition", "VARIABLE x\nBig == 2147483648\nInit == x = 0"],
@@ -18030,6 +18039,50 @@ describe("rejecting literals matches TLC", () => {
       `TLC can't handle a number this big.\n${literal}`,
     );
   });
+
+  const literalModules = new Map([
+    ["Ext", "---- MODULE Ext ----\nExtBig == 2147483649\n===="],
+    ["Sub", "---- MODULE Sub ----\nCONSTANT c\nOp == c\n===="],
+  ]);
+
+  it.each([
+    [
+      "the body of a function before its domain",
+      "VARIABLE x\nF == [i \\in {2147483648} |-> 2147483649]\nInit == x = 0",
+    ],
+    ["a module the root extends", "EXTENDS Ext\nVARIABLE x\nBig == 2147483648\nInit == x = 0"],
+    [
+      "an inner module before an assumption",
+      "EXTENDS Naturals\nVARIABLE x\nASSUME 2147483648 > 0\n---- MODULE Inner ----\nInnerBig == 2147483649\n====\nInit == x = 0",
+    ],
+    [
+      "a substitute before a later definition",
+      "VARIABLE x\n---- MODULE Inner ----\nCONSTANT c\nOp == c\n====\nI == INSTANCE Inner WITH c <- 2147483649\nBig == 2147483648\nInit == x = 0",
+    ],
+    [
+      "an instanced definition before a later definition",
+      "VARIABLE x\n---- MODULE Inner ----\nOp == 2147483649\n====\nI == INSTANCE Inner\nBig == 2147483648\nInit == x = 0",
+    ],
+    [
+      "a definition its RECURSIVE declaration puts first",
+      "EXTENDS Naturals\nVARIABLE x\nRECURSIVE F(_)\nBig == 2147483648\nF(n) == IF n = 0 THEN 2147483649 ELSE F(n - 1)\nInit == x = 0",
+    ],
+    [
+      "a LET instance's substitute before the LET body",
+      "VARIABLE x\nInit == LET J == INSTANCE Sub WITH c <- 2147483649 IN x = 2147483648",
+    ],
+  ])(
+    "reports the literal in %s, which TLC's SpecProcessor#processConstants meets first",
+    async (_title, source) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\n${source}\nNext == x' = x\n====`,
+          config: "INIT Init\nNEXT Next",
+          loadModule: (name) => literalModules.get(name),
+        }),
+      ).rejects.toThrow("TLC can't handle a number this big.\n2147483649");
+    },
+  );
 
   it.each([
     ["1.5 + y", "line 4, col 12 to line 4, col 12"],
