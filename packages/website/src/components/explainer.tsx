@@ -9,7 +9,7 @@ import type { Source, Token } from "@/lib/site-data";
 import { vec } from "@/lib/sandbox-figure";
 import { Code } from "./code";
 import { Logo } from "./logo";
-import { createMazeScene, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
+import { createMazeScene, MAZE_HEART, MAZE_MAP, type PlainBoard, type Tried } from "./maze-scene";
 
 const EXAMPLE = examples[0];
 // Breaks a line of code before `text`, and indents the rest under it.
@@ -65,7 +65,7 @@ const WRITTEN_MS = [700, 5200];
 // after it shows, and then lights the way to the state that breaks the check.
 const SEARCHED_MS = [23_200, 23_900];
 const GROWN_MS = [500, 3600];
-const FOUND_MS = [3700, 4200];
+const FOUND_MS = [3700, 4600];
 const TITLE_MS = [28_400, 29_300];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
@@ -284,6 +284,15 @@ const TypeScriptMark = (props: TypeScriptMarkProps) => (
 
 // The first board's check as a tree: each state under the state whose move reached it, over the
 // middle of the states its own moves reach. The states with no next state take a column each.
+// A state of the tree is drawn as a small board with the robot on its square: this wide, with
+// squares this wide inside its edge.
+const TREE_NODE = 50;
+const TREE_INSET = 5;
+const TREE_CELL = (TREE_NODE - TREE_INSET * 2) / 7;
+const TREE_WALLS = MAZE_MAP.flatMap((row, y) =>
+  [...row].flatMap((kind, x) => (kind === "#" ? [{ x, y }] : [])),
+);
+
 const TREE = (() => {
   const tried = LAYOUT_LIST[0].tried;
   const columns = tried.map(() => 0);
@@ -303,21 +312,23 @@ const TREE = (() => {
   };
   place(0, 0);
   const depth = Math.max(...depths);
-  // The states on the way to the last one, which reached the heart.
-  const failing = new Set<number>();
-  for (let index = tried.length - 1; index !== -1; index = tried[index].parent) failing.add(index);
+  // The states on the way to the last one, which reached the heart, from the first on.
+  const way: number[] = [];
+  for (let index = tried.length - 1; index !== -1; index = tried[index].parent) way.unshift(index);
   return {
     nodes: tried.map((state, index) => ({
-      x: 60 + (columns[index] / Math.max(1, leaves - 1)) * 1480,
-      y: 40 + (depths[index] / depth) * 600,
+      x: 70 + (columns[index] / Math.max(1, leaves - 1)) * 1460,
+      y: 34 + (depths[index] / depth) * 610,
       parent: state.parent,
-      isFailing: failing.has(index),
+      square: state.square,
+      // How far along the way to the heart the state is, or -1 off it.
+      step: way.indexOf(index),
     })),
+    way,
     last: tried.length - 1,
   };
 })();
 
-// A board's check at a moment after it started: where the robot is and what it has reached.
 // The arrow keys, laid out as a keyboard has them, each with the move it makes.
 const KEYS = [
   { name: "up", glyph: "↑", move: [0, -1], className: "col-start-2" },
@@ -325,6 +336,10 @@ const KEYS = [
   { name: "down", glyph: "↓", move: [0, 1], className: "" },
   { name: "right", glyph: "→", move: [1, 0], className: "" },
 ];
+
+// A key's cap is drawn as this many slices, one over the next and each a little smaller, which
+// gives it sides that slope in to its top.
+const KEY_SLICES = Array.from({ length: 13 }, (_slice, index) => index);
 
 // The key of the move a board's robot is in the middle of at a moment after its check started.
 const getPressedKey = (which: number, since: number) => {
@@ -339,6 +354,7 @@ const getPressedKey = (which: number, since: number) => {
   )?.name;
 };
 
+// A board's check at a moment after it started: where the robot is and what it has reached.
 const getStep = (which: number, since: number, isRepeated: boolean) => {
   const layout = LAYOUT_LIST[which];
   const tried = layout.tried;
@@ -570,9 +586,18 @@ export const Explainer = () => {
       const found = ease(FOUND_MS[0], FOUND_MS[1], time - SEARCHED_MS[0]);
       for (const part of tree.querySelectorAll<SVGElement>("[data-state]")) {
         const index = Number(part.dataset.state);
-        part.style.opacity = String(Math.min(1, Math.max(0, grown - index)));
-        part.style.color =
-          TREE.nodes[index].isFailing && found > 0.5 ? "oklch(64% 0.24 25)" : "oklch(74% 0.15 250)";
+        const node = TREE.nodes[index];
+        const shown = Math.min(1, Math.max(0, grown - index));
+        // The way to the heart lights a state at a time, and the newest states stand out.
+        const isLit = node.step !== -1 && found * TREE.way.length > node.step;
+        part.style.opacity = String(shown);
+        part.style.color = isLit
+          ? "oklch(66% 0.24 25)"
+          : grown - index < 2.5 && found === 0
+            ? "oklch(96% 0.03 250)"
+            : "oklch(70% 0.15 250)";
+        if (part instanceof SVGGElement) part.style.scale = String(0.5 + 0.5 * shown);
+        else part.style.strokeDashoffset = String(1 - shown);
       }
       violation.style.opacity = String(found);
       violation.style.scale = String(0.8 + 0.2 * found);
@@ -672,9 +697,8 @@ export const Explainer = () => {
       keys.style.top = `${under.y * STAGE.height}px`;
       keys.style.opacity = String(ease(300, 800, time) - ease(WARP_MS[0] - 500, WARP_MS[0], time));
       const pressedKey = getPressedKey(0, time - PRESS_MS);
-      for (const key of keys.children)
-        if (key instanceof HTMLElement)
-          key.dataset.pressed = String(key.dataset.key === pressedKey);
+      for (const key of keys.querySelectorAll<HTMLElement>("[data-key]"))
+        key.dataset.pressed = String(key.dataset.key === pressedKey);
       canvas.dataset.ready = "";
       frame = requestAnimationFrame(paint);
     });
@@ -773,19 +797,40 @@ export const Explainer = () => {
             />
           ))}
         </svg>
-        <div ref={keysRef} className="absolute grid -translate-x-1/2 grid-cols-3 gap-2.5">
-          {KEYS.map((key) => (
-            <span
-              key={key.name}
-              data-key={key.name}
-              className={cn(
-                "flex size-[72px] items-center justify-center rounded-2xl border-2 border-white/15 bg-white/5 font-sans text-4xl text-muted-foreground shadow-[0_5px_0_rgb(255_255_255/0.08)] data-[pressed=true]:translate-y-[5px] data-[pressed=true]:border-[oklch(70%_0.16_250)] data-[pressed=true]:bg-[oklch(70%_0.16_250)]/25 data-[pressed=true]:text-foreground data-[pressed=true]:shadow-[0_0_32px_oklch(70%_0.18_250/0.8)]",
-                key.className,
-              )}
-            >
-              {key.glyph}
-            </span>
-          ))}
+        <div ref={keysRef} className="absolute -translate-x-1/2 perspective-[1100px]">
+          <div className="grid rotate-x-[50deg] grid-cols-3 gap-2 rounded-[22px] bg-[#0c0c0e] p-3 shadow-[inset_0_0_0_2px_rgb(255_255_255/0.06)] transform-3d">
+            {KEYS.map((key) => (
+              <span
+                key={key.name}
+                data-key={key.name}
+                className={cn(
+                  "group relative size-[92px] transform-3d [--travel:1] data-[pressed=true]:[--travel:0.35]",
+                  key.className,
+                )}
+              >
+                {KEY_SLICES.map((slice) => (
+                  <span
+                    key={slice}
+                    style={{
+                      inset: slice * 0.55,
+                      transform: `translateZ(calc(${slice * 2.4}px * var(--travel)))`,
+                      backgroundColor: `oklch(${20 + slice * 1.2}% 0.006 270)`,
+                    }}
+                    className="absolute rounded-[15px] transition-transform duration-75 ease-out"
+                  />
+                ))}
+                <span
+                  style={{
+                    inset: KEY_SLICES.length * 0.55,
+                    transform: `translateZ(calc(${KEY_SLICES.length * 2.4}px * var(--travel)))`,
+                  }}
+                  className="absolute flex items-center justify-center rounded-[13px] bg-[radial-gradient(ellipse_at_50%_35%,oklch(44%_0.008_270),oklch(31%_0.008_270))] font-sans text-[38px] text-white/75 shadow-[inset_0_1.5px_0_rgb(255_255_255/0.28),inset_0_-2px_3px_rgb(0_0_0/0.45)] transition-[transform,color,box-shadow] duration-75 ease-out group-data-[pressed=true]:text-white group-data-[pressed=true]:shadow-[inset_0_1.5px_0_rgb(255_255_255/0.28),inset_0_0_0_2px_oklch(70%_0.16_250),0_0_30px_oklch(70%_0.18_250/0.9)]"
+                >
+                  {key.glyph}
+                </span>
+              </span>
+            ))}
+          </div>
         </div>
         <div ref={marksRef}>
           {POINTED.map((place) => (
@@ -918,33 +963,63 @@ export const Explainer = () => {
               {TREE.nodes.map(
                 (node, index) =>
                   node.parent !== -1 && (
-                    <line
+                    <path
                       key={index}
                       data-state={index}
-                      x1={TREE.nodes[node.parent].x}
-                      y1={TREE.nodes[node.parent].y}
-                      x2={node.x}
-                      y2={node.y}
-                      strokeWidth={5}
+                      d={`M${TREE.nodes[node.parent].x} ${TREE.nodes[node.parent].y + TREE_NODE / 2} C${TREE.nodes[node.parent].x} ${(TREE.nodes[node.parent].y + node.y) / 2 + 8} ${node.x} ${(TREE.nodes[node.parent].y + node.y) / 2 - 8} ${node.x} ${node.y - TREE_NODE / 2}`}
+                      pathLength={1}
+                      strokeDasharray={1}
+                      strokeWidth={3.5}
                       strokeLinecap="round"
-                      className="stroke-current transition-[color] duration-300 ease-out"
+                      className="fill-none stroke-current opacity-0 drop-shadow-[0_0_6px_currentColor] transition-[color] duration-200 ease-out"
                     />
                   ),
               )}
               {TREE.nodes.map((node, index) => (
-                <circle
+                <g
                   key={index}
                   data-state={index}
-                  cx={node.x}
-                  cy={node.y}
-                  r={15}
-                  className="fill-current drop-shadow-[0_0_10px_currentColor] transition-[color] duration-300 ease-out"
-                />
+                  transform={`translate(${node.x - TREE_NODE / 2} ${node.y - TREE_NODE / 2})`}
+                  className="origin-center opacity-0 transition-[color] duration-200 ease-out [transform-box:fill-box]"
+                >
+                  <rect
+                    width={TREE_NODE}
+                    height={TREE_NODE}
+                    rx={9}
+                    strokeWidth={2.5}
+                    className="fill-[oklch(16%_0.012_260)] stroke-current drop-shadow-[0_0_8px_currentColor]"
+                  />
+                  {TREE_WALLS.map((wall) => (
+                    <rect
+                      key={`${wall.x} ${wall.y}`}
+                      x={TREE_INSET + wall.x * TREE_CELL}
+                      y={TREE_INSET + wall.y * TREE_CELL}
+                      width={TREE_CELL}
+                      height={TREE_CELL}
+                      className="fill-white/22"
+                    />
+                  ))}
+                  <circle
+                    cx={TREE_INSET + (MAZE_HEART.x + 0.5) * TREE_CELL}
+                    cy={TREE_INSET + (MAZE_HEART.y + 0.5) * TREE_CELL}
+                    r={TREE_CELL * 0.42}
+                    className="fill-[oklch(70%_0.2_0)]"
+                  />
+                  <circle
+                    cx={TREE_INSET + (node.square.x + 0.5) * TREE_CELL}
+                    cy={TREE_INSET + (node.square.y + 0.5) * TREE_CELL}
+                    r={TREE_CELL * 0.62}
+                    className="fill-current"
+                  />
+                </g>
               ))}
             </svg>
             <div
               ref={violationRef}
-              style={{ left: TREE.nodes[TREE.last].x, top: TREE.nodes[TREE.last].y + 34 }}
+              style={{
+                left: TREE.nodes[TREE.last].x,
+                top: TREE.nodes[TREE.last].y + TREE_NODE / 2 + 16,
+              }}
               className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
             >
               ✕ heartIsSafe violated
