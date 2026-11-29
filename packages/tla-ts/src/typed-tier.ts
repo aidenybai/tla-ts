@@ -216,6 +216,7 @@ type TierScope = ReadonlyMap<string, Binding>;
 interface TypedActionProperty {
   action: Expression;
   subscript: Expression;
+  scope: Scope | undefined;
 }
 
 // The statistics of the search so far: the states generated and distinct, those left to expand, and
@@ -6092,20 +6093,41 @@ interface CompiledSpec {
   represent: (state: Plain[]) => Plain[];
 }
 
-// The scope a temporal property's atom is evaluated in binds values, such as a process of \A p.
-const getAtomScope = (program: Program, scope: Scope | undefined) => {
-  const atomScope = new Map<string, Binding>();
+const getCheckScope = (program: Program, scope: Scope | undefined): TierScope => {
+  const checkScope = new Map<string, Binding>();
   for (let current = scope; current !== undefined; current = current.parent) {
     const binding = current.binding;
-    if (atomScope.has(current.name)) continue;
+    if (checkScope.has(current.name)) continue;
+    // An INSTANCE's substitution is a thunk that TLC evaluates by name where the module reads it.
+    if (
+      binding.kind === "Thunk" &&
+      binding.state === undefined &&
+      binding.next === undefined &&
+      binding.control === "Clear"
+    ) {
+      checkScope.set(current.name, {
+        kind: "Operator",
+        definition: {
+          kind: "Operator",
+          name: current.name,
+          params: [],
+          body: binding.expression,
+          isLocal: true,
+          isRecursive: false,
+          location: binding.expression.location,
+        },
+        scope: getCheckScope(program, binding.scope),
+      });
+      continue;
+    }
     if (binding.kind !== "Value" || binding.argument !== undefined) return unsupported();
-    atomScope.set(current.name, {
+    checkScope.set(current.name, {
       kind: "Code",
       compiled: compileConstant(program, binding.value),
       source: undefined,
     });
   }
-  return atomScope;
+  return checkScope;
 };
 
 const compileSpec = (
@@ -6136,7 +6158,7 @@ const compileSpec = (
   // [A]_v holds when A does or v is unchanged.
   const actionProperties = check.actionProperties.map((property) => {
     const frame = {
-      scope: new Map(),
+      scope: getCheckScope(program, property.scope),
       primed: successor,
       variables: getVariableCodes(program),
       isNext: false,
@@ -6147,7 +6169,7 @@ const compileSpec = (
     };
   });
   const liveAtoms = temporalAtoms.map((atom) => {
-    const scope = getAtomScope(program, atom.scope);
+    const scope = getCheckScope(program, atom.scope);
     const variables = getVariableCodes(program);
     if (atom.kind === "State") {
       const holds = expectBool(

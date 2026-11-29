@@ -114,6 +114,7 @@ describe("typed tier matches TLC", () => {
     ["SymmetricMessages", 91],
     ["StreamedSteps", 37],
     ["ConstantFunctions", 20001],
+    ["MappedInstance", 145],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -203,6 +204,7 @@ describe("typed tier matches TLC", () => {
     "SymmetricLiveness",
     "SymmetricStarvation",
     "UnchangedInstance",
+    "MappedInstance",
     "PrimedAliases",
     "UnchangedFunctions",
     "ActionFails",
