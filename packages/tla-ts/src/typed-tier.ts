@@ -830,8 +830,7 @@ const isMask = (type: Type, plains: Plains) => {
 };
 
 const getElements = (value: Value) =>
-  isEnumerable(value) &&
-  !(typeof value === "object" && value.kind === "Interval" && getSize(value) > getMaximumSetSize())
+  isEnumerable(value) && getSize(value) <= getMaximumSetSize()
     ? toFiniteSet(value).elements
     : unsupported();
 
@@ -850,7 +849,7 @@ const getSize = (value: Value): number => {
     case "ProductSet":
       return value.factors.reduce((size: number, set) => size * getSize(set), 1);
     default:
-      return getElements(value).length;
+      return isEnumerable(value) ? toFiniteSet(value).elements.length : unsupported();
   }
 };
 
@@ -1804,11 +1803,13 @@ const getSetElement = (compiled: Compiled) => {
   return element;
 };
 
-const compileBound = (
-  program: Program,
-  setExpression: Expression,
-  frame: Frame,
-): { element: Type; header: (name: string) => string } => {
+interface SetLoop {
+  element: Type;
+  header: (name: string) => string;
+  isBounded: boolean;
+}
+
+const compileBound = (program: Program, setExpression: Expression, frame: Frame): SetLoop => {
   if (isConstantExpression(program, setExpression, frame.scope)) {
     const value = evaluateConstant(program, setExpression);
     if (typeof value === "object" && value.kind === "Interval") {
@@ -1816,6 +1817,7 @@ const compileBound = (
       return {
         element: createInt(),
         header: (name) => `for (let ${name} = ${value.low}; ${name} < ${end}; ${name}++)`,
+        isBounded: end - value.low <= getMaximumSetSize(),
       };
     }
     if (getSize(value) > MAXIMUM_CONSTANT_SET || hasStreamedDuplicates(value)) return unsupported();
@@ -1828,7 +1830,7 @@ const compileBound = (
         elements.map((inner) => toPlain(inner, element, program.plains)),
       ),
     );
-    return { element, header: (name) => getIndexedLoop(program, name, getCode()) };
+    return { element, header: (name) => getIndexedLoop(program, name, getCode()), isBounded: true };
   }
   const expansion =
     setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame) : undefined;
@@ -1865,6 +1867,7 @@ const compileBound = (
         const once = getName(program, "o");
         return `${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${once} = true; ${once}; ${once} = false)`;
       },
+      isBounded: false,
     };
   }
   if (setExpression.kind === "Apply" && isBuiltin(program, frame, setExpression.operator, "..")) {
@@ -1877,6 +1880,7 @@ const compileBound = (
         const end = getName(program, "e");
         return `for (let ${name} = ${low.emit()}, ${end} = ${name} + H.intervalSize(${name}, ${high.emit()}); ${name} < ${end}; ${name}++)`;
       },
+      isBounded: false,
     };
   }
   if (
@@ -1893,6 +1897,7 @@ const compileBound = (
           name,
           `H.${isMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`,
         ),
+      isBounded: true,
     };
   }
   const isInterval =
@@ -1936,12 +1941,13 @@ const compileBound = (
             : sequences,
         );
       },
+      isBounded: true,
     };
   }
   if (setExpression.kind === "Apply" && setExpression.operator === "DOMAIN") {
     const target = compileValue(program, setExpression.args[0], frame);
     const keys = compileKeys(target);
-    if (keys) return getSetBound(program, keys);
+    if (keys) return getSetBound(program, keys, false);
     const type = resolveType(target.type);
     if (type.kind === "Var") {
       guessFunction(program, type);
@@ -1969,9 +1975,10 @@ const compileBound = (
         const end = getName(program, "e");
         return `for (let ${name} = 1, ${end} = (${target.emit()}).length; ${name} <= ${end}; ${name}++)`;
       },
+      isBounded: false,
     };
   }
-  return getSetBound(program, compileValue(program, setExpression, frame));
+  return getSetBound(program, compileValue(program, setExpression, frame), true);
 };
 
 // Generated code loops over an array by index, which runs faster than for-of in its large functions.
@@ -1981,15 +1988,20 @@ const getIndexedLoop = (program: Program, name: string, array: string) => {
   return `for (let ${index} = 0, ${items} = ${array}, ${name}; ${index} < ${items}.length && ((${name} = ${items}[${index}]), true); ${index}++)`;
 };
 
+// TLC's ValueVec fails as it adds the element past -maxSetSize, before it drops any duplicates.
+const getBoundedPush = (result: string, element: string) =>
+  `${result}.length === ${getMaximumSetSize()} ? H.deopt() : ${result}.push(${element})`;
+
 const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
   return `for (let ${mask} = ${set.emit()}, ${name} = 0; ${mask} !== 0; ${mask} >>>= 1, ${name}++) if ((${mask} & 1) !== 0)`;
 };
 
-const getSetBound = (program: Program, set: Compiled) => ({
+const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLoop => ({
   element: getSetElement(set),
   header: (name: string) => getSetHeader(program, set, name),
+  isBounded,
 });
 
 // The domain of a sparse function, or undefined for a value of another type.
@@ -2031,7 +2043,7 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
 // TLC enumerates the bounds of an action's \E with the first varying fastest, each in the scope
 // outside them.
 const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstFastest = false) => {
-  const loops: { name: string; element: Type; header: (name: string) => string }[] = [];
+  const loops: (SetLoop & { name: string })[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
     const loop = compileBound(
       program,
@@ -2041,7 +2053,7 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     const name = getName(program, "q");
     const pattern = bound.pattern;
     if (pattern.kind === "Name") {
-      loops.push({ name, element: loop.element, header: loop.header });
+      loops.push({ name, ...loop });
       return bindCode(current, pattern.name, loop.element, name);
     }
     // TLC fails to bind a tuple pattern to a value that isn't a tuple of its length.
@@ -2052,6 +2064,7 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
       element: loop.element,
       header: (loopName) =>
         `${loop.header(loopName)} if ((${readSequence(program, loop.element, loopName)}).length === ${pattern.names.length} || H.deopt())`,
+      isBounded: loop.isBounded,
     });
     return bindPattern(program, current, pattern.names, element, loop.element, name);
   }, frame.scope);
@@ -3696,7 +3709,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () =>
           isMask(type, program.plains)
             ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= H.bit(${loop.name});${stop} } return ${result}; })()`
-            : `(() => { const ${result} = []; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result}.push(${loop.name});${stop} } return ${result}; })()`,
+            : `(() => { const ${result} = []; ${bounds.getHeaders()} { if (${predicate.emit()}) ${loop.isBounded ? `${result}.push(${loop.name})` : getBoundedPush(result, loop.name)};${stop} } return ${result}; })()`,
       };
     }
     case "SetMap": {
@@ -3706,13 +3719,20 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         scope: bounds.scope,
       });
       const result = getName(program, "r");
+      const isBounded = bounds.loops.length === 1 && bounds.loops[0].isBounded;
       const type: SetType = { kind: "Set", element: element.type };
       return {
         type,
-        emit: () =>
-          isMask(type, program.plains)
-            ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { ${result} |= H.bit(${element.emit()}); } return ${result}; })()`
-            : `(() => { const ${result} = []; ${bounds.getHeaders()} { ${result}.push(${element.emit()}); } return H.normalize(${getComparerCode(program, element.type)}, ${result}); })()`,
+        emit: () => {
+          if (!isMask(type, program.plains)) {
+            return `(() => { const ${result} = []; ${bounds.getHeaders()} { ${isBounded ? `${result}.push(${element.emit()})` : getBoundedPush(result, element.emit())}; } return H.normalize(${getComparerCode(program, element.type)}, ${result}); })()`;
+          }
+          if (isBounded) {
+            return `(() => { let ${result} = 0; ${bounds.getHeaders()} { ${result} |= H.bit(${element.emit()}); } return ${result}; })()`;
+          }
+          const count = getName(program, "j");
+          return `(() => { let ${result} = 0, ${count} = 0; ${bounds.getHeaders()} { if (${count}++ === ${getMaximumSetSize()}) H.deopt(); ${result} |= H.bit(${element.emit()}); } return ${result}; })()`;
+        },
       };
     }
     case "Product": {
@@ -3736,7 +3756,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
             tuple,
             `[${loops.map((loop) => loop.name).join(", ")}]`,
           );
-          return `(() => { const ${result} = []; ${headers} { ${result}.push(${code}); } return H.normalize(${getComparerCode(program, tuple)}, ${result}); })()`;
+          return `(() => { const ${result} = []; ${headers} { ${getBoundedPush(result, code)}; } return H.normalize(${getComparerCode(program, tuple)}, ${result}); })()`;
         },
       };
     }
@@ -3747,7 +3767,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return {
         type: { kind: "Set", element: bound.element },
         emit: () =>
-          `(() => { const ${result} = []; ${bound.header(record)} { ${result}.push(${record}); } return H.normalize(${getComparerCode(program, bound.element)}, ${result}); })()`,
+          `(() => { const ${result} = []; ${bound.header(record)} { ${getBoundedPush(result, record)}; } return H.normalize(${getComparerCode(program, bound.element)}, ${result}); })()`,
       };
     }
     case "Tuple": {
@@ -5206,7 +5226,10 @@ const HELPERS = {
     map[0].every((key, index) => key === index + 1) ? map[1] : deopt(),
   toSequenceMask: (map: [number, Plain[]]) =>
     map[0] === HELPERS.range(1, map[1].length) ? map[1] : deopt(),
-  fromSequence: (values: Plain[]) => [values.map((_value, index) => index + 1), values],
+  fromSequence: (values: Plain[]) =>
+    values.length > getMaximumSetSize()
+      ? deopt()
+      : [values.map((_value, index) => index + 1), values],
   fromSequenceMask: (values: Plain[]) => [HELPERS.range(1, values.length), values],
   lookupScanned: (compare: Comparer, map: Plain[][], key: Plain) => {
     const index = findScannedKey(compare, map[0], key);
