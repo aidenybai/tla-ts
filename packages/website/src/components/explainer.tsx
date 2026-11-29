@@ -263,7 +263,7 @@ interface PanelProps {
 
 // A file of code: its name over its lines.
 const Panel = (props: PanelProps) => (
-  <div className="flex h-[680px] w-[870px] flex-col">
+  <div className="flex h-[560px] w-[870px] flex-col">
     <div className="flex h-20 shrink-0 items-center gap-4 px-8 font-mono text-3xl text-muted-foreground">
       {props.mark}
       {props.name}
@@ -607,7 +607,6 @@ export const Explainer = () => {
       canvas.style.filter = `blur(${(6 * named + 5 * compiled) * (1 - searched) + 10 * titled}px)`;
       bloom.style.opacity = String(0.75 * (1 - named + lit));
       name.style.opacity = String(named - compiled);
-      name.style.translate = `0 ${24 * (1 - named)}px`;
       language.style.opacity = String(compiled - searched);
       tree.style.opacity = String(searched - titled);
       const found = ease(CHECKED_MS[1], CHECKED_MS[1] + 400, stated);
@@ -704,7 +703,6 @@ export const Explainer = () => {
       }
       const captioned = ease(RETURN_MS[0], RETURN_MS[1], time);
       caption.style.opacity = String(captioned - named);
-      caption.style.translate = `0 ${24 * (1 - captioned)}px`;
       code.style.opacity = String(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time));
       code.style.translate = `${-160 * crossed}px 0`;
       const pressed = ease(PRESS_MS - 140, PRESS_MS, time) - ease(PRESS_MS, PRESS_MS + 160, time);
@@ -893,7 +891,7 @@ export const Explainer = () => {
         </p>
         <div
           ref={languageRef}
-          className="absolute inset-0 flex items-center justify-center gap-28 text-foreground"
+          className="absolute inset-0 flex items-start justify-center gap-28 pt-24 text-foreground"
         >
           <Panel mark={<TypeScriptMark className="size-10 text-xl" />} name="maze.ts">
             <div
@@ -931,6 +929,26 @@ export const Explainer = () => {
               )}
             </div>
           </Panel>
+          <div className="absolute inset-x-0 bottom-20 flex items-center justify-center gap-14">
+            <TypeScriptMark className="size-44 text-[104px]" />
+            <svg
+              aria-hidden
+              viewBox="0 0 64 24"
+              className="w-44 fill-none stroke-white/80"
+              strokeWidth={2.5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M2 12 H60 M50 3 L61 12 L50 21" />
+            </svg>
+            <img
+              src={`${import.meta.env.BASE_URL}tla-plus-logo.jpg`}
+              alt="TLA+"
+              width={415}
+              height={175}
+              className="h-44 w-auto rounded-2xl"
+            />
+          </div>
         </div>
         <div ref={linksRef} className="pointer-events-none absolute inset-0">
           {LINKS.flatMap((link) => [
