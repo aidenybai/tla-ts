@@ -20,6 +20,7 @@ import {
   type SharedFingerprints,
 } from "./fingerprints";
 import {
+  type CliSettings,
   createCheckEnvironment,
   createSearch,
   findAssumptionViolation,
@@ -76,7 +77,7 @@ export type CoordinatorMessage =
   | { type: "resize"; fingerprints: SharedFingerprints };
 
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
-export const check = async (options: CheckOptions): Promise<CheckResult> => {
+export const check = async (options: CheckOptions & CliSettings): Promise<CheckResult> => {
   // TLC ranks the strings of the root's tokens, which a parsed module lacks, before those of the
   // modules it extends, and a prepared module's values hold the order that its preparation ranked
   // from the root's text, so a parsed root with them is checked from its text, as the CLI does.
@@ -125,6 +126,8 @@ export const check = async (options: CheckOptions): Promise<CheckResult> => {
     options.dump !== undefined ||
     options.coverage !== undefined ||
     options.isContinued === true ||
+    // A compiled program's search computes successors on workers of its own.
+    options.programPath !== undefined ||
     config.view !== undefined ||
     config.postconditions.length > 0 ||
     config.possible.length > 0 ||

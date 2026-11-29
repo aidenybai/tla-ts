@@ -30,6 +30,7 @@ import {
   type FingerprintFailure,
   type State,
 } from "./evaluate";
+import { isExpressionImpure } from "./dependencies";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -123,6 +124,7 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
+import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
 import { runTypedSearch, type TypedResult } from "./typed-tier";
 import {
   createCanonicalizer,
@@ -385,6 +387,7 @@ export const checkSequentially = (options: CheckOptions): CheckResult => {
 };
 
 const PERIODIC_START = 3000;
+const WORKER_START_STATES = 64;
 const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const LIVENESS_RATIO = 0.2;
@@ -400,7 +403,29 @@ const searchStates = (
       : options.config;
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
-  const created = createCheckEnvironment(config, options, output.print);
+  // The modules and classes the check loads, which its successor workers load as it did.
+  const loadedModules = new Map<string, string | undefined>();
+  const loadedClasses = new Map<string, Uint8Array | undefined>();
+  const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
+  const created = createCheckEnvironment(
+    config,
+    programPath === undefined
+      ? options
+      : {
+          ...options,
+          loadModule: (name) => {
+            const text = options.loadModule?.(name);
+            loadedModules.set(name, text);
+            return text;
+          },
+          loadClass: (name) => {
+            const bytes = options.loadClass?.(name);
+            loadedClasses.set(name, bytes);
+            return bytes;
+          },
+        },
+    output.print,
+  );
   const specification = created.specification;
   reportStartup(specification, config, options.onProgress);
   output.captureMessages(specification.environment.runtime, options.errorCodes);
@@ -1558,6 +1583,50 @@ const searchStates = (
   );
   // Tool's constructor evaluates the bounds and arguments it splits Next on once, which shows when they draw, print or read a register.
   const isNextSplit = isNamingEdges || search.isNextReplayed || liveness?.isTakingSteps === true;
+  // A check of a compiled program computes the successors of the states it will expand next on
+  // workers, where nothing that it computes from a successor's evaluation as it expands the state,
+  // which a worker computes all at once, could tell the difference.
+  let isWorkerStartDue =
+    programPath !== undefined &&
+    coverage === undefined &&
+    options.dump === undefined &&
+    !options.isContinued &&
+    !isNextSplit &&
+    !is174 &&
+    !isExpressionImpure([next], environment, "replayed");
+  let successorWorkers: SuccessorWorkers | undefined;
+  const startWorkers = (index: number) => {
+    isWorkerStartDue = false;
+    if (programPath === undefined) return undefined;
+    return startSuccessorWorkers(
+      {
+        programPath,
+        config,
+        settings: {
+          seed: options.seed,
+          fingerprintPolynomial: options.fingerprintPolynomial,
+          isLazyValueExpanded: options.isLazyValueExpanded,
+          isViewPrinted: options.isViewPrinted,
+          maxSetSize: options.maxSetSize,
+          isTool: options.isTool,
+          traceSpec: options.traceSpec,
+          isSanyReported: options.isSanyReported,
+          isWarningEnabled: options.isWarningEnabled,
+          version: options.version,
+          moduleOperators: options.moduleOperators,
+          runtimeInvariants: options.runtimeInvariants,
+          hasUserFile: options.hasUserFile,
+          errorCodes: options.errorCodes,
+        },
+        modules: [...loadedModules],
+        classes: [...loadedClasses],
+      },
+      options.workers ?? 1,
+      states,
+      depths,
+      index,
+    );
+  };
   const forEachActionSuccessor = (
     state: Value[],
     onUnsatisfied:
@@ -1745,7 +1814,8 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const successorCount = forEachActionSuccessor(state, writeUnsatisfied, (successor, action) => {
+    const visitTaken = successorWorkers?.take(index);
+    const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, source, action);
       } catch (error) {
@@ -1791,7 +1861,10 @@ const searchStates = (
         });
       }
       return outcome !== undefined;
-    });
+    };
+    const successorCount = visitTaken
+      ? visitTaken((successor) => onSuccessor(successor, undefined))
+      : forEachActionSuccessor(state, writeUnsatisfied, onSuccessor);
     current.isExpanding = false;
     const result = outcome;
     if (result?.violation && !is174) {
@@ -2066,43 +2139,66 @@ const searchStates = (
     );
   });
   if (typed && typedLasso) adoptTypedSearch(typed);
-  for (
-    let index = typedLasso ? states.length : 0;
-    index < states.length && !runtime.isStopped;
-    index++
-  ) {
-    current.index = index;
-    current.candidate = undefined;
-    runtime.queueSize = states.length - index - 1;
-    current.isExpanding = true;
-    const liveSuccessors: LiveSuccessor[] = [];
-    const generated = runtime.generatedStates;
+  // The workers start once the search has expanded 64 states for each of them and one waits behind
+  // the one it expands. Each worker takes about as long to start as the check did, and reads each
+  // state it expands in full, which costs more than the expansion where a state is large and quick to
+  // expand: Effect's Schema.ts, whose 256 states of 140,000 objects each expand in 0.4 s, checked in
+  // 242 s alone and 793 s with four workers that started at its 17th state.
+  const searchQueue = () => {
+    for (
+      let index = typedLasso ? states.length : 0;
+      index < states.length && !runtime.isStopped;
+      index++
+    ) {
+      if (
+        isWorkerStartDue &&
+        index >= WORKER_START_STATES * (options.workers ?? 1) &&
+        states.length - index > 1
+      ) {
+        successorWorkers = startWorkers(index);
+      }
+      current.index = index;
+      current.candidate = undefined;
+      runtime.queueSize = states.length - index - 1;
+      current.isExpanding = true;
+      const liveSuccessors: LiveSuccessor[] = [];
+      const generated = runtime.generatedStates;
+      try {
+        outcome = expandState(index, liveSuccessors);
+      } catch (error) {
+        outcome =
+          error instanceof TlaIncompleteSuccessorError
+            ? reportIncompleteSuccessor(index, error, liveSuccessors)
+            : reportNextStateFailure(error, index, liveSuccessors, generated);
+      }
+      if (outcome) return outcome;
+      outDegrees[getOutDegreeBucket()]++;
+      newStateCount = 0;
+      if ((isPeriodic || options.onProgress) && performance.now() >= periodic.at) {
+        periodic.at = performance.now() + PROGRESS_INTERVAL;
+        const lasso = isPeriodic && liveness ? findPeriodicViolation(liveness) : undefined;
+        if (liveness && lasso) return reportLasso(liveness, lasso);
+        const isCoverageDue = options.coverage !== undefined && periodic.coverageCount === 0;
+        periodic.coverageCount = isCoverageDue
+          ? Math.trunc(options.coverage ?? 0)
+          : periodic.coverageCount - 1;
+        const progress = createResult("success");
+        options.onProgress?.({
+          kind: "progress",
+          statistics: { ...progress, coverage: isCoverageDue ? progress.coverage : undefined },
+        });
+      }
+    }
+    return undefined;
+  };
+  const searched = (() => {
     try {
-      outcome = expandState(index, liveSuccessors);
-    } catch (error) {
-      outcome =
-        error instanceof TlaIncompleteSuccessorError
-          ? reportIncompleteSuccessor(index, error, liveSuccessors)
-          : reportNextStateFailure(error, index, liveSuccessors, generated);
+      return searchQueue();
+    } finally {
+      successorWorkers?.stop();
     }
-    if (outcome) return outcome;
-    outDegrees[getOutDegreeBucket()]++;
-    newStateCount = 0;
-    if ((isPeriodic || options.onProgress) && performance.now() >= periodic.at) {
-      periodic.at = performance.now() + PROGRESS_INTERVAL;
-      const lasso = isPeriodic && liveness ? findPeriodicViolation(liveness) : undefined;
-      if (liveness && lasso) return reportLasso(liveness, lasso);
-      const isCoverageDue = options.coverage !== undefined && periodic.coverageCount === 0;
-      periodic.coverageCount = isCoverageDue
-        ? Math.trunc(options.coverage ?? 0)
-        : periodic.coverageCount - 1;
-      const progress = createResult("success");
-      options.onProgress?.({
-        kind: "progress",
-        statistics: { ...progress, coverage: isCoverageDue ? progress.coverage : undefined },
-      });
-    }
-  }
+  })();
+  if (searched) return searched;
 
   current.index = -1;
   current.candidate = undefined;

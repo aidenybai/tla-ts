@@ -464,6 +464,7 @@ const checkSpec = async (
           );
     const options: CheckOptions & CliSettings = {
       workers: args.workers,
+      programPath: compiled?.base === undefined ? compiled?.path : undefined,
       livenessCheck:
         livenessCheck === "off"
           ? "off"

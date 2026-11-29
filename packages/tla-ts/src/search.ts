@@ -151,6 +151,9 @@ export interface CliSettings {
   // the strings of the spec in the order the check ranks them, its own and then the base's.
   base?: CheckBase;
   rankedStrings?: readonly string[];
+  // The TypeScript or JavaScript file that the spec was compiled from, which the check's successor
+  // workers compile again, so that a check with several workers computes successors on them.
+  programPath?: string;
 }
 
 // A group's base, and the strings ranked once it started, which a check of one of the group's files
