@@ -2219,6 +2219,25 @@ export const specialize = (
             ])
         : (state) => apply("LocalValue", [state, num(slot), getUnits(node.text)]);
     }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      !ts.isPrivateIdentifier(node.name) &&
+      node.expression.kind !== ts.SyntaxKind.SuperKeyword
+    ) {
+      words.add(node.name.text);
+      const base = chainBase(node.expression, node.questionDotToken !== undefined, scope);
+      return chainRoot(
+        node,
+        defineCode(
+          "MemberValue",
+          checked(
+            "r",
+            base("s", "ctx"),
+            apply("PropertyValue", ["r.s", apply("Val", ["r"]), getStr(node.name.text)]),
+          ),
+        ),
+      );
+    }
     if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
       const referenced = reference(node, scope);
       return (state, context) => apply("GetValueThen", [referenced(state, context)]);
