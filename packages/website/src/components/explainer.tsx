@@ -17,16 +17,14 @@ const CROSS_MS = [3000, 4600];
 // The first board stretches and boards shoot out of it to their places, as the camera draws back.
 const WARP_MS = [5200, 8100];
 const TITLE_MS = [12_800, 13_700];
-// How long a board takes to reach its place, and how much later each board farther off leaves.
-const FLIGHT_MS = 850;
-const WAVE_MS = 120;
-// A board in flight is this many times as long as it is wide when it leaves, and is followed by
-// this many smaller boards, each this part of the flight behind the one before.
-const STREAK = 4;
-const ECHOES = 3;
-const ECHO_LAG = 0.09;
+// Each other board draws in where it stands, as a line that widens into the board: this long for
+// each, and this much later for each board farther from the first.
+const GROW_MS = 800;
+const WAVE_MS = 200;
+// A board is this many times as long as it is wide when it starts to draw in.
+const STREAK = 2.35;
 const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
-const FLIGHT_EASE = cubicBezier(0.22, 1, 0.36, 1);
+const GROW_EASE = cubicBezier(0.22, 1, 0.36, 1);
 const STEP_MS = 170;
 // The part of a step the robot spends moving to its square.
 const GLIDE = 0.75;
@@ -194,8 +192,6 @@ export const Explainer = () => {
       const warped = WARP_EASE(
         Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0]))),
       );
-      // The first board stretches as the boards burst out of it, and springs back.
-      const burst = Math.sin(Math.PI * Math.min(1, Math.max(0, (time - WARP_MS[0]) / 480)));
       const distance = CAMERA.near * (CAMERA.far / CAMERA.near) ** warped;
       const reach = distance * CAMERA.halfAngle;
       const beside =
@@ -208,9 +204,8 @@ export const Explainer = () => {
           layout: names[0],
           column: 0,
           row: 0,
-          lift: 0,
-          size: 1,
-          stretch: 1 + 0.6 * burst,
+          width: 1,
+          depth: 1,
           isNear: true,
           ...getStep(0, time - PRESS_MS),
         },
@@ -218,24 +213,19 @@ export const Explainer = () => {
       for (const [index, place] of PLACES.entries()) {
         const since = time - WARP_MS[0] - Math.hypot(place.column, place.row) * WAVE_MS;
         if (since < 0) continue;
+        const grown = GROW_EASE(Math.min(1, since / GROW_MS));
         const which = 1 + ((index * 7) % (LAYOUTS - 1));
-        const step = getStep(which, since - FLIGHT_MS);
-        for (let echo = since < FLIGHT_MS ? ECHOES : 0; echo >= 0; echo--) {
-          const flown = Math.min(1, since / FLIGHT_MS) - echo * ECHO_LAG;
-          if (flown <= 0) continue;
-          const landed = FLIGHT_EASE(flown);
-          boards.push({
-            ...step,
-            layout: names[which],
-            column: place.column * landed,
-            row: place.row * landed,
-            lift: (1 - landed) * 0.3,
-            size: (0.1 + 0.9 * flown ** 3) * 0.8 ** echo,
-            stretch: 1 + (STREAK - 1) * (1 - flown) ** 2,
-            way: distance < 40 ? step.way : undefined,
-            isNear: distance < 40,
-          });
-        }
+        const step = getStep(which, since - GROW_MS);
+        boards.push({
+          ...step,
+          layout: names[which],
+          column: place.column,
+          row: place.row,
+          width: STREAK + (1 - STREAK) * grown,
+          depth: grown,
+          way: distance < 40 ? step.way : undefined,
+          isNear: distance < 40,
+        });
       }
       scene.drawPlain(
         {
@@ -287,8 +277,11 @@ export const Explainer = () => {
           aria-label="A maze whose robot makes the moves TLA-ts tries, and then a plain of mazes."
           className="absolute inset-0 size-full"
         />
-        <div ref={codeRef} className="absolute inset-y-0 left-16 flex items-center">
-          <div className="w-[520px] zoom-[1.8]">
+        <div
+          ref={codeRef}
+          className="absolute inset-y-0 left-20 flex items-start pt-20 mask-[linear-gradient(to_bottom,black_80%,transparent_97%)]"
+        >
+          <div className="w-[400px] zoom-[2.5] *:bg-transparent *:p-0 *:shadow-none">
             <Code.Root source={EXAMPLE.typescript}>
               <Code.Content />
             </Code.Root>
@@ -310,7 +303,7 @@ export const Explainer = () => {
         </svg>
         <p
           ref={captionRef}
-          className="absolute inset-x-0 bottom-0 bg-linear-to-t from-card via-card/85 to-transparent pt-32 pb-14 text-center font-sans text-5xl font-medium tracking-tight text-foreground"
+          className="absolute inset-x-0 bottom-0 bg-linear-to-t from-card via-card/85 to-transparent pt-48 pb-16 text-center font-sans text-8xl font-medium tracking-tight text-foreground"
         >
           Check all edge cases
         </p>

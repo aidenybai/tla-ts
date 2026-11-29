@@ -87,11 +87,9 @@ export interface PlainBoard {
   // How many boards across and back from the middle one it stands.
   column: number;
   row: number;
-  // How far over the ground it is, and how large beside a board of full size.
-  lift: number;
-  size: number;
-  // How many times as long as it is wide the board is drawn, across the plain.
-  stretch: number;
+  // How wide, and how deep and tall, it is drawn beside a board of full size, about its middle.
+  width: number;
+  depth: number;
   // Where the robot is, which is between two squares in the middle of a move.
   player: Square;
   hop: number;
@@ -448,9 +446,9 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     for (const board of boards) {
       const layout = layouts[board.layout];
       const base = place(
-        vec(board.column * PLAIN_PITCH, board.lift, board.row * PLAIN_PITCH),
+        vec(board.column * PLAIN_PITCH, 0, board.row * PLAIN_PITCH),
         0,
-        vec(board.size * board.stretch, board.size, board.size),
+        vec(board.width, board.depth, board.depth),
       );
       renderer.draw(
         meshes.cube,
