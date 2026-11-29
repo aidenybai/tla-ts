@@ -59,6 +59,7 @@ import {
   type Lasso,
   type LivenessChecker,
   type LiveSuccessor,
+  type PeriodicGraph,
 } from "./liveness-checker";
 import {
   addActionCoverage,
@@ -1380,7 +1381,39 @@ const searchStates = (
     }
     options.onProgress?.({ kind: "initial-states-computed", initialStates });
   };
+  const isPeriodic = liveness !== undefined && (options.livenessCheck ?? "default") === "default";
+  const getGraphStates = (checker: PeriodicGraph) =>
+    checker.getStateCounts().reduce((sum, count) => sum + count, 0);
+  // TLC checks the graph so far once it has grown by a tenth, unless its checks have taken more than
+  // a fifth of the time.
+  const createPeriodicCheck = () => {
+    const startedAt = performance.now();
+    const periodic = { checkedCounts: liveness?.getStateCounts().map(() => 1) ?? [], time: 0 };
+    return (checker: PeriodicGraph) => {
+      const now = performance.now();
+      const counts = checker.getStateCounts();
+      const isGrown = counts.some(
+        (count, branch) =>
+          (count - periodic.checkedCounts[branch]) / periodic.checkedCounts[branch] >
+          LIVENESS_GROWTH,
+      );
+      if (!isGrown || periodic.time > (now - startedAt) * LIVENESS_RATIO) return undefined;
+      periodic.checkedCounts = counts;
+      options.onProgress?.({
+        kind: "liveness-started",
+        branches: checker.branches,
+        isComplete: false,
+        states: getGraphStates(checker),
+        statistics: createResult("success"),
+      });
+      const lasso = checker.findViolation();
+      if (!lasso) options.onProgress?.({ kind: "liveness-finished" });
+      periodic.time += performance.now() - now;
+      return lasso;
+    };
+  };
   const typedProgress = { at: performance.now() + PERIODIC_START };
+  const findTypedViolation = createPeriodicCheck();
   const typed =
     typedChecks &&
     runTypedSearch(environment, {
@@ -1392,10 +1425,11 @@ const searchStates = (
         computedInitialStates = initialStates;
         reportInitialStates(initialStates);
       },
-      onProgress: (progress) => {
-        if (options.onProgress === undefined || performance.now() < typedProgress.at) return;
+      doPeriodicWork: (progress, graph) => {
+        if (performance.now() < typedProgress.at) return false;
         typedProgress.at = performance.now() + PROGRESS_INTERVAL;
-        options.onProgress({
+        if (isPeriodic && graph && findTypedViolation(graph)) return true;
+        options.onProgress?.({
           kind: "progress",
           statistics: {
             ...createResult("success"),
@@ -1405,6 +1439,7 @@ const searchStates = (
             depth: Math.max(progress.depth, 1),
           },
         });
+        return false;
       },
     });
   if (typed && !typed.deadlock && !typed.violation && !typed.lasso) {
@@ -1933,37 +1968,11 @@ const searchStates = (
             : createActionRecord(back?.action),
     );
   };
-  const isPeriodic = liveness !== undefined && (options.livenessCheck ?? "default") === "default";
-  const startedAt = performance.now();
   const periodic = {
-    at: startedAt + PERIODIC_START,
-    checkedCounts: liveness?.getStateCounts().map(() => 1) ?? [],
-    time: 0,
+    at: performance.now() + PERIODIC_START,
     coverageCount: Math.trunc(options.coverage ?? 0),
   };
-  const getGraphStates = (checker: LivenessChecker) =>
-    checker.getStateCounts().reduce((sum, count) => sum + count, 0);
-  const findPeriodicViolation = (checker: LivenessChecker) => {
-    const now = performance.now();
-    const counts = checker.getStateCounts();
-    const isGrown = counts.some(
-      (count, branch) =>
-        (count - periodic.checkedCounts[branch]) / periodic.checkedCounts[branch] > LIVENESS_GROWTH,
-    );
-    if (!isGrown || periodic.time > (now - startedAt) * LIVENESS_RATIO) return undefined;
-    periodic.checkedCounts = counts;
-    options.onProgress?.({
-      kind: "liveness-started",
-      branches: checker.branches,
-      isComplete: false,
-      states: getGraphStates(checker),
-      statistics: createResult("success"),
-    });
-    const lasso = checker.findViolation();
-    if (!lasso) options.onProgress?.({ kind: "liveness-finished" });
-    periodic.time += performance.now() - now;
-    return lasso;
-  };
+  const findPeriodicViolation = createPeriodicCheck();
   const adoptTypedSearch = (searched: TypedResult) => {
     runtime.generatedStates = searched.generatedStates;
     runtime.distinctStates = searched.distinctStates;

@@ -86,8 +86,13 @@ export interface LivenessChecks {
   findTraceViolation: (trace: Value[][], fingerprints: bigint[]) => TraceViolation | undefined;
 }
 
-export interface LiveGraph<State> {
+export interface PeriodicGraph {
   branches: number;
+  getStateCounts: () => number[];
+  findViolation: () => Lasso | undefined;
+}
+
+export interface LiveGraph<State> extends PeriodicGraph {
   addInitialState: (index: number, state: State) => void;
   // The path to an accepting node the state reaches, if any.
   addState: (
@@ -97,8 +102,6 @@ export interface LiveGraph<State> {
     isRerun?: boolean,
   ) => number[] | undefined;
   storeState: (pending: number, index: number) => void;
-  getStateCounts: () => number[];
-  findViolation: () => Lasso | undefined;
 }
 
 export interface SearchGraph<State> {

@@ -22,6 +22,7 @@ import {
   type Lasso,
   type LiveAtom,
   type LiveSuccessor,
+  type PeriodicGraph,
 } from "./liveness-checker";
 import { permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
@@ -237,7 +238,9 @@ export interface TypedCheck {
   // What the search reports as it goes, as the interpreter's does: its initial states once it has
   // them, and its statistics from time to time, which the check prints where TLC does.
   onInitialStates?: (initialStates: { generated: number; distinct: number }) => void;
-  onProgress?: (progress: TypedProgress) => void;
+  // Reports progress and checks the temporal properties on the graph so far, as TLC's
+  // doPeriodicWork does, and whether one is violated.
+  doPeriodicWork: (progress: TypedProgress, graph: PeriodicGraph | undefined) => boolean;
   invariants: Expression[];
   constraints: Expression[];
   // The interpreter checks the initial predicates, in the scopes of the properties they come from.
@@ -7276,7 +7279,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   };
   const expansion = { successors: 0, newStates: 0 };
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
-  const liveChecks = { at: 1024 };
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (violations.length > 0) return;
     expansion.successors++;
@@ -7336,13 +7338,19 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       level.depth++;
       level.end = statistics.distinct;
     }
-    if ((index & 255) === 0) {
-      check.onProgress?.({
-        generated: statistics.generated,
-        distinct: statistics.distinct,
-        queued: statistics.distinct - index,
-        depth: statistics.depth,
-      });
+    if (
+      (index & 255) === 0 &&
+      check.doPeriodicWork(
+        {
+          generated: statistics.generated,
+          distinct: statistics.distinct,
+          queued: statistics.distinct - index,
+          depth: statistics.depth,
+        },
+        live,
+      )
+    ) {
+      deopt();
     }
     const state = readState();
     expanding.state = state;
@@ -7372,9 +7380,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     const isPeriodic = check.livenessCheck === "default";
     if (isDeadlocked && isPeriodic && live?.findViolation()) deopt();
     if (live?.addState(index, state, liveSuccessors)) deopt();
-    const isChecked = index + 1 === liveChecks.at;
-    if (isChecked) liveChecks.at *= 2;
-    if (isChecked && isPeriodic && !isDeadlocked && live?.findViolation()) deopt();
     if (isDeadlocked) {
       return getResult(statistics.distinct - index - 1, {
         deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),
