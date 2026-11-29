@@ -3253,10 +3253,11 @@ const getFunctionExpansion = (
   return expandFunction(program, expression, frame, definition, definition);
 };
 
-// TLC's Tool#getFcnContext binds each parameter to its own argument where the arguments match them.
+// TLC's Tool#getFcnContext binds each parameter to its own argument where the arguments match them,
+// and the names of a tuple to the elements of the one argument.
 const isExpandable = (bounds: Bound[], args: Expression[]) =>
-  bounds.every((bound) => bound.pattern.kind === "Name") &&
-  (bounds.length === 1 || args.length === bounds.length);
+  bounds.length === 1 ||
+  (args.length === bounds.length && bounds.every((bound) => bound.pattern.kind === "Name"));
 
 const expandFunction = (
   program: Program,
@@ -3269,8 +3270,6 @@ const expandFunction = (
   const args =
     bounds.length === 1 ? [getArgument(expression.args, expression.location)] : expression.args;
   const parameters = bounds.map((bound, index) => {
-    const pattern = bound.pattern;
-    if (pattern.kind !== "Name") return unsupported();
     const argument = compileValue(program, args[index], frame);
     const name = getName(program, "a");
     const isInDomain = compileMembership(
@@ -3279,19 +3278,34 @@ const expandFunction = (
       bound.set,
       { ...frame, scope: new Map() },
     );
-    return { parameter: pattern.name, argument, name, isInDomain };
+    const pattern = bound.pattern;
+    if (pattern.kind === "Name") {
+      return {
+        bind: (scope: TierScope) => bindCode(scope, pattern.name, argument.type, name),
+        argument,
+        name,
+        getDomainCode: () => isInDomain.emit(),
+      };
+    }
+    const element: Type = createVar();
+    unify(argument.type, { kind: "Seq", element });
+    return {
+      bind: (scope: TierScope) =>
+        bindPattern(program, scope, pattern.names, element, argument.type, name),
+      argument,
+      name,
+      // TLC fails to bind the names of a tuple to an argument of another length.
+      getDomainCode: () =>
+        `${isInDomain.emit()} && ${readSequence(program, argument.type, name)}.length === ${pattern.names.length}`,
+    };
   });
   const names = parameters.map((parameter) => parameter.name).join(", ");
   const getDomainCode = () =>
-    parameters.map((parameter) => `(${parameter.isInDomain.emit()})`).join(" && ");
+    parameters.map((parameter) => `(${parameter.getDomainCode()})`).join(" && ");
   return {
     definition,
     body: construction.body,
-    scope: parameters.reduce<TierScope>(
-      (scope, parameter) =>
-        bindCode(scope, parameter.parameter, parameter.argument.type, parameter.name),
-      new Map(),
-    ),
+    scope: parameters.reduce<TierScope>((scope, parameter) => parameter.bind(scope), new Map()),
     apply: (body: () => string) =>
       `((${names}) => (${getDomainCode()} ? ${body()} : H.deopt()))(${parameters.map((parameter) => parameter.argument.emit()).join(", ")})`,
     declare: () =>
