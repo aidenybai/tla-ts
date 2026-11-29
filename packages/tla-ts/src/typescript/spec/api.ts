@@ -1,6 +1,5 @@
 import ts from "@typescript/typescript6";
 import type { CompiledSpec, CompileOptions } from "../../compile";
-import { parseModule } from "../../parser";
 import { isScript } from "../context";
 import { isEsModule } from "../exceptions";
 import { createLibrary } from "../program";
@@ -89,7 +88,7 @@ export const compileJsTla = (
         );
   return {
     name: spec.name,
-    source: parseModule(spec.source),
+    source: spec.source,
     // A spec without variables has a next-state action that TLC reads only within a formula.
     config: isScriptFile
       ? spec.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")

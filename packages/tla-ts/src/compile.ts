@@ -1,5 +1,4 @@
 import type { PreparedModule } from "./tlc/order";
-import type { Module } from "./ast";
 import { TlaTypeScriptError } from "./errors";
 import type { JsTlaRuntime } from "./typescript/spec/prepare";
 
@@ -17,7 +16,9 @@ export interface CompileOptions {
 
 export interface CompiledSpec {
   name: string;
-  source: Module;
+  // The root module's text, whose tokens TLC ranks the strings of first, as the prepared modules
+  // ranked them.
+  source: string;
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];

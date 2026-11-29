@@ -3,7 +3,6 @@ import type { PreparedModule } from "../tlc/order";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Module } from "../ast";
 import {
   MODULE_UNCAUGHT_LOCATION,
   TRACE_UNCAUGHT_HINT,
@@ -20,8 +19,6 @@ import { TlaError, TlaLinkError, TlaSharedBaseError, TlaStrippingError } from ".
 import { KEY_SEPARATOR } from "../resolve";
 import type { CheckBase } from "../search";
 import type { TlcVersion } from "../tlc/version";
-import { parseModule } from "../parser";
-import { printModule } from "../printer";
 import { foldNames } from "../typescript/spec/library";
 import { printCodeExpression } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
@@ -32,7 +29,7 @@ import type { ProgramFile } from "../typescript/spec/specialize";
 export interface CompiledInput {
   path: string;
   specPath: string;
-  source: Module;
+  source: string;
   config: string;
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
@@ -464,7 +461,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    source: parseModule(spec.source),
+    source: spec.source,
     config: spec.config,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
@@ -521,7 +518,7 @@ const compileNodeExit = async (path: string, stderr: string) => {
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    source: parseModule(spec.source),
+    source: spec.source,
     config: spec.config,
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
@@ -766,8 +763,7 @@ export const compileSharedFiles = async (
         return createCheckBase(
           config,
           {
-            // A check of a parsed root with prepared values reads it as its printed text.
-            source: printModule(sample.source),
+            source: sample.source,
             loadModule: (name) =>
               name === "ProgramModel" ? `${OWN_MODULE_HEADER}====\n` : sample.loadModule(name),
             preparedModules: sample.preparedModules,
@@ -793,11 +789,11 @@ export const compileSharedFiles = async (
   const getRanked = (input: CompiledInput, base: CheckBase) => {
     const ranked = new Map<string, number>();
     [
-      ...createTlcOrder(
-        printModule(input.source),
-        input.loadModule,
-        input.preparedModules,
-      ).getStringOrder(parseConfig(input.config), [], []),
+      ...createTlcOrder(input.source, input.loadModule, input.preparedModules).getStringOrder(
+        parseConfig(input.config),
+        [],
+        [],
+      ),
       ...base.strings,
     ].forEach((text) => {
       if (!ranked.has(text)) ranked.set(text, ranked.size);
@@ -849,7 +845,7 @@ export const compileSharedFiles = async (
         : {
             path: file.path,
             specPath: file.specPath,
-            source: parseModule(file.source),
+            source: file.source,
             config: file.config,
             loadModule: getSharedLoader(file.ownModule, program.code, CANONICAL_MODULE),
             preparedModules,
