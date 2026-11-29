@@ -1652,6 +1652,39 @@ const isAction = (
   return visit(expression);
 };
 
+// Whether what an expression reads through its scope holds of the current state alone, looking
+// also into the operators the scope binds by name.
+const isCurrentScoped = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  visited = new Set<Definition>(),
+): boolean => {
+  const visit = (inner: Expression): boolean => {
+    const name =
+      inner.kind === "Identifier"
+        ? inner.name
+        : inner.kind === "Apply"
+          ? inner.operator
+          : undefined;
+    const binding = name === undefined ? undefined : scope.get(name);
+    if (binding?.kind === "Operator" && !visited.has(binding.definition)) {
+      visited.add(binding.definition);
+      if (!isCurrentScoped(program, binding.definition.body, binding.scope, visited)) return false;
+    }
+    if (
+      binding?.kind === "Code" &&
+      binding.constant === undefined &&
+      (binding.source === undefined ||
+        isAction(program, binding.source.definition.body, binding.source.scope))
+    ) {
+      return false;
+    }
+    return getChildren(inner).every(visit);
+  };
+  return visit(expression);
+};
+
 const bindArguments = (
   program: Program,
   definition: OperatorDefinition,
@@ -4162,9 +4195,16 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       const index = program.environment.variableIndex.get(expression.name) ?? unsupported();
       return { type: getVariableType(program, index), emit: () => frame.variables[index] };
     }
-    // TLC computes ENABLED of a state as whether the action has a successor from it.
+    // TLC computes ENABLED of a state as whether the action has a successor from it, whatever a step
+    // around it assigns.
     case "Enabled": {
-      if (frame.isNext || frame.primed.some((code) => code !== undefined)) return unsupported();
+      if (
+        frame.isNext ||
+        (frame.primed.some((code) => code !== undefined) &&
+          !isCurrentScoped(program, expression.expression, frame.scope))
+      ) {
+        return unsupported();
+      }
       const step = compileStep(
         program,
         [{ expression: expression.expression, scope: frame.scope, inlining: [] }],
