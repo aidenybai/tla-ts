@@ -16,6 +16,7 @@ import {
   TlaIncompleteSuccessorError,
   TlaModuleError,
   TlaStackOverflowError,
+  TlaStoreLimitError,
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -174,6 +175,12 @@ export interface CheckOptions {
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
   coverage?: number;
+  /**
+   * The most values a check stores before it stops with TlaStoreLimitError: each state's variables
+   * and one more, and each element, domain entry and range entry of the sets and functions that its
+   * states hold and no state before held.
+   */
+  maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
 }
@@ -837,7 +844,13 @@ const searchStates = (
     return -2 - position;
   };
   // TLC's states keep their own values, and coverage charges the cost model each value carries.
-  const canonicalizeState = coverage ? (state: Value[]) => state : createCanonicalizer();
+  const kept = { count: 0 };
+  const canonicalizeState = coverage ? (state: Value[]) => state : createCanonicalizer(kept);
+  const checkStored = (count: number, distinctStates: number) => {
+    if (options.maxStoredValues !== undefined && count > options.maxStoredValues) {
+      throw new TlaStoreLimitError(options.maxStoredValues, distinctStates);
+    }
+  };
 
   const toRecord = search.toRecord;
   // TLC's TLCGet("level") is 0 in the initial predicate and 1 in an initial state, also as TLC rebuilds one for a trace while it explores another state.
@@ -1033,6 +1046,7 @@ const searchStates = (
     action: string | undefined,
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
+    kept.count += state.length + 1;
     states.push(state);
     fingerprintStates.push(fingerprintState);
     parents.push(parent);
@@ -1392,7 +1406,10 @@ const searchStates = (
         computedInitialStates = initialStates;
         reportInitialStates(initialStates);
       },
+      // The tier stores less of a state than the interpreter does, so it counts each state as the
+      // least that the interpreter stores of one: its variables and one more.
       onProgress: (progress) => {
+        checkStored(progress.distinct * (environment.variables.length + 1), progress.distinct);
         if (options.onProgress === undefined || performance.now() < typedProgress.at) return;
         typedProgress.at = performance.now() + PROGRESS_INTERVAL;
         options.onProgress({
@@ -2071,6 +2088,7 @@ const searchStates = (
     index < states.length && !runtime.isStopped;
     index++
   ) {
+    checkStored(kept.count, states.length);
     current.index = index;
     current.candidate = undefined;
     runtime.queueSize = states.length - index - 1;
