@@ -10,7 +10,7 @@ import { startJsTlaWorker } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
-import type { Search, SearchState } from "@/lib/search";
+import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
@@ -273,10 +273,8 @@ const ExampleSource = (props: SourceProps) => {
 // The game the reader plays, over the code's corner, which a run takes over to play the check out.
 const ExamplePreview = () => {
   const state = exampleContext.useParts();
-  const [closed, setClosed] = useState<Search>();
   const isHidden = state.isPreviewHidden;
   const search = state.result?.search;
-  const replayed = search === closed ? undefined : search;
   return (
     <div
       className={cn(
@@ -308,11 +306,7 @@ const ExamplePreview = () => {
               isHidden && "sm:scale-50",
             )}
           >
-            {replayed ? (
-              <MazeReplay search={replayed} onClose={() => setClosed(replayed)} />
-            ) : (
-              <Maze onBugFound={state.findBug} />
-            )}
+            {search ? <MazeReplay search={search} /> : <Maze onBugFound={state.findBug} />}
           </div>
         </div>
       </div>
