@@ -31,7 +31,7 @@ export const PlaygroundHeader = (props: HeaderProps) => (
       <Logo />
       <span className="max-sm:sr-only">TLA-ts</span>
     </a>
-    <span className="text-faint max-sm:hidden">Playground</span>
+    <h1 className="text-faint max-sm:sr-only">Playground</h1>
     <div className="ml-auto flex min-w-0 items-center gap-2">{props.children}</div>
   </header>
 );
