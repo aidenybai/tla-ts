@@ -391,7 +391,7 @@ IntlMathematicalKey(s, value) ==
 IntlAnswer(s, service, config, method, args) ==
   LET answer == HostIntl(<<service, config, method, args>>) IN
   CASE answer.found = "error" -> ThrowError(s, answer.error)
-    [] answer.found \in {"options", "parts", "value", "array", "segments"} -> Ok(s, answer)
+    [] answer.found \in {"options", "parts", "value", "array", "segments", "rank"} -> Ok(s, answer)
     [] OTHER -> Unsupported(s, N("Unsupported: a value the host's Intl table leaves out"))
 
 \* Number.prototype.toLocaleString and BigInt.prototype.toLocaleString (ECMA-402 §20.2.1, §20.3.1)
@@ -549,9 +549,9 @@ IntlHostMethod(s, m, o, args) ==
        LET bound == CreateBuiltinFunction(s, <<"Intl", "Collator.boundCompare">>, 2, <<>>, o) IN
        Ok(SetSlots(bound.s, o, [boundCompare |-> Val(bound)]), Val(bound))
      ELSE
-     LET key == IntlMethodArguments(s, m, args) IN IF IsAbrupt(key) THEN key ELSE
+     LET key == IntlMethodArguments(s, m, args) IN IF IsAbrupt(key) THEN key
+     ELSE IF m = "Collator.boundCompare" THEN IntlCompare(key.s, config, Val(key)[1], Val(key)[2]) ELSE
      LET asked == CASE method \in {"format", "formatToParts"} /\ service # "PluralRules" -> "formatToParts"
-                    [] method = "boundCompare" -> "compare"
                     [] OTHER -> method
          answer == IntlAnswer(key.s, service, config, asked, Val(key))
      IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
@@ -872,11 +872,18 @@ DurationFormatMethod(s, m, df, args) ==
       answer == IntlAnswer(f.s, "DurationFormat", config, "formatToParts", <<<<"duration", [i \in 1..10 |-> TIUnits(Val(f)[i])]>>>>)
   IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
 
+\* The compare of a Collator of options config (CompareStrings, ECMA-402 §10.3.3.2) of two strings'
+\* units: the sign of the difference of their ranks in the host's order of the strings the program
+\* writes, which HostIntl gives where the host orders them consistently, as each pair's compare is.
+IntlCompare(s, config, x, y) ==
+  LET left == IntlAnswer(s, "Collator", config, "rank", <<x>>) IN IF IsAbrupt(left) THEN left ELSE
+  LET right == IntlAnswer(left.s, "Collator", config, "rank", <<y>>) IN IF IsAbrupt(right) THEN right
+  ELSE Ok(right.s, IntV(CASE Val(left).rank < Val(right).rank -> -1 [] Val(left).rank = Val(right).rank -> 0 [] OTHER -> 1))
+
 \* String.prototype.localeCompare (ECMA-402 §19.1.1): the compare of a new Intl.Collator.
 IntlLocaleCompare(s, x, y, locales, options) ==
-  LET c == IntlConstruct(s, "Collator", Intrinsic(s, "IntlCollator"), locales, options) IN IF IsAbrupt(c) THEN c ELSE
-  LET answer == IntlAnswer(c.s, "Collator", IntlConstructedConfig(c.s, Val(c), "Collator"), "compare", <<x, y>>) IN
-  IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, "compare", Val(answer))
+  LET c == IntlConstruct(s, "Collator", Intrinsic(s, "IntlCollator"), locales, options) IN IF IsAbrupt(c) THEN c
+  ELSE IntlCompare(c.s, IntlConstructedConfig(c.s, Val(c), "Collator"), x, y)
 
 \* TransformCase (ECMA-402 §19.1.2) of a string's units in the locales given: as JS.tla's case
 \* mapping in the host's default locale, where it isn't one that tailors case, and else what

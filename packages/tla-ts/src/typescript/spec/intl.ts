@@ -28,6 +28,12 @@ interface Literals {
   // undefined, and whether a call names others.
   locales: Map<string, (string | string[] | undefined)[]>;
   openLocales: Set<string>;
+  // The tags that a template or a sum of a literal prefix of subtags and another expression may
+  // write, such as `de-u-hc-${value}`, of each subtag sequence the program writes after it.
+  tags: Set<string>;
+  // The values that Intl.supportedValuesOf gives of each key the program writes, where it calls
+  // it, which the program may pass on as options.
+  values: Set<string>;
 }
 
 // A service of Intl that HostIntl answers for: the options its constructor reads, by the values a
@@ -87,6 +93,8 @@ const DIGITS = {
 
 const MOST_BAGS_PER_LITERAL = 256;
 const MOST_ENTRIES = 5000;
+// The pairs of a Collator's strings that a compile compares, to rank them and check the ranks.
+const MOST_COMPARES = 250_000;
 const TABLE_SIZE = 200;
 // A tuple of five or more plain elements in an entry's key, as a service's options, each a constant,
 // a number, or a string's code units, and the shortest answer, that a table shares where its
@@ -326,8 +334,11 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
     objects: [],
     locales: new Map(),
     openLocales: new Set(),
+    tags: new Set(),
+    values: new Set(),
   };
   const subclasses = new Map<string, string>();
+  const prefixes: string[] = [];
   const visit = (node: ts.Node) => {
     if ((ts.isClassDeclaration(node) || ts.isClassExpression(node)) && node.name !== undefined) {
       const base = node.heritageClauses?.[0]?.types[0]?.expression;
@@ -415,9 +426,53 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       } else if (list !== undefined) named.push(list);
       else literals.openLocales.add(name);
     }
+    const prefix =
+      ts.isTemplateExpression(node) &&
+      node.templateSpans.length === 1 &&
+      node.templateSpans[0].literal.text === ""
+        ? node.head.text
+        : ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+            (ts.isStringLiteral(node.left) || ts.isNoSubstitutionTemplateLiteral(node.left)) &&
+            getLiteralValue(node.right) === undefined
+          ? node.left.text
+          : undefined;
+    if (prefix !== undefined && /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*-$/.test(prefix)) {
+      prefixes.push(prefix);
+    }
     ts.forEachChild(node, visit);
   };
   for (const sourceFile of sourceFiles) visit(sourceFile);
+  const subtags = [...literals.strings].filter((text) =>
+    /^[A-Za-z0-9]{1,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text),
+  );
+  for (const prefix of prefixes) {
+    for (const subtag of subtags) literals.tags.add(prefix + subtag);
+  }
+  // A program that calls BigInt may convert any integer it writes, as test262's MayNeedBigInt does,
+  // and a BigInt typed array holds 0n until a program writes it.
+  if (
+    sourceFiles.some((sourceFile) => /\bBig(?:Int\(|Int64Array|Uint64Array)/.test(sourceFile.text))
+  ) {
+    for (const value of literals.numbers.values()) {
+      if (Number.isSafeInteger(value)) literals.bigints.add(BigInt(value).toString());
+    }
+  }
+  if (sourceFiles.some((sourceFile) => /\bsupportedValuesOf\b/.test(sourceFile.text))) {
+    for (const key of [
+      "calendar",
+      "collation",
+      "currency",
+      "numberingSystem",
+      "timeZone",
+      "unit",
+    ]) {
+      if (!literals.strings.has(key)) continue;
+      for (const value of Reflect.apply(Intl.supportedValuesOf, Intl, [key]) as string[]) {
+        literals.values.add(value);
+      }
+    }
+  }
   // A subclass's calls name the locales of the service it extends.
   for (const [name, service] of subclasses) {
     literals.locales.set(service, [
@@ -432,7 +487,13 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
 // The option bags that a service's constructor may read: none, and each that an object literal
 // gives, with each property that isn't a literal taking each literal that its option takes.
 const getBags = (service: Service, literals: Literals) => {
-  const candidates = [...literals.strings, ...literals.numbers.values(), true, false];
+  const candidates = [
+    ...literals.strings,
+    ...literals.values,
+    ...literals.numbers.values(),
+    true,
+    false,
+  ];
   // The literals that each option may take, which every bag of it reads.
   const optionCandidates = new Map(
     Object.entries(service.options).map(([name, isValid]) => [name, candidates.filter(isValid)]),
@@ -475,8 +536,13 @@ const getBags = (service: Service, literals: Literals) => {
 const getLocaleCandidates = (service: Service, literals: Literals) => {
   const names = [service.name, ...service.callers];
   const named = names.flatMap((name) => literals.locales.get(name) ?? []);
+  const isTag = (text: string) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text);
+  // A call whose locales the program computes may take any tag or list of tags it writes.
   const open = names.some((name) => literals.openLocales.has(name))
-    ? [...literals.strings].filter((text) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text))
+    ? [
+        ...[...literals.strings, ...literals.tags].filter(isTag),
+        ...literals.lists.filter((list) => list.length > 1 && list.every(isTag)),
+      ]
     : [];
   return [undefined, ...named, ...open];
 };
@@ -752,21 +818,30 @@ const SERVICES: Service[] = [
     },
     getConfig: () => "",
     getMethods: (collator: Intl.Collator, literals, words, most) => {
-      const methods = new Map<string, string | undefined>();
-      if (words.has("compare") || words.has("localeCompare")) {
-        const strings = [...literals.arguments].filter((text) => text.length <= 40);
-        if (getEntryCount(strings.length, false, true) > most) return undefined;
-        const values = strings.map((value) => ({ value, key: getUnitsOf(value) }));
-        for (const left of values) {
-          for (const right of values) {
-            methods.set(
-              `"compare", <<${left.key}, ${right.key}>>`,
-              getValue(collator.compare(left.value, right.value)),
-            );
-          }
-        }
+      const methods = new Map<string, string>();
+      if (!words.has("compare") && !words.has("localeCompare")) return methods;
+      const strings = [...literals.arguments].filter((text) => text.length <= 40);
+      if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
+      // Each string's rank, the count of those it sorts after, whose difference's sign is each
+      // pair's compare where the host orders the strings consistently. Else the table holds none.
+      const ranks = strings.map(
+        (text) => strings.filter((other) => collator.compare(text, other) > 0).length,
+      );
+      const isConsistent = strings.every((left, leftIndex) =>
+        strings.every(
+          (right, rightIndex) =>
+            Math.sign(collator.compare(left, right)) ===
+            Math.sign(ranks[leftIndex] - ranks[rightIndex]),
+        ),
+      );
+      if (!isConsistent) return undefined;
+      for (const [index, text] of strings.entries()) {
+        methods.set(
+          `"rank", <<${getUnitsOf(text)}>>`,
+          `[found |-> "rank", rank |-> ${ranks[index]}]`,
+        );
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: ["localeCompare"],
   },
@@ -967,12 +1042,10 @@ const SERVICES: Service[] = [
         ", ",
       )}>>, ${bag.fractionalDigits === undefined ? "Empty" : String(Math.floor(Number(bag.fractionalDigits)))}`,
     getMethods: (format: object, literals, words, most) => {
-      const methods = new Map<string, string | undefined>([
-        [`"construct", <<>>`, `[found |-> "value", value |-> True]`],
-      ]);
+      const methods = new Map<string, string | undefined>();
       if (["format", "formatToParts", "toLocaleString"].some((word) => words.has(word))) {
-        // Each duration is an entry of its own, after construct's.
-        if (methods.size + literals.durations.size > most) return undefined;
+        // Each duration is an entry of its own.
+        if (literals.durations.size > most) return undefined;
         for (const [key, value] of literals.durations) {
           methods.set(
             `"formatToParts", <<${key}>>`,
@@ -1340,6 +1413,14 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         const config = `<<<<${units}>>, ${read}>>`;
         if (configs.has(config)) continue;
         configs.set(config, object);
+        // A DurationFormat's construct, which JS.tla asks before any of its methods, whatever else
+        // the table holds.
+        if (service.name === "DurationFormat") {
+          entries.set(
+            `<<"${service.name}", ${config}, "construct", <<>>>>`,
+            `[found |-> "value", value |-> True]`,
+          );
+        }
         entries.set(
           `<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`,
           `[found |-> "options", pairs |-> <<${pairs.map(([key, value]) => `<<${getUnitsOf(String(key))}, ${value}>>`).join(", ")}>>]`,
@@ -1475,5 +1556,5 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
           : `HostIntl(key) ==\n  ${defaultLocales.size === 0 ? "" : "LET read == IF Len(key) = 4 /\\ key[1] \\in DOMAIN IntlDefaultLocales /\\ key[2][1] \\in IntlDefaultLocales[key[1]]\n              THEN [key EXCEPT ![2][1] = <<>>]\n              ELSE key\n  IN "}CASE ${[...tables.map((table) => `${tableKey} \\in DOMAIN ${table.name} -> ${table.name}[${tableKey}]`), `OTHER -> [found |-> "unknown"]`].join("\n    [] ")}`,
     },
   ];
-  return { definitions, strings, literals: literals.strings };
+  return { definitions, strings, literals: new Set([...literals.strings, ...literals.tags]) };
 };

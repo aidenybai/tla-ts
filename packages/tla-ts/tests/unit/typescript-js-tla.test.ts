@@ -1569,7 +1569,34 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript('Date.parse("Thu Jan 01 " + 1970);')).message).toContain(
         "tla-ts can't",
       );
-      expect((await checkScript('"I".toLocaleLowerCase("tr");')).message).toContain("tla-ts can't");
+      expect((await checkScript('"I".toLocaleLowerCase(["t", "r"].join(""));')).message).toContain(
+        "tla-ts can't",
+      );
+    });
+  });
+
+  // A program that names no Intl still reads the host's locale data through a case mapping.
+  describe("maps case in a locale that tailors it as Node does", () => {
+    const getSource = (expected: string) => `
+      const result = [
+        "\u0130".toLocaleLowerCase("tr"),
+        "I".toLocaleLowerCase("az"),
+        "i\u0307".toLocaleUpperCase("lt"),
+        "\u0130".toLocaleLowerCase("und").length,
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "i,\u0131,I,2";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "i,i,I,2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
     });
   });
 
@@ -2343,6 +2370,70 @@ describe("compiles scripts by specializing JS.tla", () => {
   );
 
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
+    "formats the Temporal objects that a program converts another to, whose kind it doesn't name",
+    () => {
+      const getSource = (expected: string) => `
+      const date = new Temporal.PlainDate(2000, 1, 1, "gregory");
+      let error = "none";
+      try {
+        new Temporal.PlainDate(2000, 1, 1).toPlainMonthDay().toLocaleString();
+      } catch (caught) {
+        error = (caught as Error).name;
+      }
+      const result = [
+        date.toPlainYearMonth().toLocaleString(),
+        date.toPlainMonthDay().toLocaleString(),
+        error,
+      ].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+      it("agrees with Node", async () => {
+        const expected = "1/2000|1/1|RangeError";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong = "1/2000|1/1|TypeError";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    },
+  );
+
+  describe.runIf(Reflect.has(globalThis, "Temporal"))(
+    "rejects a Chinese or Dangi year past Temporal's limits before it computes its months",
+    () => {
+      const getSource = (expected: string) => `
+      let errors = "";
+      for (const year of [999999, -999999]) {
+        try {
+          Temporal.PlainMonthDay.from({ year, monthCode: "M06L", day: 30, calendar: "chinese" });
+        } catch (error) {
+          errors += (error as Error).name + ";";
+        }
+      }
+      const day = Temporal.PlainMonthDay.from({ year: 2000, monthCode: "M05", day: 1, calendar: "dangi" });
+      const result = [errors, day.toString()].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+      it("agrees with Node", async () => {
+        const expected = "RangeError;RangeError;|1972-06-11[u-ca=dangi]";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong = "RangeError;|1972-06-11[u-ca=dangi]";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    },
+  );
+
+  describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "reads the time zones that Node takes, by their links and names joined of parts",
     () => {
       const getSource = (expected: string) => `
@@ -2460,6 +2551,170 @@ describe("compiles scripts by specializing JS.tla", () => {
         expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).toThrow();
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
       });
+    });
+  });
+
+  describe("formats the BigInts that a program converts its integers to", () => {
+    const getSource = (expected: string) => `
+      const values = [0, 1000, -2];
+      const result = values.map((value) => BigInt(value).toLocaleString()).join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const getArraySource = (expected: string) => `
+      const result = new BigInt64Array(2).toLocaleString();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("formats the zeros of a BigInt typed array as Node does", async () => {
+      expect(() => runInNewContext(getArraySource("0,0"))).not.toThrow();
+      expect((await checkScript(getArraySource("0,0"))).message).toBeUndefined();
+      expect(() => runInNewContext(getArraySource("0,1"))).toThrow();
+      expect((await checkScript(getArraySource("0,1"))).message).toContain(THREW);
+    });
+
+    it("agrees with Node", async () => {
+      const expected = "0|1,000|-2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "0|1000|-2";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("constructs an Intl object of a list of locales that the program names by a variable", () => {
+    const getSource = (expected: string) => `
+      const locales = ["tlh", "id", "en"];
+      const rules = new Intl.PluralRules(locales);
+      const result = [rules.select(1), rules.resolvedOptions().locale].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      const expected = "other|id";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "one|id";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  // The formats of 412 numbers, their negations, and the seven a program always may take are 831
+  // answers, so the default and five of the tags that a program computes fill HostIntl's table
+  // with the options of all fourteen.
+  describe("constructs a DurationFormat whose answers a full table leaves out", () => {
+    const getSource = (expected: string) => `
+      const tags = ["en", "de", "fr", "es", "it", "ja", "ko", "nl", "pt", "ru", "sv", "tr"];
+      const values = [${Array.from({ length: 412 }, (_, index) => index + 0.5).join(", ")}];
+      new Intl.NumberFormat(tags[0]).format(values[0]);
+      const result = new Intl.DurationFormat("en").resolvedOptions().style;
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("short")))).not.toThrow();
+      expect((await checkScript(getSource("short"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource("long")))).toThrow();
+      expect((await checkScript(getSource("long"))).message).toContain(THREW);
+    });
+  });
+
+  describe("reads the locales that a template or a sum writes of a literal prefix", () => {
+    const getSource = (expected: string) => `
+      const result = [
+        ...["h11", "h23"].map(
+          (cycle) =>
+            new Intl.DateTimeFormat(\`de-u-hc-\${cycle}\`, { hour: "numeric" }).resolvedOptions().hourCycle,
+        ),
+        Intl.getCanonicalLocales("und-u-ks-" + ["primary"][0])[0],
+      ].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+
+    it("agrees with Node", async () => {
+      const expected = "h11,h23,und-u-ks-level1";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = "h11,h23,und-u-ks-primary";
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("constructs an Intl object of each value that Intl.supportedValuesOf gives", () => {
+    const getSource = (expected: string) => `
+      const result = Intl.supportedValuesOf("calendar")
+        .map((calendar) => new Intl.Locale("und", { calendar }).calendar)
+        .join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = Intl.supportedValuesOf("calendar").join();
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("buddhist", "gregory");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  // Each pair of 80 strings is more answers than HostIntl's table holds, and their ranks aren't.
+  describe("compares the strings that a program writes by their ranks in the host's order", () => {
+    const words = [
+      "a",
+      "A",
+      "\u00e1",
+      "\u00e4",
+      "ae",
+      "\u00c4pfel",
+      "apfel",
+      "1",
+      "9",
+      "10",
+      "",
+      " ",
+    ];
+    for (const letter of "bcdefghijklmnopqrstuvwxyz")
+      words.push(letter, letter.toUpperCase(), `${letter}\u0301`);
+    const source = `
+      const words = ${JSON.stringify(words.slice(0, 80))};
+      const collator = new Intl.Collator("de", { sensitivity: "base" });
+      const result = [
+        words.slice().sort(collator.compare).join(),
+        words.slice().sort((left, right) => left.localeCompare(right, "sv")).join(),
+        collator.compare(words[0], words[1]),
+      ].join("|");
+    `;
+    const expected = String(runInNewContext(`${source}\nresult`));
+    const getSource = (text: string) =>
+      `${source}\nif (result !== ${JSON.stringify(text)}) throw new Error(result);`;
+
+    it("agrees with Node", async () => {
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(expected.endsWith("|0")).toBe(true);
+      expect((await checkScript(getSource(`${expected.slice(0, -2)}|-1`))).message).toContain(
+        THREW,
+      );
     });
   });
 
@@ -2629,18 +2884,18 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
-    // The host's table holds a Collator's compare of each pair of the strings a program writes,
-    // within its 5,000 entries: 40 strings make 1,600 pairs, and 80 make 6,400.
+    // The host's table holds a Collator's rank of each string a program writes, within its 5,000
+    // entries: 80 strings make 80 ranks, whose 6,400 pairs it couldn't hold, and 5,001 make more.
     const getCompareSource = (count: number) => `
       const words = [${Array.from({ length: count }, (_, index) => `"w${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
 
-    it("compares the strings of a program whose pairs the table holds", async () => {
-      expect((await checkScript(getCompareSource(40))).message).toBeUndefined();
+    it("compares the strings of a program whose ranks the table holds", async () => {
+      expect((await checkScript(getCompareSource(80))).message).toBeUndefined();
     });
 
-    it("stops at a compare of a program whose pairs the table can't hold", async () => {
-      expect((await checkScript(getCompareSource(80))).message).toContain("tla-ts can't");
+    it("stops at a compare of a program whose ranks the table can't hold", async () => {
+      expect((await checkScript(getCompareSource(5001))).message).toContain("tla-ts can't");
     });
   });
 

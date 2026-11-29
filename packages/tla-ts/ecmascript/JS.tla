@@ -2004,6 +2004,7 @@ RECURSIVE DurationUnit(_, _, _, _, _)
 RECURSIVE DurationUnitOptionsFrom(_, _, _, _, _, _)
 RECURSIVE DurationFormatConstruct(_, _, _, _)
 RECURSIVE DurationFormatMethod(_, _, _, _)
+RECURSIVE IntlCompare(_, _, _, _)
 RECURSIVE IntlLocaleCompare(_, _, _, _, _)
 RECURSIVE IntlTransformCase(_, _, _, _, _)
 RECURSIVE IntlFallbackSymbol(_)
@@ -5961,8 +5962,7 @@ OrdinaryDefineOwnProperty(s, v, k, d) ==
   IN Ok(SetO(s, v, r.o), Bool(r.ok))
 \* The exotic objects' internal methods, chosen by class. Each returns a result [s, c].
 GetPrototypeOf(s, v) ==
-  LET o == O(s, v) IN
-  IF o.class = "proxy" THEN ProxyGetPrototypeOf(s, v) ELSE Ok(s, o.proto)
+  IF O(s, v).class = "proxy" THEN ProxyGetPrototypeOf(s, v) ELSE Ok(s, O(s, v).proto)
 SetPrototypeOf(s, v, proto) ==
   LET o == O(s, v) IN
   IF o.class = "proxy" THEN ProxySetPrototypeOf(s, v, proto)
@@ -6298,7 +6298,7 @@ CanonicalNumericIndexString(units) ==
        IF NumToString(n) = units THEN Num(n) ELSE Undefined
 \* Testing and comparison (§7.2).
 RequireObjectCoercible(s, v) == IF IsNullish(v) THEN ThrowTypeError(s) ELSE Ok(s, v)
-IsCallable(s, v) == IsObject(v) /\ LET o == O(s, v) IN o.class \in CallableClasses /\ IsCallableObject(o)
+IsCallable(s, v) == IsObject(v) /\ O(s, v).class \in CallableClasses /\ IsCallableObject(O(s, v))
 IsCallableObject(o) == o.class # "proxy" \/ o.slots.callable
 IsConstructor(s, v) ==
   IsObject(v) /\ O(s, v).class \in CallableClasses /\ O(s, v).slots.constructor
@@ -18002,6 +18002,11 @@ NonISOResolveFields(s, cal, fields, type) ==
        [] fields.eraYear # Empty /\ fields.year # Empty /\ fields.year # year -> ThrowError(s, "RangeError")
        [] code # Empty /\ ~(IF cal \in ArithmeticCalendars THEN IsValidMonthCodeForCalendar(cal, code) ELSE ~code.leap /\ code.month <= 12) ->
             ThrowError(s, "RangeError")
+       \* A Chinese or Dangi year starts from January 21 to February 20 of the ISO year of its
+       \* number, so one before -271821 or after 275760, which the host's table leaves out, has no
+       \* date within the limits, and its months go uncomputed.
+       [] year # Empty /\ cal \in LunisolarCalendars /\ (BigIntLess(year, TI(-271821)) \/ BigIntLess(TI(275760), year)) ->
+            ThrowError(s, "RangeError")
        [] year # Empty /\ fields.month # Empty /\ code # Empty /\ fields.month # TI(ordinal) -> ThrowError(s, "RangeError")
        [] OTHER -> Ok(s, [fields EXCEPT !.year = year, !.month = IF code = Empty THEN fields.month ELSE TI(ordinal)])
 \* CalendarDateToISO of a resolved year and month and a day, BigInts, and the month code that the
@@ -20987,7 +20992,7 @@ IntlMathematicalKey(s, value) ==
 IntlAnswer(s, service, config, method, args) ==
   LET answer == HostIntl(<<service, config, method, args>>) IN
   CASE answer.found = "error" -> ThrowError(s, answer.error)
-    [] answer.found \in {"options", "parts", "value", "array", "segments"} -> Ok(s, answer)
+    [] answer.found \in {"options", "parts", "value", "array", "segments", "rank"} -> Ok(s, answer)
     [] OTHER -> Unsupported(s, N("Unsupported: a value the host's Intl table leaves out"))
 \* Number.prototype.toLocaleString and BigInt.prototype.toLocaleString (ECMA-402 §20.2.1, §20.3.1)
 \* of a value's key: the format of a new Intl.NumberFormat.
@@ -21127,9 +21132,9 @@ IntlHostMethod(s, m, o, args) ==
        LET bound == CreateBuiltinFunction(s, <<"Intl", "Collator.boundCompare">>, 2, <<>>, o) IN
        Ok(SetSlots(bound.s, o, [boundCompare |-> Val(bound)]), Val(bound))
      ELSE
-     LET key == IntlMethodArguments(s, m, args) IN IF IsAbrupt(key) THEN key ELSE
+     LET key == IntlMethodArguments(s, m, args) IN IF IsAbrupt(key) THEN key
+     ELSE IF m = "Collator.boundCompare" THEN IntlCompare(key.s, config, Val(key)[1], Val(key)[2]) ELSE
      LET asked == CASE method \in {"format", "formatToParts"} /\ service # "PluralRules" -> "formatToParts"
-                    [] method = "boundCompare" -> "compare"
                     [] OTHER -> method
          answer == IntlAnswer(key.s, service, config, asked, Val(key))
      IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
@@ -21406,11 +21411,17 @@ DurationFormatMethod(s, m, df, args) ==
   LET method == IF m = "DurationFormat.format" THEN "format" ELSE "formatToParts"
       answer == IntlAnswer(f.s, "DurationFormat", config, "formatToParts", <<<<"duration", [i \in 1..10 |-> TIUnits(Val(f)[i])]>>>>)
   IN IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, method, Val(answer))
+\* The compare of a Collator of options config (CompareStrings, ECMA-402 §10.3.3.2) of two strings'
+\* units: the sign of the difference of their ranks in the host's order of the strings the program
+\* writes, which HostIntl gives where the host orders them consistently, as each pair's compare is.
+IntlCompare(s, config, x, y) ==
+  LET left == IntlAnswer(s, "Collator", config, "rank", <<x>>) IN IF IsAbrupt(left) THEN left ELSE
+  LET right == IntlAnswer(left.s, "Collator", config, "rank", <<y>>) IN IF IsAbrupt(right) THEN right
+  ELSE Ok(right.s, IntV(CASE Val(left).rank < Val(right).rank -> -1 [] Val(left).rank = Val(right).rank -> 0 [] OTHER -> 1))
 \* String.prototype.localeCompare (ECMA-402 §19.1.1): the compare of a new Intl.Collator.
 IntlLocaleCompare(s, x, y, locales, options) ==
-  LET c == IntlConstruct(s, "Collator", Intrinsic(s, "IntlCollator"), locales, options) IN IF IsAbrupt(c) THEN c ELSE
-  LET answer == IntlAnswer(c.s, "Collator", IntlConstructedConfig(c.s, Val(c), "Collator"), "compare", <<x, y>>) IN
-  IF IsAbrupt(answer) THEN answer ELSE IntlResult(answer.s, "compare", Val(answer))
+  LET c == IntlConstruct(s, "Collator", Intrinsic(s, "IntlCollator"), locales, options) IN IF IsAbrupt(c) THEN c
+  ELSE IntlCompare(c.s, IntlConstructedConfig(c.s, Val(c), "Collator"), x, y)
 \* TransformCase (ECMA-402 §19.1.2) of a string's units in the locales given: as JS.tla's case
 \* mapping in the host's default locale, where it isn't one that tailors case, and else what
 \* HostIntl answers.
