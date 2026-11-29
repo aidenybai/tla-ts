@@ -42,7 +42,7 @@ const SNIPPET = {
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 18_000;
+const LOOP_MS = 19_600;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -250,6 +250,9 @@ export const Explainer = () => {
   const marksRef = useRef<HTMLDivElement>(null);
   const keysRef = useRef<HTMLDivElement>(null);
   const bloomRef = useRef<HTMLCanvasElement>(null);
+  const narrationRef = useRef<HTMLAudioElement>(null);
+  const hintRef = useRef<HTMLParagraphElement>(null);
+  const dancerRef = useRef<HTMLDivElement>(null);
   const scale = useSyncExternalStore(
     subscribeToResize,
     () => Math.min(innerWidth / STAGE.width, innerHeight / STAGE.height),
@@ -269,7 +272,10 @@ export const Explainer = () => {
     const bloom = bloomRef.current;
     if (!canvas || !code || !play || !pointer || !title || !caption || !arrows || !marks || !keys)
       return;
-    if (!bloom) return;
+    const narration = narrationRef.current;
+    const hint = hintRef.current;
+    const dancer = dancerRef.current;
+    if (!bloom || !narration || !hint || !dancer) return;
     const glow = bloom.getContext("2d");
     // The clip is on the dark theme, whatever theme the page was left in.
     const root = document.documentElement;
@@ -279,11 +285,32 @@ export const Explainer = () => {
     if (!scene) return;
     const names = LAYOUT_LIST.map((layout) => scene.addLayout(layout.map, layout.tried));
     // ?at=4000 holds the loop at one moment, for a still.
-    const held = new URLSearchParams(location.search).get("at");
-    const startedAt = performance.now();
+    let startedAt = performance.now();
+    // A browser plays sound only once the page has been clicked or a key pressed, so the first of
+    // either starts the clip over with its narration.
+    const startWithSound = () => {
+      startedAt = performance.now();
+      narration.currentTime = 0;
+      void narration.play();
+      hint.style.opacity = "0";
+      removeEventListener("pointerdown", startWithSound);
+      removeEventListener("keydown", startWithSound);
+    };
+    addEventListener("pointerdown", startWithSound);
+    addEventListener("keydown", startWithSound);
     let frame = requestAnimationFrame(function paint(now) {
+      // Read each frame, so that a recorder can step the clip through its moments.
+      const held = new URLSearchParams(location.search).get("at");
       // A frame's time can be a moment before the clock read that started the loop.
       const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
+      // The narration follows the clip round its loop, and stays silent on a held moment.
+      if (held !== null) narration.pause();
+      else if (!narration.paused && Math.abs(narration.currentTime - time / 1000) > 0.3)
+        narration.currentTime = time / 1000;
+      if (held !== null) hint.style.opacity = "0";
+      // The logo dances from the moment the title shows, in step with the clip.
+      for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
+        part.style.animationDelay = `${-Math.max(0, time - TITLE_MS[0])}ms`;
       const crossed = ease(CROSS_MS[0], CROSS_MS[1], time);
       const warped = WARP_EASE(
         Math.min(1, Math.max(0, (time - WARP_MS[0]) / (WARP_MS[1] - WARP_MS[0]))),
@@ -351,7 +378,7 @@ export const Explainer = () => {
           },
         },
         boards,
-        now,
+        held === null ? now : time,
       );
       glow?.clearRect(0, 0, bloom.width, bloom.height);
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
@@ -431,6 +458,9 @@ export const Explainer = () => {
     });
     return () => {
       cancelAnimationFrame(frame);
+      removeEventListener("pointerdown", startWithSound);
+      removeEventListener("keydown", startWithSound);
+      narration.pause();
       root.classList.toggle("dark", wasDark);
     };
   }, []);
@@ -564,8 +594,11 @@ export const Explainer = () => {
           ref={titleRef}
           className="absolute inset-0 flex flex-col items-center justify-center gap-14 text-foreground"
         >
-          <div className="flex items-center gap-9 font-pixel text-[168px] leading-none [&_svg]:size-40">
-            <Logo />
+          <div
+            ref={dancerRef}
+            className="flex items-center gap-9 font-pixel text-[168px] leading-none [&_g]:[animation-play-state:paused] [&_path]:[animation-play-state:paused] [&_svg]:size-40"
+          >
+            <Logo isDancing />
             TLA-ts
           </div>
           <p className="flex items-center gap-5 font-sans text-6xl font-medium tracking-tight text-muted-foreground">
@@ -574,6 +607,17 @@ export const Explainer = () => {
             <span className="text-foreground">TypeScript</span>
           </p>
         </div>
+        <p
+          ref={hintRef}
+          className="absolute inset-x-0 bottom-8 text-center font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
+        >
+          Click for sound
+        </p>
+        <audio
+          ref={narrationRef}
+          src={`${import.meta.env.BASE_URL}explainer-narration.mp3`}
+          preload="auto"
+        />
       </div>
     </main>
   );
