@@ -137,6 +137,7 @@ describe("typed tier matches TLC", () => {
     ["PrimedEnabled", 4],
     ["PrimedEnabledDef", 4],
     ["EnabledAfterStep", 9],
+    ["UnusedInstance", 12],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -235,6 +236,7 @@ describe("typed tier matches TLC", () => {
     "EnabledAfterStep",
     "EnabledAfterStepStarved",
     "EnabledReadsStep",
+    "UnusedInstance",
     "PrimedExpressions",
     "PowerOverflow",
     "PrimedAliases",

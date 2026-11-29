@@ -2,6 +2,8 @@
 // search that succeeds, and gives anything else back to the interpreter, which reruns it.
 import {
   getChildren,
+  getDefinitionExpressions,
+  getReferencedName,
   isLocallyResolved,
   isRecursiveConstruction,
   type ApplyExpression,
@@ -4319,18 +4321,45 @@ const bindFunction = (
   return withBinding(frame.scope, definition.name, getBinding(false));
 };
 
+// A LET of an INSTANCE binds each definition of the module, which TLC evaluates only once used.
+const getUsedNames = (expression: LetExpression) => {
+  const definitions = new Map(
+    expression.definitions.map((definition) => [definition.name, definition]),
+  );
+  const names = new Set<string>();
+  const visit = (inner: Expression): void => {
+    const name = getReferencedName(inner);
+    if (name !== undefined && !names.has(name)) {
+      names.add(name);
+      const definition = definitions.get(name);
+      if (definition) getDefinitionExpressions(definition).forEach(visit);
+    }
+    getChildren(inner).forEach(visit);
+  };
+  visit(expression.body);
+  return names;
+};
+
 // Binds the definitions of a LET, each compiled where the LET is.
 const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
+  const usedNames = getUsedNames(expression);
   const scope = expression.definitions.reduce<TierScope>((current, definition) => {
     if (definition.kind === "Function") {
       return bindFunction(program, definition, { ...frame, scope: current }, names);
     }
+    const isUsed = usedNames.has(definition.name);
     const constant =
-      definition.params.length === 0 && isConstantExpression(program, definition.body, current)
+      isUsed &&
+      definition.params.length === 0 &&
+      isConstantExpression(program, definition.body, current)
         ? evaluateConstant(program, definition.body, current)
         : undefined;
-    if (definition.params.length > 0 || (typeof constant === "object" && !isEnumerable(constant))) {
+    if (
+      !isUsed ||
+      definition.params.length > 0 ||
+      (typeof constant === "object" && !isEnumerable(constant))
+    ) {
       return withBinding(current, definition.name, {
         kind: "Operator",
         definition,
@@ -4472,11 +4501,13 @@ const compileMapConstruction = (
 // Binds the definitions of a LET in an action, leaving those that branch or prime to expand where used.
 const bindActionLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
+  const usedNames = getUsedNames(expression);
   const scope = expression.definitions.reduce<TierScope>((current, definition) => {
     if (definition.kind === "Function") {
       return bindFunction(program, definition, { ...frame, scope: current }, names);
     }
     if (
+      !usedNames.has(definition.name) ||
       definition.params.length > 0 ||
       hasPrime(definition.body) ||
       isBranching(program, definition.body, current)
