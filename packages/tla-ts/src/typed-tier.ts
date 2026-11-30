@@ -28,6 +28,7 @@ import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import {
   createLiveGraph,
   getLiveAtoms,
+  getStepAtoms,
   getStepTakers,
   type Lasso,
   type LiveAtom,
@@ -7160,6 +7161,8 @@ interface CompiledSpec {
   actionProperties: ((state: Plain[], next: Plain[]) => boolean)[];
   // Whether each atom of the temporal properties holds of a state, or of a step to next.
   liveAtoms: ((state: Plain[], next: Plain[]) => boolean)[];
+  // Writes whether each step atom holds of a step at its position, sharing the state functions they read.
+  liveStep: (state: Plain[], next: Plain[], results: Int8Array) => void;
   // Whether a step changes each atom's subscript, under split actions.
   liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
   // The position of the split action that emitted the last successor.
@@ -7257,6 +7260,7 @@ const compileSpec = (
   program: Program,
   check: TypedCheck,
   temporalAtoms: LiveAtom[],
+  stepPositions: number[],
   actions: SpecAction[] | undefined,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
@@ -7322,10 +7326,13 @@ const compileSpec = (
     };
     return { frame, action: expectBool(compileValue(program, expression, frame)) };
   });
-  const liveAtoms = temporalAtoms.map((atom) => {
+  const stepFunctions = getStateFunctionBindings(getVariableCodes(program));
+  const liveAtoms = temporalAtoms.map((atom, position) => {
     const scope = getCheckScope(program, atom.scope);
     const variables = getVariableCodes(program);
-    const stateFunctions = getStateFunctionBindings(variables);
+    const stateFunctions = stepPositions.includes(position)
+      ? stepFunctions
+      : getStateFunctionBindings(variables);
     if (atom.kind === "State") {
       const holds = expectBool(
         compileValue(program, atom.expression, {
@@ -7548,10 +7555,13 @@ const compileSpec = (
   const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
-  const liveAtomCodes = liveAtoms.map(
-    (atom) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(atom.stateFunctions))} return ${atom.emit()}; }`,
+  const liveStep = getName(program, "s");
+  const liveAtomCodes = liveAtoms.map((atom, position) =>
+    stepPositions.includes(position)
+      ? `(state, next) => { const results = new Int8Array(${liveAtoms.length}); ${liveStep}(state, next, results); return results[${position}] === 1; }`
+      : `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(atom.stateFunctions))} return ${atom.emit()}; }`,
   );
+  const liveStepCode = `(state, next, results) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepPositions.map((position) => `results[${position}] = (${liveAtoms[position].emit()}) ? 1 : 0;`).join(" ")} }`;
   const liveChangeCodes = liveChanges.map(
     (change) =>
       `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${change()}; }`,
@@ -7584,11 +7594,13 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
+  const ${liveStep} = ${liveStepCode};
   return {
     next: (state, emit) => { ${unpack} ${nextCode} },
     invariants: [${invariantCodes.join(", ")}],
     actionProperties: [${actionPropertyCodes.join(", ")}],
     liveAtoms: [${liveAtomCodes.join(", ")}],
+    liveStep: ${liveStep},
     liveChanges: [${liveChangeCodes.join(", ")}],
     taken: C,
     constraints: [${constraintCodes.join(", ")}],
@@ -7889,7 +7901,17 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const actions = check.actions ?? [];
   const [takers, enabledTakers] = getStepTakers(atoms, check.actions, environment);
   const isTakingSteps = takers.some((taken) => taken.length > 0);
-  const compiled = compileSpec(program, check, atoms, isTakingSteps ? actions : undefined);
+  const stepAtoms = getStepAtoms(check.liveness ?? []);
+  const stepPositions = atoms.flatMap((atom, position) =>
+    stepAtoms.has(atom) && takers[position].length === 0 ? [position] : [],
+  );
+  const compiled = compileSpec(
+    program,
+    check,
+    atoms,
+    stepPositions,
+    isTakingSteps ? actions : undefined,
+  );
   const takerPositions = takers.map((taken) => taken.map((action) => actions.indexOf(action)));
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
@@ -8149,6 +8171,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
           }
           return compiled.liveAtoms[position](state, next);
         },
+        holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
         // Without symmetry, a state's index identifies it. With it, states of one class share it.
         isSame: isImaged ? isSame : () => true,

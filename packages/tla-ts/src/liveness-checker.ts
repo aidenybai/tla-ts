@@ -123,6 +123,8 @@ interface Tracing {
 export interface LiveEvaluation<State> {
   // Whether the atom at a position of getLiveAtoms holds of a state, or, for an action, of a step.
   holds: (position: number, state: State, next: State) => boolean;
+  // Writes 1 or 0 at the positions of the atoms of getStepAtoms it evaluates together for a step.
+  holdsStep?: (state: State, next: State, results: Int8Array) => void;
   // Whether a check's result for a state holds for every step from it.
   isShared: boolean;
   isSame: (left: State, right: State) => boolean;
@@ -383,6 +385,17 @@ export const getLiveAtoms = (solutions: Solution[]) => {
   }
   return [...atoms];
 };
+
+// The action atoms the checks of the solutions evaluate for every step.
+export const getStepAtoms = (solutions: Solution[]) =>
+  new Set<LiveAtom>(
+    solutions.flatMap((solution) =>
+      solution.actionChecks.flatMap((check) => {
+        const atom = check.kind === "Not" ? check.body : check;
+        return atom.kind === "Action" && !atom.enabled ? [atom] : [];
+      }),
+    ),
+  );
 
 // The expressions the checks of the solutions evaluate.
 export const getLiveExpressions = (solutions: Solution[]) =>
@@ -647,6 +660,22 @@ export const createLiveGraph = <State>(
   const evaluateFrom = evaluation.evaluateFrom;
   const positions = new Map(getLiveAtoms(solutions).map((atom, position) => [atom, position]));
   const getPosition = (atom: LiveAtom) => positions.get(atom) ?? -1;
+  const holdsStep = evaluation.holdsStep;
+  const stepAtoms = getStepAtoms(solutions);
+  // The results of the atoms that holdsStep evaluated for the step checkAction checks, or -1.
+  const stepResults = new Int8Array(positions.size);
+  let isStepEvaluated = false;
+  const holdsStepAtom =
+    holdsStep &&
+    ((position: number, state: State, next: State) => {
+      if (!isStepEvaluated) {
+        stepResults.fill(-1);
+        holdsStep(state, next, stepResults);
+        isStepEvaluated = true;
+      }
+      const result = stepResults[position];
+      return result === -1 ? holds(position, state, next) : result === 1;
+    });
   // The state atoms by the id of their cell in a row, with the position of each.
   const stateAtoms = new Map<LiveState | LiveEnabled, number>();
   const atomPositions: number[] = [];
@@ -702,10 +731,11 @@ export const createLiveGraph = <State>(
       case "Action": {
         const enabled = expression.enabled && getAtomId(expression.enabled);
         const position = getPosition(expression);
+        const holdsAction = holdsStepAtom && stepAtoms.has(expression) ? holdsStepAtom : holds;
         return (state, row, offset, next) =>
           !(enabled !== undefined && row[offset + enabled] === 0) &&
           next !== undefined &&
-          holds(position, state, next);
+          holdsAction(position, state, next);
       }
       case "Not": {
         const body = compileCheck(expression.body);
@@ -881,6 +911,7 @@ export const createLiveGraph = <State>(
   ) =>
     evaluateFrom(source, () => {
       const actions = behavior.checks.actions;
+      isStepEvaluated = false;
       for (let position = 0; position < actions.length; position++) {
         if (!isShared) {
           results[resultOffset + position] = runCheck(

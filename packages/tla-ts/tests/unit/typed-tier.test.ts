@@ -146,6 +146,7 @@ describe("typed tier matches TLC", () => {
     ["PendingRequests", 2523],
     ["SwappedValues", 3],
     ["QueuedPairs", 353],
+    ["SharedStepAtoms", 14],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -204,6 +205,8 @@ describe("typed tier matches TLC", () => {
     ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
     ["MappedUnions", "invariant-violation", "Apart", [64, 27, 1, 14, 14]],
     ["ActionConstraints", "liveness-violation", "Reaches", [77, 25, 0, 9, 4]],
+    ["SharedStepAtomsStuck", "liveness-violation", "Grows", [13, 9, 0, 5, 5]],
+    ["ParameterSteps", "liveness-violation", "Both", [4, 3, 0, 3, 3]],
     [
       "RefinedVotes",
       "liveness-violation",
@@ -270,6 +273,7 @@ describe("typed tier matches TLC", () => {
     "PrimedShrinks",
     "LateCycle",
     "PendingRequests",
+    "SharedStepAtoms",
   ])("checks %s as the interpreter does", async (name) => {
     const [typed, interpreted] = await Promise.all([
       checkFixture(name, true),
