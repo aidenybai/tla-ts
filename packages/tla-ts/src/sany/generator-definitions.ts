@@ -158,7 +158,7 @@ export const processOperator = (
     existing.maxLevels = params.map(() => TEMPORAL_LEVEL);
     existing.isLeibnizArg = params.map(() => true);
     existing.labels = labels;
-    endOpDefNode(generation, existing, generated.body, location, preComments);
+    endOpDefNode(generation, existing, generated.body, location, preComments, definition.isLocal);
     generation.currentModule.definitions.push(existing);
     definitions?.push(existing);
     return;
@@ -184,11 +184,14 @@ const endOpDefNode = (
   body: ExprNode,
   location: SanyLocation,
   preComments: string[],
+  isLocal: boolean,
 ) => {
   node.isDefined = true;
   node.body = body;
   node.location = location;
   node.preComments = preComments;
+  // Deviation from SANY: Generator#startOpDefNode makes a RECURSIVE operator non-LOCAL, and endOpDefNode never applies its definition's LOCAL, so the operator leaks to every extending module.
+  node.isLocal = isLocal;
   // Deviation from SANY: Generator#endOpDefNode throws WrongInvocationException once unresolvedSum is negative, as after an inner module's checkForUndefinedRecursiveOps subtracted the outer module's open RECURSIVE operators.
   if (node.inRecursive) {
     generation.recursion.unresolvedCount[generation.curLevel]--;
@@ -254,7 +257,9 @@ export const processFunction = (
         ? existing
         : undefined;
   if (isRecursive) {
-    if (existing.arity === 0) endOpDefNode(generation, existing, node, location, preComments);
+    if (existing.arity === 0) {
+      endOpDefNode(generation, existing, node, location, preComments, definition.isLocal);
+    }
   } else if (existing === undefined && definitionNode !== undefined) {
     addSymbol(generation, definitionNode);
     setRecursionFields(generation, definitionNode);
@@ -347,7 +352,17 @@ const processSubstitutions = (
   });
   const checkArity = (target: OpDeclNode, substitute: ExprOrOpArgNode) => {
     const arity = substitute.kind === "OpArg" ? getSymbolArity(substitute.op) : 0;
-    if (arity !== target.arity) {
+    // Deviation from SANY: Generator#generateSubst checks only the arity of an operator it substitutes and skips OpDefNode#matchingOpArgOperand's check for an operator parameter, so TLC binds that parameter to a value.
+    const hasOperatorParam =
+      substitute.kind === "OpArg" &&
+      substitute.op.kind === "OpDef" &&
+      (substitute.op.params ?? []).some((param) => param.arity > 0);
+    // Deviation from SANY: Generator#checkSubstitutionForCorrectArity accepts a module instance of the right arity, and level checking the substitute then throws a NullPointerException.
+    const isInstance =
+      substitute.kind === "OpArg" &&
+      substitute.op.kind === "OpDef" &&
+      substitute.op.defKind === "ModuleInstance";
+    if (arity !== target.arity || hasOperatorParam || isInstance) {
       generation.addError(
         substitute.location,
         `An operator must be substituted for symbol '${target.name}', and it must have arity ${target.arity}.`,
@@ -608,7 +623,8 @@ export const generateInstance = (
             substituteBody(generation, substs, symbol.body, instanceeModule, location),
           );
     generation.currentModule.definitions.push(node);
-    setRecursionFields(generation, node);
+    // Deviation from SANY: Generator#generateInstance shares a parameter-free module's OpDefNode (newOdn = odn), so an INSTANCE in a recursive section raises its level everywhere.
+    if (node !== symbol) setRecursionFields(generation, node);
   });
   getHashtableValues(instanceeContext.table).forEach((symbol) => {
     if (symbol.kind !== "ThmOrAssumpDef" || symbol.isLocal) return;

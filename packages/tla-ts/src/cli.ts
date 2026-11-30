@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { writeSync } from "node:fs";
+import { existsSync, writeSync } from "node:fs";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getHeapStatistics } from "node:v8";
@@ -12,7 +12,9 @@ const javaTmpdir = process.argv
   .find((arg) => arg.startsWith(JAVA_TMPDIR_PROPERTY))
   ?.slice(JAVA_TMPDIR_PROPERTY.length);
 
-enableCompileCache?.(javaTmpdir && join(javaTmpdir, "node-compile-cache"));
+if (javaTmpdir === undefined || existsSync(javaTmpdir)) {
+  enableCompileCache?.(javaTmpdir && join(javaTmpdir, "node-compile-cache"));
+}
 
 // The CLI runs on a thread of its own, whose stack holds evaluations deeper than Node's main
 // thread's does, and whose heap is the one Node gives this process, and exits with the code that the

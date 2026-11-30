@@ -1,6 +1,7 @@
 interface LocalResolution {
   kind: "Local";
   isSelf?: boolean;
+  isSubstitute?: boolean;
 }
 
 export interface SourceLocation {
@@ -34,7 +35,7 @@ interface StringExpression {
   location: SourceLocation;
 }
 
-interface IdentifierExpression {
+export interface IdentifierExpression {
   kind: "Identifier";
   name: string;
   spelling?: string;
@@ -56,6 +57,7 @@ export interface ApplyExpression {
   location: SourceLocation;
   resolution?: LocalResolution;
   writtenKey?: string;
+  hasSubstitutedOperator?: boolean;
 }
 
 interface OperatorReferenceExpression {
@@ -130,9 +132,13 @@ export interface LetExpression {
   location: SourceLocation;
 }
 
-export type BoundPattern =
-  | { kind: "Name"; name: string; ranges?: SourceRange[] }
-  | { kind: "Tuple"; names: string[]; ranges?: SourceRange[] };
+export interface TuplePattern {
+  kind: "Tuple";
+  names: string[];
+  ranges?: SourceRange[];
+}
+
+export type BoundPattern = { kind: "Name"; name: string; ranges?: SourceRange[] } | TuplePattern;
 
 export interface Bound {
   pattern: BoundPattern;
@@ -689,6 +695,8 @@ export const getReferencedName = (expression: Expression) => {
 export const isLocallyResolved = (expression: Expression) =>
   (expression.kind === "Identifier" || expression.kind === "Apply") &&
   expression.resolution?.kind === "Local";
+
+export const getArgumentName = (index: number) => `#${index}`;
 
 const ASSUME_PROVE_OPERATOR = "$AssumeProve";
 

@@ -974,6 +974,7 @@ export interface TlcOrder {
   getDefinitionsAfterStart: (module: string | undefined) => string[] | undefined;
   getInstanceDeclarations: (module: string) => string[];
   getInstanceDefinitions: (module: string) => string[];
+  hasInstancedDefinition: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
   // The contexts that the check of each file of a group whose base this check is reads.
@@ -1030,6 +1031,10 @@ export const createTlcOrder = (
         .map((entry) => entry.name),
     getInstanceDefinitions: (module) =>
       getInstancedEntries(getContexts().getContext(module)).map((entry) => entry.name),
+    hasInstancedDefinition: (module) =>
+      getInstancedEntries(getContexts().getContext(module)).some(
+        (entry) => entry.kind === "definition" && !entry.isLocal,
+      ),
     // SANY's ModuleNode#getInnerModules walks the module's Context, so inherited modules come too.
     getInnerModuleOrder: (module) =>
       getContexts()

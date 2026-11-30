@@ -131,12 +131,35 @@
     "tlcMilliseconds": 284760
   },
   {
+    "id": "examples/specifications/CheckpointCoordination/MCCheckpointCoordinationFailure.cfg",
+    "status": "invariant-violation",
+    "violation": "SafetyInvariant",
+    "traceLength": 12,
+    "tlcMilliseconds": 9290
+  },
+  {
     "id": "examples/specifications/CigaretteSmokers/CigaretteSmokers.cfg",
     "status": "success",
     "generatedStates": 15,
     "distinctStates": 6,
     "depth": 2,
     "tlcMilliseconds": 1051
+  },
+  {
+    "id": "examples/specifications/CoffeeCan/CoffeeCan1000Beans.cfg",
+    "status": "success",
+    "generatedStates": 2000002,
+    "distinctStates": 501500,
+    "depth": 1,
+    "tlcMilliseconds": 22783
+  },
+  {
+    "id": "examples/specifications/CoffeeCan/CoffeeCan100Beans.cfg",
+    "status": "success",
+    "generatedStates": 20002,
+    "distinctStates": 5150,
+    "depth": 1,
+    "tlcMilliseconds": 555
   },
   {
     "id": "examples/specifications/DieHard/DieHard.cfg",
@@ -190,6 +213,14 @@
     "distinctStates": 112929,
     "depth": 81,
     "tlcMilliseconds": 11641
+  },
+  {
+    "id": "examples/specifications/Disruptor/MCDisruptor_MPMC_liveliness.cfg",
+    "status": "success",
+    "generatedStates": 44581,
+    "distinctStates": 14365,
+    "depth": 61,
+    "tlcMilliseconds": 1782
   },
   {
     "id": "examples/specifications/Disruptor/MCDisruptor_SPMC.cfg",
@@ -271,6 +302,14 @@
     "tlcMilliseconds": 305873
   },
   {
+    "id": "examples/specifications/KeyValueStore/MCKVSSafetySmall.cfg",
+    "status": "success",
+    "generatedStates": 56349379,
+    "distinctStates": 3409605,
+    "depth": 23,
+    "tlcMilliseconds": 194237
+  },
+  {
     "id": "examples/specifications/KeyValueStore/MCKVsnap.cfg",
     "status": "success",
     "generatedStates": 63082,
@@ -285,6 +324,22 @@
     "distinctStates": 742,
     "depth": 5,
     "tlcMilliseconds": 1219
+  },
+  {
+    "id": "examples/specifications/LeastCircularSubstring/MCLeastCircularSubstringMedium.cfg",
+    "status": "success",
+    "generatedStates": 1017073,
+    "distinctStates": 1007232,
+    "depth": 131,
+    "tlcMilliseconds": 139667
+  },
+  {
+    "id": "examples/specifications/LeastCircularSubstring/MCLeastCircularSubstringSmall.cfg",
+    "status": "success",
+    "generatedStates": 8681,
+    "distinctStates": 8554,
+    "depth": 95,
+    "tlcMilliseconds": 518
   },
   {
     "id": "examples/specifications/LoopInvariance/MCBinarySearch.cfg",
@@ -319,11 +374,83 @@
     "tlcMilliseconds": 25674
   },
   {
+    "id": "examples/specifications/MisraReachability/MCReachabilityTestAllGraphs.cfg",
+    "status": "success",
+    "generatedStates": 0,
+    "distinctStates": 0,
+    "depth": 0,
+    "tlcMilliseconds": 1768
+  },
+  {
+    "id": "examples/specifications/MisraReachability/MCReachabilityTestRandomGraphs.cfg",
+    "status": "success",
+    "generatedStates": 0,
+    "distinctStates": 0,
+    "depth": 0,
+    "tlcMilliseconds": 665
+  },
+  {
     "id": "examples/specifications/MissionariesAndCannibals/MissionariesAndCannibals.cfg",
     "status": "invariant-violation",
     "violation": "Solution",
     "traceLength": 12,
     "tlcMilliseconds": 997
+  },
+  {
+    "id": "examples/specifications/Moving_Cat_Puzzle/CatEvenBoxes.cfg",
+    "status": "success",
+    "generatedStates": 128,
+    "distinctStates": 48,
+    "depth": 1,
+    "tlcMilliseconds": 277
+  },
+  {
+    "id": "examples/specifications/Moving_Cat_Puzzle/CatOddBoxes.cfg",
+    "status": "success",
+    "generatedStates": 78,
+    "distinctStates": 30,
+    "depth": 1,
+    "tlcMilliseconds": 243
+  },
+  {
+    "id": "examples/specifications/MultiCarElevator/ElevatorLivenessMedium.cfg",
+    "status": "success",
+    "generatedStates": 14296,
+    "distinctStates": 4122,
+    "depth": 36,
+    "tlcMilliseconds": 7439
+  },
+  {
+    "id": "examples/specifications/MultiCarElevator/ElevatorSafetySmall.cfg",
+    "status": "success",
+    "generatedStates": 14296,
+    "distinctStates": 4122,
+    "depth": 36,
+    "tlcMilliseconds": 500
+  },
+  {
+    "id": "examples/specifications/MultiPaxos-SMR/MultiPaxos_MC_small.cfg",
+    "status": "success",
+    "generatedStates": 736012,
+    "distinctStates": 343796,
+    "depth": 28,
+    "tlcMilliseconds": 14479
+  },
+  {
+    "id": "examples/specifications/NanoBlockchain/MCNanoMedium.cfg",
+    "status": "success",
+    "generatedStates": 1120079,
+    "distinctStates": 530587,
+    "depth": 11,
+    "tlcMilliseconds": 15590
+  },
+  {
+    "id": "examples/specifications/NanoBlockchain/MCNanoSmall.cfg",
+    "status": "success",
+    "generatedStates": 6083,
+    "distinctStates": 3003,
+    "depth": 7,
+    "tlcMilliseconds": 511
   },
   {
     "id": "examples/specifications/Paxos/MCConsensus.cfg",
@@ -358,6 +485,22 @@
     "tlcMilliseconds": 1128
   },
   {
+    "id": "examples/specifications/PaxosHowToWinATuringAward/MCPaxosSmall.cfg",
+    "status": "success",
+    "generatedStates": 1361380,
+    "distinctStates": 185369,
+    "depth": 25,
+    "tlcMilliseconds": 79822
+  },
+  {
+    "id": "examples/specifications/PaxosHowToWinATuringAward/MCPaxosTiny.cfg",
+    "status": "success",
+    "generatedStates": 23563,
+    "distinctStates": 3921,
+    "depth": 17,
+    "tlcMilliseconds": 1316
+  },
+  {
     "id": "examples/specifications/PaxosHowToWinATuringAward/MCVoting.cfg",
     "status": "success",
     "generatedStates": 41017,
@@ -380,6 +523,30 @@
     "distinctStates": 16,
     "depth": 5,
     "tlcMilliseconds": 1000
+  },
+  {
+    "id": "examples/specifications/Prisoners_Single_Switch/PrisonerLightUnknown.cfg",
+    "status": "success",
+    "generatedStates": 188,
+    "distinctStates": 62,
+    "depth": 10,
+    "tlcMilliseconds": 253
+  },
+  {
+    "id": "examples/specifications/Prisoners_Single_Switch/PrisonerSolo.cfg",
+    "status": "success",
+    "generatedStates": 3,
+    "distinctStates": 2,
+    "depth": 2,
+    "tlcMilliseconds": 236
+  },
+  {
+    "id": "examples/specifications/Prisoners_Single_Switch/PrisonerSoloLightUnknown.cfg",
+    "status": "success",
+    "generatedStates": 6,
+    "distinctStates": 4,
+    "depth": 2,
+    "tlcMilliseconds": 301
   },
   {
     "id": "examples/specifications/ReadersWriters/MC.cfg",
@@ -428,6 +595,22 @@
     "tlcMilliseconds": 2531
   },
   {
+    "id": "examples/specifications/SlushProtocol/SlushMedium.cfg",
+    "status": "success",
+    "generatedStates": 65138523,
+    "distinctStates": 9886336,
+    "depth": 90,
+    "tlcMilliseconds": 163359
+  },
+  {
+    "id": "examples/specifications/SlushProtocol/SlushSmall.cfg",
+    "status": "success",
+    "generatedStates": 1621541,
+    "distinctStates": 274678,
+    "depth": 43,
+    "tlcMilliseconds": 4726
+  },
+  {
     "id": "examples/specifications/SpanningTree/SpanTree.cfg",
     "status": "success",
     "generatedStates": 10278,
@@ -444,12 +627,42 @@
     "tlcMilliseconds": 21733
   },
   {
+    "id": "examples/specifications/SpanningTree/SpanTreeTest4Nodes.cfg",
+    "status": "success",
+    "generatedStates": 21784,
+    "distinctStates": 3984,
+    "depth": 4,
+    "tlcMilliseconds": 594
+  },
+  {
     "id": "examples/specifications/StaleViewShrink/StaleShrink.cfg",
     "status": "success",
     "generatedStates": 48663,
     "distinctStates": 16848,
     "depth": 52,
     "tlcMilliseconds": 1232
+  },
+  {
+    "id": "examples/specifications/StaleViewShrink/StaleShrinkV3Cascade.cfg",
+    "status": "invariant-violation",
+    "violation": "Safety",
+    "traceLength": 16,
+    "tlcMilliseconds": 589
+  },
+  {
+    "id": "examples/specifications/StaleViewShrink/StaleShrinkV6TooShort.cfg",
+    "status": "invariant-violation",
+    "violation": "Safety",
+    "traceLength": 10,
+    "tlcMilliseconds": 303
+  },
+  {
+    "id": "examples/specifications/StaleViewShrink/StaleShrinkV6Wait2x.cfg",
+    "status": "success",
+    "generatedStates": 111445,
+    "distinctStates": 43348,
+    "depth": 64,
+    "tlcMilliseconds": 639
   },
   {
     "id": "examples/specifications/Stones/Stones.cfg",
@@ -595,6 +808,14 @@
     "distinctStates": 14424,
     "depth": 7,
     "tlcMilliseconds": 14402
+  },
+  {
+    "id": "examples/specifications/bcastByz/bcastByzNoBcast.cfg",
+    "status": "success",
+    "generatedStates": 90,
+    "distinctStates": 45,
+    "depth": 1,
+    "tlcMilliseconds": 405
   },
   {
     "id": "examples/specifications/braf/BufferedRandomAccessFile.cfg",

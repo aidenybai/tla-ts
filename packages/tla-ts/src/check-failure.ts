@@ -6,24 +6,20 @@ import {
   isStackOverflow,
   TlaEvaluationError,
   TlaModuleError,
+  TlaOutOfMemoryError,
   UNEXPECTED_EVAL_EXCEPTION,
   TlaSetBoundError,
 } from "./errors";
 import {
   createTracingEnvironment,
+  getValueSources,
   type CallStack,
   type Environment,
   type FingerprintFailure,
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
 import { getCodedMessage, getFailureMessage, isEvalException } from "./tlc/messages";
-import {
-  getFingerprintError,
-  getHeldValues,
-  getStreamError,
-  markFingerprinted,
-  type Value,
-} from "./values";
+import { getFingerprintError, getFingerprintReceivers, type Value } from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
   ...getFailureMessage(
@@ -103,7 +99,11 @@ export const getReplayFailure = (
     return undefined;
   } catch (error) {
     if (isStackOverflow(error)) return { callStack: [], fingerprint: undefined };
-    if (!(error instanceof TlaEvaluationError) || !callStack) return undefined;
+    if (!callStack) return undefined;
+    if (error instanceof TlaOutOfMemoryError) {
+      return { callStack: callStack.expressions, fingerprint: callStack.fingerprint };
+    }
+    if (!(error instanceof TlaEvaluationError)) return undefined;
     return {
       callStack: callStack.expressions,
       fingerprint: callStack.fingerprint,
@@ -112,19 +112,7 @@ export const getReplayFailure = (
   }
 };
 
-const findFailedSources = (value: Value, sources: CallStack["sources"]): Expression[] => {
-  if (typeof value !== "object") return [];
-  const source = sources.get(value);
-  const getError = value.kind === "FilteredSet" ? getStreamError : getFingerprintError;
-  const failed = getHeldValues(value).find((held) => getError(held) !== undefined);
-  return [
-    ...(source ? [source] : []),
-    ...(failed === undefined ? [] : findFailedSources(failed, sources)),
-  ];
-};
-
 export const fingerprintReplayed = (
-  state: Value[],
   fingerprintState: Value[],
   callStack: CallStack | undefined,
   coverage: Coverage | undefined,
@@ -133,7 +121,10 @@ export const fingerprintReplayed = (
     const error = getFingerprintError(value);
     if (!error) continue;
     const sources = callStack
-      ? runUncounted(coverage, () => findFailedSources(value, callStack.sources))
+      ? getValueSources(
+          callStack,
+          runUncounted(coverage, () => getFingerprintReceivers(value)),
+        )
       : [];
     // TLC's call stack keeps no expression for a set past the bound: the WrongInvocationException
     // isn't one it records, so its stack unwinds before TLC reports it.
@@ -144,5 +135,4 @@ export const fingerprintReplayed = (
     }
     throw error;
   }
-  state.forEach(markFingerprinted);
 };

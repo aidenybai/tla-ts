@@ -84,7 +84,7 @@ interface ModuleBindings {
 
 interface Unit {
   imported: Symbols;
-  linkTheorem: (key: string) => void;
+  linkSymbol: (key: string) => void;
   getInstance: (instance: Instance) => InstancedModule;
   definitions: Map<string, Definition>;
   getKey: (item: { name: string }) => string;
@@ -92,6 +92,7 @@ interface Unit {
   location: SourceLocation;
   self: Definition | undefined;
   bindings: ModuleBindings;
+  recursive: Set<Binding>;
   errors: SanyError[];
   warnings: SanyError[];
   hasLabelScope: boolean;
@@ -130,6 +131,8 @@ type SelectionUse = "Expression" | "Fact" | "Definition";
 
 export const LOCAL_RESOLUTION = { kind: "Local" } as const;
 
+export const SUBSTITUTE_RESOLUTION = { kind: "Local", isSubstitute: true } as const;
+
 const SELF_RESOLUTION = { kind: "Local", isSelf: true } as const;
 
 // SANY names the operator that a selection with arguments applies LAMBDA.
@@ -148,6 +151,13 @@ interface SelectionArgument {
   range: SourceRange | undefined;
 }
 
+interface InstancePrefix {
+  name: string;
+  arity: number;
+  params: number[] | undefined;
+  range: SourceRange | undefined;
+}
+
 export interface SelectedDefinition {
   definition: Definition;
   params: string[];
@@ -156,16 +166,21 @@ export interface SelectedDefinition {
 export interface SubexpressionRecords {
   selectedDefinitions: WeakMap<Expression, SelectedDefinition>;
   instanceReferences: WeakMap<Instance, Instance>;
+  instanceArguments: WeakSet<Expression>;
+  instanceOperators: WeakSet<Expression>;
 }
 
 export const selections = new WeakMap<Expression, Expression>();
 export const selectionErrors = new WeakMap<Expression, SelectionError>();
 export const operatorSelectionErrors = new WeakMap<Expression, SanyError>();
+export const operatorParamSelections = new WeakSet<Expression>();
 export const factReferences = new WeakMap<Fact[], Fact[]>();
 export const selectionArguments = new WeakMap<Expression, SelectionArgument>();
 export const nullSelections = new WeakMap<Expression, NullSelection[]>();
 export const generatedArgumentCounts = new WeakMap<Expression, number>();
 export const operandApplications = new WeakMap<Expression, ApplyExpression[]>();
+export const untracedExpressions = new WeakSet<Expression>();
+export const variableDeclarations = new WeakMap<Expression, SourceRange>();
 const unresolvedExpressions = new WeakSet<Expression>();
 const emptyExpressions = new WeakSet<Expression>();
 
@@ -252,7 +267,7 @@ const getModuleBinding = (name: string, unit: Unit, range: SourceRange | undefin
     : undefined;
 };
 
-const isSameRange = (left: SourceRange | undefined, right: SourceRange | undefined) =>
+export const isSameRange = (left: SourceRange | undefined, right: SourceRange | undefined) =>
   left !== undefined && right !== undefined && formatRange(left) === formatRange(right);
 
 const isBindable = (name: string, current: Binding | undefined, added: Binding, unit: Unit) => {
@@ -1012,21 +1027,36 @@ const getSymbolArity = (
   if (isInstanceName(name, scope, unit)) {
     const instance = lookupLocal(scope, name) ?? getModuleBinding(name, unit, undefined);
     const count = expression.kind === "Apply" ? expression.args.length : 0;
+    const names = name.split("!");
     // SANY counts an instance's arguments only where an expression is expected.
     if (!isOperatorArgument && instance?.kind === "Instance" && instance.arity !== count) {
+      const prefixes = getInstances(names, scope, unit);
+      if (expression.kind === "Apply") {
+        matchInstanceArguments(
+          getSelectors(expression),
+          expression.selectorRanges,
+          prefixes,
+          scope,
+          unit,
+        );
+      }
       unit.errors.push({
         location: formatRange(
           (expression.kind === "Apply" && expression.argumentsRange) ||
             getSpelledNameRange(expression, name),
         ),
-        message: `The operator ${name} requires ${instance.arity} arguments.`,
+        message: `The operator ${name} requires ${instance.arity - (prefixes.findLast((prefix) => prefix !== undefined)?.arity ?? 0)} arguments.`,
       });
       return undefined;
     }
     const range = getSpelledNameRange(expression, name);
     if (!isOperatorArgument && expression.kind === "Apply") {
-      expression.args.forEach((arg, index) =>
-        matchArgument(arg, instance?.params?.[index] ?? 0, index, name, range, scope, unit),
+      matchInstanceArguments(
+        getSelectors(expression),
+        expression.selectorRanges,
+        getInstances(names, scope, unit, names.length),
+        scope,
+        unit,
       );
     }
     unit.errors.push({
@@ -1082,9 +1112,12 @@ const getSymbolArity = (
   }
   const symbol = findSymbol(name, unit);
   if (symbol) {
-    if (symbol.kind === "Theorem") unit.linkTheorem(symbol.key);
+    unit.linkSymbol(symbol.key);
     if (expression.kind === "Identifier") expression.name = symbol.key;
     else expression.operator = symbol.key;
+    if (symbol.kind === "Variable" && symbol.range) {
+      variableDeclarations.set(expression, symbol.range);
+    }
     operandApplications.get(expression)?.forEach((application) => {
       application.operator = symbol.key;
     });
@@ -1103,6 +1136,15 @@ const getSymbolArity = (
   const fixity = getFixity(expression);
   const isOperatorApplication = expression.kind === "OperatorReference" || fixity !== undefined;
   if (!isOperatorSymbol(name) || isStepName(name) || !isOperatorApplication) {
+    if (!isOperatorArgument && expression.kind === "Apply") {
+      matchInstanceArguments(
+        getSelectors(expression),
+        expression.selectorRanges,
+        getInstances(parts, scope, unit),
+        scope,
+        unit,
+      );
+    }
     unit.errors.push({
       location: formatRange(getSpelledNameRange(expression, name)),
       message: `Unknown operator: \`${resolveSynonym(name)}'.`,
@@ -1240,27 +1282,8 @@ const resolveDefinitions = (
   unit: Unit,
   instances: Instance[] = [],
   declarations: Declaration[] = [],
+  recursive = new Set<Binding>(),
 ) => {
-  const recursive = new Set<Binding>();
-  const declared = definitions
-    .filter(
-      (definition) =>
-        definition.isRecursive &&
-        declarations.every((declaration) => declaration.name !== definition.name),
-    )
-    .reduce<LocalName | undefined>((parent, definition) => {
-      if (lookupLocal(parent, definition.name)?.isPending) return parent;
-      const local: LocalName = {
-        name: definition.name,
-        arity: getArity(definition),
-        params: getParamArities(definition),
-        kind: "Definition",
-        parent,
-        isPending: true,
-      };
-      recursive.add(local);
-      return local;
-    }, scope);
   const declaredLocals = new Map<Declaration, LocalName | undefined>();
   const bindDeclaration = (parent: LocalName | undefined, declaration: Declaration) => {
     const binding: Binding = {
@@ -1323,7 +1346,7 @@ const resolveDefinitions = (
     return resolveDefinition(definition, current, inner, recursive)
       ? { ...local, params: getParamArities(definition) }
       : current;
-  }, declared);
+  }, scope);
   const resolvedScope = resolvePending(resolved, () => true);
   declaredLocals.forEach((local, declaration) => {
     const range = declaration.location.range;
@@ -1352,13 +1375,44 @@ const getInstances = (
   const end = bindings.findIndex((binding) => binding !== undefined && binding.kind !== "Instance");
   return bindings.map((binding, index) =>
     binding?.kind === "Instance" && (end === -1 || index < end)
-      ? { name: prefixes[index], arity: binding.arity, range: binding.range }
+      ? {
+          name: prefixes[index],
+          arity: binding.arity,
+          params: binding.params,
+          range: binding.range,
+        }
       : undefined,
   );
 };
 
-const findInstance = (name: string, scope: LocalName | undefined, unit: Unit) =>
-  getInstances(name.split("!"), scope, unit)[0];
+const matchInstanceArguments = (
+  selectors: Selector[],
+  ranges: SourceRange[] | undefined,
+  instances: (InstancePrefix | undefined)[],
+  scope: LocalName | undefined,
+  unit: Unit,
+) =>
+  instances.flatMap((instance, position) => {
+    const selector = selectors[position];
+    if (!instance || selector.kind !== "Name") return [];
+    const offset = instances[position - 1]?.arity ?? 0;
+    return selector.args.map((arg, index) =>
+      matchArgument(
+        arg,
+        instance.params?.[offset + index] ?? 0,
+        offset + index,
+        instance.name,
+        ranges?.[position],
+        scope,
+        unit,
+      ),
+    );
+  });
+
+const findInstance = (name: string, scope: LocalName | undefined, unit: Unit) => {
+  const names = name.split("!");
+  return getInstances(names, scope, unit, names.length)[0];
+};
 
 const isInstanceArityReported = (
   expression: Expression,
@@ -1392,6 +1446,13 @@ const isInstanceArityReported = (
   );
   const instance = instances[index];
   if (!instance) return false;
+  matchInstanceArguments(
+    selectors,
+    expression.selectorRanges,
+    instances.slice(0, index),
+    scope,
+    unit,
+  );
   const range =
     (expression.kind === "Identifier" ? undefined : expression.argumentRanges?.[index]) ??
     expression.location.range;
@@ -1497,6 +1558,12 @@ const reportOperatorArity = (
   );
 };
 
+const isSelectorArgumentReported = (reference: Expression, unit: Unit) => {
+  const argumentError = getSelectorArgumentError(reference);
+  if (argumentError) reportAt(unit, argumentError.range, argumentError.message);
+  return argumentError !== undefined;
+};
+
 const matchArgument = (
   arg: Expression,
   expected: number,
@@ -1520,11 +1587,7 @@ const matchArgument = (
     return false;
   }
   const reference = selections.get(arg) ?? arg;
-  const argumentError = getSelectorArgumentError(reference);
-  if (argumentError) {
-    reportAt(unit, argumentError.range, argumentError.message);
-    return false;
-  }
+  if (isSelectorArgumentReported(reference, unit)) return false;
   if (arg.kind === "Lambda") {
     if (selections.has(arg)) resolveExpression(arg, scope, unit);
     else resolveLambda(arg, scope, unit);
@@ -1554,7 +1617,7 @@ const matchArgument = (
         unit,
       );
     }
-    return isMatched;
+    return isMatched && !operatorParamSelections.has(arg);
   }
   if (reference !== arg) {
     const failed = findNullError(nullSelections.get(arg));
@@ -1581,7 +1644,8 @@ const matchArgument = (
     return false;
   }
   const name = arg.kind === "Identifier" ? arg.name : arg.operator;
-  const argParams = findBinding(name, scope, unit)?.params ?? [];
+  const binding = findBinding(name, scope, unit);
+  const argParams = binding?.kind === "Theorem" ? [] : (binding?.params ?? []);
   const argArity = getSymbolArity(arg, name, scope, unit, true);
   if (arg.kind === "Identifier" && argArity !== undefined && argArity !== expected) {
     reportAt(
@@ -1607,11 +1671,54 @@ const reportApplyArity = (
   arity: number,
   scope: LocalName | undefined,
   unit: Unit,
-) =>
+) => {
+  const instances = getInstances(operator.split("!"), scope, unit);
+  matchInstanceArguments(
+    getNameSelectors(operator, expression.args, expression.argumentCounts),
+    expression.selectorRanges,
+    instances,
+    scope,
+    unit,
+  );
   unit.errors.push({
     location: formatRange(expression.argumentsRange ?? getSpelledNameRange(expression, operator)),
-    message: `The operator ${resolveSynonym(operator)} requires ${arity - (getInstances(operator.split("!"), scope, unit).findLast((instance) => instance !== undefined)?.arity ?? 0)} arguments.`,
+    message: `The operator ${resolveSynonym(operator)} requires ${arity - (instances.findLast((instance) => instance !== undefined)?.arity ?? 0)} arguments.`,
   });
+};
+
+const matchOperatorArguments = (
+  expression: Expression & { kind: "Apply" },
+  operator: string,
+  params: number[],
+  scope: LocalName | undefined,
+  unit: Unit,
+) => {
+  const prefixMatches = matchInstanceArguments(
+    getNameSelectors(operator, expression.args, expression.argumentCounts),
+    expression.selectorRanges,
+    getInstances(operator.split("!"), scope, unit),
+    scope,
+    unit,
+  );
+  const operatorRange =
+    expression.selectorRanges?.at(-1) ?? getSpelledNameRange(expression, operator);
+  return [
+    ...prefixMatches,
+    ...expression.args
+      .slice(prefixMatches.length, params.length)
+      .map((arg, index) =>
+        matchArgument(
+          arg,
+          params[prefixMatches.length + index],
+          prefixMatches.length + index,
+          operator,
+          operatorRange,
+          scope,
+          unit,
+        ),
+      ),
+  ];
+};
 
 const resolveApply = (
   expression: Expression & { kind: "Apply" },
@@ -1631,26 +1738,31 @@ const resolveApply = (
     return;
   }
   const params =
-    callee && (callee.kind === "Definition" ? callee.params : expression.args.map(() => 0));
+    callee &&
+    (callee.kind === "Definition" || callee.kind === "Theorem"
+      ? callee.params
+      : expression.args.map(() => 0));
   if (params === undefined) {
     expression.args.forEach((arg) => resolveArgument(arg, scope, unit));
     return;
   }
-  const operatorRange =
-    expression.selectorRanges?.at(-1) ?? getSpelledNameRange(expression, operator);
-  const isSelection = operator === SELECTION_NAME;
-  const matches = expression.args.slice(0, params.length).map((arg, index) => {
-    const source = isSelection ? selectionArguments.get(arg) : undefined;
-    return matchArgument(
-      arg,
-      params[index],
-      source?.index ?? index,
-      source?.operator ?? operator,
-      source?.range ?? operatorRange,
-      scope,
-      isSelection ? { ...unit, isGenerated: false } : unit,
-    );
-  });
+  const matches =
+    operator === SELECTION_NAME
+      ? expression.args.slice(0, params.length).map((arg, index) => {
+          const source = selectionArguments.get(arg);
+          return matchArgument(
+            arg,
+            params[index],
+            source?.index ?? index,
+            source?.operator ?? operator,
+            source?.range ??
+              expression.selectorRanges?.at(-1) ??
+              getSpelledNameRange(expression, operator),
+            scope,
+            { ...unit, isGenerated: false },
+          );
+        })
+      : matchOperatorArguments(expression, operator, params, scope, unit);
   if (isAssumeProveTheorem(operator, scope, unit) && expression.location.range) {
     unit.errors.push({
       location: formatRange(expression.location.range),
@@ -1659,6 +1771,7 @@ const resolveApply = (
     return;
   }
   if (isArgumentCountReported(callee, expression, operator, unit)) return;
+  if (callee?.kind === "Theorem") return;
   matches.forEach((isMatched, index) => {
     if (!isMatched && expression.location.range) {
       unit.errors.push({
@@ -1680,19 +1793,18 @@ const matchApplications = (
   unit: Unit,
 ) =>
   applications.forEach((application) =>
-    application.args
-      .slice(0, application.params.length)
-      .forEach((arg, index) =>
-        matchArgument(
-          arg,
-          application.params[index],
-          index,
-          application.operator,
-          application.range,
-          scope,
-          unit,
-        ),
-      ),
+    application.args.slice(0, application.params.length).forEach((arg, index) => {
+      const source = selectionArguments.get(arg);
+      matchArgument(
+        arg,
+        application.params[index],
+        source?.index ?? index,
+        source?.operator ?? application.operator,
+        source?.range ?? application.range,
+        scope,
+        unit,
+      );
+    }),
   );
 
 const isSelectionReported = (expression: Expression, scope: LocalName | undefined, unit: Unit) => {
@@ -2103,6 +2215,13 @@ const isSubexpressionReported = (
       "Instance";
   const lastRange = expression.selectorRanges?.[nameCount - 1];
   if (isInstance && symbolIndex === -1 && range && lastRange) {
+    matchInstanceArguments(
+      expression.selectors,
+      expression.selectorRanges,
+      getInstances(names, scope, unit, names.length),
+      scope,
+      unit,
+    );
     unit.errors.push({
       location: formatRange({ module: range.module, start: range.start, end: lastRange.end }),
       message: `Unknown operator: \`${resolveSynonym(names.join("!"))}'.`,
@@ -2128,6 +2247,13 @@ const isSubexpressionReported = (
     const binding = lookupLocal(scope, head.name) ?? findSymbol(head.name, unit);
     const isUnknown = binding === undefined && !isFact(head.name, unit);
     if (expression.selectors[1].kind !== "Name" && (isUnknown || binding?.kind === "Instance")) {
+      matchInstanceArguments(
+        expression.selectors,
+        expression.selectorRanges,
+        getInstances([head.name], scope, unit, 1),
+        scope,
+        unit,
+      );
       unit.errors.push({
         location: formatRange(range),
         message: `Unknown operator: \`${resolveSynonym(head.name)}'.`,
@@ -2210,6 +2336,9 @@ const checkFact = (fact: Fact, reference: Fact, scope: LocalName | undefined, un
   if (fact.kind === "Apply" && theorem?.kind === "Theorem" && theorem.arity !== fact.args.length) {
     reportApplyArity(fact, name, theorem.arity, scope, unit);
     return BUILTIN_LOCATION;
+  }
+  if (fact.kind === "Apply" && theorem?.kind === "Theorem" && theorem.params) {
+    matchOperatorArguments(fact, name, theorem.params, scope, unit);
   }
   const instance = lookupLocal(scope, name) ?? getModuleBinding(name, unit, undefined);
   if (fact.kind === "Identifier" && instance?.kind === "Instance" && instance.arity !== 0) {
@@ -2626,7 +2755,7 @@ const resolveStep = (
           (current, definition) =>
             definition.kind === "Instance"
               ? resolveLocalInstance(definition, current, stepUnit)
-              : resolveDefinitions([definition], current, unit),
+              : resolveDefinitions([definition], current, unit, [], [], unit.recursive),
           scope,
         ),
         body.kind,
@@ -2715,7 +2844,7 @@ export interface ModuleReport {
 
 export interface ModuleUnit {
   imported: Symbols;
-  linkTheorem: (key: string) => void;
+  linkSymbol: (key: string) => void;
   getInstance: (instance: Instance) => InstancedModule;
   bound: Symbols;
   definitions: Map<string, Definition>;
@@ -2757,6 +2886,21 @@ export interface NestedRecursion {
   closed: number;
 }
 
+const getStepDefinitions = (proof: Proof | undefined): Definition[] =>
+  proof?.kind === "Steps"
+    ? proof.steps.flatMap((step) => [
+        ...(step.body.kind === "Define"
+          ? step.body.definitions.flatMap((definition) =>
+              definition.kind === "Instance" ? [] : [definition],
+            )
+          : []),
+        ...getStepDefinitions(step.proof),
+      ])
+    : [];
+
+const getProofDefinitions = (module: Module) =>
+  module.theorems.flatMap((theorem) => getStepDefinitions(theorem.proof));
+
 export const getRecursiveDefinitions = (
   module: Module,
   declarations: Declaration[],
@@ -2764,7 +2908,7 @@ export const getRecursiveDefinitions = (
 ) => {
   const names = new Set(declarations.map((declaration) => declaration.name));
   return Map.groupBy(
-    definitions.filter(
+    [...definitions, ...getProofDefinitions(module)].filter(
       (definition) => names.has(definition.name) && !isTheoremDefinition(module, definition),
     ),
     (definition) => definition.name,
@@ -2860,6 +3004,9 @@ const checkSubstitutions = (
       location,
       message: `An operator must be substituted for symbol '${resolveSynonym(declaration.name)}', and it must have arity ${declaration.arity}.`,
     });
+  // Deviation from SANY: Generator#generateSubst checks only the arity of an operator it substitutes and skips OpDefNode#matchingOpArgOperand's check for an operator parameter, so TLC binds that parameter to a value.
+  const hasOperatorParam = (name: string) =>
+    (findBinding(name, scope, unit)?.params ?? []).some((param) => param > 0);
   const resolveSubstitute = (declaration: Declaration, expression: Expression) => {
     const range = expression.location.range;
     if (declaration.arity === 0) {
@@ -2868,6 +3015,10 @@ const checkSubstitutions = (
     }
     const parenthesized = parenthesizedRanges.get(expression);
     const reference = parenthesized ? undefined : selections.get(expression);
+    if (!parenthesized && isSelectorArgumentReported(reference ?? expression, unit)) {
+      reportArity(declaration, BUILTIN_LOCATION);
+      return;
+    }
     if (reference) {
       const arity = expression.kind === "Lambda" ? expression.params.length : 0;
       const failed = findNullError(nullSelections.get(expression));
@@ -2880,6 +3031,9 @@ const checkSubstitutions = (
         });
       }
       if (failed || arity !== declaration.arity) reportArity(declaration, BUILTIN_LOCATION);
+      else if (operatorParamSelections.has(expression) && reference.location.range) {
+        reportArity(declaration, formatRange(reference.location.range));
+      }
       return;
     }
     if (expression.kind === "Subexpression" && !parenthesized) {
@@ -2912,7 +3066,7 @@ const checkSubstitutions = (
       return;
     }
     const name = expression.name;
-    const arity = getSymbolArity(expression, name, scope, unit);
+    const arity = getSymbolArity(expression, name, scope, unit, true);
     if (arity !== undefined && arity !== declaration.arity) {
       unit.errors.push({
         location: formatRange(getSpelledNameRange(expression, name)),
@@ -2920,28 +3074,44 @@ const checkSubstitutions = (
       });
     }
     if (arity !== declaration.arity) reportArity(declaration, BUILTIN_LOCATION);
+    else if (hasOperatorParam(name)) {
+      reportArity(declaration, formatRange(getSpelledNameRange(expression, name)));
+    }
   };
   const instanceRange = instance.location.range;
-  const isFound = (declaration: Declaration) =>
-    lookupLocal(scope, declaration.name) !== undefined ||
-    findSymbol(declaration.name, unit) !== undefined;
-  const implicit = declarations.filter(isFound).map((declaration) => {
+  const implicit = declarations.flatMap((declaration) => {
+    const name = declaration.name;
+    const binding = getModuleBinding(name, unit, undefined);
+    const symbol =
+      lookupLocal(scope, name) ??
+      findSymbol(name, unit) ??
+      (binding?.kind === "Instance" ? binding : undefined);
+    if (symbol === undefined) return [];
     const expression: Expression & { kind: "Identifier" } = {
       kind: "Identifier",
-      name: declaration.name,
+      name,
       location: instance.location,
     };
-    return { declaration, expression };
+    return [{ declaration, symbol, expression }];
   });
   implicit
     .filter((item) => item.declaration.arity === 0)
     .forEach((item) => {
-      const arity = getSymbolArity(item.expression, item.declaration.name, scope, unit);
-      if (arity && instanceRange) {
-        unit.errors.push({
-          location: formatRange(instanceRange),
-          message: `Wrong number of arguments (0) given to operator '${resolveSynonym(item.declaration.name)}', \nwhich requires ${arity} arguments.`,
-        });
+      const symbol = item.symbol;
+      const arity =
+        symbol.kind === "Instance"
+          ? undefined
+          : getSymbolArity(item.expression, item.declaration.name, scope, unit);
+      const message =
+        symbol.kind === "Instance"
+          ? "Module instance identifier where operator should be."
+          : !arity || symbol.kind === "Parameter" || symbol.kind === "Theorem"
+            ? undefined
+            : symbol.kind === "Definition"
+              ? `Wrong number of arguments (0) given to operator '${resolveSynonym(item.declaration.name)}', \nwhich requires ${arity} arguments.`
+              : "Operator used with the wrong number of arguments.";
+      if (message && instanceRange) {
+        unit.errors.push({ location: formatRange(instanceRange), message });
       }
     });
   const substitutions = new Map<string, Expression>();
@@ -2972,8 +3142,16 @@ const checkSubstitutions = (
       const arity =
         item.declaration.arity === 0
           ? 0
-          : getSymbolArity(item.expression, item.declaration.name, scope, unit);
-      if (arity !== item.declaration.arity && instanceRange) {
+          : item.symbol.kind === "Instance"
+            ? item.symbol.arity
+            : getSymbolArity(item.expression, item.declaration.name, scope, unit);
+      if (
+        (arity !== item.declaration.arity ||
+          (item.declaration.arity > 0 &&
+            // Deviation from SANY: Generator#checkSubstitutionForCorrectArity accepts a module instance of the right arity, and level checking the substitute then throws a NullPointerException.
+            (hasOperatorParam(item.declaration.name) || item.symbol.kind === "Instance"))) &&
+        instanceRange
+      ) {
         reportArity(item.declaration, formatRange(instanceRange));
       }
       substitutions.set(item.declaration.name, item.expression);
@@ -3044,7 +3222,7 @@ export const resolveSubstitutions = (
     ),
     {
       imported,
-      linkTheorem: unit.linkTheorem,
+      linkSymbol: unit.linkSymbol,
       getInstance: unit.getInstance,
       definitions: unit.definitions,
       getKey: unit.getKey,
@@ -3058,6 +3236,7 @@ export const resolveSubstitutions = (
         },
         keys: () => imported.keys(),
       },
+      recursive: new Set(),
       errors: report.errors,
       warnings: report.warnings,
       hasLabelScope: false,
@@ -3154,7 +3333,7 @@ export const resolveModule = (
     check: (errors, warnings) =>
       check({
         imported: symbols,
-        linkTheorem: unit.linkTheorem,
+        linkSymbol: unit.linkSymbol,
         getInstance: unit.getInstance,
         definitions: unit.definitions,
         getKey: unit.getKey,
@@ -3162,6 +3341,7 @@ export const resolveModule = (
         location,
         self,
         bindings,
+        recursive,
         errors,
         warnings,
         hasLabelScope,
@@ -3366,7 +3546,11 @@ export const resolveModule = (
     }),
     recursion: {
       location: module.location,
-      definitions: [...module.definitions, ...nestedDefinitions].filter((definition) =>
+      definitions: [
+        ...module.definitions,
+        ...getProofDefinitions(module),
+        ...nestedDefinitions,
+      ].filter((definition) =>
         isSameRange(outerBindings.get(definition.name)?.range, definition.location.range),
       ),
       declarations: endCount.declarations

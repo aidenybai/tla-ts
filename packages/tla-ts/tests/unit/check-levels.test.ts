@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check, parseModule } from "../../src";
 import { createSanyError, createSemanticError } from "../../src/errors";
+import { SANY_STANDARD_MODULES } from "../../src/sany/modules";
 
 describe("level checking matches SANY", () => {
   const checkDefinition = (definition: string) =>
@@ -74,6 +75,16 @@ describe("level checking matches SANY", () => {
       `<<${Array.from({ length: 500_000 }, () => "1").join(", ")}>>`,
     );
     expect(result.status).toBe("success");
+  });
+
+  it("levels an EXCEPT with 60,000 updates in linear time", async () => {
+    expect(
+      (
+        await checkDefinition(
+          `[x EXCEPT ${Array.from({ length: 60_000 }, () => "![1] = 1").join(", ")}]`,
+        )
+      ).status,
+    ).toBe("success");
   });
 
   it("leaves the updates after @ out of its level and parameters, as SANY does", async () => {
@@ -576,7 +587,20 @@ describe("level checking matches SANY", () => {
     },
   );
 
-  it("levels a LET instance's definitions through an operator parameter it substitutes like SANY", async () => {
+  const getLetInstanceErrors = (errors: string[][]) =>
+    errors.flatMap((error) => [
+      {
+        location: `${error[0]} of module M`,
+        message: `Level error in applying operator ${error[1]}:\nThe permitted level of argument 1 of the operator argument 1 \nmust be at least 2.`,
+      },
+      {
+        location: `${error[0]} of module M`,
+        message:
+          "Error in instantiating module 'Inner':\n A non-Leibniz operator substituted for 'Op'.",
+      },
+    ]);
+
+  it("levels a LET instance's definitions through an operator parameter it substitutes like SANY, and rejects the non-Leibniz operator passed for it", async () => {
     await expect(
       check({
         source:
@@ -585,13 +609,10 @@ describe("level checking matches SANY", () => {
       }),
     ).rejects.toThrow(
       createSanyError(
-        [
+        getLetInstanceErrors([
           ["line 9, col 61 to line 9, col 67", "L!K"],
           ["line 11, col 6 to line 11, col 10", "W"],
-        ].map((error) => ({
-          location: `${error[0]} of module M`,
-          message: `Level error in applying operator ${error[1]}:\nThe permitted level of argument 1 of the operator argument 1 \nmust be at least 2.`,
-        })),
+        ]),
       ),
     );
   });
@@ -609,21 +630,14 @@ describe("level checking matches SANY", () => {
       [["line 10, col 6 to line 10, col 10", "W"]],
     ],
   ])(
-    "levels a LET instance's definitions through an operator parameter it substitutes implicitly in %j like SANY",
+    "levels a LET instance's definitions through an operator parameter it substitutes implicitly in %j like SANY, and rejects the non-Leibniz operator passed for it",
     async (definitions, errors) => {
       await expect(
         check({
           source: `---- MODULE M ----\nVARIABLE x\n---- MODULE Inner ----\nCONSTANT Op(_), k\nK == Op(k)\n====\nPr(p) == p'\nI == INSTANCE Inner WITH Op <- LAMBDA p : p, k <- 1\n${definitions}\nInit == x = 0\nNext == x' = x\n====`,
           config: "INIT Init\nNEXT Next",
         }),
-      ).rejects.toThrow(
-        createSanyError(
-          errors.map((error) => ({
-            location: `${error[0]} of module M`,
-            message: `Level error in applying operator ${error[1]}:\nThe permitted level of argument 1 of the operator argument 1 \nmust be at least 2.`,
-          })),
-        ),
-      );
+      ).rejects.toThrow(createSanyError(getLetInstanceErrors(errors)));
     },
   );
 
@@ -1072,6 +1086,91 @@ describe("level checking matches SANY", () => {
           message: messages[error[1]] ?? error[1],
         })),
       ),
+    );
+  });
+
+  describe("puts an instance's definitions in the recursive section open where the INSTANCE is written, like SANY", () => {
+    const late =
+      "---- MODULE N ----\nEXTENDS Naturals\nVARIABLE v\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN TRUE ELSE R(n - 1)\nL(n) == TRUE\n====";
+    const early = "---- MODULE N ----\nEXTENDS Naturals\nVARIABLE v\nL(n) == TRUE\n====";
+    const checkWith = (inner: string, body: string) =>
+      check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${body}\nInit == x = 0\nNext == x' = x\n====`,
+        loadModule: (name) =>
+          name === "N" ? inner : name === "P" ? "---- MODULE P ----\nH == TRUE\n====" : undefined,
+        config: "INIT Init\nNEXT Next",
+      });
+
+    it.each([
+      [
+        late,
+        "G == LET J == INSTANCE N WITH v <- x\n         RECURSIVE W(_)\n         W(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\n     IN (J!L(0))' /\\ W(1)",
+      ],
+      [
+        late,
+        "G == LET J == INSTANCE N WITH v <- x\n         RECURSIVE W(_)\n         W(k) == IF k = 0 THEN (J!L(0))' ELSE W(k - 1)\n     IN W(1)",
+      ],
+      [
+        late,
+        "G == LET RECURSIVE W(_)\n\n         W(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\n         J == INSTANCE N WITH v <- x\n     IN (J!L(0))' /\\ W(1)",
+      ],
+      [
+        "---- MODULE N ----\nEXTENDS Naturals\nVARIABLE v\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN TRUE ELSE R(n - 1)\nL(n) == LET RECURSIVE Q(_) Q(k) == IF k = 0 THEN TRUE ELSE Q(k - 1) IN Q(n)\n====",
+        "G == LET J == INSTANCE N WITH v <- x\n         RECURSIVE W(_)\n         W(k) == IF k = 0 THEN (J!L(0))' ELSE W(k - 1)\n     IN W(1)",
+      ],
+    ])("keeps out a LET instance written outside it: %#", async (inner, body) => {
+      expect((await checkWith(inner, body)).status).toBe("success");
+    });
+
+    it.each([
+      [
+        "RECURSIVE W(_)\nJ == INSTANCE N WITH v <- x\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\nG == (J!L(0))'",
+        "line 7, col 6 to line 7, col 14",
+      ],
+      [
+        "RECURSIVE W(_)\nINSTANCE N WITH v <- x\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\nG == (L(0))'",
+        "line 7, col 6 to line 7, col 12",
+      ],
+      [
+        "RECURSIVE W(_)\nP(p) == INSTANCE N WITH v <- p\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\nG == (P(x)!L(0))'",
+        "line 7, col 6 to line 7, col 17",
+      ],
+      [
+        "G == LET RECURSIVE W(_)\n         J == INSTANCE N WITH v <- x\n         W(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\n     IN (J!L(0))' /\\ W(1)",
+        "line 7, col 9 to line 7, col 17",
+      ],
+      [
+        "RECURSIVE W(_)\nLOCAL INSTANCE P\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\nG == (H)'",
+        "line 7, col 6 to line 7, col 9",
+      ],
+    ])("raises the level of an instance written inside it: %#", async (body, location) => {
+      await expect(checkWith(early, body)).rejects.toThrow(
+        createSanyError([
+          {
+            location: `${location} of module M`,
+            message:
+              "Level error in applying operator ':\nThe level of argument 1 exceeds the maximum level allowed by the operator.",
+          },
+        ]),
+      );
+    });
+
+    it.each([
+      {
+        inner: early,
+        body: "Inv == [](x + 1 > 0)\nRECURSIVE W(_)\nINSTANCE N WITH v <- x\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)",
+        sany: "line 4, col 8 to line 4, col 20: [] followed by action not of form [A]_v.",
+      },
+      {
+        inner: "---- MODULE N ----\nEXTENDS Naturals, P\nVARIABLE v\nL(n) == TRUE\n====",
+        body: "RECURSIVE W(_)\nINSTANCE N WITH v <- x\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\nG == (H)'",
+        sany: "line 7, col 6 to line 7, col 9: Level error in applying operator '",
+      },
+    ])(
+      "keeps out a definition an unnamed INSTANCE shares with a parameter-free module, where SANY reports $sany",
+      async (row) => {
+        expect((await checkWith(row.inner, row.body)).status).toBe("success");
+      },
     );
   });
 
@@ -3195,11 +3294,6 @@ describe("level checking matches SANY", () => {
       13,
     ],
     [
-      "CONSTANT C(_), k\nX == C(k)",
-      "D(C(_), k) == LET I == INSTANCE Inner IN TRUE\nE == D(F, x')",
-      13,
-    ],
-    [
       "CONSTANT C(_, _), k, j\nASSUME C(k, j)",
       "G(p, q) == p' /\\ q\nD(Op(_, _), a, b) == LET I == INSTANCE Inner WITH C <- Op, k <- a, j <- b IN TRUE\nE == D(G, x', x)",
       16,
@@ -3220,12 +3314,115 @@ describe("level checking matches SANY", () => {
     },
   );
 
+  const getLeibnizError = (line: number, end: number) => ({
+    location: `line ${line}, col 6 to line ${line}, col ${end} of module M`,
+    message: "Error in instantiating module 'Inner':\n A non-Leibniz operator substituted for 'C'.",
+  });
+
+  it("rejects an argument above the level a LET instance allows in D(C(_), k) == LET I == INSTANCE Inner IN TRUE like SANY, and the non-Leibniz operator passed for C", async () => {
+    await expect(
+      checkLetInstance(
+        "CONSTANT C(_), k\nX == C(k)",
+        "D(C(_), k) == LET I == INSTANCE Inner IN TRUE\nE == D(F, x')",
+      ),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 5, col 6 to line 5, col 13 of module M",
+          message:
+            "Level error in applying operator D:\nThe level of argument 2 exceeds the maximum level allowed by the operator.",
+        },
+        getLeibnizError(5, 13),
+      ]),
+    );
+  });
+
   it.each([
-    "D(Op(_), a) == LET I == INSTANCE Inner WITH C <- Op, k <- a IN TRUE\nE == D(F, x)",
-    "D(Op(_), a) == LET I(p) == INSTANCE Inner WITH C <- Op, k <- p IN TRUE\nE == D(F, x')",
-  ])("accepts %j, like SANY", async (definitions) => {
-    const result = await checkLetInstance("CONSTANT C(_), k\nX == C(k)", definitions);
-    expect(result.status).toBe("success");
+    ["D(Op(_), a) == LET I == INSTANCE Inner WITH C <- Op, k <- a IN TRUE\nE == D(F, x)", 12],
+    ["D(Op(_), a) == LET I(p) == INSTANCE Inner WITH C <- Op, k <- p IN TRUE\nE == D(F, x')", 13],
+  ])(
+    "rejects only the non-Leibniz operator passed for C in %j, which SANY accepts",
+    async (definitions, end) => {
+      await expect(checkLetInstance("CONSTANT C(_), k\nX == C(k)", definitions)).rejects.toThrow(
+        createSanyError([getLeibnizError(5, end)]),
+      );
+    },
+  );
+
+  describe("levels an operator that a Java override replaces by its source definition, like SANY", () => {
+    const checkWithTlcSource = async (definitions: string) => {
+      const printed: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nVARIABLE x\n${definitions}\nInit == x = 0\nNext == x' = x\n====`,
+        config: "INIT Init\nNEXT Next",
+        loadModule: (name) => (name === "TLC" ? SANY_STANDARD_MODULES.get("TLC") : undefined),
+        onPrint: (text) => printed.push(text),
+      });
+      return { result, printed };
+    };
+
+    it.each([
+      ["PrintT(I!Op)", ["1"]],
+      ["Print(I!Op, TRUE)", ["1  TRUE"]],
+      ["Assert(TRUE, I!Op)", []],
+      ["TLCSet(I!Op, 0)", []],
+      ["TLCSet(1, 0) /\\ TLCGet(I!Op) = 0", []],
+    ])(
+      "accepts ASSUME %s, whose source definition ignores the level 1 argument",
+      async (assumption, printed) => {
+        const checked = await checkWithTlcSource(
+          `---- MODULE Inner ----\nVARIABLE k\nOp == k\n====\nI == INSTANCE Inner WITH k <- 1\nASSUME ${assumption}`,
+        );
+        expect([
+          checked.result.status,
+          checked.result.generatedStates,
+          checked.result.distinctStates,
+          checked.printed,
+        ]).toEqual(["success", 2, 1, printed]);
+      },
+    );
+
+    it("evaluates ASSUME PrintT(x) and reports the variable as TLC does", async () => {
+      const checked = await checkWithTlcSource("ASSUME PrintT(x)");
+      expect([
+        checked.result.status,
+        checked.result.violation?.name,
+        checked.result.violation?.message,
+      ]).toEqual([
+        "assumption-violation",
+        "line 4, col 8 to line 4, col 16 of module M",
+        "In evaluation, the identifier x is either undefined or not an operator.\nline 4, col 15 to line 4, col 15 of module M",
+      ]);
+    });
+
+    it.each([
+      [
+        "I == INSTANCE Inner WITH c <- x\nASSUME I!Op",
+        "line 10, col 8 to line 10, col 11",
+        "line 9, col 31 to line 9, col 31",
+      ],
+      [
+        "INSTANCE Inner WITH c <- x\nASSUME Op",
+        "line 10, col 8 to line 10, col 9",
+        "line 9, col 26 to line 9, col 26",
+      ],
+    ])(
+      "evaluates %j, whose instanced definition applies PrintT to the variable, as TLC does",
+      async (instance, assumption, identifier) => {
+        const checked = await checkWithTlcSource(
+          `---- MODULE Inner ----\nEXTENDS TLC\nCONSTANT c\nOp == PrintT(c)\n====\n${instance}`,
+        );
+        expect([
+          checked.result.status,
+          checked.result.violation?.name,
+          checked.result.violation?.message,
+        ]).toEqual([
+          "assumption-violation",
+          `${assumption} of module M`,
+          `In evaluation, the identifier x is either undefined or not an operator.\n${identifier} of module M`,
+        ]);
+      },
+    );
   });
 });
 

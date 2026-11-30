@@ -1,4 +1,11 @@
-import type { Definition, Expression } from "./ast";
+import {
+  getChildren,
+  getDefinitionExpressions,
+  type Assumption,
+  type Declaration,
+  type Definition,
+  type Expression,
+} from "./ast";
 import type { ConfigValue, ConstantAssignment, ModelConfig } from "./config";
 import {
   TlaConfigError,
@@ -10,23 +17,31 @@ import {
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import type { LinkedModule } from "./environment";
 import type { Builtin } from "./evaluate";
-import { createLocalAlias } from "./instances";
-import type { Symbols } from "./resolve";
+import { createLocalAlias, sortByDependencies } from "./instances";
+import { KEY_SEPARATOR, LOCAL_RESOLUTION, type Symbols } from "./resolve";
 import { getHashtableOrder, type TlcOrder } from "./tlc/order";
 import {
   createEnumeratedSet,
   createModelValue,
   formatValue,
+  isEqualLikeTlc,
   isTlcInteger,
   markNormalized,
   toFiniteSet,
-  valuesEqual,
   type Value,
 } from "./values";
 
 export interface CopySource {
   source: string;
   prefix: number;
+  getCopy: (key: string) => string | undefined;
+  letCopies: Definition[] | undefined;
+}
+
+interface RootOverride {
+  source: string;
+  prefix: number;
+  target: string | undefined;
 }
 
 interface ConfigName {
@@ -43,9 +58,13 @@ interface LinkedSpecification {
   rootKeys: Map<string, string>;
   moduleSymbols: Map<string, Symbols>;
   definitions: Map<string, Definition>;
+  assumptions: Assumption[];
   builtins: Map<string, Builtin>;
   copySources: Map<string, CopySource>;
+  exportedCopies: Set<string>;
+  standardAliasBodies: Set<Expression>;
   operatorConstants: Map<string, Value>;
+  javaValues: Map<Expression, Value>;
   order: TlcOrder;
 }
 
@@ -53,6 +72,7 @@ interface AppliedConfig {
   constants: Map<string, Value>;
   bodyValues: WeakMap<Expression, Value>;
   substitutions: Map<string, string>;
+  overriddenOperatorConstants: Map<string, Declaration>;
 }
 
 const toValue = (value: ConfigValue): Value => {
@@ -116,7 +136,7 @@ const createOperatorTable = (name: string, arity: number, rows: [Value[], Value]
           const argument = args[index];
           return (
             !(typeof argument === "object" && argument.kind === "Operator") &&
-            valuesEqual(value, argument)
+            isEqualLikeTlc(value, argument)
           );
         });
       });
@@ -127,6 +147,7 @@ const createOperatorTable = (name: string, arity: number, rows: [Value[], Value]
     },
     evaluateUnary: undefined,
     evaluateBinary: undefined,
+    isLazy: arity === 0,
   };
 };
 
@@ -156,6 +177,39 @@ const createModelValues = (value: ConfigValue) => {
   if (value.kind === "Set") value.elements.forEach(createModelValues);
 };
 
+// TLC's instance copy has an OpDefNode of its own, so it reads the [Mod] entries on the body but not a plain entry.
+const getCopyKey = (key: string) => `${key}${KEY_SEPARATOR}`;
+
+const getModuleEntryKeys = (
+  config: ModelConfig,
+  getSymbols: (module: string) => Symbols | undefined,
+) =>
+  new Set(
+    [...config.constants, ...config.substitutions].flatMap((item) => {
+      const symbol =
+        item.module === undefined ? undefined : getSymbols(item.module)?.get(item.name);
+      return symbol?.kind === "Definition" ? [symbol.key] : [];
+    }),
+  );
+
+export const createScopedOverrides = (
+  config: ModelConfig,
+  getSymbols: (module: string) => Symbols | undefined,
+  copySources: Map<string, CopySource>,
+) => {
+  const scopedKeys = getModuleEntryKeys(config, getSymbols);
+  // Deviation from TLC: a copy passes an override its instance's arguments too, and the ArrayIndexOutOfBoundsException crashes TLC.
+  const getOverride = (
+    key: string,
+    prefix: number,
+  ): Pick<CopySource, "source" | "prefix"> | undefined => {
+    if (scopedKeys.has(key)) return { source: getCopyKey(key), prefix };
+    const copy = copySources.get(key);
+    return copy && getOverride(copy.source, prefix + copy.prefix);
+  };
+  return getOverride;
+};
+
 export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): AppliedConfig => {
   config.constants.forEach((assignment) => {
     assignment.args?.forEach(createModelValues);
@@ -167,17 +221,33 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     const symbol = linked.moduleSymbols.get(item.module ?? "")?.get(item.name);
     return symbol?.kind === "Definition" ? symbol : undefined;
   };
-  const getSubstitutedKeys = (item: ConfigName) => {
-    if (item.module === undefined) return [getRootKey(item.name)];
-    const symbol = getScopedSymbol(item);
-    return symbol ? [symbol.key] : [];
-  };
   const isDefined = (name: string) => {
     const key = getRootKey(name);
     return linked.definitions.has(key) || linked.builtins.has(key) || declaredConstants.has(name);
   };
-  const getScopedKeys = (item: ConfigName) =>
-    item.module === undefined && !isDefined(item.name) ? [] : getSubstitutedKeys(item);
+  const plainKeys = new Set(
+    [...config.constants, ...config.substitutions]
+      .filter((item) => item.module === undefined && isDefined(item.name))
+      .map((item) => getRootKey(item.name)),
+  );
+  const getSubstitutedKeys = (item: ConfigName) => {
+    if (item.module === undefined) return [getRootKey(item.name)];
+    const symbol = getScopedSymbol(item);
+    if (!symbol) return [];
+    // TLC sets a [Mod] entry on the definition's body, which its lookup reads only when no plain entry set the OpDefNode.
+    return plainKeys.has(symbol.key)
+      ? [getCopyKey(symbol.key)]
+      : [symbol.key, getCopyKey(symbol.key)];
+  };
+  const isJavaOverridden = (key: string) => {
+    const definition = linked.definitions.get(key);
+    return definition?.kind === "Operator" && linked.javaValues.has(definition.body);
+  };
+  const getScopedKeys = (item: ConfigName) => {
+    if (item.module === undefined) return isDefined(item.name) ? [getRootKey(item.name)] : [];
+    // TLC sets a Java override on the body after a [Mod] value or table, which it replaces.
+    return getSubstitutedKeys(item).filter((key) => !isJavaOverridden(key));
+  };
   const getKeyArity = (key: string) => {
     const definition = linked.definitions.get(key);
     return definition?.kind === "Operator"
@@ -315,8 +385,15 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       `In the configuration file, the module name ${unknownModule} is not a module in the specification.`,
     );
   }
+  const scopedKeys = getModuleEntryKeys(config, (module) => linked.moduleSymbols.get(module));
+  [...plainKeys, ...scopedKeys].forEach((key) => {
+    const builtin = linked.builtins.get(key);
+    if (builtin) linked.builtins.set(getCopyKey(key), builtin);
+    const definition = scopedKeys.has(key) ? linked.definitions.get(key) : undefined;
+    if (definition) linked.definitions.set(getCopyKey(key), definition);
+  });
   const constants = new Map<string, Value>();
-  const bodyValues = new WeakMap<Expression, Value>();
+  const bodyValues = new WeakMap(linked.javaValues);
   const setOperator = (key: string, operator: Builtin) => {
     linked.builtins.set(key, operator);
     linked.definitions.delete(key);
@@ -394,6 +471,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     const arity = linked.root.constants.find((constant) => constant.name === name)?.arity;
     if (targetArity !== undefined && targetArity !== arity) throw createArityError(name, target);
   });
+  // Deviation from TLC: TLC's Java override of a builtin replaces a = [Mod] value or table on the same body.
   values.forEach((assignment) => {
     if (!isConstant(assignment)) {
       setValue(assignment, assignment.value, getScopedKeys(assignment));
@@ -409,6 +487,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     }
   });
   const substitutions = new Map<string, string>();
+  const rootSubstituted = new Set<string>();
   lastSubstitutions
     .filter((substitution) => !values.has(`!${substitution.target}`))
     .forEach((substitution) => {
@@ -417,37 +496,135 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       getSubstitutedKeys(substitution).forEach((key) => {
         if (builtin !== undefined && builtin.arity > 0 && getKeyArity(key) === 0) {
           setOperator(key, { ...builtin, arity: 0, isLazy: true, evaluateLazy: undefined });
-        } else substitutions.set(key, targetKey);
+        } else {
+          // Deviation from TLC: TLC applies a [Mod] <- only where an expression refers to the name, not to a definition the configuration names.
+          substitutions.set(key, targetKey);
+          if (substitution.module === undefined) rootSubstituted.add(key);
+        }
       });
     });
   [...substitutions.keys()].forEach((key) => constants.delete(key));
-  const scopedKeys = new Set(
-    [...config.constants, ...config.substitutions]
-      .filter((item) => item.module !== undefined)
-      .flatMap(getScopedKeys),
+  const overriddenOperatorConstants = new Map(
+    linked.root.constants
+      .filter((constant) => constant.arity > 0 && substitutions.has(constant.key))
+      .map((constant) => [constant.key, constant]),
   );
-  const getOverride = (
-    key: string,
-    prefix: number,
-  ): { key: string; prefix: number } | undefined => {
-    if (scopedKeys.has(key)) return { key, prefix };
+  // A root override replaces only the root's definition, not an instance's copy of a standard operator.
+  const getUnsubstitutedKey = (key: string) =>
+    plainKeys.has(key) && linked.builtins.has(getCopyKey(key)) ? getCopyKey(key) : key;
+  linked.standardAliasBodies.forEach((body) => {
+    if (body.kind === "Apply") body.operator = getUnsubstitutedKey(body.operator);
+    else if (body.kind === "Identifier") body.name = getUnsubstitutedKey(body.name);
+  });
+  const getOverride = createScopedOverrides(
+    config,
+    (module) => linked.moduleSymbols.get(module),
+    linked.copySources,
+  );
+  const rootOverridden = new Set(
+    [...config.constants, ...config.substitutions].flatMap((item) => {
+      const symbol = item.module === undefined ? linked.root.visible.get(item.name) : undefined;
+      return symbol?.kind === "Definition" ? [symbol.key] : [];
+    }),
+  );
+  // TLC sets a root override on the definition's OpDefNode, which the bodies an instance copies still name, but I!D is a node of its own.
+  const getRootOverride = (key: string, prefix: number): RootOverride | undefined => {
     const copy = linked.copySources.get(key);
-    return copy && getOverride(copy.source, prefix + copy.prefix);
+    if (!copy || linked.exportedCopies.has(key)) return undefined;
+    const copyPrefix = prefix + copy.prefix;
+    const override = rootOverridden.has(copy.source)
+      ? {
+          source: copy.source,
+          prefix: copyPrefix,
+          target: rootSubstituted.has(copy.source) ? substitutions.get(copy.source) : undefined,
+        }
+      : getRootOverride(copy.source, copyPrefix);
+    // Deviation from TLC: SpecProcessor#processConstantDefns caches a definition the target names in the empty context, so TLC reads it outside the instance if it cached it first.
+    return override && { ...override, target: override.target && copy.getCopy(override.target) };
+  };
+  const getRootAlias = (
+    definition: Definition,
+    key: string,
+    resolution: typeof LOCAL_RESOLUTION | undefined,
+  ) => {
+    const override = getRootOverride(key, 0);
+    if (!override) return definition;
+    const params = definition.kind === "Operator" ? definition.params : [];
+    return override.target === undefined
+      ? createLocalAlias(
+          key,
+          override.source,
+          params,
+          params.slice(override.prefix),
+          definition.location,
+        )
+      : createLocalAlias(key, override.target, params, params, definition.location, resolution);
   };
   linked.copySources.forEach((copy, key) => {
-    const override = getOverride(copy.source, copy.prefix);
     const definition = linked.definitions.get(key);
-    if (!override || !definition) return;
+    if (!definition) return;
+    const override = getOverride(copy.source, copy.prefix);
     const params = definition.kind === "Operator" ? definition.params : [];
-    const alias = createLocalAlias(
-      key,
-      override.key,
-      params,
-      params.slice(override.prefix),
-      definition.location,
-    );
-    linked.definitions.set(key, alias);
+    const scoped = override
+      ? createLocalAlias(
+          key,
+          override.source,
+          params,
+          params.slice(override.prefix),
+          definition.location,
+        )
+      : definition;
+    linked.definitions.set(key, getRootAlias(scoped, key, undefined));
   });
+  const isLetOverridden = [...linked.copySources.keys()].some(
+    (key) => !linked.definitions.has(key) && getRootOverride(key, 0) !== undefined,
+  );
+  if (isLetOverridden) {
+    const getLetAlias = (definition: Definition) =>
+      getRootAlias(definition, definition.name, LOCAL_RESOLUTION);
+    const isEnclosing = (definition: Definition, expression: Expression) => {
+      const expressions = getDefinitionExpressions(definition);
+      for (let current = expressions.pop(); current; current = expressions.pop()) {
+        if (current === expression) return true;
+        expressions.push(...getChildren(current));
+      }
+      return false;
+    };
+    const getAddedCopies = (definitions: Definition[], expression: Expression) => {
+      const names = new Set(definitions.map((definition) => definition.name));
+      const letCopies = new Set(
+        definitions.map((definition) => linked.copySources.get(definition.name)?.letCopies),
+      );
+      return [...letCopies].flatMap(
+        (copies) =>
+          copies?.filter((copy) => !names.has(copy.name) && !isEnclosing(copy, expression)) ?? [],
+      );
+    };
+    const visited = new Set<Expression>();
+    const pending = [
+      ...[...linked.definitions.values()].flatMap(getDefinitionExpressions),
+      ...linked.assumptions.map((assumption) => assumption.expression),
+    ];
+    for (let expression = pending.pop(); expression; expression = pending.pop()) {
+      if (visited.has(expression)) continue;
+      visited.add(expression);
+      if (
+        expression.kind === "Let" &&
+        expression.definitions.some((definition) => getRootOverride(definition.name, 0))
+      ) {
+        let definitions = expression.definitions.map(getLetAlias);
+        for (
+          let added = getAddedCopies(definitions, expression);
+          added.length > 0;
+          added = getAddedCopies(definitions, expression)
+        ) {
+          definitions = [...definitions, ...added.map(getLetAlias)];
+        }
+        expression.definitions = sortByDependencies(definitions);
+      }
+      for (const child of getChildren(expression)) pending.push(child);
+    }
+  }
   linked.operatorConstants.forEach((value, name) => constants.set(name, value));
-  return { constants, bodyValues, substitutions };
+  return { constants, bodyValues, substitutions, overriddenOperatorConstants };
 };

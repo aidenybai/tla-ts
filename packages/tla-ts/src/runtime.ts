@@ -22,6 +22,8 @@ export interface CheckerRuntime {
   getSimulationValue:
     | ((key: string, state: (Value | undefined)[] | undefined) => Value | undefined)
     | undefined;
+  setEveryWorkerRegister: ((key: number | string, value: Value) => void) | undefined;
+  sumPossibleCounts: (() => Map<string, number>) | undefined;
   evaluateAtStartup: <Result>(evaluate: () => Result) => Result;
   pause: (() => void) | undefined;
   readLine: (() => string | undefined) | undefined;
@@ -32,6 +34,7 @@ export interface CheckerRuntime {
   hasUserFile: boolean;
   version: TlcVersion;
   seed: bigint;
+  workers: number;
   isSeen: (state: Value[]) => boolean;
   markExplored: ((state: Value[]) => void) | undefined;
   getSuccessorAction: (state: Value[], next: Value[]) => SpecAction | undefined;
@@ -45,6 +48,7 @@ export interface CheckerRuntime {
   namedRegisters: Map<string, Value>;
   properties: Map<string, string>;
   possibleCounts: Map<string, number>;
+  idleWorker: Pick<CheckerRuntime, "registers" | "namedRegisters" | "possibleCounts"> | undefined;
   isStopped: boolean;
   isStarted: boolean;
   checkDeadlock: boolean;
@@ -73,6 +77,8 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     getCurrentState: () => undefined,
     getFingerprint: getTlcFingerprint,
     getSimulationValue: undefined,
+    setEveryWorkerRegister: undefined,
+    sumPossibleCounts: undefined,
     getRandom: () => {
       if (isStartup) return startupRandom;
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
@@ -138,6 +144,7 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     hasUserFile: false,
     version: "master",
     seed,
+    workers: 1,
     generatedStates: 0,
     distinctStates: 0,
     initialStates: 0,
@@ -147,6 +154,7 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     namedRegisters: new Map(),
     properties: new Map(),
     possibleCounts: new Map(),
+    idleWorker: undefined,
     isStopped: false,
     isStarted: false,
     checkDeadlock,
@@ -158,14 +166,27 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
 
 export const EMPTY_STATE: (Value | undefined)[] = [];
 
+export const PERIODIC_STATE: (Value | undefined)[] = [];
+
 export const NAMED_REGISTER_PREFIX = "s:";
 
 const POSSIBLE_REGISTER = "s:_possible";
 
-export const getPossibleCounts = (runtime: CheckerRuntime) =>
-  createFunction([...runtime.possibleCounts].map((entry): [Value, Value] => [entry[0], entry[1]]));
+const getCountsFunction = (counts: Map<string, number>) =>
+  createFunction([...counts].map((entry): [Value, Value] => [entry[0], entry[1]]));
 
-export const getNamedRegisters = (runtime: CheckerRuntime): Map<string, Value> =>
-  runtime.possibleCounts.size === 0
-    ? runtime.namedRegisters
-    : new Map([...runtime.namedRegisters, [POSSIBLE_REGISTER, getPossibleCounts(runtime)]]);
+export const getPossibleTotals = (runtime: CheckerRuntime) =>
+  runtime.sumPossibleCounts?.() ?? runtime.possibleCounts;
+
+export const getPossibleCounts = (runtime: CheckerRuntime) =>
+  getCountsFunction(getPossibleTotals(runtime));
+
+export const getNamedRegisters = (
+  worker: Pick<CheckerRuntime, "namedRegisters" | "possibleCounts">,
+): Map<string, Value> =>
+  worker.possibleCounts.size === 0
+    ? worker.namedRegisters
+    : new Map([
+        ...worker.namedRegisters,
+        [POSSIBLE_REGISTER, getCountsFunction(worker.possibleCounts)],
+      ]);

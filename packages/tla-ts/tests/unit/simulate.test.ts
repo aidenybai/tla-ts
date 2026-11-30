@@ -1,15 +1,17 @@
-import { expect, it } from "vite-plus/test";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { formatValue } from "../../src";
-import type { TraceStep } from "../../src/check";
-import { simulate } from "../../src/simulate";
-import { MESSAGE_LEVEL } from "../../src/tlc/messages";
+import { printSimulation } from "../../src/cli/tlc-output";
+import { simulate, type SimulationStatistics } from "../../src/simulate";
+import { formatMessage, MESSAGE_LEVEL } from "../../src/tlc/messages";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const SAFETY_CONFIG = "INIT Init\nNEXT Next\nINVARIANT Inv";
 
 const getPrintedRecords = (body: string, config: string) => {
   const printed: string[][] = [];
-  const print = (trace: TraceStep[]) =>
-    printed.push(trace.map((step) => formatValue(step.state.q)));
   simulate({
     source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES p, q\nId(a, c) == a\n${body}\n====`,
     config,
@@ -20,10 +22,14 @@ const getPrintedRecords = (body: string, config: string) => {
     isGenerating: false,
     scheduler: "random",
     onSimulation: (output) => {
-      if (output.kind === "behavior") print(output.trace);
+      if (output.kind === "behavior") {
+        printed.push(output.printedStates.map((state) => state.split("/\\ q = ")[1].trimEnd()));
+      }
     },
     onProgress: (progress) => {
-      if (progress.kind === "violation") print(progress.violation.trace);
+      if (progress.kind === "violation") {
+        printed.push(progress.violation.trace.map((step) => formatValue(step.state.q)));
+      }
     },
   });
   return printed;
@@ -82,6 +88,23 @@ it("keeps a step whose values TLC fails to compare as it drops stuttering steps,
     ["0", "[a |-> 2, b |-> 1]", "[a |-> 2, b |-> 2]"],
   ]);
 });
+
+it.each([
+  [
+    "{n \\in Nat : n > 1}",
+    "{n \\in Nat : <expression line 6, col 107 to line 6, col 111 of module M> }",
+  ],
+  [
+    "[n \\in Nat |-> n]",
+    "[n \\in Nat |-> <expression line 6, col 109 to line 6, col 109 of module M>]",
+  ],
+])(
+  "drops a stuttering step that keeps %s, which TLC fails to compare with itself and hangs on",
+  (value, printed) => {
+    const body = `Init == p = 0 /\\ q = 0\nNext == IF TLCGet("level") = 2 THEN UNCHANGED <<p, q>> ELSE p' = p + 1 /\\ q' = IF p = 0 THEN ${value} ELSE q\nInv == p < 2`;
+    expect(getPrintedRecords(body, SAFETY_CONFIG)).toEqual([["0", printed, printed]]);
+  },
+);
 
 it("reports the violation of a successor TLC fails to compare with the current state, where TLC reports that failure", () => {
   const body =
@@ -397,15 +420,38 @@ it("shows the states of the lasso it finds past a revisited state", () => {
     [
       [
         [0, 0],
-        [1, 1],
-        [0, 2],
         [2, 3],
         [3, 4],
         [4, 5],
       ],
-      5,
+      3,
     ],
   ]);
+});
+
+// Deviation from TLC: TLC shows the first three states of the behavior, then a step from the third back to itself.
+it("starts the lasso with the shortest path to its cycle in a behavior that revisits states, as TLC's BEGraph#getPath does", () => {
+  const lassos: [unknown[], number | undefined][] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nVARIABLE x\nInit == x = 0\nNext == \\/ x = 0 /\\ x' = 1\n        \\/ x = 1 /\\ x' \\in {0, 2}\n        \\/ x = 2 /\\ x' = 2\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nProp == []<>(x = 0)\n====",
+    config: "SPECIFICATION Spec\nPROPERTY Prop",
+    seed: 4n,
+    traceDepth: 10,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onProgress: (progress) => {
+      if (progress.kind !== "violation") return;
+      lassos.push([
+        progress.violation.trace.map((step) => step.state.x),
+        progress.violation.loopStart,
+      ]);
+    },
+  });
+  expect(lassos).toEqual([[[0, 1, 2], 2]]);
 });
 
 // Deviation from TLC: TLC prints "Back to state: <Step(2) …>", the behavior's step after the lasso's third state, which goes to n = 1.
@@ -479,13 +525,11 @@ it("finds a violation past a revisited state, which TLC's LiveCheck1 misses", ()
     [
       [
         [0, 0],
-        [1, 1],
-        [0, 2],
         [2, 3],
         [3, 4],
         [4, 5],
       ],
-      5,
+      3,
     ],
   ]);
 });
@@ -623,6 +667,50 @@ const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
   return [status, outputs];
 };
 
+it("drops a step under -difftrace whose VIEW keeps the same filter of Nat, where TLC's Simulator#printBehavior fingerprints the filter and crashes", () => {
+  const definitions =
+    "Next == y' = y + 1 /\\ z' = IF y = 0 THEN {m \\in Nat : m > 1} ELSE z\nInv == y < 3\nView == z";
+  expect(getDiffTraceOutputs(definitions, true)).toEqual([
+    12,
+    [
+      "Invariant Inv is violated.",
+      "1: 0",
+      "2: 1",
+      "difftrace requested: Shortened behavior by omitting finite stuttering (2 states), which is an artifact of simulation mode.\n",
+    ],
+  ]);
+});
+
+it("leaves out of each -difftrace state a filter of Nat that the step keeps, as TLC does a finite set, where TLC's StatePrinter crashes on the filter", () => {
+  const printed: string[][] = [];
+  const status = simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES y, z\nInit == y = 0 /\\ z = 0\nNext == y' = y + 1 /\\ z' = IF y = 0 THEN {m \\in Nat : m > 1} ELSE z\nInv == y < 3\n====",
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    seed: 4n,
+    traceDepth: 6,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isDiffTrace: true,
+    onSimulation: (output) => {
+      if (output.kind === "behavior") printed.push(output.printedStates);
+    },
+  });
+  expect([status, printed]).toEqual([
+    12,
+    [
+      [
+        "/\\ y = 0\n/\\ z = 0\n",
+        "/\\ y = 1\n/\\ z = {m \\in Nat : <expression line 5, col 55 to line 5, col 59 of module M> }\n",
+        "/\\ y = 2\n",
+        "/\\ y = 3\n",
+      ],
+    ],
+  ]);
+});
+
 it("drops a step under -difftrace whose VIEW repeats the last one's, as TLC's Simulator#printBehavior does", () => {
   const definitions = "Next == y' = y + 1 /\\ z' = 1 - z\nInv == y < 4\nView == y \\div 2";
   expect(getDiffTraceOutputs(definitions, true)).toEqual([
@@ -634,6 +722,28 @@ it("drops a step under -difftrace whose VIEW repeats the last one's, as TLC's Si
       "5: 4",
       "difftrace requested: Shortened behavior by omitting finite stuttering (2 states), which is an artifact of simulation mode.\n",
     ],
+  ]);
+});
+
+it("evaluates the VIEW of both states once per -difftrace comparison, as TLC's Simulator#printBehavior does", () => {
+  const printed: string[] = [];
+  const status = simulate({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nInv == x < 2\nView == IF PrintT(<<"view", x>>) THEN x ELSE x\n====',
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View",
+    seed: 4n,
+    traceDepth: 6,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isDiffTrace: true,
+    onSimulation: () => {},
+    onPrint: (text) => printed.push(text),
+  });
+  expect([status, printed]).toEqual([
+    12,
+    ['<<"view", 1>>', '<<"view", 0>>', '<<"view", 2>>', '<<"view", 1>>'],
   ]);
 });
 
@@ -758,4 +868,848 @@ it("reports an initial conjunct it evaluates whole at the instance that holds it
   expect(messages).toEqual([
     "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: In computing initial states, TLC expected a boolean expression,\nbut instead found 2.\nline 4, col 1 to line 4, col 30 of module M",
   ]);
+});
+
+it("checks the assumptions of a specification without variables and then finds no initial state, as TLC's Simulator does without an initial predicate", () => {
+  const printed: string[] = [];
+  const messages: string[] = [];
+  const status = simulate({
+    source: "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT N\nASSUME PrintT(N + 1)\n====",
+    config: "CONSTANT N = 3",
+    seed: 7n,
+    traceDepth: 3,
+    traceCount: 2n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onPrint: (text) => printed.push(text),
+    onSimulation: (output) => {
+      if (output.kind === "message") messages.push(`${output.code} ${output.message}`);
+    },
+  });
+  expect([status, printed, messages]).toEqual([
+    255,
+    ["4"],
+    [
+      "2269 Computed 0 initial states...",
+      "2118 There is no state satisfying the initial state predicate.",
+    ],
+  ]);
+});
+
+const getStopTotals = (
+  source: string,
+  config: string,
+  traceDepth: number,
+  traceCount: bigint,
+  isContinued: boolean,
+) => {
+  let summary: SimulationStatistics | undefined;
+  const status = simulate({
+    source,
+    config,
+    seed: 4n,
+    traceDepth,
+    traceCount,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isContinued,
+    onSimulation: (output) => {
+      if (output.kind === "summary") summary = output.statistics;
+    },
+  });
+  return [status, summary?.generatedStates, summary?.traces];
+};
+
+it("stops simulating about 150 states after a deadlock, as TLC's worker does until its main thread stops it", () => {
+  const totals = getStopTotals(
+    "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == (x = 2 /\\ x' = 3) \\/ (x < 3 /\\ x' = (x + 1) % 3)\n====",
+    "INIT Init\nNEXT Next",
+    15,
+    20000n,
+    false,
+  );
+  expect(totals).toEqual([11, 154, 30]);
+});
+
+it("finishes every behavior when fewer than 150 states remain after a deadlock, as TLC's worker does", () => {
+  const totals = getStopTotals(
+    "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 20 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 20)\n====",
+    "SPECIFICATION Spec\nPROPERTY Prop",
+    30,
+    8n,
+    false,
+  );
+  expect(totals).toEqual([11, 161, 8]);
+});
+
+it("reports the liveness violation of a behavior after a deadlock, which TLC's LiveCheck1 prints as the worker goes on", () => {
+  const reported: string[] = [];
+  const status = simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nA == x = 2 /\\ x' = 3\nB == x < 3 /\\ x' = (x + 1) % 3\nInit == x = 0\nNext == A \\/ B\nSpec == Init /\\ [][Next]_x /\\ WF_x(B) /\\ WF_x(A)\nProp == <>(x = 3)\n====",
+    config: "SPECIFICATION Spec\nPROPERTY Prop",
+    seed: 4n,
+    traceDepth: 15,
+    traceCount: 30n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
+        reported.push(output.message);
+      if (output.kind === "summary") reported.push(`${output.statistics.generatedStates} states`);
+    },
+    onProgress: (progress) => {
+      if (progress.kind === "violation")
+        reported.push(
+          `${progress.violation.name}: ${progress.violation.trace.map((step) => formatValue(step.state.x)).join(" ")}`,
+        );
+    },
+  });
+  expect([status, reported]).toEqual([11, ["Deadlock reached.", "88 states", "Prop: 0 1 2"]]);
+});
+
+it("stops simulating about 150 states after an error that -continue can't continue, as TLC's worker does", () => {
+  const totals = getStopTotals(
+    "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nInv == x < 2 \\/ (CHOOSE y \\in {} : TRUE)\n====",
+    "INIT Init\nNEXT Next\nINVARIANT Inv",
+    6,
+    2000n,
+    true,
+  );
+  expect(totals).toEqual([76, 153, 77]);
+});
+
+const WORKERS =
+  '---- MODULE W ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' \\in {x + 1, x + 2}\nInv == x < 7\nShow == PrintT(<<TLCGet("stats").worker, TLCGet("diameter"), x>>)\nShown == Show /\\ Next\nDrawn == Show /\\ x\' = x + RandomElement({1, 2})\nCounted == TLCSet(1, TLCGet(1) + 1) /\\ PrintT(<<TLCGet("stats").worker, TLCGet(1)>>) /\\ Next\nCounting == x = 0 /\\ TLCSet(1, 0)\nCount == PrintT(<<"post", TLCGet(1)>>)\nConfig == PrintT(<<TLCGet("config").traces, TLCGet("config").worker>>)\nCountingAll == Counting /\\ PrintT(<<"init", TLCGet("all")>>)\nAll == PrintT(<<"all", TLCGet("all")>>)\nNamed == TLCSet("s:n", x) /\\ TLCSet("s:m", TLCGet("stats").worker) /\\ Next\nAllNamed == PrintT(<<"named", TLCGet("all:named")>>)\nOnly == (IF TLCGet("stats").worker = 0 THEN TLCSet(2, x) ELSE TLCSet(3, x)) /\\ Next\nExtra == (TLCGet("stats").worker = 1 => TLCSet(3, x)) /\\ Next\nFailing == IF TLCGet("stats").worker = 0 /\\ x >= 3 THEN 1 \\div 0 = 1 ELSE Next\nLive == <>(x > 100)\nFirstInv == TLCGet("stats").worker # 0 \\/ x < 7\nPosted == TLCSet(5, 1) /\\ TLCSet("s:k", 2) /\\ PrintT(<<"posted", TLCGet("all"), TLCGet("all:named")>>)\nBig == x > 3\nZero == x = 0\nNever == x = 100\nPossible == PrintT(<<"possible", TLCGet("s:_possible")>>)\nRead == PrintT(<<TLCGet("stats").worker, x, TLCGet("s:_possible")>>) /\\ Next\n====';
+
+const getWorkerLines = (
+  config: string,
+  workers: number,
+  traceCount: bigint,
+  traceDepth: number,
+  isContinued = false,
+) => {
+  const lines: string[] = [];
+  const status = simulate({
+    source: WORKERS,
+    config,
+    seed: 4n,
+    workers,
+    traceDepth,
+    traceCount,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isContinued,
+    onPrint: (text) => lines.push(text),
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace: false,
+          version: "master",
+          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        Date.now(),
+      ),
+  });
+  return {
+    status,
+    lines: lines.filter((line) => !line.startsWith("Computed ") && !line.startsWith("Finished ")),
+  };
+};
+
+it("simulates num behaviors on each worker and prints the statistics TLC's workers share", () => {
+  const simulated = getWorkerLines("INIT Init\nNEXT Next", 2, 5n, 10);
+  expect([simulated.status, simulated.lines]).toEqual([
+    0,
+    [
+      "Progress: 201 states checked, 10 traces generated (trace length: mean=7, var(x)=13, sd=4)",
+      "The number of states generated: 201\nSimulation using seed 4 and aril 0",
+    ],
+  ]);
+});
+
+it("keeps the trace-length variance whole past 2^32, where TLC's packed m2 wraps to var(x)=66399434", () => {
+  const lines: string[] = [];
+  simulate({
+    source:
+      "---- MODULE Wrap ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in {0, 70000}\nNext == x < 70000 /\\ x' = x + 1\n====",
+    config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    seed: 4n,
+    traceDepth: 100000,
+    traceCount: 8n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace: false,
+          version: "master",
+          print: (_code, _level, text) => lines.push(text),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        Date.now(),
+      ),
+  });
+  expect(lines.filter((line) => line.startsWith("Progress"))).toEqual([
+    "Progress: 210002 states checked, 8 traces generated (trace length: mean=26251, var(x)=1020836611, sd=31951)",
+  ]);
+});
+
+it.each([
+  [
+    2,
+    [
+      ["<<0, 1, 0>>", "<<0, 1, 2>>", "<<0, 1, 3>>", "<<0, 2, 0>>", "<<0, 2, 2>>", "<<0, 2, 4>>"],
+      ["<<0, 3, 0>>", "<<0, 3, 2>>", "<<0, 3, 4>>"],
+      ["<<1, 1, 0>>", "<<1, 1, 1>>", "<<1, 1, 3>>", "<<1, 2, 0>>", "<<1, 2, 1>>", "<<1, 2, 3>>"],
+      ["<<1, 3, 0>>", "<<1, 3, 1>>", "<<1, 3, 2>>"],
+    ].flat(),
+    "Progress: 37 states checked, 6 traces generated (trace length: mean=1, var(x)=4, sd=2)",
+  ],
+  [
+    3,
+    [
+      ["<<0, 1, 0>>", "<<0, 1, 2>>", "<<0, 1, 3>>", "<<0, 2, 0>>", "<<0, 2, 2>>", "<<0, 2, 4>>"],
+      ["<<0, 3, 0>>", "<<0, 3, 2>>", "<<0, 3, 4>>"],
+      ["<<1, 1, 0>>", "<<1, 1, 1>>", "<<1, 1, 3>>", "<<1, 2, 0>>", "<<1, 2, 1>>", "<<1, 2, 3>>"],
+      ["<<1, 3, 0>>", "<<1, 3, 1>>", "<<1, 3, 2>>"],
+      ["<<2, 1, 0>>", "<<2, 1, 1>>", "<<2, 1, 2>>", "<<2, 2, 0>>", "<<2, 2, 1>>", "<<2, 2, 2>>"],
+      ["<<2, 3, 0>>", "<<2, 3, 1>>", "<<2, 3, 3>>"],
+    ].flat(),
+    "Progress: 55 states checked, 9 traces generated (trace length: mean=1, var(x)=4, sd=2)",
+  ],
+])(
+  "draws the behaviors of each of %i workers from the generator TLC's Simulator seeds for it",
+  (workers, printed, progress) => {
+    const lines = getWorkerLines("INIT Init\nNEXT Shown", workers, 3n, 3).lines;
+    expect([lines.filter((line) => line.startsWith("<<")).sort(), lines.at(-2)]).toEqual([
+      printed,
+      progress,
+    ]);
+  },
+);
+
+it("draws RandomElement from a generator of each worker's own, as TLC's RandomEnumerableValues does per thread", () => {
+  const lines = getWorkerLines("INIT Init\nNEXT Drawn", 2, 2n, 3).lines;
+  expect(lines.filter((line) => line.startsWith("<<")).sort()).toEqual([
+    "<<0, 1, 0>>",
+    "<<0, 1, 2>>",
+    "<<0, 1, 4>>",
+    "<<0, 2, 0>>",
+    "<<0, 2, 2>>",
+    "<<0, 2, 3>>",
+    "<<1, 1, 0>>",
+    "<<1, 1, 2>>",
+    "<<1, 1, 4>>",
+    "<<1, 2, 0>>",
+    "<<1, 2, 2>>",
+    "<<1, 2, 3>>",
+  ]);
+});
+
+it("keeps the registers of each worker, which TLC's Simulator sets from the initial predicate and reads from the first worker", () => {
+  const lines = getWorkerLines("INIT Counting\nNEXT Counted\nPOSTCONDITION Count", 2, 2n, 2).lines;
+  expect(lines.filter((line) => line.startsWith("<<")).sort()).toEqual([
+    '<<"post", 4>>',
+    "<<0, 1>>",
+    "<<0, 2>>",
+    "<<0, 3>>",
+    "<<0, 4>>",
+    "<<1, 1>>",
+    "<<1, 2>>",
+    "<<1, 3>>",
+    "<<1, 4>>",
+  ]);
+});
+
+it.each([
+  [
+    "all",
+    "Counted",
+    "INIT CountingAll\nNEXT Counted\nPOSTCONDITION All",
+    ['<<"init", <<<<0, 0>>>>>>', '<<"all", <<<<4, 4>>>>>>'],
+  ],
+  ["all", "Extra", "INIT Counting\nNEXT Extra\nPOSTCONDITION All", ['<<"all", <<<<0, 0>>>>>>']],
+  [
+    "all:named",
+    "Named",
+    "INIT Counting\nNEXT Named\nPOSTCONDITION AllNamed",
+    ['<<"named", ("s:n" :> <<2, 1>> @@ "s:m" :> <<0, 1>>)>>'],
+  ],
+])(
+  "gives each register of the first worker a value per worker in TLCGet(%j) under NEXT %s, as TLC's Simulator does",
+  (_key, _next, config, printed) => {
+    const simulated = getWorkerLines(config, 2, 2n, 2);
+    expect([simulated.status, simulated.lines.filter((line) => line.startsWith('<<"'))]).toEqual([
+      0,
+      printed,
+    ]);
+  },
+);
+
+it("fails on a register that a worker never set in TLCGet(\"all\"), where TLC's Simulator puts null in the worker's tuple", () => {
+  const simulated = getWorkerLines("INIT Counting\nNEXT Only\nPOSTCONDITION All", 2, 2n, 2);
+  expect([simulated.status, simulated.lines[0].split("\n").at(-1)]).toEqual([
+    10,
+    "TLCGet(2) was undefined.",
+  ]);
+});
+
+it("sets the registers of every worker from a postcondition, as TLC's Simulator does from its own thread", () => {
+  const simulated = getWorkerLines("INIT Counting\nNEXT Next\nPOSTCONDITION Posted", 2, 2n, 2);
+  expect([simulated.status, simulated.lines[0]]).toEqual([
+    0,
+    '<<"posted", (1 :> <<0, 0>> @@ 5 :> <<1, 1>>), ("s:k" :> <<2, 2>>)>>',
+  ]);
+});
+
+it("gives each worker's _POSSIBLE counts in TLCGet(\"all:named\"), each from the counts of the initial states, as TLC's workers keep them", () => {
+  const simulated = getWorkerLines(
+    "INIT Init\nNEXT Next\n_POSSIBLE Big Zero\nPOSTCONDITION AllNamed\nPOSTCONDITION Possible",
+    2,
+    3n,
+    4,
+  );
+  expect([simulated.status, simulated.lines.slice(0, 2)]).toEqual([
+    0,
+    [
+      '<< "named",\n   ("s:_possible" :> <<[Big |-> 13, Zero |-> 1], [Big |-> 12, Zero |-> 1]>>) >>',
+      '<<"possible", [Big |-> 13, Zero |-> 1]>>',
+    ],
+  ]);
+});
+
+it("reads the worker's own _POSSIBLE counts on each worker, as TLC's workers do", () => {
+  const simulated = getWorkerLines("INIT Init\nNEXT Read\n_POSSIBLE Big Zero", 2, 2n, 3);
+  expect([simulated.status, simulated.lines.slice(0, 12)]).toEqual([
+    0,
+    [
+      "<<0, 0, [Big |-> 0, Zero |-> 1]>>",
+      "<<0, 2, [Big |-> 0, Zero |-> 1]>>",
+      "<<0, 3, [Big |-> 1, Zero |-> 1]>>",
+      "<<1, 0, [Big |-> 0, Zero |-> 1]>>",
+      "<<1, 1, [Big |-> 0, Zero |-> 1]>>",
+      "<<1, 3, [Big |-> 0, Zero |-> 1]>>",
+      "<<0, 0, [Big |-> 3, Zero |-> 1]>>",
+      "<<0, 2, [Big |-> 3, Zero |-> 1]>>",
+      "<<0, 4, [Big |-> 4, Zero |-> 1]>>",
+      "<<1, 0, [Big |-> 2, Zero |-> 1]>>",
+      "<<1, 1, [Big |-> 2, Zero |-> 1]>>",
+      "<<1, 3, [Big |-> 2, Zero |-> 1]>>",
+    ],
+  ]);
+});
+
+it("adds up the _POSSIBLE counts of every worker, counting an initial state's witness once where TLC counts it once per worker", () => {
+  const simulated = getWorkerLines("INIT Init\nNEXT Next\n_POSSIBLE Big Zero Never", 3, 3n, 4);
+  expect([simulated.status, simulated.lines.slice(0, 2)]).toEqual([
+    10,
+    [
+      "[Big |-> 34, Zero |-> 1, Never |-> 0]",
+      "Error: The _POSSIBLE predicate Never at line 26, col 10 to line 26, col 16 of module W was never witnessed.\nOthers may be unwitnessed too; only witnessed predicates appear with a\nnon-zero count in the record printed above.\nSee https://explain.tlapl.us/possible-conditions for additional details.",
+    ],
+  ]);
+});
+
+it('counts the behaviors of every worker in TLCGet("config")', () => {
+  const lines = getWorkerLines("INIT Init\nNEXT Next\nINVARIANT Config", 2, 3n, 2).lines;
+  expect(lines[0]).toBe("<<6, 2>>");
+});
+
+it("prints the violations of every worker in turn under -continue", () => {
+  const simulated = getWorkerLines("INIT Init\nNEXT Next\nINVARIANT Inv", 2, 2n, 10, true);
+  const getViolation = (values: number[]) => [
+    "Error: Invariant Inv is violated.",
+    "Error: The behavior up to this point is:",
+    ...values.map((value, index) =>
+      index === 0
+        ? `State 1: <Init line 4, col 9 to line 4, col 13 of module W>\nx = ${value}\n`
+        : `State ${index + 1}: <Next line 5, col 9 to line 5, col 29 of module W>\nx = ${value}\n`,
+    ),
+    "The number of states generated: 36\nSimulation using seed 4 and aril 0",
+  ];
+  expect(simulated.lines).toEqual([
+    ...[
+      [0, 2, 3, 5, 7],
+      [0, 1, 3, 4, 6, 7],
+      [0, 2, 3, 5, 7],
+      [0, 2, 3, 4, 5, 7],
+    ].flatMap(getViolation),
+    "Progress: 36 states checked, 4 traces generated (trace length: mean=0, var(x)=0, sd=0)",
+  ]);
+});
+
+it.each([
+  ["an evaluation error", "NEXT Failing", 255, 105],
+  ["a liveness violation", "NEXT Next\nPROPERTY Live", 13, 111],
+])(
+  "keeps the other worker simulating after %s ends one worker, as TLC's workers do until the Simulator stops them",
+  (_outcome, config, status, states) => {
+    const simulated = getWorkerLines(`INIT Init\n${config}`, 2, 10n, 5);
+    expect([
+      simulated.status,
+      simulated.lines.filter(
+        (line) => line.startsWith("Progress") || line.startsWith("The number of states"),
+      ),
+    ]).toEqual([
+      status,
+      [
+        `The number of states generated: ${states}\nSimulation using seed 4 and aril 0`,
+        `Progress: ${states} states checked, 11 traces generated (trace length: mean=3, var(x)=4, sd=2)`,
+      ],
+    ]);
+  },
+);
+
+it("reports the liveness violation another worker finds after the first worker's error, though the first worker finds more errors", () => {
+  const reported: string[] = [];
+  const status = simulate({
+    source: WORKERS,
+    config: "INIT Init\nNEXT Next\nINVARIANT FirstInv\nPROPERTY Live",
+    seed: 4n,
+    workers: 2,
+    traceDepth: 5,
+    traceCount: 10n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
+        reported.push(output.message);
+      if (output.kind === "summary") reported.push(`${output.statistics.generatedStates} states`);
+    },
+    onProgress: (progress) => {
+      if (progress.kind === "violation")
+        reported.push(
+          `${progress.violation.name}: ${progress.violation.trace.map((step) => formatValue(step.state.x)).join(" ")}`,
+        );
+    },
+  });
+  expect([status, reported]).toEqual([
+    12,
+    ["Invariant FirstInv is violated.", "91 states", "Live: 0 1 3 4 6 7"],
+  ]);
+});
+
+const SIM =
+  '---- MODULE Sim ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' \\in {x + 1, x + 2}\nInv == x < 5\nFalse == FALSE\nNumber == 42\nDivided == 1 \\div 0\nState == x > 0\nPrinted == PrintT(<<"periodic", TLCGet("diameter")>>)\nRand == PrintT(<<RandomElement(1..1000000), RandomElement(1..1000000)>>)\nStepped == x\' = x + RandomElement({1, 2})\nLeveled == PrintT(<<"level", TLCGet("level")>>)\n====';
+
+const getSimulatedLines = (config: string, traceCount: bigint) => {
+  const lines: string[] = [];
+  const status = simulate({
+    source: SIM,
+    config: `INIT Init\n${config}`,
+    seed: 4n,
+    traceDepth: 10,
+    traceCount,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onPrint: (text) => lines.push(text),
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace: false,
+          version: "master",
+          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        Date.now(),
+      ),
+  });
+  return [
+    status,
+    lines.slice(lines.findIndex((line) => line.startsWith("Finished computing")) + 1),
+  ];
+};
+
+it.each([
+  [
+    "False",
+    "Next",
+    10,
+    "Error: Assumption line 7, col 10 to line 7, col 14 of module Sim is false.",
+    101,
+  ],
+  ["Number", "Next", 255, "TLC Bug: Progress report thread died.", 101],
+  ["Divided", "Next", 255, "TLC Bug: Progress report thread died.", 101],
+  ["State", "Next", 255, "TLC Bug: Progress report thread died.", 101],
+  ["Printed", "Next", 0, '<<"periodic", 0>>', 101],
+  ["Leveled", "Next", 0, '<<"level", 1>>', 101],
+  ["Rand", "Stepped", 0, "<<730610, 918715>>", 51],
+])(
+  "evaluates _PERIODIC %s under %s after the last progress report, as TLC's ProgressReport thread does, and exits %i as model checking does",
+  (name, next, status, line, states) => {
+    expect(getSimulatedLines(`NEXT ${next}\n_PERIODIC ${name}`, 5n)).toEqual([
+      status,
+      [
+        `Progress: ${states} states checked, 5 traces generated (trace length: mean=10, var(x)=0, sd=0)`,
+        line,
+        `The number of states generated: ${states}\nSimulation using seed 4 and aril 0`,
+      ],
+    ]);
+  },
+);
+
+it("evaluates _PERIODIC after the summary of a behavior that violates an invariant, as TLC's ProgressReport does", () => {
+  expect(getSimulatedLines("NEXT Next\n_PERIODIC False\nINVARIANT Inv", 5n)).toEqual([
+    12,
+    [
+      "Error: Invariant Inv is violated.",
+      "Error: The behavior up to this point is:",
+      "State 1: <Init line 4, col 9 to line 4, col 13 of module Sim>\nx = 0\n",
+      "State 2: <Next line 5, col 9 to line 5, col 29 of module Sim>\nx = 2\n",
+      "State 3: <Next line 5, col 9 to line 5, col 29 of module Sim>\nx = 3\n",
+      "State 4: <Next line 5, col 9 to line 5, col 29 of module Sim>\nx = 5\n",
+      "The number of states generated: 29\nSimulation using seed 4 and aril 0",
+      "Progress: 29 states checked, 5 traces generated (trace length: mean=0, var(x)=0, sd=0)",
+      "Error: Assumption line 7, col 10 to line 7, col 14 of module Sim is false.",
+    ],
+  ]);
+});
+
+it("stops at the progress report every minute that finds _PERIODIC FALSE and reports again, as TLC's Simulator does, and exits 10 as model checking does", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
+  const progress =
+    "Progress: 199 states checked, 10 traces generated (trace length: mean=10, var(x)=0, sd=0)";
+  const error = "Error: Assumption line 7, col 10 to line 7, col 14 of module Sim is false.";
+  expect(getSimulatedLines("NEXT Next\n_PERIODIC False", 10n)).toEqual([
+    10,
+    [
+      progress,
+      error,
+      progress,
+      error,
+      "The number of states generated: 199\nSimulation using seed 4 and aril 0",
+    ],
+  ]);
+});
+
+it("reports no more progress once _PERIODIC fails to evaluate to a boolean, as TLC's ProgressReport dies, and exits 255 as model checking does", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
+  expect(getSimulatedLines("NEXT Next\n_PERIODIC Number", 10n)).toEqual([
+    255,
+    [
+      "Progress: 199 states checked, 10 traces generated (trace length: mean=10, var(x)=0, sd=0)",
+      "TLC Bug: Progress report thread died.",
+      "The number of states generated: 201\nSimulation using seed 4 and aril 0",
+    ],
+  ]);
+});
+
+it("reads the first worker's register and sets every worker's in a progress report's _PERIODIC with -workers 2, as TLC's ProgressReport thread does", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
+  const printed: string[] = [];
+  const status = simulate({
+    source:
+      '---- MODULE SR ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nInit == x = 0 /\\ TLCSet(1, 0)\nNext == x\' = x + 1 /\\ TLCSet(1, TLCGet("stats").worker + 10)\nInv == x >= 0 /\\ (TLCGetOrDefault(2, 0) > 0 => TLCSet("exit", TRUE))\nPeriodic == TLCSet(2, TLCGet(1))\nPost == PrintT(TLCGet("all"))\n====',
+    config:
+      "INIT Init\nNEXT Next\nINVARIANT Inv\n_PERIODIC Periodic\nPOSTCONDITION Post\nCHECK_DEADLOCK FALSE",
+    seed: 4n,
+    workers: 2,
+    traceDepth: 10,
+    traceCount: 20n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onPrint: (text) => printed.push(text),
+    onSimulation: () => {},
+  });
+  expect([status, printed]).toEqual([0, ["<<<<10, 11>>, <<10, 10>>>>"]]);
+});
+
+it("reads TLCGet(\"diameter\") as 0 in a progress report during a behavior, as TLC's ProgressReport thread isn't a SimulationWorker", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
+  expect(getSimulatedLines("NEXT Next\n_PERIODIC Printed", 10n)).toEqual([
+    0,
+    [
+      "Progress: 199 states checked, 10 traces generated (trace length: mean=10, var(x)=0, sd=0)",
+      '<<"periodic", 0>>',
+      "Progress: 201 states checked, 10 traces generated (trace length: mean=10, var(x)=0, sd=0)",
+      '<<"periodic", 0>>',
+      "The number of states generated: 201\nSimulation using seed 4 and aril 0",
+    ],
+  ]);
+});
+
+it("prints the coverage with every second progress report under -coverage 2, as TLC's ProgressReport counts down", () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
+  const kinds: string[] = [];
+  simulate({
+    source: SIM,
+    config: "INIT Init\nNEXT Next",
+    seed: 4n,
+    traceDepth: 10,
+    traceCount: 20n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    coverage: 2,
+    onPrint: () => {},
+    onSimulation: (output) => {
+      if (output.kind !== "message") kinds.push(output.kind);
+    },
+  });
+  expect(kinds).toEqual(["progress", "progress", "coverage", "progress", "coverage", "summary"]);
+});
+
+const STALL =
+  '---- MODULE D ----\nEXTENDS Naturals, TLC\nCONSTANT N\nVARIABLE x\nInit == x = 0\nStall == x = 0 /\\ TLCGet("stats").traces = 12 => \\A i \\in 1..N : \\A j \\in 1..N : i + j > 1\nNext == x\' = x + 1 /\\ Stall\nInv == x < 9\nView == IF x < 2 THEN x ELSE x = "s"\n====';
+
+const getStalledLines = (config: string, isDiffTrace: boolean) => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => (now += 60000));
+  const lines: string[] = [];
+  const status = simulate({
+    source: STALL,
+    config: `CONSTANT N = 1\nINIT Init\nNEXT Next\nINVARIANT Inv${config}`,
+    seed: 4n,
+    traceDepth: 10,
+    traceCount: 12n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isContinued: true,
+    isDiffTrace,
+    onPrint: (text) => lines.push(text),
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace,
+          version: "master",
+          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        Date.now(),
+      ),
+  });
+  return [
+    status,
+    lines.slice(lines.findIndex((line) => line.startsWith("Finished computing")) + 1),
+  ];
+};
+
+const getStalledStates = (count: number) => [
+  "Error: Invariant Inv is violated.",
+  "Error: The behavior up to this point is:",
+  "State 1: <Init line 5, col 9 to line 5, col 13 of module D>\nx = 0\n",
+  ...Array.from(
+    { length: count - 1 },
+    (_value, index) =>
+      `State ${index + 2}: <Next line 7, col 9 to line 7, col 27 of module D>\nx = ${index + 1}\n`,
+  ),
+];
+
+it("prints the violations found before a progress report under -continue before it, as TLC's Simulator does while its worker stalls past the report", () => {
+  const getViolation = (states: number) => [
+    ...getStalledStates(10),
+    `The number of states generated: ${states}\nSimulation using seed 4 and aril 0`,
+  ];
+  expect(getStalledLines("", false)).toEqual([
+    12,
+    [
+      ...Array.from({ length: 11 }, () => getViolation(100)).flat(),
+      "Progress: 100 states checked, 12 traces generated (trace length: mean=0, var(x)=0, sd=0)",
+      ...getViolation(109),
+      "Progress: 109 states checked, 12 traces generated (trace length: mean=0, var(x)=0, sd=0)",
+    ],
+  ]);
+});
+
+it("stops at a VIEW that fails under -difftrace -continue in a violation a progress report prints, as TLC's Simulator does", () => {
+  expect(getStalledLines("\nVIEW View", true)).toEqual([
+    255,
+    [
+      ...getStalledStates(2),
+      'Error: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of integer 2 with non-integer:\n"s"',
+    ],
+  ]);
+});
+
+const getPostconditionLines = (definition: string, config: string, isContinued: boolean) => {
+  const lines: string[] = [];
+  const status = simulate({
+    source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x\nInv == x # 1\n${definition}\n====`,
+    config: `SPECIFICATION Spec\nINVARIANT Inv\n${config}`,
+    seed: 4n,
+    traceDepth: 4,
+    traceCount: 2n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    isContinued,
+    onPrint: (text) => lines.push(text),
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace: false,
+          version: "master",
+          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        Date.now(),
+      ),
+  });
+  return [
+    status,
+    lines.slice(lines.findIndex((line) => line.startsWith("Finished computing")) + 1),
+  ];
+};
+
+const POSTCONDITION_VIOLATION = [
+  "Error: Invariant Inv is violated.",
+  "Error: The behavior up to this point is:",
+  "State 1: <Init line 4, col 9 to line 4, col 13 of module M>\nx = 0\n",
+  "State 2: <Next line 5, col 9 to line 5, col 24 of module M>\nx = 1\n",
+  "The number of states generated: 3\nSimulation using seed 4 and aril 0",
+];
+
+const POSTCONDITION_FAILURES = [
+  [
+    "_POSSIBLE",
+    "Poss == x = 9",
+    "_POSSIBLE Poss",
+    [
+      "[Poss |-> 0]",
+      "Error: The _POSSIBLE predicate Poss at line 8, col 9 to line 8, col 13 of module M was never witnessed.\nOthers may be unwitnessed too; only witnessed predicates appear with a\nnon-zero count in the record printed above.\nSee https://explain.tlapl.us/possible-conditions for additional details.",
+    ],
+  ],
+  [
+    "POSTCONDITION",
+    'Post == TLCGet("stats").generated < 0',
+    "POSTCONDITION Post",
+    ["Error: Postcondition Post at line 8, col 9 to line 8, col 37 of module M is false."],
+  ],
+] satisfies [string, string, string, string[]][];
+
+const POSTCONDITION_PROGRESS =
+  "Progress: 3 states checked, 2 traces generated (trace length: mean=0, var(x)=0, sd=0)";
+
+it.each(POSTCONDITION_FAILURES)(
+  "exits with the status of a failed %s after violations under -continue, as TLC's Simulator does",
+  (_title, definition, config, failure) => {
+    expect(getPostconditionLines(definition, config, true)).toEqual([
+      10,
+      [...POSTCONDITION_VIOLATION, ...POSTCONDITION_VIOLATION, ...failure, POSTCONDITION_PROGRESS],
+    ]);
+  },
+);
+
+it.each(POSTCONDITION_FAILURES)(
+  "exits with the violation's status over a failed %s without -continue, as TLC's Simulator does",
+  (_title, definition, config, failure) => {
+    expect(getPostconditionLines(definition, config, false)).toEqual([
+      12,
+      [...POSTCONDITION_VIOLATION, ...failure, POSTCONDITION_PROGRESS],
+    ]);
+  },
+);
+
+const getOverflowLines = (definitions: string, config: string) => {
+  const lines: string[] = [];
+  const status = simulate({
+    source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\n${definitions}\n====`,
+    config,
+    seed: 4n,
+    traceDepth: 12,
+    traceCount: 20n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) =>
+      printSimulation(
+        {
+          isTool: false,
+          isDiffTrace: false,
+          version: "master",
+          print: (code, level, text) => lines.push(formatMessage(false, code, level, text)),
+          printOutput: (text) => lines.push(text),
+        },
+        output,
+        Date.now(),
+      ),
+  });
+  return [status, lines.filter((line) => !line.startsWith("Finished computing"))];
+};
+
+const STACK_OVERFLOW =
+  "Error: This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.";
+
+it.each([
+  ["the initial predicate", "Init == x = Spin(0)\nNext == x' = x", "INIT Init\nNEXT Next", []],
+  [
+    "an invariant of an initial state",
+    "Init == x = 0\nNext == x' = x\nInv == Spin(x) = 0",
+    "INIT Init\nNEXT Next\nINVARIANT Inv",
+    ["Computed 1 initial states..."],
+  ],
+  [
+    "a constraint on an initial state",
+    "Init == x = 0\nNext == x' = x\nCon == Spin(x) = 0",
+    "INIT Init\nNEXT Next\nCONSTRAINT Con",
+    ["Computed 1 initial states..."],
+  ],
+] satisfies [string, string, string, string[]][])(
+  "reports a stack overflow in %s alone, as TLC#process does once it escapes Simulator#simulate",
+  (_title, definitions, config, computed) => {
+    expect(getOverflowLines(definitions, config)).toEqual([255, [...computed, STACK_OVERFLOW]]);
+  },
+);
+
+it("reports a stack overflow in the next-state relation with the behavior, where TLC's SimulationWorker dies and Simulator hangs", () => {
+  expect(
+    getOverflowLines(
+      "Init == x = 0\nNext == x' = Spin(x)\nSpec == Init /\\ [][Next]_x",
+      "SPECIFICATION Spec",
+    ),
+  ).toEqual([
+    255,
+    [
+      "Computed 1 initial states...",
+      STACK_OVERFLOW,
+      "Error: The behavior up to this point is:",
+      "State 1: <Init line 6, col 9 to line 6, col 13 of module M>\nx = 0\n",
+      "Progress: 1 states checked, 1 traces generated (trace length: mean=0, var(x)=0, sd=0)",
+    ],
+  ]);
+});
+
+it("rebuilds the trace of a deep violation in one pass, as TLC's simulator does", () => {
+  const lengths: number[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1\nInv == x < 150000\n====",
+    config: SAFETY_CONFIG,
+    seed: 4n,
+    traceDepth: 150001,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: (output) => {
+      if (output.kind === "behavior") lengths.push(output.printedStates.length);
+    },
+  });
+  expect(lengths).toEqual([150001]);
 });

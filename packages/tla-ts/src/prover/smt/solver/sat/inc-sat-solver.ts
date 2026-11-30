@@ -14,6 +14,7 @@ import { ProtoModel } from "../proto-model";
 import { PropagateValuesTactic } from "../propagate-values";
 import { RefVector } from "../ref-vector";
 import {
+  DEFAULT_PRINT_ENVIRONMENT,
   DEFAULT_PRINT_OPTIONS,
   formatSort,
   getQuotedName,
@@ -22,13 +23,17 @@ import {
   mkText,
   renderFormat,
 } from "../smt2-printer";
-import type { ThSolverFactory } from "../euf/euf-solver";
+import { mkThSolver } from "../euf/th-solvers";
 import {
   applyDefinitions,
   convertModel,
+  getSatParams,
   mkIncSatEufPreprocess,
   mkIncSatPreprocess,
+  type TacticParam,
+  type TacticParams,
 } from "../tactic";
+import { getCardinalityOptions } from "../card2bv";
 import type { SatParams } from "./config";
 import { Goal2Sat } from "./goal2sat";
 import { getConsequences } from "./consequences";
@@ -42,6 +47,12 @@ const BIT_BLAST_PARAMS = {
   isBlastingQuant: false,
   isBlastingFull: false,
 };
+
+const getCardinalityParams = (params: SatParams) =>
+  new Map<string, TacticParam>([
+    ["keep_cardinality_constraints", params.get("cardinality.solver") !== false],
+    ["pb.solver", params.get("pb.solver") ?? "solver"],
+  ]);
 
 interface Scope {
   readonly converters: Goal["converters"];
@@ -74,14 +85,13 @@ export class IncSatSolver {
   private scopes: Scope[] = [];
   reasonUnknown = "no reason given";
   wasUnknown = false;
+  private cardinalityParams: TacticParams;
 
-  // A theory factory runs the solver in sat.euf mode, with the euf solver as its extension.
   constructor(
     private readonly manager: AstManager,
     params: SatParams,
     private readonly parameters: ReadonlyMap<string, string>,
     isIncremental = true,
-    mkThSolver: ThSolverFactory | null = null,
   ) {
     this.solver = new Solver(params, manager.limit, isIncremental);
     this.goal2sat = new Goal2Sat(
@@ -89,9 +99,8 @@ export class IncSatSolver {
       this.solver,
       params.get("ite_extra") !== false,
       parameters.get("smt.arith.ignore_int") === "true",
-      mkThSolver,
     );
-    if (mkThSolver !== null) this.goal2sat.ensureEuf();
+    if (params.get("euf") === true) this.ensureEuf();
     this.fmls = new RefVector(manager);
     this.names = new RefVector(manager);
     this.core = new RefVector(manager);
@@ -99,6 +108,20 @@ export class IncSatSolver {
     this.satConverter = new Sat2GoalConverter(manager);
     this.internalized = new RefVector(manager);
     this.propagator = new PropagateValuesTactic(manager);
+    this.cardinalityParams = getCardinalityParams(params);
+  }
+
+  updateParams(params: SatParams) {
+    this.cardinalityParams = getCardinalityParams(params);
+    this.solver.updateParams(params);
+    if (params.get("euf") === true && this.goal2sat.euf === null) this.ensureEuf();
+  }
+
+  // A goal2sat made before sat.euf stays out of euf mode and leaves the euf solver unfed.
+  private ensureEuf() {
+    const factory = mkThSolver(this.parameters);
+    if (!this.goal2sat.isInitialized) this.goal2sat.initEuf(factory);
+    this.goal2sat.ensureEuf(factory);
   }
 
   private isClause(expr: number): boolean {
@@ -188,8 +211,8 @@ export class IncSatSolver {
       const declaration = mkSeq1(
         [
           mkText(getQuotedName(manager.funcDecls[fun.decl].name)),
-          mkSeq5(fun.domain.map((sort) => formatSort(manager, sort))),
-          formatSort(manager, fun.range),
+          mkSeq5(fun.domain.map((sort) => formatSort(manager, DEFAULT_PRINT_ENVIRONMENT, sort))),
+          formatSort(manager, DEFAULT_PRINT_ENVIRONMENT, fun.range),
         ],
         "declare-fun",
       );
@@ -216,10 +239,16 @@ export class IncSatSolver {
     const subgoals = (() => {
       if (this.isCnf) return [goal];
       try {
+        const satParams = getSatParams(this.parameters);
         const goals = (
-          this.goal2sat.euf === null
-            ? mkIncSatPreprocess(this.manager, bitBlaster, this.propagator)
-            : mkIncSatEufPreprocess(this.manager, this.propagator)
+          satParams.get("euf") === true
+            ? mkIncSatEufPreprocess(this.manager, this.propagator)
+            : mkIncSatPreprocess(
+                this.manager,
+                bitBlaster,
+                this.propagator,
+                getCardinalityOptions(this.cardinalityParams, satParams),
+              )
         )(goal);
         this.isCnf = true;
         return goals;
@@ -309,13 +338,16 @@ export class IncSatSolver {
     if (internalizedAssumptions !== L_TRUE) return internalizedAssumptions;
     this.reasonUnknown = "no reason given";
     this.isInternalizedConverted = false;
+    let isReasonSet = false;
     const result = (() => {
       try {
         return this.solver.check(this.asms);
       } catch (error) {
-        if (!(error instanceof SmtCanceledError)) throw error;
-        // check_sat_core counts a step to see whether the limit stopped the search.
-        manager.limit.inc();
+        if (!(error instanceof SmtCanceledError || error instanceof SmtDefaultError)) throw error;
+        if (manager.limit.inc()) {
+          isReasonSet = true;
+          this.reasonUnknown = `(sat.giveup ${error.message})`;
+        }
         return L_UNDEF;
       }
     })();
@@ -326,7 +358,7 @@ export class IncSatSolver {
     // Deviation from Z3: it checks the assumptions only under check-sat-assuming, so recfun's research answers sat on a model that falsifies a named assertion.
     if (result === L_TRUE && this.asms.length > 0) this.checkAssumptions();
     if (result === L_FALSE && this.asms.length > 0) this.extractCore(asm2fml);
-    if (result === L_UNDEF) this.reasonUnknown = this.solver.reasonUnknown;
+    if (result === L_UNDEF && !isReasonSet) this.reasonUnknown = this.solver.reasonUnknown;
     if (result !== L_FALSE) this.core.reset();
     return result;
   }

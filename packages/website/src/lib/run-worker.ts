@@ -67,6 +67,7 @@ const getTitle = (result: CheckResult) => {
     "property-violation": `Property ${name} violated`,
     "liveness-violation": `Property ${name} violated`,
     "postcondition-violation": `Postcondition ${name} is false`,
+    "periodic-violation": "Periodic is false",
     deadlock: "Deadlock reached",
   }[result.status];
 };

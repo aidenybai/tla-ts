@@ -7,7 +7,7 @@ import {
   realpathSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
@@ -20,6 +20,7 @@ import {
   TlaFeatureUnsupportedError,
   TlaFileError,
   TlaMissingCheckpointError,
+  TlaOutOfMemoryError,
   TlaStackLimitError,
   TlaStackOverflowError,
   TlaSyntaxError,
@@ -29,7 +30,7 @@ import {
   STACK_OVERFLOW_MESSAGE,
   TlaSanyFatalError,
 } from "../errors";
-import { EXIT_STATUS } from "../exit-codes";
+import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
@@ -59,6 +60,7 @@ import {
   MESSAGE_CODE,
   MESSAGE_LEVEL,
   type MessagePrinter,
+  OUT_OF_MEMORY_MESSAGE,
   zeroPad,
 } from "../tlc/messages";
 import { getRuntimeInvariants } from "./runtime-invariants";
@@ -84,6 +86,7 @@ import {
   createModuleLoader,
   findModuleFile,
   getInputPaths,
+  getJavaPath,
   getToolsJar,
   getStandardModulesUrl,
   getTopLevelExitCode,
@@ -92,6 +95,7 @@ import {
   printMissingFile174,
   reportErrors,
   reportMissingModules174,
+  resolveModulePath,
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
@@ -113,6 +117,7 @@ const EXIT_CODES: Record<CheckStatus, number> = {
   "property-violation": EXIT_STATUS.safetyViolation,
   "liveness-violation": EXIT_STATUS.livenessViolation,
   "postcondition-violation": EXIT_STATUS.assumptionViolation,
+  "periodic-violation": EXIT_STATUS.assumptionViolation,
   error: EXIT_STATUS.error,
 };
 
@@ -138,27 +143,55 @@ const getStateDump = (values: string[], isDiffTrace: boolean): StateDump => {
 // Deviation from TLC: Java names the directory by a random unsigned long, and tla-ts by what the directory holds, so that each run of a spec prints the same files.
 const getTemporaryName = (contents: string) => getTlcFingerprint([contents]).toString();
 
+// TLC creates the metadir before it parses, and prints the real path of each file it extracts there.
+const getRealPath = (path: string) => {
+  let existing = resolve(path);
+  while (!existsSync(existing)) existing = dirname(existing);
+  return join(realpathSync(existing), relative(existing, resolve(path)));
+};
+
+const getLocatedPath = (path: string) =>
+  getJavaPath(isAbsolute(path) ? path : `${process.cwd()}/${path}`);
+
+// java.net.URI quotes ASCII outside a path's legal characters, and non-ASCII spaces and controls, as UTF-8.
+const getFileUri = (path: string) =>
+  `file:${path.replace(/[^\w\-.!~*'():@&=+$,;/\P{ASCII}]|[\p{Cc}\p{Z}]/gu, (character) => encodeURIComponent(character))}`;
+
+const getLibraryDirectoryName = (specPath: string) => `tlc-${getTemporaryName(resolve(specPath))}`;
+
 const createFileDescriber = (
   specPath: string,
   directories: string[],
   java: JavaProperties,
+  temporary: string,
   metadir: string | undefined,
   version: TlcVersion,
 ) => {
-  const temporary = java.temporaryDirectory ?? tmpdir();
-  const temporaryDirectory = existsSync(temporary) ? realpathSync(temporary) : resolve(temporary);
-  const libraryDirectory = join(temporaryDirectory, `tlc-${getTemporaryName(resolve(specPath))}`);
+  const temporaryDirectory = getRealPath(temporary);
+  const libraryDirectory = join(temporaryDirectory, getLibraryDirectoryName(specPath));
   const jar = getToolsJar(java);
+  const rootName = basename(specPath, ".tla");
+  const rootPath = getLocatedPath(specPath);
+  const describeLocatedFile = (path: string) => {
+    const realPath = realpathSync(path);
+    return realPath === path || version === "1.7.4"
+      ? realPath
+      : `${realPath} (${getFileUri(path)})`;
+  };
   return (name: string, origin: SanyModuleOrigin) => {
     const fileName = `${name}.tla`;
-    const file = origin === "file" ? findModuleFile(directories, name) : undefined;
-    if (file !== undefined) return realpathSync(file);
-    if (origin === "file") return realpathSync(specPath);
+    if (origin === "file") {
+      return describeLocatedFile(
+        name === rootName
+          ? rootPath
+          : getLocatedPath(findModuleFile(directories, name) ?? specPath),
+      );
+    }
     if (version === "1.7.4") return join(temporaryDirectory, fileName);
     if (origin === "root file") {
-      const directory = metadir === undefined ? temporaryDirectory : resolve(metadir);
+      const directory = metadir === undefined ? temporaryDirectory : getRealPath(metadir);
       const root = realpathSync(specPath);
-      return `${join(directory, getTemporaryName(`${root} ${name}`), fileName)} (${root})`;
+      return `${join(directory, getTemporaryName(`${root} ${name}`), fileName)} (${rootPath})`;
     }
     const copy = join(libraryDirectory, fileName);
     return jar === undefined ? copy : `${copy} (${getStandardModulesUrl(jar)}${fileName})`;
@@ -173,8 +206,6 @@ const getEmbeddedConfig = (contents: string, name: string) => {
   const section = getMonolithSection(contents, (line) => marker.test(line));
   return `${trimJava(section?.lines.slice(1, section.isEnded ? -1 : undefined).join("\n") ?? "")}\n`;
 };
-
-const getJavaPath = (path: string) => path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");
 
 const getJavaParent = (path: string) => {
   const normalized = getJavaPath(path);
@@ -274,6 +305,13 @@ const checkSpec = async (
   const livenessCheck = args.livenessCheck;
   const version = printer.version;
   printWelcome(printer);
+  const temporary = java.temporaryDirectory ?? tmpdir();
+  // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
+  if (version !== "1.7.4" && !existsSync(temporary)) {
+    console.error(
+      `java.nio.file.NoSuchFileException: ${getJavaPath(`${temporary}/${getLibraryDirectoryName(specPath)}`)}`,
+    );
+  }
   const recoverDirectory = args.recoverDirectory;
   if (recoverDirectory !== undefined) {
     throw existsSync(join(recoverDirectory, "vars.chkpt"))
@@ -298,7 +336,12 @@ const checkSpec = async (
     return EXIT_STATUS.configParseError;
   }
   const fileName = basename(specPath, ".tla");
-  const timing: Timing = { startTime: Date.now(), livenessStartTime: undefined, isParsed: false };
+  const timing: Timing = {
+    startTime: Date.now(),
+    livenessStartTime: undefined,
+    isParsed: false,
+    lastProgress: undefined,
+  };
   const printFinished = () => {
     const runtime = Date.now() - timing.startTime;
     printer.print(
@@ -369,7 +412,15 @@ const checkSpec = async (
   // A script ends where Node's process would exit, rather than where it deadlocks.
   if (!args.isDeadlockChecked || compiled?.isScript) config.checkDeadlock = false;
   const directory = dirname(specPath);
-  const directories = [directory, ...java.libraries];
+  const isAbsoluteSpec = isAbsolute(specPath);
+  // TLC searches the working directory before the directory of a relative spec path.
+  const userDirectory = isAbsoluteSpec ? directory : process.cwd();
+  // Deviation from TLC: TLC drops -DTLA-Library for a relative spec path with a directory part, and tla-ts searches it after that directory.
+  const libraries = [
+    ...(isAbsoluteSpec || directory === "." ? [] : [directory]),
+    ...java.libraries,
+  ];
+  const directories = [userDirectory, ...libraries];
   const loadFile = createModuleLoader(directories);
   const loadModule = (name: string) => compiled?.loadModule(name) ?? loadFile(name);
   const traceSpec = getTraceSpecLocation(
@@ -385,7 +436,6 @@ const checkSpec = async (
   if (printer.isTool) {
     printer.print(MESSAGE_CODE.startingSany, MESSAGE_LEVEL.none, "Starting SANY...");
   }
-  const isAbsoluteSpec = isAbsolute(specPath);
   const specName = isAbsoluteSpec ? fileName : specPath.replace(/\.tla$/, "");
   const jar = getToolsJar(java);
   const isSpecFound = compiled !== undefined || existsSync(specPath);
@@ -397,9 +447,9 @@ const checkSpec = async (
     }
   } else if (!isSpecFound && !SANY_STANDARD_MODULES.has(fileName)) {
     printMissingFile(
-      isAbsoluteSpec ? directory : process.cwd(),
+      userDirectory,
       isAbsoluteSpec ? `${fileName}.tla` : `./${specName}.tla`,
-      [...(isAbsoluteSpec || directory === "." ? [] : [directory]), ...java.libraries],
+      libraries,
     );
   }
   const rootSource = compiled?.source;
@@ -416,7 +466,14 @@ const checkSpec = async (
           reportMissingFile ? reportMissingModules174(loadModule, reportMissingFile) : loadModule,
           {
             fileName: specName,
-            describeFile: createFileDescriber(specPath, directories, java, args.metadir, version),
+            describeFile: createFileDescriber(
+              specPath,
+              directories,
+              java,
+              temporary,
+              args.metadir,
+              version,
+            ),
             version,
             rootExtendees: [
               ...getOperatorModules("postcondition"),
@@ -500,6 +557,7 @@ const checkSpec = async (
       printPrompt: (text, code) =>
         code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
       hasUserFile: args.userFile !== undefined,
+      systemProperties: java.systemProperties,
       runtimeInvariants: runtimeInvariants.map((invariant) => ({
         name: invariant.name,
         module: invariant.module,
@@ -536,7 +594,7 @@ const checkSpec = async (
           : `Trace exploration spec path: ${path}`,
       );
     };
-    // Deviation from TLC: under -continue, its recorder appends every trace it prints to one trace spec, which is no behavior of the spec, so tla-ts writes the last trace's.
+    // Deviation from TLC: its recorder appends every trace it prints to one trace spec, as under -continue or after a simulation error, which is no behavior of the spec, so tla-ts writes the last trace's.
     let recordedTraceSpec: string | undefined;
     if (args.mode !== "model-check") {
       const status = simulate({
@@ -562,6 +620,7 @@ const checkSpec = async (
       const status = checkDepthFirst({
         ...options,
         maxDepth: args.dfidDepth,
+        isDiffTrace: args.isDiffTrace,
         onOutput: (output) => {
           if (output.kind === "trace-spec") recordedTraceSpec = output.text;
           else printDepthFirst(printer, output, timing.startTime);
@@ -582,7 +641,11 @@ const checkSpec = async (
     writeTraceExplorationSpec(result.traceSpec);
     return result.failure?.exitCode ?? EXIT_CODES[result.status];
   } catch (caught) {
-    const error = isStackOverflow(caught) ? createStackOverflowError() : caught;
+    const error = isStackOverflow(caught)
+      ? createStackOverflowError()
+      : caught instanceof TlaOutOfMemoryError
+        ? setExitCode(new TlaEvaluationError(OUT_OF_MEMORY_MESSAGE), EXIT_STATUS.error)
+        : caught;
     if (!(error instanceof TlaError)) throw error;
     const nodeExit = getScriptExit(error.message);
     if (nodeExit !== undefined) return nodeExit;
@@ -682,7 +745,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const findSpec = (path: string) =>
     existsSync(path) || isAbsolute(path)
       ? path
-      : (java.libraries.map((directory) => join(directory, path)).find(existsSync) ?? path);
+      : (java.libraries.map((directory) => resolveModulePath(directory, path)).find(existsSync) ??
+        path);
   const paths = [...new Set(specPaths.map(findSpec))];
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");

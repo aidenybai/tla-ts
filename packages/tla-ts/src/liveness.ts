@@ -50,11 +50,13 @@ import {
   getActionPredicate,
   getSubstitutedName,
   getSubstitutedOccurrence,
+  hasSubstitutedName,
   mapChildren,
   substitutionFrames,
-  withSubstitutionFrames,
+  withBoundFrames,
 } from "./instances";
 import { getArity, getKeyName } from "./resolve";
+import { EMPTY_STATE } from "./runtime";
 import {
   ACTION_LEVEL,
   CONSTANT_LEVEL,
@@ -134,10 +136,7 @@ export const withExpandedSubstitutions = (
     if (owner) lets.set(bound, owner);
     return bound;
   }, expression);
-  const framed = withSubstitutionFrames(wrapped, frames);
-  const wrappedOwner = lets.get(wrapped);
-  if (wrappedOwner) lets.set(framed, wrappedOwner);
-  return framed;
+  return withBoundFrames(wrapped, frames, environment.boundSubstitutions);
 };
 
 export const createTautologyError = () =>
@@ -171,7 +170,7 @@ const JUNCTIONS = new Map<string, "And" | "Or">([
 const getConstantContext = (environment: Environment, scope: Scope | undefined): Context => ({
   environment,
   scope,
-  state: undefined,
+  state: EMPTY_STATE,
   next: undefined,
 });
 
@@ -375,6 +374,10 @@ export const getLevel = (
     });
     return level;
   };
+  // SymbolNodeValueLookupProvider#getLevelBoundAppl returns 1 for a substituted declaration named like a root variable (opName.getVarLoc() >= 0).
+  if (isLevelBound && hasSubstitutedName(expression, environment.variableIndex)) {
+    return VARIABLE_LEVEL;
+  }
   switch (expression.kind) {
     case "Prime":
     case "Unchanged":
@@ -499,13 +502,11 @@ export const expandTemporal = (
     childExpanding = expansion.expanding,
     definition?: Definition,
     substitutions = expansion.substitutions,
+    pathName?: string,
   ): ExpandedExpression[] =>
     expandTemporal(child, childScope, environment, isProperty, {
       name: childName,
-      path:
-        definition?.kind === "Operator" && definition.params.length === 0
-          ? [...expansion.path, definition.name]
-          : expansion.path,
+      path: pathName === undefined ? expansion.path : [...expansion.path, pathName],
       expanding: childExpanding,
       isSubstituted:
         expansion.isSubstituted ||
@@ -633,13 +634,15 @@ export const expandTemporal = (
       ) {
         return getLeaf(undefined, undefined, definition.body);
       }
+      const writtenName = isConfigSubstitute ? getKeyName(expression.name) : definition.name;
       return expand(
         getOpDefBody(definition),
         undefined,
-        getReferenceName(expression, expression.name, environment) ??
-          (isConfigSubstitute ? getKeyName(expression.name) : definition.name),
+        getReferenceName(expression, expression.name, environment) ?? writtenName,
         new Set([...expansion.expanding, definition]),
         definition,
+        undefined,
+        definition.kind === "Operator" ? writtenName : undefined,
       );
     }
   }
@@ -1161,38 +1164,59 @@ export const evaluateLive = <State>(
   }
 };
 
+const getNextPosition = (path: Value[][], cycleStart: number, position: number) =>
+  position + 1 < path.length ? position + 1 : cycleStart;
+
 export const evaluateOnLasso = (
   expression: LiveExpression,
   path: Value[][],
   cycleStart: number,
   position: number,
-  environment: Environment,
+  atoms: LiveAtoms<Value[]>,
 ): boolean => {
-  const getNext = (index: number) => (index + 1 < path.length ? index + 1 : cycleStart);
-  const getFuture = (index: number) =>
-    path.map((_state, offset) => offset).filter((offset) => offset >= Math.min(index, cycleStart));
-  const recurse = (operand: LiveExpression, index = position) =>
-    evaluateOnLasso(operand, path, cycleStart, index, environment);
   switch (expression.kind) {
     case "Not":
-      return !recurse(expression.body);
+      return !evaluateOnLasso(expression.body, path, cycleStart, position, atoms);
     case "And":
-      return expression.operands.every((operand) => recurse(operand));
+      for (let index = 0; index < expression.operands.length; index++) {
+        if (!evaluateOnLasso(expression.operands[index], path, cycleStart, position, atoms))
+          return false;
+      }
+      return true;
     case "Or":
-      return expression.operands.some((operand) => recurse(operand));
+      for (let index = 0; index < expression.operands.length; index++) {
+        if (evaluateOnLasso(expression.operands[index], path, cycleStart, position, atoms))
+          return true;
+      }
+      return false;
     case "Next":
-      return recurse(expression.body, getNext(position));
+      return evaluateOnLasso(
+        expression.body,
+        path,
+        cycleStart,
+        getNextPosition(path, cycleStart, position),
+        atoms,
+      );
     case "Always":
-      return getFuture(position).every((index) => recurse(expression.body, index));
+      for (let index = Math.min(position, cycleStart); index < path.length; index++) {
+        if (!evaluateOnLasso(expression.body, path, cycleStart, index, atoms)) return false;
+      }
+      return true;
     case "Eventually":
-      return getFuture(position).some((index) => recurse(expression.body, index));
-    default:
-      return evaluateLive(
+      for (let index = Math.min(position, cycleStart); index < path.length; index++) {
+        if (evaluateOnLasso(expression.body, path, cycleStart, index, atoms)) return true;
+      }
+      return false;
+    case "Boolean":
+      return expression.value;
+    case "State":
+    case "Enabled":
+      return atoms.holdsState(expression, path[position]);
+    case "Action":
+      return atoms.holdsAction(
         expression,
         path[position],
-        path[getNext(position)],
-        getInterpretedAtoms(environment),
-        new Map(),
+        path[getNextPosition(path, cycleStart, position)],
       );
   }
 };

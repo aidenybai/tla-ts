@@ -4,10 +4,8 @@ import {
   getLazyArgument,
   toKeepLazyContext,
   type Builtin,
-  type BuiltinArgument,
   type Context,
   type KeptEvaluation,
-  type OperatorValue,
 } from "./evaluate";
 import {
   applyFunction,
@@ -27,6 +25,7 @@ import {
   PROMISE_BITS,
   setFunctionClass,
   type FunctionValue,
+  type OperatorValue,
   updateFunction,
   type Value,
   valuesEqual,
@@ -38,7 +37,7 @@ import {
 // ESNumber's records, of which only integers of kind "int" run natively, strings are sequences of
 // code units, and a native case that meets anything it doesn't know falls back.
 
-type CallReplaced = (name: string, args: BuiltinArgument[], context: Context | undefined) => Value;
+type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
 const isFunction = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
@@ -270,11 +269,11 @@ const getRelative = (value: Value, length: number, fallback: number) => {
   return int < 0 ? Math.max(length + int, 0) : Math.min(int, length);
 };
 
-const isOperator = (value: BuiltinArgument): value is OperatorValue =>
+const isOperator = (value: Value): value is OperatorValue =>
   typeof value === "object" && value.kind === "Operator";
 
 // An argument's value, or undefined for an operator.
-const getValue = (arg: BuiltinArgument) => (isOperator(arg) ? undefined : arg);
+const getValue = (arg: Value) => (isOperator(arg) ? undefined : arg);
 
 // An operator that runs natively, or through its TLA+ where evaluate gives undefined.
 const createDefine =
@@ -282,7 +281,7 @@ const createDefine =
   (
     name: string,
     arity: number,
-    evaluate: (args: BuiltinArgument[], context: Context | undefined) => Value | undefined,
+    evaluate: (args: Value[], context: Context | undefined) => Value | undefined,
   ): Builtin => ({
     kind: "Builtin",
     name,

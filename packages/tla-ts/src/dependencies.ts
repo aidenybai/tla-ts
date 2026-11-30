@@ -9,6 +9,7 @@ import {
 } from "./ast";
 import { TlaSharedBaseError } from "./errors";
 import type { Environment } from "./evaluate";
+import { hasSubstitutedName } from "./instances";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
 
@@ -19,6 +20,7 @@ interface DefinitionNames extends Pick<
   | "substitutions"
   | "constants"
   | "bodyValues"
+  | "boundSubstitutions"
   | "variableIndex"
   | "builtins"
   | "variables"
@@ -38,16 +40,18 @@ export interface DefinitionFacts {
   // action it compiles.
   getLetEffects: (definition: Definition) => number | undefined;
   isVaryingBody: (body: Expression) => boolean;
+  isStreamedBody: (body: Expression) => boolean;
   // The facts of a group's base, where these facts are the base's.
   base: BaseFacts | undefined;
 }
 
 // What the walk for varying bodies finds: the bodies that vary, those that vary only where an
-// effectful value exists, and whether one does.
+// effectful value exists, whether one does, and the bodies that stream.
 interface VaryingParts {
   bodies: ReadonlySet<Expression>;
   parameterBodies: ReadonlySet<Expression>;
   hasEffectfulValue: boolean;
+  streamedBodies: ReadonlySet<Expression>;
 }
 
 // The facts of a group's base: its definitions, which hold ids 0 to B - 1 in each file's facts, with
@@ -66,6 +70,7 @@ export interface BaseFacts {
 interface EffectRows {
   ids: Map<Definition, number>;
   effects: Uint32Array;
+  rows: Uint32Array;
   words: number;
 }
 
@@ -85,6 +90,7 @@ const REEVALUATION_SHOWN = 2048;
 const PARAMETER_REACH = 1;
 const EFFECT_REACH = 2;
 const OPERATOR_NAME = 4;
+const STREAM_REACH = 8;
 
 const ACTION_KINDS = new Set<Expression["kind"]>([
   "Prime",
@@ -160,6 +166,11 @@ interface LetColumns {
   effects: number[];
 }
 
+interface Substitute {
+  body: Expression;
+  substitutes: ReadonlyMap<string, Substitute> | undefined;
+}
+
 const collectLocalFacts = (
   expressions: Expression[],
   environment: DefinitionNames,
@@ -194,7 +205,7 @@ const collectLocalFacts = (
     node: Expression,
     isLevelCounted: boolean,
     isOperatorArgument: boolean,
-    substitutes: ReadonlyMap<string, Expression> | undefined,
+    substitutes: ReadonlyMap<string, Substitute> | undefined,
   ) => {
     const kind = node.kind;
     if (kind === "Selection") {
@@ -218,8 +229,11 @@ const collectLocalFacts = (
     const isInnerLevelCounted = isLevelCounted && ownLevelFlags === undefined;
     const name = getReferencedName(node);
     const isLocal = name !== undefined && isLocallyResolved(node);
-    // TLC's getLevelBound takes a parameter named like a variable for that variable.
-    if (isLocal && environment.variableIndex.has(name)) {
+    // SymbolNodeValueLookupProvider#getLevelBoundAppl returns 1 for a name a root variable shares (opName.getVarLoc() >= 0), such as a parameter's or a substituted declaration's.
+    if (
+      (isLocal && environment.variableIndex.has(name)) ||
+      hasSubstitutedName(node, environment.variableIndex)
+    ) {
       if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
       if (isInnerLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
     }
@@ -287,10 +301,11 @@ const collectLocalFacts = (
         if (isImpure) {
           addEffects(IMPURE | (builtinName === "Assert" || isLevelRead ? 0 : REPEATED_EFFECT));
         }
-        if (STREAMED_BUILTINS.has(target)) addEffects(STREAMED);
-        if (builtin && RANDOM_BUILTINS.has(builtin.name)) addEffects(RANDOM);
-        if (target === "TLCEval") addEffects(TLC_EVAL);
-        if (!isOverridden && isImpure) row[0] |= READS_IMPURE;
+        if (STREAMED_BUILTINS.has(builtinName)) addEffects(STREAMED);
+        const isRandom = builtin !== undefined && RANDOM_BUILTINS.has(builtin.name);
+        if (isRandom) addEffects(RANDOM);
+        if (builtinName === "TLCEval") addEffects(TLC_EVAL);
+        if (!isOverridden && (isImpure || isRandom)) row[0] |= READS_IMPURE;
         if (
           isInnerLevelCounted &&
           !isOverridden &&
@@ -303,20 +318,26 @@ const collectLocalFacts = (
       }
     }
     const substitute = isLocal ? substitutes?.get(name) : undefined;
-    if (substitute) visit(substitute, isInnerLevelCounted, isOperatorArgument, substitutes);
-    // TLC's SubstInNode binds a LET instance's substitute lazily, so its level counts only where the instanced definition reads it.
+    if (substitute) {
+      visit(substitute.body, isInnerLevelCounted, isOperatorArgument, substitute.substitutes);
+    }
+    // TLC's SubstInNode binds an instance's substitute lazily, so its level counts only where the instanced definition reads it.
     if (
       kind === "Let" &&
-      node.definitions.some(
-        (definition) => isLetSubstitute(definition) || "standardDefinition" in definition,
-      )
+      (environment.boundSubstitutions.lets.has(node) ||
+        node.definitions.some(
+          (definition) => isLetSubstitute(definition) || "standardDefinition" in definition,
+        ))
     ) {
+      const isBound = environment.boundSubstitutions.lets.has(node);
       const innerSubstitutes = new Map(substitutes);
       node.definitions.forEach((definition) => {
-        if (isLetSubstitute(definition)) innerSubstitutes.set(definition.name, definition.body);
+        if (isBound || isLetSubstitute(definition)) {
+          innerSubstitutes.set(definition.name, { body: definition.body, substitutes });
+        }
       });
       node.definitions.forEach((definition) => {
-        if (isLetSubstitute(definition)) return;
+        if (isBound || isLetSubstitute(definition)) return;
         // TLC's getLevelBound reads a standard operator's TLA+ definition, not the builtin a LET instance's alias forwards to.
         if ("standardDefinition" in definition) {
           visit(definition.body, isInnerLevelCounted, true, innerSubstitutes);
@@ -649,7 +670,12 @@ const EMPTY_BASE: BaseFacts = {
   rows: new Uint32Array(0),
   effects: new Uint32Array(0),
   getLetEffects: () => undefined,
-  varying: { bodies: new Set(), parameterBodies: new Set(), hasEffectfulValue: false },
+  varying: {
+    bodies: new Set(),
+    parameterBodies: new Set(),
+    hasEffectfulValue: false,
+    streamedBodies: new Set(),
+  },
   assumptions: new Set(),
 };
 
@@ -827,11 +853,11 @@ export const createDefinitionFacts = (
     offset,
   );
   const ownAssumptions = assumptions.filter((assumption) => !base.assumptions.has(assumption));
-  const varying = collectVaryingBodies(
+  const varying = collectReachedBodies(
     definitions,
     ownAssumptions,
     environment,
-    { ids, effects, words },
+    { ids, effects, rows, words },
     offset,
     baseDefinitions !== undefined,
   );
@@ -846,6 +872,8 @@ export const createDefinitionFacts = (
       varying.bodies.has(body) ||
       (hasEffectfulValue &&
         (base.varying.parameterBodies.has(body) || varying.parameterBodies.has(body))),
+    isStreamedBody: (body) =>
+      base.varying.streamedBodies.has(body) || varying.streamedBodies.has(body),
     base:
       baseDefinitions &&
       (() => {
@@ -883,17 +911,19 @@ const getExpressionsRow = (expressions: Expression[], environment: Environment) 
       if (edge.isLevelCounted) row[0] |= callee[0] & TEMPORAL_LEVEL_FLAGS;
       for (let word = 1; word < words; word++) row[word] |= callee[word];
     }
-    if (
-      !isEvaluatedOnce(edge.callee, callee[0]) ||
-      (edge.isSubstitute && (callee[0] & REEVALUATION_SHOWN) !== 0)
-    ) {
-      row[0] |= callee[0] & PURITY_MASK;
-    }
+    if (isPurityInherited(edge, callee[0])) row[0] |= callee[0] & PURITY_MASK;
   });
   return row;
 };
 
-const getOuterReach = (expressions: Expression[], scope: ReadonlyMap<string, number>) => {
+const isPurityInherited = (edge: Edge, flags: number) =>
+  !isEvaluatedOnce(edge.callee, flags) || (edge.isSubstitute && (flags & REEVALUATION_SHOWN) !== 0);
+
+const getOuterReach = (
+  expressions: Expression[],
+  scope: ReadonlyMap<string, number>,
+  mask = PARAMETER_REACH | EFFECT_REACH,
+) => {
   let reach = 0;
   const visit = (node: Expression) => {
     const name = getReferencedName(node);
@@ -903,7 +933,7 @@ const getOuterReach = (expressions: Expression[], scope: ReadonlyMap<string, num
     getChildren(node).forEach(visit);
   };
   if (scope.size > 0) expressions.forEach(visit);
-  return reach & (PARAMETER_REACH | EFFECT_REACH);
+  return reach & mask;
 };
 
 const bindNames = (scope: ReadonlyMap<string, number>, names: string[], reach: number) =>
@@ -931,9 +961,9 @@ const isOperatorName = (
     : isParameterized(definition);
 };
 
-// The bodies that vary among the definitions from offset on and the assumptions, and, where isComplete
-// holds or an effectful value exists, those that vary only where one does.
-const collectVaryingBodies = (
+// The bodies that vary or stream among the definitions from offset on and the assumptions, and,
+// where isComplete holds or an effectful value exists, those that vary only where one does.
+const collectReachedBodies = (
   definitions: Definition[],
   assumptions: Expression[],
   environment: DefinitionNames,
@@ -942,6 +972,7 @@ const collectVaryingBodies = (
   isComplete: boolean,
 ): VaryingParts => {
   const varyingBodies = new Set<Expression>();
+  const streamedBodies = new Set<Expression>();
   const parameterBodies: Expression[] = [];
   let hasEffectfulValue = false;
   const words = effectRows.words;
@@ -957,12 +988,30 @@ const collectVaryingBodies = (
       )
     );
   };
+  const hasStream = (expressions: Expression[]) => {
+    const facts = collectLocalFacts(expressions, environment, words);
+    return (
+      (facts.row[0] & STREAMED) !== 0 ||
+      facts.edges.some((edge) => {
+        const flags = effectRows.rows[(effectRows.ids.get(edge.callee) ?? -1) * words];
+        return isPurityInherited(edge, flags) && (flags & STREAMED) !== 0;
+      })
+    );
+  };
   const getReach = (
     expressions: Expression[],
     scope: ReadonlyMap<string, number>,
     isEffectful: boolean,
   ) =>
     (isEffectful && hasEffect(expressions) ? EFFECT_REACH : 0) | getOuterReach(expressions, scope);
+  const getDefinitionReach = (
+    expressions: Expression[],
+    scope: ReadonlyMap<string, number>,
+    isEffectful: boolean,
+  ) =>
+    (isEffectful && hasEffect(expressions) ? EFFECT_REACH : 0) |
+    (hasStream(expressions) ? STREAM_REACH : 0) |
+    getOuterReach(expressions, scope, PARAMETER_REACH | EFFECT_REACH | STREAM_REACH);
   const addValue = (
     expressions: Expression[],
     scope: ReadonlyMap<string, number>,
@@ -1022,20 +1071,33 @@ const collectVaryingBodies = (
         addValue([node.body], scope, isEffectful);
         return visit(node.body, bindNames(scope, node.params, PARAMETER_REACH), isEffectful);
       case "Let": {
-        const expressions = node.definitions.flatMap(getDefinitionExpressions);
-        const reach = getReach(expressions, scope, isEffectful);
-        const inner =
-          reach === 0
-            ? scope
-            : new Map([
-                ...scope,
-                ...node.definitions.map((definition): [string, number] => [
-                  definition.name,
-                  isParameterized(definition) ? reach | OPERATOR_NAME : reach,
-                ]),
-              ]);
-        node.definitions.forEach((definition) => visitDefinition(definition, inner, isEffectful));
-        return visit(node.body, inner, isEffectful);
+        const isRecursive = node.definitions.some((definition) => definition.isRecursive);
+        const sharedReach = isRecursive
+          ? getDefinitionReach(
+              node.definitions.flatMap(getDefinitionExpressions),
+              scope,
+              isEffectful,
+            )
+          : 0;
+        let inner: Map<string, number> | undefined;
+        node.definitions.forEach((definition) => {
+          const reach = isRecursive
+            ? sharedReach
+            : getDefinitionReach(getDefinitionExpressions(definition), inner ?? scope, isEffectful);
+          if ((reach & EFFECT_REACH) !== 0 && definition.kind === "Operator") {
+            varyingBodies.add(definition.body);
+          }
+          if ((reach & STREAM_REACH) !== 0) streamedBodies.add(definition.body);
+          if (reach !== 0) {
+            inner ??= new Map(scope);
+            inner.set(definition.name, isParameterized(definition) ? reach | OPERATOR_NAME : reach);
+          }
+        });
+        const bodyScope = inner ?? scope;
+        node.definitions.forEach((definition) =>
+          visitDefinition(definition, bodyScope, isEffectful),
+        );
+        return visit(node.body, bodyScope, isEffectful);
       }
       case "FunctionConstruction":
         addBody([node.body], node.body, scope, isEffectful);
@@ -1063,7 +1125,9 @@ const collectVaryingBodies = (
     }
   };
   // A definition that reaches no effect makes no body vary but one that reaches a parameter, which
-  // varies only where an effectful value exists, so its body is walked only then.
+  // varies only where an effectful value exists, so its body is walked only then, or where it
+  // streams, for the LET definitions that stream in it.
+  const isStreamedDefinition = (id: number) => (effectRows.rows[id * words] & STREAMED) !== 0;
   const visitBody = (definition: Definition, isEffectful: boolean) => {
     if (!environment.bodyValues.has(definition.body)) {
       visitDefinition(definition, new Map(), isEffectful);
@@ -1074,12 +1138,18 @@ const collectVaryingBodies = (
     if (isEffectfulDefinition(offset + index)) visitBody(definition, true);
   });
   assumptions.forEach((assumption) => visit(assumption, new Map(), hasEffect([assumption])));
-  if (hasEffectfulValue || isComplete) {
-    own.forEach((definition, index) => {
-      if (!isEffectfulDefinition(offset + index)) visitBody(definition, false);
-    });
-  }
-  return { bodies: varyingBodies, parameterBodies: new Set(parameterBodies), hasEffectfulValue };
+  const isEveryBodyWalked = hasEffectfulValue || isComplete;
+  own.forEach((definition, index) => {
+    const id = offset + index;
+    if (isEffectfulDefinition(id)) return;
+    if (isEveryBodyWalked || isStreamedDefinition(id)) visitBody(definition, false);
+  });
+  return {
+    bodies: varyingBodies,
+    parameterBodies: new Set(parameterBodies),
+    hasEffectfulValue,
+    streamedBodies,
+  };
 };
 
 export const isConstantLevel = (definition: Definition, environment: Environment) =>
@@ -1109,6 +1179,14 @@ export const isExpressionImpure = (
   effect: keyof typeof EFFECT_FLAGS,
 ) => (getExpressionsRow(expressions, environment)[0] & EFFECT_FLAGS[effect]) !== 0;
 
+export const hasEffectfulDefinition = (environment: Environment) => {
+  const facts = environment.facts;
+  for (let id = 0; id < facts.ids.size; id++) {
+    if ((facts.rows[id * facts.words] & EFFECT_MASK) !== 0) return true;
+  }
+  return false;
+};
+
 export const isBodyVarying = (
   expressions: Expression[],
   body: Expression,
@@ -1124,6 +1202,14 @@ export const isImpureDefinition = (
   ((environment.facts.getLetEffects(definition) ?? getRow(definition, environment)[0]) &
     EFFECT_FLAGS[effect]) !==
   0;
+
+export const isDefinitionVarying = (definition: Definition, environment: Environment) =>
+  environment.facts.isVaryingBody(definition.body) ||
+  isImpureDefinition(definition, environment, "varying");
+
+export const isDefinitionStreamed = (definition: Definition, environment: Environment) =>
+  environment.facts.isStreamedBody(definition.body) ||
+  isImpureDefinition(definition, environment, "streamed");
 
 export const isTlcEvalReached = (expression: Expression, environment: Environment) =>
   (getExpressionsRow([expression], environment)[0] & TLC_EVAL) !== 0;

@@ -9,7 +9,6 @@ import {
 } from "../builtins";
 import {
   formatRange,
-  getUnexpectedException,
   TlaEndOfInputError,
   TlaEvaluationError,
   TlaModuleError,
@@ -23,6 +22,7 @@ import {
   evaluate,
   getDefinition,
   getRootKey,
+  getUnassignedVariables,
   type Builtin,
   type Environment,
 } from "../evaluate";
@@ -32,6 +32,7 @@ import {
   EMPTY_STATE,
   getNamedRegisters,
   getPossibleCounts,
+  getPossibleTotals,
   NAMED_REGISTER_PREFIX,
   type CheckerRuntime,
 } from "../runtime";
@@ -54,11 +55,11 @@ import {
 } from "../values";
 
 export const createActionRecord = (action: string | undefined) =>
-  createRecord([
+  createTlcRecord([
     ["name", action ?? "UnnamedAction"],
     [
       "location",
-      createRecord([
+      createTlcRecord([
         ["beginLine", 0],
         ["beginColumn", 0],
         ["endLine", 0],
@@ -116,32 +117,44 @@ const getRegister = (runtime: CheckerRuntime, key: Value) => {
   return undefined;
 };
 
+const createBeforeCheckerError = (key: Value) =>
+  new TlaModuleError(
+    `TLCSet can't set ${prettyPrint(formatValue(key))} before model checking starts.`,
+  );
+
 export const setTlcValue = (
   runtime: CheckerRuntime,
   key: Value,
   value: Value,
   state: (Value | undefined)[] | undefined,
 ) => {
-  // TLC splits Next and evaluates constant definitions before its checker exists, so TLCSet there throws on a numbered register and drops the other writes.
-  const isSplit = state === EMPTY_STATE;
+  // TLC splits Next, evaluates constant definitions and builds the liveness tableau before its checker exists.
+  const isBeforeChecker = state === EMPTY_STATE;
   if (typeof key === "number" && key >= 0) {
-    if (isSplit)
-      throw new TlaEvaluationError(getUnexpectedException("java.lang.NullPointerException"));
-    runtime.registers.set(key, value);
+    // Deviation from TLC: TLCGetSet#TLCSet throws a NullPointerException on a numbered register before any checker exists.
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
+    else runtime.registers.set(key, value);
     return;
   }
+  // Deviation from TLC: TLCGetSet#TLCSet drops the exit, the pause and a named register's write before any checker exists, so each fails here as a numbered register's does.
   if (key === "exit") {
-    if (value === true && !isSplit) runtime.isStopped = true;
+    if (value !== true) return;
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    runtime.isStopped = true;
     return;
   }
   if (key === "pause") {
-    if (value !== true || !runtime.pause || isSplit) return;
+    if (value !== true || !runtime.pause) return;
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
     runtime.printPrompt("Press enter to resume model checking.");
     runtime.pause();
     return;
   }
   if (typeof key === "string" && key.startsWith(NAMED_REGISTER_PREFIX)) {
-    if (!isSplit) runtime.namedRegisters.set(key, value);
+    if (isBeforeChecker) throw createBeforeCheckerError(key);
+    if (runtime.setEveryWorkerRegister) runtime.setEveryWorkerRegister(key, value);
+    else runtime.namedRegisters.set(key, value);
     return;
   }
   if (typeof key === "string" && key.startsWith("-D")) {
@@ -230,7 +243,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
       const variables = context?.environment.variables ?? [];
       const state = context?.state ?? variables.map(() => undefined);
       if (!context || state.length < variables.length || !isCompleteState(state)) {
-        const unassigned = variables.filter((_name, index) => state[index] === undefined);
+        const unassigned = getUnassignedVariables(state, variables);
         throw new TlaEvaluationError(
           `In evaluating TLCExt!Trace, the state is not completely specified yet (variable${unassigned.length > 1 ? "s" : ""} ${unassigned.join(", ")} undefined).`,
         );
@@ -432,7 +445,7 @@ export const createPossibleOperators = (
   defineStateOperator("_Counts", 0, () => getPossibleCounts(runtime)),
   defineStateOperator("_CheckName", 1, (args) => {
     const name = String(getValue(args, 0, "_CheckName"));
-    if (runtime.possibleCounts.get(name)) return true;
+    if (getPossibleTotals(runtime).get(name)) return true;
     print(prettyPrintT(formatValue(getPossibleCounts(runtime), true), runtime.hasUserFile));
     return false;
   }),

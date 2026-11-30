@@ -18,10 +18,11 @@ const checkPossible = async (configName: string) => {
   return [result.status, result.violation?.message, result.violation?.counts];
 };
 
-const checkModule = (body: string, config: string) =>
+const checkModule = (body: string, config: string, workers = 1) =>
   check({
     source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\n${body}\n====`,
     config: `INIT Init\nNEXT Next\n${config}`,
+    workers,
   });
 
 describe("_POSSIBLE matches TLC", () => {
@@ -66,6 +67,27 @@ describe("_POSSIBLE matches TLC", () => {
     );
   });
 
+  it("counts an initial state's witness once with -workers 2, where TLC counts it once per worker", async () => {
+    const result = await checkModule("Zero == x = 0\nNever == x = 5", "_POSSIBLE Zero Never", 2);
+    expect([result.status, result.violation?.message, result.violation?.counts]).toEqual([
+      "postcondition-violation",
+      `The _POSSIBLE predicate Never at line 7, col 10 to line 7, col 14 of module M ${NEVER_WITNESSED}`,
+      "[Zero |-> 2, Never |-> 0]",
+    ]);
+  });
+
+  it("counts a witness once where the behavior graph expands a state again, where TLC's TableauLiveChecker evaluates _Track again and prints [Idle |-> 5, Moves |-> 3, Never |-> 0]", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS TLC\nVARIABLES active, detected\nvars == <<active, detected>>\nInit == active = FALSE /\\ detected = FALSE\nDetect == ~active /\\ detected' = TRUE /\\ UNCHANGED active\nSpec == Init /\\ [][Detect]_vars\nQuiescence == [](~active => []~active)\nLive == ~active ~> detected\nIdle == ~active\nMoves == detected' # detected\nNever == active\n====",
+      config: "SPECIFICATION Spec\nPROPERTIES Quiescence Live\n_POSSIBLE Idle Moves Never",
+    });
+    expect([result.status, result.violation?.unwitnessed?.counts]).toEqual([
+      "liveness-violation",
+      "[Idle |-> 3, Moves |-> 1, Never |-> 0]",
+    ]);
+  });
+
   it("pretty-prints the counts _PrintCounts and _CheckName print, as TLC's PrintT does", async () => {
     const lines: string[] = [];
     const result = await check({
@@ -108,6 +130,20 @@ describe("_POSSIBLE matches TLC", () => {
       `The _POSSIBLE predicate Poss at line 7, col 10 to line 7, col 14 of module M ${NEVER_WITNESSED}`,
     ]);
   });
+
+  it.each(["Poss <- Poss2", "Poss <- [M] Poss2"])(
+    "names the definition %s substitutes for an unwitnessed _POSSIBLE predicate, as TLC does for a plain <-",
+    async (override) => {
+      const result = await checkModule(
+        "Poss == x = 1\nPoss2 == x = 5",
+        `_POSSIBLE Poss\nCONSTANT ${override}`,
+      );
+      expect([result.violation?.message, result.violation?.counts]).toEqual([
+        `The _POSSIBLE predicate Poss2 at line 7, col 10 to line 7, col 14 of module M ${NEVER_WITNESSED}`,
+        "[Poss |-> 0]",
+      ]);
+    },
+  );
 
   it("checks a POSTCONDITION after a violation without changing its status", async () => {
     const result = await check({
@@ -156,6 +192,25 @@ describe("_POSSIBLE matches TLC", () => {
     },
   );
 
+  it.each([
+    ["x = 0", 1, 0],
+    ["x = 1", 2, 1],
+    ["x' = 1", 2, 1],
+  ])(
+    "stops at a _POSSIBLE predicate that fails where %s, as TLC stops at the constraint that tracks it",
+    async (condition, generatedStates, distinctStates) => {
+      const result = await checkModule(
+        `Bad == ${condition} => CHOOSE v \\in {} : TRUE`,
+        "_POSSIBLE Bad",
+      );
+      expect([
+        result.failure?.exitCode,
+        [result.generatedStates, result.distinctStates, result.queuedStates],
+        result.outDegrees,
+      ]).toEqual([75, [generatedStates, distinctStates, 0], undefined]);
+    },
+  );
+
   it("rejects predicates TLC cannot track", async () => {
     const body = "AtOne == x = 1\nConstant == TRUE\nArgument(n) == x = n\nTemporal == <>(x = 1)";
     const cases = [
@@ -173,7 +228,14 @@ describe("_POSSIBLE matches TLC", () => {
         "Temporal",
         "The possible of Temporal is equal to a temporal formula; only state- and action-level predicates are supported",
       ],
-      ["AtOne AtOne", "_POSSIBLE lists AtOne more than once"],
+      [
+        "AtOne AtOne",
+        "Parsing or semantic analysis failed._POSSIBLE: semantic analysis of generated module failed",
+      ],
+      [
+        "AtOne AtOne Undefined",
+        "The possible Undefined specified in the configuration file\nis not defined in the specification.",
+      ],
     ];
     for (const [possible, message] of cases) {
       await expect(checkModule(body, `_POSSIBLE ${possible}`)).rejects.toThrow(

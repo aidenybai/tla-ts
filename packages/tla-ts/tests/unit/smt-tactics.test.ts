@@ -944,6 +944,25 @@ describe("a canceled rewrite, as Z3 5.3.2 reports it", () => {
   });
 });
 
+const FM_PROBLEM = [
+  "(set-logic QF_LRA)",
+  "(declare-const x Real)",
+  "(declare-const y Real)",
+  "(declare-const z Real)",
+  "(declare-const w Real)",
+  "(declare-const v Real)",
+  "(declare-const p Bool)",
+  "(assert (<= (* 2.0 x) (+ y z)))",
+  "(assert (<= (+ y (* 3.0 z)) 7.0))",
+  "(assert (>= (+ x w) 0.5))",
+  "(assert (or p (< (+ z (* 2.0 v)) 10.0)))",
+  "(assert (or (not p) (< (+ z v) 20.0)))",
+  "(assert (< (+ w (* 3.0 v)) 3.0))",
+  "(assert (> (+ w v) 1.0))",
+  "(assert (> (+ v z) (- 1.0)))",
+  "(assert (<= (+ y (* 5.0 w)) 15.0))",
+];
+
 describe("the resource limit, as the simplifiers of Z3 5.3.2 stop at it", () => {
   it("stops qe-light between formulas without failing", () => {
     expect(
@@ -968,22 +987,7 @@ describe("the resource limit, as the simplifiers of Z3 5.3.2 stop at it", () => 
   it("fails check-sat-using with the limit that stops fm's model converter", () => {
     expect(
       run([
-        "(set-logic QF_LRA)",
-        "(declare-const x Real)",
-        "(declare-const y Real)",
-        "(declare-const z Real)",
-        "(declare-const w Real)",
-        "(declare-const v Real)",
-        "(declare-const p Bool)",
-        "(assert (<= (* 2.0 x) (+ y z)))",
-        "(assert (<= (+ y (* 3.0 z)) 7.0))",
-        "(assert (>= (+ x w) 0.5))",
-        "(assert (or p (< (+ z (* 2.0 v)) 10.0)))",
-        "(assert (or (not p) (< (+ z v) 20.0)))",
-        "(assert (< (+ w (* 3.0 v)) 3.0))",
-        "(assert (> (+ w v) 1.0))",
-        "(assert (> (+ v z) (- 1.0)))",
-        "(assert (<= (+ y (* 5.0 w)) 15.0))",
+        ...FM_PROBLEM,
         "(set-option :rlimit 453)",
         "(check-sat-using (then fm smt))",
         "(get-info :reason-unknown)",
@@ -1027,32 +1031,100 @@ describe("the floating-point conversions round as Z3 does", () => {
     expect([convert(5n), convert(6n), convert(7n)]).toEqual([towardZero, towardZero, towardZero]);
   });
 
-  // Z3 runs out of memory on a numeral of 2^30 bits here, and the port leaves the term.
-  it("leaves the infinity test of an integer conversion with a 31-bit exponent", () => {
+  it.each([31, 32, 33])(
+    "runs out of memory on the infinity test of an integer conversion to a %i-bit exponent",
+    (ebits) => {
+      expect(
+        run([
+          "(declare-const x Int)",
+          `(simplify (fp.isInfinite ((_ to_fp ${ebits} 8) RNE (to_real x))))`,
+          '(echo "after")',
+        ]),
+      ).toEqual(['(error "out of memory")']);
+    },
+  );
+
+  it("runs out of memory where the step that does spends the limit", () => {
+    const check = (rlimit: number) =>
+      run([
+        `(set-option :rlimit ${rlimit})`,
+        "(declare-const x Int)",
+        "(declare-const z Real)",
+        "(assert (= z (to_real x)))",
+        "(assert (fp.isInfinite ((_ to_fp 31 8) RNE z)))",
+        "(check-sat)",
+        "(get-info :reason-unknown)",
+        "(get-info :rlimit)",
+      ]);
+    expect(check(70)).toEqual([
+      "unknown",
+      '(:reason-unknown "max. resource limit exceeded")',
+      "(:rlimit 81)",
+    ]);
+    expect(check(71)).toEqual(['(error "out of memory")']);
+  });
+
+  it("leaves the infinity test of an integer conversion to a 34-bit exponent", () => {
     expect(
       run([
         "(declare-const x Int)",
-        "(simplify (fp.isInfinite ((_ to_fp 31 8) RNE (to_real x))))",
-        "(simplify (fp.isNormal ((_ to_fp 33 8) RTP (to_real x))))",
         "(simplify (fp.isInfinite ((_ to_fp 34 8) RNE (to_real x))))",
+        "(simplify (fp.isNormal ((_ to_fp 34 8) RTP (to_real x))))",
       ]),
     ).toEqual([
-      "(fp.isInfinite ((_ to_fp 31 8) roundNearestTiesToEven (to_real x)))",
-      "(fp.isNormal ((_ to_fp 33 8) roundTowardPositive (to_real x)))",
       "(fp.isInfinite ((_ to_fp 34 8) roundNearestTiesToEven (to_real x)))",
+      "(fp.isNormal ((_ to_fp 34 8) roundTowardPositive (to_real x)))",
     ]);
   });
 
-  // Z3 runs out of memory here too, and the port answers unknown as at its other limits.
-  it("answers unknown for a symbolic conversion to a 31-bit exponent", () => {
+  // Deviation from Z3: its power_of_two runs out of memory on the bound at 1 GB.
+  it("decides the infinity test of an integer conversion to a 22-bit exponent", () => {
     expect(
       run([
         "(declare-const x Int)",
-        "(assert (fp.isInfinite ((_ to_fp 31 3) RTP (to_real x))))",
+        "(assert (fp.isInfinite ((_ to_fp 22 8) RNE (to_real x))))",
         "(check-sat)",
       ]),
-    ).toEqual(["unknown"]);
+    ).toEqual(["sat"]);
   });
+
+  it.each([31, 32])("runs out of memory on a symbolic conversion to a %i-bit exponent", (ebits) => {
+    expect(
+      run([
+        "(declare-const r Real)",
+        `(declare-const f (_ FloatingPoint ${ebits} 4))`,
+        `(assert (= f ((_ to_fp ${ebits} 4) RNE r)))`,
+        "(assert (> r 1.0))",
+        "(check-sat)",
+        '(echo "after")',
+      ]),
+    ).toEqual(['(error "out of memory")']);
+  });
+
+  it.each([
+    ["(check-sat)", 33, "(:rlimit 36)"],
+    ["(check-sat-using (using-params sat :euf true))", 33, "(:rlimit 81)"],
+    ["(check-sat-using (using-params sat :euf true))", 40, "(:rlimit 88)"],
+  ])(
+    "answers Z3's error for %s on a symbolic conversion to a %i-bit exponent",
+    (check, ebits, rlimit) => {
+      expect(
+        run([
+          "(declare-const r Real)",
+          `(declare-const f (_ FloatingPoint ${ebits} 4))`,
+          `(assert (= f ((_ to_fp ${ebits} 4) RNE r)))`,
+          "(assert (> r 1.0))",
+          check,
+          "(get-info :reason-unknown)",
+          "(get-info :rlimit)",
+        ]),
+      ).toEqual([
+        "unknown",
+        '(:reason-unknown "exponents requiring more than 32 bits are not supported")',
+        rlimit,
+      ]);
+    },
+  );
 });
 
 describe("fpa2bv, as Z3 5.3.2 builds its terms", () => {
@@ -1067,6 +1139,181 @@ describe("fpa2bv, as Z3 5.3.2 builds its terms", () => {
     ).toEqual([
       "(goals\n(goal\n  (or p (and (not true) false))\n  (or p (and (not true) true))\n  :precision precise :depth 1)\n)",
     ]);
+  });
+
+  it("converts a real to a 24-bit exponent, whose bounds have 2^23 bits", () => {
+    expect(
+      run([
+        "(declare-const r Real)",
+        "(assert (fp.isInfinite ((_ to_fp 24 4) RNE r)))",
+        "(check-sat-using (then fpa2bv fail))",
+        "(get-info :reason-unknown)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["unknown", '(:reason-unknown "fail tactic")', "(:rlimit 10)"]);
+  });
+
+  it("keeps each rewritten formula until the next rewrite replaces it", () => {
+    expect(
+      run([
+        "(declare-const x (_ FloatingPoint 3 4))",
+        "(declare-const y (_ FloatingPoint 3 4))",
+        "(assert (fp.isSubnormal x))",
+        "(assert (fp.gt (fp.mul RTZ x y) x))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 9528)"]);
+  });
+
+  it("frees the locals of each conversion as the function returns", () => {
+    expect(
+      run([
+        "(declare-const x (_ FloatingPoint 3 4))",
+        "(declare-const a Real)",
+        "(assert (= x ((_ to_fp 3 4) RNE a)))",
+        "(assert (fp.lt x ((_ to_fp 3 4) RNE 0.5)))",
+        "(assert (> a 0.25))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 31495)"]);
+  });
+});
+
+describe("bv2fpa_converter, as Z3 5.3.2 converts a model", () => {
+  it("rewrites the sign, exponent and significand of each constant", () => {
+    expect(
+      run([
+        "(set-logic QF_FP)",
+        "(declare-const x (_ FloatingPoint 2 3))",
+        "(assert (fp.isNormal x))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "sat",
+      "(:rlimit 95)",
+      "(\n  (define-fun x () (_ FloatingPoint 2 3)\n    (fp #b0 #b01 #b00))\n)",
+    ]);
+  });
+
+  it("rebuilds the entries of an unspecified conversion through its rewriter", () => {
+    expect(
+      run([
+        "(declare-const x (_ FloatingPoint 3 4))",
+        "(assert (fp.isNaN x))",
+        "(assert (= ((_ fp.to_sbv 4) RNE x) #x3))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 168)"]);
+  });
+
+  it("evaluates the zeros of fp.min in the model", () => {
+    expect(
+      run([
+        "(declare-const x (_ FloatingPoint 2 3))",
+        "(declare-const y (_ FloatingPoint 2 3))",
+        "(assert (fp.isZero x))",
+        "(assert (fp.isZero y))",
+        "(assert (not (= x y)))",
+        "(assert (= (fp.min x y) x))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 555)"]);
+  });
+});
+
+describe("theory_fpa, as Z3 5.3.2 internalizes its conversions", () => {
+  it("internalizes its axioms with the reference counts Z3 has", () => {
+    expect(
+      run([
+        "(declare-const x (_ FloatingPoint 3 4))",
+        "(declare-const a Real)",
+        "(declare-const b Real)",
+        "(assert (= (/ a b) (fp.to_real x)))",
+        "(assert (> a 1.0))",
+        "(assert (fp.isNormal x))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 6639)"]);
+  });
+
+  it("frees the divisor that theory_lra rewrites", () => {
+    expect(
+      run([
+        "(declare-const r Real)",
+        "(declare-const s Real)",
+        "(declare-const f (_ FloatingPoint 2 4))",
+        "(declare-const g (_ FloatingPoint 2 4))",
+        "(assert (= f ((_ to_fp 2 4) RNE r)))",
+        "(assert (= g ((_ to_fp 2 4) RTP s)))",
+        "(assert (fp.lt f g))",
+        "(assert (<= r 3.0))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 111224)"]);
+  });
+});
+
+describe("bv_rewriter, as Z3 5.3.2 compares a bit of an ite", () => {
+  it("builds the equalities with a bool_rewriter of default parameters", () => {
+    expect(
+      run([
+        "(declare-const r Real)",
+        "(declare-const s Real)",
+        "(declare-const f (_ FloatingPoint 2 3))",
+        "(assert (= f ((_ to_fp 2 3) RTZ r)))",
+        "(assert (= (fp.to_real f) s))",
+        "(assert (> r 2.0))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 17546)"]);
+  });
+});
+
+describe("nlsat, as Z3 5.3.2 orders the literals of a clause", () => {
+  it("counts a root equality as an equality", () => {
+    expect(
+      run([
+        "(declare-const r Real)",
+        "(declare-const s Real)",
+        "(declare-const f (_ FloatingPoint 3 4))",
+        "(declare-const g (_ FloatingPoint 3 4))",
+        "(assert (= f ((_ to_fp 3 4) RNE r)))",
+        "(assert (= g ((_ to_fp 3 4) RNE s)))",
+        "(assert (fp.lt f g))",
+        "(assert (< r -1.0))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["sat", "(:rlimit 124609)"]);
+  });
+});
+
+describe("conflict_resolution, as Z3 5.3.2 orders the antecedents of a justification", () => {
+  it("explains the marked equalities before the justifications marked with them", () => {
+    expect(
+      run([
+        "(declare-const r Real)",
+        "(declare-const s Real)",
+        "(declare-const f (_ FloatingPoint 3 3))",
+        "(declare-const g (_ FloatingPoint 3 3))",
+        "(assert (= f ((_ to_fp 3 3) RTP r)))",
+        "(assert (= g ((_ to_fp 3 3) RTZ s)))",
+        "(assert (fp.lt f g))",
+        "(assert (> r 2.0))",
+        "(assert (< s 2.0))",
+        "(check-sat)",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual(["unsat", "(:rlimit 495326)"]);
   });
 });
 
@@ -1827,9 +2074,114 @@ describe("if-no-models, as Z3 5.3.2 runs it", () => {
       ]),
     ).toEqual(["(goals\n(goal\n  (not (<= x 3))\n  :precision precise :depth 2)\n)"]);
   });
+
+  it("has no printer for the model a SAT solver leaves as the model converter", () => {
+    expect(
+      run([
+        "(declare-const p Bool)",
+        "(apply qffd :print_model_converter true)",
+        "(apply sat :print_model_converter true)",
+      ]),
+    ).toEqual([
+      "(goals\n(goal\n  :precision precise :depth 0)\n)",
+      "(goals\n(goal\n  :precision precise :depth 1)\n)",
+    ]);
+    expect(() =>
+      run([
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(assert (or p q))",
+        "(apply sat :print_model_converter true)",
+      ]),
+    ).toThrow(SmtUnsupportedError);
+  });
 });
 
 describe("the models check-sat-using leaves, as Z3 5.3.2 makes them", () => {
+  it("prints the core and then the model before get-model compacts it, as :print_unsat_core and :print_model ask", () => {
+    expect(
+      run([
+        "(set-option :produce-models true)",
+        "(set-option :produce-unsat-cores true)",
+        "(declare-const x (=> Int Int))",
+        "(assert (= (select x 0) 1))",
+        "(check-sat-using smt :print_model true :print_unsat_core true)",
+        "(get-model)",
+        "(declare-const y Int)",
+        "(assert (! (> y 2) :named a1))",
+        "(assert (! (< y 1) :named a2))",
+        "(check-sat-using smt :print_model true :print_unsat_core true)",
+      ]),
+    ).toEqual([
+      "sat",
+      "(unsat-core)",
+      "(model \n  (define-fun x () (=> Int Int)\n    (_ as-array k!0))\n  (define-fun k!0 ((x!0 Int)) Int\n    (ite (= x!0 0) 1\n      1))\n)",
+      "(\n  (define-fun x () (=> Int Int)\n    ((as const (=> Int Int)) 1))\n)",
+      "unsat",
+      "(unsat-core a1 a2)",
+    ]);
+  });
+
+  it("has no proof or statistics to print for :print_proof and :print_statistics", () => {
+    const lines = ["(declare-const y Int)", "(assert (> y 2))", "(assert (< y 1))"];
+    expect(() =>
+      run([
+        "(set-option :produce-proofs true)",
+        ...lines,
+        "(check-sat-using smt :print_proof true)",
+      ]),
+    ).toThrow(SmtUnsupportedError);
+    expect(() => run([...lines, "(check-sat-using smt :print_statistics true)"])).toThrow(
+      SmtUnsupportedError,
+    );
+    expect(() => run([...lines, "(apply simplify :print_statistics true)"])).toThrow(
+      SmtUnsupportedError,
+    );
+  });
+
+  it("has a proof for :print_proof only where the tactic leaves a goal with a formula", () => {
+    const lines = [
+      "(set-option :produce-proofs true)",
+      "(declare-const x Int)",
+      "(assert (> x 0))",
+    ];
+    expect(run([...lines, "(check-sat-using fail :print_proof true)"])).toEqual(["unknown"]);
+    expect(() => run([...lines, "(check-sat-using skip :print_proof true)"])).toThrow(
+      SmtUnsupportedError,
+    );
+  });
+
+  it("puts the completion back after fm's model converter, so get-value evaluates each term afresh", () => {
+    expect(
+      run([
+        ...FM_PROBLEM,
+        "(check-sat-using (then fm smt))",
+        "(get-value ((* 2.0 (+ x y)) (* 3.0 (+ x y)) (+ (* 2.0 (+ x y)) z)))",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([
+      "sat",
+      "(((* 2.0 (+ x y)) 1.0)\n ((* 3.0 (+ x y)) (/ 3.0 2.0))\n ((+ (* 2.0 (+ x y)) z) 1.0))",
+      "(:rlimit 588)",
+    ]);
+  });
+
+  it("puts the completion back when the limit stops fm's model converter", () => {
+    expect(
+      run([
+        ...FM_PROBLEM,
+        "(set-option :rlimit 461)",
+        "(check-sat-using (then fm smt))",
+        "(get-value ((* 2.0 (+ x y)) (* 3.0 (+ x y)) (+ (* 2.0 (+ x y)) z)))",
+        "(get-info :rlimit)",
+      ]),
+    ).toEqual([
+      '(error "tactic failed: max. resource limit exceeded")',
+      "(((* 2.0 (+ x y)) 0.0)\n ((* 3.0 (+ x y)) 0.0)\n ((+ (* 2.0 (+ x y)) z) 0.0))",
+      "(:rlimit 562)",
+    ]);
+  });
+
   it("converts a model for an undecided goal that has a model converter", () => {
     expect(
       run([
@@ -2367,6 +2719,79 @@ describe("qffd, as Z3 5.3.2 stops its finite-domain solver", () => {
     ]);
   });
 
+  it("gives up as solver2tactic does, leaving the depth, the reason and the model of the SAT solver", () => {
+    expect(
+      run([
+        "(set-option :produce-models true)",
+        "(declare-const p Bool)",
+        "(declare-const x Int)",
+        "(declare-const y Int)",
+        "(assert (or p (> x y)))",
+        "(assert (=> p (= x (+ y 1))))",
+        "(apply qffd)",
+        "(check-sat-using qffd)",
+        "(get-info :reason-unknown)",
+        "(get-model)",
+      ]),
+    ).toEqual([
+      "(goals\n(goal\n  (or p (not (<= x y)))\n  (or (not p) (= x (+ 1 y)))\n  :precision precise :depth 0)\n)",
+      "unknown",
+      '(:reason-unknown "(sat.giveup interpreted functions sent to SAT solver (declare-fun <= (Int Int) Bool)\n(declare-fun = (Int Int) Bool)\n)")',
+      "(\n  (define-fun p () Bool\n    false)\n  (define-fun y () Int\n    0)\n  (define-fun x () Int\n    0)\n)",
+    ]);
+  });
+
+  it("has no port of the parallel tactic that qffd becomes under parallel.enable", () => {
+    expect(() =>
+      run([
+        "(set-option :parallel.enable true)",
+        "(declare-const p Bool)",
+        "(assert p)",
+        "(check-sat-using qffd)",
+      ]),
+    ).toThrow(SmtUnsupportedError);
+  });
+
+  it("answers for the parallel qffd of QF_FD with the smt kernel only once the solver is incremental", () => {
+    const lines = [
+      "(set-option :parallel.enable true)",
+      "(set-logic QF_FD)",
+      "(declare-const x Int)",
+      "(declare-const y Int)",
+    ];
+    expect(() => run([...lines, "(assert (> x y))", "(check-sat)"])).toThrow(SmtUnsupportedError);
+    expect(
+      run([...lines, "(push)", "(assert (> x y))", "(check-sat)", "(get-info :rlimit)"]),
+    ).toEqual(["sat", "(:rlimit 106)"]);
+  });
+
+  it("checks the named assertions as assumptions and keeps the goal it gives up on", () => {
+    expect(
+      run([
+        "(set-option :produce-unsat-cores true)",
+        "(declare-const p Bool)",
+        "(declare-const q Bool)",
+        "(declare-const x Int)",
+        "(push)",
+        "(assert (! p :named n1))",
+        "(assert (! (or q (> x 0)) :named n2))",
+        "(apply qffd)",
+        "(pop)",
+        "(assert (! p :named n1))",
+        "(assert (! q :named n2))",
+        "(assert (! (not p) :named n3))",
+        "(check-sat-using qffd)",
+        "(get-info :rlimit)",
+        "(get-unsat-core)",
+      ]),
+    ).toEqual([
+      "(goals\n(goal\n  p\n  (or q (> x 0))\n  :precision precise :depth 0)\n)",
+      "unsat",
+      "(:rlimit 264)",
+      "(n1 n3)",
+    ]);
+  });
+
   it("converts the model of its SAT solver within the limit of the tactic", () => {
     expect(
       run([
@@ -2776,13 +3201,14 @@ describe("qffd, as Z3 5.3.2 stops its finite-domain solver", () => {
   });
 
   it("numbers the declarations without the one Z3 makes as it starts the smt solver", () => {
-    const getModel = (options: string[]) =>
+    const getModel = (options: string[], scopes: string[] = []) =>
       run([
         ...options,
         "(declare-datatypes ((C 0)) (((k0) (k1) (k2) (k3) (k4) (k5) (k6))))",
         "(declare-datatypes ((D 0)) (((d0) (d1) (d2) (d3) (d4) (d5) (d6) (d7) (d8))))",
         "(declare-const e0 C)",
         "(declare-const e1 D)",
+        ...scopes,
         "(check-sat)",
         "(get-model)",
       ]);
@@ -2799,9 +3225,9 @@ describe("qffd, as Z3 5.3.2 stops its finite-domain solver", () => {
     ];
     expect(getModel(["(set-logic QF_FD)"])).toEqual(getExpected("k5", "d2"));
     expect(getModel(["(set-logic QF_DT)"])).toEqual(getExpected("k1", "d5"));
-    expect(getModel(["(set-option :parallel.enable true)", "(set-logic QF_FD)"])).toEqual(
-      getExpected("k1", "d5"),
-    );
+    expect(
+      getModel(["(set-option :parallel.enable true)", "(set-logic QF_FD)"], ["(push)"]),
+    ).toEqual(getExpected("k1", "d5"));
   });
 
   it("keeps the 1-bit zero Z3 makes as it starts the smt solver", () => {

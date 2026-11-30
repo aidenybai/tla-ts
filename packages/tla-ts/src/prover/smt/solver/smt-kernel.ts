@@ -1,6 +1,6 @@
 import { type AstManager } from "./ast";
 import { getDoubleParameter } from "./gparams";
-import type { SmtSetup } from "./smt-setup";
+import { DEFAULT_CONFIG, getPhaseSelection, getRestartStrategy, type SmtSetup } from "./smt-setup";
 import { AssertedFormulas } from "./asserted-formulas";
 import { getCaseSplitStrategy } from "./case-split-queue";
 import { Context } from "./context";
@@ -23,6 +23,8 @@ export const getGlobalSmtParams = (
   phaseSelection: Number(parameters.get("smt.phase_selection") ?? "3"),
   restartStrategy: Number(parameters.get("smt.restart_strategy") ?? "1"),
   restartFactor: getDoubleParameter(parameters, "smt.restart_factor"),
+  randomSeed: Number(parameters.get("smt.random_seed") ?? "0"),
+  isArithPropagatingEqs: parameters.get("smt.arith.propagate_eqs") !== "false",
   qiMaxInstances: Number(parameters.get("smt.qi.max_instances") ?? "4294967295"),
   qiMaxEagerMultipatterns: Number(parameters.get("smt.qi.max_multi_patterns") ?? "0"),
   isQiUpdatingGeneration: parameters.get("smt.qi.update_generation") !== "false",
@@ -42,6 +44,8 @@ export class SmtKernel {
   private scopeCount = 0;
 
   constructor(manager: AstManager, params: KernelParams) {
+    getPhaseSelection(params.phaseSelection ?? DEFAULT_CONFIG.phaseSelection);
+    getRestartStrategy(params.restartStrategy ?? DEFAULT_CONFIG.restartStrategy);
     this.asserted = new AssertedFormulas(
       manager,
       params.isFindingMacros,
@@ -51,6 +55,7 @@ export class SmtKernel {
     this.context = new Context(manager, {
       isMbqi: params.isMbqi,
       mbqiMaxIterations: params.mbqiMaxIterations,
+      isFindingMacros: params.isFindingMacros,
       isEmatching: params.isEmatching,
       relevancyLevel: params.relevancyLevel ?? 2,
       caseSplitStrategy: params.caseSplitStrategy,
@@ -82,7 +87,7 @@ export class SmtKernel {
     if (!this.isSetUp) this.setup = params.setup;
     this.isCoreMinimizing = params.isCoreMinimizing ?? false;
     this.context.updateParams(params);
-    this.asserted.updateParams(this.context.config, params.isEmatching);
+    this.asserted.updateParams(this.context.config);
   }
 
   private setupContext(isUsingStaticFeatures: boolean) {
@@ -141,6 +146,12 @@ export class SmtKernel {
     this.context.popToBaseLevel();
     this.setupContext(false);
     return this.context.checkResearching(this.asserted, assumptions);
+  }
+
+  getModel() {
+    const model = this.context.getModel() ?? null;
+    model?.incRef();
+    return model;
   }
 
   setupAndCheck() {

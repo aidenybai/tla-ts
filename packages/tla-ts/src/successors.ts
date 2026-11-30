@@ -16,7 +16,6 @@ import {
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import {
   describeLocation,
-  describeRange,
   bindLazyArguments,
   bindDefinitions,
   bindOperatorArguments,
@@ -25,16 +24,23 @@ import {
   compileArgumentScope,
   evaluate,
   forEachBinding,
+  getBodyLiteral,
   getCalledBody,
   getLazyFunction,
   toKeepLazyContext,
   getDefinition,
   getContextElements,
+  getElementAt,
+  getElementCount,
   getEntryEvaluator,
   getLetSites,
   getMissingArgumentDescriber,
+  getObservedSubstitutes,
+  getQuantifierElements,
   getReevaluatedDefinitions,
   getStartupValue,
+  getSubstituteClosure,
+  getUnassignedVariables,
   getUnchangedVariables,
   getZeroArityBody,
   isUnchangedState,
@@ -55,17 +61,18 @@ import { forEachChild } from "./instances";
 import { getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
+  createBoundValueError,
   createRunError,
   createUnassignedConjunctError,
   findChangedVariable,
   getCaseGuardMessage,
   getCaseOtherMessage,
-  getComputation,
   getEnabledFailure,
   getFunctionResultMessage,
   getIfConditionMessage,
   getImpliesConditionMessage,
   getNonFunctionMessage,
+  getNotEnumerableMessage,
   getRelationMessage,
   holdsValue,
   isAssignedShortcut,
@@ -99,7 +106,7 @@ interface Run {
   environment: Environment;
   isInit: boolean;
   isEnabled: boolean;
-  current: Value[] | undefined;
+  current: State | undefined;
   isStopped: boolean;
   generator: SuccessorGenerator | undefined;
   successors: number;
@@ -240,6 +247,17 @@ const getRuntimeVariableIndex = (
     const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
     return getRuntimeVariableIndex(expression.body, letScope, partial, run, isPrimed);
   }
+  // SymbolNodeValueLookupProvider#getVar looks a declaration up through its SubstInNode, which a LET instance with parameters applies as an operator.
+  if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
+    const closure = getSubstituteClosure(expression, scope);
+    if (!closure) return undefined;
+    const callScope = bindOperatorArguments(
+      closure,
+      expression.args,
+      getContext(run, scope, partial),
+    );
+    return getRuntimeVariableIndex(closure.body, callScope, partial, run, isPrimed);
+  }
   if (expression.kind !== "Identifier") {
     return expression.kind === "EnabledVariable" && !isPrimed
       ? run.environment.variableIndex.get(expression.name)
@@ -248,6 +266,10 @@ const getRuntimeVariableIndex = (
   const binding = lookupScope(scope, expression.name);
   if (binding?.kind === "Thunk" && !binding.isReleased) {
     return getRuntimeVariableIndex(binding.expression, binding.scope, partial, run, isPrimed);
+  }
+  const local = binding?.kind === "Operator" ? binding.operator : undefined;
+  if (local?.kind === "Closure" && local.params.length === 0) {
+    return getRuntimeVariableIndex(local.body, local.scope, partial, run, isPrimed);
   }
   if (binding) return undefined;
   const index = run.environment.variableIndex.get(expression.name);
@@ -260,6 +282,7 @@ const getRuntimeVariableIndex = (
 const isPossiblyAssignable = (target: Expression, isInit: boolean) =>
   target.kind === "Let" ||
   (target.kind === "Identifier" && (isInit || isLocallyResolved(target))) ||
+  (target.kind === "Apply" && target.resolution?.isSubstitute === true) ||
   (!isInit && target.kind === "Prime");
 
 const ACTION_KINDS = new Set([
@@ -553,11 +576,14 @@ const compileConjunction = (
         if (!state) return;
         let unchanged: State | undefined;
         for (const variable of conjunct.variables) {
+          // Tool#enabledUnchanged evaluates the variable, which fails where ENABLED runs on a partial state.
+          const value =
+            state[variable.index] ?? evaluate(variable.expression, getContext(run, scope, current));
           const assigned = (unchanged ?? current)[variable.index];
           if (assigned === undefined) {
             unchanged ??= current.slice();
-            unchanged[variable.index] = state[variable.index];
-          } else if (!isEqualLikeTlc(state[variable.index], assigned)) {
+            unchanged[variable.index] = value;
+          } else if (!isEqualLikeTlc(value, assigned)) {
             warnChangedUnchanged(run.environment, variable.index, variable.expression);
             return;
           }
@@ -605,12 +631,8 @@ const compileMembership = (
       expression.operator === "\\subseteq"
         ? { kind: "Subset", base: evaluated, cost: undefined }
         : evaluated;
-    if (!isTlcEnumerable(value)) {
-      const message = run.isEnabled
-        ? "The right side of \\IN is not enumerable."
-        : `In computing ${getComputation(run)}, the right side of \\IN is not enumerable.`;
-      throw createRunError(run, `${message}\n${describeRange(expression)}`);
-    }
+    if (!isTlcEnumerable(value))
+      throw createRunError(run, getNotEnumerableMessage(run, expression));
     if (run.generator) {
       const elements = getStreamedElements(value);
       for (const element of getRandomSubset(
@@ -772,8 +794,9 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
   const runner: Runner = (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index !== undefined) {
-      const value = run.current?.[index];
-      if (value === undefined) return;
+      const current = run.current;
+      if (current === undefined) return;
+      const value = current[index] ?? evaluate(expression, getContext(run, scope, partial));
       const assigned = partial[index];
       if (assigned === undefined) {
         onComplete(assign(partial, index, value), action);
@@ -812,6 +835,20 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const context = getContext(run, scope, partial);
+    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
+      const substitute = getSubstituteClosure(expression, scope);
+      if (substitute) {
+        getRunner(getUnchangedWrapper(substitute.body), environment, false)(
+          run,
+          bindOperatorArguments(substitute, expression.args, context),
+          partial,
+          action,
+          isFixed,
+          onComplete,
+        );
+        return;
+      }
+    }
     const isHeld = run.isEnabled
       ? holdsEnabledUnchanged(expression, context)
       : holdsUnchanged(run, unchanged, context);
@@ -845,6 +882,9 @@ const compileCall = (
     ? undefined
     : resolveGlobalOperator(name, environment);
   if (global?.kind === "Builtin") return guard;
+  if (global?.kind === "Closure" && getBodyLiteral(global.body, environment) !== undefined) {
+    return guard;
+  }
   if (global?.kind === "Closure") {
     const bindArguments = compileArgumentScope(global, expression.args, environment);
     const actionName = environment.instanceNames.get(name) ?? global.name;
@@ -879,7 +919,7 @@ const compileCall = (
   return (run, scope, partial, action, isFixed, onComplete) => {
     const context = getContext(run, scope, partial);
     const operator = resolveApplyOperator(expression, context);
-    if (operator?.kind !== "Closure") {
+    if (operator?.kind !== "Closure" || getBodyLiteral(operator.body, environment) !== undefined) {
       guard(run, scope, partial, action, isFixed, onComplete);
       return;
     }
@@ -906,6 +946,8 @@ const compileIdentifier = (
   const actionName =
     definition && (environment.instanceNames.get(expression.name) ?? definition.name);
   const called = definition && getCalledBody(expression, definition.body, environment);
+  const hasLiteralBody =
+    definition !== undefined && getBodyLiteral(definition.body, environment) !== undefined;
   const variableIndex =
     isInit && !isLocallyResolved(expression)
       ? environment.variableIndex.get(expression.name)
@@ -914,7 +956,12 @@ const compileIdentifier = (
   let calledRunner: Runner | undefined;
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
-    if (binding?.kind === "Thunk" && !binding.isReleased) {
+    // Tool#getNextStatesAppl takes a LET definition's literal body as a value, where Tool#enabled enters it.
+    if (
+      binding?.kind === "Thunk" &&
+      !binding.isReleased &&
+      (run.isEnabled || getBodyLiteral(binding.expression, environment) === undefined)
+    ) {
       getRunner(binding.expression, environment, isInit)(
         run,
         binding.scope,
@@ -937,10 +984,24 @@ const compileIdentifier = (
       );
       return;
     }
+    // Tool#getNextStatesAppl enters the LazyValue that Tool#getOpContext binds a literal argument to.
+    if (binding?.kind === "Value" && binding.argument !== undefined) {
+      throw createRunError(run, getRelationMessage(run, binding.argument));
+    }
+    const boundValue =
+      binding?.kind === "Value"
+        ? binding.value
+        : binding?.kind === "Thunk"
+          ? getBodyLiteral(binding.expression, environment)
+          : undefined;
+    if (boundValue !== undefined && typeof boundValue !== "boolean") {
+      throw createBoundValueError(run, expression, boundValue);
+    }
     if (
       binding ||
       !definition ||
-      (expression.location.range && getStartupValue(definition, environment) !== undefined)
+      (expression.location.range &&
+        (hasLiteralBody || getStartupValue(definition, environment) !== undefined))
     ) {
       if (!binding && variableIndex !== undefined && partial[variableIndex] === undefined) {
         throw createUnassignedConjunctError(run, expression, variableIndex);
@@ -1180,15 +1241,17 @@ const compileAction = (
       if (expression.bounds.length === 1 && bound.pattern.kind === "Name") {
         const name = bound.pattern.name;
         return (run, scope, partial, action, isFixed, onComplete) => {
-          const elements = getContextElements(
+          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
+          const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,
             environment.runtime.version,
           );
-          for (let index = 0; index < elements.length && !run.isStopped; index++) {
+          const count = getElementCount(elements);
+          for (let index = 0; index < count && !run.isStopped; index++) {
             body(
               run,
-              bindValue(scope, name, elements[index]),
+              bindValue(scope, name, getElementAt(elements, index)),
               partial,
               action,
               isFixed,
@@ -1202,18 +1265,25 @@ const compileAction = (
         const rest = compileConjunction(hoisted.rest, environment, isInit);
         return (run, scope, partial, action, isFixed, onComplete) => {
           const context = getContext(run, scope, partial);
+          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const sets = mapBoundSets(expression.bounds, (set) =>
-            getContextElements(evaluate(set, context), set, environment.runtime.version),
+            getQuantifierElements(evaluate(set, context), set, environment.runtime.version),
           );
-          if (sets.some((elements) => elements.length === 0)) return;
+          if (sets.some((elements) => getElementCount(elements) === 0)) return;
           const visit = (index: number, boundScope: Scope | undefined): void => {
             if (index < 0) {
               rest(run, boundScope, partial, action, isFixed, onComplete);
               return;
             }
-            for (const element of sets[index]) {
+            const elements = sets[index];
+            const count = getElementCount(elements);
+            for (let position = 0; position < count; position++) {
               if (run.isStopped) return;
-              const elementScope = bindValue(boundScope, hoisted.names[index], element);
+              const elementScope = bindValue(
+                boundScope,
+                hoisted.names[index],
+                getElementAt(elements, position),
+              );
               if (index === sets.length - 1) {
                 const guardContext = getContext(run, elementScope, partial);
                 if (!hoisted.guards.every((guard) => holds(run, guard, guardContext))) continue;
@@ -1239,16 +1309,37 @@ const compileAction = (
         !hasBranches(expression.body, environment, new Set())
           ? getReadLocals(expression, NO_NAMES)
           : undefined;
+      const bound = expression.bounds[0];
+      const boundName =
+        expression.bounds.length === 1 && bound.pattern.kind === "Name"
+          ? bound.pattern.name
+          : undefined;
       return (run, scope, partial, action, _isFixed, onComplete) => {
+        const isBoundToValues = readLocals?.every(
+          (name) => lookupScope(scope, name)?.kind === "Value",
+        );
+        if (isBoundToValues && boundName !== undefined) {
+          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
+          const elements = getQuantifierElements(
+            evaluate(bound.set, getContext(run, scope, partial)),
+            bound.set,
+            environment.runtime.version,
+          );
+          const count = getElementCount(elements);
+          for (let index = 0; index < count; index++) {
+            const element = getElementAt(elements, index === 0 ? 0 : count - index);
+            const boundScope = bindValue(scope, boundName, element);
+            if (!holds(run, expression.body, getContext(run, boundScope, partial))) return;
+          }
+          onComplete(partial, action);
+          return;
+        }
         const boundScopes: (Scope | undefined)[] = [];
         forEachBinding(expression.bounds, getContext(run, scope, partial), (boundScope) => {
           boundScopes.push(boundScope);
           return false;
         });
         const scopes = [...boundScopes.slice(0, 1), ...boundScopes.slice(1).reverse()];
-        const isBoundToValues = readLocals?.every(
-          (name) => lookupScope(scope, name)?.kind === "Value",
-        );
         if (isBoundToValues) {
           const isSatisfied = scopes.every((boundScope) =>
             holds(run, expression.body, getContext(run, boundScope, partial)),
@@ -1317,7 +1408,10 @@ const compileAction = (
       // TLC's Tool#enabled binds a LET's definitions to lazy values it caches, where Tool#getNextStates evaluates them at every use. Both bind an instance's substitutions with getVal(..., false), which caches nothing.
       const cached = environment.boundSubstitutions.lets.has(expression)
         ? reevaluated
-        : { impure: new Set<Definition>(), streamed: reevaluated.streamed };
+        : {
+            impure: getObservedSubstitutes(expression.definitions, environment),
+            streamed: new Set<Definition>(),
+          };
       return (run, scope, partial, action, isFixed, onComplete) =>
         body(
           run,
@@ -1429,7 +1523,7 @@ const compileAction = (
 const getEmptyState = (environment: Environment): State =>
   environment.variables.map((): Value | undefined => undefined);
 
-const isComplete = (partial: State): partial is Value[] => {
+export const isComplete = (partial: State): partial is Value[] => {
   for (let index = 0; index < partial.length; index++) {
     if (partial[index] === undefined) return false;
   }
@@ -1438,11 +1532,6 @@ const isComplete = (partial: State): partial is Value[] => {
 
 export const isEnabled = (expression: Expression, context: Context): boolean => {
   const state = context.state;
-  if (!state || !isComplete(state)) {
-    throw new TlaEvaluationError(
-      `ENABLED needs a complete state at ${describeLocation(expression)}`,
-    );
-  }
   const environment = context.environment;
   const runtime = environment.runtime;
   const outerControl = runtime.evalControl;
@@ -1538,7 +1627,7 @@ export const createIncompleteSuccessorError = (
   action: string | undefined,
   environment: Environment,
 ) => {
-  const missing = environment.variables.filter((_name, index) => partial[index] === undefined);
+  const missing = getUnassignedVariables(partial, environment.variables);
   return new TlaIncompleteSuccessorError(
     `Successor state is not completely specified by action ${action ?? "Next"}. The following variables are not assigned: ${missing.join(", ")}`,
     partial,
@@ -1591,12 +1680,13 @@ export const forEachSuccessor = (
   return run.successors;
 };
 
-export const hasIncompleteSuccessor = (
+export const findIncompleteSuccessor = (
   expression: Expression,
   state: Value[],
   environment: Environment,
   scope?: Scope,
 ) => {
+  let incomplete: State | undefined;
   const run: Run = {
     environment,
     isInit: false,
@@ -1615,10 +1705,10 @@ export const hasIncompleteSuccessor = (
     undefined,
     false,
     (partial) => {
-      if (!isComplete(partial)) run.successors++;
+      if (!isComplete(partial)) incomplete ??= [...partial];
     },
   );
-  return run.successors > 0;
+  return incomplete;
 };
 
 export const getSuccessors = (

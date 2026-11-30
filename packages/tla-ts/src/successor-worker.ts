@@ -113,13 +113,13 @@ const work = async (data: WorkerData) => {
     undefined,
     specification.moduleOperators,
     specification.runtimeInvariants,
+    specification.instanceActions,
   );
-  const next = search?.spec.next;
+  const next = search.spec.next;
   // The worker ranked the strings that the search ranked as it started, before those it ranked
   // since, unless their starts differ, where the worker leaves the search to itself.
   const ranked = getRankedStrings();
   if (
-    search === undefined ||
     next === undefined ||
     ranked.length > start.strings.length ||
     ranked.some((text, rank) => start.strings[rank] !== text)

@@ -608,9 +608,13 @@ export const isArithSort = (sort: number) => sort === SORT_INT || sort === SORT_
 const getIntegerHash = (value: bigint) => {
   const magnitude = value < 0n ? -value : value;
   if (magnitude <= 0xffffffffn) return Number(magnitude);
-  const digits: number[] = [];
-  for (let rest = magnitude; rest > 0n; rest >>= 32n) digits.push(Number(rest & 0xffffffffn));
-  return bytesHash(new Uint8Array(Uint32Array.from(digits).buffer), 17);
+  const hex = magnitude.toString(16);
+  const digits = new Uint32Array(Math.ceil(hex.length / 8));
+  for (let index = 0; index < digits.length; index++) {
+    const end = hex.length - 8 * index;
+    digits[index] = Number.parseInt(hex.slice(Math.max(0, end - 8), end), 16);
+  }
+  return bytesHash(new Uint8Array(digits.buffer), 17);
 };
 
 const getInfoHash = (family: number, kind: number, parameterHashes: number[]) =>
@@ -651,6 +655,7 @@ export const isDeclared = (funcDecl: FuncDecl) =>
   funcDecl.family === FAMILY_USER ||
   funcDecl.family === FAMILY_RECFUN ||
   funcDecl.family === FAMILY_ARRAY ||
+  funcDecl.family === FAMILY_FPA ||
   funcDecl.op === OP_PB_AUX_BOOL;
 
 export class AstManager {
@@ -770,6 +775,9 @@ export class AstManager {
   charBits = 18;
   isSeqUsed = false;
   isReUsed = false;
+  private bvSortCapacity = 0;
+  private bvDeclCapacities = new Map<number, number>();
+  private bit2boolWidths = new Set<number>();
 
   constructor(readonly limit: ResourceLimit) {
     for (const builtin of BUILTIN_DECLS)
@@ -940,14 +948,20 @@ export class AstManager {
     if (op === OP_EQ) return 8 * decl + SIGNATURE_EQ;
     if (op === OP_ITE) return 8 * decl + SIGNATURE_ITE;
     if (op === OP_DISTINCT) return 8 * decl + SIGNATURE_DISTINCT;
-    if (decl === OP_DIV0 || decl === OP_IDIV0 || decl === OP_MOD0) return 8 * decl + SIGNATURE_DIV0;
+    const declSignature = this.getDeclSignature(decl);
+    if (declSignature !== null) return declSignature;
     if (decl === OP_POWER0)
       return 8 * (decl + 64 * this.sorts[this.getArg(expr, 0)]) + SIGNATURE_DIV0;
     if (decl === OP_ALGEBRAIC_NUM) return 8 * this.getAlgebraicId(expr) + SIGNATURE_ALGEBRAIC;
     if (decl === OP_PATTERN)
       return `${decl}:${this.mapArgs(expr, (arg) => this.sorts[arg]).join(",")}`;
-    if (funcDecl.family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
     if (UNCACHED_BV_OPS.has(op)) return `bv${decl}`;
+    return null;
+  }
+
+  private getDeclSignature(decl: number) {
+    if (decl === OP_DIV0 || decl === OP_IDIV0 || decl === OP_MOD0) return 8 * decl + SIGNATURE_DIV0;
+    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) return 8 * decl + SIGNATURE_MODEL_VALUE;
     return null;
   }
 
@@ -961,11 +975,19 @@ export class AstManager {
   private holdDecl(expr: number) {
     const decl = this.decls[expr];
     if (isDeclared(this.funcDecls[decl])) {
-      this.incDeclRef(decl);
+      this.holdDeclared(decl);
       return;
     }
     const key = this.getSignature(expr);
-    if (key === null) return;
+    if (key !== null) this.holdSignature(key, decl);
+  }
+
+  private holdDeclared(decl: number) {
+    this.reviveDecl(decl);
+    this.declRefCounts[decl]++;
+  }
+
+  private holdSignature(key: number | string, decl: number) {
     const signatureDecl = this.signatureDecls.get(key);
     if (signatureDecl !== undefined) {
       signatureDecl.refCount++;
@@ -981,14 +1003,19 @@ export class AstManager {
 
   private releaseDecl(expr: number) {
     const decl = this.decls[expr];
-    if (isDeclared(this.funcDecls[decl])) {
-      this.declRefCounts[decl]--;
-      if (this.declRefCounts[decl] > 0) return -1;
-      this.deletedDecls.add(decl);
-      return this.funcDecls[decl].smallId;
-    }
+    if (isDeclared(this.funcDecls[decl])) return this.releaseDeclared(decl);
     const key = this.getSignature(expr);
-    if (key === null) return -1;
+    return key === null ? -1 : this.releaseSignature(key);
+  }
+
+  private releaseDeclared(decl: number) {
+    this.declRefCounts[decl]--;
+    if (this.declRefCounts[decl] > 0) return -1;
+    this.deletedDecls.add(decl);
+    return this.funcDecls[decl].smallId;
+  }
+
+  private releaseSignature(key: number | string) {
     const signatureDecl = this.getSignatureDecl(key);
     signatureDecl.refCount--;
     if (signatureDecl.refCount > 0) return -1;
@@ -996,42 +1023,33 @@ export class AstManager {
     return signatureDecl.smallId;
   }
 
+  private reviveDecl(decl: number) {
+    if (this.deletedDecls.delete(decl)) this.funcDecls[decl].smallId = this.mkSmallId();
+  }
+
   incRef(expr: number) {
     this.refCounts[expr]++;
   }
 
   incDeclRef(decl: number) {
-    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) {
-      const key = 8 * decl + SIGNATURE_MODEL_VALUE;
-      const signatureDecl = this.signatureDecls.get(key);
-      if (signatureDecl !== undefined) {
-        signatureDecl.refCount++;
-        return;
-      }
-      const smallId = this.mkSmallId();
-      this.signatureDecls.set(key, { smallId, refCount: 1 });
-      this.funcDecls[decl].smallId = smallId;
+    const key = this.getDeclSignature(decl);
+    if (key !== null) {
+      this.holdSignature(key, decl);
       return;
     }
-    if (this.deletedDecls.delete(decl)) this.funcDecls[decl].smallId = this.mkSmallId();
-    this.declRefCounts[decl]++;
+    if (isDeclared(this.funcDecls[decl])) this.holdDeclared(decl);
   }
 
   decDeclRef(decl: number) {
-    if (this.funcDecls[decl].family === FAMILY_MODEL_VALUE) {
-      const key = 8 * decl + SIGNATURE_MODEL_VALUE;
-      const signatureDecl = this.getSignatureDecl(key);
-      signatureDecl.refCount--;
-      if (signatureDecl.refCount > 0) return;
-      this.freeSmallIds.push(signatureDecl.smallId);
-      this.signatureDecls.delete(key);
-      this.numDecls--;
-      return;
-    }
-    this.declRefCounts[decl]--;
-    if (this.declRefCounts[decl] > 0) return;
-    this.deletedDecls.add(decl);
-    this.freeSmallIds.push(this.funcDecls[decl].smallId);
+    const key = this.getDeclSignature(decl);
+    const smallId =
+      key !== null
+        ? this.releaseSignature(key)
+        : isDeclared(this.funcDecls[decl])
+          ? this.releaseDeclared(decl)
+          : -1;
+    if (smallId === -1) return;
+    this.freeSmallIds.push(smallId);
     this.numDecls--;
   }
 
@@ -1189,6 +1207,35 @@ export class AstManager {
   }
 
   mkBvSort(width: number) {
+    if (width >= this.bvSortCapacity)
+      this.bvSortCapacity = this.growBvTable(this.bvSortCapacity, width + 1);
+    return this.internBvSort(width);
+  }
+
+  // Z3's get_bv_sort keeps a width in its table only below 4096.
+  getBvSort(width: number) {
+    return width < 4096 ? this.mkBvSort(width) : this.internBvSort(width);
+  }
+
+  // Z3's ptr_vector grows from 2 by half, and memory_max_size counts its 8-byte slots.
+  private growBvTable(capacity: number, size: number) {
+    let grown = capacity;
+    // Deviation from Z3: past 459730911 slots its vector's 32-bit byte count overflows, and it throws.
+    while (grown < size) grown = grown === 0 ? 2 : Math.floor((3 * grown + 1) / 2);
+    this.limit.allocate(8 * (grown - capacity));
+    return grown;
+  }
+
+  reserveBvDeclTable(op: number, width: number) {
+    if (UNCACHED_BV_OPS.has(op) || op === OP_CARRY || op === OP_XOR3) return;
+    const capacity = this.bvDeclCapacities.get(op) ?? 0;
+    if (width >= capacity) this.bvDeclCapacities.set(op, this.growBvTable(capacity, width + 1));
+    if (op !== OP_BIT2BOOL || this.bit2boolWidths.has(width)) return;
+    this.growBvTable(0, width);
+    this.bit2boolWidths.add(width);
+  }
+
+  private internBvSort(width: number) {
     const existing = this.bvSorts.get(width);
     if (existing !== undefined) return existing;
     const sort = this.addSort(
@@ -1286,7 +1333,10 @@ export class AstManager {
   mkFpaDecl(op: number, name: string, parameters: number[], domain: number[], range: number) {
     const key = `${op}:${name}:${parameters.join(",")}:${domain.join(",")}:${range}`;
     const existing = this.fpaDecls.get(key);
-    if (existing !== undefined) return existing;
+    if (existing !== undefined) {
+      this.reviveDecl(existing);
+      return existing;
+    }
     const decl = this.addDecl(
       name,
       FAMILY_FPA,
@@ -1296,6 +1346,7 @@ export class AstManager {
       parameters,
       getInfoHash(Z3_FPA_FAMILY, op - FPA_OP_BASE, parameters),
     );
+    this.declRefCounts[decl] = 0;
     this.fpaDecls.set(key, decl);
     return decl;
   }
@@ -1332,7 +1383,7 @@ export class AstManager {
   }
 
   mkFpValueId(value: Mpf) {
-    const key = `${value.ebits}:${value.sbits}:${value.sign}:${value.exponent}:${value.significand}`;
+    const key = `${value.ebits}:${value.sbits}:${value.sign}:${value.exponent}:${value.significand.toString(16)}`;
     const existing = this.fpValueIds.get(key);
     if (existing !== undefined) return existing;
     this.fpValues.push({ ...value });
@@ -1594,6 +1645,7 @@ export class AstManager {
     if (this.isBvSort(sort)) return `(_ BitVec ${this.getBvSize(sort)})`;
     if (this.isFpSort(sort))
       return `(_ FloatingPoint ${this.getEbits(sort)} ${this.getSbits(sort)})`;
+    if (this.isUninterpretedSort(sort)) return this.sortNames[sort];
     const parameters = this.sortParameters[sort].map((parameter) => this.getSortName(parameter));
     if (parameters.length === 0) return this.sortNames[sort];
     return `(${this.sortNames[sort]} ${parameters.join(" ")})`;
@@ -1607,7 +1659,7 @@ export class AstManager {
     const key = `${op}:${parameters.join(",")}:${domain.join(",")}`;
     const existing = this.arrayDecls.get(key);
     if (existing !== undefined) {
-      if (this.deletedDecls.delete(existing)) this.funcDecls[existing].smallId = this.mkSmallId();
+      this.reviveDecl(existing);
       return existing;
     }
     const parameterHashes = parameters.map((parameter) =>
@@ -1745,6 +1797,10 @@ export class AstManager {
     const key = `${op}:${parameters.join(",")}:${domain.join(",")}`;
     const existing = this.bvDecls.get(key);
     if (existing !== undefined) return existing;
+    this.reserveBvDeclTable(
+      op,
+      this.sortWidths[op === OP_INT2BV || op === OP_MKBV ? range : domain[0]],
+    );
     const decl = this.addDecl(
       name,
       FAMILY_BV,
@@ -1760,10 +1816,9 @@ export class AstManager {
   }
 
   mkBvNumeral(value: bigint, width: number) {
-    const modulus = 1n << BigInt(width);
-    const normalized = ((value % modulus) + modulus) % modulus;
-    const sort = this.mkBvSort(width);
-    const key = `b${width}:${normalized}`;
+    const normalized = BigInt.asUintN(width, value);
+    const sort = this.getBvSort(width);
+    const key = `b${width}:${normalized.toString(16)}`;
     const existing = this.table.get(key);
     if (existing !== undefined) return this.revive(existing);
     let decl = this.bvDecls.get(`n${width}`);
@@ -2244,7 +2299,11 @@ export class AstManager {
   }
 
   mkRealNumeral(value: Rational) {
-    const numeral = this.internNumeral(`r${value}`, value, SORT_REAL);
+    const numeral = this.internNumeral(
+      `r${value.num.toString(16)}/${value.den.toString(16)}`,
+      value,
+      SORT_REAL,
+    );
     return value.isInt() ? this.holdSmallNumeral(numeral, value.num, this.smallReals) : numeral;
   }
 
@@ -2252,7 +2311,7 @@ export class AstManager {
     const existing = this.intNumerals.get(value);
     if (existing !== undefined)
       return this.holdSmallNumeral(this.revive(existing), value, this.smallInts);
-    const numeral = this.internNumeral(`n${value}`, Rational.of(value), SORT_INT);
+    const numeral = this.internNumeral(`n${value.toString(16)}`, Rational.of(value), SORT_INT);
     this.intNumerals.set(value, numeral);
     return this.holdSmallNumeral(numeral, value, this.smallInts);
   }

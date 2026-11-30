@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import type { CheckProgress } from "../../src";
 import { checkDepthFirst, type DepthFirstOutput } from "../../src/dfid";
+import { formatProbability } from "../../src/tlc/summary";
 
 const searchDepthFirst = (body: string, coverage?: number) => {
   const outputs: DepthFirstOutput[] = [];
@@ -133,6 +134,20 @@ it("reads Trace as the states on the path to the state, unlike TLC", () => {
   expect(prints).toEqual(["<<[x |-> 0]>>", "<<[x |-> 0]>>", "<<[x |-> 0], [x |-> 1]>>"]);
 });
 
+it('reads TLCGet("level") as the level of the state it expands and of its successor, as TLC\'s DFIDWorker does', () => {
+  const messages: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == Assert(TLCGet("level") = x + 1, "Next") /\\ x < 6 /\\ x\' = x + 1\nInv == Assert(TLCGet("level") = x + 1, "Inv")\n====',
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+    maxDepth: 10,
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+    },
+  });
+  expect(messages.at(-1)).toBe("28 states generated, 7 distinct states found.");
+});
+
 it("replays the step whose invariant fails to evaluate with the actions it counts under coverage, as TLC's DFIDModelChecker does", () => {
   const outputs: DepthFirstOutput[] = [];
   checkDepthFirst({
@@ -179,6 +194,37 @@ it("replays the step whose invariant fails to evaluate with the actions it count
       ],
     ],
     "3 states generated, 2 distinct states found.",
+  ]);
+});
+
+const formatDepthFirst = (config: string) => {
+  const messages: string[] = [];
+  const states: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES r, f, n\nTypeOK == r.a \\in Nat\nInit == r = [b |-> 0, a |-> 0] /\\ f = ("b" :> 0 @@ "a" :> 0) /\\ n = 0\nNext == n < 3 /\\ n\' = n + 1 /\\ r\' = [b |-> n, a |-> n] /\\ f\' = ("b" :> n @@ "a" :> n)\nInv == n < 2\nCons == n # 2\nPositive == n > 0\n====',
+    config,
+    maxDepth: 5,
+    onPrint: () => {},
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+      if (output.kind === "behavior") states.push(...output.states);
+    },
+  });
+  return { messages, states };
+};
+
+it("sorts the records of an initial state it fingerprints, as TLC's TLCStateMut#fingerPrint does", () => {
+  expect(formatDepthFirst("INIT Init\nNEXT Next\nINVARIANT Positive").messages).toContain(
+    "Invariant Positive is violated by the initial state:\n/\\ f = [a |-> 0, b |-> 0]\n/\\ n = 0\n/\\ r = [a |-> 0, b |-> 0]\n",
+  );
+});
+
+it("sorts the records of the states it fingerprints and prints a successor outside the model as written, as TLC does", () => {
+  expect(formatDepthFirst("INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTRAINT Cons").states).toEqual([
+    "/\\ f = [a |-> 0, b |-> 0]\n/\\ n = 0\n/\\ r = [a |-> 0, b |-> 0]\n",
+    "/\\ f = [a |-> 0, b |-> 0]\n/\\ n = 1\n/\\ r = [a |-> 0, b |-> 0]\n",
+    "/\\ f = [b |-> 1, a |-> 1]\n/\\ n = 2\n/\\ r = [b |-> 1, a |-> 1]\n",
   ]);
 });
 
@@ -235,6 +281,28 @@ it("dumps the whole graph when an initial state violates an invariant, unlike TL
   ).toBe(
     'strict digraph DiskGraph {\nnode [shape=box,style=rounded]\nnodesep=0.35;\nsubgraph cluster_graph {\ncolor="white";\n-3406341414084290173 [label="x = 0",style = filled]\n{rank = same; -3406341414084290173;}\n}\n}',
   );
+});
+
+// Deviation from TLC: DFIDModelChecker#modelCheck exits with 0, since its replay of the initial states skips the invariants of states it has seen.
+it("exits with 75 after an initial state's invariant fails to evaluate, unlike TLC", () => {
+  const outputs: DepthFirstOutput[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x' = x + 1\nInv == x = 1 => 1 \\div 0 = 0\n====",
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    maxDepth: 3,
+    onOutput: (output) => outputs.push(output),
+  });
+  expect([
+    exitCode,
+    outputs.flatMap((output) => (output.kind === "message" ? [output.message] : [])),
+  ]).toEqual([
+    75,
+    [
+      "The second argument of \\div is 0.\nWhile working on the initial state:\nx = 1\n",
+      "3 states generated, 3 distinct states found.",
+    ],
+  ]);
 });
 
 it("leaves the header of the liveness graph that TLC opens before it refuses to check liveness", () => {
@@ -312,4 +380,325 @@ it("reports an initial conjunct it evaluates whole at the instance that holds it
     message:
       "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nThe error occurred when TLC was computing initial states.\nThe exception was a java.lang.RuntimeException\n: In computing initial states, TLC expected a boolean expression,\nbut instead found 1.\nline 4, col 1 to line 4, col 27 of module M",
   });
+});
+
+const getSecondInitialLines = (next: string, config: string) => {
+  const lines: string[] = [];
+  checkDepthFirst({
+    source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in {0, 1}\n${next}\n====`,
+    config,
+    maxDepth: 3,
+    onOutput: (output) => {
+      if (output.kind === "message") lines.push(output.message);
+      if (output.kind === "behavior") lines.push(...output.states);
+    },
+  });
+  return lines;
+};
+
+it("prints the state that breaks an invariant from the second initial state, where TLC's DFIDWorker#printInvariantTrace prints only State 1", () => {
+  expect(
+    getSecondInitialLines(
+      "Next == x' = x + 2\nInv == x # 3",
+      "INIT Init\nNEXT Next\nINVARIANT Inv",
+    ),
+  ).toEqual([
+    "Finished computing initial states: 2 states generated, with 2 of them distinct.",
+    "Starting level 2: 2 states generated, 2 distinct states found.",
+    "Invariant Inv is violated.",
+    "The behavior up to this point is:",
+    "x = 1\n",
+    "x = 3\n",
+    "4 states generated, 4 distinct states found.",
+  ]);
+});
+
+it("prints a deadlocked second initial state once, where TLC's DFIDWorker#printErrorTrace prints it as State 1 and State 2", () => {
+  expect(getSecondInitialLines("Next == x = 0 /\\ x' = 0", "INIT Init\nNEXT Next")).toEqual([
+    "Finished computing initial states: 2 states generated, with 2 of them distinct.",
+    "Starting level 2: 2 states generated, 2 distinct states found.",
+    "Deadlock reached.",
+    "The behavior up to this point is:",
+    "x = 1\n",
+    "3 states generated, 2 distinct states found.",
+  ]);
+});
+
+const checkContinued = (definitions: string, config: string) => {
+  const lines: string[] = [];
+  const exitCode = checkDepthFirst({
+    source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n${definitions}\n====`,
+    config: `${config}\nCHECK_DEADLOCK FALSE`,
+    maxDepth: 5,
+    isContinued: true,
+    onOutput: (output) => {
+      if (output.kind === "message") lines.push(output.message);
+      if (output.kind === "behavior") lines.push(...output.states);
+      if (output.kind === "nested-expressions") {
+        lines.push(`${output.callStack.length} nested expressions`);
+      }
+    },
+  });
+  return [exitCode, lines];
+};
+
+const UNEXPECTED_OVERFLOW =
+  "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.StackOverflowError\njava.lang.StackOverflowError";
+
+it.each([
+  [
+    "the next-state relation",
+    "Next == x' = Spin(x)",
+    "INIT Init\nNEXT Next",
+    ["x = 0\n", UNEXPECTED_OVERFLOW, "0 nested expressions"],
+    "1 states generated, 1 distinct states found.",
+  ],
+  [
+    "an invariant",
+    "Next == x < 3 /\\ x' = x + 1\nInv == x = 0 \\/ Spin(x) = 0",
+    "INIT Init\nNEXT Next\nINVARIANT Inv",
+    ["x = 0\n", "x = 1\n", UNEXPECTED_OVERFLOW],
+    "3 states generated, 2 distinct states found.",
+  ],
+  [
+    "an action property",
+    "Next == x < 3 /\\ x' = x + 1\nSpec == Init /\\ [][Next]_x\nProp == [][Spin(x) = 0]_x",
+    "SPECIFICATION Spec\nPROPERTY Prop",
+    ["x = 0\n", "x = 1\n", UNEXPECTED_OVERFLOW, "0 nested expressions"],
+    "3 states generated, 2 distinct states found.",
+  ],
+])(
+  "reports a stack overflow in %s again as an unexpected StackOverflowError under -continue, as TLC's DFIDWorker#run does",
+  (_name, definitions, config, behavior, counts) => {
+    expect(
+      checkContinued(
+        `RECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0\n${definitions}`,
+        config,
+      ),
+    ).toEqual([
+      255,
+      [
+        "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+        "Starting level 2: 1 states generated, 1 distinct states found.",
+        "This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.",
+        "The behavior up to this point is:",
+        ...behavior,
+        counts,
+      ],
+    ]);
+  },
+);
+
+it.each([
+  [
+    "an action property",
+    "Next == x < 2 /\\ x' = x + 1\nSpec == Init /\\ [][Next]_x\nProp == [][1 \\div (1 - x') >= 0]_x",
+    "SPECIFICATION Spec\nPROPERTY Prop",
+    13,
+    "Evaluating action property Prop failed.",
+    "3 states generated, 2 distinct states found.",
+  ],
+  [
+    "an invariant outside the constraint",
+    "Next == x' \\in {x + 1, x + 2}\nInv == x # 1 \\/ 1 \\div 0 = 0\nCon == x # 1",
+    "INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTRAINT Con",
+    76,
+    "Evaluating invariant Inv failed.",
+    "5 states generated, 1 distinct states found.",
+  ],
+])(
+  "exits with the status of %s that fails to evaluate again in the replay under -continue, where TLC's DFIDModelChecker#printTrace throws a ClassCastException and TLC exits 255",
+  (_name, definitions, config, exitCode, error, counts) => {
+    expect(checkContinued(`Init == x = 0\n${definitions}`, config)).toEqual([
+      exitCode,
+      [
+        "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+        "Starting level 2: 1 states generated, 1 distinct states found.",
+        error,
+        "The behavior up to this point is:",
+        "x = 0\n",
+        "x = 1\n",
+        "3 nested expressions",
+        counts,
+      ],
+    ]);
+  },
+);
+
+it("checks the assumptions of a specification without variables and then completes with no initial state, as TLC's DFIDModelChecker does without an initial predicate", () => {
+  const outputs: DepthFirstOutput[] = [];
+  const printed: string[] = [];
+  const exitCode = checkDepthFirst({
+    source: "---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT N\nASSUME PrintT(N + 1)\n====",
+    config: "CONSTANT N = 3",
+    maxDepth: 3,
+    onPrint: (text) => printed.push(text),
+    onOutput: (output) => outputs.push(output),
+  });
+  expect([
+    exitCode,
+    printed,
+    outputs.map((output) =>
+      output.kind === "message"
+        ? `${output.code} ${output.message}`
+        : output.kind === "success"
+          ? `success ${output.optimistic} ${output.actual}`
+          : output.kind,
+    ),
+  ]).toEqual([
+    0,
+    ["4"],
+    [
+      "2208 Finished computing initial states: 0 states generated, with 0 of them distinct.",
+      "success 0 0",
+      "2204 0 states generated, 0 distinct states found.",
+    ],
+  ]);
+});
+
+const searchTwoInitialStates = (source: string) => {
+  const outputs: DepthFirstOutput[] = [];
+  const exitCode = checkDepthFirst({
+    source,
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 3,
+    onOutput: (output) => outputs.push(output),
+  });
+  return [
+    exitCode,
+    outputs.map((output) =>
+      output.kind === "message"
+        ? `${output.code} ${output.message}`
+        : output.kind === "success"
+          ? `success ${formatProbability(output.optimistic)} ${formatProbability(output.actual)}`
+          : output.kind,
+    ),
+  ];
+};
+
+it("reports the distance of two fingerprints that share a negative low word, which TLC's MemFPIntSet#checkFPs reads as equal before it divides by zero", () => {
+  expect(
+    searchTwoInitialStates(
+      "---- MODULE M ----\nVARIABLES x, y\nInit == \\/ x = 0 /\\ y = 1\n        \\/ x = 27370 /\\ y = 42572\nNext == UNCHANGED <<x, y>>\n====",
+    ),
+  ).toEqual([
+    0,
+    [
+      "2208 Finished computing initial states: 2 states generated, with 2 of them distinct.",
+      "2205 Starting level 2: 2 states generated, 2 distinct states found.",
+      "success 2.2E-19 2.2E-19",
+      "2204 4 states generated, 2 distinct states found.",
+    ],
+  ]);
+});
+
+it("reports the distance of two fingerprints with different negative low words, which TLC's MemFPIntSet#checkFPs measures by their low words alone as 2.2E-8", () => {
+  expect(
+    searchTwoInitialStates(
+      "---- MODULE M ----\nVARIABLES x, y\nInit == \\/ x = 0 /\\ y = 1\n        \\/ x = 0 /\\ y = 4\nNext == UNCHANGED <<x, y>>\n====",
+    ),
+  ).toEqual([
+    0,
+    [
+      "2208 Finished computing initial states: 2 states generated, with 2 of them distinct.",
+      "2205 Starting level 2: 2 states generated, 2 distinct states found.",
+      "success 2.2E-19 1.1E-19",
+      "2204 4 states generated, 2 distinct states found.",
+    ],
+  ]);
+});
+
+it("reports a positive probability for two fingerprints in a bucket that differ by 2^63, where TLC's MemFPIntSet#checkFPs takes Math.abs(Long.MIN_VALUE)", () => {
+  expect(
+    searchTwoInitialStates(
+      "---- MODULE M ----\nVARIABLES x, y, z\nInit == \\/ x = 0 /\\ y = 0 /\\ z = 0\n        \\/ x = 3424530 /\\ y = 1985122 /\\ z = 1350749\nNext == UNCHANGED <<x, y, z>>\n====",
+    ),
+  ).toEqual([
+    0,
+    [
+      "2208 Finished computing initial states: 2 states generated, with 2 of them distinct.",
+      "2205 Starting level 2: 2 states generated, 2 distinct states found.",
+      "success 2.2E-19 1.1E-19",
+      "2204 4 states generated, 2 distinct states found.",
+    ],
+  ]);
+});
+
+const checkPostcondition = (config: string, maxDepth: number) => {
+  const prints: string[] = [];
+  const messages: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x\' = x + 1\nNever == x = 7\nPost == TLCGet("level") < 0\nStats == PrintT(<<TLCGet("level"), TLCGet("diameter"), TLCGet("stats").generated, TLCGet("stats").distinct, TLCGet("stats").queue>>)\nBad == x = 1 => CHOOSE v \\in {} : TRUE\n====',
+    config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n${config}`,
+    maxDepth,
+    onPrint: (text) => prints.push(text),
+    onOutput: (output) => {
+      if (output.kind === "message") messages.push(output.message);
+      if (output.kind === "success") messages.push("success");
+    },
+  });
+  return [exitCode, prints, messages];
+};
+
+const NEVER_WITNESSED =
+  "The _POSSIBLE predicate Never at line 6, col 10 to line 6, col 14 of module M was never witnessed.\nOthers may be unwitnessed too; only witnessed predicates appear with a\nnon-zero count in the record printed above.\nSee https://explain.tlapl.us/possible-conditions for additional details.";
+
+const POST_FALSE = "Postcondition Post at line 7, col 9 to line 7, col 27 of module M is false.";
+
+const LEVELS = [
+  "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+  "Starting level 2: 1 states generated, 1 distinct states found.",
+  "Starting level 3: 2 states generated, 2 distinct states found.",
+];
+
+const LEVEL_4 = "Starting level 4: 4 states generated, 3 distinct states found.";
+
+it.each([
+  [
+    "_POSSIBLE Never",
+    3,
+    ["[Never |-> 0]"],
+    [NEVER_WITNESSED, "4 states generated, 3 distinct states found."],
+  ],
+  [
+    "_POSSIBLE Never",
+    9,
+    ["[Never |-> 0]"],
+    [LEVEL_4, NEVER_WITNESSED, "6 states generated, 3 distinct states found."],
+  ],
+  ["POSTCONDITION Post", 3, [], [POST_FALSE, "4 states generated, 3 distinct states found."]],
+  [
+    "POSTCONDITION Post",
+    9,
+    [],
+    [LEVEL_4, POST_FALSE, "6 states generated, 3 distinct states found."],
+  ],
+])(
+  "fails %s under -dfid %i as model checking does, where TLC's DFIDModelChecker checks no postconditions",
+  (config, maxDepth, prints, messages) => {
+    expect(checkPostcondition(config, maxDepth)).toEqual([10, prints, [...LEVELS, ...messages]]);
+  },
+);
+
+it("evaluates a postcondition under -dfid with the -1 that TLCGet reports for DFID's statistics", () => {
+  expect(checkPostcondition("POSTCONDITION Stats", 9)).toEqual([
+    0,
+    ["<<0, -1, -1, -1, -1>>"],
+    [...LEVELS, LEVEL_4, "success", "6 states generated, 3 distinct states found."],
+  ]);
+});
+
+it("stops at a _POSSIBLE predicate that fails under -dfid as TLC's DFIDWorker stops at the constraint that tracks it", () => {
+  expect(checkPostcondition("_POSSIBLE Bad", 9)).toEqual([
+    255,
+    [],
+    [
+      "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+      "Starting level 2: 1 states generated, 1 distinct states found.",
+      "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nThe error occurred when TLC was computing the set of next states.\nThe exception was a java.lang.RuntimeException\n: Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 9, col 17 to line 9, col 38 of module M",
+      "The behavior up to this point is:",
+      "3 states generated, 1 distinct states found.",
+    ],
+  ]);
 });

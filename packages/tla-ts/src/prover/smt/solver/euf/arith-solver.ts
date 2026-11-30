@@ -218,7 +218,7 @@ export class ArithSolver extends ArithAxioms {
       ? this.oneVar
       : value.isZero()
         ? this.zeroVar
-        : this.value2var.get(value.toString());
+        : this.value2var.get(value.getKey());
     if (thVar === undefined) return;
     if (this.solver.getExternal(column) < 0) return;
     this.addEq(this.registerVar(thVar), column, explanation, true);
@@ -272,7 +272,7 @@ export class ArithSolver extends ArithAxioms {
     const constraint = isTrue ? bound.constraintTrue : bound.constraintFalse;
     if (solver.constraintIsRedundant(constraint)) return;
     solver.activate(constraint);
-    if (solver.status === LP_INFEASIBLE) return;
+    if (solver.status === LP_INFEASIBLE || !solver.settings.isPropagatingEqs) return;
     const kind = this.boundToConstraintKind(bound.isInt, bound.isLower, isTrue);
     const value = getBoundValue(bound, isTrue);
     if (value.y.isZero()) this.propagateEqs(bound.column, constraint, kind, bound, value.x);
@@ -566,7 +566,7 @@ export class ArithSolver extends ArithAxioms {
         inserted.push(thVar);
         return thVar;
       }
-      const key = `${this.isIntVar(thVar)}:${this.getIvalue(thVar)}`;
+      const key = `${this.isIntVar(thVar)}:${this.getIvalue(thVar).getKey()}`;
       const other = byValue.get(key);
       if (other !== undefined) return other;
       byValue.set(key, thVar);
@@ -711,6 +711,7 @@ export class ArithSolver extends ArithAxioms {
     else result = CR_GIVEUP;
     if (this.assumeEqs()) return CR_CONTINUE;
     if (!this.checkDelayedEqs()) return CR_CONTINUE;
+    if (this.ctx.isArithIgnoringInt && liaStatus === L_UNDEF) return CR_GIVEUP;
     return this.notHandled !== null ? CR_GIVEUP : result;
   }
 
@@ -760,6 +761,7 @@ export class ArithSolver extends ArithAxioms {
     const move = lia.check();
     this.explanation.clear();
     this.explanation.addExplanation(lia.explanation);
+    if (move.kind !== "sat" && this.ctx.isArithIgnoringInt) return L_UNDEF;
     switch (move.kind) {
       case "sat":
         return L_TRUE;
@@ -873,6 +875,7 @@ export class ArithSolver extends ArithAxioms {
       this.s.setPhaseLiteral(lit);
     }
     for (const lemma of nla.lemmas) this.falseCaseOfCheckNla(lemma);
+    if (!this.solver.settings.isPropagatingEqs) return;
     for (const equality of nla.fixedEqualities)
       this.addEquality(equality.lpVar, equality.value, equality.explanation);
     for (const equality of nla.equalities)

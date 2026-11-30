@@ -19,6 +19,7 @@ import {
   EMPTY_STATE,
   getNamedRegisters,
   NAMED_REGISTER_PREFIX,
+  PERIODIC_STATE,
   type CheckerRuntime,
 } from "../runtime";
 import { createActionRecord, createTlcRecord, setTlcValue } from "./tlcext-operators";
@@ -35,8 +36,10 @@ import {
   getSequenceElements,
   isFunctionValue,
   normalizeDeeply,
+  setCostModel,
   toFiniteFunction,
   toFiniteSet,
+  toFunctionRecord,
   type Value,
   rankString,
 } from "../values";
@@ -46,9 +49,24 @@ import { zeroPad } from "./messages";
 const formatCalendarVersion = (date: Date) =>
   `${date.getUTCFullYear()}.${zeroPad(date.getUTCMonth() + 1)}.${zeroPad(date.getUTCDate())}.${zeroPad(date.getUTCHours())}${zeroPad(date.getUTCMinutes())}${zeroPad(date.getUTCSeconds())}`;
 
-const getRegisterFunction = <Key extends Value>(registers: Map<Key, Value>) =>
+export const getRegisterFunction = <Key extends Value>(workerRegisters: Map<Key, Value>[]) =>
   createFunction(
-    [...registers].map((entry): [Value, Value] => [entry[0], createTuple([entry[1]])]),
+    [...workerRegisters[0].keys()].map((key): [Value, Value] => [
+      key,
+      createTuple(
+        workerRegisters.map((registers) => {
+          const value = registers.get(key);
+          // Deviation from TLC: AbstractChecker#getAllValues and Simulator#getAllValues put null in the tuple of a worker that never set the first worker's register, which TLC's operators then crash on or compare unequal.
+          if (value === undefined) throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
+          return value;
+        }),
+      ),
+    ]),
+  );
+
+const getWorkers = (runtime: CheckerRuntime) =>
+  Array.from({ length: runtime.workers }, (_value, index) =>
+    index === 0 ? runtime : (runtime.idleWorker ?? runtime),
   );
 
 const CHECKER_KEYS = new Set([
@@ -79,7 +97,11 @@ const getRuntimeValue = (
   const duration = Math.floor((Date.now() - runtime.startedAt) / 1000);
   switch (key) {
     case "level":
-      return state === undefined ? 0 : state === EMPTY_STATE ? 1 : runtime.getLevel(state);
+      return state === undefined
+        ? 0
+        : state === EMPTY_STATE || state === PERIODIC_STATE
+          ? 1
+          : runtime.getLevel(state);
     case "diameter":
       return runtime.diameter;
     case "generated":
@@ -104,7 +126,7 @@ const getRuntimeValue = (
       return createTlcRecord([
         ["mode", "bfs"],
         ["deadlock", runtime.checkDeadlock],
-        ["worker", 1],
+        ["worker", runtime.workers],
         ["seed", String(runtime.seed)],
         ["fingerprint", String(BigInt.asIntN(64, getFingerprintPolynomial()))],
         ["install", "unknown"],
@@ -124,9 +146,9 @@ const getRuntimeValue = (
     case "action":
       return createActionRecord(undefined);
     case "all":
-      return getRegisterFunction(runtime.registers);
+      return getRegisterFunction(getWorkers(runtime).map((worker) => worker.registers));
     case "all:named":
-      return getRegisterFunction(getNamedRegisters(runtime));
+      return getRegisterFunction(getWorkers(runtime).map((worker) => getNamedRegisters(worker)));
   }
   if (key.startsWith(NAMED_REGISTER_PREFIX)) {
     const value = state === EMPTY_STATE ? undefined : getNamedRegisters(runtime).get(key);
@@ -165,10 +187,11 @@ const getPermutations = (elements: Value[]): Value[][] =>
 const convertLikeTlcEval = (value: Value): Value => {
   if (typeof value !== "object") return value;
   switch (value.kind) {
-    case "Function":
-      return value.functionClass === undefined
-        ? value
-        : createSortedFunction(value.domain, value.range);
+    case "Function": {
+      if (value.functionClass === undefined) return value;
+      const record = toFunctionRecord(value);
+      return setCostModel(createSortedFunction(record.domain, record.range), value.costModel);
+    }
     case "ModelValue":
     case "MixedSet":
     case "InfiniteSet":
@@ -215,8 +238,8 @@ export const createTlcOperators = (
   defineOperator("@@", 2, (args) => {
     const leftValue = getValue(args, 0, "@@");
     const rightValue = getValue(args, 1, "@@");
-    const left = isFunctionValue(leftValue) ? toFiniteFunction(leftValue) : undefined;
-    const right = isFunctionValue(rightValue) ? toFiniteFunction(rightValue) : undefined;
+    const left = isFunctionValue(leftValue) ? toFunctionRecord(leftValue) : undefined;
+    const right = isFunctionValue(rightValue) ? toFunctionRecord(rightValue) : undefined;
     if (!left) throw createModuleArgumentError("first", "@@", "function", leftValue);
     if (!right) throw createModuleArgumentError("second", "@@", "function", rightValue);
     return combineFunctions(left, right);
@@ -233,7 +256,11 @@ export const createTlcOperators = (
     isStateLevel: false,
   },
   defineOperator("Permutations", 1, (args) => {
-    const elements = toEnumeratedSet(getValue(args, 0, "Permutations"), "Permutations").elements;
+    const elements = toEnumeratedSet(
+      getValue(args, 0, "Permutations"),
+      "Permutations",
+      "a finite set",
+    ).elements;
     return createSet(
       getPermutations(elements).map((permutation) =>
         createFunction(
@@ -276,11 +303,18 @@ export const createTlcOperators = (
         ),
         "public static tlc2.value.impl.Value tlc2.module.TLCGetSet.TLCGetEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel)",
       ),
-  // Deviation from TLC: TLCGetSet#TLCSet lacks a minLevel, so TLC evaluates a constant definition that sets a named register as it starts, before any checker holds the register, and drops the write.
-  defineStateOperator("TLCSet", 2, (args, context) => {
-    setTlcValue(runtime, getValue(args, 0, "TLCSet"), getValue(args, 1, "TLCSet"), context?.state);
-    return true;
-  }),
+  {
+    ...defineStateOperator("TLCSet", 2, (args, context) => {
+      setTlcValue(
+        runtime,
+        getValue(args, 0, "TLCSet"),
+        getValue(args, 1, "TLCSet"),
+        context?.state,
+      );
+      return true;
+    }),
+    isStateLevel: false,
+  },
   defineConstant("Any", ANY_SET),
   defineOperator("RandomElement", 1, (args) =>
     getRandomElement(getValue(args, 0, "RandomElement"), runtime.getRandom()),

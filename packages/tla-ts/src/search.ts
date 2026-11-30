@@ -1,4 +1,5 @@
 import {
+  getChildren,
   getOpDefBody,
   isLocallyResolved,
   type Assumption,
@@ -34,12 +35,14 @@ import {
   isConstantLevel,
   isExpressionImpure,
   isImpureDefinition,
+  isDeserializer,
   isWideDefinition,
   isWideString,
 } from "./dependencies";
 import {
   createEnvironment,
   type EnvironmentBase,
+  type InstanceAction,
   type ResolvedModuleOperator,
   type RuntimeInvariant,
 } from "./environment";
@@ -62,10 +65,12 @@ import {
   expectBoolean,
   expectBooleanBody,
   getBuiltin,
+  getBuiltinName,
   getConfigNameDefinition,
   getDefinition,
   getLookupValue,
   getRootKey,
+  isImpure,
   type Builtin,
   type Context,
   type Environment,
@@ -96,7 +101,12 @@ import {
   getSubstitutedName,
   substitutionFrames,
 } from "./instances";
-import { getPossibleCounts, type CheckerRuntime } from "./runtime";
+import {
+  getPossibleCounts,
+  getPossibleTotals,
+  PERIODIC_STATE,
+  type CheckerRuntime,
+} from "./runtime";
 import { createIncompleteSuccessorError, type SuccessorGenerator } from "./successors";
 import {
   getSpecDescription,
@@ -129,9 +139,11 @@ import {
   getModelValues,
   getRankedStrings,
   getWrittenPairs,
+  hasLazyPart,
+  isEqualLikeTlc,
   isFunctionValue,
   isUpdatedElementOf,
-  markNormalized,
+  normalizeDeeply,
   setAliasedState,
   setAliasName,
   setStringOrder,
@@ -147,6 +159,7 @@ export interface CliSettings {
   hasUserFile?: boolean;
   runtimeInvariants?: RuntimeInvariant[];
   errorCodes?: number[];
+  systemProperties?: ReadonlyMap<string, string>;
   // The base of the group of files this check's spec is one of, which the check starts from, and
   // the strings of the spec in the order the check ranks them, its own and then the base's.
   base?: CheckBase;
@@ -194,6 +207,7 @@ interface EnvironmentSettings
       | "writeFile"
       | "makeDirectory"
       | "seed"
+      | "workers"
       | "isTool"
       | "traceSpec"
       | "isSanyReported"
@@ -370,31 +384,27 @@ export const reportStartup = (
   );
   evaluateStartupDefinitions(specification.startupModules, environment);
   config.invariants.forEach((name) => {
-    if (!getConfigPredicate("invariant", name, environment)) {
-      onProgress?.({ kind: "constant-level-invariant", name });
-    }
-  });
-};
-
-const getInvariants = (names: string[], environment: Environment) =>
-  names.flatMap((name) => {
     const definition = getConfigPredicate("invariant", name, environment);
-    if (!definition) return [];
+    if (!definition) {
+      onProgress?.({ kind: "constant-level-invariant", name });
+      return;
+    }
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =
         (levels.params?.size ?? 0) === 0
           ? ""
           : "\nNote that a bug can cause TLC to incorrectly report this error.\nIf you believe your TLA+ or PlusCal specification to be correct,\nplease check if this bug described in LevelNode.java starting at line 590ff affects you.";
+      // TLC names the definition a <- substitutes for the invariant, not the configured name.
       throw setExitCode(
         new TlaConfigError(
-          `The invariant ${name} is not a state predicate (one with no primes or temporal operators).${note}`,
+          `The invariant ${definition.name} is not a state predicate (one with no primes or temporal operators).${note}`,
         ),
         EXIT_STATUS.safetyEvaluationFailure,
       );
     }
-    return [createNamedIdentifier(name, environment)];
   });
+};
 
 const getConjuncts = (expression: Expression, environment: Environment): Expression[] => {
   if (expression.kind === "And")
@@ -668,17 +678,19 @@ const getProperties = (
     if (getSanyLevel(body, undefined, environment) === VARIABLE_LEVEL) {
       onProgress?.({ kind: "state-level-property", name });
     }
+    const bodyFrames = substitutionFrames.get(body) ?? [];
     expandTemporal(body, undefined, environment, true).forEach((item) => {
       const conjunct = item.expression;
       if (item.theorem) throw createTheoremError(item.theorem, "property");
       if (isConstantTrue(item, environment, "property")) return;
       // Deviation from TLC: SpecProcessor#processConfigProps looks an instance's constant up without its substitute and rejects it as "cannot be used as a property", where tla-ts checks the substitute.
       const partName = item.name ?? name;
+      const frames = [...bodyFrames, ...item.frames.filter((frame) => !bodyFrames.includes(frame))];
       const withFrames = (check: Expression) =>
         withExpandedSubstitutions(
           item.substitutions,
           check,
-          item.frames.filter((frame) => !substitutionFrames.get(check)?.includes(frame)),
+          frames.filter((frame) => !substitutionFrames.get(check)?.includes(frame)),
           environment,
         );
       if (conjunct.kind === "Always" && conjunct.expression.kind === "BoxAction") {
@@ -790,11 +802,8 @@ const getBodyRange = (name: string, environment: Environment) => {
     : definition.bodyRange;
 };
 
-const getPossiblePredicates = (names: string[], environment: Environment) =>
-  names.map((name, index) => {
-    if (names.indexOf(name) !== index) {
-      throw new TlaConfigError(`_POSSIBLE lists ${name} more than once`);
-    }
+const getPossiblePredicates = (names: string[], environment: Environment) => {
+  const predicates = names.map((name) => {
     getConfigDefinition("possible", name, environment);
     const possible = createNamedIdentifier(name, environment);
     if (getSanyLevel(possible.expression, undefined, environment) === TEMPORAL_LEVEL) {
@@ -804,6 +813,17 @@ const getPossiblePredicates = (names: string[], environment: Environment) =>
     }
     return possible;
   });
+  // TLC's generated _POSSIBLE module defines one operator per listed name, so SANY rejects a name listed twice.
+  if (new Set(names).size !== names.length) {
+    throw setExitCode(
+      new TlaConfigError(
+        "Parsing or semantic analysis failed._POSSIBLE: semantic analysis of generated module failed",
+      ),
+      EXIT_STATUS.specParseError,
+    );
+  }
+  return predicates;
+};
 
 const getMembership = (
   expression: Expression,
@@ -869,17 +889,43 @@ const isWideConfigValue = (value: ConfigValue): boolean =>
     ? isWideString(value.value)
     : value.kind === "Set" && value.elements.some(isWideConfigValue);
 
+const isWideExpression = (
+  expression: Expression,
+  environment: Environment,
+  checked: Set<Expression>,
+): boolean => {
+  if (expression.kind === "Selection") {
+    if (checked.has(expression.expression)) return false;
+    checked.add(expression.expression);
+  }
+  return (
+    (expression.kind === "String" && isWideString(expression.value)) ||
+    (expression.kind === "Apply" &&
+      isDeserializer(getBuiltinName(expression.operator, environment))) ||
+    (expression.kind === "Identifier" &&
+      isDeserializer(getBuiltinName(expression.name, environment))) ||
+    getChildren(expression).some((child) => isWideExpression(child, environment, checked))
+  );
+};
 // TLC fingerprints a string by the low byte of each character, so it merges states whose strings differ only above U+00FF.
 const hasWideString = (config: ModelConfig, environment: Environment) => {
   const checked = new Set<Expression>();
+  // A name stands for a deserializer through a substitution or a module's key, which the facts of a
+  // definition's module can't tell, so where the check holds one every definition is walked.
+  const hasDeserializer = [...environment.builtins.values()].some((builtin) =>
+    isDeserializer(builtin.name),
+  );
   return (
     config.constants.some(
       (constant) =>
         isWideConfigValue(constant.value) || (constant.args ?? []).some(isWideConfigValue),
     ) ||
-    [...environment.definitions.values()].some(
-      (definition) =>
-        !environment.narrowDefinitions.has(definition) && isWideDefinition(definition, checked),
+    [...environment.definitions.values()].some((definition) =>
+      hasDeserializer
+        ? isWideExpression(definition.body, environment, checked) ||
+          (definition.kind === "Function" &&
+            definition.bounds.some((bound) => isWideExpression(bound.set, environment, checked)))
+        : !environment.narrowDefinitions.has(definition) && isWideDefinition(definition, checked),
     )
   );
 };
@@ -900,7 +946,9 @@ export interface Search {
     isTool: boolean,
   ) => GraphState;
   spec: Specification;
-  getFingerprintState: (state: Value[]) => Value[];
+  getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
+  getViewState: (state: Value[]) => Value[];
+  getViewFingerprint: (viewState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
   isSymmetric: boolean;
@@ -908,6 +956,7 @@ export interface Search {
   isConstrained: boolean;
   isNextReplayed: boolean;
   isTraceRebuildShown: boolean;
+  isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
         init: Expression;
@@ -931,11 +980,13 @@ export interface Search {
     addFingerprint: () => void,
     onViolated: (violation: Pick<InitialStateViolation, "status" | "name">) => void,
   ) => void;
+  isInReplayedModel: (state: Value[], next: State, tracing: Environment) => boolean;
   checkReplayedSuccessor: (
     state: Value[],
     next: Value[],
     tracing: Environment,
     addFingerprint: () => boolean,
+    isGoingOnAfter: (violation: Pick<InitialStateViolation, "status" | "name">) => boolean,
   ) => boolean;
   satisfiesConstraints: (state: State, parent?: Value[]) => boolean;
   findFailedInitialPredicate: (state: Value[]) => NamedExpression | undefined;
@@ -946,6 +997,7 @@ export interface Search {
   trackActionPossible: (state: Value[], next: Value[]) => void;
   findUnwitnessedPossible: () => Postcondition | undefined;
   getReward: (state: Value[] | undefined, next: Value[], fallback: number) => number;
+  findFalsePeriodic: () => Expression | undefined;
   findPostconditionViolation: (isAfterViolation?: boolean) => Postcondition | undefined;
 }
 
@@ -1105,6 +1157,7 @@ export const createCheckEnvironment = (
       makeDirectory: options.makeDirectory,
     },
     seed: options.seed,
+    workers: options.workers,
     isTool: options.isTool,
     hasUserFile: options.hasUserFile,
     traceFile: options.traceSpec?.traceFile,
@@ -1114,6 +1167,7 @@ export const createCheckEnvironment = (
     moduleOperators: options.moduleOperators,
     readLine: options.readLine,
     printPrompt: options.printPrompt,
+    systemProperties: options.systemProperties,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
     base: options.base?.environment,
@@ -1226,15 +1280,14 @@ export interface TraceSpecOutput {
   text: string;
 }
 
-export const createTraceSpecWriter =
-  (
-    traceSpec: TraceSpecOptions | undefined,
-    specName: string,
-    config: ModelConfig,
-    environment: Environment,
-  ) =>
-  (states: Record<string, Value>[], loopStart: number | undefined) =>
-    traceSpec &&
+export const createTraceSpecWriter = (
+  traceSpec: TraceSpecOptions | undefined,
+  specName: string,
+  config: ModelConfig,
+  environment: Environment,
+) =>
+  traceSpec &&
+  ((states: Record<string, string>[], loopStart: number | undefined) =>
     writeTraceSpec({
       module: traceSpec.module,
       specName,
@@ -1242,11 +1295,11 @@ export const createTraceSpecWriter =
       states,
       loopStart,
       modelValues: getModelValues(),
+      // TLC's Defns holds only the root's names and the Java overrides of every loaded module.
       isDefined: (name) =>
-        [...environment.constants.keys(), ...environment.definitions.keys()].some(
-          (key) => getKeyName(key) === name,
-        ),
-    });
+        environment.rootKeys.has(name) ||
+        [...environment.builtins.keys()].some((key) => getKeyName(key) === name),
+    }));
 
 export const prepareSearch = (options: CheckOptions) => {
   const config =
@@ -1275,9 +1328,10 @@ export const prepareSearch = (options: CheckOptions) => {
     options.onProgress,
     specification.moduleOperators,
     specification.runtimeInvariants,
+    specification.instanceActions,
   );
   const getCoverage = () =>
-    coverage && getCoverageReport(coverage, environment, search?.getTlcOrder() ?? []);
+    coverage && getCoverageReport(coverage, environment, search.getTlcOrder());
   return {
     config,
     specification,
@@ -1372,6 +1426,22 @@ export const reportAssumptionViolation = (
   return EXIT_STATUS.assumptionViolation;
 };
 
+export const reportPostconditionViolation = (
+  search: Search,
+  print: (text: string) => void,
+  message: (code: number, text: string, toolText: string) => void,
+) => {
+  const postcondition = search.findPostconditionViolation();
+  if (!postcondition) return undefined;
+  if (postcondition.counts !== undefined) print(postcondition.counts);
+  message(
+    postcondition.code,
+    postcondition.message,
+    formatInnerMessage(postcondition.code, postcondition.message, true),
+  );
+  return postcondition;
+};
+
 export const createMissingOperatorError = (operator: ModuleOperator) =>
   setExitCode(
     new TlaEvaluationError(
@@ -1384,10 +1454,11 @@ export const createSearch = (
   config: ModelConfig,
   environment: Environment,
   getVariableOrder: () => string[],
-  onProgress?: CheckOptions["onProgress"],
-  moduleOperators: ResolvedModuleOperator[] = [],
-  runtimeInvariants: RuntimeInvariant[] = [],
-): Search | undefined => {
+  onProgress: CheckOptions["onProgress"],
+  moduleOperators: ResolvedModuleOperator[],
+  runtimeInvariants: RuntimeInvariant[],
+  instanceActions: ReadonlyMap<string, InstanceAction>,
+): Search => {
   const getModuleOperators = (kind: ResolvedModuleOperator["kind"]) =>
     moduleOperators
       .filter((operator) => operator.kind === kind)
@@ -1395,7 +1466,7 @@ export const createSearch = (
         if (operator.key === undefined) throw createMissingOperatorError(operator);
         return { name: operator.operator, key: operator.key };
       });
-  const configInvariants = getInvariants(config.invariants, environment);
+  const configInvariants = getNamedExpressions("invariant", config.invariants, environment);
   const spec = getSpecification(config, environment, getVariableOrder, onProgress);
   const properties = getProperties(config, environment, onProgress);
   const live = config.properties[0];
@@ -1467,7 +1538,21 @@ export const createSearch = (
     items.flatMap((item): CoveredCheck[] => {
       if (!coverage) return [];
       const expression = isDefined ? getPredicate(item.expression, environment) : item.expression;
-      const label = getCoverageLabel(isDefined ? item.name : undefined, expression, environment);
+      const rootKey = isDefined ? getRootKey(item.name, environment) : undefined;
+      // Action#getDeclaration locates a name an unnamed INSTANCE brings in at the INSTANCE, where SANY builds the root module's OpDefNode.
+      const instanceAction =
+        rootKey === undefined
+          ? undefined
+          : instanceActions.get(environment.substitutions.get(rootKey) ?? rootKey);
+      const label = instanceAction
+        ? getCoverageLabel(
+            instanceAction.name,
+            expression,
+            environment,
+            instanceAction.head,
+            instanceAction.body,
+          )
+        : getCoverageLabel(isDefined ? item.name : undefined, expression, environment);
       const node = addCoverageRelation(coverage, kind, label, expression, item.scope);
       return [{ expression, scope: item.scope, node }];
     });
@@ -1512,6 +1597,26 @@ export const createSearch = (
     coverage && covered
       ? runAtCoverageNode(coverage, covered.node, () => holdsLikeTlc(covered.expression, context))
       : holdsLikeTlc(expression, context);
+  const isInReplayedModel = (state: Value[], next: State, tracing: Environment) => {
+    const isStateInModel = constraintPredicates.every((constraint) =>
+      holdsReplayed(
+        coveredConstraintChecks.get(constraint.predicate),
+        constraint.predicate,
+        getContext(tracing, next, undefined, constraint.scope),
+      ),
+    );
+    if (!isStateInModel) return false;
+    trackPossible(statePossible, runtime, getContext(tracing, next, undefined));
+    const isInModel = actionConstraints.every((constraint, index) =>
+      holdsReplayed(
+        coveredActionConstraints[index],
+        constraint.expression,
+        getContext(tracing, state, next, constraint.scope),
+      ),
+    );
+    if (isInModel) trackPossible(actionPossible, runtime, getContext(tracing, state, next));
+    return isInModel;
+  };
   const satisfiesCovered = (checks: CoveredCheck[], state: State, next?: State) => {
     if (!coverage) return undefined;
     for (const check of checks) {
@@ -1530,25 +1635,21 @@ export const createSearch = (
     config.rlReward === undefined
       ? undefined
       : createIdentifier(getRootKey(config.rlReward, environment));
-  if (config.periodic !== undefined) getConfigOperator("periodic", config.periodic, environment);
-  const possible = getPossiblePredicates(config.possible, environment);
-  // Tool.getInitStates evaluates the initial predicate of a spec without variables too, so an error
-  // in it fails the check.
-  if (environment.variables.length === 0) {
-    if (spec.init !== undefined)
-      evaluate(spec.init, getContext(environment, [], undefined, spec.scope));
-    return undefined;
-  }
-  const symmetryGroup =
-    config.symmetry === undefined
+  const periodic =
+    config.periodic === undefined
       ? undefined
-      : getSymmetryGroup(config.symmetry, environment, config.substitutions);
+      : getOperatorDefinition(getConfigOperator("periodic", config.periodic, environment)).body;
+  const possible = getPossiblePredicates(config.possible, environment);
   const viewDefinition =
     config.view === undefined
       ? undefined
       : getConfigDefinition("view function", config.view, environment);
   const viewName = config.view ?? getModuleOperators("view")[0]?.name;
   const view = viewName === undefined ? undefined : createNamedIdentifier(viewName, environment);
+  const symmetryGroup =
+    config.symmetry === undefined
+      ? undefined
+      : getSymmetryGroup(config.symmetry, environment, config.substitutions);
   const isActionPossible = (item: NamedExpression) =>
     getSanyLevel(item.expression, undefined, environment) >= ACTION_LEVEL;
   const statePossible = possible.filter((item) => !isActionPossible(item));
@@ -1565,23 +1666,27 @@ export const createSearch = (
       .sort((left, right) => getTlcPosition(left) - getTlcPosition(right));
     return tlcOrder;
   };
-  const getViewValue = (expression: Expression, state: Value[]) =>
-    evaluate(expression, getContext(environment, state, undefined));
+  const getViewValue = (expression: Expression, state: Value[], viewEnvironment = environment) =>
+    evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
     // TLC's TLCStateMut#fingerPrint deep-normalizes a state before it evaluates the view.
-    if (view !== undefined) state.forEach(markNormalized);
+    if (view !== undefined) state.forEach(normalizeDeeply);
     return symmetryGroup === undefined
       ? state
       : getRepresentative(state, symmetryGroup, getTlcOrder());
   };
-  const getTlcStateFingerprint = (state: Value[]) => {
+  const getViewState = (state: Value[], viewEnvironment = environment) => {
     const representative = getRepresentativeState(state);
-    return getTlcFingerprint(
-      view === undefined
-        ? getTlcOrder().map((index) => representative[index])
-        : [getViewValue(view.expression, representative)],
-    );
+    return view === undefined
+      ? representative
+      : [getViewValue(view.expression, representative, viewEnvironment)];
   };
+  const getViewFingerprint = (viewState: Value[]) =>
+    getTlcFingerprint(
+      view === undefined ? getTlcOrder().map((index) => viewState[index]) : viewState,
+    );
+  const getTlcStateFingerprint = (state: Value[], viewEnvironment = environment) =>
+    getViewFingerprint(getViewState(state, viewEnvironment));
   const findFailedInitialPredicate = (state: Value[]) =>
     properties.initialPredicates.find((predicate, index) => {
       const value =
@@ -1641,14 +1746,18 @@ export const createSearch = (
   const isFingerprintedLikeTlc = hasWideString(config, environment);
   runtime.getFingerprint = getTlcStateFingerprint;
   const findUnwitnessedPossible = () => {
-    const unwitnessed = possible.find((item) => !runtime.possibleCounts.get(item.name));
+    const totals = getPossibleTotals(runtime);
+    const unwitnessed = possible.find((item) => !totals.get(item.name));
     if (!unwitnessed) return undefined;
-    const range = getBodyRange(getRootKey(unwitnessed.name, environment), environment);
+    const key = getRootKey(unwitnessed.name, environment);
+    const range = getBodyRange(key, environment);
     const location = range ? ` at ${formatRange(range)}` : "";
+    // TLC names the definition a <- substitutes for the predicate, not the configured name.
+    const name = getDefinition(key, environment)?.name ?? unwitnessed.name;
     return {
       name: unwitnessed.name,
       code: MESSAGE_CODE.possibleUnwitnessed,
-      message: `The _POSSIBLE predicate ${unwitnessed.name}${location} was never witnessed.\nOthers may be unwitnessed too; only witnessed predicates appear with a\nnon-zero count in the record printed above.\nSee https://explain.tlapl.us/possible-conditions for additional details.`,
+      message: `The _POSSIBLE predicate ${name}${location} was never witnessed.\nOthers may be unwitnessed too; only witnessed predicates appear with a\nnon-zero count in the record printed above.\nSee https://explain.tlapl.us/possible-conditions for additional details.`,
       counts: prettyPrintT(formatValue(getPossibleCounts(runtime), true), runtime.hasUserFile),
     };
   };
@@ -1714,6 +1823,15 @@ export const createSearch = (
     return record ? setAliasedState(record, () => getStateRecord(state)) : getStateRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
+  // SpecProcessor#processConstantDefns keeps a SetPredValue lazy, so each pass over a constant filter runs its predicate again.
+  const hasReplayedStartupValue = [...environment.facts.ids.keys()].some((definition) => {
+    const startup = getStartupValue(definition, environment);
+    return (
+      startup !== undefined &&
+      isImpureDefinition(definition, environment, "replayed") &&
+      hasLazyPart(startup)
+    );
+  });
   return {
     properties,
     spec,
@@ -1734,6 +1852,7 @@ export const createSearch = (
     isNextReplayed:
       spec.next !== undefined &&
       (scopeExpressions === undefined ||
+        hasReplayedStartupValue ||
         isExpressionImpure([spec.next, ...scopeExpressions], environment, "replayed")),
     isTraceRebuildShown:
       scopeExpressions === undefined ||
@@ -1747,6 +1866,41 @@ export const createSearch = (
         environment,
         "replayed",
       ),
+    isImpure: () => {
+      const checkScopes = [
+        ...invariants,
+        ...constraints,
+        ...actionConstraints,
+        ...properties.initialPredicates,
+        ...properties.actionProperties,
+      ].map((check) => getScopeExpressions(check.scope));
+      return scopeExpressions === undefined ||
+        checkScopes.some((expressions) => expressions === undefined)
+        ? isImpure(environment)
+        : [...environment.facts.ids.keys()].some(
+            (definition) =>
+              getStartupValue(definition, environment) !== undefined &&
+              isImpureDefinition(definition, environment),
+          ) ||
+            isExpressionImpure(
+              [
+                ...(spec.init ? [spec.init] : []),
+                ...(spec.next ? [spec.next] : []),
+                ...invariantPredicates.map((invariant) => invariant.predicate),
+                ...constraintPredicates.map((constraint) => constraint.predicate),
+                ...actionConstraints.map((constraint) => constraint.expression),
+                ...properties.initialPredicates.map((predicate) => predicate.expression),
+                ...properties.actionProperties.flatMap((property) => [
+                  property.action,
+                  property.subscript,
+                ]),
+                ...scopeExpressions,
+                ...checkScopes.flatMap((expressions) => expressions ?? []),
+              ],
+              environment,
+              "any",
+            );
+    },
     getTypedChecks: (liveness) => {
       const isInterpreted =
         coverage !== undefined ||
@@ -1769,13 +1923,14 @@ export const createSearch = (
       const definitions = [...environment.facts.ids.keys()];
       // The interpreter evaluates again what the tier evaluated before it fell back. TLC evaluates
       // a constant definition without parameters once as it starts, so one with a startup value
-      // never draws again. An operator a scope binds without its expression can reach any
-      // definition.
+      // draws again only through a lazy part. An operator a scope binds without its expression
+      // can reach any definition.
       const isReplayed = (definition: Definition) =>
         getStartupValue(definition, environment) === undefined &&
         isImpureDefinition(definition, environment, "replayed");
       const hasReplayedEffects =
-        scopeExpressions === undefined
+        hasReplayedStartupValue ||
+        (scopeExpressions === undefined
           ? definitions.some(isReplayed)
           : definitions.some(
               (definition) =>
@@ -1801,7 +1956,7 @@ export const createSearch = (
               ],
               environment,
               "replayed",
-            );
+            ));
       return hasReplayedEffects
         ? undefined
         : {
@@ -1822,15 +1977,16 @@ export const createSearch = (
     getTlcOrder,
     getStoredFingerprints: (states, fingerprintStates) => {
       if (view !== undefined || isFingerprintedLikeTlc) {
-        return BigInt64Array.from(states, getTlcStateFingerprint);
+        return BigInt64Array.from(states, (state) => getTlcStateFingerprint(state));
       }
       return getTlcFingerprints(fingerprintStates, getTlcOrder());
     },
-    getFingerprintState: (state) => {
-      if (isFingerprintedLikeTlc) return [String(getTlcStateFingerprint(state))];
-      const representative = getRepresentativeState(state);
-      return view === undefined ? representative : [getViewValue(view.expression, representative)];
-    },
+    getFingerprintState: (state, viewEnvironment) =>
+      isFingerprintedLikeTlc
+        ? [String(getTlcStateFingerprint(state, viewEnvironment))]
+        : getViewState(state, viewEnvironment),
+    getViewState,
+    getViewFingerprint,
     findViolatedInvariant: (state, parent) => {
       const violated =
         coverage === undefined
@@ -1859,7 +2015,10 @@ export const createSearch = (
           constraint.scope,
         ),
       );
-      if (isInModel) addFingerprint();
+      if (isInModel) {
+        trackPossible(statePossible, runtime, getContext(tracing, state, undefined));
+        addFingerprint();
+      }
       for (const invariant of invariantPredicates) {
         const covered = coveredInvariantChecks.get(invariant.predicate);
         if (holdsIn(covered, invariant.predicate, invariant.scope)) continue;
@@ -1870,41 +2029,33 @@ export const createSearch = (
       );
       if (predicate) onViolated({ status: "liveness-violation", name: predicate.name });
     },
-    checkReplayedSuccessor: (state, next, tracing, addFingerprint) => {
-      const isInModel =
-        constraintPredicates.every((constraint) =>
-          holdsReplayed(
-            coveredConstraintChecks.get(constraint.predicate),
-            constraint.predicate,
-            getContext(tracing, next, undefined, constraint.scope),
-          ),
-        ) &&
-        actionConstraints.every((constraint, index) =>
-          holdsReplayed(
-            coveredActionConstraints[index],
-            constraint.expression,
-            getContext(tracing, state, next, constraint.scope),
-          ),
-        );
+    isInReplayedModel,
+    checkReplayedSuccessor: (state, next, tracing, addFingerprint, isGoingOnAfter) => {
+      const isInModel = isInReplayedModel(state, next, tracing);
       // TLC checks the invariants of a successor it has not seen, even outside the model.
       const isUnseen = isInModel ? addFingerprint() : true;
-      return (
-        (!isUnseen ||
-          invariantPredicates.every((invariant) =>
-            holdsReplayed(
-              coveredInvariantChecks.get(invariant.predicate),
-              invariant.predicate,
-              getContext(tracing, next, undefined, invariant.scope),
-            ),
-          )) &&
-        properties.actionProperties.every((property, index) =>
-          holdsReplayed(
+      const invariant = isUnseen
+        ? invariantPredicates.find(
+            (predicate) =>
+              !holdsReplayed(
+                coveredInvariantChecks.get(predicate.predicate),
+                predicate.predicate,
+                getContext(tracing, next, undefined, predicate.scope),
+              ),
+          )
+        : undefined;
+      if (invariant && !isGoingOnAfter({ status: "invariant-violation", name: invariant.name })) {
+        return false;
+      }
+      const property = properties.actionProperties.find(
+        (candidate, index) =>
+          !holdsReplayed(
             coveredActionProperties[index],
-            property.checked,
-            getContext(tracing, state, next, property.scope),
+            candidate.checked,
+            getContext(tracing, state, next, candidate.scope),
           ),
-        )
       );
+      return !property || isGoingOnAfter({ status: "liveness-violation", name: property.name });
     },
     satisfiesConstraints: (state, parent) =>
       satisfiesCovered(coveredConstraints, state) ??
@@ -1975,6 +2126,11 @@ export const createSearch = (
       }
       return value;
     },
+    findFalsePeriodic: () =>
+      periodic !== undefined &&
+      isEqualLikeTlc(false, evaluate(periodic, getContext(environment, PERIODIC_STATE, undefined)))
+        ? periodic
+        : undefined,
     findPostconditionViolation: (isAfterViolation = false) => {
       const modulePostconditions = getModuleOperators("postcondition");
       const rejection = config.postconditions

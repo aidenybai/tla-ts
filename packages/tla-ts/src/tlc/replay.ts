@@ -1,11 +1,15 @@
-import { isAssumeProve, type Expression, type SourceLocation } from "../ast";
+import { getChildren, isAssumeProve, type Expression, type SourceLocation } from "../ast";
 import { getKindString } from "../builtins";
-import { formatRange, TlaEvaluationError, TlaUnassignedError, TlaUncodedError } from "../errors";
+import {
+  formatRange,
+  TlaBoundValueError,
+  TlaEvaluationError,
+  TlaUnassignedError,
+  TlaUncodedError,
+} from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
-import { isConstantLevel } from "../dependencies";
 import {
   chargeContexts,
-  chargeEquality,
   chargeRandomOrder,
   countArgumentTuple,
   countCoverage,
@@ -14,6 +18,8 @@ import {
   exitFrames,
   getCoverageNode,
   getEnteredFrames,
+  getLetDefinition,
+  getSubstitutionNode,
   hideFrames,
   restoreFrames,
   runAtCoverageNode,
@@ -31,11 +37,14 @@ import {
   forEachBoundElement,
   freezeCallStack,
   getArgumentTuple,
+  getBodyLiteral,
   getChargedBounds,
   getContextElements,
   getLazyFunction,
+  getLookupValue,
   getMissingArgumentDescriber,
   getQuantifierElements,
+  getSubstituteClosure,
   getUnchangedVariables,
   mapBoundSets,
   NULL_STATE,
@@ -54,6 +63,7 @@ import {
 import {
   applyFunctionWith,
   createTuple,
+  forEachChargedElement,
   formatValue,
   getLazyFunctionNode,
   getStreamedElements,
@@ -62,17 +72,18 @@ import {
   isFunctionValue,
   isTlcEnumerable,
   setTrace,
-  streamChargedSet,
+  someStreamedElement,
   type Value,
 } from "../values";
 import {
   getActionPredicate,
+  getSubstitutedName,
   getSubstitutedOccurrence,
   isSubstitutionDefinition,
   substitutedExpressions,
   substitutionFrames,
 } from "../instances";
-import { getKeyName } from "../resolve";
+import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
@@ -104,7 +115,7 @@ interface Replay {
   coverage: Coverage | undefined;
   isInit: boolean;
   isEnabled: boolean;
-  current: Value[] | undefined;
+  current: State | undefined;
   onState: (state: Value[]) => void;
   onIncomplete: ((state: State) => boolean) | undefined;
   generator: SuccessorGenerator | undefined;
@@ -115,7 +126,9 @@ const withFrame = <Result>(replay: Replay, expression: Expression, run: () => Re
   if (!callStack) return run();
   const isEntered = callStack.expressions.at(-1) === expression;
   const frames = (!isEntered && substitutionFrames.get(expression)) || [];
-  callStack.expressions.push(...frames, expression);
+  const isTraced = !untracedExpressions.has(expression);
+  callStack.expressions.push(...frames);
+  if (isTraced) callStack.expressions.push(expression);
   const outerSets = setTrace.sets;
   const sets = outerSets ?? [];
   const depth = sets.length;
@@ -126,7 +139,7 @@ const withFrame = <Result>(replay: Replay, expression: Expression, run: () => Re
     freezeCallStack(callStack, sets.slice(depth), error);
     throw error;
   } finally {
-    if (!callStack.isFrozen) callStack.expressions.length -= frames.length + 1;
+    if (!callStack.isFrozen) callStack.expressions.length -= frames.length + (isTraced ? 1 : 0);
     sets.length = depth;
     setTrace.sets = outerSets;
   }
@@ -194,11 +207,11 @@ const getIdentifierName = (expression: Expression) =>
 // Spec#collectPrimedLocs ignores the substitutions of an instance it enters, so a declaration there names a state variable only by its own name.
 const getNamedOccurrence = (expression: Expression, frames: Expression[]) => {
   const substitution = substitutedExpressions.get(expression);
-  return substitution &&
-    substitution.replacement !== expression &&
-    frames.includes(substitution.frame)
-    ? substitutionFrames.get(expression)?.[0]
-    : undefined;
+  if (substitution && !frames.includes(substitution.frame)) return undefined;
+  const name = getSubstitutedName(expression);
+  return name === undefined
+    ? undefined
+    : { name, expression: getSubstitutedOccurrence(expression) ?? expression };
 };
 
 const bindLetDefinitions = (
@@ -220,7 +233,7 @@ const getVariable = (
   frames?: Expression[],
 ): number | undefined => {
   const occurrence = frames && getNamedOccurrence(expression, frames);
-  if (occurrence?.kind === "Identifier") return environment.variableIndex.get(occurrence.name);
+  if (occurrence) return environment.variableIndex.get(occurrence.name);
   if (expression.kind === "Label") return getVariable(environment, expression.body, scope, frames);
   if (expression.kind === "Let") {
     return getVariable(
@@ -229,6 +242,22 @@ const getVariable = (
       bindLetDefinitions(environment, expression, scope),
       frames,
     );
+  }
+  if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
+    const closure = getSubstituteClosure(expression, scope);
+    return closure
+      ? getVariable(
+          environment,
+          closure.body,
+          bindOperatorArguments(closure, expression.args, {
+            environment,
+            scope,
+            state: undefined,
+            next: undefined,
+          }),
+          frames,
+        )
+      : undefined;
   }
   const name = getIdentifierName(expression);
   if (name === undefined) {
@@ -285,10 +314,17 @@ const getPrimedVariable = (
 export const getComputation = (run: RunKind) =>
   run.isInit ? "initial states" : run.isEnabled ? "ENABLED" : "next states";
 
-export const createRunError = (run: RunKind, message: string) => {
-  const error = new TlaEvaluationError(message);
-  return run.isInit ? error : setExitCode(error, EXIT_STATUS.error);
-};
+const setRunExitCode = (run: RunKind, error: TlaEvaluationError) =>
+  run.isInit ? error : setExitCode(error, EXIT_STATUS.error);
+
+export const createRunError = (run: RunKind, message: string) =>
+  setRunExitCode(run, new TlaEvaluationError(message));
+
+export const createBoundValueError = (run: RunKind, expression: Expression, value: Value) =>
+  setRunExitCode(
+    run,
+    new TlaBoundValueError(getExpectedBooleanMessage(run, formatValue(value), expression)),
+  );
 
 export const getRelationMessage = (run: RunKind, expression: Expression) => {
   const node = describeNode(expression);
@@ -305,6 +341,11 @@ export const getIfConditionMessage = (run: RunKind, value: Value, expression: Ex
   }
   return `In computing ${getComputation(run)}, a non-boolean expression (${kind}) was used as the condition of an IF.${run.isInit ? "\n" : ""}${range}`;
 };
+
+export const getNotEnumerableMessage = (run: RunKind, expression: Expression) =>
+  run.isEnabled
+    ? `The right side of \\IN is not enumerable.\n${describeRange(expression)}`
+    : `In computing ${getComputation(run)}, the right side of \\IN is not enumerable.\n${describeRange(expression)}`;
 
 export const getNonFunctionMessage = (run: RunKind, value: Value, expression: Expression) =>
   `In computing ${getComputation(run)}, a non-function (${getKindString(value)}) was applied as a function.\n${describeRange(expression)}`;
@@ -372,11 +413,12 @@ export const createUnassignedConjunctError = (
 export const findChangedVariable = (
   variables: UnchangedVariable[],
   partial: State,
-  current: Value[],
+  current: State,
 ) =>
   variables.find((variable) => {
     const assigned = partial[variable.index];
-    return assigned !== undefined && !isEqualLikeTlc(current[variable.index], assigned);
+    const value = current[variable.index];
+    return assigned !== undefined && value !== undefined && !isEqualLikeTlc(value, assigned);
   });
 
 export const isAssignedShortcut = (replay: Pick<Replay, "environment" | "isInit" | "isEnabled">) =>
@@ -399,7 +441,16 @@ const addState = (replay: Replay, state: Value[], node: number) => {
     countCoverage(coverage, node);
     countCoverage(coverage, coverage.roots[node]);
   }
-  replay.onState(state);
+  if (!coverage || coverage.frames.length === 0) {
+    replay.onState(state);
+    return true;
+  }
+  const hidden = hideFrames(coverage, 0);
+  try {
+    replay.onState(state);
+  } finally {
+    restoreFrames(coverage, hidden);
+  }
   return true;
 };
 
@@ -554,6 +605,21 @@ const visitAt = (
   }
 };
 
+const getEnteredReplacement = (expression: Expression, replacement: Expression) => {
+  if (expression.kind === "Identifier") {
+    return replacement.kind === "Identifier" && expression.name === replacement.name
+      ? replacement
+      : expression;
+  }
+  const children = getChildren(expression);
+  const replaced = getChildren(replacement);
+  if (children.length !== replaced.length) return undefined;
+  for (let index = 0; index < children.length; index++) {
+    if (children[index] !== replaced[index]) return undefined;
+  }
+  return replacement;
+};
+
 const visitFramed = (
   replay: Replay,
   expression: Expression,
@@ -563,6 +629,18 @@ const visitFramed = (
   node: number,
 ): boolean =>
   withFrame(replay, expression, () => {
+    const coverage = replay.coverage;
+    const substitution =
+      coverage && !replay.isInit && coverage.substitutionNodes.size !== 0
+        ? substitutedExpressions.get(expression)
+        : undefined;
+    const entered = substitution && getEnteredReplacement(expression, substitution.replacement);
+    const substitutionNode =
+      coverage && substitution && entered ? getSubstitutionNode(coverage, substitution, true) : -1;
+    // Tool#getNextStatesAppl enters the expression of a substitution's LazyValue at the LazyValue's cost model.
+    if (entered && substitutionNode !== -1 && substitutionNode !== node) {
+      return visitApplication(replay, entered, items, scope, partial, substitutionNode);
+    }
     switch (expression.kind) {
       case "Let": {
         const context = getContext(replay, scope, partial);
@@ -571,7 +649,9 @@ const visitFramed = (
           ? runAtCoverageNode(replay.coverage, node, () =>
               bindDefinitions(definitions, context, {
                 impure: new Set(
-                  replay.isEnabled ? definitions.filter(isSubstitutionDefinition) : definitions,
+                  replay.isEnabled && !replay.environment.boundSubstitutions.lets.has(expression)
+                    ? definitions.filter(isSubstitutionDefinition)
+                    : definitions,
                 ),
                 streamed: new Set(),
               }),
@@ -641,18 +721,25 @@ const visitDefined = (
   const context = getContext(replay, scope, partial);
   if (expression.kind === "Identifier") {
     const binding = lookupScope(scope, expression.name);
-    // Tool#enabledApplImpl visits a LazyValue's expression even when it holds a value, where Tool#getNextStatesAppl takes the value.
+    // Tool#enabledApplImpl enters a LazyValue that holds a value, where Tool#getNextStatesAppl takes the value but enters a LET definition without a literal body.
     if (
       binding?.kind === "Thunk" &&
-      (replay.isEnabled ? !binding.isReleased : binding.cache === undefined)
+      (replay.isEnabled
+        ? !binding.isReleased
+        : (binding.cache === undefined || getLetDefinition(expression.name, scope) !== undefined) &&
+          getBodyLiteral(binding.expression, replay.environment) === undefined)
     ) {
       const thunkNode = replay.coverage?.values.get(binding) ?? node;
       return visit(replay, binding.expression, items, binding.scope, partial, thunkNode);
     }
+    if (binding?.kind === "Value" && binding.argument !== undefined) {
+      return visit(replay, binding.argument, items, scope, partial, node);
+    }
     if (
       binding?.kind === "Operator" &&
       binding.operator.kind === "Closure" &&
-      binding.operator.params.length === 0
+      binding.operator.params.length === 0 &&
+      getBodyLiteral(binding.operator.body, replay.environment) === undefined
     ) {
       return visit(replay, binding.operator.body, items, binding.operator.scope, partial, node);
     }
@@ -664,7 +751,7 @@ const visitDefined = (
       operator?.kind === "Closure" &&
       operator.params.length === 0 &&
       !replay.environment.variableIndex.has(expression.name) &&
-      !(definition && isConstantLevel(definition, replay.environment))
+      !(definition && getLookupValue(definition, replay.environment) !== undefined)
     ) {
       return visit(replay, operator.body, items, operator.scope, partial, node);
     }
@@ -684,7 +771,11 @@ const visitDefined = (
     );
   }
   const operator = resolveApplyOperator(expression, context);
-  if (operator?.kind === "Closure" && operator.params.length === expression.args.length) {
+  if (
+    operator?.kind === "Closure" &&
+    operator.params.length === expression.args.length &&
+    getBodyLiteral(operator.body, replay.environment) === undefined
+  ) {
     const bound = runAt(replay, node, () =>
       bindOperatorArguments(operator, expression.args, context),
     );
@@ -747,9 +838,6 @@ const visitAssignment = (
   const value = evaluateAt(replay, node, source, context);
   const assigned = partial[index];
   if (expression.operator === "=") {
-    if (replay.coverage && assigned !== undefined) {
-      chargeEquality(replay.coverage, assigned, value);
-    }
     return proceedWithValue(replay, items, partial, index, value, node);
   }
   const set: Value =
@@ -766,26 +854,35 @@ const visitAssignment = (
     );
   }
   if (!isTlcEnumerable(set))
-    throw new TlaEvaluationError("The right side of \\IN is not enumerable.");
+    throw createRunError(replay, getNotEnumerableMessage(replay, expression));
   const generator = replay.generator;
-  const streamed =
-    replay.coverage && !generator ? streamChargedSet(replay.coverage, set) : undefined;
-  const elements = streamed ?? getStreamedElements(set);
+  const coverage = replay.coverage;
+  let isProduced = false;
+  const proceedWith = (element: Value) => {
+    isProduced = proceed(replay, items, assign(partial, index, element), node) || isProduced;
+    return false;
+  };
+  if (!generator && coverage && forEachChargedElement(coverage, set, proceedWith)) {
+    return isProduced;
+  }
+  const isUncachedFilter = typeof set === "object" && set.kind === "FilteredSet" && !set.isCached;
+  if (!generator && (!coverage || isUncachedFilter)) {
+    someStreamedElement(set, proceedWith);
+    return isProduced;
+  }
+  const elements = getStreamedElements(set);
   if (generator) {
     const order = getRandomOrder(replay, set, elements);
     for (let position = 0; position < order.length; position++) {
-      const isProduced = proceed(replay, items, assign(partial, index, order[position]), node);
-      if (generator.kept > 0) return isProduced;
+      const isKeptProduced = proceed(replay, items, assign(partial, index, order[position]), node);
+      if (generator.kept > 0) return isKeptProduced;
     }
   }
-  const enumerator =
-    replay.coverage && streamed === undefined
-      ? createChargedEnumerator(replay.coverage, set, elements, false)
-      : undefined;
-  const isProduced = elements.reduce<boolean>((isProduced, element) => {
+  const enumerator = coverage ? createChargedEnumerator(coverage, set, elements, false) : undefined;
+  for (let position = 0; position < elements.length; position++) {
     enumerator?.next();
-    return proceed(replay, items, assign(partial, index, element), node) || isProduced;
-  }, false);
+    proceedWith(elements[position]);
+  }
   enumerator?.next();
   return isProduced;
 };
@@ -1184,13 +1281,6 @@ const visitUnchanged = (
         : replay.current?.[index];
       if (value === undefined) return false;
       const assigned = partial[index];
-      if (assigned !== undefined && replay.coverage) {
-        chargeEquality(
-          replay.coverage,
-          replay.isEnabled ? assigned : value,
-          replay.isEnabled ? value : assigned,
-        );
-      }
       if (
         assigned !== undefined &&
         !(replay.isEnabled ? isEqualLikeTlc(assigned, value) : isEqualLikeTlc(value, assigned))
@@ -1222,6 +1312,18 @@ const visitUnchanged = (
       // Deviation from TLC: Tool#processUnchanged takes the SubstInNode of an instance's definition for an expression and fails on an unassigned variable.
       if (operator?.kind === "Closure" && operator.params.length === 0) {
         return visitUnchanged(replay, operator.body, items, operator.scope, partial, node);
+      }
+    }
+    if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
+      const closure = getSubstituteClosure(expression, scope);
+      if (closure) {
+        const callScope = bindOperatorArguments(
+          closure,
+          expression.args,
+          getContext(replay, scope, partial),
+        );
+        // Tool#processUnchangedImpl0Arity counts a substitute at its declaration's CostModel, as SANY has no application there.
+        return visitUnchanged(replay, closure.body, items, callScope, partial, parent);
       }
     }
     const before = evaluateAt(replay, node, expression, {
@@ -1257,7 +1359,7 @@ const visitUnchanged = (
 const createReplay = (
   environment: Environment,
   kind: "init" | "next" | "enabled",
-  current: Value[] | undefined,
+  current: State | undefined,
   onState: (state: Value[]) => void,
   onIncomplete?: (state: State) => boolean,
   generator?: SuccessorGenerator,
@@ -1281,7 +1383,7 @@ const ENABLED_FOUND = new Error("The replay found a successor");
 export const replayEnabled = (
   expression: Expression,
   scope: Scope | undefined,
-  state: Value[],
+  state: State | undefined,
   environment: Environment,
 ) => {
   const found = () => {
@@ -1337,10 +1439,9 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
   actions.forEach((action) => {
     const successors: Value[][] = [];
     const node = action.node ?? -1;
-    walkSuccessors(action, node, state, environment, (next) => {
-      if (coverage && node !== -1) coverage.primary[node]++;
-      successors.push(next);
-    });
+    walkSuccessors(action, node, state, environment, (next) => successors.push(next));
+    // Tool#getNextStates counts an action's successors only once the action returns.
+    if (coverage && node !== -1) coverage.primary[node] += successors.length;
     successors.forEach((successor) => onState(successor, action));
   });
 };
@@ -1370,9 +1471,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
   const collectUnchanged = (expression: Expression, scope: Scope | undefined): void => {
     const occurrence = getNamedOccurrence(expression, frames);
     if (occurrence) {
-      if (occurrence.kind === "Identifier" && environment.variableIndex.has(occurrence.name)) {
-        ranges.push(occurrence);
-      }
+      if (environment.variableIndex.has(occurrence.name)) ranges.push(occurrence.expression);
       return;
     }
     if (

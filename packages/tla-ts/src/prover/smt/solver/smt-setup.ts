@@ -17,7 +17,7 @@ import {
   FAMILY_SEQ,
   FAMILY_SPECIAL_RELATIONS,
 } from "./ast";
-import { SmtDefaultError, SmtUnsupportedError } from "../../../errors";
+import { SmtDefaultError } from "../../../errors";
 import { collectStaticFeatures, isDense, type StaticFeatures } from "./static-features";
 import { Rational } from "./rational";
 
@@ -87,7 +87,7 @@ export const PS_OCCURRENCE = 6;
 export const PS_THEORY = 7;
 
 export const getPhaseSelection = (phaseSelection: number) => {
-  if (phaseSelection > PS_THEORY) throw new SmtUnsupportedError("an smt.phase_selection above 7");
+  if (phaseSelection > PS_THEORY) throw new SmtDefaultError("illegal phase selection numeral");
   return phaseSelection;
 };
 
@@ -98,8 +98,13 @@ export const RS_ARITHMETIC = 4;
 
 export const getRestartStrategy = (restartStrategy: number) => {
   if (restartStrategy > RS_ARITHMETIC)
-    throw new SmtUnsupportedError("an smt.restart_strategy above 4");
+    throw new SmtDefaultError("illegal restart strategy numeral");
   return restartStrategy;
+};
+
+export const checkSmtNumerals = (parameters: ReadonlyMap<string, string>) => {
+  getPhaseSelection(Number(parameters.get("smt.phase_selection") ?? "3"));
+  getRestartStrategy(Number(parameters.get("smt.restart_strategy") ?? "1"));
 };
 
 const IA_ZERO = 0;
@@ -121,10 +126,12 @@ export interface SmtConfig {
   isNnfCnf: boolean;
   isEq2Ineq: boolean;
   isFindingMacros: boolean;
+  isEmatching: boolean;
   isUsingPatternDatabase: boolean;
   isEliminatingTermIte: boolean;
   isLiftingNonGroundIte: boolean;
   isEliminatingBounds: boolean;
+  isArithReflecting: boolean;
   isArithPropagatingEqs: boolean;
   arithPropagationThreshold: number;
   isArithBoundPropagating: boolean;
@@ -167,10 +174,12 @@ export const DEFAULT_CONFIG: SmtConfig = {
   isNnfCnf: true,
   isEq2Ineq: false,
   isFindingMacros: false,
+  isEmatching: true,
   isUsingPatternDatabase: false,
   isEliminatingTermIte: false,
   isLiftingNonGroundIte: false,
   isEliminatingBounds: false,
+  isArithReflecting: true,
   isArithPropagatingEqs: true,
   arithPropagationThreshold: Infinity,
   isArithBoundPropagating: true,
@@ -215,6 +224,7 @@ const setupQfDt = (config: SmtConfig) => {
 const setupDiffLogicParams = (config: SmtConfig) => {
   config.relevancyLevel = 0;
   config.isEq2Ineq = true;
+  config.isArithReflecting = false;
   config.isArithPropagatingEqs = false;
   config.isNnfCnf = false;
 };
@@ -314,6 +324,7 @@ const setupQfIdlByFeatures = (config: SmtConfig, features: StaticFeatures, setup
 
 const setupQfUfIdl = (config: SmtConfig) => {
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isNnfCnf = false;
   config.isEq2Ineq = true;
   config.restartStrategy = RS_GEOMETRIC;
@@ -328,6 +339,7 @@ const setupQfUfIdlByFeatures = (config: SmtConfig, features: StaticFeatures) => 
       "Benchmark has real variables but it is marked as QF_UFIDL (uninterpreted functions and difference logic).",
     );
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isNnfCnf = false;
   if (features.numUninterpretedFunctions === 0) {
     config.isEq2Ineq = true;
@@ -347,6 +359,7 @@ const setupQfUfIdlByFeatures = (config: SmtConfig, features: StaticFeatures) => 
 const setupQfUfLra = (config: SmtConfig) => {
   config.theories.push(FAMILY_ARITH);
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isNnfCnf = false;
 };
 
@@ -357,6 +370,7 @@ const setupQfUfLia = (config: SmtConfig) => {
 
 const setupQfBv = (config: SmtConfig) => {
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isNnfCnf = false;
   config.theories.push(FAMILY_BV);
 };
@@ -455,6 +469,7 @@ const setupAufLira = (config: SmtConfig, isArraySimple = true) => {
 
 const setupLra = (config: SmtConfig) => {
   config.relevancyLevel = 0;
+  config.isArithReflecting = false;
   config.isArithPropagatingEqs = false;
   config.isEliminatingTermIte = true;
   config.theories.push(FAMILY_ARITH);

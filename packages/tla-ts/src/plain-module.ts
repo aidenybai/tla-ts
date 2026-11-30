@@ -20,6 +20,7 @@ import {
   getMaxLevel,
   getWeight,
   IF_LEVELS,
+  NO_REQUIRED_LEIBNIZ_ARGS,
   type OperatorLevels,
   OR_LEVELS,
   PAIR_LEVELS,
@@ -197,6 +198,7 @@ export const checkPlainModule = (
     callee.isCorrect &&
     callee.formals.every((formal) => formal.arity === 0) &&
     callee.nonLeibniz.size === 0 &&
+    callee.requiredLeibnizArgs.size === 0 &&
     callee.conditions.size === 0;
   // Adds what an application of callee puts on the arguments of the operators it applies: its
   // own, and for each parameter of such an argument that's the callee's, the parameters that the
@@ -563,6 +565,7 @@ export const checkPlainModule = (
     const definitionLevels: OperatorLevels = {
       level: 0,
       isCorrect: true,
+      requiredLeibnizArgs: NO_REQUIRED_LEIBNIZ_ARGS,
       params: new Set(params),
       constraints: new Map(constraints),
       argConstraints: new Map(

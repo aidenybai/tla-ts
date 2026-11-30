@@ -7,6 +7,7 @@ import {
   SmtMemoryOutError,
   SmtTacticError,
   SmtUnsupportedError,
+  toSmtMemoryOutError,
 } from "../../../errors";
 import type { DecideOptions } from "../../verdict";
 import {
@@ -32,9 +33,11 @@ import { Rational } from "./rational";
 import { Rewriter } from "./rewriter";
 import { ResourceLimit } from "./rlimit";
 import {
+  DEFAULT_PRINT_ENVIRONMENT,
   DEFAULT_PRINT_OPTIONS,
   formatSort,
   getQuotedName,
+  mkIndent,
   mkSeq1,
   mkSeq5,
   mkText,
@@ -56,13 +59,8 @@ import {
 } from "./smtlib-parser";
 import { O_MAXIMIZE, O_MAXSMT, O_MINIMIZE, OptContext, type OptObjective } from "./opt-context";
 import { getLogicStrategy } from "./logic-tactics";
-import {
-  getPhaseSelection,
-  getRestartStrategy,
-  isMbqiByFeatures,
-  isMbqiByLogic,
-} from "./smt-setup";
-import { isSupportedLogic, logicHasSeq } from "./smt-logics";
+import { isMbqiByFeatures, isMbqiByLogic } from "./smt-setup";
+import { isSupportedLogic, logicHasRealsOnly, logicHasSeq } from "./smt-logics";
 import { getVerdict, solveAssertions, solveAssuming } from "./solver";
 import { getConsequences } from "./smt-consequences";
 import { FdSolver } from "./fd-solver";
@@ -77,7 +75,6 @@ import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import { RefVector } from "./ref-vector";
 import { UINT_MAX } from "./sat/clause";
 import { IncSatSolver } from "./sat/inc-sat-solver";
-import { mkThSolver } from "./euf/th-solvers";
 import { getHammerPeriod } from "./lp/lp-settings";
 import { isAstLess } from "./ast-lt";
 import { InvVarShifter } from "./rewriter-tpl";
@@ -375,6 +372,11 @@ const getScopeCount = (list: SmtList) => {
     throw new SmtParseError("invalid push command, integer expected", argument);
   if (argument.text.startsWith("-"))
     throw new SmtParseError("invalid push command, value is negative.", argument);
+  if (!isUnsigned(argument.text))
+    throw new SmtParseError(
+      "invalid push command, value is too big to fit in an unsigned machine integer",
+      argument,
+    );
   return Number(argument.text);
 };
 
@@ -454,16 +456,16 @@ interface ScriptState {
   isSolverProducingModels: boolean;
 }
 
-// Z3 fixes the proof mode at the first command that needs terms.
-const MANAGERLESS_COMMANDS = new Set([
-  "set-option",
-  "set-info",
-  "set-logic",
-  "get-option",
-  "get-info",
-  "get-assertions",
-  "echo",
+const MANAGER_AT_START_COMMANDS = new Set([
+  "check-sat",
+  "check-sat-assuming",
+  "get-value",
+  "declare-rel",
+  "declare-var",
+  "query",
 ]);
+
+const MANAGER_AT_ARGUMENT_COMMANDS = new Set(["get-consequences", "dbg-some-value"]);
 
 export const runSmtlibScript = (
   text: string,
@@ -511,7 +513,9 @@ export const runSmtlibScript = (
     return {
       manager,
       logic: undefined,
-      reader: createSmtlibReader(manager, undefined, settings.parserOptions),
+      reader: createSmtlibReader(manager, undefined, settings.parserOptions, (at) =>
+        useManager(at),
+      ),
       assertions: [],
       names: [],
       implications: [],
@@ -545,9 +549,17 @@ export const runSmtlibScript = (
     options: settings.printOptions,
     isUsed: state.reader.isUsed,
     isClashing: state.reader.isClashing,
+    sortInfos: state.reader.sortInfos,
+    shouldPrintDeclaredSortArguments: false,
   });
   const format = (expr: number) => printExpr(state.manager, getPrintEnvironment(), expr);
   const display = (expr: number) => print(format(expr));
+  const formatWithoutDeclarations = (expr: number) =>
+    printExpr(
+      state.manager,
+      { ...DEFAULT_PRINT_ENVIRONMENT, options: settings.printOptions },
+      expr,
+    );
   const report = (error: SmtParseError) =>
     print(`(error "line ${error.line} column ${error.column}: ${error.message}")`);
   const getNamedAssertions = () =>
@@ -690,7 +702,8 @@ export const runSmtlibScript = (
       for (const init of state.tacticInits) init();
       return checkWithStrategy(tactic, getGoal(state.isSolverProducingModels));
     } catch (error) {
-      if (!(error instanceof SmtUnsupportedError)) throw error;
+      // Z3's qffd never runs the smt kernel, so the kernel's answer can't stand in for it.
+      if (!(error instanceof SmtUnsupportedError) || strategy === "qffd") throw error;
       const hasQuantifiers = state.assertions.some(
         (assertion) => state.manager.hasQuantifierFlags[assertion],
       );
@@ -730,7 +743,6 @@ export const runSmtlibScript = (
     isCoreMinimizing: settings.parameters.get("smt.core.minimize") === "true",
     setup: getSetup(),
     intHammerPeriod: getHammerPeriod(settings.parameters),
-    isArithPropagatingEqs: settings.parameters.get("smt.arith.propagate_eqs") !== "false",
     qiCost: settings.parameters.get("smt.qi.cost"),
     qiEagerThreshold: getDoubleParameter(settings.parameters, "smt.qi.eager_threshold"),
     qiLazyThreshold: getDoubleParameter(settings.parameters, "smt.qi.lazy_threshold"),
@@ -950,6 +962,14 @@ export const runSmtlibScript = (
       return undefined;
     }
   };
+  const freeTacticsOnThrow = <Result>(destructors: (() => void)[], action: () => Result) => {
+    try {
+      return action();
+    } catch (error) {
+      destroyTactics(destructors);
+      throw error;
+    }
+  };
   const resetKernel = () => {
     const logic = state.logic;
     const parameters = settings.parameters;
@@ -961,51 +981,62 @@ export const runSmtlibScript = (
         : readDefaultTactic(defaultTactic);
     const destructors: (() => void)[] = [];
     const inits: (() => void)[] = [];
-    const tactic =
-      sexpr === undefined
-        ? undefined
-        : compileTactic(getTacticEnvironment(destructors, inits), sexpr).build(new Map());
-    const isParallel = parameters.get("parallel.enable") === "true";
-    const isFdSolver =
-      !isParallel &&
-      (((logic === "QF_FD" || logic === "SAT") && !isProofsEnabled) || logic === "SMTFD");
-    const isEuf = parameters.get("sat.euf") === "true";
-    const isSatSolver =
-      isFdSolver ||
-      (logic === "QF_BV" && settings.isHiDiv0) ||
-      parameters.get("tactic.default_tactic") === "sat" ||
-      parameters.get("sat.smt") === "true" ||
-      isEuf;
+    const solver = freeTacticsOnThrow(destructors, () => {
+      const tactic =
+        sexpr === undefined
+          ? undefined
+          : compileTactic(getTacticEnvironment(destructors, inits), sexpr).build(new Map());
+      const isParallel = parameters.get("parallel.enable") === "true";
+      const isFdSolver =
+        !isParallel &&
+        (((logic === "QF_FD" || logic === "SAT") && !isProofsEnabled) || logic === "SMTFD");
+      const isEuf = parameters.get("sat.euf") === "true";
+      const isSatSolver =
+        isFdSolver ||
+        (logic === "QF_BV" && settings.isHiDiv0) ||
+        parameters.get("tactic.default_tactic") === "sat" ||
+        parameters.get("sat.smt") === "true" ||
+        isEuf;
+      const strategy = getLogicStrategy(logic, isProofsEnabled);
+      state.manager.dropStartupExprs();
+      const internalTactic =
+        tactic ??
+        (isFdSolver
+          ? undefined
+          : compileInternalTactic(getTacticEnvironment(destructors, inits), strategy));
+      const kernel = isSatSolver ? undefined : new SmtKernel(state.manager, getKernelParams());
+      const satSolver =
+        isSatSolver && !isFdSolver && parameters.get("sat.smt") !== "true"
+          ? new IncSatSolver(state.manager, getSatParams(parameters), parameters, true)
+          : undefined;
+      const fdSolver =
+        (logic === "QF_FD" || logic === "SAT") &&
+        !isProofsEnabled &&
+        !isParallel &&
+        tactic === undefined
+          ? new FdSolver(state.manager, getSatParams(parameters), parameters)
+          : undefined;
+      return { strategy, internalTactic, kernel, satSolver, fdSolver };
+    });
     const old = detachSolver();
     state.tacticDestructors = destructors;
     state.tacticInits = inits;
-    state.strategy = getLogicStrategy(logic, isProofsEnabled);
+    state.strategy = solver.strategy;
     state.isSolverProducingModels = settings.isProducingModels;
-    state.manager.dropStartupExprs();
-    state.tactic =
-      tactic ??
-      (isFdSolver
-        ? undefined
-        : compileInternalTactic(getTacticEnvironment(destructors, inits), state.strategy));
-    state.kernel = isSatSolver ? undefined : new SmtKernel(state.manager, getKernelParams());
-    state.satSolver =
-      isSatSolver && !isFdSolver && parameters.get("sat.smt") !== "true"
-        ? new IncSatSolver(
-            state.manager,
-            getSatParams(parameters),
-            parameters,
-            true,
-            isEuf ? mkThSolver(parameters) : null,
-          )
-        : undefined;
-    state.fdSolver =
-      (logic === "QF_FD" || logic === "SAT") &&
-      !isProofsEnabled &&
-      !isParallel &&
-      tactic === undefined
-        ? new FdSolver(state.manager, getSatParams(parameters), parameters)
-        : undefined;
+    state.tactic = solver.internalTactic;
+    state.kernel = solver.kernel;
+    state.satSolver = solver.satSolver;
+    state.fdSolver = solver.fdSolver;
     dropSolver(old);
+  };
+  // Z3 reports an error of the sat config at the token its parser is on.
+  const runAt = (at: SExpr, action: () => void) => {
+    try {
+      action();
+    } catch (error) {
+      if (!(error instanceof SmtDefaultError)) throw error;
+      throw new SmtParseError(error.message, at);
+    }
   };
   const pushSolver = () => {
     for (let index = 0; index < state.scopes.length; index++) {
@@ -1057,16 +1088,19 @@ export const runSmtlibScript = (
     parts.lastAssertions.reset();
     parts.assertions.reset();
   };
-  const initManager = () => {
+  // init_manager marks the manager made before the solver, so a failure leaves no solver or logic check.
+  const useManager = (at: SExpr) => {
     if (state.isProofsEnabled !== undefined) return;
     state.isProofsEnabled = settings.parameters.get("proof") === "true";
     if (state.logic === undefined || logicHasSeq(state.logic)) state.manager.initSeqPlugin();
+    state.reader.markManagerMade();
     if (state.logic === undefined) state.reader.registerList();
     try {
-      resetKernel();
+      runAt(at, resetKernel);
     } finally {
       state.manager.dropStartupExprs();
     }
+    state.reader.setCheckedLogic(state.logic);
   };
   // The parts of inc_sat_solver that are not ported leave its answers to the smt kernel.
   const useSatSolver = <Result>(action: (solver: IncSatSolver) => Result) => {
@@ -1345,7 +1379,8 @@ export const runSmtlibScript = (
     return found;
   };
   // get_info_cmd prints in set_next_arg, before the parser checks the rest of the command.
-  const printInfo = (list: SmtList, keyword: string) => {
+  const printInfo = (list: SmtList, info: SmtToken) => {
+    const keyword = info.text;
     if (keyword === ":reason-unknown") {
       const check = state.check;
       const reasonUnknown =
@@ -1358,8 +1393,9 @@ export const runSmtlibScript = (
       return;
     }
     if (keyword === ":rlimit") {
-      initManager();
-      print(`(:rlimit ${state.manager.limit.count})`);
+      pendingText += "(:rlimit ";
+      useManager(info);
+      print(`${state.manager.limit.count})`);
       return;
     }
     if (keyword === ":error-behavior") {
@@ -1390,6 +1426,7 @@ export const runSmtlibScript = (
       print(`(:assertion-stack-levels ${state.scopes.length})`);
       return;
     }
+    if (keyword === ":all-statistics") useManager(info);
     if (keyword === ":all-statistics" || keyword === ":parameters")
       throw new SmtUnsupportedError(`the information ${keyword}`);
     if (keyword !== ":?") {
@@ -1405,13 +1442,13 @@ export const runSmtlibScript = (
       throw new SmtUnsupportedError("the unsat core of a tactic that drops dependencies");
     const kernel = state.kernel;
     if (kernel === undefined || check.context !== kernel.context) {
-      print(`(${check.core.map(format).join(" ")})`);
+      print(`(${check.core.map(formatWithoutDeclarations).join(" ")})`);
       return;
     }
     state.manager.limit.restart(Date.now() + options.timeLimitMs);
     const core = new RefVector(state.manager);
     kernel.getUnsatCore(core);
-    print(`(${core.items.map(format).join(" ")})`);
+    print(`(${core.items.map(formatWithoutDeclarations).join(" ")})`);
     core.reset();
   };
   const setOptionParameter = (keyword: string, text: string, value: SmtToken) => {
@@ -1425,8 +1462,6 @@ export const runSmtlibScript = (
       Number(parameterValue) !== Number(defaultValue)
     )
       throw new SmtUnsupportedError(`the option :${name}`);
-    if (name === "smt.phase_selection") getPhaseSelection(Number(parameterValue));
-    if (name === "smt.restart_strategy") getRestartStrategy(Number(parameterValue));
     settings.parameters.set(name, parameterValue);
     const isTrue = parameterValue === "true";
     if (optionName === ":smt.mbqi.max_iterations") settings.mbqiMaxIterations = Number(text);
@@ -1442,8 +1477,6 @@ export const runSmtlibScript = (
     if (settings.parameters.get("smtlib2_compliant") === "true") settings.isPrintingSuccess = true;
     if (optionName === ":smt.mbqi") settings.isMbqi = isTrue;
     if (optionName === ":smt.macro_finder") settings.isFindingMacros = isTrue;
-    const kernel = state.kernel;
-    if (kernel !== undefined) kernel.updateParams(getKernelParams(kernel.isSetUp));
     if (optionName === ":rewriter.hi_div0") {
       settings.isHiDiv0 = isTrue;
       state.manager.isHiDiv0 = isTrue;
@@ -1466,6 +1499,13 @@ export const runSmtlibScript = (
       (optionName.startsWith(":lp.") && optionName !== ":lp.int_hammer_period")
     )
       throw new SmtUnsupportedError(`the option ${optionName}`);
+    const satParams = getSatParams(settings.parameters);
+    const kernel = state.kernel;
+    runAt(value, () => {
+      kernel?.updateParams(getKernelParams(kernel.isSetUp));
+      state.satSolver?.updateParams(satParams);
+      state.fdSolver?.updateParams(satParams);
+    });
   };
   const setOptionSymbol = (keyword: string, value: SmtToken) => {
     const toBool = () => {
@@ -1696,38 +1736,67 @@ export const runSmtlibScript = (
         const destructors: (() => void)[] = [];
         const inits: (() => void)[] = [];
         const builder = compileTactic(getTacticEnvironment(destructors, inits), list.items[1]);
-        const tactic = builder.build(params);
-        for (const init of inits) init();
+        useManager(list.end);
+        const tactic = freeTacticsOnThrow(destructors, () => {
+          const built = builder.build(params);
+          for (const init of inits) init();
+          return built;
+        });
         const goal = getCommandGoal(builder.isTrackingDependencies, list.end);
         clearCheck();
         const deadline = Date.now() + options.timeLimitMs;
         state.manager.limit.restart(deadline);
         state.manager.limit.push(settings.rlimit);
-        try {
-          const checked = checkSatUsing(tactic, goal);
-          const reasonUnknown = checked.reasonUnknown ?? getCancelMessage(deadline);
-          setCheck(checked.status, {
-            isFromTactic: true,
-            model: checked.model,
-            core:
-              builder.isTrackingDependencies || !hasNames()
-                ? getDependencyValues(checked.core)
-                : undefined,
-            reasonUnknown,
-          });
-          print(
-            checked.isConversionCanceled
-              ? `(error "tactic failed: ${reasonUnknown}")`
-              : getVerdict(checked.status),
-          );
-        } finally {
-          goal.release();
-          destroyTactics(destructors);
-          state.manager.limit.pop();
-        }
+        const hasProof = (() => {
+          try {
+            const checked = checkSatUsing(tactic, goal);
+            const reasonUnknown = checked.reasonUnknown ?? getCancelMessage(deadline);
+            setCheck(checked.status, {
+              isFromTactic: true,
+              model: checked.model,
+              core:
+                builder.isTrackingDependencies || !hasNames()
+                  ? getDependencyValues(checked.core)
+                  : undefined,
+              reasonUnknown,
+            });
+            print(
+              checked.isConversionCanceled
+                ? `(error "tactic failed: ${reasonUnknown}")`
+                : getVerdict(checked.status),
+            );
+            return checked.hasProof;
+          } finally {
+            goal.release();
+            destroyTactics(destructors);
+            state.manager.limit.pop();
+          }
+        })();
         validateCheck(list.end);
-        if (state.check?.status === L_TRUE && state.check.model !== undefined)
-          validateCheckModel(list.end);
+        const check = state.check;
+        if (settings.isProducingUnsatCores && params.get("print_unsat_core") === true) {
+          const core = check?.status === L_FALSE ? check.core : [];
+          if (core === undefined)
+            throw new SmtUnsupportedError("the unsat core of a tactic that drops dependencies");
+          print(
+            `(unsat-core${core.map((value) => ` ${formatWithoutDeclarations(value)}`).join("")})`,
+          );
+        }
+        if (
+          settings.isProducingModels &&
+          check?.model !== undefined &&
+          params.get("print_model") === true
+        )
+          print(`(model \n${printModel(state.manager, getPrintEnvironment(), check.model, 2)})`);
+        if (check?.status === L_TRUE && check.model !== undefined) validateCheckModel(list.end);
+        if (
+          (settings.isProducingProofs || state.isProofsEnabled === true) &&
+          hasProof &&
+          params.get("print_proof") === true
+        )
+          throw new SmtUnsupportedError("the proof of check-sat-using");
+        if (params.get("print_statistics") === true)
+          throw new SmtUnsupportedError("the statistics of a tactic");
       },
     ],
     [
@@ -1769,7 +1838,8 @@ export const runSmtlibScript = (
         const printConsequences = (result: number, consequences: RefVector) => {
           print(getVerdict(result));
           print("");
-          for (const consequence of consequences.items) display(consequence);
+          for (const consequence of consequences.items)
+            print(formatWithoutDeclarations(consequence));
           consequences.reset();
         };
         try {
@@ -1863,7 +1933,9 @@ export const runSmtlibScript = (
       "push",
       (list) => {
         clearCheck();
-        for (let index = getScopeCount(list); index > 0; index--) {
+        const count = getScopeCount(list);
+        if (count > 0) useManager(list.items[2] ?? list.end);
+        for (let index = count; index > 0; index--) {
           state.scopes.push({
             assertions: state.assertions.length,
             objectives: state.objectives.length,
@@ -1936,9 +2008,9 @@ export const runSmtlibScript = (
         checkArgumentCount(list, 0);
         resetOptimizer();
         releaseObjectives(0, 0);
-        if (state.isProofsEnabled !== undefined) {
+        if (state.strategy !== undefined) {
           dropSolver(detachSolver());
-          resetKernel();
+          runAt(list.end, resetKernel);
         }
         restoreImplications(0);
         restoreAssertions(0);
@@ -2030,8 +2102,12 @@ export const runSmtlibScript = (
           },
           list.items[1],
         );
-        const tactic = builder.build(params);
-        for (const init of inits) init();
+        useManager(list.end);
+        const tactic = freeTacticsOnThrow(destructors, () => {
+          const built = builder.build(params);
+          for (const init of inits) init();
+          return built;
+        });
         const input = getCommandGoal(builder.isTrackingDependencies, list.end);
         const isPrintingDependencies = params.get("print_dependencies") === true;
         if (isPrintingDependencies && !builder.isTrackingDependencies && hasNames())
@@ -2053,6 +2129,8 @@ export const runSmtlibScript = (
             state.manager.limit.pop();
           }
         })();
+        if (params.get("print_statistics") === true)
+          throw new SmtUnsupportedError("the statistics of a tactic");
         // apply_tactic_cmd releases the result goals and then the input goal.
         if (goals === undefined) {
           input.release();
@@ -2088,9 +2166,11 @@ export const runSmtlibScript = (
             );
           if (
             params.get("print_model_converter") === true &&
-            input.converters.some(
-              (entry) => !("definitions" in entry) || entry.definitions.length > 0,
-            )
+            ((input.model !== undefined &&
+              (input.model.constInterps.size > 0 || input.model.funcInterps.size > 0)) ||
+              input.converters.some(
+                (entry) => !("definitions" in entry) || entry.definitions.length > 0,
+              ))
           )
             throw new SmtUnsupportedError("printing a model converter");
           if (params.get("print_benchmark") !== true) return;
@@ -2129,8 +2209,8 @@ export const runSmtlibScript = (
               mkSeq1(
                 [
                   mkText(getQuotedName(funcDecl.name)),
-                  mkSeq5(funcDecl.domain.map((sort) => formatSort(manager, sort))),
-                  formatSort(manager, funcDecl.range),
+                  mkSeq5(funcDecl.domain.map((sort) => formatSort(manager, environment, sort))),
+                  formatSort(manager, environment, funcDecl.range),
                 ],
                 "declare-fun",
               ),
@@ -2287,6 +2367,8 @@ export const runSmtlibScript = (
     [
       "get-objectives",
       (list) => {
+        checkArgumentCount(list, 0);
+        useManager(list.end);
         if (state.objectives.length !== state.checkedObjectives)
           throw new SmtParseError("check-sat has not been called with latest objectives", list.end);
         if (state.objectives.length === 0) {
@@ -2295,7 +2377,7 @@ export const runSmtlibScript = (
         }
         const optimizer = state.optimizer;
         if (optimizer === undefined) throw new SmtUnsupportedError("the command get-objectives");
-        print(optimizer.getObjectives(format));
+        print(optimizer.getObjectives(formatWithoutDeclarations));
       },
     ],
     [
@@ -2378,7 +2460,7 @@ export const runSmtlibScript = (
         const sorts = getFreeVarSorts(manager, body, manager.freeVarBounds[body]);
         const lines = sorts.map(
           (sort, index) =>
-            `\n  (${String(index).padEnd(6)} ${sort === undefined ? "<not-used>" : renderFormat(formatSort(manager, sort), settings.printOptions)})`,
+            `\n  (${String(index).padEnd(6)} ${sort === undefined ? "<not-used>" : renderFormat(mkIndent(10, formatSort(manager, getPrintEnvironment(), sort)), settings.printOptions)})`,
         );
         print(`(vars${lines.join("")})`);
       },
@@ -2482,7 +2564,7 @@ export const runSmtlibScript = (
           throw new SmtParseError("invalid command, argument(s) missing", list.end);
         if (info.kind !== "keyword")
           throw new SmtParseError("invalid command argument, keyword expected", info);
-        printInfo(list, info.text);
+        printInfo(list, info);
         checkArgumentCount(list, 1);
       },
     ],
@@ -2507,13 +2589,21 @@ export const runSmtlibScript = (
         state.logic = logic.text;
         if (state.isProofsEnabled === undefined) {
           const isNumeralAsReal = state.reader.isNumeralAsReal();
-          state.reader = createSmtlibReader(state.manager, logic.text, settings.parserOptions);
+          state.reader = createSmtlibReader(
+            state.manager,
+            logic.text,
+            settings.parserOptions,
+            (at) => useManager(at),
+          );
           if (isNumeralAsReal) state.reader.setNumeralAsReal(true);
         } else {
           state.reader.restrictSorts(logic.text);
-          // Deviation from Z3: its new solver starts without the open scopes, so it ignores their pop and keeps what they asserted.
-          resetKernel();
-          pushSolver();
+          if (state.strategy !== undefined) {
+            runAt(logic, resetKernel);
+            // Deviation from Z3: its new solver starts without the open scopes, so it ignores their pop and keeps what they asserted.
+            pushSolver();
+          }
+          if (logicHasRealsOnly(logic.text)) state.reader.setNumeralAsReal(true);
         }
         if (settings.isPrintingSuccess) print("success");
         checkArgumentCount(list, 1);
@@ -2561,7 +2651,9 @@ export const runSmtlibScript = (
     }
     // Z3's scoped_timer ends with the command that set it, so a command starts without one.
     state.manager.limit.restart(Infinity);
-    if (!MANAGERLESS_COMMANDS.has(head.text)) initManager();
+    const argument = list.items[1];
+    if (MANAGER_AT_START_COMMANDS.has(head.text)) useManager(argument ?? list.end);
+    if (MANAGER_AT_ARGUMENT_COMMANDS.has(head.text) && argument !== undefined) useManager(argument);
     try {
       command(list);
     } catch (error) {
@@ -2580,7 +2672,8 @@ export const runSmtlibScript = (
         break;
       }
       run(list);
-    } catch (error) {
+    } catch (caught) {
+      const error = toSmtMemoryOutError(caught);
       if (error instanceof SmtMemoryOutError) {
         printLine('(error "out of memory")', true);
         break;

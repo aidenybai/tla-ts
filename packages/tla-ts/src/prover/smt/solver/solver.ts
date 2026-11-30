@@ -5,7 +5,9 @@ import {
   SmtDefaultError,
   SmtMemoryOutError,
   type SmtParseError,
+  SmtTacticError,
   SmtUnsupportedError,
+  toSmtMemoryOutError,
 } from "../../../errors";
 import type { DecideOptions, Verdict } from "../../verdict";
 import { AssertedFormulas } from "./asserted-formulas";
@@ -75,6 +77,7 @@ export const solveGoal = (manager: AstManager, forms: number[], params: KernelPa
   const context = new Context(manager, {
     isMbqi: params.isMbqi,
     mbqiMaxIterations: params.mbqiMaxIterations,
+    isFindingMacros: params.isFindingMacros,
     isEmatching: params.isEmatching,
     relevancyLevel: params.relevancyLevel ?? 2,
     caseSplitStrategy: params.caseSplitStrategy,
@@ -146,6 +149,7 @@ export const solveAssuming = (
   const context = new Context(manager, {
     isMbqi: params.isMbqi,
     mbqiMaxIterations: params.mbqiMaxIterations,
+    isFindingMacros: params.isFindingMacros,
     isEmatching: params.isEmatching,
     relevancyLevel: params.relevancyLevel ?? 2,
     caseSplitStrategy: params.caseSplitStrategy,
@@ -232,12 +236,14 @@ export const decideSmt = (
 ): Verdict => {
   try {
     return checkSmt(text, options, report).verdict;
-  } catch (error) {
+  } catch (caught) {
+    const error = toSmtMemoryOutError(caught);
     if (
       error instanceof SmtUnsupportedError ||
       error instanceof SmtCanceledError ||
       error instanceof SmtMemoryOutError ||
       error instanceof SmtDefaultError ||
+      error instanceof SmtTacticError ||
       isStackOverflow(error)
     )
       return "unknown";

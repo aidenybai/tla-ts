@@ -1,10 +1,15 @@
 import {
+  createUnfingerprintableError,
+  getIntervalSize,
   getStringRank,
   isFunctionValue,
   isModelValue,
+  isNormalizedSet,
+  setNormalized,
   toFiniteFunction,
   toFiniteSet,
   type ModelValue,
+  type ObjectValue,
   type Value,
 } from "../values";
 
@@ -317,18 +322,34 @@ const extendFunction = (length: number) => {
   extendInt(length);
 };
 
+const toFingerprintedSet = (value: ObjectValue) => {
+  if (value.kind === "InfiniteSet" || value.kind === "SequenceSet") {
+    throw createUnfingerprintableError(value);
+  }
+  return toFiniteSet(value);
+};
+
+// TLC's Value#fingerPrint normalizes the value in place, which sorts the fields of its records.
 const extendValue = (value: Value) => {
   if (typeof value !== "object" || isModelValue(value)) {
     extendScalar(value);
   } else if (isFunctionValue(value)) {
     const functionValue = toFiniteFunction(value);
+    if (functionValue.writtenKeys !== undefined) functionValue.writtenKeys = undefined;
     extendFunction(functionValue.domain.length);
     for (let index = 0; index < functionValue.domain.length; index++) {
       extendValue(functionValue.domain[index]);
       extendValue(functionValue.range[index]);
     }
+  } else if (value.kind === "Interval") {
+    const size = getIntervalSize(value.low, value.high);
+    extendSet(size);
+    const end = value.low + size;
+    for (let element = value.low; element < end; element++) extendScalar(element);
   } else {
-    const elements = toFiniteSet(value).elements;
+    const set = value.kind === "Set" ? value : toFingerprintedSet(value);
+    if (!isNormalizedSet(set)) setNormalized(set, true);
+    const elements = set.elements;
     extendSet(elements.length);
     for (const element of elements) extendValue(element);
   }

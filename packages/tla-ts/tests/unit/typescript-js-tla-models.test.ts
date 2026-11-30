@@ -2103,8 +2103,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // TypeScript's type of a parameter gives the values that a step passes it, as docs/typescript.md
-  // lists them. A step keeps the key of the value it was passed, so the model has one state for
+  // TypeScript's type of a parameter gives the values that a step passes it: every value of a
+  // finite type, and a few values of a type parameter or a callback. A step keeps the key of the value it was passed, so the model has one state for
   // each value besides the initial one, and an invariant holds where each key is one that the
   // list gives.
   describe("passes a parameter every value of its type", () => {

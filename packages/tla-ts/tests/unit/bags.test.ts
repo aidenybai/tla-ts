@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src";
-import { checkFixture } from "./check-harness";
+import { checkFixture, checkInitAndNext } from "./check-harness";
 
 const checkBagsFixture = (name: string, onPrint?: (text: string) => void) =>
   checkFixture("bags", name, name, { onPrint });
@@ -12,6 +12,16 @@ const checkBags = (body: string) =>
   });
 
 const getPassedLines = (numbers: number[]) => numbers.map((number) => `"Test ${number} OK"  TRUE`);
+
+const getPrintedLines = async (next: string) => {
+  const printed: string[] = [];
+  await check({
+    source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, Sequences, TLC, Bags\nVARIABLE x\nInit == x = 0\nNext == x' = x /\\ ${next}\n====`,
+    config: "INIT Init\nNEXT Next",
+    onPrint: (text) => printed.push(text),
+  });
+  return printed;
+};
 
 describe("the Bags module matches TLC", () => {
   it("evaluates every assumption in TLC's BagsTest", async () => {
@@ -92,6 +102,60 @@ describe("the Bags module matches TLC", () => {
     expect(result.violation?.message).toBe(message);
   });
 
+  const FILTER_REASON =
+    "Attempted to enumerate { x \\in S : p(x) } when S:\nNat\nis not enumerable";
+
+  it.each([
+    ["SetToBag({n \\in Nat : n < 3})", "SetToBag", FILTER_REASON],
+    [
+      "SetToBag(Nat \\cup {1})",
+      "SetToBag",
+      "Attempted to enumerate S \\cup T when S:\n{1}\nand T:\nNat\nare not both enumerable",
+    ],
+    ["BagUnion({n \\in Nat : n < 3})", "BagUnion", FILTER_REASON],
+    [
+      "BagUnion([Nat -> {1}])",
+      "BagUnion",
+      "Attempted to enumerate a set of the form [D -> R],but the domain D:\nNat\ncannot be enumerated.",
+    ],
+  ])(
+    "reports the error of enumerating the set in %s from inside the Java override, in Init and in Next",
+    async (expression, operator, reason) => {
+      const message = `Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.Bags.${operator}(tlc2.value.impl.Value),\nbut it produced the following error:\n${reason}`;
+      expect(await checkInitAndNext("Integers, Sequences, TLC, Bags", expression)).toEqual([
+        message,
+        75,
+        0,
+        `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: ${message}`,
+        75,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "SetToBag(Seq({1}))",
+      "Applying BagToSet to the following value,\nwhich is not a function with a finite domain:\nSeq({1})",
+    ],
+    [
+      "BagUnion(Seq({1}))",
+      "Applying BagUnion to the following value,\nwhich is not a finite enumerable set:\nSeq({1})",
+    ],
+  ])(
+    "rejects the set in %s that TLC's toSetEnum leaves unenumerated, in Init and in Next",
+    async (expression, message) => {
+      expect(await checkInitAndNext("Integers, Sequences, TLC, Bags", expression)).toEqual([
+        message,
+        75,
+        0,
+        message,
+        255,
+        1,
+      ]);
+    },
+  );
+
   it.each([
     [
       '<<"a">> (-) EmptyBag',
@@ -149,6 +213,64 @@ describe("the Bags module matches TLC", () => {
   ])("applies an operator with a literal body in %s", async (expression) => {
     expect((await checkBags(`ASSUME ${expression}`)).status).toBe("success");
   });
+
+  it.each([
+    ['("b" :> 1) (+) ("a" :> 1)', '"[b |-> 1, a |-> 1]"'],
+    ['BagUnion({"c" :> 1 @@ "a" :> 1, "b" :> 1})', '"[b |-> 1, a |-> 1, c |-> 1]"'],
+    ['BagOfAll(LAMBDA e : IF e = 1 THEN "b" ELSE "a", SetToBag({1, 2}))', '"[b |-> 1, a |-> 1]"'],
+    ['(("b" :> 1) (+) ("a" :> 1)) (-) ("c" :> 1)', '"[b |-> 1, a |-> 1]"'],
+    ['<<("b" :> 1) (+) ("a" :> 1)>>', '"<<[b |-> 1, a |-> 1]>>"'],
+    ['[("b" :> 1) (+) ("a" :> 1) EXCEPT !["b"] = 2]', '"[b |-> 2, a |-> 1]"'],
+    ['SetToBag({"b", "a"})', '"[a |-> 1, b |-> 1]"'],
+  ])("keeps the order in which TLC's Bags builds %s", async (expression, line) => {
+    expect(await getPrintedLines(`PrintT(ToString(${expression}))`)).toEqual([line]);
+  });
+
+  it.each([
+    [
+      'LET g == (F :> 1) (+) ({9} :> 2) IN PrintT("a") /\\ DOMAIN g # {} /\\ PrintT("b") /\\ PrintT(g)',
+      ['"n"', '"a"', "{}", "{1}", "{}", "{1}", '"b"', "({9} :> 2 @@ {{}, {1}} :> 1)"],
+    ],
+    [
+      'LET g == (F :> 1) (+) ({9} :> 2) IN PrintT("a") /\\ g[{9}] = 2 /\\ PrintT("b")',
+      ['"n"', '"a"', "{}", "{1}", "{}", "{1}", '"b"'],
+    ],
+    [
+      'LET g == BagOfAll(LAMBDA e : IF e = 1 THEN F ELSE {9}, SetToBag({1, 2})) IN PrintT("a") /\\ DOMAIN g # {} /\\ PrintT("b") /\\ PrintT(g)',
+      ['"n"', '"a"', "{}", "{1}", "{}", "{1}", '"b"', "({9} :> 1 @@ {{}, {1}} :> 1)"],
+    ],
+    [
+      'LET g == [n \\in {F, {9}} |-> 2] (-) ({9} :> 1) IN PrintT("a") /\\ DOMAIN g # {} /\\ PrintT("b") /\\ PrintT(g)',
+      ['"n"', '"a"', "{}", "{1}", "{}", "{1}", "{}", "{1}", '"b"', "({9} :> 1 @@ {{}, {1}} :> 2)"],
+    ],
+  ])(
+    "compares the lazy keys of the bag in %s as TLC's first normalize does",
+    async (body, lines) => {
+      expect(
+        await getPrintedLines(
+          `PrintT("n") /\\ LET F == {s \\in SUBSET {1} : PrintT(s)} IN ${body}`,
+        ),
+      ).toEqual(lines);
+    },
+  );
+
+  it.each([
+    ["(F :> 1) (+) ({9} :> 2)", '"({{}, {1}} :> 1 @@ {9} :> 2)"'],
+    ["((F :> 1) (+) ({9} :> 2)) (-) ({9} :> 1)", '"({{}, {1}} :> 1 @@ {9} :> 1)"'],
+    [
+      "BagOfAll(LAMBDA e : IF e = 1 THEN F ELSE {9}, SetToBag({1, 2}))",
+      '"({{}, {1}} :> 1 @@ {9} :> 1)"',
+    ],
+  ])(
+    "prints %s in its written order once its lazy keys are sorted, as TLC's ToString prints an unnormalized bag",
+    async (expression, line) => {
+      expect(
+        await getPrintedLines(
+          `PrintT("n") /\\ LET F == {s \\in SUBSET {1} : PrintT(s)} IN PrintT(ToString(${expression}))`,
+        ),
+      ).toEqual(['"n"', "{}", "{1}", "{}", "{1}", line]);
+    },
+  );
 
   it("applies an operator whose body is not a literal", async () => {
     const result = await checkBags(

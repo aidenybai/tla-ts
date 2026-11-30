@@ -10,7 +10,7 @@ import { type AstManager, OP_DIV0, OP_IDIV0, OP_MOD0, OP_OR, OP_POWER0, SORT_BOO
 import { createQfufbvAckrTactic, runAckermannizeBv } from "./ackermannize-bv-tactic";
 import { createAigTactic } from "./aig-tactic";
 import { blastTermIte } from "./blast-term-ite";
-import { card2bv } from "./card2bv";
+import { card2bv, type CardinalityOptions, getCardinalityOptions } from "./card2bv";
 import { getCaseSplitStrategy } from "./case-split-queue";
 import type { Context } from "./context";
 import { CtxSimplifier } from "./ctx-simplify";
@@ -83,6 +83,7 @@ import { ModelEvaluator } from "./model-evaluator";
 import { FuncInterp, ProtoModel } from "./proto-model";
 import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import {
+  checkSmtNumerals,
   getPhaseSelection,
   getRestartStrategy,
   isMbqiByFeatures,
@@ -394,6 +395,12 @@ const isEmatching = (environment: TacticEnvironment, params: TacticParams) =>
 const getRelevancyLevel = (environment: TacticEnvironment, params: TacticParams) =>
   getUint(params, "relevancy", Number(getParameter(environment, "smt.relevancy", "2")));
 
+const getSmtRandomSeed = (environment: TacticEnvironment, params: TacticParams) =>
+  getUint(params, "random_seed", Number(getParameter(environment, "smt.random_seed", "0")));
+
+const isArithPropagatingEqs = (environment: TacticEnvironment) =>
+  getParameter(environment, "smt.arith.propagate_eqs", "true") !== "false";
+
 // smt_params ands the auto_config of the tactic with the global one, which smt does not scope.
 const isAutoConfig = (environment: TacticEnvironment, params: TacticParams) =>
   getBool(
@@ -444,13 +451,9 @@ const getKernelParams = (environment: TacticEnvironment, params: TacticParams, g
     restartStrategy: getSmtRestartStrategy(environment, params),
     restartFactor: getSmtDouble(environment, params, "restart_factor"),
     setup,
-    randomSeed: getUint(
-      params,
-      "random_seed",
-      Number(getParameter(environment, "smt.random_seed", "0")),
-    ),
+    randomSeed: getSmtRandomSeed(environment, params),
     intHammerPeriod: getHammerPeriod(environment.parameters),
-    isArithPropagatingEqs: getParameter(environment, "smt.arith.propagate_eqs", "true") !== "false",
+    isArithPropagatingEqs: isArithPropagatingEqs(environment),
     qiCost: params.has("qi.cost")
       ? String(params.get("qi.cost"))
       : environment.parameters.get("smt.qi.cost"),
@@ -474,7 +477,7 @@ const getKernelParams = (environment: TacticEnvironment, params: TacticParams, g
 };
 
 // extract_clauses_and_dependencies: each form's clause gets the negations of its dependencies.
-const extractClauses = (manager: AstManager, goal: Goal) => {
+export const extractClauses = (manager: AstManager, goal: Goal) => {
   const assumptions: number[] = [];
   const clauses = new RefVector(manager);
   for (const [index, form] of goal.forms.items.entries()) {
@@ -489,7 +492,7 @@ const extractClauses = (manager: AstManager, goal: Goal) => {
   return { clauses, assumptions };
 };
 
-const mkCoreDependency = (core: number[]) =>
+export const mkCoreDependency = (core: readonly number[]) =>
   core.reduce<Dependency | undefined>(
     (dependency, value) => joinDependencies(dependency, mkDependencyLeaf(value)),
     undefined,
@@ -535,47 +538,57 @@ const runSat = (environment: TacticEnvironment, params: TacticParams) => (goal: 
   )(goal);
 };
 
-const runSmt = (environment: TacticEnvironment, params: TacticParams) => (goal: Goal) => {
-  const manager = environment.manager;
-  // mk_smt_tactic: with sat.euf, the smt tactic is the sat tactic.
-  if (environment.parameters.get("sat.euf") === "true") return runSat(environment, params)(goal);
-  const kernelParams = getKernelParams(environment, params, goal);
-  // Without unsat cores, smt_tactic asserts the goal's formulas, which only the goal holds.
-  const extracted = goal.isCoresEnabled
-    ? extractClauses(manager, goal)
-    : { clauses: new RefVector(manager), assumptions: [] };
-  const solved =
-    extracted.assumptions.length === 0
-      ? solveGoal(manager, goal.forms.items, kernelParams)
-      : solveAssuming(manager, extracted.clauses.items, extracted.assumptions, kernelParams);
-  const context = solved.context;
-  const release = () => {
-    extracted.clauses.reset();
-    context.release(solved.asserted);
-  };
-  if (solved.result === L_UNDEF) {
-    const reasonUnknown = solved.reasonUnknown ?? getSmtTacticFailure(context);
-    release();
-    throw new SmtTacticError(reasonUnknown);
+const runSmt = (environment: TacticEnvironment, params: TacticParams) => {
+  // Z3 checks the global numerals when it makes the smt tactic, and the tactic's own at each update.
+  if (environment.parameters.get("sat.euf") !== "true") {
+    checkSmtNumerals(environment.parameters);
+    environment.inits.push(() => {
+      getSmtPhaseSelection(environment, params);
+      getSmtRestartStrategy(environment, params);
+    });
   }
-  goal.reset();
-  if (solved.result === L_FALSE) {
-    goal.assert(environment.manager.falseExpr, mkCoreDependency(context.unsatCore));
+  return (goal: Goal) => {
+    const manager = environment.manager;
+    // mk_smt_tactic: with sat.euf, the smt tactic is the sat tactic.
+    if (environment.parameters.get("sat.euf") === "true") return runSat(environment, params)(goal);
+    const kernelParams = getKernelParams(environment, params, goal);
+    // Without unsat cores, smt_tactic asserts the goal's formulas, which only the goal holds.
+    const extracted = goal.isCoresEnabled
+      ? extractClauses(manager, goal)
+      : { clauses: new RefVector(manager), assumptions: [] };
+    const solved =
+      extracted.assumptions.length === 0
+        ? solveGoal(manager, goal.forms.items, kernelParams)
+        : solveAssuming(manager, extracted.clauses.items, extracted.assumptions, kernelParams);
+    const context = solved.context;
+    const release = () => {
+      extracted.clauses.reset();
+      context.release(solved.asserted);
+    };
+    if (solved.result === L_UNDEF) {
+      const reasonUnknown = solved.reasonUnknown ?? getSmtTacticFailure(context);
+      release();
+      throw new SmtTacticError(reasonUnknown);
+    }
+    goal.reset();
+    if (solved.result === L_FALSE) {
+      goal.assert(environment.manager.falseExpr, mkCoreDependency(context.unsatCore));
+      release();
+      return [goal];
+    }
+    const model = goal.isModelsEnabled ? context.getModel() : undefined;
+    if (model !== undefined) {
+      model.incRef();
+      goal.addModelConversion(
+        () => model.copy(),
+        () => model.decRef(),
+      );
+    }
+    const isCanceled = context.checkCanceled();
     release();
+    if (isCanceled) throw new SmtTacticError("canceled");
     return [goal];
-  }
-  const model = goal.isModelsEnabled ? context.getModel() : undefined;
-  if (model !== undefined) {
-    model.incRef();
-    goal.addModelConversion(
-      () => model.copy(),
-      () => model.decRef(),
-    );
-  }
-  const isCanceled = context.checkCanceled();
-  release();
-  if (isCanceled) throw new SmtTacticError("canceled");
-  return [goal];
+  };
 };
 
 const getParameter = (environment: TacticEnvironment, name: string, defaultValue: string) =>
@@ -1044,6 +1057,8 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
           phaseSelection: getSmtPhaseSelection(environment, tacticParams),
           restartStrategy: getSmtRestartStrategy(environment, tacticParams),
           restartFactor: getSmtDouble(environment, tacticParams, "restart_factor"),
+          randomSeed: getSmtRandomSeed(environment, tacticParams),
+          isArithPropagatingEqs: isArithPropagatingEqs(environment),
           qiCost: tacticParams.has("qi.cost")
             ? String(tacticParams.get("qi.cost"))
             : environment.parameters.get("smt.qi.cost"),
@@ -1249,7 +1264,12 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       build: (environment, params) =>
         inPlace((goal) => {
           checkParams(REWRITER_DESCRS, params);
-          card2bv(environment.manager, goal, getRewriterOptions(environment.manager, params));
+          card2bv(
+            environment.manager,
+            goal,
+            getRewriterOptions(environment.manager, params),
+            getCardinalityOptions(params, getSatParams(environment.parameters)),
+          );
         }),
     },
   ],
@@ -1323,7 +1343,12 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       ),
       isTrackingDependencies: true,
       build: (environment, params) =>
-        runPb2Bv(environment.manager, params, getRewriterOptions(environment.manager, params)),
+        runPb2Bv(
+          environment.manager,
+          params,
+          getRewriterOptions(environment.manager, params),
+          getCardinalityOptions(params, getSatParams(environment.parameters)),
+        ),
     },
   ],
   [
@@ -1741,7 +1766,10 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       descrs: new Map(),
       isTrackingDependencies: true,
-      build: runParallelSmt,
+      build: (environment) => {
+        checkSmtNumerals(environment.parameters);
+        return runParallelSmt(environment);
+      },
     },
   ],
   [
@@ -1775,13 +1803,15 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       descrs: new Map(),
       isRejectingUnknown: false,
-      build: (environment) =>
-        runHorn(
+      build: (environment) => {
+        checkSmtNumerals(environment.parameters);
+        return runHorn(
           environment.manager,
           environment.parameters,
           getRewriterOptions(environment.manager, new Map()),
           environment.destructors,
-        ),
+        );
+      },
     },
   ],
   [
@@ -1789,7 +1819,10 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       descrs: new Map(),
       isRejectingUnknown: false,
-      build: (environment) => runQe(environment),
+      build: (environment) => {
+        checkSmtNumerals(environment.parameters);
+        return runQe(environment);
+      },
     },
   ],
   [
@@ -1829,12 +1862,21 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
     {
       descrs: SAT_DESCRS,
       isRejectingUnknown: false,
-      build: (environment, params) => (goal) =>
-        createFdTactic(
-          environment.manager,
-          getSatTacticParams(environment, params),
-          environment.parameters,
-        )(goal),
+      isTrackingDependencies: true,
+      // inc_sat_solver makes the euf solver for a global sat.euf even when using-params turns it off.
+      build: (environment, params) => {
+        if (environment.parameters.get("sat.euf") === "true" || params.get("euf") === true)
+          checkSmtNumerals(environment.parameters);
+        const isParallel = environment.parameters.get("parallel.enable") === "true";
+        return (goal) => {
+          if (isParallel) throw new SmtUnsupportedError("the parallel qffd tactic");
+          return createFdTactic(
+            environment.manager,
+            getSatTacticParams(environment, params),
+            environment.parameters,
+          )(goal);
+        };
+      },
     },
   ],
   [
@@ -2530,11 +2572,12 @@ export const mkIncSatPreprocess = (
   manager: AstManager,
   bitBlaster: BitBlasterRewriter,
   propagator: PropagateValuesTactic,
+  cardinality: CardinalityOptions,
 ) =>
   [
     inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
     inPlace((goal) => propagator.run(goal)),
-    inPlace((goal) => card2bv(manager, goal, getRewriterOptions(manager, new Map()))),
+    inPlace((goal) => card2bv(manager, goal, getRewriterOptions(manager, new Map()), cardinality)),
     inPlace((goal) =>
       simplifyGoal(
         manager,
@@ -2598,6 +2641,7 @@ interface TacticCheck {
   core: Dependency | undefined;
   reasonUnknown: string | undefined;
   isConversionCanceled: boolean;
+  hasProof: boolean;
 }
 
 // The port's declarations of division by zero leave out their domain; Z3's have two arguments.
@@ -2698,6 +2742,7 @@ const getTacticCheck = (goal: Goal, goals: Goal[] | string | undefined): TacticC
     model: undefined,
     core: undefined,
     isConversionCanceled: false,
+    hasProof: Array.isArray(goals) && goals.length > 0 && goals[0].forms.size > 0,
   };
   if (goals === undefined) return { ...undecided, reasonUnknown: undefined };
   if (typeof goals === "string") return { ...undecided, reasonUnknown: goals };

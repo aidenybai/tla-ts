@@ -1290,6 +1290,33 @@ describe("the terms the reader makes and frees, in Z3's order", () => {
     ]);
   });
 
+  it("rejects an argument of get-objectives", () => {
+    expect(run(["(declare-const x Int)", "(get-objectives x)", "(get-objectives)"])).toEqual([
+      '(error "line 2 column 16: invalid command, too many arguments")',
+      "(objectives\n)",
+    ]);
+  });
+
+  it("rejects a push or pop count past 2^32 - 1 before it opens or closes a scope", () => {
+    expect(
+      run([
+        "(declare-const x Int)",
+        "(push 4294967296)",
+        "(pop 4294967296)",
+        "(push 18446744073709551616)",
+        "(assert (> x 0))",
+        "(check-sat)",
+        "(get-info :assertion-stack-levels)",
+      ]),
+    ).toEqual([
+      '(error "line 2 column 6: invalid push command, value is too big to fit in an unsigned machine integer")',
+      '(error "line 3 column 5: invalid push command, value is too big to fit in an unsigned machine integer")',
+      '(error "line 4 column 6: invalid push command, value is too big to fit in an unsigned machine integer")',
+      "sat",
+      "(:assertion-stack-levels 0)",
+    ]);
+  });
+
   it("reports a token before the closing parenthesis of push, pop, reset and get-value", () => {
     expect(
       run([
@@ -1442,5 +1469,717 @@ describe("the terms the reader makes and frees, in Z3's order", () => {
         "(get-objectives)",
       ]),
     ).toEqual(["sat", "(objectives\n ( 6)\n)"]);
+  });
+});
+
+const SORT_NAMES = [
+  "Bool",
+  "bool",
+  "Proof",
+  "Int",
+  "Real",
+  "Complex",
+  "BitVec",
+  "bv",
+  "Array",
+  "=>",
+  "Set",
+  "Unicode",
+  "String",
+  "Float32",
+  "FiniteSet",
+  "FiniteField",
+  "List",
+];
+
+describe("the builtin sort names, as Z3 5.3.2 registers them", () => {
+  it.each([
+    ["no logic", ["(declare-const zz Bool)"], SORT_NAMES.filter((name) => name !== "FiniteField")],
+    [
+      "ALL",
+      ["(set-logic ALL)", "(declare-const zz Bool)"],
+      [
+        "Bool",
+        "Int",
+        "Real",
+        "Complex",
+        "BitVec",
+        "bv",
+        "Array",
+        "=>",
+        "Set",
+        "Unicode",
+        "String",
+        "Float32",
+        "FiniteSet",
+      ],
+    ],
+    [
+      "HO_ALL",
+      ["(set-logic HO_ALL)", "(declare-const zz Bool)"],
+      [
+        "Bool",
+        "Int",
+        "Real",
+        "BitVec",
+        "Array",
+        "=>",
+        "Unicode",
+        "String",
+        "Float32",
+        "FiniteSet",
+        "FiniteField",
+      ],
+    ],
+    [
+      "HORN",
+      ["(set-logic HORN)", "(declare-const zz Bool)"],
+      ["Bool", "Int", "Real", "BitVec", "Array", "=>", "Set"],
+    ],
+    ["QF_NRA", ["(set-logic QF_NRA)", "(declare-const zz Bool)"], ["Bool", "Real"]],
+    ["QF_UF", ["(set-logic QF_UF)", "(declare-const zz Bool)"], ["Bool"]],
+    ["QF_FF", ["(set-logic QF_FF)", "(declare-const zz Bool)"], ["Bool", "FiniteField"]],
+    [
+      "QF_SLIA",
+      ["(set-logic QF_SLIA)", "(declare-const zz Bool)"],
+      ["Bool", "Int", "Real", "Unicode", "String"],
+    ],
+    [
+      "ALL after the manager",
+      ["(declare-const zz Bool)", "(set-logic ALL)"],
+      [
+        "Bool",
+        "Int",
+        "Real",
+        "Complex",
+        "BitVec",
+        "bv",
+        "Array",
+        "=>",
+        "Set",
+        "Unicode",
+        "String",
+        "Float32",
+        "FiniteSet",
+        "List",
+      ],
+    ],
+    [
+      "QF_NRA after the manager",
+      ["(declare-const zz Bool)", "(set-logic QF_NRA)"],
+      [
+        "Bool",
+        "Real",
+        "BitVec",
+        "Array",
+        "=>",
+        "Unicode",
+        "String",
+        "Float32",
+        "FiniteSet",
+        "List",
+      ],
+    ],
+    [
+      "QF_UF after the manager",
+      ["(declare-const zz Bool)", "(set-logic QF_UF)"],
+      [
+        "Bool",
+        "Int",
+        "Real",
+        "BitVec",
+        "Array",
+        "=>",
+        "Unicode",
+        "String",
+        "Float32",
+        "FiniteSet",
+        "List",
+      ],
+    ],
+  ])("rejects a declare-sort of each name registered in %s", (_logic, prefix, registered) => {
+    expect(run([...prefix, ...SORT_NAMES.map((name) => `(declare-sort ${name} 0)`)])).toEqual(
+      registered.map(
+        (name) =>
+          `(error "line ${prefix.length + SORT_NAMES.indexOf(name) + 1} column 14: invalid sort declaration, sort already declared/defined")`,
+      ),
+    );
+  });
+
+  it("reports a builtin sort name where each command first makes the manager", () => {
+    expect(
+      run([
+        "(declare-sort Bool 0)",
+        "(reset)",
+        "(declare-sort Array)",
+        "(reset)",
+        "(define-sort Seq () Bool)",
+        "(reset)",
+        "(declare-datatypes ((Set 1)) ((par (X) ((c)))))",
+        "(reset)",
+        "(declare-datatypes () ((String s)))",
+        "(reset)",
+        "(declare-datatype RegLan ((r)))",
+        "(reset)",
+        "(set-logic QF_UF)",
+        "(declare-sort Array 2)",
+        "(declare-sort BitVec 0)",
+        "(declare-sort Array 2)",
+      ]),
+    ).toEqual([
+      '(error "line 1 column 20: sort already defined Bool")',
+      '(error "line 3 column 19: sort already defined Array")',
+      '(error "line 5 column 24: sort already defined Seq")',
+      '(error "line 7 column 26: sort already defined Set")',
+      '(error "line 9 column 34: sort already defined String")',
+      '(error "line 11 column 26: sort already defined RegLan")',
+      '(error "line 16 column 14: invalid sort declaration, sort already declared/defined")',
+    ]);
+  });
+
+  it("rejects a sort definition or datatype of a builtin sort name after the manager", () => {
+    expect(
+      run([
+        "(declare-const zz Bool)",
+        "(define-sort Float32 () Bool)",
+        "(define-sort bv (X) X)",
+        "(declare-datatypes ((Set 1) (bool 0)) ((par (X) ((c))) ((d))))",
+        "(declare-datatype Unicode ((u)))",
+        "(declare-datatypes () ((Proof p)))",
+        "(declare-sort A 0)",
+        "(declare-sort A 0)",
+        "(define-sort A () Bool)",
+      ]),
+    ).toEqual([
+      '(error "line 2 column 13: invalid sort definition, sort already declared/defined")',
+      '(error "line 3 column 13: invalid sort definition, sort already declared/defined")',
+      '(error "line 4 column 26: sort already defined Set")',
+      '(error "line 5 column 27: sort already defined Unicode")',
+      '(error "line 6 column 33: sort already defined Proof")',
+      '(error "line 8 column 14: invalid sort declaration, sort already declared/defined")',
+      '(error "line 9 column 13: invalid sort definition, sort already declared/defined")',
+    ]);
+  });
+});
+
+describe("the builtin sorts, as Z3 5.3.2's plugins make them", () => {
+  it("applies a builtin sort name to the sorts or indices that its plugin takes", () => {
+    expect(
+      run([
+        "(declare-const a (Bool Int))",
+        "(declare-const b bool)",
+        "(declare-const c (_ Int 3))",
+        "(declare-const d (Real Int Bool))",
+        "(declare-const e bv)",
+        "(declare-const f (_ bv 3))",
+        "(declare-const g =>)",
+        "(declare-const h (_ -> 3))",
+        "(declare-const i Set)",
+        "(declare-const j (_ Set 3))",
+        "(declare-const k (BitVec Int))",
+        "(declare-const l (Unicode Int))",
+        "(declare-const m (_ String 3))",
+        "(declare-const n (RegLan Int))",
+        "(declare-const o (RoundingMode Int))",
+        "(declare-const p (Float32 Bool))",
+        "(declare-const q (_ Seq 3))",
+        "(declare-const r (_ List 3))",
+        "(assert (= f #b101))",
+        "(assert (and a b (= c 1) (= d 1.5)))",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      '(error "line 5 column 17: expecting one integer parameter to bit-vector sort")',
+      '(error "line 7 column 17: invalid array sort definition, invalid number of parameters")',
+      '(error "line 8 column 24: invalid array sort definition, invalid number of parameters")',
+      '(error "line 9 column 17: invalid array sort definition, invalid number of parameters")',
+      '(error "line 10 column 25: invalid array sort definition, parameter is not a sort")',
+      '(error "line 11 column 28: expecting one integer parameter to bit-vector sort")',
+      '(error "line 17 column 25: invalid sequence sort, parameter is not a sort")',
+      '(error "line 18 column 26: invalid sort application")',
+      "sat",
+    ]);
+  });
+
+  it("reads a datatype field of a builtin sort", () => {
+    expect(
+      run([
+        "(set-option :produce-models true)",
+        "(declare-datatypes ((T 0)) (((t (s String) (r RegLan) (u Unicode) (p Float32) (m RoundingMode)))))",
+        "(declare-const x T)",
+        '(assert (= (s x) "ab"))',
+        "(check-sat)",
+        "(get-value ((s x)))",
+      ]),
+    ).toEqual(["sat", '(((s x) "ab"))']);
+  });
+
+  it("reports a builtin sort of a sort definition or datatype where Z3 makes it", () => {
+    expect(
+      run([
+        "(declare-datatypes ((D1 0)) (((c1 (f1 (Seq)) (g1 Nope)))))",
+        "(declare-datatypes ((D2 0)) (((c2 (f2 (Seq)) (g2 BitVec)))))",
+        "(declare-datatypes ((D3 0)) (((c3 (f3 (Seq)) (g3 Int)))))",
+        "(declare-datatype E ((e (h (Array Int)))))",
+        "(declare-datatypes () ((G (k (m (FloatingPoint Int))))))",
+        "(define-sort A () (Seq))",
+        "(define-sort B () (Array A Int))",
+        "(define-sort C (X) (List (Array X)))",
+        "(declare-const x (C Int))",
+        "(define-sort F () BitVec)",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      `(error "line 1 column 20: invalid datatype declaration, unknown sort 'Nope'")`,
+      '(error "line 2 column 55: expecting one integer parameter to bit-vector sort")',
+      '(error "line 3 column 56: Invalid sequence sort, expecting one parameter")',
+      '(error "line 4 column 41: invalid array sort definition, invalid number of parameters")',
+      '(error "line 5 column 55: expecting two integer parameters to floating point sort (ebits, sbits)")',
+      '(error "line 7 column 27: Invalid sequence sort, expecting one parameter")',
+      '(error "line 9 column 23: invalid array sort definition, invalid number of parameters")',
+      '(error "line 10 column 24: expecting one integer parameter to bit-vector sort")',
+      "sat",
+    ]);
+  });
+
+  it("finds the names of a sort definition when it is defined, not when it is used", () => {
+    expect(
+      run([
+        "(set-option :produce-models true)",
+        "(define-sort T (X) (Array X Int))",
+        "(declare-sort X 0)",
+        "(define-sort U () (Array Int bool))",
+        "(set-logic QF_AUFLIA)",
+        "(declare-const t (T Bool))",
+        "(declare-const u U)",
+        "(assert (and (= (select t true) 1) (select u 0)))",
+        "(check-sat)",
+        "(get-value ((select t false)))",
+      ]),
+    ).toEqual(["sat", "(((select t false) 1))"]);
+  });
+
+  it("reports a datatype field or sort definition where Z3 parses or commits it", () => {
+    expect(
+      run([
+        "(define-sort S () (Seq Int Int))",
+        "(declare-datatype D ((d (f S))))",
+        "(declare-datatypes ((P 1)) ((par (X Y) ((p (g Y))))))",
+        "(declare-datatypes ((Q 1)) ((par (X Y) ((q (h (Array X Y)))))))",
+        "(define-sort T ())",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      '(error "line 2 column 28: Invalid sequence sort, expecting one parameter")',
+      '(error "line 3 column 52: type parameter was not declared")',
+      '(error "line 4 column 62: type parameter was not declared")',
+      `(error "line 5 column 17: invalid sort, unexpected ')'")`,
+      "sat",
+    ]);
+  });
+
+  it("rejects a finite field sort in a logic without finite fields", () => {
+    expect(
+      run([
+        "(set-logic QF_LIA)",
+        "(declare-const x (_ FiniteField 7))",
+        "(declare-const y (_ FiniteField))",
+        "(define-sort T () (Array Int (_ FiniteField 7)))",
+        "(declare-datatype D ((d (f (_ FiniteField 7)))))",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      '(error "line 2 column 32: logic does not support finite fields")',
+      '(error "line 3 column 31: logic does not support finite fields")',
+      `(error "line 4 column 19: unknown sort 'Array'")`,
+      '(error "line 5 column 42: logic does not support finite fields")',
+      "sat",
+    ]);
+  });
+
+  it("counts a repeated sort parameter once, at its last position", () => {
+    expect(
+      run([
+        "(define-sort T (X Y X) (Array Y Int))",
+        "(declare-const t (T Int Bool))",
+        "(declare-const u (T Int Bool Real))",
+        "(define-sort V (X X) (Array X Int))",
+        "(declare-const v (V Int))",
+        "(declare-datatype P (par (X X) ((p (f X)))))",
+        "(declare-datatype Q (par (X Y X) ((q (g Y)))))",
+        "(declare-const w (Q Int Bool))",
+        "(declare-datatypes (X X) ((R (r (h X)))))",
+        "(assert (= (select t true) (g w)))",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      '(error "line 3 column 33: invalid number of parameters to sort constructor")',
+      '(error "line 5 column 23: type parameter was not declared")',
+      '(error "line 6 column 43: type parameter was not declared")',
+      '(error "line 9 column 40: type parameter was not declared")',
+      "sat",
+    ]);
+  });
+
+  it("gives a datatype without par no sort parameters, unlike Z3", () => {
+    expect(
+      run([
+        "(declare-datatypes ((A 1) (B 0)) ((par (X) ((a (f X)))) ((b (g (Array Int Int))))))",
+        "(declare-datatypes ((C 1) (D 0)) ((par (X) ((c (h X)))) ((d (k X)))))",
+        "(declare-const x B)",
+        "(assert (= (select (g x) 0) 1))",
+        "(check-sat)",
+      ]),
+    ).toEqual([
+      `(error "line 2 column 19: invalid datatype declaration, unknown sort 'X'")`,
+      "sat",
+    ]);
+  });
+});
+
+describe("the sort names of cmd_context's printer, as Z3 5.3.2's pdecl_manager saves the first", () => {
+  it.each([
+    [
+      "a lowercase bool, and every Bool after it",
+      [
+        "(declare-const b bool)",
+        "(declare-const c Bool)",
+        "(assert true)",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun b () bool\n    false)\n  (define-fun c () bool\n    false)\n)",
+    ],
+    [
+      "(Bool Int), which Z3 makes as Bool",
+      [
+        "(declare-const b (Bool Int))",
+        "(declare-const c Bool)",
+        "(assert true)",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun b () (Bool Int)\n    false)\n  (define-fun c () (Bool Int)\n    false)\n)",
+    ],
+    [
+      "(_ Int 3), which Z3 makes as Int",
+      ["(declare-const a (_ Int 3))", "(assert true)", "(check-sat)", "(get-model)"],
+      "sat\n(\n  (define-fun a () (_ Int 3)\n    0)\n)",
+    ],
+    [
+      "an indexed bv",
+      ["(declare-const x (_ bv 3))", "(assert true)", "(check-sat)", "(get-model)"],
+      "sat\n(\n  (define-fun x () (_ bv 3)\n    #b000)\n)",
+    ],
+    [
+      "an array sort written with =>, in a constant array too",
+      ["(declare-const f (=> Int Bool))", "(assert (select f 0))", "(check-sat)", "(get-model)"],
+      "sat\n(\n  (define-fun f () (=> Int Bool)\n    ((as const (=> Int Bool)) true))\n)",
+    ],
+    [
+      "an array sort written with -> before an Array",
+      [
+        "(declare-const f (-> Int Int))",
+        "(declare-const g (Array Int Int))",
+        "(assert (= (select f 0) (select g 1)))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun f () (-> Int Int)\n    ((as const (-> Int Int)) 0))\n  (define-fun g () (-> Int Int)\n    ((as const (-> Int Int)) 0))\n)",
+    ],
+    [
+      "a Set",
+      ["(declare-const s (Set Int))", "(assert (select s 0))", "(check-sat)", "(get-model)"],
+      "sat\n(\n  (define-fun s () (Set Int)\n    ((as const (Set Int)) true))\n)",
+    ],
+    [
+      "Float32",
+      ["(declare-const x Float32)", "(assert true)", "(check-sat)", "(get-model)"],
+      "sat\n(\n  (define-fun x () Float32\n    (_ NaN 8 24))\n)",
+    ],
+    [
+      "a FloatingPoint before a Float32",
+      [
+        "(declare-const x (_ FloatingPoint 8 24))",
+        "(declare-const y Float32)",
+        "(assert (fp.eq x y))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun x () (_ FloatingPoint 8 24)\n    (_ +zero 8 24))\n  (define-fun y () (_ FloatingPoint 8 24)\n    (_ +zero 8 24))\n)",
+    ],
+    [
+      "(Seq Unicode)",
+      [
+        "(declare-const s (Seq Unicode))",
+        "(assert (= (str.len s) 1))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      'sat\n(\n  (define-fun s () (Seq Unicode)\n    "A")\n)',
+    ],
+    [
+      "StringSequence",
+      [
+        "(declare-const s StringSequence)",
+        "(assert (= (str.len s) 1))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      'sat\n(\n  (define-fun s () StringSequence\n    "A")\n)',
+    ],
+    [
+      "a String before (Seq Unicode) and StringSequence",
+      [
+        "(declare-const s String)",
+        "(declare-const t (Seq Unicode))",
+        "(declare-const u StringSequence)",
+        "(assert (= s t u))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      'sat\n(\n  (define-fun u () String\n    "")\n  (define-fun s () String\n    "")\n  (define-fun t () String\n    "")\n)',
+    ],
+    [
+      "each argument of a sort by its own first name",
+      [
+        "(declare-const a (Array bool (_ bv 2)))",
+        "(assert (= (select a true) #b01))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun a () (Array bool (_ bv 2))\n    ((as const (Array bool (_ bv 2))) #b01))\n)",
+    ],
+    [
+      "the sort of a datatype field",
+      [
+        "(declare-datatype D ((mk (f (=> Int Int)) (g bool))))",
+        "(declare-const d D)",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun d () D\n    (mk ((as const (=> Int Int)) 0) false))\n)",
+    ],
+    [
+      "the arguments of a datatype instance",
+      [
+        "(declare-datatype P (par (T) ((mk (v T)))))",
+        "(declare-const p (P bool))",
+        "(declare-const q (P Bool))",
+        "(assert (v q))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun q () (P bool)\n    (mk true))\n  (define-fun p () (P bool)\n    (mk false))\n)",
+    ],
+    [
+      "the arguments of a declared sort in its universe",
+      [
+        "(declare-sort U 1)",
+        "(declare-const x (U bool))",
+        "(declare-const y (U Bool))",
+        "(assert (not (= x y)))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  ;; universe for (U bool):\n  ;;   U!val!0 U!val!1 \n  ;; -----------\n  ;; definitions for universe elements:\n  (declare-fun U!val!0 () (U bool))\n  (declare-fun U!val!1 () (U bool))\n  ;; cardinality constraint:\n  (forall ((x (U bool))) (or (= x U!val!0) (= x U!val!1)))\n  ;; -----------\n  (define-fun y () (U bool)\n    U!val!1)\n  (define-fun x () (U bool)\n    U!val!0)\n)",
+    ],
+    [
+      "the domain of a function in a model",
+      [
+        "(declare-fun f ((Set Int)) Int)",
+        "(declare-const a (Array Int Bool))",
+        "(assert (> (f a) 3))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun a () (Set Int)\n    ((as const (Set Int)) true))\n  (define-fun f ((x!0 (Set Int))) Int\n    4)\n)",
+    ],
+    [
+      "the declarations of apply's benchmark",
+      [
+        "(declare-fun f (bool (_ bv 3)) (Set Int))",
+        "(declare-const b Bool)",
+        "(assert (select (f b #b000) 0))",
+        "(apply skip :print_benchmark true)",
+      ],
+      "(goals\n(goal\n  (select (f b #b000) 0)\n  :precision precise :depth 0)\n)\n(declare-fun f (bool (_ bv 3)) (Set Int))\n(declare-fun b () bool)\n(assert (select (f b #b000) 0))\n(check-sat)",
+    ],
+    [
+      "a bound variable in a goal",
+      [
+        "(declare-fun f ((_ bv 3)) Int)",
+        "(assert (forall ((x (_ bv 3))) (> (f x) 0)))",
+        "(apply skip)",
+      ],
+      "(goals\n(goal\n  (forall ((x (_ bv 3))) (> (f x) 0))\n  :precision precise :depth 0)\n)",
+    ],
+    [
+      "the sorts of dbg-used-vars",
+      ["(dbg-used-vars (forall ((x bool) (y (_ bv 4))) (and x (= y y))))"],
+      "(vars\n  (0      (_ bv 4))\n  (1      bool))",
+    ],
+    [
+      "a sort of dbg-used-vars too wide for its line, under its column",
+      [
+        "(dbg-used-vars (forall ((x (Array (Array (Array Int Int) (Array Int Int)) (Array (Array Int Int) (Array (Array Int Int) (Array Int Int)))))) (= x x)))",
+      ],
+      "(vars\n  (0      (Array (Array (Array Int Int) (Array Int Int))\n                 (Array (Array Int Int) (Array (Array Int Int) (Array Int Int))))))",
+    ],
+    [
+      "a value of get-value and eval",
+      [
+        "(declare-const a (Set Int))",
+        "(assert (select a 1))",
+        "(check-sat)",
+        "(get-value (a))",
+        "(eval a)",
+      ],
+      "sat\n((a ((as const (Set Int)) true)))\n((as const (Set Int)) true)",
+    ],
+    [
+      "a sort as a popped scope wrote it",
+      [
+        "(push)",
+        "(declare-const b bool)",
+        "(pop)",
+        "(declare-const c Bool)",
+        "(assert c)",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun c () bool\n    true)\n)",
+    ],
+    [
+      "a sort as Bool again after a reset",
+      [
+        "(declare-const b bool)",
+        "(reset)",
+        "(declare-const c Bool)",
+        "(assert c)",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun c () Bool\n    true)\n)",
+    ],
+    [
+      "a sort through the body of a sort definition",
+      [
+        "(define-sort P (X) (=> X X))",
+        "(declare-const c (P Int))",
+        "(assert (= (select c 0) 1))",
+        "(check-sat)",
+        "(get-model)",
+      ],
+      "sat\n(\n  (define-fun c () (=> Int Int)\n    ((as const (=> Int Int)) 1))\n)",
+    ],
+    [
+      "the sorts of the reader's messages by their plugin names",
+      [
+        "(declare-const x (_ Int 3))",
+        "(declare-const y Int)",
+        "(assert (= (f x) y))",
+        "(declare-fun g (Int) Int)",
+        "(assert (= (g x) bool))",
+      ],
+      '(error "line 3 column 15: unknown constant f (Int) ")\n(error "line 5 column 17: unknown constant bool")',
+    ],
+  ])("prints %s", (_title, lines, expected) => {
+    expect(run(lines).join("\n")).toBe(expected);
+  });
+});
+
+describe("the terms that Z3 5.3.2 prints with its default printer, which knows no declarations", () => {
+  it.each([
+    [
+      "the consequences of get-consequences",
+      [
+        "(declare-const x (=> Int Int))",
+        "(declare-const b Bool)",
+        "(assert (=> b (= x ((as const (=> Int Int)) 0))))",
+        "(get-consequences (b) (x))",
+      ],
+      "sat\n\n(=> b (= x ((as const (Array Int Int)) 0)))",
+    ],
+    [
+      "the objectives of get-objectives",
+      [
+        "(declare-const x Int)",
+        "(minimize (+ x (select ((as const (=> Int Int)) 3) 0)))",
+        "(assert (>= x 0))",
+        "(check-sat)",
+        "(get-objectives)",
+      ],
+      "sat\n(objectives\n ((+ x (select ((as const (Array Int Int)) 3) 0)) 3)\n)",
+    ],
+    [
+      "an overloaded name in an unsat core",
+      [
+        "(set-option :produce-unsat-cores true)",
+        "(declare-fun a () bool)",
+        "(declare-fun a () Int)",
+        "(check-sat-assuming ((as a bool) (not (as a bool))))",
+        "(get-unsat-core)",
+      ],
+      "unsat\n(a (not a))",
+    ],
+    [
+      "the arguments in the reader's messages",
+      [
+        "(declare-fun a () Bool)",
+        "(declare-fun a () Int)",
+        "(assert (not (as a Bool) (as a Bool)))",
+        "(declare-fun b () (_ BitVec 4))",
+        "(declare-fun b () Int)",
+        "(assert (= #b000 (bvadd #b000 (as b (_ BitVec 4)))))",
+        "(declare-fun x () Int)",
+        "(assert (not (forall ((x Int)) (> x 0)) true))",
+      ],
+      '(error "line 3 column 36: Wrong number of arguments (2) passed to function (declare-fun not (Bool) Bool) \narg: a\n\narg: a")\n(error "line 6 column 49: Argument b at position 1 has sort (_ BitVec 4) it does not match declaration (declare-fun bvadd ((_ BitVec 3) (_ BitVec 3)) (_ BitVec 3))")\n(error "line 8 column 44: Wrong number of arguments (2) passed to function (declare-fun not (Bool) Bool) \narg: (forall ((x Int)) (> x 0))\n\narg: true")',
+    ],
+    [
+      "a declared sort without its arguments in the reader's messages",
+      [
+        "(declare-sort U 1)",
+        "(declare-const x (U Int))",
+        "(assert (= (f x) 0))",
+        "(assert (= x 0))",
+        "(declare-datatype P (par (T) ((mk (v T)))))",
+        "(declare-const p (P (U Bool)))",
+        "(assert (= p 1))",
+      ],
+      '(error "line 3 column 15: unknown constant f (U) ")\n(error "line 4 column 14: Sorts U and Int are incompatible")\n(error "line 7 column 14: Sorts (P U) and Int are incompatible")',
+    ],
+    [
+      "a declared sort without its arguments in get-value, where no declaration made it",
+      [
+        "(declare-sort U 1)",
+        "(declare-datatype P (par (T) ((mk (v (Array T (U T)))))))",
+        "(declare-const p (P Int))",
+        "(check-sat)",
+        "(get-value ((v p)))",
+      ],
+      "sat\n(((v p) ((as const (Array Int U)) U!val!0)))",
+    ],
+  ])("prints %s", (_title, lines, expected) => {
+    expect(run(lines).join("\n")).toBe(expected);
+  });
+
+  it("names apart two instances of a declared sort in a model, which Z3 prints alike, and keeps the bare name in an error", () => {
+    expect(
+      run([
+        "(declare-sort U 1)",
+        "(declare-datatype P (par (T) ((mk (v (U T)) (w (Array T (U T)))))))",
+        "(declare-const p (P Int))",
+        "(declare-const q (P Bool))",
+        "(assert (not (= (v p) (select (w p) 0))))",
+        "(assert (not (= (v q) (select (w q) true))))",
+        "(check-sat)",
+        "(get-model)",
+        "(assert (= (v p) 0))",
+      ]).join("\n"),
+    ).toBe(
+      'sat\n(\n  ;; universe for (U Int):\n  ;;   U!val!0 U!val!1 \n  ;; -----------\n  ;; definitions for universe elements:\n  (declare-fun U!val!0 () (U Int))\n  (declare-fun U!val!1 () (U Int))\n  ;; cardinality constraint:\n  (forall ((x (U Int))) (or (= x U!val!0) (= x U!val!1)))\n  ;; -----------\n  ;; universe for (U Bool):\n  ;;   U!val!0 U!val!1 \n  ;; -----------\n  ;; definitions for universe elements:\n  (declare-fun U!val!0 () (U Bool))\n  (declare-fun U!val!1 () (U Bool))\n  ;; cardinality constraint:\n  (forall ((x (U Bool))) (or (= x U!val!0) (= x U!val!1)))\n  ;; -----------\n  (define-fun p () (P Int)\n    (mk U!val!0 ((as const (Array Int (U Int))) U!val!1)))\n  (define-fun q () (P Bool)\n    (mk U!val!0 ((as const (Array Bool (U Bool))) U!val!1)))\n)\n(error "line 9 column 18: Sorts U and Int are incompatible")',
+    );
   });
 });

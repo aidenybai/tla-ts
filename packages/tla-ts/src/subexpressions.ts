@@ -1,4 +1,5 @@
 import {
+  getArgumentName,
   getAssumeProveBody,
   getAssumeProveExpression,
   getChildren,
@@ -48,6 +49,7 @@ import {
   LOCAL_RESOLUTION,
   nullSelections,
   operandApplications,
+  operatorParamSelections,
   operatorSelectionErrors,
   selectionErrors,
   selectionArguments,
@@ -55,12 +57,13 @@ import {
   SELECTION_NAME,
   factReferences,
   generatedArgumentCounts,
+  untracedExpressions,
   type NullSelection,
   type SelectionArguments,
   type SubexpressionRecords,
 } from "./resolve";
 
-type Lookup = (name: string) => Definition | undefined;
+export type Lookup = (name: string) => Definition | undefined;
 
 interface FoundLabel {
   label: Expression & { kind: "Label" };
@@ -179,15 +182,14 @@ const createApplication = (selection: Selection, body: Expression): Expression =
   const location = selection.location;
   if (selection.params.length === 0) return body;
   if (selection.args.length === 0) {
-    if (selection.params.some((param) => param.arity > 0)) {
-      throw createError("Selected an operator with operator parameters as an argument", location);
-    }
-    return {
-      kind: "Lambda",
-      params: selection.params.map((param) => param.name),
-      body,
-      location,
-    };
+    const params = selection.params.map((param) => param.name);
+    // Deviation from SANY: Generator#selectorToNode applies an operator argument selected behind an instance or a definition's parameters to no arguments and rejects it; tla-ts selects it, after those parameters.
+    const lambda: Expression =
+      body.kind === "Lambda"
+        ? { kind: "Lambda", params: [...params, ...body.params], body: body.body, location }
+        : { kind: "Lambda", params, body, location };
+    if (selection.params.some((param) => param.arity > 0)) operatorParamSelections.add(lambda);
+    return lambda;
   }
   if (selection.args.length !== selection.params.length) {
     throw createError(
@@ -232,21 +234,27 @@ const getCalleeParams = (
 const getOperatorArgument = (operand: Expression, arity: number): Expression => {
   if (operand.kind !== "Identifier" && operand.kind !== "OperatorReference") return operand;
   const operator = operand.kind === "Identifier" ? operand.name : operand.operator;
-  const params = Array.from({ length: arity }, (_value, index) => `argument${index}`);
+  const params = Array.from({ length: arity }, (_value, index) => getArgumentName(index));
+  const args: Expression[] = params.map((name) => ({
+    kind: "Identifier",
+    name,
+    location: operand.location,
+    resolution: LOCAL_RESOLUTION,
+  }));
   const application: ApplyExpression = {
     kind: "Apply",
     operator,
-    args: params.map((name) => ({
-      kind: "Identifier",
-      name,
-      location: operand.location,
-      resolution: LOCAL_RESOLUTION,
-    })),
+    args,
     location: operand.location,
     ...(operand.kind === "Identifier" && { resolution: operand.resolution }),
   };
+  untracedExpressions.add(application);
+  args.forEach((argument) => untracedExpressions.add(argument));
   operandApplications.set(operand, [...(operandApplications.get(operand) ?? []), application]);
-  return { kind: "Lambda", params, body: application, operator, location: operand.location };
+  return withSubstitutionFrames(
+    { kind: "Lambda", params, body: application, operator, location: operand.location },
+    substitutionFrames.get(operand) ?? [],
+  );
 };
 
 const getDefinitionBody = (definition: Definition) => {
@@ -371,8 +379,15 @@ const selectSubexpression = (
       if (selector.kind !== "Name" && !local) return undefined;
       if (selector.kind === "Name") {
         names.push(selector.name);
-        args.push(...selector.args);
         const name = names.join("!");
+        selector.args.forEach((arg, index) =>
+          selectionArguments.set(arg, {
+            operator: name,
+            index: args.length + index,
+            range: reference.selectorRanges?.[selectorIndex],
+          }),
+        );
+        args.push(...selector.args);
         const definition = local
           ? local.find((candidate) => getSourceName(candidate) === name)
           : (lookup(name) ??
@@ -404,18 +419,17 @@ const selectSubexpression = (
       const message = `The operator ${resolveSynonym(found.name)} requires ${arity - found.earlier} arguments.`;
       if (!isOperator || found.args.length !== 0) {
         generatedArguments += found.earlier;
+        applications.push({
+          operator: found.name,
+          range: reference.selectorRanges?.[selectorIndex],
+          args: found.args.slice(0, found.earlier),
+          params: getParamArities(definition),
+        });
         return report(range, message);
       }
       deferToExpression(range, message);
     }
     generatedArguments += found.args.length;
-    found.args.forEach((arg, index) =>
-      selectionArguments.set(arg, {
-        operator: found.name,
-        index,
-        range: reference.selectorRanges?.[selectorIndex],
-      }),
-    );
     // TLC evaluates the LAMBDA SANY makes of a whole body selected by !: as the body's Java override.
     const isOverride =
       !local &&
@@ -526,7 +540,10 @@ const selectSubexpression = (
       current = current.body;
       return;
     }
-    if (current.kind === "Lambda" && current.operator !== undefined) {
+    if (
+      current.kind === "Lambda" &&
+      (current.operator !== undefined || records.instanceOperators.has(current))
+    ) {
       report(range, "Trying to select subexpression of an operator argument.");
       return;
     }
@@ -612,7 +629,11 @@ const selectSubexpression = (
       report(range, "Selecting subexpression of an EXCEPT not yet implemented.");
       return;
     }
-    const operands = binder ? binder.sets : getOperands(current);
+    const instanceArgumentCount =
+      current.kind === "Apply"
+        ? current.args.filter((arg) => records.instanceArguments.has(arg)).length
+        : 0;
+    const operands = binder ? binder.sets : getOperands(current)?.slice(instanceArgumentCount);
     if (!operands && current.kind !== "Identifier") {
       report(range, "Selecting subexpression of expression that has none.");
       return;
@@ -629,7 +650,8 @@ const selectSubexpression = (
     }
     const arity =
       current.kind === "Apply"
-        ? (getCalleeParams(current, findCallee(current.operator))?.[index]?.arity ?? 0)
+        ? (getCalleeParams(current, findCallee(current.operator))?.[instanceArgumentCount + index]
+            ?.arity ?? 0)
         : 0;
     current = arity > 0 ? getOperatorArgument(operand, arity) : operand;
   };
@@ -712,7 +734,13 @@ const selectSubexpression = (
       ? (substitutionFrames.get(definition.body) ?? [])
       : [],
   );
-  const framed = withSubstitutionFrames(current.kind === "Lambda" ? current.body : current, frames);
+  const framed =
+    current.kind === "Lambda"
+      ? withSubstitutionFrames(current.body, [
+          ...frames,
+          ...(substitutionFrames.get(current) ?? []),
+        ])
+      : withSubstitutionFrames(current, frames);
   if (substitutionFrames.has(framed)) {
     records.selectedDefinitions.set(framed, {
       definition: entered[0],
@@ -1019,12 +1047,12 @@ const resolveInstance = (
 
 export const resolveInstanceSubexpressions = (
   instance: Instance,
-  module: Module,
+  lookup: Lookup,
   records: SubexpressionRecords,
 ): Instance =>
   resolveInstance(
     instance,
-    (name) => module.definitions.find((definition) => definition.name === name),
+    lookup,
     () => undefined,
     records,
     () => false,
@@ -1033,7 +1061,7 @@ export const resolveInstanceSubexpressions = (
 
 export const createModuleSubexpressions = (
   module: Module,
-  expand: ((expression: Expression) => Expression) | undefined,
+  expand: ((expression: Expression, lookup: Lookup) => Expression) | undefined,
   getAvailable: Lookup,
   getStandardDefinition: Lookup,
   records: SubexpressionRecords,
@@ -1101,7 +1129,8 @@ export const createModuleSubexpressions = (
       }
       return resolvedDefinitions.get(definition) ?? definition;
     };
-  const getExpanded = (expression: Expression) => (expand ? expand(expression) : expression);
+  const getExpanded = (expression: Expression, lookup: Lookup) =>
+    expand ? expand(expression, lookup) : expression;
   const ordered = [
     ...module.definitions.map((definition) => ({ definition, isClause: false })),
     ...clauses.map((definition) => ({ definition, isClause: true })),
@@ -1321,7 +1350,9 @@ export const createModuleSubexpressions = (
         definition,
         resolveDefinition(definition, (expression, bound) =>
           resolve(
-            entry.isClause ? expression : getExpanded(expression),
+            entry.isClause
+              ? expression
+              : getExpanded(expression, getVisibleLookup(definitionLookup, definition.location)),
             definition.location,
             bound,
           ),
@@ -1367,7 +1398,14 @@ export const createModuleSubexpressions = (
             isMapped(assumption.expression)
               ? {
                   ...assumption,
-                  expression: resolve(getExpanded(assumption.expression), assumption.location, []),
+                  expression: resolve(
+                    getExpanded(
+                      assumption.expression,
+                      getVisibleLookup(definitionLookup, assumption.location),
+                    ),
+                    assumption.location,
+                    [],
+                  ),
                 }
               : assumption,
           ];
@@ -1385,7 +1423,9 @@ export const createModuleSubexpressions = (
                 getSharedBody(statement) ??
                 (statement.kind === "AssumeProve"
                   ? resolver.resolveStatement(statement)
-                  : resolver.resolveStatement(getExpanded(statement))),
+                  : resolver.resolveStatement(
+                      getExpanded(statement, getVisibleLookup(proofLookup, theorem.location)),
+                    )),
               proof:
                 theorem.proof &&
                 createModuleProofResolver(

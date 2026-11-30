@@ -2148,7 +2148,8 @@ const SYMMETRIC_OPERATORS = new Set([
 // The values of each @symmetric type, a union of strings that the model's states may permute, as
 // TLC's SYMMETRY does: the model asserts that a permutation of each type's values maps each
 // behavior to another, which tla-ts takes from the tag, as TLC takes SYMMETRY. Where the code
-// might tell the values apart, it stops, and where unsure it stops too: see docs/typescript.md.
+// might tell the values apart, it stops, and where unsure it stops too: it allows only comparisons
+// for equality, the module's own functions, and the methods of a Set, a Map, or an array.
 const getSymmetricSets = (
   sourceFile: ts.SourceFile,
   tags: ReadonlyMap<ts.Node, Map<string, string>>,

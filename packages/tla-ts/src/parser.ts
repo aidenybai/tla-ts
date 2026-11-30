@@ -21,6 +21,7 @@ import type {
   StepBody,
   UseOrHide,
 } from "./ast";
+import { getArgumentName } from "./ast";
 import { TlaError, TlaSyntaxError } from "./errors";
 import { getNumeralValue, readAtAsIdentifier, tokenize, type Token } from "./lexer";
 import { getDefEntryErrors, type DefEntryError } from "./sany/generator-def-entries";
@@ -1036,7 +1037,7 @@ const parse = (
           cursor - 1,
         );
       }
-      const argument: Expression = { kind: "Identifier", name: "argument", location };
+      const argument: Expression = { kind: "Identifier", name: getArgumentName(0), location };
       return withRange(
         {
           kind: "Lambda",
@@ -1255,6 +1256,7 @@ const parse = (
       isAt(">>") || isAt(">>_") ? [] : parseSeparated(() => parseExpression()),
     );
     if (accept(">>_")) {
+      // Deviation from SANY: Generator#processAction reads <<A, B>>_v as <<A>>_B and throws on <<>>_v.
       if (elements.length !== 1)
         throw createError("Expected a single action inside <<A>>_v", start);
       return {
@@ -2479,8 +2481,10 @@ const parse = (
     if (isAt("DEFINE") || isDefinitionStart()) {
       const start = cursor;
       accept("DEFINE");
+      recursiveScopes.push(new Set());
       const definitions = [parseDefinition(false)];
       while (isDefinitionStart()) definitions.push(parseDefinition(false));
+      recursiveScopes.pop();
       const define: DefineStep = { kind: "Define", definitions, location: getLocation(token) };
       return withRange(define, start);
     }

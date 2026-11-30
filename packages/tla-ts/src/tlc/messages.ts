@@ -3,6 +3,7 @@ import {
   STACK_OVERFLOW_MESSAGE,
   TlaEvaluationError,
   TlaModuleError,
+  TlaOutOfMemoryError,
   TlaSetBoundError,
   TlaStackOverflowError,
   TlaUncodedError,
@@ -17,6 +18,8 @@ import type { TlcVersion } from "./version";
 
 export const MESSAGE_CODE = {
   general: 1000,
+  outOfMemory: 1001,
+  outOfMemoryTooManyInit: 1002,
   stackOverflow: 1005,
   commandLineError: 1102,
   initialState: 2102,
@@ -168,11 +171,17 @@ export const createMessagePrinter = (options: MessagePrinterOptions): MessagePri
   };
 };
 
+export const OUT_OF_MEMORY_MESSAGE =
+  "Java ran out of memory.  Running Java with a larger memory allocation\npool (heap) may fix this.  But it won't help if some state has an enormous\nnumber of successor states, or if TLC must compute the value of a huge set.";
+
+export const TOO_MANY_INIT_MESSAGE = "Out Of Memory. There are probably too many initial states.";
+
 export const MISSING_INIT_174 =
   "The configuration file did not specify the initial state predicate.\nCan also be caused by trying to run TLC on a specification from\na module imported with a parameterized INSTANCE statement.";
 
 const CODED_MESSAGES: [code: number, template: string, isEvalException: boolean][] = [
   [1005, STACK_OVERFLOW_MESSAGE, false],
+  [1001, OUT_OF_MEMORY_MESSAGE, false],
   [
     1000,
     "In evaluating TLCExt!Trace, the state is not completely specified yet (variable%1% %2% undefined).",
@@ -515,6 +524,13 @@ export const getFailureMessage = (
       code: isNextState ? MESSAGE_CODE.stackOverflow : MESSAGE_CODE.general,
       message,
       toolMessage: message,
+    };
+  }
+  if (isNextState && error.cause instanceof TlaOutOfMemoryError) {
+    return {
+      code: MESSAGE_CODE.outOfMemory,
+      message: OUT_OF_MEMORY_MESSAGE,
+      toolMessage: OUT_OF_MEMORY_MESSAGE,
     };
   }
   if (isNextState && isEvalException(error)) {

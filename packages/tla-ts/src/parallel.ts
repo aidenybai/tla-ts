@@ -1,22 +1,25 @@
 import type { Expression } from "./ast";
 import {
   checkSequentially,
+  PERIODIC_START,
+  PROGRESS_INTERVAL,
   type CheckOptions,
   type CheckProgress,
   type CheckResult,
   type InitialStates,
+  type SearchStatistics,
 } from "./check";
 import { parseConfig, type ModelConfig } from "./config";
 import { TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
-import { isImpure } from "./evaluate";
 import {
   createSharedFingerprints,
+  getSharedFingerprintBuffers,
   growSharedFingerprints,
   insertSharedFingerprint,
   isSharedFingerprintsFull,
   writeStateFingerprint,
-  type SharedFingerprints,
+  type SharedFingerprintBuffers,
 } from "./fingerprints";
 import {
   type CliSettings,
@@ -27,7 +30,7 @@ import {
   reportStartup,
 } from "./search";
 import { getSpecDescription } from "./spec-description";
-import { getInitialStates } from "./successors";
+import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import { createStateEncoder, type EncodedStates } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
@@ -43,6 +46,7 @@ export interface StartMessage extends Pick<
   | "fingerprintPolynomial"
   | "maxSetSize"
   | "isLazyValueExpanded"
+  | "seed"
 > {
   type: "start";
   config: ModelConfig;
@@ -51,10 +55,11 @@ export interface StartMessage extends Pick<
   classes: [string, Uint8Array | undefined][];
   index: number;
   ports: (Port | undefined)[];
-  seed: EncodedStates;
-  fingerprints: SharedFingerprints;
+  frontier: EncodedStates;
+  fingerprints: SharedFingerprintBuffers;
   requests: Int32Array;
   remaining: Int32Array;
+  counts: BigInt64Array;
 }
 
 interface LevelMessage {
@@ -73,10 +78,16 @@ export type WorkerMessage =
 
 export type CoordinatorMessage =
   | { type: "level" }
-  | { type: "resize"; fingerprints: SharedFingerprints };
+  | { type: "resize"; fingerprints: SharedFingerprintBuffers };
+
+interface Attempt {
+  onPrint: (text: string) => void;
+  onProgress: (progress: CheckProgress) => void;
+}
 
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
 export const check = async (options: CheckOptions & CliSettings): Promise<CheckResult> => {
+  const startedAt = performance.now();
   const config =
     typeof options.config === "string"
       ? parseConfig(options.config, options.version)
@@ -90,24 +101,50 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
       "count" in progress ? progress.count : "",
       "text" in progress ? progress.text : "",
     ].join(" ");
-  const reported = new Set<string>();
-  const report = (progress: CheckProgress) => {
-    reported.add(getKey(progress));
-    options.onProgress?.(progress);
+  const reported = new Map<string, number>();
+  let reportedStatistics: SearchStatistics | undefined;
+  const createAttempt = (): Attempt => {
+    let printCount = 0;
+    const counts = new Map<string, number>();
+    return {
+      onPrint: (text) => {
+        printCount++;
+        if (printCount <= printedCount) return;
+        printedCount = printCount;
+        print(text);
+      },
+      onProgress: (progress) => {
+        if (progress.kind === "progress") {
+          const statistics = progress.statistics;
+          if (
+            reportedStatistics &&
+            (statistics.generatedStates < reportedStatistics.generatedStates ||
+              statistics.distinctStates < reportedStatistics.distinctStates)
+          ) {
+            return;
+          }
+          reportedStatistics = statistics;
+        } else {
+          const key = getKey(progress);
+          const count = (counts.get(key) ?? 0) + 1;
+          counts.set(key, count);
+          if (count <= (reported.get(key) ?? 0)) return;
+          reported.set(key, count);
+        }
+        options.onProgress?.(progress);
+      },
+    };
   };
   const fallBack = (createdString?: string) => {
     if (createdString !== undefined) {
       options.onProgress?.({ kind: "sequential-fallback", string: createdString });
     }
-    let skippedCount = printedCount;
-    return checkSequentially({
-      ...options,
-      config,
-      onPrint: (text) => (skippedCount-- > 0 ? undefined : print(text)),
-      onProgress: (progress) => {
-        if (!reported.has(getKey(progress))) options.onProgress?.(progress);
-      },
-    });
+    return checkSequentially(
+      { ...options, config, ...createAttempt() },
+      startedAt,
+      undefined,
+      true,
+    );
   };
   const workerCount = options.workers ?? 1;
   const isSequential =
@@ -120,10 +157,33 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     // A compiled program's search computes successors on workers of its own.
     options.programPath !== undefined ||
     config.view !== undefined ||
+    config.periodic !== undefined ||
     config.postconditions.length > 0 ||
     config.possible.length > 0 ||
     (options.moduleOperators?.length ?? 0) > 0;
-  if (isSequential) return fallBack();
+  if (isSequential) return checkSequentially({ ...options, config, ...createAttempt() }, startedAt);
+  return checkSequentially(
+    { ...options, config, ...createAttempt() },
+    startedAt,
+    (search, description) =>
+      search.spec.init === undefined ||
+      search.spec.next === undefined ||
+      search.properties.liveness.length > 0 ||
+      description.isNextOverlapping ||
+      search.isImpure()
+        ? undefined
+        : checkWithWorkers(config, options, createAttempt(), fallBack),
+  );
+};
+
+const checkWithWorkers = async (
+  config: ModelConfig,
+  options: CheckOptions,
+  attempt: Attempt,
+  fallBack: (createdString?: string) => CheckResult | Promise<CheckResult>,
+): Promise<CheckResult> => {
+  const workerCount = options.workers ?? 1;
+  const report = attempt.onProgress;
   const modules = new Map<string, string | undefined>();
   const loadModule = (name: string) => {
     const source = options.loadModule?.(name);
@@ -138,11 +198,8 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
   };
   const created = createCheckEnvironment(
     config,
-    { ...options, loadModule, loadClass, seed: undefined, moduleOperators: undefined },
-    (text) => {
-      printedCount++;
-      print(text);
-    },
+    { ...options, loadModule, loadClass, moduleOperators: undefined },
+    attempt.onPrint,
     true,
   );
   const specification = created.specification;
@@ -155,24 +212,16 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     report,
     [],
     specification.runtimeInvariants,
+    specification.instanceActions,
   );
   // Tool's constructor describes the specification before TLC creates the checker.
   getSpecDescription(config, environment, specification.instanceActions);
   if (findAssumptionViolation(specification.assumptions, environment)) return fallBack();
-  if (
-    !search ||
-    search.spec.init === undefined ||
-    search.spec.next === undefined ||
-    search.properties.liveness.length > 0 ||
-    isImpure(environment)
-  ) {
-    return fallBack();
-  }
+  if (search.spec.init === undefined) return fallBack();
 
-  const canonicalize = createCanonicalizer();
   let sharedFingerprints = createSharedFingerprints();
   const fingerprint = new Int32Array(2);
-  const seeds = Array.from({ length: workerCount }, createStateEncoder);
+  const frontiers = Array.from({ length: workerCount }, createStateEncoder);
   const statistics = {
     generatedStates: 0,
     distinctStates: 0,
@@ -201,28 +250,42 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     ),
   });
   const seedInitialStates = (init: Expression) => {
+    const canonicalize = createCanonicalizer();
     const seeded: Value[][] = [];
-    for (const state of getInitialStates(init, environment, search.spec.scope)) {
-      reportInitialStatesProgress(statistics.generatedStates, report);
-      canonicalize(state);
-      statistics.generatedStates++;
-      writeStateFingerprint(search.getFingerprintState(state), fingerprint);
-      if (isSharedFingerprintsFull(sharedFingerprints)) {
-        sharedFingerprints = growSharedFingerprints(sharedFingerprints);
-      }
-      if (!insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1])) continue;
-      if (search.findViolatedInvariant(state) || search.findFailedInitialPredicate(state)) {
+    let isSeeded = true;
+    forEachInitialState(
+      init,
+      environment,
+      (state) => {
+        reportInitialStatesProgress(statistics.generatedStates, report);
+        statistics.generatedStates++;
+        const isInModel = search.satisfiesConstraints(state);
+        if (isInModel) {
+          canonicalize(state);
+          writeStateFingerprint(search.getFingerprintState(state), fingerprint);
+          if (isSharedFingerprintsFull(sharedFingerprints)) {
+            sharedFingerprints = growSharedFingerprints(sharedFingerprints);
+          }
+          if (!insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1])) {
+            return false;
+          }
+        }
+        isSeeded =
+          !search.findViolatedInvariant(state) &&
+          !search.findFailedInitialPredicate(state) &&
+          (!isInModel || frontiers[seeded.length % workerCount].encode(state));
+        if (!isSeeded || !isInModel) return !isSeeded;
+        seeded.push(state);
+        statistics.distinctStates++;
         return false;
-      }
-      if (!search.satisfiesConstraints(state)) continue;
-      if (!seeds[seeded.length % workerCount].encode(state)) return false;
-      seeded.push(state);
-      statistics.distinctStates++;
-    }
+      },
+      search.spec.scope,
+      search.spec.initPredicates,
+    );
     tlcFingerprints.push(
       BigInt64Array.from(seeded, (state) => environment.runtime.getFingerprint(state)),
     );
-    return true;
+    return isSeeded;
   };
   report({ kind: "initial-states-started" });
   try {
@@ -240,6 +303,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
   };
   report({ kind: "initial-states-computed", initialStates: statistics.initialStates });
   if (statistics.distinctStates === 0) return createSuccess();
+  statistics.queuedStates = statistics.distinctStates;
 
   const reports: WorkerMessage[] = [];
   let pendingCount = workerCount;
@@ -258,6 +322,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
   const ready = waitForReports(workerCount);
   const requests = new Int32Array(new SharedArrayBuffer(workerCount * 4));
   const remaining = new Int32Array(new SharedArrayBuffer(workerCount * 4));
+  const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * 4 * 8));
   const workers = await Promise.all(
     Array.from({ length: workerCount }, () =>
       spawnWorker(
@@ -267,7 +332,43 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
       ),
     ),
   );
-  const terminate = () => workers.forEach((worker) => worker.terminate());
+  const reportProgress = () => {
+    let generated = 0;
+    let added = 0;
+    let expanded = 0;
+    for (let index = 0; index < counts.length; index += 4) {
+      let sequence = -1n;
+      let workerGenerated = 0n;
+      let workerAdded = 0n;
+      let workerExpanded = 0n;
+      while (sequence % 2n !== 0n || Atomics.load(counts, index) !== sequence) {
+        sequence = Atomics.load(counts, index);
+        workerGenerated = Atomics.load(counts, index + 1);
+        workerAdded = Atomics.load(counts, index + 2);
+        workerExpanded = Atomics.load(counts, index + 3);
+      }
+      generated += Number(workerGenerated);
+      added += Number(workerAdded);
+      expanded += Number(workerExpanded);
+    }
+    report({
+      kind: "progress",
+      statistics: {
+        generatedStates: statistics.generatedStates + generated,
+        distinctStates: statistics.distinctStates + added,
+        // TLC reports progress while each worker expands a state that has left the queue.
+        queuedStates: Math.max(statistics.queuedStates + added - expanded - workerCount, 0),
+        depth: added > 0 ? statistics.depth + 1 : statistics.depth,
+        coverage: undefined,
+      },
+    });
+    progressTimer = setTimeout(reportProgress, PROGRESS_INTERVAL);
+  };
+  let progressTimer = options.onProgress ? setTimeout(reportProgress, PERIODIC_START) : undefined;
+  const terminate = () => {
+    clearTimeout(progressTimer);
+    workers.forEach((worker) => worker.terminate());
+  };
   const channels = new Map<string, MessageChannel>();
   const getPort = (from: number, to: number) => {
     const key = from < to ? `${from}:${to}` : `${to}:${from}`;
@@ -279,7 +380,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     const ports = Array.from({ length: workerCount }, (_value, peer) =>
       peer === index ? undefined : getPort(index, peer),
     );
-    const seed = seeds[index].finish();
+    const frontier = frontiers[index].finish();
     const message: StartMessage = {
       type: "start",
       source: options.source,
@@ -289,7 +390,8 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
       classes: [...classes],
       index,
       ports,
-      seed,
+      frontier,
+      seed: options.seed,
       isTool: options.isTool,
       traceSpec: options.traceSpec,
       isWarningEnabled: options.isWarningEnabled,
@@ -297,11 +399,15 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
       fingerprintPolynomial: options.fingerprintPolynomial,
       maxSetSize: options.maxSetSize,
       isLazyValueExpanded: options.isLazyValueExpanded,
-      fingerprints: sharedFingerprints,
+      fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
       requests,
       remaining,
+      counts,
     };
-    worker.postMessage(message, [...ports.filter((port) => port !== undefined), seed.words.buffer]);
+    worker.postMessage(message, [
+      ...ports.filter((port) => port !== undefined),
+      frontier.words.buffer,
+    ]);
   });
   const isAborted = (messages: WorkerMessage[]) =>
     messages.some((message) => message.type === "abort");
@@ -312,7 +418,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     if (pausedCount === 0 || isAborted(messages)) return messages;
     sharedFingerprints = growSharedFingerprints(sharedFingerprints);
     const resumed = waitForReports(pausedCount);
-    send({ type: "resize", fingerprints: sharedFingerprints });
+    send({ type: "resize", fingerprints: getSharedFingerprintBuffers(sharedFingerprints) });
     const unpaused = messages.filter((message) => message.type !== "paused");
     return [...unpaused, ...(await collectLevels(await resumed))];
   };
@@ -323,6 +429,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
   for (;;) {
     const levelReports = waitForReports(workerCount);
     requests.forEach((_request, index) => Atomics.store(requests, index, 0));
+    counts.forEach((_count, index) => Atomics.store(counts, index, 0n));
     send({ type: "level" });
     const messages = await collectLevels(await levelReports);
     if (isAborted(messages)) {
@@ -336,6 +443,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     const added = levels.reduce((sum, message) => sum + message.added, 0);
     statistics.generatedStates += levels.reduce((sum, message) => sum + message.generated, 0);
     statistics.distinctStates += added;
+    statistics.queuedStates = added;
     levels.forEach((message) => {
       message.outDegrees.forEach(
         (degreeCount, degree) => (statistics.outDegrees[degree] += degreeCount),

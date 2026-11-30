@@ -248,6 +248,41 @@ Spec == Init /\\ [][Next]_x
     );
   });
 
+  it("hides a LOCAL definition of a RECURSIVE operator from an extending module, which SANY exports", () => {
+    const base =
+      "---- MODULE Base ----\nRECURSIVE F(_), G\nLOCAL F(n) == n\nLOCAL G[n \\in {0}] == 0\n====\n";
+    const used = getReport({
+      Use: "---- MODULE Use ----\nEXTENDS Base\nA == F(3)\nB == G\n====\n",
+      Base: base,
+    });
+    const redefined = getReport({
+      Redefine: "---- MODULE Redefine ----\nEXTENDS Base\nF(n) == n\nG == 0\n====\n",
+      Base: base,
+    });
+    expect([used, redefined]).toEqual([
+      {
+        text: joinLines([
+          "Semantic errors:",
+          "",
+          "*** Errors: 2",
+          "",
+          ...[
+            ["line 3, col 6 to line 3, col 6", "F"],
+            ["line 4, col 6 to line 4, col 6", "G"],
+          ].flatMap((error) => [
+            `${error[0]} of module Use`,
+            "",
+            `Unknown operator: \`${error[1]}'.`,
+            "",
+            "",
+          ]),
+        ]),
+        isFailed: true,
+      },
+      { text: "", isFailed: false },
+    ]);
+  });
+
   it("rejects an argument above the level that the operator parameter it reaches through a definition permits, where SANY drops the constraint", () => {
     const report = getReport({
       M: "---- MODULE M ----\nVARIABLE x\nPr(p) == p'\nW(Op(_)) == LET D(p) == Op(p) IN D(x')\nV == W(Pr)\n====\n",
@@ -344,6 +379,14 @@ Spec == Init /\\ [][Next]_x
         ]),
       ]),
     );
+  });
+
+  it("accepts an operator argument selected behind an instance or a definition's parameters, which SANY rejects", () => {
+    const report = getReport({
+      M: "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nF(a) == a + 1\nJ == INSTANCE Pure WITH c <- 7, Op <- F\nAp(K(_)) == K(5)\nAp2(K(_, _)) == K({1}, {2})\nApS(K(_)) == K(<<1, 2>>)\nApN(K(_, _)) == K(1, 2)\nH(K(_)) == K(7)\nD(y) == H(F)\nA == <<Ap(J!E9!1), Ap(J!E11!1), Ap(J!E18!1), Ap2(J!E22!1), ApS(J!E23!1), ApN(J!E24!1), ApN(J!E25!1), LET L == INSTANCE Pure WITH c <- 7, Op <- F IN Ap(L!E9!1), ApN(D!1)>>\nInit == x = 0\nNext == x' = x\n====\n",
+      Pure: "---- MODULE Pure ----\nEXTENDS Naturals, Sequences\nCONSTANT c, Op(_)\nE2(z) == Op(z)\nH(K(_)) == K(c)\nH2(K(_, _)) == K(c, c)\nH3(K(_)) == K(<<c>>)\nE9 == H(E2)\nE11 == H(Op)\nE18 == H(LAMBDA t : E2(t) + c)\nE22 == H2(\\cup)\nE23 == H3(Len)\nE24 == H2(\\cap)\nE25(y) == H(E2)\n====\n",
+    });
+    expect(report).toEqual({ text: "", isFailed: false });
   });
 
   it("accepts an operator argument that a recursive operator never applies, as SANY does", () => {
@@ -461,6 +504,75 @@ Spec == Init /\\ [][Next]_x
           "",
           "",
         ]),
+      ]),
+    );
+  });
+
+  it("rejects an instanced ASSUME/PROVE theorem that primes its instance parameter, substituted for an operator constant, which SANY accepts", () => {
+    const report = getReport({
+      M: "---- MODULE M ----\nVARIABLE x\n---- MODULE Inner ----\nVARIABLE w\nTHEOREM T == ASSUME TRUE PROVE w' = 0\nTHEOREM U == ASSUME w' = 0 PROVE TRUE\nTHEOREM V == ASSUME NEW b \\in {w'} PROVE TRUE\n====\n---- MODULE Other ----\nCONSTANT Op(_)\n====\nI(a) == INSTANCE Inner WITH w <- a\nF(a) == I(a)!T\nG(a) == I(a)!U\nH(a) == I(a)!V\nINSTANCE Other WITH Op <- F\nINSTANCE Other WITH Op <- G\nINSTANCE Other WITH Op <- H\nINSTANCE Other WITH Op <- I!T\n====\n",
+    });
+    expect(report.text).toBe(
+      joinLines([
+        "Semantic errors:",
+        "",
+        "*** Errors: 4",
+        "",
+        ...[
+          ["16", "27"],
+          ["17", "27"],
+          ["18", "27"],
+          ["19", "29"],
+        ].flatMap((entry) => [
+          `line ${entry[0]}, col 1 to line ${entry[0]}, col ${entry[1]} of module M`,
+          "",
+          "Error in instantiating module 'Other':",
+          " A non-Leibniz operator substituted for 'Op'.",
+          "",
+          "",
+        ]),
+      ]),
+    );
+  });
+
+  it("rejects a non-Leibniz operator argument that reaches a definition between a RECURSIVE declaration and its definition through an instanced ASSUME/PROVE theorem, which SANY accepts", () => {
+    const report = getReport({
+      M: "---- MODULE M ----\nVARIABLE x\n---- MODULE Other ----\nCONSTANT Op(_)\n====\nB(a) == INSTANCE BetweenAssumed WITH Op <- LAMBDA b : a'\nF(a) == B(a)!T\nINSTANCE Other WITH Op <- F\n====\n",
+      BetweenAssumed:
+        "---- MODULE BetweenAssumed ----\nCONSTANT Op(_)\nRECURSIVE R(_)\nG(n) == R(1)\nR(m) == G(m)\nTHEOREM T == ASSUME TRUE PROVE G(Op(1)) = 0\n====\n",
+    });
+    expect(report.text).toBe(
+      joinLines([
+        "Semantic errors:",
+        "",
+        "*** Errors: 1",
+        "",
+        "line 8, col 1 to line 8, col 27 of module M",
+        "",
+        "Error in instantiating module 'Other':",
+        " A non-Leibniz operator substituted for 'Op'.",
+        "",
+        "",
+      ]),
+    );
+  });
+
+  it("rejects a non-Leibniz operator passed for an operator parameter an instance substitutes, which SANY accepts", () => {
+    const report = getReport({
+      M: "---- MODULE M ----\nVARIABLE x\nF(a) == a'\n---- MODULE Pure ----\nCONSTANT c, Op(_)\nUse == Op(c)\n====\nP(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nUse == P(F)!Use\n====\n",
+    });
+    expect(report.text).toBe(
+      joinLines([
+        "Semantic errors:",
+        "",
+        "*** Errors: 1",
+        "",
+        "line 9, col 8 to line 9, col 15 of module M",
+        "",
+        "Error in instantiating module 'Pure':",
+        " A non-Leibniz operator substituted for 'Op'.",
+        "",
+        "",
       ]),
     );
   });
@@ -1311,6 +1423,143 @@ Spec == Init /\\ [][Next]_x
       ]),
     );
   });
+
+  it.each([
+    [
+      "CONSTANT X(_)\nINSTANCE N",
+      "CONSTANT X",
+      [
+        [
+          "line 3, col 1 to line 3, col 10 of module M",
+          "Operator used with the wrong number of arguments.",
+        ],
+      ],
+    ],
+    [
+      "CONSTANT X(_)\nINSTANCE N WITH X <- X",
+      "VARIABLE X",
+      [
+        [
+          "line 3, col 1 to line 3, col 22 of module M",
+          "Operator used with the wrong number of arguments.",
+        ],
+        ["line 3, col 22 to line 3, col 22 of module M", "The operator X requires 1 arguments."],
+      ],
+    ],
+    [
+      "THEOREM ASSUME NEW CONSTANT X(_) PROVE LET J == INSTANCE N IN TRUE",
+      "CONSTANT X",
+      [
+        [
+          "line 2, col 44 to line 2, col 58 of module M",
+          "Operator used with the wrong number of arguments.",
+        ],
+      ],
+    ],
+    [
+      "X == INSTANCE Z\nJ == INSTANCE N",
+      "CONSTANT X",
+      [
+        [
+          "line 3, col 1 to line 3, col 15 of module M",
+          "Module instance identifier where operator should be.",
+        ],
+      ],
+    ],
+    [
+      "X == INSTANCE Z\nY == LET J == INSTANCE N IN TRUE",
+      "VARIABLE X",
+      [
+        [
+          "line 3, col 10 to line 3, col 24 of module M",
+          "Module instance identifier where operator should be.",
+        ],
+      ],
+    ],
+    [
+      "X == INSTANCE Z\nJ == INSTANCE N",
+      "CONSTANT X(_)",
+      [
+        [
+          "line 3, col 1 to line 3, col 15 of module M",
+          "An operator must be substituted for symbol 'X', and it must have arity 1.",
+        ],
+      ],
+    ],
+    [
+      "X(p) == INSTANCE Z\nINSTANCE N WITH X <- X",
+      "CONSTANT X(_)",
+      [
+        ["line 3, col 22 to line 3, col 22 of module M", "Operator name X is incomplete."],
+        [
+          "In module --TLA+ BUILTINS--",
+          "An operator must be substituted for symbol 'X', and it must have arity 1.",
+        ],
+      ],
+    ],
+  ])(
+    "rejects the implicit substitution in %j for N's %s as SANY's SymbolNode#match does",
+    (definitions, declaration, errors) => {
+      const report = getReport({
+        M: `---- MODULE M ----\n${definitions}\n====\n`,
+        N: `---- MODULE N ----\n${declaration}\n====\n`,
+        Z: "---- MODULE Z ----\nZz == 1\n====\n",
+      });
+      expect(report.text).toContain(
+        joinLines([
+          `*** Errors: ${errors.length}`,
+          "",
+          ...errors.flatMap((error) => [error[0], "", error[1], "", ""]).slice(0, -2),
+        ]),
+      );
+    },
+  );
+
+  it("rejects a module instance of the right arity substituted for an operator constant, where SANY throws a NullPointerException", () => {
+    const report = getReport({
+      M: "---- MODULE M ----\nX(p) == INSTANCE Z\nJ == INSTANCE N\n====\n",
+      N: "---- MODULE N ----\nCONSTANT X(_)\n====\n",
+      Z: "---- MODULE Z ----\nZz == 1\n====\n",
+    });
+    expect(report.text).toContain(
+      joinLines([
+        "*** Errors: 1",
+        "",
+        "line 3, col 1 to line 3, col 15 of module M",
+        "",
+        "An operator must be substituted for symbol 'X', and it must have arity 1.",
+      ]),
+    );
+  });
+
+  it.each([
+    ["I == INSTANCE Other WITH Op2 <- E27", "line 5, col 33 to line 5, col 35"],
+    ["I == INSTANCE Other WITH Op2 <- E26!1", "line 5, col 33 to line 5, col 37"],
+    ["I == LET L == INSTANCE Other WITH Op2 <- E27 IN L!Use", "line 5, col 42 to line 5, col 44"],
+    ["I == LET L == INSTANCE Other WITH Op2 <- E26!1 IN L!Use", "line 5, col 42 to line 5, col 46"],
+    ["Op2(G(_), y) == G(y)\nI == INSTANCE Other", "line 6, col 1 to line 6, col 19"],
+    [
+      "I == LET Op2(G(_), y) == G(y)\n         L == INSTANCE Other\n     IN L!Use",
+      "line 6, col 10 to line 6, col 28",
+    ],
+  ])(
+    "rejects %j, which substitutes an operator with an operator parameter for an operator constant, as SANY rejects one of the wrong arity",
+    (definition, location) => {
+      const report = getReport({
+        M: `---- MODULE M ----\nH(K(_)) == K(1)\nE26(G(_)) == H(G)\nE27(G(_), y) == G(y)\n${definition}\nVARIABLE x\n====\n`,
+        Other: "---- MODULE Other ----\nCONSTANT Op2(_, _)\nUse == Op2(1, 2)\n====\n",
+      });
+      expect(report.text).toContain(
+        joinLines([
+          "*** Errors: 1",
+          "",
+          `${location} of module M`,
+          "",
+          "An operator must be substituted for symbol 'Op2', and it must have arity 2.",
+        ]),
+      );
+    },
+  );
 
   it("reports an operator substitution that is undefined or parenthesized as SANY does", () => {
     const report = getReport({
@@ -2652,6 +2901,22 @@ VARIABLE x
     );
   });
 
+  it("ends an options statement's command-line error with the period SANY adds to the message's", () => {
+    const report = getReport({
+      Counter: COUNTER.replace("(* --algorithm", "(* PlusCal options (-bogus) *)\n(* --algorithm"),
+    });
+    expect(report).toEqual({
+      text: joinLines([
+        "",
+        "Unrecoverable error:",
+        " -- Command-line error: Unknown or illegal option in options statement: -bogus..",
+        "",
+        "Labels added.",
+      ]),
+      isFailed: false,
+    });
+  });
+
   it("rejects a specification whose algorithm it cannot uncomment", () => {
     const report = getReport({
       Quote: `---- MODULE Quote ----
@@ -2880,5 +3145,55 @@ EXTENDS Absent
         "",
       ]),
     );
+  });
+
+  describe("raises the definitions an INSTANCE in a recursive section creates", () => {
+    const getSectionReport = (inner: string, body: string) =>
+      getReport({
+        M: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${body}\nInit == x = 0\nNext == x' = x\n====`,
+        N: inner,
+        P: "---- MODULE P ----\nH == TRUE\n====",
+      });
+
+    it.each([
+      {
+        inner: "---- MODULE N ----\nEXTENDS Naturals\nVARIABLE v\nL(n) == TRUE\n====",
+        body: "Inv == [](x + 1 > 0)\nRECURSIVE W(_)\nINSTANCE N WITH v <- x\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)",
+        sany: "line 4, col 8 to line 4, col 20: [] followed by action not of form [A]_v.",
+      },
+      {
+        inner: "---- MODULE N ----\nEXTENDS Naturals, P\nVARIABLE v\nL(n) == TRUE\n====",
+        body: "RECURSIVE W(_)\nINSTANCE N WITH v <- x\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\nG == (H)'",
+        sany: "line 7, col 6 to line 7, col 9: Level error in applying operator '",
+      },
+    ])(
+      "but not one an unnamed INSTANCE shares with a parameter-free module, where SANY reports $sany",
+      (row) => {
+        expect(getSectionReport(row.inner, row.body)).toEqual({ text: "", isFailed: false });
+      },
+    );
+
+    it("including a LOCAL INSTANCE's copy of a parameter-free module's definition", () => {
+      expect(
+        getSectionReport(
+          "---- MODULE N ----\nEXTENDS Naturals\nVARIABLE v\nL(n) == TRUE\n====",
+          "RECURSIVE W(_)\nLOCAL INSTANCE P\nW(k) == IF k = 0 THEN x' = x ELSE W(k - 1)\nG == (H)'",
+        ),
+      ).toEqual({
+        text: joinLines([
+          "Semantic errors:",
+          "",
+          "*** Errors: 1",
+          "",
+          "line 7, col 6 to line 7, col 9 of module M",
+          "",
+          "Level error in applying operator ':",
+          "The level of argument 1 exceeds the maximum level allowed by the operator.",
+          "",
+          "",
+        ]),
+        isFailed: true,
+      });
+    });
   });
 });

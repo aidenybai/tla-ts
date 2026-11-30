@@ -10,6 +10,7 @@ import {
   TlaSyntaxError,
 } from "../../src";
 import { createSanyError, UNEXPECTED_EXCEPTION } from "../../src/errors";
+import { simulate } from "../../src/simulate";
 import { checkFixture, formatCallStackLines, getModuleLoader } from "./check-harness";
 
 const DIRECTORY = join(import.meta.dirname, "../fixtures/instances");
@@ -31,6 +32,45 @@ const SHADOWED_MODULES = new Map([
   ["Plus", "---- MODULE Plus ----\na + b == 99\n===="],
   ["Universe", "---- MODULE Universe ----\nCONSTANT Nat\n===="],
 ]);
+
+const PRINTED_INSTANCE_MODULES = new Map([
+  [
+    "Pure4",
+    "---- MODULE Pure4 ----\nEXTENDS Naturals\nCONSTANT c\nA == c + 1\nB == A + c\nA2(n) == c + n\nB2(n) == A2(n) + c\nE2 == c + c\n====",
+  ],
+  [
+    "Pure3",
+    "---- MODULE Pure3 ----\nEXTENDS Naturals\nCONSTANT c\nVARIABLE v\nGrd == c >= 0\nAct == v' = v + 1 /\\ Grd /\\ c >= 0\n====",
+  ],
+  [
+    "Alias",
+    "---- MODULE Alias ----\nEXTENDS Naturals\nCONSTANT c\nVARIABLE v\nVal == c + v\nAct == v' = Val /\\ c >= 0\n====",
+  ],
+]);
+
+const PRINTED_INSTANCE = 'LET L == INSTANCE Pure4 WITH c <- IF PrintT(<<"c">>) THEN x ELSE 0 IN';
+
+const PRINTED_PARAMETERIZED_INSTANCE =
+  'LET L(k) == INSTANCE Pure4 WITH c <- IF PrintT(<<"c", k>>) THEN x + k ELSE 0 IN';
+
+const OVERRIDDEN_MODULES = new Map([
+  ["P", "---- MODULE P ----\nCONSTANT S\nNone == CHOOSE v \\in {1, 2} : v \\notin S\n===="],
+  ["Q", "---- MODULE Q ----\nEXTENDS P\nval == None\n===="],
+]);
+
+const SELF_INSTANCING_MODULES = new Map([
+  ["N", "---- MODULE N ----\nEXTENDS Naturals\nCONSTANT K\nD(a) == a + K\nE(a) == D(a) + 10\n===="],
+  ["O", "---- MODULE O ----\nEXTENDS N\n===="],
+]);
+
+const DUPLICATE_VARIABLE_MODULES = new Map([
+  ["P1", "---- MODULE P1 ----\nVARIABLE y\nf1 == y\n===="],
+  ["P2", "---- MODULE P2 ----\nVARIABLE y\nf2 == y\n===="],
+  ["M2", "---- MODULE M2 ----\nVARIABLE y, z\nI == INSTANCE Q WITH y <- z\n===="],
+]);
+
+const PRINTED_ACTION_INSTANCE =
+  'LET L == INSTANCE Pure3 WITH c <- IF PrintT(<<"c">>) THEN 1 ELSE 0, v <- x IN';
 
 const checkTheorem = (definitions: string, config: string) =>
   check({
@@ -125,6 +165,74 @@ describe("INSTANCE matches TLC", () => {
     expect(result.status).toBe("success");
     expect(result.generatedStates).toBe(3);
     expect(prints).toEqual([1, 2, 2, 1, 3, 3, 2].map((value) => `<<"eval", ${value}>>  ${value}`));
+  });
+
+  it.each([
+    ["L!B in Next", `${PRINTED_INSTANCE} x' = x + 1 /\\ L!B > 0`, "TRUE", 2],
+    ["L(0)!B in Next", `${PRINTED_PARAMETERIZED_INSTANCE} x' = x + 1 /\\ L(0)!B > 0`, "TRUE", 2],
+    ["L!E2 in Next", `${PRINTED_INSTANCE} x' = x + 1 /\\ L!E2 >= 0`, "TRUE", 2],
+    ["L!B twice in Next", `${PRINTED_INSTANCE} x' = x + 1 /\\ L!B > 0 /\\ L!B > 0`, "TRUE", 4],
+    [
+      "L(0)!B + L(1)!A in Next",
+      `${PRINTED_PARAMETERIZED_INSTANCE} x' = x + 1 /\\ L(0)!B + L(1)!A > 0`,
+      "TRUE",
+      4,
+    ],
+    ["L!Act in Next", `${PRINTED_ACTION_INSTANCE} L!Act`, "TRUE", 4],
+    [
+      "L(0)!B2(1) in an invariant",
+      "x' = x + 1",
+      `${PRINTED_PARAMETERIZED_INSTANCE} L(0)!B2(1) > 0`,
+      3,
+    ],
+    ["L!A + L!A in an invariant", "x' = x + 1", `${PRINTED_INSTANCE} L!A + L!A > 0`, 3],
+    ["L!A + L!B in an invariant", "x' = x + 1", `${PRINTED_INSTANCE} L!A + L!B > 0`, 6],
+    ["ENABLED L!Act in an invariant", "x' = x + 1", `${PRINTED_ACTION_INSTANCE} ENABLED L!Act`, 6],
+    [
+      "L!Grd /\\ ENABLED L!Act in an invariant",
+      "x' = x + 1",
+      `${PRINTED_ACTION_INSTANCE} L!Grd /\\ ENABLED L!Act`,
+      9,
+    ],
+  ])(
+    "evaluates a LET instance's substitute once per entry into an instanced definition for %s, as TLC's SubstInNode binds it",
+    async (_name, next, inv, count) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == ${next}\nBound == x < 2\nInv == ${inv}\n====`,
+        config: "INIT Init\nNEXT Next\nCONSTRAINT Bound\nINVARIANT Inv",
+        loadModule: (name) => PRINTED_INSTANCE_MODULES.get(name),
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, result.generatedStates, prints.length]).toEqual(["success", 3, count]);
+    },
+  );
+
+  it("assigns the variable a LET instance substitutes in a fairness condition with coverage, as TLC's getVar follows the substitute", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1\nBound == x < 2\nSpec == Init /\\ [][Next]_x /\\ WF_x(LET L(k) == INSTANCE Alias WITH c <- k, v <- x IN L(1)!Act)\nProp == <>(x = 5)\n====",
+      config: "SPECIFICATION Spec\nCONSTRAINT Bound\nPROPERTY Prop",
+      coverage: 1,
+      loadModule: (name) => PRINTED_INSTANCE_MODULES.get(name),
+    });
+    expect([result.status, result.generatedStates]).toEqual(["success", 3]);
+  });
+
+  it("evaluates a LET instance's substitute at each read under ENABLED with coverage, as TLC's Tool#enabled binds it uncached", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nInv == LET L(k) == INSTANCE Alias WITH c <- IF PrintT(<<"c", k>>) THEN k ELSE 0, v <- x IN ENABLED (L(0)!Act /\\ L(1)!Act)\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      coverage: 1,
+      loadModule: (name) => PRINTED_INSTANCE_MODULES.get(name),
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual([
+      "invariant-violation",
+      ['<<"c", 0>>', '<<"c", 0>>', '<<"c", 1>>'],
+    ]);
   });
 
   it("evaluates each definition a named instance of a parameter-free module copies at startup, as SANY gives each its own OpDefNode", async () => {
@@ -244,6 +352,76 @@ describe("INSTANCE matches TLC", () => {
     expect(result.status).toBe("success");
   });
 
+  it.each([
+    [
+      "substitutes the variable of the first extended module that declares it, not the second's, as TLC does",
+      "P1, P2",
+      "I == INSTANCE Q WITH y <- z\nInit == y = 1 /\\ z = 2\nNext == UNCHANGED <<y, z>>\nInv == I!val = <<2, 1, 2>>",
+    ],
+    [
+      "substitutes the variable of the first extended module that declares it when the order is swapped, as TLC does",
+      "P2, P1",
+      "I == INSTANCE Q WITH y <- z\nInit == y = 1 /\\ z = 2\nNext == UNCHANGED <<y, z>>\nInv == I!val = <<1, 2, 2>>",
+    ],
+    [
+      "keeps the variable of the second extended module that declares it unsubstituted through a chain of instances, as TLC does",
+      "P1, P2",
+      "VARIABLE w\nK == INSTANCE M2 WITH y <- w, z <- z\nInit == y = 1 /\\ z = 2 /\\ w = 3\nNext == UNCHANGED <<y, z, w>>\nInv == <<K!I!f1, K!I!f2>> = <<2, 1>>",
+    ],
+  ])("%s", async (_title, extended, definitions) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y, z\n${definitions}\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "Q"
+          ? `---- MODULE Q ----\nEXTENDS ${extended}\nval == <<f1, f2, y>>\n====`
+          : DUPLICATE_VARIABLE_MODULES.get(name),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      2,
+      1,
+      1,
+    ]);
+  });
+
+  it.each([
+    [
+      "primes the variable of the second extended module that declares it in its own slot under ENABLED, a deviation from TLC, whose Tool#enabled binds a primed variable by name through TLCStateMut#bind",
+      "EXTENDS Naturals\nVARIABLE y, z\nI == INSTANCE Q WITH y <- z\nInit == y = 1 /\\ z = 2\nNext == I!B\nInv == I!en",
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      new Map([
+        ["P1", "---- MODULE P1 ----\nVARIABLE y\nf1 == y\n===="],
+        ["P2", "---- MODULE P2 ----\nVARIABLE y\nf2 == y'\nA == y' = 7\n===="],
+        ["Q", "---- MODULE Q ----\nEXTENDS P1, P2\nB == y' = 3 /\\ A\nen == ENABLED B\n===="],
+      ]),
+      [3, 2, 2],
+    ],
+    [
+      "primes a root variable named like the instanced module's substituted variable in its own slot under ENABLED, a deviation from TLC, whose Tool#enabled binds a primed variable by name through TLCStateMut#bind",
+      "EXTENDS P, Naturals\nVARIABLE x, y\nI == INSTANCE Q WITH y <- x\nOther == y' = 2\nInit == x = 0 /\\ y = 0\nNext == UNCHANGED <<x, y>>\nInv == I!en",
+      "CONSTANTS None <- Other\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      new Map([
+        ["P", "---- MODULE P ----\nNone == TRUE\n===="],
+        [
+          "Q",
+          "---- MODULE Q ----\nEXTENDS P\nVARIABLE y\nA == y' = 1 /\\ None\nen == ENABLED A\n====",
+        ],
+      ]),
+      [2, 1, 1],
+    ],
+  ])("%s", async (_title, definitions, config, modules, counts) => {
+    const result = await check({
+      source: `---- MODULE M ----\n${definitions}\n====`,
+      config,
+      loadModule: (name) => modules.get(name),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      ...counts,
+    ]);
+  });
+
   it("reports violations through instantiated operators", async () => {
     const result = await checkInstances("Violation.cfg");
     expect(result.status).toBe("invariant-violation");
@@ -273,6 +451,166 @@ describe("INSTANCE matches TLC", () => {
       2,
       1,
     ]);
+  });
+
+  it("overrides a root definition that an instance's copy names, but not the instance's own copy of it, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS P\nVARIABLE x\nI == INSTANCE Q\nInit == x = None\nNext == UNCHANGED x\nInv == I!val = x /\\ I!None = 2\n====",
+      config: "CONSTANTS S = {1} None = None\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) => OVERRIDDEN_MODULES.get(name),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      2,
+      1,
+      1,
+    ]);
+  });
+
+  it("overrides a root definition that a LET instance's copy in an ASSUME names, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS P\nVARIABLE x\nInit == x = None\nNext == UNCHANGED x\nInv == x = None\nASSUME LET J == INSTANCE Q IN J!val = None\n====",
+      config: "CONSTANTS S = {1} None = None\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) => OVERRIDDEN_MODULES.get(name),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      2,
+      1,
+      1,
+    ]);
+  });
+
+  it("redirects a root definition that a LET instance's copy names, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS P\nVARIABLE x\nOther == 7\nInit == x = 7\nNext == UNCHANGED x\nInv == LET J == INSTANCE Q WITH S <- {2} IN J!val = x /\\ J!None = 1\n====",
+      config: "CONSTANTS S = {1} None <- Other\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) => OVERRIDDEN_MODULES.get(name),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      2,
+      1,
+      1,
+    ]);
+  });
+
+  it.each([
+    ["a LET instance of its module", "LET I == INSTANCE N IN I!D(a) * 2", "<<4, 14, 14, 26>>"],
+    [
+      "a LET instance of a module that extends it",
+      "LET I == INSTANCE O IN I!D(a) * 2",
+      "<<4, 14, 14, 26>>",
+    ],
+    [
+      "a LET instance that substitutes a constant",
+      "LET I == INSTANCE N WITH K <- 5 IN I!D(a) * 2",
+      "<<12, 22, 22, 22>>",
+    ],
+    [
+      "a LET instance, reading the constant an enclosing instance substitutes",
+      "LET I == INSTANCE N IN I!D(a) * 2 + K",
+      "<<5, 15, 15, 33>>",
+    ],
+  ])(
+    "redirects a root definition to a target that calls it through %s, as TLC does",
+    async (_shape, target, expected) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS N\nVARIABLE x\nRepl(a) == ${target}\nInit == x = <<D(1), E(1), LET J == INSTANCE N IN J!E(1), LET W == INSTANCE N WITH K <- 7 IN W!E(1)>>\nNext == UNCHANGED x\nInv == x = ${expected}\n====`,
+        config: "CONSTANTS K = 1 D <- Repl\nINIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) => SELF_INSTANCING_MODULES.get(name),
+      });
+      expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+        "success",
+        2,
+        1,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "evaluates a root redirect's target with the substitutions of the instance whose copy names the definition, as TLC does",
+      "I == INSTANCE Q WITH S <- {2}\nOther == S\nInv == I!val = {2}",
+    ],
+    [
+      "evaluates a definition a root redirect's target names with the instance's substitutions, as TLC does",
+      "I == INSTANCE Q WITH S <- {2}\nHelper == S\nOther == Helper\nInv == I!val = {2}",
+    ],
+    [
+      "evaluates a definition a root redirect's target names with the instance's substitutions when it precedes the instance, a deviation from TLC, which reads the value SpecProcessor#processConstantDefns cached in the empty context",
+      "Helper == S\nI == INSTANCE Q WITH S <- {2}\nOther == Helper\nInv == I!val = {2}",
+    ],
+    [
+      "evaluates a root redirect's target with the substitutions of a LET instance with parameters, as TLC does",
+      "Other == S\nInv == LET J(T) == INSTANCE Q WITH S <- T IN J({2})!val = {2}",
+    ],
+  ])("%s", async (_title, definitions) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS P\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n${definitions}\n====`,
+      config: "CONSTANTS S = {1} None <- Other\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) => OVERRIDDEN_MODULES.get(name),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      2,
+      1,
+      1,
+    ]);
+  });
+
+  it.each([
+    [
+      "evaluates a root redirect's target without substituting a root variable named like a variable of the instanced module, as TLC does",
+      "EXTENDS P, Naturals\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nVARIABLE y\nI == INSTANCE Q WITH S <- {2}, y <- 5\nOther == S \\cup {y}\nInit2 == Init /\\ y = 0\nNext2 == UNCHANGED <<x, y>>\nInv == I!val = {0, 2}",
+      "CONSTANTS S = {1} None <- Other\nINIT Init2\nNEXT Next2\nINVARIANT Inv",
+      new Map([
+        ["P", OVERRIDDEN_MODULES.get("P")],
+        [
+          "Q",
+          "---- MODULE Q ----\nEXTENDS P\nVARIABLE y\nval == IF y = y THEN None ELSE None\n====",
+        ],
+      ]),
+    ],
+    [
+      "evaluates a root redirect's target through a chain of instances, substituting each variable only where its declaration is instanced, as TLC does",
+      "EXTENDS P2, Naturals\nVARIABLE y\nI == INSTANCE Q WITH y <- 5\nOther == {v, y}\nInit == v = 1 /\\ y = 0\nNext == UNCHANGED <<v, y>>\nInv == I!J!rv = {5, 0}",
+      "CONSTANTS S = {1} None <- Other\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      new Map([
+        ["P2", "---- MODULE P2 ----\nCONSTANT S\nVARIABLE v\nNone == S\n===="],
+        ["R", "---- MODULE R ----\nEXTENDS P2\nrv == None\n===="],
+        ["Q", "---- MODULE Q ----\nCONSTANT S\nVARIABLE y\nJ == INSTANCE R WITH v <- y\n===="],
+      ]),
+    ],
+  ])("%s", async (_title, definitions, config, modules) => {
+    const result = await check({
+      source: `---- MODULE M ----\n${definitions}\n====`,
+      config,
+      loadModule: (name) => modules.get(name),
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      2,
+      1,
+      1,
+    ]);
+  });
+
+  it("evaluates an extended definition an instance's copy names with the instance's substitutions, a deviation from TLC, which reads the value SpecProcessor#processConstantDefns cached in the empty context", async () => {
+    const printed: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS P, TLC\nVARIABLE x\nI == INSTANCE Q WITH S <- {2}\nASSUME PrintT(<<I!val, I!None, None>>)\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "CONSTANTS S = {1}\nINIT Init\nNEXT Next",
+      loadModule: (name) => OVERRIDDEN_MODULES.get(name),
+      onPrint: (text) => printed.push(text),
+    });
+    expect(result.status).toBe("success");
+    expect(printed).toEqual(["<<1, 1, 2>>"]);
   });
 
   it("substitutes operator parameters with LAMBDA expressions without capturing bound names", async () => {
@@ -364,6 +702,67 @@ describe("INSTANCE matches TLC", () => {
     ]);
   });
 
+  it("assigns a variable that a LET instance substitutes with its parameters", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == LET L(w) == INSTANCE C WITH v <- w IN L(x)!Start /\\ L(y)!StartIn\nNext == LET L(w) == INSTANCE C WITH v <- w IN (L(x)!Inc /\\ L(y)!Stay) \\/ (L(y)!IncIn /\\ L(x)!StayAll)\nInv == ~(x = 2 /\\ y = 2)\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "C"
+          ? "---- MODULE C ----\nEXTENDS Naturals\nVARIABLE v\nStart == v = 0\nStartIn == v \\in {0, 1}\nInc == v' = (v + 1) % 3\nIncIn == v' \\in {(v + 1) % 3}\nStay == UNCHANGED v\nStayAll == UNCHANGED <<v>>\n===="
+          : undefined,
+    });
+    expect([
+      result.status,
+      result.violation?.trace.map((step) => [step.state.x, step.state.y]),
+      result.generatedStates,
+      result.distinctStates,
+    ]).toEqual([
+      "invariant-violation",
+      [
+        [0, 1],
+        [1, 1],
+        [2, 1],
+        [2, 2],
+      ],
+      16,
+      9,
+    ]);
+  });
+
+  it("keeps a tuple that a LET instance substitutes with its parameters unchanged", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == LET L(w) == INSTANCE C WITH v <- <<w, y>>\n            K(w) == INSTANCE C WITH v <- <<w>>\n        IN \\/ x < 2 /\\ x' = x + 1 /\\ L(y)!Stay\n           \\/ L(x)!StayAll\n           \\/ y = 0 /\\ y' = 1 /\\ K(x)!Stay\n====",
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) =>
+        name === "C"
+          ? "---- MODULE C ----\nVARIABLE v\nStay == UNCHANGED v\nStayAll == UNCHANGED <<v>>\n===="
+          : undefined,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates, result.depth]).toEqual([
+      "success",
+      14,
+      6,
+      4,
+    ]);
+  });
+
+  it("keeps the parameters of a LET instance apart from the arguments it passes its operators", async () => {
+    const prints: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nF(a) == a + 1\nASSUME PrintT(LET L(argument0) == INSTANCE Pure WITH c <- argument0, Op <- F\n                  L2(argument1, argument0) == INSTANCE Pure WITH c <- argument0 + argument1, Op <- F\n                  L3(argument0) == INSTANCE Pure WITH c <- argument0, Op <- LAMBDA a : a + argument0\n              IN <<L(3)!E9d, L(3)!E74, L2(3, 10)!E9d, L3(3)!E75>>)\nInit == x = 0\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      loadModule: (name) =>
+        name === "Pure"
+          ? "---- MODULE Pure ----\nEXTENDS Naturals\nCONSTANT c, Op(_)\nE2c(z) == z + c\nH5(K(_)) == K(1)\nE9d == H5(E2c)\nE74 == LET argument0 == 10 IN H5(E2c) + argument0\nE75 == H5(Op)\n===="
+          : undefined,
+      onPrint: (text) => prints.push(text),
+    });
+    expect([result.status, prints]).toEqual(["success", ["<<4, 14, 14, 4>>"]]);
+  });
+
   it("applies recursive definitions of an instance inside LET without substitutions", async () => {
     const inner =
       "---- MODULE Inner ----\nEXTENDS Naturals\nr[n \\in 0..5] == IF n = 0 THEN 0 ELSE r[n - 1] + 2\nRECURSIVE R(_)\nR(n) == IF n = 0 THEN 0 ELSE R(n - 1) + 3\n====";
@@ -400,6 +799,70 @@ describe("INSTANCE matches TLC", () => {
       '<<"r", 2>>',
     ]);
   });
+
+  it.each([
+    [
+      "a number for a variable",
+      "VARIABLE y\nI == INSTANCE Q WITH y <- 5\nInit == y = 0\nNext == UNCHANGED y\nInv == I!val = 6",
+      "VARIABLE y\nval == y",
+    ],
+    [
+      "a set for a variable",
+      "VARIABLE y\nI == INSTANCE Q WITH y <- {5}\nInit == y = 0\nNext == UNCHANGED y\nInv == I!val = {6}",
+      "VARIABLE y\nval == y \\cup y",
+    ],
+    [
+      "a number for a constant",
+      "VARIABLE S\nI == INSTANCE Q WITH S <- 3\nInit == S = 0\nNext == UNCHANGED S\nInv == I!val = 4",
+      "CONSTANT S\nval == S",
+    ],
+  ])(
+    "checks an invariant on each state when its instance substitutes %s named like a root variable, as TLC does",
+    async (_kind, definitions, instanced) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\n${definitions}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) => (name === "Q" ? `---- MODULE Q ----\n${instanced}\n====` : undefined),
+      });
+      expect([result.status, result.violation?.name, result.violation?.trace.length]).toEqual([
+        "invariant-violation",
+        "Inv",
+        1,
+      ]);
+    },
+  );
+
+  it("evaluates an invariant once as it starts when its instance substitutes a number for a variable no root variable is named like, as TLC does", async () => {
+    await expect(
+      check({
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nI == INSTANCE Q WITH w <- 5\nInit == y = 0\nNext == UNCHANGED y\nInv == I!val = 6\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        loadModule: (name) =>
+          name === "Q" ? "---- MODULE Q ----\nVARIABLE w\nval == w\n====" : undefined,
+      }),
+    ).rejects.toThrow(new TlaConfigError("The invariant of Inv is equal to FALSE"));
+  });
+
+  it.each([
+    ["y", ["5", "5", "5"]],
+    ["w", ["5"]],
+  ])(
+    "evaluates a property on each state only when its instance substitutes for a variable named like a root variable, here %s, as TLC does",
+    async (name, expected) => {
+      const prints: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nI == INSTANCE Q WITH ${name} <- 5\nInit == y = 0\nNext == y' = (y + 1) % 3\nSpec == Init /\\ [][Next]_y /\\ WF_y(Next)\nProp == <>[](I!val)\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop",
+        loadModule: (module) =>
+          module === "Q"
+            ? `---- MODULE Q ----\nEXTENDS TLC\nVARIABLE ${name}\nval == PrintT(${name})\n====`
+            : undefined,
+        onPrint: (text) => prints.push(text),
+      });
+      expect([result.status, prints]).toEqual(["success", expected]);
+    },
+  );
 
   it("substitutes a replacement an instance of an instance binds once in a function the operator it copies refers to", async () => {
     const result = await check({
@@ -1178,6 +1641,442 @@ describe("INSTANCE matches TLC", () => {
   );
 });
 
+const NEXT_KINDS = [
+  {
+    kind: "disjunction",
+    next: "Next == Step \\/ (Loop /\\ x = K /\\ x' = 0) \\/ (Loop /\\ x > 1 /\\ x' = x - 1)",
+    counts: "3:6",
+    generated: [26, 47],
+  },
+  {
+    kind: "conjunction",
+    next: "Next == x <= K /\\ (Loop \\/ x < K) /\\ x' = (IF x < K THEN x + 1 ELSE 0)",
+    counts: "3:7",
+    generated: [34, 57],
+  },
+];
+
+interface ActionShape {
+  lines: string;
+  names: string[];
+  specification: string;
+  next: string;
+}
+
+const NESTED_MODULES = new Map([
+  [
+    "Mid",
+    "---- MODULE Mid ----\nEXTENDS Naturals\nCONSTANTS MK, MLoop\nVARIABLE y\nINSTANCE Inner WITH K <- MK, Loop <- MLoop, x <- y\n====",
+  ],
+  [
+    "MidE",
+    "---- MODULE MidE ----\nEXTENDS Naturals\nCONSTANT MK\nVARIABLE y\nINSTANCE Inner WITH K <- MK, Loop <- (MK > 2), x <- y\n====",
+  ],
+  [
+    "MidD",
+    "---- MODULE MidD ----\nEXTENDS Naturals\nCONSTANTS MK, MLoop\nVARIABLE y\nMLoopDef == MLoop /\\ TRUE\nINSTANCE Inner WITH K <- MK, Loop <- MLoopDef, x <- y\n====",
+  ],
+]);
+
+const getShapeModuleLoader = (next: string) => (name: string) =>
+  name === "Inner"
+    ? `---- MODULE Inner ----\nEXTENDS Naturals\nCONSTANTS K, Loop\nVARIABLE x\nInit == x = 0\nStep == x < K /\\ x' = x + 1\n${next}\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\n====`
+    : name === "Lib"
+      ? "---- MODULE Lib ----\nEXTENDS Naturals\nBump(v, k) == v < k /\\ v' = v + 1\nReset(v, k, b) == b /\\ v = k /\\ v' = 0\nCycle(v, k) == v' = IF v < k THEN v + 1 ELSE 0\n===="
+      : NESTED_MODULES.get(name);
+
+const checkActionShape = async (shape: ActionShape) => {
+  const variable = shape.names[2];
+  const source = `---- MODULE Outer ----\nEXTENDS Naturals, TLC\n${shape.lines}\nInv == ${variable} < 2\nProp == <>[](${variable} = 3)\nASSUME PrintT({<<a.name, a.location.beginLine, a.location.beginColumn, a.location.endLine, a.location.endColumn, a.location.module>> : a \\in TLCGet("spec").actions})\n====`;
+  const loadModule = getShapeModuleLoader(shape.next);
+  const getConfig = (loop: string, property: string) =>
+    `SPECIFICATION ${shape.specification}\nCONSTANTS\n${shape.names[0]} = 3\n${shape.names[1]} = ${loop}\n${property}`;
+  const printed: string[] = [];
+  const violated = await check({
+    source,
+    config: getConfig("TRUE", "INVARIANT Inv"),
+    loadModule,
+    onPrint: (text) => printed.push(text),
+  });
+  const deadlocked = await check({
+    source,
+    config: getConfig("FALSE", ""),
+    loadModule,
+    onPrint: () => {},
+  });
+  const lasso = await check({
+    source,
+    config: getConfig("TRUE", "PROPERTY Prop"),
+    loadModule,
+    onPrint: () => {},
+  });
+  const covered = await check({
+    source,
+    config: getConfig("TRUE", ""),
+    coverage: 1,
+    loadModule,
+    onPrint: () => {},
+  });
+  const generated = [
+    { seed: 7n, traceCount: 3n, traceDepth: 6 },
+    { seed: 11n, traceCount: 4n, traceDepth: 8 },
+  ].map((run) => {
+    let states = 0;
+    simulate({
+      source,
+      config: getConfig("TRUE", ""),
+      loadModule,
+      seed: run.seed,
+      traceCount: run.traceCount,
+      traceDepth: run.traceDepth,
+      aril: 0n,
+      isGenerating: false,
+      scheduler: "random",
+      onPrint: () => {},
+      onSimulation: (output) => {
+        if (output.kind === "summary") states = output.statistics.generatedStates;
+      },
+    });
+    return states;
+  });
+  return {
+    violated: violated.violation?.trace.map((step) => step.label),
+    deadlocked: deadlocked.violation?.trace.map((step) => step.label),
+    lasso: [
+      ...(lasso.violation?.trace.map((step) => step.label) ?? []),
+      lasso.violation?.loopLabel,
+    ],
+    printed,
+    coverage: covered.coverage?.relations
+      .filter((relation) => relation.kind === "next")
+      .map((relation) => `${relation.label} ${relation.distinct}:${relation.generated}`),
+    generated,
+  };
+};
+
+describe("the actions of a specification through an instance match TLC", () => {
+  it.each(
+    [
+      {
+        shape: "an unnamed instance with implicit substitutions",
+        lines: "CONSTANTS K, Loop\nVARIABLE x\nINSTANCE Inner",
+        names: ["K", "Loop", "x"],
+        specification: "Spec",
+        label: "Action line 5, col 1 to line 5, col 14 of module Outer",
+        printed: '{<<"UnnamedAction", 5, 1, 5, 14, "Outer">>}',
+      },
+      {
+        shape: "an unnamed instance with explicit substitutions",
+        lines: "CONSTANTS N, B\nVARIABLE y\nINSTANCE Inner WITH K <- N, x <- y, Loop <- B",
+        names: ["N", "B", "y"],
+        specification: "Spec",
+        label: "Action line 5, col 1 to line 5, col 45 of module Outer",
+        printed: '{<<"UnnamedAction", 5, 1, 5, 45, "Outer">>}',
+      },
+      {
+        shape: "a LET instance",
+        lines: "CONSTANTS K, Loop\nVARIABLE x\nOSpec == LET J == INSTANCE Inner IN J!Spec",
+        names: ["K", "Loop", "x"],
+        specification: "OSpec",
+        label: "Action line 5, col 14 to line 5, col 32 of module Outer",
+        printed: '{<<"UnnamedAction", 5, 14, 5, 32, "Outer">>}',
+      },
+      {
+        shape: "a named instance",
+        lines: "CONSTANTS K, Loop\nVARIABLE x\nI == INSTANCE Inner\nOSpec == I!Spec",
+        names: ["K", "Loop", "x"],
+        specification: "OSpec",
+        label: "Action line 5, col 1 to line 5, col 19 of module Outer",
+        printed: '{<<"UnnamedAction", 5, 1, 5, 19, "Outer">>}',
+      },
+    ].flatMap((row) => NEXT_KINDS.map((kind) => ({ ...row, ...kind }))),
+  )(
+    "takes the next-state relation of a specification from $shape as one action at the instance, as TLC's Tool#getActions takes a SubstInNode with substitutions (Next as a $kind)",
+    async (row) => {
+      expect(await checkActionShape(row)).toEqual({
+        violated: [undefined, row.label, row.label],
+        deadlocked: [undefined, row.label, row.label, row.label],
+        lasso: [undefined, row.label, row.label, row.label, row.label],
+        printed: [row.printed],
+        coverage: [`${row.label} ${row.counts}`],
+        generated: row.generated,
+      });
+    },
+  );
+
+  it.each(NEXT_KINDS)(
+    "names the action of a specification in the root module by the instance's Next it takes, as TLC's Tool#getActions names the OpDefNode of its call (Next as a $kind)",
+    async (kind) => {
+      const label = "Next line 5, col 1 to line 5, col 14 of module Outer";
+      expect(
+        await checkActionShape({
+          lines:
+            "CONSTANTS K, Loop\nVARIABLE x\nINSTANCE Inner\nOSpec == Init /\\ [][Next]_x /\\ WF_x(Next)",
+          names: ["K", "Loop", "x"],
+          specification: "OSpec",
+          next: kind.next,
+        }),
+      ).toEqual({
+        violated: [undefined, label, label],
+        deadlocked: [undefined, label, label, label],
+        lasso: [undefined, label, label, label, label],
+        printed: ['{<<"Next", 5, 1, 5, 14, "Outer">>}'],
+        coverage: [`${label} ${kind.counts}`],
+        generated: kind.generated,
+      });
+    },
+  );
+
+  it.each([
+    {
+      ...NEXT_KINDS[0],
+      definition: "ONext == Bump(x, K) \\/ Reset(x, K, Loop)",
+      step: "Bump line 7, col 10 to line 7, col 19 of module Outer",
+      back: "Reset line 7, col 24 to line 7, col 40 of module Outer",
+      printed: '{<<"Bump", 7, 10, 7, 19, "Outer">>, <<"Reset", 7, 24, 7, 40, "Outer">>}',
+      coverage: [
+        "Bump line 3, col 1 to line 3, col 10 of module Lib (7 10 7 19) 3:3",
+        "Reset line 4, col 1 to line 4, col 14 of module Lib (7 24 7 40) 0:1",
+      ],
+      generated: [19, 33],
+    },
+    {
+      ...NEXT_KINDS[1],
+      definition: "ONext == (Loop \\/ x < K) /\\ Cycle(x, K)",
+      step: "ONext line 7, col 10 to line 7, col 39 of module Outer",
+      back: "ONext line 7, col 10 to line 7, col 39 of module Outer",
+      printed: '{<<"ONext", 7, 10, 7, 39, "Outer">>}',
+      coverage: ["ONext line 7, col 1 to line 7, col 5 of module Outer 3:7"],
+    },
+  ])(
+    "splits the next-state relation through an instance of a module that declares nothing, as TLC's Tool#getActions enters a SubstInNode without substitutions (Next as a $kind)",
+    async (row) => {
+      expect(
+        await checkActionShape({
+          lines: `CONSTANTS K, Loop\nVARIABLE x\nINSTANCE Lib\nOInit == x = 0\n${row.definition}\nOSpec == OInit /\\ [][ONext]_x /\\ WF_x(ONext)`,
+          names: ["K", "Loop", "x"],
+          specification: "OSpec",
+          next: row.next,
+        }),
+      ).toEqual({
+        violated: [undefined, row.step, row.step],
+        deadlocked: [undefined, row.step, row.step, row.step],
+        lasso: [undefined, row.step, row.step, row.step, row.back],
+        printed: [row.printed],
+        coverage: row.coverage,
+        generated: row.generated,
+      });
+    },
+  );
+});
+
+const getShapeCoverage = async (lines: string, next: string, specification: string) => {
+  const printed: string[] = [];
+  const result = await check({
+    source: `---- MODULE Outer ----\nEXTENDS Naturals, TLC\nCONSTANTS K, Loop\nVARIABLE x\n${lines}\nASSUME PrintT({<<a.name, a.location.beginLine, a.location.beginColumn, a.location.endLine, a.location.endColumn, a.location.module>> : a \\in TLCGet("spec").inits})\n====`,
+    config: `${specification}\nCONSTANTS\nK = 3\nLoop = TRUE`,
+    coverage: 1,
+    loadModule: getShapeModuleLoader(next),
+    onPrint: (text) => printed.push(text),
+  });
+  return {
+    printed,
+    coverage: result.coverage?.relations.map((relation) => [
+      `${relation.label} ${relation.distinct}:${relation.generated}`,
+      ...relation.expressions.map(
+        (expression) =>
+          `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}`,
+      ),
+    ]),
+  };
+};
+
+const DISJUNCTION_LINES = [
+  "line 6, col 9 to line 6, col 13 of module Inner: 3",
+  "|line 6, col 9 to line 6, col 9 of module Inner: 4",
+  "|line 6, col 13 to line 6, col 13 of module Inner: 4",
+  "line 6, col 18 to line 6, col 27 of module Inner: 3",
+  "line 7, col 26 to line 7, col 30 of module Inner: 5",
+  "|line 7, col 26 to line 7, col 26 of module Inner: 4",
+  "|line 7, col 30 to line 7, col 30 of module Inner: 4",
+  "line 7, col 35 to line 7, col 40 of module Inner: 1",
+  "line 7, col 55 to line 7, col 59 of module Inner: 2",
+  "|line 7, col 55 to line 7, col 55 of module Inner: 4",
+  "line 7, col 64 to line 7, col 73 of module Inner: 2",
+];
+
+describe("coverage through an instance matches TLC", () => {
+  it.each([
+    {
+      shape: "a specification from an unnamed instance",
+      behavior:
+        "counts a substituted constant that the next-state relation tests at its substitution, as Tool#getNextStatesAppl enters the expression of a LazyValue at its cost model",
+      lines: "INSTANCE Inner",
+      specification: "SPECIFICATION Spec",
+      init: "Init line 5, col 1 to line 5, col 4 of module Inner (5 1 5 14) 1:1",
+      next: "Action line 5, col 1 to line 5, col 14 of module Outer 3:6",
+      substitutions: [
+        "line 5, col 1 to line 5, col 14 of module Outer: 17",
+        "line 5, col 1 to line 5, col 14 of module Outer: 8",
+        "line 5, col 1 to line 5, col 14 of module Outer: 3",
+      ],
+      printed: '{<<"Init", 5, 1, 5, 14, "Outer">>}',
+    },
+    {
+      shape: "INIT and NEXT from an unnamed instance",
+      behavior: "declares both at the instance, as SpecProcessor names each by its OpDefNode",
+      lines: "INSTANCE Inner",
+      specification: "INIT Init\nNEXT Next",
+      init: "Init line 5, col 1 to line 5, col 14 of module Outer 1:1",
+      next: "Next line 5, col 1 to line 5, col 14 of module Outer 3:6",
+      substitutions: [
+        "line 5, col 1 to line 5, col 14 of module Outer: 17",
+        "line 5, col 1 to line 5, col 14 of module Outer: 8",
+        "line 5, col 1 to line 5, col 14 of module Outer: 3",
+      ],
+      printed: '{<<"Init", 5, 1, 5, 14, "Outer">>}',
+    },
+    {
+      shape: "a specification from a LET instance",
+      behavior: "names the initial predicate by the definition the instance calls",
+      lines: "OSpec == LET J == INSTANCE Inner IN J!Spec",
+      specification: "SPECIFICATION OSpec",
+      init: "Init line 5, col 1 to line 5, col 4 of module Inner (5 14 5 32) 1:1",
+      next: "Action line 5, col 14 to line 5, col 32 of module Outer 3:6",
+      substitutions: [
+        "line 5, col 14 to line 5, col 32 of module Outer: 17",
+        "line 5, col 14 to line 5, col 32 of module Outer: 8",
+        "line 5, col 14 to line 5, col 32 of module Outer: 3",
+      ],
+      printed: '{<<"Init", 5, 14, 5, 32, "Outer">>}',
+    },
+    {
+      shape: "the initial predicate a LET instance exports",
+      behavior:
+        "locates it at the instance, as SANY's OpDefNode for J!Init has the SubstInNode as its body",
+      lines: "OSpec == LET J == INSTANCE Inner IN J!Init /\\ [][J!Next]_x /\\ WF_x(J!Next)",
+      specification: "SPECIFICATION OSpec",
+      init: "J!Init line 5, col 14 to line 5, col 14 of module Outer 1:1",
+      next: "J!Next line 5, col 14 to line 5, col 14 of module Outer 3:6",
+      substitutions: [
+        "line 5, col 14 to line 5, col 32 of module Outer: 17",
+        "line 5, col 14 to line 5, col 32 of module Outer: 8",
+        "line 5, col 14 to line 5, col 32 of module Outer: 3",
+      ],
+      printed: '{<<"J!Init", 5, 14, 5, 32, "Outer">>}',
+    },
+    {
+      shape: "an expression an unnamed instance substitutes",
+      behavior:
+        "enters the expression at its substitution where the next-state relation tests the constant",
+      lines: "INSTANCE Inner WITH Loop <- (K > 2)",
+      specification: "SPECIFICATION Spec",
+      init: "Init line 5, col 1 to line 5, col 4 of module Inner (5 1 5 35) 1:1",
+      next: "Action line 5, col 1 to line 5, col 35 of module Outer 3:6",
+      substitutions: [
+        "line 5, col 1 to line 5, col 35 of module Outer: 17",
+        "line 5, col 1 to line 5, col 35 of module Outer: 8",
+        "line 5, col 30 to line 5, col 34 of module Outer: 3",
+        "|line 5, col 30 to line 5, col 30 of module Outer: 8",
+      ],
+      printed: '{<<"Init", 5, 1, 5, 35, "Outer">>}',
+    },
+  ])("reports $shape like TLC, which $behavior", async (row) => {
+    expect(await getShapeCoverage(row.lines, NEXT_KINDS[0].next, row.specification)).toEqual({
+      printed: [row.printed],
+      coverage: [
+        [row.init, "line 5, col 9 to line 5, col 13 of module Inner: 1"],
+        [row.next, ...row.substitutions, ...DISJUNCTION_LINES],
+      ],
+    });
+  });
+
+  it("leaves out a substituted constant that a conjunct tests as a disjunct, as TLC's Tool#getNextStatesAppl never counts its OpApplNode", async () => {
+    expect(
+      await getShapeCoverage("INSTANCE Inner", NEXT_KINDS[1].next, "SPECIFICATION Spec"),
+    ).toEqual({
+      printed: ['{<<"Init", 5, 1, 5, 14, "Outer">>}'],
+      coverage: [
+        [
+          "Init line 5, col 1 to line 5, col 4 of module Inner (5 1 5 14) 1:1",
+          "line 5, col 9 to line 5, col 13 of module Inner: 1",
+        ],
+        [
+          "Action line 5, col 1 to line 5, col 14 of module Outer 3:7",
+          "line 5, col 1 to line 5, col 14 of module Outer: 21",
+          "line 5, col 1 to line 5, col 14 of module Outer: 15",
+          "line 5, col 1 to line 5, col 14 of module Outer: 4",
+          "line 7, col 9 to line 7, col 14 of module Inner: 4",
+          "line 7, col 28 to line 7, col 32 of module Inner: 3",
+          "|line 7, col 28 to line 7, col 28 of module Inner: 4",
+          "|line 7, col 32 to line 7, col 32 of module Inner: 4",
+          "line 7, col 38 to line 7, col 70 of module Inner: 7",
+          "|line 7, col 44 to line 7, col 69 of module Inner: 7",
+          "||line 7, col 47 to line 7, col 51 of module Inner: 7",
+          "||line 7, col 58 to line 7, col 62 of module Inner: 6",
+        ],
+      ],
+    });
+  });
+
+  it.each([
+    {
+      shape: "an expression a nested instance substitutes",
+      lines: "INSTANCE MidE WITH MK <- K, y <- x",
+      specification: "SPECIFICATION Spec",
+      relations: [
+        "Init line 5, col 1 to line 5, col 4 of module Inner (5 1 5 34) 1:1",
+        "Action line 5, col 1 to line 5, col 34 of module Outer 3:6",
+      ],
+      printed: '{<<"Init", 5, 1, 5, 34, "Outer">>}',
+    },
+    {
+      shape: "a LET instance of a module that instances another",
+      lines: "OSpec == LET J == INSTANCE Mid WITH MK <- K, MLoop <- Loop, y <- x IN J!Spec",
+      specification: "SPECIFICATION OSpec",
+      relations: [
+        "Init line 5, col 1 to line 5, col 4 of module Inner (5 14 5 66) 1:1",
+        "Action line 5, col 14 to line 5, col 66 of module Outer 3:6",
+      ],
+      printed: '{<<"Init", 5, 14, 5, 66, "Outer">>}',
+    },
+  ])("checks $shape with coverage as TLC does", async (row) => {
+    const covered = await getShapeCoverage(row.lines, NEXT_KINDS[0].next, row.specification);
+    expect({
+      printed: covered.printed,
+      relations: covered.coverage?.map((relation) => relation[0]),
+    }).toEqual({ printed: [row.printed], relations: row.relations });
+  });
+
+  it("counts a definition a nested instance substitutes at its substitution, as TLC enters the definition the reference names", async () => {
+    expect(
+      await getShapeCoverage(
+        "INSTANCE MidD WITH MK <- K, MLoop <- Loop, y <- x",
+        NEXT_KINDS[0].next,
+        "SPECIFICATION Spec",
+      ),
+    ).toEqual({
+      printed: ['{<<"Init", 5, 1, 5, 49, "Outer">>}'],
+      coverage: [
+        [
+          "Init line 5, col 1 to line 5, col 4 of module Inner (5 1 5 49) 1:1",
+          "line 5, col 9 to line 5, col 13 of module Inner: 1",
+        ],
+        [
+          "Action line 5, col 1 to line 5, col 49 of module Outer 3:6",
+          "line 5, col 26 to line 5, col 26 of module Outer: 8",
+          "line 5, col 38 to line 5, col 41 of module Outer: 3",
+          "line 5, col 49 to line 5, col 49 of module Outer: 17",
+          "line 6, col 26 to line 6, col 27 of module MidD: 8",
+          "line 6, col 38 to line 6, col 45 of module MidD: 3",
+          "line 6, col 53 to line 6, col 53 of module MidD: 17",
+          ...DISJUNCTION_LINES,
+        ],
+      ],
+    });
+  });
+});
+
 const INNER_MODULES: Record<string, string> = {
   Stateful: "EXTENDS Naturals\nCONSTANT c, Op(_)\nVARIABLE v\nUse == Op(v) + c",
   Pure: "EXTENDS Naturals\nCONSTANT c, Op(_)\nUse == Op(c) + c",
@@ -1198,9 +2097,19 @@ const INNER_MODULES: Record<string, string> = {
   RecursedApplies: "CONSTANT Op(_)\nRECURSIVE R(_)\nR(n) == Op(n)\nD == R(1)",
   Between:
     "CONSTANT Op(_)\nRECURSIVE R(_)\nG(n) == R(1)\nR(m) == G(m)\nD == G(Op(1))\nTHEOREM T == G(Op(1)) = 0",
+  BetweenAssumed:
+    "CONSTANT Op(_)\nRECURSIVE R(_)\nG(n) == R(1)\nR(m) == G(m)\nTHEOREM T == ASSUME TRUE PROVE G(Op(1)) = 0",
   Proved: "CONSTANT c\nVARIABLE w\nTHEOREM T == ENABLED (w' = c)",
   Stepped: "CONSTANT c\nVARIABLE w\nTHEOREM T == w' = c",
   Reset: "VARIABLE w\nTHEOREM T == w' = 0",
+  ResetGoal: "VARIABLE w\nTHEOREM T == ASSUME TRUE PROVE w' = 0",
+  ResetHypothesis: "VARIABLE w\nTHEOREM T == ASSUME w' = 0 PROVE TRUE",
+  ResetNested: "VARIABLE w\nTHEOREM T == ASSUME ASSUME w' = 0 PROVE TRUE PROVE TRUE",
+  ResetNew: "VARIABLE w\nTHEOREM T == ASSUME NEW b \\in {w'} PROVE TRUE",
+  Renewed: "VARIABLE w\nTHEOREM T == ASSUME NEW a PROVE a' = w",
+  Ignored: "CONSTANT c, Op(_)\nX == c",
+  Wrapper: "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G",
+  PureHolder: "CONSTANT Op(_)\nN == INSTANCE Pure WITH c <- 1, Op <- Op",
   Outer:
     "EXTENDS Naturals\nCONSTANT c\nN == INSTANCE Twice WITH c <- c, Op <- LAMBDA a, b : a + b\nUse == N!Use",
   Functions:
@@ -1371,7 +2280,15 @@ describe("substitution levels match SANY", () => {
     "RECURSIVE R(_)\nR(n) == 0\nG(n) == R(n)\nH(K(_)) == G(K(1))\nF(a) == H(LAMBDA b : a')\nI == INSTANCE Pure WITH c <- 1, Op <- F",
     "P(a) == INSTANCE Recursed WITH Op <- LAMBDA b : a'\nI == INSTANCE Pure WITH c <- 1, Op <- P!D",
     "I(a) == INSTANCE Stepped WITH c <- a, w <- x\nF(a) == I(a)!T\nJ == INSTANCE Pure WITH c <- 1, Op <- F\nK == INSTANCE Pure WITH c <- 1, Op <- I!T",
-    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nUse == P(F)!Use",
+    "I(a) == INSTANCE Renewed WITH w <- a\nF(a) == I(a)!T\nJ == INSTANCE Pure WITH c <- 1, Op <- F\nK == INSTANCE Pure WITH c <- 1, Op <- I!T",
+    "B(a) == INSTANCE BetweenAssumed WITH Op <- LAMBDA b : a\nF(a) == B(a)!T\nI == INSTANCE Pure WITH c <- 1, Op <- F",
+    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == x' + a\nUse == P(F)!Use",
+    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- LAMBDA b : G(1) + b\nF(a) == a'\nUse == P(F)!Use",
+    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nR(H(_)) == P(LAMBDA b : H(1) + b)!Use\nUse == R(F)",
+    "P(G(_, _)) == INSTANCE Pure WITH c <- 1, Op <- LAMBDA b : G(b, 1)\nF(u, v) == u + v'\nUse == P(F)!Use",
+    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == {a}\nUse == P(F)!Nat",
+    "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == {a}\nUse == P(F)!+(1, 2)",
+    "F(a) == {a}\nUse == LET P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G IN P(F)!Nat",
     "I == INSTANCE Passed WITH c <- x', Op <- LAMBDA a : a + 1",
     "I == INSTANCE Handed WITH Op <- LAMBDA a : a = 1, v <- x",
   ])("accepts %s", async (body) => {
@@ -1470,6 +2387,7 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
     "RECURSIVE R(_)\nG(n) == R(1)\nR(m) == G(m)\nL(K(_)) == INSTANCE Lifted WITH Op <- LAMBDA y : G(K(y))\nF(a) == L(LAMBDA b : a')!D\nI == INSTANCE Pure WITH c <- 1, Op <- F",
     "B(a) == INSTANCE Between WITH Op <- LAMBDA b : a'\nF(a) == B(a)!T\nI == INSTANCE Pure WITH c <- 1, Op <- F",
     "B(a) == INSTANCE Between WITH Op <- LAMBDA b : a'\nI == INSTANCE Pure WITH c <- 1, Op <- B!D",
+    "B(a) == INSTANCE BetweenAssumed WITH Op <- LAMBDA b : a'\nF(a) == B(a)!T\nI == INSTANCE Pure WITH c <- 1, Op <- F",
   ])(
     "rejects %s, where tla-ts cannot show a recursive operator ignores the operator argument",
     async (body) => {
@@ -1513,6 +2431,60 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
   ])("reports %s as SANY reports it with the THEOREM made a definition", async (body) => {
     await expect(checkSubstitution(body)).rejects.toThrow(
       getMessagePattern([getLeibnizError("Pure")]),
+    );
+  });
+
+  it.each([
+    "I(a) == INSTANCE ResetGoal WITH w <- a\nF(a) == I(a)!T\nJ == INSTANCE Pure WITH c <- 1, Op <- F",
+    "I(a) == INSTANCE ResetGoal WITH w <- a\nJ == INSTANCE Pure WITH c <- 1, Op <- I!T",
+    "I(a) == INSTANCE ResetHypothesis WITH w <- a\nF(a) == I(a)!T\nJ == INSTANCE Pure WITH c <- 1, Op <- F",
+    "I(a) == INSTANCE ResetNested WITH w <- a\nF(a) == I(a)!T\nJ == INSTANCE Pure WITH c <- 1, Op <- F",
+    "I(a) == INSTANCE ResetNew WITH w <- a\nF(a) == I(a)!T\nJ == INSTANCE Pure WITH c <- 1, Op <- F",
+  ])(
+    "reports %s as SANY reports it with the ASSUME/PROVE theorem made a definition of its formula",
+    async (body) => {
+      await expect(checkSubstitution(body)).rejects.toThrow(
+        getMessagePattern([getLeibnizError("Pure")]),
+      );
+    },
+  );
+
+  it.each([
+    ["P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nUse == P(F)!Use", "Pure"],
+    [
+      "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nR(H(_)) == P(H)!Use\nUse == R(F)",
+      "Pure",
+    ],
+    ["P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nUse == P(LAMBDA b : b')!Use", "Pure"],
+    [
+      "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nR(H(_)) == P(LAMBDA b : H(b))!Use\nUse == R(F)",
+      "Pure",
+    ],
+    [
+      "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- LAMBDA b : G(b) + 1\nF(a) == a'\nUse == P(F)!Use",
+      "Pure",
+    ],
+    [
+      "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nR(H(_)) == LET L(y) == P(H)!Use IN 1\nUse == R(F)",
+      "Pure",
+    ],
+    [
+      "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nR(H(_)) == lab :: P(H)!Use\nUse == R(F)",
+      "Pure",
+    ],
+    ["P(G(_)) == INSTANCE Ignored WITH c <- 1, Op <- G\nF(a) == a'\nUse == P(F)!X", "Ignored"],
+    [
+      "P(G(_, _)) == INSTANCE Twice WITH c <- 1, Op <- G\nF(a, b) == a + b'\nUse == P(F)!Use",
+      "Twice",
+    ],
+    ["W == INSTANCE Wrapper\nF(a) == a'\nUse == W!P(F)!Use", "Pure"],
+    ["R(H(_)) == INSTANCE PureHolder WITH Op <- H\nF(a) == a'\nUse == R(F)!N!Use", "PureHolder"],
+    ["P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nUse == P(F)!Nat", "Pure"],
+    ["P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nUse == P(F)!+(1, 2)", "Pure"],
+    ["F(a) == a'\nUse == LET P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G IN P(F)!Nat", "Pure"],
+  ])("reports %s as SANY reports it with the instance inlined", async (body, module) => {
+    await expect(checkSubstitution(body)).rejects.toThrow(
+      getMessagePattern([getLeibnizError(module)]),
     );
   });
 

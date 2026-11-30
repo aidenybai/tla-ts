@@ -5,8 +5,13 @@ import { EXIT_STATUS, getExitCode, setExitCode } from "./exit-codes";
 import type { PcalNode } from "./pcal/ast";
 import type { Value } from "./values";
 
+const getUnexpectedThrowable = (throwableClass: string) =>
+  `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a ${throwableClass}\n`;
+
 export const getUnexpectedException = (exceptionClass: string) =>
-  `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a ${exceptionClass}\n: `;
+  `${getUnexpectedThrowable(exceptionClass)}: `;
+
+export const UNEXPECTED_STACK_OVERFLOW = `${getUnexpectedThrowable("java.lang.StackOverflowError")}java.lang.StackOverflowError`;
 
 export const UNEXPECTED_EXCEPTION = getUnexpectedException("java.lang.RuntimeException");
 
@@ -127,11 +132,42 @@ export class TlaConfigError extends TlaError {
 }
 
 export class TlaEvaluationError extends TlaError {
-  constructor(message: string, cause?: unknown) {
-    super(message, cause);
+  constructor(message: string | (() => string), cause?: unknown) {
+    super(typeof message === "string" ? message : "", cause);
     this.name = "TlaEvaluationError";
+    if (typeof message === "string") return;
+    Object.defineProperty(this, "message", {
+      configurable: true,
+      get: () => {
+        const text = message();
+        Object.defineProperty(this, "message", { value: text, writable: true, configurable: true });
+        return text;
+      },
+    });
+  }
+
+  formatMessage() {
+    void this.message;
   }
 }
+
+export class TlaStoppedAttemptError extends TlaError {
+  constructor() {
+    super("");
+    this.name = "TlaStoppedAttemptError";
+  }
+}
+
+export class TlaOutOfMemoryError extends TlaError {
+  constructor() {
+    // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
+    super("Java heap space");
+    this.name = "TlaOutOfMemoryError";
+  }
+}
+
+export const isVirtualMachineError = (error: unknown) =>
+  isStackOverflow(error) || error instanceof TlaOutOfMemoryError;
 
 export const STACK_OVERFLOW_MESSAGE =
   "This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.";
@@ -180,6 +216,8 @@ export class TlaStoreLimitError extends TlaError {
 
 export class TlaUncodedError extends TlaEvaluationError {}
 
+export class TlaBoundValueError extends TlaEvaluationError {}
+
 export class TlaIncompleteSuccessorError extends TlaEvaluationError {
   state: (Value | undefined)[];
   action: string | undefined;
@@ -210,7 +248,7 @@ export class TlaUnassignedError extends TlaEvaluationError {
 export class TlaModuleError extends TlaEvaluationError {
   exitCode: number;
 
-  constructor(message: string, exitCode: number = EXIT_STATUS.error) {
+  constructor(message: string | (() => string), exitCode: number = EXIT_STATUS.error) {
     super(message);
     this.exitCode = exitCode;
   }
@@ -241,6 +279,13 @@ export class TlaMissingCheckpointError extends TlaEvaluationError {
 }
 
 export class TlaAliasFormatError extends TlaEvaluationError {}
+
+export const getTracePrintFailure = (error: unknown) => {
+  // Deviation from TLC: it reports an overflow while it prints a trace as "TLC threw an unexpected exception" with a Java stack trace.
+  if (isStackOverflow(error)) return STACK_OVERFLOW_MESSAGE;
+  if (!(error instanceof TlaAliasFormatError)) throw error;
+  return error.message;
+};
 
 export class TlaSetBoundError extends TlaEvaluationError {}
 
@@ -378,6 +423,18 @@ export class SmtMemoryOutError extends TlaError {
     this.name = "SmtMemoryOutError";
   }
 }
+
+// V8's limits of 2^30 BigInt bits, 2^29 - 24 chars and 2^27 elements, where Z3 under 1 GB runs out of memory.
+const V8_SIZE_LIMIT_MESSAGES = new Set([
+  "Maximum BigInt size exceeded",
+  "Invalid string length",
+  "Invalid array length",
+]);
+
+export const toSmtMemoryOutError = (error: unknown) =>
+  error instanceof RangeError && V8_SIZE_LIMIT_MESSAGES.has(error.message)
+    ? new SmtMemoryOutError()
+    : error;
 
 export class SmtRewriterCanceledError extends SmtCanceledError {
   constructor() {

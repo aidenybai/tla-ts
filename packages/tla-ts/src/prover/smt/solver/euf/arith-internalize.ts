@@ -109,10 +109,17 @@ export abstract class ArithInternalize extends ThSolver {
   protected value2var = new Map<string, number>();
   protected scopes: { boundsLim: number; assertedQhead: number; assertedLim: number }[] = [];
 
-  constructor(ctx: EufSolver, id: number, hammerPeriod: number) {
+  constructor(
+    ctx: EufSolver,
+    id: number,
+    hammerPeriod: number,
+    isPropagatingEqs: boolean,
+    randomSeed: number,
+  ) {
     super(ctx, "arith", id);
     this.solver = new LarSolver(() => !ctx.manager.limit.inc());
-    this.solver.settings.updateParams(hammerPeriod, true);
+    this.solver.settings.updateParams(hammerPeriod, isPropagatingEqs);
+    this.solver.settings.setRandomSeed(randomSeed);
   }
 
   protected isIntVar(thVar: number) {
@@ -646,7 +653,7 @@ export abstract class ArithInternalize extends ThSolver {
   }
 
   private registerFixedVar(thVar: number, value: Rational) {
-    const key = value.toString();
+    const key = value.getKey();
     if (this.value2var.has(key)) return;
     this.value2var.set(key, thVar);
     this.ctx.trail.push(() => this.value2var.delete(key));

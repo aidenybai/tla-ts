@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vite-plus/test";
-import { check, TlaError } from "../../src";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { check, formatValue, TlaError, type CheckProgress, type CheckResult } from "../../src";
+import { printCheckProgress, printResult, type Timing } from "../../src/cli/tlc-output";
 import { getErrorExitCode, getUnexpectedException, STACK_OVERFLOW_MESSAGE } from "../../src/errors";
+import type { MessagePrinter } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
 import { checkFixture, formatCallStackLines } from "./check-harness";
 
@@ -10,8 +12,43 @@ const DIRECTORY = join(import.meta.dirname, "../fixtures/liveness");
 
 const SOURCE = readFileSync(join(DIRECTORY, "Liveness.tla"), "utf8");
 
+const CHAIN =
+  '---- MODULE Chain ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 40 /\\ PrintT(x) /\\ x\' = x + 1\nSpec == Init /\\ [][Next]_x\nLive == <>(x >= 0)\nFalse == FALSE\nNumber == 42\nDivided == 1 \\div 0\nState == x > 0\nPrinted == PrintT(<<"periodic", TLCGet("distinct")>>)\nTruth == TRUE\nLeveled == TLCGet("level") = 1\n====';
+
+const VIEW_MERGE =
+  "---- MODULE ViewMerge ----\nVARIABLES p, q\nvars == <<p, q>>\nInit == p = 0 /\\ q = 0\nReq == p = 0 /\\ p' = 1 /\\ UNCHANGED q\nGo == p = 1 /\\ p' = 0 /\\ q' = 1\nFair == Init /\\ [][Req \\/ Go]_vars /\\ WF_vars(Go)\nUnfair == Init /\\ [][Req \\/ Go]_vars\nServed == (p = 1) ~> (q = 1)\nSettles == <>[](p = 0) \\/ Served\nView == q\n====";
+
+const SYMMETRY_MERGE =
+  "---- MODULE SymmetryMerge ----\nEXTENDS TLC\nCONSTANTS Procs\nVARIABLES p, q\nvars == <<p, q>>\nFirst == CHOOSE proc \\in Procs : TRUE\nInit == p = First /\\ q = 0\nReq == p' \\in Procs \\ {p} /\\ UNCHANGED q\nGo == p # First /\\ p' = First /\\ q' = 1\nSkip == q = 0 /\\ q' = 1 /\\ UNCHANGED p\nFair == Init /\\ [][Req \\/ Go \\/ Skip]_vars /\\ SF_vars(Go)\nUnfair == Init /\\ [][Req \\/ Go \\/ Skip]_vars\nServed == (p # First) ~> (q = 1)\nSettles == <>[](p = First) \\/ Served\nPerms == Permutations(Procs)\n====";
+
+const SYMMETRY_CONFIG = "CONSTANTS Procs = {a, b}\nSYMMETRY Perms";
+
+const getPrintedResult = (result: CheckResult, progress: CheckProgress[] = []) => {
+  const printed: string[] = [];
+  const printer: MessagePrinter = {
+    isTool: false,
+    isDiffTrace: false,
+    version: "master",
+    print: (_code, _level, text) => printed.push(text),
+    printOutput: () => {},
+  };
+  const timing: Timing = {
+    startTime: Date.now(),
+    isParsed: true,
+    livenessStartTime: undefined,
+    lastProgress: undefined,
+  };
+  for (const item of progress) printCheckProgress(printer, item, timing, ".");
+  printResult(result, printer, timing);
+  return printed;
+};
+
 const checkGithub710 = (configName: string, version?: TlcVersion) =>
   checkFixture("github710", "Github710d", configName, { version });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 const TLC_VERDICTS: [string, string][] = [
   ["Unfair-ReachesLimit", "liveness-violation"],
@@ -65,13 +102,72 @@ describe("liveness matches TLC", () => {
   });
 
   it("finds a lasso in the part of the graph that TLC's periodic check sees", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 1));
     const result = await check({
       source:
         "---- MODULE Tree ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 4000000 /\\ x' \\in {2 * x + 1, 2 * x + 2}\nSpec == x = 0 /\\ [][Next]_x\nProperty == TRUE ~> FALSE\n====",
       config: "SPECIFICATION Spec\nPROPERTY Property",
     });
     expect(result.status).toBe("liveness-violation");
-  }, 60_000);
+  });
+
+  it.each([
+    [0, 500, [3000, 63_500, 124_000, 184_500, 245_000]],
+    [0, 750, [3000]],
+    [0, 2000, [3000, 125_000, 187_000, 249_000]],
+    [0, 20_000, [3000, 203_000, 283_000]],
+    [10_000, 2000, [13_000, 75_000, 137_000, 199_000, 261_000]],
+  ])(
+    "checks the partial graph each minute only while the runtime ratio TLC last recorded is below 0.2, when the initial states take %i ms and a check takes %i ms",
+    async (initialDuration, checkDuration, expected) => {
+      let now = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      const checkedAt: number[] = [];
+      const result = await check({
+        source:
+          "---- MODULE Ticks ----\nEXTENDS Naturals, TLC\nVARIABLE x\nNext == x < 2500 /\\ PrintT(x) /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x\nProp == <>(x >= 0)\n====",
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {
+          now += 100;
+        },
+        onProgress: (progress) => {
+          if (progress.kind === "initial-states-computed") now += initialDuration;
+          if (progress.kind !== "liveness-started" || progress.isComplete) return;
+          checkedAt.push(now);
+          now += checkDuration;
+        },
+      });
+      expect([result.status, checkedAt]).toEqual(["success", expected]);
+    },
+  );
+
+  it.each([
+    ["", [3000, 123_750, 244_500]],
+    ["\n_PERIODIC Truth", [3000]],
+  ])(
+    "keeps a runtime ratio of exactly 0.2 while the graph hasn't grown only when a _PERIODIC is set, as TLC skips its early return, with config %j",
+    async (periodic, expected) => {
+      let now = 0;
+      let stateDuration = 100;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      const checkedAt: number[] = [];
+      const result = await check({
+        source: CHAIN,
+        config: `SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE${periodic}`,
+        onPrint: () => {
+          now += stateDuration;
+        },
+        onProgress: (progress) => {
+          if (progress.kind !== "liveness-started" || progress.isComplete) return;
+          checkedAt.push(now);
+          now += 750;
+          stateDuration = 30_000;
+        },
+      });
+      expect([result.status, checkedAt]).toEqual(["success", expected]);
+    },
+  );
 
   it("reports a lasso whose cycle returns to an earlier state", async () => {
     const result = await check({
@@ -169,6 +265,69 @@ describe("liveness matches TLC", () => {
       expect(result.status).toBe("success");
       expect([result.generatedStates, result.distinctStates]).toEqual([5, 4]);
       expect(counts).toEqual([5]);
+    },
+  );
+
+  it.each([
+    ["a VIEW", undefined, VIEW_MERGE, "VIEW View", 2, 1, 1],
+    ["SYMMETRY", 1_000_000, SYMMETRY_MERGE, SYMMETRY_CONFIG, 4, 2, 2],
+  ])(
+    "checks fairness at a state that %s merges with that state's own checks, not the stored state's, as TLC does, with maxSetSize %s",
+    async (_reduction, maxSetSize, source, reduction, generated, distinct, graphStates) => {
+      const counts: number[] = [];
+      const result = await check({
+        source,
+        config: `SPECIFICATION Fair\nPROPERTY Served\n${reduction}\nCHECK_DEADLOCK FALSE`,
+        maxSetSize,
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") counts.push(progress.states);
+        },
+      });
+      expect([result.status, result.generatedStates, result.distinctStates, counts]).toEqual([
+        "success",
+        generated,
+        distinct,
+        [graphStates],
+      ]);
+    },
+  );
+
+  it.each([
+    ["a VIEW", undefined, VIEW_MERGE, "VIEW View", "0", 2, 1, 1],
+    ["SYMMETRY", undefined, SYMMETRY_MERGE, SYMMETRY_CONFIG, "a", 4, 2, 2],
+    ["SYMMETRY", 1_000_000, SYMMETRY_MERGE, SYMMETRY_CONFIG, "a", 4, 2, 2],
+  ])(
+    "finds the violation at a state that %s merges from that state's own checks, not the stored state's, as TLC does, with maxSetSize %s",
+    async (
+      _reduction,
+      maxSetSize,
+      source,
+      reduction,
+      initial,
+      generated,
+      distinct,
+      graphStates,
+    ) => {
+      const counts: number[] = [];
+      const result = await check({
+        source,
+        config: `SPECIFICATION Unfair\nPROPERTY Settles\n${reduction}\nCHECK_DEADLOCK FALSE`,
+        maxSetSize,
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") counts.push(progress.states);
+        },
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => [
+          formatValue(step.state.p),
+          formatValue(step.state.q),
+        ]),
+        result.violation?.loopStart,
+        result.generatedStates,
+        result.distinctStates,
+        counts,
+      ]).toEqual(["liveness-violation", [[initial, "0"]], 0, generated, distinct, [graphStates]]);
     },
   );
 
@@ -348,11 +507,12 @@ describe("liveness matches TLC", () => {
       config: "INIT Init\nNEXT Next\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
       onPrint: (text) => printed.push(String(text)),
     });
-    expect([result.status, result.violation?.name, printed]).toEqual([
-      "liveness-violation",
-      "Prop",
-      ['"s"', '"s"'],
-    ]);
+    expect([
+      result.status,
+      result.violation?.name,
+      printed,
+      result.violation?.trace[0].output,
+    ]).toEqual(["liveness-violation", "Prop", ['"s"'], ['"s"']]);
   });
 
   it("checks a property that calls a recursive operator with a variable", async () => {
@@ -450,6 +610,220 @@ describe("liveness matches TLC", () => {
     },
   );
 
+  const getSpinSource = (definitions: string) =>
+    `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0\n${definitions}\n====`;
+  const getFailedSpinSource = (next: string) =>
+    `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nvars == <<x, y>>\nRECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0 /\\ y = 0\n${next}\nSpec == Init /\\ [][Next]_vars\nProp == []<>(IF x = 0 THEN Spin(x) = 0 ELSE TRUE)\n====`;
+
+  it.each([
+    [
+      "a property",
+      "Next == x' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x\nProp == []<>(Spin(x) = 0)",
+      "",
+      2,
+    ],
+    [
+      "the fairness",
+      "Next == x' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next /\\ Spin(x') = 0)\nProp == <>[](x \\in 0..2)",
+      "",
+      2,
+    ],
+    [
+      "a property at a state without successors",
+      "Next == x < 0 /\\ x' = x\nSpec == Init /\\ [][Next]_x\nProp == []<>(Spin(x) = 0)",
+      "\nCHECK_DEADLOCK FALSE",
+      1,
+    ],
+  ])(
+    "reports a stack overflow in %s as it adds a state to the behavior graph like TLC",
+    async (_title, definitions, config, states) => {
+      const result = await check({
+        source: getSpinSource(definitions),
+        config: `SPECIFICATION Spec\nPROPERTY Prop${config}`,
+      });
+      expect([
+        result.status,
+        result.failure?.message,
+        result.failure?.exitCode,
+        result.failure?.trace.map((step) => step.state.x),
+        result.outDegrees,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual(["error", STACK_OVERFLOW_MESSAGE, 255, [0], undefined, states, states]);
+    },
+  );
+
+  it.each([
+    [
+      "an invariant violation",
+      "Next == x' = x + 1\nSpec == Init /\\ [][Next]_x\nInv == x < 1\nProp == []<>(IF x = 0 THEN Spin(x) = 0 ELSE TRUE)",
+      "\nINVARIANT Inv",
+      "invariant-violation",
+      [0, 1],
+    ],
+    [
+      "an invariant violation with fairness",
+      "Next == x' = x + 1\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next /\\ Spin(x') = 0)\nInv == x < 1\nProp == <>[](x \\in Nat)",
+      "\nINVARIANT Inv",
+      "invariant-violation",
+      [0, 1],
+    ],
+    [
+      "a deadlock",
+      "Next == x < 0 /\\ x' = x\nSpec == Init /\\ [][Next]_x\nProp == []<>(Spin(x) = 0)",
+      "",
+      "deadlock",
+      [0],
+    ],
+  ])(
+    "ignores a stack overflow in the behavior graph after %s like TLC",
+    async (_title, definitions, config, status, trace) => {
+      const result = await check({
+        source: getSpinSource(definitions),
+        config: `SPECIFICATION Spec\nPROPERTY Prop${config}`,
+      });
+      expect([
+        result.status,
+        result.violation?.trace.map((step) => step.state.x),
+        result.liveCallStack,
+      ]).toEqual([status, trace, undefined]);
+    },
+  );
+
+  it.each([
+    [
+      "a failure of the next-state relation",
+      "Next == x' = 1 \\div x /\\ y' = y",
+      "",
+      255,
+      [
+        "The second argument of \\div is 0.",
+        "The behavior up to this point is:",
+        "1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n",
+        "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n0. Line 8, column 9 to line 8, column 31 in M\n1. Line 8, column 9 to line 8, column 21 in M\n2. Line 8, column 14 to line 8, column 21 in M\n\n",
+        "1 states generated, 1 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+      ],
+    ],
+    [
+      "an incomplete successor",
+      "Next == x' = x + 1",
+      "\nCHECK_DEADLOCK FALSE",
+      75,
+      [
+        "Successor state is not completely specified by the next-state action. The following variable is not defined: y.\n",
+        "The behavior up to this point is:",
+        "1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n",
+        "2: <Next line 8, col 9 to line 8, col 18 of module M>\n/\\ x = 1\n/\\ y = null\n",
+        "2 states generated, 1 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+      ],
+    ],
+  ])(
+    "ignores a stack overflow in the behavior graph after %s like TLC",
+    async (_title, next, config, exitCode, printed) => {
+      const result = await check({
+        source: getFailedSpinSource(next),
+        config: `SPECIFICATION Spec\nPROPERTY Prop${config}`,
+      });
+      expect([result.failure?.exitCode, getPrintedResult(result)]).toEqual([exitCode, printed]);
+    },
+  );
+
+  it.each([
+    [
+      "a failure of the next-state relation",
+      "Next == x' = 1 \\div x /\\ y' = y",
+      ["The second argument of \\div is 0.", "The behavior up to this point is:"],
+      [],
+      1,
+    ],
+    [
+      "an incomplete successor (without the exception of TLC's Worker#doPostCondition)",
+      "Next == x' = x + 1",
+      [
+        "Successor state is not completely specified by the next-state action. The following variable is not defined: y.\n",
+        "The behavior up to this point is:",
+      ],
+      ["2: <Next line 8, col 9 to line 8, col 18 of module M>\n/\\ x = 1\n/\\ y = null\n"],
+      2,
+    ],
+  ])(
+    "reports a stack overflow in the behavior graph under -continue after %s like TLC",
+    async (_title, next, failure, step, generated) => {
+      const progress: CheckProgress[] = [];
+      const result = await check({
+        source: getFailedSpinSource(next),
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        isContinued: true,
+        onProgress: (item) => {
+          if (item.kind === "failure") progress.push(item);
+        },
+      });
+      const initial = "1: <Initial predicate>\n/\\ x = 0\n/\\ y = 0\n";
+      expect([result.failure?.exitCode, getPrintedResult(result, progress)]).toEqual([
+        255,
+        [
+          ...failure,
+          initial,
+          ...step,
+          STACK_OVERFLOW_MESSAGE,
+          "The behavior up to this point is:",
+          initial,
+          `${generated} states generated, 1 distinct states found, 0 states left on queue.`,
+          "The depth of the complete state graph search is 1.",
+        ],
+      ]);
+    },
+  );
+
+  const checkContinuedDeadlock = async (fault: string) => {
+    const violations: unknown[] = [];
+    const result = await check({
+      source: getSpinSource(
+        `Next == x < 0 /\\ x' = x\nSpec == Init /\\ [][Next]_x\nProp == []<>(${fault})`,
+      ),
+      config: "SPECIFICATION Spec\nPROPERTY Prop",
+      isContinued: true,
+      onProgress: (progress) => {
+        if (progress.kind === "violation") {
+          violations.push([progress.status, progress.violation.trace.map((step) => step.state.x)]);
+        }
+      },
+    });
+    return [violations, result.failure?.exitCode, getPrintedResult(result)];
+  };
+
+  it("reports a stack overflow in the behavior graph after a deadlock under -continue like TLC", async () => {
+    expect(await checkContinuedDeadlock("Spin(x) = 0")).toEqual([
+      [["deadlock", [0]]],
+      255,
+      [
+        STACK_OVERFLOW_MESSAGE,
+        "The behavior up to this point is:",
+        "1: <Initial predicate>\nx = 0\n",
+        "1 states generated, 1 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+      ],
+    ]);
+  });
+
+  it("reports a failure in the behavior graph after a deadlock once under -continue, where TLC's replay reports the deadlock again and exits with 11", async () => {
+    expect(await checkContinuedDeadlock("(CHOOSE e \\in {x} : e > 5) = 0")).toEqual([
+      [["deadlock", [0]]],
+      255,
+      [
+        "The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n0. Line 9, column 14 to line 9, column 43 in M\n1. Line 9, column 15 to line 9, column 38 in M\n\n",
+        `${getUnexpectedException("java.lang.RuntimeException")}Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 9, col 15 to line 9, col 38 of module M`,
+        "The behavior up to this point is:",
+        "1: <Initial predicate>\nx = 0\n",
+        "1 states generated, 1 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+        "The average outdegree of the complete state graph is 0 (minimum is 0, the maximum 0 and the 95th percentile is 0).",
+      ],
+    ]);
+  });
+
   it.each([
     ["[][x' >= x]_vars", 1],
     ['[][x\' >= x \\/ TLCGet("level") < 0]_vars', undefined],
@@ -484,6 +858,207 @@ describe("liveness matches TLC", () => {
       result.generatedStates,
       result.distinctStates,
     ]).toEqual(["invariant-violation", 4, 9, 7]);
+  });
+
+  it.each([
+    [
+      "---- MODULE A ----\nVARIABLE x\nINSTANCE Inner\n====",
+      "line 3, col 1 to line 3, col 14 of module A",
+    ],
+    ["---- MODULE B ----\nEXTENDS Mid\n====", "line 4, col 1 to line 4, col 14 of module Mid"],
+    [
+      "---- MODULE C ----\nVARIABLE y\n  INSTANCE Mid\n    WITH x <- y\n====",
+      "line 3, col 3 to line 4, col 15 of module C",
+    ],
+    [
+      "---- MODULE D ----\nVARIABLE x\nLOCAL INSTANCE Inner\n====",
+      "line 3, col 1 to line 3, col 20 of module D",
+    ],
+  ])(
+    "locates the unfair Spec that %j instantiates at the INSTANCE that substitutes into it, as SANY builds the OpDefNode TLC names there",
+    async (source, location) => {
+      const result = await check({
+        source,
+        config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE",
+        loadModule: (name) =>
+          name === "Inner"
+            ? "---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ x' = 1\nSpec == Init /\\ [][Next]_x\nLive == <>[](x = 0)\n===="
+            : name === "Mid"
+              ? "---- MODULE Mid ----\nVARIABLE x\n\nINSTANCE Inner\n===="
+              : undefined,
+      });
+      expect(result.violation?.warning?.text).toBe(
+        `The stuttering counterexample above may be caused by the absence of a fairness constraint in the behavior specification Spec defined at ${location}. To rule out such counterexamples, conjoin a suitable fairness constraint to Spec (compare Chapter 8, page 87ff of Specifying Systems at https://lamport.azurewebsites.net/tla/book.html).`,
+      );
+    },
+  );
+
+  it("warns of a tautology when the spec names a property a <- substitutes, as TLC tags the name the spec writes", async () => {
+    const warnings: string[] = [];
+    await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = 1 - x\nLive == WF_x(Next)\nLive2 == WF_x(Next)\nSpec == Init /\\ [][Next]_x /\\ Live\n====",
+      config: "SPECIFICATION Spec\nPROPERTY Live\nCONSTANT Live <- Live2",
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    expect(warnings).toEqual([
+      "Implied-temporal checking is a tautology.\nThe temporal formula Live at line 7, col 1 to line 7, col 19 of module M equals\nthe fairness constraints of the behavior specification Spec at line 8, col 1 to line 8, col 34 of module M.\nTherefore, checking whether Spec => Live using TLC will never result in a violation of Live.",
+    ]);
+  });
+
+  it.each([
+    [
+      "holds",
+      "[]<>(x <= K)",
+      [
+        "Model checking completed. No error has been found.\n  Estimates of the probability that TLC did not check all reachable states\n  because two distinct states had the same fingerprint:\n  calculated (optimistic):  val = 2.8E-18",
+        "17 states generated, 4 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 2.",
+        "The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 3).",
+      ],
+    ],
+    [
+      "fails",
+      "[]<>(x > K)",
+      [
+        "Temporal property Prop was violated.\n",
+        "The following behavior constitutes a counter-example:\n",
+        "1: <Initial predicate>\nx = 0\n",
+        "2: Stuttering",
+        "The stuttering counterexample above may be caused by the absence of a fairness constraint in the behavior specification Spec defined at line 5, col 1 to line 5, col 34 of module Fa. To rule out such counterexamples, conjoin a suitable fairness constraint to Spec (compare Chapter 8, page 87ff of Specifying Systems at https://lamport.azurewebsites.net/tla/book.html).",
+        "17 states generated, 4 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 2.",
+      ],
+    ],
+  ])(
+    "searches a complete graph whose property %s, as TLC does",
+    async (_title, property, printed) => {
+      const result = await check({
+        source: `---- MODULE Fa ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLE x\nSpec == x = 0 /\\ [][x' \\in 0..K]_x\nProp == ${property}\n====`,
+        config: "SPECIFICATION Spec\nCONSTANT K = 3\nPROPERTY Prop",
+      });
+      expect(getPrintedResult(result)).toEqual(printed);
+    },
+  );
+
+  it("names the violated property of a long lasso whose other property holds, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Fa ----\nEXTENDS Naturals\nCONSTANT K\nVARIABLES x, b\nNext == (x < K /\\ x' = x + 1 /\\ UNCHANGED b) \\/ (x = K /\\ b' = ~b /\\ UNCHANGED x)\nSpec == x = 0 /\\ b = FALSE /\\ [][Next]_<<x, b>> /\\ WF_<<x, b>>(Next)\nSettles == []<>[](x = K)\nReturns == []<>(x = 0)\n====",
+      config: "SPECIFICATION Spec\nCONSTANT K = 1600\nPROPERTY Settles Returns",
+    });
+    expect([
+      result.status,
+      result.violation?.properties,
+      result.violation?.trace.length,
+      result.violation?.loopStart,
+    ]).toEqual(["liveness-violation", ["Returns"], 1602, 1600]);
+  });
+});
+
+describe("_PERIODIC matches TLC", () => {
+  it.each([
+    ["False", "periodic-violation", undefined, []],
+    [
+      "Divided",
+      "error",
+      255,
+      [`${getUnexpectedException("tlc2.tool.EvalException")}The second argument of \\div is 0.`],
+    ],
+    [
+      "Number",
+      "error",
+      255,
+      [
+        `${getUnexpectedException("java.lang.RuntimeException")}Attempted to compare equality of boolean FALSE with non-boolean:\n42`,
+      ],
+    ],
+    [
+      "State",
+      "error",
+      255,
+      [
+        `${getUnexpectedException("java.lang.RuntimeException")}In evaluation, the identifier x is either undefined or not an operator.\nline 11, col 10 to line 11, col 10 of module Chain`,
+      ],
+    ],
+  ])(
+    "stops at the first periodic work when _PERIODIC %s isn't TRUE and prints what TLC prints",
+    async (name, status, exitCode, messages) => {
+      let now = 0;
+      vi.spyOn(performance, "now").mockImplementation(() => now);
+      const result = await check({
+        source: CHAIN,
+        config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC ${name}`,
+        onPrint: () => {
+          now += 100;
+        },
+      });
+      expect([result.status, result.failure?.exitCode, getPrintedResult(result)]).toEqual([
+        status,
+        exitCode,
+        [
+          ...messages,
+          "31 states generated, 31 distinct states found, 1 states left on queue.",
+          "The depth of the complete state graph search is 31.",
+        ],
+      ]);
+    },
+  );
+
+  it("evaluates _PERIODIC after the periodic liveness check and before the progress line", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const events: string[] = [];
+    await check({
+      source: CHAIN,
+      config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE\n_PERIODIC Printed",
+      onPrint: (text) => {
+        now += 100;
+        if (text.startsWith("<<")) events.push(text);
+      },
+      onProgress: (progress) => {
+        if (progress.kind === "liveness-started")
+          events.push(`${progress.kind} ${progress.states}`);
+        if (progress.kind === "liveness-finished" || progress.kind === "progress")
+          events.push(progress.kind);
+      },
+    });
+    expect(events.slice(0, 4)).toEqual([
+      "liveness-started 30",
+      "liveness-finished",
+      '<<"periodic", 31>>',
+      "progress",
+    ]);
+  });
+
+  it("evaluates _PERIODIC in TLC's empty state, whose level is 1", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    const result = await check({
+      source: CHAIN,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC Leveled",
+      onPrint: () => {
+        now += 100;
+      },
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("sets every worker's register from _PERIODIC with -workers 2, as TLC's main thread does, in TLCGet(\"all\")", async () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 1));
+    const printed: string[] = [];
+    const result = await check({
+      source:
+        '---- MODULE P ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nASSUME TLCSet(1, 0)\nInit == x = 0\nNext == x\' = x + 1\nStop == x >= 0 /\\ (TLCGetOrDefault(2, 0) = 9 => TLCSet("exit", TRUE))\nPeriodic == TLCSet(2, 9)\nPost == PrintT(TLCGet("all"))\n====',
+      config:
+        "INIT Init\nNEXT Next\nINVARIANT Stop\n_PERIODIC Periodic\nPOSTCONDITION Post\nCHECK_DEADLOCK FALSE",
+      workers: 2,
+      onPrint: (text) => printed.push(text),
+    });
+    expect([result.status, printed]).toEqual(["success", ["<<<<0, 0>>, <<9, 9>>>>"]]);
   });
 });
 

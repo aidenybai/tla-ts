@@ -19,14 +19,22 @@ import {
   type Theorem,
 } from "./ast";
 import { formatRange, TlaSyntaxError, type CodedSanyError, type SanyError } from "./errors";
-import { forEachChild, frameSubstitutions, substitutionFrames } from "./instances";
+import {
+  forEachChild,
+  frameSubstitutions,
+  getSubstitutedOccurrence,
+  isCalledCopy,
+  substitutionFrames,
+} from "./instances";
 import { parenthesizedRanges } from "./parser";
 import {
   collectSemanticErrors,
   compareLocations,
   getBoundNames,
+  getKeyName,
   getPatternNames,
   isBefore,
+  isInstantiated,
   SELECTION_NAME,
   type SelectedDefinition,
 } from "./resolve";
@@ -43,6 +51,14 @@ export interface LevelData {
   allParams: ReadonlySet<string>;
   nonLeibnizParams: ReadonlySet<string>;
   appliedParams: ReadonlySet<string> | undefined;
+  requiredLeibnizArgs: ReadonlyMap<string, RequiredLeibnizArg>;
+}
+
+interface RequiredLeibnizArg {
+  param: string;
+  position: number;
+  module: string;
+  constant: string;
 }
 
 export interface OperatorLevels extends LevelData {
@@ -101,6 +117,7 @@ interface SubstitutedBody extends SubstitutedSource {
   allParams: ReadonlySet<string>;
   nonLeibnizParams: ReadonlySet<string>;
   appliedParams: ReadonlySet<string> | undefined;
+  requiredLeibnizArgs: Iterable<RequiredLeibnizArg>;
 }
 
 interface Instanced {
@@ -164,7 +181,7 @@ export interface InstanceLevelCheck {
 type ScopeEntry =
   | { kind: "Formal"; arity: number; level: number; binder?: object }
   | { kind: "Let"; definition: Definition; scope: Scope }
-  | { kind: "ExceptAt"; parts: LevelData[] };
+  | { kind: "ExceptAt"; operands: Operand[]; count: number };
 
 const EXCEPT_AT = "@";
 
@@ -302,6 +319,45 @@ const addAppliedParams = (applied: Set<string>, data: LevelData, formals: Operat
 const addOperandAppliedParams = (applied: Set<string>, operand: Operand) =>
   addAppliedParams(applied, operand.data, operand.kind === "Operator" ? operand.data.formals : []);
 
+export const NO_REQUIRED_LEIBNIZ_ARGS: ReadonlyMap<string, RequiredLeibnizArg> = new Map();
+
+const addRequiredLeibnizArgs = (
+  target: Map<string, RequiredLeibnizArg> | undefined,
+  args: Iterable<RequiredLeibnizArg>,
+) => {
+  let result = target;
+  for (const arg of args) {
+    const key = getArgumentKey(arg.param, arg.position);
+    if (result?.has(key)) continue;
+    result ??= new Map();
+    result.set(key, arg);
+  }
+  return result;
+};
+
+// Deviation from SANY: InstanceNode checks only a defined operator for Leibniz, so SANY accepts P(F)!Use for P(G(_)) == INSTANCE Pure WITH Op <- G.
+const getSubstitutedLeibnizArgs = (
+  module: string,
+  constant: string,
+  operand: Operand,
+): RequiredLeibnizArg[] => {
+  if (operand.kind === "Declared") {
+    return Array.from({ length: operand.declared.arity }, (_value, position) => ({
+      param: operand.declared.name,
+      position,
+      module,
+      constant,
+    }));
+  }
+  if (operand.kind !== "Operator") return [];
+  const formals = operand.data.formals;
+  return [...operand.data.argParams.values()].flatMap((parameter) => {
+    return formals.some((formal) => formal.name === parameter.param)
+      ? [{ param: parameter.operator, position: parameter.index, module, constant }]
+      : [];
+  });
+};
+
 const createData = (level = 0): LevelData => ({
   level,
   isCorrect: true,
@@ -312,6 +368,7 @@ const createData = (level = 0): LevelData => ({
   allParams: EMPTY_PARAMS,
   nonLeibnizParams: EMPTY_PARAMS,
   appliedParams: undefined,
+  requiredLeibnizArgs: NO_REQUIRED_LEIBNIZ_ARGS,
 });
 
 export const putConstraint = (constraints: Map<string, number>, name: string, level: number) =>
@@ -515,6 +572,7 @@ const toOperatorLevels = (name: string, formals: OperatorParam[], data: LevelDat
     name,
     formals,
     nonLeibniz,
+    requiredLeibnizArgs: data.requiredLeibnizArgs,
     maxLevels: formals.map((formal) =>
       Math.min(TEMPORAL_LEVEL, data.constraints.get(formal.name) ?? TEMPORAL_LEVEL),
     ),
@@ -578,6 +636,7 @@ const getRecursiveSections = (
   base: Scope,
   root: ModuleUnit[] | LetExpression,
   hasRecursiveLet = true,
+  getInstanceSymbols = (_instance: Instance): Definition[] => [],
 ) => {
   const sections: RecursiveSection[] = [];
   const pending: Set<string>[] = [];
@@ -627,12 +686,13 @@ const getRecursiveSections = (
     frames.push(expression);
     scopes.push(undefined);
     depth++;
-    if (expression.recursive) walkUnits(getLetUnits(expression));
-    else {
-      for (let index = 0; index < expression.definitions.length; index++) {
-        walkDefinition(expression.definitions[index]);
-      }
-    }
+    walkUnits(getLetUnits(expression), (instance) =>
+      expression.definitions.filter(
+        (definition) =>
+          definition.name.startsWith(`${instance.name}!`) &&
+          (definition.kind === "Function" || definition.theoremRange === undefined),
+      ),
+    );
     depth--;
     walkExpression(expression.body);
     frames.pop();
@@ -668,7 +728,10 @@ const getRecursiveSections = (
     );
   };
 
-  const walkUnits = (units: ModuleUnit[]) => {
+  const walkUnits = (
+    units: ModuleUnit[],
+    getInstanceSymbols: (instance: Instance) => Definition[],
+  ) => {
     const recursiveDefinitions = new Map<string, Definition[]>();
     units.forEach((unit) => {
       if (unit.kind !== "Definition" || !unit.definition.isRecursive) return;
@@ -686,6 +749,13 @@ const getRecursiveSections = (
         );
         return;
       }
+      if (unit.kind === "Instance" && pendingCount > 0) {
+        // SANY puts the definitions an INSTANCE creates, but not its theorems, in the recursive section open where it is written.
+        const isRechecked = (pending[depth] ??= new Set()).size > 0;
+        getInstanceSymbols(unit.instance).forEach((definition) =>
+          sections.at(-1)?.members.push({ definition, scope: getScope(), isRechecked }),
+        );
+      }
       if (pendingCount === 0 && !hasRecursiveLet) return;
       if (unit.kind === "Assumption") walkExpression(unit.assumption.expression);
       else if (unit.kind === "Theorem" && unit.theorem.statement.kind !== "AssumeProve") {
@@ -694,7 +764,7 @@ const getRecursiveSections = (
     });
   };
 
-  if (Array.isArray(root)) walkUnits(root);
+  if (Array.isArray(root)) walkUnits(root, getInstanceSymbols);
   else walkExpression(root);
   return sections;
 };
@@ -709,18 +779,28 @@ const getLetUnits = (expression: LetExpression) =>
         location: declaration.location,
       } satisfies ModuleUnit,
     })),
-    ...expression.definitions.map((definition) => ({
-      location: definition.location,
-      unit: { kind: "Definition", definition } satisfies ModuleUnit,
+    ...expression.definitions
+      .filter(
+        (definition) =>
+          !isInstantiated(definition) &&
+          !isCalledCopy(definition) &&
+          !("isLetSubstitute" in definition),
+      )
+      .map((definition) => ({
+        location: definition.location,
+        unit: { kind: "Definition", definition } satisfies ModuleUnit,
+      })),
+    ...(expression.instances ?? []).map((instance) => ({
+      location: instance.location,
+      unit: { kind: "Instance", instance } satisfies ModuleUnit,
     })),
   ]
     .toSorted((left, right) => (isBefore(left.location, right.location) ? -1 : 1))
     .map((entry) => entry.unit);
 
-interface LevelMessage {
-  message: string;
-  code?: string;
-}
+type LevelMessage =
+  | { kind: "Level"; message: string; code?: string }
+  | { kind: "Leibniz"; message: string };
 
 const LOGICAL_OPERATORS = new Set(["/\\", "\\/", "=>", "<=>"]);
 
@@ -811,10 +891,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     if (context.variables.has(name)) return { kind: "Declared", name, level: 1, arity: 0 };
     const definition = context.getDefinition(name);
     if (definition) {
-      const levels = localize(
-        context.getPreparedLevels?.(name) ?? analyzeDefinition(definition, new Map()),
-        scope,
-      );
+      const levels = localize(getDefinitionLevels(name, definition), scope);
       const qualifiedName = context.getQualifiedName?.(name);
       return {
         kind: "Defined",
@@ -834,6 +911,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     data.params.add(name);
     const allParams = new Set([name]);
     let nonLeibnizParams: Set<string> | undefined;
+    let requiredLeibnizArgs: Map<string, RequiredLeibnizArg> | undefined;
     operands.forEach((operand, index) => {
       operand.data.params.forEach((param) => {
         data.params.add(param);
@@ -843,6 +921,10 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       mergeConstraints(data, operand.data);
       operand.data.allParams.forEach((param) => allParams.add(param));
       nonLeibnizParams = addParams(nonLeibnizParams, operand.data.nonLeibnizParams);
+      requiredLeibnizArgs = addRequiredLeibnizArgs(
+        requiredLeibnizArgs,
+        operand.data.requiredLeibnizArgs.values(),
+      );
     });
     data.allParams = allParams;
     data.nonLeibnizParams = nonLeibnizParams ?? EMPTY_PARAMS;
@@ -851,6 +933,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       operands.forEach((operand) => addOperandAppliedParams(applied, operand));
       data.appliedParams = applied;
     }
+    data.requiredLeibnizArgs = requiredLeibnizArgs ?? NO_REQUIRED_LEIBNIZ_ARGS;
     return data;
   };
 
@@ -872,7 +955,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       const operand = operands[index];
       if (operand.data.level > getMaxLevel(operator, index)) {
         if (operator.isCorrect && operand.data.isCorrect) {
-          messages.push({ message: getExceedingError(operator, index) });
+          messages.push({ kind: "Level", message: getExceedingError(operator, index) });
         }
         isLevelCorrect = false;
       }
@@ -884,6 +967,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         if (getMaxLevel(argument, position) >= minimum) continue;
         if (operator.isCorrect && argument.isCorrect) {
           messages.push({
+            kind: "Level",
             message: getApplicationError(
               operator,
               `The permitted level of argument ${position + 1} of the operator argument ${index + 1} \nmust be at least ${minimum}`,
@@ -903,6 +987,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           }
           if (argument.isCorrect && other.data.isCorrect) {
             messages.push({
+              kind: "Level",
               message: getExceedingError(operator, otherIndex),
               code: "HIGHER_ORDER_OPERATOR_COPARAMETER_LEVEL_CONSTRAINTS_EXCEEDED",
             });
@@ -977,6 +1062,42 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     });
     data.allParams = allParams ?? EMPTY_PARAMS;
     data.nonLeibnizParams = nonLeibnizParams ?? EMPTY_PARAMS;
+
+    let requiredLeibnizArgs: Map<string, RequiredLeibnizArg> | undefined;
+    operator.requiredLeibnizArgs.forEach((required) => {
+      const operand = getOperand(required.param);
+      if (!operator.formals.some((formal) => formal.name === required.param)) {
+        requiredLeibnizArgs = addRequiredLeibnizArgs(requiredLeibnizArgs, [required]);
+      } else if (operand?.kind === "Declared") {
+        requiredLeibnizArgs = addRequiredLeibnizArgs(requiredLeibnizArgs, [
+          { ...required, param: operand.declared.name },
+        ]);
+      } else if (operand?.kind === "Operator") {
+        const argument = operand.data;
+        // Deviation from SANY: OpApplNode never checks an operator argument that an INSTANCE substitutes for a constant, so SANY accepts P(F)!Use for F(a) == a'.
+        if (argument.nonLeibniz.has(required.position)) {
+          messages.push({
+            kind: "Leibniz",
+            message: `Error in instantiating module '${required.module}':\n A non-Leibniz operator substituted for '${required.constant}'`,
+          });
+          return;
+        }
+        const param = argument.formals[required.position]?.name;
+        argument.argParams.forEach((parameter) => {
+          if (parameter.param !== param) return;
+          requiredLeibnizArgs = addRequiredLeibnizArgs(requiredLeibnizArgs, [
+            { ...required, param: parameter.operator, position: parameter.index },
+          ]);
+        });
+      }
+    });
+    [...operands.map((operand) => operand.data), ...ranges].forEach((part) => {
+      requiredLeibnizArgs = addRequiredLeibnizArgs(
+        requiredLeibnizArgs,
+        part.requiredLeibnizArgs.values(),
+      );
+    });
+    data.requiredLeibnizArgs = requiredLeibnizArgs ?? NO_REQUIRED_LEIBNIZ_ARGS;
 
     operator.constraints.forEach((value, key) => putConstraint(data.constraints, key, value));
     operands.forEach((operand) =>
@@ -1167,6 +1288,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       const pattern = groups[index].pattern;
       const symbol = pattern.ranges?.[0];
       messages.push({
+        kind: "Level",
         message: `Level error in applying operator ${operator.name}:\nThe level of the range for the bounded variable ${symbol ? formatRange(symbol) : getPatternNames(pattern)[0]} \nexceeds the maximum level allowed by the operator`,
       });
     });
@@ -1189,7 +1311,10 @@ export const createLevelAnalyzer = (context: LevelContext) => {
 
   const checkJunction = (levels: number[], name: string) => {
     if (isMixed(levels)) {
-      messages.push({ message: `${name} has both temporal formula and action as arguments` });
+      messages.push({
+        kind: "Level",
+        message: `${name} has both temporal formula and action as arguments`,
+      });
     }
   };
 
@@ -1197,6 +1322,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     const isLeadsTo = expression.operator === "~>" || expression.operator === "-+->";
     if (isLeadsTo && operands.some((operand) => operand.data.level === ACTION_LEVEL)) {
       messages.push({
+        kind: "Level",
         message: "Action used where only temporal formula or state predicate allowed",
       });
     }
@@ -1216,6 +1342,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     const form = expression.kind === "Always" ? "BoxAction" : "AngleAction";
     if (level !== ACTION_LEVEL || !isOperatorApplication(operand) || operand.kind === form) return;
     messages.push({
+      kind: "Level",
       message:
         expression.kind === "Always"
           ? "[] followed by action not of form [A]_v"
@@ -1349,6 +1476,17 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       // Deviation from SANY: tla-ts keeps a LET body's nonLeibnizParams, which LetInNode#levelCheck drops, so SANY accepts F(a) == LET L == 1 IN ENABLED (x' = a) for an operator constant.
       nonLeibnizParams: body.nonLeibnizParams,
       appliedParams: body.appliedParams,
+      requiredLeibnizArgs:
+        definitions.reduce(
+          (required, levels) =>
+            addRequiredLeibnizArgs(
+              required,
+              [...levels.requiredLeibnizArgs.values()].filter((arg) =>
+                levels.formals.every((formal) => formal.name !== arg.param),
+              ),
+            ),
+          addRequiredLeibnizArgs(undefined, body.requiredLeibnizArgs.values()),
+        ) ?? NO_REQUIRED_LEIBNIZ_ARGS,
     };
     entered.instances?.forEach((instance) =>
       getInstanceArgParams(instance, entered.inner).forEach((entry) =>
@@ -1361,16 +1499,17 @@ export const createLevelAnalyzer = (context: LevelContext) => {
 
   const reportSince = (start: number, range: SourceRange | undefined, data: LevelData) => {
     if (messages.length === start) return data;
+    const isLevelCorrect = messages.slice(start).every((item) => item.kind === "Leibniz");
     if (range) {
       messages.splice(start).forEach((item) =>
         errors.push({
           location: formatRange(range),
           message: `${item.message}.`,
-          code: item.code,
+          code: item.kind === "Level" ? item.code : undefined,
         }),
       );
     }
-    return { ...data, isCorrect: false };
+    return isLevelCorrect ? data : { ...data, isCorrect: false };
   };
 
   const reportAt = (range: SourceRange | undefined, getData: () => LevelData) => {
@@ -1399,10 +1538,11 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         const entry = scope.get(EXCEPT_AT);
         if (entry?.kind !== "ExceptAt") return data;
         let allParams: Set<string> | undefined;
-        entry.parts.forEach((part) => {
+        for (let index = 0; index < entry.count; index++) {
+          const part = entry.operands[index].data;
           mergeLevels(data, part);
           allParams = addParams(allParams, part.allParams);
-        });
+        }
         data.allParams = allParams ?? EMPTY_PARAMS;
         return data;
       }
@@ -1585,7 +1725,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           };
           const valueScope = new Map(scope).set(EXCEPT_AT, {
             kind: "ExceptAt",
-            parts: operands.map((operand) => operand.data),
+            operands,
+            count: operands.length,
           });
           operands.push({
             kind: "Value",
@@ -1746,6 +1887,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     body: SubstitutedBody,
     operands: Map<string, Operand>,
     instanced: ModuleLevels,
+    module: string,
   ) => {
     const data = createData(
       body.params.reduce(
@@ -1794,6 +1936,21 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     });
     data.allParams = allParams ?? EMPTY_PARAMS;
     data.nonLeibnizParams = nonLeibnizParams ?? EMPTY_PARAMS;
+    let requiredLeibnizArgs = addRequiredLeibnizArgs(
+      undefined,
+      [...body.requiredLeibnizArgs].filter((required) => !operands.has(required.param)),
+    );
+    operands.forEach((operand, constant) => {
+      requiredLeibnizArgs = addRequiredLeibnizArgs(
+        requiredLeibnizArgs,
+        operand.data.requiredLeibnizArgs.values(),
+      );
+      requiredLeibnizArgs = addRequiredLeibnizArgs(
+        requiredLeibnizArgs,
+        getSubstitutedLeibnizArgs(module, getKeyName(constant), operand),
+      );
+    });
+    data.requiredLeibnizArgs = requiredLeibnizArgs ?? NO_REQUIRED_LEIBNIZ_ARGS;
     addSubstitutedLevels(data, body, operands, instanced);
     return data;
   };
@@ -1848,6 +2005,10 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         // Deviation from SANY: tla-ts substitutes an instanced theorem's nonLeibnizParams as SubstInNode does, which APSubstInNode omits, so SANY accepts F(a) == I(a)!T for THEOREM T == w' = 0 and w <- a.
         nonLeibnizParams: new Set([...source.nonLeibnizParams, ...nonLeibnizNames]),
         appliedParams: source.appliedParams && new Set([...source.appliedParams].map(rename)),
+        requiredLeibnizArgs: [...source.requiredLeibnizArgs.values()].map((required) => ({
+          ...required,
+          param: rename(required.param),
+        })),
         constraints: [
           ...source.constraints,
           ...names.map((name, index): [string, number] => [name, source.maxLevels[index]]),
@@ -1878,6 +2039,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       },
       getSubstitutes(copy, scope),
       instanced,
+      copy.module,
     );
     return toOperatorLevels(definition.name, formals, data);
   };
@@ -1951,6 +2113,10 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         allParams: new Set([...original.allParams].map(rename)),
         nonLeibnizParams: new Set([...original.nonLeibnizParams].map(rename)),
         appliedParams: original.appliedParams && new Set([...original.appliedParams].map(rename)),
+        requiredLeibnizArgs: [...original.requiredLeibnizArgs.values()].map((required) => ({
+          ...required,
+          param: rename(required.param),
+        })),
         constraints: [...original.constraints].map((entry): [string, number] => [
           rename(entry[0]),
           entry[1],
@@ -1965,6 +2131,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       },
       getSubstitutes(copy, scope),
       instancedLevels,
+      copy.module,
     );
   };
 
@@ -1996,7 +2163,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     forEachChild(expression, (child, bound) => {
       found ??= findOriginal(child, target, bindFormals(scope, toFormals(bound)), instanced);
     });
-    return found;
+    return found && getSubstitutedOccurrence(expression) ? { expression, scope, instanced } : found;
   };
 
   const findInDefinition = (
@@ -2036,7 +2203,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     if (context.variables.has(name)) return undefined;
     const definition = context.getDefinition(name);
     if (definition) {
-      const levels = context.getPreparedLevels?.(name) ?? analyzeDefinition(definition, new Map());
+      const levels = getDefinitionLevels(name, definition);
       return levels.formals.length === arity ? levels : undefined;
     }
     return getSignatureLevels(name);
@@ -2121,7 +2288,12 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       rangeParams = 0,
       rangeApplied: number | undefined = undefined,
     ) => {
-      if (callee.level !== CONSTANT_LEVEL || !callee.isCorrect || callee.nonLeibniz.size > 0) {
+      if (
+        callee.level !== CONSTANT_LEVEL ||
+        !callee.isCorrect ||
+        callee.nonLeibniz.size > 0 ||
+        callee.requiredLeibnizArgs.size > 0
+      ) {
         return undefined;
       }
       for (let index = 0; index < callee.formals.length; index++) {
@@ -2457,6 +2629,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     return toOperatorLevels(definition.name, definition.params, {
       level: CONSTANT_LEVEL,
       isCorrect: true,
+      requiredLeibnizArgs: NO_REQUIRED_LEIBNIZ_ARGS,
       params: getNames(body),
       constraints,
       argConstraints,
@@ -2477,6 +2650,11 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     statementLevels.set(statement, data);
     return data;
   };
+
+  // A definition's prepared levels, but not where a recursive section it belongs to raises them.
+  const getDefinitionLevels = (name: string, definition: Definition) =>
+    (context.recursiveSections.has(definition) ? undefined : context.getPreparedLevels?.(name)) ??
+    analyzeDefinition(definition, new Map());
 
   const analyzeDefinition = (definition: Definition, scope: Scope): OperatorLevels => {
     const members = context.recursiveSections.get(definition);
@@ -2737,8 +2915,7 @@ export const analyzeAssumeProve = (
   analyzer: LevelAnalyzer,
 ): LevelData => {
   const inner = new Map(scope);
-  const data = createData();
-  assumeProve.assumptions.forEach((assumption) => {
+  const parts = assumeProve.assumptions.map((assumption) => {
     if (assumption.kind === "NewSymbol") {
       const set = assumption.set && analyzer.analyze(assumption.set, inner);
       const range = assumption.location.range;
@@ -2750,17 +2927,28 @@ export const analyzeAssumeProve = (
       }
       const level = NEW_SYMBOL_LEVELS[assumption.level];
       inner.set(assumption.name, { kind: "Formal", arity: assumption.arity, level });
-      mergeLevels(data, set ?? createData(level));
-      return;
+      return set ?? createData(level);
     }
-    mergeLevels(
-      data,
-      assumption.kind === "AssumeProve"
-        ? analyzeAssumeProve(assumption, inner, analyzer)
-        : analyzer.analyze(assumption, inner),
-    );
+    return assumption.kind === "AssumeProve"
+      ? analyzeAssumeProve(assumption, inner, analyzer)
+      : analyzer.analyze(assumption, inner);
   });
-  mergeLevels(data, analyzer.analyze(assumeProve.conclusion, inner));
+  parts.push(analyzer.analyze(assumeProve.conclusion, inner));
+  const data = createData();
+  parts.forEach((part) => mergeLevels(data, part));
+  const getParams = (getPartParams: (part: LevelData) => ReadonlySet<string>) => {
+    const params = new Set(parts.flatMap((part) => [...getPartParams(part)]));
+    assumeProve.assumptions.forEach((assumption) => {
+      if (assumption.kind === "NewSymbol") params.delete(assumption.name);
+    });
+    return params;
+  };
+  data.allParams = getParams((part) => part.allParams);
+  // Deviation from SANY: tla-ts keeps an ASSUME/PROVE's nonLeibnizParams, which AssumeProveNode#levelCheck and NewSymbNode#levelCheck drop, so SANY accepts F(a) == I(a)!T for THEOREM T == ASSUME TRUE PROVE w' = 0 and w <- a.
+  data.nonLeibnizParams = getParams((part) => part.nonLeibnizParams);
+  if (parts.some(hasAppliedParams)) {
+    data.appliedParams = getParams((part) => part.appliedParams ?? part.params);
+  }
   constrainConstants(data, analyzer);
   return data;
 };
@@ -2951,6 +3139,7 @@ export const checkModuleLevels = (
   instances: InstanceLevelCheck[],
   warnings: SanyError[],
   resolvedLevels: ReadonlyMap<Definition, OperatorLevels | undefined> | undefined,
+  getInstanceSymbols: (instance: Instance) => Definition[],
 ) => {
   const analyzer = createLevelAnalyzer(context);
   const proofs = createProofChecker(analyzer, context.instances, module.name);
@@ -2964,7 +3153,12 @@ export const checkModuleLevels = (
     })),
   ];
   const statementBodies = new Set(statements.map((statement) => statement.statement));
-  const sections = getRecursiveSections(new Map(), module.units, module.hasRecursiveLet);
+  const sections = getRecursiveSections(
+    new Map(),
+    module.units,
+    module.hasRecursiveLet,
+    getInstanceSymbols,
+  );
   sections.forEach((section) =>
     section.members.forEach((member) =>
       context.recursiveSections.set(member.definition, section.members),

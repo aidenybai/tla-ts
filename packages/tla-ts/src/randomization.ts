@@ -1,6 +1,6 @@
 import { createModuleArgumentError, defineOperator, getValue, overrideWithJava } from "./builtins";
 import { TlaEvaluationError } from "./errors";
-import type { Builtin, BuiltinArgument } from "./evaluate";
+import type { Builtin } from "./evaluate";
 import { parseJavaDouble } from "./java-string";
 import type { CheckerRuntime } from "./runtime";
 import { getEnumeratedFactors, getRandomSubset, type JavaRandom } from "./tlc/random";
@@ -8,7 +8,6 @@ import {
   createSet,
   getCardinality,
   isTlcEnumerable,
-  isEnumerable,
   isFiniteSet,
   isOverriddenSet,
   isSetValue,
@@ -35,12 +34,12 @@ const tossSubsets = (elements: Value[], picks: number, probability: number, rand
     ),
   );
 
-const getRandomSetOfSubsets = (args: BuiltinArgument[], runtime: CheckerRuntime) => {
+const getRandomSetOfSubsets = (args: Value[], runtime: CheckerRuntime) => {
   const name = "RandomSetOfSubsets";
   const picks = getCount(getValue(args, 0, name), "first", name);
   const size = getCount(getValue(args, 1, name), "second", name);
   const set = getValue(args, 2, name);
-  if (!isSetValue(set) || !isEnumerable(set)) {
+  if (!isTlcEnumerable(set) || !isFiniteSet(set)) {
     throw createModuleArgumentError("third", name, "finite set", set);
   }
   const elements = toFiniteSet(set).elements;
@@ -130,5 +129,8 @@ export const createRandomizationOperators = (runtime: CheckerRuntime): Builtin[]
     }),
     RANDOM_SUBSET_SIGNATURE,
   ),
-  defineOperator("RandomSetOfSubsets", 3, (args) => getRandomSetOfSubsets(args, runtime)),
+  overrideWithJava(
+    defineOperator("RandomSetOfSubsets", 3, (args) => getRandomSetOfSubsets(args, runtime)),
+    "public static tlc2.value.impl.Value tlc2.module.Randomization.RandomSetOfSubsets(tlc2.value.impl.Value,tlc2.value.impl.Value,tlc2.value.impl.Value)",
+  ),
 ];

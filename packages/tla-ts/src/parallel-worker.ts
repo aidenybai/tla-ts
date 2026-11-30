@@ -1,5 +1,7 @@
+import { evaluateStartupDefinitions } from "./evaluate";
 import {
   createFingerprintTable,
+  createSharedFingerprintsFromBuffers,
   insertSharedFingerprint,
   isSharedFingerprintsFull,
   writeStateFingerprint,
@@ -27,6 +29,7 @@ interface Expansion {
   next: Value[][];
   fingerprintStates: Value[][];
   breakAt: number;
+  canonicalize: (state: Value[]) => Value[];
 }
 
 const runWorker = (start: StartMessage, parent: Port) => {
@@ -35,12 +38,13 @@ const runWorker = (start: StartMessage, parent: Port) => {
   const classes = new Map(start.classes);
   const created = createCheckEnvironment(
     start.config,
-    { ...start, loadModule, loadClass: (name) => classes.get(name), seed: undefined },
+    { ...start, loadModule, loadClass: (name) => classes.get(name) },
     () => {},
     true,
   );
   const specification = created.specification;
   const environment = specification.environment;
+  evaluateStartupDefinitions(specification.startupModules, environment);
   const search = createSearch(
     start.config,
     environment,
@@ -48,17 +52,19 @@ const runWorker = (start: StartMessage, parent: Port) => {
     undefined,
     [],
     specification.runtimeInvariants,
+    specification.instanceActions,
   );
-  const nextAction = search?.spec.next;
-  if (!search || nextAction === undefined)
+  const nextAction = search.spec.next;
+  if (nextAction === undefined)
     return parent.postMessage({ type: "abort" } satisfies WorkerMessage);
   const workerIndex = start.index;
-  const canonicalize = createCanonicalizer();
   const decode = createStateDecoder(environment.variables.length);
-  let sharedFingerprints = start.fingerprints;
+  let sharedFingerprints = createSharedFingerprintsFromBuffers(start.fingerprints);
   const requests = start.requests;
   const remaining = start.remaining;
+  const counts = start.counts;
   const generatedStates = search.isSymmetric ? createFingerprintTable() : undefined;
+  const isCanonicalizedFirst = search.isSymmetric;
   const fingerprint = new Int32Array(2);
   let resumeLevel = () => {};
   let receiveLoot = (_states: EncodedStates) => {};
@@ -66,7 +72,12 @@ const runWorker = (start: StartMessage, parent: Port) => {
     port?.addEventListener("message", (event) => receiveLoot(event.data as EncodedStates));
     port?.start?.();
   });
-  let frontier = decode(start.seed).map(canonicalize);
+  let frontier = decode(start.frontier).map(createCanonicalizer());
+  let isDrawnAfterNext = false;
+  let isWarned = false;
+  environment.runtime.warn = () => {
+    isWarned = true;
+  };
   const takeBreak = createBreak();
 
   const answerRequest = (expansion: Expansion, request: number) => {
@@ -118,10 +129,11 @@ const runWorker = (start: StartMessage, parent: Port) => {
           writeStateFingerprint(successor.state, fingerprint);
           if (!generatedStates.insert(fingerprint[0], fingerprint[1])) continue;
         }
-        canonicalize(successor.state);
+        if (isCanonicalizedFirst) expansion.canonicalize(successor.state);
         const fingerprintState = search.getFingerprintState(successor.state);
         writeStateFingerprint(fingerprintState, fingerprint);
         if (!insertSharedFingerprint(sharedFingerprints, fingerprint[0], fingerprint[1])) continue;
+        if (!isCanonicalizedFirst) expansion.canonicalize(successor.state);
         if (search.findViolatedInvariant(successor.state, state)) return undefined;
         if (!search.satisfiesConstraints(successor.state, state)) continue;
         expansion.next.push(successor.state);
@@ -155,12 +167,22 @@ const runWorker = (start: StartMessage, parent: Port) => {
         skipped.add(victim);
         continue;
       }
-      expansion.states = decode(loot).map(canonicalize);
+      expansion.states = decode(loot).map(expansion.canonicalize);
       expansion.origin = 0;
       expansion.end = expansion.states.length;
       unlockRequests(expansion);
       return true;
     }
+  };
+
+  const publishCounts = (expansion: Expansion) => {
+    const expanded = expansion.outDegrees.reduce((sum, count) => sum + count, 0);
+    const offset = workerIndex * 4;
+    Atomics.add(counts, offset, 1n);
+    Atomics.store(counts, offset + 1, BigInt(expansion.generated));
+    Atomics.store(counts, offset + 2, BigInt(expansion.next.length));
+    Atomics.store(counts, offset + 3, BigInt(expanded));
+    Atomics.add(counts, offset, 1n);
   };
 
   const report = (message: WorkerMessage) =>
@@ -179,12 +201,18 @@ const runWorker = (start: StartMessage, parent: Port) => {
       next: [],
       fingerprintStates: [],
       breakAt: performance.now() + BREAK_INTERVAL,
+      canonicalize: createCanonicalizer(),
+    };
+    environment.runtime.getCurrentState = () => {
+      if (expansion.successors !== undefined) isDrawnAfterNext = true;
+      return expansion.states[expansion.origin];
     };
     for (;;) {
       const status = expand(expansion);
       if (status === undefined) return undefined;
       // HACK: Bun frees memory on event loop timers, so a long level returns to the loop.
       if (status === "break") {
+        publishCounts(expansion);
         await takeBreak();
         expansion.breakAt = performance.now() + BREAK_INTERVAL;
         continue;
@@ -199,6 +227,8 @@ const runWorker = (start: StartMessage, parent: Port) => {
       }
       if (!(await steal(expansion))) break;
     }
+    publishCounts(expansion);
+    if (isDrawnAfterNext || isWarned) return { type: "abort" };
     const unorderedString = getUnorderedString();
     if (unorderedString !== undefined) return { type: "abort", string: unorderedString };
     frontier = expansion.next;
@@ -222,7 +252,7 @@ const runWorker = (start: StartMessage, parent: Port) => {
     const message = event.data as CoordinatorMessage;
     if (message.type === "level") startLevel();
     if (message.type === "resize") {
-      sharedFingerprints = message.fingerprints;
+      sharedFingerprints = createSharedFingerprintsFromBuffers(message.fingerprints);
       resumeLevel();
     }
   });
