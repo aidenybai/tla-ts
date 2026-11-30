@@ -136,7 +136,7 @@ import {
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
 import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
-import { runTypedSearch, type TypedResult } from "./typed-tier";
+import { holdsTypedAssumption, runTypedSearch, type TypedResult } from "./typed-tier";
 import {
   createCanonicalizer,
   createModelValue,
@@ -618,8 +618,14 @@ const searchStates = (
     specification.runtimeInvariants,
     specification.instanceActions,
   );
+  // A set of small integers on the tier is a 31-bit mask, which a lower bound could overflow.
+  const isTierBounded = options.maxSetSize === undefined;
   const findViolatedAssumption = () =>
-    findAssumptionViolation(specification.assumptions, environment);
+    findAssumptionViolation(
+      specification.assumptions,
+      environment,
+      (expression) => isTierBounded && holdsTypedAssumption(environment, expression),
+    );
   const hasPostconditions =
     config.postconditions.length > 0 ||
     config.possible.length > 0 ||
@@ -1637,8 +1643,7 @@ const searchStates = (
     !isTypedTierSkipped &&
     !options.isContinued &&
     options.dump === undefined &&
-    // A set of small integers on the tier is a 31-bit mask, which a lower bound could overflow.
-    options.maxSetSize === undefined &&
+    isTierBounded &&
     isTypedSearchable &&
     !getDescription().isNextOverlapping
       ? search.getTypedChecks(liveness?.solutions)

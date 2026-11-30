@@ -164,6 +164,7 @@ describe("typed tier matches TLC", () => {
     ["InitialFunctions", 3456],
     ["InitialFilters", 288],
     ["InlineChain", 4],
+    ["AssumedClosure", 5],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -397,6 +398,23 @@ describe("typed tier matches TLC", () => {
       expect(await getKinds(undefined)).toEqual(await getKinds(INTERPRETED_SET_SIZE));
     },
   );
+
+  it("reports the first assumption that is false, as TLC does", async () => {
+    const result = await checkFixture("ViolatedAssumption", true);
+    expect([result.status, result.violation?.name]).toEqual([
+      "assumption-violation",
+      "line 7, col 8 to line 7, col 62 of module ViolatedAssumption",
+    ]);
+  });
+
+  it("reports TLC's error where evaluating an assumption fails", async () => {
+    const result = await checkFixture("FailedAssumption", true);
+    expect([result.status, result.violation?.name, result.violation?.message]).toEqual([
+      "assumption-violation",
+      "line 4, col 8 to line 4, col 54 of module FailedAssumption",
+      "Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 4, col 25 to line 4, col 49 of module FailedAssumption",
+    ]);
+  });
 
   it("reports TLC's error where a set outgrows maxSetSize, as the interpreter does", async () => {
     const [typed, interpreted] = await Promise.all([

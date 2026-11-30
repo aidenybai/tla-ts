@@ -1102,8 +1102,10 @@ const getConstantFailure = (check: (context: Context) => boolean, environment: E
 export const findAssumptionViolation = (
   assumptions: Assumption[],
   environment: Environment,
+  isHeld: (expression: Expression) => boolean = () => false,
 ): Omit<Violation, "loopStart"> | undefined => {
   for (const assumption of assumptions.filter((candidate) => !candidate.isAxiom)) {
+    if (isHeld(assumption.expression)) continue;
     const failure = getConstantFailure(
       (context) =>
         expectBooleanBody(evaluate(assumption.expression, context), assumption.expression),

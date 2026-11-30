@@ -8131,14 +8131,6 @@ const compileSpec = (
           getDeclarations(propertyFunctions[0].names),
           `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
         );
-  const values = program.plains.values;
-  const ranks = new Int32Array(values.length);
-  values
-    .map((_value, id) => id)
-    .sort((left, right) => compareAtoms(values[left], values[right]))
-    .forEach((id, rank) => {
-      ranks[id] = rank;
-    });
   const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
   const source = `let d, n, i, t, W, Y, E = [], e = 0;
   const U = new Int32Array(2);
@@ -8233,24 +8225,24 @@ const compileSpec = (
     moved,
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
-  return {
-    ...new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", "J", source)(
-      program.constants,
-      program.constantSets,
-      program.bitmaps,
-      ranks,
-      program.indexes,
-      program.lookups,
-      atoms,
-      preimages,
-      new Int32Array(program.plains.values.length),
-      getFullOrbits(preimages),
-      HELPERS,
-      program.level,
-    ),
-    liveBindings,
-  };
+  return { ...runCode(program, source, atoms, preimages), liveBindings };
 };
+
+const runCode = (program: Program, source: string, atoms: Int32Array[], preimages: Int32Array[]) =>
+  new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", "J", source)(
+    program.constants,
+    program.constantSets,
+    program.bitmaps,
+    getRanks(program.plains.values),
+    program.indexes,
+    program.lookups,
+    atoms,
+    preimages,
+    new Int32Array(program.plains.values.length),
+    getFullOrbits(preimages),
+    HELPERS,
+    program.level,
+  );
 
 interface Orbits {
   // The moved atoms, each orbit's together in the order of the moved atoms.
@@ -8363,16 +8355,57 @@ interface StateTable {
   mask: number;
 }
 
-export const runTypedSearch = (
+const createProgram = (
   environment: Environment,
-  check: TypedCheck,
-): TypedResult | undefined => {
+  plains: Plains,
+  variableTypes: Type[],
+  enabledTypes: Type[],
+): Program => {
+  typing.isSparse = plains.isSparse;
+  typing.isVaried = plains.isVaried;
+  return {
+    environment,
+    plains,
+    constants: [],
+    constantSets: [],
+    bitmaps: [],
+    comparers: { names: new Map(), functions: [] },
+    permuters: new Map(),
+    indexes: [],
+    lookups: [],
+    variableTypes,
+    enabledTypes,
+    names: { count: 0 },
+    inlining: [],
+    inlineCount: 0,
+    recursions: new Map(),
+    ways: new Map(),
+    isGuessing: plains.isGuessed,
+    level: { value: 1 },
+  };
+};
+
+const getRanks = (values: (string | ModelValue)[]) => {
+  const ranks = new Int32Array(values.length);
+  values
+    .map((_value, id) => id)
+    .sort((left, right) => compareAtoms(values[left], values[right]))
+    .forEach((id, rank) => {
+      ranks[id] = rank;
+    });
+  return ranks;
+};
+
+const runPasses = <Result>(
+  environment: Environment,
+  pass: (plains: Plains) => Result,
+): Result | undefined => {
   const runtime = environment.runtime;
   const warn = runtime.warn;
   runtime.warn = deopt;
-  const run = (plains: Plains): TypedResult => {
+  const run = (plains: Plains): Result => {
     try {
-      return search(environment, check, plains);
+      return pass(plains);
     } catch (error) {
       // Init's types may be why a later step fails, so each later pass types the variables by the
       // interpreter's initial states.
@@ -8420,32 +8453,45 @@ export const runTypedSearch = (
   }
 };
 
+export const runTypedSearch = (
+  environment: Environment,
+  check: TypedCheck,
+): TypedResult | undefined =>
+  runPasses(environment, (plains) => search(environment, check, plains));
+
+export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
+  !isExpressionImpure([expression], environment, "any") &&
+  !isExpressionImpure([expression], environment, "replayed") &&
+  runPasses(environment, (plains): unknown => {
+    const program = createProgram(environment, plains, [], []);
+    const body = expectBool(
+      compileValue(program, expression, {
+        scope: new Map(),
+        primed: [],
+        variables: [],
+        isNext: false,
+      }),
+    ).emit();
+    const source = `let d, n, i, t, W, Y, E = [], e = 0;
+  const U = new Int32Array(2);
+  const C = new Int32Array(1);
+  const T = new Int32Array(Q.length);
+  const V = new Int32Array(R.length);
+  ${program.comparers.functions.join("\n")}
+  return ${body};`;
+    return runCode(program, source, [], []);
+  }) === true;
+
 const search = (environment: Environment, check: TypedCheck, plains: Plains): TypedResult => {
-  typing.isSparse = plains.isSparse;
-  typing.isVaried = plains.isVaried;
-  const program: Program = {
+  const program = createProgram(
     environment,
     plains,
-    constants: [],
-    constantSets: [],
-    bitmaps: [],
-    comparers: { names: new Map(), functions: [] },
-    permuters: new Map(),
-    indexes: [],
-    lookups: [],
-    variableTypes: environment.variables.map(createVar),
-    enabledTypes: Array.from(
+    environment.variables.map(createVar),
+    Array.from(
       { length: environment.variableIndex.size - environment.variables.length },
       createVar,
     ),
-    names: { count: 0 },
-    inlining: [],
-    inlineCount: 0,
-    recursions: new Map(),
-    ways: new Map(),
-    isGuessing: plains.isGuessed,
-    level: { value: 1 },
-  };
+  );
   // Every variable of such a spec is assigned before TLC branches on the next-state relation.
   if (environment.variables.length === 0) return unsupported();
   // A step that compileSpec rejects whatever the types rejects the spec before its initial states.
