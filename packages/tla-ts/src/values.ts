@@ -3702,6 +3702,8 @@ const openCombinedStream = (
       if (isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
       }
+      // SetOfFcnsValue's DomIVEnumerator allocates per element of an interval domain it never lists.
+      if (typeof domain === "object" && domain.kind === "Interval") getEnumeratedDomainSize(value);
       openOperandStream(value.range, true);
       return;
     }
@@ -3717,6 +3719,15 @@ const openCombinedStream = (
       }
     }
   }
+};
+
+export const getEnumeratedDomainSize = (set: FunctionSetValue) => {
+  const size = getCardinality(set.domain);
+  if (size > MAXIMUM_ARRAY_LENGTH) {
+    setTrace.sets?.push(set);
+    throw new TlaOutOfMemoryError();
+  }
+  return size;
 };
 
 const openOperandStream = (value: Value, isEager: boolean) => {
