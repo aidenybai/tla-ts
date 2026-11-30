@@ -1,12 +1,4 @@
-import {
-  appendFileSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  readSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
+import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
@@ -146,8 +138,8 @@ const getTemporaryName = (contents: string) => getTlcFingerprint([contents]).toS
 // TLC creates the metadir before it parses, and prints the real path of each file it extracts there.
 const getRealPath = (path: string) => {
   let existing = resolve(path);
-  while (!existsSync(existing)) existing = dirname(existing);
-  return join(realpathSync(existing), relative(existing, resolve(path)));
+  while (!fileSystem.existsSync(existing)) existing = dirname(existing);
+  return join(fileSystem.realpathSync(existing), relative(existing, resolve(path)));
 };
 
 const getLocatedPath = (path: string) =>
@@ -173,7 +165,7 @@ const createFileDescriber = (
   const rootName = basename(specPath, ".tla");
   const rootPath = getLocatedPath(specPath);
   const describeLocatedFile = (path: string) => {
-    const realPath = realpathSync(path);
+    const realPath = fileSystem.realpathSync(path);
     return realPath === path || version === "1.7.4"
       ? realPath
       : `${realPath} (${getFileUri(path)})`;
@@ -190,7 +182,7 @@ const createFileDescriber = (
     if (version === "1.7.4") return join(temporaryDirectory, fileName);
     if (origin === "root file") {
       const directory = metadir === undefined ? temporaryDirectory : getRealPath(metadir);
-      const root = realpathSync(specPath);
+      const root = fileSystem.realpathSync(specPath);
       return `${join(directory, getTemporaryName(`${root} ${name}`), fileName)} (${rootPath})`;
     }
     const copy = join(libraryDirectory, fileName);
@@ -264,7 +256,7 @@ const toJavaFileError = (path: string, error: unknown) => {
 
 const readJavaFile = (path: string) => {
   try {
-    return readFileSync(path);
+    return fileSystem.readFileSync(path);
   } catch (error) {
     if (getErrorCode(error) === "ENOENT") return undefined;
     throw toJavaFileError(path, error);
@@ -273,7 +265,7 @@ const readJavaFile = (path: string) => {
 
 const writeJavaFile = (path: string, content: string | Uint8Array) => {
   try {
-    writeFileSync(path, content);
+    fileSystem.writeFileSync(path, content);
   } catch (error) {
     throw toJavaFileError(path, error);
   }
@@ -282,7 +274,7 @@ const writeJavaFile = (path: string, content: string | Uint8Array) => {
 // Java's File#mkdirs reports a failure only through its result, which TLC ignores.
 const makeJavaDirectory = (path: string) => {
   try {
-    mkdirSync(path, { recursive: true });
+    fileSystem.mkdirSync(path, { recursive: true });
   } catch {}
 };
 
@@ -290,7 +282,7 @@ const createMetadir = (args: TlcArguments) => {
   const now = new Date();
   const name = `${zeroPad(now.getFullYear() % 100)}-${zeroPad(now.getMonth() + 1)}-${zeroPad(now.getDate())}-${zeroPad(now.getHours())}-${zeroPad(now.getMinutes())}-${zeroPad(now.getSeconds())}.${zeroPad(now.getMilliseconds(), 3)}`;
   const directory = join(args.metadir ?? "states", name);
-  mkdirSync(directory, { recursive: true });
+  fileSystem.mkdirSync(directory, { recursive: true });
   return directory;
 };
 
@@ -307,14 +299,14 @@ const checkSpec = async (
   printWelcome(printer);
   const temporary = java.temporaryDirectory ?? tmpdir();
   // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
-  if (version !== "1.7.4" && !existsSync(temporary)) {
+  if (version !== "1.7.4" && !fileSystem.existsSync(temporary)) {
     console.error(
       `java.nio.file.NoSuchFileException: ${getJavaPath(`${temporary}/${getLibraryDirectoryName(specPath)}`)}`,
     );
   }
   const recoverDirectory = args.recoverDirectory;
   if (recoverDirectory !== undefined) {
-    throw existsSync(join(recoverDirectory, "vars.chkpt"))
+    throw fileSystem.existsSync(join(recoverDirectory, "vars.chkpt"))
       ? new TlaFeatureUnsupportedError(
           `tla-ts can't recover a model check from the checkpoint in ${recoverDirectory}.`,
         )
@@ -327,7 +319,7 @@ const checkSpec = async (
   const configPath = args.configPath ?? specPath.replace(/\.tla$/, ".cfg");
   // A spec compiled from TypeScript has its config with it, unless -config names another.
   const compiledConfig = args.configPath === undefined ? compiled?.config : undefined;
-  if (compiledConfig === undefined && !existsSync(configPath)) {
+  if (compiledConfig === undefined && !fileSystem.existsSync(configPath)) {
     printer.print(
       MESSAGE_CODE.configFileError,
       MESSAGE_LEVEL.error,
@@ -383,7 +375,7 @@ const checkSpec = async (
   const config = (() => {
     try {
       if (compiledConfig !== undefined) return parseConfig(compiledConfig, version);
-      const contents = readFileSync(configPath, "utf8");
+      const contents = fileSystem.readFileSync(configPath, "utf8");
       const given = configPath.endsWith(".tla")
         ? getEmbeddedConfig(contents, configPath.replaceAll(".tla", ""))
         : contents;
@@ -438,7 +430,7 @@ const checkSpec = async (
   }
   const specName = isAbsoluteSpec ? fileName : specPath.replace(/\.tla$/, "");
   const jar = getToolsJar(java);
-  const isSpecFound = compiled !== undefined || existsSync(specPath);
+  const isSpecFound = compiled !== undefined || fileSystem.existsSync(specPath);
   const reportMissingFile =
     version === "1.7.4" ? createMissingFilePrinter174(specPath, java, jar) : undefined;
   if (reportMissingFile) {
@@ -496,7 +488,7 @@ const checkSpec = async (
     return EXIT_STATUS.specParseError;
   }
   try {
-    const source = rootSource ?? readFileSync(specPath, "utf8");
+    const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
     const moduleName = compiled && parseModule(compiled.source).name;
     if (moduleName !== undefined && moduleName !== fileName) {
       throw new TlaSanyFatalError(
@@ -553,7 +545,7 @@ const checkSpec = async (
       // prepared modules.
       source,
       config,
-      onPause: () => readSync(0, Buffer.alloc(1)),
+      onPause: () => fileSystem.readSync(0, Buffer.alloc(1)),
       readLine: readStandardInputLine,
       printPrompt: (text, code) =>
         code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
@@ -569,7 +561,7 @@ const checkSpec = async (
       overriddenModules: java.overriddenModules,
       loadClass: (name) => {
         const classPath = getClassPath(directory, name);
-        return existsSync(classPath) ? readFileSync(classPath) : undefined;
+        return fileSystem.existsSync(classPath) ? fileSystem.readFileSync(classPath) : undefined;
       },
       readFile: readJavaFile,
       writeFile: writeJavaFile,
@@ -661,7 +653,7 @@ const readStandardInputLine = () => {
   const bytes: number[] = [];
   const byte = Buffer.alloc(1);
   let isRead = false;
-  while (readSync(0, byte) === 1) {
+  while (fileSystem.readSync(0, byte) === 1) {
     isRead = true;
     if (byte[0] === 0x0a) break;
     bytes.push(byte[0]);
@@ -703,7 +695,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const dumpPath = dump?.path;
   if (dumpPath !== undefined) {
     try {
-      writeFileSync(dumpPath, dump?.dot ? getDotHeader(dump, version) : "");
+      fileSystem.writeFileSync(dumpPath, dump?.dot ? getDotHeader(dump, version) : "");
     } catch {
       console.log(`Error: Unable to write to file ${dumpPath}`);
       return printCommandLineError(
@@ -734,7 +726,9 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       (input) =>
         isProgramPath(input.path) ||
         (input.path.endsWith(".tla") &&
-          (!input.isGlobbed || isConfigured || existsSync(input.path.replace(/\.tla$/, ".cfg")))),
+          (!input.isGlobbed ||
+            isConfigured ||
+            fileSystem.existsSync(input.path.replace(/\.tla$/, ".cfg")))),
     )
     .map((input) => input.path);
   if (specPaths.length === 0) {
@@ -745,10 +739,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     return 1;
   }
   const findSpec = (path: string) =>
-    existsSync(path) || isAbsolute(path)
+    fileSystem.existsSync(path) || isAbsolute(path)
       ? path
-      : (java.libraries.map((directory) => resolveModulePath(directory, path)).find(existsSync) ??
-        path);
+      : (java.libraries
+          .map((directory) => resolveModulePath(directory, path))
+          .find(fileSystem.existsSync) ?? path);
   const paths = [...new Set(specPaths.map(findSpec))];
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
@@ -766,7 +761,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     paths.filter(isProgramPath).length > 1 &&
     (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
-  const group = getSharedGroup();
+  const group = isShared ? getSharedGroup() : undefined;
   // The run compiles the shared program of each group of its TypeScript files, so that it parses
   // each file once for every group, and checks the group in a worker of its own.
   if (isShared && group === undefined) {
@@ -805,7 +800,9 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
           suppressedCodes: parsed.suppressedCodes,
           errorCodes: parsed.errorCodes,
           onOutput:
-            userFile === undefined ? undefined : (text) => appendFileSync(userFile, `${text}\n`),
+            userFile === undefined
+              ? undefined
+              : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
         });
         exitCodes.push(
           await reportErrors(async () => {

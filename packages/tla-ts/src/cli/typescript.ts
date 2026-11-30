@@ -1,6 +1,6 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { fileSystem } from "../file-system";
 import { availableParallelism, totalmem } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -352,7 +352,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   const { getJsxText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
-  const source = readFileSync(path, "utf8");
+  const source = fileSystem.readFileSync(path, "utf8");
   // The code that Node runs, whose lines it shows: a file of JSX's as TypeScript writes it, and
   // another TypeScript file's text with its types stripped, which keeps every position.
   const text = getJsxText(path, source);
@@ -364,8 +364,8 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   const isModule = getModuleFormat(path, text) === "module";
   const url =
     isModule || /\.[cm]?ts$/.test(path)
-      ? pathToFileURL(realpathSync(path)).href
-      : realpathSync(path);
+      ? pathToFileURL(fileSystem.realpathSync(path)).href
+      : fileSystem.realpathSync(path);
   // Where Node says code is: the file's URL and the line, then the line, with a caret under the
   // node, whose padding has a tab where the line's UTF-8 has one (GetErrorSource of
   // src/node_errors.cc).
@@ -386,10 +386,15 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   // module's error was made instead.
   const getNodeFile = (file: ProgramFile, index: number): NodeFile[] => {
     const isEntry = index === 0;
-    if (!isEntry && (file.kind === "json" || file.kind === "host" || !existsSync(file.path))) {
+    if (
+      !isEntry &&
+      (file.kind === "json" || file.kind === "host" || !fileSystem.existsSync(file.path))
+    ) {
       return [];
     }
-    const fileText = isEntry ? text : getJsxText(file.path, readFileSync(file.path, "utf8"));
+    const fileText = isEntry
+      ? text
+      : getJsxText(file.path, fileSystem.readFileSync(file.path, "utf8"));
     const parsed = isEntry ? sourceFile : parseFile(file.path, fileText);
     const fileLines = isEntry
       ? lines
@@ -399,8 +404,8 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     const fileUrl = isEntry
       ? url
       : file.kind === "module" || /\.[cm]?ts$/.test(file.path)
-        ? pathToFileURL(realpathSync(file.path)).href
-        : realpathSync(file.path);
+        ? pathToFileURL(fileSystem.realpathSync(file.path)).href
+        : fileSystem.realpathSync(file.path);
     const throws: ThrowStatement[] = [];
     const collect = (node: Node): void => {
       if (ts.isThrowStatement(node)) throws.push(node);
@@ -478,7 +483,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
 // text tla-ts can't tell, and the error stops there, as does one at syntax across lines.
 const compileRejection = async (path: string, error: TlaStrippingError) => {
   const ts = (await import("@typescript/typescript6")).default;
-  const text = readFileSync(path, "utf8");
+  const text = fileSystem.readFileSync(path, "utf8");
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const start = sourceFile.getLineAndCharacterOfPosition(error.start);
   const end = sourceFile.getLineAndCharacterOfPosition(error.end);
@@ -495,10 +500,10 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
       ? [lines[start.line + 1]]
       : []),
   ];
-  const message = `${pathToFileURL(realpathSync(path)).href}:${start.line + 1}\n${shown.join("\n")}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
+  const message = `${pathToFileURL(fileSystem.realpathSync(path)).href}:${start.line + 1}\n${shown.join("\n")}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
   if (
     isModule ||
-    realpathSync(error.fileName) !== realpathSync(path) ||
+    fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path) ||
     start.line !== end.line ||
     !isNodeText(message)
   ) {
@@ -650,7 +655,7 @@ export const compileSharedProgram = async (
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const runtime = await getJsTlaRuntime();
   const plans = paths.map((path) => {
-    const source = readFileSync(path, "utf8");
+    const source = fileSystem.readFileSync(path, "utf8");
     const text = getJsxText(path, source);
     if (isScript(parseFile(path, text))) return undefined;
     // A file whose model stops compiles alone, which reports the stop as the file's.
@@ -672,8 +677,8 @@ export const compileSharedProgram = async (
   const views: { names: readonly string[]; leaves: readonly string[] }[] = [];
   try {
     const spec = compileToJsTla(
-      members.map((path) => `import ${JSON.stringify(realpathSync(path))};`).join("\n"),
-      join(dirname(realpathSync(members[0])), "tla-ts-shared.mjs"),
+      members.map((path) => `import ${JSON.stringify(fileSystem.realpathSync(path))};`).join("\n"),
+      join(dirname(fileSystem.realpathSync(members[0])), "tla-ts-shared.mjs"),
       {
         ...runtime,
         getView: (names, leaves) => {
@@ -713,9 +718,9 @@ export const compileSharedProgram = async (
           notes: plan.notes,
         };
       }
-      const target = realpathSync(path);
+      const target = fileSystem.realpathSync(path);
       const file = numbered.findIndex(
-        (other) => existsSync(other) && realpathSync(other) === target,
+        (other) => fileSystem.existsSync(other) && fileSystem.realpathSync(other) === target,
       );
       // The file's model holds the definitions its group's program holds in place of each one's.
       if (!plan.getSteps(file + 1).includes(SHARED_MODEL_DEFINITIONS)) {

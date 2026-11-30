@@ -156,6 +156,7 @@ describe("typed tier matches TLC", () => {
     ["ZeroBasedFunctions", 37],
     ["BoundedQueues", 55],
     ["TupleFunctions", 14],
+    ["PendingRequests", 2523],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -214,6 +215,7 @@ describe("typed tier matches TLC", () => {
     ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
     ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
     ["MappedUnions", "invariant-violation", "Apart", [64, 27, 1, 14, 14]],
+    ["ActionConstraints", "liveness-violation", "Reaches", [77, 25, 0, 9, 4]],
     [
       "RefinedVotes",
       "liveness-violation",
@@ -294,6 +296,7 @@ describe("typed tier matches TLC", () => {
     "InitialFails",
     "PrimedShrinks",
     "LateCycle",
+    "PendingRequests",
   ])("checks %s as the interpreter does", async (name) => {
     const [typed, interpreted] = await Promise.all([
       checkFixture(name, true),
@@ -540,6 +543,15 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
+    const [typed, interpreted] = await Promise.all([
+      checkFixture("StutteringConstraint", true),
+      checkFixture("StutteringConstraint", true, false),
+    ]);
+    expect(typed.failure?.message).toBe("The second argument of \\div is 0.");
+    expect(typed).toEqual(interpreted);
+  });
+
   it.each([
     ["Torus", 90153, 45076, 2.8e-13],
     ["SymmetricTorus", 98404, 32801, 1e-12],
@@ -547,6 +559,7 @@ describe("typed tier matches TLC", () => {
     ["SymmetricProjection", 98404, 32801, 2.9e-13],
     ["MaskedCounters", 114245, 28561, 2.9e-13],
     ["PagedTorus", 105801, 52900, 1.1e-13],
+    ["GridMarks", 147457, 49152, 1e-13],
   ])(
     "finds the fingerprint distance TLC reports in %s, as the interpreter does",
     async (name, generatedStates, distinctStates, probability) => {

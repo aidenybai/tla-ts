@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-import { existsSync, writeSync } from "node:fs";
+import { fileSystem } from "./file-system";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getHeapStatistics } from "node:v8";
-import { isMainThread, Worker } from "node:worker_threads";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import { CHECK_STACK_MB } from "./worker";
 
@@ -12,7 +11,7 @@ const javaTmpdir = process.argv
   .find((arg) => arg.startsWith(JAVA_TMPDIR_PROPERTY))
   ?.slice(JAVA_TMPDIR_PROPERTY.length);
 
-if (javaTmpdir === undefined || existsSync(javaTmpdir)) {
+if (javaTmpdir === undefined || fileSystem.existsSync(javaTmpdir)) {
   enableCompileCache?.(javaTmpdir && join(javaTmpdir, "node-compile-cache"));
 }
 
@@ -22,7 +21,8 @@ if (javaTmpdir === undefined || existsSync(javaTmpdir)) {
 const runOnWorker = () => {
   const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
   let isOutOfHeap = false;
-  new Worker(new URL(import.meta.url), {
+  const threads = process.getBuiltinModule("node:worker_threads");
+  new threads.Worker(new URL(import.meta.url), {
     argv: process.argv.slice(2),
     workerData: { mainGlobals: Object.getOwnPropertyNames(globalThis) },
     resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: heapMb },
@@ -49,7 +49,7 @@ const getWrite =
     let written = 0;
     while (written < bytes.length) {
       try {
-        written += writeSync(descriptor, bytes, written);
+        written += fileSystem.writeSync(descriptor, bytes, written);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== "EAGAIN") throw error;
       }
@@ -60,7 +60,12 @@ const getWrite =
   };
 
 void import("./cli/shared").then((shared) => {
-  if (isMainThread && process.argv.slice(2).some(shared.isProgramArgument)) return runOnWorker();
+  if (
+    process.argv.slice(2).some(shared.isProgramArgument) &&
+    process.getBuiltinModule("node:worker_threads").isMainThread
+  ) {
+    return runOnWorker();
+  }
   process.stdout.write = getWrite(1);
   process.stderr.write = getWrite(2);
   return import("./cli/run").then((module) => module.runCli());
