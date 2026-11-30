@@ -260,6 +260,7 @@ export interface TypedCheck {
   doPeriodicWork: (progress: TypedProgress, graph: PeriodicGraph | undefined) => boolean;
   invariants: Expression[];
   constraints: Expression[];
+  actionConstraints: Expression[];
   // The interpreter checks the initial predicates, in the scopes of the properties they come from.
   holdsInitialPredicates: (state: Value[]) => boolean;
   actionProperties: TypedActionProperty[];
@@ -7066,6 +7067,7 @@ interface CompiledSpec {
   // The position of the split action that emitted the last successor.
   taken: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
+  actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
   // Reads the state at a cursor, and moves the cursor past it.
   decode: (cursor: Cursor) => Plain[];
@@ -7208,6 +7210,16 @@ const compileSpec = (
       action: expectBool(compileValue(program, property.action, frame)),
       unchanged: compileUnchanged(program, property.subscript, frame),
     };
+  });
+  const actionConstraints = check.actionConstraints.map((expression) => {
+    const frame = {
+      scope: new Map(),
+      primed: successor,
+      variables: getVariableCodes(program),
+      isNext: false,
+      stateFunctions: getStateFunctionBindings(getVariableCodes(program)),
+    };
+    return { frame, action: expectBool(compileValue(program, expression, frame)) };
   });
   const liveAtoms = temporalAtoms.map((atom) => {
     const scope = getCheckScope(program, atom.scope);
@@ -7438,6 +7450,10 @@ const compileSpec = (
     (change) =>
       `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${change()}; }`,
   );
+  const actionConstraintCodes = actionConstraints.map(
+    (constraint) =>
+      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()}; }`,
+  );
   const actionPropertyCodes = actionProperties.map(
     (property) =>
       `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations([...getStateFunctionNames(property.stateFunctions), ...property.names])} return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
@@ -7468,6 +7484,7 @@ const compileSpec = (
     liveChanges: [${liveChangeCodes.join(", ")}],
     taken: C,
     constraints: [${constraintCodes.join(", ")}],
+    actionConstraints: [${actionConstraintCodes.join(", ")}],
     encode: (state, arena) => {
       ${unpack}
       W = arena;
@@ -7801,7 +7818,9 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const statistics = { generated: 0, distinct: 0, depth: 0 };
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
   const isInModel = (state: Plain[], parent?: Plain[]) =>
-    compiled.constraints.every((constraint) => constraint(state, parent));
+    compiled.constraints.every((constraint) => constraint(state, parent)) &&
+    (parent === undefined ||
+      compiled.actionConstraints.every((constraint) => constraint(parent, state)));
   const holdsInvariants = (state: Plain[], parent?: Plain[]) => {
     for (const invariant of compiled.invariants) if (!invariant(state, parent)) return false;
     return true;
@@ -7955,11 +7974,15 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   // Each state on the path is the first successor of the one before it with its key, as it was found.
   const getPath = (indexes: number[]) => {
     // The constraints check each state of the path at its level, as the search did.
-    const findFirst = (states: (emit: (state: Plain[]) => void) => void, target: number) => {
+    const findFirst = (
+      states: (emit: (state: Plain[]) => void) => void,
+      target: number,
+      parent?: Plain[],
+    ) => {
       program.level.value = path.length + 1;
       const found: Plain[][] = [];
       states((state) => {
-        if (found.length > 0 || !isInModel(state)) return;
+        if (found.length > 0 || !isInModel(state, parent)) return;
         writeKey(state);
         if (findState(false) === target) found.push(state);
       });
@@ -7975,7 +7998,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       }, indexes[0]),
     );
     indexes.slice(1).forEach((target) => {
-      path.push(findFirst((emit) => compiled.next(path[path.length - 1], emit), target));
+      const parent = path[path.length - 1];
+      path.push(findFirst((emit) => compiled.next(parent, emit), target, parent));
     });
     return path;
   };
@@ -8011,7 +8035,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
           const successors: LiveSuccessor<Plain[]>[] = [];
           program.level.value = getDepth(index) + 1;
           compiled.next(state, (successor) => {
-            if (!isInModel(successor)) return;
+            if (!isInModel(successor, state)) return;
             writeKey(successor);
             const index = findState(false);
             successors.push({ index: index === -1 ? deopt() : index, state: successor });

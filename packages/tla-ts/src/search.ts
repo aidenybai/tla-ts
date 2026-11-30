@@ -919,6 +919,7 @@ export interface Search {
         scope: Scope | undefined;
         invariants: Expression[];
         constraints: Expression[];
+        actionConstraints: Expression[];
         holdsInitialPredicates: (state: Value[]) => boolean;
         actionProperties: ActionProperty[];
         symmetry: Images[] | undefined;
@@ -1758,8 +1759,9 @@ export const createSearch = (
         coverage !== undefined ||
         possible.length > 0 ||
         config.periodic !== undefined ||
-        [...invariants, ...constraints].some((check) => check.scope !== undefined) ||
-        actionConstraints.length > 0 ||
+        [...invariants, ...constraints, ...actionConstraints].some(
+          (check) => check.scope !== undefined,
+        ) ||
         properties.actionProperties.some(
           (property) => getScopeExpressions(property.scope) === undefined,
         ) ||
@@ -1769,6 +1771,9 @@ export const createSearch = (
       const constraintExpressions = [
         ...new Set(constraints.map((constraint) => constraint.predicate)),
       ];
+      const actionConstraintExpressions = actionConstraints.map(
+        (constraint) => constraint.expression,
+      );
       const initialExpressions = properties.initialPredicates.map(
         (predicate) => predicate.expression,
       );
@@ -1795,6 +1800,7 @@ export const createSearch = (
                 spec.next,
                 ...invariantExpressions,
                 ...constraintExpressions,
+                ...actionConstraintExpressions,
                 ...initialExpressions,
                 ...properties.actionProperties.flatMap((property) => [
                   property.action,
@@ -1816,6 +1822,7 @@ export const createSearch = (
             scope: spec.scope,
             invariants: invariantExpressions,
             constraints: constraintExpressions,
+            actionConstraints: actionConstraintExpressions,
             holdsInitialPredicates: (state: Value[]) =>
               findFailedInitialPredicate(state) === undefined,
             actionProperties: properties.actionProperties,

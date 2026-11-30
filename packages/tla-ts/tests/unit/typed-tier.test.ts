@@ -201,6 +201,7 @@ describe("typed tier matches TLC", () => {
     ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
     ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
     ["MappedUnions", "invariant-violation", "Apart", [64, 27, 1, 14, 14]],
+    ["ActionConstraints", "liveness-violation", "Reaches", [77, 25, 0, 9, 4]],
     [
       "RefinedVotes",
       "liveness-violation",
