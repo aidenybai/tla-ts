@@ -77,10 +77,12 @@ import {
   isEnumerable,
   isSameValue,
   isSettledValue,
+  isUnenumeratedSet,
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
   type ModelValue,
+  type UnionValue,
   type Value,
 } from "./values";
 
@@ -2287,10 +2289,10 @@ const compileInitialBound = (
   ) {
     return compileBound(program, setExpression, frame);
   }
-  const definition =
-    "enumerated" in value && value.enumerated === undefined
-      ? getConstantDefinition(program, setExpression, frame)
-      : undefined;
+  const isStreamed = isUnenumeratedSet(value) && value.isCached !== true;
+  const union = isStreamed && value.kind === "Union" ? getUnionBound(program, value) : undefined;
+  if (union) return union;
+  const definition = isStreamed ? getConstantDefinition(program, setExpression, frame) : undefined;
   if (definition) {
     return inline(program, definition.definition, () =>
       compileInitialBound(
@@ -2305,6 +2307,53 @@ const compileInitialBound = (
   // every element for the tier.
   if (isFiltered) return unsupported();
   return getConstantBound(program, getStreamedElements(value));
+};
+
+// TLC's UNION streams each set in turn, and [1..n -> T] over a sorted T streams the same sequences
+// whether it has been converted or not.
+const getUnionBound = (program: Program, union: UnionValue): SetLoop | undefined => {
+  const sets =
+    typeof union.base === "object" && union.base.kind === "Set" ? union.base.elements : [];
+  const first = sets[0];
+  if (
+    typeof first !== "object" ||
+    first.kind !== "FunctionSet" ||
+    typeof first.range !== "object" ||
+    (first.range.kind !== "Set" && first.range.kind !== "Interval")
+  ) {
+    return undefined;
+  }
+  const lengths: number[] = [];
+  for (const set of sets) {
+    if (
+      typeof set !== "object" ||
+      set.kind !== "FunctionSet" ||
+      !isSameValue(set.range, first.range) ||
+      typeof set.domain !== "object" ||
+      set.domain.kind !== "Interval" ||
+      (set.domain.low !== 1 && set.domain.high >= set.domain.low)
+    ) {
+      return undefined;
+    }
+    lengths.push(Math.max(0, set.domain.high - set.domain.low + 1));
+  }
+  const range = toFiniteSet(first.range).elements;
+  const element: Type = createVar();
+  range.forEach((inner) => unify(element, getValueType(inner, program.plains)));
+  const getRange = once(() =>
+    addConstant(
+      program,
+      range.map((inner) => toPlain(inner, element, program.plains)),
+    ),
+  );
+  const getLengths = once(() => addConstant(program, lengths));
+  return {
+    element: { kind: "Seq", element } satisfies SeqType,
+    header: (name) => {
+      const length = getName(program, "n");
+      return `${getIndexedLoop(program, length, getLengths())} ${getSequenceLoop(program, name, getRange(), `1, ${length}`)}`;
+    },
+  };
 };
 
 const getConstantDefinition = (program: Program, expression: Expression, frame: Frame) => {
