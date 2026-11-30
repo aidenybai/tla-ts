@@ -257,7 +257,7 @@ const placeBox = (box: Element | undefined, rows: RowsBox, opacity: number) => {
 };
 
 // How many times as fast as its timeline the clip plays, its narration with it.
-const RATE = 1.2;
+const RATE = 1.1;
 // What the browser is asked to share for a recording: this tab, with its sound.
 const CAPTURE: DisplayMediaStreamOptions & { preferCurrentTab: boolean } = {
   video: { frameRate: 60 },
