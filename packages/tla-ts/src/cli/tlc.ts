@@ -94,6 +94,7 @@ import {
   printMissingFile,
   printMissingFile174,
   reportErrors,
+  isProgramPath,
   reportMissingModules174,
   resolveModulePath,
   toLibraryPath,
@@ -105,7 +106,6 @@ import {
   compileTypeScriptFile,
   getProgramWorkers,
   getNodeExit,
-  isProgramPath,
   type CompiledInput,
 } from "./typescript";
 
@@ -497,8 +497,8 @@ const checkSpec = async (
   }
   try {
     const source = rootSource ?? readFileSync(specPath, "utf8");
-    const moduleName = parseModule(source).name;
-    if (moduleName !== fileName) {
+    const moduleName = compiled && parseModule(compiled.source).name;
+    if (moduleName !== undefined && moduleName !== fileName) {
       throw new TlaSanyFatalError(
         `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
         undefined,
@@ -543,6 +543,7 @@ const checkSpec = async (
       traceSpec,
       coverage: args.coverage,
       isSanyReported: true,
+      isSanyAccepted: sany !== undefined,
       isWarningEnabled: args.isWarningEnabled,
       errorCodes: args.errorCodes,
       version,
@@ -565,6 +566,7 @@ const checkSpec = async (
       loadModule: (name) =>
         runtimeInvariants.find((invariant) => invariant.module === name)?.source ??
         loadModule(name),
+      overriddenModules: java.overriddenModules,
       loadClass: (name) => {
         const classPath = getClassPath(directory, name);
         return existsSync(classPath) ? readFileSync(classPath) : undefined;

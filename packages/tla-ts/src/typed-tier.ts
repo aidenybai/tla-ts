@@ -17,16 +17,25 @@ import {
   type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
-import { isConstantLevel, isExpressionImpure } from "./dependencies";
+import { invertBits, shiftRight } from "./community-modules";
+import {
+  getDefinitionLevel,
+  isConstantLevel,
+  isExpressionImpure,
+  isImpureDefinition,
+} from "./dependencies";
+import { VARIABLE_LEVEL } from "./levels";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import {
   createLiveGraph,
   getLiveAtoms,
+  getStepTakers,
   type Lasso,
   type LiveAtom,
   type LiveSuccessor,
   type PeriodicGraph,
 } from "./liveness-checker";
+import type { SpecAction } from "./spec-description";
 import { permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
 import {
@@ -211,6 +220,7 @@ interface CodeBinding {
   };
   isSelf?: boolean;
   constant?: Value;
+  next?: { compiled: Compiled; variables: string[] };
 }
 
 interface OperatorBinding {
@@ -250,6 +260,8 @@ export interface TypedCheck {
   variableOrder: number[];
   // The solutions of the temporal properties the search checks, without symmetry or a view.
   liveness: Solution[] | undefined;
+  // The actions Next splits into, whose steps answer the atoms of the fair ones among them.
+  actions: SpecAction[] | undefined;
   // When the interpreter looks for a violation of a temporal property: as it searches too, only at
   // the end, or never.
   livenessCheck: "default" | "final" | "off";
@@ -1022,13 +1034,14 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const domains: Int32Array[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
-  const names = { count: 0 };
+  const functions = new Map<string, string>();
+  let count = 0;
   const code = FINGERPRINT_CODE;
   const getAtomCode = (atom: string) =>
     `${atom} *= 3; ${code.scalar(`A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
   const getCode = (type: Type, plain: string): string => {
     const resolved = resolveType(type);
-    const name = `p${names.count++}`;
+    const name = `p${count++}`;
     if (resolved.kind === "Int") return code.integer(plain);
     if (resolved.kind === "Bool") return code.boolean(plain);
     if (resolved.kind === "Str") return `{ let ${name} = ${plain}; ${getAtomCode(name)} }`;
@@ -1038,34 +1051,50 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     if (resolved.kind === "Mix") {
       return `{ let ${name} = ${plain}; if (${name} < ${ATOM_BASE}) { ${code.integer(name)} } else { ${name} -= ${ATOM_BASE}; ${getAtomCode(name)} } }`;
     }
+    // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
+    const outer = count;
+    count = 0;
+    const body = getCompositeCode(resolved, "q");
+    count = outer;
+    // Any other function is fingerprinted as the value it stands for, which sorts its domain.
+    if (body === undefined) {
+      const read = createValueReader(type, plains);
+      const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
+      return `W[0] = l; W[1] = h; X[${fallback}](${plain}); l = W[0]; h = W[1];`;
+    }
+    const call = functions.get(body) ?? `f${functions.size}`;
+    functions.set(body, call);
+    return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
+  };
+  const getCompositeCode = (resolved: Type, name: string): string | undefined => {
     // A mask's bits are its elements, in TLC's order.
     if (resolved.kind === "Set" && isMask(resolved, plains)) {
-      return `{ const ${name} = ${plain}; ${code.set(`H.count(${name})`)} for (let r${name} = ${name}; r${name} !== 0; r${name} &= r${name} - 1) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} } }`;
+      return `${code.set(`H.count(${name})`)} for (let r${name} = ${name}; r${name} !== 0; r${name} &= r${name} - 1) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} }`;
     }
     if (resolved.kind === "Seq") {
-      return `{ const ${name} = ${plain}; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} } }`;
+      return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
     }
     // Sets, and the keys of functions, are kept sorted in TLC's order.
     if (resolved.kind === "Set") {
-      return `{ const ${name} = ${plain}; ${code.set(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${getCode(resolved.element, `${name}[i${name}]`)} } }`;
+      return `${code.set(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${getCode(resolved.element, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Map" && isMask(resolved.keys, plains)) {
-      return `{ const ${name} = ${plain}; const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`H.count(k${name})`)} for (let r${name} = k${name}, i${name} = 0; r${name} !== 0; r${name} &= r${name} - 1, i${name}++) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} } }`;
+      return `const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`H.count(k${name})`)} for (let r${name} = k${name}, i${name} = 0; r${name} !== 0; r${name} &= r${name} - 1, i${name}++) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Map") {
-      return `{ const ${name} = ${plain}; const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`k${name}.length`)} for (let i${name} = 0; i${name} < k${name}.length; i${name}++) { ${getCode(resolved.keys.element, `k${name}[i${name}]`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} } }`;
+      return `const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`k${name}.length`)} for (let i${name} = 0; i${name} < k${name}.length; i${name}++) { ${getCode(resolved.keys.element, `k${name}[i${name}]`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Tup") {
       const items = resolved.elements.map(
         (element, index) =>
           `${code.integer(String(index + 1))} ${getCode(element, `${name}[${index}]`)}`,
       );
-      return `{ const ${name} = ${plain}; ${code.function(String(items.length))} ${items.join(" ")} }`;
+      return `${code.function(String(items.length))} ${items.join(" ")}`;
     }
     if (resolved.kind === "Fn" && resolved.domain.every(isScalarValue)) {
       const domain = domains.push(Int32Array.from(resolved.domain.flatMap(getScalarExtension))) - 1;
       const index = `3 * i${name}`;
-      return `{ const ${name} = ${plain}; const d${name} = D[${domain}]; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.scalar(`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`)} ${getCode(resolved.range, `${name}[i${name}]`)} } }`;
+      return `const d${name} = D[${domain}]; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.scalar(`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`)} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
       const offset = resolved.shapes.length > 1 ? 1 : 0;
@@ -1078,16 +1107,11 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         });
         return `${code.function(String(fields.length))} ${fields.join(" ")}`;
       });
-      const body =
-        offset === 0
-          ? cases[0]
-          : `switch (${name}[0]) { ${cases.map((item, tag) => `case ${tag}: ${item} break;`).join(" ")} }`;
-      return `{ const ${name} = ${plain}; ${body} }`;
+      return offset === 0
+        ? cases[0]
+        : `switch (${name}[0]) { ${cases.map((item, tag) => `case ${tag}: ${item} break;`).join(" ")} }`;
     }
-    // Any other function is fingerprinted as the value it stands for, which sorts its domain.
-    const read = createValueReader(type, plains);
-    const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
-    return `W[0] = l; W[1] = h; X[${fallback}](${plain}); l = W[0]; h = W[1];`;
+    return undefined;
   };
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
@@ -1109,7 +1133,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     "X",
     "W",
     "H",
-    `return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m; ${body} W[0] = l; W[1] = h; };`,
+    `${[...functions].map(([functionBody, call]) => `const ${call} = (q) => { let h = W[1], l = W[0], m; ${functionBody} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m; ${body} W[0] = l; W[1] = h; };`,
   )(
     tables.H0,
     tables.H1,
@@ -1512,6 +1536,15 @@ interface Frame {
   // Whether TLC enumerates the set it tests membership in, as it does each set of a UNION it
   // normalizes, which fails where the set can't be enumerated.
   isEnumerated?: boolean;
+  // TLC's operators of an INSTANCE read the substitutions that their caller in the instance bound.
+  substitutions?: ReadonlyMap<Expression, Binding>;
+  stateFunctions?: StateFunctionBindings[];
+}
+
+interface StateFunctionBindings {
+  variables: string[];
+  names: LazyDefinition[];
+  bindings: Map<Definition, Compiled>;
 }
 
 const getVariableCodes = (program: Program) =>
@@ -1535,6 +1568,7 @@ const getNextFrame = (frame: Frame): Frame => ({
   variables: frame.primed.map((code) => code ?? UNASSIGNED_CODE),
   isNext: true,
   isCompiledTwice: frame.isCompiledTwice,
+  stateFunctions: frame.stateFunctions,
 });
 
 const withBinding = (scope: TierScope, name: string, binding: Binding): TierScope =>
@@ -1916,6 +1950,14 @@ const getExpansion = (
 
 const compileIdentifier = (program: Program, name: string, frame: Frame): Compiled => {
   const code = frame.scope.get(name);
+  const next = code?.kind === "Code" ? code.next : undefined;
+  if (
+    next &&
+    frame.isNext &&
+    frame.variables.every((variable, index) => variable === next.variables[index])
+  ) {
+    return next.compiled;
+  }
   const binding =
     code?.kind === "Code" && frame.isNext
       ? code.function?.isNext === false
@@ -1968,6 +2010,30 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
         program,
         startup ?? evaluateConstant(program, definition.body, new Map()),
       );
+    }
+    const shared =
+      frame.isEnumerated || frame.isCompiledTwice
+        ? undefined
+        : frame.stateFunctions?.find((candidate) =>
+            candidate.variables.every((variable, index) => variable === frame.variables[index]),
+          );
+    if (
+      shared &&
+      definition.kind === "Operator" &&
+      !definition.isRecursive &&
+      getDefinitionLevel(definition, program.environment) === VARIABLE_LEVEL &&
+      !isImpureDefinition(definition, program.environment)
+    ) {
+      const bound = shared.bindings.get(definition);
+      if (bound) return bound;
+      const value = inline(program, definition, () =>
+        compileValue(program, definition.body, { ...frame, scope: new Map() }),
+      );
+      const name = getName(program, "l");
+      shared.names.push({ name, value });
+      const compiled = { type: value.type, emit: () => getLazyCode(name) };
+      shared.bindings.set(definition, compiled);
+      return compiled;
     }
     return inline(program, definition, () =>
       compileValue(program, definition.body, { ...frame, scope: new Map() }),
@@ -2220,6 +2286,47 @@ const compileKeys = (target: Compiled): Compiled | undefined => {
   return map && { type: map.keys, emit: () => `(${target.emit()})[0]` };
 };
 
+// TLC collects a set map or a set it enumerates into a SetEnumValue, which it normalizes before it
+// streams it, so a bound that one of them builds holds each element once, whatever its parts stream.
+const isCollectedSet = (
+  expression: Expression,
+  environment: Environment,
+  seen: Set<Definition> = new Set(),
+): boolean => {
+  switch (expression.kind) {
+    case "SetMap":
+    case "SetEnumeration":
+      return true;
+    case "Let":
+    case "Label":
+      return isCollectedSet(expression.body, environment, seen);
+    case "If":
+      return (
+        isCollectedSet(expression.consequent, environment, seen) &&
+        isCollectedSet(expression.alternative, environment, seen)
+      );
+    case "Case":
+      return (
+        expression.arms.every((arm) => isCollectedSet(arm.body, environment, seen)) &&
+        (expression.other === undefined || isCollectedSet(expression.other, environment, seen))
+      );
+    case "Identifier":
+    case "Apply": {
+      if (isLocallyResolved(expression)) return false;
+      const global = findGlobalName(
+        expression.kind === "Identifier" ? expression.name : expression.operator,
+        environment,
+      );
+      if (global?.kind !== "Definition" || global.definition.kind !== "Operator") return false;
+      if (seen.has(global.definition)) return false;
+      seen.add(global.definition);
+      return isCollectedSet(global.definition.body, environment, seen);
+    }
+    default:
+      return false;
+  }
+};
+
 // Whether a step assigns a variable, before it assigns any other, from a set that reads the state
 // and that TLC streams, which rejectStreamedBound rejects whatever the variables' types: in the
 // first conjunct of a conjunction, each disjunct, an existential's body, and the actions it names.
@@ -2254,7 +2361,11 @@ const isStreamedFirst = (
         const isStateful = (node: Expression): boolean =>
           (node.kind === "Identifier" && environment.variableIndex.has(node.name)) ||
           getChildren(node).some(isStateful);
-        return isStateful(set) && isExpressionImpure([set], environment, "streamed");
+        return (
+          isStateful(set) &&
+          !isCollectedSet(set, environment) &&
+          isExpressionImpure([set], environment, "streamed")
+        );
       }
       const name = expression.kind === "Identifier" ? expression.name : expression.operator;
       if (isLocallyResolved(expression)) return false;
@@ -2276,6 +2387,7 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
   if (isConstantExpression(program, set, scope)) return;
   // TLC's SubsetValue#elements normalizes the base before it enumerates subsets, so none repeats.
   if (set.kind === "Apply" && set.operator === "SUBSET") return;
+  if (isCollectedSet(set, program.environment)) return;
   const visited = new Set<OperatorDefinition>();
   const check = (root: Expression, inner: TierScope) => {
     if (isExpressionImpure([root], program.environment, "streamed")) unsupported();
@@ -3370,6 +3482,7 @@ const getFunctionExpansion = (
 };
 
 // TLC passes an argument by name and keeps the function it names lazy, so applying it builds nothing.
+// A property's step builds the function of a substitution once, and its applications read it.
 const getNamedFunction = (
   program: Program,
   name: string,
@@ -3377,6 +3490,7 @@ const getNamedFunction = (
 ): Definition | undefined => {
   const binding = scope.get(name);
   if (binding) {
+    if (binding.kind === "Code" && binding.next) return undefined;
     const source = binding.kind === "Code" ? binding.source : binding;
     if (!source || source.definition.params.length > 0) return undefined;
     const body = source.definition.body;
@@ -3560,6 +3674,12 @@ const ARITHMETIC = new Map([
   ["^", "H.power"],
   ["%", "H.modulo"],
   ["\\div", "H.divide"],
+]);
+
+const BITWISE_OPERATIONS = new Map([
+  ["And", "&"],
+  ["Or", "|"],
+  ["Xor", "^"],
 ]);
 
 const COMPARISONS = new Map([
@@ -3840,6 +3960,28 @@ const compileBuiltin = (
     );
   }
   const values = args.map((arg) => compileValue(program, arg, frame));
+  // TLC evaluates all four arguments of Bitwise's And, Or and Xor, which compute from the first two.
+  const bitwise = BITWISE_OPERATIONS.get(operator);
+  if (bitwise && values.length === 4) {
+    const [left, right, position, mask] = values.map(expectInt);
+    return {
+      type: createInt(),
+      emit: () =>
+        `(${position.emit()}, ${mask.emit()}, (${left.emit()}) ${bitwise} (${right.emit()}))`,
+    };
+  }
+  if (operator === "Not" && values.length === 1) {
+    const integer = expectInt(values[0]);
+    return { type: createInt(), emit: () => `H.invertBits(${integer.emit()})` };
+  }
+  if (operator === "shiftR" && values.length === 2) {
+    return binary(
+      expectInt(values[0]),
+      expectInt(values[1]),
+      createInt(),
+      (leftCode, rightCode) => `H.shiftRight(${leftCode}, ${rightCode})`,
+    );
+  }
   if (operator === "SubSeq" && values.length === 3) {
     const [sequence, start, end] = values;
     unify(sequence.type, { kind: "Seq", element: createVar() });
@@ -4209,7 +4351,11 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     case "Let": {
       const bindings = bindLet(program, expression, frame);
-      const body = compileValue(program, expression.body, { ...frame, scope: bindings.scope });
+      const body = compileValue(program, expression.body, {
+        ...frame,
+        scope: bindings.scope,
+        substitutions: bindings.substitutions,
+      });
       return {
         type: body.type,
         emit: () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
@@ -4668,7 +4814,12 @@ const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierSco
 const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const usedNames = getUsedNames(expression);
+  const owner = program.environment.boundSubstitutions.lets.get(expression);
+  const isShared = owner !== undefined && owner.params.length === 0 && !frame.isNext;
+  const substitutions = new Map(frame.substitutions);
   const scope = expression.definitions.reduce<TierScope>((current, definition) => {
+    const shared = isShared ? substitutions.get(definition.body) : undefined;
+    if (shared) return withBinding(current, definition.name, shared);
     if (definition.kind === "Function") {
       return bindFunction(program, definition, { ...frame, scope: current }, names);
     }
@@ -4697,9 +4848,14 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
     const value = compileValue(program, definition.body, { ...frame, scope: current });
     const name = getName(program, "l");
     names.push({ name, value });
-    return bindDefinition(current, definition, value, name, frame);
+    const bound = bindDefinition(current, definition, value, name, frame);
+    const binding = bound.get(definition.name);
+    if (isShared && binding && !isAction(program, definition.body, current)) {
+      substitutions.set(definition.body, binding);
+    }
+    return bound;
   }, frame.scope);
-  return { names, scope };
+  return { names, scope, substitutions };
 };
 
 // TLC evaluates UNCHANGED e outside an action's conjuncts as e' = e, which for a tuple evaluates
@@ -4711,7 +4867,11 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
   // INSTANCE binds a substitution as a LET around what it substitutes into.
   if (expression.kind === "Let") {
     const bindings = bindLet(program, expression, frame);
-    const body = compileUnchanged(program, expression.body, { ...frame, scope: bindings.scope });
+    const body = compileUnchanged(program, expression.body, {
+      ...frame,
+      scope: bindings.scope,
+      substitutions: bindings.substitutions,
+    });
     return {
       type: createBool(),
       emit: () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
@@ -6052,6 +6212,8 @@ const HELPERS = {
         ? -1
         : 1;
   },
+  invertBits,
+  shiftRight,
   add: (left: number, right: number) => checkInteger(left + right),
   subtract: (left: number, right: number) => checkInteger(left - right),
   multiply: (left: number, right: number) => checkInteger(left * right),
@@ -6840,6 +7002,10 @@ interface CompiledSpec {
   // values its template binds.
   liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
   liveBindings: LiveBinding[];
+  // Whether a step changes each atom's subscript, under split actions.
+  liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
+  // The position of the split action that emitted the last successor.
+  taken: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
   // Reads the state at a cursor, and moves the cursor past it.
@@ -7008,17 +7174,63 @@ const getLiveGroups = (
   return groups;
 };
 
+// A property through an INSTANCE binds the instance's substitutions once for the step it checks, as
+// TLC's SubstInNode does.
+const bindSubstitutions = (program: Program, frame: Frame) => {
+  const names: LazyDefinition[] = [];
+  const scope = new Map(frame.scope);
+  const substitutions = new Map(frame.substitutions);
+  frame.scope.forEach((binding, name) => {
+    if (binding.kind !== "Operator") return;
+    const body = binding.definition.body;
+    if (
+      isConstantExpression(program, body, binding.scope) ||
+      isAction(program, body, binding.scope)
+    ) {
+      return;
+    }
+    const nextFrame = getNextFrame(frame);
+    const [current, next] = [frame, nextFrame].map((inner) => {
+      const value = inline(program, binding.definition, () =>
+        compileValue(program, body, { ...inner, scope: binding.scope }),
+      );
+      const lazy = getName(program, "l");
+      names.push({ name: lazy, value });
+      return { type: value.type, emit: () => getLazyCode(lazy) };
+    });
+    unify(current.type, next.type);
+    const shared: CodeBinding = {
+      kind: "Code",
+      compiled: current,
+      source: binding,
+      next: { compiled: next, variables: nextFrame.variables },
+    };
+    scope.set(name, shared);
+    substitutions.set(body, shared);
+  });
+  return { ...frame, scope, substitutions, names };
+};
+
 const compileSpec = (
   program: Program,
   check: TypedCheck,
   temporalAtoms: LiveAtom[],
+  actions: SpecAction[] | undefined,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
-  const next = compileStep(
-    program,
-    [{ expression: check.next, scope: new Map(), inlining: [] }],
-    unprimed,
-    false,
+  const next = (actions ?? [{ expression: check.next, scope: undefined }]).map((action) =>
+    compileStep(
+      program,
+      [
+        {
+          expression: action.expression,
+          scope: getCheckScope(program, action.scope),
+          inlining: [],
+        },
+      ],
+      unprimed,
+      false,
+    ),
   );
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
     const frame = {
@@ -7038,20 +7250,29 @@ const compileSpec = (
   const constraints = check.constraints.map((expression) => compilePredicate(expression));
   const successor = program.variableTypes.map(() => getName(program, "n"));
   // [A]_v holds when A does or v is unchanged.
+  const getStateFunctionBindings = (variables: string[]): StateFunctionBindings[] =>
+    [variables, successor].map((codes) => ({ variables: codes, names: [], bindings: new Map() }));
+  const getStateFunctionNames = (stateFunctions: StateFunctionBindings[]) =>
+    stateFunctions.flatMap((shared) => shared.names);
   const actionProperties = check.actionProperties.map((property) => {
-    const frame = {
+    const stateFunctions = getStateFunctionBindings(getVariableCodes(program));
+    const frame = bindSubstitutions(program, {
       scope: getCheckScope(program, property.scope),
       primed: successor,
       variables: getVariableCodes(program),
       isNext: false,
-    };
+      stateFunctions,
+    });
     return {
+      names: frame.names,
+      stateFunctions,
       action: expectBool(compileValue(program, property.action, frame)),
       unchanged: compileUnchanged(program, property.subscript, frame),
     };
   });
   const compileAtom = (atom: LiveAtom, scope: Map<string, Binding>) => {
     const variables = getVariableCodes(program);
+    const stateFunctions = getStateFunctionBindings(variables);
     if (atom.kind === "State") {
       const holds = expectBool(
         compileValue(program, atom.expression, {
@@ -7059,11 +7280,12 @@ const compileSpec = (
           primed: unprimed,
           variables,
           isNext: false,
+          stateFunctions,
         }),
       );
-      return () => holds.emit();
+      return { stateFunctions, emit: () => holds.emit() };
     }
-    const frame = { scope, primed: successor, variables, isNext: false };
+    const frame = { scope, primed: successor, variables, isNext: false, stateFunctions };
     if (atom.kind === "Enabled") {
       // A fairness condition's step is <<A>>_v, whose successors are those of A that change v.
       const angle = atom.step.kind === "AngleAction" ? atom.step : undefined;
@@ -7079,10 +7301,13 @@ const compileSpec = (
       const assigned = names.map((name) => `(${name} ?? H.deopt())`);
       const unchanged =
         angle && compileUnchanged(program, angle.subscript, { ...frame, primed: assigned });
-      return () =>
-        unchanged
-          ? getEnabledCode(step, `([${names.join(", ")}]) => !(${unchanged.emit()})`)
-          : getEnabledCode(step);
+      return {
+        stateFunctions,
+        emit: () =>
+          unchanged
+            ? getEnabledCode(step, `([${names.join(", ")}]) => !(${unchanged.emit()})`)
+            : getEnabledCode(step),
+      };
     }
     const unchanged = atom.subscript && compileUnchanged(program, atom.subscript, frame);
     // The next-state action takes each step of the graph, so <<Next>>_v holds of a step that changes
@@ -7094,9 +7319,12 @@ const compileSpec = (
       atom.expression.name === check.next.name &&
       !isExpressionImpure([check.next], program.environment, "any") &&
       !isExpressionImpure([check.next], program.environment, "replayed");
-    if (unchanged && isNext) return () => `!(${unchanged.emit()})`;
+    if (unchanged && isNext) return { stateFunctions, emit: () => `!(${unchanged.emit()})` };
     const action = expectBool(compileValue(program, atom.expression, frame));
-    return () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit());
+    return {
+      stateFunctions,
+      emit: () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit()),
+    };
   };
   const boundValues = temporalAtoms.map((atom) => getBoundValues(atom.scope));
   const groups = getLiveGroups(temporalAtoms, boundValues, check.scope);
@@ -7125,6 +7353,18 @@ const compileSpec = (
       );
     return { holds, parameters };
   });
+  const liveChanges = actions
+    ? temporalAtoms.map((atom) => {
+        if (atom.kind !== "Action" || !atom.subscript) return () => "true";
+        const unchanged = compileUnchanged(program, atom.subscript, {
+          scope: getCheckScope(program, atom.scope),
+          primed: successor,
+          variables: getVariableCodes(program),
+          isNext: false,
+        });
+        return () => `!(${unchanged.emit()})`;
+      })
+    : [];
   program.variableTypes.forEach((type) => closeType(type));
   program.enabledTypes.forEach((type) => closeType(type));
   // The template and bound values that each atom, by its position, evaluates with.
@@ -7286,18 +7526,24 @@ const compileSpec = (
       }
       n = W.start + m;`;
   // Emitting adds the comparers the code calls, so all of it is emitted before they are joined.
-  const nextCode = next();
+  const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveAtomCodes = templates.map((template) => {
     const names = [...template.parameters.values()].map((parameter) => parameter.code);
+    const head = `${unpack} const [${successor.join(", ")}] = next;`;
+    const declarations = getDeclarations(getStateFunctionNames(template.holds.stateFunctions));
     return names.length === 0
-      ? `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${template.holds()}; }`
-      : `(state, next, bound) => { ${unpack} const [${successor.join(", ")}] = next; const [${names.join(", ")}] = bound; return ${template.holds()}; }`;
+      ? `(state, next) => { ${head} ${declarations} return ${template.holds.emit()}; }`
+      : `(state, next, bound) => { ${head} const [${names.join(", ")}] = bound; ${declarations} return ${template.holds.emit()}; }`;
   });
+  const liveChangeCodes = liveChanges.map(
+    (change) =>
+      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${change()}; }`,
+  );
   const actionPropertyCodes = actionProperties.map(
     (property) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
+      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations([...getStateFunctionNames(property.stateFunctions), ...property.names])} return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
   );
   const values = program.plains.values;
   const ranks = new Int32Array(values.length);
@@ -7309,6 +7555,7 @@ const compileSpec = (
     });
   const source = `let d, n, i, t, W, Y, E = [];
   const U = new Int32Array(2);
+  const C = new Int32Array(1);
   let ${smallest.join(", ")}, ${pending.join(", ")};
   const X = new Int32Array(${program.variableTypes.length + 1});
   const T = new Int32Array(Q.length);
@@ -7321,6 +7568,8 @@ const compileSpec = (
     invariants: [${invariantCodes.join(", ")}],
     actionProperties: [${actionPropertyCodes.join(", ")}],
     liveAtoms: [${liveAtomCodes.join(", ")}],
+    liveChanges: [${liveChangeCodes.join(", ")}],
+    taken: C,
     constraints: [${constraintCodes.join(", ")}],
     encode: (state, arena) => {
       ${unpack}
@@ -7606,7 +7855,21 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const images = check.symmetry ?? [];
   images.forEach((table) => table.forEach((image) => image && getAtom(program.plains, image)));
   const atoms = getLiveAtoms(check.liveness ?? []);
-  const compiled = compileSpec(program, check, atoms);
+  const actions = check.actions ?? [];
+  const [takers, enabledTakers] = getStepTakers(atoms, check.actions, environment);
+  const isTakingSteps = takers.some((taken) => taken.length > 0);
+  const compiled = compileSpec(program, check, atoms, isTakingSteps ? actions : undefined);
+  const takerPositions = takers.map((taken) => taken.map((action) => actions.indexOf(action)));
+  const stepTakers = actions.map((action) =>
+    (enabledTakers.get(action) ?? []).map((taker) => ({
+      position: taker.position,
+      changes: compiled.liveChanges[atoms.indexOf(taker.atom)],
+    })),
+  );
+  const takenSteps = new Map<Plain[], number[]>();
+  const liveActions: number[] = [];
+  const enabled = new Uint8Array(atoms.length);
+  let isTaken = false;
   const readers = new Map<Type, PlainReader>();
   const variableReaders = program.variableTypes.map((type) =>
     getPlainReader(type, program.plains, readers),
@@ -7819,6 +8082,18 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       check.liveness,
       {
         holds: (position, state, next) => {
+          const taken = takerPositions[position];
+          if (isTaken && state === expanding.state && taken.length > 0) {
+            const kind = atoms[position].kind;
+            if (kind === "Enabled") return enabled[position] === 1;
+            const steps = takenSteps.get(next);
+            if (kind === "Action" && steps) {
+              return (
+                compiled.liveChanges[position](state, next) &&
+                steps.some((action) => taken.includes(action))
+              );
+            }
+          }
           const binding = compiled.liveBindings[position];
           return compiled.liveAtoms[binding.template](state, next, binding.bound);
         },
@@ -7883,6 +8158,15 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (violations.length > 0) return;
+    if (isTakingSteps) {
+      const takersOfStep = stepTakers[compiled.taken[0]];
+      for (let position = 0; position < takersOfStep.length; position++) {
+        const taker = takersOfStep[position];
+        if (enabled[taker.position] === 0 && taker.changes(expanding.state, successor)) {
+          enabled[taker.position] = 1;
+        }
+      }
+    }
     expansion.successors++;
     const distinct = statistics.distinct;
     const index = visit(successor, expanding.state, isUnchanged);
@@ -7897,7 +8181,10 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
       !holdsActionProperties(expanding.state, successor);
     if (isViolated) violations.push({ state: successor, queued: distinct - expanding.index - 1 });
-    if (live && index !== -1) liveSuccessors.push({ index, state: successor });
+    if (live && index !== -1) {
+      liveSuccessors.push({ index, state: successor });
+      liveActions.push(compiled.taken[0]);
+    }
   };
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
@@ -7947,6 +8234,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     expansion.successors = 0;
     expansion.newStates = 0;
     liveSuccessors.length = 0;
+    liveActions.length = 0;
+    enabled.fill(0);
     compiled.next(state, onSuccessor);
     // After a violation the interpreter adds the state to the behavior graph with the successors it
     // found, which the path to the violation doesn't rebuild.
@@ -7967,7 +8256,21 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     // deadlock it reports only a violation found as it adds the deadlocked state.
     const isPeriodic = check.livenessCheck === "default";
     if (isDeadlocked && isPeriodic && live?.findViolation()) deopt();
-    if (live?.addState(index, state, liveSuccessors)) deopt();
+    if (isTakingSteps) {
+      const indexSteps = new Map<number, number[]>();
+      for (let position = 0; position < liveSuccessors.length; position++) {
+        const successor = liveSuccessors[position];
+        const steps = indexSteps.get(successor.index) ?? [];
+        steps.push(liveActions[position]);
+        indexSteps.set(successor.index, steps);
+        takenSteps.set(successor.state, steps);
+      }
+    }
+    isTaken = isTakingSteps;
+    const isLiveViolated = live?.addState(index, state, liveSuccessors);
+    isTaken = false;
+    takenSteps.clear();
+    if (isLiveViolated) deopt();
     if (isDeadlocked) {
       return getResult(statistics.distinct - index - 1, {
         deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),

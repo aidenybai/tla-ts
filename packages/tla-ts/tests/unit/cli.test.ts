@@ -300,6 +300,18 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "RecursiveSectionLevel",
+    76,
+    [
+      "Starting... (_)",
+      "Error: The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      "Note that a bug can cause TLC to incorrectly report this error.",
+      "If you believe your TLA+ or PlusCal specification to be correct,",
+      "please check if this bug described in LevelNode.java starting at line 590ff affects you.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "FailedAssert",
     14,
     [
@@ -1848,6 +1860,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking LivenessError.tla with LivenessError.cfg",
       "Checking NoNext.tla with NoNext.cfg",
       "Checking RebuildFailure.tla with RebuildFailure.cfg",
+      "Checking RecursiveSectionLevel.tla with RecursiveSectionLevel.cfg",
       "Checking SafetyProperty.tla with SafetyProperty.cfg",
       "Checking Success.tla with Success.cfg",
       "Checking Undefined.tla with Undefined.cfg",
@@ -2483,16 +2496,16 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
   });
 });
 
-// Node gives its main thread about 1 MB of stack, which Sum's recursion of 10,000 overflows, so the
-// built CLI, as Node runs it, checks on a thread with a stack of its own.
-describe("the CLI checks on a thread with a deeper stack than Node's main thread", () => {
+// TLC overflows Sum's recursion of 1,000, which Node's main thread holds, so the CLI checks a spec
+// there.
+describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC does", () => {
   const runBuiltCli = (args: string[]) =>
     spawnSync(process.execPath, [join(import.meta.dirname, "../../dist/cli.js"), ...args], {
       cwd: join(FIXTURES, "cli-stack"),
       encoding: "utf8",
     });
 
-  it("checks a recursion deeper than Node's main thread holds", () => {
+  it("checks a recursion that TLC's stack holds", () => {
     const result = runBuiltCli(["Sum.tla"]);
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
     expect(result.status).toBe(0);
@@ -2881,12 +2894,12 @@ describe("the CLI takes -checkpoint only where it writes no checkpoint", () => {
 });
 
 describe("the CLI reports a stack overflow while it prints a trace and keeps the verdict, as TLC does", () => {
-  // The CLI checks on a thread with an 8 MB stack, so the states nest 60,000 tuples deep to overflow it.
-  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 60,000 tuples deep", () => {
+  // TLC's search holds states nested 3,000 tuples deep, which its printer overflows.
+  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 3,000 tuples deep", () => {
     const directory = mkdtempSync(join(tmpdir(), "deep-difftrace-"));
     writeFileSync(
       join(directory, "M.tla"),
-      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(2000)}x${" >>".repeat(2000)}\nInv == y < 30\n====\n`,
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(100)}x${" >>".repeat(100)}\nInv == y < 30\n====\n`,
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
     const result = spawnSync(

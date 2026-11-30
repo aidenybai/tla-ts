@@ -143,6 +143,10 @@ export interface ModuleNode {
   location: SanyLocation;
   extendees: ModuleNode[];
   context: Context;
+  constantDecls: OpDeclNode[] | undefined;
+  variableDecls: OpDeclNode[] | undefined;
+  opDefs: OpDefNode[] | undefined;
+  thmOrAssDefs: ThmOrAssumpDefNode[] | undefined;
   topLevel: TopLevelNode[];
   definitions: SemanticNode[];
   opDefsInRecursiveSection: OpDefNode[];
@@ -419,19 +423,28 @@ export const getContextSymbol = (context: Context, name: string) =>
 export const getContextModule = (context: Context, name: string) =>
   getHashtableValue(context.table, MODULE_KEY_PREFIX + name, name);
 
+// SANY's ModuleNode keeps each of these arrays as its first call finds the module's context.
 export const getOpDefs = (module: ModuleNode) =>
-  module.context.symbols.filter(
+  (module.opDefs ??= module.context.symbols.filter(
     (symbol): symbol is OpDefNode => symbol.kind === "OpDef" && symbol.defKind === "UserDefined",
-  );
+  ));
 
-export const getDeclarations = (module: ModuleNode, declKind: number) =>
-  getHashtableValues(module.context.table)
+const getContextDeclarations = (context: Context, declKind: number) =>
+  getHashtableValues(context.table)
     .filter(
       (symbol): symbol is OpDeclNode => symbol.kind === "OpDecl" && symbol.declKind === declKind,
     )
     .toReversed();
 
+export const getDeclarations = (
+  module: ModuleNode,
+  declKind: typeof CONSTANT_DECL_KIND | typeof VARIABLE_DECL_KIND,
+) =>
+  declKind === CONSTANT_DECL_KIND
+    ? (module.constantDecls ??= getContextDeclarations(module.context, declKind))
+    : (module.variableDecls ??= getContextDeclarations(module.context, declKind));
+
 export const getThmOrAssumpDefs = (module: ModuleNode) =>
-  module.context.symbols.filter(
+  (module.thmOrAssDefs ??= module.context.symbols.filter(
     (symbol): symbol is ThmOrAssumpDefNode => symbol.kind === "ThmOrAssumpDef",
-  );
+  ));

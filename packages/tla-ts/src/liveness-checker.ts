@@ -71,7 +71,7 @@ interface Expansion {
   steps: Map<Value[], SpecAction[]>;
 }
 
-interface EnabledTaker {
+export interface EnabledTaker {
   position: number;
   atom: LiveAction;
 }
@@ -468,24 +468,15 @@ export const createLivenessChecks = (
   };
 };
 
-export const createLivenessChecker = (
-  properties: TemporalProperty[],
-  temporals: ScopedExpression[],
+// A fair action <<A>>_v takes a step of the graph that changes v when A is a call that Next
+// splits into and that call took the step, and ENABLED <<A>>_v holds when it took one from the
+// state, constrained or not, as its enumeration in Tool#enabled would find it, unless the call
+// branches where Next stops at the first branch that holds.
+export const getStepTakers = (
+  liveAtoms: LiveAtom[],
+  actions: SpecAction[] | undefined,
   environment: Environment,
-  search: SearchGraph<Value[]>,
-  createWriter?: (isTableau: boolean) => LivenessWriter,
-  actions?: SpecAction[],
-): LivenessChecker | undefined => {
-  if (properties.length === 0) return undefined;
-  const formula = getLiveFormula(properties, temporals, environment);
-  const isShared = isSharingResults(formula, environment);
-  const solutions = getSolutions(formula);
-  const tracing: Tracing = { atoms: getInterpretedAtoms(environment), replay: undefined };
-  const liveAtoms = getLiveAtoms(solutions);
-  // A fair action <<A>>_v takes a step of the graph that changes v when A is a call that Next
-  // splits into and that call took the step, and ENABLED <<A>>_v holds when it took one from the
-  // state, constrained or not, as its enumeration in Tool#enabled would find it, unless the call
-  // branches where Next stops at the first branch that holds.
+): [SpecAction[][], Map<SpecAction, EnabledTaker[]>] => {
   const takers = liveAtoms.map((): SpecAction[] => []);
   const enabledTakers = new Map<SpecAction, EnabledTaker[]>();
   liveAtoms.forEach((atom, position) => {
@@ -520,6 +511,24 @@ export const createLivenessChecker = (
       ]),
     );
   });
+  return [takers, enabledTakers];
+};
+
+export const createLivenessChecker = (
+  properties: TemporalProperty[],
+  temporals: ScopedExpression[],
+  environment: Environment,
+  search: SearchGraph<Value[]>,
+  createWriter?: (isTableau: boolean) => LivenessWriter,
+  actions?: SpecAction[],
+): LivenessChecker | undefined => {
+  if (properties.length === 0) return undefined;
+  const formula = getLiveFormula(properties, temporals, environment);
+  const isShared = isSharingResults(formula, environment);
+  const solutions = getSolutions(formula);
+  const tracing: Tracing = { atoms: getInterpretedAtoms(environment), replay: undefined };
+  const liveAtoms = getLiveAtoms(solutions);
+  const [takers, enabledTakers] = getStepTakers(liveAtoms, actions, environment);
   const expansion: Expansion = {
     state: undefined,
     isTaken: false,

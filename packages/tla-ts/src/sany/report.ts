@@ -2,11 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 import type { Module } from "../ast";
 import { TlaSyntaxError, PcalRuntimeError, TlaSanyFatalError } from "../errors";
+import { tokenize } from "../lexer";
 import { extractModule, parseSanyModule } from "../parser";
 import { createPcalParams } from "../pcal/ast";
 import { createPcalSession } from "../pcal/parse";
 import { validatePcalModule } from "../pcal/validate";
-import { generateSanySpecification, type SanySpecification } from "./generator";
+import { generateSanySpecification, type ParsedSource, type SanySpecification } from "./generator";
 import { checkModuleLevels } from "./levels";
 import { getSany174LexicalError } from "./lexer";
 import { lintSanyModule } from "./linter";
@@ -34,11 +35,6 @@ export interface SanyReportOptions {
   errorCodes?: number[];
   onPrint?: (text: string) => void;
   onPrintError?: (text: string) => void;
-}
-
-interface LoadedModule {
-  text: string;
-  module: Module;
 }
 
 interface Validation {
@@ -90,7 +86,8 @@ const getExtendees = (module: Module) => {
 // a module that doesn't parse is one SANY stops at before validating it.
 const parseValidatedModule = (text: string) => {
   try {
-    return parseSanyModule(text);
+    const tokens = tokenize(text);
+    return { text, module: parseSanyModule(text, tokens), tokens };
   } catch (error) {
     if (error instanceof TlaSyntaxError) return undefined;
     throw error;
@@ -100,7 +97,7 @@ const parseValidatedModule = (text: string) => {
 export const getSanyModuleName = (text: string, version?: TlcVersion) =>
   version === "1.7.4" && getSany174LexicalError(text) !== undefined
     ? undefined
-    : parseValidatedModule(text)?.name;
+    : parseValidatedModule(text)?.module.name;
 
 export const getSanyReport = (
   rootPath: string,
@@ -132,7 +129,7 @@ export const getSanyReport = (
   let isParseReported = false;
   let isParseAborted = false;
   const session = createPcalSession(createPcalParams(), log);
-  const loadedModules = new Map<string, LoadedModule>();
+  const loadedModules = new Map<string, ParsedSource>();
   const validations: Validation[] = [];
   const printValidations = () =>
     validations
@@ -185,14 +182,14 @@ export const getSanyReport = (
   };
   const loadValidatedModule = (moduleName: string, text: string) => {
     if (options.isXmlExport || loadedModules.has(moduleName)) return;
-    const module = parseValidatedModule(text);
-    if (module === undefined || module.name !== moduleName) return;
+    const parsed = parseValidatedModule(text);
+    if (parsed === undefined || parsed.module.name !== moduleName) return;
     const extenders = [...loadedModules.values()].filter((loaded) =>
       getExtendees(loaded.module).includes(moduleName),
     );
-    loadedModules.set(moduleName, { text, module });
+    loadedModules.set(moduleName, parsed);
     extenders.forEach(() => validate(moduleName));
-    getExtendees(module)
+    getExtendees(parsed.module)
       .filter((extendee) => extendee !== moduleName && loadedModules.has(extendee))
       .forEach(validate);
   };
@@ -238,6 +235,7 @@ export const getSanyReport = (
         rootFilePath: options.isXmlExport ? `${name.replace(/\.tla$/, "")}.tla` : undefined,
         version: options.version,
         rootExtendees: options.rootExtendees,
+        parsedSources: loadedModules,
         onParse: (moduleName) => {
           if (describeFile) {
             log(`Parsing file ${describeFile(moduleName, origins.get(moduleName) ?? "file")}`);

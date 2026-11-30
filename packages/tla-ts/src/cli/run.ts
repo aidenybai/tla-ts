@@ -1,6 +1,6 @@
 import { delimiter } from "node:path";
 import { getTlcVersion } from "../tlc/version";
-import { getToolsJar, reportErrors, type JavaProperties } from "./shared";
+import { getOverriddenModules, getToolsJar, reportErrors, type JavaProperties } from "./shared";
 import { checkSpecs } from "./tlc";
 import { exportXml, exportXml174 } from "./xml-exporter";
 
@@ -44,8 +44,13 @@ const run = async (args: string[]) => {
   }
   const launch = getJavaLaunch(args);
   if (launch === undefined) return checkSpecs(args, { systemProperties: new Map(), libraries: [] });
-  launch.java.tlcVersion ??= await getTlcVersion(getToolsJar(launch.java));
-  if (launch.mainClass === "tlc2.TLC") return checkSpecs(launch.args, launch.java);
+  launch.java.tlcVersion ??= getTlcVersion(getToolsJar(launch.java));
+  if (launch.mainClass === "tlc2.TLC") {
+    return checkSpecs(launch.args, {
+      ...launch.java,
+      overriddenModules: getOverriddenModules(launch.java),
+    });
+  }
   if (launch.mainClass === "tla2sany.xml.XMLExporter") {
     return reportErrors(() =>
       launch.java.tlcVersion === "1.7.4"

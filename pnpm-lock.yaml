@@ -47,9 +47,6 @@ importers:
       '@typescript/typescript6':
         specifier: 6.0.2
         version: 6.0.2
-      fflate:
-        specifier: ^0.8.3
-        version: 0.8.3
     devDependencies:
       '@types/node':
         specifier: ^22
