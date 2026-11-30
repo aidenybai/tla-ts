@@ -20,6 +20,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
 import type { CheckResult } from "../src/check";
+import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
 import { prepareRuntime, SCRIPT_STEPS } from "../src/typescript/spec/prepare";
 import { CONFORMANCE_DIRECTORY, listTest262Files, TEST262_DIRECTORY } from "./corpora";
@@ -826,6 +827,26 @@ const checkProgram = async (
         prints.push(text);
       },
     });
+    // The differential mode checks the program again with every argument and LET definition bound
+    // as a thunk, and fails the test where anything the check gives differs.
+    if (process.env.TLA_TS_DIFFERENTIAL !== undefined) {
+      const lazyPrints: string[] = [];
+      setFirstReadPassed(false);
+      const lazy = await check({ ...spec, onPrint: (text) => lazyPrints.push(text) }).finally(() =>
+        setFirstReadPassed(true),
+      );
+      const getOutcome = (run: CheckResult, runPrints: string[]) =>
+        JSON.stringify([
+          run.status,
+          run.failure?.message,
+          run.generatedStates,
+          run.distinctStates,
+          runPrints,
+        ]);
+      if (getOutcome(result, prints) !== getOutcome(lazy, lazyPrints)) {
+        return getFailedRun(id, "the check with first reads differs from the one with thunks");
+      }
+    }
     if (process.env.TLA_TS_STATS !== undefined) {
       // The spec is its root module and the program's code.
       const size = spec.source.length + (spec.loadModule("ProgramCode")?.length ?? 0);
