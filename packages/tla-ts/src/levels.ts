@@ -196,7 +196,7 @@ export interface SectionMember {
   isRechecked: boolean;
 }
 
-interface RecursiveSection {
+export interface RecursiveSection {
   location: SourceLocation;
   members: SectionMember[];
 }
@@ -2945,8 +2945,20 @@ export const createProofChecker = (
 
 // resolvedLevels holds the levels of the definitions that a pass levelled already, which the
 // checks take rather than analyze.
+export const addRecursiveSections = (
+  module: Module,
+  recursiveSections: WeakMap<Definition, SectionMember[]>,
+) => {
+  const sections = getRecursiveSections(new Map(), module.units, module.hasRecursiveLet);
+  sections.forEach((section) =>
+    section.members.forEach((member) => recursiveSections.set(member.definition, section.members)),
+  );
+  return sections;
+};
+
 export const checkModuleLevels = (
   module: Module,
+  sections: RecursiveSection[],
   context: LevelContext,
   instances: InstanceLevelCheck[],
   warnings: SanyError[],
@@ -2964,12 +2976,6 @@ export const checkModuleLevels = (
     })),
   ];
   const statementBodies = new Set(statements.map((statement) => statement.statement));
-  const sections = getRecursiveSections(new Map(), module.units, module.hasRecursiveLet);
-  sections.forEach((section) =>
-    section.members.forEach((member) =>
-      context.recursiveSections.set(member.definition, section.members),
-    ),
-  );
   // The levels of each definition, which a check of a module that extends a prepared module links.
   const levels: (OperatorLevels | undefined)[] = module.definitions.map(() => undefined);
   const createCheck = (location: SourceLocation, run: () => void) => ({

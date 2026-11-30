@@ -107,6 +107,7 @@ import {
 import { getStandardModule, getStandardRange, STANDARD_LEVELS } from "./standard-definitions";
 import { createModuleSubexpressions, resolveInstanceSubexpressions } from "./subexpressions";
 import {
+  addRecursiveSections,
   checkModuleLevels,
   createLevelAnalyzer,
   getSignatureLevels,
@@ -150,6 +151,8 @@ interface EnvironmentOptions {
   hasUserFile?: boolean;
   traceFile?: string;
   isSanyReported?: boolean;
+  // Whether SANY's checks accepted the spec, whose levels a check then doesn't check again.
+  isSanyAccepted?: boolean;
   isWarningEnabled?: boolean;
   version?: TlcVersion;
   moduleOperators?: ModuleOperator[];
@@ -2064,30 +2067,34 @@ export const createEnvironment = (
       if (!scope.isHidden) linkOrder.push(linked);
       return linked;
     }
-    scope.levelChecks.push(
-      checkModuleLevels(
-        module,
-        {
-          module: module.name,
-          constants: linked.levelConstants,
-          variables: linked.levelVariables,
-          getDefinition: (symbol) => {
-            const key = visible.get(symbol)?.key ?? symbol;
-            return getLinkedDefinition(key) ?? getReplacedLevelDefinition(key, symbol);
+    const sections = addRecursiveSections(module, recursiveSections);
+    if (!options.isSanyAccepted) {
+      scope.levelChecks.push(
+        checkModuleLevels(
+          module,
+          sections,
+          {
+            module: module.name,
+            constants: linked.levelConstants,
+            variables: linked.levelVariables,
+            getDefinition: (symbol) => {
+              const key = visible.get(symbol)?.key ?? symbol;
+              return getLinkedDefinition(key) ?? getReplacedLevelDefinition(key, symbol);
+            },
+            getQualifiedName: (symbol) => qualifiedNames.get(visible.get(symbol)?.key ?? symbol),
+            getPreparedLevels: (symbol) => preparedLevels.get(visible.get(symbol)?.key ?? symbol),
+            instances: instanceLevels.instances,
+            recursiveSections,
+            checkedNodes,
+            goalSelections,
+            statementLevels,
           },
-          getQualifiedName: (symbol) => qualifiedNames.get(visible.get(symbol)?.key ?? symbol),
-          getPreparedLevels: (symbol) => preparedLevels.get(visible.get(symbol)?.key ?? symbol),
-          instances: instanceLevels.instances,
-          recursiveSections,
-          checkedNodes,
-          goalSelections,
-          statementLevels,
-        },
-        instanceChecks.splice(firstCheck),
-        warnings,
-        leadingPlain && definitionLevels,
-      ),
-    );
+          instanceChecks.splice(firstCheck),
+          warnings,
+          leadingPlain && definitionLevels,
+        ),
+      );
+    }
     if (!scope.isHidden) linkOrder.push(linked);
     return linked;
   };

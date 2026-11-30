@@ -486,6 +486,7 @@ const checkSpec = async (
       traceSpec,
       coverage: args.coverage,
       isSanyReported: true,
+      isSanyAccepted: sany !== undefined,
       isWarningEnabled: args.isWarningEnabled,
       errorCodes: args.errorCodes,
       version,

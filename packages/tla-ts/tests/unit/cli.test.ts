@@ -299,6 +299,18 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "RecursiveSectionLevel",
+    76,
+    [
+      "Starting... (_)",
+      "Error: The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      "Note that a bug can cause TLC to incorrectly report this error.",
+      "If you believe your TLA+ or PlusCal specification to be correct,",
+      "please check if this bug described in LevelNode.java starting at line 590ff affects you.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "FailedAssert",
     14,
     [
@@ -1754,6 +1766,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking LivenessError.tla with LivenessError.cfg",
       "Checking NoNext.tla with NoNext.cfg",
       "Checking RebuildFailure.tla with RebuildFailure.cfg",
+      "Checking RecursiveSectionLevel.tla with RecursiveSectionLevel.cfg",
       "Checking SafetyProperty.tla with SafetyProperty.cfg",
       "Checking Success.tla with Success.cfg",
       "Checking Undefined.tla with Undefined.cfg",
