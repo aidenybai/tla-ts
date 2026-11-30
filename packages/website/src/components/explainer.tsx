@@ -258,23 +258,6 @@ const placeBox = (box: Element | undefined, rows: RowsBox, opacity: number) => {
 
 // How many times as fast as its timeline the clip plays, its narration with it.
 const RATE = 1.1;
-// What the browser is asked to share for a recording: this tab, with its sound, no larger than
-// the stage. A screen of twice the stage's pixels would share a picture too large for the H.264
-// level the file is made at, and a recorder past its level keeps only its first frame.
-const CAPTURE: DisplayMediaStreamOptions & { preferCurrentTab: boolean } = {
-  video: { frameRate: 60, width: { max: 1920 }, height: { max: 1080 } },
-  audio: true,
-  preferCurrentTab: true,
-};
-// The kinds of file a recording is saved as, the first the browser can make: MP4, which posts
-// anywhere, at a level that holds the stage at its frame rate, before WebM.
-const RECORDING_TYPES = [
-  "video/mp4;codecs=avc1.64002A,mp4a.40.2",
-  "video/mp4;codecs=avc1.64002A",
-  "video/webm;codecs=vp9,opus",
-  "video/webm",
-];
-
 interface PanelProps {
   mark: ReactNode;
   name: string;
@@ -401,8 +384,6 @@ export const Explainer = () => {
   const bloomRef = useRef<HTMLCanvasElement>(null);
   const narrationRef = useRef<HTMLAudioElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
-  const controlsRef = useRef<HTMLDivElement>(null);
-  const recordRef = useRef<HTMLButtonElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLParagraphElement>(null);
   const languageRef = useRef<HTMLDivElement>(null);
@@ -450,8 +431,6 @@ export const Explainer = () => {
       return;
     const narration = narrationRef.current;
     const hint = hintRef.current;
-    const controls = controlsRef.current;
-    const recordButton = recordRef.current;
     const dancer = dancerRef.current;
     const name = nameRef.current;
     const language = languageRef.current;
@@ -467,9 +446,7 @@ export const Explainer = () => {
       !language ||
       !links ||
       !tree ||
-      !violation ||
-      !controls ||
-      !recordButton
+      !violation
     )
       return;
     const glow = bloom.getContext("2d");
@@ -489,59 +466,22 @@ export const Explainer = () => {
       narration.currentTime = 0;
       narration.playbackRate = RATE;
       void narration.play();
-      hint.style.visibility = "hidden";
+      hint.style.opacity = "0";
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
     };
     addEventListener("pointerdown", startWithSound);
     addEventListener("keydown", startWithSound);
-    // Recording shares this tab with the page itself, plays the clip through once from its start,
-    // and saves what it caught as a file.
-    let recorder: MediaRecorder | undefined;
-    let saved = "";
-    const record = async () => {
-      const stream = await navigator.mediaDevices.getDisplayMedia(CAPTURE);
-      const chunks: Blob[] = [];
-      const taken = new MediaRecorder(stream, {
-        mimeType: RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
-        videoBitsPerSecond: 18_000_000,
-      });
-      taken.ondataavailable = (event) => chunks.push(event.data);
-      taken.onstop = () => {
-        for (const shared of stream.getTracks()) shared.stop();
-        const link = document.createElement("a");
-        // The file stays in memory until the next recording, since the browser reads it for the
-        // download after this returns, and one let go of before then comes out cut short.
-        URL.revokeObjectURL(saved);
-        saved = URL.createObjectURL(new Blob(chunks, { type: taken.mimeType }));
-        link.href = saved;
-        link.download = `tla-ts-explainer.${taken.mimeType.includes("mp4") ? "mp4" : "webm"}`;
-        link.click();
-        controls.style.opacity = "1";
-      };
-      controls.style.opacity = "0";
-      startWithSound();
-      // A recording handed over a second at a time is whole up to the last second it reached.
-      taken.start(1000);
-      recorder = taken;
-    };
-    const startRecording = () => void record().catch(() => undefined);
-    recordButton.addEventListener("click", startRecording);
     let frame = requestAnimationFrame(function paint(now) {
       // Read each frame, so that a recorder can step the clip through its moments.
       const held = new URLSearchParams(location.search).get("at");
       // A frame's time can be a moment before the clock read that started the loop.
       const time = held === null ? (Math.max(0, now - startedAt) * RATE) % LOOP_MS : Number(held);
-      // A recording ends a frame before the clip starts over.
-      if (recorder?.state === "recording" && (now - startedAt) * RATE >= LOOP_MS - 40) {
-        recorder.stop();
-        recorder = undefined;
-      }
       // The narration follows the clip round its loop, and stays silent on a held moment.
       if (held !== null) narration.pause();
       else if (!narration.paused && Math.abs(narration.currentTime - time / 1000) > 0.3)
         narration.currentTime = time / 1000;
-      if (held !== null) controls.style.opacity = "0";
+      if (held !== null) hint.style.opacity = "0";
       // The logo dances from the moment the title shows, in step with the clip.
       for (const part of dancer.querySelectorAll<SVGElement>("g, path"))
         part.style.animationDelay = `${-Math.max(0, time - TITLE_MS[0])}ms`;
@@ -789,6 +729,9 @@ export const Explainer = () => {
       const pressedKey = getPressedKey(0, time - PRESS_MS);
       for (const key of keys.querySelectorAll<HTMLElement>("[data-key]"))
         key.dataset.pressed = String(key.dataset.key === pressedKey);
+      // The build's renderer reads how long the clip's timeline is, and how fast it plays.
+      canvas.dataset.loop = String(LOOP_MS);
+      canvas.dataset.rate = String(RATE);
       canvas.dataset.ready = "";
       frame = requestAnimationFrame(paint);
     });
@@ -796,8 +739,6 @@ export const Explainer = () => {
       cancelAnimationFrame(frame);
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
-      recordButton.removeEventListener("click", startRecording);
-      URL.revokeObjectURL(saved);
       narration.pause();
       root.classList.toggle("dark", wasDark);
     };
@@ -1092,19 +1033,12 @@ export const Explainer = () => {
             <span className="text-foreground">TypeScript</span>
           </p>
         </div>
-        <div
-          ref={controlsRef}
-          className="absolute inset-x-0 bottom-8 flex items-center justify-center gap-6 font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
+        <p
+          ref={hintRef}
+          className="absolute inset-x-0 bottom-8 text-center font-sans text-2xl text-muted-foreground transition-opacity duration-300 ease-out"
         >
-          <p ref={hintRef}>Click for sound</p>
-          <button
-            ref={recordRef}
-            type="button"
-            className="cursor-pointer rounded-full border border-white/20 px-5 py-2 text-foreground outline-none hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            Record video
-          </button>
-        </div>
+          Click for sound
+        </p>
         <audio
           ref={narrationRef}
           src={`${import.meta.env.BASE_URL}explainer-narration.mp3`}

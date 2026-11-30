@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "pnpm font && vp dev",
     "build": "pnpm font && vp build",
+    "video": "pnpm build && node scripts/render-video.ts",
     "preview": "vp preview",
     "typecheck": "tsc --noEmit",
     "font": "bun scripts/subset-fonts.ts"
@@ -29,11 +30,13 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@tailwindcss/vite": "4.3.3",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@typescript/typescript6": "6.0.2",
     "@vitejs/plugin-react": "^5.1.0",
+    "playwright-core": "1.65.1",
     "subset-font": "^2.9.0",
     "tailwindcss": "4.3.3",
     "typescript": "^7.0.2",
