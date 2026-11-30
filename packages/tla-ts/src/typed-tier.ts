@@ -3383,6 +3383,7 @@ const getFunctionExpansion = (
 };
 
 // TLC passes an argument by name and keeps the function it names lazy, so applying it builds nothing.
+// A property's step builds the function of a substitution once, and its applications read it.
 const getNamedFunction = (
   program: Program,
   name: string,
@@ -3390,6 +3391,7 @@ const getNamedFunction = (
 ): Definition | undefined => {
   const binding = scope.get(name);
   if (binding) {
+    if (binding.kind === "Code" && binding.next) return undefined;
     const source = binding.kind === "Code" ? binding.source : binding;
     if (!source || source.definition.params.length > 0) return undefined;
     const body = source.definition.body;
