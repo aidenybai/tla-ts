@@ -267,7 +267,10 @@ export const generateSanySpecification = (
   getId();
   const builtinsByName = new Map(builtins.map((builtin) => [builtin.name, builtin]));
   const externalModules = new Map<string, ModuleNode>();
-  const sources = new Map<string, { file: SourceFile; module: Module }>();
+  const sources = new Map<
+    string,
+    { file: SourceFile; module: Module; dependencies: ReturnType<typeof getDependencies> }
+  >();
 
   const parseSource = (name: string, text: string) => {
     const file = (name === options.rootFileName && options.rootFilePath) || `${name}.tla`;
@@ -301,7 +304,11 @@ export const generateSanySpecification = (
         undefined,
       );
     }
-    const entry = { file: createSourceFile(module.name, text, parsed.tokens), module };
+    const entry = {
+      file: createSourceFile(module.name, text, parsed.tokens),
+      module,
+      dependencies: getModuleDependencies(name, module),
+    };
     sources.set(name, entry);
     return entry;
   };
@@ -320,7 +327,7 @@ export const generateSanySpecification = (
     if (visiting.has(name)) return;
     visiting.add(name);
     path.push(name);
-    const dependencies = getModuleDependencies(name, getSource(name, text, importer).module);
+    const dependencies = getSource(name, text, importer).dependencies;
     [...dependencies.extendees, ...dependencies.instancees].forEach((dependency) =>
       calculateDependencies(dependency, loadModule(dependency), name),
     );
@@ -337,7 +344,7 @@ export const generateSanySpecification = (
     const entry = sources.get(name);
     if (!entry || visited.has(name)) return undefined;
     visited.add(name);
-    const dependencies = getModuleDependencies(name, entry.module);
+    const dependencies = entry.dependencies;
     const unresolved = dependencies[kind].find((dependency) => !isResolved(name, dependency));
     if (unresolved !== undefined) {
       const namingModule = dependencies.importers.get(unresolved) ?? name;
