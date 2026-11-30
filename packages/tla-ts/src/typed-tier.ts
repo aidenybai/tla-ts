@@ -17,7 +17,13 @@ import {
   type SourceLocation,
 } from "./ast";
 import { invertBits, shiftRight } from "./community-modules";
-import { isConstantLevel, isExpressionImpure } from "./dependencies";
+import {
+  getDefinitionLevel,
+  isConstantLevel,
+  isExpressionImpure,
+  isImpureDefinition,
+} from "./dependencies";
+import { VARIABLE_LEVEL } from "./levels";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import {
   createLiveGraph,
@@ -1495,6 +1501,13 @@ interface Frame {
   isEnumerated?: boolean;
   // TLC's operators of an INSTANCE read the substitutions that their caller in the instance bound.
   substitutions?: ReadonlyMap<Expression, Binding>;
+  stateFunctions?: StateFunctionBindings[];
+}
+
+interface StateFunctionBindings {
+  variables: string[];
+  names: LazyDefinition[];
+  bindings: Map<Definition, Compiled>;
 }
 
 const getVariableCodes = (program: Program) =>
@@ -1518,6 +1531,7 @@ const getNextFrame = (frame: Frame): Frame => ({
   variables: frame.primed.map((code) => code ?? UNASSIGNED_CODE),
   isNext: true,
   isCompiledTwice: frame.isCompiledTwice,
+  stateFunctions: frame.stateFunctions,
 });
 
 const withBinding = (scope: TierScope, name: string, binding: Binding): TierScope =>
@@ -1959,6 +1973,30 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
         program,
         startup ?? evaluateConstant(program, definition.body, new Map()),
       );
+    }
+    const shared =
+      frame.isEnumerated || frame.isCompiledTwice
+        ? undefined
+        : frame.stateFunctions?.find((candidate) =>
+            candidate.variables.every((variable, index) => variable === frame.variables[index]),
+          );
+    if (
+      shared &&
+      definition.kind === "Operator" &&
+      !definition.isRecursive &&
+      getDefinitionLevel(definition, program.environment) === VARIABLE_LEVEL &&
+      !isImpureDefinition(definition, program.environment)
+    ) {
+      const bound = shared.bindings.get(definition);
+      if (bound) return bound;
+      const value = inline(program, definition, () =>
+        compileValue(program, definition.body, { ...frame, scope: new Map() }),
+      );
+      const name = getName(program, "l");
+      shared.names.push({ name, value });
+      const compiled = { type: value.type, emit: () => getLazyCode(name) };
+      shared.bindings.set(definition, compiled);
+      return compiled;
     }
     return inline(program, definition, () =>
       compileValue(program, definition.body, { ...frame, scope: new Map() }),
@@ -7015,15 +7053,22 @@ const compileSpec = (
   const constraints = check.constraints.map((expression) => compilePredicate(expression));
   const successor = program.variableTypes.map(() => getName(program, "n"));
   // [A]_v holds when A does or v is unchanged.
+  const getStateFunctionBindings = (variables: string[]): StateFunctionBindings[] =>
+    [variables, successor].map((codes) => ({ variables: codes, names: [], bindings: new Map() }));
+  const getStateFunctionNames = (stateFunctions: StateFunctionBindings[]) =>
+    stateFunctions.flatMap((shared) => shared.names);
   const actionProperties = check.actionProperties.map((property) => {
+    const stateFunctions = getStateFunctionBindings(getVariableCodes(program));
     const frame = bindSubstitutions(program, {
       scope: getCheckScope(program, property.scope),
       primed: successor,
       variables: getVariableCodes(program),
       isNext: false,
+      stateFunctions,
     });
     return {
       names: frame.names,
+      stateFunctions,
       action: expectBool(compileValue(program, property.action, frame)),
       unchanged: compileUnchanged(program, property.subscript, frame),
     };
@@ -7031,6 +7076,7 @@ const compileSpec = (
   const liveAtoms = temporalAtoms.map((atom) => {
     const scope = getCheckScope(program, atom.scope);
     const variables = getVariableCodes(program);
+    const stateFunctions = getStateFunctionBindings(variables);
     if (atom.kind === "State") {
       const holds = expectBool(
         compileValue(program, atom.expression, {
@@ -7038,11 +7084,12 @@ const compileSpec = (
           primed: unprimed,
           variables,
           isNext: false,
+          stateFunctions,
         }),
       );
-      return () => holds.emit();
+      return { stateFunctions, emit: () => holds.emit() };
     }
-    const frame = { scope, primed: successor, variables, isNext: false };
+    const frame = { scope, primed: successor, variables, isNext: false, stateFunctions };
     if (atom.kind === "Enabled") {
       // A fairness condition's step is <<A>>_v, whose successors are those of A that change v.
       const angle = atom.step.kind === "AngleAction" ? atom.step : undefined;
@@ -7058,10 +7105,13 @@ const compileSpec = (
       const assigned = names.map((name) => `(${name} ?? H.deopt())`);
       const unchanged =
         angle && compileUnchanged(program, angle.subscript, { ...frame, primed: assigned });
-      return () =>
-        unchanged
-          ? getEnabledCode(step, `([${names.join(", ")}]) => !(${unchanged.emit()})`)
-          : getEnabledCode(step);
+      return {
+        stateFunctions,
+        emit: () =>
+          unchanged
+            ? getEnabledCode(step, `([${names.join(", ")}]) => !(${unchanged.emit()})`)
+            : getEnabledCode(step),
+      };
     }
     const unchanged = atom.subscript && compileUnchanged(program, atom.subscript, frame);
     // The next-state action takes each step of the graph, so <<Next>>_v holds of a step that changes
@@ -7073,9 +7123,12 @@ const compileSpec = (
       atom.expression.name === check.next.name &&
       !isExpressionImpure([check.next], program.environment, "any") &&
       !isExpressionImpure([check.next], program.environment, "replayed");
-    if (unchanged && isNext) return () => `!(${unchanged.emit()})`;
+    if (unchanged && isNext) return { stateFunctions, emit: () => `!(${unchanged.emit()})` };
     const action = expectBool(compileValue(program, atom.expression, frame));
-    return () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit());
+    return {
+      stateFunctions,
+      emit: () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit()),
+    };
   });
   const liveChanges = actions
     ? temporalAtoms.map((atom) => {
@@ -7243,7 +7296,7 @@ const compileSpec = (
   const constraintCodes = constraints.map(getStatePredicate);
   const liveAtomCodes = liveAtoms.map(
     (atom) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${atom()}; }`,
+      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(atom.stateFunctions))} return ${atom.emit()}; }`,
   );
   const liveChangeCodes = liveChanges.map(
     (change) =>
@@ -7251,7 +7304,7 @@ const compileSpec = (
   );
   const actionPropertyCodes = actionProperties.map(
     (property) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(property.names)} return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
+      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations([...getStateFunctionNames(property.stateFunctions), ...property.names])} return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
   );
   const values = program.plains.values;
   const ranks = new Int32Array(values.length);
