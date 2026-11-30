@@ -42,7 +42,7 @@ const run = async (args: string[]) => {
   }
   const launch = getJavaLaunch(args);
   if (launch === undefined) return checkSpecs(args, { libraries: [] });
-  launch.java.tlcVersion ??= await getTlcVersion(getToolsJar(launch.java));
+  launch.java.tlcVersion ??= getTlcVersion(getToolsJar(launch.java));
   if (launch.mainClass === "tlc2.TLC") return checkSpecs(launch.args, launch.java);
   if (launch.mainClass === "tla2sany.xml.XMLExporter") {
     return reportErrors(() =>
