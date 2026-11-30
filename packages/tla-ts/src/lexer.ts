@@ -332,6 +332,7 @@ const CODE_RETURN = 13;
 const CODE_SPACE = 32;
 const CODE_QUOTE = 34;
 const CODE_OPEN_PAREN = 40;
+const CODE_CLOSE_PAREN = 41;
 const CODE_STAR = 42;
 const CODE_DASH = 45;
 const CODE_DOT = 46;
@@ -549,22 +550,31 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
       continue;
     }
     if (code === CODE_BACKSLASH && source.charCodeAt(index + 1) === CODE_STAR) {
-      const lineEnd = skipWhile(source, index, (next) => next !== "\n" && next !== "\r");
-      advanceOver(lineEnd - index);
+      while (index < source.length) {
+        const next = source.charCodeAt(index);
+        if (next === CODE_NEWLINE || next === CODE_RETURN) break;
+        index++;
+      }
       continue;
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
       let depth = 0;
       do {
         if (index >= source.length) throw createError("Unterminated comment");
-        if (source.startsWith("(*", index)) {
+        const current = source.charCodeAt(index);
+        const following = source.charCodeAt(index + 1);
+        if (current === CODE_OPEN_PAREN && following === CODE_STAR) {
           depth++;
-          advanceOver(2);
-        } else if (source.startsWith("*)", index)) {
+          index += 2;
+        } else if (current === CODE_STAR && following === CODE_CLOSE_PAREN) {
           depth--;
-          advanceOver(2);
+          index += 2;
         } else {
-          advanceOver(1);
+          if (current === CODE_NEWLINE || (current === CODE_RETURN && following !== CODE_NEWLINE)) {
+            line++;
+            lineStart = index + 1;
+          }
+          index++;
         }
       } while (depth > 0);
       continue;
