@@ -13,7 +13,7 @@ import {
   type StepBody,
 } from "../ast";
 import { TlaMissingModuleError, TlaSanyFatalError, TlaSyntaxError } from "../errors";
-import { tokenize } from "../lexer";
+import { tokenize, type Token } from "../lexer";
 import { parseSanyModule } from "../parser";
 import { compareLocations, isBefore } from "../resolve";
 import { createBuiltins } from "./builtins";
@@ -73,6 +73,12 @@ export interface SanySpecification {
   messages: SanyMessage[];
 }
 
+export interface ParsedSource {
+  text: string;
+  module: Module;
+  tokens: Token[];
+}
+
 interface SanyGenerationOptions {
   rootFileName?: string;
   rootFilePath?: string;
@@ -81,6 +87,8 @@ interface SanyGenerationOptions {
   onModule?: (module: ModuleNode, messages: SanyMessage[]) => void;
   version?: TlcVersion;
   rootExtendees?: string[];
+  // Modules a caller already parsed, by name, which the generator reads instead of parsing their text again.
+  parsedSources?: ReadonlyMap<string, ParsedSource>;
 }
 
 interface UnresolvedName {
@@ -278,6 +286,8 @@ export const generateSanySpecification = (
       new TlaSanyFatalError(`Could not parse module ${name} from file ${file}`, name, parseError);
     const lexicalError = options.version === "1.7.4" ? getSany174LexicalError(text) : undefined;
     if (lexicalError !== undefined) throw getParseFailure(lexicalError);
+    const parsed = options.parsedSources?.get(name);
+    if (parsed?.text === text) return parsed;
     // HACK: the parser's errors are not SANY's, so a module that fails to parse gets the report of
     // SANY's parser, or the parser's own where SANY's parser would accept the module.
     try {
