@@ -44,7 +44,7 @@ const SNIPPET = {
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 28_900;
+const LOOP_MS = 28_000;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -68,7 +68,7 @@ const TAIL_MS = 4100;
 const SEARCHED_MS = [17_200, 17_220];
 const SPREAD_MS = [100, 3000];
 const CHECKED_MS = [2800, 3900];
-const TITLE_MS = [23_400, 24_300];
+const TITLE_MS = [22_500, 23_400];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 1];
