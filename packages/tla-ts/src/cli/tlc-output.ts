@@ -583,7 +583,10 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
 export const printResult = (result: CheckResult, printer: MessagePrinter, timing: Timing) => {
   const print = printer.print;
   if (result.failure) {
-    printFailure(result.failure, printer);
+    // TLC's DoInitFunctor prints each initial state that runs out of memory as it finds it, which the check reports as progress.
+    if (result.failure.code !== MESSAGE_CODE.outOfMemoryTooManyInit) {
+      printFailure(result.failure, printer);
+    }
   } else if (result.violation) {
     if (!printViolation(result.status, result.violation, printer)) return;
     const additionalViolation = result.additionalViolation;

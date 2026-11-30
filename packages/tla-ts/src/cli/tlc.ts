@@ -19,13 +19,14 @@ import {
   TlaFeatureUnsupportedError,
   TlaFileError,
   TlaMissingCheckpointError,
+  TlaOutOfMemoryError,
   TlaSyntaxError,
   createStackOverflowError,
   getUnexpectedException,
   isStackOverflow,
   TlaSanyFatalError,
 } from "../errors";
-import { EXIT_STATUS } from "../exit-codes";
+import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
@@ -48,6 +49,7 @@ import {
   MESSAGE_CODE,
   MESSAGE_LEVEL,
   type MessagePrinter,
+  OUT_OF_MEMORY_MESSAGE,
   zeroPad,
 } from "../tlc/messages";
 import { getRuntimeInvariants } from "./runtime-invariants";
@@ -567,7 +569,11 @@ const checkSpec = async (
     writeTraceExplorationSpec(result.traceSpec);
     return result.failure?.exitCode ?? EXIT_CODES[result.status];
   } catch (caught) {
-    const error = isStackOverflow(caught) ? createStackOverflowError() : caught;
+    const error = isStackOverflow(caught)
+      ? createStackOverflowError()
+      : caught instanceof TlaOutOfMemoryError
+        ? setExitCode(new TlaEvaluationError(OUT_OF_MEMORY_MESSAGE), EXIT_STATUS.error)
+        : caught;
     if (!(error instanceof TlaError)) throw error;
     if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
     if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);

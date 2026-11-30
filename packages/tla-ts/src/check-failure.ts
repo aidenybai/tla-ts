@@ -6,6 +6,7 @@ import {
   isStackOverflow,
   TlaEvaluationError,
   TlaModuleError,
+  TlaOutOfMemoryError,
   UNEXPECTED_EVAL_EXCEPTION,
 } from "./errors";
 import {
@@ -97,7 +98,11 @@ export const getReplayFailure = (
     return undefined;
   } catch (error) {
     if (isStackOverflow(error)) return { callStack: [], fingerprint: undefined };
-    if (!(error instanceof TlaEvaluationError) || !callStack) return undefined;
+    if (!callStack) return undefined;
+    if (error instanceof TlaOutOfMemoryError) {
+      return { callStack: callStack.expressions, fingerprint: callStack.fingerprint };
+    }
+    if (!(error instanceof TlaEvaluationError)) return undefined;
     return {
       callStack: callStack.expressions,
       fingerprint: callStack.fingerprint,
