@@ -125,6 +125,9 @@ interface TupType {
   elements: Type[];
   minimum: number;
   isNullable: boolean;
+  // A value of unknown type whose positions are read, which gains each position read until it meets
+  // a tuple whose length is known.
+  isOpen: boolean;
   target: Type | undefined;
 }
 
@@ -407,8 +410,21 @@ const createTupleType = (elements: Type[]): TupType => ({
   elements,
   minimum: elements.length,
   isNullable: false,
+  isOpen: false,
   target: undefined,
 });
+
+// In the pass that keeps tuples apart, a value of unknown type whose position is read is a tuple of
+// at least that many positions.
+const openTuple = (type: Type, length: number) => {
+  if (type.kind === "Var") {
+    unify(type, { ...createTupleType(Array.from({ length }, createVar)), isOpen: true });
+    return;
+  }
+  if (type.kind !== "Tup" || !type.isOpen) return;
+  while (type.elements.length < length) type.elements.push(createVar());
+  type.minimum = type.elements.length;
+};
 
 const isFixedTuple = (type: TupType) => type.minimum === type.elements.length && !type.isNullable;
 
@@ -480,6 +496,18 @@ const unify = (left: Type, right: Type): void => {
     return unify(rightType, leftType);
   }
   if (leftType.kind === "Tup" || rightType.kind === "Tup") {
+    if (
+      leftType.kind === "Tup" &&
+      rightType.kind === "Tup" &&
+      (leftType.isOpen || rightType.isOpen)
+    ) {
+      const [open, other] = leftType.isOpen ? [leftType, rightType] : [rightType, leftType];
+      if (!other.isOpen && open.elements.length > other.elements.length) return unsupported();
+      openTuple(other, open.elements.length);
+      open.target = other;
+      open.elements.forEach((element, index) => unify(other.elements[index], element));
+      return;
+    }
     if (
       leftType.kind === "Tup" &&
       rightType.kind === "Tup" &&
@@ -4589,27 +4617,27 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         throw SPARSE;
       }
       const [position] = expression.args;
-      if (
-        tuple.kind === "Tup" &&
+      const index =
         expression.args.length === 1 &&
         position.kind === "Number" &&
         Number.isInteger(position.value) &&
-        position.value >= 1 &&
-        position.value <= tuple.elements.length
-      ) {
+        position.value >= 1
+          ? position.value
+          : undefined;
+      if (index !== undefined && program.plains.isTupled) openTuple(tuple, index);
+      const positioned = resolveType(target.type);
+      if (positioned.kind === "Tup" && index !== undefined && index <= positioned.elements.length) {
         // A tuple that became a sequence, or that varies, may be shorter than the position.
         const isPresent = () => {
           const resolved = resolveType(target.type);
-          return (
-            resolved.kind === "Tup" && !resolved.isNullable && position.value <= resolved.minimum
-          );
+          return resolved.kind === "Tup" && !resolved.isNullable && index <= resolved.minimum;
         };
         return {
-          type: tuple.elements[position.value - 1],
+          type: positioned.elements[index - 1],
           emit: () =>
             isPresent()
-              ? `(${target.emit()})[${position.value - 1}]`
-              : `H.at(${readSequence(program, target.type, target.emit())}, ${position.value - 1})`,
+              ? `(${target.emit()})[${index - 1}]`
+              : `H.at(${readSequence(program, target.type, target.emit())}, ${index - 1})`,
           isInfallible: () => isPresent() && isInfallible(target),
         };
       }

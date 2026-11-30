@@ -145,6 +145,7 @@ describe("typed tier matches TLC", () => {
     ["TupleFunctions", 14],
     ["PendingRequests", 2523],
     ["SwappedValues", 3],
+    ["QueuedPairs", 353],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
