@@ -57,7 +57,7 @@ import {
   getFingerprintTables,
   getExtension,
 } from "./tlc/fingerprint";
-import { OUT_DEGREE_BUCKETS } from "./tlc/summary";
+import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
   compareValues,
   createFunction,
@@ -7876,10 +7876,13 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     page[offset + 1] = high;
     bucket.size += 2;
   };
-  // TLC's fingerprints of the states are taken a page at a time, as the page is reused or at the end.
-  const addFingerprints = (data: Uint8Array, end: number) => {
-    const cursor: Cursor = { data, position: 0 };
-    while (cursor.position < end) addFingerprint(compiled.decode(cursor));
+  // TLC's fingerprints of the states are taken a page at a time as the page is reused, until TLC
+  // would print its estimate of a collision from them, and from then on as the search reads them.
+  let isFingerprintedOnRead = false;
+  // The reader reads the states again, so that compiled.decode sees one shape of cursor.
+  const addFingerprints = (start: number, end: number) => {
+    reader.position = start;
+    while (reader.position < end) addFingerprint(compiled.decode(reader));
   };
   // Returns the index of a state in the model, or -1 for a state outside it.
   // TLC's fingerprint of each state stored, by its index, which orders the successors a liveness
@@ -7911,14 +7914,24 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   };
   const readState = () => {
     if (reader.position === keys.ends[reader.page]) {
-      if (check.isFingerprinted) addFingerprints(keys.pages[reader.page], reader.position);
+      if (check.isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
       keys.spares.push(keys.pages[reader.page]);
       keys.pages[reader.page] = EMPTY_PAGE;
       reader.page++;
       reader.data = keys.pages[reader.page];
       reader.position = 0;
     }
-    return compiled.decode(reader);
+    if (
+      !isFingerprintedOnRead &&
+      check.isFingerprinted &&
+      isActualProbabilityShown(statistics.distinct, statistics.generated)
+    ) {
+      addFingerprints(0, reader.position);
+      isFingerprintedOnRead = true;
+    }
+    const state = compiled.decode(reader);
+    if (isFingerprintedOnRead) addFingerprint(state);
+    return state;
   };
   // The states on the path to a state, given the number of states expanded.
   const getPathIndexes = (index: number, expanded: number) => {
@@ -8089,7 +8102,9 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     ...paths,
     forEachFingerprintRun: (visit) => {
       for (let page = reader.page; page < keys.pages.length; page++) {
-        addFingerprints(keys.pages[page], keys.ends[page] ?? keys.size);
+        const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
+        reader.data = keys.pages[page];
+        addFingerprints(start, keys.ends[page] ?? keys.size);
       }
       fingerprints.forEach((bucket) => {
         const run = new BigInt64Array(bucket.size >> 1);
