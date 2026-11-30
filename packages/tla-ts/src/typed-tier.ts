@@ -370,6 +370,8 @@ const MAXIMUM_INSERTION_SORT = 16;
 const MAXIMUM_MOVES_PER_ELEMENT = 8;
 const MAXIMUM_SCANNED_KEYS = 16;
 const MAXIMUM_SEQUENCES = 1 << 20;
+// An operator whose body applies another twice, nested n deep, inlines 2^n bodies.
+const MAXIMUM_INLINES = 10_000;
 const MASK_BITS = 31;
 const MAXIMUM_INTEGER = 2147483647;
 const MINIMUM_INTEGER = -2147483648;
@@ -1285,6 +1287,7 @@ interface Program {
   enabledTypes: Type[];
   names: { count: number };
   inlining: Definition[];
+  inlineCount: number;
   recursions: Map<Definition, Recursion>;
   // The functions counting the ways the LET functions being compiled hold as actions.
   ways: Map<Definition, string>;
@@ -1813,6 +1816,8 @@ const inline = <Result>(program: Program, definition: Definition, compile: () =>
   const isRecursive =
     definition.isRecursive || (definition.kind === "Function" && definition.isSelfReferential);
   if (isRecursive && program.inlining.includes(definition)) return unsupported();
+  program.inlineCount++;
+  if (program.inlineCount > MAXIMUM_INLINES) return unsupported();
   program.inlining.push(definition);
   const result = compile();
   program.inlining.pop();
@@ -7874,6 +7879,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     ),
     names: { count: 0 },
     inlining: [],
+    inlineCount: 0,
     recursions: new Map(),
     ways: new Map(),
     isGuessing: plains.isGuessed,
