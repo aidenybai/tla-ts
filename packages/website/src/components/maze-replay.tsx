@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { StateFan } from "./state-fan";
+import { StateTree } from "./state-tree";
 
 // How long the robot spends on each move of the search it plays back.
 const TRY_MS = 115;
@@ -38,15 +38,15 @@ export const MazeReplay = (props: MazeReplayProps) => {
   const triedCount = isDone ? states.length : attempt + 1;
   return (
     <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3">
-      <StateFan states={states} triedCount={triedCount} stepMs={TRY_MS} isStill={isReduced} />
-      <p
-        aria-live="polite"
-        className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0"
-      >
-        {isDone
-          ? `Tried ${states.length} squares. Reached the heart in ${props.search.states.length - 1} moves.`
-          : `Trying move ${triedCount} of ${states.length}.`}
-      </p>
+      <StateTree states={states} triedCount={triedCount} stepMs={TRY_MS} isStill={isReduced} />
+      {!isDone && (
+        <p
+          aria-live="polite"
+          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0"
+        >
+          {`Trying move ${triedCount} of ${states.length}.`}
+        </p>
+      )}
     </div>
   );
 };
