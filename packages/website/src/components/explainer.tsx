@@ -258,34 +258,22 @@ const placeBox = (box: Element | undefined, rows: RowsBox, opacity: number) => {
 
 // How many times as fast as its timeline the clip plays, its narration with it.
 const RATE = 1.1;
-// What the browser is asked to share for a recording: this tab, with its sound.
+// What the browser is asked to share for a recording: this tab, with its sound, no larger than
+// the stage. A screen of twice the stage's pixels would share a picture too large for the H.264
+// level the file is made at, and a recorder past its level keeps only its first frame.
 const CAPTURE: DisplayMediaStreamOptions & { preferCurrentTab: boolean } = {
-  video: { frameRate: 60 },
+  video: { frameRate: 30, width: { max: 1920 }, height: { max: 1080 } },
   audio: true,
   preferCurrentTab: true,
 };
 // The kinds of file a recording is saved as, the first the browser can make: MP4, which posts
-// anywhere, before WebM.
+// anywhere, at a level that holds the stage at its frame rate, before WebM.
 const RECORDING_TYPES = [
-  "video/mp4;codecs=avc1.640028,mp4a.40.2",
-  "video/mp4",
+  "video/mp4;codecs=avc1.64002A,mp4a.40.2",
+  "video/mp4;codecs=avc1.64002A",
   "video/webm;codecs=vp9,opus",
   "video/webm",
 ];
-
-interface CroppableTrack extends MediaStreamTrack {
-  cropTo: (target: unknown) => Promise<void>;
-}
-
-interface CropTargetMaker {
-  fromElement: (element: Element) => Promise<unknown>;
-}
-
-// Chromium alone can cut a shared tab down to one element of it.
-const isCroppable = (track: MediaStreamTrack): track is CroppableTrack => "cropTo" in track;
-
-const isCropTargetMaker = (value: unknown): value is CropTargetMaker =>
-  typeof value === "function" && "fromElement" in value;
 
 interface PanelProps {
   mark: ReactNode;
@@ -415,7 +403,6 @@ export const Explainer = () => {
   const hintRef = useRef<HTMLParagraphElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const recordRef = useRef<HTMLButtonElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLParagraphElement>(null);
   const languageRef = useRef<HTMLDivElement>(null);
@@ -465,7 +452,6 @@ export const Explainer = () => {
     const hint = hintRef.current;
     const controls = controlsRef.current;
     const recordButton = recordRef.current;
-    const stage = stageRef.current;
     const dancer = dancerRef.current;
     const name = nameRef.current;
     const language = languageRef.current;
@@ -483,8 +469,7 @@ export const Explainer = () => {
       !tree ||
       !violation ||
       !controls ||
-      !recordButton ||
-      !stage
+      !recordButton
     )
       return;
     const glow = bloom.getContext("2d");
@@ -510,20 +495,16 @@ export const Explainer = () => {
     };
     addEventListener("pointerdown", startWithSound);
     addEventListener("keydown", startWithSound);
-    // Recording shares this tab with the page itself, cut down to the stage where the browser can
-    // do that, plays the clip through once from its start, and saves what it caught as a file.
+    // Recording shares this tab with the page itself, plays the clip through once from its start,
+    // and saves what it caught as a file.
     let recorder: MediaRecorder | undefined;
     let saved = "";
     const record = async () => {
       const stream = await navigator.mediaDevices.getDisplayMedia(CAPTURE);
-      const track = stream.getVideoTracks()[0];
-      const cropTarget: unknown = Reflect.get(globalThis, "CropTarget");
-      if (isCroppable(track) && isCropTargetMaker(cropTarget))
-        await track.cropTo(await cropTarget.fromElement(stage));
       const chunks: Blob[] = [];
       const taken = new MediaRecorder(stream, {
         mimeType: RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
-        videoBitsPerSecond: 16_000_000,
+        videoBitsPerSecond: 12_000_000,
       });
       taken.ondataavailable = (event) => chunks.push(event.data);
       taken.onstop = () => {
@@ -540,7 +521,8 @@ export const Explainer = () => {
       };
       controls.style.opacity = "0";
       startWithSound();
-      taken.start();
+      // A recording handed over a second at a time is whole up to the last second it reached.
+      taken.start(1000);
       recorder = taken;
     };
     const startRecording = () => void record().catch(() => undefined);
@@ -824,7 +806,6 @@ export const Explainer = () => {
   return (
     <main className="dark fixed inset-0 flex cursor-none items-center justify-center overflow-hidden bg-black">
       <div
-        ref={stageRef}
         style={{ width: STAGE.width, height: STAGE.height, zoom: scale }}
         className="relative shrink-0 overflow-hidden bg-black"
       >
