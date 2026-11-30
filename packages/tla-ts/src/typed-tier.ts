@@ -2326,14 +2326,17 @@ const getFunctionSetBound = (
     const elements = isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
     const map = getMap(type);
     if (map && type.kind === "Fn") return unsupported();
-    const functions = !map
-      ? "sequences"
-      : isMask(map.keys, program.plains)
-        ? "functionsMask"
-        : "functions";
+    if (!map) return getSequenceLoop(program, name, elements, getLimits());
+    const functions = isMask(map.keys, program.plains) ? "functionsMask" : "functions";
     return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
   },
 });
+
+const getSequenceLoop = (program: Program, name: string, elements: string, limits: string) => {
+  const items = getName(program, "a");
+  const positions = getName(program, "p");
+  return `for (let ${items} = ${elements}, ${positions} = H.odometer(${items}, ${limits}), ${name}; ${positions} !== undefined && ((${name} = H.pick(${items}, ${positions})), true); ${positions} = H.advance(${positions}, ${items}.length))`;
+};
 
 const compileBound = (program: Program, setExpression: Expression, frame: Frame): SetLoop => {
   if (isConstantExpression(program, setExpression, frame.scope)) {
@@ -6445,15 +6448,31 @@ const HELPERS = {
   // TLC enumerates [low..high -> S] varying the last argument fastest.
   intervalEnd: (elements: Plain[]) =>
     elements.every((element, index) => element === index + 1) ? elements.length : deopt(),
-  sequences: (elements: Plain[], low: number, high: number) => {
+  odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
     if (length > 0 && low !== 1) deopt();
     if (elements.length ** length > Math.min(MAXIMUM_SEQUENCES, getMaximumSetSize())) deopt();
-    const positions = Array.from({ length }, () => 0);
+    return length > 0 && elements.length === 0 ? undefined : Array.from({ length }, () => 0);
+  },
+  pick: (elements: Plain[], positions: number[]) => {
+    // eslint-disable-next-line unicorn/no-new-array
+    const sequence = new Array<Plain>(positions.length);
+    for (let index = 0; index < positions.length; index++) {
+      sequence[index] = elements[positions[index]];
+    }
+    return sequence;
+  },
+  advance: (positions: number[], base: number) =>
+    advanceOdometer(positions, base) ? positions : undefined,
+  sequences: (elements: Plain[], low: number, high: number) => {
     const sequences: Plain[][] = [];
-    if (length > 0 && elements.length === 0) return sequences;
-    do sequences.push(positions.map((position) => elements[position]));
-    while (advanceOdometer(positions, elements.length));
+    for (
+      let positions = HELPERS.odometer(elements, low, high);
+      positions !== undefined;
+      positions = HELPERS.advance(positions, elements.length)
+    ) {
+      sequences.push(HELPERS.pick(elements, positions));
+    }
     return sequences;
   },
   same: isSame,
