@@ -3109,7 +3109,9 @@ const compileMembership = (
     }
     if (getSize(value) > MAXIMUM_CONSTANT_SET) return unsupported();
     const elements = getElements(value);
-    if (elements.length === 0) return { type: createBool(), emit: () => "false" };
+    if (elements.length === 0) {
+      return { type: createBool(), emit: () => `(${element.emit()}, false)` };
+    }
     elements.forEach((inner) => unify(element.type, getValueType(inner, program.plains)));
     const bounds = getIntervalBounds(elements);
     if (bounds) {

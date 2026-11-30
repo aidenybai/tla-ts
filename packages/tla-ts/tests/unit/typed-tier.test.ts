@@ -176,6 +176,7 @@ describe("typed tier matches TLC", () => {
     ["MissingSegmentRead", "error", undefined],
     ["UnenumerableImages", "error", undefined],
     ["TupleDomain", "error", undefined],
+    ["EmptyMembership", "error", undefined],
   ])("reports the property %s violates, as TLC does", async (name, status, property) => {
     const result = await checkFixture(name, true);
     expect([result.status, result.violation?.name]).toEqual([status, property]);
