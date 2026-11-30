@@ -65,7 +65,7 @@ export const Maze = (props: MazeProps) => {
   return (
     <div
       ref={rootRef}
-      className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-start max-sm:gap-x-3"
+      className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3"
     >
       <MazeBoard
         label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
@@ -86,7 +86,7 @@ export const Maze = (props: MazeProps) => {
           );
           if (direction) call(direction);
         }}
-        className={cn("max-sm:row-span-2", hasBug && "motion-safe:animate-shake")}
+        className={cn(hasBug && "motion-safe:animate-shake")}
       >
         <button
           type="button"
@@ -119,7 +119,7 @@ export const Maze = (props: MazeProps) => {
           </p>
         )}
       </MazeBoard>
-      <div className="hidden pointer-coarse:grid grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:row-start-2 max-sm:self-end max-sm:justify-self-start">
+      <div className="hidden pointer-coarse:grid grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:justify-self-start">
         {DIRECTIONS.map((direction) => (
           <Button
             key={direction.name}
@@ -135,14 +135,6 @@ export const Maze = (props: MazeProps) => {
           </Button>
         ))}
       </div>
-      <p
-        aria-live="polite"
-        className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground max-sm:col-start-2 max-sm:row-start-1 max-sm:px-0"
-      >
-        {hasBug
-          ? "The wall has a gap. Run the code, and TLA-ts finds it without being told."
-          : "Walls are meant to close the heart in. Find a way to it."}
-      </p>
     </div>
   );
 };
