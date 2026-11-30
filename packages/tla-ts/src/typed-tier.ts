@@ -56,6 +56,7 @@ import {
   FINGERPRINT_CODE,
   getFingerprintTables,
   getExtension,
+  getZeroRunTables,
 } from "./tlc/fingerprint";
 import { isActualProbabilityShown, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
@@ -367,6 +368,8 @@ const MASK_BITS = 31;
 const MAXIMUM_INTEGER = 2147483647;
 const MINIMUM_INTEGER = -2147483648;
 const MAXIMUM_CONSTANT_SET = 100000;
+const MINIMUM_ZERO_RUN = 12;
+const MAXIMUM_ZERO_RUN = 64;
 
 const unsupported = (): never => {
   throw UNSUPPORTED;
@@ -1074,10 +1077,23 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
   const functions = new Map<string, string>();
+  const runs = new Set<number>();
+  let longest = MAXIMUM_ZERO_RUN;
+  const isRun = (length: number) => length >= MINIMUM_ZERO_RUN && length <= MAXIMUM_ZERO_RUN;
+  const getRunLengths = (extensions: Int32Array) => {
+    const runLengths = new Set<number>();
+    for (let index = 0; index < extensions.length; index += 3) {
+      longest = Math.max(longest, extensions[index]);
+      if (isRun(extensions[index])) runLengths.add(extensions[index]);
+    }
+    runLengths.forEach((length) => runs.add(length));
+    return runLengths;
+  };
   let count = 0;
   const code = FINGERPRINT_CODE;
+  const atomScalar = getRunLengths(atoms).size === 0 ? code.scalar : code.scalarLookup;
   const getAtomCode = (atom: string) =>
-    `${atom} *= 3; ${code.scalar(`A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
+    `${atom} *= 3; ${atomScalar(`A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
   const getCode = (type: Type, plain: string): string => {
     const resolved = resolveType(type);
     const name = `p${count++}`;
@@ -1141,9 +1157,23 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         : tuple;
     }
     if (resolved.kind === "Fn") {
-      const domain = domains.push(Int32Array.from(resolved.domain.flatMap(getExtension))) - 1;
+      const extensions = Int32Array.from(resolved.domain.flatMap(getExtension));
+      const domain = domains.push(extensions) - 1;
       const index = `3 * i${name}`;
-      return `const d${name} = D[${domain}]; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.scalar(`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`)} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
+      const runLengths = getRunLengths(extensions);
+      const isUniformRun =
+        runLengths.size === 1 &&
+        extensions.every((item, position) => position % 3 !== 0 || item === extensions[0]);
+      const extension = [`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`];
+      const key = isUniformRun
+        ? code.scalarRun(`z${name}`, extension[1], extension[2])
+        : (runLengths.size === 0 ? code.scalar : code.scalarLookup)(
+            extension[0],
+            extension[1],
+            extension[2],
+          );
+      const run = isUniformRun ? `const z${name} = Z[${extensions[0]}];` : "";
+      return `const d${name} = D[${domain}]; ${run} ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${key} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
       const offset = resolved.shapes.length > 1 ? 1 : 0;
@@ -1151,8 +1181,12 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         if (shape.isNull)
           return `{ let n${name} = ${name}[${offset}]; ${getAtomCode(`n${name}`)} }`;
         const fields = shape.order.map((field, index) => {
-          const extension = getExtension(shape.names[index]).map(String);
-          return `${code.scalar(extension[0], extension[1], extension[2])} ${getCode(shape.types[index], `${name}[${field + offset}]`)}`;
+          const extension = getExtension(shape.names[index]);
+          if (isRun(extension[0])) runs.add(extension[0]);
+          const scalar = isRun(extension[0])
+            ? code.scalarRun(`Z[${extension[0]}]`, String(extension[1]), String(extension[2]))
+            : code.scalar(String(extension[0]), String(extension[1]), String(extension[2]));
+          return `${scalar} ${getCode(shape.types[index], `${name}[${field + offset}]`)}`;
         });
         return `${code.function(String(fields.length))} ${fields.join(" ")}`;
       });
@@ -1182,7 +1216,8 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     "X",
     "W",
     "H",
-    `${[...functions].map(([functionBody, call]) => `const ${call} = (q) => { let h = W[1], l = W[0], m; ${functionBody} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m; ${body} W[0] = l; W[1] = h; };`,
+    "Z",
+    `${[...functions].map(([functionBody, call]) => `const ${call} = (q) => { let h = W[1], l = W[0], m, g; ${functionBody} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
   )(
     tables.H0,
     tables.H1,
@@ -1197,6 +1232,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     fallbacks,
     words,
     HELPERS,
+    getZeroRunTables(runs, longest),
   );
   return { fingerprint, words };
 };
