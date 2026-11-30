@@ -30,9 +30,12 @@ import {
   toKeepLazyContext,
   getDefinition,
   getContextElements,
+  getElementAt,
+  getElementCount,
   getEntryEvaluator,
   getMissingArgumentDescriber,
   getObservedSubstitutes,
+  getQuantifierElements,
   getReevaluatedDefinitions,
   getStartupValue,
   getSubstituteClosure,
@@ -1136,15 +1139,17 @@ const compileAction = (
       if (expression.bounds.length === 1 && bound.pattern.kind === "Name") {
         const name = bound.pattern.name;
         return (run, scope, partial, action, isFixed, onComplete) => {
-          const elements = getContextElements(
+          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
+          const elements = getQuantifierElements(
             evaluate(bound.set, getContext(run, scope, partial)),
             bound.set,
             environment.runtime.version,
           );
-          for (let index = 0; index < elements.length && !run.isStopped; index++) {
+          const count = getElementCount(elements);
+          for (let index = 0; index < count && !run.isStopped; index++) {
             body(
               run,
-              bindValue(scope, name, elements[index]),
+              bindValue(scope, name, getElementAt(elements, index)),
               partial,
               action,
               isFixed,
@@ -1158,18 +1163,25 @@ const compileAction = (
         const rest = compileConjunction(hoisted.rest, environment, isInit);
         return (run, scope, partial, action, isFixed, onComplete) => {
           const context = getContext(run, scope, partial);
+          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
           const sets = mapBoundSets(expression.bounds, (set) =>
-            getContextElements(evaluate(set, context), set, environment.runtime.version),
+            getQuantifierElements(evaluate(set, context), set, environment.runtime.version),
           );
-          if (sets.some((elements) => elements.length === 0)) return;
+          if (sets.some((elements) => getElementCount(elements) === 0)) return;
           const visit = (index: number, boundScope: Scope | undefined): void => {
             if (index < 0) {
               rest(run, boundScope, partial, action, isFixed, onComplete);
               return;
             }
-            for (const element of sets[index]) {
+            const elements = sets[index];
+            const count = getElementCount(elements);
+            for (let position = 0; position < count; position++) {
               if (run.isStopped) return;
-              const elementScope = bindValue(boundScope, hoisted.names[index], element);
+              const elementScope = bindValue(
+                boundScope,
+                hoisted.names[index],
+                getElementAt(elements, position),
+              );
               if (index === sets.length - 1) {
                 const guardContext = getContext(run, elementScope, partial);
                 if (!hoisted.guards.every((guard) => holds(run, guard, guardContext))) continue;
@@ -1195,16 +1207,37 @@ const compileAction = (
         !hasBranches(expression.body, environment, new Set())
           ? getReadLocals(expression, NO_NAMES)
           : undefined;
+      const bound = expression.bounds[0];
+      const boundName =
+        expression.bounds.length === 1 && bound.pattern.kind === "Name"
+          ? bound.pattern.name
+          : undefined;
       return (run, scope, partial, action, _isFixed, onComplete) => {
+        const isBoundToValues = readLocals?.every(
+          (name) => lookupScope(scope, name)?.kind === "Value",
+        );
+        if (isBoundToValues && boundName !== undefined) {
+          // Deviation from TLC: Tool#contexts walks a bound through IntervalValue#toSetEnum and runs out of memory on a large interval.
+          const elements = getQuantifierElements(
+            evaluate(bound.set, getContext(run, scope, partial)),
+            bound.set,
+            environment.runtime.version,
+          );
+          const count = getElementCount(elements);
+          for (let index = 0; index < count; index++) {
+            const element = getElementAt(elements, index === 0 ? 0 : count - index);
+            const boundScope = bindValue(scope, boundName, element);
+            if (!holds(run, expression.body, getContext(run, boundScope, partial))) return;
+          }
+          onComplete(partial, action);
+          return;
+        }
         const boundScopes: (Scope | undefined)[] = [];
         forEachBinding(expression.bounds, getContext(run, scope, partial), (boundScope) => {
           boundScopes.push(boundScope);
           return false;
         });
         const scopes = [...boundScopes.slice(0, 1), ...boundScopes.slice(1).reverse()];
-        const isBoundToValues = readLocals?.every(
-          (name) => lookupScope(scope, name)?.kind === "Value",
-        );
         if (isBoundToValues) {
           const isSatisfied = scopes.every((boundScope) =>
             holds(run, expression.body, getContext(run, boundScope, partial)),
