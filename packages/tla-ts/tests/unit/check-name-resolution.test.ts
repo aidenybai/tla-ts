@@ -671,6 +671,19 @@ describe("name resolution matches SANY", () => {
     expect(result.status).toBe("success");
   });
 
+  it("reports an operator named as its own parameter in a module without declarations like SANY", async () => {
+    await expect(
+      check({ source: "---- MODULE M ----\nA(A) == A\n====", config: "" }),
+    ).rejects.toThrow(
+      createSanyError([
+        {
+          location: "line 2, col 1 to line 2, col 9 of module M",
+          message: "Operator A already defined or declared.",
+        },
+      ]),
+    );
+  });
+
   it("rejects RandomSubsetSet, which TLC's Randomization module does not define", async () => {
     await expect(
       checkNames('EXTENDS Randomization\nASSUME RandomSubsetSet(2, "0.5", {1, 2}) = {}'),
@@ -1190,6 +1203,21 @@ describe("name resolution matches SANY", () => {
           "Symbol ' is a built-in operator, and cannot be redefined.",
         ],
       ],
+    ],
+    ...["[]", "<>", "ENABLED", "UNCHANGED"].map((name): [string, string[][]] => {
+      const location = `line 2, col 1 to line 2, col ${name.length + 7}`;
+      return [
+        `${name} a == a`,
+        [
+          [location, `Operator ${name} already defined or declared.`],
+          [location, `Symbol ${name} is a built-in operator, and cannot be redefined.`],
+        ],
+      ];
+    }),
+    ["A(A) == A", [["line 2, col 1 to line 2, col 9", "Operator A already defined or declared."]]],
+    [
+      "VARIABLE @",
+      [["line 2, col 10 to line 2, col 10", "Attempted to declare '@' as a variable."]],
     ],
     [
       "f == =(1, 2, 3)",

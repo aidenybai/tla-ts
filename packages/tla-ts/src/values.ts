@@ -2013,7 +2013,7 @@ export const normalizeShallowly = (value: Value): void => {
   sets?.pop();
 };
 
-const isUnenumeratedSet = (value: Value): value is ConvertibleSetValue =>
+export const isUnenumeratedSet = (value: Value): value is ConvertibleSetValue =>
   typeof value === "object" && isLazySet(value) && value.enumerated === undefined;
 
 // TLC's SetEnumValue#equals enumerates the right side before it sorts a set literal on the left.

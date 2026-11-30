@@ -1122,6 +1122,7 @@ const parse = (
           const fieldStart = cursor;
           const fieldLocation = getLocation(peek());
           const name = readName();
+          openModules[openModules.length - 1].recordFields.push(name);
           setRange(fieldLocation, fieldStart);
           expect(isRecord ? "|->" : ":");
           return { name, value: parseExpression(), location: fieldLocation };
@@ -2820,6 +2821,7 @@ const parse = (
       uses: [],
       units: [],
       hasRecursiveLet: false,
+      recordFields: [],
     };
     if (openModules.length === 0) table.module = name;
     openModules.push(module);
@@ -2836,6 +2838,7 @@ const parse = (
       const token = peek();
       if (token.kind === "ModuleEnd") {
         setRange(location, moduleStart, tokenIndex);
+        module.recordFields = [...new Set(module.recordFields)].sort();
         openModules.pop();
         recursiveScopes.pop();
         return module;

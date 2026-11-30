@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { TlaSyntaxError, TlaUnsupportedError } from "../../src/errors";
-import { generateSanySpecification } from "../../src/sany/generator";
+import { parseSanySpecification } from "../../src/sany/generator";
 import { checkModuleLevels } from "../../src/sany/levels";
 import { SANY_STANDARD_MODULES } from "../../src/sany/modules";
 import { getDeclarations, getOpDefs, type ModuleNode } from "../../src/sany/nodes";
@@ -31,7 +31,7 @@ const loadModule = (name: string) =>
   name === "CounterSteps" ? COUNTER_STEPS : SANY_STANDARD_MODULES.get(name);
 
 const generate = (source = SPEC) => {
-  const specification = generateSanySpecification(source, loadModule);
+  const specification = parseSanySpecification(source, loadModule).generate();
   specification.modules.forEach((module) =>
     checkModuleLevels(module, { messages: [], isTlc174: false }),
   );
@@ -231,7 +231,7 @@ THEOREM TRUE
   });
 
   const export174 = (source: string) => () =>
-    exportSanyXml(generateSanySpecification(source, loadModule, { version: "1.7.4" }), {
+    exportSanyXml(parseSanySpecification(source, loadModule, { version: "1.7.4" }).generate(), {
       version: "1.7.4",
       isRestricted: false,
       isUncommented: false,

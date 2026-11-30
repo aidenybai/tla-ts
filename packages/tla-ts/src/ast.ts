@@ -571,6 +571,9 @@ export interface Module {
   uses: UseOrHide[];
   units: ModuleUnit[];
   hasRecursiveLet: boolean;
+  // The field names of the records the parser read, those of parses it backtracked from too, sorted
+  // and without repeats.
+  recordFields: string[];
 }
 
 const functionConstructions = new WeakMap<FunctionDefinition, Expression>();

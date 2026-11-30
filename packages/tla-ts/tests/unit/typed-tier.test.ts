@@ -157,6 +157,13 @@ describe("typed tier matches TLC", () => {
     ["BoundedQueues", 55],
     ["TupleFunctions", 14],
     ["PendingRequests", 2523],
+    ["SwappedValues", 3],
+    ["QueuedPairs", 353],
+    ["SharedStepAtoms", 14],
+    ["InstancedSpec", 12],
+    ["InitialFunctions", 3456],
+    ["InitialFilters", 288],
+    ["InlineChain", 4],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -186,6 +193,7 @@ describe("typed tier matches TLC", () => {
     ["MissingSegmentRead", "error", undefined],
     ["UnenumerableImages", "error", undefined],
     ["TupleDomain", "error", undefined],
+    ["EmptyMembership", "error", undefined],
   ])("reports the property %s violates, as TLC does", async (name, status, property) => {
     const result = await checkFixture(name, true);
     expect([result.status, result.violation?.name]).toEqual([status, property]);
@@ -215,7 +223,11 @@ describe("typed tier matches TLC", () => {
     ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
     ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
     ["MappedUnions", "invariant-violation", "Apart", [64, 27, 1, 14, 14]],
+    ["InitialUnions", "invariant-violation", "Apart", [80, 80, 80, 1, 1]],
     ["ActionConstraints", "liveness-violation", "Reaches", [77, 25, 0, 9, 4]],
+    ["SharedStepAtomsStuck", "liveness-violation", "Grows", [13, 9, 0, 5, 5]],
+    ["ParameterSteps", "liveness-violation", "Both", [4, 3, 0, 3, 3]],
+    ["ParameterProperties", "liveness-violation", "StepLow", [3, 3, 0, 3, 3]],
     [
       "RefinedVotes",
       "liveness-violation",
@@ -297,6 +309,8 @@ describe("typed tier matches TLC", () => {
     "PrimedShrinks",
     "LateCycle",
     "PendingRequests",
+    "SharedStepAtoms",
+    "InstancedSpec",
   ])("checks %s as the interpreter does", async (name) => {
     const [typed, interpreted] = await Promise.all([
       checkFixture(name, true),
@@ -560,6 +574,7 @@ describe("typed tier matches TLC", () => {
     ["MaskedCounters", 114245, 28561, 2.9e-13],
     ["PagedTorus", 105801, 52900, 1.1e-13],
     ["GridMarks", 147457, 49152, 1e-13],
+    ["LongNames", 115201, 57600, 2.5e-13],
   ])(
     "finds the fingerprint distance TLC reports in %s, as the interpreter does",
     async (name, generatedStates, distinctStates, probability) => {

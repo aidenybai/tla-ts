@@ -126,6 +126,7 @@ import {
   withHeadline,
 } from "./tlc/messages";
 import { createTlcOrder, type SharedContexts } from "./tlc/order";
+import type { ParsedSource } from "./sany/generator";
 import { getPrimedRanges, walkSuccessors } from "./tlc/replay";
 import { getTlcFingerprint, getTlcFingerprints, setFingerprintPolynomial } from "./tlc/fingerprint";
 import { writeTraceSpec } from "./tlc/trace-spec";
@@ -162,6 +163,10 @@ export interface CliSettings {
   systemProperties?: ReadonlyMap<string, string>;
   // Whether SANY's checks accepted the spec, whose levels the check then doesn't check again.
   isSanyAccepted?: boolean;
+  // Called once the check's own front end accepts the spec, with whether it warned of it.
+  onFrontEnd?: (hasWarnings: boolean) => void;
+  // The modules SANY's report parsed, by their texts, which the check reads rather than parsing them.
+  parsedSources?: ReadonlyMap<string, ParsedSource>;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
   // The base of the group of files this check's spec is one of, which the check starts from, and
@@ -969,7 +974,7 @@ export interface Search {
         invariants: Expression[];
         constraints: Expression[];
         actionConstraints: Expression[];
-        holdsInitialPredicates: (state: Value[]) => boolean;
+        holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
         actionProperties: ActionProperty[];
         symmetry: Images[] | undefined;
         view: Expression | undefined;
@@ -1123,6 +1128,7 @@ export const createCheckEnvironment = (
     options.loadModule,
     options.preparedModules,
     options.base?.contexts,
+    options.parsedSources,
   );
   const getOperatorModules = (kind: ModuleOperator["kind"]) =>
     (options.moduleOperators ?? []).flatMap((operator) =>
@@ -1169,6 +1175,7 @@ export const createCheckEnvironment = (
     traceFile: options.traceSpec?.traceFile,
     isSanyReported: options.isSanyReported,
     isSanyAccepted: options.isSanyAccepted,
+    onFrontEnd: options.onFrontEnd,
     isWarningEnabled: options.isWarningEnabled,
     version: options.version,
     moduleOperators: options.moduleOperators,
@@ -1978,8 +1985,10 @@ export const createSearch = (
             invariants: invariantExpressions,
             constraints: constraintExpressions,
             actionConstraints: actionConstraintExpressions,
-            holdsInitialPredicates: (state: Value[]) =>
-              findFailedInitialPredicate(state) === undefined,
+            holdsInitialPredicates:
+              properties.initialPredicates.length === 0
+                ? undefined
+                : (state: Value[]) => findFailedInitialPredicate(state) === undefined,
             actionProperties: properties.actionProperties,
             symmetry: symmetryGroup,
             view: view?.expression,

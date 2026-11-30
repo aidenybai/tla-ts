@@ -522,7 +522,7 @@ export const checkPlainModule = (
       CORE_SYMBOLS.has(definition.name) ||
       own.has(definition.name) ||
       context.imported.has(definition.name) ||
-      definition.params.some((param) => param.arity !== 0)
+      definition.params.some((param) => param.arity !== 0 || param.name === definition.name)
     ) {
       return undefined;
     }

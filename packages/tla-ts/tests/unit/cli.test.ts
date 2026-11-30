@@ -438,6 +438,46 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "PrefixProduct",
+    0,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Model checking completed. No error has been found.",
+      "  Estimates of the probability that TLC did not check all reachable states",
+      "  because two distinct states had the same fingerprint:",
+      "  calculated (optimistic):  val = 5.4E-20",
+      "2 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "The average outdegree of the complete state graph is 0 (minimum is 0, the maximum 0 and the 95th percentile is 0).",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "Redefined",
+    150,
+    [
+      "Semantic errors:",
+      "",
+      "*** Errors: 2",
+      "",
+      "line 7, col 1 to line 7, col 9 of module Redefined",
+      "",
+      "Operator [] already defined or declared.",
+      "",
+      "",
+      "line 7, col 1 to line 7, col 9 of module Redefined",
+      "",
+      "Symbol [] is a built-in operator, and cannot be redefined.",
+      "",
+      "",
+      "Starting... (_)",
+      "Error: Parsing or semantic analysis failed.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "UnfingerprintedEquality",
     75,
     [
@@ -1229,6 +1269,21 @@ describe("the CLI reports results like TLC", () => {
     ]);
   });
 
+  it.each([
+    ["Clash", "line 3, col 9 to line 3, col 13"],
+    ["LetClash", "line 3, col 31 to line 3, col 35"],
+    ["Exempt", undefined],
+  ])("lints %s as SANY does", (name, location) => {
+    const output = runCliWith("sany-lint", ["-noTE", `${name}.tla`]).stdout;
+    const warning =
+      location === undefined
+        ? ""
+        : `${location} of module ${name}\n\nThe field name "phase" in the record constructor is identical to the existing definition or declaration\nnamed phase, located at line 2, col 10 to line 2, col 14 of module ${name}.\nThe field in the record will not take the value of the phase definition or declaration.\nIn TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.\nTherefore, DOMAIN [phase |-> ...] = {"phase"} holds true.\n\n\n\n`;
+    expect(output.slice(output.indexOf("Semantic processing"), output.indexOf("Starting..."))).toBe(
+      `Semantic processing of module ${name}\nLinting of module ${name}\n${warning}`,
+    );
+  });
+
   it("reports the JVM's default offheap memory when it simulates or searches depth first", () => {
     expect(
       runCliWith("cli-output", ["-simulate", "num=1", "-seed", "7", "Success"]).stdout.split(
@@ -1901,8 +1956,10 @@ describe("the CLI takes several specs and globs", () => {
       "Checking Lassos.tla with Lassos.cfg",
       "Checking LivenessError.tla with LivenessError.cfg",
       "Checking NoNext.tla with NoNext.cfg",
+      "Checking PrefixProduct.tla with PrefixProduct.cfg",
       "Checking RebuildFailure.tla with RebuildFailure.cfg",
       "Checking RecursiveSectionLevel.tla with RecursiveSectionLevel.cfg",
+      "Checking Redefined.tla with Redefined.cfg",
       "Checking SafetyProperty.tla with SafetyProperty.cfg",
       "Checking Success.tla with Success.cfg",
       "Checking Undefined.tla with Undefined.cfg",

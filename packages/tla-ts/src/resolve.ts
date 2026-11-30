@@ -229,7 +229,10 @@ export const CORE_SYMBOLS: Symbols = new Map([
     name,
     { key: name, arity: 2, kind: "Builtin" },
   ]),
-  ["'", { key: "'", arity: 1, kind: "Builtin" }],
+  ...["'", "[]", "<>", "ENABLED", "UNCHANGED"].map((name): [string, ModuleSymbol] => [
+    name,
+    { key: name, arity: 1, kind: "Builtin" },
+  ]),
 ]);
 
 export const isBefore = (left: SourceLocation, right: SourceLocation) =>
@@ -3358,14 +3361,21 @@ export const resolveModule = (
     module.definitions.some((definition) => definition.body === statement);
   const bindDeclarations = (declarations: Declaration[], kind: "Constant" | "Variable") =>
     declarations.map((declaration) =>
-      createCheck(declaration.location, undefined, false, (inner) =>
+      createCheck(declaration.location, undefined, false, (inner) => {
+        const range = declaration.location.range;
+        if (kind === "Variable" && declaration.name === "@" && range) {
+          inner.errors.push({
+            location: formatRange(range),
+            message: "Attempted to declare '@' as a variable.",
+          });
+        }
         bindModuleName(
           bindings,
           declaration.name,
           getDeclarationSymbol(declaration, kind, inner.getKey),
           inner,
-        ),
-      ),
+        );
+      }),
     );
   const end = module.location.range?.end ?? module.location;
   const semanticErrors = collectSemanticErrors(

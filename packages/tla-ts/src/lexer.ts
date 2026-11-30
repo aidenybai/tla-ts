@@ -486,6 +486,8 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     });
   }
   const tokens: Token[] = [];
+  const lineRest = /[^\n\r]*/y;
+  const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
   // Each name is one string object, so looking a name up in a scope compares pointers.
   const names = new Map<string, string>();
   const prefixLines = source.slice(0, headerMatch.index).split(/\r\n?|\n/);
@@ -497,14 +499,25 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
   let scanLineStart = -1;
   let scanPosition = 0;
   let scanWidth = 0;
+  let nextTab = -1;
   const getColumn = () => {
-    if (scanLineStart !== lineStart || scanPosition > index) {
+    if (scanLineStart !== lineStart) {
       scanLineStart = lineStart;
       scanPosition = lineStart;
       scanWidth = 0;
     }
-    for (; scanPosition < index; scanPosition++) {
-      scanWidth = getWidthAfter(scanWidth, source.charCodeAt(scanPosition));
+    while (scanPosition < index) {
+      if (nextTab < scanPosition) {
+        const tab = source.indexOf("\t", scanPosition);
+        nextTab = tab === -1 ? source.length : tab;
+      }
+      if (nextTab >= index) {
+        scanWidth += index - scanPosition;
+        scanPosition = index;
+      } else {
+        scanWidth = getWidthAfter(scanWidth + nextTab - scanPosition, CODE_TAB);
+        scanPosition = nextTab + 1;
+      }
     }
     return getWidthAfter(scanWidth, source.charCodeAt(index));
   };
@@ -544,27 +557,36 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
   while (index < source.length) {
     const code = source.charCodeAt(index);
 
-    if (code === CODE_NEWLINE || code === CODE_SPACE || code === CODE_TAB || code === CODE_RETURN) {
+    if (code === CODE_SPACE || code === CODE_TAB) {
+      do index++;
+      while (source.charCodeAt(index) === CODE_SPACE || source.charCodeAt(index) === CODE_TAB);
+      continue;
+    }
+    if (code === CODE_NEWLINE || code === CODE_RETURN) {
       advanceOver(1);
       continue;
     }
     if (code === CODE_BACKSLASH && source.charCodeAt(index + 1) === CODE_STAR) {
-      const lineEnd = skipWhile(source, index, (next) => next !== "\n" && next !== "\r");
-      advanceOver(lineEnd - index);
+      lineRest.lastIndex = index;
+      lineRest.test(source);
+      index = lineRest.lastIndex;
       continue;
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
       let depth = 0;
       do {
-        if (index >= source.length) throw createError("Unterminated comment");
-        if (source.startsWith("(*", index)) {
-          depth++;
-          advanceOver(2);
-        } else if (source.startsWith("*)", index)) {
-          depth--;
-          advanceOver(2);
-        } else {
-          advanceOver(1);
+        commentMark.lastIndex = index;
+        const mark = commentMark.exec(source)?.[0];
+        if (mark === undefined) {
+          index = source.length;
+          throw createError("Unterminated comment");
+        }
+        index = commentMark.lastIndex;
+        if (mark === "(*") depth++;
+        else if (mark === "*)") depth--;
+        else {
+          line++;
+          lineStart = index;
         }
       } while (depth > 0);
       continue;

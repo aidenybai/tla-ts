@@ -275,6 +275,11 @@ const getByteCode = (byte: string) =>
 const getWordCode = (word: string) =>
   `m = l ^ ${word}; l = h ^ L3[m & 255] ^ L2[(m >>> 8) & 255] ^ L1[(m >>> 16) & 255] ^ L0[m >>> 24]; h = H3[m & 255] ^ H2[(m >>> 8) & 255] ^ H1[(m >>> 16) & 255] ^ H0[m >>> 24];`;
 
+const getZeroRunCode = (table: string) =>
+  `m = l; g = h; l = ${table}[m & 255] ^ ${table}[256 | ((m >>> 8) & 255)] ^ ${table}[512 | ((m >>> 16) & 255)] ^ ${table}[768 | (m >>> 24)] ^ ${table}[1024 | (g & 255)] ^ ${table}[1280 | ((g >>> 8) & 255)] ^ ${table}[1536 | ((g >>> 16) & 255)] ^ ${table}[1792 | (g >>> 24)]; h = ${table}[2048 | (m & 255)] ^ ${table}[2304 | ((m >>> 8) & 255)] ^ ${table}[2560 | ((m >>> 16) & 255)] ^ ${table}[2816 | (m >>> 24)] ^ ${table}[3072 | (g & 255)] ^ ${table}[3328 | ((g >>> 8) & 255)] ^ ${table}[3584 | ((g >>> 16) & 255)] ^ ${table}[3840 | (g >>> 24)];`;
+const getZeroBytesCode = (length: string) =>
+  `{ let r = ${length}; for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } }`;
+
 export const FINGERPRINT_CODE = {
   integer: (value: string) => `${getByteCode(String(INT_VALUE))} ${getWordCode(value)}`,
   boolean: (value: string) =>
@@ -283,7 +288,44 @@ export const FINGERPRINT_CODE = {
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
   // A value of the extension getExtension gives.
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
-    `{ let r = ${length}; for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } h ^= ${scalarHigh}; l ^= ${scalarLow}; }`,
+    `${getZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  // A scalar whose zero bytes extend at once by table, the one getZeroRunTables makes for its length.
+  scalarRun: (table: string, scalarHigh: string, scalarLow: string) =>
+    `{ const z = ${table}; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+  // A scalar whose zero bytes extend at once by Z's table for its length, unless that is empty.
+  scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
+    `{ const z = Z[${length}]; if (z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
+};
+
+// Tables, by length, that extend by that many zero bytes at once. A table's row for the fingerprint's
+// byte at position p is that of a byte followed by length - 1 - p zero bytes, low words then high.
+export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
+  const empty = new Int32Array(0);
+  const tables = Array.from({ length: longest + 1 }, () => empty);
+  const lows = [SLICE_LOW_0];
+  const highs = [SLICE_HIGH_0];
+  runs.forEach((length) => {
+    while (lows.length < length) {
+      const previousLow = lows[lows.length - 1];
+      const previousHigh = highs[highs.length - 1];
+      const low = new Int32Array(256);
+      const high = new Int32Array(256);
+      for (let byte = 0; byte < 256; byte++) {
+        const index = previousLow[byte] & 0xff;
+        low[byte] = ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
+        high[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+      }
+      lows.push(low);
+      highs.push(high);
+    }
+    const table = new Int32Array(4096);
+    for (let position = 0; position < 8; position++) {
+      table.set(lows[length - 1 - position], position * 256);
+      table.set(highs[length - 1 - position], 2048 + position * 256);
+    }
+    tables[length] = table;
+  });
+  return tables;
 };
 
 export const getFingerprintTables = () => ({
