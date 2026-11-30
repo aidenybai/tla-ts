@@ -88,6 +88,8 @@ export interface PlainBoard {
   // How many boards across and back from the middle one it stands.
   column: number;
   row: number;
+  // The way a genie pours it out, across the plain: [1, 0] is toward later columns.
+  pours: number[];
   // How wide, and how deep and tall, it is drawn beside a board of full size, about its middle.
   width: number;
   depth: number;
@@ -446,6 +448,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     renderer.begin(camera.eye, camera.target, camera.reach, true, camera.fog);
     if (camera.genie) renderer.pour(camera.genie);
     for (const board of boards) {
+      renderer.turn(board.pours);
       const layout = layouts[board.layout];
       const base = place(
         vec(board.column * PLAIN_PITCH, 0, board.row * PLAIN_PITCH),

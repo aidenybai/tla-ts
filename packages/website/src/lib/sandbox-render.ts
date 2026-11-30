@@ -23,20 +23,18 @@ const THEMES = {
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
 };
 
-// A genie over the ground: everything past `mouth` in x slides `poured` of `length` into it,
-// between sides bent `bent` of the way in to `narrow` of their width over `bend` past the mouth.
+// A genie over the ground: everything past the mouth, the way `turn` last pointed, slides `poured`
+// of `length` into it, between sides bent `bent` of the way in to `narrow` of their width over
+// `bend` past the mouth.
 export interface Genie {
+  // The middle of what the ground pours out of, and how far from it the mouth is on each side.
+  from: number[];
   mouth: number;
-  middle: number;
   bend: number;
   length: number;
   bent: number;
   poured: number;
   narrow: number;
-  // How far from the mouth's middle a round genie's ground starts. A round genie pours out on
-  // every side of its middle, at `mouth` and `middle`, and has no sides to bend. 0 for a straight
-  // one.
-  round: number;
 }
 
 const VERTEX = `#version 300 es
@@ -45,12 +43,14 @@ layout(location = 1) in vec3 normal;
 uniform mat4 uViewProjection;
 uniform mat4 uModel;
 uniform mat3 uNormals;
-// The genie: the mouth's x, the z of its middle, how far past it the sides bend, and how far the
-// ground runs. Then how far the sides are bent in, how far the ground has slid into the mouth,
-// and the mouth's width over the ground's.
-uniform vec4 uGenie;
+// The genie: the x and z of its middle and how far from it the mouth is, then how far past the
+// mouth the sides bend and how far the ground runs. Then how far the sides are bent in, how far
+// the ground has slid into the mouth, and the mouth's width over the ground's. Then the way out
+// of the mouth for what is being drawn.
+uniform vec3 uGenieFrom;
+uniform vec2 uGenie;
 uniform vec3 uGenieAt;
-uniform float uGenieRound;
+uniform vec2 uGenieWay;
 out vec3 vNormal;
 out vec3 vLocal;
 out vec3 vWorld;
@@ -61,21 +61,16 @@ void main() {
   vWorld = world.xyz;
   // Past the mouth, the ground slides into it between sides that bend in along a cosine, as the
   // Dock's Genie pours a window into its icon.
-  if (uGenieRound > 0.0) {
-    vec2 from = world.xz - uGenie.xy;
-    float far = length(from);
-    if (far > uGenieRound) {
-      float along = far - uGenieRound - uGenieAt.y * uGenie.w;
-      world.xz = uGenie.xy + (from / far) * (uGenieRound + max(along, 0.0));
-      world.y *= smoothstep(-1.5, 1.5, along);
-    }
-  } else if (uGenie.z > 0.0 && world.x > uGenie.x) {
-    float along = world.x - uGenie.x - uGenieAt.y * uGenie.w;
+  vec2 away = world.xz - uGenieFrom.xy;
+  float beyond = dot(away, uGenieWay) - uGenieFrom.z;
+  if (uGenie.x > 0.0 && beyond > 0.0) {
+    vec2 across = vec2(-uGenieWay.y, uGenieWay.x);
+    float along = beyond - uGenieAt.y * uGenie.y;
     float past = max(along, 0.0);
-    float open = 0.5 - 0.5 * cos(3.14159265 * clamp(past / uGenie.z, 0.0, 1.0));
+    float open = 0.5 - 0.5 * cos(3.14159265 * clamp(past / uGenie.x, 0.0, 1.0));
     float width = mix(1.0, mix(uGenieAt.z, 1.0, open), uGenieAt.x);
-    world.x = uGenie.x + past;
-    world.z = uGenie.y + (world.z - uGenie.y) * width;
+    world.xz =
+      uGenieFrom.xy + uGenieWay * (uGenieFrom.z + past) + across * dot(away, across) * width;
     world.y *= smoothstep(-1.5, 1.5, along);
   }
   gl_Position = uViewProjection * world;
@@ -429,7 +424,8 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     line: gl.getUniformLocation(program, "uLine"),
     genie: gl.getUniformLocation(program, "uGenie"),
     genieAt: gl.getUniformLocation(program, "uGenieAt"),
-    genieRound: gl.getUniformLocation(program, "uGenieRound"),
+    genieFrom: gl.getUniformLocation(program, "uGenieFrom"),
+    genieWay: gl.getUniformLocation(program, "uGenieWay"),
   };
 
   const store = (shape: Shape, lines?: number[]): Mesh => {
@@ -492,8 +488,8 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
     gl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
     gl.uniform2f(uniforms.fog, fog[0], fog[1]);
-    gl.uniform4f(uniforms.genie, 0, 0, 0, 0);
-    gl.uniform1f(uniforms.genieRound, 0);
+    gl.uniform2f(uniforms.genie, 0, 0);
+    gl.uniform2f(uniforms.genieWay, 1, 0);
     const theme = isDark() ? THEMES.dark : THEMES.light;
     gl.uniform3fv(uniforms.void, theme.void);
     gl.uniform3fv(uniforms.line, theme.line);
@@ -504,10 +500,13 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
 
   // Pours the ground past a mouth into it, for what is drawn until the next `begin`.
   const pour = (genie: Genie) => {
-    gl.uniform4f(uniforms.genie, genie.mouth, genie.middle, genie.bend, genie.length);
+    gl.uniform3f(uniforms.genieFrom, genie.from[0], genie.from[1], genie.mouth);
+    gl.uniform2f(uniforms.genie, genie.bend, genie.length);
     gl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
-    gl.uniform1f(uniforms.genieRound, genie.round);
   };
+
+  // Points the genie's mouth for what is drawn next, across the ground.
+  const turn = (way: number[]) => gl.uniform2f(uniforms.genieWay, way[0], way[1]);
 
   const draw = (mesh: Mesh, frame: Frame, look: Look) => {
     gl.uniformMatrix4fv(uniforms.model, false, [
@@ -560,5 +559,5 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.disable(gl.BLEND);
   };
 
-  return { store, storeWire, begin, pour, project, draw, drawWire, drawBlended };
+  return { store, storeWire, begin, pour, turn, project, draw, drawWire, drawBlended };
 };

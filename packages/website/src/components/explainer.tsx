@@ -66,15 +66,15 @@ const TAIL_MS = 4100;
 // every side of the first over this long after they show. Then each is checked, from the first
 // out, and the one that breaks the check is named.
 const SEARCHED_MS = [18_500, 18_520];
-const SPREAD_MS = [200, 2700];
-const CHECKED_MS = [2600, 3900];
+const SPREAD_MS = [100, 3000];
+const CHECKED_MS = [2800, 3900];
 const TITLE_MS = [23_700, 24_600];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 1];
 const UNBEND = [0.3, 1];
 // The mouth is the first board's far side. The sides bend over this much of the plain past it.
-const GENIE = { mouth: 4, middle: 0.5, bend: 44, length: 112, narrow: 0.08, round: 0 };
+const GENIE = { from: [0.5, 0.5], mouth: 3.5, bend: 44, length: 112, narrow: 0.08 };
 const WARP_EASE = cubicBezier(0.42, 0, 0.16, 1);
 const STEP_MS = 170;
 // The part of a step the robot spends moving to its square.
@@ -305,16 +305,15 @@ const STATE_PLACES = Array.from({ length: 81 }, (_place, index) => ({
       Math.atan2(first.row, first.column) - Math.atan2(second.row, second.column),
   )
   .slice(0, LAYOUT_LIST[0].tried.length);
-// The states pour out of a ring this far from the middle of the first, over this much ground.
-const STATE_GENIE = {
-  mouth: 0.5,
-  middle: 0.5,
-  bend: 0,
-  length: 46,
-  narrow: 1,
-  bent: 0,
-  round: 4.4,
-};
+// The states pour out of the four sides of the first, each side's between sides that bend as the
+// plain's do.
+const STATE_GENIE = { from: [0.5, 0.5], mouth: 3.5, bend: 26, length: 40, narrow: 0.1 };
+
+// The side of the first state a later one pours out of: the side it stands nearest.
+const getStateWay = (place: { column: number; row: number }) =>
+  Math.abs(place.column) >= Math.abs(place.row)
+    ? [Math.sign(place.column), 0]
+    : [0, Math.sign(place.row)];
 
 // The arrow keys, laid out as a keyboard has them, each with the move it makes.
 const KEYS = [
@@ -488,6 +487,7 @@ export const Explainer = () => {
           layout: names[0],
           column: 0,
           row: 0,
+          pours: [1, 0],
           width: 1,
           depth: 1,
           isNear: true,
@@ -521,6 +521,7 @@ export const Explainer = () => {
             layout: names[which],
             column: place.column,
             row: place.row,
+            pours: [1, 0],
             width: 1,
             depth: 1,
             way: distance < 40 ? step.way : undefined,
@@ -558,7 +559,11 @@ export const Explainer = () => {
             target: vec(0.5, 0, 0.9),
             reach: far * CAMERA.halfAngle,
             fog: [far * 1.6, far * 4],
-            genie: { ...STATE_GENIE, poured: (1 - spread) ** 2 },
+            genie: {
+              ...STATE_GENIE,
+              poured: (1 - spread) ** 3,
+              bent: 1 - ease(0.3, 1, spread) ** 2,
+            },
           },
           tried.map((state, index): PlainBoard => {
             const from = state.parent === -1 ? state.square : tried[state.parent].square;
@@ -566,6 +571,7 @@ export const Explainer = () => {
               layout: names[0],
               column: STATE_PLACES[index].column,
               row: STATE_PLACES[index].row,
+              pours: getStateWay(STATE_PLACES[index]),
               width: 1,
               depth: 1,
               player: state.square,
