@@ -2489,12 +2489,12 @@ describe("the CLI takes -checkpoint only where it writes no checkpoint", () => {
 });
 
 describe("the CLI reports a stack overflow while it prints a trace and keeps the verdict, as TLC does", () => {
-  // The CLI checks on a thread with an 8 MB stack, so the states nest 60,000 tuples deep to overflow it.
-  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 60,000 tuples deep", () => {
+  // TLC's search holds states nested 3,000 tuples deep, which its printer overflows.
+  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 3,000 tuples deep", () => {
     const directory = mkdtempSync(join(tmpdir(), "deep-difftrace-"));
     writeFileSync(
       join(directory, "M.tla"),
-      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(2000)}x${" >>".repeat(2000)}\nInv == y < 30\n====\n`,
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(100)}x${" >>".repeat(100)}\nInv == y < 30\n====\n`,
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
     const result = spawnSync(
