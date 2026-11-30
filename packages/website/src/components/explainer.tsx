@@ -262,7 +262,7 @@ const RATE = 1.1;
 // the stage. A screen of twice the stage's pixels would share a picture too large for the H.264
 // level the file is made at, and a recorder past its level keeps only its first frame.
 const CAPTURE: DisplayMediaStreamOptions & { preferCurrentTab: boolean } = {
-  video: { frameRate: 30, width: { max: 1920 }, height: { max: 1080 } },
+  video: { frameRate: 60, width: { max: 1920 }, height: { max: 1080 } },
   audio: true,
   preferCurrentTab: true,
 };
@@ -504,7 +504,7 @@ export const Explainer = () => {
       const chunks: Blob[] = [];
       const taken = new MediaRecorder(stream, {
         mimeType: RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type)),
-        videoBitsPerSecond: 12_000_000,
+        videoBitsPerSecond: 18_000_000,
       });
       taken.ondataavailable = (event) => chunks.push(event.data);
       taken.onstop = () => {
