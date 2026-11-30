@@ -33,9 +33,12 @@ import {
   evaluate,
   evaluateOperatorValue,
   forEachBinding,
+  forEachBoundElement,
   getBodyLiteral,
+  getContextElements,
   getDefinition,
   getLookupValue,
+  mapBoundSets,
   getRootKey,
   getStartupValue,
   lookupScope,
@@ -470,7 +473,12 @@ const getActions = (
           const names = expression.bounds.flatMap((bound) =>
             bound.pattern.kind === "Name" ? [bound.pattern.name] : bound.pattern.names,
           );
-          forEachBinding(expression.bounds, getSplitContext(environment, scope), (boundScope) => {
+          const splitContext = getSplitContext(environment, scope);
+          // Tool#getActionsAppl lists each bound with toSetEnum, so an interval past the heap falls back to one action.
+          const sets = mapBoundSets(expression.bounds, (set) =>
+            getContextElements(evaluate(set, splitContext), set, environment.runtime.version),
+          );
+          forEachBoundElement(expression.bounds, sets, scope, (boundScope) => {
             getActions(
               expression.body,
               boundScope,

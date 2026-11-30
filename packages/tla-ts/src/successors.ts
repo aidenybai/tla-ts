@@ -19,17 +19,16 @@ import {
   bindLazyArguments,
   bindDefinitions,
   bindOperatorArguments,
-  bindPattern,
   bindValue,
   compileArgumentScope,
   evaluate,
   forEachBinding,
+  forEachBoundElement,
   getBodyLiteral,
   getCalledBody,
   getLazyFunction,
   toKeepLazyContext,
   getDefinition,
-  getContextElements,
   getElementAt,
   getElementCount,
   getEntryEvaluator,
@@ -58,7 +57,7 @@ import {
   type UnchangedVariable,
 } from "./evaluate";
 import { forEachChild } from "./instances";
-import { getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
+import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
 import {
   bindUnchangedApplication,
   createBoundValueError,
@@ -633,16 +632,29 @@ const compileMembership = (
         : evaluated;
     if (!isTlcEnumerable(value))
       throw createRunError(run, getNotEnumerableMessage(run, expression));
-    if (run.generator) {
+    const generator = run.generator;
+    const runtime = run.environment.runtime;
+    const isInterval = typeof value === "object" && value.kind === "Interval";
+    if (
+      generator &&
+      isInterval &&
+      createRandomInterval(value, runtime.getRandom(), runtime.version).some((element) => {
+        onComplete(assign(partial, index, element), action);
+        return generator.kept > 0 || run.isStopped;
+      })
+    ) {
+      return;
+    }
+    if (generator && !isInterval) {
       const elements = getStreamedElements(value);
       for (const element of getRandomSubset(
         elements.length,
         value,
-        run.environment.runtime.getRandom(),
-        run.environment.runtime.version,
+        runtime.getRandom(),
+        runtime.version,
       )) {
         onComplete(assign(partial, index, element), action);
-        if (run.generator.kept > 0 || run.isStopped) return;
+        if (generator.kept > 0 || run.isStopped) return;
       }
       for (let position = 0; position < elements.length && !run.isStopped; position++) {
         onComplete(assign(partial, index, elements[position]), action);
@@ -1192,25 +1204,18 @@ const compileRandomExists = (
     const context = getContext(run, scope, partial);
     const version = environment.runtime.version;
     const orders = mapBoundSets(expression.bounds, (set) => evaluate(set, context)).map(
-      (set, index) =>
-        getRandomSubset(
-          getContextElements(set, expression.bounds[index].set, version).length,
-          set,
-          environment.runtime.getRandom(),
-          version,
-        ),
+      (set, index) => {
+        const elements = getQuantifierElements(set, expression.bounds[index].set, version);
+        const random = environment.runtime.getRandom();
+        return Array.isArray(elements)
+          ? getRandomSubset(elements.length, set, random, version)
+          : createRandomInterval(elements, random, version);
+      },
     );
-    const visit = (position: number, boundScope: Scope | undefined): boolean => {
-      if (position < 0) {
-        body(run, boundScope, partial, action, isFixed, onComplete);
-        return (run.generator?.kept ?? 0) > 0 || run.isStopped;
-      }
-      const pattern = expression.bounds[position].pattern;
-      return orders[position].some((element) =>
-        visit(position - 1, bindPattern(boundScope, pattern, element)),
-      );
-    };
-    visit(orders.length - 1, scope);
+    forEachBoundElement(expression.bounds, orders, scope, (boundScope) => {
+      body(run, boundScope, partial, action, isFixed, onComplete);
+      return (run.generator?.kept ?? 0) > 0 || run.isStopped;
+    });
   };
 };
 

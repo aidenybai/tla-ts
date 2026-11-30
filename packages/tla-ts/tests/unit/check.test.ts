@@ -6672,6 +6672,17 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("draws nothing from an empty set of functions without listing its domain, as TLC's SetOfFcnsValue#elements does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in [1 .. 134217729 -> {}]\nNext == UNCHANGED x\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines).toEqual([
+      ["line 4, col 9 to line 4, col 36 of module M: 1"],
+      ["line 5, col 9 to line 5, col 19 of module M: 0"],
+    ]);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",
@@ -16531,6 +16542,34 @@ ASSUME TLCFP(a) = -887695703
       ]).toEqual([expected, expected, relations]);
     },
   );
+
+  it("makes one action of an \\E over an interval too large to list, as TLC's Tool#getActionsAppl catches the OutOfMemoryError of toSetEnum", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in {}\nNext == \\E i \\in 1 .. 2147483646 : x' = i\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect([
+      result.status,
+      result.coverage?.relations.flatMap((relation) =>
+        relation.kind === "next"
+          ? [
+              `<${relation.label}>: ${relation.distinct}:${relation.generated}`,
+              ...relation.expressions.map(
+                (expression) => `${expression.location}: ${expression.count}`,
+              ),
+            ]
+          : [],
+      ),
+    ]).toEqual([
+      "success",
+      [
+        "<Next line 5, col 1 to line 5, col 4 of module M>: 0:0",
+        "line 5, col 36 to line 5, col 41 of module M: 0",
+      ],
+    ]);
+  });
 
   it.each([
     [

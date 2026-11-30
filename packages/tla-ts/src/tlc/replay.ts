@@ -39,10 +39,11 @@ import {
   getArgumentTuple,
   getBodyLiteral,
   getChargedBounds,
-  getContextElements,
   getLazyFunction,
   getLookupValue,
   getMissingArgumentDescriber,
+  getElementAt,
+  getElementCount,
   getQuantifierElements,
   getSubstituteClosure,
   getUnchangedVariables,
@@ -87,7 +88,7 @@ import { getKeyName, untracedExpressions } from "../resolve";
 import { CORE_OPERATORS } from "../standard-modules";
 import type { SuccessorGenerator } from "../successors";
 import { MESSAGE_CODE } from "./messages";
-import { getRandomSubset, nextPrime } from "./random";
+import { createRandomInterval, getRandomSubset, nextPrime } from "./random";
 
 interface ReplayAction {
   expression: Expression;
@@ -870,8 +871,22 @@ const visitAssignment = (
     someStreamedElement(set, proceedWith);
     return isProduced;
   }
-  const elements = getStreamedElements(set);
-  if (generator) {
+  const elements =
+    generator && typeof set === "object" && set.kind === "Interval"
+      ? set
+      : getStreamedElements(set);
+  if (generator && !Array.isArray(elements)) {
+    const runtime = replay.environment.runtime;
+    let isKeptProduced = false;
+    const isKept = createRandomInterval(elements, runtime.getRandom(), runtime.version).some(
+      (element) => {
+        isKeptProduced = proceed(replay, items, assign(partial, index, element), node);
+        return generator.kept > 0;
+      },
+    );
+    if (isKept) return isKeptProduced;
+  }
+  if (generator && Array.isArray(elements)) {
     const order = getRandomOrder(replay, set, elements);
     for (let position = 0; position < order.length; position++) {
       const isKeptProduced = proceed(replay, items, assign(partial, index, order[position]), node);
@@ -879,9 +894,10 @@ const visitAssignment = (
     }
   }
   const enumerator = coverage ? createChargedEnumerator(coverage, set, elements, false) : undefined;
-  for (let position = 0; position < elements.length; position++) {
+  const count = getElementCount(elements);
+  for (let position = 0; position < count; position++) {
     enumerator?.next();
-    proceedWith(elements[position]);
+    proceedWith(getElementAt(elements, position));
   }
   enumerator?.next();
   return isProduced;
@@ -1072,13 +1088,12 @@ const visitApplication = (
         const version = replay.environment.runtime.version;
         const orders = runAt(replay, node, () =>
           mapBoundSets(expression.bounds, (set) => evaluate(set, context)),
-        ).map((set, position) =>
-          getRandomOrder(
-            replay,
-            set,
-            getContextElements(set, expression.bounds[position].set, version),
-          ),
-        );
+        ).map((set, position) => {
+          const elements = getQuantifierElements(set, expression.bounds[position].set, version);
+          return Array.isArray(elements)
+            ? getRandomOrder(replay, set, elements)
+            : createRandomInterval(elements, replay.environment.runtime.getRandom(), version);
+        });
         let isProduced = false;
         forEachBoundElement(expression.bounds, orders, context.scope, (bound) => {
           isProduced = visit(replay, expression.body, items, bound, partial, node) || isProduced;
