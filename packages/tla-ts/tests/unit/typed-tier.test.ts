@@ -364,6 +364,15 @@ describe("typed tier matches TLC", () => {
     expect(typed).toEqual(interpreted);
   });
 
+  it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
+    const [typed, interpreted] = await Promise.all([
+      checkFixture("StutteringConstraint", true),
+      checkFixture("StutteringConstraint", true, false),
+    ]);
+    expect(typed.failure?.message).toBe("The second argument of \\div is 0.");
+    expect(typed).toEqual(interpreted);
+  });
+
   it.each([
     ["Torus", 90153, 45076, 2.8e-13],
     ["SymmetricTorus", 191254, 63751, 1.1e-12],

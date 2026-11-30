@@ -7817,10 +7817,18 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const keyHash = new Int32Array(2);
   const statistics = { generated: 0, distinct: 0, depth: 0 };
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
-  const isInModel = (state: Plain[], parent?: Plain[]) =>
-    compiled.constraints.every((constraint) => constraint(state, parent)) &&
-    (parent === undefined ||
-      compiled.actionConstraints.every((constraint) => constraint(parent, state)));
+  const isInModel = (state: Plain[], parent?: Plain[]) => {
+    const constraints = compiled.constraints;
+    for (let index = 0; index < constraints.length; index++) {
+      if (!constraints[index](state, parent)) return false;
+    }
+    if (parent === undefined) return true;
+    const actionConstraints = compiled.actionConstraints;
+    for (let index = 0; index < actionConstraints.length; index++) {
+      if (!actionConstraints[index](parent, state)) return false;
+    }
+    return true;
+  };
   const holdsInvariants = (state: Plain[], parent?: Plain[]) => {
     for (const invariant of compiled.invariants) if (!invariant(state, parent)) return false;
     return true;
@@ -7918,9 +7926,9 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
     statistics.generated++;
+    if (!isInModel(state, parent)) return -1;
     // A step that changes no value leads back to the state it starts from, which is stored already.
     if (isUnchanged) return expanding.index;
-    if (!isInModel(state, parent)) return -1;
     writeKey(state);
     const found = findState(true);
     if (found !== -1) return found;
