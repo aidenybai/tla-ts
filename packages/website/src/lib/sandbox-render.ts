@@ -23,11 +23,7 @@ const THEMES = {
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
 };
 
-// A genie over the ground: everything past the mouth, the way `turn` last pointed, slides `poured`
-// of `length` into it, between sides bent `bent` of the way in to `narrow` of their width over
-// `bend` past the mouth.
 export interface Genie {
-  // The middle of what the ground pours out of, and how far from it the mouth is on each side.
   from: number[];
   mouth: number;
   bend: number;
@@ -43,10 +39,6 @@ layout(location = 1) in vec3 normal;
 uniform mat4 uViewProjection;
 uniform mat4 uModel;
 uniform mat3 uNormals;
-// The genie: the x and z of its middle and how far from it the mouth is, then how far past the
-// mouth the sides bend and how far the ground runs. Then how far the sides are bent in, how far
-// the ground has slid into the mouth, and the mouth's width over the ground's. Then the way out
-// of the mouth for what is being drawn.
 uniform vec3 uGenieFrom;
 uniform vec2 uGenie;
 uniform vec3 uGenieAt;
@@ -59,8 +51,6 @@ void main() {
   vNormal = normalize(uNormals * normal);
   vec4 world = uModel * vec4(position, 1.0);
   vWorld = world.xyz;
-  // Past the mouth, the ground slides into it between sides that bend in along a cosine, as the
-  // Dock's Genie pours a window into its icon.
   vec2 away = world.xz - uGenieFrom.xy;
   float beyond = dot(away, uGenieWay) - uGenieFrom.z;
   if (uGenie.x > 0.0 && beyond > 0.0) {
@@ -94,7 +84,6 @@ uniform float uFlat;
 // centre height, half width, half height, corner. Zero width for none.
 uniform vec4 uVisor;
 uniform vec3 uCamera;
-// How far from the camera things start to fade into the void, and where they are gone.
 uniform vec2 uFog;
 out vec4 fragment;
 
@@ -304,7 +293,6 @@ const getParallel = (reach: number, aspect: number, near: number, far: number) =
     1,
   ]);
 
-// A view with a vanishing point, which shows `reach` as half its height at `distance`.
 const getPerspective = (
   reach: number,
   aspect: number,
@@ -450,7 +438,6 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
 
   let viewProjection = new Float32Array(16);
 
-  // Where a point of the world shows on the canvas, as parts of its width and height.
   const project = (point: Vec3) => {
     const at = (row: number) =>
       viewProjection[row] * point.x +
@@ -498,14 +485,12 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     return aspect;
   };
 
-  // Pours the ground past a mouth into it, for what is drawn until the next `begin`.
   const pour = (genie: Genie) => {
     gl.uniform3f(uniforms.genieFrom, genie.from[0], genie.from[1], genie.mouth);
     gl.uniform2f(uniforms.genie, genie.bend, genie.length);
     gl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
   };
 
-  // Points the genie's mouth for what is drawn next, across the ground.
   const turn = (way: number[]) => gl.uniform2f(uniforms.genieWay, way[0], way[1]);
 
   const draw = (mesh: Mesh, frame: Frame, look: Look) => {

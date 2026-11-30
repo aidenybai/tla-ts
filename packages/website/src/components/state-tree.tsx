@@ -10,9 +10,6 @@ const NARROW = 0.08;
 const BRANCH = "oklch(52% 0.01 260)";
 const FAILING_BRANCH = "oklch(66% 0.24 25)";
 
-// Each state stands a column past the state whose move reached it. The branch that leads to the
-// most states runs on in its row, and the others stand over and under it in turn, as near as the
-// states already placed leave room for, so the tree is balanced about its first state.
 const getTree = (parents: number[]) => {
   const getChildren = (index: number) =>
     parents.flatMap((parent, child) => (parent === index ? [child] : []));
@@ -63,18 +60,12 @@ const getTree = (parents: number[]) => {
 };
 
 interface StateTreeProps {
-  // The states in the order the search tried them.
   states: SearchState[];
-  // How many of them the search has tried so far.
   triedCount: number;
-  // How long the search spends on each state.
   stepMs: number;
   isStill: boolean;
 }
 
-// Every state of a search as a board of its own, in a tree that pours out of the first board as
-// a genie pours. The first board plays the state the search is on, and each board is tested as
-// the search reaches it: passed, or the one that breaks the check.
 export const StateTree = (props: StateTreeProps) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const branchesRef = useRef<SVGSVGElement>(null);
@@ -112,8 +103,6 @@ export const StateTree = (props: StateTreeProps) => {
     const far =
       (Math.max(tree.columns, tree.rows) * PITCH + 14) /
       (2 * CAMERA.halfAngle * Math.min(1, canvas.clientWidth / canvas.clientHeight));
-    // Where the genie has a point of the ground, and how far out of the mouth it is, as the
-    // vertex shader has it.
     const pourPoint = (x: number, z: number, held: number, bent: number) => {
       const beyond = x - from[0] - MOUTH;
       if (beyond <= 0) return { x, z, along: 1 };
@@ -142,7 +131,6 @@ export const StateTree = (props: StateTreeProps) => {
         0,
         (1 - drawn) * (root.row * PITCH + 0.62) + drawn * 0.5,
       );
-      // The first board plays the state the search is on, until the search is over.
       const playing = shown < tried.length ? Math.floor(shown) : 0;
       scene.drawPlain(
         {

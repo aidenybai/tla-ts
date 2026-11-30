@@ -10,8 +10,6 @@ interface MazeReplayProps {
   search: Search;
 }
 
-// Plays a search back: the board the reader played on becomes the first of the states the search
-// tried, and the rest pour out of it one by one as the search reaches them.
 export const MazeReplay = (props: MazeReplayProps) => {
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [played, setPlayed] = useState(props.search);

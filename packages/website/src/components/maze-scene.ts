@@ -53,7 +53,6 @@ export interface MazeView {
   cameFrom: Square | undefined;
   // The squares a search has reached so far, in order.
   reached: (Square & { isFailing: boolean })[];
-  // The way the search took to the square it is on.
   route: Square[] | undefined;
   isHeartTaken: boolean;
   // Whether the reader asked for less motion, so that nothing bobs, turns or glides.
@@ -65,8 +64,6 @@ const EYE = vec(0.5, 12, 6.4);
 const TARGET = vec(0.5, 0, 0.62);
 // Half the height of what the camera shows.
 const REACH = 3.4;
-// A camera with a vanishing point: `reach` is half the height it shows where it looks, and `fog`
-// is how far from it things start to fade and where they are gone.
 export interface PlainCamera {
   eye: Vec3;
   target: Vec3;
@@ -75,39 +72,28 @@ export interface PlainCamera {
   genie: Genie | undefined;
 }
 
-// A state of a board's check: the square it is on, and the state whose move reached it, or -1.
 export interface Tried {
   square: Square;
   parent: number;
 }
 
-// One board of a plain of boards, at a moment of its check.
 export interface PlainBoard {
-  // The board, as `addLayout` named it.
   layout: number;
-  // How many boards across and back from the middle one it stands.
   column: number;
   row: number;
-  // The way a genie pours it out, across the plain: [1, 0] is toward later columns.
   pours: number[];
-  // How wide, and how deep and tall, it is drawn beside a board of full size, about its middle.
   width: number;
   depth: number;
-  // Where the robot is, which is between two squares in the middle of a move.
   player: Square;
   hop: number;
   yaw: number;
-  // How many states of the check show as reached.
   reached: number;
-  // The state whose way shows, on a board near enough to see it.
   way: number | undefined;
   end: "none" | "pass" | "bug";
   isHeartTaken: boolean;
-  // Whether the board is near enough to draw the robot's ears and cap.
   isNear: boolean;
 }
 
-// From the middle of one board of a plain to the middle of the next.
 const PLAIN_PITCH = 9;
 const GREEN = [0.24, 0.84, 0.55];
 const WALL_HEIGHT = 0.7;
@@ -235,7 +221,6 @@ const dome = (sphere: Vec3) => {
   );
 };
 
-// Flat patches of ground as one shape, each from one corner [x, z] to the other [x, z].
 const getPatches = (patches: number[][]): Shape => ({
   positions: patches.flatMap(([left, back, right, front]) => [
     left,
@@ -399,7 +384,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     ways: ReturnType<typeof renderer.store>[];
   }[] = [];
 
-  // Takes a board and the states of its check, and returns the name `drawPlain` knows it by.
   const addLayout = (layoutMap: string[], tried: Tried[]) => {
     const layoutSquares = layoutMap.flatMap((row, y) =>
       [...row].map((kind, x) => ({ x, y, kind })),
@@ -407,7 +391,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     layouts.push({
       walls: layoutSquares.filter((square) => square.kind === "#"),
       heart: layoutSquares.find((square) => square.kind === "o") ?? { x: 0, y: 0 },
-      // The squares of the first states, as one shape for each count of them.
       washes: tried.map((_state, last) =>
         renderer.store(
           getPatches(
@@ -422,7 +405,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
           ),
         ),
       ),
-      // The way to each state, as one shape.
       ways: tried.map((_state, last) => {
         const patches: number[][] = [];
         for (let index = last; tried[index].parent !== -1; index = tried[index].parent) {
@@ -441,7 +423,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     return layouts.length - 1;
   };
 
-  // Draws many boards under one camera, each as `draw` draws its own.
   const drawPlain = (camera: PlainCamera, boards: PlainBoard[], now: number) => {
     const colours = isDark() ? DARK : LIGHT;
     const seconds = now / 1000;
@@ -553,7 +534,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     return { x: Math.floor(hit.x + 3), y: Math.floor(hit.z + 3) };
   };
 
-  // Where the middle of a board of the plain shows on the canvas, after `drawPlain`.
   const projectBoard = (column: number, row: number) =>
     renderer.project(vec(column * PLAIN_PITCH + 0.5, 0.6, row * PLAIN_PITCH + 0.5));
 
