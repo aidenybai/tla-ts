@@ -23,7 +23,8 @@ import {
   isExpressionImpure,
   isImpureDefinition,
 } from "./dependencies";
-import { VARIABLE_LEVEL } from "./levels";
+import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
+import { getLevel } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import {
   createLiveGraph,
@@ -45,6 +46,7 @@ import {
   getBuiltinName,
   getDefinition,
   getStartupValue,
+  isUnassigned,
   isUniformPredicate,
   mapBoundSets,
   type Environment,
@@ -7187,11 +7189,12 @@ const getCheckScope = (program: Program, scope: Scope | undefined): TierScope =>
     const binding = current.binding;
     if (checkScope.has(current.name)) continue;
     // An INSTANCE's substitution is a thunk that TLC evaluates by name where the module reads it.
+    // Evaluating Init may have run it already, in a state that a constant needn't read.
     if (
       binding.kind === "Thunk" &&
-      binding.state === undefined &&
-      binding.next === undefined &&
-      binding.control === "Clear"
+      binding.control === "Clear" &&
+      ((isUnassigned(binding.state) && isUnassigned(binding.next)) ||
+        getLevel(binding.expression, binding.scope, program.environment) === CONSTANT_LEVEL)
     ) {
       checkScope.set(current.name, {
         kind: "Operator",
@@ -7264,7 +7267,7 @@ const compileSpec = (
   actions: SpecAction[] | undefined,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
-  const next = (actions ?? [{ expression: check.next, scope: undefined }]).map((action) =>
+  const next = (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
     compileStep(
       program,
       [

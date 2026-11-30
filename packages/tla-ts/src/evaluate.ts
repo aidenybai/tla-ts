@@ -1380,7 +1380,7 @@ export const getDetachedContext = (
   };
 };
 
-const isUnassigned = (state: State | undefined) => {
+export const isUnassigned = (state: State | undefined) => {
   if (state === undefined) return true;
   for (let index = 0; index < state.length; index++) {
     if (state[index] !== undefined) return false;
