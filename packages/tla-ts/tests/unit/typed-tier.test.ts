@@ -208,6 +208,7 @@ describe("typed tier matches TLC", () => {
     ["ActionConstraints", "liveness-violation", "Reaches", [77, 25, 0, 9, 4]],
     ["SharedStepAtomsStuck", "liveness-violation", "Grows", [13, 9, 0, 5, 5]],
     ["ParameterSteps", "liveness-violation", "Both", [4, 3, 0, 3, 3]],
+    ["ParameterProperties", "liveness-violation", "StepLow", [3, 3, 0, 3, 3]],
     [
       "RefinedVotes",
       "liveness-violation",

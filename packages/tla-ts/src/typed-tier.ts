@@ -7160,7 +7160,8 @@ interface CompiledSpec {
   // A state predicate holds of a successor that has its parent's values of the variables it reads,
   // since it held of the parent.
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
-  actionProperties: ((state: Plain[], next: Plain[]) => boolean)[];
+  // Whether the steps from a state keep the action properties, which read its state functions once.
+  actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
   // Whether each atom of the temporal properties holds of a state, or of a step to next.
   liveAtoms: ((state: Plain[], next: Plain[]) => boolean)[];
   // Writes whether each step atom holds of a step at its position, sharing the state functions they read.
@@ -7303,18 +7304,17 @@ const compileSpec = (
     [variables, successor].map((codes) => ({ variables: codes, names: [], bindings: new Map() }));
   const getStateFunctionNames = (stateFunctions: StateFunctionBindings[]) =>
     stateFunctions.flatMap((shared) => shared.names);
+  const propertyFunctions = getStateFunctionBindings(getVariableCodes(program));
   const actionProperties = check.actionProperties.map((property) => {
-    const stateFunctions = getStateFunctionBindings(getVariableCodes(program));
     const frame = bindSubstitutions(program, {
       scope: getCheckScope(program, property.scope),
       primed: successor,
       variables: getVariableCodes(program),
       isNext: false,
-      stateFunctions,
+      stateFunctions: propertyFunctions,
     });
     return {
       names: frame.names,
-      stateFunctions,
       action: expectBool(compileValue(program, property.action, frame)),
       unchanged: compileUnchanged(program, property.subscript, frame),
     };
@@ -7573,10 +7573,10 @@ const compileSpec = (
     (constraint) =>
       `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()}; }`,
   );
-  const actionPropertyCodes = actionProperties.map(
-    (property) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations([...getStateFunctionNames(property.stateFunctions), ...property.names])} return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
-  );
+  const actionPropertyCode =
+    actionProperties.length === 0
+      ? "undefined"
+      : `(state) => { ${unpack} ${getDeclarations(propertyFunctions[0].names)} return (next) => { const [${successor.join(", ")}] = next; ${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")}; }; }`;
   const values = program.plains.values;
   const ranks = new Int32Array(values.length);
   values
@@ -7601,7 +7601,7 @@ const compileSpec = (
   return {
     next: (state, emit) => { ${unpack} ${nextCode} },
     invariants: [${invariantCodes.join(", ")}],
-    actionProperties: [${actionPropertyCodes.join(", ")}],
+    actionProperties: ${actionPropertyCode},
     liveAtoms: [${liveAtomCodes.join(", ")}],
     liveStep: ${liveStep},
     liveChanges: [${liveChangeCodes.join(", ")}],
@@ -7980,10 +7980,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     for (const invariant of compiled.invariants) if (!invariant(state, parent)) return false;
     return true;
   };
-  const holdsActionProperties = (state: Plain[], next: Plain[]) => {
-    for (const property of compiled.actionProperties) if (!property(state, next)) return false;
-    return true;
-  };
+  let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   // The successor that violates an invariant or an action property, which ends the search, with the
   // states then queued.
   const violations: { state: Plain[]; queued: number }[] = [];
@@ -8250,7 +8247,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     // action properties of the step.
     const isViolated =
       ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
-      !holdsActionProperties(expanding.state, successor);
+      (holdsActionProperties !== undefined && !holdsActionProperties(successor));
     if (isViolated) violations.push({ state: successor, queued: distinct - expanding.index - 1 });
     if (live && index !== -1) {
       liveSuccessors.push({ index, state: successor });
@@ -8317,6 +8314,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     const state = readState();
     expanding.state = state;
     expanding.index = index;
+    holdsActionProperties = compiled.actionProperties?.(state);
     program.level.value = level.depth + 1;
     expansion.successors = 0;
     expansion.newStates = 0;
