@@ -22,11 +22,13 @@ import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import {
   createLiveGraph,
   getLiveAtoms,
+  getStepTakers,
   type Lasso,
   type LiveAtom,
   type LiveSuccessor,
   type PeriodicGraph,
 } from "./liveness-checker";
+import type { SpecAction } from "./spec-description";
 import { permuteValue, type Images } from "./symmetry";
 import type { Solution } from "./tableau";
 import {
@@ -262,6 +264,8 @@ export interface TypedCheck {
   variableOrder: number[];
   // The solutions of the temporal properties the search checks, without symmetry or a view.
   liveness: Solution[] | undefined;
+  // The actions Next splits into, whose steps answer the atoms of the fair ones among them.
+  actions: SpecAction[] | undefined;
   // When the interpreter looks for a violation of a temporal property: as it searches too, only at
   // the end, or never.
   livenessCheck: "default" | "final" | "off";
@@ -6806,6 +6810,10 @@ interface CompiledSpec {
   actionProperties: ((state: Plain[], next: Plain[]) => boolean)[];
   // Whether each atom of the temporal properties holds of a state, or of a step to next.
   liveAtoms: ((state: Plain[], next: Plain[]) => boolean)[];
+  // Whether a step changes each atom's subscript, under split actions.
+  liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
+  // The position of the split action that emitted the last successor.
+  taken: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
   // Reads the state at a cursor, and moves the cursor past it.
@@ -6858,13 +6866,22 @@ const compileSpec = (
   program: Program,
   check: TypedCheck,
   temporalAtoms: LiveAtom[],
+  actions: SpecAction[] | undefined,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
-  const next = compileStep(
-    program,
-    [{ expression: check.next, scope: new Map(), inlining: [] }],
-    unprimed,
-    false,
+  const next = (actions ?? [{ expression: check.next, scope: undefined }]).map((action) =>
+    compileStep(
+      program,
+      [
+        {
+          expression: action.expression,
+          scope: getCheckScope(program, action.scope),
+          inlining: [],
+        },
+      ],
+      unprimed,
+      false,
+    ),
   );
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
     const frame = {
@@ -6945,6 +6962,18 @@ const compileSpec = (
     const action = expectBool(compileValue(program, atom.expression, frame));
     return () => (unchanged ? `!(${unchanged.emit()}) && (${action.emit()})` : action.emit());
   });
+  const liveChanges = actions
+    ? temporalAtoms.map((atom) => {
+        if (atom.kind !== "Action" || !atom.subscript) return () => "true";
+        const unchanged = compileUnchanged(program, atom.subscript, {
+          scope: getCheckScope(program, atom.scope),
+          primed: successor,
+          variables: getVariableCodes(program),
+          isNext: false,
+        });
+        return () => `!(${unchanged.emit()})`;
+      })
+    : [];
   program.variableTypes.forEach((type) => closeType(type));
   program.enabledTypes.forEach((type) => closeType(type));
   const parameters = program.variableTypes.map((_value, index) => `v${index}`).join(", ");
@@ -7094,12 +7123,16 @@ const compileSpec = (
       }
       n = W.start + m;`;
   // Emitting adds the comparers the code calls, so all of it is emitted before they are joined.
-  const nextCode = next();
+  const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveAtomCodes = liveAtoms.map(
     (atom) =>
       `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${atom()}; }`,
+  );
+  const liveChangeCodes = liveChanges.map(
+    (change) =>
+      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${change()}; }`,
   );
   const actionPropertyCodes = actionProperties.map(
     (property) =>
@@ -7115,6 +7148,7 @@ const compileSpec = (
     });
   const source = `let d, n, i, t, W, Y, E = [];
   const U = new Int32Array(2);
+  const C = new Int32Array(1);
   let ${smallest.join(", ")}, ${pending.join(", ")};
   const X = new Int32Array(${program.variableTypes.length + 1});
   const T = new Int32Array(Q.length);
@@ -7127,6 +7161,8 @@ const compileSpec = (
     invariants: [${invariantCodes.join(", ")}],
     actionProperties: [${actionPropertyCodes.join(", ")}],
     liveAtoms: [${liveAtomCodes.join(", ")}],
+    liveChanges: [${liveChangeCodes.join(", ")}],
+    taken: C,
     constraints: [${constraintCodes.join(", ")}],
     encode: (state, arena) => {
       ${unpack}
@@ -7404,7 +7440,21 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const images = check.symmetry ?? [];
   images.forEach((table) => table.forEach((image) => image && getAtom(program.plains, image)));
   const atoms = getLiveAtoms(check.liveness ?? []);
-  const compiled = compileSpec(program, check, atoms);
+  const actions = check.actions ?? [];
+  const [takers, enabledTakers] = getStepTakers(atoms, check.actions, environment);
+  const isTakingSteps = takers.some((taken) => taken.length > 0);
+  const compiled = compileSpec(program, check, atoms, isTakingSteps ? actions : undefined);
+  const takerPositions = takers.map((taken) => taken.map((action) => actions.indexOf(action)));
+  const stepTakers = actions.map((action) =>
+    (enabledTakers.get(action) ?? []).map((taker) => ({
+      position: taker.position,
+      changes: compiled.liveChanges[atoms.indexOf(taker.atom)],
+    })),
+  );
+  const takenSteps = new Map<Plain[], number[]>();
+  const liveActions: number[] = [];
+  const enabled = new Uint8Array(atoms.length);
+  let isTaken = false;
   const readers = new Map<Type, PlainReader>();
   const variableReaders = program.variableTypes.map((type) =>
     getPlainReader(type, program.plains, readers),
@@ -7614,7 +7664,21 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     createLiveGraph<Plain[]>(
       check.liveness,
       {
-        holds: (position, state, next) => compiled.liveAtoms[position](state, next),
+        holds: (position, state, next) => {
+          const taken = takerPositions[position];
+          if (isTaken && state === expanding.state && taken.length > 0) {
+            const kind = atoms[position].kind;
+            if (kind === "Enabled") return enabled[position] === 1;
+            const steps = takenSteps.get(next);
+            if (kind === "Action" && steps) {
+              return (
+                compiled.liveChanges[position](state, next) &&
+                steps.some((action) => taken.includes(action))
+              );
+            }
+          }
+          return compiled.liveAtoms[position](state, next);
+        },
         isShared: true,
         // Without symmetry, a state's index identifies it. With it, states of one class share it.
         isSame: isImaged ? isSame : () => true,
@@ -7669,6 +7733,15 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (violations.length > 0) return;
+    if (isTakingSteps) {
+      const takersOfStep = stepTakers[compiled.taken[0]];
+      for (let position = 0; position < takersOfStep.length; position++) {
+        const taker = takersOfStep[position];
+        if (enabled[taker.position] === 0 && taker.changes(expanding.state, successor)) {
+          enabled[taker.position] = 1;
+        }
+      }
+    }
     expansion.successors++;
     const distinct = statistics.distinct;
     const index = visit(successor, expanding.state, isUnchanged);
@@ -7683,7 +7756,10 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
       !holdsActionProperties(expanding.state, successor);
     if (isViolated) violations.push({ state: successor, queued: distinct - expanding.index - 1 });
-    if (live && index !== -1) liveSuccessors.push({ index, state: successor });
+    if (live && index !== -1) {
+      liveSuccessors.push({ index, state: successor });
+      liveActions.push(compiled.taken[0]);
+    }
   };
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
@@ -7747,6 +7823,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     expansion.successors = 0;
     expansion.newStates = 0;
     liveSuccessors.length = 0;
+    liveActions.length = 0;
+    enabled.fill(0);
     compiled.next(state, onSuccessor);
     // After a violation the interpreter adds the state to the behavior graph with the successors it
     // found, which the path to the violation doesn't rebuild.
@@ -7767,7 +7845,21 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     // deadlock it reports only a violation found as it adds the deadlocked state.
     const isPeriodic = check.livenessCheck === "default";
     if (isDeadlocked && isPeriodic && live?.findViolation()) deopt();
-    if (live?.addState(index, state, liveSuccessors)) deopt();
+    if (isTakingSteps) {
+      const indexSteps = new Map<number, number[]>();
+      for (let position = 0; position < liveSuccessors.length; position++) {
+        const successor = liveSuccessors[position];
+        const steps = indexSteps.get(successor.index) ?? [];
+        steps.push(liveActions[position]);
+        indexSteps.set(successor.index, steps);
+        takenSteps.set(successor.state, steps);
+      }
+    }
+    isTaken = isTakingSteps;
+    const isLiveViolated = live?.addState(index, state, liveSuccessors);
+    isTaken = false;
+    takenSteps.clear();
+    if (isLiveViolated) deopt();
     if (isDeadlocked) {
       return getResult(statistics.distinct - index - 1, {
         deadlock: getTypedPath(getPath(getPathIndexes(index, expanding.index))),

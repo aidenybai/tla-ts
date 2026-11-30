@@ -1457,6 +1457,7 @@ const searchStates = (
     typedChecks &&
     runTypedSearch(environment, {
       ...typedChecks,
+      actions: isStepTaken ? nextActions : undefined,
       isDeadlockChecked: config.checkDeadlock,
       isFingerprinted: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
