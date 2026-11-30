@@ -56,16 +56,17 @@ const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
 // The arrow hops to the next board this often, and each arrow fades once the next has left.
 const HOP_MS = 60;
-// The plain dims under the name of what TLA-ts did, and then under how it does it.
+// The plain dims under the name of what TLA-ts did. The clip then cuts to how it does it, and
+// cuts again to the states it checks.
 const NAMED_MS = [12_100, 12_800];
-const COMPILED_MS = [14_900, 15_600];
+const COMPILED_MS = [14_900, 14_920];
 // The TLA+ file's head shows this long after the plain dims, and its end this long after.
 const HEAD_MS = 300;
 const TAIL_MS = 5000;
 // The TLA+ gives way to every state its check reaches, each a board of its own, which pour out on
 // every side of the first over this long after they show. Then each is checked, from the first
 // out, and the one that breaks the check is named.
-const SEARCHED_MS = [21_300, 22_000];
+const SEARCHED_MS = [21_300, 21_320];
 const SPREAD_MS = [200, 2700];
 const CHECKED_MS = [2600, 3900];
 const TITLE_MS = [26_500, 27_400];
@@ -255,6 +256,8 @@ const placeBox = (box: Element | undefined, rows: RowsBox, opacity: number) => {
   box.style.opacity = String(opacity);
 };
 
+// How many times as fast as its timeline the clip plays, its narration with it.
+const RATE = 1.2;
 // What the browser is asked to share for a recording: this tab, with its sound.
 const CAPTURE: DisplayMediaStreamOptions & { preferCurrentTab: boolean } = {
   video: { frameRate: 60 },
@@ -499,6 +502,7 @@ export const Explainer = () => {
     const startWithSound = () => {
       startedAt = performance.now();
       narration.currentTime = 0;
+      narration.playbackRate = RATE;
       void narration.play();
       hint.style.visibility = "hidden";
       removeEventListener("pointerdown", startWithSound);
@@ -541,9 +545,9 @@ export const Explainer = () => {
       // Read each frame, so that a recorder can step the clip through its moments.
       const held = new URLSearchParams(location.search).get("at");
       // A frame's time can be a moment before the clock read that started the loop.
-      const time = held === null ? Math.max(0, now - startedAt) % LOOP_MS : Number(held);
+      const time = held === null ? (Math.max(0, now - startedAt) * RATE) % LOOP_MS : Number(held);
       // A recording ends a frame before the clip starts over.
-      if (recorder?.state === "recording" && now - startedAt >= LOOP_MS - 40) {
+      if (recorder?.state === "recording" && (now - startedAt) * RATE >= LOOP_MS - 40) {
         recorder.stop();
         recorder = undefined;
       }
@@ -674,7 +678,7 @@ export const Explainer = () => {
       const lit = searched - titled;
       canvas.style.opacity = String(
         (1 - 0.62 * named - 0.26 * compiled) *
-          (1 - ease(SEARCHED_MS[0] - 400, SEARCHED_MS[0], time)) +
+          (1 - ease(SEARCHED_MS[0] - 20, SEARCHED_MS[0], time)) +
           lit +
           0.12 * titled,
       );
