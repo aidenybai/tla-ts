@@ -1,30 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Search, SearchState } from "@/lib/search";
+import type { Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { MazeBoard } from "./maze-board";
-import { MAZE_HEART } from "./maze-scene";
-import { SearchTree } from "./search-tree";
+import { getStateSquare, MAZE_HEART } from "./maze-scene";
+import { StateFan } from "./state-fan";
 
 // How long the robot spends on each move of the search it plays back.
 const TRY_MS = 230;
-
-const getSquare = (state: SearchState | undefined) => {
-  const values = new Map(state?.variables.map((variable) => [variable.name, variable.value]));
-  return { x: Number(values.get("x")), y: Number(values.get("y")) };
-};
 
 interface MazeReplayProps {
   search: Search;
 }
 
 // A small board that plays a search back: the robot makes every move the search made, each from
-// the square that move began on, while the search's tree grows under it.
+// the square that move began on, while every state it tries pours out under it as a board of its
+// own.
 export const MazeReplay = (props: MazeReplayProps) => {
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [played, setPlayed] = useState(props.search);
   // The move of the search the robot is making.
   const [attempt, setAttempt] = useState(0);
-  const [hoveredId, setHoveredId] = useState<string>();
   if (played !== props.search) {
     setPlayed(props.search);
     setAttempt(0);
@@ -44,14 +39,11 @@ export const MazeReplay = (props: MazeReplayProps) => {
     return () => clearInterval(moves);
   }, [isDone]);
   const triedCount = isDone ? states.length : attempt + 1;
-  // A state pointed at in the tree shows on the board, once the search has played out.
-  const tried =
-    (isDone ? states.find((state) => state.id === hoveredId) : undefined) ??
-    states.at(triedCount - 1);
+  const tried = states.at(triedCount - 1);
   const parent = states.find((state) => state.id === tried?.parentId);
 
-  const square = getSquare(tried);
-  const cameFrom = parent && getSquare(parent);
+  const square = getStateSquare(tried);
+  const cameFrom = parent && getStateSquare(parent);
   return (
     <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-start max-sm:gap-x-3">
       <MazeBoard
@@ -63,19 +55,13 @@ export const MazeReplay = (props: MazeReplayProps) => {
           trail: [],
           reached: states
             .slice(0, triedCount)
-            .map((state) => ({ ...getSquare(state), isFailing: state.isFailing })),
-          route: isDone ? props.search.states.map(getSquare) : undefined,
+            .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),
+          route: isDone ? props.search.states.map(getStateSquare) : undefined,
           isHeartTaken: square.x === MAZE_HEART.x && square.y === MAZE_HEART.y,
           isStill: isReduced,
         }}
       />
-      <SearchTree
-        states={states}
-        triedCount={triedCount}
-        activeId={tried?.id}
-        onHover={setHoveredId}
-        className="max-sm:max-h-34 max-sm:self-center"
-      />
+      <StateFan states={states} triedCount={triedCount} isStill={isReduced} />
       <p
         aria-live="polite"
         className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:col-span-2 max-sm:px-0"

@@ -23,12 +23,34 @@ const THEMES = {
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
 };
 
+// A genie over the ground: everything past the mouth, the way `turn` last pointed, slides `poured`
+// of `length` into it, between sides bent `bent` of the way in to `narrow` of their width over
+// `bend` past the mouth.
+export interface Genie {
+  // The middle of what the ground pours out of, and how far from it the mouth is on each side.
+  from: number[];
+  mouth: number;
+  bend: number;
+  length: number;
+  bent: number;
+  poured: number;
+  narrow: number;
+}
+
 const VERTEX = `#version 300 es
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 normal;
 uniform mat4 uViewProjection;
 uniform mat4 uModel;
 uniform mat3 uNormals;
+// The genie: the x and z of its middle and how far from it the mouth is, then how far past the
+// mouth the sides bend and how far the ground runs. Then how far the sides are bent in, how far
+// the ground has slid into the mouth, and the mouth's width over the ground's. Then the way out
+// of the mouth for what is being drawn.
+uniform vec3 uGenieFrom;
+uniform vec2 uGenie;
+uniform vec3 uGenieAt;
+uniform vec2 uGenieWay;
 out vec3 vNormal;
 out vec3 vLocal;
 out vec3 vWorld;
@@ -37,6 +59,20 @@ void main() {
   vNormal = normalize(uNormals * normal);
   vec4 world = uModel * vec4(position, 1.0);
   vWorld = world.xyz;
+  // Past the mouth, the ground slides into it between sides that bend in along a cosine, as the
+  // Dock's Genie pours a window into its icon.
+  vec2 away = world.xz - uGenieFrom.xy;
+  float beyond = dot(away, uGenieWay) - uGenieFrom.z;
+  if (uGenie.x > 0.0 && beyond > 0.0) {
+    vec2 across = vec2(-uGenieWay.y, uGenieWay.x);
+    float along = beyond - uGenieAt.y * uGenie.y;
+    float past = max(along, 0.0);
+    float open = 0.5 - 0.5 * cos(3.14159265 * clamp(past / uGenie.x, 0.0, 1.0));
+    float width = mix(1.0, mix(uGenieAt.z, 1.0, open), uGenieAt.x);
+    world.xz =
+      uGenieFrom.xy + uGenieWay * (uGenieFrom.z + past) + across * dot(away, across) * width;
+    world.y *= smoothstep(-1.5, 1.5, along);
+  }
   gl_Position = uViewProjection * world;
 }`;
 
@@ -58,6 +94,8 @@ uniform float uFlat;
 // centre height, half width, half height, corner. Zero width for none.
 uniform vec4 uVisor;
 uniform vec3 uCamera;
+// How far from the camera things start to fade into the void, and where they are gone.
+uniform vec2 uFog;
 out vec4 fragment;
 
 // The void things fade into, and every line's colour, set for the theme.
@@ -108,7 +146,7 @@ float grid(vec2 at, float size) {
 
 void main() {
   float distance = length(uCamera - vWorld);
-  float fog = smoothstep(22.0, 70.0, distance);
+  float fog = smoothstep(uFog.x, uFog.y, distance);
 
   if (uKind == ${KIND.shadow}) {
     // A soft shadow in its tone (black, or a tint), blended over the ground.
@@ -266,6 +304,33 @@ const getParallel = (reach: number, aspect: number, near: number, far: number) =
     1,
   ]);
 
+// A view with a vanishing point, which shows `reach` as half its height at `distance`.
+const getPerspective = (
+  reach: number,
+  aspect: number,
+  distance: number,
+  near: number,
+  far: number,
+) =>
+  new Float32Array([
+    distance / (reach * aspect),
+    0,
+    0,
+    0,
+    0,
+    distance / reach,
+    0,
+    0,
+    0,
+    0,
+    (far + near) / (near - far),
+    -1,
+    0,
+    0,
+    (2 * far * near) / (near - far),
+    0,
+  ]);
+
 // The camera's own axes: to its right, up, and back from what it looks at.
 export const getCameraAxes = (eye: Vec3, target: Vec3) => {
   const away = { x: eye.x - target.x, y: eye.y - target.y, z: eye.z - target.z };
@@ -314,6 +379,8 @@ const multiply = (first: Float32Array, second: Float32Array) => {
   return product;
 };
 
+export type Renderer = NonNullable<ReturnType<typeof createRenderer>>;
+
 // Returns nothing where the browser has no WebGL2, or cannot build the shader.
 export const createRenderer = (canvas: HTMLCanvasElement) => {
   // See-through where nothing is drawn, so the page shows behind.
@@ -352,8 +419,13 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     flat: gl.getUniformLocation(program, "uFlat"),
     visor: gl.getUniformLocation(program, "uVisor"),
     camera: gl.getUniformLocation(program, "uCamera"),
+    fog: gl.getUniformLocation(program, "uFog"),
     void: gl.getUniformLocation(program, "uVoid"),
     line: gl.getUniformLocation(program, "uLine"),
+    genie: gl.getUniformLocation(program, "uGenie"),
+    genieAt: gl.getUniformLocation(program, "uGenieAt"),
+    genieFrom: gl.getUniformLocation(program, "uGenieFrom"),
+    genieWay: gl.getUniformLocation(program, "uGenieWay"),
   };
 
   const store = (shape: Shape, lines?: number[]): Mesh => {
@@ -376,9 +448,21 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     lines: store(shape, getGridEdges(shape, around)),
   });
 
+  let viewProjection = new Float32Array(16);
+
+  // Where a point of the world shows on the canvas, as parts of its width and height.
+  const project = (point: Vec3) => {
+    const at = (row: number) =>
+      viewProjection[row] * point.x +
+      viewProjection[4 + row] * point.y +
+      viewProjection[8 + row] * point.z +
+      viewProjection[12 + row];
+    return { x: 0.5 + (0.5 * at(0)) / at(3), y: 0.5 - (0.5 * at(1)) / at(3) };
+  };
+
   // Clears the canvas at its size on the page and sets the camera. Returns its width over its
   // height.
-  const begin = (eye: Vec3, target: Vec3, reach: number) => {
+  const begin = (eye: Vec3, target: Vec3, reach: number, isPerspective = false, fog = [22, 70]) => {
     const ratio = Math.min(devicePixelRatio, 2);
     const width = Math.round(canvas.clientWidth * ratio);
     const height = Math.round(canvas.clientHeight * ratio);
@@ -389,12 +473,23 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const aspect = width / Math.max(height, 1);
-    gl.uniformMatrix4fv(
-      uniforms.viewProjection,
-      false,
-      multiply(getParallel(reach, aspect, 0.3, 120), getView(eye, target)),
+    viewProjection = multiply(
+      isPerspective
+        ? getPerspective(
+            reach,
+            aspect,
+            Math.hypot(eye.x - target.x, eye.y - target.y, eye.z - target.z),
+            0.3,
+            Math.max(120, fog[1] * 1.5),
+          )
+        : getParallel(reach, aspect, 0.3, 120),
+      getView(eye, target),
     );
+    gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
     gl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
+    gl.uniform2f(uniforms.fog, fog[0], fog[1]);
+    gl.uniform2f(uniforms.genie, 0, 0);
+    gl.uniform2f(uniforms.genieWay, 1, 0);
     const theme = isDark() ? THEMES.dark : THEMES.light;
     gl.uniform3fv(uniforms.void, theme.void);
     gl.uniform3fv(uniforms.line, theme.line);
@@ -402,6 +497,16 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.depthMask(true);
     return aspect;
   };
+
+  // Pours the ground past a mouth into it, for what is drawn until the next `begin`.
+  const pour = (genie: Genie) => {
+    gl.uniform3f(uniforms.genieFrom, genie.from[0], genie.from[1], genie.mouth);
+    gl.uniform2f(uniforms.genie, genie.bend, genie.length);
+    gl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
+  };
+
+  // Points the genie's mouth for what is drawn next, across the ground.
+  const turn = (way: number[]) => gl.uniform2f(uniforms.genieWay, way[0], way[1]);
 
   const draw = (mesh: Mesh, frame: Frame, look: Look) => {
     gl.uniformMatrix4fv(uniforms.model, false, [
@@ -454,5 +559,5 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.disable(gl.BLEND);
   };
 
-  return { store, storeWire, begin, draw, drawWire, drawBlended };
+  return { store, storeWire, begin, pour, turn, project, draw, drawWire, drawBlended };
 };
