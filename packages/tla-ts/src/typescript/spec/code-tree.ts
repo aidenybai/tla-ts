@@ -7,6 +7,7 @@ import type {
   SourceLocation,
   SourceRange,
 } from "../../ast";
+import { getChildren } from "../../ast";
 import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
 import { INFIX_OPERATORS, parenthesizedRanges, parseModuleTokens } from "../../parser";
@@ -1397,6 +1398,18 @@ const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: 
 // nodes, and the text parsed where it is, with the lines of the trees blank; the texts that its
 // tokens add to TLC's order of strings; its text, which prints on demand; and the characters of that
 // text.
+const getRecordFieldNames = (definitions: readonly OperatorDefinition[]) => {
+  const names: string[] = [];
+  const pending = definitions.map((definition) => definition.body);
+  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
+    if (current.kind === "Record" || current.kind === "RecordSet") {
+      current.fields.forEach((field) => names.push(field.name));
+    }
+    pending.push(...getChildren(current));
+  }
+  return names;
+};
+
 export const layOutModule = (name: string, parts: readonly (string | OperatorDefinition)[]) => {
   const layout = new Layout(name, true);
   // The text's lines, with each tree's blank, and where each tree's tokens start and end.
@@ -1440,6 +1453,9 @@ export const layOutModule = (name: string, parts: readonly (string | OperatorDef
         definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
         getUnitLine,
       ),
+      recordFields: [
+        ...new Set([...module.recordFields, ...getRecordFieldNames(definitions)]),
+      ].sort(),
     },
     texts,
     length:

@@ -136,7 +136,7 @@ export const exportXml = (args: string[]) => {
   const sany = getSanyReport(path ?? fileName, createModuleLoader(directories), {
     fileName: name,
     isXmlExport: true,
-  });
+  }).analyze();
   process.stderr.write(sany.text);
   if (sany.isFailed || sany.specification === undefined) {
     console.error("ERROR: Failed to parse module.");
@@ -186,7 +186,7 @@ export const exportXml174 = (args: string[], jar: string | undefined) => {
       isXmlExport: true,
       version: "1.7.4",
     },
-  );
+  ).analyze();
   process.stderr.write(sany.text);
   if (sany.specification === undefined) {
     return printXmlExporterException(

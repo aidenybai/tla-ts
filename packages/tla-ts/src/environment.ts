@@ -153,6 +153,7 @@ interface EnvironmentOptions {
   isSanyReported?: boolean;
   // Whether SANY's checks accepted the spec, whose levels a check then doesn't check again.
   isSanyAccepted?: boolean;
+  onFrontEnd?: (hasWarnings: boolean) => void;
   isWarningEnabled?: boolean;
   version?: TlcVersion;
   moduleOperators?: ModuleOperator[];
@@ -2192,6 +2193,7 @@ export const createEnvironment = (
   );
   linkOrder.push(...linkOrder.splice(linkOrder.indexOf(linkedRoot), 1));
   if (warnings.length > 0 && !options.isSanyReported) options.print(formatSanyWarnings(warnings));
+  options.onFrontEnd?.(warnings.length > 0);
   const runtimeInvariants = options.runtimeInvariants ?? [];
   const rootKeys = new Map<string, string>();
   runtimeInvariants.forEach((invariant) => {

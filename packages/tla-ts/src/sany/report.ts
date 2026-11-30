@@ -7,10 +7,10 @@ import { extractModule, parseSanyModule } from "../parser";
 import { createPcalParams } from "../pcal/ast";
 import { createPcalSession } from "../pcal/parse";
 import { validatePcalModule } from "../pcal/validate";
-import { generateSanySpecification, type ParsedSource, type SanySpecification } from "./generator";
+import { parseSanySpecification, type ParsedSource, type SanySpecification } from "./generator";
 import { checkModuleLevels } from "./levels";
 import { getSany174LexicalError } from "./lexer";
-import { lintSanyModule } from "./linter";
+import { isLintClean, lintSanyModule } from "./linter";
 import { getSanyStandardModules } from "./modules";
 import { formatSanyLocation, type SanyMessage } from "./nodes";
 import type { TlcVersion } from "../tlc/version";
@@ -19,6 +19,15 @@ interface SanyReport {
   text: string;
   isFailed: boolean;
   specification?: SanySpecification;
+}
+
+// SANY's report of a spec it parsed: analyze runs SANY's semantic checks, and accept prints only the
+// lines they print of a spec that a check's own front end accepted.
+interface ParsedSanyReport {
+  // Whether SANY's checks of a spec that a check's own front end accepts print only what accept does.
+  isAcceptable: boolean;
+  analyze: () => SanyReport;
+  accept: () => void;
 }
 
 export type SanyModuleOrigin = "file" | "root file" | "standard";
@@ -103,7 +112,7 @@ export const getSanyReport = (
   rootPath: string,
   loadModule: (name: string) => string | undefined,
   options: SanyReportOptions = {},
-): SanyReport => {
+): ParsedSanyReport => {
   const rootName = basename(rootPath, ".tla");
   const standardModules = getSanyStandardModules(options.version);
   const name = options.fileName ?? rootName;
@@ -224,15 +233,48 @@ export const getSanyReport = (
     if (text !== undefined) loadValidatedModule(moduleName, text);
     return text ?? standard;
   };
-  const generate = () => {
-    // HACK: SANY reports a fatal parsing error by the exception it throws, so the report catches the
-    // TlaSyntaxError the generator throws for one.
+  const reportFailure = (error: unknown) => {
+    isFailed = true;
+    if (error instanceof PcalRuntimeError) {
+      log(`\nFatal errors while parsing TLA+ spec in file ${name}\n`);
+      log(error.message);
+      log(formatErrors(parseMessages));
+      return;
+    }
+    if (!(error instanceof TlaSanyFatalError)) throw error;
+    const fatal = { location: error.location, text: error.message, isWarning: false };
+    const isImageless = isTlc174 && error.parseError?.includes(' and token "" ');
+    if (error.parseError !== undefined && !isImageless && !isToolOutputDiscarded) {
+      log(error.parseError);
+    }
+    log(`\nFatal errors while parsing TLA+ spec in file ${name}\n`);
+    if (isImageless) {
+      log('java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null');
+      return;
+    }
+    if (isTlc174) {
+      log("tla2sany.semantic.AbortException");
+      write(`*** Abort messages: 1\n\n${formatMessage(fatal)}\n\n\n`);
+      return;
+    }
+    log(formatMessage(fatal));
+    log(formatErrors(isParseReported ? [fatal] : [...parseMessages, fatal]));
+  };
+  const analyzeModule = (moduleName: string) => {
+    reportParseMessages();
+    if ((describeFile || isToolOutputDiscarded) && !isParseAborted) {
+      log(`Semantic processing of module ${moduleName}`);
+    }
+  };
+  // HACK: SANY reports a fatal parsing error by the exception it throws, so the report catches the
+  // TlaSyntaxError the generator throws for one.
+  const parsed = (() => {
     try {
       if (source === undefined) {
         throw new TlaSanyFatalError(`Cannot find source file for module ${name}`, undefined);
       }
       loadValidatedModule(rootName, source);
-      return generateSanySpecification(source, loadSource, {
+      return parseSanySpecification(source, loadSource, {
         rootFileName: rootName,
         rootFilePath: options.isXmlExport ? `${name.replace(/\.tla$/, "")}.tla` : undefined,
         version: options.version,
@@ -245,12 +287,7 @@ export const getSanyReport = (
           if (moduleName === rootName) validate(rootName);
           printValidations();
         },
-        onAnalyze: (moduleName) => {
-          reportParseMessages();
-          if ((describeFile || isToolOutputDiscarded) && !isParseAborted) {
-            log(`Semantic processing of module ${moduleName}`);
-          }
-        },
+        onAnalyze: analyzeModule,
         onModule: (module, messages) => {
           if (isParseAborted) return;
           if (messages.every((message) => message.isWarning))
@@ -270,52 +307,56 @@ export const getSanyReport = (
         },
       });
     } catch (error) {
-      isFailed = true;
-      if (error instanceof PcalRuntimeError) {
-        log(`\nFatal errors while parsing TLA+ spec in file ${name}\n`);
-        log(error.message);
-        log(formatErrors(parseMessages));
-        return;
-      }
-      if (!(error instanceof TlaSanyFatalError)) throw error;
-      const fatal = { location: error.location, text: error.message, isWarning: false };
-      const isImageless = isTlc174 && error.parseError?.includes(' and token "" ');
-      if (error.parseError !== undefined && !isImageless && !isToolOutputDiscarded) {
-        log(error.parseError);
-      }
-      log(`\nFatal errors while parsing TLA+ spec in file ${name}\n`);
-      if (isImageless) {
-        log(
-          'java.lang.NullPointerException: Cannot invoke "String.length()" because "str" is null',
-        );
-        return;
-      }
-      if (isTlc174) {
-        log("tla2sany.semantic.AbortException");
-        write(`*** Abort messages: 1\n\n${formatMessage(fatal)}\n\n\n`);
-        return;
-      }
-      log(formatMessage(fatal));
-      log(formatErrors(isParseReported ? [fatal] : [...parseMessages, fatal]));
+      reportFailure(error);
+      return undefined;
     }
+  })();
+  const getLintedNames = () =>
+    parsed?.sources.flatMap((parsedSource) =>
+      UNLINTED_MODULES.has(parsedSource.module.name) ? [] : [parsedSource.module.name],
+    ) ?? [];
+  const analyze = (): SanyReport => {
+    const specification = (() => {
+      try {
+        return parsed?.generate();
+      } catch (error) {
+        reportFailure(error);
+        return undefined;
+      }
+    })();
+    if (specification !== undefined) reportParseMessages();
+    if (specification !== undefined && !isFailed && !options.isXmlExport && !isTlc174) {
+      const linted = specification.modules.filter((module) => !UNLINTED_MODULES.has(module.name));
+      if (describeFile) linted.forEach((module) => log(`Linting of module ${module.name}`));
+      const warnings = options.suppressedCodes?.includes(RECORD_FIELD_CLASH)
+        ? []
+        : linted.flatMap(lintSanyModule);
+      const prefix = options.errorCodes?.includes(RECORD_FIELD_CLASH)
+        ? "Warning treated as error: "
+        : "";
+      warnings.forEach((warning) => log(`${prefix}${formatMessage(warning)}\n\n\n`));
+      if (prefix && warnings.length > 0) isFailed = true;
+    }
+    return {
+      text: lines.join(""),
+      isFailed,
+      specification: isParseAborted ? undefined : specification,
+    };
   };
-  const specification = generate();
-  if (specification !== undefined) reportParseMessages();
-  if (specification !== undefined && !isFailed && !options.isXmlExport && !isTlc174) {
-    const linted = specification.modules.filter((module) => !UNLINTED_MODULES.has(module.name));
-    if (describeFile) linted.forEach((module) => log(`Linting of module ${module.name}`));
-    const warnings = options.suppressedCodes?.includes(RECORD_FIELD_CLASH)
-      ? []
-      : linted.flatMap(lintSanyModule);
-    const prefix = options.errorCodes?.includes(RECORD_FIELD_CLASH)
-      ? "Warning treated as error: "
-      : "";
-    warnings.forEach((warning) => log(`${prefix}${formatMessage(warning)}\n\n\n`));
-    if (prefix && warnings.length > 0) isFailed = true;
-  }
   return {
-    text: lines.join(""),
-    isFailed,
-    specification: isParseAborted ? undefined : specification,
+    isAcceptable:
+      parsed !== undefined &&
+      !isFailed &&
+      !options.isXmlExport &&
+      !isTlc174 &&
+      parseMessages.every((message) => message.isWarning) &&
+      isLintClean(parsed.sources, new Set(getLintedNames())),
+    analyze,
+    accept: () => {
+      parsed?.sources.forEach((parsedSource) => analyzeModule(parsedSource.module.name));
+      reportParseMessages();
+      if (describeFile)
+        getLintedNames().forEach((moduleName) => log(`Linting of module ${moduleName}`));
+    },
   };
 };

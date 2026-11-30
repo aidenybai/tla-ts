@@ -18,7 +18,7 @@ const getReport = (modules: Record<string, string>, options?: SanyReportOptions)
     join(directory, `${Object.keys(modules)[0]}.tla`),
     (name) => (name in modules ? readFileSync(join(directory, `${name}.tla`), "utf8") : undefined),
     options,
-  );
+  ).analyze();
   return { text: report.text, isFailed: report.isFailed };
 };
 

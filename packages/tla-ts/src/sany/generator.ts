@@ -73,6 +73,17 @@ export interface SanySpecification {
   messages: SanyMessage[];
 }
 
+export interface ParsedSanySource {
+  module: Module;
+  dependencies: { extendees: string[]; instancees: string[] };
+}
+
+// A spec SANY parsed, whose modules generate analyzes in the order of sources.
+interface ParsedSanySpecification {
+  sources: ParsedSanySource[];
+  generate: () => SanySpecification;
+}
+
 export interface ParsedSource {
   text: string;
   module: Module;
@@ -255,11 +266,11 @@ const getDependencies = (module: Module) => {
   return { extendees, instancees, importers };
 };
 
-export const generateSanySpecification = (
+export const parseSanySpecification = (
   rootSource: string,
   loadModule: (name: string) => string | undefined,
   options: SanyGenerationOptions = {},
-): SanySpecification => {
+): ParsedSanySpecification => {
   const messages: SanyMessage[] = [];
   const addError = (location: SanyLocation | string | undefined, text: string) =>
     addSanyMessage(messages, { location, text, isWarning: false });
@@ -613,17 +624,20 @@ export const generateSanySpecification = (
     return currentModule;
   };
 
-  const modules = order.map((name) => {
-    options.onAnalyze?.(name);
-    // Each module's Generator creates its nullODN, nullOAN, nullOpArg and nullLabelNode.
-    nullApplicationId = Array.from({ length: 4 }, getId)[1];
-    const entry = getSource(name, undefined);
-    const context = createContext();
-    builtins.toReversed().forEach((builtin) => addToContext(context, builtin));
-    const module = generateModule(entry.module, entry.file, undefined, [context]);
-    externalModules.set(name, module);
-    options.onModule?.(module, messages);
-    return module;
-  });
-  return { root: modules[modules.length - 1], modules, messages };
+  const generate = () => {
+    const modules = order.map((name) => {
+      options.onAnalyze?.(name);
+      // Each module's Generator creates its nullODN, nullOAN, nullOpArg and nullLabelNode.
+      nullApplicationId = Array.from({ length: 4 }, getId)[1];
+      const entry = getSource(name, undefined);
+      const context = createContext();
+      builtins.toReversed().forEach((builtin) => addToContext(context, builtin));
+      const module = generateModule(entry.module, entry.file, undefined, [context]);
+      externalModules.set(name, module);
+      options.onModule?.(module, messages);
+      return module;
+    });
+    return { root: modules[modules.length - 1], modules, messages };
+  };
+  return { sources: order.map((name) => getSource(name, undefined)), generate };
 };

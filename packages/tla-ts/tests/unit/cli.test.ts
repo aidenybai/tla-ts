@@ -1135,6 +1135,21 @@ describe("the CLI reports results like TLC", () => {
     ]);
   });
 
+  it.each([
+    ["Clash", "line 3, col 9 to line 3, col 13"],
+    ["LetClash", "line 3, col 31 to line 3, col 35"],
+    ["Exempt", undefined],
+  ])("lints %s as SANY does", (name, location) => {
+    const output = runCliWith("sany-lint", ["-noTE", `${name}.tla`]).stdout;
+    const warning =
+      location === undefined
+        ? ""
+        : `${location} of module ${name}\n\nThe field name "phase" in the record constructor is identical to the existing definition or declaration\nnamed phase, located at line 2, col 10 to line 2, col 14 of module ${name}.\nThe field in the record will not take the value of the phase definition or declaration.\nIn TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.\nTherefore, DOMAIN [phase |-> ...] = {"phase"} holds true.\n\n\n\n`;
+    expect(output.slice(output.indexOf("Semantic processing"), output.indexOf("Starting..."))).toBe(
+      `Semantic processing of module ${name}\nLinting of module ${name}\n${warning}`,
+    );
+  });
+
   it("reports the JVM's default offheap memory when it simulates or searches depth first", () => {
     expect(
       runCliWith("cli-output", ["-simulate", "num=1", "-seed", "7", "Success"]).stdout.split(

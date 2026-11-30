@@ -425,167 +425,186 @@ const checkSpec = async (
             onPrintError: (text) => process.stderr.write(text),
           },
         );
-  const specification = sany?.specification;
-  if (sany !== undefined && (sany.isFailed || specification === undefined)) {
-    printCheckProgress(printer, { kind: "parsed" }, timing, directory);
-    printParsingFailed();
-    printFinished();
-    return EXIT_STATUS.specParseError;
-  }
-  try {
-    const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
-    const moduleName = compiled && parseModule(compiled.source).name;
-    if (moduleName !== undefined && moduleName !== fileName) {
-      throw new TlaSanyFatalError(
-        `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
-        undefined,
-      );
-    }
-    const standardModules = getSanyStandardModules(version);
-    const runtimeInvariants =
-      specification === undefined
-        ? args.invariants.map((invariant) => ({
-            name: invariant.expression,
-            module: undefined,
-            source: undefined,
-          }))
-        : getRuntimeInvariants(
-            source,
-            specification.root,
-            args.invariants,
-            (name) => loadModule(name) ?? standardModules.get(name) ?? extractModule(source, name),
-            version,
-          );
-    const options: CheckOptions & CliSettings = {
-      workers: args.workers,
-      programPath: compiled?.base === undefined ? compiled?.path : undefined,
-      livenessCheck:
-        livenessCheck === "off"
-          ? "off"
-          : ["final", "seqfinal"].includes(livenessCheck)
-            ? "final"
-            : "default",
-      seed: args.seed,
-      fingerprintPolynomial: args.fingerprintIndex,
-      maxSetSize: args.maxSetSize,
-      preparedModules: compiled?.preparedModules,
-      base: compiled?.base,
-      rankedStrings: compiled?.strings,
-      isLazyValueExpanded: args.isLazyValueExpanded,
-      isViewPrinted: args.isViewPrinted,
-      dump,
-      isTool: printer.isTool,
-      isContinued: args.isContinued,
-      moduleOperators: args.moduleOperators,
-      traceSpec,
-      coverage: args.coverage,
-      isSanyReported: true,
-      isSanyAccepted: sany !== undefined,
-      isWarningEnabled: args.isWarningEnabled,
-      errorCodes: args.errorCodes,
-      version,
-      onProgress: (progress) => printCheckProgress(printer, progress, timing, directory),
-      onPrint: printer.printOutput,
-      // A compiled spec is checked from its text, whose strings the check ranks with those of its
-      // prepared modules.
-      source,
-      config,
-      onPause: () => fileSystem.readSync(0, Buffer.alloc(1)),
-      readLine: readStandardInputLine,
-      printPrompt: (text, code) =>
-        code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
-      hasUserFile: args.userFile !== undefined,
-      runtimeInvariants: runtimeInvariants.map((invariant) => ({
-        name: invariant.name,
-        module: invariant.module,
-      })),
-      loadModule: (name) =>
-        runtimeInvariants.find((invariant) => invariant.module === name)?.source ??
-        loadModule(name),
-      overriddenModules: java.overriddenModules,
-      loadClass: (name) => {
-        const classPath = getClassPath(directory, name);
-        return fileSystem.existsSync(classPath) ? fileSystem.readFileSync(classPath) : undefined;
-      },
-      readFile: readJavaFile,
-      writeFile: writeJavaFile,
-      makeDirectory: makeJavaDirectory,
-    };
-    const writeTraceExplorationSpec = (text: string | undefined) => {
-      if (!traceSpec || text === undefined) return;
-      const path = resolveJavaPath(traceSpec.directory, `${traceSpec.module}.tla`);
-      makeJavaDirectory(traceSpec.directory);
-      const failure = (() => {
-        try {
-          writeJavaFile(path, text);
-          return undefined;
-        } catch (error) {
-          if (!(error instanceof TlaEvaluationError)) throw error;
-          return error;
-        }
-      })();
-      printer.print(
-        failure ? MESSAGE_CODE.traceSpecFailed : MESSAGE_CODE.traceSpecWritten,
-        MESSAGE_LEVEL.none,
-        failure
-          ? `Failed to generate trace exploration spec; error message: ${failure.message}`
-          : `Trace exploration spec path: ${path}`,
-      );
-    };
-    // Deviation from TLC: under -continue, its recorder appends every trace it prints to one trace spec, which is no behavior of the spec, so tla-ts writes the last trace's.
-    let recordedTraceSpec: string | undefined;
-    if (args.mode !== "model-check") {
-      const status = simulate({
-        ...options,
-        traceDepth: args.traceDepth,
-        traceCount: args.traceCount,
-        aril: args.aril,
-        isGenerating: args.mode === "generate",
-        scheduler: args.scheduler,
-        isDiffTrace: args.isDiffTrace,
-        actionStatistics: args.actionStatistics,
-        behaviorFile: args.behaviorFile,
-        onSimulation: (output) => {
-          if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-          else printSimulation(printer, output, timing.startTime);
-        },
-      });
+  // A check whose own front end accepts the spec prints the lines of SANY's semantic checks in
+  // place of running them, and one whose front end doesn't accept it runs them first.
+  const checkParsedSpec = async (deferredSany: typeof sany): Promise<number> => {
+    const report = deferredSany === undefined ? sany?.analyze() : undefined;
+    const specification = report?.specification;
+    if (report !== undefined && (report.isFailed || specification === undefined)) {
+      printCheckProgress(printer, { kind: "parsed" }, timing, directory);
+      printParsingFailed();
       printFinished();
-      writeTraceExplorationSpec(recordedTraceSpec);
-      return status;
+      return EXIT_STATUS.specParseError;
     }
-    if (args.dfidDepth !== undefined) {
-      const status = checkDepthFirst({
-        ...options,
-        maxDepth: args.dfidDepth,
-        onOutput: (output) => {
-          if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-          else printDepthFirst(printer, output, timing.startTime);
+    let isSanyPrinted = deferredSany === undefined;
+    try {
+      const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
+      const moduleName = compiled && parseModule(compiled.source).name;
+      if (moduleName !== undefined && moduleName !== fileName) {
+        throw new TlaSanyFatalError(
+          `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
+          undefined,
+        );
+      }
+      const standardModules = getSanyStandardModules(version);
+      const runtimeInvariants =
+        specification === undefined
+          ? args.invariants.map((invariant) => ({
+              name: invariant.expression,
+              module: undefined,
+              source: undefined,
+            }))
+          : getRuntimeInvariants(
+              source,
+              specification.root,
+              args.invariants,
+              (name) =>
+                loadModule(name) ?? standardModules.get(name) ?? extractModule(source, name),
+              version,
+            );
+      const options: CheckOptions & CliSettings = {
+        workers: args.workers,
+        programPath: compiled?.base === undefined ? compiled?.path : undefined,
+        livenessCheck:
+          livenessCheck === "off"
+            ? "off"
+            : ["final", "seqfinal"].includes(livenessCheck)
+              ? "final"
+              : "default",
+        seed: args.seed,
+        fingerprintPolynomial: args.fingerprintIndex,
+        maxSetSize: args.maxSetSize,
+        preparedModules: compiled?.preparedModules,
+        base: compiled?.base,
+        rankedStrings: compiled?.strings,
+        isLazyValueExpanded: args.isLazyValueExpanded,
+        isViewPrinted: args.isViewPrinted,
+        dump,
+        isTool: printer.isTool,
+        isContinued: args.isContinued,
+        moduleOperators: args.moduleOperators,
+        traceSpec,
+        coverage: args.coverage,
+        isSanyReported: true,
+        isSanyAccepted: report !== undefined,
+        onFrontEnd:
+          deferredSany &&
+          ((hasWarnings) => {
+            if (hasWarnings) throw new TlaSyntaxError("SANY's checks report the spec's warnings.");
+            if (isSanyPrinted) return;
+            isSanyPrinted = true;
+            deferredSany.accept();
+          }),
+        isWarningEnabled: args.isWarningEnabled,
+        errorCodes: args.errorCodes,
+        version,
+        onProgress: (progress) => printCheckProgress(printer, progress, timing, directory),
+        onPrint: printer.printOutput,
+        // A compiled spec is checked from its text, whose strings the check ranks with those of its
+        // prepared modules.
+        source,
+        config,
+        onPause: () => fileSystem.readSync(0, Buffer.alloc(1)),
+        readLine: readStandardInputLine,
+        printPrompt: (text, code) =>
+          code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
+        hasUserFile: args.userFile !== undefined,
+        runtimeInvariants: runtimeInvariants.map((invariant) => ({
+          name: invariant.name,
+          module: invariant.module,
+        })),
+        loadModule: (name) =>
+          runtimeInvariants.find((invariant) => invariant.module === name)?.source ??
+          loadModule(name),
+        overriddenModules: java.overriddenModules,
+        loadClass: (name) => {
+          const classPath = getClassPath(directory, name);
+          return fileSystem.existsSync(classPath) ? fileSystem.readFileSync(classPath) : undefined;
         },
-      });
+        readFile: readJavaFile,
+        writeFile: writeJavaFile,
+        makeDirectory: makeJavaDirectory,
+      };
+      const writeTraceExplorationSpec = (text: string | undefined) => {
+        if (!traceSpec || text === undefined) return;
+        const path = resolveJavaPath(traceSpec.directory, `${traceSpec.module}.tla`);
+        makeJavaDirectory(traceSpec.directory);
+        const failure = (() => {
+          try {
+            writeJavaFile(path, text);
+            return undefined;
+          } catch (error) {
+            if (!(error instanceof TlaEvaluationError)) throw error;
+            return error;
+          }
+        })();
+        printer.print(
+          failure ? MESSAGE_CODE.traceSpecFailed : MESSAGE_CODE.traceSpecWritten,
+          MESSAGE_LEVEL.none,
+          failure
+            ? `Failed to generate trace exploration spec; error message: ${failure.message}`
+            : `Trace exploration spec path: ${path}`,
+        );
+      };
+      // Deviation from TLC: under -continue, its recorder appends every trace it prints to one trace spec, which is no behavior of the spec, so tla-ts writes the last trace's.
+      let recordedTraceSpec: string | undefined;
+      if (args.mode !== "model-check") {
+        const status = simulate({
+          ...options,
+          traceDepth: args.traceDepth,
+          traceCount: args.traceCount,
+          aril: args.aril,
+          isGenerating: args.mode === "generate",
+          scheduler: args.scheduler,
+          isDiffTrace: args.isDiffTrace,
+          actionStatistics: args.actionStatistics,
+          behaviorFile: args.behaviorFile,
+          onSimulation: (output) => {
+            if (output.kind === "trace-spec") recordedTraceSpec = output.text;
+            else printSimulation(printer, output, timing.startTime);
+          },
+        });
+        printFinished();
+        writeTraceExplorationSpec(recordedTraceSpec);
+        return status;
+      }
+      if (args.dfidDepth !== undefined) {
+        const status = checkDepthFirst({
+          ...options,
+          maxDepth: args.dfidDepth,
+          onOutput: (output) => {
+            if (output.kind === "trace-spec") recordedTraceSpec = output.text;
+            else printDepthFirst(printer, output, timing.startTime);
+          },
+        });
+        printFinished();
+        writeTraceExplorationSpec(recordedTraceSpec);
+        return status;
+      }
+      const result = await check(options);
+      if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
+        throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
+      }
+      const nodeExit = result.failure && getScriptExit(result.failure.message);
+      if (nodeExit !== undefined) return nodeExit;
+      printResult(result, printer, timing);
       printFinished();
-      writeTraceExplorationSpec(recordedTraceSpec);
-      return status;
+      writeTraceExplorationSpec(result.traceSpec);
+      return result.failure?.exitCode ?? EXIT_CODES[result.status];
+    } catch (caught) {
+      if (!isSanyPrinted) return checkParsedSpec(undefined);
+      const error = isStackOverflow(caught) ? createStackOverflowError() : caught;
+      if (!(error instanceof TlaError)) throw error;
+      const nodeExit = getScriptExit(error.message);
+      if (nodeExit !== undefined) return nodeExit;
+      if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
+      if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);
+      return printFailure(error);
     }
-    const result = await check(options);
-    if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
-      throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
-    }
-    const nodeExit = result.failure && getScriptExit(result.failure.message);
-    if (nodeExit !== undefined) return nodeExit;
-    printResult(result, printer, timing);
-    printFinished();
-    writeTraceExplorationSpec(result.traceSpec);
-    return result.failure?.exitCode ?? EXIT_CODES[result.status];
-  } catch (caught) {
-    const error = isStackOverflow(caught) ? createStackOverflowError() : caught;
-    if (!(error instanceof TlaError)) throw error;
-    const nodeExit = getScriptExit(error.message);
-    if (nodeExit !== undefined) return nodeExit;
-    if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
-    if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);
-    return printFailure(error);
-  }
+  };
+  return checkParsedSpec(
+    sany?.isAcceptable === true && args.invariants.length === 0 ? sany : undefined,
+  );
 };
 
 const readStandardInputLine = () => {

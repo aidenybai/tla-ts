@@ -149,6 +149,8 @@ export interface CliSettings {
   errorCodes?: number[];
   // Whether SANY's checks accepted the spec, whose levels the check then doesn't check again.
   isSanyAccepted?: boolean;
+  // Called once the check's own front end accepts the spec, with whether it warned of it.
+  onFrontEnd?: (hasWarnings: boolean) => void;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
   // The base of the group of files this check's spec is one of, which the check starts from, and
@@ -1116,6 +1118,7 @@ export const createCheckEnvironment = (
     traceFile: options.traceSpec?.traceFile,
     isSanyReported: options.isSanyReported,
     isSanyAccepted: options.isSanyAccepted,
+    onFrontEnd: options.onFrontEnd,
     isWarningEnabled: options.isWarningEnabled,
     version: options.version,
     moduleOperators: options.moduleOperators,

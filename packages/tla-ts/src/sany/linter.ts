@@ -1,4 +1,14 @@
 import {
+  getChildren,
+  getDefinitionExpressions,
+  type Definition,
+  type Expression,
+  type Instance,
+  type Module,
+} from "../ast";
+import { BUILTIN_OPERATORS } from "./builtins";
+import type { ParsedSanySource } from "./generator";
+import {
   formatSanyLocation,
   getContextSymbol,
   type ModuleNode,
@@ -7,7 +17,7 @@ import {
   type SemanticNode,
 } from "./nodes";
 
-const getChildren = (node: SemanticNode): (SemanticNode | undefined)[] => {
+const getNodeChildren = (node: SemanticNode): (SemanticNode | undefined)[] => {
   switch (node.kind) {
     case "OpAppl":
       return [...node.ranges, ...node.operands];
@@ -54,7 +64,7 @@ const isBuiltFromDeclarations = (node: SemanticNode | undefined) => {
         if (visit(operator)) return true;
       }
     }
-    return getChildren(current).some(visit);
+    return getNodeChildren(current).some(visit);
   };
   return visit(node);
 };
@@ -118,4 +128,180 @@ export const lintSanyModule = (module: ModuleNode): SanyMessage[] => {
     }
   });
   return linted.flatMap((item) => (exemptDomains.has(item.domain) ? [] : item.warnings));
+};
+
+type RecordExpression = Extract<Expression, { kind: "Record" | "RecordSet" }>;
+
+const getSymbolNames = (module: Module): string[] => [
+  ...module.constants.map((declaration) => declaration.name),
+  ...module.variables.map((declaration) => declaration.name),
+  ...module.definitions.map((definition) => definition.name),
+  ...module.instances.flatMap((instance) => instance.name ?? []),
+  ...module.assumptions.flatMap((assumption) => assumption.name ?? []),
+  ...module.theorems.flatMap((theorem) => theorem.name ?? []),
+  ...module.units.flatMap((unit) =>
+    unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
+  ),
+  ...module.modules.flatMap((inner) => [inner.name, ...getSymbolNames(inner)]),
+];
+
+const getRecordFields = (module: Module): string[] => [
+  ...module.recordFields,
+  ...module.modules.flatMap(getRecordFields),
+];
+
+const isRecordExpression = (value: object): value is RecordExpression =>
+  "kind" in value && (value.kind === "Record" || value.kind === "RecordSet") && "fields" in value;
+
+const isDefinition = (value: object): value is Definition =>
+  "kind" in value &&
+  (value.kind === "Operator" || value.kind === "Function") &&
+  "name" in value &&
+  typeof value.name === "string";
+
+const getModuleSyntax = (module: Module) => {
+  const records: RecordExpression[] = [];
+  const definitions: Definition[] = [];
+  const names: string[] = [];
+  const pending: Expression[] = [];
+  const addInstances = (instances: Instance[]) =>
+    instances.forEach((instance) => {
+      if (instance.name !== undefined) names.push(instance.name);
+      instance.substitutions.forEach((substitution) => pending.push(substitution.expression));
+    });
+  const addDefinitions = (added: Definition[]) =>
+    added.forEach((definition) => {
+      definitions.push(definition);
+      names.push(definition.name);
+      pending.push(...getDefinitionExpressions(definition));
+    });
+  const proofObjects: unknown[] = [];
+  module.units.forEach((unit) => {
+    if (unit.kind === "Definition") addDefinitions([unit.definition]);
+    if (unit.kind === "Instance") addInstances([unit.instance]);
+    if (unit.kind === "Assumption") pending.push(unit.assumption.expression);
+    if (unit.kind === "Theorem" || unit.kind === "Use") proofObjects.push(unit);
+  });
+  const visited = new Set<object>();
+  while (proofObjects.length > 0) {
+    const current = proofObjects.pop();
+    if (typeof current !== "object" || current === null || visited.has(current)) continue;
+    visited.add(current);
+    if (isRecordExpression(current)) records.push(current);
+    if (isDefinition(current)) {
+      definitions.push(current);
+      names.push(current.name);
+    }
+    if ("kind" in current && current.kind === "Instance" && "name" in current) {
+      if (typeof current.name === "string") names.push(current.name);
+    }
+    proofObjects.push(...Object.values(current));
+  }
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined) continue;
+    if (current.kind === "Record" || current.kind === "RecordSet") records.push(current);
+    if (current.kind === "Let") {
+      addDefinitions(current.definitions);
+      addInstances(current.instances ?? []);
+      pending.push(current.body);
+      continue;
+    }
+    pending.push(...getChildren(current));
+  }
+  return { records, definitions, names };
+};
+
+const getRecordDomain = (record: RecordExpression) =>
+  JSON.stringify([record.fields.length, ...record.fields.map((field) => field.name).sort()]);
+
+export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySet<string>) => {
+  const entries = sources.map((parsedSource) => ({
+    module: parsedSource.module,
+    dependencies: [...parsedSource.dependencies.extendees, ...parsedSource.dependencies.instancees],
+    names: getSymbolNames(parsedSource.module),
+  }));
+  const entriesByName = new Map(entries.map((entry) => [entry.module.name, entry]));
+  const builtinNames = BUILTIN_OPERATORS.map((operator) => operator[0]);
+  return entries.every((entry) => {
+    if (!lintedNames.has(entry.module.name)) return true;
+    const fields = getRecordFields(entry.module);
+    if (fields.length === 0) return true;
+    const closure = new Set([entry]);
+    closure.forEach((current) =>
+      current.dependencies.forEach((name) => {
+        const dependency = entriesByName.get(name);
+        if (dependency !== undefined) closure.add(dependency);
+      }),
+    );
+    const known = new Set([...builtinNames, ...[...closure].flatMap((current) => current.names)]);
+    if (!fields.some((field) => known.has(field))) return true;
+    const syntax = getModuleSyntax(entry.module);
+    const warnedDomains = new Set(
+      syntax.records.flatMap((record) =>
+        record.fields.some((field) => known.has(field.name)) ? [getRecordDomain(record)] : [],
+      ),
+    );
+    if (warnedDomains.size === 0) return true;
+    syntax.names.forEach((name) => known.add(name));
+    const declared = new Set(
+      [...closure].flatMap((current) =>
+        [...current.module.constants, ...current.module.variables].map(
+          (declaration) => declaration.name,
+        ),
+      ),
+    );
+    const definitions = new Map<string, Definition | undefined>();
+    [
+      ...[...closure].flatMap((current) => current.module.definitions),
+      ...syntax.definitions,
+    ].forEach((definition) => {
+      const other = definitions.get(definition.name);
+      definitions.set(
+        definition.name,
+        definitions.has(definition.name) && other !== definition ? undefined : definition,
+      );
+    });
+    const isBuiltFromDeclarations = (expression: Expression) => {
+      const visited = new Set<Definition>();
+      const pending = [expression];
+      while (pending.length > 0) {
+        const current = pending.pop();
+        if (current === undefined) continue;
+        if (
+          current.kind === "Lambda" ||
+          current.kind === "OperatorReference" ||
+          current.kind === "Subexpression" ||
+          current.kind === "Selection"
+        ) {
+          continue;
+        }
+        if (current.kind === "Let") {
+          current.definitions.forEach((definition) => known.add(definition.name));
+          current.instances?.forEach((instance) => {
+            if (instance.name !== undefined) known.add(instance.name);
+          });
+        }
+        if (current.kind === "Identifier" || current.kind === "Apply") {
+          const name = current.kind === "Identifier" ? current.name : current.operator;
+          if (name === "BOOLEAN" || declared.has(name)) return true;
+          if (!known.has(name) && /^\w+$/.test(name)) return true;
+          const definition = definitions.get(name);
+          if (definition !== undefined && !visited.has(definition)) {
+            visited.add(definition);
+            pending.push(...getDefinitionExpressions(definition));
+          }
+        }
+        pending.push(...getChildren(current));
+      }
+      return false;
+    };
+    return [...warnedDomains].every((domain) =>
+      syntax.records.some(
+        (record) =>
+          getRecordDomain(record) === domain &&
+          record.fields.some((field) => isBuiltFromDeclarations(field.value)),
+      ),
+    );
+  });
 };

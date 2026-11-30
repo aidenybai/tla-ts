@@ -1,6 +1,12 @@
 import type { FormalParamNode, LevelFields, OpDefNode, SanyLocation } from "./nodes";
 
-const BUILTIN_OPERATORS: [string, number, number, number[] | undefined, number[] | undefined][] = [
+export const BUILTIN_OPERATORS: [
+  string,
+  number,
+  number,
+  number[] | undefined,
+  number[] | undefined,
+][] = [
   ["STRING", 0, 0, [], []],
   ["FALSE", 0, 0, [], []],
   ["TRUE", 0, 0, [], []],
