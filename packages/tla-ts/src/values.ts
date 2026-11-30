@@ -5,6 +5,7 @@ import {
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaModuleError,
+  TlaOutOfMemoryError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
 } from "./errors";
@@ -275,6 +276,8 @@ export const forEachElement = (
 export const MINIMUM_INTEGER = -2147483648;
 const MAXIMUM_ENUMERATED_SUBSET_BASE = 30;
 const MAXIMUM_BUILT_SUBSET_BASE = 20;
+// V8's FixedArray::kMaxLength on Node 24, past which an array throws where TLC under its heap runs out of memory.
+const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 
 export const isSetValue = (value: Value) =>
   typeof value === "object" &&
@@ -1911,7 +1914,7 @@ const getIntervalDomain = (length: number): Value[] => {
 };
 
 export const getIntervalElements = (value: IntervalValue): Value[] => {
-  getCardinality(value);
+  if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
   if (value.low === 1 && value.high >= 1) return getIntervalDomain(value.high);
   const elements: number[] = [];
   for (let element = value.low; element <= value.high; element++) elements.push(element);
@@ -2077,6 +2080,7 @@ const getCartesianProduct = (lists: Value[][], isBounded: boolean) => {
     setTrace.sets?.pop();
     throw new TlaSetBoundError(getSetBoundMessage());
   }
+  if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
   const combinations: Value[][] = [];
   const positions = lists.map(() => 0);
   for (let count = 0; count < total; count++) {
@@ -2450,6 +2454,7 @@ const enumerateSet = (
       if (base.length > MAXIMUM_ENUMERATED_SUBSET_BASE) {
         throw createAttemptError(describeOverflow, value);
       }
+      if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
       return getSortedSubsets(base, value.cost?.node);
     }
     case "FunctionSet": {
@@ -5807,7 +5812,14 @@ const toPrintedFunction = (value: LazyFunctionValue) => {
   try {
     return toFiniteFunction(value);
   } catch (error) {
-    if (!(error instanceof TlaEvaluationError) && !isStackOverflow(error)) throw error;
+    // FcnLambdaValue#toString catches any Throwable from toFcnRcd, an OutOfMemoryError included, and prints the lazy form.
+    if (
+      !(error instanceof TlaEvaluationError) &&
+      !isStackOverflow(error) &&
+      !(error instanceof TlaOutOfMemoryError)
+    ) {
+      throw error;
+    }
     dropFingerprint(mark);
     return undefined;
   }
