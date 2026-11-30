@@ -449,10 +449,14 @@ interface ModuleText {
 
 // A module's text, read into its tokens, which, once the module is parsed, its list holds in flat
 // arrays rather than the lexer's objects.
-const readModuleText = (text: string | undefined, parsed?: ParsedSource): ModuleText => {
-  let tokens = parsed?.tokens ?? (text === undefined ? [] : tokenize(text));
+const readModuleText = (
+  text: string | undefined,
+  sharedTokens?: Token[],
+  sharedModule?: Module,
+): ModuleText => {
+  let tokens = sharedTokens ?? (text === undefined ? [] : tokenize(text));
   let list = listTokens(tokens);
-  let parsedModule = parsed?.module;
+  let parsedModule = sharedModule;
   return {
     getTokens: () => list,
     ranges: getRanges(list),
@@ -476,13 +480,12 @@ const createModuleSet = (
   parsedSources: ReadonlyMap<string, ParsedSource>,
 ) => {
   // The parser reads \X(a, b) as a product only outside SANY's mode, so such a text is parsed again.
-  const getSharedParse = (text: string | undefined) => {
+  const readSharedText = (text: string | undefined) => {
     const parsed = text === undefined ? undefined : parsedSources.get(text);
-    return parsed?.tokens.some(
+    const isProductRead = parsed?.tokens.some(
       (token, index) => token.text === "\\X" && parsed.tokens[index + 1]?.text === "(",
-    )
-      ? undefined
-      : parsed;
+    );
+    return readModuleText(text, parsed?.tokens, isProductRead ? undefined : parsed?.module);
   };
   const rootText = typeof source === "string" ? source : undefined;
   const files = new Map<string, ModuleFile>();
@@ -542,7 +545,7 @@ const createModuleSet = (
           ranges: getRanges(listTokens(preparedModule.tokens)),
           getModule: () => preparedModule.module,
         }
-      : readModuleText(text, getSharedParse(text));
+      : readSharedText(text);
     const range = moduleText.ranges.get(getModuleName(moduleText.getTokens()) ?? "") ?? {
       start: 0,
       end: 0,
