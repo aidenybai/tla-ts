@@ -4,7 +4,6 @@ import { cubicBezier } from "motion";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
-import { getHighlightColors } from "@/lib/highlight-colors";
 import type { Source, Token } from "@/lib/site-data";
 import { vec } from "@/lib/sandbox-figure";
 import { Code } from "./code";
@@ -202,7 +201,6 @@ const TLA_PARTS = [
 // rows of each, by how its first row starts and how many rows it runs to, and how long after the
 // plain dims its link starts. A link boxes the TypeScript, draws its arrow across, and then
 // shows the TLA+.
-const LINK_COLORS = getHighlightColors(["move", "heartIsSafe"]);
 const LINKS = [
   { name: "move", from: "export const move", fromRows: 8, to: "move(", toRows: 2, at: 900 },
   {
@@ -1045,26 +1043,17 @@ export const Explainer = () => {
           {LINKS.flatMap((link) => [
             <div
               key={`${link.name} from`}
-              style={{
-                borderColor: LINK_COLORS[link.name],
-                backgroundColor: `color-mix(in oklab, ${LINK_COLORS[link.name]} 12%, transparent)`,
-              }}
-              className="absolute rounded-xl border-2 opacity-0"
+              className="absolute border-l-[3px] border-white/60 opacity-0"
             />,
             <div
               key={`${link.name} to`}
-              style={{
-                borderColor: LINK_COLORS[link.name],
-                backgroundColor: `color-mix(in oklab, ${LINK_COLORS[link.name]} 12%, transparent)`,
-              }}
-              className="absolute rounded-xl border-2 opacity-0"
+              className="absolute border-l-[3px] border-white/60 opacity-0"
             />,
             <svg
               key={`${link.name} arrow`}
               aria-hidden
               viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
-              style={{ color: LINK_COLORS[link.name] }}
-              className="absolute inset-0 size-full fill-none stroke-current opacity-0 drop-shadow-[0_0_12px_currentColor]"
+              className="absolute inset-0 size-full fill-none stroke-white/40 opacity-0"
             >
               <defs>
                 <marker
@@ -1082,7 +1071,7 @@ export const Explainer = () => {
               <path
                 pathLength={1}
                 strokeDasharray={1}
-                strokeWidth={5}
+                strokeWidth={2.5}
                 strokeLinecap="round"
                 markerEnd={`url(#explainer-link-${link.name})`}
               />
