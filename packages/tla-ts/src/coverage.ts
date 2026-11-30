@@ -1162,6 +1162,8 @@ export interface ChargedEnumerator {
   reset: () => void;
 }
 
+const EMPTY_ENUMERATOR: ChargedEnumerator = { next: () => false, reset: () => undefined };
+
 const createListEnumerator = (coverage: Coverage, node: number | undefined, size: number) => {
   let position = 0;
   return {
@@ -1181,7 +1183,7 @@ const createProductEnumerator = (
   sets: Value[],
   sizes: number[],
 ): ChargedEnumerator => {
-  if (sizes.includes(0)) return { next: () => false, reset: () => undefined };
+  if (sizes.includes(0)) return EMPTY_ENUMERATOR;
   const enumerators = sets.map((set, index) =>
     createEnumerator(coverage, set, sizes[index], false),
   );
@@ -1248,6 +1250,10 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
   }
   // A set that convertAndCache converted enumerates the SetEnumValue it keeps.
   if (set.cost?.charges === undefined) return undefined;
+  if (set.kind === "FunctionSet" && size === 0) {
+    chargeIsEmpty(coverage, set);
+    return EMPTY_ENUMERATOR;
+  }
   const sets =
     set.kind === "RecordSet"
       ? set.sets
