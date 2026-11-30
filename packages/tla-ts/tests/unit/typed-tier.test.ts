@@ -9,6 +9,11 @@ const FIXTURES = join(import.meta.dirname, "../fixtures/typed-tier");
 // TLC's default set bound, given explicitly, keeps the search on the interpreter.
 const INTERPRETED_SET_SIZE = 1_000_000;
 
+const getModuleLoader = (directory: string) => (module: string) => {
+  const path = join(directory, `${module}.tla`);
+  return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+};
+
 const checkFixture = (
   name: string,
   isWarningEnabled: boolean,
@@ -18,13 +23,19 @@ const checkFixture = (
   check({
     source: readFileSync(join(FIXTURES, `${name}.tla`), "utf8"),
     config: readFileSync(join(FIXTURES, `${name}.cfg`), "utf8"),
-    loadModule: (module) => {
-      const path = join(FIXTURES, `${module}.tla`);
-      return existsSync(path) ? readFileSync(path, "utf8") : undefined;
-    },
+    loadModule: getModuleLoader(FIXTURES),
     isWarningEnabled,
     maxSetSize,
   });
+
+const getCounts = async (directory: string, name: string) => {
+  const result = await check({
+    source: readFileSync(join(directory, `${name}.tla`), "utf8"),
+    config: readFileSync(join(directory, `${name}.cfg`), "utf8"),
+    loadModule: getModuleLoader(directory),
+  });
+  return [result.generatedStates, result.distinctStates, result.depth];
+};
 
 describe("typed tier matches TLC", () => {
   it.each([
@@ -114,6 +125,24 @@ describe("typed tier matches TLC", () => {
     ["SymmetricMessages", 91],
     ["StreamedSteps", 37],
     ["ConstantFunctions", 20001],
+    ["MappedInstance", 145],
+    ["PairedFunctions", 1601],
+    ["InfiniteSubsets", 385],
+    ["AssignedPrimes", 13],
+    ["SubstitutedConstants", 13],
+    ["EnabledSubstitution", 14],
+    ["SharedArguments", 41],
+    ["PrimedExpressions", 19],
+    ["Powers", 31],
+    ["PrimedEnabled", 4],
+    ["PrimedEnabledDef", 4],
+    ["EnabledAfterStep", 9],
+    ["UnusedInstance", 12],
+    ["ProductPairs", 7],
+    ["LetRecursion", 23],
+    ["ZeroBasedFunctions", 37],
+    ["BoundedQueues", 55],
+    ["TupleFunctions", 14],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -140,6 +169,8 @@ describe("typed tier matches TLC", () => {
     ["SubSeqRanges", "error", undefined],
     ["MissingFields", "error", undefined],
     ["MissingSegmentRead", "error", undefined],
+    ["UnenumerableImages", "error", undefined],
+    ["TupleDomain", "error", undefined],
   ])("reports the property %s violates, as TLC does", async (name, status, property) => {
     const result = await checkFixture(name, true);
     expect([result.status, result.violation?.name]).toEqual([status, property]);
@@ -166,6 +197,8 @@ describe("typed tier matches TLC", () => {
     ["SymmetricViolation", "invariant-violation", "Few", [20, 9, 1, 6, 6]],
     ["ViolatedStep", "liveness-violation", "Monotone", [37, 23, 3, 8, 8]],
     ["SubsetUnionViolation", "invariant-violation", "Small", [13, 13, 10, 3, 3]],
+    ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
+    ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
   ])(
     "reports where %s breaks a property as TLC does, as the interpreter does",
     async (name, status, property, counts) => {
@@ -203,6 +236,22 @@ describe("typed tier matches TLC", () => {
     "SymmetricLiveness",
     "SymmetricStarvation",
     "UnchangedInstance",
+    "MappedInstance",
+    "PairedFunctions",
+    "AssignedPrimes",
+    "SubstitutedConstants",
+    "EnabledSubstitution",
+    "EnabledSubstitutionStarved",
+    "EnabledAfterStep",
+    "EnabledAfterStepStarved",
+    "EnabledReadsStep",
+    "UnusedInstance",
+    "ProductPairs",
+    "LetRecursion",
+    "ZeroBasedFunctions",
+    "BoundedQueues",
+    "PrimedExpressions",
+    "PowerOverflow",
     "PrimedAliases",
     "UnchangedFunctions",
     "ActionFails",
@@ -436,6 +485,20 @@ describe("typed tier matches TLC", () => {
     };
     expect(await getLines(true)).toEqual(['"x"  TRUE']);
     expect(await getLines(false)).toEqual(['"x"  TRUE']);
+  });
+
+  it.each([
+    ["CardinalitySteps", [6, 5, 5]],
+    ["SequenceSteps", [9, 8, 8]],
+  ])(
+    "compiles %s with FiniteSets and Sequences as source modules, whose operators TLC overrides by module name",
+    async (name, counts) => {
+      expect(await getCounts(join(FIXTURES, "source-modules"), name)).toEqual(counts);
+    },
+  );
+
+  it("compiles an operator the model substitutes with Len as Len, as TLC applies it", async () => {
+    expect(await getCounts(FIXTURES, "SubstitutedLength")).toEqual([9, 8, 8]);
   });
 
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {

@@ -1332,8 +1332,9 @@ const canonicalizeElements = (elements: Value[], canonicalize: (value: Value) =>
 
 // The canonical copy of each set and function a search has stored, in an open-addressed table
 // whose slots hold a value's hash and its position in values plus one, so that equal values in
-// states share one object.
-export const createCanonicalizer = () => {
+// states share one object. kept counts the elements, domain entries and range entries of the values
+// it keeps.
+export const createCanonicalizer = (kept = { count: 0 }) => {
   let slots = new Int32Array(1 << 11);
   const values: Value[] = [];
   const insert = (hash: number, position: number) => {
@@ -1364,6 +1365,8 @@ export const createCanonicalizer = () => {
       canonicalizeElements(value.range, canonicalize);
     }
     values.push(value);
+    kept.count +=
+      value.kind === "Set" ? value.elements.length : value.domain.length + value.range.length;
     if (values.length * 4 > slots.length) {
       slots = new Int32Array(slots.length * 2);
       values.forEach((stored, position) => insert(getValueHash(stored), position));

@@ -1,6 +1,5 @@
 import type { MessagePort } from "node:worker_threads";
 import { compileTypeScriptFile } from "./cli/typescript";
-import { printModule } from "./printer";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
@@ -93,7 +92,7 @@ const work = async (data: WorkerData) => {
     start.config,
     {
       ...start.settings,
-      source: printModule(compiled.source),
+      source: compiled.source,
       loadModule: (name) => (modules.has(name) ? modules.get(name) : compiled.loadModule(name)),
       loadClass: (name) => classes.get(name),
       preparedModules: compiled.preparedModules,

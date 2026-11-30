@@ -4,6 +4,7 @@ import {
   isAssumeProve,
   isLocallyResolved,
   isRecursiveConstruction,
+  type Definition,
   type Expression,
 } from "./ast";
 import { isNonconstant, isTlcEvalReached } from "./dependencies";
@@ -46,6 +47,7 @@ import {
   getDetachedContext,
   getLazyArgument,
   getOperatorCode,
+  getStartupValue,
   getCalledBody,
   createCaseConditionError,
   createCaseExhaustedError,
@@ -58,6 +60,7 @@ import {
   type Context,
   type Environment,
   type Evaluator,
+  type OperatorHead,
 } from "./evaluate";
 import {
   addBoundedElement,
@@ -180,6 +183,19 @@ const createGeneratedHelpers = () => ({
     argument: undefined,
     isSelf: false,
   }),
+  fieldBinding: (value: Value, field: string): ArgumentBinding | undefined => {
+    if (
+      typeof value !== "object" ||
+      value.kind !== "Function" ||
+      value.functionClass !== "record"
+    ) {
+      return undefined;
+    }
+    const index = value.domain.indexOf(field);
+    return index === -1
+      ? undefined
+      : { kind: "Value", value: value.range[index], argument: undefined, isSelf: false };
+  },
   caseCondition: (value: Value, condition: Expression) => {
     if (typeof value !== "boolean") throw createCaseConditionError(condition, value);
     return value;
@@ -459,7 +475,7 @@ const isInlinedCall = (generator: Generator, closure: Closure, frame: Frame) =>
   !isNonconstant(closure.body, generator.environment);
 
 const isDirectCall = (
-  generator: Generator,
+  environment: Environment,
   expression: Expression & { kind: "Apply" },
   closure: Closure,
 ) =>
@@ -467,7 +483,211 @@ const isDirectCall = (
   closure.scope === undefined &&
   expression.args.length === closure.params.length &&
   closure.params.every((param) => param.arity === 0) &&
-  getCalledBody(expression, closure.body, generator.environment) === undefined;
+  getCalledBody(expression, closure.body, environment) === undefined;
+
+// A name that an operator's body reads: one of its parameters, by index, or a LET definition, with
+// the names that its body sees, and whether the evaluation read it yet.
+interface HeadName {
+  index: number | undefined;
+  definition: { body: Expression; names: ReadonlyMap<string, HeadName> } | undefined;
+  isRead: boolean;
+}
+
+interface HeadNameRead {
+  name: HeadName;
+  isKeptLazy: boolean;
+  // How many reads of definitions the read is within.
+  depth: number;
+}
+
+interface HeadWalk {
+  environment: Environment;
+  reads: HeadNameRead[];
+  depth: number;
+}
+
+const NO_HEAD: OperatorHead = { reads: [], isTotal: false };
+
+// Whether generated code evaluates what an expression reads first in the place of its thunks,
+// which the differential mode turns off to compare a run with one that binds every argument and
+// definition as a thunk (see scripts/test262.ts).
+let isFirstReadPassed = true;
+
+export const setFirstReadPassed = (isPassed: boolean) => {
+  isFirstReadPassed = isPassed;
+};
+
+// Where generated code evaluates first reads: in JS.tla's specs, as neither a trace nor coverage,
+// which read each evaluation, runs.
+const isStrictEnvironment = (environment: Environment) =>
+  isFirstReadPassed &&
+  environment.runtimeModules.size > 0 &&
+  !environment.callStack &&
+  !environment.coverage;
+
+// Whether a call passes an operator the values of its head's arguments: one of TLC's constant
+// operators.
+const isHeadCalled = (closure: Closure, environment: Environment) =>
+  isStrictEnvironment(environment) &&
+  closure.scope === undefined &&
+  closure.params.every((param) => param.arity === 0) &&
+  !isNonconstant(closure.body, environment);
+
+// Walks the start of an expression's evaluation, as the interpreter and generated code both run it,
+// recording the names that it reads, in order, before it does anything that can fail, and tells
+// whether nothing that it does after them can fail. A first read of a LET definition evaluates the
+// definition's body there, and a read kept lazy, as the function of an application is, keeps lazy
+// the reads within it.
+const walkHead = (
+  expression: Expression,
+  names: ReadonlyMap<string, HeadName>,
+  walk: HeadWalk,
+  isKeptLazy: boolean,
+): boolean => {
+  const environment = walk.environment;
+  const walkEach = (expressions: Expression[], isLazy = isKeptLazy) =>
+    expressions.every((child) => walkHead(child, names, walk, isLazy));
+  switch (expression.kind) {
+    case "Number":
+      return isTlcInteger(expression.value);
+    case "String":
+      return true;
+    case "Identifier": {
+      if (environment.boundSubstitutions.references.has(expression)) return false;
+      if (isLocallyResolved(expression)) {
+        const name = names.get(expression.name);
+        if (name === undefined || expression.resolution?.isSelf) return false;
+        if (name.isRead) return true;
+        name.isRead = true;
+        walk.reads.push({ name, isKeptLazy, depth: walk.depth });
+        if (name.definition === undefined) return true;
+        walk.depth++;
+        const isTotal = walkHead(name.definition.body, name.definition.names, walk, isKeptLazy);
+        walk.depth--;
+        return isTotal;
+      }
+      const global = findGlobalName(expression.name, environment);
+      return (
+        global?.kind === "Value" ||
+        (global?.kind === "Definition" &&
+          getCalledBody(expression, global.definition.body, environment) === undefined &&
+          getStartupValue(global.definition, environment) !== undefined)
+      );
+    }
+    case "Record":
+      return (
+        walkEach(expression.fields.map((field) => field.value)) &&
+        !hasDuplicateFields(getSortedFields(expression.fields))
+      );
+    case "Tuple":
+      return walkEach(expression.elements);
+    case "SetEnumeration":
+      // A set of more than one element compares its elements, which can fail.
+      return walkEach(expression.elements) && expression.elements.length <= 1;
+    case "FieldAccess":
+      walkEach([expression.record]);
+      return false;
+    case "Except":
+      walkEach([expression.function]);
+      return false;
+    case "FunctionApplication":
+      if (walkEach([expression.function], true)) walkEach(expression.args);
+      return false;
+    case "If":
+      walkEach([expression.condition]);
+      return false;
+    case "Case":
+      walkEach(expression.arms.slice(0, 1).map((arm) => arm.condition));
+      return false;
+    case "And":
+    case "Or":
+      if (expression.operands.length === 0) return true;
+      walkEach([expression.operands[0]]);
+      return false;
+    case "Let": {
+      if (!isSupportedLet(expression, environment) || expression.instances?.length) return false;
+      const scope = new Map(names);
+      expression.definitions.forEach((definition) =>
+        scope.set(definition.name, {
+          index: undefined,
+          definition: { body: definition.body, names: new Map(scope) },
+          isRead: false,
+        }),
+      );
+      return walkHead(expression.body, scope, walk, isKeptLazy);
+    }
+    case "Apply":
+      return walkApplyHead(expression, names, walk, isKeptLazy);
+    default:
+      return false;
+  }
+};
+
+const walkApplyHead = (
+  expression: Expression & { kind: "Apply" },
+  names: ReadonlyMap<string, HeadName>,
+  walk: HeadWalk,
+  isKeptLazy: boolean,
+) => {
+  const environment = walk.environment;
+  const args = expression.args;
+  if (isLocallyResolved(expression) || isAssumeProve(expression)) return false;
+  if (
+    expression.operator === "=>" ||
+    expression.operator === "~" ||
+    expression.operator === "<=>"
+  ) {
+    walkHead(args[0], names, walk, isKeptLazy);
+    return false;
+  }
+  const callee = resolveGlobalOperator(expression.operator, environment);
+  if (callee?.kind === "Closure") {
+    if (!isDirectCall(environment, expression, callee) || !isHeadCalled(callee, environment)) {
+      return false;
+    }
+    const head = getOperatorHead(callee, environment);
+    return (
+      head.reads.every((read) =>
+        walkHead(args[read.index], names, walk, isKeptLazy || read.isKeptLazy),
+      ) && head.isTotal
+    );
+  }
+  if (callee?.kind !== "Builtin") return false;
+  // A builtin that keeps its first argument lazy reads it first, kept lazy.
+  if (callee.kept !== undefined && args.length === 2) {
+    walkHead(args[0], names, walk, true);
+    return false;
+  }
+  if (callee.isLazy || !args.every((arg) => isValueArgument(arg, environment))) return false;
+  args.every((arg) => walkHead(arg, names, walk, isKeptLazy));
+  return false;
+};
+
+// The arguments that an operator's body reads first (see OperatorHead). A recursive operator reads
+// none of its own while its walk runs.
+export const getOperatorHead = (closure: Closure, environment: Environment): OperatorHead => {
+  const code = getOperatorCode(closure, environment);
+  if (code.head !== undefined) return code.head;
+  code.head = NO_HEAD;
+  if (!isHeadCalled(closure, environment)) return code.head;
+  const names = new Map(
+    closure.params.map((param, index): [string, HeadName] => [
+      param.name,
+      { index, definition: undefined, isRead: false },
+    ]),
+  );
+  const walk: HeadWalk = { environment, reads: [], depth: 0 };
+  const isTotal = walkHead(closure.body, names, walk, false);
+  code.head = {
+    reads: walk.reads.flatMap((read) =>
+      read.name.index === undefined
+        ? []
+        : [{ index: read.name.index, isKeptLazy: read.isKeptLazy }],
+    ),
+    isTotal,
+  };
+  return code.head;
+};
 
 const generateCompiledThunk = (generator: Generator, expression: Expression, frame: Frame) => {
   const hasOuterEmptied = generator.hasEmptied;
@@ -505,19 +725,36 @@ const generateArgumentBinding = (generator: Generator, argument: Expression, fra
     if (binding !== undefined && isLocallyResolved(argument)) return binding;
     const local = frame.locals.get(argument.name);
     if (local !== undefined) return `valueBinding(${local})`;
-    const substitute = generator.environment.boundSubstitutions.references.get(argument);
+    const environment = generator.environment;
+    const substitute = environment.boundSubstitutions.references.get(argument);
     const global =
       isLocallyResolved(argument) || substitute !== undefined
         ? undefined
-        : findGlobalName(argument.name, generator.environment);
-    if (global?.kind === "Value") {
-      return addReference(generator, {
-        kind: "Value",
-        value: global.value,
-        argument: undefined,
-        isSelf: false,
-      });
+        : findGlobalName(argument.name, environment);
+    // A definition that the check evaluated as it started has that value wherever it's read.
+    const value =
+      global?.kind === "Value"
+        ? global.value
+        : global?.kind === "Definition" &&
+            isStrictEnvironment(environment) &&
+            getCalledBody(argument, global.definition.body, environment) === undefined
+          ? getStartupValue(global.definition, environment)
+          : undefined;
+    if (value !== undefined) {
+      return addReference(generator, { kind: "Value", value, argument: undefined, isSelf: false });
     }
+  }
+  // A field of a record that a local holds is read without fail, so it's bound as a value, and of
+  // any other value as a thunk, which fails as it's read.
+  const record = argument.kind === "FieldAccess" ? argument.record : undefined;
+  const local =
+    record?.kind === "Identifier" &&
+    !(frame.substitutions.has(record.name) && isLocallyResolved(record)) &&
+    isStrictEnvironment(generator.environment)
+      ? frame.locals.get(record.name)
+      : undefined;
+  if (argument.kind === "FieldAccess" && local !== undefined) {
+    return `(fieldBinding(${local}, ${JSON.stringify(argument.field)}) ?? ${generateCompiledThunk(generator, argument, frame)})`;
   }
   return generateCompiledThunk(generator, argument, frame);
 };
@@ -545,7 +782,7 @@ const generateApply = (
   if (
     builtin?.kind === "Closure" &&
     frame.isDetached &&
-    isDirectCall(generator, expression, builtin)
+    isDirectCall(generator.environment, expression, builtin)
   ) {
     if (isInlinedCall(generator, builtin, frame)) {
       generator.inlined.push(builtin.body);
@@ -564,7 +801,25 @@ const generateApply = (
       generator.inlined.pop();
       return body;
     }
-    const code = addReference(generator, getOperatorCode(builtin, generator.environment));
+    const environment = generator.environment;
+    const code = addReference(generator, getOperatorCode(builtin, environment));
+    // The call evaluates the arguments that the operator reads first as their thunks would, but
+    // one that the operator reads kept lazy, where that could build a function another way.
+    const reads = getOperatorHead(builtin, environment).reads;
+    if (
+      reads.length > 0 &&
+      reads.every(
+        (read) => !read.isKeptLazy || isConstructionFree(args[read.index], frame, environment),
+      )
+    ) {
+      const values = reads.map((read) => generateExpression(generator, args[read.index], frame));
+      const bindings = args.flatMap((arg, index) =>
+        reads.some((read) => read.index === index)
+          ? []
+          : [generateArgumentBinding(generator, arg, frame)],
+      );
+      return `${code}.strict(${[frame.context, ...values, ...bindings].join(", ")})`;
+    }
     const bindings = args.map((arg) => generateArgumentBinding(generator, arg, frame));
     return `${code}.call(${[frame.context, ...bindings].join(", ")})`;
   }
@@ -974,20 +1229,77 @@ const isSupportedLet = (expression: Expression & { kind: "Let" }, environment: E
       definition.kind === "Operator" && definition.params.length === 0 && !definition.isRecursive,
   );
 
+// The definitions of a LET that its body reads first, in the order it reads them, each before the
+// body reads any other name that it hasn't read or does anything else that can fail, whose values
+// the LET can evaluate in their thunks' place, as the body would evaluate them then.
+const getFirstDefinitions = (
+  generator: Generator,
+  expression: Expression & { kind: "Let" },
+  frame: Frame,
+) => {
+  const environment = generator.environment;
+  if (!isStrictEnvironment(environment) || expression.instances?.length) return [];
+  const names = new Map<string, HeadName>();
+  frame.bindings.forEach((_binding, name) =>
+    names.set(name, { index: undefined, definition: undefined, isRead: false }),
+  );
+  frame.locals.forEach((_local, name) =>
+    names.set(name, { index: undefined, definition: undefined, isRead: true }),
+  );
+  frame.substitutions.forEach((_substitution, name) => names.delete(name));
+  const definitions = new Map<HeadName, Definition>();
+  expression.definitions.forEach((definition) => {
+    const name = {
+      index: undefined,
+      definition: { body: definition.body, names: new Map(names) },
+      isRead: false,
+    };
+    names.set(definition.name, name);
+    definitions.set(name, definition);
+  });
+  const walk: HeadWalk = { environment, reads: [], depth: 0 };
+  walkHead(expression.body, names, walk, false);
+  const reads = walk.reads.filter((read) => read.depth === 0);
+  const firstOther = reads.findIndex((read) => {
+    const definition = definitions.get(read.name);
+    return (
+      definition === undefined ||
+      (read.isKeptLazy && !isConstructionFree(definition.body, frame, environment))
+    );
+  });
+  return reads
+    .slice(0, firstOther === -1 ? reads.length : firstOther)
+    .flatMap((read) => definitions.get(read.name) ?? []);
+};
+
 const generateLetDeclarations = (
   generator: Generator,
   expression: Expression & { kind: "Let" },
   bodyFrame: Frame,
-) =>
-  expression.definitions
-    .map((definition) => {
-      const local = createLocal(generator);
-      const body = definition.kind === "Operator" ? definition.body : expression.body;
-      const thunk = generateCompiledThunk(generator, body, bodyFrame);
-      bodyFrame.bindings.set(definition.name, local);
-      return `const ${local} = ${thunk};`;
-    })
-    .join(" ");
+) => {
+  const first = getFirstDefinitions(generator, expression, bodyFrame);
+  const locals = new Map(first.map((definition) => [definition, createLocal(generator)]));
+  // The thunks come first, as making one evaluates nothing, then the values in the order the body
+  // reads them, none of which reads one after it. Each value is declared before any of them, as a
+  // helper that the code of a thunk or of a value calls takes every local, read or not.
+  const declarations = first.map((definition) => `let ${locals.get(definition)};`);
+  const thunks = expression.definitions.map((definition) => {
+    const local = locals.get(definition);
+    if (local !== undefined) {
+      bodyFrame.locals.set(definition.name, local);
+      return "";
+    }
+    const binding = createLocal(generator);
+    const thunk = generateCompiledThunk(generator, definition.body, bodyFrame);
+    bodyFrame.bindings.set(definition.name, binding);
+    return `const ${binding} = ${thunk};`;
+  });
+  const values = first.map(
+    (definition) =>
+      `${locals.get(definition)} = ${generateExpression(generator, definition.body, bodyFrame)};`,
+  );
+  return [...declarations, ...thunks, ...values].join(" ");
+};
 
 const isSelfCall = (expression: Expression, loop: TailLoop, environment: Environment) => {
   if (
@@ -1048,7 +1360,11 @@ const generateTailStatement = (
   }
   if (expression.kind === "Let") {
     generator.isUnsupported ||= !isSupportedLet(expression, generator.environment);
-    const bodyFrame = { ...frame, bindings: new Map(frame.bindings) };
+    const bodyFrame = {
+      ...frame,
+      locals: new Map(frame.locals),
+      bindings: new Map(frame.bindings),
+    };
     const declarations = generateLetDeclarations(generator, expression, bodyFrame);
     return `{ ${declarations} ${generateTailStatement(generator, expression.body, bodyFrame, loop)} }`;
   }
@@ -1066,7 +1382,7 @@ const generateTailStatement = (
 export const generateOperator = (
   closure: Closure,
   environment: Environment,
-): ((context: Context, ...bindings: ArgumentBinding[]) => Value) | undefined => {
+): ((context: Context, ...args: (Value | ArgumentBinding)[]) => Value) | undefined => {
   if (!OPERATOR_KINDS.has(closure.body.kind)) return undefined;
   isCodeGenerationAllowed ??= getIsCodeGenerationAllowed();
   if (!isCodeGenerationAllowed) return undefined;
@@ -1080,26 +1396,51 @@ export const generateOperator = (
     inlined: [],
   };
   const parameters = closure.params.map((_param, index) => `binding${index}`);
-  const frame: Frame = {
-    context: "context",
-    state: "state",
-    next: "next",
-    isPrimed: false,
-    locals: new Map(),
-    bindings: new Map(closure.params.map((param, index) => [param.name, parameters[index]])),
-    substitutions: new Map(),
-    isDetached: true,
-  };
+  // The code takes the values of the arguments that its head reads, as calls pass them, in the
+  // head's order, then the bindings of the others.
+  const reads = getOperatorHead(closure, environment).reads;
+  const values = reads.map((read) => `value${read.index}`);
+  const lazyIndexes = closure.params.flatMap((_param, index) =>
+    reads.some((read) => read.index === index) ? [] : [index],
+  );
   const loop = {
     closure,
     isRuntime: isRuntimeBody(closure.body, environment),
     parameters: closure.params.map((_param, index) => `tail${index}`),
   };
   const isLooped = hasTailCall(closure.body, loop, environment);
+  const frame: Frame = {
+    context: "context",
+    state: "state",
+    next: "next",
+    isPrimed: false,
+    locals: new Map(
+      isLooped
+        ? []
+        : reads.map((read, position) => [closure.params[read.index].name, values[position]]),
+    ),
+    bindings: new Map(
+      (isLooped ? closure.params.map((_param, index) => index) : lazyIndexes).map((index) => [
+        closure.params[index].name,
+        parameters[index],
+      ]),
+    ),
+    substitutions: new Map(),
+    isDetached: true,
+  };
+  // A loop rebinds each argument at each turn, so it reads the values it was passed as bindings.
+  const loopStart = reads
+    .map(
+      (read, position) => `let ${loop.parameters[read.index]} = valueBinding(${values[position]});`,
+    )
+    .join(" ");
   const body = isLooped
-    ? `for (let turn = 0; ; ) { ${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
+    ? `${loopStart} for (let turn = 0; ; ) { ${parameters.map((parameter, index) => `const ${parameter} = ${loop.parameters[index]};`).join(" ")} ${generateTailStatement(generator, closure.body, frame, loop)} }`
     : `return ${generateExpression(generator, closure.body, frame)};`;
-  const signature = isLooped ? loop.parameters : parameters;
+  const signature = [
+    ...values,
+    ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),
+  ];
   generatedHelpers ??= createGeneratedHelpers();
   if (
     generator.isUnsupported ||

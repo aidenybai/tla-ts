@@ -18,11 +18,12 @@ import { TlaError } from "../../../tla-ts/src/errors";
 // check's states: a program at the bound needs about 1,400 MB to be shown and to start its check.
 const MOST_CODE_CHARACTERS = 20_000_000;
 
-// Stops at a program whose code passes the most characters that the page shows.
-export const checkCodeLength = (code: string) => {
-  if (code.length > MOST_CODE_CHARACTERS) {
+// Stops at a program whose code, of length characters, passes the most characters that the page
+// shows.
+export const checkCodeLength = (length: number) => {
+  if (length > MOST_CODE_CHARACTERS) {
     throw new TlaError(
-      `tla-ts can't check a program whose TLA+ spec has more than ${MOST_CODE_CHARACTERS} characters on the website: this program's has ${code.length}, which the page could run out of memory to show and check`,
+      `tla-ts can't check a program whose TLA+ spec has more than ${MOST_CODE_CHARACTERS} characters on the website: this program's has ${length}, which the page could run out of memory to show and check`,
     );
   }
 };

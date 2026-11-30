@@ -2174,11 +2174,23 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["settled.ts"]))).toEqual([0, ""]);
   });
 
-  it("tells a program whose check overflows its stack, though Node runs it", () => {
+  // A call evaluates the arguments that an operator reads first in place of their thunks, which
+  // leaves the check stack for a JavaScript recursion 1,000 calls deep.
+  it("checks a recursion 1,000 calls deep as Node runs it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "deep.ts"),
       'const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nif (depth(1000) !== 1000) throw new Error("wrong depth");\n',
+    );
+    expect(getExit(runNode(directory, "deep.ts"))).toEqual([0, ""]);
+    expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([0, ""]);
+  });
+
+  it("tells a program whose check overflows its stack, though Node runs it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "deep.ts"),
+      'const depth = (n: number): number => (n === 0 ? 0 : 1 + depth(n - 1));\nif (depth(3000) !== 3000) throw new Error("wrong depth");\n',
     );
     expect(getExit(runNode(directory, "deep.ts"))).toEqual([0, ""]);
     expect(getExit(runCli(directory, ["deep.ts"]))).toEqual([

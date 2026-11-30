@@ -41,6 +41,15 @@ export interface RunResult {
 // 2.8 GB in six minutes, and filled the worker's memory in nine. The page lists far fewer.
 const MOST_GRAPH_STATES = 100;
 
+// The most values that a check stores, as maxStoredValues counts them. A browser crashes the tab
+// whose worker runs out of heap, and a page can't bound that heap, so a check that would store more
+// stops first. The heap a state holds varies, from 7.6 KB for Solid's solid.js to 160 KB for Effect's
+// Schema.ts in Node, but the heap a value holds doesn't: about 21 bytes for both. In headless
+// Chromium 131, whose renderer gives the worker 4,096 MB, solid.js stops at the bound at 135,598
+// states with 1,203 MB of live heap, its program's included. With the 1,400 MB that a program at the
+// most characters the page checks needs to start its check, that leaves 1,500 MB to spare.
+const MOST_STORED_VALUES = 50_000_000;
+
 // What stops a check whose graph passed the most states that a run keeps.
 class GraphOmittedError extends Error {}
 
@@ -96,8 +105,8 @@ const jsTla = Promise.all([
   getCompilation: loaded.getJsTlaCompilation,
 }));
 
-// The spec that a run checks, and the text of the module that the page shows of it, whose lines a
-// result marks: on JS.tla, the module of the program's code.
+// The spec that a run checks, and the module that the page shows of it, whose lines a result marks:
+// on JS.tla, the module of the program's code, as the compile laid out its tree.
 const getRun = async (request: RunRequest) => {
   const loaded = await jsTla;
   if (request.typescript === undefined) {
@@ -107,14 +116,16 @@ const getRun = async (request: RunRequest) => {
         config: request.config,
         loadModule: (name: string) => request.modules?.[name],
       },
-      shown: request.source,
+      shown: parseModule(request.source),
     };
   }
   const files = request.typescript.files ?? loaded.files;
   const spec = loaded.compile({ ...request.typescript, files }, loaded.runtime, loaded.library);
-  const shown = spec.loadModule("ProgramCode") ?? "";
-  checkCodeLength(shown);
-  return { spec, shown };
+  checkCodeLength(spec.codeLength);
+  return {
+    spec,
+    shown: spec.preparedModules.find((prepared) => prepared.name === "ProgramCode")?.module,
+  };
 };
 
 // A check of the spec, with the graph of its search where it's shown, which the check stops keeping
@@ -126,6 +137,7 @@ const checkRun = async (
   const graphs: string[] = [];
   const result = await check({
     ...spec,
+    maxStoredValues: MOST_STORED_VALUES,
     dump: isSearchShown ? { path: "search.dot", dot: true, actionLabels: true } : undefined,
     writeFile: (_path, content) =>
       graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
@@ -159,10 +171,9 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   }
   const graphs = checked.graphs;
   const lastStep = result.violation?.trace.at(-1);
-  const module = parseModule(run.shown);
   const getDefinitionLine = (name: string | undefined) =>
-    module.definitions.find((definition) => definition.name === name)?.location.line;
-  const variableLine = module.variables.at(0)?.location.line;
+    run.shown?.definitions.find((definition) => definition.name === name)?.location.line;
+  const variableLine = run.shown?.variables.at(0)?.location.line;
   const violatedLine = getDefinitionLine(
     result.status === "deadlock"
       ? (/\bNEXT\s+(\w+)/.exec(config)?.[1] ?? "Next")
@@ -224,7 +235,7 @@ const getCompiled = async (request: CompileRequest): Promise<CompileResponse> =>
       request.files ?? loaded.files,
       loaded.library,
     );
-    checkCodeLength(compilation.tla);
+    checkCodeLength(compilation.tla.length);
     return { ...response, compilation };
   } catch (error) {
     return { ...response, error: getErrorMessage(error, true) };

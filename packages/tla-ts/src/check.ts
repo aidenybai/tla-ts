@@ -16,6 +16,7 @@ import {
   TlaIncompleteSuccessorError,
   TlaModuleError,
   TlaStackOverflowError,
+  TlaStoreLimitError,
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -60,6 +61,7 @@ import {
   type Lasso,
   type LivenessChecker,
   type LiveSuccessor,
+  type PeriodicGraph,
 } from "./liveness-checker";
 import {
   addActionCoverage,
@@ -176,6 +178,12 @@ export interface CheckOptions {
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
   coverage?: number;
+  /**
+   * The most values a check stores before it stops with TlaStoreLimitError: each state's variables
+   * and one more, and each element, domain entry and range entry of the sets and functions that its
+   * states hold and no state before held.
+   */
+  maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
 }
@@ -862,7 +870,13 @@ const searchStates = (
     return -2 - position;
   };
   // TLC's states keep their own values, and coverage charges the cost model each value carries.
-  const canonicalizeState = coverage ? (state: Value[]) => state : createCanonicalizer();
+  const kept = { count: 0 };
+  const canonicalizeState = coverage ? (state: Value[]) => state : createCanonicalizer(kept);
+  const checkStored = (count: number, distinctStates: number) => {
+    if (options.maxStoredValues !== undefined && count > options.maxStoredValues) {
+      throw new TlaStoreLimitError(options.maxStoredValues, distinctStates);
+    }
+  };
 
   const toRecord = search.toRecord;
   // TLC's TLCGet("level") is 0 in the initial predicate and 1 in an initial state, also as TLC rebuilds one for a trace while it explores another state.
@@ -1058,6 +1072,7 @@ const searchStates = (
     action: string | undefined,
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
+    kept.count += state.length + 1;
     states.push(state);
     fingerprintStates.push(fingerprintState);
     parents.push(parent);
@@ -1405,7 +1420,39 @@ const searchStates = (
     }
     options.onProgress?.({ kind: "initial-states-computed", initialStates });
   };
+  const isPeriodic = liveness !== undefined && (options.livenessCheck ?? "default") === "default";
+  const getGraphStates = (checker: PeriodicGraph) =>
+    checker.getStateCounts().reduce((sum, count) => sum + count, 0);
+  // TLC checks the graph so far once it has grown by a tenth, unless its checks have taken more than
+  // a fifth of the time.
+  const createPeriodicCheck = () => {
+    const startedAt = performance.now();
+    const periodic = { checkedCounts: liveness?.getStateCounts().map(() => 1) ?? [], time: 0 };
+    return (checker: PeriodicGraph) => {
+      const now = performance.now();
+      const counts = checker.getStateCounts();
+      const isGrown = counts.some(
+        (count, branch) =>
+          (count - periodic.checkedCounts[branch]) / periodic.checkedCounts[branch] >
+          LIVENESS_GROWTH,
+      );
+      if (!isGrown || periodic.time > (now - startedAt) * LIVENESS_RATIO) return undefined;
+      periodic.checkedCounts = counts;
+      options.onProgress?.({
+        kind: "liveness-started",
+        branches: checker.branches,
+        isComplete: false,
+        states: getGraphStates(checker),
+        statistics: createResult("success"),
+      });
+      const lasso = checker.findViolation();
+      if (!lasso) options.onProgress?.({ kind: "liveness-finished" });
+      periodic.time += performance.now() - now;
+      return lasso;
+    };
+  };
   const typedProgress = { at: performance.now() + PERIODIC_START };
+  const findTypedViolation = createPeriodicCheck();
   const typed =
     typedChecks &&
     runTypedSearch(environment, {
@@ -1417,10 +1464,14 @@ const searchStates = (
         computedInitialStates = initialStates;
         reportInitialStates(initialStates);
       },
-      onProgress: (progress) => {
-        if (options.onProgress === undefined || performance.now() < typedProgress.at) return;
+      // The tier stores less of a state than the interpreter does, so it counts each state as the
+      // least that the interpreter stores of one: its variables and one more.
+      doPeriodicWork: (progress, graph) => {
+        checkStored(progress.distinct * (environment.variables.length + 1), progress.distinct);
+        if (performance.now() < typedProgress.at) return false;
         typedProgress.at = performance.now() + PROGRESS_INTERVAL;
-        options.onProgress({
+        if (isPeriodic && graph && findTypedViolation(graph)) return true;
+        options.onProgress?.({
           kind: "progress",
           statistics: {
             ...createResult("success"),
@@ -1430,6 +1481,7 @@ const searchStates = (
             depth: Math.max(progress.depth, 1),
           },
         });
+        return false;
       },
     });
   if (typed && !typed.deadlock && !typed.violation && !typed.lasso) {
@@ -1588,6 +1640,7 @@ const searchStates = (
   // which a worker computes all at once, could tell the difference.
   let isWorkerStartDue =
     programPath !== undefined &&
+    options.maxStoredValues === undefined &&
     coverage === undefined &&
     options.dump === undefined &&
     !options.isContinued &&
@@ -2006,37 +2059,11 @@ const searchStates = (
             : createActionRecord(back?.action),
     );
   };
-  const isPeriodic = liveness !== undefined && (options.livenessCheck ?? "default") === "default";
-  const startedAt = performance.now();
   const periodic = {
-    at: startedAt + PERIODIC_START,
-    checkedCounts: liveness?.getStateCounts().map(() => 1) ?? [],
-    time: 0,
+    at: performance.now() + PERIODIC_START,
     coverageCount: Math.trunc(options.coverage ?? 0),
   };
-  const getGraphStates = (checker: LivenessChecker) =>
-    checker.getStateCounts().reduce((sum, count) => sum + count, 0);
-  const findPeriodicViolation = (checker: LivenessChecker) => {
-    const now = performance.now();
-    const counts = checker.getStateCounts();
-    const isGrown = counts.some(
-      (count, branch) =>
-        (count - periodic.checkedCounts[branch]) / periodic.checkedCounts[branch] > LIVENESS_GROWTH,
-    );
-    if (!isGrown || periodic.time > (now - startedAt) * LIVENESS_RATIO) return undefined;
-    periodic.checkedCounts = counts;
-    options.onProgress?.({
-      kind: "liveness-started",
-      branches: checker.branches,
-      isComplete: false,
-      states: getGraphStates(checker),
-      statistics: createResult("success"),
-    });
-    const lasso = checker.findViolation();
-    if (!lasso) options.onProgress?.({ kind: "liveness-finished" });
-    periodic.time += performance.now() - now;
-    return lasso;
-  };
+  const findPeriodicViolation = createPeriodicCheck();
   const adoptTypedSearch = (searched: TypedResult) => {
     runtime.generatedStates = searched.generatedStates;
     runtime.distinctStates = searched.distinctStates;
@@ -2157,6 +2184,7 @@ const searchStates = (
       ) {
         successorWorkers = startWorkers(index);
       }
+      checkStored(kept.count, states.length);
       current.index = index;
       current.candidate = undefined;
       runtime.queueSize = states.length - index - 1;

@@ -6,12 +6,12 @@ import { TlaError } from "../../src/errors";
 // held, which it measured on Effect's programs.
 describe("bound a program's TLA+ on the website", () => {
   it("checks a program as large as Effect's TxSubscriptionRef.ts", () => {
-    expect(() => checkCodeLength("a".repeat(14_537_201))).not.toThrow();
+    expect(() => checkCodeLength(14_537_201)).not.toThrow();
   });
 
   it("stops at a program as large as Effect's Schema.ts, whose check ran out of memory", () => {
-    expect(() => checkCodeLength("a".repeat(21_740_337))).toThrow(TlaError);
-    expect(() => checkCodeLength("a".repeat(21_740_337))).toThrow(
+    expect(() => checkCodeLength(21_740_337)).toThrow(TlaError);
+    expect(() => checkCodeLength(21_740_337)).toThrow(
       "tla-ts can't check a program whose TLA+ spec has more than 20000000 characters on the website: this program's has 21740337",
     );
   });
