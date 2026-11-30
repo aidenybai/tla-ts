@@ -76,6 +76,7 @@ import {
   getStreamedElements,
   isEnumerable,
   isSameValue,
+  isSettledValue,
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
@@ -269,7 +270,7 @@ export interface TypedCheck {
   constraints: Expression[];
   actionConstraints: Expression[];
   // The interpreter checks the initial predicates, in the scopes of the properties they come from.
-  holdsInitialPredicates: (state: Value[]) => boolean;
+  holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
   actionProperties: TypedActionProperty[];
   init: Expression;
   next: Expression;
@@ -329,6 +330,11 @@ const SPARSE = { reason: "sparse" };
 // A value's type is still unknown where it is applied, and a later disjunct may reveal it, as an
 // action that sends a message reveals its fields to an earlier action that reads them.
 const UNKNOWN = { reason: "unknown" };
+// Init fails where it compiles, and the search starts again from the interpreter's initial states.
+const INIT = { reason: "init" };
+
+const isRetried = (error: unknown) =>
+  error === UNSUPPORTED || error === UNKNOWN || error === SPARSE || error === WIDE;
 
 const createInt = (isSequenceKey = false): IntType => ({
   kind: "Int",
@@ -440,7 +446,9 @@ const createRecord = (names: string[], fields: Type[]): RecType => ({
   target: undefined,
 });
 
-const isSequenceDomain = (type: FnType) => type.domain.every((key, index) => key === index + 1);
+const isSequenceKeys = (keys: Value[]) => keys.every((key, index) => key === index + 1);
+
+const isSequenceDomain = (type: FnType) => isSequenceKeys(type.domain);
 
 const createMap = (): MapType => ({
   kind: "Map",
@@ -872,6 +880,8 @@ interface Plains {
   isVaried: boolean;
   // Whether a function whose type no use reveals in time is taken to map keys.
   isGuessed: boolean;
+  // Whether Init compiles too, so that its expressions type the variables, not its values.
+  isInitCompiled: boolean;
 }
 
 const getAtom = (plains: Plains, value: Value) => {
@@ -1637,6 +1647,12 @@ interface Frame {
   // TLC's operators of an INSTANCE read the substitutions that their caller in the instance bound.
   substitutions?: ReadonlyMap<Expression, Binding>;
   stateFunctions?: StateFunctionBindings[];
+  isInit?: boolean;
+}
+
+interface SetLoop {
+  element: Type;
+  header: (name: string) => string;
 }
 
 interface StateFunctionBindings {
@@ -2105,11 +2121,13 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
     }
     if (definition.params.length > 0) return unsupported();
     if (isConstantLevel(definition, program.environment)) {
-      // TLC evaluates a constant definition once, as it starts.
-      return compileConstant(
-        program,
-        startup ?? evaluateConstant(program, definition.body, new Map()),
-      );
+      // TLC evaluates a constant definition once, as it starts, but applies a lazy function, or
+      // tests a filter, as the search reads it, and runs its effects then.
+      const value = startup ?? evaluateConstant(program, definition.body, new Map());
+      if (!isSettledValue(value) && isImpureDefinition(definition, program.environment)) {
+        return unsupported();
+      }
+      return compileConstant(program, value);
     }
     const shared =
       frame.isEnumerated || frame.isCompiledTwice
@@ -2181,11 +2199,143 @@ const getSetElement = (compiled: Compiled) => {
   return element;
 };
 
-const compileBound = (
+const getConstantBound = (program: Program, elements: Value[]): SetLoop => {
+  const element: Type = createVar();
+  elements.forEach((inner) => unify(element, getValueType(inner, program.plains)));
+  const getCode = once(() =>
+    addConstant(
+      program,
+      elements.map((inner) => toPlain(inner, element, program.plains)),
+    ),
+  );
+  return { element, header: (name) => getIndexedLoop(program, name, getCode()) };
+};
+
+// TLC's SubsetValue#elements enumerates the subsets in normalized order.
+const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
+  getSetElement(base);
+  return {
+    element: base.type,
+    header: (name) =>
+      getIndexedLoop(
+        program,
+        name,
+        `H.${isMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`,
+      ),
+  };
+};
+
+// Init assigns a variable each element of a set once, as TLC's elements() streams it without
+// converting it: a filter tests each element of its set in turn, and a constant set keeps its order
+// and its duplicates.
+const compileInitialBound = (
   program: Program,
   setExpression: Expression,
   frame: Frame,
-): { element: Type; header: (name: string) => string } => {
+  isFiltered = false,
+): SetLoop => {
+  if (
+    setExpression.kind === "FunctionSet" &&
+    isConstantExpression(program, setExpression.domain, frame.scope)
+  ) {
+    const keys = getElements(evaluateConstant(program, setExpression.domain, frame.scope));
+    if (keys.length === 0) return unsupported();
+    const range = compileValue(program, setExpression.range, frame);
+    const element = getSetElement(range);
+    const type = isSequenceKeys(keys)
+      ? ({ kind: "Seq", element } satisfies SeqType)
+      : createFnType(keys, element, program.plains);
+    return getFunctionSetBound(program, range, type, () => `1, ${keys.length}`);
+  }
+  if (setExpression.kind === "SetFilter" && setExpression.bound.pattern.kind === "Name") {
+    const base = compileInitialBound(program, setExpression.bound.set, frame, true);
+    const element = getName(program, "q");
+    const predicate = expectBool(
+      compileValue(program, setExpression.predicate, {
+        ...frame,
+        scope: bindCode(frame.scope, setExpression.bound.pattern.name, base.element, element),
+      }),
+    );
+    const pass = getName(program, "o");
+    return {
+      element: base.element,
+      header: (name) =>
+        `${base.header(element)} if (${predicate.emit()}) for (let ${name} = ${element}, ${pass} = true; ${pass}; ${pass} = false)`,
+    };
+  }
+  if (
+    setExpression.kind === "Apply" &&
+    isBuiltin(program, frame, setExpression.operator, "SUBSET")
+  ) {
+    const base = setExpression.args[0];
+    return getSubsetBound(
+      program,
+      isConstantExpression(program, base, frame.scope)
+        ? compileConstant(program, evaluateConstant(program, base, frame.scope))
+        : compileValue(program, base, frame),
+    );
+  }
+  if (!isConstantExpression(program, setExpression, frame.scope)) {
+    return compileBound(program, setExpression, frame);
+  }
+  const value = evaluateConstant(program, setExpression, frame.scope);
+  if (
+    typeof value !== "object" ||
+    value.kind === "Set" ||
+    value.kind === "Interval" ||
+    !isEnumerable(value)
+  ) {
+    return compileBound(program, setExpression, frame);
+  }
+  const definition =
+    "enumerated" in value && value.enumerated === undefined
+      ? getConstantDefinition(program, setExpression, frame)
+      : undefined;
+  if (definition) {
+    return inline(program, definition.definition, () =>
+      compileInitialBound(
+        program,
+        definition.definition.body,
+        { ...frame, scope: definition.scope },
+        isFiltered,
+      ),
+    );
+  }
+  // The interpreter's filter tests each element as it streams it, which costs less than converting
+  // every element for the tier.
+  if (isFiltered) return unsupported();
+  return getConstantBound(program, getStreamedElements(value));
+};
+
+const getConstantDefinition = (program: Program, expression: Expression, frame: Frame) => {
+  if (expression.kind === "Apply") return getExpansion(program, expression, frame);
+  if (expression.kind !== "Identifier" || frame.scope.has(expression.name)) return undefined;
+  const definition = resolveDefinition(program, expression.name);
+  return definition?.params.length === 0 ? { definition, scope: new Map() } : undefined;
+};
+
+// A function whose keys aren't 1..n can't be a map that the enumerator's 1..n keys index.
+const getFunctionSetBound = (
+  program: Program,
+  range: Compiled,
+  type: SeqType | FnType,
+  getLimits: () => string,
+): SetLoop => ({
+  element: type,
+  header: (name: string) => {
+    const elements = isMask(range.type, program.plains) ? `H.bits(${range.emit()})` : range.emit();
+    const map = getMap(type);
+    if (map && type.kind === "Fn") return unsupported();
+    const functions = !map
+      ? "sequences"
+      : isMask(map.keys, program.plains)
+        ? "functionsMask"
+        : "functions";
+    return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
+  },
+});
+
+const compileBound = (program: Program, setExpression: Expression, frame: Frame): SetLoop => {
   if (isConstantExpression(program, setExpression, frame.scope)) {
     const value = evaluateConstant(program, setExpression, frame.scope);
     if (typeof value === "object" && value.kind === "Interval") {
@@ -2195,16 +2345,7 @@ const compileBound = (
       };
     }
     if (getSize(value) > MAXIMUM_CONSTANT_SET || hasStreamedDuplicates(value)) return unsupported();
-    const elements = getElements(value);
-    const element: Type = createVar();
-    elements.forEach((inner) => unify(element, getValueType(inner, program.plains)));
-    const getCode = once(() =>
-      addConstant(
-        program,
-        elements.map((inner) => toPlain(inner, element, program.plains)),
-      ),
-    );
-    return { element, header: (name) => getIndexedLoop(program, name, getCode()) };
+    return getConstantBound(program, getElements(value));
   }
   const expansion =
     setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame) : undefined;
@@ -2259,17 +2400,7 @@ const compileBound = (
     setExpression.kind === "Apply" &&
     isBuiltin(program, frame, setExpression.operator, "SUBSET")
   ) {
-    const base = compileValue(program, setExpression.args[0], frame);
-    getSetElement(base);
-    return {
-      element: base.type,
-      header: (name) =>
-        getIndexedLoop(
-          program,
-          name,
-          `H.${isMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`,
-        ),
-    };
+    return getSubsetBound(program, compileValue(program, setExpression.args[0], frame));
   }
   const isInterval =
     setExpression.kind === "FunctionSet" &&
@@ -2294,23 +2425,12 @@ const compileBound = (
     };
     const limits = getLimits();
     const range = compileValue(program, setExpression.range, frame);
-    const element = getSetElement(range);
-    const type: SeqType = { kind: "Seq", element };
-    return {
-      element: type,
-      header: (name) => {
-        const elements = isMask(range.type, program.plains)
-          ? `H.bits(${range.emit()})`
-          : range.emit();
-        const map = getMap(type);
-        const functions = !map
-          ? "sequences"
-          : isMask(map.keys, program.plains)
-            ? "functionsMask"
-            : "functions";
-        return getIndexedLoop(program, name, `H.${functions}(${elements}, ${limits()})`);
-      },
-    };
+    return getFunctionSetBound(
+      program,
+      range,
+      { kind: "Seq", element: getSetElement(range) },
+      limits,
+    );
   }
   if (setExpression.kind === "Apply" && setExpression.operator === "DOMAIN") {
     const target = compileValue(program, setExpression.args[0], frame);
@@ -4761,6 +4881,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     case "Enabled": {
       if (
         frame.isNext ||
+        frame.isInit ||
         (frame.primed.some((code) => code !== undefined) &&
           !isCurrentScoped(program, expression.expression, frame.scope))
       ) {
@@ -4770,7 +4891,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         program,
         [{ expression: expression.expression, scope: frame.scope, inlining: [] }],
         getEnabledPrimed(program),
-        true,
+        "Enabled",
       );
       return { type: createBool(), emit: () => getEnabledCode(step) };
     }
@@ -5264,18 +5385,38 @@ interface Pending {
   inlining: Definition[];
 }
 
+type StepMode = "Next" | "Enabled" | "Init";
+
+const getStepFrame = (
+  program: Program,
+  scope: TierScope,
+  primed: (string | undefined)[],
+  mode: StepMode,
+): Frame =>
+  mode === "Init"
+    ? {
+        scope,
+        primed: primed.map(() => undefined),
+        variables: primed.map((code) => code ?? UNASSIGNED_CODE),
+        isNext: false,
+        isInit: true,
+      }
+    : { scope, primed, variables: getVariableCodes(program), isNext: false };
+
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
 const compileStep = (
   program: Program,
   pending: Pending[],
   primed: (string | undefined)[],
-  isEnabled: boolean,
+  mode: StepMode,
 ): (() => string) => {
+  const isEnabled = mode === "Enabled";
   // TLC stops looking for a step that ENABLED needs at the first one it finds. The search learns
   // whether a step leaves every value as it was from the values the step assigns.
   const getEmitCode = (codes: (string | undefined)[]) => {
     const successor = `[${codes.map((code) => code ?? "undefined").join(", ")}]`;
     if (isEnabled) return `if (emit(${successor})) break enabled;`;
+    if (mode === "Init") return `emit(${successor});`;
     const isUnchanged = codes.flatMap((code, index) =>
       code === `v${index}`
         ? []
@@ -5288,23 +5429,19 @@ const compileStep = (
     if (!isEnabled && primed.some((code) => code === undefined)) return () => "H.deopt();";
     return () => getEmitCode(primed);
   }
-  // With warnings on, TLC evaluates what is left of a step once every variable is assigned, without branching, but not under ENABLED.
+  // With warnings on, TLC evaluates what is left of a step once every variable is assigned, without
+  // branching, but not under ENABLED. It always does for an initial state.
   if (
-    !isEnabled &&
-    program.environment.runtime.isWarningEnabled &&
+    (mode === "Init" || (mode === "Next" && program.environment.runtime.isWarningEnabled)) &&
     primed.every((code) => code !== undefined)
   ) {
     const guards = pending.map((item) => {
       if (item.expression.kind !== "Unchanged") {
         return expectBool(
-          compileValue(program, item.expression, {
-            scope: item.scope,
-            primed,
-            variables: getVariableCodes(program),
-            isNext: false,
-          }),
+          compileValue(program, item.expression, getStepFrame(program, item.scope, primed, mode)),
         );
       }
+      if (mode === "Init") return unsupported();
       const checks = getProjectedVariables(program, item.expression.expression, item.scope).map(
         (index) => `H.same(${primed[index]}, v${index})`,
       );
@@ -5318,13 +5455,13 @@ const compileStep = (
   }
   const [first, ...rest] = pending;
   const expression = first.expression;
-  const frame = { scope: first.scope, primed, variables: getVariableCodes(program), isNext: false };
+  const frame = getStepFrame(program, first.scope, primed, mode);
   const continueWith = (scope: TierScope, expressions: Expression[], inlining = first.inlining) =>
     compileStep(
       program,
       [...expressions.map((inner) => ({ expression: inner, scope, inlining })), ...rest],
       primed,
-      isEnabled,
+      mode,
     );
   const continueInto = (definition: Definition, body: Expression, scope: TierScope) =>
     first.inlining.includes(definition)
@@ -5451,7 +5588,7 @@ const compileStep = (
         return repeatStep(
           program,
           compileFunctionWays(program, letFunction, expression, frame),
-          compileStep(program, rest, primed, isEnabled),
+          compileStep(program, rest, primed, mode),
         );
       }
       const expansion = getFunctionExpansion(program, expression, frame);
@@ -5465,7 +5602,7 @@ const compileStep = (
       return repeatStep(
         program,
         compileWays(program, expression, frame),
-        compileStep(program, rest, primed, isEnabled),
+        compileStep(program, rest, primed, mode),
       );
     }
     case "Apply": {
@@ -5481,18 +5618,22 @@ const compileStep = (
       ) {
         const condition = expectBool(compileValue(program, args[0], frame));
         const consequent = continueWith(first.scope, [args[1]]);
-        const alternative = compileStep(program, rest, primed, isEnabled);
+        const alternative = compileStep(program, rest, primed, mode);
         return () => `if (${condition.emit()}) { ${consequent()} } else { ${alternative()} }`;
       }
       if (args.length === 2 && (expression.operator === "=" || expression.operator === "\\in")) {
-        const index = getPrimedVariable(program, args[0], first.scope);
+        const index =
+          mode === "Init"
+            ? getInitVariable(program, args[0], first.scope)
+            : getPrimedVariable(program, args[0], first.scope);
         if (index !== undefined && primed[index] === undefined) {
-          return compileAssignment(program, expression, index, frame, rest, isEnabled);
+          return compileAssignment(program, expression, index, frame, primed, rest, mode);
         }
       }
       break;
     }
     case "Unchanged": {
+      if (mode === "Init") return unsupported();
       const substitutions = new Map<number, Substitution>();
       const indexes = getVariables(
         getProjection(program, expression.expression, first.scope, substitutions),
@@ -5510,7 +5651,7 @@ const compileStep = (
       const assigned = primed.map((code, index) =>
         indexes.includes(index) && code === undefined ? getCurrent(index) : code,
       );
-      const tail = compileStep(program, rest, assigned, isEnabled);
+      const tail = compileStep(program, rest, assigned, mode);
       const checks = indexes
         .filter((index) => primed[index] !== undefined)
         .map((index) => `H.same(${primed[index]}, ${getCurrent(index)})`);
@@ -5523,7 +5664,7 @@ const compileStep = (
       break;
   }
   const guard = expectBool(compileValue(program, expression, frame));
-  const tail = compileStep(program, rest, primed, isEnabled);
+  const tail = compileStep(program, rest, primed, mode);
   return () => `if (${guard.emit()}) { ${tail()} }`;
 };
 
@@ -5558,6 +5699,30 @@ const hasPrime = (expression: Expression): boolean =>
   expression.kind === "Enabled" ||
   getChildren(expression).some(hasPrime);
 
+// TLC assigns a variable in Init that a parameter stands for, as it does a primed one in Next.
+const getInitVariable = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+): number | undefined => {
+  if (expression.kind !== "Identifier") return undefined;
+  const binding = scope.get(expression.name);
+  const source = binding?.kind === "Code" ? binding.source : binding;
+  if (source?.kind === "Operator" && source.definition.params.length === 0) {
+    return getInitVariable(program, source.definition.body, source.scope);
+  }
+  if (binding) return undefined;
+  const global = findGlobalName(expression.name, program.environment);
+  if (
+    global?.kind === "Definition" &&
+    global.definition.kind === "Operator" &&
+    global.definition.params.length === 0
+  ) {
+    return getInitVariable(program, global.definition.body, new Map());
+  }
+  return global?.kind === "Variable" ? global.index : undefined;
+};
+
 const getPrimedVariable = (
   program: Program,
   expression: Expression,
@@ -5580,20 +5745,26 @@ const compileAssignment = (
   expression: Expression & { kind: "Apply" },
   index: number,
   frame: Frame,
+  primed: (string | undefined)[],
   rest: Pending[],
-  isEnabled: boolean,
+  mode: StepMode,
 ): (() => string) => {
   const name = getName(program, "n");
-  const assigned = frame.primed.map((code, position) => (position === index ? name : code));
-  const tail = compileStep(program, rest, assigned, isEnabled);
+  const assigned = primed.map((code, position) => (position === index ? name : code));
   const type = getVariableType(program, index);
   if (expression.operator === "=") {
     const value = expectType(compileValue(program, expression.args[1], frame), type);
+    const tail = compileStep(program, rest, assigned, mode);
     return () => `{ const ${name} = ${value.emit()}; ${tail()} }`;
   }
   rejectStreamedBound(program, expression.args[1], frame.scope);
-  const loop = compileBound(program, expression.args[1], frame);
+  const loop = (mode === "Init" ? compileInitialBound : compileBound)(
+    program,
+    expression.args[1],
+    frame,
+  );
   unify(loop.element, type);
+  const tail = compileStep(program, rest, assigned, mode);
   return () => `${loop.header(name)} { ${tail()} }`;
 };
 
@@ -5799,6 +5970,18 @@ const readPlains = (cursor: Cursor, length: number, read: PlainReader) => {
   // eslint-disable-next-line unicorn/no-new-array
   const items = new Array<Plain>(length);
   for (let index = 0; index < length; index++) items[index] = read(cursor);
+  return items;
+};
+
+// V8 slows a function that meets arrays of more than one elements kind, and the readers build each
+// state the search expands with holey arrays.
+const copyAsRead = (plains: Plain[]): Plain[] => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const items = new Array<Plain>(plains.length);
+  for (let index = 0; index < plains.length; index++) {
+    const plain = plains[index];
+    items[index] = Array.isArray(plain) ? copyAsRead(plain) : plain;
+  }
   return items;
 };
 
@@ -7163,6 +7346,7 @@ const getSignatureCode = (
 };
 
 interface CompiledSpec {
+  init: ((emit: (state: Plain[]) => void) => void) | undefined;
   next: (state: Plain[], emit: (successor: Plain[], isUnchanged: boolean) => void) => void;
   // A state predicate holds of a successor that has its parent's values of the variables it reads,
   // since it held of the parent.
@@ -7267,6 +7451,19 @@ const bindSubstitutions = (program: Program, frame: Frame) => {
   return { ...frame, scope, substitutions, names };
 };
 
+const compileInit = (program: Program, check: TypedCheck, unprimed: undefined[]) => {
+  try {
+    return compileStep(
+      program,
+      [{ expression: check.init, scope: getCheckScope(program, check.scope), inlining: [] }],
+      unprimed,
+      "Init",
+    );
+  } catch (error) {
+    throw isRetried(error) ? INIT : error;
+  }
+};
+
 const compileSpec = (
   program: Program,
   check: TypedCheck,
@@ -7275,6 +7472,7 @@ const compileSpec = (
   actions: SpecAction[] | undefined,
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
+  const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
   const next = (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
     compileStep(
       program,
@@ -7286,7 +7484,7 @@ const compileSpec = (
         },
       ],
       unprimed,
-      false,
+      "Next",
     ),
   );
   const compilePredicate = (expression: Expression, scope: TierScope = new Map()): Compiled[] => {
@@ -7364,7 +7562,7 @@ const compileSpec = (
         program,
         [{ expression: action, scope, inlining: [] }],
         getEnabledPrimed(program),
-        true,
+        "Enabled",
       );
       const names = [...successor, ...program.enabledTypes.map(() => getName(program, "n"))];
       // TLC fails to evaluate a subscript that reads a variable the step leaves unassigned.
@@ -7562,6 +7760,7 @@ const compileSpec = (
       }
       n = W.start + m;`;
   // Emitting adds the comparers the code calls, so all of it is emitted before they are joined.
+  const initCode = init?.();
   const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
@@ -7606,6 +7805,7 @@ const compileSpec = (
   ${program.comparers.functions.join("\n")}
   const ${liveStep} = ${liveStepCode};
   return {
+    init: ${initCode === undefined ? "undefined" : `(emit) => { ${initCode} }`},
     next: (state, emit) => { ${unpack} ${nextCode} },
     invariants: [${invariantCodes.join(", ")}],
     actionProperties: ${actionPropertyCode},
@@ -7819,8 +8019,11 @@ export const runTypedSearch = (
     try {
       return search(environment, check, plains);
     } catch (error) {
+      // Init's types may be why a later step fails, so each later pass types the variables by the
+      // interpreter's initial states.
       const retry = (flags: Partial<Plains>) =>
-        run({ ...plains, ids: new Map(), values: [], ...flags });
+        run({ ...plains, ids: new Map(), values: [], isInitCompiled: false, ...flags });
+      if (error === INIT) return retry({});
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
       // A second pass keeps the elements of tuples apart, which the first unifies as a sequence's.
@@ -7839,6 +8042,7 @@ export const runTypedSearch = (
       isTupled: false,
       isVaried: false,
       isGuessed: false,
+      isInitCompiled: true,
     });
   } catch (error) {
     // The interpreter reports these errors when it reruns the search, though not a search past the
@@ -7892,20 +8096,22 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   // The initial states as bytes, so the interpreter's values for them need not stay alive.
   const initialBytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
   const initialStarts = { data: new Int32Array(1 << 10), size: 0 };
-  forEachInitialState(
-    check.init,
-    environment,
-    (state) => {
-      if (!check.holdsInitialPredicates(state)) deopt();
-      pushWord(initialStarts, initialBytes.size);
-      state.forEach((value, index) => {
-        unifyValue(program.variableTypes[index], value, program.plains);
-        writeValue(initialBytes, value, program.plains);
-      });
-      return false;
-    },
-    check.scope,
-  );
+  if (!plains.isInitCompiled) {
+    forEachInitialState(
+      check.init,
+      environment,
+      (state) => {
+        if (check.holdsInitialPredicates?.(state) === false) deopt();
+        pushWord(initialStarts, initialBytes.size);
+        state.forEach((value, index) => {
+          unifyValue(program.variableTypes[index], value, program.plains);
+          writeValue(initialBytes, value, program.plains);
+        });
+        return false;
+      },
+      check.scope,
+    );
+  }
   const images = check.symmetry ?? [];
   images.forEach((table) => table.forEach((image) => image && getAtom(program.plains, image)));
   const atoms = getLiveAtoms(check.liveness ?? []);
@@ -7945,6 +8151,11 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       state[variable] = variableReaders[variable](cursor);
     }
     return state;
+  };
+  const forEachInitial = (emit: (state: Plain[]) => void) => {
+    if (compiled.init) return compiled.init((state) => emit(copyAsRead(state)));
+    const cursor: Cursor = { data: initialBytes.data, position: 0 };
+    for (let initial = 0; initial < initialStarts.size; initial++) emit(readInitialState(cursor));
   };
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
@@ -8145,14 +8356,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       return found[0];
     };
     const path: Plain[][] = [];
-    path.push(
-      findFirst((emit) => {
-        const cursor: Cursor = { data: initialBytes.data, position: 0 };
-        for (let initial = 0; initial < initialStarts.size; initial++) {
-          emit(readInitialState(cursor));
-        }
-      }, indexes[0]),
-    );
+    path.push(findFirst(forEachInitial, indexes[0]));
     indexes.slice(1).forEach((target) => {
       const parent = path[path.length - 1];
       path.push(findFirst((emit) => compiled.next(parent, emit), target, parent));
@@ -8202,17 +8406,27 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       },
       environment.runtime.version !== "1.7.4",
     );
-  const cursor: Cursor = { data: initialBytes.data, position: 0 };
+  // The interpreter's initial states were checked as it found them.
+  const holdsInitialPredicates = compiled.init ? check.holdsInitialPredicates : undefined;
+  const valueReaders = holdsInitialPredicates
+    ? program.variableTypes.map((type) => createValueReader(type, program.plains))
+    : [];
   program.level.value = 1;
-  for (let index = 0; index < initialStarts.size; index++) {
-    const state = readInitialState(cursor);
-    const distinct = statistics.distinct;
-    const stateIndex = visit(state);
-    const isNew = statistics.distinct > distinct;
-    if ((isNew || stateIndex === -1) && !holdsInvariants(state)) deopt();
-    if (!isNew) continue;
-    statistics.depth = 1;
-    live?.addInitialState(stateIndex, state);
+  try {
+    forEachInitial((state) => {
+      const values =
+        holdsInitialPredicates && state.map((plain, index) => valueReaders[index](plain));
+      if (values && !holdsInitialPredicates(values)) deopt();
+      const distinct = statistics.distinct;
+      const stateIndex = visit(state);
+      const isNew = statistics.distinct > distinct;
+      if ((isNew || stateIndex === -1) && !holdsInvariants(state)) deopt();
+      if (!isNew) return;
+      statistics.depth = 1;
+      live?.addInitialState(stateIndex, state);
+    });
+  } catch (error) {
+    throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
   }
   // A path starts from an initial state.
   if (!isPathKept) {

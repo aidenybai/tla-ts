@@ -925,7 +925,7 @@ export interface Search {
         invariants: Expression[];
         constraints: Expression[];
         actionConstraints: Expression[];
-        holdsInitialPredicates: (state: Value[]) => boolean;
+        holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
         actionProperties: ActionProperty[];
         symmetry: Images[] | undefined;
         view: Expression | undefined;
@@ -1830,8 +1830,10 @@ export const createSearch = (
             invariants: invariantExpressions,
             constraints: constraintExpressions,
             actionConstraints: actionConstraintExpressions,
-            holdsInitialPredicates: (state: Value[]) =>
-              findFailedInitialPredicate(state) === undefined,
+            holdsInitialPredicates:
+              properties.initialPredicates.length === 0
+                ? undefined
+                : (state: Value[]) => findFailedInitialPredicate(state) === undefined,
             actionProperties: properties.actionProperties,
             symmetry: symmetryGroup,
             view: view?.expression,

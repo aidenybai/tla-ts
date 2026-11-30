@@ -148,6 +148,8 @@ describe("typed tier matches TLC", () => {
     ["QueuedPairs", 353],
     ["SharedStepAtoms", 14],
     ["InstancedSpec", 12],
+    ["InitialFunctions", 3456],
+    ["InitialFilters", 288],
     ["InlineChain", 4],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
