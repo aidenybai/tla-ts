@@ -165,6 +165,7 @@ describe("typed tier matches TLC", () => {
     ["InitialFilters", 288],
     ["InlineChain", 4],
     ["AssumedClosure", 5],
+    ["AssumedPaths", 5],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -413,6 +414,26 @@ describe("typed tier matches TLC", () => {
       "assumption-violation",
       "line 4, col 8 to line 4, col 54 of module FailedAssumption",
       "Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 4, col 25 to line 4, col 49 of module FailedAssumption",
+    ]);
+  });
+
+  it.each([
+    [
+      "MismatchedFilter",
+      "line 4, col 8 to line 4, col 74 of module MismatchedFilter",
+      "Attempted to check if the value:\n<<1, 1, 1>>\nis an element of a set of 2-tuples.",
+    ],
+    [
+      "OutsideDomain",
+      "line 4, col 8 to line 4, col 86 of module OutsideDomain",
+      "In applying the function\n[n \\in Nat, v \\in 1..2 |-> <expression line 4, col 40 to line 4, col 71 of module OutsideDomain>],\nthe argument number 2 is:\n3\nwhich is not in the function's domain (Nat \\X 1..2).\n",
+    ],
+  ])("reports TLC's error where %s's assumption fails", async (name, assumption, message) => {
+    const result = await checkFixture(name, true);
+    expect([result.status, result.violation?.name, result.violation?.message]).toEqual([
+      "assumption-violation",
+      assumption,
+      message,
     ]);
   });
 

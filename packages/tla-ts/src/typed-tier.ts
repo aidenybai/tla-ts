@@ -2860,6 +2860,17 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
       isStructural(program, expression.alternative, frame)
     );
   }
+  if (expression.kind === "Let") {
+    const operators = expression.definitions.filter((definition) => definition.kind === "Operator");
+    return (
+      expression.instances === undefined &&
+      operators.length === expression.definitions.length &&
+      isStructural(program, expression.body, {
+        ...frame,
+        scope: operators.reduce(bindOperator, frame.scope),
+      })
+    );
+  }
   // TLC filters an enumerated set as it builds the filter, and any other set lazily.
   if (expression.kind === "SetFilter") {
     const base = expression.bound.set;
@@ -3088,19 +3099,21 @@ const compileMembership = (
       );
     }
   }
-  if (
-    setExpression.kind === "SetFilter" &&
-    setExpression.bound.pattern.kind === "Name" &&
-    isStructural(program, setExpression, frame)
-  ) {
-    return compileFilterTest(
-      program,
-      element,
-      setExpression,
-      setExpression.bound.pattern.name,
-      frame,
-      hoisted,
-    ).test;
+  if (setExpression.kind === "SetFilter" && isStructural(program, setExpression, frame)) {
+    return compileFilterTest(program, element, setExpression, frame, hoisted).test;
+  }
+  // TLC tests membership in the set a LET's body is, its definitions bound lazily.
+  if (setExpression.kind === "Let" && isStructural(program, setExpression, frame)) {
+    const bindings = bindLet(program, setExpression, frame);
+    const test = compileMembership(program, element, setExpression.body, {
+      ...frame,
+      scope: bindings.scope,
+      substitutions: bindings.substitutions,
+    });
+    return {
+      type: test.type,
+      emit: () => `(() => { ${getDeclarations(bindings.names)} return ${test.emit()}; })()`,
+    };
   }
   // TLC tests membership in a union, or in UNION of a literal of one set, in each of its sets. It
   // sorts the sets of a longer literal, which enumerates each.
@@ -3472,12 +3485,12 @@ interface FilterTest {
   predicate: Compiled;
 }
 
-// TLC tests membership in a lazy {x \in S : P} as membership in S, then P of the element.
+// TLC tests membership in a lazy {x \in S : P} as membership in S, then P of the element. It fails
+// to bind a tuple pattern to an element that isn't a tuple of its length.
 const compileFilterTest = (
   program: Program,
   element: Compiled,
   filter: Expression & { kind: "SetFilter" },
-  variable: string,
   frame: Frame,
   hoisted?: HoistedValue[],
 ): FilterTest => {
@@ -3489,16 +3502,27 @@ const compileFilterTest = (
     frame,
     hoisted,
   );
+  const pattern = filter.bound.pattern;
+  const item = createVar();
+  if (pattern.kind === "Tuple") unify(element.type, { kind: "Seq", element: item });
   const predicate = expectBool(
     compileValue(program, filter.predicate, {
       ...frame,
-      scope: bindCode(frame.scope, variable, element.type, name),
+      scope:
+        pattern.kind === "Name"
+          ? bindCode(frame.scope, pattern.name, element.type, name)
+          : bindPattern(program, frame.scope, pattern.names, item, element.type, name),
     }),
   );
+  const getMatch = () =>
+    pattern.kind === "Name"
+      ? ""
+      : ` && ((${readSequence(program, element.type, name)}).length === ${pattern.names.length} || H.deopt())`;
   return {
     test: {
       type: createBool(),
-      emit: () => `((${name}) => ${isInSet.emit()} && ${predicate.emit()})(${element.emit()})`,
+      emit: () =>
+        `((${name}) => ${isInSet.emit()}${getMatch()} && ${predicate.emit()})(${element.emit()})`,
     },
     predicate,
   };
@@ -3537,7 +3561,7 @@ const compileFilter = (
     );
   }
   return setExpression.kind === "SetFilter" && setExpression.bound.pattern.kind === "Name"
-    ? compileFilterTest(program, element, setExpression, setExpression.bound.pattern.name, frame)
+    ? compileFilterTest(program, element, setExpression, frame)
     : undefined;
 };
 
@@ -4902,10 +4926,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       const bounds = expression.bounds;
       const bound = bounds[0];
       const pattern = bound.pattern;
-      if (bounds.length === 1 && isRecursiveConstruction(expression)) {
-        return pattern.kind === "Name"
-          ? compileLambda(program, createLambda(), pattern.name, bound.set, expression.body, frame)
-          : unsupported();
+      if (isRecursiveConstruction(expression)) {
+        return compileLambda(program, createLambda(), bounds, expression.body, frame);
       }
       if (bounds.length === 1 && !isConstantExpression(program, bound.set, frame.scope)) {
         return pattern.kind === "Name"
@@ -4914,8 +4936,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       }
       if (
         bounds.length > 1 &&
-        (isRecursiveConstruction(expression) ||
-          bounds.some((item) => !isConstantExpression(program, item.set, frame.scope)))
+        bounds.some((item) => !isConstantExpression(program, item.set, frame.scope))
       ) {
         return unsupported();
       }
@@ -5062,32 +5083,46 @@ const createLambda = (): LambdaType => ({
   result: createVar(),
 });
 
-// A function TLC builds lazily applies its body to each argument it's applied to.
+// A function TLC builds lazily applies its body to each argument it's applied to, or with several
+// bounds to the tuple of its arguments.
 const compileLambda = (
   program: Program,
   type: LambdaType,
-  parameter: string,
-  set: Expression,
+  bounds: Bound[],
   body: Expression,
   frame: Frame,
 ): Compiled => {
   const argument = getName(program, "a");
-  const isInDomain = compileMembership(
-    program,
-    { type: type.argument, emit: () => argument },
-    set,
-    frame,
+  const names = bounds.map((bound) =>
+    bound.pattern.kind === "Name" ? bound.pattern.name : unsupported(),
+  );
+  const isTuple = names.length > 1;
+  const element = createVar();
+  if (isTuple) unify(type.argument, { kind: "Seq", element });
+  const getTuple = () => readSequence(program, type.argument, argument);
+  const memberships = bounds.map((bound, index) =>
+    compileMembership(
+      program,
+      isTuple
+        ? { type: element, emit: () => `(${getTuple()})[${index}]` }
+        : { type: type.argument, emit: () => argument },
+      bound.set,
+      frame,
+    ),
   );
   const result = expectType(
     compileValue(program, body, {
       ...frame,
-      scope: bindCode(frame.scope, parameter, type.argument, argument),
+      scope: isTuple
+        ? bindPattern(program, frame.scope, names, element, type.argument, argument)
+        : bindCode(frame.scope, names[0], type.argument, argument),
     }),
     type.result,
   );
   return {
     type,
-    emit: () => `((${argument}) => (${isInDomain.emit()}) ? ${result.emit()} : H.deopt())`,
+    emit: () =>
+      `((${argument}) => ${isTuple ? `(${getTuple()}).length === ${names.length} && ` : ""}${memberships.map((membership) => `(${membership.emit()})`).join(" && ")} ? ${result.emit()} : H.deopt())`,
   };
 };
 
@@ -5098,8 +5133,6 @@ const bindFunction = (
   frame: Frame,
   names: LazyDefinition[],
 ) => {
-  const bound = definition.bounds[0];
-  if (definition.bounds.length !== 1 || bound.pattern.kind !== "Name") return unsupported();
   const name = getName(program, "l");
   const type = createLambda();
   const getBinding = (isSelf: boolean): CodeBinding => ({
@@ -5112,7 +5145,7 @@ const bindFunction = (
   const body = withBinding(frame.scope, definition.name, getBinding(true));
   names.push({
     name,
-    value: compileLambda(program, type, bound.pattern.name, bound.set, definition.body, {
+    value: compileLambda(program, type, definition.bounds, definition.body, {
       ...frame,
       scope: body,
     }),
@@ -5372,7 +5405,7 @@ const compileFunctionWays = (
 ): Compiled => {
   const definition = letFunction.definition;
   const bound = definition.bounds[0];
-  if (bound.pattern.kind !== "Name") return unsupported();
+  if (definition.bounds.length !== 1 || bound.pattern.kind !== "Name") return unsupported();
   const type = letFunction.type;
   const argument = expectType(
     compileValue(program, getArgument(expression.args, expression.location), frame),
