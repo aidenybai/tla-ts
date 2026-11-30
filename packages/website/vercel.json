@@ -24,6 +24,10 @@
     {
       "source": "/video",
       "destination": "/video.html"
+    },
+    {
+      "source": "/cookies",
+      "destination": "/cookies.html"
     }
   ],
   "headers": [
