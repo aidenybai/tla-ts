@@ -1018,13 +1018,14 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
   const domains: Int32Array[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
-  const names = { count: 0 };
+  const functions = new Map<string, string>();
+  let count = 0;
   const code = FINGERPRINT_CODE;
   const getAtomCode = (atom: string) =>
     `${atom} *= 3; ${code.scalar(`A[${atom}]`, `A[${atom} + 1]`, `A[${atom} + 2]`)}`;
   const getCode = (type: Type, plain: string): string => {
     const resolved = resolveType(type);
-    const name = `p${names.count++}`;
+    const name = `p${count++}`;
     if (resolved.kind === "Int") return code.integer(plain);
     if (resolved.kind === "Bool") return code.boolean(plain);
     if (resolved.kind === "Str") return `{ let ${name} = ${plain}; ${getAtomCode(name)} }`;
@@ -1034,34 +1035,50 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     if (resolved.kind === "Mix") {
       return `{ let ${name} = ${plain}; if (${name} < ${ATOM_BASE}) { ${code.integer(name)} } else { ${name} -= ${ATOM_BASE}; ${getAtomCode(name)} } }`;
     }
+    // V8 won't optimize a function as large as a big state's fingerprint, so each type has one.
+    const outer = count;
+    count = 0;
+    const body = getCompositeCode(resolved, "q");
+    count = outer;
+    // Any other function is fingerprinted as the value it stands for, which sorts its domain.
+    if (body === undefined) {
+      const read = createValueReader(type, plains);
+      const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
+      return `W[0] = l; W[1] = h; X[${fallback}](${plain}); l = W[0]; h = W[1];`;
+    }
+    const call = functions.get(body) ?? `f${functions.size}`;
+    functions.set(body, call);
+    return `W[0] = l; W[1] = h; ${call}(${plain}); l = W[0]; h = W[1];`;
+  };
+  const getCompositeCode = (resolved: Type, name: string): string | undefined => {
     // A mask's bits are its elements, in TLC's order.
     if (resolved.kind === "Set" && isMask(resolved, plains)) {
-      return `{ const ${name} = ${plain}; ${code.set(`H.count(${name})`)} for (let r${name} = ${name}; r${name} !== 0; r${name} &= r${name} - 1) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} } }`;
+      return `${code.set(`H.count(${name})`)} for (let r${name} = ${name}; r${name} !== 0; r${name} &= r${name} - 1) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} }`;
     }
     if (resolved.kind === "Seq") {
-      return `{ const ${name} = ${plain}; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} } }`;
+      return `${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.integer(`(i${name} + 1)`)} ${getCode(resolved.element, `${name}[i${name}]`)} }`;
     }
     // Sets, and the keys of functions, are kept sorted in TLC's order.
     if (resolved.kind === "Set") {
-      return `{ const ${name} = ${plain}; ${code.set(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${getCode(resolved.element, `${name}[i${name}]`)} } }`;
+      return `${code.set(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${getCode(resolved.element, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Map" && isMask(resolved.keys, plains)) {
-      return `{ const ${name} = ${plain}; const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`H.count(k${name})`)} for (let r${name} = k${name}, i${name} = 0; r${name} !== 0; r${name} &= r${name} - 1, i${name}++) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} } }`;
+      return `const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`H.count(k${name})`)} for (let r${name} = k${name}, i${name} = 0; r${name} !== 0; r${name} &= r${name} - 1, i${name}++) { ${code.integer(`(31 - Math.clz32(r${name} & -r${name}))`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Map") {
-      return `{ const ${name} = ${plain}; const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`k${name}.length`)} for (let i${name} = 0; i${name} < k${name}.length; i${name}++) { ${getCode(resolved.keys.element, `k${name}[i${name}]`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} } }`;
+      return `const k${name} = ${name}[0]; const v${name} = ${name}[1]; ${code.function(`k${name}.length`)} for (let i${name} = 0; i${name} < k${name}.length; i${name}++) { ${getCode(resolved.keys.element, `k${name}[i${name}]`)} ${getCode(resolved.values.element, `v${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Tup") {
       const items = resolved.elements.map(
         (element, index) =>
           `${code.integer(String(index + 1))} ${getCode(element, `${name}[${index}]`)}`,
       );
-      return `{ const ${name} = ${plain}; ${code.function(String(items.length))} ${items.join(" ")} }`;
+      return `${code.function(String(items.length))} ${items.join(" ")}`;
     }
     if (resolved.kind === "Fn" && resolved.domain.every(isScalar)) {
       const domain = domains.push(Int32Array.from(resolved.domain.flatMap(getScalarExtension))) - 1;
       const index = `3 * i${name}`;
-      return `{ const ${name} = ${plain}; const d${name} = D[${domain}]; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.scalar(`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`)} ${getCode(resolved.range, `${name}[i${name}]`)} } }`;
+      return `const d${name} = D[${domain}]; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.scalar(`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`)} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
     if (resolved.kind === "Rec" && !isRecursive(resolved)) {
       const offset = resolved.shapes.length > 1 ? 1 : 0;
@@ -1074,16 +1091,11 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         });
         return `${code.function(String(fields.length))} ${fields.join(" ")}`;
       });
-      const body =
-        offset === 0
-          ? cases[0]
-          : `switch (${name}[0]) { ${cases.map((item, tag) => `case ${tag}: ${item} break;`).join(" ")} }`;
-      return `{ const ${name} = ${plain}; ${body} }`;
+      return offset === 0
+        ? cases[0]
+        : `switch (${name}[0]) { ${cases.map((item, tag) => `case ${tag}: ${item} break;`).join(" ")} }`;
     }
-    // Any other function is fingerprinted as the value it stands for, which sorts its domain.
-    const read = createValueReader(type, plains);
-    const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
-    return `W[0] = l; W[1] = h; X[${fallback}](${plain}); l = W[0]; h = W[1];`;
+    return undefined;
   };
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
@@ -1105,7 +1117,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     "X",
     "W",
     "H",
-    `return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m; ${body} W[0] = l; W[1] = h; };`,
+    `${[...functions].map(([functionBody, call]) => `const ${call} = (q) => { let h = W[1], l = W[0], m; ${functionBody} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m; ${body} W[0] = l; W[1] = h; };`,
   )(
     tables.H0,
     tables.H1,
