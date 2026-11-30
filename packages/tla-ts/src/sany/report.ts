@@ -28,6 +28,8 @@ interface ParsedSanyReport {
   isAcceptable: boolean;
   analyze: () => SanyReport;
   accept: () => void;
+  // The modules SANY parsed, by their texts, which a check reads rather than parsing them again.
+  shareModules: () => ReadonlyMap<string, ParsedSource>;
 }
 
 export type SanyModuleOrigin = "file" | "root file" | "standard";
@@ -315,7 +317,14 @@ export const getSanyReport = (
     parsed?.sources.flatMap((parsedSource) =>
       UNLINTED_MODULES.has(parsedSource.module.name) ? [] : [parsedSource.module.name],
     ) ?? [];
+  // A check renames the names of the modules it reads, so SANY parses them again from their tokens.
+  let isShared = false;
   const analyze = (): SanyReport => {
+    if (isShared) {
+      parsed?.sources.forEach((parsedSource) => {
+        parsedSource.module = parseSanyModule(parsedSource.text, parsedSource.tokens);
+      });
+    }
     const specification = (() => {
       try {
         return parsed?.generate();
@@ -357,6 +366,10 @@ export const getSanyReport = (
       reportParseMessages();
       if (describeFile)
         getLintedNames().forEach((moduleName) => log(`Linting of module ${moduleName}`));
+    },
+    shareModules: () => {
+      isShared = true;
+      return new Map(parsed?.sources.map((parsedSource) => [parsedSource.text, parsedSource]));
     },
   };
 };

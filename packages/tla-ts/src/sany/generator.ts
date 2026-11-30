@@ -73,8 +73,7 @@ export interface SanySpecification {
   messages: SanyMessage[];
 }
 
-export interface ParsedSanySource {
-  module: Module;
+export interface ParsedSanySource extends ParsedSource {
   dependencies: { extendees: string[]; instancees: string[] };
 }
 
@@ -288,7 +287,7 @@ export const parseSanySpecification = (
   const externalModules = new Map<string, ModuleNode>();
   const sources = new Map<
     string,
-    { file: SourceFile; module: Module; dependencies: ReturnType<typeof getDependencies> }
+    ParsedSource & { file: SourceFile; dependencies: ReturnType<typeof getDependencies> }
   >();
 
   const parseSource = (name: string, text: string) => {
@@ -327,6 +326,8 @@ export const parseSanySpecification = (
     }
     const entry = {
       file: createSourceFile(module.name, text, parsed.tokens),
+      text,
+      tokens: parsed.tokens,
       module,
       dependencies: getModuleDependencies(name, module),
     };

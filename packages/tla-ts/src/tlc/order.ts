@@ -13,6 +13,7 @@ import type { OperatorLevels } from "../levels";
 import { tokenize, type Token } from "../lexer";
 import { extractModule, parseModule, parseModuleTokens } from "../parser";
 import { isBefore } from "../resolve";
+import type { ParsedSource } from "../sany/generator";
 import { SANY_STANDARD_MODULES } from "../sany/modules";
 import { getSanyParseError } from "../sany/parse-error";
 import {
@@ -449,10 +450,10 @@ interface ModuleText {
 
 // A module's text, read into its tokens, which, once the module is parsed, its list holds in flat
 // arrays rather than the lexer's objects.
-const readModuleText = (text: string | undefined): ModuleText => {
-  let tokens = text === undefined ? [] : tokenize(text);
+const readModuleText = (text: string | undefined, parsed?: ParsedSource): ModuleText => {
+  let tokens = parsed?.tokens ?? (text === undefined ? [] : tokenize(text));
   let list = listTokens(tokens);
-  let parsedModule: Module | undefined;
+  let parsedModule = parsed?.module;
   return {
     getTokens: () => list,
     ranges: getRanges(list),
@@ -473,7 +474,17 @@ const createModuleSet = (
   source: string | Module,
   loadModule: ModuleLoader,
   prepared: readonly PreparedModule[],
+  parsedSources: ReadonlyMap<string, ParsedSource>,
 ) => {
+  // The parser reads \X(a, b) as a product only outside SANY's mode, so such a text is parsed again.
+  const getSharedParse = (text: string | undefined) => {
+    const parsed = text === undefined ? undefined : parsedSources.get(text);
+    return parsed?.tokens.some(
+      (token, index) => token.text === "\\X" && parsed.tokens[index + 1]?.text === "(",
+    )
+      ? undefined
+      : parsed;
+  };
   const rootText = typeof source === "string" ? source : undefined;
   const files = new Map<string, ModuleFile>();
   const nestedModules = new Map<string, ParsedModule>();
@@ -533,7 +544,7 @@ const createModuleSet = (
           ranges: getRanges(listTokens(preparedModule.tokens)),
           getModule: () => preparedModule.module,
         }
-      : readModuleText(text);
+      : readModuleText(text, getSharedParse(text));
     const range = moduleText.ranges.get(getModuleName(moduleText.getTokens()) ?? "") ?? {
       start: 0,
       end: 0,
@@ -991,8 +1002,9 @@ export const createTlcOrder = (
   loadModule: ModuleLoader,
   prepared: readonly PreparedModule[] = [],
   sharedContexts?: SharedContexts,
+  parsedSources: ReadonlyMap<string, ParsedSource> = new Map(),
 ): TlcOrder => {
-  const modules = createModuleSet(source, loadModule, prepared);
+  const modules = createModuleSet(source, loadModule, prepared, parsedSources);
   const getParsed = modules.getParsed;
   let contexts: ReturnType<typeof createContexts> | undefined;
   const getContexts = () => (contexts ??= createContexts(getParsed, sharedContexts));
