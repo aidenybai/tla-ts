@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { MazeBoard } from "./maze-board";
-import { getStateSquare, MAZE_HEART } from "./maze-scene";
 import { StateFan } from "./state-fan";
 
 // How long the robot spends on each move of the search it plays back.
@@ -12,9 +10,8 @@ interface MazeReplayProps {
   search: Search;
 }
 
-// A small board that plays a search back: the robot makes every move the search made, each from
-// the square that move began on, while every state it tries pours out under it as a board of its
-// own.
+// Plays a search back: the board the reader played on becomes the first of the states the search
+// tried, and the rest pour out of it one by one as the search reaches them.
 export const MazeReplay = (props: MazeReplayProps) => {
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [played, setPlayed] = useState(props.search);
@@ -39,32 +36,12 @@ export const MazeReplay = (props: MazeReplayProps) => {
     return () => clearInterval(moves);
   }, [isDone]);
   const triedCount = isDone ? states.length : attempt + 1;
-  const tried = states.at(triedCount - 1);
-  const parent = states.find((state) => state.id === tried?.parentId);
-
-  const square = getStateSquare(tried);
-  const cameFrom = parent && getStateSquare(parent);
   return (
-    <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-start max-sm:gap-x-3">
-      <MazeBoard
-        label="The maze, with the robot making each move TLA-ts tried."
-        view={{
-          player: square,
-          cameFrom,
-          yaw: cameFrom ? Math.atan2(square.x - cameFrom.x, square.y - cameFrom.y) : 0,
-          trail: [],
-          reached: states
-            .slice(0, triedCount)
-            .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),
-          route: isDone ? props.search.states.map(getStateSquare) : undefined,
-          isHeartTaken: square.x === MAZE_HEART.x && square.y === MAZE_HEART.y,
-          isStill: isReduced,
-        }}
-      />
+    <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3">
       <StateFan states={states} triedCount={triedCount} isStill={isReduced} />
       <p
         aria-live="polite"
-        className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:col-span-2 max-sm:px-0"
+        className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0"
       >
         {isDone
           ? `Tried ${states.length} squares. Reached the heart in ${props.search.states.length - 1} moves.`

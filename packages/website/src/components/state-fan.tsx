@@ -4,11 +4,11 @@ import { vec } from "@/lib/sandbox-figure";
 import { createMazeScene, getStateSquare, MAZE_MAP, type PlainBoard } from "./maze-scene";
 
 // The most rows of boards the fan opens to, on each side of the first board's row.
-const SPREAD = 2;
+const SPREAD = 3;
 const PITCH = 9;
-// The camera looks down over the fan from in front of it, and draws back from the first board
-// as the fan pours out of it.
-const CAMERA = { near: 15, lean: vec(0, 0.766, 0.643), halfAngle: 0.344 };
+// The camera looks down over the fan from in front of it. It starts where the first board fills
+// the canvas, as the board the reader played on did, and draws back as the fan pours out.
+const CAMERA = { near: 11.2, lean: vec(0, 0.901, 0.434), halfAngle: 0.344 };
 // How much of the way to where the search has got the fan moves each frame.
 const EASE = 0.08;
 
@@ -59,7 +59,7 @@ export const StateFan = (props: StateFanProps) => {
     const length = columns * PITCH + 4;
     // The camera ends far enough back to hold the whole fan, with room for the rows nearest it,
     // which show widest.
-    const far = (length + 34) / (2 * CAMERA.halfAngle * (canvas.clientWidth / canvas.clientHeight));
+    const far = (length + 20) / (2 * CAMERA.halfAngle * (canvas.clientWidth / canvas.clientHeight));
     // How far the fan has poured out, from none of it to all of it.
     let poured = props.isStill ? 1 : 0;
     let frame = requestAnimationFrame(function paint(now) {
@@ -67,7 +67,7 @@ export const StateFan = (props: StateFanProps) => {
       poured += (count / tried.length - poured) * (props.isStill ? 1 : EASE);
       const distance = CAMERA.near * (far / CAMERA.near) ** poured;
       const reach = distance * CAMERA.halfAngle;
-      const target = vec(0.5 + poured * (length / 2 - 0.5), 0, 0.9 + poured * 4);
+      const target = vec(0.5 + poured * (length / 2 - 0.5), 0, 0.62 + poured * 3);
       scene.drawPlain(
         {
           eye: vec(target.x, CAMERA.lean.y * distance, target.z + CAMERA.lean.z * distance),
@@ -101,7 +101,7 @@ export const StateFan = (props: StateFanProps) => {
             way: undefined,
             end: index >= count ? "none" : props.states[index].isFailing ? "bug" : "pass",
             isHeartTaken: props.states[index].isFailing,
-            isNear: false,
+            isNear: index === 0,
           };
         }),
         props.isStill ? 0 : now,
@@ -116,7 +116,7 @@ export const StateFan = (props: StateFanProps) => {
       ref={canvasRef}
       role="img"
       aria-label={`The ${props.states.length} states TLA-ts tried, each a maze of its own`}
-      className="block aspect-[5/3] w-full"
+      className="block aspect-[20/19] w-full rounded-lg"
     />
   );
 };
