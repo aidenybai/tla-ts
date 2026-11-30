@@ -513,6 +513,7 @@ export const Explainer = () => {
     // Recording shares this tab with the page itself, cut down to the stage where the browser can
     // do that, plays the clip through once from its start, and saves what it caught as a file.
     let recorder: MediaRecorder | undefined;
+    let saved = "";
     const record = async () => {
       const stream = await navigator.mediaDevices.getDisplayMedia(CAPTURE);
       const track = stream.getVideoTracks()[0];
@@ -528,10 +529,13 @@ export const Explainer = () => {
       taken.onstop = () => {
         for (const shared of stream.getTracks()) shared.stop();
         const link = document.createElement("a");
-        link.href = URL.createObjectURL(new Blob(chunks, { type: taken.mimeType }));
+        // The file stays in memory until the next recording, since the browser reads it for the
+        // download after this returns, and one let go of before then comes out cut short.
+        URL.revokeObjectURL(saved);
+        saved = URL.createObjectURL(new Blob(chunks, { type: taken.mimeType }));
+        link.href = saved;
         link.download = `tla-ts-explainer.${taken.mimeType.includes("mp4") ? "mp4" : "webm"}`;
         link.click();
-        URL.revokeObjectURL(link.href);
         controls.style.opacity = "1";
       };
       controls.style.opacity = "0";
@@ -811,6 +815,7 @@ export const Explainer = () => {
       removeEventListener("pointerdown", startWithSound);
       removeEventListener("keydown", startWithSound);
       recordButton.removeEventListener("click", startRecording);
+      URL.revokeObjectURL(saved);
       narration.pause();
       root.classList.toggle("dark", wasDark);
     };
