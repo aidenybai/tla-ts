@@ -7676,8 +7676,17 @@ const compileSpec = (
     : [];
   program.variableTypes.forEach((type) => closeType(type));
   program.enabledTypes.forEach((type) => closeType(type));
-  const parameters = program.variableTypes.map((_value, index) => `v${index}`).join(", ");
-  const unpack = `const [${parameters}] = state;`;
+  const parameters = program.variableTypes.map((_value, index) => `v${index}`);
+  // V8's interpreter destructures an array through its iterator, so unpack only what a body names.
+  const getReads = (body: string, names: string[], source: string) => {
+    const used = new Set(body.match(/\b[nv]\d+\b/g));
+    const reads = names.flatMap((name, index) =>
+      used.has(name) ? [`${name} = ${source}[${index}]`] : [],
+    );
+    return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
+  };
+  const unpack = (body: string) => getReads(body, parameters, "state");
+  const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
   // A state predicate reads the state through the variables it unpacks, so each of its conjuncts
   // holds of a successor with its parent's values of those.
   const getUnchanged = (body: string) => {
@@ -7704,7 +7713,7 @@ const compileSpec = (
               return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
             })
             .join(" && ");
-    return `(state, parent) => { ${guard} ${unpack} return ${body}; }`;
+    return `(state, parent) => { ${guard} ${unpack(body)} return ${body}; }`;
   };
   const codec: Codec = {
     plains: program.plains,
@@ -7718,18 +7727,22 @@ const compileSpec = (
   const readers = program.variableTypes.map((type) => getReader(codec, type));
   // A successor keeps the values of its parent it doesn't change, so it copies their encodings from
   // the parent's, where decode marks where each variable ends.
-  const stateWriters = program.variableTypes.map((type, index) => {
-    const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
-    if (isSmall || isMaskType(codec, resolveType(type))) return writers[index];
-    const from = `X[${index}]`;
-    const to = `X[${index + 1}]`;
-    return `if (v${index} === E[${index}]) { t = ${to} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${to}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
-  });
-  const hashWriters = writers.map((writer, index) => {
-    const start = getName(program, "s");
-    const seeds = `${mixHash(0x811c9dc5 ^ index)}, ${mixHash(0x9747b28c ^ index)}`;
-    return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.hashBytes(Y, X[${index}], X[${index + 1}], ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { const ${start} = n - W.start; ${writer} H.hashBytes(d, W.start + ${start}, n, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
-  });
+  const stateWriterCode = program.variableTypes
+    .map((type, index) => {
+      const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
+      if (isSmall || isMaskType(codec, resolveType(type))) return writers[index];
+      const from = `X[${index}]`;
+      const to = `X[${index + 1}]`;
+      return `if (v${index} === E[${index}]) { t = ${to} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${to}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
+    })
+    .join(" ");
+  const hashWriterCode = writers
+    .map((writer, index) => {
+      const start = getName(program, "s");
+      const seeds = `${mixHash(0x811c9dc5 ^ index)}, ${mixHash(0x9747b28c ^ index)}`;
+      return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.hashBytes(Y, X[${index}], X[${index + 1}], ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { const ${start} = n - W.start; ${writer} H.hashBytes(d, W.start + ${start}, n, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
+    })
+    .join(" ");
   const images = check.symmetry ?? [];
   const isSymmetricKey = images.length > 0 && !check.view;
   // Any order of the variables keys an orbit, and one that compares cheap variables a permutation
@@ -7836,21 +7849,25 @@ const compileSpec = (
   const liveAtomCodes = liveAtoms.map((atom, position) =>
     stepPositions.includes(position)
       ? `(state, next) => { const results = new Int8Array(${liveAtoms.length}); ${liveStep}(state, next, results); return results[${position}] === 1; }`
-      : `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(atom.stateFunctions))} return ${atom.emit()}; }`,
+      : `(state, next) => { ${getStep(`${getDeclarations(getStateFunctionNames(atom.stateFunctions))} return ${atom.emit()};`)} }`,
   );
-  const liveStepCode = `(state, next, results) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepPositions.map((position) => `results[${position}] = (${liveAtoms[position].emit()}) ? 1 : 0;`).join(" ")} }`;
+  const liveStepCode = `(state, next, results) => { ${getStep(`${getDeclarations(getStateFunctionNames(stepFunctions))} ${stepPositions.map((position) => `results[${position}] = (${liveAtoms[position].emit()}) ? 1 : 0;`).join(" ")}`)} }`;
   const liveChangeCodes = liveChanges.map(
-    (change) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return ${change()}; }`,
+    (change) => `(state, next) => { ${getStep(`return ${change()};`)} }`,
   );
   const actionConstraintCodes = actionConstraints.map(
     (constraint) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()}; }`,
+      `(state, next) => { ${getStep(`${getDeclarations(getStateFunctionNames(constraint.frame.stateFunctions))} return ${constraint.action.emit()};`)} }`,
   );
+  const getActionPropertyCode = (declarations: string, step: string) =>
+    `(state) => { ${unpack(`${declarations} ${step}`)} ${declarations} return (next) => { ${getReads(step, successor, "next")} ${step} }; }`;
   const actionPropertyCode =
     actionProperties.length === 0
       ? "undefined"
-      : `(state) => { ${unpack} ${getDeclarations(propertyFunctions[0].names)} return (next) => { const [${successor.join(", ")}] = next; ${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")}; }; }`;
+      : getActionPropertyCode(
+          getDeclarations(propertyFunctions[0].names),
+          `${getDeclarations([...propertyFunctions[1].names, ...actionProperties.flatMap((property) => property.names)])} return ${actionProperties.map((property) => `((${property.action.emit()}) || (${property.unchanged.emit()}))`).join(" && ")};`,
+        );
   const values = program.plains.values;
   const ranks = new Int32Array(values.length);
   values
@@ -7859,6 +7876,7 @@ const compileSpec = (
     .forEach((id, rank) => {
       ranks[id] = rank;
     });
+  const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
   const source = `let d, n, i, t, W, Y, E = [], e = 0;
   const U = new Int32Array(2);
   const O = new Int32Array(${2 * program.variableTypes.length});
@@ -7874,7 +7892,7 @@ const compileSpec = (
   const ${liveStep} = ${liveStepCode};
   return {
     init: ${initCode === undefined ? "undefined" : `(emit) => { ${initCode} }`},
-    next: (state, emit) => { ${unpack} ${nextCode} },
+    next: (state, emit) => { ${unpack(nextCode)} ${nextCode} },
     invariants: [${invariantCodes.join(", ")}],
     actionProperties: ${actionPropertyCode},
     liveAtoms: [${liveAtomCodes.join(", ")}],
@@ -7884,25 +7902,25 @@ const compileSpec = (
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
     encode: (state, arena) => {
-      ${unpack}
+      ${unpack(stateWriterCode)}
       W = arena;
       arena.start = arena.size;
       if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
       d = arena.data;
       n = arena.size;
-      ${stateWriters.join(" ")}
+      ${stateWriterCode}
       while ((n & 3) !== 0) d[n++] = 0;
       arena.size = n;
     },
     hash: (state, arena, hash) => {
-      ${unpack}
+      ${unpack(hashWriterCode)}
       W = arena;
       arena.start = arena.size;
       if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
       d = arena.data;
       n = arena.size;
       let a = 0, b = 0;
-      ${hashWriters.join(" ")}
+      ${hashWriterCode}
       arena.size = arena.start;
       hash[0] = a;
       hash[1] = b;
@@ -7919,18 +7937,18 @@ const compileSpec = (
       return E;
     },
     writeKey: (state, arena) => {
-      ${unpack}
+      ${unpack(keyCode)}
       W = arena;
       arena.start = arena.size;
       if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
       d = arena.data;
       n = arena.size;
-      ${check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode}
+      ${keyCode}
       while ((n & 3) !== 0) d[n++] = 0;
       arena.size = n;
     },
     represent: (state) => {
-      ${unpack}
+      ${unpack(smallestCode)}
       ${smallestCode}
       return [${smallest.join(", ")}];
     },
