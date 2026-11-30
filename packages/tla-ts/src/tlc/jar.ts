@@ -1,5 +1,4 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
-import { inflateRawSync } from "node:zlib";
 
 const END_OF_DIRECTORY_SIGNATURE = 0x06054b50;
 
@@ -66,7 +65,9 @@ const readEntry = (descriptor: number, entry: JarEntry) => {
     entry.localHeader + LOCAL_HEADER_SIZE + header.readUInt16LE(26) + header.readUInt16LE(28),
     entry.compressedSize,
   );
-  return entry.method === DEFLATED ? inflateRawSync(data) : data;
+  return entry.method === DEFLATED
+    ? process.getBuiltinModule("node:zlib").inflateRawSync(data)
+    : data;
 };
 
 export const readJarEntry = (jar: string, name: string) => {
