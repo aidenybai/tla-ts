@@ -288,7 +288,7 @@ const createHashPlan = (source: Value, hash: number, located: number[]) => {
 
 // The record at a slot of a canonical page: its source with the node of each of its edges at each
 // of its locations, which copies only the values on the paths to the nodes that it changes.
-const makeRecord = (page: CanonicalPage, slot: number): Value => {
+export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const source = page.sources[slot];
   const located = page.locations[slot];
   if (located === undefined) return source;

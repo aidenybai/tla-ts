@@ -99,6 +99,7 @@ import {
   compileSharedFiles,
   compileSharedProgram,
   compileTypeScriptFile,
+  getProgramWorkers,
   getNodeExit,
   isProgramPath,
   type CompiledInput,
@@ -463,6 +464,7 @@ const checkSpec = async (
           );
     const options: CheckOptions & CliSettings = {
       workers: args.workers,
+      programPath: compiled?.base === undefined ? compiled?.path : undefined,
       livenessCheck:
         livenessCheck === "off"
           ? "off"
@@ -696,7 +698,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const isShared =
     parsed.isShared &&
     paths.filter(isProgramPath).length > 1 &&
-    parsed.workers === 1 &&
+    (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = getSharedGroup();
   // The run compiles the shared program of each group of its TypeScript files, so that it parses
@@ -762,7 +764,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 console.log(compiled.frame);
               return await checkSpec(
                 compiled?.specPath ?? path,
-                drawSeeds(parsed),
+                drawSeeds(parsed, compiled === undefined ? 1 : getProgramWorkers(compiled)),
                 dump,
                 java,
                 printer,

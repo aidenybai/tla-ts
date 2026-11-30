@@ -617,14 +617,15 @@ const checkModelValueTypes = (left: Value, right: Value, isEquality: boolean) =>
 
 interface StringOrder {
   ranks: Record<string, number>;
-  size: number;
+  // The strings ranked so far, each at its rank.
+  texts: string[];
   searchRank: number | undefined;
   unorderedString: string | undefined;
 }
 
 const createStringOrder = (): StringOrder => ({
   ranks: Object.create(null),
-  size: 0,
+  texts: [],
   searchRank: undefined,
   unorderedString: undefined,
 });
@@ -640,8 +641,18 @@ export const setStringOrder = (texts: Iterable<string>) => {
   for (const text of texts) rankString(text);
 };
 
+// Flags each comparison of two strings ranked from here on, whose order depends on which of them
+// the search ranked first.
 export const freezeStringOrder = () => {
-  stringOrder.searchRank = stringOrder.size;
+  stringOrder.searchRank = stringOrder.texts.length;
+  stringOrder.unorderedString = undefined;
+};
+
+// Forgets the ranks of the strings ranked after the first count.
+export const truncateStringOrder = (count: number) => {
+  const texts = stringOrder.texts;
+  for (let rank = count; rank < texts.length; rank++) delete stringOrder.ranks[texts[rank]];
+  texts.length = count;
 };
 
 export const getUnorderedString = () => stringOrder.unorderedString;
@@ -696,17 +707,19 @@ export const getDiffBase = (state: Record<string, Value>, previous: Record<strin
   aliasedStates.has(state) ? previous : (aliasedStates.get(previous)?.() ?? previous);
 
 export const rankString = (text: string) => {
-  if (stringOrder.ranks[text] === undefined) stringOrder.ranks[text] = stringOrder.size++;
+  if (stringOrder.ranks[text] === undefined) {
+    stringOrder.ranks[text] = stringOrder.texts.length;
+    stringOrder.texts.push(text);
+  }
   return text;
 };
 
 export const getStringRank = (text: string) => stringOrder.ranks[rankString(text)];
 
-// The strings ranked so far, in their order.
-export const getRankedStrings = () => {
-  const ranks = stringOrder.ranks;
-  return Object.keys(ranks).sort((left, right) => ranks[left] - ranks[right]);
-};
+export const getRankedCount = () => stringOrder.texts.length;
+
+// The strings ranked so far from the rank start on, in their order.
+export const getRankedStrings = (start = 0) => stringOrder.texts.slice(start);
 
 const compareStrings = (left: string, right: string) => {
   if (left === right) return 0;
@@ -1030,6 +1043,24 @@ const isTupleAgainstObservedLambda = (left: FunctionValue, right: Value) =>
 const isCachedSet = (value: ObjectValue) => isLazySet(value) && value.isCached === true;
 
 let hasStreamedSet = false;
+
+const WRITTEN_ORDER_USED = 1;
+const STREAMED_SET_MADE = 2;
+const TYPED_MODEL_VALUE_MADE = 4;
+
+// The flags that a check's values raise once, which change how it evaluates from then on.
+export const getValueFlags = () =>
+  (isWrittenOrderUsed ? WRITTEN_ORDER_USED : 0) |
+  (hasStreamedSet ? STREAMED_SET_MADE : 0) |
+  (isTypedModelValueCreated ? TYPED_MODEL_VALUE_MADE : 0);
+
+export const raiseValueFlags = (flags: number) => {
+  isWrittenOrderUsed ||= (flags & WRITTEN_ORDER_USED) !== 0;
+  hasStreamedSet ||= (flags & STREAMED_SET_MADE) !== 0;
+  isTypedModelValueCreated ||= (flags & TYPED_MODEL_VALUE_MADE) !== 0;
+};
+
+export const getModelValueCount = () => modelValues.size;
 
 export const markStreamedSet = <Streamed extends UnionValue | SetOperationValue>(
   value: Streamed,
@@ -2060,7 +2091,7 @@ const MAX_SHARED_INTERVAL_LENGTH = 1024;
 // over one of them shares.
 const intervalDomains: IntervalElements[] = [];
 
-const getIntervalDomain = (length: number): Value[] => {
+export const getIntervalDomain = (length: number): Value[] => {
   const shared = intervalDomains[length];
   if (shared) return shared;
   const domain = new IntervalElements({ kind: "Interval", low: 1, high: length });

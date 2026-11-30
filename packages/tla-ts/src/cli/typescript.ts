@@ -1,8 +1,10 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { availableParallelism, totalmem } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { getHeapStatistics } from "node:v8";
 import {
   MODULE_UNCAUGHT_LOCATION,
   TRACE_UNCAUGHT_HINT,
@@ -526,6 +528,26 @@ const compileNodeExit = async (path: string, stderr: string) => {
     isPrepared: true,
     notes: [],
   };
+};
+
+// A program whose code module holds this many definitions or more checks on several workers
+// unless -workers says otherwise. Each worker compiles the program and starts its spec again before
+// it takes a state, which takes about as long as the check took to start: about 5 s for one of the
+// example models, of 400 to 600 definitions, whose searches take under a second, and 2 to 3 min for
+// Effect's Config.ts, whose search takes hours. Effect's smallest modules hold about 2,800.
+const LARGE_PROGRAM_DEFINITIONS = 1000;
+const PROGRAM_WORKERS = 4;
+
+// The workers that check a compiled file by default: one, or several for a large program that
+// checks alone, rather than from a group's base, as many as the cores and the memory hold, as each
+// worker's heap may grow as large as the check's.
+export const getProgramWorkers = (compiled: CompiledInput) => {
+  const code = compiled.preparedModules.find((prepared) => prepared.name === "ProgramCode");
+  const heaps = Math.floor(totalmem() / getHeapStatistics().heap_size_limit) - 1;
+  return compiled.base === undefined &&
+    (code?.module.definitions.length ?? 0) >= LARGE_PROGRAM_DEFINITIONS
+    ? Math.max(1, Math.min(PROGRAM_WORKERS, availableParallelism(), heaps))
+    : 1;
 };
 
 // A TypeScript or JavaScript file compiled by specializing JS.tla (see compileJsTlaEntry), or,
