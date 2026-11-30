@@ -765,23 +765,8 @@ export const Explainer = () => {
         const mark = marks.children[index];
         if (!(arrow instanceof SVGPathElement) || !(mark instanceof HTMLElement) || !checker)
           continue;
-        const since = time - ARROWS_MS - index * HOP_MS;
-        const drawn = ease(0, HOP_MS * 0.6, since);
         const to = scene.projectBoard(place.column, place.row);
-        const start = {
-          x: ((checker.right - stage.left) / stage.width) * STAGE.width + 28,
-          y: ((checker.top + checker.height / 2 - stage.top) / stage.height) * STAGE.height,
-        };
-        const end = { x: to.x * STAGE.width - 84, y: to.y * STAGE.height };
-        const run = end.x - start.x;
-        arrow.setAttribute(
-          "d",
-          `M${start.x} ${start.y} C${start.x + run * 0.75} ${start.y} ${end.x - run * 0.35} ${end.y} ${end.x} ${end.y}`,
-        );
-        arrow.style.strokeDashoffset = String(1 - drawn);
-        arrow.style.opacity = String(
-          drawn ** 2 * (1 - ease(HOP_MS * 1.2, HOP_MS * 3, since)) * back,
-        );
+        arrow.style.opacity = "0";
         const board = boards[index === 0 ? 0 : PLACES.indexOf(place) + 1];
         const isDone = board !== undefined && board.end !== "none";
         mark.style.left = `${to.x * STAGE.width + 62}px`;
@@ -790,6 +775,33 @@ export const Explainer = () => {
         mark.style.scale = isDone ? "1" : "0.4";
         mark.dataset.end = board?.end ?? "none";
         mark.textContent = board?.end === "bug" ? "✕" : "✓";
+      }
+      const sweep = arrows.children[1];
+      if (sweep instanceof SVGPathElement && checker) {
+        const hop = Math.min(POINTED.length - 1, Math.max(0, (time - ARROWS_MS) / HOP_MS));
+        const from = POINTED[Math.floor(hop)];
+        const next = POINTED[Math.min(POINTED.length - 1, Math.floor(hop) + 1)];
+        const near = scene.projectBoard(from.column, from.row);
+        const far = scene.projectBoard(next.column, next.row);
+        const start = {
+          x: ((checker.right - stage.left) / stage.width) * STAGE.width + 28,
+          y: ((checker.top + checker.height / 2 - stage.top) / stage.height) * STAGE.height,
+        };
+        const end = {
+          x: (near.x + (far.x - near.x) * (hop % 1)) * STAGE.width - 84,
+          y: (near.y + (far.y - near.y) * (hop % 1)) * STAGE.height,
+        };
+        const run = end.x - start.x;
+        sweep.setAttribute(
+          "d",
+          `M${start.x} ${start.y} C${start.x + run * 0.75} ${start.y} ${end.x - run * 0.35} ${end.y} ${end.x} ${end.y}`,
+        );
+        sweep.style.strokeDashoffset = "0";
+        sweep.style.opacity = String(
+          ease(0, 200, time - ARROWS_MS) *
+            (1 - ease(0, 300, time - ARROWS_MS - POINTED.length * HOP_MS)) *
+            back,
+        );
       }
       const captioned = ease(RETURN_MS[0], RETURN_MS[1], time);
       caption.style.opacity = String(captioned - compiled);
