@@ -8148,10 +8148,16 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     liveActions.length = 0;
     enabled.fill(0);
     compiled.next(state, onSuccessor);
-    // After a violation the interpreter adds the state to the behavior graph with the successors it
-    // found, which the path to the violation doesn't rebuild.
-    if (violations.length > 0 && live) deopt();
+    const isPeriodic = check.livenessCheck === "default";
     if (violations.length > 0) {
+      // After a violation the interpreter adds the state to the behavior graph with the successors
+      // it found, and reports a violation of a temporal property found as it adds it.
+      if (
+        live &&
+        ((isPeriodic && live.findViolation()) || live.addState(index, state, liveSuccessors))
+      ) {
+        deopt();
+      }
       return getResult(violations[0].queued, {
         deadlock: undefined,
         violation: getTypedPath([
@@ -8165,7 +8171,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     // Like TLC, the interpreter finds a violation of a temporal property early in the part of the
     // graph it checks periodically, and a violation in a part stays one as the graph grows. At a
     // deadlock it reports only a violation found as it adds the deadlocked state.
-    const isPeriodic = check.livenessCheck === "default";
     if (isDeadlocked && isPeriodic && live?.findViolation()) deopt();
     if (isTakingSteps) {
       const indexSteps = new Map<number, number[]>();
