@@ -2,7 +2,6 @@ import { delimiter } from "node:path";
 import { getTlcVersion } from "../tlc/version";
 import { getOverriddenModules, getToolsJar, reportErrors, type JavaProperties } from "./shared";
 import { checkSpecs } from "./tlc";
-import { exportXml, exportXml174 } from "./xml-exporter";
 
 const JAVA_MAIN_CLASSES = ["tlc2.TLC", "tla2sany.xml.XMLExporter"];
 
@@ -50,10 +49,11 @@ const run = async (args: string[]) => {
     });
   }
   if (launch.mainClass === "tla2sany.xml.XMLExporter") {
+    const exporter = await import("./xml-exporter");
     return reportErrors(() =>
       launch.java.tlcVersion === "1.7.4"
-        ? exportXml174(launch.args, getToolsJar(launch.java))
-        : exportXml(launch.args),
+        ? exporter.exportXml174(launch.args, getToolsJar(launch.java))
+        : exporter.exportXml(launch.args),
     );
   }
   console.error(
