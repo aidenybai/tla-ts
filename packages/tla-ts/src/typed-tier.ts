@@ -2186,6 +2186,47 @@ const compileKeys = (target: Compiled): Compiled | undefined => {
   return map && { type: map.keys, emit: () => `(${target.emit()})[0]` };
 };
 
+// TLC collects a set map or a set it enumerates into a SetEnumValue, which it normalizes before it
+// streams it, so a bound that one of them builds holds each element once, whatever its parts stream.
+const isCollectedSet = (
+  expression: Expression,
+  environment: Environment,
+  seen: Set<Definition> = new Set(),
+): boolean => {
+  switch (expression.kind) {
+    case "SetMap":
+    case "SetEnumeration":
+      return true;
+    case "Let":
+    case "Label":
+      return isCollectedSet(expression.body, environment, seen);
+    case "If":
+      return (
+        isCollectedSet(expression.consequent, environment, seen) &&
+        isCollectedSet(expression.alternative, environment, seen)
+      );
+    case "Case":
+      return (
+        expression.arms.every((arm) => isCollectedSet(arm.body, environment, seen)) &&
+        (expression.other === undefined || isCollectedSet(expression.other, environment, seen))
+      );
+    case "Identifier":
+    case "Apply": {
+      if (isLocallyResolved(expression)) return false;
+      const global = findGlobalName(
+        expression.kind === "Identifier" ? expression.name : expression.operator,
+        environment,
+      );
+      if (global?.kind !== "Definition" || global.definition.kind !== "Operator") return false;
+      if (seen.has(global.definition)) return false;
+      seen.add(global.definition);
+      return isCollectedSet(global.definition.body, environment, seen);
+    }
+    default:
+      return false;
+  }
+};
+
 // Whether a step assigns a variable, before it assigns any other, from a set that reads the state
 // and that TLC streams, which rejectStreamedBound rejects whatever the variables' types: in the
 // first conjunct of a conjunction, each disjunct, an existential's body, and the actions it names.
@@ -2220,7 +2261,11 @@ const isStreamedFirst = (
         const isStateful = (node: Expression): boolean =>
           (node.kind === "Identifier" && environment.variableIndex.has(node.name)) ||
           getChildren(node).some(isStateful);
-        return isStateful(set) && isExpressionImpure([set], environment, "streamed");
+        return (
+          isStateful(set) &&
+          !isCollectedSet(set, environment) &&
+          isExpressionImpure([set], environment, "streamed")
+        );
       }
       const name = expression.kind === "Identifier" ? expression.name : expression.operator;
       if (isLocallyResolved(expression)) return false;
@@ -2242,6 +2287,7 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
   if (isConstantExpression(program, set, scope)) return;
   // TLC's SubsetValue#elements normalizes the base before it enumerates subsets, so none repeats.
   if (set.kind === "Apply" && set.operator === "SUBSET") return;
+  if (isCollectedSet(set, program.environment)) return;
   const visited = new Set<OperatorDefinition>();
   const check = (root: Expression, inner: TierScope) => {
     if (isExpressionImpure([root], program.environment, "streamed")) unsupported();
