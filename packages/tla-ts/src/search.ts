@@ -147,6 +147,8 @@ export interface CliSettings {
   hasUserFile?: boolean;
   runtimeInvariants?: RuntimeInvariant[];
   errorCodes?: number[];
+  // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
+  overriddenModules?: ReadonlySet<string>;
   // The base of the group of files this check's spec is one of, which the check starts from, and
   // the strings of the spec in the order the check ranks them, its own and then the base's.
   base?: CheckBase;
@@ -1098,6 +1100,7 @@ export const createCheckEnvironment = (
     preparedModules: options.preparedModules,
     order,
     loadClass: options.loadClass,
+    overriddenModules: options.overriddenModules,
     print,
     files: {
       readFile: options.readFile,

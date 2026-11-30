@@ -16,6 +16,7 @@ import {
   type OperatorDefinition,
   type SourceLocation,
 } from "./ast";
+import { invertBits, shiftRight } from "./community-modules";
 import { isConstantLevel, isExpressionImpure } from "./dependencies";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
 import {
@@ -3513,6 +3514,12 @@ const ARITHMETIC = new Map([
   ["\\div", "H.divide"],
 ]);
 
+const BITWISE_OPERATIONS = new Map([
+  ["And", "&"],
+  ["Or", "|"],
+  ["Xor", "^"],
+]);
+
 const COMPARISONS = new Map([
   ["<", "<"],
   ["<=", "<="],
@@ -3791,6 +3798,28 @@ const compileBuiltin = (
     );
   }
   const values = args.map((arg) => compileValue(program, arg, frame));
+  // TLC evaluates all four arguments of Bitwise's And, Or and Xor, which compute from the first two.
+  const bitwise = BITWISE_OPERATIONS.get(operator);
+  if (bitwise && values.length === 4) {
+    const [left, right, position, mask] = values.map(expectInt);
+    return {
+      type: createInt(),
+      emit: () =>
+        `(${position.emit()}, ${mask.emit()}, (${left.emit()}) ${bitwise} (${right.emit()}))`,
+    };
+  }
+  if (operator === "Not" && values.length === 1) {
+    const integer = expectInt(values[0]);
+    return { type: createInt(), emit: () => `H.invertBits(${integer.emit()})` };
+  }
+  if (operator === "shiftR" && values.length === 2) {
+    return binary(
+      expectInt(values[0]),
+      expectInt(values[1]),
+      createInt(),
+      (leftCode, rightCode) => `H.shiftRight(${leftCode}, ${rightCode})`,
+    );
+  }
   if (operator === "SubSeq" && values.length === 3) {
     const [sequence, start, end] = values;
     unify(sequence.type, { kind: "Seq", element: createVar() });
@@ -5994,6 +6023,8 @@ const HELPERS = {
         ? -1
         : 1;
   },
+  invertBits,
+  shiftRight,
   add: (left: number, right: number) => checkInteger(left + right),
   subtract: (left: number, right: number) => checkInteger(left - right),
   multiply: (left: number, right: number) => checkInteger(left * right),

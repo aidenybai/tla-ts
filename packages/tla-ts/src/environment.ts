@@ -141,6 +141,8 @@ interface EnvironmentOptions {
   onModuleLevels?: (module: Module, levels: (OperatorLevels | undefined)[]) => void;
   order?: TlcOrder;
   loadClass?: (name: string) => Uint8Array | undefined;
+  // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
+  overriddenModules?: ReadonlySet<string>;
   print: (text: string) => void;
   files: FileSystem;
   seed?: bigint;
@@ -807,12 +809,20 @@ export const createEnvironment = (
         isPrimed: context.isPrimed,
       });
     };
-    getJavaOverrides(name, options.print, runtime, options.files, evaluateReplaced, () =>
-      order.getDeclarationOrder("variable"),
+    const isAnnotated =
+      ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
+    getJavaOverrides(
+      name,
+      options.print,
+      runtime,
+      options.files,
+      evaluateReplaced,
+      () => order.getDeclarationOrder("variable"),
+      options.overriddenModules,
     )?.forEach((operator) => {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") return;
-      if (symbol.arity !== operator.arity && ANNOTATED_OVERRIDE_MODULES.has(name)) return;
+      if (symbol.arity !== operator.arity && isAnnotated) return;
       const definition = definitions.get(symbol.key);
       if (definition) replacedDefinitions.set(symbol.key, definition);
       builtins.set(symbol.key, operator);

@@ -10,6 +10,7 @@ import {
 } from "../errors";
 import { getMessageExitStatus } from "../exit-codes";
 import { SANY_174_STANDARD_MODULES } from "../sany/modules";
+import { getJarEntryNames } from "../tlc/jar";
 import type { TlcVersion } from "../tlc/version";
 import {
   createMessagePrinter,
@@ -107,7 +108,23 @@ export interface JavaProperties {
   classPath?: string;
   temporaryDirectory?: string;
   tlcVersion?: TlcVersion;
+  // The modules TLC overrides in Java, which the classes beside the class path's TLCOverrides name.
+  overriddenModules?: ReadonlySet<string>;
 }
 
 export const getToolsJar = (java: JavaProperties) =>
   java.classPath?.split(delimiter).find((entry) => entry.endsWith(".jar"));
+
+const TLC_OVERRIDES = "tlc2/overrides/TLCOverrides.class";
+
+export const getOverriddenModules = (java: JavaProperties) => {
+  const names = java.classPath
+    ?.split(delimiter)
+    .filter((entry) => entry.endsWith(".jar") && existsSync(entry))
+    .map(getJarEntryNames)
+    .find((entries) => entries.includes(TLC_OVERRIDES));
+  return (
+    names &&
+    new Set(names.flatMap((name) => /^tlc2\/overrides\/(\w+)\.class$/.exec(name)?.[1] ?? []))
+  );
+};

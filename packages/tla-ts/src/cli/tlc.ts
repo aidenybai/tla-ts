@@ -507,6 +507,7 @@ const checkSpec = async (
       loadModule: (name) =>
         runtimeInvariants.find((invariant) => invariant.module === name)?.source ??
         loadModule(name),
+      overriddenModules: java.overriddenModules,
       loadClass: (name) => {
         const classPath = getClassPath(directory, name);
         return existsSync(classPath) ? readFileSync(classPath) : undefined;

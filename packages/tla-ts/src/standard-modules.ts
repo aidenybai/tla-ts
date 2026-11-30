@@ -97,6 +97,7 @@ import {
 } from "./values";
 import type { TlcVersion } from "./tlc/version";
 import { getSanyStandardModules } from "./sany/modules";
+import { getCommunityOverrides } from "./community-modules";
 
 const BOOLEAN_SET = createSet([false, true]);
 markNormalized(BOOLEAN_SET);
@@ -653,7 +654,10 @@ export const getJavaOverrides = (
   files: FileSystem,
   evaluateReplaced: (name: string, args: BuiltinArgument[], context: Context | undefined) => Value,
   getVariableNames: () => string[],
+  overriddenModules: ReadonlySet<string> | undefined,
 ) => {
+  const community = overriddenModules?.has(name) ? getCommunityOverrides(name) : undefined;
+  if (community) return community;
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
   if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
   if (name === "ESNative") return createJsTlaNativeOperators(evaluateReplaced);
