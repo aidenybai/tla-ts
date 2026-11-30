@@ -61,7 +61,7 @@ const HOP_MS = 60;
 const COMPILED_MS = [12_100, 12_120];
 // The TLA+ file's head shows this long after the plain dims, and its end this long after.
 const HEAD_MS = 300;
-const TAIL_MS = 5000;
+const TAIL_MS = 4100;
 // The TLA+ gives way to every state its check reaches, each a board of its own, which pour out on
 // every side of the first over this long after they show. Then each is checked, from the first
 // out, and the one that breaks the check is named.
