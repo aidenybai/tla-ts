@@ -55,7 +55,7 @@ import {
   extendFingerprint,
   FINGERPRINT_CODE,
   getFingerprintTables,
-  getScalarExtension,
+  getExtension,
 } from "./tlc/fingerprint";
 import { OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
@@ -1022,13 +1022,12 @@ const getRecordShapes = (resolved: RecType) =>
     };
   });
 
-const isScalar = (value: Value) => typeof value !== "object" || value.kind === "ModelValue";
-
 // Generates code that fingerprints a state's plains in the order given, as TLC fingerprints the
 // values they stand for, into words as its low and high words. A projection fingerprints as the
-// tuple it stands for. Scalars it knows, such as atoms and field names, extend by their extensions.
+// tuple it stands for. Values it knows, such as atoms, field names and the keys of functions, extend
+// by their extensions.
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
-  const atoms = Int32Array.from(plains.values.flatMap(getScalarExtension));
+  const atoms = Int32Array.from(plains.values.flatMap(getExtension));
   const domains: Int32Array[] = [];
   const fallbacks: ((plain: Plain) => void)[] = [];
   const words = new Int32Array(2);
@@ -1089,8 +1088,8 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       );
       return `${code.function(String(items.length))} ${items.join(" ")}`;
     }
-    if (resolved.kind === "Fn" && resolved.domain.every(isScalar)) {
-      const domain = domains.push(Int32Array.from(resolved.domain.flatMap(getScalarExtension))) - 1;
+    if (resolved.kind === "Fn") {
+      const domain = domains.push(Int32Array.from(resolved.domain.flatMap(getExtension))) - 1;
       const index = `3 * i${name}`;
       return `const d${name} = D[${domain}]; ${code.function(`${name}.length`)} for (let i${name} = 0; i${name} < ${name}.length; i${name}++) { ${code.scalar(`d${name}[${index}]`, `d${name}[${index} + 1]`, `d${name}[${index} + 2]`)} ${getCode(resolved.range, `${name}[i${name}]`)} }`;
     }
@@ -1100,7 +1099,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
         if (shape.isNull)
           return `{ let n${name} = ${name}[${offset}]; ${getAtomCode(`n${name}`)} }`;
         const fields = shape.order.map((field, index) => {
-          const extension = getScalarExtension(shape.names[index]).map(String);
+          const extension = getExtension(shape.names[index]).map(String);
           return `${code.scalar(extension[0], extension[1], extension[2])} ${getCode(shape.types[index], `${name}[${field + offset}]`)}`;
         });
         return `${code.function(String(fields.length))} ${fields.join(" ")}`;

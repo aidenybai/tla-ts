@@ -249,15 +249,15 @@ const extendScalar = (value: boolean | number | string | ModelValue) => {
   return 5;
 };
 
-// TLC's fingerprint is linear in the bytes it extends by. A scalar extends it as zero bytes of its
-// length would, and then by its fingerprint from zero, so code may extend by a scalar it knows
+// TLC's fingerprint is linear in the bytes it extends by. A value extends it as zero bytes of its
+// length would, and then by its fingerprint from zero, so code may extend by a value it knows
 // without inspecting it.
-export const getScalarExtension = (value: boolean | number | string | ModelValue) => {
+export const getExtension = (value: Value) => {
   const outerHigh = high;
   const outerLow = low;
   high = 0;
   low = 0;
-  const extension = [extendScalar(value), high, low];
+  const extension = [extendValue(value), high, low];
   high = outerHigh;
   low = outerLow;
   return extension;
@@ -276,7 +276,7 @@ export const FINGERPRINT_CODE = {
     `${getByteCode(String(BOOL_VALUE))} ${getByteCode(`(${value} ? 116 : 102)`)}`,
   set: (length: string) => `${getByteCode(String(SET_ENUM_VALUE))} ${getWordCode(length)}`,
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
-  // A scalar of the extension getScalarExtension gives.
+  // A value of the extension getExtension gives.
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
     `{ let r = ${length}; for (; r >= 4; r -= 4) { ${getWordCode("0")} } for (; r > 0; r--) { ${getByteCode("0")} } h ^= ${scalarHigh}; l ^= ${scalarLow}; }`,
 };
@@ -317,21 +317,23 @@ const extendFunction = (length: number) => {
   extendInt(length);
 };
 
-const extendValue = (value: Value) => {
-  if (typeof value !== "object" || isModelValue(value)) {
-    extendScalar(value);
-  } else if (isFunctionValue(value)) {
+const extendValue = (value: Value): number => {
+  if (typeof value !== "object" || isModelValue(value)) return extendScalar(value);
+  if (isFunctionValue(value)) {
     const functionValue = toFiniteFunction(value);
     extendFunction(functionValue.domain.length);
+    let length = 5;
     for (let index = 0; index < functionValue.domain.length; index++) {
-      extendValue(functionValue.domain[index]);
-      extendValue(functionValue.range[index]);
+      length += extendValue(functionValue.domain[index]);
+      length += extendValue(functionValue.range[index]);
     }
-  } else {
-    const elements = toFiniteSet(value).elements;
-    extendSet(elements.length);
-    for (const element of elements) extendValue(element);
+    return length;
   }
+  const elements = toFiniteSet(value).elements;
+  extendSet(elements.length);
+  let length = 5;
+  for (const element of elements) length += extendValue(element);
+  return length;
 };
 
 export const getTlcFingerprint = (state: Value[]) => {
