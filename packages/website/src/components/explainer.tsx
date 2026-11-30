@@ -44,7 +44,7 @@ const SNIPPET = {
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 28_100;
+const LOOP_MS = 28_900;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -58,17 +58,17 @@ const ARROWS_MS = 8600;
 const HOP_MS = 60;
 // Once the boards are checked, the clip cuts to how TLA-ts checks them, and cuts again to the
 // states it checks.
-const COMPILED_MS = [12_100, 12_120];
+const COMPILED_MS = [12_400, 12_420];
 // The TLA+ file's head shows this long after the plain dims, and its end this long after.
 const HEAD_MS = 300;
 const TAIL_MS = 4100;
 // The TLA+ gives way to every state its check reaches, each a board of its own in a tree, which
 // pours out of the first over this long after it shows. Then each is checked, from the first on,
 // and the one that breaks the check is named.
-const SEARCHED_MS = [16_900, 16_920];
+const SEARCHED_MS = [17_200, 17_220];
 const SPREAD_MS = [100, 3000];
 const CHECKED_MS = [2800, 3900];
-const TITLE_MS = [22_100, 23_000];
+const TITLE_MS = [23_400, 24_300];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 1];
