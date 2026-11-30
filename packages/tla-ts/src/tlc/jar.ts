@@ -1,4 +1,4 @@
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
+import { fileSystem } from "../file-system";
 
 const END_OF_DIRECTORY_SIGNATURE = 0x06054b50;
 
@@ -20,13 +20,13 @@ interface JarEntry {
 
 const readBytes = (descriptor: number, start: number, length: number) => {
   const bytes = Buffer.alloc(length);
-  readSync(descriptor, bytes, 0, length, start);
+  fileSystem.readSync(descriptor, bytes, 0, length, start);
   return bytes;
 };
 
 // A jar's entries by name, which its zip's central directory lists, read without the rest of the jar.
 const readDirectory = (descriptor: number) => {
-  const size = fstatSync(descriptor).size;
+  const size = fileSystem.fstatSync(descriptor).size;
   const tailStart = Math.max(0, size - END_OF_DIRECTORY_SIZE - MAX_ZIP_COMMENT_SIZE);
   const tail = readBytes(descriptor, tailStart, size - tailStart);
   let end = tail.length - END_OF_DIRECTORY_SIZE;
@@ -51,9 +51,9 @@ const readDirectory = (descriptor: number) => {
 };
 
 export const getJarEntryNames = (jar: string) => {
-  const descriptor = openSync(jar, "r");
+  const descriptor = fileSystem.openSync(jar, "r");
   const names = [...readDirectory(descriptor).keys()];
-  closeSync(descriptor);
+  fileSystem.closeSync(descriptor);
   return names;
 };
 
@@ -71,9 +71,9 @@ const readEntry = (descriptor: number, entry: JarEntry) => {
 };
 
 export const readJarEntry = (jar: string, name: string) => {
-  const descriptor = openSync(jar, "r");
+  const descriptor = fileSystem.openSync(jar, "r");
   const entry = readDirectory(descriptor).get(name);
   const data = entry && readEntry(descriptor, entry);
-  closeSync(descriptor);
+  fileSystem.closeSync(descriptor);
   return data;
 };

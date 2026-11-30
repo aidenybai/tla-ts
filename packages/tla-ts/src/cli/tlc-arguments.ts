@@ -1,4 +1,4 @@
-import { closeSync, openSync } from "node:fs";
+import { fileSystem } from "../file-system";
 import { availableParallelism } from "node:os";
 import type { ModuleOperator } from "../check";
 import { parseJavaDouble } from "../java-string";
@@ -310,7 +310,7 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
     missing: "Error: need to specify the full qualified file.",
     apply: (parsed, path) => {
       try {
-        closeSync(openSync(path, "w"));
+        fileSystem.closeSync(fileSystem.openSync(path, "w"));
       } catch {
         return "Error: Failed to create user output log file.";
       }

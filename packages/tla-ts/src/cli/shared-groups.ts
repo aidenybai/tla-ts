@@ -1,4 +1,3 @@
-import { parentPort, resourceLimits, Worker, workerData } from "node:worker_threads";
 import { getErrorExitCode, TlaHeapLimitError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import { CHECK_STACK_MB } from "../worker";
@@ -26,7 +25,10 @@ const isGroup = (value: unknown): value is SharedGroup =>
 
 // The group that this thread checks, where it is a worker of a run with -shared.
 export const getSharedGroup = (): SharedGroup | undefined => {
-  const group: unknown = Reflect.get(Object(workerData), "sharedGroup");
+  const group: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:worker_threads").workerData),
+    "sharedGroup",
+  );
   return isGroup(group) ? group : undefined;
 };
 
@@ -49,7 +51,9 @@ export const checkHeldBack = async (checkGroup: () => Promise<number[]>) => {
   process.stdout.write = getWrite(false);
   process.stderr.write = getWrite(true);
   const exitCodes = await checkGroup();
-  parentPort?.postMessage({ output, exitCodes } satisfies GroupReport);
+  process
+    .getBuiltinModule("node:worker_threads")
+    .parentPort?.postMessage({ output, exitCodes } satisfies GroupReport);
   return exitCodes;
 };
 
@@ -58,12 +62,13 @@ export const checkHeldBack = async (checkGroup: () => Promise<number[]>) => {
 const checkGroup = (argv: string[], group: SharedGroup) =>
   new Promise<GroupReport | undefined>((resolve, reject) => {
     let report: GroupReport | undefined;
-    new Worker(new URL("./cli.js", import.meta.url), {
+    const threads = process.getBuiltinModule("node:worker_threads");
+    new threads.Worker(new URL("./cli.js", import.meta.url), {
       argv,
-      workerData: { ...workerData, sharedGroup: group },
+      workerData: { ...threads.workerData, sharedGroup: group },
       resourceLimits: {
         stackSizeMb: CHECK_STACK_MB,
-        maxOldGenerationSizeMb: resourceLimits.maxOldGenerationSizeMb,
+        maxOldGenerationSizeMb: threads.resourceLimits.maxOldGenerationSizeMb,
       },
     })
       .on("message", (message: GroupReport) => {
@@ -95,7 +100,8 @@ export const checkSharedGroups = async (
   compileGroup: (first: number, count: number) => Promise<SharedProgram | undefined>,
 ) => {
   const exitCodes: number[] = [];
-  const heapMb = resourceLimits.maxOldGenerationSizeMb ?? 0;
+  const heapMb =
+    process.getBuiltinModule("node:worker_threads").resourceLimits.maxOldGenerationSizeMb ?? 0;
   // How many files of a group whose program's code is as long as that of size files fit the budget.
   const getFitting = (size: number, characters: number) =>
     Math.max(1, Math.floor((size * SHARED_PROGRAM_BUDGET) / characters));

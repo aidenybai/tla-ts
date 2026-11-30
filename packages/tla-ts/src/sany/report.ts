@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { fileSystem } from "../file-system";
 import { basename } from "node:path";
 import type { Module } from "../ast";
 import { TlaSyntaxError, PcalRuntimeError, TlaSanyFatalError } from "../errors";
@@ -107,10 +107,12 @@ export const getSanyReport = (
   const rootName = basename(rootPath, ".tla");
   const standardModules = getSanyStandardModules(options.version);
   const name = options.fileName ?? rootName;
-  const isRootFile = options.rootSource !== undefined || existsSync(rootPath);
+  const isRootFile = options.rootSource !== undefined || fileSystem.existsSync(rootPath);
   const source =
     options.rootSource ??
-    (existsSync(rootPath) ? readFileSync(rootPath, "utf8") : standardModules.get(rootName));
+    (fileSystem.existsSync(rootPath)
+      ? fileSystem.readFileSync(rootPath, "utf8")
+      : standardModules.get(rootName));
   const lines: string[] = [];
   const write = (text: string) => {
     lines.push(text);
