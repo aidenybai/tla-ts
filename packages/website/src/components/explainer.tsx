@@ -294,38 +294,65 @@ const TypeScriptMark = (props: TypeScriptMarkProps) => (
 // The first board's check as a tree: each state under the state whose move reached it, over the
 // middle of the states its own moves reach. The states with no next state take a column each.
 // The first board's check as a tree across the plain: each state a board, a column past the state
-// whose move reached it, in the row at the middle of the states its own moves reach. The states
-// with no next state take a row each.
+// whose move reached it. The branch of a state that leads to the most states runs on in its row,
+// and its other branches stand over and under it in turn, each as near as the states already
+// placed leave room for, so that the tree is balanced about its first state.
 const TREE = (() => {
   const tried = LAYOUT_LIST[0].tried;
-  const rows = tried.map(() => 0);
+  const getChildren = (index: number) =>
+    tried.flatMap((state, child) => (state.parent === index ? [child] : []));
+  const getSize = (index: number): number =>
+    1 + getChildren(index).reduce((size, child) => size + getSize(child), 0);
   const columns = tried.map(() => 0);
-  let leaves = 0;
-  const place = (index: number, column: number): number => {
+  const offsets = tried.map(() => 0);
+  // Places the states a state leads to, and returns how far over and under its row they reach
+  // at each column on from it.
+  const place = (index: number, column: number): { over: number[]; under: number[] } => {
     columns[index] = column;
-    const children = tried.flatMap((state, child) => (state.parent === index ? [child] : []));
-    if (children.length === 0) {
-      rows[index] = leaves;
-      leaves += 1;
-      return rows[index];
+    const children = getChildren(index).sort((first, second) => getSize(second) - getSize(first));
+    const over = [0];
+    const under = [0];
+    for (const [rank, child] of children.entries()) {
+      const reach = place(child, column + 1);
+      const isUnder =
+        rank > 0 && under.length + Math.max(...under) <= over.length + Math.max(...over);
+      const near = isUnder ? under : over;
+      const inner = isUnder ? reach.over : reach.under;
+      const outer = isUnder ? reach.under : reach.over;
+      const gap =
+        rank === 0
+          ? 0
+          : Math.max(...inner.map((extent, step) => (near[step + 1] ?? -1) + extent + 1));
+      offsets[child] = isUnder ? gap : -gap;
+      for (const [step, extent] of outer.entries())
+        near[step + 1] = Math.max(near[step + 1] ?? 0, gap + extent);
+      if (rank === 0)
+        for (const [step, extent] of inner.entries())
+          (isUnder ? over : under)[step + 1] = Math.max(
+            (isUnder ? over : under)[step + 1] ?? 0,
+            extent,
+          );
     }
-    const placed = children.map((child) => place(child, column + 1));
-    rows[index] = (placed[0] + placed[placed.length - 1]) / 2;
-    return rows[index];
+    return { over, under };
   };
-  place(0, 0);
+  const reach = place(0, 0);
+  const rows = tried.map(() => 0);
+  for (const [index, state] of tried.entries())
+    if (state.parent !== -1) rows[index] = rows[state.parent] + offsets[index];
+  // The middle of the tree stands in the middle of the plain.
+  const middle = (Math.max(...reach.under) - Math.max(...reach.over)) / 2;
   // The states on the way to the last one, which reached the heart.
   const way = new Set<number>();
   for (let index = tried.length - 1; index !== -1; index = tried[index].parent) way.add(index);
   return {
     nodes: tried.map((state, index) => ({
       column: columns[index],
-      row: rows[index] - (leaves - 1) / 2,
+      row: rows[index] - middle,
       parent: state.parent,
       isOnWay: way.has(index),
     })),
     columns: Math.max(...columns),
-    rootRow: rows[0] - (leaves - 1) / 2,
+    rootRow: -middle,
   };
 })();
 // The tree pours out of the first state's side as the plain pours out of the first board's.
@@ -604,12 +631,12 @@ export const Explainer = () => {
         // Every state of the check is a board, with the robot where that state has it and the
         // way it took there. The camera draws back from the first as the tree pours out, keeping
         // it at the left of the stage.
-        const far = 22 * (124 / 22) ** WARP_EASE(spread);
+        const far = 22 * (88 / 22) ** WARP_EASE(spread);
         const span = far * CAMERA.halfAngle;
         const middle = vec(
-          0.5 + 0.38 * WARP_EASE(spread) * 2 * span * (STAGE.width / STAGE.height),
+          0.5 + 0.43 * WARP_EASE(spread) * 2 * span * (STAGE.width / STAGE.height),
           0,
-          TREE.rootRow * 9 + 0.9 + (7 - TREE.rootRow * 9) * WARP_EASE(spread),
+          TREE.rootRow * 9 + 0.9 + (-3 - TREE.rootRow * 9) * WARP_EASE(spread),
         );
         const checked = ease(CHECKED_MS[0], CHECKED_MS[1], stated) * (TREE.columns + 1);
         scene.drawPlain(
@@ -679,10 +706,6 @@ export const Explainer = () => {
         branch.style.color =
           node.isOnWay && found > 0 ? "oklch(66% 0.24 25)" : "oklch(52% 0.01 260)";
       }
-      const last = TREE.nodes[tried.length - 1];
-      const bug = scene.projectBoard(last.column, last.row);
-      violation.style.left = `${Math.min(Math.max(bug.x * STAGE.width, 260), STAGE.width - 260)}px`;
-      violation.style.top = `${bug.y * STAGE.height + 44}px`;
       violation.style.opacity = String(found);
       violation.style.scale = String(0.8 + 0.2 * found);
       const since = time - COMPILED_MS[0];
@@ -1087,7 +1110,7 @@ export const Explainer = () => {
           </svg>
           <div
             ref={violationRef}
-            className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
+            className="absolute top-40 left-1/2 flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-7 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
           >
             ✕ heartIsSafe violated
           </div>
