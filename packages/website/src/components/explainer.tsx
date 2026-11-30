@@ -62,9 +62,9 @@ const COMPILED_MS = [12_100, 12_120];
 // The TLA+ file's head shows this long after the plain dims, and its end this long after.
 const HEAD_MS = 300;
 const TAIL_MS = 4100;
-// The TLA+ gives way to every state its check reaches, each a board of its own, which pour out on
-// every side of the first over this long after they show. Then each is checked, from the first
-// out, and the one that breaks the check is named.
+// The TLA+ gives way to every state its check reaches, each a board of its own in a tree, which
+// pours out of the first over this long after it shows. Then each is checked, from the first on,
+// and the one that breaks the check is named.
 const SEARCHED_MS = [18_500, 18_520];
 const SPREAD_MS = [100, 3000];
 const CHECKED_MS = [2800, 3900];
@@ -293,27 +293,65 @@ const TypeScriptMark = (props: TypeScriptMarkProps) => (
 
 // The first board's check as a tree: each state under the state whose move reached it, over the
 // middle of the states its own moves reach. The states with no next state take a column each.
-// Where each state of the first board's check stands: the first in the middle, and each later one
-// in the nearest place left round it.
-const STATE_PLACES = Array.from({ length: 81 }, (_place, index) => ({
-  column: (index % 9) - 4,
-  row: Math.floor(index / 9) - 4,
-}))
-  .sort(
-    (first, second) =>
-      Math.hypot(first.column, first.row) - Math.hypot(second.column, second.row) ||
-      Math.atan2(first.row, first.column) - Math.atan2(second.row, second.column),
-  )
-  .slice(0, LAYOUT_LIST[0].tried.length);
-// The states pour out of the four sides of the first, each side's between sides that bend as the
-// plain's do.
-const STATE_GENIE = { from: [0.5, 0.5], mouth: 3.5, bend: 26, length: 40, narrow: 0.1 };
+// The first board's check as a tree across the plain: each state a board, a column past the state
+// whose move reached it, in the row at the middle of the states its own moves reach. The states
+// with no next state take a row each.
+const TREE = (() => {
+  const tried = LAYOUT_LIST[0].tried;
+  const rows = tried.map(() => 0);
+  const columns = tried.map(() => 0);
+  let leaves = 0;
+  const place = (index: number, column: number): number => {
+    columns[index] = column;
+    const children = tried.flatMap((state, child) => (state.parent === index ? [child] : []));
+    if (children.length === 0) {
+      rows[index] = leaves;
+      leaves += 1;
+      return rows[index];
+    }
+    const placed = children.map((child) => place(child, column + 1));
+    rows[index] = (placed[0] + placed[placed.length - 1]) / 2;
+    return rows[index];
+  };
+  place(0, 0);
+  // The states on the way to the last one, which reached the heart.
+  const way = new Set<number>();
+  for (let index = tried.length - 1; index !== -1; index = tried[index].parent) way.add(index);
+  return {
+    nodes: tried.map((state, index) => ({
+      column: columns[index],
+      row: rows[index] - (leaves - 1) / 2,
+      parent: state.parent,
+      isOnWay: way.has(index),
+    })),
+    columns: Math.max(...columns),
+    rootRow: rows[0] - (leaves - 1) / 2,
+  };
+})();
+// The tree pours out of the first state's side as the plain pours out of the first board's.
+const TREE_GENIE = {
+  from: [0.5, TREE.rootRow * 9 + 0.5],
+  mouth: 3.5,
+  bend: 40,
+  length: TREE.columns * 9 + 4,
+  narrow: 0.08,
+};
 
-// The side of the first state a later one pours out of: the side it stands nearest.
-const getStateWay = (place: { column: number; row: number }) =>
-  Math.abs(place.column) >= Math.abs(place.row)
-    ? [Math.sign(place.column), 0]
-    : [0, Math.sign(place.row)];
+// Where a point of the tree's ground stands once the genie has moved it, and how far out of the
+// mouth it is, as the vertex shader has it.
+const pourPoint = (x: number, z: number, poured: number, bent: number) => {
+  const beyond = x - TREE_GENIE.from[0] - TREE_GENIE.mouth;
+  if (beyond <= 0) return { x, z, along: 1 };
+  const along = beyond - poured * TREE_GENIE.length;
+  const past = Math.max(along, 0);
+  const open = 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, past / TREE_GENIE.bend));
+  const width = 1 + (TREE_GENIE.narrow + (1 - TREE_GENIE.narrow) * open - 1) * bent;
+  return {
+    x: TREE_GENIE.from[0] + TREE_GENIE.mouth + past,
+    z: TREE_GENIE.from[1] + (z - TREE_GENIE.from[1]) * width,
+    along,
+  };
+};
 
 // The arrow keys, laid out as a keyboard has them, each with the move it makes.
 const KEYS = [
@@ -387,6 +425,7 @@ export const Explainer = () => {
   const linksRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
   const violationRef = useRef<HTMLDivElement>(null);
+  const branchesRef = useRef<SVGSVGElement>(null);
   // The example's TLA+ loads apart from the page, as the home page's does. The clip shows the
   // lines of it that its parts name, with the two definitions broken after their `==`.
   const [tla, setTla] = useState<Source>();
@@ -433,7 +472,18 @@ export const Explainer = () => {
     const links = linksRef.current;
     const tree = treeRef.current;
     const violation = violationRef.current;
-    if (!bloom || !narration || !hint || !dancer || !language || !links || !tree || !violation)
+    const branches = branchesRef.current;
+    if (
+      !bloom ||
+      !narration ||
+      !hint ||
+      !dancer ||
+      !language ||
+      !links ||
+      !tree ||
+      !violation ||
+      !branches
+    )
       return;
     const glow = bloom.getContext("2d");
     // The clip is on the dark theme, whatever theme the page was left in.
@@ -532,6 +582,8 @@ export const Explainer = () => {
       const stated = time - SEARCHED_MS[0];
       const spread = ease(SPREAD_MS[0], SPREAD_MS[1], stated);
       const tried = LAYOUT_LIST[0].tried;
+      const treePoured = (1 - spread) ** 3;
+      const treeBent = 1 - ease(0.3, 1, spread) ** 2;
       if (stated < 0) {
         scene.drawPlain(
           {
@@ -550,28 +602,32 @@ export const Explainer = () => {
         );
       } else {
         // Every state of the check is a board, with the robot where that state has it and the
-        // way it took there. The camera draws back from the first as the others pour out.
-        const far = 20 * (62 / 20) ** WARP_EASE(spread);
-        const checked = ease(CHECKED_MS[0], CHECKED_MS[1], stated) * tried.length;
+        // way it took there. The camera draws back from the first as the tree pours out, keeping
+        // it at the left of the stage.
+        const far = 22 * (124 / 22) ** WARP_EASE(spread);
+        const span = far * CAMERA.halfAngle;
+        const middle = vec(
+          0.5 + 0.38 * WARP_EASE(spread) * 2 * span * (STAGE.width / STAGE.height),
+          0,
+          TREE.rootRow * 9 + 0.9 + (7 - TREE.rootRow * 9) * WARP_EASE(spread),
+        );
+        const checked = ease(CHECKED_MS[0], CHECKED_MS[1], stated) * (TREE.columns + 1);
         scene.drawPlain(
           {
-            eye: vec(0.5, CAMERA.lean.y * far, 0.9 + CAMERA.lean.z * far),
-            target: vec(0.5, 0, 0.9),
-            reach: far * CAMERA.halfAngle,
+            eye: vec(middle.x, CAMERA.lean.y * far, middle.z + CAMERA.lean.z * far),
+            target: middle,
+            reach: span,
             fog: [far * 1.6, far * 4],
-            genie: {
-              ...STATE_GENIE,
-              poured: (1 - spread) ** 3,
-              bent: 1 - ease(0.3, 1, spread) ** 2,
-            },
+            genie: { ...TREE_GENIE, poured: treePoured, bent: treeBent },
           },
           tried.map((state, index): PlainBoard => {
             const from = state.parent === -1 ? state.square : tried[state.parent].square;
+            const node = TREE.nodes[index];
             return {
               layout: names[0],
-              column: STATE_PLACES[index].column,
-              row: STATE_PLACES[index].row,
-              pours: getStateWay(STATE_PLACES[index]),
+              column: node.column,
+              row: node.row,
+              pours: [1, 0],
               width: 1,
               depth: 1,
               player: state.square,
@@ -579,7 +635,7 @@ export const Explainer = () => {
               yaw: Math.atan2(state.square.x - from.x, state.square.y - from.y),
               reached: index + 1,
               way: index > 0 ? index : undefined,
-              end: checked <= index ? "none" : index === tried.length - 1 ? "bug" : "pass",
+              end: checked <= node.column ? "none" : index === tried.length - 1 ? "bug" : "pass",
               isHeartTaken: index === tried.length - 1,
               isNear: true,
             };
@@ -604,12 +660,29 @@ export const Explainer = () => {
       language.style.opacity = String(compiled - searched);
       tree.style.opacity = String(searched - titled);
       const found = ease(CHECKED_MS[1], CHECKED_MS[1] + 400, stated);
-      const bug = scene.projectBoard(
-        STATE_PLACES[tried.length - 1].column,
-        STATE_PLACES[tried.length - 1].row,
-      );
+      // A branch runs from each state to the state its move reached, once that state is out of the
+      // mouth, and the branches on the way to the heart turn red with it.
+      for (const [index, node] of TREE.nodes.entries()) {
+        const branch = branches.children[index];
+        if (!(branch instanceof SVGPathElement) || node.parent === -1 || stated < 0) continue;
+        const parent = TREE.nodes[node.parent];
+        const start = pourPoint(parent.column * 9 + 4, parent.row * 9 + 0.5, treePoured, treeBent);
+        const end = pourPoint(node.column * 9 - 3, node.row * 9 + 0.5, treePoured, treeBent);
+        const from = scene.projectBoard((start.x - 0.5) / 9, (start.z - 0.5) / 9);
+        const to = scene.projectBoard((end.x - 0.5) / 9, (end.z - 0.5) / 9);
+        const bend = ((to.x - from.x) * STAGE.width) / 2;
+        branch.setAttribute(
+          "d",
+          `M${from.x * STAGE.width} ${from.y * STAGE.height} C${from.x * STAGE.width + bend} ${from.y * STAGE.height} ${to.x * STAGE.width - bend} ${to.y * STAGE.height} ${to.x * STAGE.width} ${to.y * STAGE.height}`,
+        );
+        branch.style.opacity = String(Math.min(1, Math.max(0, end.along / 4)));
+        branch.style.color =
+          node.isOnWay && found > 0 ? "oklch(66% 0.24 25)" : "oklch(52% 0.01 260)";
+      }
+      const last = TREE.nodes[tried.length - 1];
+      const bug = scene.projectBoard(last.column, last.row);
       violation.style.left = `${Math.min(Math.max(bug.x * STAGE.width, 260), STAGE.width - 260)}px`;
-      violation.style.top = `${bug.y * STAGE.height - 96}px`;
+      violation.style.top = `${bug.y * STAGE.height + 44}px`;
       violation.style.opacity = String(found);
       violation.style.scale = String(0.8 + 0.2 * found);
       const since = time - COMPILED_MS[0];
@@ -781,9 +854,13 @@ export const Explainer = () => {
           ref={pointerRef}
           aria-hidden
           viewBox="0 0 24 24"
-          className="absolute size-16 origin-top-left fill-white stroke-black drop-shadow-lg"
+          className="absolute size-16 origin-top-left fill-black stroke-white drop-shadow-[0_3px_5px_rgb(0_0_0/0.6)]"
         >
-          <path d="M4 2 L4 19 L8.5 15 L11.5 21.5 L14 20.3 L11 14 L17 14 Z" strokeWidth={1.2} />
+          <path
+            d="M3 2 L3 18.2 L6.9 14.6 L9.5 20.6 L12 19.5 L9.4 13.6 L14.7 13.6 Z"
+            strokeWidth={1.3}
+            strokeLinejoin="round"
+          />
         </svg>
         <svg
           ref={arrowsRef}
@@ -993,6 +1070,21 @@ export const Explainer = () => {
           <p className="absolute inset-x-0 top-0 bg-linear-to-b from-black via-black/70 to-transparent pt-12 pb-24 text-center font-sans text-7xl font-medium tracking-tight">
             <span className="font-mono">TLA+</span> checks every state
           </p>
+          <svg
+            ref={branchesRef}
+            aria-hidden
+            viewBox={`0 0 ${STAGE.width} ${STAGE.height}`}
+            className="absolute inset-0 size-full fill-none"
+          >
+            {TREE.nodes.map((_node, index) => (
+              <path
+                key={index}
+                strokeWidth={4}
+                strokeLinecap="round"
+                className="stroke-current opacity-0 transition-[color] duration-300 ease-out"
+              />
+            ))}
+          </svg>
           <div
             ref={violationRef}
             className="absolute flex -translate-x-1/2 items-center gap-3 rounded-full bg-destructive px-6 py-3 font-sans text-4xl font-medium whitespace-nowrap text-white shadow-[0_0_36px_oklch(62%_0.24_25/0.8)]"
