@@ -6452,6 +6452,17 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("draws nothing from an empty set of functions without listing its domain, as TLC's SetOfFcnsValue#elements does", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in [1 .. 134217729 -> {}]\nNext == UNCHANGED x\n====",
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines).toEqual([
+      ["line 4, col 9 to line 4, col 36 of module M: 1"],
+      ["line 5, col 9 to line 5, col 19 of module M: 0"],
+    ]);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",
