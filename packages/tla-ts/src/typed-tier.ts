@@ -210,6 +210,7 @@ interface CodeBinding {
   };
   isSelf?: boolean;
   constant?: Value;
+  next?: { compiled: Compiled; variables: string[] };
 }
 
 interface OperatorBinding {
@@ -1492,6 +1493,8 @@ interface Frame {
   // Whether TLC enumerates the set it tests membership in, as it does each set of a UNION it
   // normalizes, which fails where the set can't be enumerated.
   isEnumerated?: boolean;
+  // TLC's operators of an INSTANCE read the substitutions that their caller in the instance bound.
+  substitutions?: ReadonlyMap<Expression, Binding>;
 }
 
 const getVariableCodes = (program: Program) =>
@@ -1896,6 +1899,14 @@ const getExpansion = (
 
 const compileIdentifier = (program: Program, name: string, frame: Frame): Compiled => {
   const code = frame.scope.get(name);
+  const next = code?.kind === "Code" ? code.next : undefined;
+  if (
+    next &&
+    frame.isNext &&
+    frame.variables.every((variable, index) => variable === next.variables[index])
+  ) {
+    return next.compiled;
+  }
   const binding =
     code?.kind === "Code" && frame.isNext
       ? code.function?.isNext === false
@@ -4239,7 +4250,11 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     case "Let": {
       const bindings = bindLet(program, expression, frame);
-      const body = compileValue(program, expression.body, { ...frame, scope: bindings.scope });
+      const body = compileValue(program, expression.body, {
+        ...frame,
+        scope: bindings.scope,
+        substitutions: bindings.substitutions,
+      });
       return {
         type: body.type,
         emit: () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
@@ -4690,7 +4705,12 @@ const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierSco
 const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const usedNames = getUsedNames(expression);
+  const owner = program.environment.boundSubstitutions.lets.get(expression);
+  const isShared = owner !== undefined && owner.params.length === 0 && !frame.isNext;
+  const substitutions = new Map(frame.substitutions);
   const scope = expression.definitions.reduce<TierScope>((current, definition) => {
+    const shared = isShared ? substitutions.get(definition.body) : undefined;
+    if (shared) return withBinding(current, definition.name, shared);
     if (definition.kind === "Function") {
       return bindFunction(program, definition, { ...frame, scope: current }, names);
     }
@@ -4719,9 +4739,14 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
     const value = compileValue(program, definition.body, { ...frame, scope: current });
     const name = getName(program, "l");
     names.push({ name, value });
-    return bindDefinition(current, definition, value, name, frame);
+    const bound = bindDefinition(current, definition, value, name, frame);
+    const binding = bound.get(definition.name);
+    if (isShared && binding && !isAction(program, definition.body, current)) {
+      substitutions.set(definition.body, binding);
+    }
+    return bound;
   }, frame.scope);
-  return { names, scope };
+  return { names, scope, substitutions };
 };
 
 // TLC evaluates UNCHANGED e outside an action's conjuncts as e' = e, which for a tuple evaluates
@@ -4733,7 +4758,11 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
   // INSTANCE binds a substitution as a LET around what it substitutes into.
   if (expression.kind === "Let") {
     const bindings = bindLet(program, expression, frame);
-    const body = compileUnchanged(program, expression.body, { ...frame, scope: bindings.scope });
+    const body = compileUnchanged(program, expression.body, {
+      ...frame,
+      scope: bindings.scope,
+      substitutions: bindings.substitutions,
+    });
     return {
       type: createBool(),
       emit: () => `(() => { ${getDeclarations(bindings.names)} return ${body.emit()}; })()`,
@@ -6908,6 +6937,43 @@ const getCheckScope = (program: Program, scope: Scope | undefined): TierScope =>
   return checkScope;
 };
 
+// A property through an INSTANCE binds the instance's substitutions once for the step it checks, as
+// TLC's SubstInNode does.
+const bindSubstitutions = (program: Program, frame: Frame) => {
+  const names: LazyDefinition[] = [];
+  const scope = new Map(frame.scope);
+  const substitutions = new Map(frame.substitutions);
+  frame.scope.forEach((binding, name) => {
+    if (binding.kind !== "Operator") return;
+    const body = binding.definition.body;
+    if (
+      isConstantExpression(program, body, binding.scope) ||
+      isAction(program, body, binding.scope)
+    ) {
+      return;
+    }
+    const nextFrame = getNextFrame(frame);
+    const [current, next] = [frame, nextFrame].map((inner) => {
+      const value = inline(program, binding.definition, () =>
+        compileValue(program, body, { ...inner, scope: binding.scope }),
+      );
+      const lazy = getName(program, "l");
+      names.push({ name: lazy, value });
+      return { type: value.type, emit: () => getLazyCode(lazy) };
+    });
+    unify(current.type, next.type);
+    const shared: CodeBinding = {
+      kind: "Code",
+      compiled: current,
+      source: binding,
+      next: { compiled: next, variables: nextFrame.variables },
+    };
+    scope.set(name, shared);
+    substitutions.set(body, shared);
+  });
+  return { ...frame, scope, substitutions, names };
+};
+
 const compileSpec = (
   program: Program,
   check: TypedCheck,
@@ -6948,13 +7014,14 @@ const compileSpec = (
   const successor = program.variableTypes.map(() => getName(program, "n"));
   // [A]_v holds when A does or v is unchanged.
   const actionProperties = check.actionProperties.map((property) => {
-    const frame = {
+    const frame = bindSubstitutions(program, {
       scope: getCheckScope(program, property.scope),
       primed: successor,
       variables: getVariableCodes(program),
       isNext: false,
-    };
+    });
     return {
+      names: frame.names,
       action: expectBool(compileValue(program, property.action, frame)),
       unchanged: compileUnchanged(program, property.subscript, frame),
     };
@@ -7182,7 +7249,7 @@ const compileSpec = (
   );
   const actionPropertyCodes = actionProperties.map(
     (property) =>
-      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
+      `(state, next) => { ${unpack} const [${successor.join(", ")}] = next; ${getDeclarations(property.names)} return (${property.action.emit()}) || (${property.unchanged.emit()}); }`,
   );
   const values = program.plains.values;
   const ranks = new Int32Array(values.length);
