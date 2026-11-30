@@ -74,6 +74,14 @@ const NO_ARGUMENTS: Expression[] = [];
 
 const NO_PARAMS: ReadonlySet<string> = new Set();
 
+const NO_INDEXES: ReadonlySet<number> = new Set();
+
+const NO_LEVELS: readonly number[] = [];
+
+// A set of names, or NO_PARAMS where there are none, which the levels of the definitions share, so
+// that a module of many definitions holds no empty set of each.
+const toNames = (names: string[]) => (names.length === 0 ? NO_PARAMS : new Set(names));
+
 // The parameters whose levels the walk tracks are at most this many, each a bit of a number.
 const MAX_PARAMS = 30;
 
@@ -549,6 +557,9 @@ export const checkPlainModule = (
       const bit = 31 - Math.clz32(rest & -rest);
       if (!formalBits.includes(bit)) constraints.push([names[bit], maxima[bit]]);
     }
+    const nonLeibnizIndexes = formalBits.flatMap((bit, index) =>
+      (body.nonLeibniz & (1 << bit)) !== 0 ? [index] : [],
+    );
     const definitionLevels: OperatorLevels = {
       level: 0,
       isCorrect: true,
@@ -560,19 +571,17 @@ export const checkPlainModule = (
       argParams: new Map(
         [...argParams].filter((entry) => !isFormal(entry[1].operator) || !isFormal(entry[1].param)),
       ),
-      allParams: new Set(getParamNames(body.all)),
-      nonLeibnizParams: new Set(getParamNames(body.nonLeibniz)),
+      allParams: toNames(getParamNames(body.all)),
+      nonLeibnizParams: toNames(getParamNames(body.nonLeibniz)),
       appliedParams:
-        body.applied === NO_APPLIED ? undefined : new Set(getParamNames(body.applied, false)),
+        body.applied === NO_APPLIED ? undefined : toNames(getParamNames(body.applied, false)),
       name: definition.name,
       formals: definition.params,
       maxLevels: formalBits.map((bit) => maxima[bit]),
       weights: formalBits.map((bit) => ((body.params & (1 << bit)) !== 0 ? 1 : 0)),
-      minMaxLevels: definition.params.map(() => []),
-      conditions: new Set(),
-      nonLeibniz: new Set(
-        formalBits.flatMap((bit, index) => ((body.nonLeibniz & (1 << bit)) !== 0 ? [index] : [])),
-      ),
+      minMaxLevels: definition.params.map(() => NO_LEVELS),
+      conditions: NO_PARAMS,
+      nonLeibniz: nonLeibnizIndexes.length === 0 ? NO_INDEXES : new Set(nonLeibnizIndexes),
     };
     return definitionLevels;
   };

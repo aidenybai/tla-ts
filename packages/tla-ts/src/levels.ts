@@ -50,9 +50,9 @@ export interface OperatorLevels extends LevelData {
   formals: OperatorParam[];
   maxLevels: number[];
   weights: number[];
-  minMaxLevels: number[][];
-  conditions: Set<string>;
-  nonLeibniz: Set<number>;
+  minMaxLevels: (readonly number[])[];
+  conditions: ReadonlySet<string>;
+  nonLeibniz: ReadonlySet<number>;
 }
 
 export interface InstanceSubstitutes {
