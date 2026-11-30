@@ -44,7 +44,7 @@ const SNIPPET = {
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 32_500;
+const LOOP_MS = 29_700;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -56,20 +56,19 @@ const RETURN_MS = [7400, 8300];
 const ARROWS_MS = 8600;
 // The arrow hops to the next board this often, and each arrow fades once the next has left.
 const HOP_MS = 60;
-// The plain dims under the name of what TLA-ts did. The clip then cuts to how it does it, and
-// cuts again to the states it checks.
-const NAMED_MS = [12_100, 12_800];
-const COMPILED_MS = [14_900, 14_920];
+// Once the boards are checked, the clip cuts to how TLA-ts checks them, and cuts again to the
+// states it checks.
+const COMPILED_MS = [12_100, 12_120];
 // The TLA+ file's head shows this long after the plain dims, and its end this long after.
 const HEAD_MS = 300;
 const TAIL_MS = 5000;
 // The TLA+ gives way to every state its check reaches, each a board of its own, which pour out on
 // every side of the first over this long after they show. Then each is checked, from the first
 // out, and the one that breaks the check is named.
-const SEARCHED_MS = [21_300, 21_320];
+const SEARCHED_MS = [18_500, 18_520];
 const SPREAD_MS = [200, 2700];
 const CHECKED_MS = [2600, 3900];
-const TITLE_MS = [26_500, 27_400];
+const TITLE_MS = [23_700, 24_600];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 1];
@@ -385,7 +384,6 @@ export const Explainer = () => {
   const narrationRef = useRef<HTMLAudioElement>(null);
   const hintRef = useRef<HTMLParagraphElement>(null);
   const dancerRef = useRef<HTMLDivElement>(null);
-  const nameRef = useRef<HTMLParagraphElement>(null);
   const languageRef = useRef<HTMLDivElement>(null);
   const linksRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -432,22 +430,11 @@ export const Explainer = () => {
     const narration = narrationRef.current;
     const hint = hintRef.current;
     const dancer = dancerRef.current;
-    const name = nameRef.current;
     const language = languageRef.current;
     const links = linksRef.current;
     const tree = treeRef.current;
     const violation = violationRef.current;
-    if (
-      !bloom ||
-      !narration ||
-      !hint ||
-      !dancer ||
-      !name ||
-      !language ||
-      !links ||
-      !tree ||
-      !violation
-    )
+    if (!bloom || !narration || !hint || !dancer || !language || !links || !tree || !violation)
       return;
     const glow = bloom.getContext("2d");
     // The clip is on the dark theme, whatever theme the page was left in.
@@ -598,19 +585,16 @@ export const Explainer = () => {
       glow?.drawImage(canvas, 0, 0, bloom.width, bloom.height);
       const titled = ease(TITLE_MS[0], TITLE_MS[1], time);
       // The plain stays behind the title, dimmed and out of focus.
-      const named = ease(NAMED_MS[0], NAMED_MS[1], time);
       const compiled = ease(COMPILED_MS[0], COMPILED_MS[1], time);
       // The plain dims under the slides, and the states that follow them show in full.
       const lit = searched - titled;
       canvas.style.opacity = String(
-        (1 - 0.62 * named - 0.26 * compiled) *
-          (1 - ease(SEARCHED_MS[0] - 20, SEARCHED_MS[0], time)) +
+        (1 - 0.88 * compiled) * (1 - ease(SEARCHED_MS[0] - 20, SEARCHED_MS[0], time)) +
           lit +
           0.12 * titled,
       );
-      canvas.style.filter = `blur(${(6 * named + 5 * compiled) * (1 - searched) + 10 * titled}px)`;
-      bloom.style.opacity = String(0.75 * (1 - named + lit));
-      name.style.opacity = String(named - compiled);
+      canvas.style.filter = `blur(${11 * compiled * (1 - searched) + 10 * titled}px)`;
+      bloom.style.opacity = String(0.75 * (1 - compiled + lit));
       language.style.opacity = String(compiled - searched);
       tree.style.opacity = String(searched - titled);
       const found = ease(CHECKED_MS[1], CHECKED_MS[1] + 400, stated);
@@ -671,7 +655,7 @@ export const Explainer = () => {
       pointer.style.left = `${centre.x * STAGE.width + 16}px`;
       pointer.style.top = `${centre.y * STAGE.height + 16}px`;
       title.style.opacity = String(titled);
-      const back = ease(RETURN_MS[0], RETURN_MS[1], time) - named;
+      const back = ease(RETURN_MS[0], RETURN_MS[1], time) - compiled;
       const stage = canvas.getBoundingClientRect();
       const checker = checkerRef.current?.getBoundingClientRect();
       for (const [index, place] of POINTED.entries()) {
@@ -700,13 +684,13 @@ export const Explainer = () => {
         const isDone = board !== undefined && board.end !== "none";
         mark.style.left = `${to.x * STAGE.width + 62}px`;
         mark.style.top = `${to.y * STAGE.height - 54}px`;
-        mark.style.opacity = String(isDone ? ease(RETURN_MS[0], RETURN_MS[1], time) - named : 0);
+        mark.style.opacity = String(isDone ? ease(RETURN_MS[0], RETURN_MS[1], time) - compiled : 0);
         mark.style.scale = isDone ? "1" : "0.4";
         mark.dataset.end = board?.end ?? "none";
         mark.textContent = board?.end === "bug" ? "✕" : "✓";
       }
       const captioned = ease(RETURN_MS[0], RETURN_MS[1], time);
-      caption.style.opacity = String(captioned - named);
+      caption.style.opacity = String(captioned - compiled);
       code.style.opacity = String(1 - ease(CROSS_MS[0], CROSS_MS[0] + 600, time));
       code.style.translate = `${-160 * crossed}px 0`;
       const pressed = ease(PRESS_MS - 140, PRESS_MS, time) - ease(PRESS_MS, PRESS_MS + 160, time);
@@ -890,12 +874,6 @@ export const Explainer = () => {
             TLA-ts
           </div>
         </div>
-        <p
-          ref={nameRef}
-          className="absolute inset-0 flex items-center justify-center font-sans text-[170px] font-medium tracking-tight text-foreground"
-        >
-          formal verification
-        </p>
         <div
           ref={languageRef}
           className="absolute inset-0 flex items-start justify-center gap-28 pt-24 text-foreground"
