@@ -1192,6 +1192,48 @@ describe("the CLI reports results like TLC", () => {
     ]);
   });
 
+  it.each([
+    { mode: "without coverage", args: [], coverage: [] },
+    {
+      mode: "with -coverage 1",
+      args: ["-coverage", "1"],
+      coverage: [
+        "The coverage statistics at _ (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).",
+        "<x line 3, col 10 to line 3, col 10 of module OutOfMemoryFunctionSet>: 0",
+        "<Init line 4, col 1 to line 4, col 4 of module OutOfMemoryFunctionSet>: 0:0",
+        "  line 4, col 9 to line 4, col 52 of module OutOfMemoryFunctionSet: 2",
+        "<Next line 5, col 1 to line 5, col 4 of module OutOfMemoryFunctionSet>: 0:0",
+        "  line 5, col 9 to line 5, col 19 of module OutOfMemoryFunctionSet: 0",
+        "End of statistics.",
+      ],
+    },
+  ])(
+    "reports running out of memory where it enumerates a set of functions past V8's array limit $mode, as TLC's SetOfFcnsValue#elements does",
+    (row) => {
+      const result = runCli("out-of-memory", "OutOfMemoryFunctionSet", row.args);
+      expect(result.status).toBe(75);
+      expect(getSteadyLines(result.stdout)).toEqual([
+        "Starting... (_)",
+        "Computing initial states...",
+        "Error: Java heap space",
+        "Error: TLC was unable to fingerprint.",
+        "",
+        "Fingerprint Stack Trace:",
+        "0. Line 4, column 9 to line 4, column 52 in OutOfMemoryFunctionSet",
+        "1. Line 4, column 22 to line 4, column 44 in OutOfMemoryFunctionSet",
+        "",
+        "",
+        "Reason:",
+        "Java heap space",
+        ...row.coverage,
+        "0 states generated, 0 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 0.",
+        "Finished in _ at (_)",
+        "",
+      ]);
+    },
+  );
+
   it("writes the output of Print and PrintT to -userFile, also while it rebuilds the trace, like TLC", () => {
     const run = runCliWithUserFile("cli-output", ["UserFile.tla"]);
     expect(run.result.status).toBe(12);

@@ -28,6 +28,7 @@ import {
   drainChargedSet,
   getCardinality,
   getChargedSet,
+  getEnumeratedDomainSize,
   getDrawnSet,
   getStreamedElements,
   getValueNode,
@@ -1259,7 +1260,7 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
       ? set.sets
       : set.kind === "ProductSet"
         ? set.factors
-        : Array.from({ length: getCardinality(set.domain) }, () => set.range);
+        : Array.from({ length: getEnumeratedDomainSize(set) }, () => set.range);
   const sizes = getComponentSizes(sets, size);
   if (sizes === undefined) return undefined;
   chargeIsEmpty(coverage, set);
