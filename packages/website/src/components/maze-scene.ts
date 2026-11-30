@@ -489,19 +489,16 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
           { tone: colours.heart, kind: KIND.heart },
         );
       const at = getGround(board.player);
-      drawBot(
-        within(
-          base,
-          place(
-            add(at, vec(0, BOT.lift + board.hop, 0)),
-            board.yaw,
-            vec(BOT.size, BOT.size, BOT.size),
-          ),
+      const bot = within(
+        base,
+        place(
+          add(at, vec(0, BOT.lift + board.hop, 0)),
+          board.yaw,
+          vec(BOT.size, BOT.size, BOT.size),
         ),
-        colours.wireFill,
-        board.isHeartTaken,
-        board.isNear,
       );
+      if (board.isNear) drawBot(bot, colours.wireFill, board.isHeartTaken, true);
+      else renderer.draw(meshes.botHead.fill, bot, { tone: colours.way, isFlat: true });
       renderer.drawBlended(() => {
         renderer.draw(layout.washes[board.reached - 1], within(base, place(vec(0, 0.012, 0))), {
           tone: board.end === "pass" ? GREEN : board.end === "bug" ? RED : colours.trail,
@@ -513,6 +510,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
             tone: board.isHeartTaken ? RED : colours.way,
             isFlat: true,
           });
+        if (!board.isNear) return;
         const isOverWall = layout.walls.some(
           (wall) => wall.x === Math.round(board.player.x) && wall.y === Math.round(board.player.y),
         );

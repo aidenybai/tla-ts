@@ -38,7 +38,7 @@ export const MazeReplay = (props: MazeReplayProps) => {
   const triedCount = isDone ? states.length : attempt + 1;
   return (
     <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3">
-      <StateFan states={states} triedCount={triedCount} isStill={isReduced} />
+      <StateFan states={states} triedCount={triedCount} stepMs={TRY_MS} isStill={isReduced} />
       <p
         aria-live="polite"
         className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0"
