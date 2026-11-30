@@ -4,7 +4,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { StateFan } from "./state-fan";
 
 // How long the robot spends on each move of the search it plays back.
-const TRY_MS = 230;
+const TRY_MS = 115;
 
 interface MazeReplayProps {
   search: Search;
