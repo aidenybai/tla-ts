@@ -88,14 +88,7 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import {
-  compileSharedFiles,
-  compileSharedProgram,
-  compileTypeScriptFile,
-  getProgramWorkers,
-  getNodeExit,
-  type CompiledInput,
-} from "./typescript";
+import type { CompiledInput } from "./typescript";
 
 const EXIT_CODES: Record<CheckStatus, number> = {
   success: EXIT_STATUS.success,
@@ -308,8 +301,9 @@ const checkSpec = async (
       "Parsing or semantic analysis failed.",
     );
   // A script that fails as Node would run it exits as Node does.
+  const getNodeExit = compiled?.isScript ? (await import("./typescript")).getNodeExit : undefined;
   const getScriptExit = (message: string) => {
-    const nodeExit = compiled?.isScript ? getNodeExit(message) : undefined;
+    const nodeExit = getNodeExit?.(message);
     if (nodeExit === undefined) return undefined;
     process.stderr.write(nodeExit.stderr);
     printFinished();
@@ -727,7 +721,13 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       checkSharedGroups(process.argv.slice(2), paths.length, (first, count) => {
         const programPaths = paths.slice(first, first + count).filter(isProgramPath);
         return programPaths.length > 1
-          ? compileSharedProgram(programPaths, parsed.maxSetSize, SHARED_PROGRAM_BUDGET)
+          ? import("./typescript").then((typescript) =>
+              typescript.compileSharedProgram(
+                programPaths,
+                parsed.maxSetSize,
+                SHARED_PROGRAM_BUDGET,
+              ),
+            )
           : Promise.resolve(undefined);
       }),
     );
@@ -740,7 +740,9 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     const inputs =
       program === undefined
         ? []
-        : await compileSharedFiles(program, {
+        : await (
+            await import("./typescript")
+          ).compileSharedFiles(program, {
             maxSetSize: parsed.maxSetSize,
             seed: parsed.seed,
             fingerprintPolynomial: parsed.fingerprintIndex,
@@ -778,14 +780,21 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             try {
               const compiled = isTypeScript
                 ? (inputs[programPaths.indexOf(path)] ??
-                  (await compileTypeScriptFile(path, parsed.maxSetSize)))
+                  (await (
+                    await import("./typescript")
+                  ).compileTypeScriptFile(path, parsed.maxSetSize)))
                 : undefined;
               compiled?.notes.forEach((note) => console.log(note));
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
               return await checkSpec(
                 compiled?.specPath ?? path,
-                drawSeeds(parsed, compiled === undefined ? 1 : getProgramWorkers(compiled)),
+                drawSeeds(
+                  parsed,
+                  compiled === undefined
+                    ? 1
+                    : (await import("./typescript")).getProgramWorkers(compiled),
+                ),
                 dump,
                 java,
                 printer,
