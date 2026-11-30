@@ -3445,6 +3445,61 @@ describe("evaluation errors match TLC", () => {
     expect(result.failure?.trace.map((step) => step.state.x)).toEqual([0]);
   });
 
+  it("reports an invariant that runs out of memory on a successor as TLC's ModelChecker#doNextFailed does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 1 /\\ x' = x + 1\nInv == x = 0 \\/ [i \\in 1 .. 134217729 |-> x] # <<>>\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([result.failure?.code, result.failure?.message, getFailureSummary(result)]).toEqual([
+      1001,
+      "Java ran out of memory.  Running Java with a larger memory allocation\npool (heap) may fix this.  But it won't help if some state has an enormous\nnumber of successor states, or if TLC must compute the value of a huge set.",
+      ["error", ["0"], [2, 2, 0, 2], 255],
+    ]);
+  });
+
+  it("goes on past an initial state that runs out of memory to one that violates the invariant, as TLC's DoInitFunctor does", async () => {
+    const reported: number[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in {0, 1}\nNext == UNCHANGED x\nInv == IF x = 0 THEN [i \\in 1 .. 134217729 |-> x] # <<>> ELSE FALSE\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      onProgress: (progress) => {
+        if (progress.kind === "failure") reported.push(progress.failure.code);
+      },
+    });
+    expect([
+      reported,
+      result.status,
+      result.violation?.trace.map((step) => formatValue(step.state.x)),
+    ]).toEqual([[1002], "invariant-violation", ["1"]]);
+  });
+
+  it("swallows a constant invariant that runs out of memory at startup and reports it at each initial state, as TLC's SpecProcessor#processConstantDefns and DoInitFunctor do", async () => {
+    const reported: number[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x \\in {0, 1}\nNext == UNCHANGED x\nInv == [i \\in 1 .. 134217729 |-> i] # <<>>\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      onProgress: (progress) => {
+        if (progress.kind === "failure") reported.push(progress.failure.code);
+      },
+    });
+    expect([
+      reported,
+      result.failure?.code,
+      result.failure?.message,
+      result.failure?.exitCode,
+      result.failure?.isWithoutStatistics,
+    ]).toEqual([
+      [1002, 1002],
+      1002,
+      "Out Of Memory. There are probably too many initial states.",
+      255,
+      true,
+    ]);
+  });
+
   it("reports a successor the next-state relation leaves incomplete like TLC", async () => {
     const getResult = (next: string) =>
       check({

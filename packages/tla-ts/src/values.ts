@@ -1,6 +1,6 @@
 import type { Expression } from "./ast";
 import {
-  isStackOverflow,
+  isVirtualMachineError,
   TlaAliasFormatError,
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
@@ -5813,11 +5813,7 @@ const toPrintedFunction = (value: LazyFunctionValue) => {
     return toFiniteFunction(value);
   } catch (error) {
     // FcnLambdaValue#toString catches any Throwable from toFcnRcd, an OutOfMemoryError included, and prints the lazy form.
-    if (
-      !(error instanceof TlaEvaluationError) &&
-      !isStackOverflow(error) &&
-      !(error instanceof TlaOutOfMemoryError)
-    ) {
+    if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) {
       throw error;
     }
     dropFingerprint(mark);

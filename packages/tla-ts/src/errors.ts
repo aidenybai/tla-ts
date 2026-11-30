@@ -157,10 +157,14 @@ export class TlaStoppedAttemptError extends TlaError {
 
 export class TlaOutOfMemoryError extends TlaError {
   constructor() {
-    super("out of memory");
+    // OutOfMemoryError#getMessage, which TLC prints for a failed initial predicate and as a FingerprintException's reason.
+    super("Java heap space");
     this.name = "TlaOutOfMemoryError";
   }
 }
+
+export const isVirtualMachineError = (error: unknown) =>
+  isStackOverflow(error) || error instanceof TlaOutOfMemoryError;
 
 export const STACK_OVERFLOW_MESSAGE =
   "This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.";

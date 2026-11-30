@@ -737,6 +737,79 @@ const TLC_REPORTS = [
   ],
 ] as const;
 
+const OUT_OF_MEMORY_REPORTS = [
+  [
+    "OutOfMemoryInit",
+    75,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: Java heap space",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0. Line 4, column 9 to line 4, column 40 in OutOfMemoryInit",
+      "1. Line 4, column 13 to line 4, column 40 in OutOfMemoryInit",
+      "",
+      "",
+      "Reason:",
+      "Java heap space",
+      "0 states generated, 0 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 0.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "OutOfMemoryInitialStates",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: Out Of Memory. There are probably too many initial states.",
+      "Error: Out Of Memory. There are probably too many initial states.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "OutOfMemoryNext",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: Java ran out of memory.  Running Java with a larger memory allocation",
+      "pool (heap) may fix this.  But it won't help if some state has an enormous",
+      "number of successor states, or if TLC must compute the value of a huge set.",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "x = 0",
+      "",
+      "1 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "OutOfMemoryAssume",
+    255,
+    [
+      "Starting... (_)",
+      "Error: Java ran out of memory.  Running Java with a larger memory allocation",
+      "pool (heap) may fix this.  But it won't help if some state has an enormous",
+      "number of successor states, or if TLC must compute the value of a huge set.",
+      "Finished in _ at (_)",
+    ],
+  ],
+] as const;
+
+describe("the CLI reports running out of memory like TLC under a -maxSetSize past V8's array limit, where tla-ts builds a function as eagerly as TLC", () => {
+  it.each(OUT_OF_MEMORY_REPORTS)("reports %s", (name, code, lines) => {
+    const result = runCli("out-of-memory", name, ["-maxSetSize", "134217729"]);
+    expect(result.status).toBe(code);
+    expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
+  });
+});
+
 describe("the CLI reports results like TLC", () => {
   it.each(TLC_REPORTS)("reports %s", (name, code, lines) => {
     const result = runCli("cli-output", name);

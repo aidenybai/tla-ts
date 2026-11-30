@@ -21,9 +21,10 @@ import {
 } from "./ast";
 import { getKindString } from "./builtins";
 import {
-  isStackOverflow,
+  isVirtualMachineError,
   TlaConfigError,
   TlaEvaluationError,
+  TlaOutOfMemoryError,
   TlaSetBoundError,
   TlaUnassignedError,
   TlaWarningAsError,
@@ -1231,8 +1232,8 @@ export const evaluateStartupDefinitions = (modules: StartupModule[], environment
       try {
         evaluateAtStartup(definition, definitionId, environment);
       } catch (error) {
-        // TLC swallows whatever the definition throws, a stack overflow included.
-        if (!(error instanceof TlaEvaluationError) && !isStackOverflow(error)) throw error;
+        // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
+        if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       }
     });
   });
@@ -1918,13 +1919,17 @@ const traceEvaluator =
     }
   };
 
+// TLC's value methods turn a RuntimeException or an OutOfMemoryError into a FingerprintException.
+const isFingerprintedError = (error: unknown): error is TlaEvaluationError | TlaOutOfMemoryError =>
+  error instanceof TlaEvaluationError || error instanceof TlaOutOfMemoryError;
+
 export const freezeCallStack = (
   callStack: CallStack,
   values: (Value | undefined)[],
   error: unknown,
 ) => {
   const sources = getValueSources(callStack, values);
-  const isFingerprinted = sources.length > 0 && error instanceof TlaEvaluationError;
+  const isFingerprinted = sources.length > 0 && isFingerprintedError(error);
   // TLC's CallStackTool doesn't catch the WrongInvocationException of -maxSetSize, so it pops the frames.
   if (!isFingerprinted && error instanceof TlaSetBoundError) return;
   if (isFingerprinted) {
@@ -1950,7 +1955,7 @@ const headFingerprint = (
   error: unknown,
   depth: number,
 ) => {
-  if (!(error instanceof TlaEvaluationError)) return;
+  if (!isFingerprintedError(error)) return;
   const sources = [source, ...getValueSources(callStack, setTrace.sets?.splice(depth) ?? [])];
   if (!callStack.isFrozen) callStack.expressions.push(...sources);
   callStack.isFrozen = true;
@@ -2750,6 +2755,7 @@ export const getFunctionBuilder = (
       if (isBeyondSetBound(domain)) {
         getCardinality(domain);
         forEachElement(domain, evaluateAt);
+        // Deviation from TLC: toFcnRcd allocates the function before it evaluates the body and runs out of memory past the heap, where tla-ts keeps it lazy.
         return createLazy(domain, context);
       }
       const keys = getFunctionDomain(domain, false);

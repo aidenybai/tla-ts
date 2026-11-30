@@ -11,11 +11,13 @@ import {
 import {
   createStackOverflowError,
   isStackOverflow,
+  isVirtualMachineError,
   TlaBoundValueError,
   TlaEvaluationError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaModuleError,
+  TlaOutOfMemoryError,
   TlaStackOverflowError,
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
@@ -113,6 +115,7 @@ import {
   isEvalException,
   isHeadedError,
   MESSAGE_CODE,
+  TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
   type FailureMessage,
 } from "./tlc/messages";
@@ -1042,9 +1045,11 @@ const searchStates = (
     // TLC enters an argument's LazyValue where the argument was written, which only the replay mirrors.
     const error = isStackOverflow(failed)
       ? new TlaStackOverflowError()
-      : failed instanceof TlaBoundValueError && failureOptions.replayError
-        ? failureOptions.replayError
-        : failed;
+      : failed instanceof TlaOutOfMemoryError
+        ? setExitCode(new TlaEvaluationError(failed.message, failed), EXIT_STATUS.error)
+        : failed instanceof TlaBoundValueError && failureOptions.replayError
+          ? failureOptions.replayError
+          : failed;
     if (!(error instanceof TlaEvaluationError)) throw error;
     return {
       ...createResult("error", undefined, {
@@ -1438,7 +1443,7 @@ const searchStates = (
         }
         if (violation) reportContinuedViolation("invariant-violation", violation);
       } catch (error) {
-        if (isStackOverflow(error)) throw error;
+        if (isVirtualMachineError(error)) throw error;
         const behavior = traces.getTrace(index, successor, {
           isPrintedOnly: true,
           isRebuildFailureKept: true,
@@ -1614,6 +1619,16 @@ const searchStates = (
   }
   if (spec.init !== undefined) {
     let overflowState: Value[] | undefined;
+    let isOutOfMemory = false;
+    const tooManyInit = {
+      code: MESSAGE_CODE.outOfMemoryTooManyInit,
+      message: TOO_MANY_INIT_MESSAGE,
+      toolMessage: TOO_MANY_INIT_MESSAGE,
+      trace: [],
+      initialState: undefined,
+      exitCode: EXIT_STATUS.error,
+      callStack: undefined,
+    };
     const reportInitialFailure = (error: unknown, state: Value[]) => {
       const replay = captureOutput(replayInit);
       return createFailureResult(error, withTrailingOutput({ trace: [] }, replay.lines), {
@@ -1633,8 +1648,15 @@ const searchStates = (
         try {
           outcome = visitInitialState(state);
         } catch (error) {
-          if (isStackOverflow(error)) overflowState = state;
-          else outcome = reportInitialFailure(error, state);
+          // TLC's DoInitFunctor prints an OutOfMemoryError and goes on to the next initial state.
+          if (error instanceof TlaOutOfMemoryError) {
+            options.onProgress?.({ kind: "failure", failure: tooManyInit });
+            isOutOfMemory = true;
+          } else if (isStackOverflow(error)) {
+            overflowState = state;
+          } else {
+            outcome = reportInitialFailure(error, state);
+          }
         }
         return outcome !== undefined;
       };
@@ -1695,6 +1717,9 @@ const searchStates = (
         ...replay.result,
         phase: "initial",
       });
+    }
+    if (isOutOfMemory && !outcome) {
+      return createResult("error", undefined, { ...tooManyInit, isWithoutStatistics: true });
     }
   }
   if (outcome) return outcome;
@@ -1820,19 +1845,23 @@ const searchStates = (
       : replayFailedNext(index, liveSuccessors);
   const reportFailureThenOverflow = (first: CheckResult, index: number) => {
     if (first.failure) options.onProgress?.({ kind: "failure", failure: first.failure });
-    return reportNextStateOverflow(index);
+    return reportVirtualMachineError(createStackOverflowError(), index);
   };
   const getNextFailureTrace = (index: number, counterExample?: CounterExampleOptions) =>
     checkFailedTrace(
       traces.getStateTrace(index, { isPrintedOnly: !counterExample }),
       counterExample,
     );
-  // Deviation from TLC: 1.7.4's Worker reports a StackOverflowError as an unexpected exception with a Java stack trace and no behavior, where tla-ts prints the stack overflow message and the behavior.
-  const reportNextStateOverflow = (index: number, counterExample?: CounterExampleOptions) => {
+  // Deviation from TLC: 1.7.4's Worker reports a StackOverflowError or an OutOfMemoryError as an unexpected exception with a Java stack trace and no behavior, where tla-ts prints TLC's message for it and the behavior.
+  const reportVirtualMachineError = (
+    error: unknown,
+    index: number,
+    counterExample?: CounterExampleOptions,
+  ) => {
     const checked = getNextFailureTrace(index, counterExample);
     const replay = is174 ? captureOutput(() => replayNext(index)) : undefined;
     return createFailureResult(
-      createStackOverflowError(),
+      isStackOverflow(error) ? createStackOverflowError() : error,
       replay ? withTrailingOutput(checked.behavior, replay.lines) : checked.behavior,
       { phase: "next", ...(replay && (replay.result ?? { outDegrees: getFailureOutDegrees() })) },
       checked.postcondition,
@@ -1879,7 +1908,8 @@ const searchStates = (
       config.checkDeadlock && runtime.generatedStates === generated
         ? { isConsole: false }
         : undefined;
-    if (isStackOverflow(error)) return reportNextStateOverflow(index, counterExample);
+    if (isVirtualMachineError(error))
+      return reportVirtualMachineError(error, index, counterExample);
     const checked = getNextFailureTrace(index, counterExample);
     const replay = replayFailedNext(index, liveSuccessors);
     const failure = createFailureResult(
@@ -1912,7 +1942,7 @@ const searchStates = (
     });
   };
   const reportLiveFailure = (error: unknown, index: number, liveSuccessors: LiveSuccessor[]) => {
-    if (isStackOverflow(error)) return reportNextStateOverflow(index);
+    if (isVirtualMachineError(error)) return reportVirtualMachineError(error, index);
     if (is174 && error instanceof TlaEvaluationError) {
       return createFailureResult(
         setExitCode(toUnexpectedError(error), EXIT_STATUS.error),
@@ -1948,8 +1978,8 @@ const searchStates = (
         if (options.isContinued) {
           return { kind: "continued", failure: reportLiveFailure(error, index, liveSuccessors) };
         }
-        // TLC's ModelChecker#doNextFailed prints nothing for a StackOverflowError once an error state is set.
-        if (isStackOverflow(error)) return { kind: "failed", callStack: undefined };
+        // TLC's ModelChecker#doNextFailed prints nothing for a StackOverflowError or an OutOfMemoryError once an error state is set.
+        if (isVirtualMachineError(error)) return { kind: "failed", callStack: undefined };
         if (!(error instanceof TlaEvaluationError)) throw error;
         return { kind: "failed", callStack: getLiveCallStack(index, liveSuccessors) };
       }
@@ -1971,8 +2001,8 @@ const searchStates = (
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, source, action);
       } catch (error) {
-        if (isStackOverflow(error)) {
-          outcome = reportNextStateOverflow(index);
+        if (isVirtualMachineError(error)) {
+          outcome = reportVirtualMachineError(error, index);
           return true;
         }
         if (is174 && error instanceof TlaEvaluationError && !isHeadedError(error)) {
