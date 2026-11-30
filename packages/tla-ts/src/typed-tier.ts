@@ -5608,7 +5608,10 @@ const writeScalar = (bytes: Bytes, scalar: number) => {
 
 // Initial states are kept as bytes, while their types are still open, and read back as plains once
 // the types are known.
-// A scalar starts with 0 for an integer, 1 for an atom, and 2 or 3 for a boolean.
+// A scalar starts with 0 for an integer, 1 for an atom, and 2 or 3 for a boolean, and a function or
+// a set with its size plus SIZE_BASE.
+const SIZE_BASE = 4;
+
 const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
   if (typeof value === "boolean") return writeScalar(bytes, value ? 3 : 2);
   if (typeof value === "number") {
@@ -5623,11 +5626,11 @@ const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
   const items = value.kind === "Function" ? value.range : getElements(value);
   if (value.kind === "Function" && value.functionClass === "record") {
     const names = getFieldNames(value);
-    writeScalar(bytes, names.length);
+    writeScalar(bytes, names.length + SIZE_BASE);
     names.forEach((name) => writeScalar(bytes, getAtom(plains, name)));
     return names.forEach((name) => writeValue(bytes, getField(value, name), plains));
   }
-  writeScalar(bytes, items.length);
+  writeScalar(bytes, items.length + SIZE_BASE);
   if (value.kind === "Function") value.domain.forEach((inner) => writeValue(bytes, inner, plains));
   items.forEach((inner) => writeValue(bytes, inner, plains));
 };
@@ -5656,6 +5659,8 @@ const readPlains = (cursor: Cursor, length: number, read: PlainReader) => {
   for (let index = 0; index < length; index++) items[index] = read(cursor);
   return items;
 };
+
+const readSize = (cursor: Cursor) => readScalar(cursor) - SIZE_BASE;
 
 const readScalars = (cursor: Cursor, length: number, read: PlainReader) => {
   for (let index = 0; index < length; index++) read(cursor);
@@ -5699,7 +5704,7 @@ const getPlainReader = (
       const readValue = getPlainReader(resolved.values.element, plains, readers);
       const isKeyMask = isMask(resolved.keys, plains);
       return (cursor) => {
-        const length = readScalar(cursor);
+        const length = readSize(cursor);
         const keys = readPlains(cursor, length, readKey);
         const values = readPlains(cursor, length, readValue);
         return [
@@ -5711,18 +5716,13 @@ const getPlainReader = (
     case "Rec": {
       const fieldReaders = new Map<string, PlainReader>();
       const read: PlainReader = (cursor) => {
-        const length = readScalar(cursor);
+        const first = readScalar(cursor);
+        if (first === 1) return toPlain(plains.values[readScalar(cursor)], resolved, plains);
+        const length = first - SIZE_BASE;
         // eslint-disable-next-line unicorn/no-new-array
-        const atoms = new Array<string | ModelValue>(length);
+        const names = new Array<string>(length);
         for (let index = 0; index < length; index++)
-          atoms[index] = plains.values[readScalar(cursor)];
-        // A model value is written as 1 and its atom, unlike a record of one field, whose name is a
-        // string.
-        const first = atoms[0];
-        if (length === 1 && typeof first === "object" && first.kind === "ModelValue") {
-          return toPlain(first, resolved, plains);
-        }
-        const names = atoms.map(String);
+          names[index] = String(plains.values[readScalar(cursor)]);
         const fields: Plain[] =
           resolved.shapes.length === 1 ? [] : [getShapeIndex(resolved, names)];
         for (const name of names) fields.push((fieldReaders.get(name) ?? unsupported)(cursor));
@@ -5737,10 +5737,10 @@ const getPlainReader = (
     case "Set": {
       const readElement = getPlainReader(resolved.element, plains, readers);
       if (!isMask(resolved, plains)) {
-        return (cursor) => readPlains(cursor, readScalar(cursor), readElement);
+        return (cursor) => readPlains(cursor, readSize(cursor), readElement);
       }
       return (cursor) => {
-        const length = readScalar(cursor);
+        const length = readSize(cursor);
         let mask = 0;
         for (let index = 0; index < length; index++) {
           mask |= HELPERS.bit(Number(readElement(cursor)));
@@ -5752,7 +5752,7 @@ const getPlainReader = (
       const readKey = getPlainReader(resolved.key, plains, readers);
       const readRange = getPlainReader(resolved.range, plains, readers);
       return (cursor) => {
-        const length = readScalar(cursor);
+        const length = readSize(cursor);
         readScalars(cursor, length, readKey);
         return readPlains(cursor, length, readRange);
       };
@@ -5761,7 +5761,7 @@ const getPlainReader = (
       const readIndex = getPlainReader(createInt(), plains, readers);
       const readElement = getPlainReader(resolved.element, plains, readers);
       return (cursor) => {
-        const length = readScalar(cursor);
+        const length = readSize(cursor);
         readScalars(cursor, length, readIndex);
         return readPlains(cursor, length, readElement);
       };
@@ -5772,7 +5772,7 @@ const getPlainReader = (
         getPlainReader(element, plains, readers),
       );
       return (cursor) => {
-        const length = readScalar(cursor);
+        const length = readSize(cursor);
         if (length !== elementReaders.length) return unsupported();
         readScalars(cursor, length, readIndex);
         // eslint-disable-next-line unicorn/no-new-array
