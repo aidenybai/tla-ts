@@ -6031,8 +6031,42 @@ const hashWords = (words: Int32Array, start: number, end: number, hash: Int32Arr
   hash[1] = mixHash(second ^ (end - start));
 };
 
+// The same lanes hash the bytes of one variable's encoding from seeds that hash its position. A
+// position XORed in as it is would cancel against the length, and give two variables one hash.
+const hashBytes = (
+  data: Uint8Array,
+  start: number,
+  end: number,
+  firstSeed: number,
+  secondSeed: number,
+  hash: Int32Array,
+) => {
+  let first = firstSeed;
+  let second = secondSeed;
+  let index = start;
+  for (; index + 4 <= end; index += 4) {
+    const word =
+      data[index] | (data[index + 1] << 8) | (data[index + 2] << 16) | (data[index + 3] << 24);
+    const firstWord = Math.imul(word, 0xcc9e2d51);
+    first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
+    first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
+    const secondWord = Math.imul(word, 0x85ebca77);
+    second ^= Math.imul((secondWord << 13) | (secondWord >>> 19), 0xc2b2ae3d);
+    second = (Math.imul((second << 17) | (second >>> 15), 9) + 0x27d4eb2f) | 0;
+  }
+  let tail = 0;
+  for (let shift = 0; index < end; index++, shift += 8) tail |= data[index] << shift;
+  const firstTail = Math.imul(tail, 0xcc9e2d51);
+  first ^= Math.imul((firstTail << 15) | (firstTail >>> 17), 0x1b873593);
+  const secondTail = Math.imul(tail, 0x85ebca77);
+  second ^= Math.imul((secondTail << 13) | (secondTail >>> 19), 0xc2b2ae3d);
+  hash[0] = mixHash(first ^ (end - start));
+  hash[1] = mixHash(second ^ (end - start));
+};
+
 const HELPERS = {
   hashWords,
+  hashBytes,
   EMPTY: Object.freeze([]),
   subsets: (base: Plain[]) =>
     getSelections(base.length).map((selection) => {
@@ -7105,6 +7139,9 @@ interface CompiledSpec {
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
+  // Sets hash to the sum of the hashes of the encodings of the state's variables. A variable the
+  // state shares with the one decoded last adds the hash of its bytes there.
+  hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
   // Reads the state at a cursor, and moves the cursor past it.
   decode: (cursor: Cursor) => Plain[];
   // Writes the encoding of the class of states a state is in, under symmetry or a view.
@@ -7377,6 +7414,11 @@ const compileSpec = (
     const to = `X[${index + 1}]`;
     return `if (v${index} === E[${index}]) { t = ${to} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${to}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
   });
+  const hashWriters = writers.map((writer, index) => {
+    const start = getName(program, "s");
+    const seeds = `${mixHash(0x811c9dc5 ^ index)}, ${mixHash(0x9747b28c ^ index)}`;
+    return `if (v${index} === E[${index}]) { if (N[${index}] !== e) { H.hashBytes(Y, X[${index}], X[${index + 1}], ${seeds}, U); O[${2 * index}] = U[0]; O[${2 * index + 1}] = U[1]; N[${index}] = e; } a = (a + O[${2 * index}]) | 0; b = (b + O[${2 * index + 1}]) | 0; } else { const ${start} = n - W.start; ${writer} H.hashBytes(d, W.start + ${start}, n, ${seeds}, U); a = (a + U[0]) | 0; b = (b + U[1]) | 0; }`;
+  });
   const images = check.symmetry ?? [];
   const isSymmetricKey = images.length > 0 && !check.view;
   // Any order of the variables keys an orbit, and one that compares cheap variables a permutation
@@ -7502,8 +7544,10 @@ const compileSpec = (
     .forEach((id, rank) => {
       ranks[id] = rank;
     });
-  const source = `let d, n, i, t, W, Y, E = [];
+  const source = `let d, n, i, t, W, Y, E = [], e = 0;
   const U = new Int32Array(2);
+  const O = new Int32Array(${2 * program.variableTypes.length});
+  const N = new Int32Array(${program.variableTypes.length});
   const C = new Int32Array(1);
   let ${smallest.join(", ")}, ${pending.join(", ")};
   const X = new Int32Array(${program.variableTypes.length + 1});
@@ -7532,10 +7576,24 @@ const compileSpec = (
       while ((n & 3) !== 0) d[n++] = 0;
       arena.size = n;
     },
+    hash: (state, arena, hash) => {
+      ${unpack}
+      W = arena;
+      arena.start = arena.size;
+      if (arena.size + ${RESERVED_BYTES} > arena.data.length) H.addPage(arena);
+      d = arena.data;
+      n = arena.size;
+      let a = 0, b = 0;
+      ${hashWriters.join(" ")}
+      arena.size = arena.start;
+      hash[0] = a;
+      hash[1] = b;
+    },
     decode: (cursor) => {
       d = cursor.data;
       i = cursor.position;
       Y = d;
+      e++;
       X[0] = i;
       ${readers.map((reader, index) => `const value${index} = ${reader}; X[${index + 1}] = i;`).join(" ")}
       cursor.position = (i + 3) & ~3;
@@ -7887,34 +7945,33 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       table.slots.set(old.subarray(position, position + 3), slot * 3);
     }
   };
-  // Finds the index of the state whose key was just written, or adds it if isAdded and returns -1.
-  // Only the key of a state added stays written.
-  const findState = (isAdded: boolean) => {
+  const hashState = (state: Plain[]) => {
+    if (isEncoded) {
+      compiled.hash(state, keys, keyHash);
+      return;
+    }
+    compiled.writeKey(state, keys);
     hashWords(keys.words, keys.start >> 2, keys.size >> 2, keyHash);
+    keys.size = keys.start;
+  };
+  // Finds the index of the state whose key was just hashed, or adds it if isAdded and returns -1.
+  const findState = (isAdded: boolean) => {
     const low = keyHash[0];
     const high = keyHash[1];
     const slots = table.slots;
     for (let slot = low & table.mask; ; slot = (slot + 1) & table.mask) {
       const entry = slots[slot * 3 + 2];
       if (entry === 0) {
-        if (!isAdded) {
-          keys.size = keys.start;
-          return -1;
-        }
+        if (!isAdded) return -1;
         slots[slot * 3] = low;
         slots[slot * 3 + 1] = high;
         slots[slot * 3 + 2] = statistics.distinct + 1;
         if (++statistics.distinct * 4 > (table.mask + 1) * 3) grow();
         return -1;
       }
-      if (slots[slot * 3] === low && slots[slot * 3 + 1] === high) {
-        keys.size = keys.start;
-        return entry - 1;
-      }
+      if (slots[slot * 3] === low && slots[slot * 3 + 1] === high) return entry - 1;
     }
   };
-  const writeKey = (state: Plain[]) =>
-    isEncoded ? compiled.encode(state, keys) : compiled.writeKey(state, keys);
   const fingerprinter = createStateFingerprinter(
     program.variableTypes,
     check.variableOrder,
@@ -7965,14 +8022,11 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     if (!isInModel(state, parent)) return -1;
     // A step that changes no value leads back to the state it starts from, which is stored already.
     if (isUnchanged) return expanding.index;
-    writeKey(state);
+    hashState(state);
     const found = findState(true);
     if (found !== -1) return found;
     if (check.liveness) addLiveFingerprint(state);
-    if (!isEncoded) {
-      keys.size = keys.start;
-      compiled.encode(state, keys);
-    }
+    compiled.encode(state, keys);
     return statistics.distinct - 1;
   };
   const readState = () => {
@@ -8027,7 +8081,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       const found: Plain[][] = [];
       states((state) => {
         if (found.length > 0 || !isInModel(state, parent)) return;
-        writeKey(state);
+        hashState(state);
         if (findState(false) === target) found.push(state);
       });
       return found[0];
@@ -8080,7 +8134,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
           program.level.value = getDepth(index) + 1;
           compiled.next(state, (successor) => {
             if (!isInModel(successor, state)) return;
-            writeKey(successor);
+            hashState(successor);
             const index = findState(false);
             successors.push({ index: index === -1 ? deopt() : index, state: successor });
           });
