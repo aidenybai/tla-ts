@@ -2,7 +2,7 @@
 import { fileSystem } from "./file-system";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
-import { getHeapStatistics } from "node:v8";
+import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import { CHECK_STACK_MB } from "./worker";
 
@@ -11,7 +11,9 @@ const javaTmpdir = process.argv
   .find((arg) => arg.startsWith(JAVA_TMPDIR_PROPERTY))
   ?.slice(JAVA_TMPDIR_PROPERTY.length);
 
-enableCompileCache?.(javaTmpdir && join(javaTmpdir, "node-compile-cache"));
+const isCompileCached =
+  enableCompileCache?.(javaTmpdir && join(javaTmpdir, "node-compile-cache"))?.directory !==
+  undefined;
 
 // A program checks on a thread of its own, whose stack holds evaluations deeper than Node's main
 // thread's does, and whose heap is the one Node gives this process, and exits with the code that the
@@ -66,5 +68,10 @@ void import("./cli/shared").then((shared) => {
   }
   process.stdout.write = getWrite(1);
   process.stderr.write = getWrite(2);
-  return import("./cli/run").then((module) => module.runCli());
+  // V8 caches only functions compiled with their script, so the CLI's modules compile whole.
+  if (isCompileCached) setFlagsFromString("--no-lazy");
+  return import("./cli/run").then((module) => {
+    setFlagsFromString("--lazy");
+    return module.runCli();
+  });
 });
