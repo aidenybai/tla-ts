@@ -13,6 +13,7 @@ import {
   type StepBody,
 } from "../ast";
 import { TlaMissingModuleError, TlaSanyFatalError, TlaSyntaxError } from "../errors";
+import { tokenize } from "../lexer";
 import { parseSanyModule } from "../parser";
 import { compareLocations, isBefore } from "../resolve";
 import { createBuiltins } from "./builtins";
@@ -277,7 +278,8 @@ export const generateSanySpecification = (
     // HACK: the parser's errors are not SANY's, so a module that fails to parse gets the report of
     // SANY's parser, or the parser's own where SANY's parser would accept the module.
     try {
-      return parseSanyModule(text);
+      const tokens = tokenize(text);
+      return { module: parseSanyModule(text, tokens), tokens };
     } catch (error) {
       if (!(error instanceof TlaSyntaxError)) throw error;
       throw getParseFailure(getSanyParseError(text) ?? `***Parse Error***\n${error.message}`);
@@ -291,14 +293,15 @@ export const generateSanySpecification = (
       throw new TlaMissingModuleError(name, importer, options.version !== "1.7.4");
     }
     options.onParse?.(name);
-    const module = parseSource(name, text);
+    const parsed = parseSource(name, text);
+    const module = parsed.module;
     if (module.name !== name) {
       throw new TlaSanyFatalError(
         `File name '${name}' does not match the name '${module.name}' of the top level module it contains.`,
         undefined,
       );
     }
-    const entry = { file: createSourceFile(module.name, text), module };
+    const entry = { file: createSourceFile(module.name, text, parsed.tokens), module };
     sources.set(name, entry);
     return entry;
   };
@@ -360,7 +363,7 @@ export const generateSanySpecification = (
       resolutions.add(`${next.importer} ${next.name}`);
     }
   };
-  const rootName = options.rootFileName ?? parseSource("", rootSource).name;
+  const rootName = options.rootFileName ?? parseSource("", rootSource).module.name;
   const getModuleDependencies = (name: string, module: Module) => {
     const dependencies = getDependencies(module);
     if (name !== rootName || options.rootExtendees === undefined) return dependencies;

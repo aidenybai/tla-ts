@@ -17,10 +17,12 @@ const OPENERS = new Map([
   ["<<", ">>"],
 ]);
 
-export const createSourceFile = (name: string, source: string): SourceFile => {
-  const tokens = tokenize(source)
-    .filter((token) => token.kind !== "End")
-    .map(readAtAsIdentifier);
+export const createSourceFile = (
+  name: string,
+  source: string,
+  sourceTokens = tokenize(source),
+): SourceFile => {
+  const tokens = sourceTokens.filter((token) => token.kind !== "End").map(readAtAsIdentifier);
   const lineOffsets = [0, 0];
   for (let index = 0; index < source.length; index++) {
     if (source[index] === "\n" || (source[index] === "\r" && source[index + 1] !== "\n")) {
