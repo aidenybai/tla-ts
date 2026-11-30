@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
 import { parseConfig } from "../config";
-import { checkDepthFirst } from "../dfid";
 import {
   TlaConfigError,
   TlaError,
@@ -25,7 +24,6 @@ import { EXIT_STATUS } from "../exit-codes";
 import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
-import { simulate } from "../simulate";
 import { CHECK_STACK_MB } from "../worker";
 import {
   checkHeldBack,
@@ -544,7 +542,7 @@ const checkSpec = async (
       // Deviation from TLC: under -continue, its recorder appends every trace it prints to one trace spec, which is no behavior of the spec, so tla-ts writes the last trace's.
       let recordedTraceSpec: string | undefined;
       if (args.mode !== "model-check") {
-        const status = simulate({
+        const status = (await import("../simulate")).simulate({
           ...options,
           traceDepth: args.traceDepth,
           traceCount: args.traceCount,
@@ -564,7 +562,7 @@ const checkSpec = async (
         return status;
       }
       if (args.dfidDepth !== undefined) {
-        const status = checkDepthFirst({
+        const status = (await import("../dfid")).checkDepthFirst({
           ...options,
           maxDepth: args.dfidDepth,
           onOutput: (output) => {
