@@ -23,6 +23,11 @@ import {
 
 const GLOB_CHARACTERS = /[*?[{]/;
 
+export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
+
+// A glob may match a program.
+export const isProgramArgument = (arg: string) => isProgramPath(arg) || GLOB_CHARACTERS.test(arg);
+
 interface InputPath {
   path: string;
   isGlobbed: boolean;

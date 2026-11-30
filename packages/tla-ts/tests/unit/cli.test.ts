@@ -2322,16 +2322,16 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
   });
 });
 
-// Node gives its main thread about 1 MB of stack, which Sum's recursion of 10,000 overflows, so the
-// built CLI, as Node runs it, checks on a thread with a stack of its own.
-describe("the CLI checks on a thread with a deeper stack than Node's main thread", () => {
+// TLC overflows Sum's recursion of 1,000, which Node's main thread holds, so the CLI checks a spec
+// there.
+describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC does", () => {
   const runBuiltCli = (args: string[]) =>
     spawnSync(process.execPath, [join(import.meta.dirname, "../../dist/cli.js"), ...args], {
       cwd: join(FIXTURES, "cli-stack"),
       encoding: "utf8",
     });
 
-  it("checks a recursion deeper than Node's main thread holds", () => {
+  it("checks a recursion that TLC's stack holds", () => {
     const result = runBuiltCli(["Sum.tla"]);
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
     expect(result.status).toBe(0);

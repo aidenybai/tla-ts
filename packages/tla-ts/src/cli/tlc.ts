@@ -91,6 +91,7 @@ import {
   printMissingFile,
   printMissingFile174,
   reportErrors,
+  isProgramPath,
   reportMissingModules174,
   toLibraryPath,
   type JavaProperties,
@@ -101,7 +102,6 @@ import {
   compileTypeScriptFile,
   getProgramWorkers,
   getNodeExit,
-  isProgramPath,
   type CompiledInput,
 } from "./typescript";
 

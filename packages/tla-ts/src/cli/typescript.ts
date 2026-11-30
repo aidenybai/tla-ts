@@ -46,8 +46,6 @@ export interface CompiledInput {
 }
 
 // Whether a path names a file that Node runs, TypeScript or JavaScript, which tla-ts compiles.
-export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
-
 // The escapes of a string that TLC prints.
 const TLC_ESCAPES = new Map([
   ["n", "\n"],
