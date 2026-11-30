@@ -332,7 +332,6 @@ const CODE_RETURN = 13;
 const CODE_SPACE = 32;
 const CODE_QUOTE = 34;
 const CODE_OPEN_PAREN = 40;
-const CODE_CLOSE_PAREN = 41;
 const CODE_STAR = 42;
 const CODE_DASH = 45;
 const CODE_DOT = 46;
@@ -487,6 +486,8 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     });
   }
   const tokens: Token[] = [];
+  const lineRest = /[^\n\r]*/y;
+  const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
   // Each name is one string object, so looking a name up in a scope compares pointers.
   const names = new Map<string, string>();
   const prefixLines = source.slice(0, headerMatch.index).split(/\r\n?|\n/);
@@ -498,14 +499,25 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
   let scanLineStart = -1;
   let scanPosition = 0;
   let scanWidth = 0;
+  let nextTab = -1;
   const getColumn = () => {
-    if (scanLineStart !== lineStart || scanPosition > index) {
+    if (scanLineStart !== lineStart) {
       scanLineStart = lineStart;
       scanPosition = lineStart;
       scanWidth = 0;
     }
-    for (; scanPosition < index; scanPosition++) {
-      scanWidth = getWidthAfter(scanWidth, source.charCodeAt(scanPosition));
+    while (scanPosition < index) {
+      if (nextTab < scanPosition) {
+        const tab = source.indexOf("\t", scanPosition);
+        nextTab = tab === -1 ? source.length : tab;
+      }
+      if (nextTab >= index) {
+        scanWidth += index - scanPosition;
+        scanPosition = index;
+      } else {
+        scanWidth = getWidthAfter(scanWidth + nextTab - scanPosition, CODE_TAB);
+        scanPosition = nextTab + 1;
+      }
     }
     return getWidthAfter(scanWidth, source.charCodeAt(index));
   };
@@ -545,36 +557,36 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
   while (index < source.length) {
     const code = source.charCodeAt(index);
 
-    if (code === CODE_NEWLINE || code === CODE_SPACE || code === CODE_TAB || code === CODE_RETURN) {
+    if (code === CODE_SPACE || code === CODE_TAB) {
+      do index++;
+      while (source.charCodeAt(index) === CODE_SPACE || source.charCodeAt(index) === CODE_TAB);
+      continue;
+    }
+    if (code === CODE_NEWLINE || code === CODE_RETURN) {
       advanceOver(1);
       continue;
     }
     if (code === CODE_BACKSLASH && source.charCodeAt(index + 1) === CODE_STAR) {
-      while (index < source.length) {
-        const next = source.charCodeAt(index);
-        if (next === CODE_NEWLINE || next === CODE_RETURN) break;
-        index++;
-      }
+      lineRest.lastIndex = index;
+      lineRest.test(source);
+      index = lineRest.lastIndex;
       continue;
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
       let depth = 0;
       do {
-        if (index >= source.length) throw createError("Unterminated comment");
-        const current = source.charCodeAt(index);
-        const following = source.charCodeAt(index + 1);
-        if (current === CODE_OPEN_PAREN && following === CODE_STAR) {
-          depth++;
-          index += 2;
-        } else if (current === CODE_STAR && following === CODE_CLOSE_PAREN) {
-          depth--;
-          index += 2;
-        } else {
-          if (current === CODE_NEWLINE || (current === CODE_RETURN && following !== CODE_NEWLINE)) {
-            line++;
-            lineStart = index + 1;
-          }
-          index++;
+        commentMark.lastIndex = index;
+        const mark = commentMark.exec(source)?.[0];
+        if (mark === undefined) {
+          index = source.length;
+          throw createError("Unterminated comment");
+        }
+        index = commentMark.lastIndex;
+        if (mark === "(*") depth++;
+        else if (mark === "*)") depth--;
+        else {
+          line++;
+          lineStart = index;
         }
       } while (depth > 0);
       continue;
