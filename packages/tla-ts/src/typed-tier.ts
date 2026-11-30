@@ -45,6 +45,7 @@ import {
   getDefinition,
   getStartupValue,
   isUniformPredicate,
+  mapBoundSets,
   type Environment,
   type Scope,
 } from "./evaluate";
@@ -60,6 +61,7 @@ import { OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import {
   compareValues,
   createFunction,
+  createProductSet,
   createSet,
   createSortedFunction,
   createSortedRecord,
@@ -4515,31 +4517,53 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       );
     }
     case "FunctionConstruction": {
-      if (expression.bounds.length !== 1) return unsupported();
-      const bound = expression.bounds[0];
+      const bounds = expression.bounds;
+      const bound = bounds[0];
       const pattern = bound.pattern;
-      if (isRecursiveConstruction(expression)) {
+      if (bounds.length === 1 && isRecursiveConstruction(expression)) {
         return pattern.kind === "Name"
           ? compileLambda(program, createLambda(), pattern.name, bound.set, expression.body, frame)
           : unsupported();
       }
-      if (!isConstantExpression(program, bound.set, frame.scope)) {
+      if (bounds.length === 1 && !isConstantExpression(program, bound.set, frame.scope)) {
         return pattern.kind === "Name"
           ? compileSequenceConstruction(program, pattern.name, bound.set, expression.body, frame)
           : unsupported();
       }
-      const domain = getElements(evaluateConstant(program, bound.set, frame.scope));
+      if (
+        bounds.length > 1 &&
+        (isRecursiveConstruction(expression) ||
+          bounds.some((item) => !isConstantExpression(program, item.set, frame.scope)))
+      ) {
+        return unsupported();
+      }
+      const names =
+        bounds.length > 1
+          ? bounds.map((item) => (item.pattern.kind === "Name" ? item.pattern.name : unsupported()))
+          : pattern.kind === "Tuple"
+            ? pattern.names
+            : [];
+      // TLC's function of several bounds is on the product of their sets, at the tuples of their
+      // elements.
+      const domain = getElements(
+        bounds.length === 1
+          ? evaluateConstant(program, bound.set, frame.scope)
+          : createProductSet(
+              mapBoundSets(bounds, (set) => evaluateConstant(program, set, frame.scope)),
+              undefined,
+            ),
+      );
       if (domain.length === 0) return unsupported();
       const name = getName(program, "f");
       const range: Type = createVar();
       const type = createFnType(domain, range, program.plains);
       const element = createVar();
-      if (pattern.kind === "Tuple") {
+      if (names.length > 0) {
         const isTuple = (key: Value) =>
           typeof key === "object" &&
           key.kind === "Function" &&
           key.functionClass === "tuple" &&
-          key.domain.length === pattern.names.length;
+          key.domain.length === names.length;
         if (!domain.every(isTuple)) return unsupported();
         unify(type.key, { kind: "Seq", element });
       }
@@ -4547,9 +4571,9 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         compileValue(program, expression.body, {
           ...frame,
           scope:
-            pattern.kind === "Name"
+            pattern.kind === "Name" && bounds.length === 1
               ? bindCode(frame.scope, pattern.name, type.key, name)
-              : bindPattern(program, frame.scope, pattern.names, element, type.key, name),
+              : bindPattern(program, frame.scope, names, element, type.key, name),
         }),
         range,
       );
