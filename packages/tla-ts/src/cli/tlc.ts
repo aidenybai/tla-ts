@@ -440,8 +440,8 @@ const checkSpec = async (
   }
   try {
     const source = rootSource ?? readFileSync(specPath, "utf8");
-    const moduleName = parseModule(source).name;
-    if (moduleName !== fileName) {
+    const moduleName = compiled && parseModule(compiled.source).name;
+    if (moduleName !== undefined && moduleName !== fileName) {
       throw new TlaSanyFatalError(
         `File name '${fileName}' does not match the name '${moduleName}' of the top level module it contains.`,
         undefined,
