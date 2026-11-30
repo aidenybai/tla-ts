@@ -44,7 +44,7 @@ const SNIPPET = {
 // How many times its size on the site the code is drawn.
 const CODE_ZOOM = 2.63;
 const STAGE = { width: 1920, height: 1080 };
-const LOOP_MS = 29_700;
+const LOOP_MS = 28_100;
 // The play button over the first board is pressed at this moment, and the board's check starts.
 const PRESS_MS = 2600;
 // The code leaves, and the board crosses to the left of the stage.
@@ -65,10 +65,10 @@ const TAIL_MS = 4100;
 // The TLA+ gives way to every state its check reaches, each a board of its own in a tree, which
 // pours out of the first over this long after it shows. Then each is checked, from the first on,
 // and the one that breaks the check is named.
-const SEARCHED_MS = [18_500, 18_520];
+const SEARCHED_MS = [16_900, 16_920];
 const SPREAD_MS = [100, 3000];
 const CHECKED_MS = [2800, 3900];
-const TITLE_MS = [23_700, 24_600];
+const TITLE_MS = [22_100, 23_000];
 // The plain of other boards pours out of the first board's side as a genie: the ground slides out
 // of the mouth for the first part of the warp, and its sides straighten over the last part.
 const POUR = [0, 1];
