@@ -638,6 +638,53 @@ it("takes the arm of a CASE in -generate as the model checker does", () => {
   expect([status, traces]).toEqual([12, [["0", "1", "2", "3"]]]);
 });
 
+const RANDOM_INTERVAL_PICKS: [string, string[]][] = [
+  ["n >= 0 /\\ \\E i \\in 1 .. 2147483646 : x' = i /\\ n' = n + 1", ["854438104", "310654146"]],
+  [
+    "n >= 0 /\\ \\E i \\in 1 .. 2147483646 : i % 1000 = 7 /\\ x' = i /\\ n' = n + 1",
+    ["1968678007", "1619243007"],
+  ],
+  [
+    "n >= 0 /\\ \\E i \\in 1 .. 2147483646, j \\in 1 .. 2147483646 : x' = <<i, j>> /\\ n' = n + 1",
+    ["<<854438104, 310654146>>", "<<28964565, 1787313811>>"],
+  ],
+  [
+    'n >= 0 /\\ \\E s \\in {"a", "b", "c"}, i \\in 1 .. 2147483646 : x\' = <<s, i>> /\\ n\' = n + 1',
+    ['<<"b", 310654146>>', '<<"c", 1787313811>>'],
+  ],
+  ["x' \\in 1 .. 2147483646 /\\ n' = n + 1", ["854438104", "310654146"]],
+  ["x' \\in 1 .. 2147483646 /\\ x' % 1000 = 7 /\\ n' = n + 1", ["1968678007", "1619243007"]],
+];
+
+it.each(
+  RANDOM_INTERVAL_PICKS.flatMap((pick) => [
+    [...pick, false],
+    [...pick, true],
+  ]),
+)(
+  "draws the elements of an interval in -generate one at a time, as TLC's IntervalValue#elements(int) does (%s gives %j, covered: %s)",
+  (next, picks, isCovered) => {
+    const traces: string[][] = [];
+    const status = simulate({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, n\nInit == x = 0 /\\ n = 0\nNext == ${next}\nInv == n < 2\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      seed: 4n,
+      traceDepth: 3,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: true,
+      scheduler: "random",
+      coverage: isCovered ? 1 : undefined,
+      onSimulation: (output) => {
+        if (output.kind === "behavior") {
+          traces.push(output.trace.map((step) => formatValue(step.state.x)));
+        }
+      },
+    });
+    expect([status, traces]).toEqual([12, [["0", ...picks]]]);
+  },
+);
+
 const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
   const outputs: string[] = [];
   const status = simulate({

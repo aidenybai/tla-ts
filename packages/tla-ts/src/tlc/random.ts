@@ -8,6 +8,8 @@ import {
   createTuple,
   formatValue,
   getFunctionDomain,
+  getIntervalSize,
+  type IntervalValue,
   isEmptySet,
   isOverriddenSet,
   isTlcEnumerable,
@@ -99,28 +101,59 @@ const getModulusAndMultiplier = (size: number) => {
   }
 };
 
-const getSubsetIndicesMaster = (count: number, size: number, random: JavaRandom) => {
-  if (size <= 0) return [];
+interface SubsetEnumerator {
+  count: number;
+  nextIndex: (position: number) => bigint;
+}
+
+const EMPTY_ENUMERATOR: SubsetEnumerator = { count: 0, nextIndex: () => 0n };
+
+const createSubsetEnumeratorMaster = (
+  count: number,
+  size: number,
+  random: JavaRandom,
+): SubsetEnumerator => {
+  if (size <= 0) return EMPTY_ENUMERATOR;
   const generator = getModulusAndMultiplier(size);
   let index = BigInt(random.nextInt(size));
   const increment = BigInt(nextPrime(random));
-  return Array.from({ length: count }, () => {
-    do {
-      index = (generator.multiplier * index + increment) % generator.modulus;
-    } while (index >= size);
-    return index;
-  });
+  return {
+    count,
+    nextIndex: () => {
+      do {
+        index = (generator.multiplier * index + increment) % generator.modulus;
+      } while (index >= size);
+      return index;
+    },
+  };
 };
 
-const getSubsetIndices174 = (count: number, size: number, random: JavaRandom) => {
-  if (size <= 0) return [];
+const createSubsetEnumerator174 = (
+  count: number,
+  size: number,
+  random: JavaRandom,
+): SubsetEnumerator => {
+  if (size <= 0) return EMPTY_ENUMERATOR;
   const stride = BigInt(size < 191 ? 191 : MAXIMUM_INTEGER);
   const offset = BigInt(random.nextInt(size));
-  return Array.from(
-    { length: Math.min(count, size) },
-    (_value, index) => (stride * BigInt(index) + offset) % BigInt(size),
-  );
+  return {
+    count: Math.min(count, size),
+    nextIndex: (position) => (stride * BigInt(position) + offset) % BigInt(size),
+  };
 };
+
+const createSubsetEnumerator = (
+  count: number,
+  size: number,
+  random: JavaRandom,
+  version: TlcVersion,
+) =>
+  version === "1.7.4"
+    ? createSubsetEnumerator174(count, size, random)
+    : createSubsetEnumeratorMaster(count, size, random);
+
+const getSubsetIndices = (enumerator: SubsetEnumerator) =>
+  Array.from({ length: enumerator.count }, (_value, position) => enumerator.nextIndex(position));
 
 const LARGE_STRIDE = (1n << 63n) - 1n - 24n;
 
@@ -187,11 +220,10 @@ export const getRandomSubset = (
   version: TlcVersion,
 ): Value[] => {
   if (isEmptySet(set)) return [];
-  const getSubsetIndices = version === "1.7.4" ? getSubsetIndices174 : getSubsetIndicesMaster;
   if (typeof set === "object" && set.kind === "Interval") {
-    return getSubsetIndices(count, Math.max(0, set.high - set.low + 1), random).map(
-      (index) => set.low + Number(index),
-    );
+    return getSubsetIndices(
+      createSubsetEnumerator(count, Math.max(0, set.high - set.low + 1), random, version),
+    ).map((index) => set.low + Number(index));
   }
   const product = getEnumeratedFactors(set, version) ? undefined : getProduct(set);
   if (product) {
@@ -199,11 +231,36 @@ export const getRandomSubset = (
     const indices =
       size > BigInt(MAXIMUM_INTEGER)
         ? getLargeSubsetIndices(count, size, random)
-        : getSubsetIndices(count, Number(size), random);
+        : getSubsetIndices(createSubsetEnumerator(count, Number(size), random, version));
     return indices.map((index) => product.create(getProductElements(product.lists, index)));
   }
   const elements = toFiniteSet(set).elements;
-  return getSubsetIndices(count, elements.length, random).map((index) => elements[Number(index)]);
+  return getSubsetIndices(createSubsetEnumerator(count, elements.length, random, version)).map(
+    (index) => elements[Number(index)],
+  );
+};
+
+export interface RandomInterval {
+  kind: "RandomInterval";
+  some: (visit: (element: number) => boolean) => boolean;
+}
+
+export const createRandomInterval = (
+  interval: IntervalValue,
+  random: JavaRandom,
+  version: TlcVersion,
+): RandomInterval => {
+  const size = getIntervalSize(interval.low, interval.high);
+  const enumerator = createSubsetEnumerator(size, size, random, version);
+  return {
+    kind: "RandomInterval",
+    some: (visit) => {
+      for (let position = 0; position < enumerator.count; position++) {
+        if (visit(interval.low + Number(enumerator.nextIndex(position)))) return true;
+      }
+      return false;
+    },
+  };
 };
 
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {

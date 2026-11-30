@@ -153,6 +153,7 @@ import {
   setTrace,
   stopFirstAttempt,
 } from "./values";
+import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
 
 export type State = (Value | undefined)[];
@@ -718,11 +719,11 @@ const getNormalizedElements = (
   isBounded = true,
 ) => getKeptInterval(set) ?? getEnumeratedElements(set, expression, version, isBounded);
 
-const someElement = (
-  elements: ReturnType<typeof getQuantifierElements>,
-  visit: (element: Value) => boolean,
-) => {
+type BoundElements = ReturnType<typeof getQuantifierElements> | RandomInterval;
+
+const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
+  if (elements.kind === "RandomInterval") return elements.some(visit);
   for (let element = elements.low; element <= elements.high; element++) {
     if (visit(element)) return true;
   }
@@ -755,7 +756,7 @@ export const getBoundElements = (bounds: Bound[], context: Context) =>
 
 export const forEachBoundElement = (
   bounds: Bound[],
-  sets: ReturnType<typeof getBoundElements>,
+  sets: BoundElements[],
   scope: Scope | undefined,
   visit: (scope: Scope | undefined) => boolean,
 ): boolean => {
