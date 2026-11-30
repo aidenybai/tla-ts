@@ -2006,6 +2006,53 @@ ASSUME TLCFP(a) = -887695703
   });
 
   it.each([
+    [
+      "4 .. 1073741824",
+      "([i \\in 4 .. 1073741824 |-> 1])[-32]",
+      "[i \\in 4..1073741824 |-> <expression 1>]",
+      "-32",
+      48,
+    ],
+    [
+      "1 .. 1073741824",
+      "([i \\in 1 .. 1073741824 |-> 1])[-32]",
+      "[i \\in 1..1073741824 |-> <expression 1>]",
+      "-32",
+      48,
+    ],
+    [
+      "[1 .. 28 -> {0, 1}]",
+      "([f \\in [1 .. 28 -> {0, 1}] |-> 0])[<<>>]",
+      "[f \\in [1..28 -> {0, 1}] |-> <expression 0>]",
+      "<<>>",
+      53,
+    ],
+    [
+      "SUBSET (1 .. 28)",
+      "([s \\in SUBSET (1 .. 28) |-> 0])[{0}]",
+      "[s \\in SUBSET (1..28) |-> <expression 0>]",
+      "{0}",
+      49,
+    ],
+  ])(
+    "prints a function over %s in its lazy form where expanding it runs out of memory, as TLC's FcnLambdaValue#toString does",
+    async (_domain, expression, shown, argument, end) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = ${expression}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message, formatCallStackLines(result)]).toEqual([
+        "error",
+        `In applying the function\n${shown},\nthe first argument is:\n${argument}\nwhich is not in its domain.\n`,
+        [
+          `Line 4, column 9 to line 4, column ${end} in M`,
+          `Line 4, column 13 to line 4, column ${end} in M`,
+        ],
+      ]);
+    },
+  );
+
+  it.each([
     ["LET F == [n \\in UNION {1..1, {3}} |-> PrintT(n)] IN <<1, 2>> # F", ["1", "1", "3", "TRUE"]],
     [
       "LET F == [n \\in UNION {1..1, {2}} |-> Print(n, n)] IN <<1, 2>> = F /\\ <<1, 2>> = F",
