@@ -186,7 +186,8 @@ const printProgress = (
   startTime?: number,
 ) => {
   const minutes = Math.max(Date.now() - (startTime ?? 0), 1) / 60_000;
-  const formatCount = (count: number) => count.toLocaleString("en-US");
+  // Node's first toLocaleString loads ICU's number formats, which costs more than a small check.
+  const formatCount = (count: number) => String(count).replace(/\B(?=(?:\d{3})+$)/g, ",");
   const getRate = (count: number, unit: string) =>
     startTime === undefined ? "" : ` (${formatCount(Math.floor(count / minutes))} ${unit}/min)`;
   printer.print(
