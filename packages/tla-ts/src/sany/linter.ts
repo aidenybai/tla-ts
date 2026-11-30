@@ -262,6 +262,13 @@ export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySe
         definitions.has(definition.name) && other !== definition ? undefined : definition,
       );
     });
+    const setOperators = new Set(
+      [...closure].flatMap((current) =>
+        current.module.definitions.filter(
+          (definition) => SET_OPERATORS.get(current.module.name) === definition.name,
+        ),
+      ),
+    );
     const isBuiltFromDeclarations = (expression: Expression) => {
       const visited = new Set<Definition>();
       const pending = [expression];
@@ -287,6 +294,7 @@ export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySe
           if (name === "BOOLEAN" || declared.has(name)) return true;
           if (!known.has(name) && /^\w+$/.test(name)) return true;
           const definition = definitions.get(name);
+          if (definition !== undefined && setOperators.has(definition)) return true;
           if (definition !== undefined && !visited.has(definition)) {
             visited.add(definition);
             pending.push(...getDefinitionExpressions(definition));
