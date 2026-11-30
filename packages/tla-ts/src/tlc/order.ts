@@ -20,7 +20,6 @@ import {
   SANY_BUILTINS,
   SANY_NODE_NAMES,
   SANY_OPERATOR_SYNONYMS,
-  TLC_MODULE_SOURCES,
   TLC_STARTUP_STRINGS,
 } from "./jar-data";
 import type { Value } from "../values";
@@ -533,7 +532,6 @@ const createModuleSet = (
       name === undefined
         ? rootText
         : (getLoaded() ??
-          TLC_MODULE_SOURCES.get(name) ??
           SANY_STANDARD_MODULES.get(name) ??
           (rootText === undefined ? undefined : extractModule(rootText, name)));
     const loaded = preparedModule === undefined ? getLoaded() : undefined;
