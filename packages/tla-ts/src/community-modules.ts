@@ -1,5 +1,7 @@
 import { checkJavaArity, defineBinary, defineOperator, getJavaInteger, getValue } from "./builtins";
+import { createCborOperators } from "./cbor";
 import type { Builtin } from "./evaluate";
+import type { FileSystem } from "./json";
 
 const INT_VALUE = "tlc2.value.impl.IntValue";
 
@@ -47,5 +49,5 @@ const BITWISE_OPERATORS: Builtin[] = [
   ),
 ];
 
-export const getCommunityOverrides = (name: string) =>
-  name === "Bitwise" ? BITWISE_OPERATORS : undefined;
+export const getCommunityOverrides = (name: string, files: FileSystem) =>
+  name === "Bitwise" ? BITWISE_OPERATORS : name === "CBOR" ? createCborOperators(files) : undefined;

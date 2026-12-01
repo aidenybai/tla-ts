@@ -626,7 +626,7 @@ export const getJavaOverrides = (
   getVariableNames: () => string[],
   overriddenModules: ReadonlySet<string> | undefined,
 ) => {
-  const community = overriddenModules?.has(name) ? getCommunityOverrides(name) : undefined;
+  const community = overriddenModules?.has(name) ? getCommunityOverrides(name, files) : undefined;
   if (community) return community;
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
   if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
