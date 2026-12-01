@@ -79,7 +79,7 @@ export const checkPlainModule = (
   module: Module,
   context: PlainContext,
   isPrefix = false,
-): { levels: OperatorLevels[]; isWide: boolean } | undefined => {
+): { levels: OperatorLevels[]; isWide: boolean; hasQualifiedKey: boolean } | undefined => {
   if (
     module.constants.length > 0 ||
     module.variables.length > 0 ||
@@ -538,9 +538,11 @@ export const checkPlainModule = (
     own.set(definition.name, definitionLevels);
     levels.push(definitionLevels);
   }
+  let hasQualifiedKey = false;
   for (const reference of references) {
     if (reference[0].kind === "Identifier") reference[0].name = reference[1];
     else reference[0].operator = reference[1];
+    hasQualifiedKey ||= reference[1].includes("!");
   }
-  return { levels, isWide };
+  return { levels, isWide, hasQualifiedKey };
 };

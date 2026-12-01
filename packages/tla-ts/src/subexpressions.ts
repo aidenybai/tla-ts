@@ -787,6 +787,8 @@ const getQualifiedSelectors = (
   return getNameSelectors(name, args, counts);
 };
 
+const NO_DEFINITIONS: ReadonlySet<Definition> = new Set();
+
 const containsReference = (expression: Expression): boolean =>
   expression.kind === "Subexpression" ||
   (expression.kind === "Identifier" && expression.name.includes("!")) ||
@@ -1342,12 +1344,15 @@ export const createModuleSubexpressions = (
   const isMapped = (expression: Expression) =>
     containsReference(expression) || (expand !== undefined && hasLetInstance(expression));
   let resolvedCount = 0;
-  const resolveDefinitionsBefore = (location: SourceLocation | undefined) => {
+  const resolveDefinitionsBefore = (
+    location: SourceLocation | undefined,
+    plain: ReadonlySet<Definition> = NO_DEFINITIONS,
+  ) => {
     for (; resolvedCount < ordered.length; resolvedCount++) {
       const entry = ordered[resolvedCount];
       const definition = entry.definition;
       if (location && !isBefore(definition.location, location)) return;
-      if (!getDefinitionExpressions(definition).some(isMapped)) continue;
+      if (plain.has(definition) || !getDefinitionExpressions(definition).some(isMapped)) continue;
       resolvedDefinitions.set(
         definition,
         resolveDefinition(
@@ -1379,8 +1384,8 @@ export const createModuleSubexpressions = (
           : undefined;
       };
     },
-    resolve: (): Module => {
-      resolveDefinitionsBefore(undefined);
+    resolve: (plain: ReadonlySet<Definition>): Module => {
+      resolveDefinitionsBefore(undefined, plain);
       if (
         resolvedDefinitions.size === 0 &&
         module.theorems.length === 0 &&

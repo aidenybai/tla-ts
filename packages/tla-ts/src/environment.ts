@@ -2144,7 +2144,11 @@ export const createEnvironment = (
     if (leadingPlain && !leadingPlain.isWide)
       for (const item of plainLeading) narrowDefinitions.add(item);
     const isLinkedAsIs = isAccepted || plainLevels !== undefined;
-    const module = isLinkedAsIs ? parsed : subexpressions.resolve();
+    const module = isLinkedAsIs
+      ? parsed
+      : subexpressions.resolve(
+          leadingPlain?.hasQualifiedKey === false ? resolvedLeading : new Set(),
+        );
     for (const instance of parsed.theorems
       .flatMap((theorem) => getProofInstances(theorem.proof))
       .filter((innerInstance) => !getVisibleModules().has(innerInstance.module)))
