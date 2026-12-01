@@ -1,4 +1,4 @@
-import { type AstManager } from "./ast";
+import type { AstManager } from "./ast";
 import { getDoubleParameter } from "./gparams";
 import { DEFAULT_CONFIG, getPhaseSelection, getRestartStrategy, type SmtSetup } from "./smt-setup";
 import { AssertedFormulas } from "./asserted-formulas";

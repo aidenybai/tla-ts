@@ -974,8 +974,8 @@ export const translateProof = (
     };
     const first = instantiateNegation(negation);
     if (kind.kind === "reflexive") {
-      const proof = decompose(kind.origin, [first[0]], [first[1]]);
-      return [notAll(negation, first[0], proof), [kind.origin.formula]];
+      const reflexiveProof = decompose(kind.origin, [first[0]], [first[1]]);
+      return [notAll(negation, first[0], reflexiveProof), [kind.origin.formula]];
     }
     const second = instantiateNegation(first[0]);
     if (kind.kind === "symmetric" || kind.kind === "symmetric2") {
@@ -996,7 +996,7 @@ export const translateProof = (
               );
               return makeCut(reflexive, fromTransitive, fromReflexive);
             })();
-      const proof = notAll(
+      const symmetricProof = notAll(
         negation,
         first[0],
         notAll(
@@ -1011,7 +1011,7 @@ export const translateProof = (
         ),
       );
       return [
-        proof,
+        symmetricProof,
         kind.kind === "symmetric"
           ? [kind.origin.formula]
           : [kind.reflexive.formula, kind.transitiveSymmetric.formula],

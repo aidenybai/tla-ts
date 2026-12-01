@@ -25,8 +25,9 @@ import { collectMacroCandidates, releaseCondMacros } from "./model-macro-solver"
 import { pullQuant } from "./pull-quant";
 import { Rational } from "./rational";
 import { isRecFunWithGroundRecursionArgs } from "./recfun-rewriter";
-import { Rewriter } from "./rewriter";
-import { AufSolver, type Evaluate, InstantiationSet, Node } from "./auf-solver";
+import type { Rewriter } from "./rewriter";
+import type { AufSolver, Node } from "./auf-solver";
+import { type Evaluate, InstantiationSet } from "./auf-solver";
 
 type QInfo =
   | { kind: "f_var"; decl: number; argIndex: number; varIndex: number }

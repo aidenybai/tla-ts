@@ -5011,9 +5011,10 @@ describe("ports test262's harness includes", () => {
 
   describe("testIntl.js", () => {
     const port =
-      "class Test262Error extends Error {}\n" +
-      "function assert(value: unknown, message?: string) { if (value !== true) throw new Test262Error(message); }\n" +
-      readPort("test262-test-intl.ts");
+      `class Test262Error extends Error {}\n` +
+      `function assert(value: unknown, message?: string) { if (value !== true) throw new Test262Error(message); }\n${readPort(
+        "test262-test-intl.ts",
+      )}`;
     const uses = `
       const names: string[] = [];
       testWithIntlConstructors((Constructor: { name: string }) => names.push(Constructor.name));
@@ -5070,8 +5071,7 @@ describe("ports test262's harness includes", () => {
   });
 
   describe("wellKnownIntrinsicObjects.js", () => {
-    const port =
-      "class Test262Error extends Error {}\n" + readPort("test262-well-known-intrinsic-objects.ts");
+    const port = `class Test262Error extends Error {}\n${readPort("test262-well-known-intrinsic-objects.ts")}`;
     const uses = `
       if (Object.getPrototypeOf(async () => {}) !== getWellKnownIntrinsicObject("%AsyncFunction%").prototype) throw new Error("AsyncFunction");
       if (getWellKnownIntrinsicObject("%ArrayIteratorPrototype%") !== Object.getPrototypeOf([].values())) throw new Error("ArrayIteratorPrototype");

@@ -1,12 +1,15 @@
 import { OP_ITE, OP_SUB, SORT_BOOL } from "./ast";
 import { TheoryJustification } from "./enode";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
-import { Literal, negate } from "./literal";
+import type { Literal } from "./literal";
+import { negate } from "./literal";
 import { Rational } from "./rational";
-import { BoundPropagator, getImpliedKind, ImpliedBound } from "./lp/bound-propagator";
+import type { ImpliedBound } from "./lp/bound-propagator";
+import { BoundPropagator, getImpliedKind } from "./lp/bound-propagator";
 import { type ConstraintKind, KIND_GE, KIND_GT, KIND_LE, KIND_LT } from "./lp/constraints";
 import { LP_INFEASIBLE } from "./lp/core-solver";
-import { Dependency, linearize, mkJoin, mkLeaf } from "./lp/dependency";
+import type { Dependency } from "./lp/dependency";
+import { linearize, mkJoin, mkLeaf } from "./lp/dependency";
 import { Explanation } from "./lp/explanation";
 import { getAtomLiteral, TheoryLraBounds } from "./theory-lra-bounds";
 import { getTermCoeffs } from "./arith-terms";

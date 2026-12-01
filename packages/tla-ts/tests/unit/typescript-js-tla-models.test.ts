@@ -788,9 +788,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("stops where a step uses AsyncResource other than to make its objects", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-resource-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const innerCheck = (innerCheck: string, mode?: "compared") => {
-      const source = `const { AsyncResource } = require("async_hooks");\nlet count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nfunction isPlain() {\n  try {\n    return ${innerCheck};\n  } catch {\n    return false;\n  }\n}\nexports.tick = tick;\nexports.isPlain = isPlain;\n`;
-      const path = join(directory, `${mode ?? "spec"}-${innerCheck.length}.cjs`);
+    const innerCheck = (expression: string, mode?: "compared") => {
+      const source = `const { AsyncResource } = require("async_hooks");\nlet count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nfunction isPlain() {\n  try {\n    return ${expression};\n  } catch {\n    return false;\n  }\n}\nexports.tick = tick;\nexports.isPlain = isPlain;\n`;
+      const path = join(directory, `${mode ?? "spec"}-${expression.length}.cjs`);
       writeFileSync(path, source);
       return checkModel(source, path, mode);
     };

@@ -22,7 +22,8 @@ import {
   SORT_REAL,
 } from "./ast";
 import { getExtendedNumeral } from "./ast-util";
-import { BoolVar, getVar, Literal } from "./literal";
+import type { BoolVar, Literal } from "./literal";
+import { getVar } from "./literal";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { type ConstraintKind, KIND_GE, KIND_LE } from "./lp/constraints";

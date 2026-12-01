@@ -86,6 +86,7 @@ import {
 import { prettyPrint } from "./pretty-print";
 import { getKeyName, untracedExpressions } from "./resolve";
 import { isEnabled, type Runner } from "./successors";
+import type { isElementOf } from "./values";
 import {
   applyFunction,
   applyFunctionWith,
@@ -127,7 +128,6 @@ import {
   getSequenceElements,
   hasLazyKeys,
   hasObservedPass,
-  isElementOf,
   isReceiverEqual,
   isFunctionValue,
   isOverriddenSet,

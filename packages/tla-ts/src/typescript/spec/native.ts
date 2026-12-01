@@ -224,7 +224,7 @@ export const getNativeFunctions = (
   const isReadOnlyParameter = (
     functionNode: FunctionNode,
     index: number,
-    visiting: Set<FunctionNode> = new Set(),
+    visiting = new Set<FunctionNode>(),
   ): boolean => {
     const param = functionNode.parameters[index];
     if (param === undefined || !ts.isIdentifier(param.name) || param.dotDotDotToken !== undefined) {

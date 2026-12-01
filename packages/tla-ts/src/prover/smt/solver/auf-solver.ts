@@ -6,7 +6,7 @@ import { ObjHashtable, ObjMap } from "./hashtable";
 import { FuncInterp, type ProtoModel } from "./proto-model";
 import { RandomGen } from "./random-gen";
 import { RefVector } from "./ref-vector";
-import { Rewriter } from "./rewriter";
+import type { Rewriter } from "./rewriter";
 
 export type Evaluate = (expr: number) => number | null;
 
