@@ -1686,6 +1686,20 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each(["P", "Q"])(
+    "exits 13 when action property %s fails and the behavior graph then fails on the state, as TLC's Worker keeps the code doNextEvalFailed stored",
+    async (property) => {
+      const result = await checkSteps(
+        'Spec == Init /\\ [][Next]_x /\\ WF_x(Next /\\ 1 \\div x > 0)\nP == [][x\' = "a" \\/ x = "a"]_x\nQ == [][Assert(x\' # 1, "boom")]_x\nL == <>(x = 3)',
+        `SPECIFICATION Spec\nPROPERTY ${property}\nPROPERTY L`,
+      );
+      expect([result.failure?.message.split("\n")[0], result.failure?.exitCode]).toEqual([
+        `Evaluating action property ${property} failed.`,
+        13,
+      ]);
+    },
+  );
+
   it("reports the behavior up to a state whose successors fail to evaluate", async () => {
     const result = await checkSteps(
       'Step == Next /\\ Assert(x < 1, "boom")',
