@@ -167,6 +167,7 @@ describe("typed tier matches TLC", () => {
     ["AssumedClosure", 5],
     ["AssumedPaths", 5],
     ["ConstantTables", 151],
+    ["FairDisjuncts", 337],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -233,6 +234,7 @@ describe("typed tier matches TLC", () => {
     ["ParameterProperties", "liveness-violation", "StepLow", [3, 3, 0, 3, 3]],
     ["SparseFunctionSets", "invariant-violation", "Small", [3, 3, 1, 2, 2]],
     ["ActionArguments", "invariant-violation", "Small", [27, 14, 4, 4, 4]],
+    ["FairDisjunctsViolated", "liveness-violation", "AllDone", [337, 64, 0, 7, 5]],
     [
       "RefinedVotes",
       "liveness-violation",

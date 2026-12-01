@@ -481,9 +481,10 @@ export const createLivenessChecks = (
 };
 
 // A fair action <<A>>_v takes a step of the graph that changes v when A is a call that Next
-// splits into and that call took the step, and ENABLED <<A>>_v holds when it took one from the
-// state, constrained or not, as its enumeration in Tool#enabled would find it, unless the call
-// branches where Next stops at the first branch that holds.
+// splits into, or a disjunction or a constantly bounded \E of such calls, and one of those calls
+// took the step, and ENABLED <<A>>_v holds when one took a step from the state, constrained or
+// not, as its enumeration in Tool#enabled would find it, unless the call branches where Next
+// stops at the first branch that holds.
 export const getStepTakers = (
   liveAtoms: LiveAtom[],
   actions: SpecAction[] | undefined,

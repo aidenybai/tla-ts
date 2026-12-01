@@ -638,7 +638,31 @@ export const findCallActions = (
   scope: Scope | undefined,
   actions: SpecAction[],
   environment: Environment,
-) => {
+): SpecAction[] => {
+  if (expression.kind === "Or") {
+    const operands = expression.operands.map((operand) =>
+      findCallActions(operand, scope, actions, environment),
+    );
+    return operands.some((called) => called.length === 0) ? [] : operands.flat();
+  }
+  if (expression.kind === "Exists") {
+    return tryCollect(
+      () => {
+        const splitContext = getSplitContext(environment, scope);
+        const sets = mapBoundSets(expression.bounds, (set) =>
+          getContextElements(evaluate(set, splitContext), set, environment.runtime.version),
+        );
+        const found: SpecAction[] = [];
+        const isMissing = forEachBoundElement(expression.bounds, sets, scope, (boundScope) => {
+          const called = findCallActions(expression.body, boundScope, actions, environment);
+          found.push(...called);
+          return called.length === 0;
+        });
+        return isMissing ? [] : found;
+      },
+      () => [],
+    );
+  }
   const called = isLocallyResolved(expression)
     ? undefined
     : resolveClosure(expression, scope, environment);
