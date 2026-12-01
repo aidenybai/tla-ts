@@ -188,10 +188,10 @@ const schedule = (modules: Map<string, Mule>) => {
     seen.add(name);
     const module = modules.get(name);
     if (!module) throw new TlaProofError(`Module "${name}" not found`);
-    (dependencies.get(name) ?? []).forEach(visit);
+    for (const item of dependencies.get(name) ?? []) visit(item);
     order.push(module);
   };
-  [...modules.keys()].sort(compareNames).forEach(visit);
+  for (const item of [...modules.keys()].sort(compareNames)) visit(item);
   return order;
 };
 

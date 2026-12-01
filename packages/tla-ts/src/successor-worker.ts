@@ -119,7 +119,7 @@ const work = async (data: WorkerData) => {
   ) {
     return end();
   }
-  start.strings.slice(ranked.length).forEach(rankString);
+  for (const item of start.strings.slice(ranked.length)) rankString(item);
   raiseValueFlags(start.flags);
   if (getValueFlags() !== start.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
@@ -128,7 +128,7 @@ const work = async (data: WorkerData) => {
     let received = threads.receiveMessageOnPort(port);
     while (received) {
       const update: WorkerUpdate = received.message;
-      update.strings.forEach(rankString);
+      for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
       update.states.forEach((state, offset) =>
         queued.set(update.first + offset, { state, level: update.levels[offset] }),

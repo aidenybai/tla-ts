@@ -1221,7 +1221,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
       const arity = rule.branches.length - 2;
       if (arity > 7) naryRules.set(`1 ${String(arity).padStart(9, "0")}`, printRecordLemma(arity));
     }
-    tree.subproofs.forEach(collectNaryRules);
+    for (const item of tree.subproofs) collectNaryRules(item);
   };
   for (const lemma of [theorem, ...lemmas.slice(0, -1)]) collectNaryRules(lemma.proof);
   for (const key of [...naryRules.keys()].sort()) write(naryRules.get(key) ?? "");

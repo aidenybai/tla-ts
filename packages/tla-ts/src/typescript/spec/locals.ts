@@ -172,8 +172,8 @@ export const getLocals = (
     ts.forEachChild(child, visit);
   };
   scopes.push(declare(top));
-  parameters.forEach(visit);
-  if (ts.isBlock(body)) body.statements.forEach(visit);
+  for (const item of parameters) visit(item);
+  if (ts.isBlock(body)) for (const item of body.statements) visit(item);
   else visit(body);
   return { slots, constant, top: scopes[0] };
 };

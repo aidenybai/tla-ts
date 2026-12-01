@@ -35,7 +35,9 @@ const CRASH_PHASES: CrashPhase[] = ["run", "compile"];
 
 export const clearCrashNote = (phase: CrashPhase) => sessionStorage.removeItem(getCrashKey(phase));
 
-export const clearCrashNotes = () => CRASH_PHASES.forEach(clearCrashNote);
+export const clearCrashNotes = () => {
+  for (const item of CRASH_PHASES) clearCrashNote(item);
+};
 
 export const takeCrashNote = () => {
   const found = CRASH_PHASES.map((phase) => ({

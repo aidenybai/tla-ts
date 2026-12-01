@@ -633,11 +633,11 @@ export const createLivenessChecker = (
     isTakingSteps: takers.some((taken) => taken.length > 0),
     takeStep: (state, next, action) => {
       startExpansion(state);
-      enabledTakers.get(action)?.forEach((taker) => {
+      for (const taker of enabledTakers.get(action) ?? []) {
         if (!isUnchangedStep(taker.atom, state, next, environment)) {
           expansion.enabled[taker.position] = 1;
         }
-      });
+      }
     },
     storeState: graph.storeState,
     getStateCounts: graph.getStateCounts,

@@ -243,11 +243,11 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
         }
       }
       if (operator.kind === "Internal" && operator.builtin === "Cdot") {
-        expression.args.forEach(recurse);
+        for (const item of expression.args) recurse(item);
         return getInfo(2);
       }
       if (operator.kind === "Internal" && operator.builtin === "Leadsto") {
-        expression.args.forEach(recurse);
+        for (const item of expression.args) recurse(item);
         return getInfo(3, 2);
       }
       return applyOperator(recurse(operator), expression.args.map(recurse), expression);

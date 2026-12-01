@@ -292,10 +292,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         first.getStart(sourceFile),
         next?.kind === ts.SyntaxKind.CommaToken ? next.end : first.end,
       );
-      parameters.slice(1).forEach(visit);
+      for (const item of parameters.slice(1)) visit(item);
       return;
     }
-    parameters.forEach(visit);
+    for (const item of parameters) visit(item);
   };
 
   const visitFunction = (node: ts.SignatureDeclarationBase & { body?: ts.Node }) => {
@@ -414,20 +414,21 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const visitDecorators = (node: ts.Node) => {
-    if (ts.canHaveDecorators(node)) ts.getDecorators(node)?.forEach(visit);
+    if (ts.canHaveDecorators(node)) for (const item of ts.getDecorators(node) ?? []) visit(item);
   };
 
   const visitClass = (node: ts.ClassLikeDeclaration) => {
     replaceToken(getModifier(node, ts.SyntaxKind.AbstractKeyword));
-    node.heritageClauses?.forEach((clause) => {
+    for (const clause of node.heritageClauses ?? []) {
       if (clause.token === ts.SyntaxKind.ImplementsKeyword) replaceNode(clause);
-    });
+    }
     visitDecorators(node);
     replaceAngles(node, node.typeParameters);
-    node.heritageClauses?.forEach((clause) => {
-      if (clause.token === ts.SyntaxKind.ExtendsKeyword) clause.types.forEach(visit);
-    });
-    node.members.forEach(visitClassMember);
+    for (const clause of node.heritageClauses ?? []) {
+      if (clause.token === ts.SyntaxKind.ExtendsKeyword)
+        for (const item of clause.types) visit(item);
+    }
+    for (const item of node.members) visitClassMember(item);
   };
 
   const visitBody = (node: ts.Statement) => {
@@ -492,7 +493,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
             if (last === arrow.type.end - 2) overwrites.set(arrow.type.end - 1, "");
           }
         }
-        arrow.parameters.forEach(visit);
+        for (const item of arrow.parameters) visit(item);
         visit(arrow.body);
         return;
       }
@@ -546,9 +547,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
             replaceNode(first);
             const comma = getNextToken(first.end);
             if (comma !== undefined) replace(comma.start, comma.end);
-            functionNode.parameters.slice(1).forEach(visit);
+            for (const item of functionNode.parameters.slice(1)) visit(item);
           } else {
-            functionNode.parameters.forEach(visit);
+            for (const item of functionNode.parameters) visit(item);
           }
           visit(functionNode.name);
           replaceAnnotation(functionNode, functionNode.type);
@@ -602,7 +603,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         }
         const bindings = declaration.importClause?.namedBindings;
         if (bindings !== undefined && ts.isNamedImports(bindings)) {
-          bindings.elements.forEach(replaceTypeSpecifier);
+          for (const item of bindings.elements) replaceTypeSpecifier(item);
         }
         return;
       }
@@ -615,7 +616,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         }
         const clause = declaration.exportClause;
         if (clause !== undefined && ts.isNamedExports(clause)) {
-          clause.elements.forEach(replaceTypeSpecifier);
+          for (const item of clause.elements) replaceTypeSpecifier(item);
         }
         return;
       }
@@ -681,7 +682,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         const call = node as ts.CallExpression | ts.NewExpression;
         visit(call.expression);
         replaceAngles(call, call.typeArguments);
-        call.arguments?.forEach(visit);
+        for (const item of call.arguments ?? []) visit(item);
         return;
       }
       case ts.SyntaxKind.TaggedTemplateExpression: {
@@ -772,7 +773,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   checkModules(sourceFile.statements);
-  sourceFile.statements.forEach(visit);
+  for (const item of sourceFile.statements) visit(item);
   if (replacements.length === 0 && overwrites.size === 0) return text;
   const units = text.split("");
   replacements.forEach((entry) => {

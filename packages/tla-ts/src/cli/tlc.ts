@@ -823,7 +823,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                     await import("./typescript")
                   ).compileTypeScriptFile(path, parsed.maxSetSize)))
                 : undefined;
-              compiled?.notes.forEach((note) => console.log(note));
+              for (const note of compiled?.notes ?? []) console.log(note);
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
               return await checkSpec(

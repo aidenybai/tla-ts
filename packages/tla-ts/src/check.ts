@@ -2416,7 +2416,7 @@ const searchStates = (
   const lassoIndexes = new Map<number, number>();
   const typedLasso =
     typed?.lasso && lassoSteps.size === typed.lasso.states.length ? typed.lasso : undefined;
-  typedLasso?.states.forEach((entry) => {
+  for (const entry of typedLasso?.states ?? []) {
     const step = lassoSteps.get(entry.index);
     const parent = lassoIndexes.get(entry.parent);
     if (step && parent !== undefined)
@@ -2425,7 +2425,7 @@ const searchStates = (
       entry.index,
       parent === undefined ? states.findIndex(entry.isState) : states.length - 1,
     );
-  });
+  }
   if (typed && typedLasso) adoptTypedSearch(typed);
   // TLC's workers race, so tla-ts expands every state on the first worker, and the other workers keep the registers that TLC's main thread sets in every worker.
   const idleWorker = {

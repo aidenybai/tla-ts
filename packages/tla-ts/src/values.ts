@@ -1964,10 +1964,10 @@ export const normalizeShallowly = (value: Value): void => {
       normalizeShallowly(value.range);
       break;
     case "RecordSet":
-      value.sets.forEach(normalizeShallowly);
+      for (const item of value.sets) normalizeShallowly(item);
       break;
     case "ProductSet":
-      value.factors.forEach(normalizeShallowly);
+      for (const item of value.factors) normalizeShallowly(item);
   }
   sets?.pop();
 };
@@ -5996,7 +5996,7 @@ const fingerprintValue = (value: Value): void => {
       throw createUnfingerprintableError(value);
     }
     if (isSetValue(value)) {
-      toFiniteSet(value).elements.forEach(fingerprintValue);
+      for (const item of toFiniteSet(value).elements) fingerprintValue(item);
       return;
     }
     const functionValue = toFiniteFunction(value);
@@ -6788,7 +6788,7 @@ export const formatFingerprintedState = (
   fingerprinted: Value[],
 ) => {
   const text = formatState(state, previous);
-  fingerprinted.forEach(markNormalized);
+  for (const item of fingerprinted) markNormalized(item);
   return text;
 };
 

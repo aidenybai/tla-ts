@@ -174,7 +174,7 @@ const getModuleOrder = (module: LinkedModule, visited: Set<LinkedModule>): Linke
 
 const createModelValues = (value: ConfigValue) => {
   if (value.kind === "ModelValue") createModelValue(value.name);
-  if (value.kind === "Set") value.elements.forEach(createModelValues);
+  if (value.kind === "Set") for (const item of value.elements) createModelValues(item);
 };
 
 // TLC's instance copy has an OpDefNode of its own, so it reads the [Mod] entries on the body but not a plain entry.

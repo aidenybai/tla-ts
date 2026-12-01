@@ -436,7 +436,7 @@ const prepareLibraryRuntime = (
     const visit = (name: string): void => {
       if (visited.has(name)) return;
       visited.add(name);
-      dependencies.get(name)?.forEach(visit);
+      for (const item of dependencies.get(name) ?? []) visit(item);
     };
     [...library.definitions.values()]
       .filter((definition) => definition.group === group)

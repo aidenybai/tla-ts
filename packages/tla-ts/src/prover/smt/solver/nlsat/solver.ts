@@ -989,7 +989,7 @@ export class NlsatSolver {
       for (const literal of clause.literals) {
         const atom = this.atoms.getAtom(literal);
         if (atom === null) continue;
-        if (isIneqAtom(atom)) atom.polynomials.forEach(collect);
+        if (isIneqAtom(atom)) for (const item of atom.polynomials) collect(item);
         else collect(atom.polynomial);
       }
     const shuffle = Array.from({ length: count }, (_value, index) => index);

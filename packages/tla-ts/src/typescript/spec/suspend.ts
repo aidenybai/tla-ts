@@ -85,11 +85,11 @@ export const suspendDefinitions = (
   const suspending = new Set(SUSPENDING);
   const pending = [...SUSPENDING];
   while (pending.length > 0) {
-    readers.get(pending.pop() ?? "")?.forEach((name) => {
-      if (suspending.has(name)) return;
+    for (const name of readers.get(pending.pop() ?? "") ?? []) {
+      if (suspending.has(name)) continue;
       suspending.add(name);
       pending.push(name);
-    });
+    }
   }
   const isSuspendingLoop = (expression: Expression) =>
     expression.kind === "Record" &&

@@ -76,7 +76,7 @@ export const createTlcRecord = (fields: [string, Value][]) =>
 
 const createCounterExampleRecord = (action: Value[], states: Value[], isConsole = true) => {
   // TLC's CounterExample interns its field names as the class loads, which orders them as strings.
-  ["state", "action", "console"].forEach(rankString);
+  for (const item of ["state", "action", "console"]) rankString(item);
   const fields: [string, Value][] = [
     ["action", createSet(action)],
     ["state", createSet(states)],

@@ -1120,9 +1120,9 @@ const getSymbolArity = (
     if (symbol.kind === "Variable" && symbol.range) {
       variableDeclarations.set(expression, symbol.range);
     }
-    operandApplications.get(expression)?.forEach((application) => {
+    for (const application of operandApplications.get(expression) ?? []) {
       application.operator = symbol.key;
-    });
+    }
     renamedSymbols.set(expression, symbol);
     return symbol.arity;
   }
@@ -2150,7 +2150,7 @@ const isPendingSelectionReported = (
     });
     return true;
   }
-  args?.forEach((argument) => resolveExpression(argument, scope, unit));
+  for (const argument of args ?? []) resolveExpression(argument, scope, unit);
   unit.errors.push({
     location: formatRange(selectorRange),
     message: `Subexpression of  \`${name}' used inside the operator's definition.`,
