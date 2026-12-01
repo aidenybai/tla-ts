@@ -75,7 +75,6 @@ export default defineConfig({
           "unicorn/catch-error-name": "warn",
           "unicorn/filename-case": ["error", { case: "kebabCase" }],
           "unicorn/no-array-for-each": "warn",
-          "unicorn/prefer-set-has": "warn",
           "unicorn/prefer-ternary": "warn",
           "tla-ts/boolean-prefix": "warn",
           "tla-ts/no-abbreviations": "warn",
