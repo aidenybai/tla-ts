@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_03868 failed.
     2266:0 The first argument of < should be an integer, but instead it is:
-    Nat \ {}
+    Nat \ ({})
 ---*)

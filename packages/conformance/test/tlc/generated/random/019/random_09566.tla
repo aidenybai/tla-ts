@@ -17,5 +17,5 @@ Test == PrintT([b14854 \in ((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![2] = 2147483
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b14854 \in {1, 7} \cup Nat |-> <expression line 14, col 128 to line 14, col 266 of module random_09566>]'
+  transcript: '| [b14854 \in ({1, 7}) \cup Nat |-> <expression line 14, col 128 to line 14, col 266 of module random_09566>]'
 ---*)

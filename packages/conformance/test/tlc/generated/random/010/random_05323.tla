@@ -17,5 +17,5 @@ Test == PrintT([b8234 \in (((DOMAIN [x \in Nat |-> x + 1]) \cup (2..1 \ {})) \ {
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b8234 \in Nat \ {2} |-> <expression line 14, col 137 to line 14, col 251 of module random_05323>]'
+  transcript: '| [b8234 \in Nat \ ({2}) |-> <expression line 14, col 137 to line 14, col 251 of module random_05323>]'
 ---*)

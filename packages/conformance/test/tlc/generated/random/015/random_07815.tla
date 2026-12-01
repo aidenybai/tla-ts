@@ -17,5 +17,5 @@ Test == PrintT([b12061 \in ({b12062 \in (2..1 \cup (SUBSET {1})) : ({1, 2} \subs
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b12061 \in {{}, {1}} \ {0, 3} |-> <expression line 14, col 142 to line 14, col 251 of module random_07815>]'
+  transcript: '| [b12061 \in ({{}, {1}}) \ ({0, 3}) |-> <expression line 14, col 142 to line 14, col 251 of module random_07815>]'
 ---*)

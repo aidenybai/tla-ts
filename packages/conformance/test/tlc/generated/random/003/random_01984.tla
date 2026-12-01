@@ -22,6 +22,6 @@ all:
     Attempted to enumerate S \cup T when S:
     Nat
     and T:
-    {1, 2} \cup <<3, 1, 2>>
+    ({1, 2}) \cup <<3, 1, 2>>
     are not both enumerable
 ---*)

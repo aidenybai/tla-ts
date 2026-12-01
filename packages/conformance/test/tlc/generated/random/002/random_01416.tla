@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_01416 failed.
     2283:0 The argument of Head should be a sequence, but instead it is:
-    {1} \cup {{}, {1}}
+    ({1}) \cup ({{}, {1}})
 ---*)

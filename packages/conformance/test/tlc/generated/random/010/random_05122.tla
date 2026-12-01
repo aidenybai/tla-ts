@@ -17,5 +17,5 @@ Test == PrintT([b7967 \in ((({1, 2} \ {2, 1, 3}) \ (1..3 \cup {2, 1, 3})) \cup (
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b7967 \in {1, 2, 3} \cup Nat \cap {1} \cup {{}, {1}} |-> <expression line 14, col 137 to line 14, col 189 of module random_05122>]'
+  transcript: '| [b7967 \in (({1, 2, 3}) \cup Nat) \cap (({1}) \cup ({{}, {1}})) |-> <expression line 14, col 137 to line 14, col 189 of module random_05122>]'
 ---*)

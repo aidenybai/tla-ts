@@ -17,5 +17,5 @@ Test == PrintT([b3587 \in (([a |-> TRUE, b |-> TRUE] \cap ((SUBSET {1}) \cup 2..
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b3587 \in {8} \cup [a |-> TRUE, b |-> TRUE] \cap {{}, {1}} |-> <expression line 14, col 126 to line 14, col 180 of module random_02273>]'
+  transcript: '| [b3587 \in ({8}) \cup ([a |-> TRUE, b |-> TRUE] \cap ({{}, {1}})) |-> <expression line 14, col 126 to line 14, col 180 of module random_02273>]'
 ---*)

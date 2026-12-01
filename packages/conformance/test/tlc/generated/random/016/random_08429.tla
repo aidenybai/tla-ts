@@ -23,6 +23,6 @@ all:
     public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),
     but it produced the following error:
     Attempted to enumerate S \ T when S:
-    [a |-> {1} \cup {{}, {1}} \ {}, b |-> TRUE]
+    [a |-> (({1}) \cup ({{}, {1}})) \ ({}), b |-> TRUE]
     is not enumerable.
 ---*)

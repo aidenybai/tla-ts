@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { TLC_JAR } from "./hosts";
 
-const REVISION = "309e489a512e8017f1cdc8388fa6a5e8a01cf597";
+const REVISION = "40a7882d69f4d99c29b431d53345417a17812625";
 
 const getJarRevision = () =>
   spawnSync("unzip", ["-p", TLC_JAR, "META-INF/MANIFEST.MF"], {
