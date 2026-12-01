@@ -116,6 +116,12 @@ const STYLE = `
 .chart .lit.out:not(.bug) .head { fill: var(--fg); }
 .chart .step.lit.out:not(.bug) text { fill: var(--fg); }
 .chart .selected .card { stroke: var(--fg); stroke-width: 1.5; }
+.chart [data-from], .chart .step { cursor: pointer; }
+.chart [data-from].selected:not(.bug) .curve { stroke: var(--fg); stroke-width: 2; }
+.chart [data-from].selected .curve { stroke-width: 2; }
+.chart [data-from].selected:not(.bug) .head { fill: var(--fg); }
+.chart .step.selected:not(.bug) text { fill: var(--fg); }
+.chart .step.selected text { font-weight: 500; }
 .chart.smooth { transition: transform 220ms cubic-bezier(0.25, 1, 0.5, 1); }
 @media (prefers-reduced-motion: reduce) { .chart.smooth { transition: none; } }
 .chart .bug .curve { stroke: var(--red); }
@@ -242,10 +248,23 @@ export interface StateDetail {
   total: number;
 }
 
+export interface StepDetail {
+  label: string;
+  fromId: string;
+  toId: string;
+  from: string;
+  to: string;
+  calls: string[];
+  total: number;
+  changes: { name: string; values: string[] }[];
+  rules: string[];
+}
+
 export const startViewer = (
   root: ParentNode & { hidden?: boolean },
   curve: typeof getCurve,
   details: Record<string, StateDetail>,
+  stepDetails: Record<string, StepDetail>,
 ) => {
   const canvas = root.querySelector<HTMLElement>(".canvas");
   const chart = root.querySelector<SVGSVGElement>(".canvas > svg");
@@ -444,7 +463,13 @@ export const startViewer = (
     return element;
   };
   const picked = new Set<SVGGElement>();
+  let pickedLink = -1;
   const select = (next: SVGGElement[]) => {
+    links[pickedLink]?.classList.remove("selected");
+    labels[pickedLink]?.classList.remove("selected");
+    pickedLink = -1;
+    const heading = panel.querySelector("h2");
+    if (heading) heading.textContent = "State";
     for (const found of picked) found.classList.remove("selected");
     picked.clear();
     for (const found of next) {
@@ -595,7 +620,79 @@ export const startViewer = (
     panel.scrollTop = 0;
   };
 
+  const getBlock = (title: string, count: string, children: Node[]) =>
+    make("section", "", "", [
+      make("header", "", "", [make("h3", "", title, []), make("span", "count", count, [])]),
+      ...children,
+    ]);
+  const selectLink = (position: number) => {
+    select([]);
+    const link = links[position];
+    const isBack = link.dataset.up === "true" && link.dataset.side !== "true";
+    const source = cells[Number(isBack ? link.dataset.to : link.dataset.from)];
+    const target = cells[Number(isBack ? link.dataset.from : link.dataset.to)];
+    const detail = stepDetails[`${source.dataset.state} ${target.dataset.state}`];
+    if (detail === undefined) return;
+    pickedLink = position;
+    link.classList.add("selected");
+    labels[position].classList.add("selected");
+    panel.hidden = false;
+    const heading = panel.querySelector("h2");
+    if (heading) heading.textContent = "Step";
+    const getEnd = (name: string, end: SVGGElement) => {
+      const box = make("button", "box", name, []);
+      box.title = name;
+      box.addEventListener("click", () => select([end]));
+      return make("li", "", "", [box]);
+    };
+    panel.querySelector(".detail-body")?.replaceChildren(
+      getBlock(detail.label, "", [
+        make(
+          "p",
+          "line",
+          detail.total === 1 ? "1 transition" : `${detail.total} transitions merged`,
+          [],
+        ),
+      ]),
+      ...(detail.rules.length === 0
+        ? []
+        : [
+            getBlock(
+              "Issue",
+              "",
+              detail.rules.map((rule) =>
+                make("p", "line broken", `✕ On the shortest path to ${rule}`, []),
+              ),
+            ),
+          ]),
+      getBlock("From and to", "", [
+        make("ol", "chain", "", [getEnd(detail.from, source), getEnd(detail.to, target)]),
+      ]),
+      getBlock("Calls", String(detail.calls.length), [
+        make(
+          "ul",
+          "rows",
+          "",
+          detail.calls.map((call) => make("li", "", "", [make("span", "box", call, [])])),
+        ),
+      ]),
+      getBlock("Changes", String(detail.changes.length), [
+        make(
+          "dl",
+          "rows changes",
+          "",
+          detail.changes.flatMap((change) => [
+            make("dt", "", change.name, []),
+            make("dd", "", change.values.join("\n"), []),
+          ]),
+        ),
+      ]),
+    );
+    panel.scrollTop = 0;
+  };
+
   let dragged: SVGGElement | null = null;
+  let pressedLink = -1;
   let marquee: HTMLElement | null = null;
   let isDragging = false;
   let isAdding = false;
@@ -605,6 +702,8 @@ export const startViewer = (
   canvas.addEventListener("pointerdown", (event) => {
     if (!(event.target instanceof Element) || event.target.closest(".controls, .detail")) return;
     dragged = event.target.closest<SVGGElement>("[data-cell]");
+    const pressed = event.target.closest<SVGGElement>("[data-from], .step");
+    pressedLink = pressed === null ? -1 : Math.max(links.indexOf(pressed), labels.indexOf(pressed));
     isAdding = event.shiftKey;
     isDragging = true;
     travel = 0;
@@ -656,7 +755,8 @@ export const startViewer = (
       marquee.remove();
     } else if (isDragging && travel < 4) {
       const cell = dragged;
-      if (cell === null) select([]);
+      if (cell === null && pressedLink >= 0) selectLink(pressedLink);
+      else if (cell === null) select([]);
       else if (isAdding) {
         select(
           picked.has(cell) ? [...picked].filter((found) => found !== cell) : [...picked, cell],

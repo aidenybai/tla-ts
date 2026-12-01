@@ -5,7 +5,14 @@ import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 // eslint-disable-next-line import/extensions
-import { DOTS, drawChart, getCurve, startViewer, type StateDetail } from "./draw.ts";
+import {
+  DOTS,
+  drawChart,
+  getCurve,
+  startViewer,
+  type StateDetail,
+  type StepDetail,
+} from "./draw.ts";
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
 type Variables = Record<string, Value>;
@@ -58,8 +65,8 @@ const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(
 const getAssignments = (lines: string) =>
   lines
     .trim()
-    .split("\n")
-    .map((line) => line.replace(/^\/\\ /, ""));
+    .split(/\n(?=\/\\ )/)
+    .map((part) => part.replace(/^\/\\ /, "").replaceAll(/\s+/g, " "));
 
 // Reads a TLA+ value as TLC prints it: a tuple and a set become arrays, a record and a function become objects.
 const readValue = (text: string): Value => {
@@ -185,6 +192,7 @@ const chartIds = new Map([...members.keys()].map((key, index) => [key, `s${index
 const getChartId = (id: string) => chartIds.get(getKey(id)) ?? "";
 
 const arrows = new Map<string, Set<string>>();
+const merged = new Map<string, { from: ModelState; target: ModelState; action: string }[]>();
 const hidden = new Set<string>();
 for (const step of steps) {
   const from = states.get(step.fromId);
@@ -198,6 +206,7 @@ for (const step of steps) {
   }
   const key = `${getChartId(from.id)} --> ${getChartId(target.id)}`;
   arrows.set(key, (arrows.get(key) ?? new Set()).add(label));
+  merged.set(key, [...(merged.get(key) ?? []), { from, target, action: step.action }]);
 }
 
 const bugPathIds = new Set(
@@ -441,6 +450,62 @@ const details: Record<string, StateDetail> = Object.fromEntries(
     ];
   }),
 );
+const stepDetails: Record<string, StepDetail> = Object.fromEntries(
+  [...arrows].map((arrow) => {
+    const [fromId, toId] = arrow[0].split(" --> ");
+    const found = merged.get(arrow[0]) ?? [];
+    const names = [
+      ...new Set(found.flatMap((step) => step.from.lines.map((line) => line.split(" = ")[0]))),
+    ];
+    return [
+      `${fromId} ${toId}`,
+      {
+        label: [...arrow[1]].join(", "),
+        fromId,
+        toId,
+        from: labelsById.get(fromId) ?? "",
+        to: labelsById.get(toId) ?? "",
+        calls: [...new Set(found.map((step) => step.action))],
+        total: found.length,
+        changes: names.flatMap((name) => {
+          const getValue = (state: ModelState) =>
+            state.lines.find((line) => line.startsWith(`${name} = `))?.slice(name.length + 3) ?? "";
+          const values = [
+            ...new Set(
+              found.flatMap((step) =>
+                getValue(step.from) === getValue(step.target)
+                  ? []
+                  : [`${getValue(step.from)} → ${getValue(step.target)}`],
+              ),
+            ),
+          ];
+          return values.length === 0
+            ? []
+            : [
+                {
+                  name,
+                  values:
+                    values.length > MOST_VALUES
+                      ? [...values.slice(0, MOST_VALUES), `+${values.length - MOST_VALUES} more`]
+                      : values,
+                },
+              ];
+        }),
+        rules: bugPaths.flatMap((trace) =>
+          trace.texts
+            .slice(1)
+            .some(
+              (text, index) =>
+                `${getChartId(idsByText.get(trace.texts[index]) ?? "")} --> ${getChartId(idsByText.get(text) ?? "")}` ===
+                arrow[0],
+            )
+            ? [trace.rule]
+            : [],
+        ),
+      },
+    ];
+  }),
+);
 const PAGE_DARK =
   "--background: #111110; --foreground: #eeeeec; --faint: #8a8982; --panel: #191918; --ring: rgb(238 238 236 / 0.113); --input: #3b3a37; --destructive: #ff6b6b; --success: #85e89d; color-scheme: dark;";
 const escapeHtml = (text: string) =>
@@ -475,6 +540,8 @@ p { margin: 0; }
 .detail > header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--ring); }
 .detail h2, .detail h3 { margin: 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 20px; }
 [hidden] { display: none !important; }
+.detail .rows.changes { gap: 8px; }
+.detail .rows.changes dd { white-space: pre-wrap; }
 .detail-close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
 .detail-close:hover { color: var(--foreground); }
 .detail-body { display: flex; flex: 1; flex-direction: column; gap: 24px; min-height: 0; padding: 16px; overflow-y: auto; }
@@ -500,7 +567,8 @@ p { margin: 0; }
 .detail .chain li + li::before { content: ""; width: 1px; height: 12px; margin: 0 0 0 12px; background: var(--input); }
 .detail .chain li + li .box { position: relative; }
 .detail .chain li + li .box::before { content: ""; position: absolute; top: -6px; left: 8px; border: solid transparent; border-width: 5px 3.5px 0; border-top-color: var(--input); }
-.detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font: 12px/16px "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.detail dl { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 4px 14px; margin: 0; font: 12px/16px "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.detail dt { overflow-wrap: anywhere; }
 .detail dd { margin: 0; color: var(--foreground); overflow-wrap: anywhere; }
 .detail dd.varies { color: var(--faint); }
 .detail .rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -529,7 +597,7 @@ ${svg}
 <button type="button" class="fit" aria-label="Fit to view">&#x26F6;</button>
 </div>
 </div>
-<script>(${startViewer.toString()})(document, ${getCurve.toString()}, ${JSON.stringify(details).replaceAll("<", "\\u003c")})</script>
+<script>(${startViewer.toString()})(document, ${getCurve.toString()}, ${JSON.stringify(details).replaceAll("<", "\\u003c")}, ${JSON.stringify(stepDetails).replaceAll("<", "\\u003c")})</script>
 </html>
 `;
 writeFileSync(join(outPath, "chart.svg"), svg);
