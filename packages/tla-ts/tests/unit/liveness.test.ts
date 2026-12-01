@@ -244,6 +244,35 @@ describe("liveness matches TLC", () => {
   });
 
   it.each([
+    ["a function of Nat", "[n \\in 0..2 |-> n]", "[i \\in 0..2 |-> 3]", "NatId"],
+    ["a filter of Nat", "{1}", "{3}", "{n \\in Nat : n > 5}"],
+  ])(
+    "skips a successor it can't compare with another under a VIEW, %s, as TLC's SetOfStates catches the TLCRuntimeException",
+    async (_label, initial, first, second) => {
+      const result = await check({
+        source: [
+          "---- MODULE Incomparable ----",
+          "EXTENDS Naturals",
+          "VARIABLES x, g",
+          "NatId[n \\in Nat] == IF n = 0 THEN 0 ELSE NatId[n - 1] + 1",
+          `Init == x = 0 /\\ g = ${initial}`,
+          `Next == (x' = x /\\ g' = ${first}) \\/ (x' = x /\\ g' = ${second})`,
+          "View == x",
+          "Spec == Init /\\ [][Next]_<<x, g>>",
+          "Prop == []<>(x = 0)",
+          "====",
+        ].join("\n"),
+        config: "SPECIFICATION Spec\nVIEW View\nPROPERTY Prop",
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        3,
+        1,
+      ]);
+    },
+  );
+
+  it.each([
     ["ViewMerged", []],
     ["ViewMergedOnward", ["  \\/ x = 3 /\\ x' = 6 /\\ y' = y"]],
   ])(

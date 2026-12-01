@@ -1,4 +1,4 @@
-import { TlaEvaluationError } from "./errors";
+import { isVirtualMachineError, TlaEvaluationError, TlaStackOverflowError } from "./errors";
 import { isExpressionImpure } from "./dependencies";
 import { hasRepeatedEffects, type Environment } from "./evaluate";
 import {
@@ -26,6 +26,7 @@ import {
 import { findCallActions, type SpecAction } from "./spec-description";
 import { hasLateBranches } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
+import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
 import { isSameValue, type Value } from "./values";
 
@@ -197,8 +198,22 @@ const isCycleConstrained = (solution: Solution) =>
   solution.promises.some((promise) => containsAlways(promise.body)) ||
   solution.models.some((model) => !isEmptyModel(model));
 
-const isSameState = (left: Value[], right: Value[]) =>
-  left.every((value, position) => isSameValue(value, right[position]));
+const isSameState = (left: Value[], right: Value[]) => {
+  try {
+    return left.every((value, position) => isSameValue(value, right[position]));
+  } catch (error) {
+    // TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
+    if (
+      !(error instanceof TlaEvaluationError) ||
+      error instanceof TlaStackOverflowError ||
+      isVirtualMachineError(error) ||
+      isEvalException(error)
+    ) {
+      throw error;
+    }
+    return false;
+  }
+};
 
 const removeRepeats = (path: number[]) =>
   path.filter((node, position) => position === 0 || path[position - 1] !== node);
