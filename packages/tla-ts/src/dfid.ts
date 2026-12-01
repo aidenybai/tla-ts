@@ -22,7 +22,12 @@ import {
   type TraceSpecOutput,
 } from "./search";
 import { createLivenessDump, createStateWriter } from "./state-graph";
-import { forEachInitialState, forEachSuccessor, getSuccessors, type Successor } from "./successors";
+import {
+  findMatchingSuccessor,
+  forEachInitialState,
+  forEachSuccessor,
+  type Successor,
+} from "./successors";
 import {
   formatNestedMessage,
   formatTlcDate,
@@ -203,10 +208,15 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const covered = coverage && addActionCoverage(coverage, environment, description);
   // Deviation from TLC: TLCExt#pickSuccessor casts the DFID checker to ModelChecker and fails, so tla-ts asks as model checking does.
   runtime.getSuccessorAction = (state, next) =>
-    nextActions.find((action) =>
-      getSuccessors(action.expression, state, environment, action.scope).some((successor) =>
-        successor.state.every((value, index) => isSameValue(value, next[index])),
-      ),
+    nextActions.find(
+      (action) =>
+        findMatchingSuccessor(
+          action.expression,
+          state,
+          environment,
+          (successor) => successor.state.every((value, index) => isSameValue(value, next[index])),
+          action.scope,
+        ) !== undefined,
     );
   const statuses = new Map<bigint, number>();
   const fingerprintSet = { level: 1, leveled: 0, buckets: INITIAL_BUCKETS };

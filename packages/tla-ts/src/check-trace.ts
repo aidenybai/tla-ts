@@ -6,7 +6,7 @@ import { isImpure, type Environment, type State } from "./evaluate";
 import { getStateHash, isSameState } from "./fingerprints";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
-import { getSuccessors, type Successor } from "./successors";
+import { findMatchingSuccessor, type Successor } from "./successors";
 import { isEvalException } from "./tlc/messages";
 import {
   createModelValue,
@@ -394,8 +394,12 @@ export const createTraceBuilder = (context: TraceContext) => {
   const findTraceSuccessor = (state: Value[], isMatch: (successor: Successor) => boolean) =>
     captureOutput(() => {
       for (const action of context.nextActions) {
-        const successor = getSuccessors(action.expression, state, environment, action.scope).find(
+        const successor = findMatchingSuccessor(
+          action.expression,
+          state,
+          environment,
           isMatch,
+          action.scope,
         );
         if (successor) return { ...successor, action: successor.action ?? action.name };
       }
