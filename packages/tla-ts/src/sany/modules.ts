@@ -157,7 +157,7 @@ CopiesIn(e, B) ==
 `;
 
 // TLC 1.7.4's TLC.tla lacks this note, which moves the definitions below it.
-export const TLC_GET_ALL = `(*                                                                       *)
+export const TLC_GET_ALL = `(*                                                                         *)
 (* TLCGet("all") collects the values of every worker thread, indexed by i  *)
 (* and then by worker.  The other workers keep running while it does so,   *)
 (* so the result is not an atomic snapshot: it may combine values that     *)
