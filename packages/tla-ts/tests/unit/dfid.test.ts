@@ -305,6 +305,24 @@ it("exits with 75 after an initial state's invariant fails to evaluate, unlike T
   ]);
 });
 
+// Deviation from TLC: MP#replaceString stops at the StackOverflowError's null message, so DFIDModelChecker prints "%1%\nWhile working on the initial state:\n%2%".
+it("reports a stack overflow in an initial state's invariant with the text TLC's ModelChecker prints, unlike its DFIDModelChecker", () => {
+  const outputs: DepthFirstOutput[] = [];
+  checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nRECURSIVE Spin(_)\nSpin(n) == IF n = -1 THEN 0 ELSE Spin(n + 1)\nInit == x = 0\nNext == x' = x\nInv == Spin(x) = 0\n====",
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    maxDepth: 3,
+    isTool: true,
+    onOutput: (output) => outputs.push(output),
+  });
+  expect(outputs.find((output) => output.kind === "message")).toMatchObject({
+    code: 2102,
+    toolMessage:
+      "This was a Java StackOverflowError. It was probably the result\nof an incorrect recursive function definition that caused TLC to enter\nan infinite loop when trying to compute the function or its application\nto an element in its putative domain.\nWhile working on the initial state:\nx = 0\n",
+  });
+});
+
 it("leaves the header of the liveness graph that TLC opens before it refuses to check liveness", () => {
   const written = new Map<string, string>();
   checkDepthFirst({

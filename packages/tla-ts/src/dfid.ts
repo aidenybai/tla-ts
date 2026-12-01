@@ -737,7 +737,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     message(
       initialState ? MESSAGE_CODE.initialState : MESSAGE_CODE.general,
       `${prefix}${inner.message}${suffix}`,
-      `${prefix}${formatNestedMessage(inner.message, true)}${suffix}`,
+      // Deviation from TLC: MP#replaceString stops at a StackOverflowError's null message, so DFIDModelChecker prints %1% and %2%, where ModelChecker prints this text.
+      `${prefix}${initialState && inner instanceof TlaStackOverflowError ? inner.message : formatNestedMessage(inner.message, true)}${suffix}`,
     );
     generatedCount = 0;
     initialEntries.length = 0;
