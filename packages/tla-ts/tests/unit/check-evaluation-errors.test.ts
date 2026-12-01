@@ -6214,7 +6214,7 @@ describe("evaluation errors match TLC", () => {
   it.each([
     [
       "x' = x /\\ <<0, 1>> \\in [a : ([a : 0..x, b : Nat] \\cap [{x} -> {}])]",
-      "Attempted to check if non-record\n<<0, 1>>\nis in the set of records:\n[a: [a: 0..0, b: Nat] \\cap {}]",
+      "Attempted to check if non-record\n<<0, 1>>\nis in the set of records:\n[a: ([a: 0..0, b: Nat]) \\cap ({})]",
       [
         "Line 5, column 9 to line 5, column 75 in M",
         "Line 5, column 9 to line 5, column 14 in M",
@@ -6224,7 +6224,7 @@ describe("evaluation errors match TLC", () => {
     ],
     [
       'x\' = x /\\ <<1, x>> \\notin SUBSET ([a : {"a", "b"}, b : {"a", "b"}] \\ {x, 1})',
-      'Attempted to check if the non-enumerable value\n<<1, 0>>\nis element of\nSUBSET {[a |-> "a", b |-> "a"], [a |-> "a", b |-> "b"], [a |-> "b", b |-> "a"], [a |-> "b", b |-> "b"]} \\ {0, 1}',
+      'Attempted to check if the non-enumerable value\n<<1, 0>>\nis element of\nSUBSET (({[a |-> "a", b |-> "a"], [a |-> "a", b |-> "b"], [a |-> "b", b |-> "a"], [a |-> "b", b |-> "b"]}) \\ ({0, 1}))',
       [
         "Line 5, column 9 to line 5, column 84 in M",
         "Line 5, column 9 to line 5, column 14 in M",

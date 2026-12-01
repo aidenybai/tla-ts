@@ -6315,15 +6315,46 @@ const writeItems = (
   }
 };
 
+// TLC parenthesizes an operand of \cup, \cap or \ that is an EnumerableValue, {1} too, but not Nat or Seq(S).
+const ENUMERABLE_SET_KINDS = new Set<ObjectValue["kind"]>([
+  "Set",
+  "MixedSet",
+  "Interval",
+  "Subset",
+  "FunctionSet",
+  "RecordSet",
+  "ProductSet",
+  "SetOperation",
+  "FilteredSet",
+  "Union",
+]);
+
+const isParenthesizedOperand = (value: Value) =>
+  !isVersion174 && typeof value === "object" && ENUMERABLE_SET_KINDS.has(value.kind);
+
+const writeParenthesized = (
+  writer: ValueWriter,
+  value: Value,
+  isStrict: boolean,
+  isParenthesized: boolean,
+) => {
+  if (isParenthesized) writeText(writer, "(");
+  writeInner(writer, value, isStrict, false);
+  if (isParenthesized) writeText(writer, ")");
+};
+
 const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolean) => {
   switch (value.kind) {
-    case "Subset": {
-      const isInterval = typeof value.base === "object" && value.base.kind === "Interval";
-      writeText(writer, isInterval ? "SUBSET (" : "SUBSET ");
-      writeInner(writer, value.base, isStrict, false);
-      if (isInterval) writeText(writer, ")");
-      return;
-    }
+    case "Subset":
+      writeText(writer, "SUBSET ");
+      // Deviation from TLC 1.7.4: it prints SUBSET (S \cup T) as SUBSET S \cup T, which means (SUBSET S) \cup T.
+      return writeParenthesized(
+        writer,
+        value.base,
+        isStrict,
+        typeof value.base === "object" &&
+          (value.base.kind === "Interval" || value.base.kind === "SetOperation"),
+      );
     case "FunctionSet":
       writeText(writer, "[");
       writeInner(writer, value.domain, isStrict, false);
@@ -6342,9 +6373,9 @@ const writeLazySet = (writer: ValueWriter, value: LazySetValue, isStrict: boolea
       writeItems(writer, value.factors, " \\X ", isStrict, false);
       return writeText(writer, ")");
     case "SetOperation":
-      writeInner(writer, value.left, isStrict, false);
+      writeParenthesized(writer, value.left, isStrict, isParenthesizedOperand(value.left));
       writeText(writer, ` ${value.operator} `);
-      return writeInner(writer, value.right, isStrict, false);
+      return writeParenthesized(writer, value.right, isStrict, isParenthesizedOperand(value.right));
     case "FilteredSet":
       writeText(writer, value.source ? `{${value.source.names} \\in ` : "{x \\in ");
       writeInner(writer, value.base, isStrict, false);
