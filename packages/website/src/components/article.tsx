@@ -118,7 +118,7 @@ const ArticleTitle = (props: PartProps) => (
 );
 
 const ArticleBody = (props: PartProps) => (
-  <div className="mt-4 flex flex-col gap-12">{props.children}</div>
+  <div className="mt-4 flex flex-col gap-4">{props.children}</div>
 );
 
 export const Article = {
