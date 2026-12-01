@@ -9,7 +9,7 @@ You write the chart. tla-ts checks it against the code and marks what breaks.
 
 `state-diagram.ts` runs tla-ts on a file, finds every state the code can reach, and asks your view what to call each one. It writes three files:
 
-- `chart.html` draws the chart the way the tla-ts playground draws states: a tree from the start state, with a dashed box where a step returns to a state already shown.
+- `chart.svg` draws the chart in the tla-ts playground's style, with the shortest path to each bug in red. The script writes it when it finds `pele@1.9.0` installed in the `--out` folder or a folder above it.
 - `chart.mmd` holds the same chart as a Mermaid `stateDiagram-v2`.
 - `report.md` gives the shortest path to each rule that breaks.
 
@@ -25,7 +25,7 @@ You write the chart. tla-ts checks it against the code and marks what breaks.
    ```
 
 5. Read `report.md` and `chart.mmd`. Revise the view until the chart has about 20 arrows or fewer and reads without the code.
-6. Give the user the path of `chart.html`, and `chart.mmd` in a `mermaid` code block. Give one line per broken rule with the numbered path from `report.md`.
+6. Give the user `chart.svg`, and `chart.mmd` in a `mermaid` code block. Give one line per broken rule with the numbered path from `report.md`.
 
 ## Write the view
 
@@ -60,7 +60,7 @@ Follow these rules when you write it:
 
 ## Read the chart
 
-- A red box breaks a rule. When a rule breaks, `chart.html` dims every step that is not on the shortest path to it.
+- A red box breaks a rule. In `chart.svg`, the red arrows are the shortest path to it.
 - A box with a red border holds some states that break a rule and some that pass.
 - A step that stays inside one box is not drawn.
 - The check goes on past a broken rule, so the chart shows the states after a bug too.
