@@ -305,7 +305,7 @@ describe("printing matches TLC", () => {
       undefined,
     ],
     [
-      "(SUBSET (1..5) \\ {s \\in SUBSET (1..5) : Cardinality(s) <= 1 /\\ PrintT(s)}) = {}",
+      "((SUBSET (1..5)) \\ {s \\in SUBSET (1..5) : Cardinality(s) <= 1 /\\ PrintT(s)}) = {}",
       ["{}", "{1}", "{2}", "{3}", "{4}", "{5}"],
       "Attempted to construct a set with too many elements (>10).",
       10,
@@ -478,7 +478,7 @@ describe("printing matches TLC", () => {
     const lines: string[] = [];
     const result = await check({
       source:
-        "---- MODULE M ----\nEXTENDS Naturals, TLC\nASSUME (SUBSET (1..5) \\cup {s \\in SUBSET (1..2) : PrintT(s)}) = {}\n====",
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nASSUME ((SUBSET (1..5)) \\cup {s \\in SUBSET (1..2) : PrintT(s)}) = {}\n====",
       config: "",
       maxSetSize: 33,
       onPrint: (text) => lines.push(text),

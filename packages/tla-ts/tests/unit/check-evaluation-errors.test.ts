@@ -502,10 +502,10 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
-    ['{1} # ((UNION {1..2, {x}} \\ {"a"}) \\ {x})', ["SetEnumeration", "SetEnumeration"]],
-    ['{1} # UNION {UNION {1..2, {x}} \\ {"a"}}', ["SetEnumeration", "SetEnumeration"]],
+    ['{1} # (((UNION {1..2, {x}}) \\ {"a"}) \\ {x})', ["SetEnumeration", "SetEnumeration"]],
+    ['{1} # UNION {(UNION {1..2, {x}}) \\ {"a"}}', ["SetEnumeration", "SetEnumeration"]],
     [
-      '<<{1}>> # <<((UNION {1..2, {x}} \\ {"a"}) \\ {x})>>',
+      '<<{1}>> # <<(((UNION {1..2, {x}}) \\ {"a"}) \\ {x})>>',
       ["Tuple", "SetEnumeration", "SetEnumeration"],
     ],
   ])(
@@ -5219,13 +5219,13 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
-      "x' = x /\\ \\A e \\in ((SUBSET {1, 2} \\ {{}}) \\cup SUBSET (1..3)) : TRUE",
+      "x' = x /\\ \\A e \\in (((SUBSET {1, 2}) \\ {{}}) \\cup SUBSET (1..3)) : TRUE",
       BOUND_EXCEPTION,
       [],
     ],
-    ["x' = x /\\ \\A e \\in (SUBSET (1..4) \\ {{}}) : TRUE", BOUND_EXCEPTION, []],
+    ["x' = x /\\ \\A e \\in ((SUBSET (1..4)) \\ {{}}) : TRUE", BOUND_EXCEPTION, []],
     [
-      "x' = Cardinality(CHOOSE e \\in (SUBSET (1..4) \\cap SUBSET (1..4)) : TRUE)",
+      "x' = Cardinality(CHOOSE e \\in ((SUBSET (1..4)) \\cap SUBSET (1..4)) : TRUE)",
       BOUND_EXCEPTION,
       [],
     ],
@@ -5362,23 +5362,23 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      'x\' \\in ((SUBSET {1, "a"} \\cup {}) \\ {})',
+      'x\' \\in (((SUBSET {1, "a"}) \\cup {}) \\ {})',
       [
-        "Line 5, column 9 to line 5, column 47 in M",
-        "Line 5, column 17 to line 5, column 46 in M",
-        "Line 5, column 18 to line 5, column 40 in M",
-        "Line 5, column 25 to line 5, column 32 in M",
+        "Line 5, column 9 to line 5, column 49 in M",
+        "Line 5, column 17 to line 5, column 48 in M",
+        "Line 5, column 18 to line 5, column 42 in M",
+        "Line 5, column 26 to line 5, column 33 in M",
       ],
     ],
     [
-      'x\' = x /\\ \\A e \\in (SUBSET {1, "a"} \\ {}) : TRUE',
+      'x\' = x /\\ \\A e \\in ((SUBSET {1, "a"}) \\ {}) : TRUE',
       [
-        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 58 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 56 in M",
-        "Line 5, column 29 to line 5, column 48 in M",
-        "Line 5, column 29 to line 5, column 43 in M",
-        "Line 5, column 36 to line 5, column 43 in M",
+        "Line 5, column 19 to line 5, column 58 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 30 to line 5, column 44 in M",
+        "Line 5, column 37 to line 5, column 44 in M",
       ],
     ],
     [
@@ -5449,12 +5449,12 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      'x\' = CHOOSE e \\in (SUBSET {1} \\ {1, "a"}) : TRUE',
+      'x\' = CHOOSE e \\in ((SUBSET {1}) \\ {1, "a"}) : TRUE',
       [
-        "Line 5, column 9 to line 5, column 56 in M",
-        "Line 5, column 14 to line 5, column 56 in M",
-        "Line 5, column 28 to line 5, column 48 in M",
-        "Line 5, column 41 to line 5, column 48 in M",
+        "Line 5, column 9 to line 5, column 58 in M",
+        "Line 5, column 14 to line 5, column 58 in M",
+        "Line 5, column 28 to line 5, column 50 in M",
+        "Line 5, column 43 to line 5, column 50 in M",
       ],
     ],
   ])("fingerprints the domain of CHOOSE as TLC's normalize does: %s", async (next, callStack) => {
@@ -5467,73 +5467,73 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
-      'x\' = x /\\ \\A e \\in (SUBSET SUBSET {1, "a"} \\ {}) : TRUE',
-      [
-        "Line 5, column 9 to line 5, column 63 in M",
-        "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 63 in M",
-        "Line 5, column 29 to line 5, column 55 in M",
-        "Line 5, column 29 to line 5, column 50 in M",
-        "Line 5, column 36 to line 5, column 50 in M",
-        "Line 5, column 43 to line 5, column 50 in M",
-      ],
-    ],
-    [
-      'x\' = x /\\ \\A e \\in (SUBSET [a : {1, "a"}] \\ {}) : TRUE',
-      [
-        "Line 5, column 9 to line 5, column 62 in M",
-        "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 62 in M",
-        "Line 5, column 29 to line 5, column 54 in M",
-        "Line 5, column 29 to line 5, column 49 in M",
-        "Line 5, column 36 to line 5, column 49 in M",
-        "Line 5, column 41 to line 5, column 48 in M",
-      ],
-    ],
-    [
-      'x\' = x /\\ \\A e \\in (SUBSET ({1} \\X {1, "a"}) \\ {}) : TRUE',
+      'x\' = x /\\ \\A e \\in ((SUBSET SUBSET {1, "a"}) \\ {}) : TRUE',
       [
         "Line 5, column 9 to line 5, column 65 in M",
         "Line 5, column 9 to line 5, column 14 in M",
         "Line 5, column 19 to line 5, column 65 in M",
         "Line 5, column 29 to line 5, column 57 in M",
-        "Line 5, column 29 to line 5, column 52 in M",
+        "Line 5, column 30 to line 5, column 51 in M",
         "Line 5, column 37 to line 5, column 51 in M",
         "Line 5, column 44 to line 5, column 51 in M",
       ],
     ],
     [
-      'x\' = x /\\ \\A e \\in (SUBSET [{1} -> {1, "a"}] \\ {}) : TRUE',
+      'x\' = x /\\ \\A e \\in ((SUBSET [a : {1, "a"}]) \\ {}) : TRUE',
       [
-        "Line 5, column 9 to line 5, column 65 in M",
+        "Line 5, column 9 to line 5, column 64 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 65 in M",
-        "Line 5, column 29 to line 5, column 57 in M",
-        "Line 5, column 29 to line 5, column 52 in M",
-        "Line 5, column 36 to line 5, column 52 in M",
-        "Line 5, column 44 to line 5, column 51 in M",
-      ],
-    ],
-    [
-      'x\' \\in (SUBSET SUBSET {1, "a"} \\cup {})',
-      [
-        "Line 5, column 9 to line 5, column 47 in M",
-        "Line 5, column 17 to line 5, column 46 in M",
-        "Line 5, column 24 to line 5, column 38 in M",
-        "Line 5, column 31 to line 5, column 38 in M",
-      ],
-    ],
-    [
-      'x\' = x /\\ \\A e \\in (SUBSET [a : SUBSET {1, "a"}] \\ {}) : TRUE',
-      [
-        "Line 5, column 9 to line 5, column 69 in M",
-        "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 69 in M",
-        "Line 5, column 29 to line 5, column 61 in M",
+        "Line 5, column 19 to line 5, column 64 in M",
         "Line 5, column 29 to line 5, column 56 in M",
-        "Line 5, column 36 to line 5, column 56 in M",
-        "Line 5, column 41 to line 5, column 55 in M",
-        "Line 5, column 48 to line 5, column 55 in M",
+        "Line 5, column 30 to line 5, column 50 in M",
+        "Line 5, column 37 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 49 in M",
+      ],
+    ],
+    [
+      'x\' = x /\\ \\A e \\in ((SUBSET ({1} \\X {1, "a"})) \\ {}) : TRUE',
+      [
+        "Line 5, column 9 to line 5, column 67 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 67 in M",
+        "Line 5, column 29 to line 5, column 59 in M",
+        "Line 5, column 30 to line 5, column 53 in M",
+        "Line 5, column 38 to line 5, column 52 in M",
+        "Line 5, column 45 to line 5, column 52 in M",
+      ],
+    ],
+    [
+      'x\' = x /\\ \\A e \\in ((SUBSET [{1} -> {1, "a"}]) \\ {}) : TRUE',
+      [
+        "Line 5, column 9 to line 5, column 67 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 67 in M",
+        "Line 5, column 29 to line 5, column 59 in M",
+        "Line 5, column 30 to line 5, column 53 in M",
+        "Line 5, column 37 to line 5, column 53 in M",
+        "Line 5, column 45 to line 5, column 52 in M",
+      ],
+    ],
+    [
+      'x\' \\in ((SUBSET SUBSET {1, "a"}) \\cup {})',
+      [
+        "Line 5, column 9 to line 5, column 49 in M",
+        "Line 5, column 17 to line 5, column 48 in M",
+        "Line 5, column 25 to line 5, column 39 in M",
+        "Line 5, column 32 to line 5, column 39 in M",
+      ],
+    ],
+    [
+      'x\' = x /\\ \\A e \\in ((SUBSET [a : SUBSET {1, "a"}]) \\ {}) : TRUE',
+      [
+        "Line 5, column 9 to line 5, column 71 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 71 in M",
+        "Line 5, column 29 to line 5, column 63 in M",
+        "Line 5, column 30 to line 5, column 57 in M",
+        "Line 5, column 37 to line 5, column 57 in M",
+        "Line 5, column 42 to line 5, column 56 in M",
+        "Line 5, column 49 to line 5, column 56 in M",
       ],
     ],
   ])("frames the sets that TLC's size() sizes for SUBSET S: %s", async (next, callStack) => {
@@ -5826,13 +5826,13 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      "x' = x /\\ \\A e \\in (SUBSET (0..2147483647) \\ {}) : TRUE",
+      "x' = x /\\ \\A e \\in ((SUBSET (0..2147483647)) \\ {}) : TRUE",
       [
-        "Line 5, column 9 to line 5, column 63 in M",
+        "Line 5, column 9 to line 5, column 65 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 63 in M",
-        "Line 5, column 29 to line 5, column 55 in M",
-        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 19 to line 5, column 65 in M",
+        "Line 5, column 29 to line 5, column 57 in M",
+        "Line 5, column 30 to line 5, column 51 in M",
       ],
     ],
   ])(
@@ -6273,27 +6273,27 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      "x' = x /\\ [a : (SUBSET {x} \\ [a : {1, 2}, b : {1}])] # [{1} -> {1}]",
+      "x' = x /\\ [a : ((SUBSET {x}) \\ [a : {1, 2}, b : {1}])] # [{1} -> {1}]",
       NON_RECORD_REASON,
       [
-        "Line 5, column 9 to line 5, column 75 in M",
+        "Line 5, column 9 to line 5, column 77 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 75 in M",
-        "Line 5, column 19 to line 5, column 60 in M",
-        "Line 5, column 25 to line 5, column 58 in M",
-        "Line 5, column 38 to line 5, column 58 in M",
+        "Line 5, column 19 to line 5, column 77 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 25 to line 5, column 60 in M",
+        "Line 5, column 40 to line 5, column 60 in M",
       ],
     ],
     [
-      "x' = x /\\ \\E e \\in [a : (SUBSET {x} \\ [a : {1, 2}, b : {1}])] : TRUE",
+      "x' = x /\\ \\E e \\in [a : ((SUBSET {x}) \\ [a : {1, 2}, b : {1}])] : TRUE",
       NON_RECORD_REASON,
       [
-        "Line 5, column 9 to line 5, column 76 in M",
+        "Line 5, column 9 to line 5, column 78 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 76 in M",
-        "Line 5, column 28 to line 5, column 69 in M",
-        "Line 5, column 34 to line 5, column 67 in M",
-        "Line 5, column 47 to line 5, column 67 in M",
+        "Line 5, column 19 to line 5, column 78 in M",
+        "Line 5, column 28 to line 5, column 71 in M",
+        "Line 5, column 34 to line 5, column 69 in M",
+        "Line 5, column 49 to line 5, column 69 in M",
       ],
     ],
   ])(
@@ -6889,7 +6889,7 @@ describe("evaluation errors match TLC", () => {
 
   it("streams S into UNION S past -maxSetSize, as TLC's UnionValue does", async () => {
     const result = await checkSetBound(
-      "x' = Cardinality(UNION (SUBSET {1} \\cup (SUBSET {2} \\cup (SUBSET {1} \\cup (SUBSET {2} \\cup (SUBSET {1} \\cup SUBSET {2}))))))",
+      "x' = Cardinality(UNION ((SUBSET {1}) \\cup ((SUBSET {2}) \\cup ((SUBSET {1}) \\cup ((SUBSET {2}) \\cup ((SUBSET {1}) \\cup SUBSET {2}))))))",
       "TRUE",
     );
     expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
@@ -6901,17 +6901,17 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
-      "x' = x /\\ {UNION (SUBSET (1..3) \\cup SUBSET (1..3))} # {0}",
+      "x' = x /\\ {UNION ((SUBSET (1..3)) \\cup SUBSET (1..3))} # {0}",
       [
-        "Line 5, column 9 to line 5, column 66 in M",
+        "Line 5, column 9 to line 5, column 68 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 66 in M",
-        "Line 5, column 19 to line 5, column 60 in M",
-        "Line 5, column 20 to line 5, column 59 in M",
+        "Line 5, column 19 to line 5, column 68 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 20 to line 5, column 61 in M",
       ],
       "Attempted to construct a set with too many elements (>10).",
     ],
-    ["x' = x /\\ \\A e \\in UNION (SUBSET (1..3) \\cup SUBSET (1..3)) : TRUE", [], undefined],
+    ["x' = x /\\ \\A e \\in UNION ((SUBSET (1..3)) \\cup SUBSET (1..3)) : TRUE", [], undefined],
   ])(
     "fails UNION S past -maxSetSize as TLC's UnionValue collects it: %s",
     async (next, callStack, reason) => {

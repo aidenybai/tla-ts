@@ -7238,13 +7238,13 @@ ASSUME TLCFP(a) = -887695703
     ],
     [
       "x' \\in draws from the intersection of two SUBSETs, whose member method draws",
-      "x' \\in SUBSET {1, 2} \\cap SUBSET {2, 3}",
+      "x' \\in (SUBSET {1, 2}) \\cap SUBSET {2, 3}",
       [
-        "line 5, col 9 to line 5, col 47 of module M: 6",
-        "|line 5, col 16 to line 5, col 47 of module M: 3",
-        "||line 5, col 16 to line 5, col 28 of module M: 3:15",
-        "|||line 5, col 23 to line 5, col 28 of module M: 3",
-        "||line 5, col 35 to line 5, col 47 of module M: 3",
+        "line 5, col 9 to line 5, col 49 of module M: 6",
+        "|line 5, col 16 to line 5, col 49 of module M: 3",
+        "||line 5, col 17 to line 5, col 29 of module M: 3:15",
+        "|||line 5, col 24 to line 5, col 29 of module M: 3",
+        "||line 5, col 37 to line 5, col 49 of module M: 3",
       ],
     ],
     [
@@ -19656,7 +19656,7 @@ describe("initial predicate and next-state relation match TLC", () => {
       );
       return [result.generatedStates, result.distinctStates];
     };
-    expect(await getCounts("SUBSET {1} \\cup SUBSET {2}")).toEqual([7, 3]);
+    expect(await getCounts("(SUBSET {1}) \\cup SUBSET {2}")).toEqual([7, 3]);
     expect(await getCounts("(1..3) \\cup SUBSET {}")).toEqual([8, 4]);
     expect(await getCounts("{1} \\cup {1, 2}")).toEqual([4, 2]);
   });

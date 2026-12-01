@@ -19,6 +19,11 @@ describe("check matches TLC 1.7.4", () => {
       version: "1.7.4",
     });
 
+  it("reads SUBSET 1..2 as the power set of 1..2, where SANY 1.7.4 reads (SUBSET 1)..2", async () => {
+    const result = await check174("Init == x \\in SUBSET 1..2\nNext == x' = x");
+    expect([result.status, result.distinctStates]).toEqual(["success", 4]);
+  });
+
   it("keeps the outdegree of the states it expanded before a violation, a deadlocked state among them", async () => {
     const invariant = await check174(
       "Init == x = 0\nNext == x' = x + 1\nInv == x < 2",
