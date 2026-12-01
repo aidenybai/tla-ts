@@ -46,6 +46,7 @@ export interface TlcArguments {
   userFile: string | undefined;
   invariants: RuntimeInvariantTemplate[];
   moduleOperators: ModuleOperator[];
+  communityTraceModules: CommunityTraceModule[];
 }
 
 export interface SeededArguments extends TlcArguments {
@@ -122,26 +123,39 @@ interface TraceFormat {
   module: string;
   constant: string;
   operators: Pick<ModuleOperator, "kind" | "operator">[];
+  communityModule: string | undefined;
 }
 
-const getDumpedTrace = (module: string, operator: string, constant: string): TraceFormat => ({
+export interface CommunityTraceModule {
+  format: string;
+  module: string;
+}
+
+const getDumpedTrace = (
+  module: string,
+  operator: string,
+  constant: string,
+  communityModule: string | undefined,
+): TraceFormat => ({
   module,
   constant,
   operators: [{ kind: "postcondition", operator }],
+  communityModule,
 });
 
 const DUMPED_TRACES: Record<string, TraceFormat> = {
-  json: getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile"),
+  json: getDumpedTrace("_JsonTrace", "_JsonTrace", "_JsonTraceFile", undefined),
   tla: getDumpedTrace(
     "_TLAPlusCounterExample",
     "_TLAPlusCounterExample",
     "_TLAPlusCounterExampleFile",
+    "IOUtils",
   ),
-  tlc: getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile"),
-  tlcplain: getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile"),
-  tlctespec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile"),
-  tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile"),
-  dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile"),
+  tlc: getDumpedTrace("_TLCTrace", "_TLCTrace", "_TLCTraceFile", undefined),
+  tlcplain: getDumpedTrace("_TLCTracePlain", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
+  tlcTESpec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
+  tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
+  dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz"),
 };
 
 const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
@@ -151,6 +165,7 @@ const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({
     { kind: "constraint", operator: `${prefix}Constraint` },
     { kind: "view", operator: `${prefix}View` },
   ],
+  communityModule: undefined,
 });
 
 const LOADED_TRACES: Record<string, TraceFormat> = {
@@ -229,6 +244,7 @@ const createDefaults = (): TlcArguments => ({
   userFile: undefined,
   invariants: [],
   moduleOperators: [],
+  communityTraceModules: [],
 });
 
 const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
@@ -632,10 +648,16 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
       if (argumentIndex + 1 >= args.length) return reject(traceFlag.missing);
       const format = take();
       const path = take();
-      if (!Object.hasOwn(traceFlag.formats, format.toLowerCase())) {
+      const name = Object.keys(traceFlag.formats).find(
+        (key) => key.toLowerCase() === format.toLowerCase(),
+      );
+      if (name === undefined) {
         return reject(`Error: Unknown format ${format} given to ${traceFlag.name}.`);
       }
-      const trace = traceFlag.formats[format.toLowerCase()];
+      const trace = traceFlag.formats[name];
+      if (trace.communityModule !== undefined) {
+        parsed.communityTraceModules.push({ format: name, module: trace.communityModule });
+      }
       parsed.moduleOperators.push(
         ...trace.operators.map((operator) => ({
           ...operator,

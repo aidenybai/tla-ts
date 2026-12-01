@@ -2808,6 +2808,59 @@ describe("the CLI searches for a module where TLC's SimpleFilenameToStream does"
   });
 });
 
+describe("the CLI requires the CommunityModules module of a -dumpTrace format before it starts, as TLC 40a7882 does", () => {
+  const runDumpTrace = (args: string[], isIoUtilsPresent: boolean) => {
+    const directory = mkdtempSync(join(tmpdir(), "dump-trace-"));
+    writeFileSync(
+      join(directory, "M.tla"),
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nInv == x < 1\n====",
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv");
+    if (isIoUtilsPresent) {
+      writeFileSync(join(directory, "IOUtils.tla"), "---- MODULE IOUtils ----\n====");
+    }
+    const result = runCliWith(directory, [...args, "-metadir", join(directory, "meta"), "M"]);
+    rmSync(directory, { recursive: true });
+    return result;
+  };
+
+  const getMessage = (format: string, module: string) =>
+    `-dumpTrace ${format} requires the CommunityModules (https://github.com/tlaplus/CommunityModules) on the classpath, but TLC cannot find its module ${module}.`;
+
+  it.each([
+    [["-dumpTrace", "tla", "t.out"], false, getMessage("tla", "IOUtils")],
+    [["-dumpTrace", "TLCTESPEC", "t.out"], false, getMessage("tlcTESpec", "IOUtils")],
+    [["-dumpTrace", "dot", "t.out"], false, getMessage("dot", "GraphViz")],
+    [["-simulate", "-dumpTrace", "tlcaction", "t.out"], false, getMessage("tlcaction", "IOUtils")],
+    [
+      ["-dumpTrace", "json", "j.out", "-dumpTrace", "tlcplain", "t.out"],
+      false,
+      getMessage("tlcplain", "IOUtils"),
+    ],
+    [
+      ["-dumpTrace", "tla", "t.out", "-dumpTrace", "dot", "d.out"],
+      true,
+      getMessage("dot", "GraphViz"),
+    ],
+  ])("fails for %j, with IOUtils next to the spec: %s", (args, isIoUtilsPresent, message) => {
+    const result = runDumpTrace(args, isIoUtilsPresent);
+    expect([result.status, result.stdout.split("\n").slice(1, -2)]).toEqual([
+      150,
+      ["Error: Parsing or semantic analysis failed.", message],
+    ]);
+  });
+
+  it("frames the failure as message 2171 under -tool", () => {
+    const result = runDumpTrace(["-tool", "-dumpTrace", "dot", "t.out"], false);
+    expect([result.status, result.stdout]).toEqual([
+      150,
+      expect.stringContaining(
+        `\n@!@!@STARTMSG 2171:1 @!@!@\nParsing or semantic analysis failed.\n${getMessage("dot", "GraphViz")}\n@!@!@ENDMSG 2171 @!@!@\n@!@!@STARTMSG 2186:0 @!@!@\nFinished in `,
+      ),
+    ]);
+  });
+});
+
 describe("the CLI fails to open a file as TLC does", () => {
   const getSerialize = (payload: string, path: string, openOptions: string) =>
     `Serialize(<<${payload}>>, "${path}", [format |-> "NDJSON", charset |-> "UTF-8", openOptions |-> <<${openOptions}>>])`;

@@ -48,6 +48,7 @@ export const MESSAGE_CODE = {
   subscriptMissingVariable: 2140,
   constantLevelInvariant: 2149,
   javaOverrideLoaded: 2168,
+  parsingFailedWithDetail: 2171,
   starting: 2185,
   modelChecking: 2187,
   simulating: 2188,
