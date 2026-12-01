@@ -1053,45 +1053,55 @@ export const createLiveGraph = <State>(
   };
 
   // TLC iterates a state's successors and the state itself in the slot order of a SetOfStates, a hash set whose capacity grows with every set that outgrows it.
-  // Each slot holds a candidate's position plus one, or 0 when it is empty.
-  const successorSet = { slots: new Int32Array(0) };
-  const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
-    const candidates = [...successors, { index, state }];
-    const capacity = SUCCESSOR_CAPACITY * capacityMultiplier;
-    successorSet.slots =
-      successorSet.slots.length === capacity
-        ? successorSet.slots.fill(0)
-        : new Int32Array(capacity);
-    const insert = (position: number) => {
-      const slots = successorSet.slots;
-      const candidate = candidates[position];
-      for (
-        let slot = (search.getFingerprint(candidate) & 0x7fffffff) % slots.length;
-        ;
-        slot = (slot + 1) % slots.length
-      ) {
-        const entry = slots[slot];
-        if (entry === 0) {
-          slots[slot] = position + 1;
-          return true;
-        }
-        const stored = candidates[entry - 1];
-        if (stored.index === candidate.index && evaluation.isSame(stored.state, candidate.state))
-          return false;
+  // Each slot holds a candidate's position plus one, with the state itself after its successors,
+  // or 0 when it is empty.
+  let successorSlots = new Int32Array(0);
+  const insertSuccessor = (
+    successors: LiveSuccessor<State>[],
+    self: LiveSuccessor<State>,
+    position: number,
+  ) => {
+    const slots = successorSlots;
+    const candidate = position === successors.length ? self : successors[position];
+    for (
+      let slot = (search.getFingerprint(candidate) & 0x7fffffff) % slots.length;
+      ;
+      slot = (slot + 1) % slots.length
+    ) {
+      const entry = slots[slot];
+      if (entry === 0) {
+        slots[slot] = position + 1;
+        return true;
       }
-    };
-    let count = 0;
-    for (let position = 0; position < candidates.length; position++) {
-      if (count >= successorSet.slots.length >> 1) {
-        const old = successorSet.slots;
-        successorSet.slots = new Int32Array(2 * old.length + 1);
-        for (const entry of old) if (entry !== 0) insert(entry - 1);
-      }
-      if (insert(position)) count++;
+      const stored = entry - 1 === successors.length ? self : successors[entry - 1];
+      if (stored.index === candidate.index && evaluation.isSame(stored.state, candidate.state))
+        return false;
     }
-    if (successorSet.slots.length > capacity) capacityMultiplier++;
-    const set: LiveSuccessor<State>[] = [];
-    for (const entry of successorSet.slots) if (entry !== 0) set.push(candidates[entry - 1]);
+  };
+  const getSuccessorSet = (index: number, state: State, successors: LiveSuccessor<State>[]) => {
+    const self = { index, state };
+    const capacity = SUCCESSOR_CAPACITY * capacityMultiplier;
+    successorSlots =
+      successorSlots.length === capacity ? successorSlots.fill(0) : new Int32Array(capacity);
+    let count = 0;
+    for (let position = 0; position <= successors.length; position++) {
+      if (count >= successorSlots.length >> 1) {
+        const old = successorSlots;
+        successorSlots = new Int32Array(2 * old.length + 1);
+        for (let slot = 0; slot < old.length; slot++) {
+          if (old[slot] !== 0) insertSuccessor(successors, self, old[slot] - 1);
+        }
+      }
+      if (insertSuccessor(successors, self, position)) count++;
+    }
+    if (successorSlots.length > capacity) capacityMultiplier++;
+    // eslint-disable-next-line unicorn/no-new-array
+    const set = new Array<LiveSuccessor<State>>(count);
+    let size = 0;
+    for (let slot = 0; slot < successorSlots.length; slot++) {
+      const entry = successorSlots[slot];
+      if (entry !== 0) set[size++] = entry - 1 === successors.length ? self : successors[entry - 1];
+    }
     return set;
   };
 
