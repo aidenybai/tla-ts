@@ -55,7 +55,6 @@ export default defineConfig({
           "no-lonely-if": "error",
           "no-param-reassign": "warn",
           "no-shadow": "warn",
-          "no-useless-return": "warn",
           "object-shorthand": "error",
           "prefer-const": "warn",
           "prefer-template": "warn",
