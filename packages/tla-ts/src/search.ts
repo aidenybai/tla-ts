@@ -63,6 +63,7 @@ import {
   getStartupValue,
   hasReplayedConstant,
   hasReplayedDefinition,
+  hasReplayedStartupValue,
   expectBoolean,
   expectBooleanBody,
   getBuiltin,
@@ -141,7 +142,6 @@ import {
   getModelValues,
   getRankedStrings,
   getWrittenPairs,
-  hasLazyPart,
   isEqualLikeTlc,
   isFunctionValue,
   isUpdatedElementOf,
@@ -1840,15 +1840,7 @@ export const createSearch = (
     return record ? setAliasedState(record, () => getStateRecord(state)) : getStateRecord(state);
   };
   const scopeExpressions = getScopeExpressions(spec.scope);
-  // SpecProcessor#processConstantDefns keeps a SetPredValue lazy, so each pass over a constant filter runs its predicate again.
-  const hasReplayedStartupValue = [...environment.facts.ids.keys()].some((definition) => {
-    const startup = getStartupValue(definition, environment);
-    return (
-      startup !== undefined &&
-      isImpureDefinition(definition, environment, "replayed") &&
-      hasLazyPart(startup)
-    );
-  });
+  const isStartupValueReplayed = hasReplayedStartupValue(environment);
   return {
     properties,
     spec,
@@ -1869,7 +1861,7 @@ export const createSearch = (
     isNextReplayed:
       spec.next !== undefined &&
       (scopeExpressions === undefined ||
-        hasReplayedStartupValue ||
+        isStartupValueReplayed ||
         isExpressionImpure([spec.next, ...scopeExpressions], environment, "replayed")),
     isTraceRebuildShown:
       scopeExpressions === undefined ||
@@ -1943,7 +1935,7 @@ export const createSearch = (
       );
       // An operator a scope binds without its expression can reach any definition.
       const hasReplayedEffects =
-        hasReplayedStartupValue ||
+        isStartupValueReplayed ||
         (scopeExpressions === undefined
           ? hasReplayedDefinition(environment)
           : hasReplayedConstant(environment) ||

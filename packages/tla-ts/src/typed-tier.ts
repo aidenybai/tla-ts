@@ -49,6 +49,7 @@ import {
   getDefinition,
   getStartupValue,
   hasReplayedConstant,
+  hasReplayedStartupValue,
   isUnassigned,
   isUniformPredicate,
   mapBoundSets,
@@ -8637,6 +8638,7 @@ export const holdsTypedAssumption = (environment: Environment, expression: Expre
   !isExpressionImpure([expression], environment, "any") &&
   !isExpressionImpure([expression], environment, "replayed") &&
   !hasReplayedConstant(environment) &&
+  !hasReplayedStartupValue(environment) &&
   runPasses(environment, (plains): unknown => {
     const program = createProgram(environment, plains, [], []);
     const body = expectBool(

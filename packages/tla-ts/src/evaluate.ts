@@ -120,6 +120,7 @@ import {
   getLazySubsets,
   getStreamedElements,
   getValueNode,
+  hasLazyPart,
   normalizeShallowly,
   getFunctionClass,
   getNormalizedSetElements,
@@ -2408,6 +2409,17 @@ export const hasReplayedConstant = (environment: Environment) =>
       isConstantLevel(definition, environment) &&
       isReplayed(definition, environment),
   );
+
+// SpecProcessor#processConstantDefns keeps a SetPredValue lazy, so each pass over a constant filter runs its predicate again.
+export const hasReplayedStartupValue = (environment: Environment) =>
+  [...environment.facts.ids.keys()].some((definition) => {
+    const startup = getStartupValue(definition, environment);
+    return (
+      startup !== undefined &&
+      isImpureDefinition(definition, environment, "replayed") &&
+      hasLazyPart(startup)
+    );
+  });
 
 export const hasRepeatedEffects = (environment: Environment) =>
   [...environment.facts.ids.keys()].some((definition) =>
