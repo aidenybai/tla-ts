@@ -5930,14 +5930,37 @@ const compileStep = (
 };
 
 // Whether an expression primes a variable, outside an ENABLED, that the step has yet to assign.
-const hasUnassignedPrime = (program: Program, expression: Expression, frame: Frame): boolean => {
-  if (expression.kind === "Enabled") return false;
-  if (expression.kind === "Prime" && expression.expression.kind === "Identifier") {
-    const name = expression.expression.name;
-    const global = frame.scope.has(name) ? undefined : findGlobalName(name, program.environment);
-    return global?.kind === "Variable" && frame.primed[global.index] === undefined;
-  }
-  return getChildren(expression).some((child) => hasUnassignedPrime(program, child, frame));
+const hasUnassignedPrime = (program: Program, expression: Expression, frame: Frame) => {
+  const visited = new Set<Definition>();
+  const visit = (inner: Expression): boolean => {
+    if (inner.kind === "Enabled") return false;
+    if (inner.kind === "Prime" && inner.expression.kind === "Identifier") {
+      const name = inner.expression.name;
+      const global = frame.scope.has(name) ? undefined : findGlobalName(name, program.environment);
+      return global?.kind === "Variable" && frame.primed[global.index] === undefined;
+    }
+    const name =
+      inner.kind === "Identifier"
+        ? inner.name
+        : inner.kind === "Apply"
+          ? inner.operator
+          : undefined;
+    const binding = name === undefined ? undefined : frame.scope.get(name);
+    if (binding?.kind === "Operator" && !visited.has(binding.definition)) {
+      visited.add(binding.definition);
+      if (visit(binding.definition.body)) return true;
+    }
+    const definition =
+      name === undefined || binding || isLocallyResolved(inner)
+        ? undefined
+        : getDefinition(name, program.environment);
+    if (definition && !visited.has(definition)) {
+      visited.add(definition);
+      if (visit(definition.body)) return true;
+    }
+    return getChildren(inner).some(visit);
+  };
+  return visit(expression);
 };
 
 const isAssignedVariable = (program: Program, expression: Expression, frame: Frame) => {
