@@ -3378,13 +3378,6 @@ export const resolveModule = (
   const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
     innerDeclarations.map((declaration) =>
       createCheck(declaration.location, undefined, false, (inner) => {
-        const range = declaration.location.range;
-        if (kind === "Variable" && declaration.name === "@" && range) {
-          inner.errors.push({
-            location: formatRange(range),
-            message: "Attempted to declare '@' as a variable.",
-          });
-        }
         bindModuleName(
           bindings,
           declaration.name,

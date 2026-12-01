@@ -170,6 +170,48 @@ describe("parseModule reads operators like SANY", () => {
     expect(result.status).toBe("success");
   });
 
+  it("reads {e \\in S : x \\in T} as a set of all when e binds no name, which SANY rejects", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nf == <<1>>\nASSUME {1 \\in {1} : y \\in {2}} = {TRUE}\nASSUME [f EXCEPT ![1] = {@ \\in {1} : y \\in {2}}] = <<{TRUE}>>\n====",
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("evaluates the uses of @ that SANY keeps legal as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE M ----
+EXTENDS Naturals
+f == <<1>>
+r == [foo |-> 1]
+KeywordField == [THEN |-> 1]
+StringKey == [x \\in {"@"} |-> 1]
+Apply(P(_)) == P(1)
+Quantified == \\A x \\in {1} : x = 1
+Labeled == \\A x \\in {1} : lab(x) :: x = 1
+ASSUME [f EXCEPT ![1] = @] = <<1>>
+ASSUME [f EXCEPT ![1] = @ + 1] = <<2>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}, FALSE}] = <<{TRUE, FALSE}>>
+ASSUME [f EXCEPT ![1] = {<<@>> \\in {<<1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {FALSE, @ \\in {1}}] = <<{FALSE, TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, @>> \\in {<<0, 1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, <<@>>>> \\in {<<0, <<1>>>>}}] = <<{TRUE}>>
+ASSUME r.foo = 1
+ASSUME [r EXCEPT !.foo = @ + 1] = [foo |-> 2]
+ASSUME KeywordField.THEN = 1
+ASSUME [KeywordField EXCEPT !.THEN = @] = KeywordField
+ASSUME StringKey["@"] = 1
+ASSUME [StringKey EXCEPT !["@"] = @] = StringKey
+ASSUME Apply(Quantified!@)
+ASSUME Apply(Labeled!lab)
+====`,
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
   it("reads a function definition with a LET in its bounds, which SANY rejects", async () => {
     const result = await check({
       source:

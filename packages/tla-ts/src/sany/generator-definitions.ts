@@ -690,12 +690,6 @@ export const createDeclaration = (
   declKind: number,
 ): OpDeclNode => {
   const span = getDeclarationSpan(generation.file, declaration);
-  if (declaration.name === "@" && declKind === VARIABLE_DECL_KIND) {
-    generation.addError(
-      getSpanLocation(generation.file, span),
-      "Attempted to declare '@' as a variable.",
-    );
-  }
   const node: OpDeclNode = {
     ...createLevelFields(generation.getId()),
     levelChecked: 1,

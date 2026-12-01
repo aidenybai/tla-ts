@@ -2589,40 +2589,513 @@ Spec == Init /\\ [][Next]_x
     );
   });
 
-  it("reads @ as an identifier", () => {
+  it("rejects @ declared as a variable while parsing", () => {
     const report = getReport({
       At: "---- MODULE At ----\nVARIABLE @\nA == @ + 1\nB == \\A @ \\in {} : @\n====\n",
     });
     expect(report.text).toBe(
       joinLines([
-        "Semantic errors:",
+        "***Parse Error***",
+        'Was expecting "Identifier"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 10.",
         "",
-        "*** Errors: 5",
-        "",
-        "line 2, col 10 to line 2, col 10 of module At",
-        "",
-        "Attempted to declare '@' as a variable.",
-        "",
-        "",
-        "line 3, col 8 to line 3, col 8 of module At",
-        "",
-        "Could not find declaration or definition of symbol '+'.",
+        "Residual stack trace follows:",
+        "variable declaration starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
         "",
         "",
-        "line 3, col 6 to line 3, col 10 of module At",
+        "Fatal errors while parsing TLA+ spec in file At",
         "",
-        "Couldn't resolve infix operator symbol `+'.",
+        "In module At",
+        "",
+        "Could not parse module At from file At.tla",
+        "*** Errors: 1",
+        "",
+        "In module At",
+        "",
+        "Could not parse module At from file At.tla",
         "",
         "",
-        "line 4, col 9 to line 4, col 9 of module At",
         "",
-        "Multiply-defined symbol '@': this definition or declaration conflicts ",
-        "with the one at line 2, col 10 to line 2, col 10 of module At.",
+      ]),
+    );
+  });
+
+  it("accepts the uses of @ that SANY keeps legal", () => {
+    const report = getReport({
+      AtLegitimateUses: `---- MODULE AtLegitimateUses ----
+EXTENDS Naturals
+f == <<1>>
+Simple == [f EXCEPT ![1] = @]
+Arithmetic == [f EXCEPT ![1] = @ + 1]
+Enumeration == [f EXCEPT ![1] = {@ \\in {1}}]
+Enumeration2 == [f EXCEPT ![1] = {@ \\in {1}, FALSE}]
+EnumerationTuple == [f EXCEPT ![1] = {<<@>> \\in {<<1>>}}]
+EnumerationMixed == [f EXCEPT ![1] = {FALSE, @ \\in {1}}]
+EnumerationTupleMixed == [f EXCEPT ![1] = {<<0, @>> \\in {<<0, 1>>}}]
+EnumerationNestedTuple == [f EXCEPT ![1] = {<<0, <<@>>>> \\in {<<0, <<1>>>>}}]
+r == [foo |-> 1]
+Update == [r EXCEPT !.foo = @ + 1]
+KeywordField == [THEN |-> 1]
+KeywordUpdate == [KeywordField EXCEPT !.THEN = @]
+StringKey == [x \\in {"@"} |-> 1]
+StringUpdate == [StringKey EXCEPT !["@"] = @]
+Apply(P(_)) == P(1)
+Quantified == \\A x \\in {1} : x = 1
+Selected == Apply(Quantified!@)
+Labeled == \\A x \\in {1} : lab(x) :: x = 1
+LabelSelected == Apply(Labeled!lab)
+VARIABLE v
+g[x \\in {1}] == v
+a[x \\in {1}] == v'
+VariableExceptAt == [g EXCEPT ![1] = @]
+PrimedConstantAt == [f EXCEPT ![1] = @']
+PrimedVariableAt == [g EXCEPT ![1] = @']
+ActionExceptAt == [a EXCEPT ![1] = @]
+====
+`,
+    });
+    expect(report).toEqual({ text: "", isFailed: false });
+  });
+
+  it.each<[string, string, string[]]>([
+    [
+      "a constant",
+      "CONSTANT @",
+      [
+        'Was expecting "Identifier, _ or prefix op"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 10.",
+        "",
+        "Residual stack trace follows:",
+        "Constant declaration items starting at line 2, column 10.",
+        "Parameter declaration starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a variable",
+      "VARIABLE @",
+      [
+        'Was expecting "Identifier"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 10.",
+        "",
+        "Residual stack trace follows:",
+        "variable declaration starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a RECURSIVE declaration",
+      "RECURSIVE @(_)",
+      [
+        'Was expecting "Identifier, _ or prefix op"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 11.",
+        "",
+        "Residual stack trace follows:",
+        "Constant declaration items starting at line 2, column 11.",
+        "Recursive starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "an operator",
+      "@ == 0",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 1.",
+        "",
+        "Residual stack trace follows:",
+        "Identifier LHS starting at line 2, column 1.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a function",
+      "@[y \\in {0}] == 0",
+      [
+        'Was expecting "LOCAL, Identifier or Operator Symbol"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 1.",
+        "",
+        "Residual stack trace follows:",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a formal parameter",
+      "Foo(@) == 42",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 5.",
+        "",
+        "Residual stack trace follows:",
+        "Identifier Declation starting at line 2, column 5.",
+        "Identifier LHS starting at line 2, column 1.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "an infix operator parameter",
+      "a + @ == 0",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 5.",
+        "",
+        "Residual stack trace follows:",
+        "Infix LHS starting at line 2, column 1.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a prefix operator parameter",
+      "-. @ == 0",
+      [
+        'Was expecting "Identifier"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 4.",
+        "",
+        "Residual stack trace follows:",
+        "Prefix LHS starting at line 2, column 1.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a LET definition",
+      "op == LET @ == 0 IN TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 11.",
+        "",
+        "Residual stack trace follows:",
+        "Identifier LHS starting at line 2, column 11.",
+        "Definition starting at line 2, column 11.",
+        "Let Definitions starting at line 2, column 11.",
+        "Case Other Arm starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+      ],
+    ],
+    [
+      "a bounded quantifier variable",
+      "op == \\E @ \\in {0} : TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 10.",
+        "",
+        "Residual stack trace follows:",
+        "Quant Bound starting at line 2, column 10.",
+        "Quantified form starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "an unbounded quantifier variable",
+      "op == \\A @ : TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 10.",
+        "",
+        "Residual stack trace follows:",
+        "Quantified form starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a temporal quantifier variable",
+      "op == \\EE @ : TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 11.",
+        "",
+        "Residual stack trace follows:",
+        "Bound Quantified Expression starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a tuple quantifier variable",
+      "op == \\E <<y, @>> \\in {} : TRUE",
+      [
+        'Was expecting "COMMA or >>"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 15.",
+        "",
+        "Residual stack trace follows:",
+        "Identifier tuple starting at line 2, column 10.",
+        "Quant Bound starting at line 2, column 10.",
+        "Quantified form starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "a CHOOSE variable",
+      "op == CHOOSE @ : TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 14.",
+        "",
+        "Residual stack trace follows:",
+        "(Un)Bounded Choose starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a LAMBDA parameter",
+      "Foo(Op(_)) == Op(0)\nop == Foo(LAMBDA @ : 42)",
+      [
+        'Was expecting "Identifier"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 3, column 18.",
+        "",
+        "Residual stack trace follows:",
+        "Lambda starting at line 3, column 11.",
+        "Optional Arguments starting at line 3, column 10.",
+        "Primitive expression starting at line 3, column 7.",
+        "ExtendableExpr starting at line 3, column 7.",
+        "Expression starting at line 3, column 7.",
+      ],
+    ],
+    [
+      "a set filter variable",
+      "op == {@ \\in {0} : TRUE}",
+      [
+        "Form {a \\in b : c \\in d }, at line 2, is not allowed",
+        "",
+        "Residual stack trace follows:",
+        "Some { } form starting at line 2, column 7.",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "a set constructor variable",
+      "op == {TRUE : @ \\in {}}",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 15.",
+        "",
+        "Residual stack trace follows:",
+        "Quant Bound starting at line 2, column 15.",
+        "Some { } form starting at line 2, column 7.",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "a function constructor variable",
+      "op == [@ \\in {} |-> TRUE]",
+      [
+        'Encountered "|->" at line 2, column 17 and token "}" ',
+        "",
+        "Residual stack trace follows:",
+        "Some [] Form starting at line 2, column 7.",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "a record field",
+      "op == [@ |-> 1]",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 8.",
+        "",
+        "Residual stack trace follows:",
+        "Field Value starting at line 2, column 8.",
+        "Some [] Form starting at line 2, column 7.",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "a record field selector",
+      "op == [a |-> 1].@",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as a record field selector at line 2, col 17 to line 2, col 17 of module M.",
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "an EXCEPT field",
+      "op == [[a |-> 1] EXCEPT !.@ = 0]",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as a record field selector at line 2, col 27 to line 2, col 27 of module M.",
+        "",
+        "Residual stack trace follows:",
+        "Except Component starting at line 2, column 26.",
+        "Except Spec starting at line 2, column 25.",
+        "Some [] Form starting at line 2, column 7.",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+      ],
+    ],
+    [
+      "a label",
+      "op == @ :: 1",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as a label name at line 2, col 7 to line 2, col 7 of module M.",
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a label parameter",
+      "op == lab(@) :: TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as a label parameter at line 2, col 11 to line 2, col 11 of module M.",
+        "",
+        "Residual stack trace follows:",
+        "ExtendableExpr starting at line 2, column 7.",
+        "Expression starting at line 2, column 7.",
+        "Definition starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a theorem name",
+      "THEOREM @ == TRUE",
+      [
+        'Was expecting "Identifier, Assume-Prove or Expression"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 9.",
+        "",
+        "Residual stack trace follows:",
+        "Theorem starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "an ASSUME-PROVE label",
+      "THEOREM ASSUME @ :: ASSUME TRUE PROVE TRUE PROVE TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 16.",
+        "",
+        "Residual stack trace follows:",
+        "Assume-Prove starting at line 2, column 16.",
+        "Assume-Prove starting at line 2, column 9.",
+        "Theorem starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a NEW constant",
+      "THEOREM ASSUME NEW CONSTANT @ PROVE TRUE",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 29.",
+        "",
+        "Residual stack trace follows:",
+        "Identifier Declation starting at line 2, column 29.",
+        "NEW symbol declaration starting at line 2, column 16.",
+        "Assume-Prove starting at line 2, column 9.",
+        "Theorem starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "a NEW variable",
+      "THEOREM ASSUME NEW VARIABLE @ PROVE TRUE",
+      [
+        'Was expecting "Identifier"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 29.",
+        "",
+        "Residual stack trace follows:",
+        "NEW symbol declaration starting at line 2, column 16.",
+        "Assume-Prove starting at line 2, column 9.",
+        "Theorem starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "a TAKE variable",
+      "THEOREM TRUE\nPROOF\n<1>1. TAKE @\n<1> QED",
+      [
+        'Was expecting "identifier"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 4, column 12.",
+        "",
+        "Residual stack trace follows:",
+        "TakeStep starting at line 4, column 7.",
+        "Step starting at line 4, column 1.",
+        "Proof starting at line 3, column 1.",
+        "Theorem starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+      ],
+    ],
+    [
+      "an extended module",
+      "EXTENDS @",
+      [
+        'Was expecting "Identifier"',
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 9.",
+        "",
+        "Residual stack trace follows:",
+        "Extends starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+    [
+      "an instance substitution target",
+      "INSTANCE Naturals WITH @ <- 1",
+      [
+        "The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 2, column 24.",
+        "",
+        "Residual stack trace follows:",
+        "Substitution starting at line 2, column 24.",
+        "NonLocalInstance starting at line 2, column 1.",
+        "Instance starting at line 2, column 1.",
+        "Module body starting at line 2, column 1.",
+        "Module definition starting at line 1, column 1.",
+      ],
+    ],
+  ])("rejects @ as %s while parsing", (_title, source, parseError) => {
+    const report = getReport({ M: `---- MODULE M ----\n${source}\n====\n` });
+    expect(report.text).toBe(
+      joinLines([
+        "***Parse Error***",
+        ...parseError,
         "",
         "",
-        "line 4, col 20 to line 4, col 20 of module At",
+        "Fatal errors while parsing TLA+ spec in file M",
         "",
-        "@ used where its meaning is not defined.",
+        "In module M",
+        "",
+        "Could not parse module M from file M.tla",
+        "*** Errors: 1",
+        "",
+        "In module M",
+        "",
+        "Could not parse module M from file M.tla",
+        "",
         "",
         "",
       ]),

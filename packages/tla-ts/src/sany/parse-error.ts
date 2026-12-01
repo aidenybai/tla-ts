@@ -508,6 +508,27 @@ const isLabel = (node: SyntaxNode) => {
   );
 };
 
+const rejectAtLabel = (state: ParserState, node: SyntaxNode) => {
+  const opArgs = node.kind === "OpApplication" ? getArguments(node.heirs) : undefined;
+  const parameter = opArgs?.heirs.find(
+    (argument, index) =>
+      index % 2 === 1 && argument.kind === "GeneralId" && argument.heirs[0].first.image === "@",
+  );
+  if (parameter !== undefined) {
+    return `The @ symbol has special syntactic meaning and cannot be used as a label parameter at ${formatLocation(state, parameter.heirs[0].first, parameter.heirs[0].last)}.`;
+  }
+  const last = node.heirs[node.heirs.length - 1];
+  const name = last.kind === "BangExt" ? last.heirs[1] : node.heirs[0];
+  return name.first.image === "@"
+    ? `The @ symbol has special syntactic meaning and cannot be used as a label name at ${formatLocation(state, name.first, name.last)}.`
+    : undefined;
+};
+
+const rejectAtField = (state: ParserState) =>
+  state.token.image === "@"
+    ? `The @ symbol has special syntactic meaning and cannot be used as a record field selector at ${formatLocation(state, state.token)}.`
+    : undefined;
+
 const getMisindentedNode = (state: ParserState, node: SyntaxNode): SyntaxNode | undefined => {
   for (const child of node.heirs) {
     if (child.kind === "Junctions") continue;
@@ -582,19 +603,22 @@ const matchFcnConst = (state: ParserState) => {
   let token = getToken(state, 1);
   if (token.kind === getKind("LAB")) {
     let depth = 1;
+    let hasAt = false;
     while (depth !== 0) {
       token = getNext(state, token);
       if (token.kind === getKind("LAB")) depth++;
       if (token.kind === getKind("RAB")) depth--;
+      if (token.kind === IDENTIFIER && token.image === "@") hasAt = true;
       if (token.kind === EOF) return false;
     }
+    if (hasAt) return false;
     return getNext(state, token).kind === getKind("IN");
   }
-  if (token.kind !== IDENTIFIER) return false;
+  if (token.kind !== IDENTIFIER || token.image === "@") return false;
   token = getNext(state, token);
   while (token.kind === getKind("COMMA")) {
     token = getNext(state, token);
-    if (token.kind !== IDENTIFIER) return false;
+    if (token.kind !== IDENTIFIER || token.image === "@") return false;
     token = getNext(state, token);
   }
   return token.kind === getKind("IN");
@@ -980,7 +1004,15 @@ const PRODUCTIONS: Record<string, Production> = {
   NonExpPrefixOp: production(undefined, [NONEXP_PREFIX_OPERATOR, SET_LAST_OPERATOR]),
   InfixOp: production("Infix Op", [INFIX_OPERATOR, SET_LAST_OPERATOR]),
   PostfixOp: production(undefined, [POSTFIX_OPERATOR, SET_LAST_OPERATOR]),
-  Identifier: production(undefined, ["<IDENTIFIER>"]),
+  Identifier: production(undefined, [
+    "<IDENTIFIER>",
+    action((state) =>
+      state.token.image === "@"
+        ? `The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line ${state.token.beginLine}, column ${state.token.beginColumn}.`
+        : undefined,
+    ),
+  ]),
+  ExprIdentifier: production(undefined, ["<IDENTIFIER>"]),
   Assumption: production("Assumption", [
     expect("ASSUM..."),
     choice("<ASSUMPTION>", "<ASSUME>"),
@@ -1456,14 +1488,7 @@ const PRODUCTIONS: Record<string, Production> = {
   ]),
   ExceptComponent: production("Except Component", [
     choice(
-      sequence(
-        "<DOT>",
-        action(setFieldName),
-        "Identifier",
-        action((state) => {
-          if (state.token.image === "@") state.pushedErrors.push("@ used in !.@");
-        }),
-      ),
+      sequence("<DOT>", action(setFieldName), "ExprIdentifier", action(rejectAtField)),
       sequence("<LSB>", "Expression", zeroOrMore("<COMMA>", "Expression"), "<RSB>"),
     ),
   ]),
@@ -1473,7 +1498,7 @@ const PRODUCTIONS: Record<string, Production> = {
     choice("<RAB>", sequence("<ARAB>", "ReducedExpression")),
   ]),
   NoOpExtension: production(undefined, [
-    "Identifier",
+    "ExprIdentifier",
     optional(lookahead({ amount: 2 }), "OpArgs"),
     choice(
       sequence("<BANG>", "NoOpExtension"),
@@ -1628,7 +1653,8 @@ const PRODUCTIONS: Record<string, Production> = {
           "<DOT>",
           action(setFieldName),
           lookahead({ semantic: isAboveCurrent }),
-          "Identifier",
+          "ExprIdentifier",
+          action(rejectAtField),
           action((state) => {
             const stack = getOperatorStack(state);
             if (stack[stack.length - 1].operator !== undefined) reducePostfix(stack, stack.length);
@@ -1664,11 +1690,12 @@ const PRODUCTIONS: Record<string, Production> = {
           "<COLONCOLON>",
           action((state) => {
             const stack = getOperatorStack(state);
-            if (!isLabel(stack[stack.length - 1].node)) {
+            const label = stack[stack.length - 1].node;
+            if (!isLabel(label)) {
               return `\`::' at ${formatLocation(state, state.token)} does not follow a label.`;
             }
             stack.pop();
-            return undefined;
+            return rejectAtLabel(state, label);
           }),
           "Expression",
           action((state) => {
@@ -1705,7 +1732,7 @@ const PRODUCTIONS: Record<string, Production> = {
         ),
         sequence(
           choice(
-            "Identifier",
+            "ExprIdentifier",
             sequence(
               choice("<ProofStepLexeme>", "<ProofImplicitStepLexeme>"),
               action((state) => {
