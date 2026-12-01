@@ -1,5 +1,6 @@
 import {
   getChildren,
+  getExceptAtExpression,
   getFunctionConstruction,
   getReferencedName,
   isAssumeProve,
@@ -62,6 +63,7 @@ import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } fro
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
+  isActionLevel,
   isBodyVarying,
   isConstantLevel,
   isDefinitionStreamed,
@@ -3640,13 +3642,22 @@ const compileFunctionConstruction = (
   return (context) => build(getBoundsDomain(bounds, context), context);
 };
 
+const hasExceptAt = (expression: Expression): boolean =>
+  expression.kind === "ExceptAt" || getChildren(expression).some(hasExceptAt);
+
+const bindExceptAt = (at: Expression, previous: Value, context: Context): Scope => {
+  const thunk = createThunk(at, context, undefined);
+  thunk.cache = previous;
+  return { name: EXCEPT_AT, binding: thunk, parent: context.scope };
+};
+
 const compileExcept = (
   expression: Expression & { kind: "Except" },
   environment: Environment,
 ): Evaluator => {
   if (keptLazyExpressions.has(expression)) keepLazy(expression.function);
   const evaluateFunction = getEvaluator(expression.function, environment);
-  const updates = expression.updates.map((update) => ({
+  const updates = expression.updates.map((update, position) => ({
     path: update.path.map((step): CompiledStep =>
       step.kind === "Field"
         ? { kind: "Field", name: step.name, args: [] }
@@ -3657,6 +3668,11 @@ const compileExcept = (
           },
     ),
     value: getEvaluator(update.value, environment),
+    // Deviation from TLC: it binds @ to the value of f[d], so @' reads the current state, not (f[d])' (tlaplus/tlaplus#1521).
+    at:
+      hasExceptAt(update.value) && isActionLevel(update.value, environment)
+        ? getExceptAtExpression(expression, position)
+        : undefined,
   }));
   const getKey = (step: CompiledStep, context: Context) => {
     if (step.kind === "Field") return step.name;
@@ -3674,7 +3690,14 @@ const compileExcept = (
       let isFound = false;
       current = updateFunction(current, keys, 0, (previous) => {
         isFound = true;
-        return item.value(withScope(context, bindValue(context.scope, EXCEPT_AT, previous)));
+        return item.value(
+          withScope(
+            context,
+            item.at === undefined
+              ? bindValue(context.scope, EXCEPT_AT, previous)
+              : bindExceptAt(item.at, previous, context),
+          ),
+        );
       });
       if (!isFound) warnExceptMissed(expression, context);
     }
@@ -4249,12 +4272,11 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
     case "ExceptAt":
       return (context) => {
         const binding = lookupScope(context.scope, EXCEPT_AT);
-        if (binding?.kind !== "Value") {
-          throw new TlaEvaluationError(
-            `@ appears outside an EXCEPT at ${describeLocation(expression)}`,
-          );
-        }
-        return binding.value;
+        if (binding?.kind === "Value") return binding.value;
+        if (binding?.kind === "Thunk") return readBinding(binding, context);
+        throw new TlaEvaluationError(
+          `@ appears outside an EXCEPT at ${describeLocation(expression)}`,
+        );
       };
     case "EnabledVariable": {
       const name = expression.name;

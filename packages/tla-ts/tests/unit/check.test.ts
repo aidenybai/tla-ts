@@ -4563,6 +4563,45 @@ ASSUME TLCFP(a) = -887695703
     );
   });
 
+  // Deviation from TLC: it reads @' as the current value of @, so it finds no error in Github1521 and violates AllCorrect in every variant but J and K.
+  it.each([
+    ["the typed tier", undefined],
+    ["the interpreter", 1000000],
+  ])(
+    "checks the Github1521 configs as TLC's ignored tests for them expect, on %s",
+    async (_tier, maxSetSize) => {
+      const variants = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+      const results = await Promise.all(
+        variants.map(async (variant) => {
+          const result = await checkFixture(
+            "github1521",
+            "Github1521Semantics",
+            `Github1521${variant}`,
+            { maxSetSize },
+          );
+          return [variant, result.status, result.generatedStates, result.distinctStates];
+        }),
+      );
+      expect(results).toEqual(variants.map((variant) => [variant, "success", 3, 2]));
+      const violation = await checkFixture("github1521", "Github1521", "Github1521", {
+        maxSetSize,
+      });
+      expect([
+        violation.status,
+        violation.generatedStates,
+        violation.distinctStates,
+        violation.depth,
+        violation.violation?.trace.map((step) => formatState(step.state)),
+      ]).toEqual([
+        "invariant-violation",
+        2,
+        2,
+        2,
+        ["/\\ f = <<FALSE>>\n/\\ x = FALSE\n", "/\\ f = <<TRUE>>\n/\\ x = TRUE\n"],
+      ]);
+    },
+  );
+
   it("rejects constant conjuncts of the specification and properties that aren't TRUE", async () => {
     const checkSpec = (definitions: string, config: string) =>
       check({
