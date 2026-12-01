@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06418 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b9881 == ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))[Cardinality((SUBSET {1} \cup {1, 2}))] IN (((1 % 0) \div (3 % b9881)) \div (CHOOSE b9882 \in {<<1, 2>>, b9881} : (2147483647 \in Nat))))
+Test == PrintT(LET b9881 == ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))[Cardinality(((SUBSET {1}) \cup {1, 2}))] IN (((1 % 0) \div (3 % b9881)) \div (CHOOSE b9882 \in {<<1, 2>>, b9881} : (2147483647 \in Nat))))
 ====
 
 (*--- recorded

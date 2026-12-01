@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02782 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({b4395 \in 2..1 : FALSE} \cap (SUBSET {1} \cup 2..1)) \cap (({} \cap {x \in 1..3 : x > 1}) \subseteq UNION {{x \in 1..3 : x > 1}, {1}})) \cap {((CHOOSE r \in [a : {0} \cup {1}] : TRUE) \div (7 % 7)), (CHOOSE b4396 \in [a |-> 1, b |-> FALSE] : (FALSE = b4396))}))
+Test == PrintT(((({b4395 \in 2..1 : FALSE} \cap ((SUBSET {1}) \cup 2..1)) \cap (({} \cap {x \in 1..3 : x > 1}) \subseteq (UNION {{x \in 1..3 : x > 1}, {1}}))) \cap {((CHOOSE r \in [a : {0} \cup {1}] : TRUE) \div (7 % 7)), (CHOOSE b4396 \in [a |-> 1, b |-> FALSE] : (FALSE = b4396))}))
 ====
 
 (*--- recorded

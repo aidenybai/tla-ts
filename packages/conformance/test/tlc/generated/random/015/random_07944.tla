@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07944 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12265 \in {Cardinality({1 : b12266 \in SUBSET {1}}), Cardinality((7 .. 3))} |-> ((-(1 % b12265)) - (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2}] : TRUE))])
+Test == PrintT([b12265 \in {Cardinality({1 : b12266 \in (SUBSET {1})}), Cardinality((7 .. 3))} |-> ((-(1 % b12265)) - (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2}] : TRUE))])
 ====
 
 (*--- recorded

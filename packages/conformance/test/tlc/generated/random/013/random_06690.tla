@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06690 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b10261 \in (DOMAIN (-1 :> SUBSET {1}) \ {b10262 \in {b10263 \in 2..1 : TRUE} : (TRUE <=> TRUE)}) |-> (((-0) - (-b10261)) + Head(Tail(<<>>)))])
+Test == PrintT([b10261 \in ((DOMAIN (-1 :> (SUBSET {1}))) \ {b10262 \in {b10263 \in 2..1 : TRUE} : (TRUE <=> TRUE)}) |-> (((-0) - (-b10261)) + Head(Tail(<<>>)))])
 ====
 
 (*--- recorded

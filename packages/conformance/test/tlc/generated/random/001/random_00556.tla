@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00556 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{([a |-> 7, b |-> SUBSET {1}]).a, Len(SubSeq(<<3, 1, 2>>, 2147483647, 2147483647))}, UNION {{(-1 * 2) : b943 \in ({} \cup {x \in 1..3 : x > 1})}, {Len(<<1>>), (0 \div 1)}}})
+Test == PrintT((UNION {{([a |-> 7, b |-> (SUBSET {1})]).a, Len(SubSeq(<<3, 1, 2>>, 2147483647, 2147483647))}, (UNION {{(-1 * 2) : b943 \in ({} \cup {x \in 1..3 : x > 1})}, {Len(<<1>>), (0 \div 1)}})}))
 ====
 
 (*--- recorded

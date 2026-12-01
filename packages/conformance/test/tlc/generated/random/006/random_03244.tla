@@ -11,26 +11,16 @@ outcome: any
 ---*)
 ---- MODULE random_03244 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE) @@ (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2]).a :> (DOMAIN <<5, 6>> * <<2147483647, 2>>))))
+Test == PrintT(((CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE) @@ (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2]).a :> ((DOMAIN <<5, 6>>) * <<2147483647, 2>>))))
 ====
 
 (*--- recorded
 all:
-  exit: 150
+  exit: 10
   transcript: |-
-    | ***Parse Error***
-    |   Precedence conflict between ops DOMAIN in block line 14, col 118 to line 14, col 123 of module random_03244 and *.
-    | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 125.
-    | Expression starting at line 14, column 118.
-    | ExtendableExpr starting at line 14, column 117.
-    | ExtendableExpr starting at line 14, column 71.
-    | Expression starting at line 14, column 71.
-    | Fatal errors while parsing TLA+ spec in file random_03244
-    | In module random_03244
-    | Could not parse module random_03244 from file random_03244.tla
-    | *** Errors: 1
-    | In module random_03244
-    | Could not parse module random_03244 from file random_03244.tla
-    3002:1 Parsing or semantic analysis failed.
+    2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_03244 failed.
+    2154:0 Attempted to apply the operator overridden by the Java method
+    public static tlc2.value.impl.IntValue tlc2.module.Integers.Times(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),
+    but it produced the following error:
+    Cannot cast tlc2.value.impl.TupleValue to tlc2.value.impl.IntValue
 ---*)

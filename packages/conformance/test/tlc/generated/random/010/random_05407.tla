@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05407 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b8379 \in {(-(CHOOSE b8380 \in SUBSET {1} : TRUE)), ((0 * 2) - IF FALSE THEN 7 ELSE 2)} : ((Cardinality(Nat) * ([x \in 1..2 |-> x])[-1]) < Cardinality(SelectSeq(<<1>>, LAMBDA e : e > 0)))))
+Test == PrintT((\E b8379 \in {(-(CHOOSE b8380 \in (SUBSET {1}) : TRUE)), ((0 * 2) - IF FALSE THEN 7 ELSE 2)} : ((Cardinality(Nat) * ([x \in 1..2 |-> x])[-1]) < Cardinality(SelectSeq(<<1>>, LAMBDA e : e > 0)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02620 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (([a |-> -1, b |-> FALSE]).a :> (\A b4126 \in {b4127 : b4127 \in 1..3} : (Nat = {}))))
+Test == PrintT((DOMAIN (([a |-> -1, b |-> FALSE]).a :> (\A b4126 \in {b4127 : b4127 \in 1..3} : (Nat = {})))))
 ====
 
 (*--- recorded

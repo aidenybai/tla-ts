@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01501 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b2393 \in [Tail([<<1, 2>> EXCEPT ![1] = 2147483647]) EXCEPT ![1] = Cardinality(DOMAIN [x \in Nat |-> x + 1])] |-> ((Len(<<1, 2>>) + (2147483647 % b2393)) - ((b2393 + b2393) - (3 - b2393)))])
+Test == PrintT([b2393 \in [Tail([<<1, 2>> EXCEPT ![1] = 2147483647]) EXCEPT ![1] = Cardinality((DOMAIN [x \in Nat |-> x + 1]))] |-> ((Len(<<1, 2>>) + (2147483647 % b2393)) - ((b2393 + b2393) - (3 - b2393)))])
 ====
 
 (*--- recorded

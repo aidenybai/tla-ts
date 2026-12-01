@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_boolean_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \in (BOOLEAN))
+Test == PrintT(((UNION {{1}, {2}})) \in (BOOLEAN))
 ====
 
 (*--- recorded

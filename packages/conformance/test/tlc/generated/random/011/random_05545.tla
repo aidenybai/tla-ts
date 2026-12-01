@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05545 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b8577 \in ({7, 0} \ {b8578 : b8578 \in {1}}) |-> ([<<5, 6>> EXCEPT ![2] = 3])[(2147483647 % b8577)]])
+Test == PrintT((DOMAIN [b8577 \in ({7, 0} \ {b8578 : b8578 \in {1}}) |-> ([<<5, 6>> EXCEPT ![2] = 3])[(2147483647 % b8577)]]))
 ====
 
 (*--- recorded

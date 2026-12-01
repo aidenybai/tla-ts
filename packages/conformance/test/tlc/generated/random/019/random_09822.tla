@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09822 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> LET b15248 == IF TRUE THEN 3 ELSE 2 IN ([a |-> 1, b |-> TRUE]).a, b |-> ((FALSE \/ TRUE) => (FALSE <=> TRUE))] EXCEPT !.a = CASE ((~TRUE) <=> (SUBSET {1} = {1, 2})) -> ((CHOOSE b15249 \in 2..1 : <<>>) % (-7)) [] OTHER -> (Cardinality(Nat) - Cardinality(2..1))])
+Test == PrintT([[a |-> LET b15248 == IF TRUE THEN 3 ELSE 2 IN ([a |-> 1, b |-> TRUE]).a, b |-> ((FALSE \/ TRUE) => (FALSE <=> TRUE))] EXCEPT !.a = CASE ((~TRUE) <=> ((SUBSET {1}) = {1, 2})) -> ((CHOOSE b15249 \in 2..1 : <<>>) % (-7)) [] OTHER -> (Cardinality(Nat) - Cardinality(2..1))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05747 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE) EXCEPT ![IF (\A b8847 \in {1, 2} : FALSE) THEN (2147483647 + 2147483647) ELSE Len(<<1, 2>>)] = ((3 % 0) - (-1 * -1))])[((Tail(<<3, 1, 2>>) = (CHOOSE f \in [{2, 1, 3} -> {1, 2} \ {1}] : TRUE)) \/ ({0, 3} \subseteq {b8848 \in SUBSET {1} : TRUE}))])
+Test == PrintT(([(CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE) EXCEPT ![IF (\A b8847 \in {1, 2} : FALSE) THEN (2147483647 + 2147483647) ELSE Len(<<1, 2>>)] = ((3 % 0) - (-1 * -1))])[((Tail(<<3, 1, 2>>) = (CHOOSE f \in [{2, 1, 3} -> {1, 2} \ {1}] : TRUE)) \/ ({0, 3} \subseteq {b8848 \in (SUBSET {1}) : TRUE}))])
 ====
 
 (*--- recorded

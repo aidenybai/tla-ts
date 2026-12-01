@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07469 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-(-1 \div 2)), CASE ([a |-> 1, b |-> TRUE] = [a |-> 1]) -> IF TRUE THEN 2147483647 ELSE 1 [] OTHER -> CASE TRUE -> 2 [] OTHER -> 7} \ (((0 % 1) \in DOMAIN <<5, 6>>) \/ (\E b11513 \in (Nat \cap TRUE) : ({x \in 1..3 : x > 1} = SUBSET {1})))))
+Test == PrintT(({(-(-1 \div 2)), CASE ([a |-> 1, b |-> TRUE] = [a |-> 1]) -> IF TRUE THEN 2147483647 ELSE 1 [] OTHER -> CASE TRUE -> 2 [] OTHER -> 7} \ (((0 % 1) \in (DOMAIN <<5, 6>>)) \/ (\E b11513 \in (Nat \cap TRUE) : ({x \in 1..3 : x > 1} = (SUBSET {1}))))))
 ====
 
 (*--- recorded

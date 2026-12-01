@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00121 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(SubSeq((<<>> \o <<>>), (7 % 7), CASE FALSE -> -1 [] OTHER -> 1)) + (Head(SelectSeq(<<>>, LAMBDA e : e > 0)) + ((CHOOSE b187 \in SUBSET {1} : TRUE) * (--1)))))
+Test == PrintT((Head(SubSeq((<<>> \o <<>>), (7 % 7), CASE FALSE -> -1 [] OTHER -> 1)) + (Head(SelectSeq(<<>>, LAMBDA e : e > 0)) + ((CHOOSE b187 \in (SUBSET {1}) : TRUE) * (--1)))))
 ====
 
 (*--- recorded
@@ -19,9 +19,9 @@ all:
   exit: 150
   transcript: |-
     | ***Parse Error***
-    | Encountered "1" at line 14, column 174 and token "--" 
+    | Encountered "1" at line 14, column 176 and token "--" 
     | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 171.
+    | ExtendableExpr starting at line 14, column 173.
     | ExtendableExpr starting at line 14, column 133.
     | Expression starting at line 14, column 133.
     | ExtendableExpr starting at line 14, column 132.

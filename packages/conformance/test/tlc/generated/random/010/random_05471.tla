@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05471 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[<<1, 2>> EXCEPT ![1] = SUBSET {1}] EXCEPT !.a = @ + (1 * 3)] EXCEPT !.a = @ + ([b8467 \in {x \in 1..3 : x > 1} |-> 2147483647])[([a |-> 1]).a]] EXCEPT !.a = (((2147483647 % 3) :> ([x \in 1..2 |-> x])[7]) - Head((<<3, 1, 2>> \o <<3, 1, 2>>)))])
+Test == PrintT([[[[<<1, 2>> EXCEPT ![1] = (SUBSET {1})] EXCEPT !.a = @ + (1 * 3)] EXCEPT !.a = @ + ([b8467 \in {x \in 1..3 : x > 1} |-> 2147483647])[([a |-> 1]).a]] EXCEPT !.a = (((2147483647 % 3) :> ([x \in 1..2 |-> x])[7]) - Head((<<3, 1, 2>> \o <<3, 1, 2>>)))])
 ====
 
 (*--- recorded

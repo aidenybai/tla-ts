@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07914 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(-(CHOOSE b12209 \in UNION {{}, {1}} : (3 < 2))) : b12208 \in {b12210 \in {b12211 \in {b12212 : b12212 \in {1, 2}} : (TRUE \/ TRUE)} : (~(7 = 2147483647))}})
+Test == PrintT({(-(CHOOSE b12209 \in (UNION {{}, {1}}) : (3 < 2))) : b12208 \in {b12210 \in {b12211 \in {b12212 : b12212 \in {1, 2}} : (TRUE \/ TRUE)} : (~(7 = 2147483647))}})
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_07914 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 20 to line 14, col 62 of module random_07914
+    line 14, col 20 to line 14, col 64 of module random_07914
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04664 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(DOMAIN [b7287 \in {1, 2} |-> 1]) + ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE))[LET b7288 == [[a |-> 1] EXCEPT !.a = <<1, 2>>] IN ([x \in 1..2 |-> x])[b7288]]))
+Test == PrintT((Cardinality((DOMAIN [b7287 \in {1, 2} |-> 1])) + ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE))[LET b7288 == [[a |-> 1] EXCEPT !.a = <<1, 2>>] IN ([x \in 1..2 |-> x])[b7288]]))
 ====
 
 (*--- recorded

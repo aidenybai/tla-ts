@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08188 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> Cardinality(UNION {{2, 1, 3}, {1, 2}}), b |-> ((1 - 1) \in (TRUE \/ TRUE))]).a)
+Test == PrintT(([a |-> Cardinality((UNION {{2, 1, 3}, {1, 2}})), b |-> ((1 - 1) \in (TRUE \/ TRUE))]).a)
 ====
 
 (*--- recorded

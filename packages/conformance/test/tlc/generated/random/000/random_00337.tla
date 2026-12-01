@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00337 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE) EXCEPT ![Head(SubSeq(Append(<<3, 1, 2>>, 2), (3 * -1), Head(<<>>)))] = (CHOOSE b566 \in DOMAIN [b567 \in {2, 1, 3} |-> b567] : ({b566 : b568 \in 1..3} = ({2, 1, 3} \cap SUBSET {1})))])
+Test == PrintT([(CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE) EXCEPT ![Head(SubSeq(Append(<<3, 1, 2>>, 2), (3 * -1), Head(<<>>)))] = (CHOOSE b566 \in (DOMAIN [b567 \in {2, 1, 3} |-> b567]) : ({b566 : b568 \in 1..3} = ({2, 1, 3} \cap (SUBSET {1}))))])
 ====
 
 (*--- recorded

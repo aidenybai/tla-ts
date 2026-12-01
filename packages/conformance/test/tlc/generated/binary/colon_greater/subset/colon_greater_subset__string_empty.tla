@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_subset__string_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) :> (""))
+Test == PrintT(((SUBSET {1, 2})) :> (""))
 ====
 
 (*--- recorded

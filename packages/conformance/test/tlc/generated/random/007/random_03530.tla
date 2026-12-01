@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03530 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b5579 \in (DOMAIN [b5580 \in SUBSET {1} |-> 0] \cap {b5581 \in UNION {{1, 2}, Nat} : ([a |-> 1] = [a |-> 1, b |-> TRUE])}) : ([b5582 \in DOMAIN [x \in Nat |-> x + 1] |-> (1 + 0)] = Cardinality({b5579 : b5583 \in {}}))))
+Test == PrintT((CHOOSE b5579 \in ((DOMAIN [b5580 \in (SUBSET {1}) |-> 0]) \cap {b5581 \in (UNION {{1, 2}, Nat}) : ([a |-> 1] = [a |-> 1, b |-> TRUE])}) : ([b5582 \in (DOMAIN [x \in Nat |-> x + 1]) |-> (1 + 0)] = Cardinality({b5579 : b5583 \in {}}))))
 ====
 
 (*--- recorded

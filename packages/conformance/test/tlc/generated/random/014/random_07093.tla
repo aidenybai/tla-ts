@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07093 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ((2 .. <<5, 6>>) \subseteq (Nat \ 0)) THEN (Len([a |-> 1]) - (CHOOSE b10892 \in SUBSET {1} : TRUE)) ELSE ([[a |-> 1] EXCEPT !.a = @ + 2]).a :> (((<<5, 6>> @@ [a |-> 1]))[IF FALSE THEN -1 ELSE -1] % (CHOOSE b10893 \in (Nat \ {1, 2}) : (b10893 = -1)))))
+Test == PrintT((IF ((2 .. <<5, 6>>) \subseteq (Nat \ 0)) THEN (Len([a |-> 1]) - (CHOOSE b10892 \in (SUBSET {1}) : TRUE)) ELSE ([[a |-> 1] EXCEPT !.a = @ + 2]).a :> (((<<5, 6>> @@ [a |-> 1]))[IF FALSE THEN -1 ELSE -1] % (CHOOSE b10893 \in (Nat \ {1, 2}) : (b10893 = -1)))))
 ====
 
 (*--- recorded

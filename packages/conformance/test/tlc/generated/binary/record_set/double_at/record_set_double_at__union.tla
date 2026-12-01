@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_double_at__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : ((1 :> 2) @@ (2 :> 3)), g : (UNION {{1}, {2}})])
+Test == PrintT([f : ((1 :> 2) @@ (2 :> 3)), g : ((UNION {{1}, {2}}))])
 ====
 
 (*--- recorded

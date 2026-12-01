@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06929 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-(-1)) : b10607 \in (([x \in 1..2 |-> x] \cup <<1>>) \ {1, 2147483647})} \ DOMAIN ((CHOOSE f \in [{1, 2} \cap {2} -> {0} \cup {1}] : TRUE) @@ {2147483647 : b10608 \in {x \in 1..3 : x > 1}})))
+Test == PrintT(({(-(-1)) : b10607 \in (([x \in 1..2 |-> x] \cup <<1>>) \ {1, 2147483647})} \ (DOMAIN ((CHOOSE f \in [{1, 2} \cap {2} -> {0} \cup {1}] : TRUE) @@ {2147483647 : b10608 \in {x \in 1..3 : x > 1}}))))
 ====
 
 (*--- recorded

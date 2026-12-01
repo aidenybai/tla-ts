@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08197 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(([b12680 \in {1, 2} |-> b12680] @@ (3 :> 1)) .. Head(Append({1}, 2))), UNION {{[[x \in 1..2 |-> x] EXCEPT ![b12681] = b12681] : b12681 \in {b12682 \in <<1>> : TRUE}}, (([a |-> 1, b |-> TRUE] \ Nat) \cup DOMAIN TRUE)}})
+Test == PrintT((UNION {(([b12680 \in {1, 2} |-> b12680] @@ (3 :> 1)) .. Head(Append({1}, 2))), (UNION {{[[x \in 1..2 |-> x] EXCEPT ![b12681] = b12681] : b12681 \in {b12682 \in <<1>> : TRUE}}, (([a |-> 1, b |-> TRUE] \ Nat) \cup (DOMAIN TRUE))})}))
 ====
 
 (*--- recorded

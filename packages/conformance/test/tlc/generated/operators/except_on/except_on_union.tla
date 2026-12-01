@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE except_on_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([UNION {{1}, {2}} EXCEPT ![1] = 9])
+Test == PrintT([(UNION {{1}, {2}}) EXCEPT ![1] = 9])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09903 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([b15398 \in UNION {{1}, {1}} |-> (2147483647 % 3)])[((0 + 2147483647) - (3 + 7))] % LET b15399 == Len(SelectSeq(<<1>>, LAMBDA e : e > 0)) IN ([[a |-> 1] EXCEPT !.a = @ + 2147483647] * (0 + [a |-> 1]))))
+Test == PrintT((([b15398 \in (UNION {{1}, {1}}) |-> (2147483647 % 3)])[((0 + 2147483647) - (3 + 7))] % LET b15399 == Len(SelectSeq(<<1>>, LAMBDA e : e > 0)) IN ([[a |-> 1] EXCEPT !.a = @ + 2147483647] * (0 + [a |-> 1]))))
 ====
 
 (*--- recorded

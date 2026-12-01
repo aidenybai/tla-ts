@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00049 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((TRUE /\ TRUE) <=> (0 = 2147483647)) <=> ((~FALSE) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]))) <=> (LET b71 == Len(2) IN ((1 :> 2))[b71] * Cardinality(({1} \cup SUBSET {1})))))
+Test == PrintT(((((TRUE /\ TRUE) <=> (0 = 2147483647)) <=> ((~FALSE) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]))) <=> (LET b71 == Len(2) IN ((1 :> 2))[b71] * Cardinality(({1} \cup (SUBSET {1}))))))
 ====
 
 (*--- recorded

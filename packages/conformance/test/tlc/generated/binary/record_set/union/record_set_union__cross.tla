@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_union__cross ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (UNION {{1}, {2}}), g : ({1, 2} \X {3})])
+Test == PrintT([f : ((UNION {{1}, {2}})), g : ({1, 2} \X {3})])
 ====
 
 (*--- recorded

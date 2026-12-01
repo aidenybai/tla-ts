@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01532 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(Append(<<3, -1>>, (1 % -1))) \subseteq UNION {({b2434 \in {2, 1, 3} : [a |-> 1]} \cap (1..3 \cap {2, 1, 3})), UNION {{b2435 \in {x \in 1..3 : x > 1} : TRUE}, ({2, 1, 3} \cup 1..3)}}))
+Test == PrintT((Tail(Append(<<3, -1>>, (1 % -1))) \subseteq (UNION {({b2434 \in {2, 1, 3} : [a |-> 1]} \cap (1..3 \cap {2, 1, 3})), (UNION {{b2435 \in {x \in 1..3 : x > 1} : TRUE}, ({2, 1, 3} \cup 1..3)})})))
 ====
 
 (*--- recorded

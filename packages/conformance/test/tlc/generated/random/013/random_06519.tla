@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06519 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append([b10018 \in ({7, 2} \ (Nat \cup SUBSET {1})) |-> Head(<<b10018, 2147483647>>)], (-(((1 :> 2)).a \div ([x \in Nat |-> x + 1])[0]))))
+Test == PrintT(Append([b10018 \in ({7, 2} \ (Nat \cup (SUBSET {1}))) |-> Head(<<b10018, 2147483647>>)], (-(((1 :> 2)).a \div ([x \in Nat |-> x + 1])[0]))))
 ====
 
 (*--- recorded

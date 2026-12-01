@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03231 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + (CHOOSE b5131 \in Nat : FALSE)] EXCEPT !.a = (IF TRUE THEN -1 ELSE 3 % Head(<<1, 2>>))] EXCEPT !.a = @ + CASE ((~FALSE) => (<<3, 1, 2>> = (1 :> 2))) -> (CHOOSE b5132 \in ({} \ {1, 2}) : ({1, 2} = SUBSET {1})) [] OTHER -> IF (TRUE <=> FALSE) THEN {b5133 \in Nat : TRUE} ELSE CASE TRUE -> 3 [] OTHER -> 0])
+Test == PrintT([[[[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + (CHOOSE b5131 \in Nat : FALSE)] EXCEPT !.a = (IF TRUE THEN -1 ELSE 3 % Head(<<1, 2>>))] EXCEPT !.a = @ + CASE ((~FALSE) => (<<3, 1, 2>> = (1 :> 2))) -> (CHOOSE b5132 \in ({} \ {1, 2}) : ({1, 2} = (SUBSET {1}))) [] OTHER -> IF (TRUE <=> FALSE) THEN {b5133 \in Nat : TRUE} ELSE CASE TRUE -> 3 [] OTHER -> 0])
 ====
 
 (*--- recorded

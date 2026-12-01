@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03063 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN SelectSeq(Tail(Append(<<1, 2>>, 2147483647)), LAMBDA e : e > 0))
+Test == PrintT((DOMAIN SelectSeq(Tail(Append(<<1, 2>>, 2147483647)), LAMBDA e : e > 0)))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 1..2"
+  transcript: '| 1..2'
 ---*)

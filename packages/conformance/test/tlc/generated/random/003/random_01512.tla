@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01512 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len((<<-1, 7>> \o <<2147483647, 1>>)) .. (-IF (3 \in SUBSET {1}) THEN ([a |-> 1]).a ELSE (--1))))
+Test == PrintT((Len((<<-1, 7>> \o <<2147483647, 1>>)) .. (-IF (3 \in (SUBSET {1})) THEN ([a |-> 1]).a ELSE (--1))))
 ====
 
 (*--- recorded
@@ -19,10 +19,10 @@ all:
   exit: 150
   transcript: |-
     | ***Parse Error***
-    | Encountered "1" at line 14, column 109 and token "--" 
+    | Encountered "1" at line 14, column 111 and token "--" 
     | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 106.
-    | Expression starting at line 14, column 106.
+    | ExtendableExpr starting at line 14, column 108.
+    | Expression starting at line 14, column 108.
     | IF THEN ELSE starting at line 14, column 60.
     | Expression starting at line 14, column 59.
     | ExtendableExpr starting at line 14, column 58.

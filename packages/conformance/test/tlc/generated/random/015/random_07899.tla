@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07899 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> CASE FALSE -> 0 [] OTHER -> 7, b |-> (TRUE \/ TRUE)] = (CHOOSE r \in [a : 2..1] : TRUE)) /\ (~(\E b12191 \in UNION {{}, 2..1} : (~TRUE)))))
+Test == PrintT((([a |-> CASE FALSE -> 0 [] OTHER -> 7, b |-> (TRUE \/ TRUE)] = (CHOOSE r \in [a : 2..1] : TRUE)) /\ (~(\E b12191 \in (UNION {{}, 2..1}) : (~TRUE)))))
 ====
 
 (*--- recorded

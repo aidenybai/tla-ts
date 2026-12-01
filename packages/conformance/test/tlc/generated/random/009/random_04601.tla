@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04601 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (\E b7207 \in {(--1) : b7208 \in DOMAIN [x \in Nat |-> x + 1]} : (Tail(<<>>) = [(1 :> 2) EXCEPT ![2147483647] = 1])) THEN ((Tail(<<1>>) = (CHOOSE f \in [1..2 -> {1, 2} \ {1}] : TRUE)) + ((CHOOSE f \in [{1, 2} -> {1}] : TRUE))[CASE FALSE -> 2147483647 [] OTHER -> 1]) ELSE (CASE (FALSE \/ TRUE) -> (3 - -1) [] OTHER -> ([a |-> 1]).a \div ((<<1>> - 2147483647) + Len(<<1, 2>>))))
+Test == PrintT(IF (\E b7207 \in {(--1) : b7208 \in (DOMAIN [x \in Nat |-> x + 1])} : (Tail(<<>>) = [(1 :> 2) EXCEPT ![2147483647] = 1])) THEN ((Tail(<<1>>) = (CHOOSE f \in [1..2 -> {1, 2} \ {1}] : TRUE)) + ((CHOOSE f \in [{1, 2} -> {1}] : TRUE))[CASE FALSE -> 2147483647 [] OTHER -> 1]) ELSE (CASE (FALSE \/ TRUE) -> (3 - -1) [] OTHER -> ([a |-> 1]).a \div ((<<1>> - 2147483647) + Len(<<1, 2>>))))
 ====
 
 (*--- recorded

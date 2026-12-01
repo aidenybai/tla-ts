@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02987 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = IF ((2 + 7) \in ({2, 1, 3} \ 1..3)) THEN ((3 * 2) - Head(<<1, 2>>)) ELSE (CHOOSE b4743 \in UNION {1..3, {1, 2}} : (\E b4744 \in 1..3 : FALSE))])
+Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = IF ((2 + 7) \in ({2, 1, 3} \ 1..3)) THEN ((3 * 2) - Head(<<1, 2>>)) ELSE (CHOOSE b4743 \in (UNION {1..3, {1, 2}}) : (\E b4744 \in 1..3 : FALSE))])
 ====
 
 (*--- recorded

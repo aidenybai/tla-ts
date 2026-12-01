@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08856 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b13720 \in UNION {FALSE, SUBSET {1}} : (2147483647 = -1)} \cup {([a |-> 1]).a : b13721 \in ({1} \cup 2..1)}) + (CASE (TRUE <=> TRUE) -> CASE FALSE -> 2147483647 [] OTHER -> 3 [] OTHER -> ([x \in 1..2 |-> x])[-1] % ((Nat = {1}) + (1 % 1)))))
+Test == PrintT((({b13720 \in (UNION {FALSE, (SUBSET {1})}) : (2147483647 = -1)} \cup {([a |-> 1]).a : b13721 \in ({1} \cup 2..1)}) + (CASE (TRUE <=> TRUE) -> CASE FALSE -> 2147483647 [] OTHER -> 3 [] OTHER -> ([x \in 1..2 |-> x])[-1] % ((Nat = {1}) + (1 % 1)))))
 ====
 
 (*--- recorded

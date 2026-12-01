@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03380 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(UNION {{IF FALSE THEN 3 ELSE 2147483647 : b5365 \in {7 : b5366 \in {1}}}, UNION {DOMAIN [x \in 1..2 |-> x], (1..3 \cap {1, 2})}}))
+Test == PrintT(Cardinality((UNION {{IF FALSE THEN 3 ELSE 2147483647 : b5365 \in {7 : b5366 \in {1}}}, (UNION {(DOMAIN [x \in 1..2 |-> x]), (1..3 \cap {1, 2})})})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 3"
+  transcript: '| 3'
 ---*)

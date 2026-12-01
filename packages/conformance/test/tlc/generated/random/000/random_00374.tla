@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00374 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b615 \in DOMAIN ([[x \in Nat |-> x + 1] EXCEPT ![7] = 0] @@ [[x \in Nat |-> x + 1] EXCEPT ![1] = 3]) |-> (CHOOSE b616 \in ({0, b615} \cup (1..3 \cap {2, 1, 3})) : ((1..3 \subseteq 3) = ({1} \cup Nat)))])
+Test == PrintT([b615 \in (DOMAIN ([[x \in Nat |-> x + 1] EXCEPT ![7] = 0] @@ [[x \in Nat |-> x + 1] EXCEPT ![1] = 3])) |-> (CHOOSE b616 \in ({0, b615} \cup (1..3 \cap {2, 1, 3})) : ((1..3 \subseteq 3) = ({1} \cup Nat)))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_union__interval ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) @@ (1..3))
+Test == PrintT(((UNION {{1}, {2}})) @@ (1..3))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00746 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + (-<<3, 1, 2>>)], CASE (FALSE /\ TRUE) -> LET b1225 == 2147483647 IN FALSE [] OTHER -> (3 % 0)} \subseteq DOMAIN [b1226 \in DOMAIN [x \in 1..2 |-> x] |-> (CHOOSE r \in [a : 1..2] : TRUE)]))
+Test == PrintT(({[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + (-<<3, 1, 2>>)], CASE (FALSE /\ TRUE) -> LET b1225 == 2147483647 IN FALSE [] OTHER -> (3 % 0)} \subseteq (DOMAIN [b1226 \in (DOMAIN [x \in 1..2 |-> x]) |-> (CHOOSE r \in [a : 1..2] : TRUE)])))
 ====
 
 (*--- recorded

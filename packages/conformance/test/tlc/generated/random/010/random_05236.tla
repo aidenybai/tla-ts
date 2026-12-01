@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05236 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {DOMAIN [x \in 1..2 |-> x], (1 .. -1)} \cup {b8112 \in (FALSE \ {}) : (FALSE => TRUE)}) \ {([[a |-> 1] EXCEPT !.a = b8113]).a : b8113 \in (Cardinality(SUBSET {1}) .. (CHOOSE b8114 \in SUBSET {1} : TRUE))}))
+Test == PrintT((((UNION {(DOMAIN [x \in 1..2 |-> x]), (1 .. -1)}) \cup {b8112 \in (FALSE \ {}) : (FALSE => TRUE)}) \ {([[a |-> 1] EXCEPT !.a = b8113]).a : b8113 \in (Cardinality((SUBSET {1})) .. (CHOOSE b8114 \in (SUBSET {1}) : TRUE))}))
 ====
 
 (*--- recorded

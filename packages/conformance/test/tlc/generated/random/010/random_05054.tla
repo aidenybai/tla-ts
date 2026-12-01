@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05054 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((1 - [a |-> 1]) :> LET b7865 == 7 IN 2) @@ [b7866 \in DOMAIN (1 :> 2) |-> (CHOOSE b7867 \in Nat : FALSE)]) @@ (SortSeq([<<5, 6>> EXCEPT ![[a |-> 1, b |-> TRUE]] = 7], LAMBDA p, q : p < q) @@ (Append(<<1>>, 0) @@ ((1 :> 2) @@ <<5, 6>>)))))
+Test == PrintT(((((1 - [a |-> 1]) :> LET b7865 == 7 IN 2) @@ [b7866 \in (DOMAIN (1 :> 2)) |-> (CHOOSE b7867 \in Nat : FALSE)]) @@ (SortSeq([<<5, 6>> EXCEPT ![[a |-> 1, b |-> TRUE]] = 7], LAMBDA p, q : p < q) @@ (Append(<<1>>, 0) @@ ((1 :> 2) @@ <<5, 6>>)))))
 ====
 
 (*--- recorded

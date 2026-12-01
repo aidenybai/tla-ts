@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06750 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (((3 :> 2))[(-3)] :> Head(Tail(<<1, 2>>))))
+Test == PrintT((DOMAIN (((3 :> 2))[(-3)] :> Head(Tail(<<1, 2>>)))))
 ====
 
 (*--- recorded

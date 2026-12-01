@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07902 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-(-3)), (-(0 * {x \in 1..3 : x > 1}))} \cap {Len([b12195 \in SUBSET {1} |-> <<5, 6>>]), (-LET b12196 == 0 IN b12196)}))
+Test == PrintT(({(-(-3)), (-(0 * {x \in 1..3 : x > 1}))} \cap {Len([b12195 \in (SUBSET {1}) |-> <<5, 6>>]), (-LET b12196 == 0 IN b12196)}))
 ====
 
 (*--- recorded

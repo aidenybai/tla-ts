@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02443 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([([x \in Nat |-> x + 1] @@ (1 :> 2)) EXCEPT ![([a |-> 1, b |-> TRUE] - 2147483647)] = Head(<<1, 2>>)] \cup (({1} \ Nat) \cup {0, [x \in 1..2 |-> x]})) \cup (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE) \cap DOMAIN (CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE))))
+Test == PrintT((([([x \in Nat |-> x + 1] @@ (1 :> 2)) EXCEPT ![([a |-> 1, b |-> TRUE] - 2147483647)] = Head(<<1, 2>>)] \cup (({1} \ Nat) \cup {0, [x \in 1..2 |-> x]})) \cup ((DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE)) \cap (DOMAIN (CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE)))))
 ====
 
 (*--- recorded

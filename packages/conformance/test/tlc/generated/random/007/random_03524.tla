@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03524 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b5568 \in UNION {DOMAIN (1 :> 2), ({1} \cap 2..1)} : (\A b5569 \in UNION {SUBSET {1}, SUBSET {1}} : ([a |-> 1] = [a |-> 1]))} \cup {((1 % 3) * ([a |-> 1, b |-> TRUE]).a), LET b5570 == ([x \in 1..2 |-> x])[FALSE] IN (b5570 - <<>>)}))
+Test == PrintT(({b5568 \in (UNION {(DOMAIN (1 :> 2)), ({1} \cap 2..1)}) : (\A b5569 \in (UNION {(SUBSET {1}), (SUBSET {1})}) : ([a |-> 1] = [a |-> 1]))} \cup {((1 % 3) * ([a |-> 1, b |-> TRUE]).a), LET b5570 == ([x \in 1..2 |-> x])[FALSE] IN (b5570 - <<>>)}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02561 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~(SortSeq([a |-> 1, b |-> TRUE], LAMBDA p, q : p < q) = ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]))) /\ (((-1 \div -1) = (-SUBSET {1})) <=> ((\A b4036 \in 2..1 : FALSE) <=> (TRUE <=> FALSE)))))
+Test == PrintT(((~(SortSeq([a |-> 1, b |-> TRUE], LAMBDA p, q : p < q) = ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]))) /\ (((-1 \div -1) = (-(SUBSET {1}))) <=> ((\A b4036 \in 2..1 : FALSE) <=> (TRUE <=> FALSE)))))
 ====
 
 (*--- recorded

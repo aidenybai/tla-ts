@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02500 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(Head(Append(<<1>>, 0)) * Cardinality((SUBSET {1} \ {x \in 1..3 : x > 1}))), Head(SubSeq([<<3, 1, 2>> EXCEPT ![1] = 7], Len(FALSE), (2 \div 2)))})
+Test == PrintT({(Head(Append(<<1>>, 0)) * Cardinality(((SUBSET {1}) \ {x \in 1..3 : x > 1}))), Head(SubSeq([<<3, 1, 2>> EXCEPT ![1] = 7], Len(FALSE), (2 \div 2)))})
 ====
 
 (*--- recorded

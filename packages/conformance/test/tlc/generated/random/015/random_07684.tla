@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07684 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b11836 \in ({Cardinality(b11837) : b11837 \in UNION {Nat, Nat}} \cap {b11838 \in [[a |-> 1] EXCEPT !.a = @ + 1] : (~TRUE)}) : (IF (3 = b11836) THEN Head(<<3, 1, 2>>) ELSE Head(<<1>>) \in ((0 % 1) .. Cardinality({x \in 1..3 : x > 1})))})
+Test == PrintT({b11836 \in ({Cardinality(b11837) : b11837 \in (UNION {Nat, Nat})} \cap {b11838 \in [[a |-> 1] EXCEPT !.a = @ + 1] : (~TRUE)}) : (IF (3 = b11836) THEN Head(<<3, 1, 2>>) ELSE Head(<<1>>) \in ((0 % 1) .. Cardinality({x \in 1..3 : x > 1})))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_bag__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SetToBag({1})) \X (UNION {{1}, {2}}))
+Test == PrintT((SetToBag({1})) \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

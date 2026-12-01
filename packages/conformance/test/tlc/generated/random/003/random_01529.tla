@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01529 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b2427 \in UNION {{LET b2429 == 2147483647 IN b2428 : b2428 \in ({1, 2} \cap {2, 1, 3})}, {Len(<<1, 2>>), IF FALSE THEN 1 ELSE 2147483647}} : (([[x \in Nat |-> x + 1] EXCEPT ![2] = -1])[(2 % 3)] \in ((2..1 \cup {1, 2}) \cup (SUBSET {1} \ 1..3)))))
+Test == PrintT((CHOOSE b2427 \in (UNION {{LET b2429 == 2147483647 IN b2428 : b2428 \in ({1, 2} \cap {2, 1, 3})}, {Len(<<1, 2>>), IF FALSE THEN 1 ELSE 2147483647}}) : (([[x \in Nat |-> x + 1] EXCEPT ![2] = -1])[(2 % 3)] \in ((2..1 \cup {1, 2}) \cup ((SUBSET {1}) \ 1..3)))))
 ====
 
 (*--- recorded

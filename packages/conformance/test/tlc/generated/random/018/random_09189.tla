@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09189 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + ([UNION {1..3, Nat} EXCEPT !.a = (1 - 0)]).a])
+Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + ([(UNION {1..3, Nat}) EXCEPT !.a = (1 - 0)]).a])
 ====
 
 (*--- recorded

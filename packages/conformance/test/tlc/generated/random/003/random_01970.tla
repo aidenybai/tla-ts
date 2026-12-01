@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01970 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b3122 \in DOMAIN (7 :> -1) : (SubSeq(<<>>, -1, 2) = (CHOOSE f \in [1..2 -> 2..1] : TRUE))) .. ((CHOOSE r \in [a : {1, 2}] : TRUE)).a))
+Test == PrintT(((CHOOSE b3122 \in (DOMAIN (7 :> -1)) : (SubSeq(<<>>, -1, 2) = (CHOOSE f \in [1..2 -> 2..1] : TRUE))) .. ((CHOOSE r \in [a : {1, 2}] : TRUE)).a))
 ====
 
 (*--- recorded

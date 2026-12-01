@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06792 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(<<(CHOOSE b10418 \in {1} : TRUE), (<<5, 6>>)[2147483647]>>, ((--1) * Cardinality(1..3))) .. LET b10419 == IF (<<1, 2>> = (1 :> 2)) THEN IF TRUE THEN 0 ELSE TRUE ELSE (2147483647 % 1) IN (CHOOSE b10420 \in UNION {{x \in 1..3 : x > 1}, 1..3} : (<<>> = FALSE))))
+Test == PrintT((Append(<<(CHOOSE b10418 \in {1} : TRUE), (<<5, 6>>)[2147483647]>>, ((--1) * Cardinality(1..3))) .. LET b10419 == IF (<<1, 2>> = (1 :> 2)) THEN IF TRUE THEN 0 ELSE TRUE ELSE (2147483647 % 1) IN (CHOOSE b10420 \in (UNION {{x \in 1..3 : x > 1}, 1..3}) : (<<>> = FALSE))))
 ====
 
 (*--- recorded

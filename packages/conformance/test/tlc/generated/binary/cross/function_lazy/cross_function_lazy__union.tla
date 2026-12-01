@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_function_lazy__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([x \in Nat |-> x]) \X (UNION {{1}, {2}}))
+Test == PrintT(([x \in Nat |-> x]) \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

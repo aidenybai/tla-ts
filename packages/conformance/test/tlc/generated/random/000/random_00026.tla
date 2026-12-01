@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00026 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((CHOOSE b35 \in {3 : b36 \in <<>>} : (\A b37 \in SUBSET {1} : FALSE)) * (CHOOSE b38 \in (<<>> \cup {x \in 1..3 : x > 1}) : (b38 \in {1}))), (Cardinality(UNION {Nat, {1, 2}}) + ([<<1, 2>> EXCEPT ![1] = 2] @@ (2 :> 2147483647)))})
+Test == PrintT({((CHOOSE b35 \in {3 : b36 \in <<>>} : (\A b37 \in (SUBSET {1}) : FALSE)) * (CHOOSE b38 \in (<<>> \cup {x \in 1..3 : x > 1}) : (b38 \in {1}))), (Cardinality((UNION {Nat, {1, 2}})) + ([<<1, 2>> EXCEPT ![1] = 2] @@ (2 :> 2147483647)))})
 ====
 
 (*--- recorded

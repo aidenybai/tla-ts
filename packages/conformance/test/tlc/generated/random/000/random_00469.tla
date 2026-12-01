@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00469 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE) @@ [b774 \in {([a |-> 1, b |-> TRUE]).a : b775 \in (1..3 \cap {1, 2})} |-> ({{x \in 1..3 : x > 1}, 7} = (SUBSET {1} \ <<1>>))]))
+Test == PrintT(((CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE) @@ [b774 \in {([a |-> 1, b |-> TRUE]).a : b775 \in (1..3 \cap {1, 2})} |-> ({{x \in 1..3 : x > 1}, 7} = ((SUBSET {1}) \ <<1>>))]))
 ====
 
 (*--- recorded

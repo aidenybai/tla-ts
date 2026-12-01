@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09691 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> (-1), b |-> (Nat \subseteq {2, 1, 3})] EXCEPT !.a = @ + ((2 \div -1) \div (0 \div 3))] EXCEPT !.a = LET b15033 == (-([a |-> 1, b |-> TRUE]).a) IN ([b15034 \in SUBSET {1} |-> b15033])[(3 - b15033)]])
+Test == PrintT([[[a |-> (-1), b |-> (Nat \subseteq {2, 1, 3})] EXCEPT !.a = @ + ((2 \div -1) \div (0 \div 3))] EXCEPT !.a = LET b15033 == (-([a |-> 1, b |-> TRUE]).a) IN ([b15034 \in (SUBSET {1}) |-> b15033])[(3 - b15033)]])
 ====
 
 (*--- recorded

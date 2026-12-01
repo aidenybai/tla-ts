@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00669 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((CHOOSE r \in [a : 1..2] : TRUE)).a, b |-> ((Cardinality({2, 1, 3}) < (Nat \cup SUBSET {1})) \/ ([[a |-> 1] EXCEPT !.a = @ + -1] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3]))])
+Test == PrintT([a |-> ((CHOOSE r \in [a : 1..2] : TRUE)).a, b |-> ((Cardinality({2, 1, 3}) < (Nat \cup (SUBSET {1}))) \/ ([[a |-> 1] EXCEPT !.a = @ + -1] = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3]))])
 ====
 
 (*--- recorded

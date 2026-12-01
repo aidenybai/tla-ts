@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05971 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(IF ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]) THEN (2 + 3) ELSE (0 - 0) :> (LET b9206 == 7 IN b9206 % CASE TRUE -> 2147483647 [] OTHER -> 0)) EXCEPT ![(-(([x \in Nat |-> x + 1] @@ (1 :> 2)))[(-3)])] = Cardinality((({1, 2} \cap {}) \ DOMAIN <<5, 6>>))])
+Test == PrintT([(IF ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]) THEN (2 + 3) ELSE (0 - 0) :> (LET b9206 == 7 IN b9206 % CASE TRUE -> 2147483647 [] OTHER -> 0)) EXCEPT ![(-(([x \in Nat |-> x + 1] @@ (1 :> 2)))[(-3)])] = Cardinality((({1, 2} \cap {}) \ (DOMAIN <<5, 6>>)))])
 ====
 
 (*--- recorded

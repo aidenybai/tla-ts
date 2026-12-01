@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00228 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((2147483647 % 3) * ([a |-> 1]).a), b |-> (~([a |-> 1, b |-> TRUE] = [a |-> 1]))] EXCEPT !.a = @ + (-(CHOOSE b374 \in ({1} \cap <<5, 6>>) : (b374 \in SUBSET {1})))])
+Test == PrintT([[a |-> ((2147483647 % 3) * ([a |-> 1]).a), b |-> (~([a |-> 1, b |-> TRUE] = [a |-> 1]))] EXCEPT !.a = @ + (-(CHOOSE b374 \in ({1} \cap <<5, 6>>) : (b374 \in (SUBSET {1}))))])
 ====
 
 (*--- recorded

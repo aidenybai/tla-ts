@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03411 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b5413 \in {x \in 1..3 : x > 1} : FALSE) * IF TRUE THEN 2147483647 ELSE 0) + (-CASE FALSE -> 3 [] OTHER -> 2)) \in DOMAIN ((2147483647 % 2147483647) :> (3 \div {1, 2}))))
+Test == PrintT(((((CHOOSE b5413 \in {x \in 1..3 : x > 1} : FALSE) * IF TRUE THEN 2147483647 ELSE 0) + (-CASE FALSE -> 3 [] OTHER -> 2)) \in (DOMAIN ((2147483647 % 2147483647) :> (3 \div {1, 2})))))
 ====
 
 (*--- recorded

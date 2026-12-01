@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06527 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE), {IF (<<5, 6>> \cap b10027) THEN (7 * b10027) ELSE ([x \in Nat |-> x + 1])[3] : b10027 \in [[[a |-> 1] EXCEPT !.a = -1] EXCEPT !.a = Cardinality(Nat)]}})
+Test == PrintT((UNION {(DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE)), {IF (<<5, 6>> \cap b10027) THEN (7 * b10027) ELSE ([x \in Nat |-> x + 1])[3] : b10027 \in [[[a |-> 1] EXCEPT !.a = -1] EXCEPT !.a = Cardinality(Nat)]}}))
 ====
 
 (*--- recorded

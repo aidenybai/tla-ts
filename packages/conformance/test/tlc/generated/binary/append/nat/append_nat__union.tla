@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_nat__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Nat, UNION {{1}, {2}}))
+Test == PrintT(Append(Nat, (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

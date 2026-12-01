@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04266 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {{b6715 \in {} : FALSE}, {b6716 \in SUBSET {1} : FALSE}} \cap DOMAIN ((1 :> 2) @@ [x \in 1..2 |-> x])) = (({b6717 : b6717 \in {2, 1, 3}} \cap (7 % 1)) \cap ({b6718 : b6718 \in {2, 1, 3}} \ (1..3 \cap {})))))
+Test == PrintT((((UNION {{b6715 \in {} : FALSE}, {b6716 \in (SUBSET {1}) : FALSE}}) \cap (DOMAIN ((1 :> 2) @@ [x \in 1..2 |-> x]))) = (({b6717 : b6717 \in {2, 1, 3}} \cap (7 % 1)) \cap ({b6718 : b6718 \in {2, 1, 3}} \ (1..3 \cap {})))))
 ====
 
 (*--- recorded

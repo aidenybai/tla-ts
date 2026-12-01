@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05494 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((TRUE <=> FALSE) <=> (3 \in Nat)) <=> ((FALSE => FALSE) <=> (SUBSET {1} \subseteq 1))) <=> (((7 \div 7) = ([a |-> 1, b |-> TRUE]).a) <=> (([x \in 1..2 |-> x] = (1 :> 2)) <=> (TRUE => TRUE)))))
+Test == PrintT(((((TRUE <=> FALSE) <=> (3 \in Nat)) <=> ((FALSE => FALSE) <=> ((SUBSET {1}) \subseteq 1))) <=> (((7 \div 7) = ([a |-> 1, b |-> TRUE]).a) <=> (([x \in 1..2 |-> x] = (1 :> 2)) <=> (TRUE => TRUE)))))
 ====
 
 (*--- recorded

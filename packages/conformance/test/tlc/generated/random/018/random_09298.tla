@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09298 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b14428 \in ({b14427, b14427} \cup ({2, 1, 3} \cup {})) : ([SUBSET {1} EXCEPT ![1] = 2] = (2147483647 :> 0))) : b14427 \in ((LET b14429 == 3 IN b14429 .. ([a |-> 1]).a) \cup (({1} \cup {1}) \cup ({2, 1, 3} \cup 2..1)))})
+Test == PrintT({(CHOOSE b14428 \in ({b14427, b14427} \cup ({2, 1, 3} \cup {})) : ([(SUBSET {1}) EXCEPT ![1] = 2] = (2147483647 :> 0))) : b14427 \in ((LET b14429 == 3 IN b14429 .. ([a |-> 1]).a) \cup (({1} \cup {1}) \cup ({2, 1, 3} \cup 2..1)))})
 ====
 
 (*--- recorded

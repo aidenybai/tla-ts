@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07279 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((IF (~FALSE) THEN Head(<<>>) ELSE IF TRUE THEN 2147483647 ELSE -1 - Len(Tail(<<1, 2>>))) \in UNION {DOMAIN (-1 :> 1), (DOMAIN [x \in 1..2 |-> x] \ {b11210 : b11210 \in {2, 1, 3}})}))
+Test == PrintT(((IF (~FALSE) THEN Head(<<>>) ELSE IF TRUE THEN 2147483647 ELSE -1 - Len(Tail(<<1, 2>>))) \in (UNION {(DOMAIN (-1 :> 1)), ((DOMAIN [x \in 1..2 |-> x]) \ {b11210 : b11210 \in {2, 1, 3}})})))
 ====
 
 (*--- recorded

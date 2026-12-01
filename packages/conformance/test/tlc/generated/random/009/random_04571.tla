@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04571 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({LET b7172 == 1..3 IN b7172 : b7171 \in ({1} \cup Nat)} \ (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)) \cap DOMAIN [b7173 \in {b7174 \in {x \in 1..3 : x > 1} : TRUE} |-> Len(<<1, 2>>)]))
+Test == PrintT((({LET b7172 == 1..3 IN b7172 : b7171 \in ({1} \cup Nat)} \ (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)) \cap (DOMAIN [b7173 \in {b7174 \in {x \in 1..3 : x > 1} : TRUE} |-> Len(<<1, 2>>)])))
 ====
 
 (*--- recorded

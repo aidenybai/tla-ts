@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06636 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + Head(<<1, 2>>)] \ UNION {{3, 3}, DOMAIN <<5, 6>>})))
+Test == PrintT(Cardinality(([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + Head(<<1, 2>>)] \ (UNION {{3, 3}, (DOMAIN <<5, 6>>)}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03026 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{} -> 1..2] : TRUE) EXCEPT ![(((2 \div 7) * (7 % 0)) - LET b4811 == IF FALSE THEN 2 ELSE 7 IN (-2))] = Cardinality(DOMAIN (7 :> 1))])
+Test == PrintT([(CHOOSE f \in [{} -> 1..2] : TRUE) EXCEPT ![(((2 \div 7) * (7 % 0)) - LET b4811 == IF FALSE THEN 2 ELSE 7 IN (-2))] = Cardinality((DOMAIN (7 :> 1)))])
 ====
 
 (*--- recorded

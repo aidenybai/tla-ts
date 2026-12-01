@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08349 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (SortSeq([<<3, 1, 2>> EXCEPT ![1] = 1], LAMBDA p, q : p < q) = ((0 - 0) :> (CHOOSE b12914 \in 2..1 : FALSE))) THEN CASE ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] \in {0 : b12915 \in {x \in 1..3 : x > 1}}) -> CASE (SUBSET {1} \subseteq {1, 2}) -> Cardinality({1}) [] OTHER -> ((1 :> 2))[1] [] OTHER -> [b12916 \in (2..1 \ {1}) |-> (b12916 \in {1})] ELSE (-LET b12917 == (3 \div 7) IN (b12917 - b12917)))
+Test == PrintT(IF (SortSeq([<<3, 1, 2>> EXCEPT ![1] = 1], LAMBDA p, q : p < q) = ((0 - 0) :> (CHOOSE b12914 \in 2..1 : FALSE))) THEN CASE ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] \in {0 : b12915 \in {x \in 1..3 : x > 1}}) -> CASE ((SUBSET {1}) \subseteq {1, 2}) -> Cardinality({1}) [] OTHER -> ((1 :> 2))[1] [] OTHER -> [b12916 \in (2..1 \ {1}) |-> (b12916 \in {1})] ELSE (-LET b12917 == (3 \div 7) IN (b12917 - b12917)))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02564 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE) @@ Cardinality((UNION {{2, 1, 3}, 1..3} \cap {-1, 2}))))
+Test == PrintT(((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE) @@ Cardinality(((UNION {{2, 1, 3}, 1..3}) \cap {-1, 2}))))
 ====
 
 (*--- recorded

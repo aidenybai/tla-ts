@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02847 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len(Append(<<1, 2>>, 1)) % (({1} \div -1) \div (1 % SUBSET {1}))) .. Head(Tail(SortSeq(<<>>, LAMBDA p, q : p < q)))))
+Test == PrintT(((Len(Append(<<1, 2>>, 1)) % (({1} \div -1) \div (1 % (SUBSET {1})))) .. Head(Tail(SortSeq(<<>>, LAMBDA p, q : p < q)))))
 ====
 
 (*--- recorded

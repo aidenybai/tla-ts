@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_subset__function_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2})[[x \in {} |-> x]])
+Test == PrintT(((SUBSET {1, 2}))[[x \in {} |-> x]])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_subset__function_empty failed.
     A non-function (a set of the form SUBSET S) was applied as a function.
-    line 14, col 16 to line 14, col 48 of module apply_subset__function_empty
+    line 14, col 16 to line 14, col 50 of module apply_subset__function_empty
 ---*)

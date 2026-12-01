@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05073 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b7892 \in ({b7893 \in ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) : [[x \in Nat |-> x + 1] EXCEPT ![b7893] = b7893]} \cap ((<<3, 1, 2>> \ {}) \cup UNION {2..1, SUBSET {1}})) : (((b7892 .. [a |-> 1]) = {b7894 \in {2, 1, 3} : [a |-> 1]}) => (Head(<<1>>) < (CHOOSE b7895 \in Nat : [a |-> 1])))})
+Test == PrintT({b7892 \in ({b7893 \in ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) : [[x \in Nat |-> x + 1] EXCEPT ![b7893] = b7893]} \cap ((<<3, 1, 2>> \ {}) \cup (UNION {2..1, (SUBSET {1})}))) : (((b7892 .. [a |-> 1]) = {b7894 \in {2, 1, 3} : [a |-> 1]}) => (Head(<<1>>) < (CHOOSE b7895 \in Nat : [a |-> 1])))})
 ====
 
 (*--- recorded

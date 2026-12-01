@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05642 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b8716 \in UNION {(([x \in Nat |-> x + 1] @@ (1 :> 2)) \cap {TRUE : b8717 \in Nat}), {b8718 \in {-1, 1} : (<<1>> = (1 :> 2))}} |-> ([a |-> IF FALSE THEN b8716 ELSE b8716, b |-> (b8716 < 3)]).a])
+Test == PrintT([b8716 \in (UNION {(([x \in Nat |-> x + 1] @@ (1 :> 2)) \cap {TRUE : b8717 \in Nat}), {b8718 \in {-1, 1} : (<<1>> = (1 :> 2))}}) |-> ([a |-> IF FALSE THEN b8716 ELSE b8716, b |-> (b8716 < 3)]).a])
 ====
 
 (*--- recorded

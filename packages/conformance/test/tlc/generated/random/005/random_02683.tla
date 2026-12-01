@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02683 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-Cardinality({b4244 \in (Nat \cup Nat) : (\A b4245 \in SUBSET {1} : TRUE)})))
+Test == PrintT((-Cardinality({b4244 \in (Nat \cup Nat) : (\A b4245 \in (SUBSET {1}) : TRUE)})))
 ====
 
 (*--- recorded

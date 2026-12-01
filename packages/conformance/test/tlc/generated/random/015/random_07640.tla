@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07640 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = @ + (3 * 2147483647)]), (IF (SUBSET {1} = {1, 2}) THEN (1 % 0) ELSE IF FALSE THEN 0 ELSE -1 \div ((2147483647 \div 2) \div CASE TRUE -> 7 [] OTHER -> 3))})
+Test == PrintT({Head([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = @ + (3 * 2147483647)]), (IF ((SUBSET {1}) = {1, 2}) THEN (1 % 0) ELSE IF FALSE THEN 0 ELSE -1 \div ((2147483647 \div 2) \div CASE TRUE -> 7 [] OTHER -> 3))})
 ====
 
 (*--- recorded

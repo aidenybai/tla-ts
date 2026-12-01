@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04058 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq([(UNION {2..1, {1, 2}} \ <<{1}, 7>>) EXCEPT ![1] = ((CHOOSE b6388 \in {1, 2} : FALSE) - Cardinality(1..3))], ([[[a |-> 1] EXCEPT !.a = 2] EXCEPT !.a = @ + LET b6389 == -1 IN b6389]).a, (-IF (<<3, 1, 2>> \subseteq SUBSET {1}) THEN Cardinality(2..1) ELSE Head(<<>>))))
+Test == PrintT(SubSeq([((UNION {2..1, {1, 2}}) \ <<{1}, 7>>) EXCEPT ![1] = ((CHOOSE b6388 \in {1, 2} : FALSE) - Cardinality(1..3))], ([[[a |-> 1] EXCEPT !.a = 2] EXCEPT !.a = @ + LET b6389 == -1 IN b6389]).a, (-IF (<<3, 1, 2>> \subseteq (SUBSET {1})) THEN Cardinality(2..1) ELSE Head(<<>>))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01227 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((CHOOSE b1975 \in (-1 .. -1) : (~TRUE)) - Cardinality(UNION {{2, 1, 3}, {1}})), b |-> (((CHOOSE b1976 \in 1..3 : TRUE) + (0 % 2147483647)) \in (({1} \ {2, 1, 3}) \cap ({2, 1, 3} \ Nat)))])
+Test == PrintT([a |-> ((CHOOSE b1975 \in (-1 .. -1) : (~TRUE)) - Cardinality((UNION {{2, 1, 3}, {1}}))), b |-> (((CHOOSE b1976 \in 1..3 : TRUE) + (0 % 2147483647)) \in (({1} \ {2, 1, 3}) \cap ({2, 1, 3} \ Nat)))])
 ====
 
 (*--- recorded

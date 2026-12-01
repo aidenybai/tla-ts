@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01313 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (~((CHOOSE r \in [a : {1}] : TRUE) = SelectSeq(<<1, 2>>, LAMBDA e : e > 0))) THEN (Len([<<1, 2>> EXCEPT ![1] = 2147483647]) - Head(Append(<<>>, 0))) ELSE Cardinality({([a |-> 1, b |-> TRUE]).a : b2093 \in (Nat \cap SUBSET {1})}))
+Test == PrintT(IF (~((CHOOSE r \in [a : {1}] : TRUE) = SelectSeq(<<1, 2>>, LAMBDA e : e > 0))) THEN (Len([<<1, 2>> EXCEPT ![1] = 2147483647]) - Head(Append(<<>>, 0))) ELSE Cardinality({([a |-> 1, b |-> TRUE]).a : b2093 \in (Nat \cap (SUBSET {1}))}))
 ====
 
 (*--- recorded

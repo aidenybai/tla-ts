@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08962 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((UNION {[x \in Nat |-> x + 1], [a |-> 1]} \cup DOMAIN [x \in 1..2 |-> x]) \ {((1 :> 2))[7], (CHOOSE b13897 \in [a |-> 1, b |-> TRUE] : TRUE)}) \subseteq DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE)))
+Test == PrintT(((((UNION {[x \in Nat |-> x + 1], [a |-> 1]}) \cup (DOMAIN [x \in 1..2 |-> x])) \ {((1 :> 2))[7], (CHOOSE b13897 \in [a |-> 1, b |-> TRUE] : TRUE)}) \subseteq (DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE))))
 ====
 
 (*--- recorded

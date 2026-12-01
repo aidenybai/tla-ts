@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03351 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len(Tail(<<1, 2>>)) % ((-1) \div [[a |-> 1] EXCEPT !.a = @ + 1])) .. Cardinality(UNION {{b5322 \in 2..1 : TRUE}, [<<>> EXCEPT ![1] = 2]})))
+Test == PrintT(((Len(Tail(<<1, 2>>)) % ((-1) \div [[a |-> 1] EXCEPT !.a = @ + 1])) .. Cardinality((UNION {{b5322 \in 2..1 : TRUE}, [<<>> EXCEPT ![1] = 2]}))))
 ====
 
 (*--- recorded

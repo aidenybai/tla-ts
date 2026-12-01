@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07905 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2147483647 .. 3) = (FALSE \cup {2, 1, 3})) \/ (\A b12198 \in DOMAIN (1 :> 2) : (\A b12199 \in SUBSET {1} : TRUE))) \/ ([Append(<<1>>, <<1>>) EXCEPT ![1] = CASE FALSE -> 0 [] OTHER -> 3] = ((3 :> 3) @@ (CHOOSE f \in [1..2 -> {1, 2} \ {1}] : TRUE)))))
+Test == PrintT(((((2147483647 .. 3) = (FALSE \cup {2, 1, 3})) \/ (\A b12198 \in (DOMAIN (1 :> 2)) : (\A b12199 \in (SUBSET {1}) : TRUE))) \/ ([Append(<<1>>, <<1>>) EXCEPT ![1] = CASE FALSE -> 0 [] OTHER -> 3] = ((3 :> 3) @@ (CHOOSE f \in [1..2 -> {1, 2} \ {1}] : TRUE)))))
 ====
 
 (*--- recorded

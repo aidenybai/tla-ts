@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08976 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1}) \cup (<<>> \o <<>>)) @@ [b13930 \in (-1 .. -1) |-> (CHOOSE b13931 \in {1, 2} : TRUE)]))
+Test == PrintT((DOMAIN ((({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1}) \cup (<<>> \o <<>>)) @@ [b13930 \in (-1 .. -1) |-> (CHOOSE b13931 \in {1, 2} : TRUE)])))
 ====
 
 (*--- recorded

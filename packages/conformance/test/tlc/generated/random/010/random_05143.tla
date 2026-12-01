@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05143 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(({2147483647, 2} \ {2147483647, 2}) \ ({0, 7} \cup UNION {{1, 2}, Nat})), {((7 + b7988) - ([x \in 1..2 |-> x] - b7988)) : b7988 \in {([x \in Nat |-> x + 1])[7], (3 % 3)}}})
+Test == PrintT((UNION {(({2147483647, 2} \ {2147483647, 2}) \ ({0, 7} \cup (UNION {{1, 2}, Nat}))), {((7 + b7988) - ([x \in 1..2 |-> x] - b7988)) : b7988 \in {([x \in Nat |-> x + 1])[7], (3 % 3)}}}))
 ====
 
 (*--- recorded

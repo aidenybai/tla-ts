@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01896 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([a |-> 7, b |-> TRUE]).a * (SubSeq(<<3, 1, 2>>, [x \in Nat |-> x + 1], 7) - (2 \div 2))) \div DOMAIN [[[x \in 1..2 |-> x] EXCEPT ![3] = -1] EXCEPT ![((1 :> 2) + 3)] = (2147483647 - -1)]))
+Test == PrintT(((([a |-> 7, b |-> TRUE]).a * (SubSeq(<<3, 1, 2>>, [x \in Nat |-> x + 1], 7) - (2 \div 2))) \div (DOMAIN [[[x \in 1..2 |-> x] EXCEPT ![3] = -1] EXCEPT ![((1 :> 2) + 3)] = (2147483647 - -1)])))
 ====
 
 (*--- recorded

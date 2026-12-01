@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00839 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ((<<1, 2>> \o <<1, 2>>) = [b1365 \in {1, 2} |-> 2147483647]) THEN Len(<<1, [x \in Nat |-> x + 1]>>) ELSE Cardinality({b1366 \in SUBSET {1} : TRUE}) :> Cardinality({([x \in 1..2 |-> x]).a, (2147483647 + 7)})))
+Test == PrintT((IF ((<<1, 2>> \o <<1, 2>>) = [b1365 \in {1, 2} |-> 2147483647]) THEN Len(<<1, [x \in Nat |-> x + 1]>>) ELSE Cardinality({b1366 \in (SUBSET {1}) : TRUE}) :> Cardinality({([x \in 1..2 |-> x]).a, (2147483647 + 7)})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09381 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b14556 \in UNION {DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = 1], {(2 \div {}) : b14557 \in UNION {{1, 2}, {2, 1, 3}}}} : ((({x \in 1..3 : x > 1} \subseteq {1}) => (TRUE => TRUE)) \/ (\E b14558 \in {2, 2147483647} : ([a |-> 1] = [a |-> 1])))})
+Test == PrintT({b14556 \in (UNION {(DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = 1]), {(2 \div {}) : b14557 \in (UNION {{1, 2}, {2, 1, 3}})}}) : ((({x \in 1..3 : x > 1} \subseteq {1}) => (TRUE => TRUE)) \/ (\E b14558 \in {2, 2147483647} : ([a |-> 1] = [a |-> 1])))})
 ====
 
 (*--- recorded

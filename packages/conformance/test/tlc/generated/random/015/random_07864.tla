@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07864 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [[[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = @ + ([a |-> 1]).a] EXCEPT ![Cardinality(UNION {<<1, 2>>, Nat})] = (([x \in Nat |-> x + 1] @@ TRUE))[(CHOOSE b12146 \in {1} : TRUE)]])
+Test == PrintT((DOMAIN [[[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = @ + ([a |-> 1]).a] EXCEPT ![Cardinality((UNION {<<1, 2>>, Nat}))] = (([x \in Nat |-> x + 1] @@ TRUE))[(CHOOSE b12146 \in {1} : TRUE)]]))
 ====
 
 (*--- recorded

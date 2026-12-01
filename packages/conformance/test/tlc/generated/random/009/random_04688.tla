@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04688 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b7326 \in {((1 + -1) \div Len(<<3, 1, 2>>)), LET b7327 == (3 % -1) IN IF FALSE THEN 3 ELSE b7327} : DOMAIN [b7328 \in (b7326 .. 1) |-> Head(b7328)]))
+Test == PrintT((\E b7326 \in {((1 + -1) \div Len(<<3, 1, 2>>)), LET b7327 == (3 % -1) IN IF FALSE THEN 3 ELSE b7327} : (DOMAIN [b7328 \in (b7326 .. 1) |-> Head(b7328)])))
 ====
 
 (*--- recorded

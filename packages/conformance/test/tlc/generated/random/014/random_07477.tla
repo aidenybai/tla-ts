@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07477 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b11519 \in (DOMAIN (-1 :> 0) \cap ([b11520 \in {1} |-> 3] @@ ((1 :> 2) @@ [x \in 1..2 |-> x]))) |-> LET b11521 == ((1 \in 1..3) <=> (<<1, 2>> = {1, 2})) IN Cardinality((<<>> \cap SUBSET {1}))])
+Test == PrintT([b11519 \in ((DOMAIN (-1 :> 0)) \cap ([b11520 \in {1} |-> 3] @@ ((1 :> 2) @@ [x \in 1..2 |-> x]))) |-> LET b11521 == ((1 \in 1..3) <=> (<<1, 2>> = {1, 2})) IN Cardinality((<<>> \cap (SUBSET {1})))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04201 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[a |-> (7 - 1), b |-> ([x \in Nat |-> x + 1] <=> FALSE)] EXCEPT ![Cardinality((1 .. 1))] = (Cardinality(2..1) - Head(<<3, 1, 2>>))] \subseteq ([a |-> IF FALSE THEN 1 ELSE [a |-> 1, b |-> TRUE], b |-> (TRUE /\ 3)] \cap UNION {(CHOOSE b6609 \in 2..1 : TRUE), (Nat \cup 1..3)})))
+Test == PrintT(([[a |-> (7 - 1), b |-> ([x \in Nat |-> x + 1] <=> FALSE)] EXCEPT ![Cardinality((1 .. 1))] = (Cardinality(2..1) - Head(<<3, 1, 2>>))] \subseteq ([a |-> IF FALSE THEN 1 ELSE [a |-> 1, b |-> TRUE], b |-> (TRUE /\ 3)] \cap (UNION {(CHOOSE b6609 \in 2..1 : TRUE), (Nat \cup 1..3)}))))
 ====
 
 (*--- recorded

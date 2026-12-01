@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01780 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\A b2816 \in DOMAIN ([a |-> 1] @@ <<5, 6>>) : ((TRUE /\ TRUE) /\ (3 = 3))) \/ (((2147483647 \cup {x \in 1..3 : x > 1}) \subseteq (SUBSET {1} \cap {2, 1, 3})) /\ (Append(<<1>>, 1) = [<<5, 6>> EXCEPT ![7] = 3]))))
+Test == PrintT(((\A b2816 \in (DOMAIN ([a |-> 1] @@ <<5, 6>>)) : ((TRUE /\ TRUE) /\ (3 = 3))) \/ (((2147483647 \cup {x \in 1..3 : x > 1}) \subseteq ((SUBSET {1}) \cap {2, 1, 3})) /\ (Append(<<1>>, 1) = [<<5, 6>> EXCEPT ![7] = 3]))))
 ====
 
 (*--- recorded

@@ -13,11 +13,11 @@ correct:
   all:
     exit: 0
     transcript: |-
-      | [b221 \in 1..3 \cup UNION({{{}, {1}}, 1..3}) |-> <expression line 20, col 108 to line 20, col 225 of module random_00141>]
+      | [b221 \in 1..3 \cup UNION({{{}, {1}}, 1..3}) |-> <expression line 20, col 114 to line 20, col 231 of module random_00141>]
 ---*)
 ---- MODULE random_00141 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b221 \in (DOMAIN [b222 \in 1..3 |-> 2] \cup UNION {(1 .. 3), (2..1 \cup SUBSET {1})}) |-> (IF ({x \in 1..3 : x > 1} \subseteq {}) THEN (-1 % b221) ELSE CASE TRUE -> b221 [] OTHER -> b221 % Head(<<b221, b221>>))])
+Test == PrintT([b221 \in ((DOMAIN [b222 \in 1..3 |-> 2]) \cup (UNION {(1 .. 3), (2..1 \cup (SUBSET {1}))})) |-> (IF ({x \in 1..3 : x > 1} \subseteq {}) THEN (-1 % b221) ELSE CASE TRUE -> b221 [] OTHER -> b221 % Head(<<b221, b221>>))])
 ====
 
 (*--- recorded

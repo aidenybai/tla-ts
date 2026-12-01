@@ -14,7 +14,7 @@ config: |
 ---- MODULE cross_union__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((UNION {{1}, {2}}) \X (mv))
+Test == PrintT(((UNION {{1}, {2}})) \X (mv))
 ====
 
 (*--- recorded

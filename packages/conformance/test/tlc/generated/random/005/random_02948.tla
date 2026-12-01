@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02948 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(Append(Tail(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), CASE (\A b4676 \in SUBSET {1} : TRUE) -> ({x \in 1..3 : x > 1} \div 1) [] OTHER -> (1 - 0))))
+Test == PrintT(Len(Append(Tail(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), CASE (\A b4676 \in (SUBSET {1}) : TRUE) -> ({x \in 1..3 : x > 1} \div 1) [] OTHER -> (1 - 0))))
 ====
 
 (*--- recorded

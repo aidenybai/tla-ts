@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE random_09028 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b14025 \in DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE) |-> (CHOOSE b14026 \in (UNION {SUBSET {1}, 1..3} \cup DOMAIN [x \in Nat |-> x + 1]) : (\A b14027 \in (SUBSET {1} \cap 2..1) : (<<1, 2>> = [x \in 1..2 |-> x])))])
+Test == PrintT([b14025 \in (DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE)) |-> (CHOOSE b14026 \in ((UNION {(SUBSET {1}), 1..3}) \cup (DOMAIN [x \in Nat |-> x + 1])) : (\A b14027 \in ((SUBSET {1}) \cap 2..1) : (<<1, 2>> = [x \in 1..2 |-> x])))])
 ====
 
 (*--- recorded

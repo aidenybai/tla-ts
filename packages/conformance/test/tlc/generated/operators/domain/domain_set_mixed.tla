@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_set_mixed ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN {1, "a"})
+Test == PrintT(DOMAIN ({1, "a"}))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_set_mixed failed.
     Attempted to apply the operator DOMAIN to a non-function
     (a set of the form {e1, ... ,eN})
-    line 14, col 16 to line 14, col 30 of module domain_set_mixed
+    line 14, col 16 to line 14, col 32 of module domain_set_mixed
 ---*)

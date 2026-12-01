@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08988 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Len(SelectSeq(SubSeq(<<1>>, b13957, b13957), LAMBDA e : e > 0)) : b13957 \in (UNION {({1} \cup {2, 1, 3}), UNION {Nat, {1}}} \cup {(<<5, 6>>)[1] : b13958 \in {b13959 \in {2, 1, 3} : TRUE}})})
+Test == PrintT({Len(SelectSeq(SubSeq(<<1>>, b13957, b13957), LAMBDA e : e > 0)) : b13957 \in ((UNION {({1} \cup {2, 1, 3}), (UNION {Nat, {1}})}) \cup {(<<5, 6>>)[1] : b13958 \in {b13959 \in {2, 1, 3} : TRUE}})})
 ====
 
 (*--- recorded

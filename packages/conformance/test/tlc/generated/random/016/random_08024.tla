@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08024 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{([a |-> b12375, b |-> TRUE]).a : b12375 \in ({b12376 \in Nat : TRUE} = (2..1 \cup 2..1))}, UNION {{CASE FALSE -> 0 [] OTHER -> 7, Append(<<>>, 2)}, (([a |-> 1]).a .. (CHOOSE b12377 \in {1, 2} : FALSE))}})
+Test == PrintT((UNION {{([a |-> b12375, b |-> TRUE]).a : b12375 \in ({b12376 \in Nat : TRUE} = (2..1 \cup 2..1))}, (UNION {{CASE FALSE -> 0 [] OTHER -> 7, Append(<<>>, 2)}, (([a |-> 1]).a .. (CHOOSE b12377 \in {1, 2} : FALSE))})}))
 ====
 
 (*--- recorded

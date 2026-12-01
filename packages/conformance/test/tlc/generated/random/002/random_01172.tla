@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01172 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 \div 2) .. (3 \div -1)) \cup {(-2147483647), (--1)}) \ (DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 0] \cap {b1878 \in (Nat .. [x \in 1..2 |-> x]) : (b1878 \in {1})})))
+Test == PrintT(((((0 \div 2) .. (3 \div -1)) \cup {(-2147483647), (--1)}) \ ((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 0]) \cap {b1878 \in (Nat .. [x \in 1..2 |-> x]) : (b1878 \in {1})})))
 ====
 
 (*--- recorded

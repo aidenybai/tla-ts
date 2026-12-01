@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04235 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b6660 \in ((1 \div 0) \cap ({} \cup {1})) |-> ((1 * 1) + Cardinality(SUBSET {1}))] @@ (([[a |-> 1] EXCEPT !.a = 1]).a :> (LET b6661 == 0 IN b6661 \div (-1 - 2147483647)))))
+Test == PrintT(([b6660 \in ((1 \div 0) \cap ({} \cup {1})) |-> ((1 * 1) + Cardinality((SUBSET {1})))] @@ (([[a |-> 1] EXCEPT !.a = 1]).a :> (LET b6661 == 0 IN b6661 \div (-1 - 2147483647)))))
 ====
 
 (*--- recorded

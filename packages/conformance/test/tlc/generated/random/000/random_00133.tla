@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00133 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [b208 \in {7, 3} |-> LET b209 == [a |-> 1, b |-> TRUE] IN FALSE] \cap IF (Cardinality(2..1) < (-7)) THEN Cardinality(({1} \ SUBSET {1})) ELSE Head(Tail(<<>>))))
+Test == PrintT(((DOMAIN [b208 \in {7, 3} |-> LET b209 == [a |-> 1, b |-> TRUE] IN FALSE]) \cap IF (Cardinality(2..1) < (-7)) THEN Cardinality(({1} \ (SUBSET {1}))) ELSE Head(Tail(<<>>))))
 ====
 
 (*--- recorded

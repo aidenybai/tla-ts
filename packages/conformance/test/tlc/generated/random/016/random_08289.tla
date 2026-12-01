@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08289 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b12834 \in {b12835 \in ((1 :> 2) \cap {x \in 1..3 : x > 1}) : (FALSE \/ FALSE)} : ((Nat \subseteq [x \in Nat |-> x + 1]) /\ DOMAIN [x \in Nat |-> x + 1])} \subseteq (((1..3 \ Nat) \cup ({} \ SUBSET {1})) \cap {IF FALSE THEN b12836 ELSE b12836 : b12836 \in UNION {{x \in 1..3 : x > 1}, {}}})))
+Test == PrintT(({b12834 \in {b12835 \in ((1 :> 2) \cap {x \in 1..3 : x > 1}) : (FALSE \/ FALSE)} : ((Nat \subseteq [x \in Nat |-> x + 1]) /\ (DOMAIN [x \in Nat |-> x + 1]))} \subseteq (((1..3 \ Nat) \cup ({} \ (SUBSET {1}))) \cap {IF FALSE THEN b12836 ELSE b12836 : b12836 \in (UNION {{x \in 1..3 : x > 1}, {}})})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02351 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(Tail(Append(<<1>>, 0))) = IF ((2 < 3) <=> (\E b3723 \in {1, 2} : TRUE)) THEN ({b3724 : b3724 \in 2..1} \cup (2 .. 2147483647)) ELSE ((CHOOSE b3725 \in {} : TRUE) * Cardinality(SUBSET {1}))))
+Test == PrintT((Head(Tail(Append(<<1>>, 0))) = IF ((2 < 3) <=> (\E b3723 \in {1, 2} : TRUE)) THEN ({b3724 : b3724 \in 2..1} \cup (2 .. 2147483647)) ELSE ((CHOOSE b3725 \in {} : TRUE) * Cardinality((SUBSET {1})))))
 ====
 
 (*--- recorded

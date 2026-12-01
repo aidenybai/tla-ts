@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00523 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b882 \in {((b883 - b883) - (3 * <<1>>)) : b883 \in UNION {UNION {1..3, 1..3}, (0 + 0)}} |-> ((-CASE FALSE -> 7 [] OTHER -> b882) \div ([[a |-> 1, b |-> TRUE] EXCEPT !.a = b882]).a)])
+Test == PrintT([b882 \in {((b883 - b883) - (3 * <<1>>)) : b883 \in (UNION {(UNION {1..3, 1..3}), (0 + 0)})} |-> ((-CASE FALSE -> 7 [] OTHER -> b882) \div ([[a |-> 1, b |-> TRUE] EXCEPT !.a = b882]).a)])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_cross__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append({1, 2} \X {3}, SUBSET {1, 2}))
+Test == PrintT(Append({1, 2} \X {3}, (SUBSET {1, 2})))
 ====
 
 (*--- recorded

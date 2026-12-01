@@ -21,7 +21,7 @@ correct:
 ---*)
 ---- MODULE random_03504 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(UNION {UNION {({x \in 1..3 : x > 1} \ {2, 1, 3}), (1 .. 2147483647)}, {Cardinality(1..3), Len(<<1>>)}}))
+Test == PrintT(Cardinality((UNION {(UNION {({x \in 1..3 : x > 1} \ {2, 1, 3}), (1 .. 2147483647)}), {Cardinality(1..3), Len(<<1>>)}})))
 ====
 
 (*--- recorded

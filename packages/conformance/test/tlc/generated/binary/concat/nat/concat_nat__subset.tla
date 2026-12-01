@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_nat__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Nat) \o (SUBSET {1, 2}))
+Test == PrintT((Nat) \o ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

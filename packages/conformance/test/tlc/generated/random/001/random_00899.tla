@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00899 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SortSeq([<<TRUE, 2147483647>> EXCEPT ![1] = DOMAIN [x \in 1..2 |-> x]], LAMBDA p, q : p < q) \o {(((1 :> 2) @@ (1 :> 2)))[Len(<<1, 2>>)] : b1447 \in {b1448 \in ({x \in 1..3 : x > 1} \cup {1, 2}) : (b1448 = 1)}}))
+Test == PrintT((SortSeq([<<TRUE, 2147483647>> EXCEPT ![1] = (DOMAIN [x \in 1..2 |-> x])], LAMBDA p, q : p < q) \o {(((1 :> 2) @@ (1 :> 2)))[Len(<<1, 2>>)] : b1447 \in {b1448 \in ({x \in 1..3 : x > 1} \cup {1, 2}) : (b1448 = 1)}}))
 ====
 
 (*--- recorded

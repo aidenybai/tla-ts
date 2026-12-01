@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07240 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE f \in [2..1 -> {1, 2}] : TRUE))[((1 :> 2))[[x \in Nat |-> x + 1]]] \div (~(\A b11129 \in Nat : (1 :> 2)))) < (((SUBSET {1} \cap SUBSET {1}) = {b11130 \in <<1>> : FALSE}) \/ ((\E b11131 \in 2..1 : TRUE) <=> (<<3, 1, 2>> = [x \in 1..2 |-> x])))))
+Test == PrintT(((((CHOOSE f \in [2..1 -> {1, 2}] : TRUE))[((1 :> 2))[[x \in Nat |-> x + 1]]] \div (~(\A b11129 \in Nat : (1 :> 2)))) < ((((SUBSET {1}) \cap (SUBSET {1})) = {b11130 \in <<1>> : FALSE}) \/ ((\E b11131 \in 2..1 : TRUE) <=> (<<3, 1, 2>> = [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

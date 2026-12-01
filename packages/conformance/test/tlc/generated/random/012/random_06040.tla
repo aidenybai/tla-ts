@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06040 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(-(Head(<<3, 1, 2>>) * LET b9304 == b9303 IN 7)) : b9303 \in ((({1, 2} \ {1, 2}) \cup UNION {{}, 2..1}) \ (DOMAIN [x \in Nat |-> x + 1] \ (TRUE .. 2)))})
+Test == PrintT({(-(Head(<<3, 1, 2>>) * LET b9304 == b9303 IN 7)) : b9303 \in ((({1, 2} \ {1, 2}) \cup (UNION {{}, 2..1})) \ ((DOMAIN [x \in Nat |-> x + 1]) \ (TRUE .. 2)))})
 ====
 
 (*--- recorded

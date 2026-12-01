@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06999 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b10723 \in (UNION {SUBSET {1}, {}} \cup (1..3 \cup Nat)) : SortSeq(<<0, 1>>, LAMBDA p, q : p < q)} = {([a |-> b10724, b |-> FALSE]).a : b10724 \in {(0 % <<3, 1, 2>>), Cardinality({1, 2})}}))
+Test == PrintT(({b10723 \in ((UNION {(SUBSET {1}), {}}) \cup (1..3 \cup Nat)) : SortSeq(<<0, 1>>, LAMBDA p, q : p < q)} = {([a |-> b10724, b |-> FALSE]).a : b10724 \in {(0 % <<3, 1, 2>>), Cardinality({1, 2})}}))
 ====
 
 (*--- recorded

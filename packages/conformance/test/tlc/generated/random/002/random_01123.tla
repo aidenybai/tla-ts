@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01123 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b1798 \in ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1] \cap (SUBSET {1} \ 2..1)) |-> ((<<5, 6>> @@ [x \in 1..2 |-> x]) + (-b1798))] @@ (CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE)))
+Test == PrintT(([b1798 \in ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1] \cap ((SUBSET {1}) \ 2..1)) |-> ((<<5, 6>> @@ [x \in 1..2 |-> x]) + (-b1798))] @@ (CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE)))
 ====
 
 (*--- recorded

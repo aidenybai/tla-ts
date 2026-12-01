@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05282 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(SortSeq([<<3, 1, 2>> EXCEPT ![1] = 1], LAMBDA p, q : p < q)) .. IF ((Nat \cup 2..1) \subseteq ({1, 2} \cup 1..3)) THEN (Cardinality({}) \div (SUBSET {1} = {})) ELSE ((CHOOSE r \in [a : 1..2] : TRUE)).a))
+Test == PrintT((Head(SortSeq([<<3, 1, 2>> EXCEPT ![1] = 1], LAMBDA p, q : p < q)) .. IF ((Nat \cup 2..1) \subseteq ({1, 2} \cup 1..3)) THEN (Cardinality({}) \div ((SUBSET {1}) = {})) ELSE ((CHOOSE r \in [a : 1..2] : TRUE)).a))
 ====
 
 (*--- recorded

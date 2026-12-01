@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05864 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({LET b9046 == (2 % 1) IN (TRUE * b9046), ([a |-> 7, b |-> TRUE]).a} \ DOMAIN (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE)))
+Test == PrintT(({LET b9046 == (2 % 1) IN (TRUE * b9046), ([a |-> 7, b |-> TRUE]).a} \ (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE))))
 ====
 
 (*--- recorded

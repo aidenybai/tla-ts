@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02574 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(SelectSeq(Append({x \in 1..3 : x > 1}, 2), LAMBDA e : e > 0)) \in UNION {((Nat \cup {1}) \ DOMAIN [x \in Nat |-> x + 1]), {([a |-> 1, b |-> TRUE]).a : b4053 \in (0 \cap {2, 1, 3})}}))
+Test == PrintT((Head(SelectSeq(Append({x \in 1..3 : x > 1}, 2), LAMBDA e : e > 0)) \in (UNION {((Nat \cup {1}) \ (DOMAIN [x \in Nat |-> x + 1])), {([a |-> 1, b |-> TRUE]).a : b4053 \in (0 \cap {2, 1, 3})}})))
 ====
 
 (*--- recorded

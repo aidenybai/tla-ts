@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__string_escapes ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq ("a\"b\\c\n"))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq ("a\"b\\c\n"))
 ====
 
 (*--- recorded

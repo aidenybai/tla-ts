@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_union__function_strings ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \o ([x \in {"a", "b"} |-> x]))
+Test == PrintT(((UNION {{1}, {2}})) \o ([x \in {"a", "b"} |-> x]))
 ====
 
 (*--- recorded

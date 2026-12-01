@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00024 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(1 \div 7) : b32 \in DOMAIN <<5, 6>>} \subseteq (([x \in 1..2 |-> x])[-1] - CASE TRUE -> 3 [] OTHER -> <<>>)) /\ (Tail((<<3, 1, 2>> \o <<3, 1, 2>>)) = [b33 \in UNION {2..1, Nat} |-> (b33 * b33)])))
+Test == PrintT((({(1 \div 7) : b32 \in (DOMAIN <<5, 6>>)} \subseteq (([x \in 1..2 |-> x])[-1] - CASE TRUE -> 3 [] OTHER -> <<>>)) /\ (Tail((<<3, 1, 2>> \o <<3, 1, 2>>)) = [b33 \in (UNION {2..1, Nat}) |-> (b33 * b33)])))
 ====
 
 (*--- recorded

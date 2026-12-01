@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01414 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq([SortSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA p, q : p < q) EXCEPT ![1] = (Cardinality(SUBSET {1}) % Cardinality(<<3, 1, 2>>))], LAMBDA e : e > 0))
+Test == PrintT(SelectSeq([SortSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA p, q : p < q) EXCEPT ![1] = (Cardinality((SUBSET {1})) % Cardinality(<<3, 1, 2>>))], LAMBDA e : e > 0))
 ====
 
 (*--- recorded

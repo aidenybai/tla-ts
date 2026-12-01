@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__record_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> [b |-> <<1>>]]) \in (SUBSET {1, 2}))
+Test == PrintT(([a |-> [b |-> <<1>>]]) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

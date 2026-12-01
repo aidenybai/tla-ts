@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02353 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (Cardinality(({x \in 1..3 : x > 1} \cap 2..1)) :> ((2147483647 % 3) + [[a |-> 1] EXCEPT !.a = 2])))
+Test == PrintT((DOMAIN (Cardinality(({x \in 1..3 : x > 1} \cap 2..1)) :> ((2147483647 % 3) + [[a |-> 1] EXCEPT !.a = 2]))))
 ====
 
 (*--- recorded

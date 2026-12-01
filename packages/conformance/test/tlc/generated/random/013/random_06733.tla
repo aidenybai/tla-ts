@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06733 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({((1 :> 2))[0], (CHOOSE b10317 \in {2, 1, 3} : TRUE)} \cup {(-1), (2147483647 + <<3, 1, 2>>)}) \ {b10318 \in ((SUBSET {1} \cap SUBSET {1}) \ {3 : b10319 \in Nat}) : ((CHOOSE b10320 \in 2..1 : TRUE) = (CHOOSE b10321 \in {2, 1, 3} : TRUE))}))
+Test == PrintT((({((1 :> 2))[0], (CHOOSE b10317 \in {2, 1, 3} : TRUE)} \cup {(-1), (2147483647 + <<3, 1, 2>>)}) \ {b10318 \in (((SUBSET {1}) \cap (SUBSET {1})) \ {3 : b10319 \in Nat}) : ((CHOOSE b10320 \in 2..1 : TRUE) = (CHOOSE b10321 \in {2, 1, 3} : TRUE))}))
 ====
 
 (*--- recorded

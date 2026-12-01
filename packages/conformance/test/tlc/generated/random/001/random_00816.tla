@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00816 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{b1336 \in Tail(<<>>) : (TRUE \/ TRUE)}, {Cardinality({2, 1, 3}), Head(<<>>)}} \subseteq (UNION {{2147483647 : b1337 \in {1, 2}}, UNION {2..1, {}}} \cup {b1338 \in {0, 3} : (FALSE /\ TRUE)})))
+Test == PrintT(((UNION {{b1336 \in Tail(<<>>) : (TRUE \/ TRUE)}, {Cardinality({2, 1, 3}), Head(<<>>)}}) \subseteq ((UNION {{2147483647 : b1337 \in {1, 2}}, (UNION {2..1, {}})}) \cup {b1338 \in {0, 3} : (FALSE /\ TRUE)})))
 ====
 
 (*--- recorded

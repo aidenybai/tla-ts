@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03076 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(((2..1 \cap Nat) \cup UNION {1..3, 2..1})) :> (([b4885 \in 0 |-> b4885] @@ [[x \in 1..2 |-> x] EXCEPT ![7] = 0]))[Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))]))
+Test == PrintT((Cardinality(((2..1 \cap Nat) \cup (UNION {1..3, 2..1}))) :> (([b4885 \in 0 |-> b4885] @@ [[x \in 1..2 |-> x] EXCEPT ![7] = 0]))[Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))]))
 ====
 
 (*--- recorded
@@ -19,7 +19,7 @@ all:
   exit: 10
   transcript: |-
     2144:3 The EXCEPT was applied to non-existing fields of the value at
-    line 14, col 105 to line 14, col 122 of module random_03076
+    line 14, col 107 to line 14, col 124 of module random_03076
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_03076 failed.
     2154:0 Attempted to apply the operator overridden by the Java method
     public static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),

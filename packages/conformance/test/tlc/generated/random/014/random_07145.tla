@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07145 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((\E b10973 \in ({1, 2} \ {x \in 1..3 : x > 1}) : IF FALSE THEN TRUE ELSE 0) /\ ((1..3 \cup {1}) = (2..1 \cap 1..3))) THEN (LET b10974 == IF FALSE THEN [a |-> 1, b |-> TRUE] ELSE 0 IN (-1 \div -1) - LET b10975 == Head([a |-> 1]) IN (7 * 2)) ELSE CASE (UNION {1..3, 1..3} \subseteq (7 .. 7)) -> (-IF FALSE THEN 2 ELSE 1) [] OTHER -> (CHOOSE b10976 \in {b10977 \in 1..3 : TRUE} : (FALSE <=> FALSE)))
+Test == PrintT(IF ((\E b10973 \in ({1, 2} \ {x \in 1..3 : x > 1}) : IF FALSE THEN TRUE ELSE 0) /\ ((1..3 \cup {1}) = (2..1 \cap 1..3))) THEN (LET b10974 == IF FALSE THEN [a |-> 1, b |-> TRUE] ELSE 0 IN (-1 \div -1) - LET b10975 == Head([a |-> 1]) IN (7 * 2)) ELSE CASE ((UNION {1..3, 1..3}) \subseteq (7 .. 7)) -> (-IF FALSE THEN 2 ELSE 1) [] OTHER -> (CHOOSE b10976 \in {b10977 \in 1..3 : TRUE} : (FALSE <=> FALSE)))
 ====
 
 (*--- recorded

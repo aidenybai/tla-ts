@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09052 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((-IF FALSE THEN 2147483647 ELSE -1) :> (([a |-> 1]).a + Head(<<>>))) @@ [b14067 \in UNION {(3 .. <<>>), {b14068 \in {1} : TRUE}} |-> IF (FALSE <=> FALSE) THEN (b14067 % 0) ELSE (CHOOSE b14069 \in {} : FALSE)]))
+Test == PrintT((((-IF FALSE THEN 2147483647 ELSE -1) :> (([a |-> 1]).a + Head(<<>>))) @@ [b14067 \in (UNION {(3 .. <<>>), {b14068 \in {1} : TRUE}}) |-> IF (FALSE <=> FALSE) THEN (b14067 % 0) ELSE (CHOOSE b14069 \in {} : FALSE)]))
 ====
 
 (*--- recorded

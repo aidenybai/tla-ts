@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_false__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((FALSE) \X (UNION {{1}, {2}}))
+Test == PrintT((FALSE) \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00352 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b583 \in ((([a |-> 1]).a % (0 * <<>>)) .. ([b584 \in SUBSET {1} |-> b584])[([a |-> 1]).a]) : (([[a |-> 1, b |-> TRUE] EXCEPT !.a = <<5, 6>>]).a = LET b585 == (-1 \div 2) IN (<<5, 6>>)[b583])))
+Test == PrintT((\E b583 \in ((([a |-> 1]).a % (0 * <<>>)) .. ([b584 \in (SUBSET {1}) |-> b584])[([a |-> 1]).a]) : (([[a |-> 1, b |-> TRUE] EXCEPT !.a = <<5, 6>>]).a = LET b585 == (-1 \div 2) IN (<<5, 6>>)[b583])))
 ====
 
 (*--- recorded

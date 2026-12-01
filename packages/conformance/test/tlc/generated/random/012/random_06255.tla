@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06255 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((b9637 \div 3) :> ([x \in Nat |-> x + 1])[b9637]))[Len(Tail(<<3, 1, 2>>))] : b9637 \in {IF ({2, 1, 3} \subseteq Nat) THEN LET b9639 == b9638 IN b9638 ELSE CASE TRUE -> -1 [] OTHER -> b9638 : b9638 \in UNION {UNION {{2, 1, 3}, {2, 1, 3}}, {2147483647, 2}}}})
+Test == PrintT({(((b9637 \div 3) :> ([x \in Nat |-> x + 1])[b9637]))[Len(Tail(<<3, 1, 2>>))] : b9637 \in {IF ({2, 1, 3} \subseteq Nat) THEN LET b9639 == b9638 IN b9638 ELSE CASE TRUE -> -1 [] OTHER -> b9638 : b9638 \in (UNION {(UNION {{2, 1, 3}, {2, 1, 3}}), {2147483647, 2}})}})
 ====
 
 (*--- recorded

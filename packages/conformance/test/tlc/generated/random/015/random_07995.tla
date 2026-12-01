@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07995 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([a |-> ((1 :> 2)).a, b |-> (TRUE \/ FALSE)]).a, b |-> (Append((CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE), Cardinality(SUBSET {1})) = ([<<3, 1, 2>> EXCEPT ![1] = -1] :> (1 \div 0)))])
+Test == PrintT([a |-> ([a |-> ((1 :> 2)).a, b |-> (TRUE \/ FALSE)]).a, b |-> (Append((CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE), Cardinality((SUBSET {1}))) = ([<<3, 1, 2>> EXCEPT ![1] = -1] :> (1 \div 0)))])
 ====
 
 (*--- recorded

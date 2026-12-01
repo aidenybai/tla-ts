@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07028 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{0} \cup {1} -> 2..1] : TRUE) @@ [[b10782 \in UNION {{}, 1..3} |-> ([a |-> 1] \div b10782)] EXCEPT ![Cardinality({b10783 : b10783 \in {1, 2}})] = <<(1 + 2147483647), CASE FALSE -> 0 [] OTHER -> 2147483647>>]))
+Test == PrintT(((CHOOSE f \in [{0} \cup {1} -> 2..1] : TRUE) @@ [[b10782 \in (UNION {{}, 1..3}) |-> ([a |-> 1] \div b10782)] EXCEPT ![Cardinality({b10783 : b10783 \in {1, 2}})] = <<(1 + 2147483647), CASE FALSE -> 0 [] OTHER -> 2147483647>>]))
 ====
 
 (*--- recorded

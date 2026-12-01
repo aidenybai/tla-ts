@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01941 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b3056 \in ({(b3057 + b3057) : b3057 \in ({2, 1, 3} \cup Nat)} \cap DOMAIN (CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE)) : (((b3056 - b3056) % (CHOOSE b3058 \in SUBSET {1} : TRUE)) \in [[[a |-> 1, b |-> TRUE] EXCEPT !.a = b3056] EXCEPT !.a = @ + (-[x \in Nat |-> x + 1])])))
+Test == PrintT((\A b3056 \in ({(b3057 + b3057) : b3057 \in ({2, 1, 3} \cup Nat)} \cap (DOMAIN (CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE))) : (((b3056 - b3056) % (CHOOSE b3058 \in (SUBSET {1}) : TRUE)) \in [[[a |-> 1, b |-> TRUE] EXCEPT !.a = b3056] EXCEPT !.a = @ + (-[x \in Nat |-> x + 1])])))
 ====
 
 (*--- recorded

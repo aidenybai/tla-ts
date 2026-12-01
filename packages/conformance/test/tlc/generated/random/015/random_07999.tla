@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07999 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({1} \cup {2, 1, 3}) \ ({1} \cup 1..3)) \subseteq {b12349 \in DOMAIN [x \in Nat |-> x + 1] : (FALSE <=> TRUE)}) /\ ((~(7 \in {x \in 1..3 : x > 1})) = (([x \in 1..2 |-> x])[2147483647] + (2 \div 3)))))
+Test == PrintT((((({1} \cup {2, 1, 3}) \ ({1} \cup 1..3)) \subseteq {b12349 \in (DOMAIN [x \in Nat |-> x + 1]) : (FALSE <=> TRUE)}) /\ ((~(7 \in {x \in 1..3 : x > 1})) = (([x \in 1..2 |-> x])[2147483647] + (2 \div 3)))))
 ====
 
 (*--- recorded

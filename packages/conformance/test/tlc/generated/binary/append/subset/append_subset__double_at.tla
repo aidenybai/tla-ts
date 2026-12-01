@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__double_at ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, (1 :> 2) @@ (2 :> 3)))
+Test == PrintT(Append((SUBSET {1, 2}), (1 :> 2) @@ (2 :> 3)))
 ====
 
 (*--- recorded

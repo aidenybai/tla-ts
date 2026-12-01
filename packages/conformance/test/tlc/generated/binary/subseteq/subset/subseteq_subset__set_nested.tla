@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__set_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq ({{1}, {}}))
+Test == PrintT(((SUBSET {1, 2})) \subseteq ({{1}, {}}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

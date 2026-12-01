@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09080 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(Cardinality(UNION {{}, 2..1}) :> Cardinality(<<1, 3>>)) EXCEPT ![IF ((CHOOSE b14113 \in {} : TRUE) \in UNION {{}, Nat}) THEN Head({2 : b14114 \in Nat}) ELSE ([b14115 \in {x \in 1..3 : x > 1} |-> b14115])[(7 - 1)]] = (Cardinality(DOMAIN [x \in Nat |-> x + 1]) - [b14116 \in ({x \in 1..3 : x > 1} \ Nat) |-> (-b14116)])])
+Test == PrintT([(Cardinality((UNION {{}, 2..1})) :> Cardinality(<<1, 3>>)) EXCEPT ![IF ((CHOOSE b14113 \in {} : TRUE) \in (UNION {{}, Nat})) THEN Head({2 : b14114 \in Nat}) ELSE ([b14115 \in {x \in 1..3 : x > 1} |-> b14115])[(7 - 1)]] = (Cardinality((DOMAIN [x \in Nat |-> x + 1])) - [b14116 \in ({x \in 1..3 : x > 1} \ Nat) |-> (-b14116)])])
 ====
 
 (*--- recorded

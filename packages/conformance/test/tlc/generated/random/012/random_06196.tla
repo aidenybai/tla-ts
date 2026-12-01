@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06196 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(Tail((-2147483647))) :> (Len(Tail(<<>>)) - ((-0) + Cardinality(SUBSET {1})))))
+Test == PrintT((Len(Tail((-2147483647))) :> (Len(Tail(<<>>)) - ((-0) + Cardinality((SUBSET {1}))))))
 ====
 
 (*--- recorded

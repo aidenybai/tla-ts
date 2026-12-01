@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05618 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1, b |-> TRUE]).a .. (1 * 2)) \ UNION {(1 :> -1), (SUBSET {1} \ {1, 2})}) \cup (((TRUE \cap {2, 1, 3}) \cup (7 + 2)) \cup (DOMAIN (1 :> 2) \ {b8691 \in {2, 1, 3} : FALSE}))))
+Test == PrintT((((([a |-> 1, b |-> TRUE]).a .. (1 * 2)) \ (UNION {(1 :> -1), ((SUBSET {1}) \ {1, 2})})) \cup (((TRUE \cap {2, 1, 3}) \cup (7 + 2)) \cup ((DOMAIN (1 :> 2)) \ {b8691 \in {2, 1, 3} : FALSE}))))
 ====
 
 (*--- recorded

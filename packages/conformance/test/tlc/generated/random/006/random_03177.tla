@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03177 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~((CASE TRUE -> 2147483647 [] OTHER -> <<5, 6>> - Head(<<>>)) \in (UNION {(1 :> 2), {1}} \cup (3 % 2147483647)))))
+Test == PrintT((~((CASE TRUE -> 2147483647 [] OTHER -> <<5, 6>> - Head(<<>>)) \in ((UNION {(1 :> 2), {1}}) \cup (3 % 2147483647)))))
 ====
 
 (*--- recorded

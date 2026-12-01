@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06321 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {{b9714 \in {2147483647 : b9715 \in 1..3} : (\E b9716 \in {1} : TRUE)}, ((2..1 \ {2, 1, 3}) \ DOMAIN [x \in 1..2 |-> x])}, DOMAIN ((2 * <<5, 6>>) :> ([x \in Nat |-> x + 1])[3])})
+Test == PrintT((UNION {(UNION {{b9714 \in {2147483647 : b9715 \in 1..3} : (\E b9716 \in {1} : TRUE)}, ((2..1 \ {2, 1, 3}) \ (DOMAIN [x \in 1..2 |-> x]))}), (DOMAIN ((2 * <<5, 6>>) :> ([x \in Nat |-> x + 1])[3]))}))
 ====
 
 (*--- recorded

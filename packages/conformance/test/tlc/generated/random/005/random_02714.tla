@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02714 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SelectSeq(SortSeq(((1 :> 2))[3], LAMBDA p, q : p < q), LAMBDA e : e > 0) \o SubSeq([b4291 \in DOMAIN (1 :> 2) |-> CASE FALSE -> b4291 [] OTHER -> 1], ((CHOOSE f \in [1..2 -> 1..2] : TRUE))[LET b4292 == 1 IN 7], (Head(<<3, 1, 2>>) % Cardinality(Nat)))))
+Test == PrintT((SelectSeq(SortSeq(((1 :> 2))[3], LAMBDA p, q : p < q), LAMBDA e : e > 0) \o SubSeq([b4291 \in (DOMAIN (1 :> 2)) |-> CASE FALSE -> b4291 [] OTHER -> 1], ((CHOOSE f \in [1..2 -> 1..2] : TRUE))[LET b4292 == 1 IN 7], (Head(<<3, 1, 2>>) % Cardinality(Nat)))))
 ====
 
 (*--- recorded

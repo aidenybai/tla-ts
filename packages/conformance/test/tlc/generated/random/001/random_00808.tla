@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00808 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((IF (\E b1322 \in {2, 1, 3} : TRUE) THEN CASE TRUE -> 2147483647 [] OTHER -> 3 ELSE (FALSE /\ 2..1) * CASE (\E b1323 \in 2..1 : FALSE) -> ([a |-> 1]).a [] OTHER -> (CHOOSE b1324 \in {1, 2} : TRUE)) \in ([a |-> (1 \div 0), b |-> (1 < -1)] = [(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + Cardinality(SUBSET {1})])))
+Test == PrintT(((IF (\E b1322 \in {2, 1, 3} : TRUE) THEN CASE TRUE -> 2147483647 [] OTHER -> 3 ELSE (FALSE /\ 2..1) * CASE (\E b1323 \in 2..1 : FALSE) -> ([a |-> 1]).a [] OTHER -> (CHOOSE b1324 \in {1, 2} : TRUE)) \in ([a |-> (1 \div 0), b |-> (1 < -1)] = [(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + Cardinality((SUBSET {1}))])))
 ====
 
 (*--- recorded

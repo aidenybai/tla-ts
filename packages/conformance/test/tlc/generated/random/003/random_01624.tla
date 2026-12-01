@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01624 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b2591 == IF (\E b2592 \in {1, 2} : (~TRUE)) THEN Len(SortSeq(TRUE, LAMBDA p, q : p < q)) ELSE Cardinality([b2593 \in SUBSET {1} |-> b2593]) IN IF (([a |-> 1]).a = (b2591 + 2147483647)) THEN (CHOOSE b2594 \in {-1, 2147483647} : (Nat \subseteq 1..3)) ELSE ((b2591 :> 0))[LET b2595 == 2147483647 IN b2595])
+Test == PrintT(LET b2591 == IF (\E b2592 \in {1, 2} : (~TRUE)) THEN Len(SortSeq(TRUE, LAMBDA p, q : p < q)) ELSE Cardinality([b2593 \in (SUBSET {1}) |-> b2593]) IN IF (([a |-> 1]).a = (b2591 + 2147483647)) THEN (CHOOSE b2594 \in {-1, 2147483647} : (Nat \subseteq 1..3)) ELSE ((b2591 :> 0))[LET b2595 == 2147483647 IN b2595])
 ====
 
 (*--- recorded

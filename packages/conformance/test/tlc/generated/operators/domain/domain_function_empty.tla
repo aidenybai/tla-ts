@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE domain_function_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [x \in {} |-> x])
+Test == PrintT(DOMAIN ([x \in {} |-> x]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

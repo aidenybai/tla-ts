@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05548 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[b8583 \in ({1, 2} \cap {}) |-> ([x \in Nat |-> x + 1])[b8583]] EXCEPT ![(IF <<5, 6>> THEN 0 ELSE [x \in 1..2 |-> x] + (1 + 7))] = (-(1 - 1))] EXCEPT ![Len(SelectSeq((<<1, 2>> \o <<1>>), LAMBDA e : e > 0))] = (((CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE) @@ (CHOOSE f \in [{1, 2} \cap {2} -> 1..2] : TRUE)))[Cardinality(UNION {1..3, Nat})]])
+Test == PrintT([[[b8583 \in ({1, 2} \cap {}) |-> ([x \in Nat |-> x + 1])[b8583]] EXCEPT ![(IF <<5, 6>> THEN 0 ELSE [x \in 1..2 |-> x] + (1 + 7))] = (-(1 - 1))] EXCEPT ![Len(SelectSeq((<<1, 2>> \o <<1>>), LAMBDA e : e > 0))] = (((CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE) @@ (CHOOSE f \in [{1, 2} \cap {2} -> 1..2] : TRUE)))[Cardinality((UNION {1..3, Nat}))]])
 ====
 
 (*--- recorded

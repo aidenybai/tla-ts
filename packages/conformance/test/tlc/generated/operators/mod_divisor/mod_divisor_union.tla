@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE mod_divisor_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(7 % (UNION {{1}, {2}}))
+Test == PrintT(7 % ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08139 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (Len(Tail(<<>>)) % ({b12577 : b12577 \in SUBSET {1}}).a), b |-> ([(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = (2 \div 2)] = [(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = @ + Cardinality({1, 2})])])
+Test == PrintT([a |-> (Len(Tail(<<>>)) % ({b12577 : b12577 \in (SUBSET {1})}).a), b |-> ([(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = (2 \div 2)] = [(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = @ + Cardinality({1, 2})])])
 ====
 
 (*--- recorded

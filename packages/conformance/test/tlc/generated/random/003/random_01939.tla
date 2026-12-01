@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01939 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b3048 \in ((({1} \cup SUBSET {1}) \cap (SUBSET {1} \ Nat)) \cup UNION {([a |-> 1, b |-> TRUE] \ Nat), ({} \cup Nat)}) : ((<<b3048, b3048>> \o <<b3048, 2147483647>>) = [b3049 \in {b3050 \in 2..1 : TRUE} |-> ([a |-> 1, b |-> TRUE]).a])))
+Test == PrintT((\E b3048 \in ((({1} \cup (SUBSET {1})) \cap ((SUBSET {1}) \ Nat)) \cup (UNION {([a |-> 1, b |-> TRUE] \ Nat), ({} \cup Nat)})) : ((<<b3048, b3048>> \o <<b3048, 2147483647>>) = [b3049 \in {b3050 \in 2..1 : TRUE} |-> ([a |-> 1, b |-> TRUE]).a])))
 ====
 
 (*--- recorded

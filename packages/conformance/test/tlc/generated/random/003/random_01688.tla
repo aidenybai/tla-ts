@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01688 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((({} \ SUBSET {1}) \cap UNION {{2, 1, 3}, <<1>>}) \cap ((7 .. 0) \cap {b2697 \in 2..1 : FALSE})), (({b2698 : b2698 \in 2..1} \cup Cardinality({1, 2})) \cap ((Nat \cup {1, 2}) \cap UNION {{}, SUBSET {1}}))})
+Test == PrintT((UNION {((({} \ (SUBSET {1})) \cap (UNION {{2, 1, 3}, <<1>>})) \cap ((7 .. 0) \cap {b2697 \in 2..1 : FALSE})), (({b2698 : b2698 \in 2..1} \cup Cardinality({1, 2})) \cap ((Nat \cup {1, 2}) \cap (UNION {{}, (SUBSET {1})})))}))
 ====
 
 (*--- recorded

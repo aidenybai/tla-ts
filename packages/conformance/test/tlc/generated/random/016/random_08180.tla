@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08180 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SubSeq(<<(1 * 2147483647), (FALSE \div 2147483647)>>, (Len(<<1>>) + (0 % 7)), ([b12651 \in 2..1 |-> [a |-> 1]])[({x \in 1..3 : x > 1} % 3)]) EXCEPT ![1] = (([a |-> 0, b |-> FALSE]).a \div ([b12652 \in SUBSET {1} |-> 0])[(Nat + [a |-> 1])])])
+Test == PrintT([SubSeq(<<(1 * 2147483647), (FALSE \div 2147483647)>>, (Len(<<1>>) + (0 % 7)), ([b12651 \in 2..1 |-> [a |-> 1]])[({x \in 1..3 : x > 1} % 3)]) EXCEPT ![1] = (([a |-> 0, b |-> FALSE]).a \div ([b12652 \in (SUBSET {1}) |-> 0])[(Nat + [a |-> 1])])])
 ====
 
 (*--- recorded

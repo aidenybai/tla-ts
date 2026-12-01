@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01612 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((IF (\E b2571 \in 3 : FALSE) THEN ([a |-> 1]).a ELSE ([a |-> 1]).a \div [Tail(FALSE) EXCEPT ![1] = (3 \div 1)]) .. ([b2572 \in (<<1>> \cup SUBSET {1}) |-> ([a |-> 1]).a])[(Len(<<>>) \div (2147483647 % 7))]))
+Test == PrintT(((IF (\E b2571 \in 3 : FALSE) THEN ([a |-> 1]).a ELSE ([a |-> 1]).a \div [Tail(FALSE) EXCEPT ![1] = (3 \div 1)]) .. ([b2572 \in (<<1>> \cup (SUBSET {1})) |-> ([a |-> 1]).a])[(Len(<<>>) \div (2147483647 % 7))]))
 ====
 
 (*--- recorded

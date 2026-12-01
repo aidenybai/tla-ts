@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_function_pair_domain__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([x \in {1}, y \in {2} |-> x + y]) :> (SUBSET {1, 2}))
+Test == PrintT(([x \in {1}, y \in {2} |-> x + y]) :> ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ((<<1, 2>> :> 3) :> {{}, {1}, {2}, {1, 2}})"
+  transcript: '| ((<<1, 2>> :> 3) :> {{}, {1}, {2}, {1, 2}})'
 ---*)

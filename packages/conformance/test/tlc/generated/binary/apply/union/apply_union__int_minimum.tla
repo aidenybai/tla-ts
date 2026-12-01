@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_union__int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}})[(-2147483647 - 1)])
+Test == PrintT(((UNION {{1}, {2}}))[(-2147483647 - 1)])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_union__int_minimum failed.
     A non-function (a set of the form {e1, ... ,eN}) was applied as a function.
-    line 14, col 16 to line 14, col 52 of module apply_union__int_minimum
+    line 14, col 16 to line 14, col 54 of module apply_union__int_minimum
 ---*)

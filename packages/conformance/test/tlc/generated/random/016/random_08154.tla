@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08154 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({Cardinality({x \in 1..3 : x > 1}), (3 - 7)} \cup {b12612 \in UNION {Nat, {1, 2}} : (FALSE => TRUE)}) \cup DOMAIN [b12613 \in {b12614 \in {x \in 1..3 : x > 1} : TRUE} |-> (1 \div b12613)]))
+Test == PrintT((({Cardinality({x \in 1..3 : x > 1}), (3 - 7)} \cup {b12612 \in (UNION {Nat, {1, 2}}) : (FALSE => TRUE)}) \cup (DOMAIN [b12613 \in {b12614 \in {x \in 1..3 : x > 1} : TRUE} |-> (1 \div b12613)])))
 ====
 
 (*--- recorded

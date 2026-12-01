@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01984 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((Nat \cup 1..3) \cup {b3143 \in SUBSET {1} : FALSE}) \ {Cardinality({x \in 1..3 : x > 1}), Head(<<1, 2>>)}) \cap {(CHOOSE b3145 \in UNION {SUBSET {1}, 2..1} : (FALSE /\ [a |-> 1, b |-> TRUE])) : b3144 \in ((2..1 \cup Nat) \cup (<<3, 1, 2>> \cup {1, 2}))}))
+Test == PrintT(((((Nat \cup 1..3) \cup {b3143 \in (SUBSET {1}) : FALSE}) \ {Cardinality({x \in 1..3 : x > 1}), Head(<<1, 2>>)}) \cap {(CHOOSE b3145 \in (UNION {(SUBSET {1}), 2..1}) : (FALSE /\ [a |-> 1, b |-> TRUE])) : b3144 \in ((2..1 \cup Nat) \cup (<<3, 1, 2>> \cup {1, 2}))}))
 ====
 
 (*--- recorded

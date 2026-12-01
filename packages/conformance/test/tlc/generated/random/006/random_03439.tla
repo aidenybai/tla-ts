@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03439 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SubSeq(<<(0 % 3), (2 - 3)>>, Head([<<3, 1, 2>> EXCEPT ![1] = 2147483647]), IF (FALSE \/ FALSE) THEN ((1 :> 2))[2147483647] ELSE Cardinality(<<1>>)), (~((SUBSET {1} \ Nat) \subseteq ([x \in 1..2 |-> x] \cap 2..1)))))
+Test == PrintT(Append(SubSeq(<<(0 % 3), (2 - 3)>>, Head([<<3, 1, 2>> EXCEPT ![1] = 2147483647]), IF (FALSE \/ FALSE) THEN ((1 :> 2))[2147483647] ELSE Cardinality(<<1>>)), (~(((SUBSET {1}) \ Nat) \subseteq ([x \in 1..2 |-> x] \cap 2..1)))))
 ====
 
 (*--- recorded

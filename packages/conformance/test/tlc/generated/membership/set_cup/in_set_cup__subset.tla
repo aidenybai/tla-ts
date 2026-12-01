@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_set_cup__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \in ({1} \cup {2}))
+Test == PrintT(((SUBSET {1, 2})) \in ({1} \cup {2}))
 ====
 
 (*--- recorded

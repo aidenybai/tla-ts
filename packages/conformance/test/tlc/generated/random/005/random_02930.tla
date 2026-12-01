@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02930 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b4635 \in (Cardinality((2..1 \cap {2, 1, 3})) .. Cardinality((1 .. 0))) : ((({1, 2} \cup Nat) = ({1, 2} \cap SUBSET {1})) /\ (\E b4636 \in {b4637 \in 2..1 : FALSE} : (<<3, 1, 2>> = (1 :> 2))))))
+Test == PrintT((\E b4635 \in (Cardinality((2..1 \cap {2, 1, 3})) .. Cardinality((1 .. 0))) : ((({1, 2} \cup Nat) = ({1, 2} \cap (SUBSET {1}))) /\ (\E b4636 \in {b4637 \in 2..1 : FALSE} : (<<3, 1, 2>> = (1 :> 2))))))
 ====
 
 (*--- recorded

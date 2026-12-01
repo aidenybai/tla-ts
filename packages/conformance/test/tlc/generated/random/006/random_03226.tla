@@ -18,7 +18,7 @@ correct:
 ---*)
 ---- MODULE random_03226 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(UNION {{(7 \in Nat) : b5128 \in (1 .. 2147483647)}, ((-3) .. Len(<<3, 1, 2>>))}))
+Test == PrintT(Cardinality((UNION {{(7 \in Nat) : b5128 \in (1 .. 2147483647)}, ((-3) .. Len(<<3, 1, 2>>))})))
 ====
 
 (*--- recorded

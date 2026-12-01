@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00731 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> IF (<<1, 2>> \o <<1>>) THEN CASE FALSE -> 3 [] OTHER -> 7 ELSE Cardinality({1}), b |-> ((0 * 7) \in (Nat \ SUBSET {1}))] EXCEPT !.a = (((0 * 2147483647) + (2147483647 \div [a |-> 1])) - ([a |-> 2147483647, b |-> FALSE]).a)])
+Test == PrintT([[a |-> IF (<<1, 2>> \o <<1>>) THEN CASE FALSE -> 3 [] OTHER -> 7 ELSE Cardinality({1}), b |-> ((0 * 7) \in (Nat \ (SUBSET {1})))] EXCEPT !.a = (((0 * 2147483647) + (2147483647 \div [a |-> 1])) - ([a |-> 2147483647, b |-> FALSE]).a)])
 ====
 
 (*--- recorded

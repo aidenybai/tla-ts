@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07853 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 1] EXCEPT !.a = @ + IF FALSE THEN 2 ELSE -1]).a, Cardinality(DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = 2])})
+Test == PrintT({([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 1] EXCEPT !.a = @ + IF FALSE THEN 2 ELSE -1]).a, Cardinality((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![0] = 2]))})
 ====
 
 (*--- recorded

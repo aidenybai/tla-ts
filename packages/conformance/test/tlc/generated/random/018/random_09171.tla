@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09171 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (~((SUBSET {1} \ 2..1) = (SUBSET {1} \cap 1..3))) -> (((CHOOSE b14239 \in 2..1 : FALSE))[(2 \div 2)] * (-CASE TRUE -> 1 [] OTHER -> 0)) [] OTHER -> ((CHOOSE r \in [a : {}] : TRUE)).a)
+Test == PrintT(CASE (~(((SUBSET {1}) \ 2..1) = ((SUBSET {1}) \cap 1..3))) -> (((CHOOSE b14239 \in 2..1 : FALSE))[(2 \div 2)] * (-CASE TRUE -> 1 [] OTHER -> 0)) [] OTHER -> ((CHOOSE r \in [a : {}] : TRUE)).a)
 ====
 
 (*--- recorded

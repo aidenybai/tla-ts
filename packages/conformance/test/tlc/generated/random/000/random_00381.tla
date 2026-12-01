@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00381 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((CHOOSE b627 \in SUBSET {1} : TRUE) \div ([a |-> 1, b |-> TRUE]).a), b |-> (\A b628 \in ({1} \ {}) : (2 \in SUBSET {1}))] EXCEPT !.a = ((([a |-> 1, b |-> TRUE]).a - Len(<<>>)) + CASE (\A b629 \in 2 : FALSE) -> (2147483647 - -1) [] OTHER -> (1 - (1 :> 2)))])
+Test == PrintT([[a |-> ((CHOOSE b627 \in (SUBSET {1}) : TRUE) \div ([a |-> 1, b |-> TRUE]).a), b |-> (\A b628 \in ({1} \ {}) : (2 \in (SUBSET {1})))] EXCEPT !.a = ((([a |-> 1, b |-> TRUE]).a - Len(<<>>)) + CASE (\A b629 \in 2 : FALSE) -> (2147483647 - -1) [] OTHER -> (1 - (1 :> 2)))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05449 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE f \in [{1, 2} -> {0} \cup {1}] : TRUE) @@ [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7]))[(CHOOSE b8439 \in UNION {SUBSET {1}, {1}} : (FALSE /\ TRUE))], (LET b8440 == Head(<<3, 1, 2>>) IN (b8440 * b8440) < Cardinality({b8441 : b8441 \in Nat}))})
+Test == PrintT({(((CHOOSE f \in [{1, 2} -> {0} \cup {1}] : TRUE) @@ [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7]))[(CHOOSE b8439 \in (UNION {(SUBSET {1}), {1}}) : (FALSE /\ TRUE))], (LET b8440 == Head(<<3, 1, 2>>) IN (b8440 * b8440) < Cardinality({b8441 : b8441 \in Nat}))})
 ====
 
 (*--- recorded

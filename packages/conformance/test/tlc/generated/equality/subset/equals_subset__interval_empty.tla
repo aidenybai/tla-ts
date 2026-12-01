@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE equals_subset__interval_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) = (3..1))
+Test == PrintT(((SUBSET {1, 2})) = (3..1))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

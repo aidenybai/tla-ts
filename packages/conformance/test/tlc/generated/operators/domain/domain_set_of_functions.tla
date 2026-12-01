@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_set_of_functions ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [{1} -> {2, 3}])
+Test == PrintT(DOMAIN ([{1} -> {2, 3}]))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_set_of_functions failed.
     Attempted to apply the operator DOMAIN to a non-function
     (a set of the form [S -> T])
-    line 14, col 16 to line 14, col 37 of module domain_set_of_functions
+    line 14, col 16 to line 14, col 39 of module domain_set_of_functions
 ---*)

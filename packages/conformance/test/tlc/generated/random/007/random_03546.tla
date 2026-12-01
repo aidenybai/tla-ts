@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03546 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (<<3, 1, 2>> /\ TRUE) -> LET b5605 == 7 IN b5605 [] OTHER -> (-1 * 7) .. ((<<>> \o <<>>) + ((1 :> 2))[1])) \cup UNION {{b5606 \in {1 : b5607 \in Nat} : (\A b5608 \in {x \in 1..3 : x > 1} : TRUE)}, ((7 .. 1) \ ({x \in 1..3 : x > 1} \cup {1, 2}))}))
+Test == PrintT(((CASE (<<3, 1, 2>> /\ TRUE) -> LET b5605 == 7 IN b5605 [] OTHER -> (-1 * 7) .. ((<<>> \o <<>>) + ((1 :> 2))[1])) \cup (UNION {{b5606 \in {1 : b5607 \in Nat} : (\A b5608 \in {x \in 1..3 : x > 1} : TRUE)}, ((7 .. 1) \ ({x \in 1..3 : x > 1} \cup {1, 2}))})))
 ====
 
 (*--- recorded

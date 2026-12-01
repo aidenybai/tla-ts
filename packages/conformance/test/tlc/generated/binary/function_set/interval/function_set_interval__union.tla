@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE function_set_interval__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(1..3) -> (UNION {{1}, {2}})])
+Test == PrintT([(1..3) -> ((UNION {{1}, {2}}))])
 ====
 
 (*--- recorded

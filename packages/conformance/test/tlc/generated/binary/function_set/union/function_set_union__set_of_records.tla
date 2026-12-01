@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE function_set_union__set_of_records ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(UNION {{1}, {2}}) -> ([a : {1, 2}])])
+Test == PrintT([((UNION {{1}, {2}})) -> ([a : {1, 2}])])
 ====
 
 (*--- recorded

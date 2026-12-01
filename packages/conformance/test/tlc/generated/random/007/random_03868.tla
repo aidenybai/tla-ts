@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03868 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN [x \in Nat |-> x + 1] \ ({x \in 1..3 : x > 1} \ 1..3)) < IF (TRUE <=> TRUE) THEN (3 % 3) ELSE (-1 + 0)) /\ ((-(-7)) = Head((<<>> \o <<3, 1, 2>>)))))
+Test == PrintT(((((DOMAIN [x \in Nat |-> x + 1]) \ ({x \in 1..3 : x > 1} \ 1..3)) < IF (TRUE <=> TRUE) THEN (3 % 3) ELSE (-1 + 0)) /\ ((-(-7)) = Head((<<>> \o <<3, 1, 2>>)))))
 ====
 
 (*--- recorded

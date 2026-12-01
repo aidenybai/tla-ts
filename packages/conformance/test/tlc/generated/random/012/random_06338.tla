@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06338 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<((2147483647 :> 2147483647))[(\E b9739 \in SUBSET {1} : FALSE)], ([[a |-> 1] EXCEPT !.a = -1]).a>> = [b9740 \in UNION {DOMAIN <<5, 6>>, (2..1 \cup {x \in 1..3 : x > 1})} |-> (Cardinality(Nat) % Head(<<3, 1, 2>>))]))
+Test == PrintT((<<((2147483647 :> 2147483647))[(\E b9739 \in (SUBSET {1}) : FALSE)], ([[a |-> 1] EXCEPT !.a = -1]).a>> = [b9740 \in (UNION {(DOMAIN <<5, 6>>), (2..1 \cup {x \in 1..3 : x > 1})}) |-> (Cardinality(Nat) % Head(<<3, 1, 2>>))]))
 ====
 
 (*--- recorded

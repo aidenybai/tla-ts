@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06316 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({IF (~TRUE) THEN (-1 \div 2147483647) ELSE (-b9707) : b9707 \in UNION {(0 .. 7), (2147483647 .. <<>>)}} \cap (LET b9708 == Head(<<1, 2>>) IN ([a |-> 1]).a .. (-({1, 2} = Nat)))))
+Test == PrintT(({IF (~TRUE) THEN (-1 \div 2147483647) ELSE (-b9707) : b9707 \in (UNION {(0 .. 7), (2147483647 .. <<>>)})} \cap (LET b9708 == Head(<<1, 2>>) IN ([a |-> 1]).a .. (-({1, 2} = Nat)))))
 ====
 
 (*--- recorded

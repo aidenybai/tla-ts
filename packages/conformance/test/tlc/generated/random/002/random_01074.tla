@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01074 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (TRUE /\ FALSE) -> Cardinality(Nat) [] OTHER -> Cardinality({2, 1, 3}) = (LET b1714 == 2147483647 IN 1 + (0 + 3))) \/ (\E b1715 \in ((0 .. 0) \ ({2, 1, 3} \ SUBSET {1})) : (<<b1715, b1715>> = (2..1 @@ [x \in 1..2 |-> x])))))
+Test == PrintT(((CASE (TRUE /\ FALSE) -> Cardinality(Nat) [] OTHER -> Cardinality({2, 1, 3}) = (LET b1714 == 2147483647 IN 1 + (0 + 3))) \/ (\E b1715 \in ((0 .. 0) \ ({2, 1, 3} \ (SUBSET {1}))) : (<<b1715, b1715>> = (2..1 @@ [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

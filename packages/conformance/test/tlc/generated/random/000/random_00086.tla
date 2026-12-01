@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00086 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b133 \in (DOMAIN <<5, 6>> \subseteq {7, 0}) : ((-1 \div b133) \in DOMAIN [x \in Nat |-> x + 1])} \ {b134 \in ([a |-> 2, b |-> FALSE] \ (1..3 \cup {1, 2})) : (LET b135 == 2 IN 1 = CASE FALSE -> 7 [] OTHER -> 7)}))
+Test == PrintT(({b133 \in ((DOMAIN <<5, 6>>) \subseteq {7, 0}) : ((-1 \div b133) \in (DOMAIN [x \in Nat |-> x + 1]))} \ {b134 \in ([a |-> 2, b |-> FALSE] \ (1..3 \cup {1, 2})) : (LET b135 == 2 IN 1 = CASE FALSE -> 7 [] OTHER -> 7)}))
 ====
 
 (*--- recorded

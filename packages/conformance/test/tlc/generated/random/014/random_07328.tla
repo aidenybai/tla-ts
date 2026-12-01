@@ -19,7 +19,7 @@ correct:
 ---*)
 ---- MODULE random_07328 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality({1}) + Head(<<1, 2>>)) \div (LET b11278 == 2147483647 IN b11278 - Cardinality({x \in 1..3 : x > 1}))) % Head((UNION {SUBSET {1}, {1}} \ {2147483647 : b11279 \in {2, 1, 3}}))))
+Test == PrintT((((Cardinality({1}) + Head(<<1, 2>>)) \div (LET b11278 == 2147483647 IN b11278 - Cardinality({x \in 1..3 : x > 1}))) % Head(((UNION {(SUBSET {1}), {1}}) \ {2147483647 : b11279 \in {2, 1, 3}}))))
 ====
 
 (*--- recorded

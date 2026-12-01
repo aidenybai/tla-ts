@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04353 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Len(<<0, 0>>), (CHOOSE b6859 \in Tail(<<3, 1, 2>>) : ({1, 2} = {}))} \ {(CHOOSE b6860 \in (7 .. 7) : (TRUE <=> FALSE)), (CHOOSE b6861 \in DOMAIN <<5, 6>> : (b6861 \in {}))}))
+Test == PrintT(({Len(<<0, 0>>), (CHOOSE b6859 \in Tail(<<3, 1, 2>>) : ({1, 2} = {}))} \ {(CHOOSE b6860 \in (7 .. 7) : (TRUE <=> FALSE)), (CHOOSE b6861 \in (DOMAIN <<5, 6>>) : (b6861 \in {}))}))
 ====
 
 (*--- recorded

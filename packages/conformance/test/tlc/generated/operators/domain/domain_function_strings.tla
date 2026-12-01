@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_function_strings ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [x \in {"a", "b"} |-> x])
+Test == PrintT(DOMAIN ([x \in {"a", "b"} |-> x]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05278 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> [<<0, 2147483647>> EXCEPT ![1] = CASE TRUE -> [a |-> 1] [] OTHER -> -1], b |-> (\E b8171 \in DOMAIN [x \in 1..2 |-> x] : ([a |-> 1] = [x \in 1..2 |-> x]))] \div ((-Head(<<1>>)) % ((1)[-1] % (2147483647 \div 7)))))
+Test == PrintT(([a |-> [<<0, 2147483647>> EXCEPT ![1] = CASE TRUE -> [a |-> 1] [] OTHER -> -1], b |-> (\E b8171 \in (DOMAIN [x \in 1..2 |-> x]) : ([a |-> 1] = [x \in 1..2 |-> x]))] \div ((-Head(<<1>>)) % ((1)[-1] % (2147483647 \div 7)))))
 ====
 
 (*--- recorded

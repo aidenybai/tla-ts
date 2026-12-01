@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06394 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((Len(<<1>>) .. Head(<<3, 1, 2>>)) \subseteq ({b9836 \in SUBSET {1} : TRUE} \cap {b9837 \in Nat : FALSE})), b |-> ((DOMAIN [x \in 1..2 |-> x] \subseteq {b9838 : b9838 \in {2, 1, 3}}) \/ ((-1 % 7) < IF FALSE THEN 7 ELSE 2..1))])
+Test == PrintT([a |-> ((Len(<<1>>) .. Head(<<3, 1, 2>>)) \subseteq ({b9836 \in (SUBSET {1}) : TRUE} \cap {b9837 \in Nat : FALSE})), b |-> (((DOMAIN [x \in 1..2 |-> x]) \subseteq {b9838 : b9838 \in {2, 1, 3}}) \/ ((-1 % 7) < IF FALSE THEN 7 ELSE 2..1))])
 ====
 
 (*--- recorded

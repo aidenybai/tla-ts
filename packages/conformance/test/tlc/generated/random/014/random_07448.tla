@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07448 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Append(SortSeq(Tail(<<>>), LAMBDA p, q : p < q), ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE))[(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)]) EXCEPT ![1] = (CHOOSE b11482 \in {Head(<<3, 1, 2>>) : b11483 \in DOMAIN (1 :> 2)} : (Cardinality(b11482) = Head(<<1>>)))])
+Test == PrintT([Append(SortSeq(Tail(<<>>), LAMBDA p, q : p < q), ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE))[(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)]) EXCEPT ![1] = (CHOOSE b11482 \in {Head(<<3, 1, 2>>) : b11483 \in (DOMAIN (1 :> 2))} : (Cardinality(b11482) = Head(<<1>>)))])
 ====
 
 (*--- recorded

@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE random_00102 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b158 \in ((7 * 3) .. IF FALSE THEN -1 ELSE 2147483647) |-> ((7 * b158) - ([x \in 1..2 |-> x])[b158])])
+Test == PrintT((DOMAIN [b158 \in ((7 * 3) .. IF FALSE THEN -1 ELSE 2147483647) |-> ((7 * b158) - ([x \in 1..2 |-> x])[b158])]))
 ====
 
 (*--- recorded

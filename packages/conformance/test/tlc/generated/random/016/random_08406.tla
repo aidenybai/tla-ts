@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08406 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b13013 \in DOMAIN ([b13014 \in SUBSET {1} |-> 2] @@ (3 :> 2)) |-> Len(SortSeq(<<b13013, 2>>, LAMBDA p, q : p < q))])
+Test == PrintT([b13013 \in (DOMAIN ([b13014 \in (SUBSET {1}) |-> 2] @@ (3 :> 2))) |-> Len(SortSeq(<<b13013, 2>>, LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

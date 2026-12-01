@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08164 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([a |-> 7, b |-> FALSE]).a - ((Nat \ {1}) \subseteq UNION {<<5, 6>>, SUBSET {1}})) :> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a))
+Test == PrintT(((([a |-> 7, b |-> FALSE]).a - ((Nat \ {1}) \subseteq (UNION {<<5, 6>>, (SUBSET {1})}))) :> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a))
 ====
 
 (*--- recorded

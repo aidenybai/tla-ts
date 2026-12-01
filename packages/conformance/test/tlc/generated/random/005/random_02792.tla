@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02792 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b4422 \in {b4423 \in ({x \in 1..3 : x > 1} \cap 1..3) : (\E b4424 \in SUBSET {1} : FALSE)} : ([a |-> b4422, b |-> FALSE] = [[a |-> 1] EXCEPT !.a = b4422])} = (CHOOSE f \in [{} -> {}] : TRUE)))
+Test == PrintT(({b4422 \in {b4423 \in ({x \in 1..3 : x > 1} \cap 1..3) : (\E b4424 \in (SUBSET {1}) : FALSE)} : ([a |-> b4422, b |-> FALSE] = [[a |-> 1] EXCEPT !.a = b4422])} = (CHOOSE f \in [{} -> {}] : TRUE)))
 ====
 
 (*--- recorded

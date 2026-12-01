@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01587 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b2531 \in {(-([x \in 1..2 |-> x] % -1)), (CHOOSE b2532 \in DOMAIN [x \in Nat |-> x + 1] : (CHOOSE r \in [a : {}] : TRUE))} : (\A b2533 \in DOMAIN (1 :> 2147483647) : (\E b2534 \in {b2531, 7} : ({1} \subseteq 1..3)))))
+Test == PrintT((\E b2531 \in {(-([x \in 1..2 |-> x] % -1)), (CHOOSE b2532 \in (DOMAIN [x \in Nat |-> x + 1]) : (CHOOSE r \in [a : {}] : TRUE))} : (\A b2533 \in (DOMAIN (1 :> 2147483647)) : (\E b2534 \in {b2531, 7} : ({1} \subseteq 1..3)))))
 ====
 
 (*--- recorded

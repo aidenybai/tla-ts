@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02376 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((CHOOSE b3766 \in ({} \cap {x \in 1..3 : x > 1}) : ({1} = TRUE)) \div ([a |-> 0, b |-> FALSE]).a), b |-> ({(2 * FALSE) : b3767 \in (1 .. 2147483647)} \subseteq {DOMAIN (1 :> 2), LET b3768 == -1 IN b3768})])
+Test == PrintT([a |-> ((CHOOSE b3766 \in ({} \cap {x \in 1..3 : x > 1}) : ({1} = TRUE)) \div ([a |-> 0, b |-> FALSE]).a), b |-> ({(2 * FALSE) : b3767 \in (1 .. 2147483647)} \subseteq {(DOMAIN (1 :> 2)), LET b3768 == -1 IN b3768})])
 ====
 
 (*--- recorded

@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_int_zero ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION 0)
+Test == PrintT(UNION (0))
 ====
 
 (*--- recorded

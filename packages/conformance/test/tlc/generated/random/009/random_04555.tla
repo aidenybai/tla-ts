@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04555 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b7139 \in {Head(<<3, 1, 2>>) : b7140 \in (SUBSET {1} \cap Nat)} |-> ([a |-> b7139, b |-> [a |-> 1]]).a])
+Test == PrintT((DOMAIN [b7139 \in {Head(<<3, 1, 2>>) : b7140 \in ((SUBSET {1}) \cap Nat)} |-> ([a |-> b7139, b |-> [a |-> 1]]).a]))
 ====
 
 (*--- recorded

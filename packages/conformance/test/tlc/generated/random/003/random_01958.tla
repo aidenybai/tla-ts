@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01958 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b3085 \in {b3086 \in ((3 \div 7) \cup {3, 0}) : (\E b3087 \in ({} \cup SUBSET {1}) : [a |-> 1, b |-> FALSE])} : ({(b3085 + -1) : b3088 \in (2..1 \cap Nat)} \subseteq {Head(<<>>) : b3089 \in DOMAIN <<5, 6>>})})
+Test == PrintT({b3085 \in {b3086 \in ((3 \div 7) \cup {3, 0}) : (\E b3087 \in ({} \cup (SUBSET {1})) : [a |-> 1, b |-> FALSE])} : ({(b3085 + -1) : b3088 \in (2..1 \cap Nat)} \subseteq {Head(<<>>) : b3089 \in (DOMAIN <<5, 6>>)})})
 ====
 
 (*--- recorded

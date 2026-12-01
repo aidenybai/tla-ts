@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq (BOOLEAN))
+Test == PrintT(((SUBSET {1, 2})) \subseteq (BOOLEAN))
 ====
 
 (*--- recorded

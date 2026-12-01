@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_union__string_escapes ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(UNION {{1}, {2}}, "a\"b\\c\n"))
+Test == PrintT(Append((UNION {{1}, {2}}), "a\"b\\c\n"))
 ====
 
 (*--- recorded

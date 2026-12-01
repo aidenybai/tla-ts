@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cap_set_nested__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({{1}, {}}) \cap (SUBSET {1, 2}))
+Test == PrintT(({{1}, {}}) \cap ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {{}, {1}}"
+  transcript: '| {{}, {1}}'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01432 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(LET b2289 == Len(<<1>>) IN (CHOOSE b2290 \in {2, 1, 3} : <<5, 6>>) :> [b2291 \in UNION {Nat, {2, 1, 3}} |-> LET b2292 == b2291 IN b2292]) EXCEPT ![Head(Append(SubSeq(<<1>>, {x \in 1..3 : x > 1}, 0), (2147483647 % 3)))] = (IF (Nat \cap 1..3) THEN (3 \div 7) ELSE SubSeq(<<>>, 2, 7) * (Head(<<1>>) \div (CHOOSE b2293 \in 1..3 : TRUE)))])
+Test == PrintT([(LET b2289 == Len(<<1>>) IN (CHOOSE b2290 \in {2, 1, 3} : <<5, 6>>) :> [b2291 \in (UNION {Nat, {2, 1, 3}}) |-> LET b2292 == b2291 IN b2292]) EXCEPT ![Head(Append(SubSeq(<<1>>, {x \in 1..3 : x > 1}, 0), (2147483647 % 3)))] = (IF (Nat \cap 1..3) THEN (3 \div 7) ELSE SubSeq(<<>>, 2, 7) * (Head(<<1>>) \div (CHOOSE b2293 \in 1..3 : TRUE)))])
 ====
 
 (*--- recorded

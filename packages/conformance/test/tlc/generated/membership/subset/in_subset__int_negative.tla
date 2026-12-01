@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__int_negative ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-3) \in (SUBSET {1, 2}))
+Test == PrintT((-3) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

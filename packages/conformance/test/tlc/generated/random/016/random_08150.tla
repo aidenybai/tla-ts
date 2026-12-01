@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08150 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({7, 1} \cup DOMAIN [x \in Nat |-> x + 1]) \ ({1, -1} \ {-1, 3})) \ ((([a |-> 1]).a \div ([a |-> 1]).a) .. Cardinality(({x \in 1..3 : x > 1} \ {2, 1, 3})))))
+Test == PrintT(((({7, 1} \cup (DOMAIN [x \in Nat |-> x + 1])) \ ({1, -1} \ {-1, 3})) \ ((([a |-> 1]).a \div ([a |-> 1]).a) .. Cardinality(({x \in 1..3 : x > 1} \ {2, 1, 3})))))
 ====
 
 (*--- recorded

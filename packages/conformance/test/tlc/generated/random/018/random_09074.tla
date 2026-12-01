@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09074 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE f \in [{} -> {1, 2}] : TRUE))[(CHOOSE b14098 \in {1} : FALSE)] = (Cardinality([a |-> 1]) .. CASE FALSE -> 2 [] OTHER -> 2147483647)) <=> (Head(UNION {{}, {1}}) = ([[a |-> 1] EXCEPT !.a = 1]).a)))
+Test == PrintT(((((CHOOSE f \in [{} -> {1, 2}] : TRUE))[(CHOOSE b14098 \in {1} : FALSE)] = (Cardinality([a |-> 1]) .. CASE FALSE -> 2 [] OTHER -> 2147483647)) <=> (Head((UNION {{}, {1}})) = ([[a |-> 1] EXCEPT !.a = 1]).a)))
 ====
 
 (*--- recorded

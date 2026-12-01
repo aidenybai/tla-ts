@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04621 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [[a |-> 7, b |-> FALSE] EXCEPT ![([a |-> 1] * 2147483647)] = (7 \div 1)] \subseteq {(IF TRUE THEN 7 ELSE 1 - IF FALSE THEN 2 ELSE 1), ((-1 \div [x \in Nat |-> x + 1]) * LET b7233 == 2147483647 IN -1)}))
+Test == PrintT(((DOMAIN [[a |-> 7, b |-> FALSE] EXCEPT ![([a |-> 1] * 2147483647)] = (7 \div 1)]) \subseteq {(IF TRUE THEN 7 ELSE 1 - IF FALSE THEN 2 ELSE 1), ((-1 \div [x \in Nat |-> x + 1]) * LET b7233 == 2147483647 IN -1)}))
 ====
 
 (*--- recorded

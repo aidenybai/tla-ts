@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03912 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(\A b6170 \in DOMAIN ({2, 1, 3} @@ [x \in Nat |-> x + 1]) : ((FALSE \/ TRUE) <=> (TRUE <=> FALSE)))))
+Test == PrintT((~(\A b6170 \in (DOMAIN ({2, 1, 3} @@ [x \in Nat |-> x + 1])) : ((FALSE \/ TRUE) <=> (TRUE <=> FALSE)))))
 ====
 
 (*--- recorded

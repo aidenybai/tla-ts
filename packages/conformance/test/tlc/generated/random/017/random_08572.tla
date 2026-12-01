@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08572 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(({(0 - 2147483647) : b13284 \in DOMAIN (1 :> 2)} \ {((1 :> 2))[7] : b13285 \in {7, 2}})))
+Test == PrintT(Cardinality(({(0 - 2147483647) : b13284 \in (DOMAIN (1 :> 2))} \ {((1 :> 2))[7] : b13285 \in {7, 2}})))
 ====
 
 (*--- recorded

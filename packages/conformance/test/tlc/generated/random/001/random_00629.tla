@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00629 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{([{2, 1, 3} EXCEPT ![-1] = 2])[(2 - 2)], Cardinality((2..1 \ Nat))}, DOMAIN [b1054 \in (3 .. 0) |-> (b1054 - 7)]})
+Test == PrintT((UNION {{([{2, 1, 3} EXCEPT ![-1] = 2])[(2 - 2)], Cardinality((2..1 \ Nat))}, (DOMAIN [b1054 \in (3 .. 0) |-> (b1054 - 7)])}))
 ====
 
 (*--- recorded

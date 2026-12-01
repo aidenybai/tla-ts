@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03077 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b4886 \in {b4887 \in {b4888 \in (SUBSET {1} \ Nat) : (TRUE <=> TRUE)} : [[[a |-> 1, b |-> TRUE] EXCEPT !.a = b4887] EXCEPT !.a = (0 \div b4887)]} : [a |-> IF (b4886 < b4886) THEN Cardinality({2, 1, 3}) ELSE LET b4889 == -1 IN b4889, b |-> {Len(<<3, 1, 2>>) : b4890 \in {b4886 : b4891 \in [a |-> 1]}}]))
+Test == PrintT((\A b4886 \in {b4887 \in {b4888 \in ((SUBSET {1}) \ Nat) : (TRUE <=> TRUE)} : [[[a |-> 1, b |-> TRUE] EXCEPT !.a = b4887] EXCEPT !.a = (0 \div b4887)]} : [a |-> IF (b4886 < b4886) THEN Cardinality({2, 1, 3}) ELSE LET b4889 == -1 IN b4889, b |-> {Len(<<3, 1, 2>>) : b4890 \in {b4886 : b4891 \in [a |-> 1]}}]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08309 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{LET b12861 == (<<5, 6>>)[b12860] IN (7 % 0) : b12860 \in ((-7) .. ([a |-> 1]).a)}, (((2 - 2147483647) .. (2147483647 \div [a |-> 1, b |-> TRUE])) \ {b12862 \in (TRUE \cap Nat) : (TRUE <=> FALSE)})})
+Test == PrintT((UNION {{LET b12861 == (<<5, 6>>)[b12860] IN (7 % 0) : b12860 \in ((-7) .. ([a |-> 1]).a)}, (((2 - 2147483647) .. (2147483647 \div [a |-> 1, b |-> TRUE])) \ {b12862 \in (TRUE \cap Nat) : (TRUE <=> FALSE)})}))
 ====
 
 (*--- recorded

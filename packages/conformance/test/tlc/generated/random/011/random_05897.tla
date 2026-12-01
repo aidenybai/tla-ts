@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05897 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(SortSeq(Tail((SUBSET {1} \cup {1, 2})), LAMBDA p, q : p < q), LAMBDA e : e > 0))
+Test == PrintT(SelectSeq(SortSeq(Tail(((SUBSET {1}) \cup {1, 2})), LAMBDA p, q : p < q), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

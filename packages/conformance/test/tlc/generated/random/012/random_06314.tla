@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06314 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail([SubSeq([<<3, 1, 2>> EXCEPT ![1] = -1], IF <<1, 2>> THEN 7 ELSE 3, ([x \in 1..2 |-> x])[-1]) EXCEPT ![1] = IF (1..3 \subseteq SUBSET {1}) THEN (-1 % -1) ELSE LET b9706 == 2 IN b9706]))
+Test == PrintT(Tail([SubSeq([<<3, 1, 2>> EXCEPT ![1] = -1], IF <<1, 2>> THEN 7 ELSE 3, ([x \in 1..2 |-> x])[-1]) EXCEPT ![1] = IF (1..3 \subseteq (SUBSET {1})) THEN (-1 % -1) ELSE LET b9706 == 2 IN b9706]))
 ====
 
 (*--- recorded

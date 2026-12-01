@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06362 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (Len([<<1, 2>> EXCEPT ![1] = 7]) \div (-(<<5, 6>>)[2147483647])), b |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3] EXCEPT !.a = @ + CASE FALSE -> 2147483647 [] OTHER -> 0] = DOMAIN (CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE))])
+Test == PrintT([a |-> (Len([<<1, 2>> EXCEPT ![1] = 7]) \div (-(<<5, 6>>)[2147483647])), b |-> ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 3] EXCEPT !.a = @ + CASE FALSE -> 2147483647 [] OTHER -> 0] = (DOMAIN (CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE)))])
 ====
 
 (*--- recorded

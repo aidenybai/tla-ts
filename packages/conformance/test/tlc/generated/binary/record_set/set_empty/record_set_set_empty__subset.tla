@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE record_set_set_empty__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : ({}), g : (SUBSET {1, 2})])
+Test == PrintT([f : ({}), g : ((SUBSET {1, 2}))])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

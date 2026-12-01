@@ -14,7 +14,7 @@ config: |
 ---- MODULE cap_model_value__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((mv) \cap (UNION {{1}, {2}}))
+Test == PrintT((mv) \cap ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

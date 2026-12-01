@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_bag__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (SetToBag({1})), g : (SUBSET {1, 2})])
+Test == PrintT([f : (SetToBag({1})), g : ((SUBSET {1, 2}))])
 ====
 
 (*--- recorded

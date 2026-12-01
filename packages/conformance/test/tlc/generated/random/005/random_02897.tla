@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02897 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b4581 \in {(CHOOSE b4583 \in Nat : FALSE) : b4582 \in {b4584 : b4584 \in {1}}} : ((\E b4585 \in <<>> : FALSE) => (<<1, 2>> = (1 :> 2)))} \cup ({b4586 \in (TRUE /\ {}) : (-1 \in 1..3)} \ (DOMAIN [x \in Nat |-> x + 1] \cap ({2, 1, 3} \cap {})))))
+Test == PrintT(({b4581 \in {(CHOOSE b4583 \in Nat : FALSE) : b4582 \in {b4584 : b4584 \in {1}}} : ((\E b4585 \in <<>> : FALSE) => (<<1, 2>> = (1 :> 2)))} \cup ({b4586 \in (TRUE /\ {}) : (-1 \in 1..3)} \ ((DOMAIN [x \in Nat |-> x + 1]) \cap ({2, 1, 3} \cap {})))))
 ====
 
 (*--- recorded

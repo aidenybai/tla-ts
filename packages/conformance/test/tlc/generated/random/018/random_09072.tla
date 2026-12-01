@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09072 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (Cardinality(UNION {{x \in 1..3 : x > 1}, {}}) * LET b14097 == CASE FALSE -> 1 [] OTHER -> -1 IN (7 * b14097)), b |-> ((({x \in 1..3 : x > 1} \cup 1..3) \cap (TRUE .. 2147483647)) = (UNION {1..3, {1, 2}} .. Cardinality({1})))])
+Test == PrintT([a |-> (Cardinality((UNION {{x \in 1..3 : x > 1}, {}})) * LET b14097 == CASE FALSE -> 1 [] OTHER -> -1 IN (7 * b14097)), b |-> ((({x \in 1..3 : x > 1} \cup 1..3) \cap (TRUE .. 2147483647)) = ((UNION {1..3, {1, 2}}) .. Cardinality({1})))])
 ====
 
 (*--- recorded

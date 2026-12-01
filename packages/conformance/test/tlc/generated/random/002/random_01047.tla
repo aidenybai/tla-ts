@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01047 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE r \in [a : {1}] : TRUE) = IF (({} \cup {1}) = UNION {{1}, 1..3}) THEN (CHOOSE b1683 \in (1..3 \cup {2, 1, 3}) : (<<1, 2>> = <<5, 6>>)) ELSE (([a |-> 1]).a - [b1684 \in SUBSET {1} |-> b1684])))
+Test == PrintT(((CHOOSE r \in [a : {1}] : TRUE) = IF (({} \cup {1}) = (UNION {{1}, 1..3})) THEN (CHOOSE b1683 \in (1..3 \cup {2, 1, 3}) : (<<1, 2>> = <<5, 6>>)) ELSE (([a |-> 1]).a - [b1684 \in (SUBSET {1}) |-> b1684])))
 ====
 
 (*--- recorded

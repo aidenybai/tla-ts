@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00004 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<(Len(Append(<<1>>, -1)) - (UNION {{1}, 7} \ (2147483647 .. 1))), CASE ((2 .. 2147483647) \subseteq (1..3 \ {x \in 1..3 : x > 1})) -> (CHOOSE b6 \in (3 .. 3) : (2..1 \subseteq Nat)) [] OTHER -> ((2147483647 :> 2147483647))[(-1 * 0)]>>)
+Test == PrintT(<<(Len(Append(<<1>>, -1)) - ((UNION {{1}, 7}) \ (2147483647 .. 1))), CASE ((2 .. 2147483647) \subseteq (1..3 \ {x \in 1..3 : x > 1})) -> (CHOOSE b6 \in (3 .. 3) : (2..1 \subseteq Nat)) [] OTHER -> ((2147483647 :> 2147483647))[(-1 * 0)]>>)
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06825 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([<<IF Append(<<1>>, 2147483647) THEN ((1 :> 2))[2] ELSE Len(<<>>), Len(<<7, -1>>)>> EXCEPT ![1] = IF (Cardinality(SUBSET {1}) < Cardinality(1..3)) THEN ((-1 % 2) * (-1 % 2)) ELSE Head(SelectSeq(<<1>>, LAMBDA e : e > 0))])
+Test == PrintT([<<IF Append(<<1>>, 2147483647) THEN ((1 :> 2))[2] ELSE Len(<<>>), Len(<<7, -1>>)>> EXCEPT ![1] = IF (Cardinality((SUBSET {1})) < Cardinality(1..3)) THEN ((-1 % 2) * (-1 % 2)) ELSE Head(SelectSeq(<<1>>, LAMBDA e : e > 0))])
 ====
 
 (*--- recorded

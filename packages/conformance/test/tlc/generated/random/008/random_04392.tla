@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04392 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b6910 \in (((1..3 \ {2, 1, 3}) \ UNION {2..1, {1}}) \cap ((1 .. 1) \ UNION {Nat, 1..3})) : (Append(<<b6910, b6910>>, (b6910 * b6910)) = [b6911 \in (SUBSET {1} \ {1, 2}) |-> (CHOOSE b6912 \in {} : FALSE)])))
+Test == PrintT((\E b6910 \in (((1..3 \ {2, 1, 3}) \ (UNION {2..1, {1}})) \cap ((1 .. 1) \ (UNION {Nat, 1..3}))) : (Append(<<b6910, b6910>>, (b6910 * b6910)) = [b6911 \in ((SUBSET {1}) \ {1, 2}) |-> (CHOOSE b6912 \in {} : FALSE)])))
 ====
 
 (*--- recorded

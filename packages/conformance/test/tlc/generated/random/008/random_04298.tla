@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04298 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [b6776 \in ({} \cup Nat) |-> (CHOOSE b6777 \in {1, 2} : TRUE)] \cap [Tail([<<3, 1, 2>> EXCEPT ![1] = -1]) EXCEPT ![1] = ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647]).a]))
+Test == PrintT(((DOMAIN [b6776 \in ({} \cup Nat) |-> (CHOOSE b6777 \in {1, 2} : TRUE)]) \cap [Tail([<<3, 1, 2>> EXCEPT ![1] = -1]) EXCEPT ![1] = ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647]).a]))
 ====
 
 (*--- recorded

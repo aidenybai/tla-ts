@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04463 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{(([x \in Nat |-> x + 1])[0] + (7 % b7021)) : b7021 \in (([a |-> 1]).a .. (3 * 0))}, ((DOMAIN <<5, 6>> \cap (SUBSET {1} \cap {x \in 1..3 : x > 1})) \ UNION {(-1 .. 1), (SUBSET {1} \ {x \in 1..3 : x > 1})})})
+Test == PrintT((UNION {{(([x \in Nat |-> x + 1])[0] + (7 % b7021)) : b7021 \in (([a |-> 1]).a .. (3 * 0))}, (((DOMAIN <<5, 6>>) \cap ((SUBSET {1}) \cap {x \in 1..3 : x > 1})) \ (UNION {(-1 .. 1), ((SUBSET {1}) \ {x \in 1..3 : x > 1})}))}))
 ====
 
 (*--- recorded

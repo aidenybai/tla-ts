@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06640 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SubSeq(([<<3, 1, 2>> EXCEPT ![1] = 0] \o SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), Len(<<SUBSET {1}, [a |-> 1, b |-> TRUE]>>), ([b10188 \in 1..3 |-> b10188])[IF FALSE THEN 2 ELSE 2]), (LET b10189 == (7 - -1) IN Cardinality({x \in 1..3 : x > 1}) * <<CASE TRUE -> 0 [] OTHER -> TRUE, IF TRUE THEN -1 ELSE -1>>), ((SelectSeq(<<1>>, LAMBDA e : e > 0) = [<<5, 6>> EXCEPT ![1..3] = 2147483647]) \/ ((FALSE => FALSE) <=> (~TRUE)))))
+Test == PrintT(SubSeq(SubSeq(([<<3, 1, 2>> EXCEPT ![1] = 0] \o SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), Len(<<(SUBSET {1}), [a |-> 1, b |-> TRUE]>>), ([b10188 \in 1..3 |-> b10188])[IF FALSE THEN 2 ELSE 2]), (LET b10189 == (7 - -1) IN Cardinality({x \in 1..3 : x > 1}) * <<CASE TRUE -> 0 [] OTHER -> TRUE, IF TRUE THEN -1 ELSE -1>>), ((SelectSeq(<<1>>, LAMBDA e : e > 0) = [<<5, 6>> EXCEPT ![1..3] = 2147483647]) \/ ((FALSE => FALSE) <=> (~TRUE)))))
 ====
 
 (*--- recorded

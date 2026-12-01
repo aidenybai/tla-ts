@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05785 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality(2..1) % LET b8915 == 7 IN b8915) .. CASE (SUBSET {1} \subseteq {1, 2}) -> (-2) [] OTHER -> (CHOOSE b8916 \in {x \in 1..3 : x > 1} : FALSE)) \subseteq (((SUBSET {1} \ SUBSET {1}) \cup {b8917 \in Nat : FALSE}) \cap UNION {{7 : b8918 \in SUBSET {1}}, (-1 .. 2147483647)})))
+Test == PrintT((((Cardinality(2..1) % LET b8915 == 7 IN b8915) .. CASE ((SUBSET {1}) \subseteq {1, 2}) -> (-2) [] OTHER -> (CHOOSE b8916 \in {x \in 1..3 : x > 1} : FALSE)) \subseteq ((((SUBSET {1}) \ (SUBSET {1})) \cup {b8917 \in Nat : FALSE}) \cap (UNION {{7 : b8918 \in (SUBSET {1})}, (-1 .. 2147483647)}))))
 ====
 
 (*--- recorded

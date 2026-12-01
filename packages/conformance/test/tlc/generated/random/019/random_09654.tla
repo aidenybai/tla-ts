@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09654 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b14990 \in (((SUBSET {1} \ {}) \cup {0, 0}) \cup ({3, <<5, 6>>} \ UNION {{x \in 1..3 : x > 1}, 2..1})) : (\E b14991 \in UNION {(b14990 .. b14990), {3 : b14992 \in {1}}} : (\E b14993 \in (TRUE \cup {2, 1, 3}) : (TRUE => FALSE)))))
+Test == PrintT((\E b14990 \in ((((SUBSET {1}) \ {}) \cup {0, 0}) \cup ({3, <<5, 6>>} \ (UNION {{x \in 1..3 : x > 1}, 2..1}))) : (\E b14991 \in (UNION {(b14990 .. b14990), {3 : b14992 \in {1}}}) : (\E b14993 \in (TRUE \cup {2, 1, 3}) : (TRUE => FALSE)))))
 ====
 
 (*--- recorded

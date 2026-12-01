@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07371 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SortSeq(SubSeq({1, 2}, 2147483647, 2147483647), LAMBDA p, q : p < q) \cup ([a |-> -1, b |-> FALSE] = [SUBSET {1} EXCEPT !.a = @ + 1..3])) \subseteq ((Head(<<>>) - (-1 + 2147483647)) .. IF (FALSE /\ FALSE) THEN ([x \in 1..2 |-> x])[2147483647] ELSE (TRUE /\ TRUE))))
+Test == PrintT(((SortSeq(SubSeq({1, 2}, 2147483647, 2147483647), LAMBDA p, q : p < q) \cup ([a |-> -1, b |-> FALSE] = [(SUBSET {1}) EXCEPT !.a = @ + 1..3])) \subseteq ((Head(<<>>) - (-1 + 2147483647)) .. IF (FALSE /\ FALSE) THEN ([x \in 1..2 |-> x])[2147483647] ELSE (TRUE /\ TRUE))))
 ====
 
 (*--- recorded

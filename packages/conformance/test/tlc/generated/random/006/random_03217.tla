@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_03217 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(\A b5109 \in (DOMAIN (1 :> 2) \cup DOMAIN <<5, 6>>) : ((b5109 .. 2147483647) \subseteq {3 : b5110 \in {2, 1, 3}}))))
+Test == PrintT((~(\A b5109 \in ((DOMAIN (1 :> 2)) \cup (DOMAIN <<5, 6>>)) : ((b5109 .. 2147483647) \subseteq {3 : b5110 \in {2, 1, 3}}))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

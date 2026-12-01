@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05188 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b8044 \in {LET b8045 == 1 IN 1, Len(<<3, 1, 2>>)} |-> (-IF FALSE THEN 7 ELSE b8044)])[IF (\A b8046 \in UNION {Nat, {}} : (<<>> = [x \in Nat |-> x + 1])) THEN Len(<<2, 2147483647>>) ELSE Cardinality(UNION {1..3, Nat})])
+Test == PrintT(([b8044 \in {LET b8045 == 1 IN 1, Len(<<3, 1, 2>>)} |-> (-IF FALSE THEN 7 ELSE b8044)])[IF (\A b8046 \in (UNION {Nat, {}}) : (<<>> = [x \in Nat |-> x + 1])) THEN Len(<<2, 2147483647>>) ELSE Cardinality((UNION {1..3, Nat}))])
 ====
 
 (*--- recorded

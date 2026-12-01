@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00594 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b993 \in ({7 : b994 \in Nat} \cap UNION {SUBSET {1}, 1..3}) |-> (([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]))[Cardinality(1..3)]] @@ ((([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]) @@ (2 :> 2147483647)) @@ [b995 \in (Nat \cap SUBSET {1}) |-> Len(<<3, 1, 2>>)])))
+Test == PrintT(([b993 \in ({7 : b994 \in Nat} \cap (UNION {(SUBSET {1}), 1..3})) |-> (([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]))[Cardinality(1..3)]] @@ ((([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]) @@ (2 :> 2147483647)) @@ [b995 \in (Nat \cap (SUBSET {1})) |-> Len(<<3, 1, 2>>)])))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00998 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {(Cardinality(SUBSET {1}) .. Head(<<>>)), ((2..1 \cup 2..1) \cup {2, 2147483647})}, (DOMAIN [b1599 \in SUBSET {1} |-> <<1>>] \cup (IF FALSE THEN 2 ELSE -1 .. (-2147483647)))})
+Test == PrintT((UNION {(UNION {(Cardinality((SUBSET {1})) .. Head(<<>>)), ((2..1 \cup 2..1) \cup {2, 2147483647})}), ((DOMAIN [b1599 \in (SUBSET {1}) |-> <<1>>]) \cup (IF FALSE THEN 2 ELSE -1 .. (-2147483647)))}))
 ====
 
 (*--- recorded

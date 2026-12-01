@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09663 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((({} \cap {1}) \cup (Nat \cap {x \in 1..3 : x > 1})) \cap ((1..3 \cup {}) \cup ([a |-> 1] .. 1))), (Head(SortSeq(<<>>, LAMBDA p, q : p < q)) .. (Cardinality({1, 2}) * (7 % 2)))})
+Test == PrintT((UNION {((({} \cap {1}) \cup (Nat \cap {x \in 1..3 : x > 1})) \cap ((1..3 \cup {}) \cup ([a |-> 1] .. 1))), (Head(SortSeq(<<>>, LAMBDA p, q : p < q)) .. (Cardinality({1, 2}) * (7 % 2)))}))
 ====
 
 (*--- recorded

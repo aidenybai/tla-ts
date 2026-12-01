@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09003 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((7 + 1) .. CASE 2..1 -> 1 [] OTHER -> 1) \ ((3 + 0) .. CASE FALSE -> -1 [] OTHER -> 7)) \cap (({[x \in 1..2 |-> x], 3} \ ([x \in Nat |-> x + 1] \ {})) \cap UNION {{b13985 \in SUBSET {1} : TRUE}, DOMAIN <<5, 6>>})))
+Test == PrintT(((((7 + 1) .. CASE 2..1 -> 1 [] OTHER -> 1) \ ((3 + 0) .. CASE FALSE -> -1 [] OTHER -> 7)) \cap (({[x \in 1..2 |-> x], 3} \ ([x \in Nat |-> x + 1] \ {})) \cap (UNION {{b13985 \in (SUBSET {1}) : TRUE}, (DOMAIN <<5, 6>>)}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_set_nested__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({{1}, {}}) \ (UNION {{1}, {2}}))
+Test == PrintT(({{1}, {}}) \ ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
