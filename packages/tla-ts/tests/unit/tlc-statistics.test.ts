@@ -497,6 +497,21 @@ it('reads TLCGet("generated") from 0 again as it replays the initial predicate f
   ]);
 });
 
+it('reads TLCGet("stats").initial from 0 again as it replays the initial predicate for an error, as TLC\'s ModelChecker does', async () => {
+  const printed: string[] = [];
+  const result = await check({
+    source:
+      '---- MODULE M ----\nEXTENDS TLC\nVARIABLES x\nInit == x = 0 /\\ PrintT(<<TLCGet("stats").initial, TLCGet("stats").generated>>)\nNext == x\' = x\nInv == TLCGet("s:r") = 0\n====',
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    onPrint: (text) => printed.push(text),
+  });
+  expect([result.failure?.exitCode, printed, result.failure?.trailingOutput]).toEqual([
+    75,
+    ["<<0, 0>>"],
+    ["<<0, 0>>"],
+  ]);
+});
+
 it('reads TLCGet("level") as 1 in the invariant of an initial state it replays for an error, as TLC does', async () => {
   const result = await check({
     source:

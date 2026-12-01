@@ -784,12 +784,14 @@ const searchStates = (
       const addReplayed = createReplayedStates(tracing);
       // TLC's ModelChecker sets numberOfInitialStates to 0 before it replays the initial predicate.
       runtime.generatedStates = 0;
+      runtime.initialStates = 0;
       replayInitialStates(coverage ? coverageInits : getDescription().inits, tracing, (state) => {
         reportInitialStatesProgress(replayedCount, (progress) =>
           output.getCapturedLines()?.push(progress),
         );
         replayedCount++;
         runtime.generatedStates = replayedCount;
+        runtime.initialStates = replayedCount;
         current.candidate = state;
         current.candidateLevel = 1;
         if (deferred.length > 0) return;
