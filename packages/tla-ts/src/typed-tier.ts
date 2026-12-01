@@ -1321,6 +1321,7 @@ interface Program {
   inlining: Definition[];
   inlineCount: number;
   recursions: Map<Definition, Recursion>;
+  hoisted: Map<Definition, HoistedRecursion>;
   // The functions counting the ways the LET functions being compiled hold as actions.
   ways: Map<Definition, string>;
   isGuessing: boolean;
@@ -1334,6 +1335,12 @@ interface Recursion {
   params: Type[];
   result: Type;
   isPassed: boolean[];
+  isHoisted: boolean;
+}
+
+interface HoistedRecursion {
+  recursion: Recursion;
+  declare: () => void;
 }
 
 type UnreservedPrefix =
@@ -1840,11 +1847,38 @@ const compileRecursion = (
     args.forEach((arg, index) => unify(known.params[index], arg.type));
     return { type: known.result, emit: () => getCall(known.name) };
   }
+  const isHoisted =
+    !isPassed.includes(true) &&
+    [...scope.keys()].every((name) => definition.params.some((param) => param.name === name)) &&
+    frame.substitutions === undefined &&
+    isConstantLevel(definition, program.environment) &&
+    program.inlining.every((inlined) => program.recursions.get(inlined)?.isHoisted !== false);
+  const shared = program.hoisted.get(definition);
+  if (
+    isHoisted &&
+    shared &&
+    !isImpureDefinition(definition, program.environment) &&
+    isIntOrBool(shared.recursion.result) &&
+    args.every(
+      (argument, index) =>
+        isIntOrBool(argument.type) &&
+        resolveType(shared.recursion.params[index]).kind === resolveType(argument.type).kind,
+    )
+  ) {
+    return {
+      type: shared.recursion.result,
+      emit: () => {
+        shared.declare();
+        return getCall(shared.recursion.name);
+      },
+    };
+  }
   const recursion = {
     name: getName(program, "r"),
     params: args.map((arg) => arg.type),
     result: createVar(),
     isPassed,
+    isHoisted,
   };
   program.recursions.set(definition, recursion);
   const names = args.map(() => getName(program, "p"));
@@ -1858,11 +1892,34 @@ const compileRecursion = (
       recursion.result,
     ),
   );
+  if (!isHoisted) {
+    return {
+      type: recursion.result,
+      emit: () =>
+        `((${recursion.name}) => ((${recursion.name} = (${names.join(", ")}) => (${body.emit()})), ${getCall(recursion.name)}))()`,
+    };
+  }
+  let isDeclared = false;
+  const declare = () => {
+    if (isDeclared) return;
+    isDeclared = true;
+    program.comparers.functions.push(
+      `const ${recursion.name} = (${names.join(", ")}) => (${body.emit()});`,
+    );
+  };
+  program.hoisted.set(definition, { recursion, declare });
   return {
     type: recursion.result,
-    emit: () =>
-      `((${recursion.name}) => ((${recursion.name} = (${names.join(", ")}) => (${body.emit()})), ${getCall(recursion.name)}))()`,
+    emit: () => {
+      declare();
+      return getCall(recursion.name);
+    },
   };
+};
+
+const isIntOrBool = (type: Type) => {
+  const kind = resolveType(type).kind;
+  return kind === "Int" || kind === "Bool";
 };
 
 const isLazyFunction = (program: Program, definition: Definition) => {
@@ -8627,6 +8684,7 @@ const createProgram = (
     inlining: [],
     inlineCount: 0,
     recursions: new Map(),
+    hoisted: new Map(),
     ways: new Map(),
     isGuessing: plains.isGuessed,
     level: { value: 1 },

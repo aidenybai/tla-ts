@@ -961,6 +961,13 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("compiles RECURSIVE operators that read only their parameters once, and the others where they're applied", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "SharedRecursions"))).toEqual({
+      isTierDeclined: false,
+      counts: [25, 12, 4],
+    });
+  });
+
   it("compiles an operator the model substitutes with Len as Len, as TLC applies it", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SubstitutedLength"))).toEqual({
       isTierDeclined: false,
