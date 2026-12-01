@@ -2133,6 +2133,7 @@ export const createSearch = (
           return isConstant ? `The post condition ${name} cannot be a constant.` : undefined;
         })
         .find((message) => message !== undefined);
+      // Deviation from TLC: Tool#checkPostConditionWithContext looks the postconditions up outside its try, so TLC reports a rejected one as an unexpected exception with exit 255 after the run and exit 1 after a liveness violation.
       if (rejection !== undefined) {
         if (isAfterViolation) return undefined;
         throw setExitCode(new TlaEvaluationError(rejection), EXIT_STATUS.configParseError);
