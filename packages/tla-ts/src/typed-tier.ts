@@ -234,6 +234,7 @@ interface CodeBinding {
   };
   isSelf?: boolean;
   constant?: Value;
+  domain?: Value;
   next?: { compiled: Compiled; variables: string[] };
 }
 
@@ -382,6 +383,7 @@ const MASK_BITS = 31;
 const MAXIMUM_INTEGER = 2147483647;
 const MINIMUM_INTEGER = -2147483648;
 const MAXIMUM_CONSTANT_SET = 100000;
+const MAXIMUM_TABLE = 1024;
 const MINIMUM_ZERO_RUN = 12;
 const MAXIMUM_ZERO_RUN = 64;
 
@@ -1700,6 +1702,7 @@ interface SetLoop {
   header: (name: string) => string;
   // Whether the loop gives no more elements than -maxSetSize, which a set built from it then holds.
   isBounded: boolean;
+  domain?: Value;
 }
 
 interface StateFunctionBindings {
@@ -1752,11 +1755,12 @@ const getDeclarations = (definitions: LazyDefinition[]) =>
 const isBuiltin = (program: Program, frame: Frame, operator: string, name: string) =>
   getBuiltinName(operator, program.environment) === name && !frame.scope.has(operator);
 
-const bindCode = (scope: TierScope, name: string, type: Type, code: string) =>
+const bindCode = (scope: TierScope, name: string, type: Type, code: string, domain?: Value) =>
   withBinding(scope, name, {
     kind: "Code",
     compiled: { type, emit: () => code, isInfallible: () => true },
     source: undefined,
+    domain,
   });
 
 const bindDefinition = (
@@ -2445,11 +2449,15 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         element: createInt(),
         header: (name) => `for (let ${name} = ${value.low}; ${name} < ${end}; ${name}++)`,
         isBounded: end - value.low <= getMaximumSetSize(),
+        domain: value,
       };
     }
     if (getSize(value) > MAXIMUM_CONSTANT_SET || hasStreamedDuplicates(value)) return unsupported();
-    return getConstantBound(program, getElements(value));
+    return { ...getConstantBound(program, getElements(value)), domain: value };
   }
+  const table =
+    setExpression.kind === "Apply" ? compileTable(program, setExpression, frame) : undefined;
+  if (table) return getSetBound(program, table, true);
   const expansion =
     setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame) : undefined;
   if (expansion) {
@@ -2742,7 +2750,7 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     const pattern = bound.pattern;
     if (pattern.kind === "Name") {
       loops.push({ name, ...loop });
-      return bindCode(current, pattern.name, loop.element, name);
+      return bindCode(current, pattern.name, loop.element, name, loop.domain);
     }
     // TLC fails to bind a tuple pattern to a value that isn't a tuple of its length.
     const element = createVar();
@@ -2824,6 +2832,68 @@ const getApplied = (program: Program, expression: Expression, frame: Frame) =>
   expression.kind === "Apply" && !frame.scope.has(expression.operator)
     ? resolveDefinition(program, expression.operator)
     : undefined;
+
+const isTableValue = (value: Value): boolean => {
+  if (typeof value !== "object" || value.kind === "ModelValue") return true;
+  if (value.kind === "Function") return value.range.every(isTableValue);
+  if (value.kind === "LazyFunction" || !isEnumerable(value)) return false;
+  if (getSize(value) > MAXIMUM_CONSTANT_SET) return false;
+  const elements = getElements(value);
+  const streamed = getStreamedElements(value);
+  return (
+    streamed.length === elements.length &&
+    streamed.every((element, index) => isSameValue(element, elements[index])) &&
+    elements.every(isTableValue)
+  );
+};
+
+const compileTable = (
+  program: Program,
+  expression: Expression & { kind: "Apply" },
+  frame: Frame,
+): Compiled | undefined => {
+  const argument = expression.args[0];
+  const binding = argument?.kind === "Identifier" ? frame.scope.get(argument.name) : undefined;
+  const definition = getApplied(program, expression, frame);
+  if (
+    expression.args.length !== 1 ||
+    argument.kind !== "Identifier" ||
+    binding?.kind !== "Code" ||
+    binding.domain === undefined ||
+    frame.substitutions !== undefined ||
+    !definition ||
+    definition.isRecursive ||
+    definition.params[0].arity !== 0 ||
+    !isConstantLevel(definition, program.environment) ||
+    isExpressionImpure([expression], program.environment, "any") ||
+    isExpressionImpure([expression], program.environment, "replayed") ||
+    getSize(binding.domain) > MAXIMUM_TABLE
+  ) {
+    return undefined;
+  }
+  const keys = getElements(binding.domain);
+  const values: Value[] = [];
+  for (const key of keys) {
+    try {
+      values.push(
+        evaluateConstant(
+          program,
+          expression,
+          withBinding(new Map(), argument.name, { ...binding, constant: key }),
+        ),
+      );
+    } catch (error) {
+      if (error instanceof TlaError) return undefined;
+      throw error;
+    }
+  }
+  if (!values.every(isTableValue)) return undefined;
+  return compileApplication(
+    program,
+    compileConstant(program, createSortedFunction(keys, values)),
+    binding.compiled,
+  );
+};
 
 const isUnenumerableConstant = (
   program: Program,
@@ -3085,6 +3155,9 @@ const compileMembership = (
       hoisted,
     );
   }
+  const table =
+    setExpression.kind === "Apply" ? compileTable(program, setExpression, frame) : undefined;
+  if (table) return compileSetMembership(program, element, table);
   const applied = getApplied(program, setExpression, frame);
   if (
     setExpression.kind === "Apply" &&
@@ -4608,6 +4681,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           ? { type: createInt(), emit: () => "J.value" }
           : unsupported();
       }
+      const table = compileTable(program, expression, frame);
+      if (table) return table;
       const names: LazyDefinition[] = [];
       const expansion = getExpansion(program, expression, frame, names);
       if (!expansion) return compileBuiltin(program, expression, frame);
