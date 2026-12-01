@@ -6140,7 +6140,9 @@ const isSame = (left: Plain, right: Plain): boolean => {
   if (left === right) return true;
   if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
   for (let index = 0; index < left.length; index++) {
-    if (!isSame(left[index], right[index])) return false;
+    const leftItem = left[index];
+    const rightItem = right[index];
+    if (leftItem !== rightItem && !isSame(leftItem, rightItem)) return false;
   }
   return true;
 };
