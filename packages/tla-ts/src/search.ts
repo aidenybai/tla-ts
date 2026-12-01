@@ -2067,7 +2067,7 @@ export const createSearch = (
           );
         } catch (error) {
           throw withHeadline(
-            withNextStateExitCode(error),
+            setExitCode(error, EXIT_STATUS.livenessViolation),
             MESSAGE_CODE.actionPropertyEvaluationFailed,
             `Evaluating action property ${property.name} failed.`,
           );
