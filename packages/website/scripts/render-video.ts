@@ -14,7 +14,7 @@ const VIDEO_FILE = join(PACKAGE_DIRECTORY, "public/video.mp4");
 // A frame is kept as a file once it is taken, so that a render the browser dies under goes on
 // from the frame it reached. Delete the directory to render the clip afresh.
 const FRAMES_DIRECTORY = join(PACKAGE_DIRECTORY, "node_modules/.cache/explainer-frames");
-const FRAMES_PER_SECOND = 30;
+const FRAMES_PER_SECOND = 60;
 const STAGE = { width: 1920, height: 1080 };
 const CONTENT_TYPES = new Map([
   [".html", "text/html"],
