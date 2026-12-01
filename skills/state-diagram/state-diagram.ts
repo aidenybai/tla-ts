@@ -140,7 +140,39 @@ const violation = /^Error: (.+ is violated\.|Deadlock reached\.)$/m.exec(run.std
 const failingText = [...run.stdout.matchAll(TRACE_STATE)]
   .map((match) => getStateText(match[1]))
   .at(-1);
-const getName = (state: GraphState) => (view ? view(state.variables) : state.text);
+const reached = [...states.values()];
+const variableNames = Object.keys(reached.at(0)?.variables ?? {});
+const hasOnly = (name: string, pattern: RegExp) =>
+  reached.every((state) => pattern.test(state.variables[name]));
+const countValues = (variables: string[]) =>
+  new Set(reached.map((state) => JSON.stringify(variables.map((name) => state.variables[name]))))
+    .size;
+const statuses = variableNames.filter((name) => hasOnly(name, /^(".*"|TRUE|FALSE)$/));
+const counters = variableNames
+  .filter((name) => hasOnly(name, /^-?\d+$/) && countValues([name]) > 1)
+  .toSorted((first, second) => countValues([first]) - countValues([second]))
+  .slice(0, 1);
+const grouping = (statuses.length > 0 ? statuses : counters).reduce(
+  (kept, name) => {
+    const rest = kept.filter((other) => other !== name);
+    return rest.length > 0 && countValues(rest) === countValues(kept) ? rest : kept;
+  },
+  statuses.length > 0 ? statuses : counters,
+);
+const getAutomaticName = (state: GraphState) =>
+  grouping.length === 0
+    ? state.text
+    : grouping.length === 1 && state.variables[grouping[0]].startsWith('"')
+      ? state.variables[grouping[0]].slice(1, -1)
+      : grouping.map((name) => `${name} = ${state.variables[name]}`).join(", ");
+const getName = (state: GraphState) => (view ? view(state.variables) : getAutomaticName(state));
+const summary = `${states.size.toLocaleString("en-US")} states${
+  view
+    ? `, grouped by ${basename(options.values.view ?? "")}`
+    : grouping.length > 0
+      ? `, grouped by ${grouping.join(", ")}`
+      : ""
+}`;
 const names = new Map([...states.values()].map((state) => [state.id, getName(state)]));
 const groups = Map.groupBy(states.values(), getName);
 const actions = new Map<string, Set<string>>();
@@ -211,7 +243,7 @@ const html = `<!doctype html>
 <header>
 <h1>${escapeHtml(title)}</h1>
 <p class="verdict${violation ? " failed" : ""}">${escapeHtml(violation ?? "No error found")}</p>
-<p>${states.size.toLocaleString("en-US")} states${view ? ` drawn as ${groups.size.toLocaleString("en-US")}` : ""}</p>
+<p>${escapeHtml(summary)}</p>
 </header>
 <div class="world"><svg aria-hidden="true"></svg></div>
 <div class="controls">
@@ -225,6 +257,4 @@ const html = `<!doctype html>
 `;
 const outPath = resolve(options.values.out ?? "state-diagram.html");
 writeFileSync(outPath, html);
-console.log(
-  `${violation ?? "No error found"}\n${states.size} states${view ? `, drawn as ${groups.size}` : ""}\n${outPath}`,
-);
+console.log(`${violation ?? "No error found"}\n${summary}\n${outPath}`);

@@ -17,12 +17,20 @@ description: Draw every state a TypeScript file or TLA+ spec can reach as one di
    ```
 
    It prints the verdict, the number of states, and the path of the page.
-3. If the diagram has more than about 15 boxes, write a view and run again with `--view`.
-4. Tell the user the verdict and the path of the page.
+3. Tell the user the verdict and the path of the page.
+
+## Grouping
+
+The script groups states by a fixed rule, so the same file always gives the same diagram.
+
+- It groups by the variables that only hold strings or booleans, such as `status`. Each box is named by their values.
+- It drops a variable when the others already decide it.
+- If the file has no such variable, it groups by the number variable with the fewest values.
+- The page says which variables it grouped by.
 
 ## Views
 
-A view names each state. States with the same name merge into one box, and their steps merge into one arrow.
+Write a view only when the user asks for different boxes or names. A view names each state itself and replaces the rule. Commit it beside the source, so later runs stay the same.
 
 ```ts
 // cart-view.ts
@@ -34,7 +42,7 @@ export default (variables: Record<string, string>) =>
 node <this skill's folder>/state-diagram.ts src/cart.ts --view cart-view.ts --out cart.html
 ```
 
-- The view gets every variable as TLA+ text: `"3"`, `"TRUE"`, `"\"open\""`, `"<<1, 2>>"`. Hover a box in a diagram made without a view to see the exact text.
+- The view gets every variable as TLA+ text: `"3"`, `"TRUE"`, `"\"open\""`, `"<<1, 2>>"`. Hover a box in a diagram to see the exact text.
 - Name states for what the user would call them, such as `Loading` or `Paid`. Do not name them after variable values.
 - Keep states apart when a rule treats them differently. If the red state merges with a passing state, the box hides the bug.
 - A step between two states with the same name is not drawn.
