@@ -4169,10 +4169,11 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
   });
 
   describe("stops where a program reads what the host picks at random or reads from its clock", () => {
-    const RANDOM = "tla-ts can't run Math.random, whose value the host picks at random";
+    const RANDOM =
+      "tla-ts can't read a value made from Math.random, which the host picks at random";
     const CLOCK = "tla-ts can't read the host's clock, whose time each run reads anew";
 
-    it("stops at Math.random, which Node's runs of this script throw at about half of the time", async () => {
+    it("stops at a read of Math.random's draw, which Node's runs of this script throw at about half of the time", async () => {
       const result = await checkScript('if (Math.random() >= 0.5) throw new Error("high");');
       expect(result.message).toContain(RANDOM);
     });
@@ -4376,6 +4377,291 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
           THREW,
         );
       });
+    });
+  });
+
+  describe("keeps what Math.random gives as values made from its draw", () => {
+    const READ = "tla-ts can't read a value made from Math.random, which the host picks at random";
+    const EQUAL =
+      "tla-ts can't tell whether a value made from Math.random equals another, as the host picks its value at random";
+    const KEY =
+      "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random";
+    const KEYS =
+      "tla-ts can't list the keys of an object with a key made from Math.random, as the host picks its value at random";
+
+    describe("keys an object's properties with strings made from draws, as React DOM does", () => {
+      const getSource = (expected: string) => `
+        class FakeNode { childNodes: FakeNode[] = []; get firstChild() { return this.childNodes[0] ?? null; } }
+        class FakeElement extends FakeNode { tagName = "DIV"; }
+        const randomKey = Math.random().toString(36).slice(2);
+        const fiberKey = "__reactFiber$" + randomKey;
+        const listeningKey = "_reactListening" + Math.random().toString(36).slice(2);
+        const node: any = new FakeElement();
+        node[fiberKey] = { tag: 5 };
+        const before = node[listeningKey];
+        node[listeningKey] = true;
+        const result = [
+          node[fiberKey].tag, before, node[listeningKey], node.firstChild, node.tagName, fiberKey in node,
+          Object.prototype.hasOwnProperty.call(node, listeningKey), delete node[fiberKey], node[fiberKey],
+          { [fiberKey]: 1 }[fiberKey], typeof randomKey, randomKey.slice === String.prototype.slice, fiberKey === listeningKey,
+          randomKey.toString() === randomKey, randomKey.valueOf() === randomKey,
+          String.prototype.slice.apply(randomKey, [1]) === randomKey.slice(1), String.prototype.slice.bind(randomKey)(1) === randomKey.slice(1),
+          { [Symbol.iterator]: 1, [fiberKey]: 2 }[fiberKey], 0 in { [randomKey + "-" + randomKey]: 1 },
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "5,,true,,DIV,true,true,true,,1,string,true,false,true,true,true,true,2,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "5,,true,,DIV,false,true,true,,1,string,true,false,true,true,true,true,2,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    describe("tells strings made from draws apart by the code units they start and end with", () => {
+      const getSource = (expected: string) => `
+        const key = Math.random().toString(36).slice(2);
+        const other = Math.random().toString(36).slice(2);
+        const result = [
+          "a" + key === "b" + key, "ab" + key === "a", key + "x" === key + "y", "a" + key + "b" === "a" + key + "b",
+          ("p" + key) + "q" === "p" + (key + "q"), "a" + key == "b" + key, key == null, "x" + key === "y" + other,
+          key.slice(1, 3) === key.slice(1, 3), "a" === "ab" + key, key === undefined, "" + key === key,
+          "a" + ("b" + key) === "ab" + key, (() => { const draw = Math.random(); return draw.toString() === draw.toString(10); })(),
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "false,false,false,true,true,false,false,false,true,false,false,true,true,true";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "false,false,false,true,true,false,false,true,true,false,false,true,true,true";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    describe("converts a draw to a string in a radix, and throws a RangeError for another", () => {
+      const getSource = (expected: string) => `
+        function box() { return this; }
+        let isRangeError = false;
+        try { Math.random().toString(37); } catch (error) { isRangeError = error instanceof RangeError; }
+        const result = [typeof Math.random().toString(), typeof Math.random().toString(2), typeof box.call(Math.random()).toString(36), isRangeError].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(getSource("string,string,string,true"))).not.toThrow();
+        expect(
+          (await checkScript(getSource("string,string,string,true"), false)).message,
+        ).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(getSource("string,string,string,false"))).toThrow();
+        expect(
+          (await checkScript(getSource("string,string,string,false"), false)).message,
+        ).toContain(THREW);
+      });
+    });
+
+    describe("sorts an array-like that a string made from a draw keys", () => {
+      const getSource = (expected: string) => `
+        const items: any = { length: 3, 0: "c", 2: "a" };
+        items["k" + Math.random().toString(36).slice(2)] = 1;
+        Array.prototype.sort.call(items);
+        const result = [items[0], items[1], 2 in items].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource("a,c,false")))).not.toThrow();
+        expect((await checkScript(getSource("a,c,false"))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource("a,c,true")))).toThrow();
+        expect((await checkScript(getSource("a,c,true"))).message).toContain(THREW);
+      });
+    });
+
+    it("stops where a string made from a draw may equal another, as its digits may be none", async () => {
+      expect((0).toString(36).slice(2)).toBe("");
+      const result = await checkScript(
+        'const key = Math.random().toString(36).slice(2); if ("x" + key === "x") throw new Error("none");',
+      );
+      expect(result.message).toContain(EQUAL);
+    });
+
+    it.each([
+      ["its length", "key.length > 100", READ],
+      ["a code unit of it", 'key[0] === "z"', READ],
+      ["its truthiness", "!key", READ],
+      ["a template literal of it", '`${key}` === "z"', READ],
+      ["a property it would set", "((key as any).z = 1) === 1", READ],
+      ["a relational comparison", 'key < "m"', READ],
+      ["a loose comparison with a number", "(key as any) == 0", READ],
+      ["a built-in that takes it", "new Date(key).getTime() === 1", READ],
+      [
+        "a built-in that takes it as this",
+        'Object.prototype.toLocaleString.call(key) === "z"',
+        READ,
+      ],
+      [
+        "a built-in's conversion of an object to it",
+        "new Date({ toString: () => key } as any).getTime() === 1",
+        READ,
+      ],
+      [
+        "a built-in's read of an object's property",
+        'Object.prototype.toString.call({ [Symbol.toStringTag]: key }) === "z"',
+        READ,
+      ],
+      [
+        "a value that Object.assign copies",
+        "(Object.assign({}, { a: 1, b: key }) as any).a === 2",
+        READ,
+      ],
+      ["what JSON.stringify's replacer gives", 'JSON.stringify(1, () => key) === "z"', READ],
+      [
+        "a draw that JSON.stringify's replacer gives",
+        'JSON.stringify(1, () => Math.random()) === "z"',
+        READ,
+      ],
+      ["a property of it that a string made from a draw keys", "(key as any)[key] === 1", READ],
+      [
+        "a slice of a string with code units before the draw's",
+        '("x" + key).slice(1) === "z"',
+        READ,
+      ],
+      ["a slice past the integers JS.tla holds", 'key.slice(2 ** 40) === "z"', READ],
+      ["two slices of a draw's digits", "key.slice(1) === key.slice(1, 3)", EQUAL],
+      [
+        "a draw's increment",
+        "(() => { let draw = Math.random(); draw++; return draw > 5; })()",
+        READ,
+      ],
+      [
+        "a function that a string made from a draw names",
+        'typeof { ["k" + key]: function () {} } === "z"',
+        READ,
+      ],
+      ["two draws", "Math.random() === Math.random()", EQUAL],
+      [
+        "a key that the object's own key may equal",
+        '({ __reactFiber$z: 1 } as any)["__reactFiber$" + key] === 1',
+        EQUAL,
+      ],
+      [
+        "an object's key that a key may equal",
+        '(() => { const o: any = {}; o["__reactFiber$" + key] = 1; return o.__reactFiber$z === 1; })()',
+        EQUAL,
+      ],
+      [
+        "a key that may be an array index",
+        "(() => { const o: any = {}; o[key] = 1; return o[0] === 1; })()",
+        KEY,
+      ],
+      [
+        "the keys of an object that it keys",
+        '(() => { const o: any = {}; o["k" + key] = 1; return Object.keys(o).length === 2; })()',
+        KEYS,
+      ],
+      ["a String object's property", 'new String("z")["k" + key] === 1', KEY],
+      ["a typed array's property", 'new Uint8Array(1)["k" + key] === 1', KEY],
+      [
+        "a typed array's property that it sets",
+        '((new Uint8Array(1) as any)["k" + key] = 1) === 2',
+        KEY,
+      ],
+      ["a typed array's property that it tests", '"k" + key in new Uint8Array(1)', KEY],
+      [
+        "a typed array's property that it deletes",
+        'delete (new Uint8Array(1) as any)["k" + key]',
+        KEY,
+      ],
+      [
+        "a typed array's own property",
+        'Object.prototype.hasOwnProperty.call(new Uint8Array(1), "k" + key)',
+        KEY,
+      ],
+      [
+        "a typed array's field",
+        '(() => { class Bytes extends Uint8Array { ["k" + key] = 1; } return new Bytes(1).length === 2; })()',
+        KEY,
+      ],
+    ])("stops at %s", async (_name, condition, message) => {
+      const result = await checkScript(
+        `const key = Math.random().toString(36).slice(2); if (${condition}) throw new Error("observed");`,
+      );
+      expect(result.message).toContain(message);
+    });
+
+    it.each([
+      [
+        "a class's default constructor",
+        "class Named { static name = key; static stack() { return new Error().stack; } }",
+        "Named.stack()",
+      ],
+      [
+        "a class's constructor",
+        "class Named { constructor() {} static name = key; static stack() { return new Error().stack; } }",
+        "Named.stack()",
+      ],
+      [
+        "an object's class",
+        "const tagged = { [Symbol.toStringTag]: key, stack() { return new Error().stack; } };",
+        "tagged.stack()",
+      ],
+      [
+        "a function that a key holds",
+        'const holder: any = {}; holder["k" + key] = function () { return new Error().stack; };',
+        'holder["k" + key]()',
+      ],
+      [
+        "a renamed function without a name of its own that a key holds",
+        'const fns = [function () { return new Error().stack; }]; Object.defineProperty(fns[0], "name", { value: "named" }); const holder: any = {}; holder["k" + key] = fns[0];',
+        'holder["k" + key]()',
+      ],
+      [
+        "a named function that a key holds",
+        'function named() { return new Error().stack; } const holder: any = {}; holder["k" + key] = named;',
+        'holder["k" + key]()',
+      ],
+    ])("stops at the name a stack trace gives %s", async (_name, declarations, call) => {
+      const result = await checkScript(
+        `const key = Math.random().toString(36).slice(2); ${declarations} if (${call} === "z") throw new Error("observed");`,
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    // A module reads Error.stackTraceLimit as V8 does where an error captures its stack.
+    it("stops at a stack trace limit that a draw gives", async () => {
+      const result = await checkModule(
+        '(Error as any).stackTraceLimit = Math.random(); if (new Error().stack === "z") throw new Error("observed");',
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    it("stops at a method of a draw's Number object, which a sloppy function's this boxes", async () => {
+      const result = await checkScript(
+        'function box() { return this; } if (box.call(Math.random()).toFixed(2) === "0.50") throw new Error("half");',
+        false,
+      );
+      expect(result.message).toContain(READ);
     });
   });
 

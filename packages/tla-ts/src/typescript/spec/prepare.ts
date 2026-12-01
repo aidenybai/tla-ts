@@ -27,6 +27,7 @@ import {
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
+import { getRandomDefinitions } from "./random";
 import {
   getRealmQuery,
   getRuntimeRealmKey,
@@ -150,8 +151,9 @@ const prepare = (name: string, text: string): PreparedModule => {
 const files = { readFile: undefined, writeFile: undefined, makeDirectory: undefined };
 
 const getOverrides = (library: Library, realm: RuntimeRealm) => {
-  const overrides = getBaseOverrides(library, realm);
-  return [...overrides, ...getMessageDefinitions(library, overrides, realm)];
+  const base = getBaseOverrides(library, realm);
+  const overrides = [...base, ...getMessageDefinitions(library, base, realm)];
+  return [...overrides, ...getRandomDefinitions(library, overrides)];
 };
 
 const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [

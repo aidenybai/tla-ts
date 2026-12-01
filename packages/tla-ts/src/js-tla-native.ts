@@ -997,7 +997,10 @@ const getOwnDescriptor = (
   const bucket = getBucket(units);
   const keys = getEntry(props, bucket);
   if (keys !== undefined && !isFunction(keys)) return undefined;
-  return (keys === undefined ? undefined : getEntry(keys, key)) ?? absent;
+  return (
+    (keys === undefined ? undefined : getEntry(keys, key)) ??
+    (getField(object, "randomKeys") === undefined ? absent : undefined)
+  );
 };
 
 const ORDINARY_CLASSES = new Set(["ordinary", "immutableProto"]);
@@ -1111,6 +1114,7 @@ const assignKeys = (
       isDataDescriptor(own, absent) !== true ||
       value === undefined ||
       isEqualLikeTlc(value, absent) ||
+      getField(value, "host") === "random" ||
       units === undefined ||
       getOwnDescriptor(target, key, absent) !== absent ||
       getField(target, "ext") !== true ||
@@ -1668,7 +1672,7 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return createOk(shapes, state, shapes.type(["undefined"]), empty);
     }),
-    define("HostTimeIn", 1, (args) => {
+    define("HostValueIn", 1, (args) => {
       const values = getTuple(getValue(args[0]));
       if (values === undefined) return undefined;
       for (let index = 0; index < values.length; index++) {
