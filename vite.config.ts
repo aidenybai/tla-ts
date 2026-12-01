@@ -1,5 +1,11 @@
 import { defineConfig } from "vite-plus";
 
+const ID_LENGTH_OPTIONS = {
+  exceptions: ["fs", "id", "it", "ts", "v8", "vm", "z3"],
+  min: 3,
+  properties: "never",
+};
+
 const PORTED_FILES = [
   "packages/tla-ts/tests/conformance/**",
   "packages/tla-ts/tests/fixtures/**",
@@ -42,7 +48,7 @@ export default defineConfig({
         files: ["**/*.{ts,tsx}"],
         excludeFiles: PORTED_FILES,
         rules: {
-          "id-length": ["warn", { min: 3, properties: "never" }],
+          "id-length": ["warn", ID_LENGTH_OPTIONS],
           "no-else-return": "error",
           "no-empty": "warn",
           "no-implicit-coercion": "error",
@@ -126,7 +132,22 @@ export default defineConfig({
         rules: { "no-restricted-imports": ["error", { patterns: ["node:*"] }] },
       },
       {
-        files: ["packages/tla-ts/src/prover/**/*.ts"],
+        files: ["packages/website/**/*.{ts,tsx}"],
+        excludeFiles: PORTED_FILES,
+        rules: {
+          "id-length": [
+            "warn",
+            { ...ID_LENGTH_OPTIONS, exceptions: [...ID_LENGTH_OPTIONS.exceptions, "x", "y", "z"] },
+          ],
+        },
+      },
+      {
+        files: [
+          "packages/tla-ts/src/java-string.ts",
+          "packages/tla-ts/src/prover/**/*.ts",
+          "packages/tla-ts/src/typescript/spec/cjs-lexer.ts",
+          "packages/tla-ts/src/typescript/v8-syntax/**/*.ts",
+        ],
         rules: {
           "id-length": "off",
           "tla-ts/no-abbreviations": "off",
