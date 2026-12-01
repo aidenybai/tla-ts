@@ -7877,10 +7877,15 @@ const compileSpec = (
         angle && compileUnchanged(program, angle.subscript, { ...frame, primed: assigned });
       return {
         stateFunctions,
-        emit: () =>
-          unchanged
-            ? getEnabledCode(step, `([${names.join(", ")}]) => !(${unchanged.emit()})`)
-            : getEnabledCode(step),
+        emit: () => {
+          if (!unchanged) return getEnabledCode(step);
+          const tuple = getName(program, "t");
+          const changed = `!(${unchanged.emit()})`;
+          return getEnabledCode(
+            step,
+            `(${tuple}) => { ${getReads(changed, names, tuple)} return ${changed}; }`,
+          );
+        },
       };
     }
     const unchanged = atom.subscript && compileUnchanged(program, atom.subscript, frame);
