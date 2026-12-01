@@ -1,5 +1,3 @@
-// Compiles a spec whose values have static types to JavaScript and searches it. It decides only a
-// search that succeeds, and gives anything else back to the interpreter, which reruns it.
 import {
   getArgumentName,
   getChildren,
@@ -96,7 +94,6 @@ import {
 interface IntType {
   kind: "Int";
   target: IntType | MixType | undefined;
-  // Whether the integers are the keys of a sequence, which a function on other keys replaces.
   isSequenceKey: boolean;
 }
 
@@ -105,41 +102,29 @@ interface BoolType {
   target: BoolType | OptType | undefined;
 }
 
-// TLC fails to compare a typed model value with a string or a model value of another type, so a
-// class of atoms holds at most one type of model value, and then no strings.
 interface StrType {
   kind: "Str";
   target: Type | undefined;
   modelValueTypes: Set<string>;
   hasString: boolean;
-  // A model value written in the spec, such as None for a missing sequence, can meet a structure.
   isStandIn: boolean;
 }
 
-// Integers and untyped model values, which TLC compares only for equality. An atom is 2^32 plus its
-// id, so no integer equals it.
 interface MixType {
   kind: "Mix";
   target: MixType | undefined;
 }
 
-// Booleans and untyped model values, which TLC compares only for equality. A value is a boolean or
-// the id of an atom.
 interface OptType {
   kind: "Opt";
   target: OptType | undefined;
 }
 
-// A tuple whose elements have types of their own, in the pass that keeps tuples apart from
-// sequences. Any use but reading a position by a number makes it a sequence. In the pass that varies
-// tuples, one may be as short as its minimum, and an untyped model value where it is nullable.
 interface TupType {
   kind: "Tup";
   elements: Type[];
   minimum: number;
   isNullable: boolean;
-  // A value of unknown type whose positions are read, which gains each position read until it meets
-  // a tuple whose length is known.
   isOpen: boolean;
   target: Type | undefined;
 }
@@ -150,7 +135,6 @@ interface SeqType {
   target?: SeqType | MapType;
 }
 
-// A record of several shapes starts with the position of its shape.
 interface RecType {
   kind: "Rec";
   shapes: string[][];
@@ -158,8 +142,6 @@ interface RecType {
   target: RecType | undefined;
 }
 
-// TLC takes a function over 1..n for a sequence, so such a function type becomes a sequence type
-// when it unifies with one.
 interface FnType {
   kind: "Fn";
   key: Type;
@@ -168,15 +150,12 @@ interface FnType {
   range: Type;
 }
 
-// A function whose domain changes, as @@ and :> build them. It is its domain, as a set, and the
-// values at the domain's elements in order.
 interface MapType {
   kind: "Map";
   keys: SetType;
   values: SeqType;
 }
 
-// A function with an empty domain, before it shows itself to be a sequence or a sparse function.
 interface EmptyType {
   kind: "Empty";
   target: SeqType | MapType | EmptyType | RecType | undefined;
@@ -225,11 +204,7 @@ const isInfallible = (compiled: Compiled) => compiled.isInfallible?.() === true;
 interface CodeBinding {
   kind: "Code";
   compiled: Compiled;
-  // The LET definition or argument whose value in the current state the code is, which a primed
-  // expression evaluates again in the next state.
   source: OperatorBinding | undefined;
-  // The LET function definition the code builds lazily, with its type, the scope of its body, and
-  // whether it reads the next state.
   function?: {
     definition: FunctionDefinition;
     type: LambdaType;
@@ -264,12 +239,10 @@ export interface TypedCheck {
   invariants: Expression[];
   constraints: Expression[];
   actionConstraints: Expression[];
-  // The interpreter checks the initial predicates, in the scopes of the properties they come from.
   holdsInitialPredicates: ((state: Value[]) => boolean) | undefined;
   actionProperties: TypedActionProperty[];
   init: Expression;
   next: Expression;
-  // The scope of the LET definitions and arguments the specification's conjuncts were expanded in.
   scope: Scope | undefined;
   isDeadlockChecked: boolean;
   // Without the fingerprint distance, TLC's fingerprints of the states aren't taken.
@@ -278,16 +251,9 @@ export interface TypedCheck {
   view: Expression | undefined;
   // The variables in the order TLC compares states in.
   variableOrder: number[];
-  // The solutions of the temporal properties the search checks, without symmetry or a view.
   liveness: Solution[] | undefined;
-  // The actions Next splits into, whose steps answer the atoms of the fair ones among them.
   actions: SpecAction[] | undefined;
-  // When the interpreter looks for a violation of a temporal property: as it searches too, only at
-  // the end, or never.
   livenessCheck: "default" | "final" | "off";
-  // What the search reports as it goes, as the interpreter's does: its initial states once it has
-  // them, with the graph that the periodic checks of the temporal properties read, and its
-  // statistics at TLC's intervals.
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
@@ -305,37 +271,26 @@ export interface TypedResult {
   initialStates: { generated: number; distinct: number };
   outDegrees: number[];
   deadlock: TypedPath | undefined;
-  // The path to the first successor that violates an invariant or an action property, which is its
-  // last state.
   violation: TypedPath | undefined;
-  // A behavior that violates a temporal property, found after the whole search.
   lasso: TypedLasso | undefined;
   // TLC's fingerprints of the states, in runs each below the next.
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
 }
 
-// A path from an initial state, which the interpreter rebuilds to report what ends it.
 export interface TypedPath {
   length: number;
   isPathState: (position: number, state: Value[]) => boolean;
 }
 
-// A lasso of the tier's states, which the interpreter stores to report it. Each state comes after
-// the state it was first found from, from an initial state.
 export interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 
 const UNSUPPORTED = { reason: "unsupported" };
 const DEOPT = { reason: "deopt" };
-// A set of integers holds an integer a mask can't, so sets of integers must be arrays.
 const WIDE = { reason: "wide" };
-// A sparse function where a sequence was typed. The search starts again with empty functions open.
 const SPARSE = { reason: "sparse" };
-// A value's type is still unknown where it is applied, and a later disjunct may reveal it, as an
-// action that sends a message reveals its fields to an earlier action that reads them.
 const UNKNOWN = { reason: "unknown" };
-// Init fails where it compiles, and the search starts again from the interpreter's initial states.
 const INIT = { reason: "init" };
 
 const isRetried = (error: unknown) =>
@@ -370,9 +325,6 @@ const addAtom = (type: StrType, plains: Plains, value: Value) => {
 const createMix = (): MixType => ({ kind: "Mix", target: undefined });
 
 const createOption = (): OptType => ({ kind: "Opt", target: undefined });
-// TLC finds an untyped model value unequal to and less than any record. A record type that may hold
-// one has a shape whose only field, named by a string no TLA+ string can be, is the model value. A
-// shape of one field orders before records of more fields, and its name before any other name.
 const NULL_FIELD = "\u0000";
 const MAXIMUM_COMPARISONS = 8;
 const ATOM_BASE = 2 ** 32;
@@ -381,7 +333,6 @@ const MAXIMUM_INSERTION_SORT = 16;
 const MAXIMUM_MOVES_PER_ELEMENT = 8;
 const MAXIMUM_SCANNED_KEYS = 16;
 const MAXIMUM_SEQUENCES = 1 << 20;
-// An operator whose body applies another twice, nested n deep, inlines 2^n bodies.
 const MAXIMUM_INLINES = 10_000;
 const MASK_BITS = 31;
 const MAXIMUM_INTEGER = 2147483647;
@@ -407,8 +358,6 @@ const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
 const createBool = (): BoolType => ({ kind: "Bool", target: undefined });
 
-// Whether the search compiles in its sparse pass, where a sequence that meets a sparse function
-// becomes one, and in its varied pass, where tuples of different lengths share a type.
 const typing = { isSparse: false, isVaried: false };
 
 const resolveType = (type: Type): Type => {
@@ -435,8 +384,6 @@ const createTupleType = (elements: Type[]): TupType => ({
   target: undefined,
 });
 
-// In the pass that keeps tuples apart, a value of unknown type whose position is read is a tuple of
-// at least that many positions.
 const openTuple = (type: Type, length: number) => {
   if (type.kind === "Var") {
     unify(type, { ...createTupleType(Array.from({ length }, createVar)), isOpen: true });
@@ -466,14 +413,11 @@ const createMap = (): MapType => ({
   values: { kind: "Seq", element: createVar() },
 });
 
-// A function with an empty domain that is applied, or whose domain is read, is a sparse function.
 const expectMap = (type: Type) => {
   if (resolveType(type).kind === "Empty") unify(type, createMap());
   return getMap(type);
 };
 
-// A function on a constant domain becomes sparse when it meets a sparse function, which can happen
-// after its code was compiled, so the code chooses at emit.
 const getMap = (type: Type) => {
   const resolved = resolveType(type);
   return resolved.kind === "Map" ? resolved : undefined;
@@ -510,7 +454,6 @@ const unify = (left: Type, right: Type): void => {
     rightType.target = leftType;
     return;
   }
-  // The structure takes the stand-in's type, and the code deopts where the stand-in is taken.
   if (rightType.kind === "Str" && rightType.isStandIn && isStructure(leftType)) {
     rightType.target = leftType;
     return;
@@ -626,7 +569,6 @@ const unify = (left: Type, right: Type): void => {
   }
   if (leftType.kind === "Fn" && rightType.kind === "Seq") return unify(rightType, leftType);
   if (leftType.kind === "Seq" && rightType.kind === "Fn") {
-    // A function on another domain is a sparse function, as a sequence that meets it is.
     if (!isSequenceDomain(rightType)) {
       if (!typing.isSparse) throw SPARSE;
       const map = createMap();
@@ -718,8 +660,6 @@ const getInnerTypes = (type: Type): Type[] => {
   }
 };
 
-// A record of several shapes can hold one of its own type in a field some shapes lack, as a message
-// holds the request it answers. The code for such a record calls itself.
 const isRecursive = (record: RecType) => {
   const visited = new Set<Type>();
   const isReaching = (type: Type): boolean => {
@@ -734,15 +674,10 @@ const isRecursive = (record: RecType) => {
 
 const MAXIMUM_TYPE_DEPTH = 100;
 
-// A type left open, such as the element of a set that is always empty, holds no values. A type
-// holds itself only through a record that can, and closing stops there.
 const closeType = (type: Type, path: Type[] = []): Type => {
   const resolved = resolveType(type);
-  // A function built lazily is only applied, never compared or stored.
   if (resolved.kind === "Lambda") return unsupported();
   if (resolved.kind === "Rec" && resolved.shapes.length === 0) return unsupported();
-  // TLC fails to compare a function on an interval with one whose domain holds a model value, and
-  // compares two functions on other domains, so whether it fails depends on how each was built.
   if (resolved.kind === "Map" && resolveType(resolved.keys.element).kind === "Mix") {
     return unsupported();
   }
@@ -772,7 +707,6 @@ const closeType = (type: Type, path: Type[] = []): Type => {
 
 const getFieldNames = (value: FunctionValue) => value.domain.map(String).sort();
 
-// A field read before any shape with it is known gets its type from a later shape.
 const getFieldType = (record: RecType, name: string) => {
   const known = record.fields.get(name);
   if (known) return known;
@@ -798,12 +732,10 @@ const getValueType = (value: Value, plains: Plains): Type => {
   if (typeof value === "number") return createInt();
   if (typeof value === "boolean") return createBool();
   if (typeof value === "string" || value.kind === "ModelValue") {
-    // Marking the atom now finds an integer that meets it as the types unify.
     const type = createStr();
     addAtom(type, plains, value);
     return type;
   }
-  // A lazy function from the interpreter converts here as the state's fingerprint would convert it, and the tier runs no effects.
   if (value.kind === "LazyFunction") return getValueType(toFiniteFunction(value), plains);
   if (value.kind === "Interval") return { kind: "Set", element: createInt() };
   if (value.kind !== "Function") {
@@ -889,13 +821,10 @@ interface Plains {
   ids: Map<string | ModelValue, number>;
   values: (string | ModelValue)[];
   isMaskUsed: boolean;
-  // Whether a function with an empty domain may be a sparse function, not only a sequence.
   isSparse: boolean;
   isTupled: boolean;
   isVaried: boolean;
-  // Whether a function whose type no use reveals in time is taken to map keys.
   isGuessed: boolean;
-  // Whether Init compiles too, so that its expressions type the variables, not its values.
   isInitCompiled: boolean;
 }
 
@@ -905,8 +834,7 @@ const getAtom = (plains: Plains, value: Value) => {
   }
   const known = plains.ids.get(value);
   if (known !== undefined) return known;
-  // TLC's fingerprint keeps only the low byte of each character, so the interpreter merges states
-  // whose strings differ above U+00FF, which distinct plains would not.
+  // TLC's fingerprint keeps only the low byte of each character, so it merges such strings.
   if (typeof value === "string" && Array.from(value).some((item) => item.charCodeAt(0) > 0xff)) {
     return unsupported();
   }
@@ -914,8 +842,6 @@ const getAtom = (plains: Plains, value: Value) => {
   return plains.values.length - 1;
 };
 
-// Model values by rank, then strings in TLC's order. In each class of atoms this is TLC's order, and
-// it orders atoms that TLC fails to compare too.
 const compareAtoms = (left: string | ModelValue, right: string | ModelValue) => {
   if (typeof left === "object" && left.kind === "ModelValue") {
     return typeof right === "object" && right.kind === "ModelValue" ? left.rank - right.rank : -1;
@@ -923,8 +849,6 @@ const compareAtoms = (left: string | ModelValue, right: string | ModelValue) => 
   return typeof right === "string" ? compareValues(left, right) : 1;
 };
 
-// TLC fails to compare an integer with a string or a typed model value, so a class of mixed scalars
-// holds neither.
 const getOptionAtom = (plains: Plains, value: Value) =>
   typeof value === "object" && value.kind === "ModelValue" && value.type === undefined
     ? getAtom(plains, value)
@@ -946,7 +870,6 @@ const getElements = (value: Value) =>
     ? toFiniteSet(value).elements
     : unsupported();
 
-// Sizes an interval from its bounds, and a set of subsets, functions, records or tuples from its parts, before enumerating it.
 const getSize = (value: Value): number => {
   if (typeof value !== "object") return unsupported();
   switch (value.kind) {
@@ -1050,7 +973,6 @@ const getMaskElements = (mask: number) => {
 
 const getItems = (plain: Plain) => (Array.isArray(plain) ? plain : []);
 
-// Reads the value a plain of the type stands for.
 const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value) => {
   const resolved = resolveType(type);
   if (resolved.kind === "Int" || resolved.kind === "Bool")
@@ -1097,7 +1019,6 @@ const createValueReader = (type: Type, plains: Plains): ((plain: Plain) => Value
     };
   }
   if (resolved.kind !== "Rec") return unsupported();
-  // A record can hold one of its own type, so its readers are made as it's first read.
   const getShapes = () =>
     getRecordShapes(resolved).map((shape) => ({
       ...shape,
@@ -1132,10 +1053,6 @@ const getRecordShapes = (resolved: RecType) =>
     };
   });
 
-// Generates code that fingerprints a state's plains in the order given, as TLC fingerprints the
-// values they stand for, into words as its low and high words. A projection fingerprints as the
-// tuple it stands for. Values it knows, such as atoms, field names and the keys of functions, extend
-// by their extensions.
 const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
   const domains: Int32Array[] = [];
@@ -1176,7 +1093,6 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     count = 0;
     const body = getCompositeCode(resolved, "q");
     count = outer;
-    // Any other function is fingerprinted as the value it stands for, which sorts its domain.
     if (body === undefined) {
       const read = createValueReader(type, plains);
       const fallback = fallbacks.push((item) => extendFingerprint(words, read(item))) - 1;
@@ -1309,27 +1225,21 @@ interface Program {
   constantSets: Map<number, Plain[]>[];
   bitmaps: Uint8Array[];
   comparers: { names: Map<Type, string>; functions: string[] };
-  // The functions permuting records that hold themselves.
   permuters: Map<Type, string>;
   indexes: Int32Array[];
   lookups: Map<number, { key: Plain; position: number }[]>[];
   variableTypes: Type[];
-  // ENABLED through an INSTANCE assigns the instance's variables as variables of their own, after
-  // the spec's.
   enabledTypes: Type[];
   names: { count: number };
   inlining: Definition[];
   inlineCount: number;
   recursions: Map<Definition, Recursion>;
   hoisted: Map<Definition, HoistedRecursion>;
-  // The functions counting the ways the LET functions being compiled hold as actions.
   ways: Map<Definition, string>;
   isGuessing: boolean;
-  // The level of the state that a constraint or an invariant checks, which TLCGet("level") reads.
   level: { value: number };
 }
 
-// The function a RECURSIVE operator compiles to, which its applications in its own body call.
 interface Recursion {
   name: string;
   params: Type[];
@@ -1377,8 +1287,7 @@ const addConstant = (program: Program, plain: Plain) => {
   return `K[${program.constants.length - 1}]`;
 };
 
-// TLC streams a lazy set's duplicates, and binds a bound variable again to each. Streaming comes
-// first, since normalizing a lazy set caches its elements.
+// TLC streams a lazy set's duplicates, and binds a bound variable again to each.
 const hasStreamedDuplicates = (value: Value) =>
   getStreamedElements(value).length !== getElements(value).length;
 
@@ -1425,7 +1334,6 @@ const once = <Built>(build: () => Built) => {
 
 type Comparer = (left: Plain, right: Plain) => number;
 
-// The position of a key among the sorted keys of a sparse function, or -1 when it isn't one.
 const findKey = (compare: Comparer, keys: Plain[], key: Plain) => {
   for (let low = 0, high = keys.length - 1; low <= high;) {
     const middle = (low + high) >>> 1;
@@ -1560,8 +1468,6 @@ const getComparerCode = (program: Program, type: Type): string => {
   return name;
 };
 
-// The shapes of a record whose type isn't known yet come from the values it unifies with. A value
-// that isn't a record or a model value fails to unify with it.
 const expectRecord = (type: Type) => {
   const unresolved = resolveType(type);
   const kind = unresolved.kind;
@@ -1577,8 +1483,6 @@ const expectRecord = (type: Type) => {
   return resolved.kind === "Rec" ? resolved : unsupported();
 };
 
-// A name for code in an expression, and a wrap that binds it there, unless the code only reads a
-// value the expression can read again.
 const getBinding = (program: Program, prefix: UnreservedPrefix, code: string) => {
   if (/^[A-Za-z_$][\w$]*(\[\d+\])*$/.test(code))
     return { name: code, wrap: (body: string) => `(${body})` };
@@ -1689,7 +1593,6 @@ const isConstantExpression = (program: Program, expression: Expression, scope: T
       if (global?.kind === "Definition") {
         if (!isConstantLevel(global.definition, program.environment)) return false;
       }
-      // A builtin such as TLCGet reads where the search is.
       if (global === undefined && program.environment.builtins.get(name)?.isStateLevel) {
         return false;
       }
@@ -1714,18 +1617,10 @@ const isConstantExpression = (program: Program, expression: Expression, scope: T
 interface Frame {
   scope: TierScope;
   primed: (string | undefined)[];
-  // The code that reads each unprimed variable, which is the next state's inside a primed expression.
   variables: string[];
-  // Whether the expression is primed as a whole, where TLC evaluates a LET definition or an argument
-  // again in the next state.
   isNext: boolean;
-  // Whether the expression is a constraint or an invariant, whose state's level the search knows.
   isLevelKnown?: boolean;
-  // Whether a membership in a filter compiles the expression twice, so that one inside it compiles
-  // once and each level of nesting costs the same.
   isCompiledTwice?: boolean;
-  // Whether TLC enumerates the set it tests membership in, as it does each set of a UNION it
-  // normalizes, which fails where the set can't be enumerated.
   isEnumerated?: boolean;
   // TLC's operators of an INSTANCE read the substitutions that their caller in the instance bound.
   substitutions?: ReadonlyMap<Expression, Binding>;
@@ -1736,7 +1631,6 @@ interface Frame {
 interface SetLoop {
   element: Type;
   header: (name: string) => string;
-  // Whether the loop gives no more elements than -maxSetSize, which a set built from it then holds.
   isBounded: boolean;
   domain?: Value;
 }
@@ -1760,8 +1654,6 @@ const getEnabledPrimed = (program: Program) =>
 
 const UNASSIGNED_CODE = "H.deopt()";
 
-// An expression primed as a whole reads every variable in the next state, where priming again is an
-// error. A variable the action hasn't assigned yet has no value there, and TLC fails on it.
 const getNextFrame = (frame: Frame): Frame => ({
   scope: frame.scope,
   primed: frame.primed.map(() => undefined),
@@ -1774,8 +1666,6 @@ const getNextFrame = (frame: Frame): Frame => ({
 const withBinding = (scope: TierScope, name: string, binding: Binding): TierScope =>
   new Map(scope).set(name, binding);
 
-// TLC evaluates a LET definition where it's used, so one that would fail unused fails nothing. Its
-// value is kept once computed, since no plain is undefined.
 const getLazyCode = (name: string) => `(${name} ??= ${name}f())`;
 
 interface LazyDefinition {
@@ -1812,8 +1702,6 @@ const bindDefinition = (
     source: frame.isNext ? undefined : { kind: "Operator", definition, scope },
   });
 
-// TLC evaluates a RECURSIVE operator by applying it again, so the tier compiles its body once, into
-// a function its outermost application defines.
 const compileRecursion = (
   program: Program,
   definition: OperatorDefinition,
@@ -1833,7 +1721,6 @@ const compileRecursion = (
         );
       });
   const params = definition.params.filter((_param, index) => !isPassed[index]);
-  // Its applications take their arguments as values, even one bound by name to branch in an action.
   const args = params.map((param) => {
     const binding = scope.get(param.name);
     if (binding?.kind === "Code") return binding.compiled;
@@ -1964,7 +1851,6 @@ const isPassedOn = (program: Program, definition: OperatorDefinition, index: num
   return visit(definition.body);
 };
 
-// Only a recursive definition can reach itself, so another nested in its own inlining is a new use.
 const inline = <Result>(program: Program, definition: Definition, compile: () => Result) => {
   const isRecursive =
     definition.isRecursive || (definition.kind === "Function" && definition.isSelfReferential);
@@ -1977,8 +1863,6 @@ const inline = <Result>(program: Program, definition: Definition, compile: () =>
   return result;
 };
 
-// Whether TLC branches on an action, looking also into the operators the tier binds by name, which
-// hasBranches skips as local.
 const isBranching = (
   program: Program,
   expression: Expression,
@@ -2002,7 +1886,6 @@ const isBranching = (
   return hasBranches(expression, program.environment, new Set()) || visit(expression);
 };
 
-// Whether an expression reads the next state, looking also into the operators it applies.
 const isAction = (
   program: Program,
   expression: Expression,
@@ -2036,8 +1919,6 @@ const isAction = (
   return visit(expression);
 };
 
-// Whether what an expression reads through its scope holds of the current state alone, looking
-// also into the operators the scope binds by name.
 const isCurrentScoped = (
   program: Program,
   expression: Expression,
@@ -2093,8 +1974,6 @@ const bindArguments = (
       },
       scope: frame.scope,
     };
-    // TLC passes arguments by name, so a disjunct in one branches where the body uses it as an action,
-    // and a variable primed before the step assigns it is one the body may assign.
     const isByName =
       isBranching(program, arg, frame.scope) || hasUnassignedPrime(program, arg, frame);
     if (isByName && (!names || frame.isNext || isAction(program, arg, frame.scope))) {
@@ -2124,7 +2003,6 @@ const getOperatorArgument = (
   frame: Frame,
   arity: number,
 ): OperatorBinding => {
-  // An operator such as \cap applies as an expression that applies it, so a builtin compiles as one.
   if (arg.kind === "OperatorReference") {
     const names = Array.from({ length: arity }, (_value, index) => getArgumentName(index));
     return {
@@ -2237,7 +2115,6 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   if (global?.kind === "Definition") {
     const definition = global.definition;
     const startup = getStartupValue(definition, program.environment);
-    // A function definition is the function its constructor builds.
     if (definition.kind === "Function") {
       if (startup !== undefined && getFunctionClass(startup) !== "lambda") {
         return compileConstant(program, startup);
@@ -2258,8 +2135,6 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
     }
     if (definition.params.length > 0) return unsupported();
     if (isConstantLevel(definition, program.environment)) {
-      // TLC evaluates a constant definition once, as it starts, but applies a lazy function, or
-      // tests a filter, as the search reads it, and runs its effects then.
       const value = startup ?? evaluateConstant(program, definition.body, new Map());
       if (!isSettledValue(value) && isImpureDefinition(definition, program.environment)) {
         return unsupported();
@@ -2297,8 +2172,6 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   return unsupported();
 };
 
-// TLC fails to do arithmetic on, or order, a model value, which a class of mixed scalars may hold.
-// TLC fails to evaluate a model value as a condition.
 const expectBool = (compiled: Compiled): Compiled => {
   unify(compiled.type, createBool());
   return {
@@ -2363,9 +2236,6 @@ const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
   };
 };
 
-// Init assigns a variable each element of a set once, as TLC's elements() streams it without
-// converting it: a filter tests each element of its set in turn, and a constant set keeps its order
-// and its duplicates.
 const compileInitialBound = (
   program: Program,
   setExpression: Expression,
@@ -2440,14 +2310,10 @@ const compileInitialBound = (
       ),
     );
   }
-  // The interpreter's filter tests each element as it streams it, which costs less than converting
-  // every element for the tier.
   if (isFiltered) return unsupported();
   return getConstantBound(program, getStreamedElements(value), false);
 };
 
-// TLC's UNION streams each set in turn, and [1..n -> T] over a sorted T streams the same sequences
-// whether it has been converted or not.
 const getUnionBound = (program: Program, union: UnionValue): SetLoop | undefined => {
   const sets =
     typeof union.base === "object" && union.base.kind === "Set" ? union.base.elements : [];
@@ -2501,7 +2367,6 @@ const getConstantDefinition = (program: Program, expression: Expression, frame: 
   return definition?.params.length === 0 ? { definition, scope: new Map() } : undefined;
 };
 
-// A function whose keys aren't 1..n can't be a map that the enumerator's 1..n keys index.
 const getFunctionSetBound = (
   program: Program,
   range: Compiled,
@@ -2627,8 +2492,6 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       isBounded: true,
     };
   }
-  // A domain that isn't constant, such as DOMAIN s, has sequences for functions only where it's an
-  // interval 1..n, and a sparse function's keys otherwise.
   if (
     setExpression.kind === "FunctionSet" &&
     (isInterval || !isConstantExpression(program, setExpression.domain, frame.scope))
@@ -2690,7 +2553,6 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   return getSetBound(program, compileValue(program, setExpression, frame), true);
 };
 
-// Generated code loops over an array by index, which runs faster than for-of in its large functions.
 const getIndexedLoop = (program: Program, name: string, array: string) => {
   const index = getName(program, "i");
   const items = getName(program, "a");
@@ -2713,14 +2575,11 @@ const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLo
   isBounded,
 });
 
-// The domain of a sparse function, or undefined for a value of another type.
 const compileKeys = (target: Compiled): Compiled | undefined => {
   const map = expectMap(target.type);
   return map && { type: map.keys, emit: () => `(${target.emit()})[0]` };
 };
 
-// TLC collects a set map or a set it enumerates into a SetEnumValue, which it normalizes before it
-// streams it, so a bound that one of them builds holds each element once, whatever its parts stream.
 const isCollectedSet = (
   expression: Expression,
   environment: Environment,
@@ -2760,9 +2619,6 @@ const isCollectedSet = (
   }
 };
 
-// Whether a step assigns a variable, before it assigns any other, from a set that reads the state
-// and that TLC streams, which rejectStreamedBound rejects whatever the variables' types: in the
-// first conjunct of a conjunction, each disjunct, an existential's body, and the actions it names.
 const isStreamedFirst = (
   expression: Expression,
   environment: Environment,
@@ -2813,10 +2669,7 @@ const isStreamedFirst = (
   }
 };
 
-// TLC binds a variable to each element it streams from a set that UNION or \cup builds, duplicates
-// included, and which of those sets it streams depends on how it built them.
 const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope) => {
-  // compileBound streams a constant set to find its duplicates.
   if (isConstantExpression(program, set, scope)) return;
   // TLC's SubsetValue#elements normalizes the base before it enumerates subsets, so none repeats.
   if (set.kind === "Apply" && set.operator === "SUBSET") return;
@@ -2844,8 +2697,7 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
   check(set, scope);
 };
 
-// TLC enumerates the bounds of an action's \E with the first varying fastest, each in the scope
-// outside them.
+// TLC enumerates the bounds of an action's \E with the first varying fastest.
 const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstFastest = false) => {
   const loops: (SetLoop & { name: string })[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
@@ -2872,7 +2724,6 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     });
     return bindPattern(program, current, pattern.names, element, loop.element, name);
   }, frame.scope);
-  // A later conjunct can still refine the type of a bound, so its loop is chosen at emit.
   const getHeaders = () =>
     (isFirstFastest ? loops.toReversed() : loops).map((loop) => loop.header(loop.name)).join(" ");
   return { scope, loops, getHeaders };
@@ -3026,7 +2877,6 @@ const isInfiniteConstant = (program: Program, expression: Expression, frame: Fra
   return typeof value === "object" && value.kind === "InfiniteSet";
 };
 
-// Whether membership in a set is tested on its parts rather than by enumerating it.
 const isStructural = (program: Program, expression: Expression, frame: Frame): boolean => {
   const definition = getDefinitionBody(program, expression, frame);
   if (definition) {
@@ -3101,7 +2951,6 @@ const hoistValue = (
 ): Compiled => {
   if (!hoisted) return value;
   if (isConstantExpression(program, expression, frame.scope)) {
-    // A constant that fails to build fails the compile, so the tier declines it.
     evaluateConstant(program, expression, frame.scope);
     return value;
   }
@@ -3207,7 +3056,6 @@ const compileMembership = (
             const keys = isMask(map.keys, program.plains) ? "range" : "interval";
             return `((${sequence}, ${first}, ${last}) => H.same(${sequence}[0], H.${keys}(${first}, ${last})) && ${sequence}[1].every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
           }
-          // A sequence has the domain 1..Len(s), which an empty interval equals only when s is empty.
           return `((${sequence}, ${first}, ${last}) => (${last} < ${first} ? ${sequence}.length === 0 : ${first} === 1 && ${sequence}.length === ${last}) && ${sequence}.every((${name}) => ${inner.emit()}))(${element.emit()}, ${low.emit()}, ${high.emit()})`;
         },
       };
@@ -3315,8 +3163,6 @@ const compileMembership = (
       emit: () => `(() => { ${getDeclarations(bindings.names)} return ${test.emit()}; })()`,
     };
   }
-  // TLC tests membership in a union, or in UNION of a literal of one set, in each of its sets. It
-  // sorts the sets of a longer literal, which enumerates each.
   const sets =
     setExpression.kind !== "Apply"
       ? undefined
@@ -3439,8 +3285,6 @@ const compileMembership = (
       const type = resolveType(target.type);
       const name = getName(program, "e");
       if (type.kind === "Seq") {
-        // A sequence's domain holds only integers, so a function whose domain holds another value
-        // maps keys.
         if (!["Var", "Int", "Mix"].includes(resolveType(element.type).kind)) throw SPARSE;
         const index = expectInt(element);
         const sequence = hoistValue(program, target, setExpression.args[0], frame, hoisted);
@@ -3456,7 +3300,6 @@ const compileMembership = (
           },
         };
       }
-      // A record's domain holds strings, so a domain that holds another value may be a function's.
       const known = resolveType(element.type);
       if (type.kind === "Var" && (known.kind !== "Str" || !known.hasString)) {
         guessFunction(program, type);
@@ -3575,7 +3418,6 @@ const compileMembership = (
         },
       };
     }
-    // The test of an element by the name it is read by.
     const getTest = once((): ((name: string) => string) => {
       const type = closeType(element.type);
       const plains = elements.map((inner) => toPlain(inner, type, program.plains));
@@ -3604,7 +3446,6 @@ const compileMembership = (
         buckets.set(hash, [...(buckets.get(hash) ?? []), plain]);
       });
       const code = `S[${program.constantSets.push(buckets) - 1}]`;
-      // A scalar is its own hash.
       return isScalar ? (name) => `${code}.has(${name})` : (name) => `H.isIn(${code}, ${name})`;
     });
     return {
@@ -3670,8 +3511,6 @@ const compileMembership = (
   const twice = { ...frame, isCompiledTwice: true };
   const built = compileSetMembership(program, element, compileValue(program, setExpression, twice));
   const filter = compileFilter(program, element, setExpression, twice);
-  // TLC builds a filter of an enumerated set, which differs from testing the element only where the
-  // predicate can fail.
   return filter
     ? {
         type: createBool(),
@@ -3685,8 +3524,6 @@ interface FilterTest {
   predicate: Compiled;
 }
 
-// TLC tests membership in a lazy {x \in S : P} as membership in S, then P of the element. It fails
-// to bind a tuple pattern to an element that isn't a tuple of its length.
 const compileFilterTest = (
   program: Program,
   element: Compiled,
@@ -3861,8 +3698,6 @@ const hashPlain = (plain: Plain): number => {
   return hash;
 };
 
-// A key of a primitive type is a number or a boolean, which equals another key exactly when it is
-// the same, so a short map finds it by scanning instead of comparing it in order.
 const isPrimitive = (type: Type) =>
   ["Int", "Mix", "Str", "Bool", "Opt"].includes(resolveType(type).kind);
 
@@ -3872,8 +3707,6 @@ const getLookupCode = (program: Program, map: MapType, code: string, key: string
   return `H.lookup${scan}(${getComparerCode(program, map.keys.element)}, ${code}, ${key})`;
 };
 
-// A sequence that became a sparse function is read as its values at 1..n, and built as the function
-// on 1..n.
 const readSequence = (program: Program, type: Type, code: string) => {
   const map = getMap(type);
   if (!map) return code;
@@ -3908,14 +3741,11 @@ const compileField = (program: Program, record: Compiled, field: string): Compil
       if (resolved.kind === "Rec" && resolved.shapes.every((shape) => shape.includes(field))) {
         return bound.wrap(`${bound.name}[${index}]`);
       }
-      // A shape without the field has the index -1.
       return bound.wrap(`${index} >= 0 ? ${bound.name}[${index}] : H.deopt()`);
     },
   };
 };
 
-// TLC applies a record to a string as it reads the field of that name. An empty function fails
-// either way.
 const getFieldName = (type: Type, args: Expression[]) => {
   const [argument] = args;
   const kind = resolveType(type).kind;
@@ -3924,9 +3754,6 @@ const getFieldName = (type: Type, args: Expression[]) => {
     : undefined;
 };
 
-// A function whose type is still unknown waits for a later disjunct to reveal it, unless each
-// waiting disjunct waits on another, or no disjunct follows. Then it's taken to map keys, which any
-// function can.
 const guessFunction = (program: Program, type: Type) => {
   if (!program.isGuessing) throw UNKNOWN;
   unify(type, createMap());
@@ -3985,9 +3812,6 @@ const compileApplication = (
   return unsupported();
 };
 
-// TLC applies a function definition, or an operator defined as a function construction, that
-// depends on the state without building it: once it finds the argument in the domain, it goes on
-// with the body there, as an action where one is expected.
 const getFunctionExpansion = (
   program: Program,
   expression: Expression & { kind: "FunctionApplication" },
@@ -4015,8 +3839,6 @@ const getFunctionExpansion = (
   return expandFunction(program, expression, frame, definition, definition);
 };
 
-// TLC passes an argument by name and keeps the function it names lazy, so applying it builds nothing.
-// A property's step builds the function of a substitution once, and its applications read it.
 const getNamedFunction = (
   program: Program,
   name: string,
@@ -4172,7 +3994,6 @@ const compileExcept = (
     type: base.type,
     emit: () => {
       const result = getName(program, "x");
-      // Each step copies the container it changes, and a sparse function also its values.
       const statements = updates.map((update) => {
         const path = update.steps.reduce<{ code: string; target: string | undefined }>(
           (current, step) => {
@@ -4260,8 +4081,6 @@ const compileBuiltin = (
           isInfallible: () => isInfallible(test),
         };
   }
-  // The size of a domain doesn't depend on whether its function is a sequence, a sparse function or
-  // a record, which an empty function may not yet show.
   const [domain] = args;
   if (
     operator === "Cardinality" &&
@@ -4437,7 +4256,6 @@ const compileBuiltin = (
     arg.kind === "Apply" &&
     arg.args.length === 3 &&
     isBuiltin(program, frame, arg.operator, "SubSeq");
-  // Two subsequences are equal when their elements are, which the tier compares where they are.
   if ((operator === "=" || operator === "#" || operator === "/=") && args.every(isSubSeq)) {
     const element = createVar();
     const ranges = args.map((arg) => {
@@ -4554,8 +4372,7 @@ const compileBuiltin = (
       const isEqual = operator === "=";
       const leftKind = resolveType(left.type).kind;
       const rightKind = resolveType(right.type).kind;
-      // TLC finds a tuple unequal to a record of another size and a record unequal to <<>>, and
-      // fails to compare them otherwise.
+      // TLC finds a tuple unequal to a record of another size, and a record unequal to <<>>.
       if (leftKind === "Seq" && rightKind === "Rec") {
         return binary(left, right, createBool(), (leftCode, rightCode) => {
           const count = getFieldCountCode(program, right.type, rightCode);
@@ -4765,7 +4582,6 @@ const compileBuiltin = (
             : `(${operand.emit()}).length`,
       };
     }
-    // Every set the tier builds is enumerated.
     if (operator === "IsFiniteSet") {
       getSetElement(operand);
       return { type: createBool(), emit: () => `(${operand.emit()}, true)` };
@@ -4797,7 +4613,6 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       return compileIdentifier(program, expression.name, frame);
     }
     case "Apply": {
-      // TLCGet("level") reads the level of the state that a constraint or an invariant checks.
       const [key] = expression.args;
       if (
         expression.operator === "TLCGet" &&
@@ -4817,8 +4632,6 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       const expansion = getExpansion(program, expression, frame, names);
       if (!expansion) return compileBuiltin(program, expression, frame);
       const definition = expansion.definition;
-      // SequencesExt's FlattenSeq returns its argument when that is empty, so one branch has the
-      // type of a sequence of sequences. Either way its value is their concatenation.
       if (
         definition.name === "FlattenSeq" &&
         definition.location.range?.module === "SequencesExt" &&
@@ -5112,7 +4925,6 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       if (index !== undefined && program.plains.isTupled) openTuple(tuple, index);
       const positioned = resolveType(target.type);
       if (positioned.kind === "Tup" && index !== undefined && index <= positioned.elements.length) {
-        // A tuple that became a sequence, or that varies, may be shorter than the position.
         const isPresent = () => {
           const resolved = resolveType(target.type);
           return resolved.kind === "Tup" && !resolved.isNullable && index <= resolved.minimum;
@@ -5156,8 +4968,6 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           : pattern.kind === "Tuple"
             ? pattern.names
             : [];
-      // TLC's function of several bounds is on the product of their sets, at the tuples of their
-      // elements.
       const domain = getConstantElements(
         bounds.length === 1
           ? evaluateConstant(program, bound.set, frame.scope)
@@ -5221,15 +5031,11 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     case "Unchanged":
       return compileUnchanged(program, expression.expression, frame);
-    // An instance's variable is the value of its substitution, but under a prime the value ENABLED
-    // assigns it.
     case "EnabledVariable": {
       if (!frame.isNext) return compileValue(program, expression.substitution, frame);
       const index = program.environment.variableIndex.get(expression.name) ?? unsupported();
       return { type: getVariableType(program, index), emit: () => frame.variables[index] };
     }
-    // TLC computes ENABLED of a state as whether the action has a successor from it, whatever a step
-    // around it assigns.
     case "Enabled": {
       if (
         frame.isNext ||
@@ -5283,7 +5089,6 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
   }
 };
 
-// The step breaks out of the block at the first successor emit accepts.
 const getEnabledCode = (step: () => string, emit = "() => true") =>
   `(() => { const emit = ${emit}; enabled: { ${step()} return false; } return true; })()`;
 
@@ -5293,8 +5098,6 @@ const createLambda = (): LambdaType => ({
   result: createVar(),
 });
 
-// A function TLC builds lazily applies its body to each argument it's applied to, or with several
-// bounds to the tuple of its arguments.
 const compileLambda = (
   program: Program,
   type: LambdaType,
@@ -5336,7 +5139,6 @@ const compileLambda = (
   };
 };
 
-// Binds a LET function definition to the function it builds lazily.
 const bindFunction = (
   program: Program,
   definition: FunctionDefinition,
@@ -5382,7 +5184,6 @@ const getUsedNames = (expression: LetExpression) => {
   return names;
 };
 
-// A RECURSIVE definition in a LET applies itself.
 const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierScope => {
   const inner = new Map(scope);
   return inner.set(definition.name, {
@@ -5392,7 +5193,6 @@ const bindOperator = (scope: TierScope, definition: OperatorDefinition): TierSco
   });
 };
 
-// Binds the definitions of a LET, each compiled where the LET is.
 const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const usedNames = getUsedNames(expression);
@@ -5440,13 +5240,10 @@ const bindLet = (program: Program, expression: LetExpression, frame: Frame) => {
   return { names, scope, substitutions };
 };
 
-// TLC evaluates UNCHANGED e outside an action's conjuncts as e' = e, which for a tuple evaluates
-// every element and holds when each is unchanged.
 const compileUnchanged = (program: Program, expression: Expression, frame: Frame): Compiled => {
   const definition = getDefinitionBody(program, expression, frame);
   if (definition?.body.kind === "Tuple" || definition?.body.kind === "Let")
     return compileUnchanged(program, definition.body, { ...frame, scope: definition.scope });
-  // INSTANCE binds a substitution as a LET around what it substitutes into.
   if (expression.kind === "Let") {
     const bindings = bindLet(program, expression, frame);
     const body = compileUnchanged(program, expression.body, {
@@ -5563,7 +5360,6 @@ const compileMapConstruction = (
   };
 };
 
-// Binds the definitions of a LET in an action, leaving those that branch or prime to expand where used.
 const bindActionLet = (program: Program, expression: LetExpression, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const usedNames = getUsedNames(expression);
@@ -5587,13 +5383,11 @@ const bindActionLet = (program: Program, expression: LetExpression, frame: Frame
   return { scope, names };
 };
 
-// Goes on with the rest of a step once for each way an action holds.
 const repeatStep = (program: Program, ways: Compiled, tail: () => string) => () => {
   const count = getName(program, "w");
   return `for (let ${count} = ${ways.emit()}; ${count} > 0; ${count}--) { ${tail()} }`;
 };
 
-// A LET function definition applied as an action whose body branches.
 const getBranchingFunction = (
   program: Program,
   expression: Expression & { kind: "FunctionApplication" },
@@ -5608,8 +5402,6 @@ const getBranchingFunction = (
     : undefined;
 };
 
-// TLC applies a function it builds lazily in an action by going on with its body there, so the
-// function holds once for each way its body does, through its recursive applications too.
 const compileFunctionWays = (
   program: Program,
   letFunction: NonNullable<CodeBinding["function"]>,
@@ -5749,7 +5541,6 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
 interface Pending {
   expression: Expression;
   scope: TierScope;
-  // The definitions this conjunct expands, which the rest of the conjunction doesn't.
   inlining: Definition[];
 }
 
@@ -5779,8 +5570,6 @@ const compileStep = (
   mode: StepMode,
 ): (() => string) => {
   const isEnabled = mode === "Enabled";
-  // TLC stops looking for a step that ENABLED needs at the first one it finds. The search learns
-  // whether a step leaves every value as it was from the values the step assigns.
   const getEmitCode = (codes: (string | undefined)[]) => {
     const successor = `[${codes.map((code) => code ?? "undefined").join(", ")}]`;
     if (isEnabled) return `if (emit(${successor})) break enabled;`;
@@ -5797,8 +5586,7 @@ const compileStep = (
     if (!isEnabled && primed.some((code) => code === undefined)) return () => "H.deopt();";
     return () => getEmitCode(primed);
   }
-  // With warnings on, TLC evaluates what is left of a step once every variable is assigned, without
-  // branching, but not under ENABLED. It always does for an initial state.
+  // TLC with warnings on evaluates a step without branching once every variable is assigned.
   if (
     (mode === "Init" || (mode === "Next" && program.environment.runtime.isWarningEnabled)) &&
     primed.every((code) => code !== undefined)
@@ -5905,8 +5693,6 @@ const compileStep = (
     }
     case "Label":
       return continueWith(first.scope, [expression.body]);
-    // TLC takes the steps of [A]_e as those of A \/ UNCHANGED e, and the steps of <<A>>_e as those
-    // of A after which e has changed, which it checks once A is done.
     case "BoxAction":
       return continueWith(first.scope, [
         {
@@ -6049,7 +5835,6 @@ const compileStep = (
   return () => `if (${guard.emit()}) { ${tail()} }`;
 };
 
-// Whether an expression primes a variable, outside an ENABLED, that the step has yet to assign.
 const hasUnassignedPrime = (program: Program, expression: Expression, frame: Frame) => {
   const visited = new Set<Definition>();
   const visit = (inner: Expression): boolean => {
@@ -6172,7 +5957,6 @@ const compileAssignment = (
   return () => `${loop.header(name)} { ${tail()} }`;
 };
 
-// The variables a tuple of variables stands for, nested as its tuples are.
 type Projection = number | Projection[];
 
 interface Substitution {
@@ -6180,7 +5964,6 @@ interface Substitution {
   scope: TierScope;
 }
 
-// ENABLED through an INSTANCE keeps an instance's variable unchanged as its substitution's value.
 const getProjection = (
   program: Program,
   expression: Expression,
@@ -6263,11 +6046,8 @@ const growBytes = (bytes: Bytes) => {
   bytes.data = grown;
 };
 
-// The states left to expand are kept in fixed pages, so the arena grows without copying, and a page
-// is reused once they are read. A state never spans two pages.
 interface Arena {
   pages: Uint8Array[];
-  // The size each page before the last was filled to.
   ends: number[];
   spares: Uint8Array[];
   data: Uint8Array;
@@ -6325,10 +6105,6 @@ const writeScalar = (bytes: Bytes, scalar: number) => {
   else bytes.size = writeVarint(bytes.data, bytes.size, scalar);
 };
 
-// Initial states are kept as bytes, while their types are still open, and read back as plains once
-// the types are known.
-// A scalar starts with 0 for an integer, 1 for an atom, and 2 or 3 for a boolean, and a function or
-// a set with its size plus SIZE_BASE.
 const SIZE_BASE = 4;
 
 const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
@@ -6379,8 +6155,7 @@ const readPlains = (cursor: Cursor, length: number, read: PlainReader) => {
   return items;
 };
 
-// V8 slows a function that meets arrays of more than one elements kind, and the readers build each
-// state the search expands with holey arrays.
+// V8 slows a function that meets arrays of several elements kinds, so copies are holey too.
 const copyAsRead = (plains: Plain[]): Plain[] => {
   // eslint-disable-next-line unicorn/no-new-array
   const items = new Array<Plain>(plains.length);
@@ -6397,7 +6172,6 @@ const readScalars = (cursor: Cursor, length: number, read: PlainReader) => {
   for (let index = 0; index < length; index++) read(cursor);
 };
 
-// A record that holds its own type reads its fields through the reader it registers first.
 const getPlainReader = (
   type: Type,
   plains: Plains,
@@ -6519,7 +6293,6 @@ const getPlainReader = (
   }
 };
 
-// Appends a 1 bit for each of count states and then a 0 bit.
 const pushFinds = (bits: Words, count: number) => {
   const end = bits.size + count + 1;
   while (end > bits.data.length * 32) growWords(bits);
@@ -6564,8 +6337,6 @@ const mergeSets = (compare: Comparer, left: Plain[], right: Plain[], kept: Kept)
   return result;
 };
 
-// Where an element goes in a sorted set. Adding or removing one element searches for it, where a
-// merge would compare it with every element.
 const findPosition = (compare: Comparer, set: Plain[], element: Plain) => {
   let low = 0;
   for (let high = set.length; low < high;) {
@@ -6599,8 +6370,6 @@ const UNION: Kept = { isCommonKept: true, isLeftKept: true, isRightKept: true };
 const INTERSECTION: Kept = { isCommonKept: true, isLeftKept: false, isRightKept: false };
 const DIFFERENCE: Kept = { isCommonKept: false, isLeftKept: true, isRightKept: false };
 
-// TLC enumerates SUBSET S by size, and subsets of one size in the order of S. With the first
-// element of S as the highest bit, that is each size's selections from the largest down.
 const getSelections = (count: number) => {
   if (count > MAXIMUM_SUBSET_BASE || 2 ** count > getMaximumSetSize()) deopt();
   const all = (1 << count) - 1;
@@ -6610,7 +6379,6 @@ const getSelections = (count: number) => {
     let selection = last << (count - size);
     selections.push(selection);
     while (selection !== last) {
-      // Gosper's hack steps the complement to the next larger set of its size.
       const rest = ~selection & all;
       const lowest = rest & -rest;
       const ripple = rest + lowest;
@@ -6641,7 +6409,6 @@ const mixHash = (hash: number) => {
   return remixed ^ (remixed >>> 16);
 };
 
-// Two lanes of Murmur3's mixing, with their own constants, hash the words of a key into 64 bits.
 const hashWords = (words: Int32Array, start: number, end: number, hash: Int32Array) => {
   let first = 0x811c9dc5;
   let second = 0x9747b28c;
@@ -6658,8 +6425,6 @@ const hashWords = (words: Int32Array, start: number, end: number, hash: Int32Arr
   hash[1] = mixHash(second ^ (end - start));
 };
 
-// The same lanes hash the bytes of one variable's encoding from seeds that hash its position. A
-// position XORed in as it is would cancel against the length, and give two variables one hash.
 const hashBytes = (
   data: Uint8Array,
   start: number,
@@ -6704,9 +6469,6 @@ const HELPERS = {
       return subset;
     }),
   bits: getBits,
-  // When the images are every permutation of each orbit, those whose sums are smallest map the atoms
-  // of each orbit, sorted by sum, onto the orbit in order, in any order of the atoms that tie. Writes
-  // the indexes in A of those other than the identity to tied and returns how many there are.
   findSmallestImages: (sums: Int32Array, orbits: Orbits, tied: Int32Array) => {
     const order = orbits.order;
     const starts = orbits.starts;
@@ -6726,7 +6488,6 @@ const HELPERS = {
         if (sums[atom] !== sums[orbits.atoms[starts[orbit]]]) isTied = false;
       }
     }
-    // When each orbit's atoms all tie, every image does.
     if (isTied) {
       for (let image = 0; image + 1 < orbits.images.length; image++) tied[image] = image;
       orbits.first = 0;
@@ -6756,9 +6517,6 @@ const HELPERS = {
     }
     return 0;
   },
-  // An image of a sorted set is mostly in order, as a permutation moves only the elements its
-  // model values order. Insertion sorts it in about one comparison per element, until it has moved
-  // elements more often than a general sort would compare them.
   sortImage: (set: Plain[], compare: Comparer) => {
     let moves = 0;
     for (let index = 1; index < set.length; index++) {
@@ -6803,7 +6561,6 @@ const HELPERS = {
     }
     return 0;
   },
-  // Sorts the keys of an image in place, and its values alongside, which may be the map's own.
   sortMap: (compare: Comparer, keys: Plain[], values: Plain[]) => {
     if (keys.length > MAXIMUM_INSERTION_SORT) {
       const order = keys
@@ -6969,7 +6726,7 @@ const HELPERS = {
   power: (base: number, exponent: number) =>
     exponent < 0 || (base === 0 && exponent === 0) ? deopt() : checkInteger(base ** exponent),
   modulo: (left: number, right: number) => (right > 0 ? ((left % right) + right) % right : deopt()),
-  // Naturals and Integers differ on -2147483648 \div -1.
+  // TLC's Naturals and Integers differ on -2147483648 \div -1.
   divide: (left: number, right: number) =>
     right !== 0 ? checkInteger(Math.floor(left / right)) : deopt(),
   normalize: (compare: Comparer, items: Plain[]) => {
@@ -7110,7 +6867,6 @@ const HELPERS = {
 };
 
 const RESERVED_BYTES = 1 << 18;
-// Copying the encoding of a value costs more than writing it below this many scalars.
 const MAXIMUM_WRITTEN_SIZE = 16;
 const INTEGER_ESCAPE = 254;
 const ATOM_ESCAPE = 255;
@@ -7132,7 +6888,6 @@ const getFixedSize = (type: Type): number => {
   const resolved = resolveType(type);
   if (resolved.kind === "Seq" || resolved.kind === "Set") return 1;
   if (resolved.kind === "Mix" || resolved.kind === "Map") return 2;
-  // A record that holds itself is written by a function that makes room for it first.
   if (resolved.kind === "Rec") return isRecursive(resolved) ? 1 : getRecordSize(resolved);
   if (resolved.kind === "Fn") return resolved.domain.length * getFixedSize(resolved.range);
   if (resolved.kind === "Tup") {
@@ -7165,7 +6920,6 @@ interface Codec {
   names: { count: number };
   writers: Map<Type, string>;
   readers: Map<Type, string>;
-  // The functions writing the keys of collections, of values and of their images.
   keyWriters: [Map<Type, string>, Map<Type, string>];
 }
 
@@ -7186,15 +6940,12 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
   }
   if (getFixedSize(resolved) * MAXIMUM_SCALAR_BYTES > RESERVED_BYTES) return unsupported();
   if (resolved.kind === "Bool") return `d[n++] = ${code} ? 1 : 0;`;
-  // An option is 0 for FALSE, 1 for TRUE, and its atom plus 2.
   if (resolved.kind === "Opt") {
     return `t = ${code}; t = t === false ? 0 : t === true ? 1 : t + 2; if (t < 128) d[n++] = t; else n = H.varint(d, n, t);`;
   }
   if (resolved.kind === "Int" || resolved.kind === "Str" || isMaskType(codec, resolved)) {
     return `t = ${code}; if (t >= 0 && t < 128) d[n++] = t; else n = H.varint(d, n, t);`;
   }
-  // A byte below 64 is an integer and one from 64 to 127 is an atom. Other values follow an escape
-  // byte as varints.
   if (resolved.kind === "Mix") {
     return `t = ${code}; if (t >= 0 && t < 64) d[n++] = t; else if (t >= ${ATOM_BASE} && t < ${ATOM_BASE + 64}) d[n++] = t - ${ATOM_BASE - 64}; else { if (t >= ${ATOM_BASE}) { d[n++] = ${ATOM_ESCAPE}; t -= ${ATOM_BASE}; } else d[n++] = ${INTEGER_ESCAPE}; if (t >= 0 && t < 128) d[n++] = t; else n = H.varint(d, n, t); }`;
   }
@@ -7211,7 +6962,6 @@ const getWriter = (codec: Codec, type: Type, code: string, isInline = false): st
     });
     return `{ const ${name} = ${code}; d[n++] = ${name}[0]; switch (${name}[0]) { ${cases.join(" ")} } }`;
   }
-  // A tuple that varies starts with 0 for an untyped model value, and with its length plus 1.
   if (resolved.kind === "Tup" && !isFixedTuple(resolved)) {
     const elements = resolved.elements.map((element, index) => {
       const writer = getWriter(codec, element, `${name}[${index}]`);
@@ -7295,7 +7045,6 @@ const getReader = (codec: Codec, type: Type): string => {
     .join(", ")}]`;
 };
 
-// For each image, the position each key of a function's domain moves to, unless no key moves.
 const getMovedPositions = (images: Images[], domain: Value[]) => {
   const positions = images.map((table) =>
     Int32Array.from(domain, (key) => {
@@ -7309,7 +7058,6 @@ const getMovedPositions = (images: Images[], domain: Value[]) => {
     : undefined;
 };
 
-// Whether a permutation can change a value of the type.
 const isPermutable = (images: Images[], type: Type, visited = new Set<Type>()): boolean => {
   const resolved = resolveType(type);
   if (visited.has(resolved)) return false;
@@ -7338,9 +7086,6 @@ const isPermutable = (images: Images[], type: Type, visited = new Set<Type>()): 
   }
 };
 
-// Writes the key of a value, or of its image under P where isPermuted, which a permutation can't
-// reorder. A set a permutation changes is its size and the sums of the hashes of its elements, and so
-// is a function with such keys, its pairs. The image needn't be built or sorted.
 const getKeyWriter = (
   program: Program,
   codec: Codec,
@@ -7437,8 +7182,6 @@ const getKeyWriter = (
   }
 };
 
-// TLC fingerprints a state under symmetry as the smallest of its images, so every state of an orbit
-// shares one. The tier keys a state by the smallest encoding of its images, which they share too.
 const getPermuteCode = (
   program: Program,
   images: Images[],
@@ -7573,8 +7316,6 @@ const getPermuteCode = (
   }
 };
 
-// Compares the image of a value with another as TLC orders them, building the image only of a set
-// or a function with keys, whose images TLC sorts.
 const getImageCompareCode = (
   program: Program,
   images: Images[],
@@ -7610,7 +7351,6 @@ const getImageCompareCode = (
   if (resolved.kind === "Fn") {
     const positions = getMovedPositions(images, resolved.domain);
     if (!positions) return getLoop("", index, resolved.range);
-    // The image takes the value at each position from the position the image moves there.
     const base = program.indexes.length;
     program.indexes.push(
       ...positions.map((targets) => {
@@ -7645,8 +7385,6 @@ const getImageCompareCode = (
   return `((${value}, ${against}) => { let c; ${chain.join(" ")} return 0; })(${code}, ${other})`;
 };
 
-// Whether an image of a value compares as it's read, without building the image. A function whose
-// domain an image keeps compares as its domain and then its values.
 const isComparedInPlace = (program: Program, images: Images[], resolved: Type) =>
   resolved.kind === "Seq" ||
   resolved.kind === "Fn" ||
@@ -7654,7 +7392,6 @@ const isComparedInPlace = (program: Program, images: Images[], resolved: Type) =
   (resolved.kind === "Map" && !isPermuted(program, images, resolved.keys)) ||
   (resolved.kind === "Rec" && resolved.shapes.length === 1);
 
-// Whether an image can change a value of the type, as getPermuteCode finds.
 const isPermuted = (
   program: Program,
   images: Images[],
@@ -7690,9 +7427,6 @@ const isPermuted = (
   }
 };
 
-// Adds to Z, for each atom in a value, a weight for where the atom is, scaled by a hash of the
-// values around it that no image moves. An image moves an atom's sum to its image, so every key
-// position an image can move shares one weight.
 const getSignatureCode = (
   program: Program,
   sites: { count: number },
@@ -7707,7 +7441,6 @@ const getSignatureCode = (
     const inner = getSignatureCode(program, sites, element, name, scale);
     return inner && `${getIndexedLoop(program, name, elements)} { ${inner} }`;
   };
-  // No image moves an integer, a boolean or a set of integers, which is a mask.
   const getScalarCode = (scalar: Type, scalarCode: string) => {
     const resolvedScalar = resolveType(scalar);
     if (resolvedScalar.kind === "Bool") return `(${scalarCode} ? 2 : 1)`;
@@ -7792,44 +7525,28 @@ const getSignatureCode = (
 interface CompiledSpec {
   init: ((emit: (state: Plain[]) => void) => void) | undefined;
   next: (state: Plain[], emit: (successor: Plain[], isUnchanged: boolean) => void) => void;
-  // A state predicate holds of a successor that has its parent's values of the variables it reads,
-  // since it held of the parent.
   invariants: ((state: Plain[], parent?: Plain[]) => boolean)[];
-  // Whether the steps from a state keep the action properties, which read its state functions once.
   actionProperties: ((state: Plain[]) => (next: Plain[]) => boolean) | undefined;
-  // Whether an atom of the temporal properties holds of a state, or of a step to next, given the
-  // values its template binds.
   liveAtoms: ((state: Plain[], next: Plain[], bound: Plain[]) => boolean)[];
   liveBindings: LiveBinding[];
-  // Writes whether each step atom holds of a step at its position, sharing the state functions they read.
   liveStep: (state: Plain[], next: Plain[], results: Int8Array) => void;
-  // Whether a step changes each atom's subscript, under split actions.
   liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
-  // The position of the split action that emitted the last successor.
   taken: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
-  // Sets hash to the sum of the hashes of the encodings of the state's variables. A variable the
-  // state shares with the one decoded last adds the hash of its bytes there.
   hash: (state: Plain[], arena: Arena, hash: Int32Array) => void;
-  // Reads the state at a cursor, and moves the cursor past it.
   decode: (cursor: Cursor) => Plain[];
-  // Writes the encoding of the class of states a state is in, under symmetry or a view.
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.
   represent: (state: Plain[]) => Plain[];
 }
 
-// The scope a temporal property's atom or an action property is evaluated in binds values, such as
-// a process of \A p, and an INSTANCE's substitutions.
 const getBoundValues = (program: Program, scope: Scope | undefined) => {
   const bound = new Map<string, BoundValue>();
   for (let current = scope; current !== undefined; current = current.parent) {
     const binding = current.binding;
     if (bound.has(current.name)) continue;
-    // An INSTANCE's substitution is a thunk that TLC evaluates by name where the module reads it.
-    // Evaluating Init may have run it already, in a state that a constant needn't read.
     if (
       binding.kind === "Thunk" &&
       binding.control === "Clear" &&
@@ -7847,15 +7564,12 @@ const getBoundValues = (program: Program, scope: Scope | undefined) => {
 
 type ThunkBinding = Extract<Scope["binding"], { kind: "Thunk" }>;
 
-// A value the scope binds, or an INSTANCE's substitution, which TLC evaluates by name where the
-// module reads it.
 interface BoundValue {
   name: string;
   value: Value | undefined;
   thunk: ThunkBinding | undefined;
 }
 
-// The tier's scope of bound values, where a parameter's code stands for the value at its index.
 const getAtomScope = (
   program: Program,
   bound: BoundValue[],
@@ -7895,7 +7609,6 @@ const getAtomScope = (
 const getCheckScope = (program: Program, scope: Scope | undefined): TierScope =>
   getAtomScope(program, getBoundValues(program, scope), new Map());
 
-// The template that an atom's code is, and the plains of the bound values its parameters stand for.
 interface LiveBinding {
   template: number;
   bound: Plain[];
@@ -7927,7 +7640,6 @@ const isSameScalarKind = (left: Value, right: Value) =>
       left.type === right.type
     : typeof left === typeof right;
 
-// The nodes an atom compiles. Each instance of a fairness condition builds its own <<A>>_v.
 const getAtomNodes = (atom: LiveAtom) => {
   if (atom.kind === "Enabled") {
     const step = atom.step;
@@ -7981,8 +7693,6 @@ const getLiveGroups = (
   return groups;
 };
 
-// A property through an INSTANCE binds the instance's substitutions once for the step it checks, as
-// TLC's SubstInNode does.
 const bindSubstitutions = (program: Program, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const scope = new Map(frame.scope);
@@ -8071,7 +7781,6 @@ const compileSpec = (
   const invariants = check.invariants.map((expression) => compilePredicate(expression));
   const constraints = check.constraints.map((expression) => compilePredicate(expression));
   const successor = program.variableTypes.map(() => getName(program, "n"));
-  // [A]_v holds when A does or v is unchanged.
   const getStateFunctionBindings = (variables: string[]): StateFunctionBindings[] =>
     [variables, successor].map((codes) => ({ variables: codes, names: [], bindings: new Map() }));
   const getStateFunctionNames = (stateFunctions: StateFunctionBindings[]) =>
@@ -8102,7 +7811,6 @@ const compileSpec = (
     return { frame, action: expectBool(compileValue(program, expression, frame)) };
   });
   const stepFunctions = getStateFunctionBindings(getVariableCodes(program));
-  // The step atoms share stepFunctions, which one function binds once for each step.
   const compileAtom = (
     atom: LiveAtom,
     scope: TierScope,
@@ -8123,7 +7831,6 @@ const compileSpec = (
     }
     const frame = { scope, primed: successor, variables, isNext: false, stateFunctions };
     if (atom.kind === "Enabled") {
-      // A fairness condition's step is <<A>>_v, whose successors are those of A that change v.
       const angle = atom.step.kind === "AngleAction" ? atom.step : undefined;
       const action = angle?.action ?? atom.step;
       const step = compileStep(
@@ -8151,8 +7858,6 @@ const compileSpec = (
       };
     }
     const unchanged = atom.subscript && compileUnchanged(program, atom.subscript, frame);
-    // The next-state action takes each step of the graph, so <<Next>>_v holds of a step that changes
-    // v, unless evaluating Next again shows.
     const isNext =
       atom.scope === check.scope &&
       atom.expression.kind === "Identifier" &&
@@ -8168,7 +7873,6 @@ const compileSpec = (
     };
   };
   const boundValues = temporalAtoms.map((atom) => getBoundValues(program, atom.scope));
-  // The atoms other than the step atoms share a template where they differ only in bound scalars.
   const groups = getLiveGroups(temporalAtoms, boundValues, check.scope)
     .map((members) => members.filter((member) => !stepPositions.includes(member)))
     .filter((members) => members.length > 0);
@@ -8218,8 +7922,6 @@ const compileSpec = (
     : [];
   program.variableTypes.forEach((type) => closeType(type));
   program.enabledTypes.forEach((type) => closeType(type));
-  // The template and bound values that each atom, by its position, evaluates with. A step atom's
-  // template, after the others, reads its result from the step function.
   const liveBindings: LiveBinding[] = [];
   stepPositions.forEach((position, index) => {
     liveBindings[position] = { template: templates.length + index, bound: [] };
@@ -8245,15 +7947,12 @@ const compileSpec = (
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
-  // A state predicate reads the state through the variables it unpacks, so each of its conjuncts
-  // holds of a successor with its parent's values of those.
   const getUnchanged = (body: string) => {
     const reads = new Set(
       [...body.matchAll(/\bv(\d+)\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
-    // A predicate that reads the level holds of a successor whatever its parent's values are.
     return /\b(state|parent|J)\b/.test(body)
       ? undefined
       : `parent !== undefined${[...reads].map((index) => ` && state[${index}] === parent[${index}]`).join("")}`;
@@ -8283,8 +7982,6 @@ const compileSpec = (
   };
   const writers = program.variableTypes.map((type, index) => getWriter(codec, type, `v${index}`));
   const readers = program.variableTypes.map((type) => getReader(codec, type));
-  // A successor keeps the values of its parent it doesn't change, so it copies their encodings from
-  // the parent's, where decode marks where each variable ends.
   const stateWriterCode = program.variableTypes
     .map((type, index) => {
       const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
@@ -8303,14 +8000,11 @@ const compileSpec = (
     .join(" ");
   const images = check.symmetry ?? [];
   const isSymmetricKey = images.length > 0 && !check.view;
-  // Any order of the variables keys an orbit, and one that compares cheap variables a permutation
-  // moves first leaves most images after a few bytes.
   const getKeyCost = (index: number) =>
     !isPermutable(images, program.variableTypes[index])
       ? Infinity
       : (hasVariableSize(program.variableTypes[index]) ? MAXIMUM_INTEGER : 0) +
         getFixedSize(program.variableTypes[index]);
-  // A view that is a tuple of variables equals another exactly when those variables do.
   const keyOrder = check.view
     ? [...new Set(getProjectedVariables(program, check.view, new Map()))]
     : program.variableTypes
@@ -8333,15 +8027,10 @@ const compileSpec = (
     (writer) =>
       `{ const b = n - W.start - m; ${writer} if (c === 0) { c = H.compareBytes(d, W.start + m + b, n, d, W.start + b); if (c > 0) continue images; } }`,
   );
-  // TLC evaluates the view of the smallest image of a state, which it finds comparing the variables
-  // in its order.
   const smallest = program.variableTypes.map(() => getName(program, "u"));
   const viewWriters = keyOrder.map((index) =>
     getWriter(codec, program.variableTypes[index], smallest[index]),
   );
-  // An image is smaller from the first variable it changes for the smaller, and equal before it. The
-  // variables after it note the image, and are built from it only when a comparison or the end
-  // reads them. One the comparison had to build keeps that image.
   const pending = program.variableTypes.map(() => getName(program, "g"));
   const built = getName(program, "b");
   const imageComparisons = check.variableOrder.map((index) => {
@@ -8398,7 +8087,6 @@ const compileSpec = (
         if (c < 0) { d.copyWithin(W.start, W.start + m, n); m = n - W.start - m; }
       }
       n = W.start + m;`;
-  // Emitting adds the comparers the code calls, so all of it is emitted before they are joined.
   const initCode = init?.();
   const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
   const invariantCodes = invariants.map(getStatePredicate);
@@ -8519,8 +8207,6 @@ const compileSpec = (
       return image === undefined ? id : (program.plains.ids.get(image) ?? unsupported());
     }),
   );
-  // A key is the smallest image among those whose sums of moved atoms, in a fixed order of the
-  // atoms, are smallest. Which images those are depends only on the state, so its orbit shares it.
   const moved = Int32Array.from(
     program.plains.values.flatMap((_value, id) =>
       atoms.some((table) => table[id] !== id) ? [id] : [],
@@ -8550,19 +8236,13 @@ const runCode = (program: Program, source: string, atoms: Int32Array[], preimage
   );
 
 interface Orbits {
-  // The moved atoms, each orbit's together in the order of the moved atoms.
   atoms: Int32Array;
   starts: Int32Array;
   order: Int32Array;
-  // The index of the image with each rank.
   images: Int32Array;
-  // After findSmallestImages, the index of an image whose sums are smallest, 0 when the identity's
-  // are.
   first: number;
 }
 
-// Ranks an arrangement of each orbit's atoms by its Lehmer code, so that every permutation of the
-// orbits has its own rank below the product of their factorials.
 const getArrangementRank = (arrangement: Int32Array, starts: Int32Array) => {
   let rank = 0;
   for (let orbit = 0; orbit + 1 < starts.length; orbit++) {
@@ -8586,8 +8266,6 @@ const reverse = (values: Int32Array, start: number, end: number) => {
   }
 };
 
-// Steps the atoms of order from start to end to their next arrangement in lexicographic order, or
-// back to the first after the last.
 const permute = (order: Int32Array, start: number, end: number) => {
   let pivot = end - 2;
   while (pivot >= start && order[pivot] > order[pivot + 1]) pivot--;
@@ -8604,8 +8282,6 @@ const permute = (order: Int32Array, start: number, end: number) => {
   return true;
 };
 
-// Steps each run of atoms that tie in sum, the last fastest, and returns false once all of their
-// arrangements were visited.
 const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) => {
   for (let orbit = starts.length - 2; orbit >= 0; orbit--) {
     for (let end = starts[orbit + 1]; end > starts[orbit];) {
@@ -8618,10 +8294,8 @@ const permuteTies = (sums: Int32Array, order: Int32Array, starts: Int32Array) =>
   return false;
 };
 
-// Comparing the sums under each of fewer images costs less than sorting the orbits.
 const MINIMUM_SORTED_IMAGES = 24;
 
-// The orbits of the moved atoms, when the images are every permutation of each orbit.
 const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
   if (preimages.length < MINIMUM_SORTED_IMAGES) return undefined;
   const moved = preimages[0];
@@ -8713,14 +8387,11 @@ const runPasses = <Result>(
     try {
       return pass(plains);
     } catch (error) {
-      // Init's types may be why a later step fails, so each later pass types the variables by the
-      // interpreter's initial states.
       const retry = (flags: Partial<Plains>) =>
         run({ ...plains, ids: new Map(), values: [], isInitCompiled: false, ...flags });
       if (error === INIT) return retry({});
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
-      // A second pass keeps the elements of tuples apart, which the first unifies as a sequence's.
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
       if (error === UNSUPPORTED && !plains.isVaried) return retry({ isVaried: true });
       if (error === UNKNOWN && !plains.isGuessed) return retry({ isGuessed: true });
@@ -8739,8 +8410,6 @@ const runPasses = <Result>(
       isInitCompiled: true,
     });
   } catch (error) {
-    // The interpreter reports these errors when it reruns the search, though not a search past the
-    // values its caller lets it store, which the interpreter stores more of.
     if (
       error === UNSUPPORTED ||
       error === UNKNOWN ||
@@ -8748,7 +8417,6 @@ const runPasses = <Result>(
       error === DEOPT ||
       (error instanceof TlaError && !(error instanceof TlaStoreLimitError)) ||
       isStackOverflow(error) ||
-      // Hosts such as Cloudflare Workers disallow code generation from strings.
       error instanceof EvalError
     ) {
       return undefined;
@@ -8803,9 +8471,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   );
   // Every variable of such a spec is assigned before TLC branches on the next-state relation.
   if (environment.variables.length === 0) return unsupported();
-  // A step that compileSpec rejects whatever the types rejects the spec before its initial states.
   if (isStreamedFirst(check.next, environment)) return unsupported();
-  // The initial states as bytes, so the interpreter's values for them need not stay alive.
   const initialBytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
   const initialStarts = { data: new Int32Array(1 << 10), size: 0 };
   if (!plains.isInitCompiled) {
@@ -8871,17 +8537,12 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   };
   const keys = createArena();
   const reader = { page: 0, data: keys.data, position: 0 };
-  // For each state expanded, a 1 bit for each new state it found and then a 0 bit, to rebuild the
-  // path to a deadlock or a violation. States are expanded in the order they are found, so the 0 bits
-  // before a state's 1 bit count the state it was found from.
   const isPathKept =
     check.isDeadlockChecked ||
     check.invariants.length > 0 ||
     check.actionProperties.length > 0 ||
     (check.liveness !== undefined && check.livenessCheck !== "off");
   const finds = { data: new Int32Array(isPathKept ? 1 << 11 : 0), size: 0 };
-  // TLC's fingerprints of the states, as low and high words in small pages, one list of pages for
-  // each top byte in signed order. Each list sorts alone, and none grows by copying.
   const fingerprints = Array.from({ length: 256 }, () => ({
     pages: new Array<Int32Array>(),
     size: 0,
@@ -8889,8 +8550,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
-  // A slot holds a 64-bit hash of a key and one more than the index of its state. Like TLC with its
-  // fingerprints, the search takes a state whose hash it has seen as seen.
   const table: StateTable = { slots: new Int32Array(3 << 17), mask: (1 << 17) - 1 };
   const keyHash = new Int32Array(2);
   const statistics = { generated: 0, distinct: 0, depth: 0 };
@@ -8912,8 +8571,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     return true;
   };
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
-  // The successor that violates an invariant or an action property, which ends the search, with the
-  // states then queued.
   const violations: { state: Plain[]; queued: number }[] = [];
   const grow = () => {
     const old = table.slots;
@@ -8935,7 +8592,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     hashWords(keys.words, keys.start >> 2, keys.size >> 2, keyHash);
     keys.size = keys.start;
   };
-  // Finds the index of the state whose key was just hashed, or adds it if isAdded and returns -1.
   const findState = (isAdded: boolean) => {
     const low = keyHash[0];
     const high = keyHash[1];
@@ -8977,17 +8633,11 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     page[offset + 1] = high;
     bucket.size += 2;
   };
-  // TLC's fingerprints of the states are taken a page at a time as the page is reused, until TLC
-  // would print its estimate of a collision from them, and from then on as the search reads them.
   let isFingerprintedOnRead = false;
-  // The reader reads the states again, so that compiled.decode sees one shape of cursor.
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
     while (reader.position < end) addFingerprint(compiled.decode(reader));
   };
-  // Returns the index of a state in the model, or -1 for a state outside it.
-  // TLC's fingerprint of each state stored, by its index, which orders the successors a liveness
-  // check adds.
   const liveFingerprints = { data: new Int32Array(check.liveness ? 1024 : 0), size: 0 };
   const addLiveFingerprint = (state: Plain[]) => {
     if (liveFingerprints.size === liveFingerprints.data.length) {
@@ -9001,7 +8651,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
     statistics.generated++;
     if (!isInModel(state, parent)) return -1;
-    // A step that changes no value leads back to the state it starts from, which is stored already.
     if (isUnchanged) return expanding.index;
     hashState(state);
     const found = findState(true);
@@ -9031,10 +8680,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     if (isFingerprintedOnRead) addFingerprint(state);
     return state;
   };
-  // The states on the path to a state, given the number of states expanded.
   const getPathIndexes = (index: number, expanded: number) => {
-    // A state's 1 bit comes after the one of the state it was found from, so one pass back over the
-    // bits of the states expanded finds the whole path.
     const indexes = [index];
     let bit = finds.size;
     let zeros = expanded;
@@ -9050,9 +8696,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     }
     return indexes.reverse();
   };
-  // Each state on the path is the first successor of the one before it with its key, as it was found.
   const getPath = (indexes: number[], first?: Plain[]) => {
-    // The constraints check each state of the path at its level, as the search did.
     const depth = getDepth(indexes[0]);
     const findFirst = (
       states: (emit: (state: Plain[]) => void) => void,
@@ -9099,13 +8743,11 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
         },
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
-        // Without symmetry, a state's index identifies it. With it, states of one class share it.
         isSame: isImaged ? isSame : () => true,
         setSource: () => {},
       },
       {
         getFingerprint: (successor) => liveFingerprints.data[successor.index],
-        // The successors of a state the search expanded are all stored.
         forEachActionSuccessors: (index, state, onSuccessors) => {
           const successors: LiveSuccessor<Plain[]>[] = [];
           program.level.value = getDepth(index) + 1;
@@ -9120,7 +8762,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       },
       environment.runtime.version !== "1.7.4",
     );
-  // The interpreter's initial states were checked as it found them.
   const holdsInitialPredicates = compiled.init ? check.holdsInitialPredicates : undefined;
   const valueReaders = holdsInitialPredicates
     ? program.variableTypes.map((type) => createValueReader(type, program.plains))
@@ -9142,7 +8783,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   } catch (error) {
     throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
   }
-  // A path starts from an initial state.
   if (!isPathKept) {
     initialBytes.data = new Uint8Array(0);
     initialStarts.data = new Int32Array(0);
@@ -9157,8 +8797,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     },
   );
   const level = { depth: 1, end: statistics.distinct };
-  // The search finds the states of each depth one after another, so the end of each depth's states
-  // gives the depth of any state.
   const depthEnds: number[] = [];
   const getDepth = (index: number) => {
     let depth = 1;
@@ -9186,8 +8824,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       expansion.newStates++;
       statistics.depth = Math.max(statistics.depth, level.depth + 1);
     }
-    // Like the interpreter, the search checks the invariants of a state it hasn't seen, and then the
-    // action properties of the step.
     const isViolated =
       ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
@@ -9253,8 +8889,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     compiled.next(state, onSuccessor);
     const isPeriodic = check.livenessCheck === "default";
     if (violations.length > 0) {
-      // After a violation the interpreter adds the state to the behavior graph with the successors
-      // it found, and reports a violation of a temporal property found as it adds it.
       if (
         live &&
         ((isPeriodic && live.findViolation()) || live.addState(index, state, liveSuccessors))
@@ -9271,9 +8905,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       });
     }
     const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
-    // Like TLC, the interpreter finds a violation of a temporal property early in the part of the
-    // graph it checks periodically, and a violation in a part stays one as the graph grows. At a
-    // deadlock it reports only a violation found as it adds the deadlocked state.
     if (isDeadlocked && isPeriodic && live?.findViolation()) deopt();
     if (isTakingSteps) {
       const indexSteps = new Map<number, number[]>();
@@ -9313,8 +8944,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
-  // With symmetry, a state stands for its class, so the cycle the tier finds may differ from the
-  // interpreter's.
   if (isImaged) deopt();
   const parents = new Int32Array(statistics.distinct);
   let expanded = 0;
@@ -9348,7 +8977,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     violation: undefined,
     lasso: {
       ...lasso,
-      // A state comes after the one it was found from, which was found before it.
       states: [...found.values()]
         .toSorted((left, right) => left.index - right.index)
         .map((entry) => ({

@@ -52,9 +52,7 @@ export interface LivenessChecker {
     tracing?: Environment,
     isExpanded?: boolean,
   ) => number[] | undefined;
-  // Whether some fair action is a call that Next splits into, whose steps each successor names.
   isTakingSteps: boolean;
-  // Notes a step that Next took through an action, before the state constraints exclude any.
   takeStep: (state: Value[], next: Value[], action: SpecAction) => void;
   storeState: (pending: number, index: number) => void;
   getStateCounts: () => number[];
@@ -62,8 +60,6 @@ export interface LivenessChecker {
   getViolatedProperties: (path: Value[][], cycleStart: number) => string[];
 }
 
-// The steps of the state that the search last expanded, by which the split actions of Next answer
-// the atoms of the fair actions they are calls of.
 interface Expansion {
   state: Value[] | undefined;
   isTaken: boolean;
@@ -94,7 +90,6 @@ export interface PeriodicGraph {
 
 export interface LiveGraph<State> extends PeriodicGraph {
   addInitialState: (index: number, state: State) => void;
-  // The path to an accepting node the state reaches, if any.
   addState: (
     index: number,
     state: State,
@@ -121,11 +116,8 @@ interface Tracing {
 }
 
 export interface LiveEvaluation<State> {
-  // Whether the atom at a position of getLiveAtoms holds of a state, or, for an action, of a step.
   holds: (position: number, state: State, next: State) => boolean;
-  // Writes 1 or 0 at the positions of the atoms of getStepAtoms it evaluates together for a step.
   holdsStep?: (state: State, next: State, results: Int8Array) => void;
-  // Whether a check's result for a state holds for every step from it.
   isShared: boolean;
   isSame: (left: State, right: State) => boolean;
   setSource: (source: number | undefined) => void;
@@ -137,7 +129,6 @@ interface Pool<Data extends Int32Array | Uint8Array> {
   create: (length: number) => Data;
 }
 
-// A check reads and fills the state atoms of a state in its row, which starts at offset.
 type Check<State> = (
   state: State,
   row: Int8Array,
@@ -148,8 +139,6 @@ type Check<State> = (
 interface BehaviorChecks<State> {
   states: Check<State>[];
   actions: Check<State>[];
-  // The state predicates of each tableau node, or, where its checks share results and it has only
-  // state atoms and their negations, each atom's id * 2 plus 1 if it must hold.
   nodes: (Check<State>[] | Int32Array)[];
 }
 
@@ -239,7 +228,6 @@ const writeToPool = <Data extends Int32Array | Uint8Array>(
   }
 };
 
-// An edge holds the results of the action checks as bits, in this many words.
 const getActionWords = (solution: Solution) => (solution.actionChecks.length + 31) >>> 5;
 
 const getActionMask = (solution: Solution, positions: number[]) => {
@@ -257,7 +245,7 @@ const hasActions = (actions: Int32Array, offset: number, mask: Int32Array) => {
 
 const NO_NODE = -1;
 
-// A Map holds at most 2^24 entries, so an open-addressing table of (state plus one, tableau node, node) triples finds each node.
+// A V8 Map holds at most 2^24 entries.
 interface NodeTable {
   slots: Int32Array;
   size: number;
@@ -375,7 +363,6 @@ const collectAtoms = (expression: LiveExpression, atoms: Set<LiveAtom>) => {
   }
 };
 
-// The atoms the checks of the solutions evaluate.
 export const getLiveAtoms = (solutions: Solution[]) => {
   const atoms = new Set<LiveAtom>();
   for (const solution of solutions) {
@@ -389,7 +376,6 @@ export const getLiveAtoms = (solutions: Solution[]) => {
   return [...atoms];
 };
 
-// The action atoms the checks of the solutions evaluate for every step.
 export const getStepAtoms = (solutions: Solution[]) =>
   new Set<LiveAtom>(
     solutions.flatMap((solution) =>
@@ -400,14 +386,12 @@ export const getStepAtoms = (solutions: Solution[]) =>
     ),
   );
 
-// The expressions the checks of the solutions evaluate.
 export const getLiveExpressions = (solutions: Solution[]) =>
   getLiveAtoms(solutions).flatMap((atom) =>
     getAtomExpressions(atom).map((item) => item.expression),
   );
 
 const isSharingResults = (formula: LiveExpression, environment: Environment) => {
-  // Each OrderOfSolution evaluates its own checks, and each evaluation charges the cost models that values keep.
   if (environment.coverage) return false;
   const formulaAtoms = new Set<LiveAtom>();
   collectAtoms(formula, formulaAtoms);
@@ -421,7 +405,7 @@ const isSharingResults = (formula: LiveExpression, environment: Environment) => 
     : !hasRepeatedEffects(environment);
 };
 
-// Liveness#findViolatedProperties translates each property again, which evaluates its constant parts again.
+// TLC translates each property again, which evaluates its constant parts again.
 const getViolatedProperties = (
   properties: TemporalProperty[],
   path: Value[][],
@@ -465,7 +449,6 @@ export const createLivenessChecks = (
     findTraceViolation: (trace, fingerprints) => {
       const lasso = findTraceLasso(trace, fingerprints, solutions, atoms, isShared);
       if (!lasso) return undefined;
-      // Liveness#findViolatedProperties reports a property it fails to evaluate on the lasso and goes on.
       const failures: TlaEvaluationError[] = [];
       const violated = getViolatedProperties(
         properties,
@@ -479,11 +462,6 @@ export const createLivenessChecks = (
   };
 };
 
-// A fair action <<A>>_v takes a step of the graph that changes v when A is a call that Next
-// splits into, or a disjunction or a constantly bounded \E of such calls, and one of those calls
-// took the step, and ENABLED <<A>>_v holds when one took a step from the state, constrained or
-// not, as its enumeration in Tool#enabled would find it, unless the call branches where Next
-// stops at the first branch that holds.
 export const getStepTakers = (
   liveAtoms: LiveAtom[],
   actions: SpecAction[] | undefined,
@@ -604,7 +582,6 @@ export const createLivenessChecker = (
       traceWith(replay, () => graph.addInitialState(index, state)),
     addState: (index, state, successors, replay, isExpanded = false) => {
       startExpansion(state);
-      // Each step names its action once the search splits Next, unless it stopped part way.
       expansion.isTaken =
         isExpanded &&
         replay === undefined &&
@@ -661,7 +638,6 @@ export const createLiveGraph = <State>(
   const getPosition = (atom: LiveAtom) => positions.get(atom) ?? -1;
   const holdsStep = evaluation.holdsStep;
   const stepAtoms = getStepAtoms(solutions);
-  // The results of the atoms that holdsStep evaluated for the step checkAction checks, or -1.
   const stepResults = new Int8Array(positions.size);
   let isStepEvaluated = false;
   const holdsStepAtom =
@@ -675,7 +651,6 @@ export const createLiveGraph = <State>(
       const result = stepResults[position];
       return result === -1 ? holds(position, state, next) : result === 1;
     });
-  // The state atoms by the id of their cell in a row, with the position of each.
   const stateAtoms = new Map<LiveState | LiveEnabled, number>();
   const atomPositions: number[] = [];
   const getAtomId = (atom: LiveState | LiveEnabled) => {
@@ -696,13 +671,8 @@ export const createLiveGraph = <State>(
     const operands = expression.operands.map(getLiterals);
     return operands.every((operand) => operand !== undefined) ? operands.flat() : undefined;
   };
-  // The rows of states, one after another, hold whether each state atom holds of a state: 1 or 0,
-  // or -1 before it is evaluated.
   const createRows = (count: number) => new Int8Array(count * stateAtoms.size).fill(-1);
-  // The edge rows of steps hold the result of each action check, shared by the behaviors that
-  // check it.
   const createEdgeRows = (count: number) => new Int8Array(count * actionIds.size).fill(-1);
-  // Unless the checks share results, each check evaluates its atoms afresh.
   const runCheck = (
     check: Check<State>,
     state: State,
@@ -875,7 +845,6 @@ export const createLiveGraph = <State>(
           isLate,
           isLate,
         );
-      // A late expansion draws no edge to the other nodes of its own state.
       return [...(isLate && step === 0 ? [] : [write]), ...(children.get(target) ?? [])];
     });
     if (isLate) lateWrites.push({ node, writes });
@@ -903,7 +872,6 @@ export const createLiveGraph = <State>(
       setSource(undefined);
     }
   };
-  // Writes the result of each action check of the step to successor at resultOffset in results.
   const checkAction = (
     behavior: BehaviorGraph<State>,
     source: number,
@@ -1031,7 +999,6 @@ export const createLiveGraph = <State>(
     if (!hasState(behavior, state)) behavior.stateCount++;
     return linkNode(behavior, state, tableauNode, pushNode(behavior, state, tableauNode));
   };
-  // The action results of the edge to each target are at its position in actions.
   const writeNode = (
     behavior: BehaviorGraph<State>,
     node: number,
@@ -1059,9 +1026,7 @@ export const createLiveGraph = <State>(
     behavior.selfEdges[node] = self === -1 ? NO_NODE : start + self;
   };
 
-  // TLC iterates a state's successors and the state itself in the slot order of a SetOfStates, a hash set whose capacity grows with every set that outgrows it.
-  // Each slot holds a candidate's position plus one, with the state itself after its successors,
-  // or 0 when it is empty.
+  // TLC iterates in the slot order of a SetOfStates, a hash set whose capacity grows with use.
   let successorSlots = new Int32Array(0);
   const insertSuccessor = (
     successors: LiveSuccessor<State>[],
@@ -1170,7 +1135,6 @@ export const createLiveGraph = <State>(
       actions.push(0);
       if (existing === undefined) expandLate(behavior, tableau, state, index, target, row, offset);
     }
-    // The results of the step to the state itself come first, then those of each successor.
     const actionBatches = [selfResults];
     const stepBatches: LiveSuccessor<State>[][] = [];
     let stepCount = 1;
@@ -1251,7 +1215,6 @@ export const createLiveGraph = <State>(
     state: State,
   ) => {
     const atomCount = stateAtoms.size;
-    // Whether each successor is consistent with each tableau node, node by node.
     const consistency = new Uint8Array(tableau.nodes.length * set.length);
     setSource(index);
     try {
@@ -1683,7 +1646,6 @@ export const createLiveGraph = <State>(
     addState: (index, state, successors, isRerun) => {
       const set = getSuccessorSet(index, state, successors);
       const rows = createRows(set.length);
-      // The set holds the state itself, as a successor of the same index, next to the states a VIEW or SYMMETRY merges with it.
       let offset = 0;
       for (let position = 0; position < set.length; position++) {
         const successor = set[position];
