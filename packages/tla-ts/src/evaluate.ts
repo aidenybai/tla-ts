@@ -912,6 +912,7 @@ const isKeptLazyFunction = (value: Value): value is KeptLazyFunctionValue =>
 const keepLambda = (lambda: LazyFunction) => Object.assign(lambda.value, { lambda });
 
 // TLC runs a FcnLambdaValue's body as an action only until toFcnRcd builds its record.
+// Deviation from TLC: it also runs the body of a FcnLambdaValue that an EXCEPT changed, which drops the change (upstream issue 1515), but the copy has no lambda here.
 export const getLazyFunction = (value: Value) =>
   isKeptLazyFunction(value) && value.enumerated === undefined ? value.lambda : undefined;
 

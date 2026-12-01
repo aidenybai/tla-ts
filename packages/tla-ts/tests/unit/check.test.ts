@@ -345,6 +345,47 @@ describe("check matches TLC", () => {
     },
   );
 
+  // Deviation from TLC: it runs the body of a lazy function that an EXCEPT changed and drops the change, so it finds no error in these.
+  it("checks the Github1515 models as TLC's ignored tests for them expect", async () => {
+    const enabled = await checkFixture("github1515", "Github1515Enabled");
+    expect([
+      enabled.status,
+      enabled.violation?.trace.map((step) => formatState(step.state)),
+    ]).toEqual(["invariant-violation", ["pc = 0\n"]]);
+    const results = await Promise.all(
+      ["Initial", "Nested", "Successor", "Liveness"].map(async (name) => {
+        const result = await checkFixture("github1515", `Github1515${name}`);
+        return [
+          name,
+          result.status,
+          result.generatedStates,
+          result.distinctStates,
+          result.depth,
+          result.violation?.trace.map((step) => formatState(step.state)),
+          result.violation?.loopStart,
+        ];
+      }),
+    );
+    expect(results).toEqual([
+      ["Initial", "invariant-violation", 3, 3, 2, ["pc = 0\n", "pc = 2\n"], undefined],
+      ["Nested", "invariant-violation", 2, 2, 2, ["pc = 0\n", "pc = 1\n"], undefined],
+      [
+        "Successor",
+        "invariant-violation",
+        3,
+        3,
+        3,
+        [
+          "/\\ f = <<FALSE, FALSE>>\n/\\ pc = 0\n",
+          "/\\ f = <<FALSE, TRUE>>\n/\\ pc = 1\n",
+          "/\\ f = <<FALSE, TRUE>>\n/\\ pc = 2\n",
+        ],
+        undefined,
+      ],
+      ["Liveness", "liveness-violation", 2, 1, 1, ["pc = 0\n"], 0],
+    ]);
+  });
+
   it("selects the path of an EXCEPT through a lazy function without converting a lazy new value, as TLC's Value#select does", async () => {
     const prints: string[] = [];
     const result = await check({
