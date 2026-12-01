@@ -16,6 +16,7 @@ import {
   TlaStackOverflowError,
   TlaSyntaxError,
   createStackOverflowError,
+  getErrorCode,
   getUnexpectedException,
   isStackOverflow,
   STACK_OVERFLOW_MESSAGE,
@@ -234,9 +235,6 @@ const JAVA_FILE_ERRORS: Record<string, string> = {
   EACCES: "Permission denied",
 };
 
-const getErrorCode = (error: unknown) =>
-  error instanceof Error && "code" in error ? String(error.code) : undefined;
-
 const toJavaFileError = (path: string, error: unknown) => {
   const code = getErrorCode(error);
   const reason = code === undefined ? undefined : JAVA_FILE_ERRORS[code];
@@ -264,7 +262,9 @@ const writeJavaFile = (path: string, content: string | Uint8Array) => {
 const makeJavaDirectory = (path: string) => {
   try {
     fileSystem.mkdirSync(path, { recursive: true });
-  } catch {}
+  } catch (error) {
+    if (getErrorCode(error) === undefined) throw error;
+  }
 };
 
 const createMetadir = (args: TlcArguments) => {
@@ -695,7 +695,8 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   if (dumpPath !== undefined) {
     try {
       fileSystem.writeFileSync(dumpPath, dump?.dot ? getDotHeader(dump, version) : "");
-    } catch {
+    } catch (error) {
+      if (getErrorCode(error) === undefined) throw error;
       console.log(`Error: Unable to write to file ${dumpPath}`);
       return printCommandLineError(
         parsed.isTool,

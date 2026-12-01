@@ -8,7 +8,8 @@ const isNamedZone = (text: string) => {
   if (/^[+-]\d/.test(text) || text.length < 2) return false;
   try {
     return !/^[+-]/.test(new Temporal.ZonedDateTime(0n, text).timeZoneId);
-  } catch {
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
     return false;
   }
 };
@@ -164,7 +165,8 @@ const rejected = numbered.flatMap((prefix) =>
       try {
         Reflect.construct(Temporal.ZonedDateTime, [0n, name]);
         return false;
-      } catch {
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
         return true;
       }
     }),

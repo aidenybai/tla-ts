@@ -4,6 +4,7 @@ import type { ModuleOperator } from "../check";
 import { parseJavaDouble } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
 import { MAXIMUM_INTEGER } from "../values";
+import { getErrorCode } from "../errors";
 
 export interface TlcArguments {
   specs: string[];
@@ -309,7 +310,8 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
     apply: (parsed, path) => {
       try {
         fileSystem.closeSync(fileSystem.openSync(path, "w"));
-      } catch {
+      } catch (error) {
+        if (getErrorCode(error) === undefined) throw error;
         return "Error: Failed to create user output log file.";
       }
       parsed.userFile = path;

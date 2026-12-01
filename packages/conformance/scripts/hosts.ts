@@ -24,6 +24,7 @@ import {
 } from "./tlapm";
 import { normalizeFile, normalizeTranscript } from "./transcript";
 import { getValueFileText } from "./value-file";
+import { MissingCommandError } from "./errors";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 
@@ -336,7 +337,7 @@ export const runTest = async (
   limits: Limits = {},
 ): Promise<HostResult> => {
   const command = getSuiteCommand(host, test);
-  if (!command) throw new Error(`The host has no command for ${test.id}`);
+  if (!command) throw new MissingCommandError(`The host has no command for ${test.id}`);
   const directory = realpathSync(mkdtempSync(join(tmpdir(), "conformance-")));
   try {
     copyIncludes(test, directory);

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, extname, join, relative } from "node:path";
 import { dump, load } from "js-yaml";
 import { BACKEND_VERDICTS, getBackend, TLAPM_OUTCOME_EXITS } from "./tlapm";
+import { SuiteFileError } from "./errors";
 
 export const SUITE_DIRECTORY = join(import.meta.dirname, "../test");
 
@@ -92,7 +93,7 @@ const EXPRESSION_CONTEXTS = [
 
 const appendToModule = (source: string, text: string) => {
   const end = [...source.matchAll(new RegExp(MODULE_END, "gm"))].at(-1)?.index;
-  if (end === undefined) throw new Error("The test has no module end line");
+  if (end === undefined) throw new SuiteFileError("The test has no module end line");
   return `${source.slice(0, end)}${text}\n${source.slice(end)}`;
 };
 

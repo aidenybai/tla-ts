@@ -848,9 +848,8 @@ export const ANY_SET: InfiniteSetValue = { kind: "InfiniteSet", name: "Any" };
 const describeAnyComparison = (other: Value) =>
   `Attempted to compare ANY with the value\n${prettyPrint(formatValue(other))}`;
 
-const compareAny = (other: Value): never => {
-  throw new TlaModuleError(getAttemptMessage(describeAnyComparison, other));
-};
+const createAnyComparisonError = (other: Value) =>
+  new TlaModuleError(getAttemptMessage(describeAnyComparison, other));
 
 const isHashed = (value: SetValue | FunctionValue) =>
   value.fingerprint !== 0 || (value.hash !== 0 && value.hash !== UNFINGERPRINTABLE_HASH);
@@ -868,7 +867,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
     case "SequenceSet":
       return compareWithItself(value.base, false);
     case "InfiniteSet":
-      if (value === ANY_SET) compareAny(value);
+      if (value === ANY_SET) throw createAnyComparisonError(value);
       return true;
     case "LazyFunction":
       return compareWithItself(toFiniteFunction(value), isEquality);
@@ -964,7 +963,8 @@ export const compareValues = (left: Value, right: Value): number => {
       checkModelValueTypes(left, right, false);
       return leftKind === "ModelValue" ? -1 : 1;
     }
-    if (left === ANY_SET || right === ANY_SET) return compareAny(left === ANY_SET ? right : left);
+    if (left === ANY_SET || right === ANY_SET)
+      throw createAnyComparisonError(left === ANY_SET ? right : left);
     if (
       (leftKind === "SequenceSet" && rightKind === "SequenceSet") ||
       (leftKind === "Subset" && rightKind === "Subset")

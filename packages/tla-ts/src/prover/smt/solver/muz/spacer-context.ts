@@ -14,7 +14,7 @@ import type { Rule } from "./dl-rule";
 import type { RuleSet } from "./dl-rule-set";
 import { mkLemmaGeneralizers, type LemmaGeneralizer } from "./spacer-generalizers";
 import { SpacerManager } from "./spacer-manager";
-import { gpdrCreateSplitChildren, gpdrSolveCore } from "./spacer-pdr";
+import { gpdrSolveCore } from "./spacer-pdr";
 import { IucSolver, PropSolver } from "./spacer-prop-solver";
 import {
   computeImplicantLiterals,
@@ -1370,7 +1370,8 @@ export class SpacerContext {
       ...pt.getAuxVars(rule),
     ];
     phi = pt.mbp(vars, phi, model, this.isUsingGroundPob);
-    if (this.isUsingGpdr && predicates.length > 1) return gpdrCreateSplitChildren();
+    if (this.isUsingGpdr && predicates.length > 1)
+      throw new SmtUnsupportedError("gpdr on rules with several predecessors");
     const derivation = new Derivation(pob, phi, vars);
     for (let index = 0; index < predicates.length; index++) {
       const premisePt = this.getPredTransformer(predicates[index]);

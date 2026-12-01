@@ -1,4 +1,4 @@
-import { TlaJavaException, TlaUnsupportedError } from "../errors";
+import { TlaInvariantError, TlaJavaException, TlaUnsupportedError } from "../errors";
 import { setExitCode } from "../exit-codes";
 import { trimJava } from "../java-string";
 import type { TlcVersion } from "../tlc/version";
@@ -511,7 +511,7 @@ const exportSpecification = (
         const module = node.module;
         if (body === undefined && isTlc174) throw getNullPointerException(JAVA_CALLS.body);
         if (body === undefined || module === undefined) {
-          throw new Error(`The definition of ${node.name} has no body`);
+          throw new TlaInvariantError(`The definition of ${node.name} has no body`);
         }
         return withLevel(
           createElement("UserDefinedOpKind", [
@@ -764,7 +764,7 @@ const exportSpecification = (
         const object = node.except.operands[0];
         const components = node.component.operands[0];
         if (object === undefined || components === undefined) {
-          throw new Error("An @ refers to an incomplete EXCEPT");
+          throw new TlaInvariantError("An @ refers to an incomplete EXCEPT");
         }
         return withLevel(
           createElement("AtNode", [

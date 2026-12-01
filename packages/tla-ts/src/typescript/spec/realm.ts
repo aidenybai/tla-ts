@@ -85,7 +85,8 @@ const isConstructor = (value: unknown) => {
   try {
     Reflect.construct(String, [], value);
     return true;
-  } catch {
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error;
     return false;
   }
 };
@@ -190,7 +191,8 @@ export const recordHostRealm = (library: Library): HostRealm => {
     const canonical = (() => {
       try {
         return Intl.getCanonicalLocales(tag)[0];
-      } catch {
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
         return undefined;
       }
     })();
@@ -292,7 +294,8 @@ export const recordHostRealm = (library: Library): HostRealm => {
       try {
         Reflect.construct(zoned, [0n, name]);
         return false;
-      } catch {
+      } catch (error) {
+        if (Reflect.get(Object(error), "name") !== "RangeError") throw error;
         return true;
       }
     },

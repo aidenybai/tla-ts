@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { listTest262Files, TEST262_DIRECTORY } from "./corpora";
+import { RecordingError } from "./errors";
 
 const CALENDARS = ["chinese", "dangi"];
 const FIRST_YEAR = 1800;
@@ -40,7 +41,8 @@ const getYear = (calendar: string, year: number) => {
       0,
     );
     return [year, getEpochDays(first), leap, long];
-  } catch {
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
     return undefined;
   }
 };
@@ -48,7 +50,7 @@ const getYear = (calendar: string, year: number) => {
 const getMonthDays = (calendar: string) =>
   Array.from({ length: 24 }, (_value, index) => {
     const monthCode = `M${String((index >> 1) + 1).padStart(2, "0")}${index % 2 === 1 ? "L" : ""}`;
-    return Array.from({ length: 30 }, (innerValue, position) => {
+    return Array.from({ length: 30 }, (_innerValue, position) => {
       const day = position + 1;
       const result = Temporal.PlainMonthDay.from({ calendar, monthCode, day });
       const isKept = result.monthCode === monthCode && result.day === day;
@@ -56,12 +58,13 @@ const getMonthDays = (calendar: string) =>
         try {
           Temporal.PlainMonthDay.from({ calendar, monthCode, day }, { overflow: "reject" });
           return false;
-        } catch {
+        } catch (error) {
+          if (!(error instanceof RangeError)) throw error;
           return true;
         }
       })();
       if (isKept === isRejected)
-        throw new Error(`${calendar} ${monthCode} ${day} rejects a kept day`);
+        throw new RecordingError(`${calendar} ${monthCode} ${day} rejects a kept day`);
       const date = Temporal.PlainDate.from(result.toString({ calendarName: "never" }));
       return [
         getEpochDays(date),

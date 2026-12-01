@@ -17,7 +17,13 @@ import {
 } from "../exit-codes";
 import { getJsTlaRuntime } from "../compile";
 import { parseConfig } from "../config";
-import { TlaError, TlaLinkError, TlaSharedBaseError, TlaStrippingError } from "../errors";
+import {
+  isStackOverflow,
+  TlaError,
+  TlaLinkError,
+  TlaSharedBaseError,
+  TlaStrippingError,
+} from "../errors";
 import { KEY_SEPARATOR } from "../resolve";
 import type { CheckBase } from "../search";
 import type { TlcVersion } from "../tlc/version";
@@ -561,7 +567,8 @@ export const compileSharedProgram = async (
       const plan = planModel(source, path, runtime, undefined, true, setBound);
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
-    } catch {
+    } catch (error) {
+      if (!(error instanceof TlaError) && !isStackOverflow(error)) throw error;
       return undefined;
     }
   });
