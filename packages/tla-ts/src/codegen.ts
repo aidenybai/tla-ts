@@ -634,8 +634,9 @@ const walkApplyHead = (
     walkHead(args[0], names, walk, true);
     return false;
   }
-  if (callee.isLazy || !args.every((arg) => isValueArgument(arg, environment))) return false;
-  args.every((arg) => walkHead(arg, names, walk, isKeptLazy));
+  if (callee.isLazy || !args.every((argument) => isValueArgument(argument, environment)))
+    return false;
+  args.every((argument) => walkHead(argument, names, walk, isKeptLazy));
   return false;
 };
 
@@ -782,14 +783,14 @@ const generateApply = (
       )
     ) {
       const values = reads.map((read) => generateExpression(generator, args[read.index], frame));
-      const bindings = args.flatMap((arg, index) =>
+      const bindings = args.flatMap((argument, index) =>
         reads.some((read) => read.index === index)
           ? []
-          : [generateArgumentBinding(generator, arg, frame)],
+          : [generateArgumentBinding(generator, argument, frame)],
       );
       return `${code}.strict(${[frame.context, ...values, ...bindings].join(", ")})`;
     }
-    const bindings = args.map((arg) => generateArgumentBinding(generator, arg, frame));
+    const bindings = args.map((argument) => generateArgumentBinding(generator, argument, frame));
     return `${code}.call(${[frame.context, ...bindings].join(", ")})`;
   }
   if (builtin?.kind !== "Builtin") return generateDelegate(generator, expression, frame);
@@ -832,9 +833,11 @@ const generateApply = (
   }
   if (
     !builtin.isLazy &&
-    args.every((arg) => arg.kind === "Lambda" || isGeneratedValue(arg, frame, environment))
+    args.every(
+      (argument) => argument.kind === "Lambda" || isGeneratedValue(argument, frame, environment),
+    )
   ) {
-    return `${addReference(generator, builtin)}.evaluate([${args.map((arg) => (arg.kind === "Lambda" ? generateLambda(generator, arg, frame) : generateExpression(generator, arg, frame))).join(", ")}], ${frame.context})`;
+    return `${addReference(generator, builtin)}.evaluate([${args.map((argument) => (argument.kind === "Lambda" ? generateLambda(generator, argument, frame) : generateExpression(generator, argument, frame))).join(", ")}], ${frame.context})`;
   }
   return generateDelegate(generator, expression, frame);
 };
@@ -1002,7 +1005,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
               ? JSON.stringify(step.name)
               : step.args.length === 1
                 ? generate(step.args[0], bodyFrame)
-                : `tuple([${step.args.map((arg) => generate(arg, bodyFrame)).join(", ")}])`,
+                : `tuple([${step.args.map((argument) => generate(argument, bodyFrame)).join(", ")}])`,
           );
           const previous = createLocal(generator);
           const isFound = createLocal(generator);
@@ -1024,7 +1027,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       const error = describeMissing ? `, ${addReference(generator, describeMissing)}` : "";
       if (expression.args.length === 1)
         return `apply(${functionCode}, ${generate(expression.args[0])}${error})`;
-      return `apply(${functionCode}, tuple([${expression.args.map((arg) => generate(arg)).join(", ")}])${error})`;
+      return `apply(${functionCode}, tuple([${expression.args.map((argument) => generate(argument)).join(", ")}])${error})`;
     }
     case "FieldAccess":
       return `${addReference(generator, getFieldSelector(expression))}(${generate(expression.record)})`;
@@ -1331,10 +1334,13 @@ const generateTailStatement = (
     return `{ ${declarations} ${generateTailStatement(generator, expression.body, bodyFrame, loop)} }`;
   }
   if (expression.kind !== "Apply") return "";
-  const bindings = expression.args.map((arg) =>
-    loop.isRuntime && arg.kind !== "Identifier" && arg.kind !== "String" && arg.kind !== "Number"
-      ? `valueBinding(${generateExpression(generator, arg, frame)})`
-      : generateArgumentBinding(generator, arg, frame),
+  const bindings = expression.args.map((argument) =>
+    loop.isRuntime &&
+    argument.kind !== "Identifier" &&
+    argument.kind !== "String" &&
+    argument.kind !== "Number"
+      ? `valueBinding(${generateExpression(generator, argument, frame)})`
+      : generateArgumentBinding(generator, argument, frame),
   );
   const assignments = bindings.map((binding, index) => `${loop.parameters[index]} = ${binding};`);
   const turn = loop.isRuntime ? "" : ` if (++turn === ${TAIL_CALL_LIMIT}) overflow();`;

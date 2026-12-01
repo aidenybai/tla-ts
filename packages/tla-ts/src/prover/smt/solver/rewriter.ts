@@ -184,8 +184,8 @@ export class Rewriter extends RewriterTpl {
   rewrite(expr: number) {
     try {
       return super.rewrite(expr);
-    } catch (caught) {
-      const error = toSmtMemoryOutError(caught);
+    } catch (innerError) {
+      const error = toSmtMemoryOutError(innerError);
       // The Z3 shell exits where it runs out of memory, so th_rewriter's catch never sees it.
       if (
         !(error instanceof TlaError) ||

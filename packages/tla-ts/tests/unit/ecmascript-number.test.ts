@@ -59,7 +59,7 @@ const encodeNumber = (value: number) => {
 };
 
 const encodeString = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
 const encodeLessThan = (left: number, right: number) =>
   Number.isNaN(left) || Number.isNaN(right) ? '"undefined"' : `${left < right}`.toUpperCase();
@@ -188,7 +188,7 @@ const VALUES = [...SPECIAL_VALUES, ...RANDOM_VALUES];
 
 const PAIR_VALUES = [
   ...SPECIAL_VALUES.slice(0, 28),
-  ...RANDOM_VALUES.filter((_, index) => index % 4 === 0),
+  ...RANDOM_VALUES.filter((_value, index) => index % 4 === 0),
 ];
 
 const PAIRS = PAIR_VALUES.flatMap((left) => PAIR_VALUES.map((right) => [left, right] as const));
@@ -201,7 +201,7 @@ const loadModule = (name: string) => {
 const getFailures = async (checks: NumberCheck[]) => {
   const assumptions = Array.from(
     { length: Math.ceil(checks.length / CHECKS_PER_ASSUME) },
-    (_, index) =>
+    (_value, index) =>
       `ASSUME PrintT(<<${checks
         .slice(index * CHECKS_PER_ASSUME, (index + 1) * CHECKS_PER_ASSUME)
         .map((innerCheck) => `${innerCheck.actual} = ${innerCheck.expected}`)
@@ -218,7 +218,7 @@ const getFailures = async (checks: NumberCheck[]) => {
   const outcomes = printed.join("\n").match(/TRUE|FALSE/g) ?? [];
   expect(outcomes).toHaveLength(checks.length);
   return checks
-    .filter((_, index) => outcomes[index] === "FALSE")
+    .filter((_value, index) => outcomes[index] === "FALSE")
     .map((innerCheck) => innerCheck.name);
 };
 
@@ -607,10 +607,10 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
 
   it("reads strings with StrToNum as StringToNumber does", async () => {
     const strings = [
-      ...Array.from({ length: 1500 }, (_, index) => String(index)),
-      ...Array.from({ length: 200 }, (_, index) => String(index * 5_368_709)),
-      ...Array.from({ length: 300 }, (_, index) => `-${index * 3_578_183}`),
-      ...Array.from({ length: 100 }, (_, index) => `+${index}`),
+      ...Array.from({ length: 1500 }, (_value, index) => String(index)),
+      ...Array.from({ length: 200 }, (_value, index) => String(index * 5_368_709)),
+      ...Array.from({ length: 300 }, (_value, index) => `-${index * 3_578_183}`),
+      ...Array.from({ length: 100 }, (_value, index) => `+${index}`),
       ...[
         2 ** 30 - 1,
         2 ** 30,
@@ -715,7 +715,7 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     ],
     ["half-integral", [0.5, -0.5, 1.5, 2.5, -2.5]],
     ["other nonintegral", [0.1, 1 / 3, -2 / 3, 0.25, Number.EPSILON, 1e-300]],
-  ])("exponentiates with %s exponents", async (_, exponents) => {
+  ])("exponentiates with %s exponents", async (_value, exponents) => {
     const bases = [
       ...SPECIAL_VALUES.slice(0, 22),
       Number.MAX_VALUE,

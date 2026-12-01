@@ -76,7 +76,7 @@ const SHARED_LENGTH = 40;
 
 const getNumberKey = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
 
-const attempt = <T>(run: () => T) => {
+const attempt = <Result>(run: () => Result) => {
   try {
     return run();
   } catch {
@@ -196,8 +196,8 @@ const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
     }
     if (ts.isNewExpression(inner) || ts.isCallExpression(inner)) {
       const args = (inner.arguments ?? []).map(evaluate);
-      if (args.some((arg) => arg === undefined)) return undefined;
-      const values = args.map((arg) => arg?.value);
+      if (args.some((argument) => argument === undefined)) return undefined;
+      const values = args.map((argument) => argument?.value);
       if (ts.isNewExpression(inner)) {
         const callee = evaluate(inner.expression);
         return typeof callee?.value === "function"
@@ -1411,7 +1411,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         parts.get(answer) ?? answer,
       ] as const,
   );
-  const tables = Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_, index) => ({
+  const tables = Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_value, index) => ({
     name: `IntlTable${index + 1}`,
     entries: shared.slice(index * TABLE_SIZE, (index + 1) * TABLE_SIZE),
   }));

@@ -17,7 +17,7 @@ import {
   functionOf,
   ifThen,
   letIn,
-  num,
+  numeral,
   onLine,
   type Operand,
   parenthesized,
@@ -111,7 +111,7 @@ export interface SpecializedProgram {
 }
 
 const getUnits = (text: string) =>
-  tuple(Array.from({ length: text.length }, (_, index) => num(text.charCodeAt(index))));
+  tuple(Array.from({ length: text.length }, (_value, index) => numeral(text.charCodeAt(index))));
 
 const getStr = (text: string) => apply("Str", [getUnits(text)]);
 
@@ -141,7 +141,7 @@ const getConstant = (code: Code) => {
 const getLimbs = (value: bigint) => {
   const limbs: number[] = [];
   for (let rest = value; rest > 0n; rest >>= 15n) limbs.push(Number(rest & 32767n));
-  return tuple(limbs.map(num));
+  return tuple(limbs.map(numeral));
 };
 
 const getNumberRecord = (
@@ -154,9 +154,9 @@ const getNumberRecord = (
   recordOf([
     ["k", string(kind)],
     ["neg", getBool(isNegative)],
-    ["i", num(integer)],
+    ["i", numeral(integer)],
     ["m", getLimbs(mantissa)],
-    ["e", num(exponent)],
+    ["e", numeral(exponent)],
   ]);
 
 export const getNumber = (value: number) => {
@@ -187,7 +187,7 @@ export const getNumber = (value: number) => {
   );
 };
 
-const getBool = (value: boolean) => ref(value ? "TRUE" : "FALSE");
+const getBool = (isTrue: boolean) => ref(isTrue ? "TRUE" : "FALSE");
 
 const getCompletion = (type: string, value: Operand, target: Operand) =>
   apply("Completion", [string(type), value, target]);
@@ -640,7 +640,7 @@ const getDispatch = (
   if (low === high) return getArm(low);
   const middle = Math.floor((low + high) / 2);
   return ifThen(
-    apply("<=", [id, num(middle)]),
+    apply("<=", [id, numeral(middle)]),
     getDispatch(id, low, middle, getArm),
     getDispatch(id, middle + 1, high, getArm),
   );
@@ -1023,7 +1023,11 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    return tuple([num(file), num(position.line + 1), num(position.character + 1 - wrapper)]);
+    return tuple([
+      numeral(file),
+      numeral(position.line + 1),
+      numeral(position.character + 1 - wrapper),
+    ]);
   };
 
   const getPrintedText = (node: ts.Expression) =>
@@ -1048,9 +1052,9 @@ export const specialize = (
       throw new TlaTypeScriptError("tla-ts can't find the source text of this code", node);
     }
     return tuple([
-      num(fileNumbers.get(node.getSourceFile()) ?? 0),
-      num(segment.at + range.start - segment.start + 1),
-      num(segment.at + range.end - segment.start),
+      numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
+      numeral(segment.at + range.start - segment.start + 1),
+      numeral(segment.at + range.end - segment.start),
     ]);
   };
 
@@ -1068,10 +1072,10 @@ export const specialize = (
         `CodeRecord${id}`,
         [],
         recordOf([
-          ["id", num(id)],
+          ["id", numeral(id)],
           ["strict", getBool(isStrict)],
           ["kind", string(flavor)],
-          ["length", num(length)],
+          ["length", numeral(length)],
           ["sourceText", sourceText],
           ["naming", naming],
           ["bare", getBool(isBare)],
@@ -1104,24 +1108,26 @@ export const specialize = (
     ]);
   };
 
-  const getFunctionNaming = (fn: FunctionLike) => {
-    const node = fn.node;
-    if (fn.kind === "staticBlock") {
+  const getFunctionNaming = (functionNode: FunctionLike) => {
+    const node = functionNode.node;
+    if (functionNode.kind === "staticBlock") {
       return getNaming(node, "staticInit", { name: "<static_initializer>", isComputed: false });
     }
     if (
-      (fn.kind === "method" || fn.kind === "get" || fn.kind === "set") &&
+      (functionNode.kind === "method" ||
+        functionNode.kind === "get" ||
+        functionNode.kind === "set") &&
       (ts.isMethodDeclaration(node) || ts.isAccessor(node) || ts.isConstructorDeclaration(node))
     ) {
       const key = ts.isConstructorDeclaration(node)
         ? { name: "constructor", isComputed: false }
         : getKeyName(node.name);
       return getNaming(node, "static", {
-        name: fn.kind === "method" ? key.name : `${fn.kind} ${key.name ?? ""}`,
+        name: functionNode.kind === "method" ? key.name : `${functionNode.kind} ${key.name ?? ""}`,
         isComputed: key.isComputed,
       });
     }
-    if (fn.kind === "constructor" && ts.isClassLike(node.parent)) {
+    if (functionNode.kind === "constructor" && ts.isClassLike(node.parent)) {
       const name = node.parent.name?.text;
       return getNaming(
         node.parent,
@@ -1172,7 +1178,7 @@ export const specialize = (
               ]),
             ),
           ),
-          num(1),
+          numeral(1),
         ]);
 
   const instantiations: Code[] = [];
@@ -1191,13 +1197,19 @@ export const specialize = (
     const records = entries.map((entry) => {
       instantiations.push(entry.instantiate);
       return recordOf([
-        ["code", num(instantiations.length)],
+        ["code", numeral(instantiations.length)],
         ["mode", string(entry.mode)],
         ["name", getUnits(entry.name)],
-        ["slot", num(entry.slot)],
+        ["slot", numeral(entry.slot)],
       ]);
     });
-    return apply("InstantiateDeclarations", [state, context, environment, tuple(records), num(1)]);
+    return apply("InstantiateDeclarations", [
+      state,
+      context,
+      environment,
+      tuple(records),
+      numeral(1),
+    ]);
   };
 
   const reference = (node: ts.Expression, scope: Scope): Code => {
@@ -1223,7 +1235,7 @@ export const specialize = (
           apply("Ok", [
             state,
             apply("LocalReference", [
-              num(slot),
+              numeral(slot),
               getBool(scope.locals?.constant[slot - 1] ?? false),
               getUnits(node.text),
               getBool(scope.isStrict),
@@ -1232,14 +1244,14 @@ export const specialize = (
   };
 
   const getBound = (names: readonly string[], nodes: readonly ts.Node[], scope: Scope) =>
-    names.filter((_, index) => scope.locals?.slots.get(nodes[index]) === undefined);
+    names.filter((_value, index) => scope.locals?.slots.get(nodes[index]) === undefined);
 
   const resetSlots = (state: Operand, slots: readonly number[]) =>
     slots.length === 0
       ? state
       : except(
           state,
-          slots.map((slot) => [[pathTo("frame"), pathTo([num(slot)])], "Empty"] as const),
+          slots.map((slot) => [[pathTo("frame"), pathTo([numeral(slot)])], "Empty"] as const),
         );
 
   const getSlots = (nodes: readonly ts.Node[], scope: Scope) =>
@@ -1460,7 +1472,7 @@ export const specialize = (
             options("r.s", "ctx"),
             apply("HostImportCall", [
               "o.s",
-              num(fileNumbers.get(node.getSourceFile()) ?? 0),
+              numeral(fileNumbers.get(node.getSourceFile()) ?? 0),
               apply("Val", ["r"]),
               apply("Val", ["o"]),
             ]),
@@ -1498,8 +1510,8 @@ export const specialize = (
             rest,
           );
     if (ts.isIdentifier(callee) && !hasWithAround(node)) {
-      const fn = value(callee, scope);
-      const evaluated = fn("s", "ctx");
+      const functionNode = value(callee, scope);
+      const evaluated = functionNode("s", "ctx");
       const site = getCallSite(node);
       const list = args("c.s", "ctx");
       return defineCode(
@@ -1573,16 +1585,16 @@ export const specialize = (
       words.add(name.text);
       const slot = scope.locals?.slots.get(name);
       return slot === undefined
-        ? (state, context, bound, env) =>
+        ? (state, context, bound, environment) =>
             apply("InitializeBoundName", [
               state,
               context,
               getUnits(name.text),
               bound,
-              env,
+              environment,
               getBool(strict),
             ])
-        : (state, _context, bound) => apply("LocalInitialize", [state, num(slot), bound]);
+        : (state, _context, bound) => apply("LocalInitialize", [state, numeral(slot), bound]);
     }
     const steps: Step[] = [];
     let last: Operand;
@@ -1702,7 +1714,7 @@ export const specialize = (
                     [],
                     apply("ArrayCreate", [
                       current,
-                      num(0),
+                      numeral(0),
                       apply("Intrinsic", [current, string("ArrayPrototype")]),
                     ]),
                   ),
@@ -1713,7 +1725,7 @@ export const specialize = (
                       `a${id}.s`,
                       apply("Val", [`a${id}`]),
                       `${previous}.it`,
-                      num(0),
+                      numeral(0),
                     ]),
                   ),
                 ],
@@ -1794,7 +1806,8 @@ export const specialize = (
       last = apply("IteratorEndThen", [previous]);
     }
     const operator = define("Pattern", ["s", "ctx", "value", "env"], chain(steps, last));
-    return (state, context, bound, env) => apply(operator, [state, context, bound, env]);
+    return (state, context, bound, environment) =>
+      apply(operator, [state, context, bound, environment]);
   };
 
   const getTarget = (node: ts.Expression) => {
@@ -1946,7 +1959,7 @@ export const specialize = (
                     [],
                     apply("ArrayCreate", [
                       `r${id}.s`,
-                      num(0),
+                      numeral(0),
                       apply("Intrinsic", [`r${id}.s`, string("ArrayPrototype")]),
                     ]),
                   ),
@@ -1957,7 +1970,7 @@ export const specialize = (
                       `a${id}.s`,
                       apply("Val", [`a${id}`]),
                       `${previous}.it`,
-                      num(0),
+                      numeral(0),
                     ]),
                   ),
                 ],
@@ -2060,7 +2073,7 @@ export const specialize = (
               getUnits(node.text),
               getBool(scope.isStrict),
             ])
-        : (state) => apply("LocalValue", [state, num(slot), getUnits(node.text)]);
+        : (state) => apply("LocalValue", [state, numeral(slot), getUnits(node.text)]);
     }
     if (ts.isPropertyAccessExpression(node) && argumentCounts.has(node)) {
       return value(node.expression, scope);
@@ -2394,7 +2407,7 @@ export const specialize = (
             "object",
             apply("GetTemplateObject", [
               "f.s",
-              tuple([num(0), num(templateSites)]),
+              tuple([numeral(0), numeral(templateSites)]),
               recordOf([
                 ["TemplateCookedList", tuple(cooked)],
                 ["TemplateRawList", tuple(raw)],
@@ -2446,7 +2459,7 @@ export const specialize = (
             [],
             apply("ArrayCreate", [
               "s",
-              num(0),
+              numeral(0),
               apply("Intrinsic", ["s", string("ArrayPrototype")]),
             ]),
           ),
@@ -2454,7 +2467,7 @@ export const specialize = (
         onLine(
           apply("ArrayLiteralThen", [
             apply("Val", ["a"]),
-            arrayElements(node.elements, scope, 0)("a.s", apply("Val", ["a"]), num(0)),
+            arrayElements(node.elements, scope, 0)("a.s", apply("Val", ["a"]), numeral(0)),
           ]),
           2,
         ),
@@ -2487,9 +2500,9 @@ export const specialize = (
       const steps: Step[] = [];
       let state = initialState;
       let staticIndex = start;
-      let index: Operand = start === undefined ? initialIndex : num(start);
+      let index: Operand = start === undefined ? initialIndex : numeral(start);
       const getNext = (before: Operand) =>
-        staticIndex === undefined ? apply("+", [before, num(1)]) : num(staticIndex + 1);
+        staticIndex === undefined ? apply("+", [before, numeral(1)]) : numeral(staticIndex + 1);
       elements.forEach((element, position) => {
         const name = `e${position + 1}`;
         if (ts.isOmittedExpression(element)) {
@@ -2840,13 +2853,13 @@ export const specialize = (
       },
       scope,
     );
-    const create = (state: string, isArrow: boolean, env: string) =>
+    const create = (state: string, isArrow: boolean, environment: string) =>
       apply("CodeFunctionCreate", [
         state,
         apply("Intrinsic", [state, string(prototype)]),
         code,
         getBool(isArrow),
-        env,
+        environment,
         "ctx.priv",
       ]);
     const name = ts.isArrowFunction(node)
@@ -2957,15 +2970,15 @@ export const specialize = (
       );
     });
 
-  const functionCode = (fn: FunctionLike, outer: Scope): string => {
-    const node = fn.node;
+  const functionCode = (functionNode: FunctionLike, outer: Scope): string => {
+    const node = functionNode.node;
     const flavor = getFlavor(node);
     if (flavor === "async" || flavor === "asyncGenerator") isAsync = true;
     if (flavor !== "normal") words.add("Promise");
-    const body = fn.body;
+    const body = functionNode.body;
     const statements = body !== undefined && ts.isBlock(body) ? body.statements : [];
     const isStrict = outer.isStrict || outer.isClassBody || hasUseStrict(statements);
-    const parameters = fn.parameters;
+    const parameters = functionNode.parameters;
     const parameterNames = parameters.flatMap((parameter) => getBoundNames(parameter.name));
     const hasDuplicates = new Set(parameterNames).size < parameterNames.length;
     const isSimple = parameters.every(
@@ -2983,15 +2996,15 @@ export const specialize = (
     const functions = getFunctionsToInitialize(varScoped.functions);
     const functionNames = functions.map((declaration) => declaration.name?.text ?? "*default*");
     const argumentsNeeded =
-      fn.kind !== "arrow" &&
-      fn.kind !== "staticBlock" &&
+      functionNode.kind !== "arrow" &&
+      functionNode.kind !== "staticBlock" &&
       ((body !== undefined && getMayUseArguments(body)) || parameters.some(getMayUseArguments)) &&
       !parameterNames.includes("arguments") &&
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
     const isFrameable =
       flavor === "normal" &&
-      ["normal", "arrow", "method", "get", "set"].includes(fn.kind) &&
+      ["normal", "arrow", "method", "get", "set"].includes(functionNode.kind) &&
       body !== undefined &&
       isSimple &&
       !hasDuplicates &&
@@ -3122,7 +3135,7 @@ export const specialize = (
           const bound = binding(parameter.name, scope)(
             state,
             paramContext(),
-            apply("Arg", ["args", num(index + 1)]),
+            apply("Arg", ["args", numeral(index + 1)]),
             hasDuplicates ? "NoEnv" : "env",
           );
           steps.push((rest) => checked(`b${index + 1}`, bound, rest));
@@ -3134,16 +3147,16 @@ export const specialize = (
             ? apply("CreateArrayFromList", [
                 state,
                 ifThen(
-                  apply(">", [num(index + 1), apply("Len", ["args"])]),
+                  apply(">", [numeral(index + 1), apply("Len", ["args"])]),
                   tuple([]),
-                  apply("SubSeq", ["args", num(index + 1), apply("Len", ["args"])]),
+                  apply("SubSeq", ["args", numeral(index + 1), apply("Len", ["args"])]),
                 ),
               ])
             : apply("Ok", [
                 state,
                 ifThen(
-                  apply("<=", [num(index + 1), apply("Len", ["args"])]),
-                  subscript("args", [num(index + 1)]),
+                  apply("<=", [numeral(index + 1), apply("Len", ["args"])]),
+                  subscript("args", [numeral(index + 1)]),
                   "Undefined",
                 ),
               ]);
@@ -3259,7 +3272,9 @@ export const specialize = (
                   apply("\\cup", [
                     exceptAt(),
                     setOf(
-                      hoisted.map((declaration) => tuple(["varEnv", num(getSite(declaration))])),
+                      hoisted.map((declaration) =>
+                        tuple(["varEnv", numeral(getSite(declaration))]),
+                      ),
                     ),
                   ]),
                 ],
@@ -3332,7 +3347,7 @@ export const specialize = (
               "f",
               string(flavor === "generator" ? "GeneratorPrototype" : "AsyncGeneratorPrototype"),
               string(flavor),
-              apply("GeneratorSlots", [context, recordOf([["code", num(bodyNumber)]])]),
+              apply("GeneratorSlots", [context, recordOf([["code", numeral(bodyNumber)]])]),
             ]),
             apply("Abrupt", ["g.s", getCompletion("return", apply("Val", ["g"]), "Empty")]),
           )
@@ -3351,10 +3366,10 @@ export const specialize = (
       [...parameterNames, ...varScoped.names, ...lexicalNames].every((name) => isLocal(name));
     const getFrame = () =>
       tuple(
-        Array.from({ length: slotCount }, (_, index) => {
+        Array.from({ length: slotCount }, (_value, index) => {
           const name = [...(locals?.top ?? [])].find((entry) => entry[1] === index + 1)?.[0];
           const parameter = name === undefined ? -1 : parameterNames.indexOf(name);
-          if (isFramed && parameter !== -1) return apply("Arg", ["args", num(parameter + 1)]);
+          if (isFramed && parameter !== -1) return apply("Arg", ["args", numeral(parameter + 1)]);
           if (isCounted && name === "arguments") return apply("IntV", [apply("Len", ["args"])]);
           return name !== undefined && varScoped.names.includes(name) && parameter === -1
             ? "Undefined"
@@ -3473,13 +3488,13 @@ export const specialize = (
       !isUnnamed &&
       body !== undefined &&
       !hasClosure(body) &&
-      (fn.kind === "arrow" || !readsThis(body));
+      (functionNode.kind === "arrow" || !readsThis(body));
     return defineRecord(
       id,
       isStrict,
       length === -1 ? parameters.length : length,
-      fn.kind === "staticBlock" ? tuple([]) : getSourceText(node),
-      getFunctionNaming(fn),
+      functionNode.kind === "staticBlock" ? tuple([]) : getSourceText(node),
+      getFunctionNaming(functionNode),
       flavor,
       isBare,
     );
@@ -3529,7 +3544,7 @@ export const specialize = (
                   apply("BuiltinObject", [
                     dot(apply("Val", ["parents"]), "ctor"),
                     tuple([string("Class"), string("default")]),
-                    num(0),
+                    numeral(0),
                     apply("FunctionNameUnits", ["proto.s", getClassName()]),
                     "TRUE",
                     getPosition(node, node.getStart()),
@@ -3711,7 +3726,7 @@ export const specialize = (
             ?.some((modifier) => modifier.kind === ts.SyntaxKind.StaticKeyword) ??
             false));
       const home = isStatic ? "F" : apply("Val", ["proto"]);
-      const name = subscript(apply("Val", ["els"]), [num(index + 1)]);
+      const name = subscript(apply("Val", ["els"]), [numeral(index + 1)]);
       if (
         ts.isMethodDeclaration(element) ||
         ts.isGetAccessorDeclaration(element) ||
@@ -3896,7 +3911,10 @@ export const specialize = (
       const state = elements.length === 0 ? initial : `c${elements.length}.s`;
       return chain(
         steps,
-        apply("Ok", [state, tuple(elements.map((_, index) => apply("Val", [`c${index + 1}`])))]),
+        apply("Ok", [
+          state,
+          tuple(elements.map((_value, index) => apply("Val", [`c${index + 1}`]))),
+        ]),
       );
     };
   };
@@ -3910,7 +3928,10 @@ export const specialize = (
       if (scope.isStrict) return (state) => apply("Ok", [state, "Empty"]);
       return (state, context) =>
         ifThen(
-          apply("\\in", [tuple([dot(context, "var"), num(getSite(node))]), dot(state, "hoisted")]),
+          apply("\\in", [
+            tuple([dot(context, "var"), numeral(getSite(node))]),
+            dot(state, "hoisted"),
+          ]),
           apply("HoistedFunctionEvaluation", [
             state,
             context,
@@ -3936,7 +3957,7 @@ export const specialize = (
             node.name !== undefined && scope.locals?.slots.has(node.name)
               ? apply("LocalInitialize", [
                   "r.s",
-                  num(scope.locals.slots.get(node.name) ?? 0),
+                  numeral(scope.locals.slots.get(node.name) ?? 0),
                   apply("Val", ["r"]),
                 ])
               : apply("InitializeBinding", [
@@ -3997,7 +4018,7 @@ export const specialize = (
       const thrown = value(node.expression, scope);
       const site = [fileNumbers.get(node.getSourceFile()) ?? 0, throwIndexes.get(node) ?? 0];
       return (state, context) =>
-        apply("ThrowAtThen", [tuple(site.map(num)), thrown(state, context)]);
+        apply("ThrowAtThen", [tuple(site.map(numeral)), thrown(state, context)]);
     }
     if (ts.isBreakStatement(node) || ts.isContinueStatement(node)) {
       const type = ts.isBreakStatement(node) ? "break" : "continue";
@@ -4236,7 +4257,7 @@ export const specialize = (
                   ),
                 )
               : dot(
-                  apply("LocalInitialize", [`${object}.s`, num(slot), apply("Val", [object])]),
+                  apply("LocalInitialize", [`${object}.s`, numeral(slot), apply("Val", [object])]),
                   "s",
                 ),
           ]),
@@ -4262,7 +4283,7 @@ export const specialize = (
     const getLabels = () => setOf(labels.map(getUnits));
     const getLoop = (lets: Operand) =>
       recordOf([
-        ["id", num(id)],
+        ["id", numeral(id)],
         ["labels", getLabels()],
         ["lets", lets],
       ]);
@@ -4275,7 +4296,7 @@ export const specialize = (
       );
     const getLoopFrom = (): Code => (state, context) =>
       apply("BreakTargetThen", [
-        apply("LoopFrom", [state, context, getLoop(tuple([])), "Undefined", num(0)]),
+        apply("LoopFrom", [state, context, getLoop(tuple([])), "Undefined", numeral(0)]),
       ]);
     if (ts.isWhileStatement(node)) {
       const test = value(node.expression, scope);
@@ -4475,7 +4496,7 @@ export const specialize = (
         tdzSlots = [slot];
         bind = apply("ResultThen", [
           "ctx",
-          apply("LocalInitialize", ["value.s", num(slot), apply("Val", ["value"])]),
+          apply("LocalInitialize", ["value.s", numeral(slot), apply("Val", ["value"])]),
         ]);
       } else if (isLexical(initializer)) {
         tdz = names;
@@ -4608,7 +4629,7 @@ export const specialize = (
         apply("ForInOfHeadThen", [
           "ctx",
           recordOf([
-            ["id", num(id)],
+            ["id", numeral(id)],
             ["labels", setOf(labels.map(getUnits))],
             ["lets", tuple([])],
             ["it", "Empty"],
@@ -4647,7 +4668,7 @@ export const specialize = (
         ),
       );
     }
-    const order = clauses.map((_, index) => index).filter((index) => index !== defaultIndex);
+    const order = clauses.map((_value, index) => index).filter((index) => index !== defaultIndex);
     let search: Expression =
       defaultIndex === -1
         ? apply("Ok", ["s", "Undefined"])
@@ -4718,7 +4739,10 @@ export const specialize = (
         parameter === undefined
           ? catchBlock("r.s", "ctx")
           : slot !== undefined
-            ? catchBlock(dot(apply("LocalInitialize", ["r.s", num(slot), "r.c.value"]), "s"), "ctx")
+            ? catchBlock(
+                dot(apply("LocalInitialize", ["r.s", numeral(slot), "r.c.value"]), "s"),
+                "ctx",
+              )
             : letIn(
                 [
                   defineOperator("env", [], apply("NewCatchEnvironment", ["r.s", "ctx.lex"])),
@@ -4831,7 +4855,7 @@ export const specialize = (
               hoisted.map((declaration) =>
                 recordOf([
                   ["name", getUnits(declaration.name?.text ?? "*default*")],
-                  ["site", num(getSite(declaration))],
+                  ["site", numeral(getSite(declaration))],
                 ]),
               ),
             ),
@@ -4889,7 +4913,7 @@ export const specialize = (
     file.targets.size === 0
       ? tuple([])
       : [...file.targets]
-          .map((target) => parenthesized(apply(":>", [getUnits(target[0]), num(target[1])])))
+          .map((target) => parenthesized(apply(":>", [getUnits(target[0]), numeral(target[1])])))
           .reduce((left, right) => apply("@@", [left, right]));
   const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(getUnits));
   const getFailures = (file: ProgramFile) => {
@@ -5147,10 +5171,10 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("module")],
-          ["facade", num(file.facade ?? 0)],
-          ["body", recordOf([["code", num(bodies.length)]])],
+          ["facade", numeral(file.facade ?? 0)],
+          ["body", recordOf([["code", numeral(bodies.length)]])],
           ["hasTopLevelAwait", getBool(hasTopLevelAwait(file.sourceFile))],
           ["imports", tuple(imports)],
           ["exports", tuple(exports)],
@@ -5183,7 +5207,7 @@ export const specialize = (
           `ModuleNode${number}`,
           [],
           recordOf([
-            ["file", num(number)],
+            ["file", numeral(number)],
             ["kind", string("commonjs")],
             ["code", code],
             ["filename", getUnits(file.path)],
@@ -5231,7 +5255,7 @@ export const specialize = (
         "ModuleNode1",
         [],
         recordOf([
-          ["file", num(1)],
+          ["file", numeral(1)],
           ["kind", string("script")],
           ["targets", getTargets(entry)],
           ["names", getNames(entry)],
@@ -5247,7 +5271,7 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("json")],
           ["isValid", getBool(file.json !== undefined)],
           ["text", getUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
@@ -5263,7 +5287,7 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("rejected")],
         ]),
       ),
@@ -5288,7 +5312,7 @@ export const specialize = (
         `ModuleNode${number}`,
         [],
         recordOf([
-          ["file", num(number)],
+          ["file", numeral(number)],
           ["kind", string("host")],
           ["code", code],
         ]),
@@ -5311,9 +5335,9 @@ export const specialize = (
   );
   const program =
     entry.kind === "module"
-      ? apply("RunModuleNode", ["s", apply("ModuleNode", [num(1)])])
+      ? apply("RunModuleNode", ["s", apply("ModuleNode", [numeral(1)])])
       : entry.kind === "commonjs"
-        ? apply("RequireFile", ["s", num(1), num(0)])
+        ? apply("RequireFile", ["s", numeral(1), numeral(0)])
         : apply(script(entry.sourceFile), ["s"]);
   const defineDispatch = (
     name: string,
@@ -5405,7 +5429,7 @@ export const specialize = (
     ),
   );
   const getSourcePosition = (offset: string) =>
-    apply("+", [subscript("t", [num(2)]), apply("-", [offset, num(1)])]);
+    apply("+", [subscript("t", [numeral(2)]), apply("-", [offset, numeral(1)])]);
   const sourceDefinitions = [
     ...sources.map((source, position) =>
       defineOperator(`SourceText${position + 1}`, [], string(source.value)),
@@ -5423,16 +5447,17 @@ export const specialize = (
                 [],
                 apply("StringUnits", [
                   apply("SubSeq", [
-                    subscript(tuple(sources.map((_, position) => `SourceText${position + 1}`)), [
-                      subscript("t", [num(1)]),
-                    ]),
-                    subscript("t", [num(2)]),
-                    subscript("t", [num(3)]),
+                    subscript(
+                      tuple(sources.map((_value, position) => `SourceText${position + 1}`)),
+                      [subscript("t", [numeral(1)])],
+                    ),
+                    subscript("t", [numeral(2)]),
+                    subscript("t", [numeral(3)]),
                   ]),
                 ]),
               ),
               onLine(
-                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [num(1)])])),
+                defineOperator("p", [], subscript("SourcePatches", [subscript("t", [numeral(1)])])),
                 6,
               ),
             ],

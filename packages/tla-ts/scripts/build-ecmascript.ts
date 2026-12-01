@@ -57,7 +57,7 @@ const names = [
 ].toSorted();
 
 const getCodeUnits = (text: string) =>
-  Array.from({ length: text.length }, (_, index) => text.charCodeAt(index));
+  Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index));
 
 const mergeBalanced = (entries: string[]): string[] => {
   if (entries.length === 1) return entries;
@@ -125,7 +125,7 @@ const resumeFrame = [
   ...steps.map(
     (step, index) =>
       `  ${index === 0 ? "CASE" : "  []"} frame.step = "${step.name}" -> ${step.name}(${[
-        ...step.args.map((_, argIndex) => `frame.args[${argIndex + 1}]`),
+        ...step.args.map((_value, argIndex) => `frame.args[${argIndex + 1}]`),
         "r",
       ].join(", ")})`,
   ),

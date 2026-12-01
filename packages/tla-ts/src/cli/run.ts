@@ -14,24 +14,25 @@ const TLC_VERSION_PROPERTY = "-Dtla-ts.tlc=";
 const getJavaLaunch = (args: string[]) => {
   const java: JavaProperties = { systemProperties: new Map(), libraries: [] };
   for (let index = 0; index < args.length; index++) {
-    const arg = args[index];
-    const property = /^-D([^=]*)=?(.*)$/s.exec(arg);
+    const argument = args[index];
+    const property = /^-D([^=]*)=?(.*)$/s.exec(argument);
     if (property) java.systemProperties.set(property[1], property[2]);
-    if (arg === "-cp" || arg === "-classpath" || arg === "--class-path") {
+    if (argument === "-cp" || argument === "-classpath" || argument === "--class-path") {
       index++;
       java.classPath = args[index];
-    } else if (arg === "-jar") {
+    } else if (argument === "-jar") {
       java.classPath = args[index + 1];
       return { mainClass: "tlc2.TLC", args: args.slice(index + 2), java };
-    } else if (arg.startsWith(TLA_LIBRARY_PROPERTY)) {
-      java.libraries.push(...arg.slice(TLA_LIBRARY_PROPERTY.length).split(delimiter));
-    } else if (arg.startsWith(TEMPORARY_DIRECTORY_PROPERTY)) {
-      java.temporaryDirectory = arg.slice(TEMPORARY_DIRECTORY_PROPERTY.length);
-    } else if (arg.startsWith(TLC_VERSION_PROPERTY)) {
-      java.tlcVersion = arg.slice(TLC_VERSION_PROPERTY.length) === "1.7.4" ? "1.7.4" : "master";
-    } else if (!arg.startsWith("-D") && !arg.startsWith("-X")) {
-      const isLaunch = index > 0 || JAVA_MAIN_CLASSES.includes(arg);
-      return isLaunch ? { mainClass: arg, args: args.slice(index + 1), java } : undefined;
+    } else if (argument.startsWith(TLA_LIBRARY_PROPERTY)) {
+      java.libraries.push(...argument.slice(TLA_LIBRARY_PROPERTY.length).split(delimiter));
+    } else if (argument.startsWith(TEMPORARY_DIRECTORY_PROPERTY)) {
+      java.temporaryDirectory = argument.slice(TEMPORARY_DIRECTORY_PROPERTY.length);
+    } else if (argument.startsWith(TLC_VERSION_PROPERTY)) {
+      java.tlcVersion =
+        argument.slice(TLC_VERSION_PROPERTY.length) === "1.7.4" ? "1.7.4" : "master";
+    } else if (!argument.startsWith("-D") && !argument.startsWith("-X")) {
+      const isLaunch = index > 0 || JAVA_MAIN_CLASSES.includes(argument);
+      return isLaunch ? { mainClass: argument, args: args.slice(index + 1), java } : undefined;
     }
   }
   return undefined;

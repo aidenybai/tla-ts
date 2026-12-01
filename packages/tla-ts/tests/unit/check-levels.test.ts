@@ -136,7 +136,7 @@ describe("level checking matches SANY", () => {
     ],
   ])(
     "locates a parenthesized operand at its parenthesis when %s has a LET INSTANCE",
-    async (_, definitions) => {
+    async (_value, definitions) => {
       await expect(
         check({
           source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\n${definitions}\n====`,
@@ -241,7 +241,7 @@ describe("level checking matches SANY", () => {
     ],
   ])(
     "levels the definitions of an instance of %s through its substitutes like SANY",
-    async (_, inner, definitions, errors) => {
+    async (_value, inner, definitions, errors) => {
       await expect(
         check({
           source: `---- MODULE M ----\nVARIABLE x\n---- MODULE Inner ----\n${inner}\n====\n${definitions}\nInit == x = 0\nNext == x' = x\n====`,
@@ -448,7 +448,7 @@ describe("level checking matches SANY", () => {
         [20, 36, 0],
       ],
     ],
-  ])("constrains a module by %s, as SANY does", async (_, extended, body, errors) => {
+  ])("constrains a module by %s, as SANY does", async (_value, extended, body, errors) => {
     const modules = extended
       ? `---- MODULE L0 ----\nCONSTANT k\n${extended}\n====\n---- MODULE L ----\nEXTENDS L0\n====`
       : `---- MODULE L ----\nCONSTANT k\n${body}\n====`;
@@ -469,7 +469,7 @@ describe("level checking matches SANY", () => {
     ["a proof's DEFINE", "THEOREM TRUE\n<1> DEFINE N == INSTANCE L0\n<1> QED", 13],
   ])(
     "constrains a module through the implicit substitutes of %s, as SANY does",
-    async (_, body, line) => {
+    async (_value, body, line) => {
       await expect(
         check({
           source: `---- MODULE M ----\nVARIABLE x\n---- MODULE L0 ----\nCONSTANT k\nTHEOREM k' = k\n====\n---- MODULE L ----\nCONSTANT k\n${body}\n====\nI1 == INSTANCE L WITH k <- x\nI2 == INSTANCE L WITH k <- x'\nI3 == INSTANCE L WITH k <- [](x = 1)\nInit == x = 0\nNext == x' = x\n====`,
@@ -559,7 +559,7 @@ describe("level checking matches SANY", () => {
     ],
   ])(
     "reports the substitute errors of a proof's LET instance of a module %s where SANY does",
-    async (_, definitions, primes, instance) => {
+    async (_value, definitions, primes, instance) => {
       await expect(
         check({
           source: `---- MODULE M ----\nVARIABLE x\n---- MODULE P ----\nCONSTANT c\nVARIABLE v\n${definitions}====\nN == INSTANCE P WITH c <- 1, v <- x\nTHEOREM TRUE\n<1>1. LET D1 == (x')'\n          K == INSTANCE P WITH c <- x, v <- (x')'\n          D2 == (x')'\n      IN TRUE\n  OBVIOUS\n<1> QED\nInit == x = 0\nNext == x' = x\n====`,
@@ -3430,7 +3430,7 @@ describe("read the level bound of a long chain of calls, as TLC does", () => {
       "D1(a) == a",
       ...Array.from(
         { length: length - 1 },
-        (_, index) => `D${index + 2}(a) == IF a = 0 THEN 0 ELSE D${index + 1}(a)`,
+        (_value, index) => `D${index + 2}(a) == IF a = 0 THEN 0 ELSE D${index + 1}(a)`,
       ),
       `Init == x = D${length}(0)`,
       "Next == UNCHANGED x",

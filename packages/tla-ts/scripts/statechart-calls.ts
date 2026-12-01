@@ -80,10 +80,13 @@ export const prepareStatechart = (spec: string, jar: string) => {
     root,
     work: workFolder,
     getArgs: (call: StatechartCall) => {
-      const args = call.args.map((arg) =>
-        placeholders.reduce((text, [placeholder, path]) => text.replaceAll(placeholder, path), arg),
+      const args = call.args.map((argument) =>
+        placeholders.reduce(
+          (text, [placeholder, path]) => text.replaceAll(placeholder, path),
+          argument,
+        ),
       );
-      const temporary = args.find((arg) => arg.startsWith(TEMPORARY_DIRECTORY));
+      const temporary = args.find((argument) => argument.startsWith(TEMPORARY_DIRECTORY));
       if (temporary) mkdirSync(temporary.slice(TEMPORARY_DIRECTORY.length), { recursive: true });
       return args;
     },

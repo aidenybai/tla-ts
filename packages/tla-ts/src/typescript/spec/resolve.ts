@@ -432,18 +432,18 @@ const resolveTarget = (
   return target === null ? null : INVALID_TARGET;
 };
 
-const comparePatternKeys = (a: string, b: string) => {
-  const aIndex = a.indexOf("*");
-  const bIndex = b.indexOf("*");
-  const aBase = aIndex === -1 ? a.length : aIndex + 1;
-  const bBase = bIndex === -1 ? b.length : bIndex + 1;
+const comparePatternKeys = (left: string, right: string) => {
+  const aIndex = left.indexOf("*");
+  const bIndex = right.indexOf("*");
+  const aBase = aIndex === -1 ? left.length : aIndex + 1;
+  const bBase = bIndex === -1 ? right.length : bIndex + 1;
   return aBase !== bBase
     ? Math.sign(bBase - aBase)
     : aIndex === -1
       ? 1
       : bIndex === -1
         ? -1
-        : Math.sign(b.length - a.length);
+        : Math.sign(right.length - left.length);
 };
 
 const resolveMap = (

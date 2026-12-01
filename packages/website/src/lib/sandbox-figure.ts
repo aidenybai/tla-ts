@@ -34,7 +34,8 @@ export const cross = (first: Vec3, second: Vec3) =>
 
 const unit = (vector: Vec3) => scaled(vector, 1 / Math.hypot(vector.x, vector.y, vector.z));
 
-export const blend = (from: number, to: number, share: number) => from + (to - from) * share;
+export const blend = (from: number, target: number, share: number) =>
+  from + (target - from) * share;
 
 export const clamp = (value: number, low: number, high: number) =>
   Math.min(Math.max(value, low), high);

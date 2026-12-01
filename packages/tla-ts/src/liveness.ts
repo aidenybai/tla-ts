@@ -824,7 +824,7 @@ export const toLiveExpression = (
     const junction =
       operator?.kind === "Builtin" && args.length === 2 ? JUNCTIONS.get(operator.name) : undefined;
     if (junction) {
-      const operands = args.map((arg) => convert(arg, scope));
+      const operands = args.map((argument) => convert(argument, scope));
       return toWhole(expression, scope, createJunction(junction, operands));
     }
     if (operator?.kind !== "Closure") return toCallAtom(expression, scope);
@@ -839,8 +839,10 @@ export const toLiveExpression = (
         // TLC 1.7.4 evaluates the arguments of an operator it expands.
         if (is174) {
           args
-            .filter((arg) => arg.kind !== "Lambda" && arg.kind !== "OperatorReference")
-            .forEach((arg) => evaluate(arg, context));
+            .filter(
+              (argument) => argument.kind !== "Lambda" && argument.kind !== "OperatorReference",
+            )
+            .forEach((argument) => evaluate(argument, context));
         }
         return expand(
           operator.body,

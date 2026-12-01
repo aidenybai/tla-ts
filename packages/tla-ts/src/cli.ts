@@ -8,7 +8,7 @@ import { CHECK_STACK_MB } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
 const javaTmpdir = process.argv
-  .find((arg) => arg.startsWith(JAVA_TMPDIR_PROPERTY))
+  .find((argument) => argument.startsWith(JAVA_TMPDIR_PROPERTY))
   ?.slice(JAVA_TMPDIR_PROPERTY.length);
 
 // TLC leaves a missing -Djava.io.tmpdir uncreated, which Node's compile cache would create.

@@ -558,9 +558,9 @@ export abstract class Internalizer {
     return (this.boolVarData[2 * boolVar] & flag) !== 0;
   }
 
-  protected setBoolVarFlag(boolVar: number, flag: number, value: boolean) {
+  protected setBoolVarFlag(boolVar: number, flag: number, isSet: boolean) {
     const index = 2 * boolVar;
-    this.boolVarData[index] = value
+    this.boolVarData[index] = isSet
       ? this.boolVarData[index] | flag
       : this.boolVarData[index] & ~flag;
   }
@@ -569,8 +569,8 @@ export abstract class Internalizer {
     return this.hasBoolVarFlag(boolVar, BV_MARK);
   }
 
-  setMark(boolVar: number, value: boolean) {
-    this.setBoolVarFlag(boolVar, BV_MARK, value);
+  setMark(boolVar: number, isSet: boolean) {
+    this.setBoolVarFlag(boolVar, BV_MARK, isSet);
   }
 
   private resetWatches(literal: number) {

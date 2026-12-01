@@ -999,11 +999,11 @@ export interface Search {
 
 const toAliasRecord = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
-  const fn = toFiniteFunction(value);
+  const finite = toFiniteFunction(value);
   const pairs =
-    fn.functionClass === "record"
-      ? getWrittenPairs(fn)
-      : fn.domain.map((key, index): [Value, Value] => [key, fn.range[index]]);
+    finite.functionClass === "record"
+      ? getWrittenPairs(finite)
+      : finite.domain.map((key, index): [Value, Value] => [key, finite.range[index]]);
   if (!pairs.every((pair) => typeof pair[0] === "string")) return undefined;
   return Object.fromEntries(pairs.map((pair) => [String(pair[0]), pair[1]]));
 };

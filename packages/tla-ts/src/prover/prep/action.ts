@@ -4,7 +4,7 @@ import {
   adjoin,
   adjoinAll,
   applyBuiltin,
-  at,
+  placeAt,
   createContextMap,
   getBoundedFresh,
   getBoundFresh,
@@ -379,7 +379,7 @@ export const getHashName = (hyps: Hyp[], expression: Expr) =>
   `h${getMd5(renderDoc(printExpression(hyps, expression))).slice(0, 5)}`;
 
 const coalesce = (scope: Scope | undefined, expression: Expr): Expr =>
-  at({ kind: "Opaque", name: getHashName(getScopeHyps(scope), expression) }, expression);
+  placeAt({ kind: "Opaque", name: getHashName(getScopeHyps(scope), expression) }, expression);
 
 const coalesceOperator = (
   scope: Scope | undefined,
@@ -390,11 +390,11 @@ const coalesceOperator = (
 ) => {
   const starred = args.map((arg, position) => {
     const isHidden = getLevel(scope, arg) === 0 || substitutive[args.length - position - 1];
-    return isHidden ? at({ kind: "Opaque", name: "*" }, arg) : arg;
+    return isHidden ? placeAt({ kind: "Opaque", name: "*" }, arg) : arg;
   });
   return coalesce(
     scope,
-    at({ kind: "Apply", operator: { kind: "Opaque", name }, args: starred }, from),
+    placeAt({ kind: "Apply", operator: { kind: "Opaque", name }, args: starred }, from),
   );
 };
 
@@ -418,7 +418,7 @@ const coalesceModal: Rewrite = (scope, expression) => {
   if (isBuiltin(expression, ["Prime", "StrongPrime"]) && args.length === 1 && arg.kind === "Ix") {
     const hyp = getHyp(scope, arg.index);
     if (hyp.kind === "Fresh" || hyp.kind === "Flex") {
-      return at({ kind: "Opaque", name: `${hyp.name}#prime` }, expression);
+      return placeAt({ kind: "Opaque", name: `${hyp.name}#prime` }, expression);
     }
   }
   if (isBuiltin(expression, MODAL_BUILTINS)) return coalesce(scope, expression);
@@ -427,7 +427,7 @@ const coalesceModal: Rewrite = (scope, expression) => {
   const hyp = hypScope?.hyp;
   if (!hyp) throw new TlapmBugError();
   const applyCoalesced = (applied: Expr) =>
-    at(
+    placeAt(
       { kind: "Apply", operator: applied, args: args.map((inner) => coalesceModal(scope, inner)) },
       expression,
     );

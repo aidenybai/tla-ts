@@ -333,15 +333,15 @@ export class QiQueue {
   }
 
   finalCheckEh() {
-    let result = true;
+    let isResult = true;
     for (let index = 0; index < this.delayedEntries.length; index++) {
       const entry = this.delayedEntries[index];
       if (entry.isInstantiated || entry.cost > this.context.config.qiLazyThreshold) continue;
-      result = false;
+      isResult = false;
       this.instantiatedTrail.push(index);
       this.instantiateEntry(entry);
     }
-    return result;
+    return isResult;
   }
 
   push() {

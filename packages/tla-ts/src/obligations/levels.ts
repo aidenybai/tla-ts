@@ -168,9 +168,9 @@ const applyOperator = (operator: LevelInfo, args: LevelInfo[], from: Expr): Leve
   }
   const weighted = args.filter((_arg, index) => operator.weights[index]);
   return {
-    level: Math.max(operator.level, ...weighted.map((arg) => arg.level)),
+    level: Math.max(operator.level, ...weighted.map((argument) => argument.level)),
     weights: [],
-    params: getUnion([operator.params, ...weighted.map((arg) => arg.params)]),
+    params: getUnion([operator.params, ...weighted.map((argument) => argument.params)]),
   };
 };
 
@@ -224,19 +224,19 @@ export const getLevelInfo = (scope: Scope | undefined, expression: Expr): LevelI
         );
       }
       if (operator.kind === "Internal" && expression.args.length === 1) {
-        const arg = expression.args[0];
+        const argument = expression.args[0];
         switch (operator.builtin) {
           case "Prime":
           case "StrongPrime":
-            if (recurse(arg).level > 1) throw new TlapmBugError();
+            if (recurse(argument).level > 1) throw new TlapmBugError();
             return getInfo(2, 1);
           case "ENABLED": {
-            const info = recurse(arg);
+            const info = recurse(argument);
             if (info.level > 2) throw new TlapmBugError();
             return { level: 1, weights: [], params: info.params };
           }
           case "UNCHANGED": {
-            const info = recurse(arg);
+            const info = recurse(argument);
             if (info.level > 1) throw new TlapmBugError();
             return { level: 2, weights: [], params: info.params };
           }

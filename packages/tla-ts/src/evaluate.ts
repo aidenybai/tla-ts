@@ -1644,22 +1644,27 @@ const isOperatorArgument = (expression: Expression, context: Context) => {
 };
 
 // Deviation from TLC: SymbolNodeValueLookupProvider#lookup takes an operator whose body is a literal for that literal, so a Java override rejects it as an argument.
-const evaluateBuiltinArgument = (arg: Expression, context: Context) =>
-  isOperatorArgument(arg, context) ? evaluateOperatorValue(arg, context) : evaluate(arg, context);
+const evaluateBuiltinArgument = (argument: Expression, context: Context) =>
+  isOperatorArgument(argument, context)
+    ? evaluateOperatorValue(argument, context)
+    : evaluate(argument, context);
 
 const evaluateBuiltinArguments = (args: Expression[], context: Context) =>
-  args.map((arg) => evaluateBuiltinArgument(arg, context));
+  args.map((argument) => evaluateBuiltinArgument(argument, context));
 
 const compileBuiltinArguments = (args: Expression[], environment: Environment) => {
   const isValue = args.map(
-    (arg) => arg.kind !== "Identifier" && arg.kind !== "Lambda" && arg.kind !== "OperatorReference",
+    (argument) =>
+      argument.kind !== "Identifier" &&
+      argument.kind !== "Lambda" &&
+      argument.kind !== "OperatorReference",
   );
   const evaluators: (Evaluator | undefined)[] = args.map(() => undefined);
   return (context: Context): Value[] =>
-    args.map((arg, index) =>
+    args.map((argument, index) =>
       isValue[index]
-        ? (evaluators[index] ??= getEntryEvaluator(arg, environment))(context)
-        : evaluateBuiltinArgument(arg, context),
+        ? (evaluators[index] ??= getEntryEvaluator(argument, environment))(context)
+        : evaluateBuiltinArgument(argument, context),
     );
 };
 
@@ -1833,15 +1838,17 @@ const bindArgumentValues = (
   let scope = callee.scope;
   for (let index = 0; index < args.length; index++) {
     const param = callee.params[index];
-    const arg = args[index];
+    const argument = args[index];
     const binding: Binding =
       param.arity > 0
-        ? { kind: "Operator", operator: evaluateOperatorArgument(arg, context) }
-        : arg.kind === "Identifier" || arg.kind === "String" || arg.kind === "Number"
+        ? { kind: "Operator", operator: evaluateOperatorArgument(argument, context) }
+        : argument.kind === "Identifier" || argument.kind === "String" || argument.kind === "Number"
           ? step.binders[index](context)
           : {
               kind: "Value",
-              value: (step.values[index] ??= getEntryEvaluator(arg, context.environment))(context),
+              value: (step.values[index] ??= getEntryEvaluator(argument, context.environment))(
+                context,
+              ),
               argument: undefined,
               isSelf: false,
             };
@@ -2012,7 +2019,7 @@ const compileTailStep = (
   return {
     kind: "Call",
     expression,
-    binders: expression.args.map((arg) => compileArgumentBinder(arg, environment)),
+    binders: expression.args.map((argument) => compileArgumentBinder(argument, environment)),
     values: expression.args.map(() => undefined),
     evaluator: getEntryEvaluator(expression, environment),
     entered:
@@ -2106,8 +2113,8 @@ export const bindUncachedArguments = (closure: Closure, args: Expression[], cont
     closure,
     args,
     context,
-    args.map((arg) => (inner) => {
-      const thunk = createThunk(arg, inner, undefined);
+    args.map((argument) => (inner) => {
+      const thunk = createThunk(argument, inner, undefined);
       thunk.isUncached = true;
       return thunk;
     }),
@@ -2126,7 +2133,8 @@ const callOperator = (
       ? evaluateTailCalls(operator, tail, bodyContext)
       : evaluate(operator.body, bodyContext);
   }
-  if (operator.kind === "Operator") return operator.call(args.map((arg) => evaluate(arg, context)));
+  if (operator.kind === "Operator")
+    return operator.call(args.map((argument) => evaluate(argument, context)));
   if (operator.isLazy) {
     return operator.evaluateLazy
       ? operator.evaluateLazy(args, context)
@@ -2848,17 +2856,17 @@ export const isValueArgument = (argument: Expression, environment: Environment) 
   return operator === undefined || getArity(operator) === 0;
 };
 
-export const getLazyArgument = (arg: Expression, context: Context): OperatorValue => ({
+export const getLazyArgument = (innerArgument: Expression, context: Context): OperatorValue => ({
   kind: "Operator",
   javaClass: "OpLambdaValue",
   name: "argument",
   arity: 0,
-  call: () => evaluate(arg, context),
-  expression: arg,
+  call: () => evaluate(innerArgument, context),
+  expression: innerArgument,
 });
 
 const getLazyArguments = (args: Expression[], context: Context) =>
-  args.map((arg) => getLazyArgument(arg, context));
+  args.map((argument) => getLazyArgument(argument, context));
 
 const compileBuiltinCall = (
   builtin: Builtin,
@@ -2901,11 +2909,11 @@ export const compileArgumentScope = (
     };
   }
   const params = closure.params;
-  const binders = args.map((arg, index): ArgumentBinder | undefined => {
-    if (params[index].arity === 0) return compileArgumentBinder(arg, environment);
-    if (arg.kind !== "Identifier" || isLocallyResolved(arg)) return undefined;
-    const operator = resolveGlobalOperator(arg.name, environment);
-    if (operator?.kind !== "Closure" || getCalledBody(arg, operator.body, environment)) {
+  const binders = args.map((argument, index): ArgumentBinder | undefined => {
+    if (params[index].arity === 0) return compileArgumentBinder(argument, environment);
+    if (argument.kind !== "Identifier" || isLocallyResolved(argument)) return undefined;
+    const operator = resolveGlobalOperator(argument.name, environment);
+    if (operator?.kind !== "Closure" || getCalledBody(argument, operator.body, environment)) {
       return undefined;
     }
     const binding: Binding = {
@@ -3043,7 +3051,7 @@ const compileGeneratedCall = (
   environment: Environment,
   call: Evaluator,
 ): Evaluator => {
-  const binders = args.map((arg) => compileArgumentBinder(arg, environment));
+  const binders = args.map((argument) => compileArgumentBinder(argument, environment));
   if (binders.length === 1) {
     const first = binders[0];
     return (context) => (code.isInterpreted ? call(context) : code.call(context, first(context)));
@@ -3345,7 +3353,7 @@ const compileApply = (
       );
     };
   }
-  const binders = args.map((arg) => compileArgumentBinder(arg, environment));
+  const binders = args.map((argument) => compileArgumentBinder(argument, environment));
   const call: Evaluator = (context) => {
     const operator = resolveOperator(expression.operator, context);
     if (operator) return callOperator(operator, args, context, binders);
@@ -3639,7 +3647,7 @@ const compileExcept = (
         : {
             kind: "Index",
             name: "",
-            args: step.args.map((arg) => getEvaluator(arg, environment)),
+            args: step.args.map((argument) => getEvaluator(argument, environment)),
           },
     ),
     value: getEvaluator(update.value, environment),
@@ -3647,7 +3655,7 @@ const compileExcept = (
   const getKey = (step: CompiledStep, context: Context) => {
     if (step.kind === "Field") return step.name;
     if (step.args.length === 1) return step.args[0](context);
-    return createTuple(step.args.map((arg) => arg(context)));
+    return createTuple(step.args.map((argument) => argument(context)));
   };
   return (context) => {
     let current = evaluateFunction(context);
@@ -4274,7 +4282,7 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
             ? args[0]
             : traceArguments((context) => {
                 countArgumentTuple(coverage, coverage.current, expression);
-                return createTuple(args.map((arg) => arg(context)));
+                return createTuple(args.map((argument) => argument(context)));
               });
         return (context) =>
           applyFunctionWith(
@@ -4291,7 +4299,7 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       }
       if (callStack) {
         const getArgument = traceArguments((context) =>
-          createTuple(args.map((arg) => arg(context))),
+          createTuple(args.map((argument) => argument(context))),
         );
         return (context) =>
           applyFunction(evaluateFunction(context), getArgument(context), describeMissing);
@@ -4299,7 +4307,7 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       return (context) =>
         applyFunction(
           evaluateFunction(context),
-          createTuple(args.map((arg) => arg(context))),
+          createTuple(args.map((argument) => argument(context))),
           describeMissing,
         );
     }

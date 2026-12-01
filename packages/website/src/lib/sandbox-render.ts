@@ -357,63 +357,63 @@ const multiply = (first: Float32Array, second: Float32Array) => {
 export type Renderer = NonNullable<ReturnType<typeof createRenderer>>;
 
 export const createRenderer = (canvas: HTMLCanvasElement) => {
-  const gl = canvas.getContext("webgl2", {
+  const webgl = canvas.getContext("webgl2", {
     antialias: true,
     alpha: true,
     premultipliedAlpha: true,
   });
-  if (!gl) return undefined;
-  const program = gl.createProgram();
-  const vertex = gl.createShader(gl.VERTEX_SHADER);
-  const fragment = gl.createShader(gl.FRAGMENT_SHADER);
+  if (!webgl) return undefined;
+  const program = webgl.createProgram();
+  const vertex = webgl.createShader(webgl.VERTEX_SHADER);
+  const fragment = webgl.createShader(webgl.FRAGMENT_SHADER);
   if (!vertex || !fragment) return undefined;
-  gl.shaderSource(vertex, VERTEX);
-  gl.shaderSource(fragment, FRAGMENT);
-  gl.compileShader(vertex);
-  gl.compileShader(fragment);
-  gl.attachShader(program, vertex);
-  gl.attachShader(program, fragment);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return undefined;
-  gl.useProgram(program);
-  gl.enable(gl.DEPTH_TEST);
-  gl.clearColor(0, 0, 0, 0);
+  webgl.shaderSource(vertex, VERTEX);
+  webgl.shaderSource(fragment, FRAGMENT);
+  webgl.compileShader(vertex);
+  webgl.compileShader(fragment);
+  webgl.attachShader(program, vertex);
+  webgl.attachShader(program, fragment);
+  webgl.linkProgram(program);
+  if (!webgl.getProgramParameter(program, webgl.LINK_STATUS)) return undefined;
+  webgl.useProgram(program);
+  webgl.enable(webgl.DEPTH_TEST);
+  webgl.clearColor(0, 0, 0, 0);
 
   const uniforms = {
-    viewProjection: gl.getUniformLocation(program, "uViewProjection"),
-    model: gl.getUniformLocation(program, "uModel"),
-    normals: gl.getUniformLocation(program, "uNormals"),
-    kind: gl.getUniformLocation(program, "uKind"),
-    tone: gl.getUniformLocation(program, "uTone"),
-    alpha: gl.getUniformLocation(program, "uAlpha"),
-    cheer: gl.getUniformLocation(program, "uCheer"),
-    blink: gl.getUniformLocation(program, "uBlink"),
-    dizzy: gl.getUniformLocation(program, "uDizzy"),
-    flat: gl.getUniformLocation(program, "uFlat"),
-    visor: gl.getUniformLocation(program, "uVisor"),
-    camera: gl.getUniformLocation(program, "uCamera"),
-    fog: gl.getUniformLocation(program, "uFog"),
-    void: gl.getUniformLocation(program, "uVoid"),
-    line: gl.getUniformLocation(program, "uLine"),
-    genie: gl.getUniformLocation(program, "uGenie"),
-    genieAt: gl.getUniformLocation(program, "uGenieAt"),
-    genieFrom: gl.getUniformLocation(program, "uGenieFrom"),
-    genieWay: gl.getUniformLocation(program, "uGenieWay"),
+    viewProjection: webgl.getUniformLocation(program, "uViewProjection"),
+    model: webgl.getUniformLocation(program, "uModel"),
+    normals: webgl.getUniformLocation(program, "uNormals"),
+    kind: webgl.getUniformLocation(program, "uKind"),
+    tone: webgl.getUniformLocation(program, "uTone"),
+    alpha: webgl.getUniformLocation(program, "uAlpha"),
+    cheer: webgl.getUniformLocation(program, "uCheer"),
+    blink: webgl.getUniformLocation(program, "uBlink"),
+    dizzy: webgl.getUniformLocation(program, "uDizzy"),
+    flat: webgl.getUniformLocation(program, "uFlat"),
+    visor: webgl.getUniformLocation(program, "uVisor"),
+    camera: webgl.getUniformLocation(program, "uCamera"),
+    fog: webgl.getUniformLocation(program, "uFog"),
+    void: webgl.getUniformLocation(program, "uVoid"),
+    line: webgl.getUniformLocation(program, "uLine"),
+    genie: webgl.getUniformLocation(program, "uGenie"),
+    genieAt: webgl.getUniformLocation(program, "uGenieAt"),
+    genieFrom: webgl.getUniformLocation(program, "uGenieFrom"),
+    genieWay: webgl.getUniformLocation(program, "uGenieWay"),
   };
 
   const store = (shape: Shape, lines?: number[]): Mesh => {
     const indices = lines ?? shape.indices;
-    const vertexArray = gl.createVertexArray();
-    gl.bindVertexArray(vertexArray);
+    const vertexArray = webgl.createVertexArray();
+    webgl.bindVertexArray(vertexArray);
     [shape.positions, shape.normals].forEach((values, location) => {
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STATIC_DRAW);
-      gl.enableVertexAttribArray(location);
-      gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 0, 0);
+      webgl.bindBuffer(webgl.ARRAY_BUFFER, webgl.createBuffer());
+      webgl.bufferData(webgl.ARRAY_BUFFER, new Float32Array(values), webgl.STATIC_DRAW);
+      webgl.enableVertexAttribArray(location);
+      webgl.vertexAttribPointer(location, 3, webgl.FLOAT, false, 0, 0);
     });
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
-    return { vertexArray, count: indices.length, mode: lines ? gl.LINES : gl.TRIANGLES };
+    webgl.bindBuffer(webgl.ELEMENT_ARRAY_BUFFER, webgl.createBuffer());
+    webgl.bufferData(webgl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), webgl.STATIC_DRAW);
+    return { vertexArray, count: indices.length, mode: lines ? webgl.LINES : webgl.TRIANGLES };
   };
 
   const storeWire = (shape: Shape, around: number): Wire => ({
@@ -424,12 +424,12 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
   let viewProjection = new Float32Array(16);
 
   const project = (point: Vec3) => {
-    const at = (row: number) =>
+    const getCell = (row: number) =>
       viewProjection[row] * point.x +
       viewProjection[4 + row] * point.y +
       viewProjection[8 + row] * point.z +
       viewProjection[12 + row];
-    return { x: 0.5 + (0.5 * at(0)) / at(3), y: 0.5 - (0.5 * at(1)) / at(3) };
+    return { x: 0.5 + (0.5 * getCell(0)) / getCell(3), y: 0.5 - (0.5 * getCell(1)) / getCell(3) };
   };
 
   const begin = (eye: Vec3, target: Vec3, reach: number, isPerspective = false, fog = [22, 70]) => {
@@ -440,8 +440,8 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
       canvas.width = width;
       canvas.height = height;
     }
-    gl.viewport(0, 0, width, height);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    webgl.viewport(0, 0, width, height);
+    webgl.clear(webgl.COLOR_BUFFER_BIT | webgl.DEPTH_BUFFER_BIT);
     const aspect = width / Math.max(height, 1);
     viewProjection = multiply(
       isPerspective
@@ -455,36 +455,36 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
         : getParallel(reach, aspect, 0.3, 120),
       getView(eye, target),
     );
-    gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
-    gl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
-    gl.uniform2f(uniforms.fog, fog[0], fog[1]);
-    gl.uniform2f(uniforms.genie, 0, 0);
-    gl.uniform2f(uniforms.genieWay, 1, 0);
+    webgl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
+    webgl.uniform3f(uniforms.camera, eye.x, eye.y, eye.z);
+    webgl.uniform2f(uniforms.fog, fog[0], fog[1]);
+    webgl.uniform2f(uniforms.genie, 0, 0);
+    webgl.uniform2f(uniforms.genieWay, 1, 0);
     const theme = isDark() ? THEMES.dark : THEMES.light;
-    gl.uniform3fv(uniforms.void, theme.void);
-    gl.uniform3fv(uniforms.line, theme.line);
-    gl.disable(gl.BLEND);
-    gl.depthMask(true);
+    webgl.uniform3fv(uniforms.void, theme.void);
+    webgl.uniform3fv(uniforms.line, theme.line);
+    webgl.disable(webgl.BLEND);
+    webgl.depthMask(true);
     return aspect;
   };
 
   const pour = (genie: Genie) => {
-    gl.uniform3f(uniforms.genieFrom, genie.from[0], genie.from[1], genie.mouth);
-    gl.uniform2f(uniforms.genie, genie.bend, genie.length);
-    gl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
+    webgl.uniform3f(uniforms.genieFrom, genie.from[0], genie.from[1], genie.mouth);
+    webgl.uniform2f(uniforms.genie, genie.bend, genie.length);
+    webgl.uniform3f(uniforms.genieAt, genie.bent, genie.poured, genie.narrow);
   };
 
-  const turn = (way: number[]) => gl.uniform2f(uniforms.genieWay, way[0], way[1]);
+  const turn = (way: number[]) => webgl.uniform2f(uniforms.genieWay, way[0], way[1]);
 
   const draw = (mesh: Mesh, frame: Frame, look: Look) => {
-    gl.uniformMatrix4fv(uniforms.model, false, [
+    webgl.uniformMatrix4fv(uniforms.model, false, [
       ...[frame.right, frame.up, frame.forward].flatMap((axis) => [axis.x, axis.y, axis.z, 0]),
       frame.origin.x,
       frame.origin.y,
       frame.origin.z,
       1,
     ]);
-    gl.uniformMatrix3fv(
+    webgl.uniformMatrix3fv(
       uniforms.normals,
       false,
       [
@@ -493,36 +493,36 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
         cross(frame.right, frame.up),
       ].flatMap((axis) => [axis.x, axis.y, axis.z]),
     );
-    gl.uniform1i(uniforms.kind, look.kind ?? KIND.plain);
-    gl.uniform3fv(uniforms.tone, look.tone);
-    gl.uniform1f(uniforms.alpha, look.alpha ?? 1);
-    gl.uniform1f(uniforms.cheer, look.cheer ?? 0);
-    gl.uniform1f(uniforms.blink, 0);
-    gl.uniform1f(uniforms.dizzy, 0);
-    gl.uniform1f(uniforms.flat, look.isFlat ? 1 : 0);
-    gl.uniform4fv(uniforms.visor, look.visor ?? [0, 0, 0, 0]);
-    gl.bindVertexArray(mesh.vertexArray);
-    gl.drawElements(mesh.mode, mesh.count, gl.UNSIGNED_SHORT, 0);
+    webgl.uniform1i(uniforms.kind, look.kind ?? KIND.plain);
+    webgl.uniform3fv(uniforms.tone, look.tone);
+    webgl.uniform1f(uniforms.alpha, look.alpha ?? 1);
+    webgl.uniform1f(uniforms.cheer, look.cheer ?? 0);
+    webgl.uniform1f(uniforms.blink, 0);
+    webgl.uniform1f(uniforms.dizzy, 0);
+    webgl.uniform1f(uniforms.flat, look.isFlat ? 1 : 0);
+    webgl.uniform4fv(uniforms.visor, look.visor ?? [0, 0, 0, 0]);
+    webgl.bindVertexArray(mesh.vertexArray);
+    webgl.drawElements(mesh.mode, mesh.count, webgl.UNSIGNED_SHORT, 0);
   };
 
   const drawWire = (shape: Wire, frame: Frame, look: Look) => {
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(1, 1);
+    webgl.enable(webgl.POLYGON_OFFSET_FILL);
+    webgl.polygonOffset(1, 1);
     draw(shape.fill, frame, { ...look, isFlat: true });
-    gl.disable(gl.POLYGON_OFFSET_FILL);
+    webgl.disable(webgl.POLYGON_OFFSET_FILL);
     draw(shape.lines, frame, { ...look, kind: KIND.wire });
   };
 
   const drawBlended = (paint: () => void) => {
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(-1, -1);
+    webgl.enable(webgl.BLEND);
+    webgl.blendFunc(webgl.ONE, webgl.ONE_MINUS_SRC_ALPHA);
+    webgl.depthMask(false);
+    webgl.enable(webgl.POLYGON_OFFSET_FILL);
+    webgl.polygonOffset(-1, -1);
     paint();
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
+    webgl.disable(webgl.POLYGON_OFFSET_FILL);
+    webgl.depthMask(true);
+    webgl.disable(webgl.BLEND);
   };
 
   return { store, storeWire, begin, pour, turn, project, draw, drawWire, drawBlended };

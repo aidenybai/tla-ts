@@ -80,7 +80,7 @@ const MALFORMED_JSON_GUIDE =
 
 export const readJson = (text: string): JsonElement => {
   const byteOrderMarkLength = text.startsWith("﻿") ? 1 : 0;
-  let pos = byteOrderMarkLength;
+  let position = byteOrderMarkLength;
   let lineNumber = 0;
   let lineStart = byteOrderMarkLength;
   let isLenient = true;
@@ -103,7 +103,7 @@ export const readJson = (text: string): JsonElement => {
       .join("")}`;
 
   const getLocation = () =>
-    ` at line ${lineNumber + 1} column ${pos - lineStart + 1} path ${getPath()}`;
+    ` at line ${lineNumber + 1} column ${position - lineStart + 1} path ${getPath()}`;
 
   const createSyntaxError = (message: string) =>
     new TlaEvaluationError(
@@ -130,11 +130,11 @@ export const readJson = (text: string): JsonElement => {
   };
 
   const skipToEndOfLine = () => {
-    while (pos < text.length) {
-      const char = text[pos++];
+    while (position < text.length) {
+      const char = text[position++];
       if (char === "\n") {
         lineNumber++;
-        lineStart = pos;
+        lineStart = position;
         return;
       }
       if (char === "\r") return;
@@ -142,11 +142,11 @@ export const readJson = (text: string): JsonElement => {
   };
 
   const skipTo = (target: string) => {
-    for (; pos + target.length <= text.length; pos++) {
-      if (text[pos] === "\n") {
+    for (; position + target.length <= text.length; position++) {
+      if (text[position] === "\n") {
         lineNumber++;
-        lineStart = pos + 1;
-      } else if (text.startsWith(target, pos)) {
+        lineStart = position + 1;
+      } else if (text.startsWith(target, position)) {
         return true;
       }
     }
@@ -154,19 +154,19 @@ export const readJson = (text: string): JsonElement => {
   };
 
   const nextNonWhitespace = () => {
-    while (pos < text.length) {
-      const char = text[pos++];
+    while (position < text.length) {
+      const char = text[position++];
       if (char === "\n") {
         lineNumber++;
-        lineStart = pos;
+        lineStart = position;
       } else if (char === "/") {
-        if (pos === text.length) return char;
+        if (position === text.length) return char;
         checkLenient();
-        const next = text[pos];
+        const next = text[position];
         if (next !== "*" && next !== "/") return char;
-        pos++;
+        position++;
         if (next === "/") skipToEndOfLine();
-        else if (skipTo("*/")) pos += 2;
+        else if (skipTo("*/")) position += 2;
         else throw createSyntaxError("Unterminated comment");
       } else if (char === "#") {
         checkLenient();
@@ -186,16 +186,16 @@ export const readJson = (text: string): JsonElement => {
 
   const peekKeyword = () => {
     const keyword = KEYWORDS.find(
-      (candidate) => text[pos] === candidate.lower[0] || text[pos] === candidate.upper[0],
+      (candidate) => text[position] === candidate.lower[0] || text[position] === candidate.upper[0],
     );
     if (!keyword) return PEEKED.none;
     const length = keyword.lower.length;
     for (let index = 0; index < length; index++) {
-      const char = text[pos + index];
+      const char = text[position + index];
       if (char !== keyword.lower[index] && char !== keyword.upper[index]) return PEEKED.none;
     }
-    if (pos + length < text.length && isLiteral(text[pos + length])) return PEEKED.none;
-    pos += length;
+    if (position + length < text.length && isLiteral(text[position + length])) return PEEKED.none;
+    position += length;
     return keyword.token;
   };
 
@@ -203,9 +203,9 @@ export const readJson = (text: string): JsonElement => {
     let last = NUMBER_CHAR.none;
     let isLeadingZero = false;
     let index = 0;
-    for (; pos + index < text.length; index++) {
+    for (; position + index < text.length; index++) {
       if (index === BUFFER_SIZE) return PEEKED.none;
-      const char = text[pos + index];
+      const char = text[position + index];
       if (char === "-") {
         if (last === NUMBER_CHAR.none) last = NUMBER_CHAR.sign;
         else if (last === NUMBER_CHAR.exponentE) last = NUMBER_CHAR.exponentSign;
@@ -272,7 +272,7 @@ export const readJson = (text: string): JsonElement => {
         throw createSyntaxError("Expected name");
       }
       checkLenient();
-      pos--;
+      position--;
       if (isLiteral(char)) return PEEKED.unquotedName;
       throw createSyntaxError("Expected name");
     } else if (peekStack === SCOPE.danglingName) {
@@ -280,19 +280,19 @@ export const readJson = (text: string): JsonElement => {
       const char = nextNonWhitespaceBeforeEnd();
       if (char === "=") {
         checkLenient();
-        if (text[pos] === ">") pos++;
+        if (text[position] === ">") position++;
       } else if (char !== ":") {
         throw createSyntaxError("Expected ':'");
       }
     } else if (peekStack === SCOPE.emptyDocument) {
       if (nextNonWhitespace() === undefined) return PEEKED.eof;
-      pos--;
-      if (text.startsWith(NON_EXECUTE_PREFIX, pos)) pos += NON_EXECUTE_PREFIX.length;
+      position--;
+      if (text.startsWith(NON_EXECUTE_PREFIX, position)) position += NON_EXECUTE_PREFIX.length;
       stack[top] = SCOPE.nonemptyDocument;
     } else if (peekStack === SCOPE.nonemptyDocument) {
       if (nextNonWhitespace() === undefined) return PEEKED.eof;
       checkLenient();
-      pos--;
+      position--;
     }
 
     const char = nextNonWhitespace();
@@ -306,7 +306,7 @@ export const readJson = (text: string): JsonElement => {
         throw createSyntaxError("Unexpected value");
       }
       checkLenient();
-      pos--;
+      position--;
       return PEEKED.null;
     }
     if (char === "'") {
@@ -316,12 +316,12 @@ export const readJson = (text: string): JsonElement => {
     if (char === '"') return PEEKED.doubleQuoted;
     if (char === "[") return PEEKED.beginArray;
     if (char === "{") return PEEKED.beginObject;
-    pos--;
+    position--;
     const keyword = peekKeyword();
     if (keyword !== PEEKED.none) return keyword;
     const number = peekNumber();
     if (number !== PEEKED.none) return number;
-    if (!isLiteral(text[pos])) throw createSyntaxError("Expected value");
+    if (!isLiteral(text[position])) throw createSyntaxError("Expected value");
     checkLenient();
     return PEEKED.unquoted;
   };
@@ -332,22 +332,22 @@ export const readJson = (text: string): JsonElement => {
   };
 
   const readEscapeCharacter = () => {
-    if (pos === text.length) throw createSyntaxError("Unterminated escape sequence");
-    const escaped = text[pos++];
+    if (position === text.length) throw createSyntaxError("Unterminated escape sequence");
+    const escaped = text[position++];
     if (escaped === "u") {
-      if (pos + 4 > text.length) throw createSyntaxError("Unterminated escape sequence");
-      const digits = text.slice(pos, pos + 4);
+      if (position + 4 > text.length) throw createSyntaxError("Unterminated escape sequence");
+      const digits = text.slice(position, position + 4);
       if (!/^[\da-fA-F]{4}$/.test(digits)) {
         throw createSyntaxError(`Malformed Unicode escape \\u${digits}`);
       }
-      pos += 4;
+      position += 4;
       return String.fromCharCode(Number.parseInt(digits, 16));
     }
     const replacement = ESCAPES.get(escaped);
     if (replacement !== undefined) return replacement;
     if (escaped === "\n") {
       lineNumber++;
-      lineStart = pos;
+      lineStart = position;
       return escaped;
     }
     if ("'\"\\/".includes(escaped)) return escaped;
@@ -356,25 +356,25 @@ export const readJson = (text: string): JsonElement => {
 
   const nextQuotedValue = (quote: string) => {
     let result = "";
-    let start = pos;
-    while (pos < text.length) {
-      const char = text[pos++];
-      if (char === quote) return result + text.slice(start, pos - 1);
+    let start = position;
+    while (position < text.length) {
+      const char = text[position++];
+      if (char === quote) return result + text.slice(start, position - 1);
       if (char === "\\") {
-        result += text.slice(start, pos - 1) + readEscapeCharacter();
-        start = pos;
+        result += text.slice(start, position - 1) + readEscapeCharacter();
+        start = position;
       } else if (char === "\n") {
         lineNumber++;
-        lineStart = pos;
+        lineStart = position;
       }
     }
     throw createSyntaxError("Unterminated string");
   };
 
   const nextUnquotedValue = () => {
-    const start = pos;
-    while (pos < text.length && isLiteral(text[pos])) pos++;
-    return text.slice(start, pos);
+    const start = position;
+    while (position < text.length && isLiteral(text[position])) position++;
+    return text.slice(start, position);
   };
 
   const push = (scope: number) => {
@@ -417,8 +417,8 @@ export const readJson = (text: string): JsonElement => {
     if (token === PEEKED.true || token === PEEKED.false) return token === PEEKED.true;
     if (token === PEEKED.null) return null;
     if (token === PEEKED.number) {
-      pos += peekedNumberLength;
-      return { literal: text.slice(pos - peekedNumberLength, pos) };
+      position += peekedNumberLength;
+      return { literal: text.slice(position - peekedNumberLength, position) };
     }
     if (token === PEEKED.unquoted) return nextUnquotedValue();
     return nextQuotedValue(token === PEEKED.singleQuoted ? "'" : '"');

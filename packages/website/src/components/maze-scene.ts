@@ -181,14 +181,14 @@ const getHeart = (): Shape => {
   const samples = 384;
   const edges = Array.from({ length: samples }, (_edge, index) => getHeartEdge(index / samples));
   return surface(96, 16, (turn, travel) => {
-    const at = (((turn % 1) + 1) % 1) * samples;
-    const index = Math.floor(at);
+    const innerPlace = (((turn % 1) + 1) % 1) * samples;
+    const index = Math.floor(innerPlace);
     const from = edges[index % samples];
-    const to = edges[(index + 1) % samples];
+    const target = edges[(index + 1) % samples];
     const swell = Math.sin(Math.PI * travel) ** 0.5;
     return vec(
-      blend(from.x, to.x, at - index) * size * swell,
-      (blend(from.y, to.y, at - index) - centre) * size * swell,
+      blend(from.x, target.x, innerPlace - index) * size * swell,
+      (blend(from.y, target.y, innerPlace - index) - centre) * size * swell,
       -Math.cos(Math.PI * travel) * 0.15,
     );
   });
@@ -196,10 +196,10 @@ const getHeart = (): Shape => {
 
 const dome = (sphere: Vec3) => {
   const across = blend(0.5, 0.86, smooth(-0.5, 0.75, sphere.y));
-  const up = sphere.y < 0 ? 0.5 : 0.72;
+  const upward = sphere.y < 0 ? 0.5 : 0.72;
   return vec(
     Math.sign(sphere.x) * Math.abs(sphere.x) ** across,
-    Math.sign(sphere.y) * Math.abs(sphere.y) ** up,
+    Math.sign(sphere.y) * Math.abs(sphere.y) ** upward,
     Math.sign(sphere.z) * Math.abs(sphere.z) ** across,
   );
 };
@@ -288,7 +288,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
       };
     const progress = smooth(0, 1, clamp((now - step.startedAt) / MOVE_MS, 0, 1));
     const hop = Math.sin(Math.PI * progress) * 0.22;
-    const at = vec(
+    const innerPlace = vec(
       blend(step.from.x, step.to.x, progress),
       0,
       blend(step.from.z, step.to.z, progress),
@@ -306,7 +306,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
       );
 
     const bot = place(
-      add(at, vec(0, BOT.lift + hop + 0.03 * Math.sin(seconds * 3), 0)),
+      add(innerPlace, vec(0, BOT.lift + hop + 0.03 * Math.sin(seconds * 3), 0)),
       view.yaw,
       vec(BOT.size, BOT.size, BOT.size),
     );
@@ -326,23 +326,34 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
       const drawWay = (way: Square[], tone: number[], alpha: number) =>
         way.slice(1).forEach((square, index) => {
           const from = getGround(way[index]);
-          const to = getGround(square);
+          const innerTarget = getGround(square);
           renderer.draw(
             meshes.cube,
             place(
-              vec((from.x + to.x) / 2, 0.016, (from.z + to.z) / 2),
+              vec((from.x + innerTarget.x) / 2, 0.016, (from.z + innerTarget.z) / 2),
               0,
-              vec(Math.abs(to.x - from.x) / 2 + 0.03, 0.004, Math.abs(to.z - from.z) / 2 + 0.03),
+              vec(
+                Math.abs(innerTarget.x - from.x) / 2 + 0.03,
+                0.004,
+                Math.abs(innerTarget.z - from.z) / 2 + 0.03,
+              ),
             ),
             { tone, alpha, isFlat: true },
           );
         });
       drawWay(view.trail, colours.way, 1);
       if (view.route) drawWay(view.route, view.isHeartTaken ? RED : colours.way, 1);
-      const isOverWall = isWall({ x: Math.round(at.x + 2.5), y: Math.round(at.z + 2.5) });
+      const isOverWall = isWall({
+        x: Math.round(innerPlace.x + 2.5),
+        y: Math.round(innerPlace.z + 2.5),
+      });
       renderer.draw(
         meshes.disc,
-        place(add(at, vec(0, isOverWall ? WALL_HEIGHT + 0.01 : 0.016, 0)), 0, vec(0.36, 1, 0.36)),
+        place(
+          add(innerPlace, vec(0, isOverWall ? WALL_HEIGHT + 0.01 : 0.016, 0)),
+          0,
+          vec(0.36, 1, 0.36),
+        ),
         { tone: [0, 0, 0], kind: KIND.shadow, alpha: 1 - 0.4 * clamp(hop, 0, 1) },
       );
       if (!(view.isHeartTaken && hasArrived))
@@ -385,13 +396,13 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
       ways: tried.map((_state, last) => {
         const patches: number[][] = [];
         for (let index = last; tried[index].parent !== -1; index = tried[index].parent) {
-          const to = getGround(tried[index].square);
+          const target = getGround(tried[index].square);
           const from = getGround(tried[tried[index].parent].square);
           patches.push([
-            Math.min(from.x, to.x) - 0.03,
-            Math.min(from.z, to.z) - 0.03,
-            Math.max(from.x, to.x) + 0.03,
-            Math.max(from.z, to.z) + 0.03,
+            Math.min(from.x, target.x) - 0.03,
+            Math.min(from.z, target.z) - 0.03,
+            Math.max(from.x, target.x) + 0.03,
+            Math.max(from.z, target.z) + 0.03,
           ]);
         }
         return renderer.store(getPatches(patches));
@@ -446,11 +457,11 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
           ),
           { tone: colours.heart, kind: KIND.heart },
         );
-      const at = getGround(board.player);
+      const innerPlace = getGround(board.player);
       const bot = within(
         base,
         place(
-          add(at, vec(0, BOT.lift + board.hop, 0)),
+          add(innerPlace, vec(0, BOT.lift + board.hop, 0)),
           board.yaw,
           vec(BOT.size, BOT.size, BOT.size),
         ),
@@ -477,7 +488,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
           within(
             base,
             place(
-              add(at, vec(0, isOverWall ? WALL_HEIGHT + 0.01 : 0.016, 0)),
+              add(innerPlace, vec(0, isOverWall ? WALL_HEIGHT + 0.01 : 0.016, 0)),
               0,
               vec(0.36, 1, 0.36),
             ),

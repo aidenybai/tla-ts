@@ -1,7 +1,7 @@
 import { TlaProofError, TlapmBugError } from "../errors";
 import { consAll, consSubstitution, shift, substituteExpr } from "./substitution";
 import {
-  at,
+  placeAt,
   getErrorNote,
   getErrorSetting,
   getBoundFresh,
@@ -51,7 +51,7 @@ const stripParensAndAtomic = (expression: Expr): Expr => {
 
 const stripParens = (expression: Expr): Expr => {
   if (expression.kind === "Let") {
-    return at(
+    return placeAt(
       { kind: "Let", definitions: expression.definitions, body: stripParens(expression.body) },
       expression.body,
     );
@@ -159,7 +159,7 @@ const instantiate = (onWarning: Warn, expression: Expr, args: Expr[]): Expr => {
     case "Tquant":
       return instantiate(
         onWarning,
-        at(
+        placeAt(
           {
             kind: "Quant",
             quantifier: expression.quantifier,
@@ -177,7 +177,7 @@ const instantiate = (onWarning: Warn, expression: Expr, args: Expr[]): Expr => {
     case "Lambda":
       return instantiate(
         onWarning,
-        at(
+        placeAt(
           {
             kind: "Quant",
             quantifier: "Forall",
@@ -314,7 +314,7 @@ const getNumbered = (
         const argument =
           expression.args.length === 1
             ? expression.args[0]
-            : at({ kind: "Tuple", elements: expression.args }, expression);
+            : placeAt({ kind: "Tuple", elements: expression.args }, expression);
         return pick([expression.function, argument]);
       }
       case "Rect":
@@ -323,7 +323,7 @@ const getNumbered = (
       case "Dot":
         return pick([
           expression.expression,
-          at({ kind: "String", value: expression.field }, expression),
+          placeAt({ kind: "String", value: expression.field }, expression),
         ]);
       case "Except":
         return pick([expression.function, ...expression.specs.map((spec) => spec.value)]);
@@ -335,10 +335,15 @@ const getNumbered = (
       case "Case":
         return pick([
           ...expression.arms.map((arm) =>
-            at({ kind: "Tuple", elements: [arm.condition, arm.body] }, arm.body),
+            placeAt({ kind: "Tuple", elements: [arm.condition, arm.body] }, arm.body),
           ),
           ...(expression.other
-            ? [at({ kind: "Tuple", elements: [UNRESOLVED, expression.other] }, expression.other)]
+            ? [
+                placeAt(
+                  { kind: "Tuple", elements: [UNRESOLVED, expression.other] },
+                  expression.other,
+                ),
+              ]
             : []),
         ]);
     }
@@ -388,9 +393,9 @@ const resolveLabel = (
   const args = labelArgs.length === 0 ? getIndices(indices.length) : labelArgs;
   const reified = found.context.reduceRight((inner: Expr, hyp): Expr => {
     if (hyp.kind === "Defn")
-      return at({ kind: "Let", definitions: [hyp.definition], body: inner }, inner);
+      return placeAt({ kind: "Let", definitions: [hyp.definition], body: inner }, inner);
     if (hyp.kind === "Fresh") {
-      return at(
+      return placeAt(
         {
           kind: "Quant",
           quantifier: "Forall",
@@ -413,7 +418,7 @@ const resolveLabel = (
     if (body.kind === "Let" && body.definitions.length === 1) {
       definitions.push(body.definitions[0]);
       body = body.body;
-      remaining = remaining.map((arg) => substituteExpr(shift(1), arg));
+      remaining = remaining.map((argument) => substituteExpr(shift(1), argument));
       continue;
     }
     if (body.kind !== "Quant" || body.bounds.length !== 1) {
@@ -451,10 +456,10 @@ const resolveLetOperator = (
   const body = definition.body;
   const labelled =
     body.kind === "Lambda"
-      ? at(
+      ? placeAt(
           {
             ...body,
-            body: at(
+            body: placeAt(
               {
                 kind: "Parens",
                 expression: body.body,
@@ -472,14 +477,17 @@ const resolveLetOperator = (
           },
           body,
         )
-      : at(
+      : placeAt(
           { kind: "Parens", expression: body, form: { kind: "Xlabel", label, indices: [] } },
           body,
         );
   return resolveLabel(
     onWarning,
     definitionCount,
-    at({ kind: "Let", definitions: expression.definitions.slice(0, index), body: labelled }, body),
+    placeAt(
+      { kind: "Let", definitions: expression.definitions.slice(0, index), body: labelled },
+      body,
+    ),
     label,
     args,
   );
@@ -497,14 +505,14 @@ const resolveSelectors = (
     const withDefinitions =
       state.definitions.length === 0
         ? state.expression
-        : at(
+        : placeAt(
             { kind: "Let", definitions: state.definitions, body: state.expression },
             state.expression,
           );
     const abstracted =
       state.params.length === 0
         ? withDefinitions
-        : at({ kind: "Lambda", params: state.params, body: withDefinitions }, withDefinitions);
+        : placeAt({ kind: "Lambda", params: state.params, body: withDefinitions }, withDefinitions);
     return { ...stripParensAndAtomic(abstracted), isAtomic: true };
   }
   if (state.expression.isAtomic) {
@@ -590,7 +598,7 @@ const resolveSelectors = (
       expression: next.expression,
     },
     next.rest.map((item) =>
-      mapSelectorArgs(item, (arg) => substituteExpr(shift(next.definitions.length), arg)),
+      mapSelectorArgs(item, (argument) => substituteExpr(shift(next.definitions.length), argument)),
     ),
   );
 };

@@ -369,11 +369,11 @@ const checkWithWorkers = async (
     workers.forEach((worker) => worker.terminate());
   };
   const channels = new Map<string, MessageChannel>();
-  const getPort = (from: number, to: number) => {
-    const key = from < to ? `${from}:${to}` : `${to}:${from}`;
+  const getPort = (from: number, target: number) => {
+    const key = from < target ? `${from}:${target}` : `${target}:${from}`;
     const channel = channels.get(key) ?? new MessageChannel();
     channels.set(key, channel);
-    return (from < to ? channel.port1 : channel.port2) as unknown as Port;
+    return (from < target ? channel.port1 : channel.port2) as unknown as Port;
   };
   workers.forEach((worker, index) => {
     const ports = Array.from({ length: workerCount }, (_value, peer) =>

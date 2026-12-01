@@ -97,10 +97,10 @@ export const usePlaygroundState = () => {
           }),
     [tla, compilation, isSkeleton, outline, foldLineMarks, openFolds, pinnedLines],
   );
-  const canRun =
+  const isRunnable =
     !runner.isRunning && compilation !== undefined && !compiler.isCompiling && !compiler.error;
   const run = () => {
-    if (!canRun) return;
+    if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
     runner.run({
       source: compilation.tla,
@@ -149,7 +149,7 @@ export const usePlaygroundState = () => {
     isWide,
     isRunning: runner.isRunning,
     result,
-    canRun,
+    canRun: isRunnable,
     run,
     workspaceRef,
     runButtonRef,

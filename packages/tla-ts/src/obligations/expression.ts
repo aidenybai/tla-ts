@@ -266,14 +266,14 @@ export interface Sequent {
   active: Expr;
 }
 
-export const at = (core: ExprCore, from: ExprProps): Expr => {
+export const placeAt = (core: ExprCore, from: ExprProps): Expr => {
   const located = from.location ? { ...core, location: from.location } : core;
   return from.isAtomic ? { ...located, isAtomic: true } : located;
 };
 
 export const AT_NOWHERE: Expr = { kind: "At", isExcept: false };
 
-export const getTrue = (from: ExprProps) => at({ kind: "Internal", builtin: "TRUE" }, from);
+export const getTrue = (from: ExprProps) => placeAt({ kind: "Internal", builtin: "TRUE" }, from);
 
 export const getHypName = (hyp: Hyp) => {
   switch (hyp.kind) {
@@ -296,7 +296,7 @@ export const isBuiltinApply = (
   expression.operator.builtin === builtin;
 
 export const applyBuiltin = (builtin: Builtin, args: Expr[], from: ExprProps): Expr =>
-  at({ kind: "Apply", operator: at({ kind: "Internal", builtin }, from), args }, from);
+  placeAt({ kind: "Apply", operator: placeAt({ kind: "Internal", builtin }, from), args }, from);
 
 export const exprifySequent = (sequent: Sequent): ExprCore =>
   sequent.context.length === 0 ? sequent.active : { kind: "Sequent", sequent };

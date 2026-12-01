@@ -34,12 +34,12 @@ interface ModelRun extends Run {
   failure?: string[];
 }
 
-interface Group<T extends Run> {
+interface Group<GroupRun extends Run> {
   name: string;
   fileName?: string;
   isModule?: boolean;
   source: string;
-  runs: T[];
+  runs: GroupRun[];
 }
 
 interface ExpressionCase {

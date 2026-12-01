@@ -522,9 +522,14 @@ export const getAtSteps = (steps: ProofStep[]) => {
               operands: statement.operands,
             }
           : undefined;
-    const at = infix?.operands.length === 2 ? infix.operands[0] : undefined;
-    if (isPreviousInfix && infix && at?.kind === "ExceptAt" && !parenthesizedRanges.has(at)) {
-      atSteps.set(step, { operator: infix.operator, at, right: infix.operands[1] });
+    const leftOperand = infix?.operands.length === 2 ? infix.operands[0] : undefined;
+    if (
+      isPreviousInfix &&
+      infix &&
+      leftOperand?.kind === "ExceptAt" &&
+      !parenthesizedRanges.has(leftOperand)
+    ) {
+      atSteps.set(step, { operator: infix.operator, at: leftOperand, right: infix.operands[1] });
     }
     return infix !== undefined;
   }, false);

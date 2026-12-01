@@ -199,8 +199,8 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
   let templateStackDepth = 0;
   let openTokenDepth = 0;
   let templateDepth = NO_TEMPLATE;
-  let lastSlashWasDivision = false;
-  let nextBraceIsClass = false;
+  let didLastSlashDivide = false;
+  let isNextBraceClass = false;
   let hasError = false;
   const templateStack: number[] = [];
   const openTokenPosStack: number[] = [];
@@ -381,8 +381,10 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     return true;
   };
   const getName = (start: number, finish: number) => {
-    const quoted = at(start) === code("'") || at(start) === code('"');
-    const bytes = [...source.subarray(quoted ? start + 1 : start, quoted ? finish - 1 : finish)];
+    const isQuoted = at(start) === code("'") || at(start) === code('"');
+    const bytes = [
+      ...source.subarray(isQuoted ? start + 1 : start, isQuoted ? finish - 1 : finish),
+    ];
     return bytes.includes(code("\\")) ? unescape(bytes) : bytes;
   };
   const addExport = (start: number, finish: number) => {
@@ -519,7 +521,7 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
       }
     }
   };
-  const tryParseExportsDotAssign = (assign: boolean) => {
+  const tryParseExportsDotAssign = (isAssignment: boolean) => {
     pos += 7;
     const revertPos = pos - 1;
     let ch = commentWhitespace();
@@ -549,7 +551,7 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           if (ch === code("=")) addExport(startPos, endPos);
         }
       }
-    } else if (ch === code("=") && assign) {
+    } else if (ch === code("=") && isAssignment) {
       reexports.length = 0;
       pos++;
       ch = commentWhitespace();
@@ -665,7 +667,7 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     ch = commentWhitespace();
     return ch === code(")");
   };
-  const tryParseObjectDefineOrKeys = (keys: boolean) => {
+  const tryParseObjectDefineOrKeys = (isKeys: boolean) => {
     pos += 6;
     let revertPos = pos - 1;
     let ch = commentWhitespace();
@@ -743,7 +745,7 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           return "done";
         })();
         if (parsed === "done") return;
-      } else if (keys && ch === code("k") && matchesAt(pos + 1, "eys")) {
+      } else if (isKeys && ch === code("k") && matchesAt(pos + 1, "eys")) {
         const parsed = (() => {
           pos += 4;
           revertPos = pos - 1;
@@ -830,7 +832,7 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
             ch = commentWhitespace();
             if (!readReturn()) return;
             if (ch === code("i") && at(pos + 1) === code("f")) {
-              let inIf = true;
+              let isInIf = true;
               pos += 2;
               ch = commentWhitespace();
               if (ch !== code("(")) return;
@@ -848,12 +850,12 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
                   if (ch !== code("(")) return;
                   pos++;
                 } else {
-                  inIf = false;
+                  isInIf = false;
                 }
               } else {
                 pos = ifInnerPos;
               }
-              if (inIf) {
+              if (isInIf) {
                 if (!matchIdentifier(itId)) return;
                 ch = commentWhitespace();
                 if (ch !== code("i") || !matchesAt(pos + 1, "n ")) return;
@@ -1051,14 +1053,14 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     bPos--;
     while (bPos > 0 && at(bPos) === code(" ")) bPos--;
     const idEnd = bPos;
-    let identifierStart = false;
+    let isIdentifierStart = false;
     while (bPos > 0) {
       const ch = at(bPos);
       if (!IDENTIFIER_CHARACTERS[ch]) break;
-      identifierStart = IDENTIFIER_STARTS[ch];
+      isIdentifierStart = IDENTIFIER_STARTS[ch];
       bPos--;
     }
-    if (!identifierStart || at(bPos) !== code(" ")) return;
+    if (!isIdentifierStart || at(bPos) !== code(" ")) return;
     if (starExportIndex === starExportStackEnd) return;
     starExportStack[starExportIndex].id = [bPos + 1, idEnd + 1];
     while (bPos > 0 && at(bPos) === code(" ")) bPos--;
@@ -1182,7 +1184,7 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           break;
         case "c":
           if (keywordStart(pos) && matchesAt(pos + 1, "lass") && BREAKS_OR_SPACES[at(pos + 5)]) {
-            nextBraceIsClass = true;
+            isNextBraceClass = true;
           }
           break;
         case "m":
@@ -1204,8 +1206,8 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           openTokenDepth--;
           break;
         case "{":
-          openClassPosStack[openTokenDepth] = nextBraceIsClass;
-          nextBraceIsClass = false;
+          openClassPosStack[openTokenDepth] = isNextBraceClass;
+          isNextBraceClass = false;
           openTokenTypeStack[openTokenDepth] = "{";
           openTokenPosStack[openTokenDepth++] = lastTokenPos;
           break;
@@ -1254,15 +1256,15 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
               (openPos < 0 ||
                 isExpressionTerminator(openPos) ||
                 openClassPosStack[openTokenDepth] === true)) ||
-            (lastToken === code("/") && lastSlashWasDivision) ||
+            (lastToken === code("/") && didLastSlashDivide) ||
             (!isStartOfInput && isExpressionKeyword(lastTokenPos)) ||
             lastToken === 0 ||
             isStartOfInput;
           if (isRegex) {
             regularExpression();
-            lastSlashWasDivision = false;
+            didLastSlashDivide = false;
           } else {
-            lastSlashWasDivision = true;
+            didLastSlashDivide = true;
           }
           break;
         }

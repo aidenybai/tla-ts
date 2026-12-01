@@ -280,7 +280,10 @@ interface RunProject {
   program?: { program: ts.Program; augmented: ReadonlySet<string> };
 }
 
-export const shareParsedFiles = async <T>(paths: readonly string[], run: () => Promise<T>) => {
+export const shareParsedFiles = async <Result>(
+  paths: readonly string[],
+  run: () => Promise<Result>,
+) => {
   runFiles = new Map();
   runPaths = [...new Set(paths.map((path) => path.replaceAll("\\", "/")))];
   try {

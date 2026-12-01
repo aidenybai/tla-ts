@@ -971,7 +971,7 @@ const evaluateArgument = (
   expression: Expression & { kind: "FunctionApplication" },
   context: Context,
 ) => {
-  const args = expression.args.map((arg) => evaluate(arg, context));
+  const args = expression.args.map((argument) => evaluate(argument, context));
   return args.length === 1 ? args[0] : createTuple(args);
 };
 
@@ -1571,7 +1571,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       case "Apply": {
         if (expression.kind === "Apply") {
           if (expression.operator === "=>") {
-            expression.args.forEach((arg) => collect(arg, scope, visited));
+            expression.args.forEach((argument) => collect(argument, scope, visited));
             return;
           }
           if (expression.operator === "=" || expression.operator === "\\in") {

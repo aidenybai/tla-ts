@@ -56,7 +56,7 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
 }
 
-export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime => {
+export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
   const startupRandom = createJavaRandom(seed);
   let workerRandom = createJavaRandom(seed);
   let seededState: Value[] | undefined;
@@ -156,7 +156,7 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     idleWorker: undefined,
     isStopped: false,
     isStarted: false,
-    checkDeadlock,
+    checkDeadlock: shouldCheckDeadlock,
     startedAt: Date.now(),
     evalControl: "Clear",
   };

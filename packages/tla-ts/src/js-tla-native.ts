@@ -61,7 +61,7 @@ const createShape = (written: string[]) => {
   let order: number[] | undefined;
   return (values: Value[]) => {
     order ??= written
-      .map((_, index) => index)
+      .map((_value, index) => index)
       .sort((left, right) => compareValues(written[left], written[right]));
     names ??= order.map((index) => written[index]);
     const record = setFunctionClass(
@@ -129,7 +129,7 @@ const COMPOSITES = new Set(["lobject", "larray", "lset", "lmap"]);
 const PRIMITIVES = new Set(["undefined", "null", "boolean", "number", "string"]);
 
 const getUnits = (text: string) =>
-  createTuple(Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)));
+  createTuple(Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)));
 let lengthUnits: Value | undefined;
 let sizeUnits: Value | undefined;
 
@@ -181,7 +181,7 @@ const hasElement = (list: Value[], element: Value) => {
 
 const keepElements = (list: Value[], test: (element: Value) => boolean | undefined) => {
   const tests = list.map(test);
-  return tests.includes(undefined) ? undefined : list.filter((_, index) => tests[index]);
+  return tests.includes(undefined) ? undefined : list.filter((_value, index) => tests[index]);
 };
 
 const createSet = (shapes: Shapes, elements: Value[] | undefined) =>
@@ -245,7 +245,7 @@ const getRelative = (value: Value, length: number, fallback: number) => {
 const isOperator = (value: Value): value is OperatorValue =>
   typeof value === "object" && value.kind === "Operator";
 
-const getValue = (arg: Value) => (isOperator(arg) ? undefined : arg);
+const getValue = (argument: Value) => (isOperator(argument) ? undefined : argument);
 
 const createDefine =
   (callReplaced: CallReplaced) =>
@@ -294,7 +294,7 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
     define(name, arity, (args) =>
       args.some(isOperator)
         ? undefined
-        : evaluate(args.filter((arg): arg is Value => !isOperator(arg))),
+        : evaluate(args.filter((argument): argument is Value => !isOperator(argument))),
     );
   const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
     define(name, 2, (args) => {
@@ -565,7 +565,7 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         ? undefined
         : createArray(
             shapes,
-            elements.filter((_, index) => truths[index]),
+            elements.filter((_value, index) => truths[index]),
           );
     }),
   ];
@@ -918,7 +918,7 @@ const getIndexUnits = (key: Value | undefined) => {
 };
 
 const NUMBER_STRING_UNITS = new Set([
-  ...Array.from({ length: 10 }, (_, index) => 48 + index),
+  ...Array.from({ length: 10 }, (_value, index) => 48 + index),
   43,
   45,
   46,
@@ -1066,13 +1066,13 @@ interface Assigned {
 const assignKeys = (
   shapes: Shapes,
   state: Value,
-  to: Value,
+  end: Value,
   from: Value,
   keys: Value[],
   absent: Value,
 ): Assigned | undefined => {
   const pages = getField(getField(state, "objs"), "pages");
-  const toId = getField(to, "id");
+  const toId = getField(end, "id");
   const fromId = getField(from, "id");
   if (typeof toId !== "number" || typeof fromId !== "number" || toId === fromId) return undefined;
   const source = getHeapEntry(pages, fromId);
@@ -1292,10 +1292,10 @@ const createLazyOperator = (
     // eslint-disable-next-line unicorn/no-new-array
     const expressions = new Array<Expression>(args.length);
     for (let index = 0; index < args.length; index++) {
-      const arg = args[index];
-      if (!isOperator(arg) || arg.expression === undefined)
+      const argument = args[index];
+      if (!isOperator(argument) || argument.expression === undefined)
         return callReplaced(name, args, context);
-      expressions[index] = arg.expression;
+      expressions[index] = argument.expression;
     }
     return context === undefined
       ? callReplaced(name, args, context)
@@ -1307,7 +1307,7 @@ const createLazyOperator = (
 });
 
 const getLazyArguments = (args: Expression[], from: number, context: Context) =>
-  args.slice(from).map((arg) => getLazyArgument(arg, context));
+  args.slice(from).map((argument) => getLazyArgument(argument, context));
 
 const createBindingOperator = (
   callReplaced: CallReplaced,
@@ -1610,26 +1610,26 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
     }),
     define("AssignKeys", 4, (args, context) => {
       const state = getValue(args[0]);
-      const to = getValue(args[1]);
+      const end = getValue(args[1]);
       const from = getValue(args[2]);
       const keys = getTuple(getValue(args[3]));
       const constants = context === undefined ? undefined : getBindingConstants(context);
       if (
         state === undefined ||
-        to === undefined ||
+        end === undefined ||
         from === undefined ||
         keys === undefined ||
         constants === undefined
       ) {
         return undefined;
       }
-      const assigned = assignKeys(shapes, state, to, from, keys, constants.absent);
+      const assigned = assignKeys(shapes, state, end, from, keys, constants.absent);
       if (assigned === undefined) return undefined;
       return assigned.index === keys.length
         ? createOk(shapes, assigned.state, constants.empty, constants.empty)
         : callReplaced(
             "AssignKeys",
-            [assigned.state, to, from, createTuple(keys.slice(assigned.index))],
+            [assigned.state, end, from, createTuple(keys.slice(assigned.index))],
             context,
           );
     }),

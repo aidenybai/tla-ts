@@ -329,9 +329,10 @@ export class NlaCore {
   }
 
   private canonizeSignFactorization(factorization: Factorization) {
-    let sign = false;
-    for (const factor of factorization.factors) sign = sign !== this.canonizeSignFactor(factor);
-    return sign;
+    let isNegative = false;
+    for (const factor of factorization.factors)
+      isNegative = isNegative !== this.canonizeSignFactor(factor);
+    return isNegative;
   }
 
   getMonicSign(monic: Monic) {

@@ -27,7 +27,7 @@ const runs = readProofRecords()
         : [{ moduleId: module.id, id: obligation.id, record: obligation.zenon }],
     ),
   )
-  .filter((_, index) => index % shard[1] === shard[0] - 1);
+  .filter((_value, index) => index % shard[1] === shard[0] - 1);
 
 let currentModuleId = "";
 let currentObligations: Map<number, PrintedObligation> | undefined;

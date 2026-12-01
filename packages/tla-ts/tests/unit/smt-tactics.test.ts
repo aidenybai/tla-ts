@@ -2429,7 +2429,7 @@ describe("the models check-sat-using leaves, as Z3 5.3.2 makes them", () => {
   });
 
   it("builds no model converter in the tactics that skip it when the goal has no models", () => {
-    const fm = [
+    const formula = [
       "(declare-const x Real)",
       "(declare-const y Real)",
       "(declare-const z Real)",
@@ -2474,7 +2474,7 @@ describe("the models check-sat-using leaves, as Z3 5.3.2 makes them", () => {
     ];
     const getRlimit = (lines: string[]) =>
       run(["(set-option :produce-models false)", ...lines, "(get-info :rlimit)"]);
-    expect(getRlimit(fm)).toEqual(["sat", "(:rlimit 33)"]);
+    expect(getRlimit(formula)).toEqual(["sat", "(:rlimit 33)"]);
     expect(getRlimit(lia2pb)).toEqual(["sat", "(:rlimit 519)"]);
     expect(getRlimit(normalizeBounds)).toEqual(["sat", "(:rlimit 145)"]);
     expect(getRlimit(purifyArith)).toEqual(["sat", "(:rlimit 392)"]);

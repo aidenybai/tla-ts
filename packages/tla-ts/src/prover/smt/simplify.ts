@@ -1,6 +1,6 @@
 import {
   applyBuiltin,
-  at,
+  placeAt,
   mapChildren,
   mapHyp,
   type Bound,
@@ -39,7 +39,7 @@ const mapHypExpressions = (hyp: Hyp, map: (expression: Expr) => Expr) => mapHyp(
 const elimNotmem = (expression: Expr): Expr => {
   const inner = mapChildren(expression, elimNotmem);
   if (inner.kind !== "Apply" || getBuiltin(inner) !== "Notmem") return inner;
-  return at(builtin("Neg", [builtin("Mem", inner.args)]), inner);
+  return placeAt(builtin("Neg", [builtin("Mem", inner.args)]), inner);
 };
 
 const elimBoundsQuantifier = (expression: Extract<Expr, { kind: "Quant" }>): Expr => {
@@ -167,7 +167,7 @@ const visitLogic = (visit: Visit, polarity: Polarity, expression: Expr): Expr =>
     case "Implies":
       return { ...expression, args: [visit(invert(polarity), args[0]), visit(polarity, args[1])] };
     case "Equiv":
-      return at(
+      return placeAt(
         builtin("Conj", [
           builtin("Implies", [visit(invert(polarity), args[0]), visit(polarity, args[1])]),
           builtin("Implies", [visit(invert(polarity), args[1]), visit(polarity, args[0])]),
@@ -189,19 +189,19 @@ const applyExt: Visit = (polarity, expression) => {
     const isSetEquality = isSet(left) || isSet(right);
     const kind = getBuiltin(expression);
     if (kind === "Eq" && polarity === "Positive" && isSetEquality)
-      return at(
+      return placeAt(
         getExtensional("Equiv", applyExt(polarity, left), applyExt(polarity, right)),
         expression,
       );
     if (kind === "Neq" && polarity === "Negative" && isSetEquality)
-      return at(
+      return placeAt(
         builtin("Neg", [
           getExtensional("Equiv", applyExt(polarity, left), applyExt(polarity, right)),
         ]),
         expression,
       );
     if (kind === "Subseteq" && polarity === "Positive")
-      return at(
+      return placeAt(
         getExtensional("Implies", applyExt(polarity, left), applyExt(polarity, right)),
         expression,
       );
@@ -387,22 +387,22 @@ const simplifySet: Visit = (polarity, expression) => {
     const right = expression.args[1];
     const kind = getBuiltin(expression);
     const membership = kind === "Mem" ? getMembership(polarity, left, right) : undefined;
-    if (membership !== undefined) return at(membership, expression);
+    if (membership !== undefined) return placeAt(membership, expression);
     const isSetEquality = isSet(left) || isSet(right);
     if (kind === "Eq" && polarity === "Positive" && isSetEquality)
-      return at(
+      return placeAt(
         getExtensional("Equiv", simplifySet(polarity, left), simplifySet(polarity, right)),
         expression,
       );
     if (kind === "Neq" && polarity === "Negative" && isSetEquality)
-      return at(
+      return placeAt(
         builtin("Neg", [
           getExtensional("Equiv", simplifySet(polarity, left), simplifySet(polarity, right)),
         ]),
         expression,
       );
     if (kind === "Subseteq" && polarity === "Positive")
-      return at(
+      return placeAt(
         getExtensional("Implies", simplifySet(polarity, left), simplifySet(polarity, right)),
         expression,
       );

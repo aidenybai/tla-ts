@@ -1857,7 +1857,7 @@ describe("loads each kind of file as Node does", () => {
         ? `import { kind as kind${index}, where as where${index} } from "./${library}.${library}";`
         : `const { kind: kind${index}, where: where${index} } = require("./${library}.${library}");`,
     );
-    const values = LIBRARIES.map((_, index) => `kind${index} + where${index}`).join(", ");
+    const values = LIBRARIES.map((_value, index) => `kind${index} + where${index}`).join(", ");
     const self = isModule ? "typeof import.meta.filename" : "typeof __dirname";
     return `${loads.join("\n")}\nconst result = [${values}, ${self}].join();\nif (result !== "${expected}") throw new Error(result);\n`;
   };
@@ -1951,7 +1951,7 @@ describe("loads each kind of file as Node does", () => {
       "const x = 1;\nif (x) function f() {}\n",
       "Declaration is not allowed",
     ],
-  ])("rejects %s in TypeScript as Node does", (_, code, message) => {
+  ])("rejects %s in TypeScript as Node does", (_value, code, message) => {
     it("agrees with Node", async () => {
       const result = await checkEntry({ "main.js": code }, "main.js");
       expect([result.node, result.message]).toEqual([0, undefined]);

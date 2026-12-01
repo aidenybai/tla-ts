@@ -63,12 +63,12 @@ export const mkBoundAtom = (
   solver: LarSolver,
   term: LarTerm,
   inputOffset: Rational,
-  inputIsLower: boolean,
+  isInputLower: boolean,
   getExpr: (thVar: number) => number,
 ) => {
   let coeffs = getTermCoeffs(solver, term);
   let offset = inputOffset;
-  let isLower = inputIsLower;
+  let isLower = isInputLower;
   let lcm = offset.den;
   const isInt = coeffs.every((entry) => manager.isInt(getExpr(entry[0])));
   if (isInt) {

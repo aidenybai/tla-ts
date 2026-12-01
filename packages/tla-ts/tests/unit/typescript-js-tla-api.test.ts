@@ -172,13 +172,16 @@ beforeAll(
 
 const getFailure = (outcome: Outcome) => outcome.message ?? outcome.error?.message;
 
-const runNode = (files: Record<string, string>, entry: string, env = process.env) => {
+const runNode = (files: Record<string, string>, entry: string, environment = process.env) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-api-"));
   Object.entries(files).forEach(([name, text]) => {
     mkdirSync(dirname(join(directory, name)), { recursive: true });
     writeFileSync(join(directory, name), text);
   });
-  const result = spawnSync(process.execPath, [join(directory, entry)], { encoding: "utf8", env });
+  const result = spawnSync(process.execPath, [join(directory, entry)], {
+    encoding: "utf8",
+    env: environment,
+  });
   rmSync(directory, { recursive: true });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
@@ -845,7 +848,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
     it.each([
       ["the default library of its target", '{ "target": "ES2022" }'],
       ["the libraries that it names", '{ "target": "ES2022", "lib": ["ESNext"] }'],
-    ])("agrees with Node on %s", async (_, options) => {
+    ])("agrees with Node on %s", async (_value, options) => {
       const node = await getOutcome(SOURCE, "seen.ts");
       expect(node).toMatchObject({ status: "invariant-violation", name: "small" });
       const outcome = await getBrowserOutcome(
@@ -980,7 +983,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
     });
 
     it("agrees with Node on a chain of ten thousand JSDoc types", async () => {
-      const source = `${Array.from({ length: 10000 }, (_, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {10000} Kind10000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\n`;
+      const source = `${Array.from({ length: 10000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {10000} Kind10000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\n`;
       expect(runNode({ "kinds.js": source }, "kinds.js").status).toBe(0);
       expect(await getCliStackOutcome(source, "kinds.js", true)).toMatchObject({
         status: "success",

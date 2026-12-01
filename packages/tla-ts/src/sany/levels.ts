@@ -112,11 +112,11 @@ const putArgLevelConstraints = (
 
 const addRequiredLeibnizArgs = (node: LevelFields, args: Iterable<RequiredLeibnizArg>) => {
   let required: Map<string, RequiredLeibnizArg> | undefined;
-  for (const arg of args) {
-    const key = getArgLevelConstraintKey(arg.param, arg.position);
+  for (const argument of args) {
+    const key = getArgLevelConstraintKey(argument.param, argument.position);
     if ((required ?? node.requiredLeibnizArgs).has(key)) continue;
     required ??= new Map(node.requiredLeibnizArgs);
-    required.set(key, arg);
+    required.set(key, argument);
   }
   if (required) node.requiredLeibnizArgs = required;
 };

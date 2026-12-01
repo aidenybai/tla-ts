@@ -41,11 +41,11 @@ export const composeTac =
     );
 
 const biresolveTac =
-  (limits: Limits, match: boolean, rules: readonly BiresRule[]): GoalTactic =>
+  (limits: Limits, isMatch: boolean, rules: readonly BiresRule[]): GoalTactic =>
   (index) =>
     primSeq((state) => {
       checkInterrupt(limits);
-      return biresolution(limits, match, rules, index, state);
+      return biresolution(limits, isMatch, rules, index, state);
     });
 
 export const resolveTac = (limits: Limits, rules: readonly Thm[]) =>
@@ -120,7 +120,7 @@ export const orderList = <Item>(items: readonly { tag: number; item: Item }[]): 
 export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
   limits: Limits,
   order: (rules: Tagged[]) => BiresRule[],
-  match: boolean,
+  isMatch: boolean,
   netpair: NetPair<Tagged>,
 ): GoalTactic =>
   subgoal((goal, index) => {
@@ -132,7 +132,7 @@ export const biresolutionFromNetsTac = <Tagged extends BiresRule>(
     ];
     return primSeq((state) => {
       checkInterrupt(limits);
-      return biresolution(limits, match, order(rules), index, state);
+      return biresolution(limits, isMatch, order(rules), index, state);
     });
   });
 

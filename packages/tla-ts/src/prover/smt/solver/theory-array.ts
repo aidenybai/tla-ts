@@ -559,11 +559,11 @@ export class TheoryArray extends Theory {
   }
 
   private instantiateAxiom2bFor(thVar: number) {
-    let result = false;
+    let isResult = false;
     for (const store of this.parentStores[thVar])
       for (const select of this.parentSelects[thVar])
-        if (this.assertStoreAxiom2(store, select)) result = true;
-    return result;
+        if (this.assertStoreAxiom2(store, select)) isResult = true;
+    return isResult;
   }
 
   protected assertDelayedAxioms() {

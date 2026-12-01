@@ -496,12 +496,12 @@ export const factorSquareFree = (
   fPp = z.mulConst(fPp, leading);
   const iterator = new CombinationIterator(zpe, zpeFs, degreeSet);
   const halfDegree = Math.floor(getTotalDegree(zpFs) / 2);
-  let result = true;
+  let isResult = true;
   let isRemoving = false;
   for (let counter = 1; iterator.next(isRemoving); counter++) {
     z.limit.checkpoint();
     if (counter > params.maxSearchSize) {
-      result = false;
+      isResult = false;
       break;
     }
     const isUsingLeft = iterator.getCurrentDegree() <= halfDegree;
@@ -525,7 +525,7 @@ export const factorSquareFree = (
     isRemoving = true;
   }
   if (fPp.length > 1) pushFactor(z, fs, z.divConst(fPp, leading), k);
-  return result;
+  return isResult;
 };
 
 const factorQuadratic = (

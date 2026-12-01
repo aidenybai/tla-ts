@@ -641,8 +641,8 @@ describe("compiles scripts by specializing JS.tla", () => {
 
   describe("holds a long string of runs of consecutive code points as the runs", () => {
     const literal = `${[
-      ...Array.from({ length: 5000 }, (_, index) => 0x4e00 + index),
-      ...Array.from({ length: 3000 }, (_, index) => 0x1f000 + index),
+      ...Array.from({ length: 5000 }, (_value, index) => 0x4e00 + index),
+      ...Array.from({ length: 3000 }, (_value, index) => 0x1f000 + index),
     ]
       .map((codePoint) => `\\u{${codePoint.toString(16)}}`)
       .join("")}\\uD800\\uDBFF`;
@@ -2645,7 +2645,7 @@ describe("compiles scripts by specializing JS.tla", () => {
   describe("constructs a DurationFormat whose answers a full table leaves out", () => {
     const getSource = (expected: string) => `
       const tags = ["en", "de", "fr", "es", "it", "ja", "ko", "nl", "pt", "ru", "sv", "tr"];
-      const values = [${Array.from({ length: 412 }, (_, index) => index + 0.5).join(", ")}];
+      const values = [${Array.from({ length: 412 }, (_value, index) => index + 0.5).join(", ")}];
       new Intl.NumberFormat(tags[0]).format(values[0]);
       const result = new Intl.DurationFormat("en").resolvedOptions().style;
       if (result !== "${expected}") throw new Error(result);
@@ -2917,7 +2917,7 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
 
     const getCompareSource = (count: number) => `
-      const words = [${Array.from({ length: count }, (_, index) => `"w${index}"`).join(", ")}];
+      const words = [${Array.from({ length: count }, (_value, index) => `"w${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
 
     it("compares the strings of a program whose ranks the table holds", async () => {
@@ -3195,7 +3195,7 @@ describe("compiles scripts by specializing JS.tla", () => {
 
   describe("records the host's Intl answers to its table's bound, and stops past it", () => {
     const getSource = (count: number, expected: string) => `
-      const values = [${Array.from({ length: count }, (_, index) => index + 1).join(", ")}];
+      const values = [${Array.from({ length: count }, (_value, index) => index + 1).join(", ")}];
       const range = new Intl.NumberFormat().formatRange(1, values.length > 1 ? 2 : 1);
       if (range !== "${expected}") throw new Error(range);
     `;
@@ -3408,7 +3408,7 @@ describe("compiles scripts by specializing JS.tla", () => {
       it(`rejects another result for ${entry.name}`, async () => {
         const wrong = entry.expected.replace(
           /:(\d+)\b(?!.*:\d+:\d+)/s,
-          (_, column) => `:${Number(column) + 1}`,
+          (_value, column) => `:${Number(column) + 1}`,
         );
         expect((await checkModule(getSource(entry.program, wrong))).message).toContain(THREW);
       });
@@ -4046,7 +4046,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       ["Date.now", "Date.now() % 2 === 0"],
       ["the time of a Date that new Date makes", "new Date().getTime() % 2 === 0"],
       ["Date called as a function", 'Date().includes(":00 ")'],
-    ])("stops at %s, which reads the time of the run", async (_, condition) => {
+    ])("stops at %s, which reads the time of the run", async (_value, condition) => {
       const result = await checkScript(`if (${condition}) throw new Error("even");`);
       expect(result.message).toContain(CLOCK);
     });
@@ -4115,7 +4115,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       ["a property key", '({ [Date.now()]: 1 }).hasOwnProperty("0")'],
       ["Number.isInteger", "!Number.isInteger(Date.now())"],
       ["a Date's time value", "new Date(Date.now()).getTime() === 0"],
-    ])("stops where %s reads the time Date.now gives", async (_, condition) => {
+    ])("stops where %s reads the time Date.now gives", async (_value, condition) => {
       const result = await checkScript(`if (${condition}) throw new Error("read");`);
       expect(result.message).toContain(CLOCK);
     });
@@ -4320,7 +4320,7 @@ if (view !== "${expected}") throw new Error(view);
   });
 
   describe("runs an array literal of thousands of elements", () => {
-    const elements = Array.from({ length: 5000 }, (_, index) =>
+    const elements = Array.from({ length: 5000 }, (_value, index) =>
       index === 2500 ? '...["x", "y"]' : index === 100 ? "" : String(index % 10),
     ).join(", ");
     const getSource = (expected: string) => `
@@ -4340,7 +4340,7 @@ if (view !== "${expected}") throw new Error(view);
 
   describe("joins an array of thousands of elements", () => {
     const getSource = (expected: string) => `
-      const list = [${Array.from({ length: 5000 }, (_, index) => index % 7).join(", ")}];
+      const list = [${Array.from({ length: 5000 }, (_value, index) => index % 7).join(", ")}];
       const result = [list.join("-").length, list.join().slice(-9)].join();
       if (result !== "${expected}") throw new Error(result);
     `;
@@ -4357,7 +4357,7 @@ if (view !== "${expected}") throw new Error(view);
   describe("defines a class of thousands of elements", () => {
     const body = Array.from(
       { length: 1000 },
-      (_, index) =>
+      (_value, index) =>
         `f${index} = ${index}; #p${index} = ${index * 2}; m${index}() { return this.#p${index}; } static s${index}() { return ${index * 3}; }`,
     ).join("\n");
     const getSource = (expected: string) => `
@@ -4513,7 +4513,7 @@ if (view !== "${expected}") throw new Error(view);
   describe("runs a script of thousands of statements and global vars", () => {
     const getSource = (expected: number) => `
       let count = 0;
-      ${Array.from({ length: 3000 }, (_, index) => `var global${index};\ncount += ${index % 3};`).join("\n")}
+      ${Array.from({ length: 3000 }, (_value, index) => `var global${index};\ncount += ${index % 3};`).join("\n")}
       if (count !== ${expected} || global2999 !== undefined) throw new Error(String(count));
     `;
 
@@ -4742,7 +4742,7 @@ if (view !== "${expected}") throw new Error(view);
       ["a with statement in strict mode", '"use strict";\nwith ({}) {}', false],
     ];
 
-    describe.each(REJECTED)("rejects %s, as V8's parse does", (_, source, isModule) => {
+    describe.each(REJECTED)("rejects %s, as V8's parse does", (_value, source, isModule) => {
       it("agrees with Node", async () => {
         expect(isNodeParsed(source, isModule)).toBe(false);
         const result = isModule ? await checkModule(source) : await checkScript(source, false);

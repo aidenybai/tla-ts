@@ -604,12 +604,12 @@ export class Fpa2BvConverter {
     const ebits = manager.getEbits(sort);
     const sbits = manager.getSbits(sort);
     const lzModulus = 1n << BigInt(ebits);
-    const needsWideLz = lzModulus < BigInt(sbits);
-    const expBits = needsWideLz ? getBigLog2(lzModulus + BigInt(sbits) - 4n) + 2 : ebits + 2;
-    const lzBits = needsWideLz ? getLog2(sbits - 1) + 1 : ebits;
-    const a = this.unpack(x, !needsWideLz);
-    const b = this.unpack(y, !needsWideLz);
-    if (needsWideLz) {
+    const shouldWidenLz = lzModulus < BigInt(sbits);
+    const expBits = shouldWidenLz ? getBigLog2(lzModulus + BigInt(sbits) - 4n) + 2 : ebits + 2;
+    const lzBits = shouldWidenLz ? getLog2(sbits - 1) + 1 : ebits;
+    const a = this.unpack(x, !shouldWidenLz);
+    const b = this.unpack(y, !shouldWidenLz);
+    if (shouldWidenLz) {
       const zeroSig = this.num(0, sbits);
       const aSigIsZero = this.simpEq(zeroSig, a.sig);
       const bSigIsZero = this.simpEq(zeroSig, b.sig);

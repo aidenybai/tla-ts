@@ -233,10 +233,10 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const path = join(directory, `fits-${most}.ts`);
       writeFileSync(path, getSource(most));
       return Promise.all(
-        [0, 1, 2].map(async (n) => {
-          const module = await import(`${pathToFileURL(path).href}?${n}`);
+        [0, 1, 2].map(async (count) => {
+          const module = await import(`${pathToFileURL(path).href}?${count}`);
           try {
-            module.fits(n);
+            module.fits(count);
             return false;
           } catch {
             return true;
@@ -1986,7 +1986,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("passes a parameter every value of its type", () => {
     const key = (value: unknown) =>
-      JSON.stringify(value, (_, inner) =>
+      JSON.stringify(value, (_value, inner) =>
         inner instanceof Set
           ? ["set", ...[...inner].sort()]
           : inner instanceof Map
@@ -2478,10 +2478,13 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         "if (Number(c) === 0 || unsat[c].size",
         "calls a function",
       ],
-    ])("stops where the program %s, which tells the values apart", async (_, from, to, reason) => {
-      const result = await checkModel(source.replace(from, to), path);
-      expect(result.status).toBe("stopped");
-      expect(result.message).toContain(`tla-ts can't check a symmetric model that ${reason}`);
-    });
+    ])(
+      "stops where the program %s, which tells the values apart",
+      async (_value, from, target, reason) => {
+        const result = await checkModel(source.replace(from, target), path);
+        expect(result.status).toBe("stopped");
+        expect(result.message).toContain(`tla-ts can't check a symmetric model that ${reason}`);
+      },
+    );
   });
 });

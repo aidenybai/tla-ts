@@ -726,7 +726,7 @@ const compileFunctionAction = (
     const argument =
       expression.args.length === 1
         ? evaluate(expression.args[0], context)
-        : createTuple(expression.args.map((arg) => evaluate(arg, context)));
+        : createTuple(expression.args.map((innerArgument) => evaluate(innerArgument, context)));
     if (lambda !== undefined) {
       getRunner(lambda.body, environment, isInit)(
         run,

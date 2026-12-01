@@ -269,8 +269,8 @@ export class SeqRewriter {
     );
   }
 
-  private mkBool(value: boolean) {
-    return value ? this.manager.trueExpr : this.manager.falseExpr;
+  private mkBool(isTrue: boolean) {
+    return isTrue ? this.manager.trueExpr : this.manager.falseExpr;
   }
 
   private mkSeq(op: number, args: number[]) {

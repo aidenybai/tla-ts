@@ -2275,7 +2275,7 @@ const mergeCombined = (left: FunctionValue, right: FunctionValue, dropped: Set<V
   const addedRange =
     dropped.size === 0
       ? right.range
-      : right.range.filter((_, index) => !dropped.has(right.domain[index]));
+      : right.range.filter((_value, index) => !dropped.has(right.domain[index]));
   if (
     !hasOrderlessKeys(left) ||
     !(dropped.size === 0 ? hasOrderlessKeys(right) : addedDomain.every(isOrderless))
@@ -6717,20 +6717,24 @@ const formatJava = (format: string, args: string[]) => {
           ? nextIndex++
           : Number(explicit.slice(0, -1)) - 1;
       lastIndex = index;
-      const arg = args[index];
+      const argument = args[index];
       if (
         !"sSbBhH".includes(conversion) ||
         conversion === "" ||
         !/^-?$/.test(otherFlags) ||
         (otherFlags === "-" && width === undefined) ||
-        arg === undefined
+        argument === undefined
       ) {
         isFitting = false;
         return match;
       }
       const lower = conversion.toLowerCase();
       const value =
-        lower === "s" ? arg : lower === "b" ? "true" : (getJavaHashCode(arg) >>> 0).toString(16);
+        lower === "s"
+          ? argument
+          : lower === "b"
+            ? "true"
+            : (getJavaHashCode(argument) >>> 0).toString(16);
       const shown = pad(
         precision === undefined ? value : value.slice(0, Number(precision.slice(1))),
       );

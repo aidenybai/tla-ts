@@ -1138,9 +1138,9 @@ const searchStates = (
               ),
           failed: undefined,
         };
-      } catch (failed) {
-        if (!(failed instanceof TlaEvaluationError)) throw failed;
-        return { step: undefined, failed };
+      } catch (innerError) {
+        if (!(innerError instanceof TlaEvaluationError)) throw innerError;
+        return { step: undefined, failed: innerError };
       }
     });
     const action = found.result.step?.action;
@@ -2021,9 +2021,9 @@ const searchStates = (
           ),
         );
         return error;
-      } catch (split) {
-        if (!(split instanceof TlaEvaluationError)) throw split;
-        return split;
+      } catch (innerError) {
+        if (!(innerError instanceof TlaEvaluationError)) throw innerError;
+        return innerError;
       }
     }).result;
   };
@@ -2167,9 +2167,9 @@ const searchStates = (
             try {
               traces.findStepAction(index, state, successor.state, true);
               return traceError;
-            } catch (failed) {
-              if (!(failed instanceof TlaEvaluationError)) throw failed;
-              return failed;
+            } catch (innerError) {
+              if (!(innerError instanceof TlaEvaluationError)) throw innerError;
+              return innerError;
             }
           });
         const traceFailure = rebuilt && getTraceFailure(rebuilt.result, rebuilt.lines);

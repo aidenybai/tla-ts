@@ -167,8 +167,8 @@ export class ClauseStore {
     return isLemmaKind(this.getKind(clause));
   }
 
-  private setFlag(clause: Clause, flag: number, value: boolean) {
-    this.data[clause + 1] = value ? this.data[clause + 1] | flag : this.data[clause + 1] & ~flag;
+  private setFlag(clause: Clause, flag: number, isSet: boolean) {
+    this.data[clause + 1] = isSet ? this.data[clause + 1] | flag : this.data[clause + 1] & ~flag;
   }
 
   isDeleted(clause: Clause) {
@@ -183,16 +183,16 @@ export class ClauseStore {
     return (this.data[clause + 1] & IS_REINIT) !== 0;
   }
 
-  setReinit(clause: Clause, value: boolean) {
-    this.setFlag(clause, IS_REINIT, value);
+  setReinit(clause: Clause, isSet: boolean) {
+    this.setFlag(clause, IS_REINIT, isSet);
   }
 
   isReinternalizeAtoms(clause: Clause) {
     return (this.data[clause + 1] & IS_REINTERNALIZE_ATOMS) !== 0;
   }
 
-  setReinternalizeAtoms(clause: Clause, value: boolean) {
-    this.setFlag(clause, IS_REINTERNALIZE_ATOMS, value);
+  setReinternalizeAtoms(clause: Clause, isSet: boolean) {
+    this.setFlag(clause, IS_REINTERNALIZE_ATOMS, isSet);
   }
 
   getActivity(clause: Clause) {

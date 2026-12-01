@@ -44,13 +44,13 @@ const writeEdges = (snapshot: ActionFlowGraphSnapshot) => {
   const length = snapshot.vertices.length;
   let text = "";
   for (let from = 0; from < length; from++) {
-    for (let to = 0; to < length; to++) {
-      const count = snapshot.actionStats[from * length + to];
+    for (let target = 0; target < length; target++) {
+      const count = snapshot.actionStats[from * length + target];
       if (count > 0) {
         const weight = roundHalfUp(Math.log10(Math.log10(count + 1) + 1));
-        text += `${from} -> ${to}[penwidth=${toJavaString(weight)}];\n`;
-      } else if (!snapshot.vertices[to].isInitPredicate) {
-        text += `${from} -> ${to}[color="green",style=dotted];\n`;
+        text += `${from} -> ${target}[penwidth=${toJavaString(weight)}];\n`;
+      } else if (!snapshot.vertices[target].isInitPredicate) {
+        text += `${from} -> ${target}[color="green",style=dotted];\n`;
       }
     }
   }

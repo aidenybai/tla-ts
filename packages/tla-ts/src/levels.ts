@@ -319,11 +319,11 @@ const addRequiredLeibnizArgs = (
   args: Iterable<RequiredLeibnizArg>,
 ) => {
   let result = target;
-  for (const arg of args) {
-    const key = getArgumentKey(arg.param, arg.position);
+  for (const argument of args) {
+    const key = getArgumentKey(argument.param, argument.position);
     if (result?.has(key)) continue;
     result ??= new Map();
-    result.set(key, arg);
+    result.set(key, argument);
   }
   return result;
 };
@@ -1469,8 +1469,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           (required, levels) =>
             addRequiredLeibnizArgs(
               required,
-              [...levels.requiredLeibnizArgs.values()].filter((arg) =>
-                levels.formals.every((formal) => formal.name !== arg.param),
+              [...levels.requiredLeibnizArgs.values()].filter((argument) =>
+                levels.formals.every((formal) => formal.name !== argument.param),
               ),
             ),
           addRequiredLeibnizArgs(undefined, body.requiredLeibnizArgs.values()),
@@ -2570,21 +2570,21 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         }
         case "FunctionApplication": {
           if (expression.args.length === 0) return undefined;
-          const fn = walk(expression.function, exceptAt);
-          if (fn === undefined) return undefined;
+          const innerApplied = walk(expression.function, exceptAt);
+          if (innerApplied === undefined) return undefined;
           const fnApplied = applied;
           const args =
             expression.args.length === 1
               ? walk(expression.args[0], exceptAt)
               : apply(TUPLE_LEVELS, expression.args, exceptAt);
           if (args === undefined) return undefined;
-          constrain(fn, getMaxLevel(APPLY_LEVELS, 0));
+          constrain(innerApplied, getMaxLevel(APPLY_LEVELS, 0));
           constrain(args, getMaxLevel(APPLY_LEVELS, 1));
           applied =
             fnApplied === undefined && applied === undefined
               ? undefined
-              : (fnApplied ?? fn) | (applied ?? args);
-          return fn | args;
+              : (fnApplied ?? innerApplied) | (applied ?? args);
+          return innerApplied | args;
         }
         case "FieldAccess": {
           const record = walk(expression.record, exceptAt);

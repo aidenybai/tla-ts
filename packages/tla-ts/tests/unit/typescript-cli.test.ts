@@ -232,7 +232,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("calls no export whose record of optional fields has more values than TLC lists", () => {
     const getModel = (count: number, throws: string) =>
-      `export const pick = (options: { ${Array.from({ length: count }, (_, index) => `f${index}?: boolean`).join("; ")} }) => {\n  if (${throws}) throw new Error("pick " + Object.keys(options).join());\n  return Object.keys(options).length;\n};\n`;
+      `export const pick = (options: { ${Array.from({ length: count }, (_value, index) => `f${index}?: boolean`).join("; ")} }) => {\n  if (${throws}) throw new Error("pick " + Object.keys(options).join());\n  return Object.keys(options).length;\n};\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -252,7 +252,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "flags.ts"),
-        `export const count = (flags: { ${Array.from({ length: 12 }, (_, index) => `f${index}?: "${"x".repeat(32)}"`).join("; ")} }) => Object.keys(flags).length;\n`,
+        `export const count = (flags: { ${Array.from({ length: 12 }, (_value, index) => `f${index}?: "${"x".repeat(32)}"`).join("; ")} }) => Object.keys(flags).length;\n`,
       );
       expect(runNode(directory, "flags.ts").status).toBe(0);
       const result = runCli(directory, ["flags.ts"]);
@@ -611,7 +611,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("stops a check that runs out of the heap that Node gives it", () => {
     const getScript = (count: number) =>
-      `const values = [${Array.from({ length: count }, (_, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
+      `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
     const runLimited = (directory: string, file: string) =>
       spawnSync(process.execPath, ["--max-old-space-size=300", DIST_CLI, file], {
         cwd: directory,
@@ -795,7 +795,7 @@ describe("the CLI with TypeScript files", () => {
         "exports.tick = function () {\n  this.tick = tick;\n  tick();\n};\nexports.isBounded = isBounded;",
         "tla-ts can't call exports.tick as Node's callers do: its this is the object that each reads it from",
       ],
-    ])("stops at a function that %s", (_, exported, message) => {
+    ])("stops at a function that %s", (_value, exported, message) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "model.cjs"), getModel(3, exported));
       expect(runNodeModel(directory)).toBe("true");
@@ -842,7 +842,7 @@ describe("the CLI with TypeScript files", () => {
       ["adds a WeakSet entry that existed", "() => hold(anchor)", ""],
       ["returns a value and reads the model's state", "() => turns + bump()", OWN],
       ["adds a WeakMap entry and reads the model's state", "() => turns + remember(anchor)", OWN],
-    ])("never passes where Node violates an invariant and an export %s", (_, tick, own) => {
+    ])("never passes where Node violates an invariant and an export %s", (_value, tick, own) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "store.cts"), STORE);
       writeFileSync(join(directory, "model.ts"), getModel(tick, own));
@@ -859,7 +859,7 @@ describe("the CLI with TypeScript files", () => {
       ["adds a WeakSet entry that it makes", "() => hold({})", ""],
       ["fills a cache that a later call reads", '() => cached("ab")', ""],
       ["fills a cache and reads the model's state", '() => turns + cached("ab")', OWN],
-    ])("checks an export that returns a value and %s", (_, tick, own) => {
+    ])("checks an export that returns a value and %s", (_value, tick, own) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "store.cts"), STORE);
       writeFileSync(join(directory, "model.ts"), getModel(tick, own));
@@ -1055,15 +1055,18 @@ describe("the CLI with TypeScript files", () => {
       "const fail = async () => {\n  throw 1;\n};\nfail();\n",
       "const fail = async () => {\n  throw 1;\n};\nfail().catch(() => {});\n",
     ],
-  ])("exits with Node's code and stderr where a script leaves %s uncaught", (_, script, caught) => {
-    const directory = copyFixtures("passing");
-    writeFileSync(join(directory, "uncaught.ts"), script);
-    const result = runCli(directory, ["uncaught.ts"]);
-    expect(getExit(result)).toEqual(getExit(runNode(directory, "uncaught.ts")));
-    expect(result.status).toBe(1);
-    writeFileSync(join(directory, "caught.ts"), caught);
-    expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
-  });
+  ])(
+    "exits with Node's code and stderr where a script leaves %s uncaught",
+    (_value, script, caught) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "uncaught.ts"), script);
+      const result = runCli(directory, ["uncaught.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "uncaught.ts")));
+      expect(result.status).toBe(1);
+      writeFileSync(join(directory, "caught.ts"), caught);
+      expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
+    },
+  );
 
   it.skip.each([
     [
@@ -1091,15 +1094,18 @@ describe("the CLI with TypeScript files", () => {
       'await Promise.resolve();\nthrow new Error("after");\n',
       'await Promise.resolve();\ntry {\n  throw new Error("after");\n} catch {}\n',
     ],
-  ])("exits with Node's code and stderr where a script leaves %s uncaught", (_, script, caught) => {
-    const directory = copyFixtures("passing");
-    writeFileSync(join(directory, "uncaught.ts"), script);
-    const result = runCli(directory, ["uncaught.ts"]);
-    expect(getExit(result)).toEqual(getExit(runNode(directory, "uncaught.ts")));
-    expect(result.status).toBe(1);
-    writeFileSync(join(directory, "caught.ts"), caught);
-    expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
-  });
+  ])(
+    "exits with Node's code and stderr where a script leaves %s uncaught",
+    (_value, script, caught) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "uncaught.ts"), script);
+      const result = runCli(directory, ["uncaught.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "uncaught.ts")));
+      expect(result.status).toBe(1);
+      writeFileSync(join(directory, "caught.ts"), caught);
+      expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
+    },
+  );
 
   it("exits with TLC's code where an action throws what nothing catches", () => {
     const directory = copyFixtures("passing");
@@ -1184,7 +1190,7 @@ describe("the CLI with TypeScript files", () => {
           `import { two } from "./dir/index.js";\nif (two !== ${two}) throw new Error("two");\n`,
         "2",
       ],
-    ])("loads %s", (_, file, getScript, expected) => {
+    ])("loads %s", (_value, file, getScript, expected) => {
       it("agrees with Node", () => {
         const directory = write(file, getScript(expected));
         expect(runNode(directory, file).status).toBe(0);
@@ -1256,7 +1262,7 @@ describe("the CLI with TypeScript files", () => {
         0,
         "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
       ],
-    ])("stops at %s", (_, file, source, nodeStatus, stop) => {
+    ])("stops at %s", (_value, file, source, nodeStatus, stop) => {
       const directory = write(file, source);
       const name = basename(file);
       expect(runNode(directory, name).status).toBe(nodeStatus);
@@ -1314,7 +1320,7 @@ describe("the CLI with TypeScript files", () => {
         'import "./first.mjs";\nimport "./missing.mjs";\nconsole.log("main");\n',
         'import "./missing.mjs";\nimport "./first.mjs";\nconsole.log("main");\n',
       ],
-    ])("fails as Node does at an import of %s", (_, file, source, other) => {
+    ])("fails as Node does at an import of %s", (_value, file, source, other) => {
       const getRun = (text: string) => {
         const directory = write(file, text);
         writeFileSync(
@@ -1343,7 +1349,7 @@ describe("the CLI with TypeScript files", () => {
       ["a directory", "main.mjs", "./dir", "./dir/"],
       ["a package's name that isn't valid", "main.mjs", "@conditions", "conditions/missing"],
       ["a file that isn't there, from a CommonJS module", "main.cjs", "./missing.mjs", "./dir"],
-    ])("rejects an import() of %s with Node's error", (_, file, specifier, other) => {
+    ])("rejects an import() of %s with Node's error", (_value, file, specifier, other) => {
       const getRun = (imported: string) => {
         const directory = write(
           file,
@@ -1383,7 +1389,7 @@ describe("the CLI with TypeScript files", () => {
       ],
     ])(
       "throws Node's error where %s requires a file that isn't there",
-      (_, file, main, specifier, other) => {
+      (_value, file, main, specifier, other) => {
         const getRun = (required: string) => {
           const caught = `globalThis.ran = (globalThis.ran ?? "") + "${main === "" ? "main" : "lib"}";\ntry {\n  require(${JSON.stringify(required)});\n} catch (error) {\n  throw new Error([globalThis.ran, error instanceof Error, error.constructor === Error, error.code, error.message, error.requireStack, Object.keys(error), Object.getOwnPropertyNames(error)].join("|"));\n}\n`;
           const directory = write(file, main === "" ? caught : `globalThis.ran = "main";\n${main}`);
@@ -1416,7 +1422,7 @@ describe("the CLI with TypeScript files", () => {
         "a try, which catches nothing,",
         'try {\n  if (typeof window === "object") require("./missing.cjs");\n} catch {}\n',
       ],
-    ])("runs a module where %s requires a file that isn't there", (_, source) => {
+    ])("runs a module where %s requires a file that isn't there", (_value, source) => {
       const directory = write("main.cjs", source);
       expect(runNode(directory, "main.cjs").status).toBe(0);
       expect(getExit(runCli(directory, ["main.cjs"]))).toEqual([0, ""]);
@@ -1864,7 +1870,7 @@ describe("the CLI with TypeScript files", () => {
   it.each([
     ["a with statement", "const o = { a: 1 };\nlet x = 2;\n  with (o) { a; }\nx++;\n"],
     ["a function that an if declares", "let x = 1;\nif (x) function f() {}\n"],
-  ])("exits with Node's code and stderr where TypeScript holds %s", (_, code) => {
+  ])("exits with Node's code and stderr where TypeScript holds %s", (_value, code) => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "rejected.ts"), code);
     const result = runCli(directory, ["rejected.ts"]);
@@ -2029,33 +2035,36 @@ describe("the CLI with TypeScript files", () => {
   describe.each([
     ["script", "cjs"],
     ["module", "mjs"],
-  ])("prints an uncaught error on a line of é, €, and 😀 in a %s as Node does", (_, extension) => {
-    const getScripts = (length: number) => ({
-      [`plain.${extension}`]: `const word = "é€😀";\nif (word.length !== ${length}) throw new Error("é€😀 " + word.length);\n`,
-      [`tabs.${extension}`]: `const word = "😀\\té";\tif (word.length !== ${length}) throw new Error(word + " €");\n`,
-    });
+  ])(
+    "prints an uncaught error on a line of é, €, and 😀 in a %s as Node does",
+    (_value, extension) => {
+      const getScripts = (length: number) => ({
+        [`plain.${extension}`]: `const word = "é€😀";\nif (word.length !== ${length}) throw new Error("é€😀 " + word.length);\n`,
+        [`tabs.${extension}`]: `const word = "😀\\té";\tif (word.length !== ${length}) throw new Error(word + " €");\n`,
+      });
 
-    it.each(Object.keys(getScripts(4)))("agrees with Node on %s", (file) => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, file), getScripts(4)[file]);
-      expect(runNode(directory, file).status).toBe(0);
-      expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
-    });
+      it.each(Object.keys(getScripts(4)))("agrees with Node on %s", (file) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, file), getScripts(4)[file]);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
 
-    it.each(Object.keys(getScripts(5)))("rejects another result on %s", (file) => {
-      const directory = copyFixtures("passing");
-      writeFileSync(join(directory, file), getScripts(5)[file]);
-      const result = runCli(directory, [file]);
-      expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
-      expect(result.status).toBe(1);
-    });
-  });
+      it.each(Object.keys(getScripts(5)))("rejects another result on %s", (file) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, file), getScripts(5)[file]);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    },
+  );
 
   it.each([
     ["a lone surrogate", 'throw new Error("\\ud800");\n'],
     ["a control character", 'throw new Error("a\\u0001b");\n'],
     ["a character that the code lacks", "throw new Error(String.fromCharCode(233));\n"],
-  ])("stops where an uncaught error's message holds %s", (_, source) => {
+  ])("stops where an uncaught error's message holds %s", (_value, source) => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "text.cjs"), source);
     expect(runNode(directory, "text.cjs").status).toBe(1);
@@ -2078,7 +2087,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
-      `${Array.from({ length: 3000 }, (_, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
+      `${Array.from({ length: 3000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -2131,7 +2140,7 @@ describe("the CLI with TypeScript files", () => {
       (expected: number) =>
         `const two = typeof import.meta.url === "string" ? 2 : 0;\nif (two !== ${expected}) throw new Error("two " + two);\n`,
     ],
-  ])("runs %s as Node does", (_, file, getScript) => {
+  ])("runs %s as Node does", (_value, file, getScript) => {
     const write = (expected: number) => {
       const directory = copyFixtures("passing");
       mkdirSync(join(directory, "typed"));
@@ -2329,7 +2338,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("checks a program within the TLA+ code that Node's default heap holds", () => {
     const getScript = (count: number, expected: number) =>
-      `const values = [${Array.from({ length: count }, (_, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${expected}) throw new RangeError("length " + values.length);\n`;
+      `const values = [${Array.from({ length: count }, (_value, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${expected}) throw new RangeError("length " + values.length);\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -2653,7 +2662,7 @@ describe("the CLI with TypeScript files", () => {
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {
       const getScript = (expected: number) =>
-        `${Array.from({ length: 3000 }, (_, index) => `function f${index}() {\n  return ${index};\n}`).join("\n")}\nconst total = f0() + f1499() + f2999();\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
+        `${Array.from({ length: 3000 }, (_value, index) => `function f${index}() {\n  return ${index};\n}`).join("\n")}\nconst total = f0() + f1499() + f2999();\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
 
       it("agrees with Node", () => {
         const directory = copyFixtures("passing");

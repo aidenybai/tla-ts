@@ -848,9 +848,9 @@ export const createEnvironment = (
   const overrideWithJava = (name: string, linked: LinkedModule) => {
     const evaluateReplaced = (operator: string, args: Value[], context: Context | undefined) => {
       const definition = replacedDefinitions.get(linked.visible.get(operator)?.key ?? operator);
-      const expressions = args.flatMap((arg) =>
-        typeof arg === "object" && arg.kind === "Operator" && arg.expression
-          ? [arg.expression]
+      const expressions = args.flatMap((argument) =>
+        typeof argument === "object" && argument.kind === "Operator" && argument.expression
+          ? [argument.expression]
           : [],
       );
       if (definition?.kind !== "Operator" || !context || args.length !== definition.params.length) {
@@ -862,14 +862,14 @@ export const createEnvironment = (
           expressions.length === args.length
             ? bindOperatorArguments(getDefinitionClosure(definition), expressions, context)
             : definition.params.reduce<Scope | undefined>((scope, param, index) => {
-                const arg = args[index];
-                return typeof arg === "object" && arg.kind === "Operator"
+                const argument = args[index];
+                return typeof argument === "object" && argument.kind === "Operator"
                   ? {
                       name: param.name,
-                      binding: { kind: "Operator", operator: arg },
+                      binding: { kind: "Operator", operator: argument },
                       parent: scope,
                     }
-                  : bindValue(scope, param.name, arg);
+                  : bindValue(scope, param.name, argument);
               }, undefined),
         state: context.state,
         next: context.next,

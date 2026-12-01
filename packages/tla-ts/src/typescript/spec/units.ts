@@ -6,7 +6,7 @@ import {
   functionOf,
   ifThen,
   letIn,
-  num,
+  numeral,
   parenthesized,
   string,
   subscript,
@@ -20,7 +20,7 @@ export const CHARACTERS = new Map([
   [13, "\\r"],
   ...Array.from(
     { length: 95 },
-    (_, index) =>
+    (_value, index) =>
       [
         index + 32,
         index + 32 === 34 ? '\\"' : index + 32 === 92 ? "\\\\" : String.fromCharCode(index + 32),
@@ -52,7 +52,7 @@ export const getPatches = (patches: number[][]): Expression =>
   patches.length === 0
     ? tuple([])
     : joinInHalves(
-        patches.map((patch) => parenthesized(apply(":>", [num(patch[0]), num(patch[1])]))),
+        patches.map((patch) => parenthesized(apply(":>", [numeral(patch[0]), numeral(patch[1])]))),
         (left, right) => parenthesized(apply("@@", [left, right])),
       );
 

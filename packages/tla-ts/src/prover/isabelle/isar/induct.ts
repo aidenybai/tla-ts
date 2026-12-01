@@ -314,10 +314,10 @@ export const casesMethod = (isar: IsarContext, tokens: readonly OuterToken[]): M
               checkSupported(candidate);
               try {
                 return singleSeq(instRule(candidate));
-              } catch (caught) {
-                if (caught instanceof TlaIsabelleError && caught.exception !== "Interrupt")
+              } catch (innerError) {
+                if (innerError instanceof TlaIsabelleError && innerError.exception !== "Interrupt")
                   return seqOfList([]);
-                throw caught;
+                throw innerError;
               }
             },
             seqOfList([

@@ -70,7 +70,7 @@ export const getNodeExit = (message: string) => {
   if (quoted === undefined) return undefined;
   const text = quoted
     .slice(0, -1)
-    .replace(/\\(.)/g, (_, character: string) => TLC_ESCAPES.get(character) ?? character);
+    .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
   if (text.startsWith(UNSETTLED_AWAIT_WARNING)) {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
@@ -209,7 +209,7 @@ NodeErrorSource(s, v) ==
 
 const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string | undefined) => {
   const getUnits = (text: string) =>
-    `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
+    `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
   const getLineUnits = (line: string) => {
     const units = getUnits(line);
     const patched = printCodeExpression(getPatchedUnits(line));
@@ -222,13 +222,13 @@ const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string |
     ...new Set([
       "\t",
       "\n",
-      ...Array.from({ length: 95 }, (_, index) => String.fromCharCode(index + 32)),
+      ...Array.from({ length: 95 }, (_value, index) => String.fromCharCode(index + 32)),
       ...files.flatMap((file) => [...[...file.lines.values(), ...file.sites.values()].join("")]),
     ]),
   ].filter(isNodeText);
   const getPad = (line: string) => {
     const bytes = Buffer.from(line, "utf8");
-    const pad = Array.from({ length: line.length }, (_, position) =>
+    const pad = Array.from({ length: line.length }, (_value, position) =>
       bytes[position] === 9 ? 9 : 32,
     );
     return pad.some((unit, position) => (unit === 9) !== (line.charCodeAt(position) === 9))
@@ -239,7 +239,7 @@ const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string |
   const getByFile = (text: (file: NodeFile) => string) =>
     `<<${Array.from(
       { length: [...numbered.keys()].reduce((most, number) => Math.max(most, number), 0) },
-      (_, index) => {
+      (_value, index) => {
         const file = numbered.get(index + 1);
         return file === undefined ? "Empty" : text(file);
       },
@@ -247,7 +247,7 @@ const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string |
   const getByLine = (file: NodeFile, text: (line: string) => string) =>
     `<<${Array.from(
       { length: [...file.lines.keys()].reduce((most, number) => Math.max(most, number), 0) },
-      (_, index) => {
+      (_value, index) => {
         const line = file.lines.get(index + 1);
         return line === undefined ? "Empty" : text(line);
       },
@@ -319,7 +319,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
       const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const padding = Array.from({ length: start.character }, (_, index) =>
+      const padding = Array.from({ length: start.character }, (_value, index) =>
         bytes[index] === 9 ? "\t" : " ",
       ).join("");
       const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${padding}^`;

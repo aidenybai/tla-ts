@@ -2,7 +2,7 @@ import { TlapmBugError, TlaProofError } from "../errors";
 import { isEqualExpr } from "./equality";
 import {
   AT_NOWHERE,
-  at,
+  placeAt,
   exprifySequent,
   getDefinitionHyp,
   getErrorNote,
@@ -65,7 +65,7 @@ export const proveAssertion = (context: Hyp[], sequent: Sequent, step: Step, tim
   const hyps = sequent.context.map((hyp): Hyp =>
     hyp.kind === "Fact" ? { ...hyp, visibility } : hyp,
   );
-  const body = at({ kind: "List", bullet: "Refs", items: getAssumedFacts(2, sequent) }, step);
+  const body = placeAt({ kind: "List", bullet: "Refs", items: getAssumedFacts(2, sequent) }, step);
   const scopeTime = getScopeTime(sequent.context, time);
   return {
     context: [
@@ -73,7 +73,7 @@ export const proveAssertion = (context: Hyp[], sequent: Sequent, step: Step, tim
       ...hyps,
       getFact(getTrue(step), "Hidden", time, step.location),
       getStepDefinition(step, body, scopeTime),
-      getFact(at({ kind: "Ix", index: 1 }, step), "Hidden", scopeTime, step.location),
+      getFact(placeAt({ kind: "Ix", index: 1 }, step), "Hidden", scopeTime, step.location),
     ],
     active: shiftExpr(3, sequent.active),
     time: scopeTime,
@@ -92,8 +92,8 @@ export const useAssertion = (
   return {
     context: [
       ...context,
-      getStepDefinition(step, at(exprifySequent(sequent), step), time),
-      getFact(at({ kind: "Ix", index: 1 }, step), visibility, time, step.location),
+      getStepDefinition(step, placeAt(exprifySequent(sequent), step), time),
+      getFact(placeAt({ kind: "Ix", index: 1 }, step), visibility, time, step.location),
     ],
     active: shiftExpr(2, goal),
   };
@@ -431,7 +431,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           summary = joinSummaries(summary, theorem);
           const fact: Expr =
             unit.name === undefined
-              ? at(exprifySequent(unit.sequent), unit)
+              ? placeAt(exprifySequent(unit.sequent), unit)
               : { kind: "Ix", index: 1, location: unit.location };
           current = [...named, getFact(fact, "Hidden", "Always", unit.location)];
           continue;

@@ -823,7 +823,7 @@ export const frameModel = (
       text: `UNION {[1..${length} -> (${element.text})] : ${length} \\in ${shortest}..${rung.length}}`,
       size: Array.from(
         { length: rung.length + 1 - shortest },
-        (_, count) => element.size ** (shortest + count),
+        (_value, count) => element.size ** (shortest + count),
       ).reduce((sum, count) => sum + count, 0),
     };
   };
@@ -1290,8 +1290,8 @@ export const frameModel = (
           `its ${2 ** optional.length} records' TLA+ would run past ${MOST_DOMAIN_CHARACTERS.toLocaleString("en-US")} characters`,
         );
       }
-      const parts = Array.from({ length: 2 ** optional.length }, (_, mask) => {
-        const held = keys.flatMap((_, position) => {
+      const parts = Array.from({ length: 2 ** optional.length }, (_value, mask) => {
+        const held = keys.flatMap((_value, position) => {
           const bit = optional.indexOf(position);
           return bit === -1 || mask & (1 << bit) ? [position] : [];
         });
@@ -1570,11 +1570,15 @@ export const frameModel = (
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined);
-    const by = definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
-    const taking = isInstantiated(taken) ? `${by === "" ? "" : ","} with ${taken.join("; ")}` : "";
-    if (reason !== undefined) notes.push(`tla-ts calls no ${definition.name}${by}: ${reason}`);
-    else if (by !== "" || taking !== "")
-      notes.push(`tla-ts calls ${definition.name}${by}${taking}`);
+    const signatureText =
+      definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
+    const taking = isInstantiated(taken)
+      ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
+      : "";
+    if (reason !== undefined)
+      notes.push(`tla-ts calls no ${definition.name}${signatureText}: ${reason}`);
+    else if (signatureText !== "" || taking !== "")
+      notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
     return reason === undefined;
   });
   called.forEach((definition) => {

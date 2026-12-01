@@ -206,8 +206,8 @@ const hasSkolem = (term: BlastTerm): boolean => {
   }
 };
 
-export const joinMd = (md: boolean, terms: readonly BlastTerm[]): Formula[] =>
-  terms.map((term) => ({ term, md: hasSkolem(term) || md }));
+export const joinMd = (isDuplicable: boolean, terms: readonly BlastTerm[]): Formula[] =>
+  terms.map((term) => ({ term, md: hasSkolem(term) || isDuplicable }));
 
 const clashVar = (state: BlastState, vars: readonly BlastTerm[], count: number, top: number) => {
   if (vars.length === 0) return false;

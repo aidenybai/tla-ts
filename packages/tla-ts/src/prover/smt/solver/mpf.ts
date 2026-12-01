@@ -59,24 +59,25 @@ export const unbiasExp = (ebits: number, exponent: number) => exponent - mkMaxEx
 export const mkMpf = (
   ebits: number,
   sbits: number,
-  sign: boolean,
+  isNegative: boolean,
   exponent: number,
   significand: bigint,
-): Mpf => ({ ebits, sbits, sign, significand, exponent });
+): Mpf => ({ ebits, sbits, sign: isNegative, significand, exponent });
 
-export const mkZero = (ebits: number, sbits: number, sign: boolean) =>
-  mkMpf(ebits, sbits, sign, mkBotExp(ebits), 0n);
+export const mkZero = (ebits: number, sbits: number, isNegative: boolean) =>
+  mkMpf(ebits, sbits, isNegative, mkBotExp(ebits), 0n);
 
 export const mkNan = (ebits: number, sbits: number) =>
   mkMpf(ebits, sbits, false, mkTopExp(ebits), getPower(sbits - 1) - 1n);
 
-export const mkInf = (ebits: number, sbits: number, sign: boolean) =>
-  mkMpf(ebits, sbits, sign, mkTopExp(ebits), 0n);
+export const mkInf = (ebits: number, sbits: number, isNegative: boolean) =>
+  mkMpf(ebits, sbits, isNegative, mkTopExp(ebits), 0n);
 
-const mkOne = (ebits: number, sbits: number, sign: boolean) => mkMpf(ebits, sbits, sign, 0, 0n);
+const mkOne = (ebits: number, sbits: number, isNegative: boolean) =>
+  mkMpf(ebits, sbits, isNegative, 0, 0n);
 
-export const mkMaxValue = (ebits: number, sbits: number, sign: boolean) =>
-  mkMpf(ebits, sbits, sign, mkTopExp(ebits) - 1, getPower(sbits - 1) - 1n);
+export const mkMaxValue = (ebits: number, sbits: number, isNegative: boolean) =>
+  mkMpf(ebits, sbits, isNegative, mkTopExp(ebits) - 1, getPower(sbits - 1) - 1n);
 
 const copy = (value: Mpf): Mpf => ({ ...value });
 
@@ -164,19 +165,19 @@ const mkRoundInf = (rm: number, value: Mpf) => {
 
 const getRoundingIncrement = (
   rm: number,
-  sign: boolean,
-  last: boolean,
-  round: boolean,
-  sticky: boolean,
+  isNegative: boolean,
+  isLastSet: boolean,
+  isRoundSet: boolean,
+  isStickySet: boolean,
 ) =>
   rm === MPF_ROUND_NEAREST_TEVEN
-    ? round && (last || sticky)
+    ? isRoundSet && (isLastSet || isStickySet)
     : rm === MPF_ROUND_NEAREST_TAWAY
-      ? round
+      ? isRoundSet
       : rm === MPF_ROUND_TOWARD_POSITIVE
-        ? !sign && (round || sticky)
+        ? !isNegative && (isRoundSet || isStickySet)
         : rm === MPF_ROUND_TOWARD_NEGATIVE
-          ? sign && (round || sticky)
+          ? isNegative && (isRoundSet || isStickySet)
           : false;
 
 const round = (rm: number, value: Mpf) => {
@@ -267,12 +268,12 @@ export const mpfToFormat = (ebits: number, sbits: number, rm: number, value: Mpf
   const shift = sbits - value.sbits + 3;
   if (shift > 0) result.significand <<= BigInt(shift);
   else if (shift < 0) {
-    let sticky = false;
+    let isStickySet = false;
     for (let rest = shift; rest < 0; rest++) {
-      sticky ||= isOdd(result.significand);
+      isStickySet ||= isOdd(result.significand);
       result.significand >>= 1n;
     }
-    if (sticky && !isOdd(result.significand)) result.significand++;
+    if (isStickySet && !isOdd(result.significand)) result.significand++;
   }
   round(rm, result);
   return result;
@@ -281,21 +282,22 @@ export const mpfToFormat = (ebits: number, sbits: number, rm: number, value: Mpf
 const mpfAddSub = (rm: number, first: Mpf, second: Mpf, isSub: boolean): Mpf => {
   const ebits = first.ebits;
   const sbits = first.sbits;
-  const secondSign = second.sign !== isSub;
+  const isSecondNegative = second.sign !== isSub;
   if (isNan(first) || isNan(second)) return mkNan(ebits, sbits);
   if (isInf(first))
-    return isInf(second) && first.sign !== secondSign ? mkNan(ebits, sbits) : copy(first);
-  if (isInf(second)) return { ...second, sign: secondSign };
+    return isInf(second) && first.sign !== isSecondNegative ? mkNan(ebits, sbits) : copy(first);
+  if (isInf(second)) return { ...second, sign: isSecondNegative };
   if (isZero(first) && isZero(second))
     return mkZero(
       ebits,
       sbits,
-      (first.sign && secondSign) || (rm === MPF_ROUND_TOWARD_NEGATIVE && first.sign !== secondSign),
+      (first.sign && isSecondNegative) ||
+        (rm === MPF_ROUND_TOWARD_NEGATIVE && first.sign !== isSecondNegative),
     );
-  if (isZero(first)) return { ...second, sign: secondSign };
+  if (isZero(first)) return { ...second, sign: isSecondNegative };
   if (isZero(second)) return copy(first);
   const left = copy(first);
-  const right = { ...second, sign: secondSign };
+  const right = { ...second, sign: isSecondNegative };
   unpack(left, false);
   unpack(right, false);
   const isSwapped = right.exponent > left.exponent;
@@ -611,7 +613,7 @@ const partialRemainder = (x: Mpf, y: Mpf, expDiff: number, isPartial: boolean) =
     exponent: x.exponent,
     significand: isNegative ? -difference : difference,
   };
-  const sign = x.sign !== isNegative;
+  const isResultNegative = x.sign !== isNegative;
   if (result.significand === 0n) {
     Object.assign(x, mkZero(ebits, sbits, x.sign));
     return;
@@ -621,7 +623,7 @@ const partialRemainder = (x: Mpf, y: Mpf, expDiff: number, isPartial: boolean) =
   const roundBits = result.significand % divisor;
   result.significand /= divisor;
   if ((roundBits === 32n && isOdd(result.significand)) || roundBits > 32n) result.significand++;
-  Object.assign(x, mkMpf(ebits, sbits, sign, result.exponent, result.significand));
+  Object.assign(x, mkMpf(ebits, sbits, isResultNegative, result.exponent, result.significand));
 };
 
 export const mpfRem = (first: Mpf, second: Mpf): Mpf => {

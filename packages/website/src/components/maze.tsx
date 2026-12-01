@@ -19,7 +19,7 @@ const DIRECTIONS = [
 
 type Direction = (typeof DIRECTIONS)[number];
 
-const go = (from: Square, direction: Direction): Square => {
+const getNextSquare = (from: Square, direction: Direction): Square => {
   const next = { x: from.x + direction.move[0], y: from.y + direction.move[1] };
   const square = MAZE_MAP[next.y]?.[next.x];
   return square === undefined || square === "#" ? from : next;
@@ -44,7 +44,7 @@ export const Maze = (props: MazeProps) => {
   const call = (direction: Direction) => {
     setHasPlayed(true);
     const from = hasBug ? START : player;
-    const next = go(from, direction);
+    const next = getNextSquare(from, direction);
     setTrail(hasBug ? [START, next] : isSame(next, from) ? trail : [...trail, next]);
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };

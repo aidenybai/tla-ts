@@ -333,28 +333,32 @@ export const createPcalExpr = (tokens: PcalToken[][] = []): PcalExpr => ({
   anchorTokCol: undefined,
 });
 
-export const normalizePcalExpr = (expr: PcalExpr) => {
-  while (expr.tokens.length > 0 && expr.tokens[0].length === 0) expr.tokens.shift();
-  while (expr.tokens.length > 0 && expr.tokens[expr.tokens.length - 1].length === 0) {
-    expr.tokens.pop();
+export const normalizePcalExpr = (expression: PcalExpr) => {
+  while (expression.tokens.length > 0 && expression.tokens[0].length === 0)
+    expression.tokens.shift();
+  while (
+    expression.tokens.length > 0 &&
+    expression.tokens[expression.tokens.length - 1].length === 0
+  ) {
+    expression.tokens.pop();
   }
   const minColumn = Math.min(
     999999,
-    ...expr.tokens.filter((line) => line.length > 0).map((line) => line[0].column),
+    ...expression.tokens.filter((line) => line.length > 0).map((line) => line[0].column),
   );
-  expr.tokens.forEach((line) =>
+  expression.tokens.forEach((line) =>
     line.forEach((token) => {
       token.column -= minColumn;
     }),
   );
   const anchorTokens: (PcalToken | undefined)[] = [];
   const anchorTokCol: number[] = [];
-  expr.tokens.forEach((line, index) => {
+  expression.tokens.forEach((line, index) => {
     anchorTokCol.push(0);
     anchorTokens.push(undefined);
     if (line.length === 0) return;
     const firstColumn = line[0].column;
-    const anchorLine = expr.tokens
+    const anchorLine = expression.tokens
       .slice(0, index)
       .findLast((candidate) => candidate.length > 0 && candidate[0].column <= firstColumn);
     if (anchorLine === undefined) return;
@@ -363,23 +367,23 @@ export const normalizePcalExpr = (expr: PcalExpr) => {
     anchorTokens[index] = anchor;
     anchorTokCol[index] = anchor.column;
   });
-  expr.anchorTokens = anchorTokens;
-  expr.anchorTokCol = anchorTokCol;
+  expression.anchorTokens = anchorTokens;
+  expression.anchorTokCol = anchorTokCol;
 };
 
 export const createNormalizedPcalExpr = (tokens: PcalToken[][]) => {
-  const expr = createPcalExpr(tokens);
-  normalizePcalExpr(expr);
-  return expr;
+  const expression = createPcalExpr(tokens);
+  normalizePcalExpr(expression);
+  return expression;
 };
 
-const renormalizePcalExpr = (expr: PcalExpr) => {
-  const anchorTokens = expr.anchorTokens;
-  const anchorTokCol = expr.anchorTokCol;
+const renormalizePcalExpr = (expression: PcalExpr) => {
+  const anchorTokens = expression.anchorTokens;
+  const anchorTokCol = expression.anchorTokCol;
   if (anchorTokens === undefined || anchorTokCol === undefined) {
     throw new PcalRuntimeError("NullPointerException: TLAExpr.renormalize");
   }
-  expr.tokens.forEach((line, index) => {
+  expression.tokens.forEach((line, index) => {
     const anchor = anchorTokens[index];
     if (anchor === undefined) return;
     const shift = anchor.column - anchorTokCol[index];
@@ -391,14 +395,14 @@ const renormalizePcalExpr = (expr: PcalExpr) => {
   });
 };
 
-export const clonePcalExpr = (expr: PcalExpr) =>
-  createNormalizedPcalExpr(expr.tokens.map((line) => line.map((token) => ({ ...token }))));
+export const clonePcalExpr = (expression: PcalExpr) =>
+  createNormalizedPcalExpr(expression.tokens.map((line) => line.map((token) => ({ ...token }))));
 
-export const prependPcalExpr = (expr: PcalExpr, prefix: PcalExpr, spaces: number) => {
+export const prependPcalExpr = (expression: PcalExpr, prefix: PcalExpr, spaces: number) => {
   const prefixLines = prefix.tokens.length;
-  expr.tokens.splice(0, 0, ...prefix.tokens.slice(0, prefixLines - 1));
+  expression.tokens.splice(0, 0, ...prefix.tokens.slice(0, prefixLines - 1));
   const prefixLine = prefix.tokens[prefixLines - 1];
-  const exprLine = expr.tokens[prefixLines - 1];
+  const exprLine = expression.tokens[prefixLines - 1];
   const last = prefixLine[prefixLine.length - 1];
   const shift = last.column + getPcalTokenWidth(last) + spaces;
   exprLine.forEach((token) => {
@@ -407,78 +411,84 @@ export const prependPcalExpr = (expr: PcalExpr, prefix: PcalExpr, spaces: number
   exprLine.splice(0, 0, ...prefixLine);
   const anchorTokens = [...(prefix.anchorTokens ?? [])];
   const anchorTokCol = [...(prefix.anchorTokCol ?? [])];
-  for (let index = prefixLines; index < expr.tokens.length; index++) {
-    anchorTokens.push(expr.anchorTokens?.[index - prefixLines + 1]);
-    anchorTokCol.push(expr.anchorTokCol?.[index - prefixLines + 1] ?? 0);
+  for (let index = prefixLines; index < expression.tokens.length; index++) {
+    anchorTokens.push(expression.anchorTokens?.[index - prefixLines + 1]);
+    anchorTokCol.push(expression.anchorTokCol?.[index - prefixLines + 1] ?? 0);
   }
-  expr.anchorTokens = anchorTokens;
-  expr.anchorTokCol = anchorTokCol;
-  renormalizePcalExpr(expr);
+  expression.anchorTokens = anchorTokens;
+  expression.anchorTokCol = anchorTokCol;
+  renormalizePcalExpr(expression);
 };
 
-export const isOneTokenPcalExpr = (expr: PcalExpr) =>
-  expr.tokens.length === 1 && expr.tokens[0].length === 1;
+export const isOneTokenPcalExpr = (expression: PcalExpr) =>
+  expression.tokens.length === 1 && expression.tokens[0].length === 1;
 
-export const getPcalTokenAt = (expr: PcalExpr, coord: PcalCoord) =>
-  getElement(getElement(expr.tokens, coord.line), coord.item);
+export const getPcalTokenAt = (expression: PcalExpr, coord: PcalCoord) =>
+  getElement(getElement(expression.tokens, coord.line), coord.item);
 
-export const stepPcalCoord = (expr: PcalExpr, coord: PcalCoord, steps: number) => {
-  if (expr.tokens.length <= coord.line) {
+export const stepPcalCoord = (expression: PcalExpr, coord: PcalCoord, steps: number) => {
+  if (expression.tokens.length <= coord.line) {
     throw new PcalBugError("TLAExpr.StepCoord called with line too big");
   }
-  if (expr.tokens[coord.line].length <= coord.item) {
+  if (expression.tokens[coord.line].length <= coord.item) {
     throw new PcalBugError("TLAExpr.StepCoord called with col too big");
   }
   const result = { line: coord.line, item: coord.item };
   for (let step = 0; step < steps; step++) {
     result.item += 1;
-    if (expr.tokens[result.line].length === result.item) {
+    if (expression.tokens[result.line].length === result.item) {
       result.item = 0;
       result.line += 1;
-      while (result.line < expr.tokens.length && expr.tokens[result.line].length === 0) {
+      while (
+        result.line < expression.tokens.length &&
+        expression.tokens[result.line].length === 0
+      ) {
         result.line += 1;
       }
-      if (result.line === expr.tokens.length) return undefined;
+      if (result.line === expression.tokens.length) return undefined;
     }
   }
   return result;
 };
 
-const findNextInstance = (expr: PcalExpr, id: string, start: PcalCoord) => {
-  for (let coord = expr.tokens.length === 0 ? undefined : { ...start }; coord !== undefined;) {
-    const token = getPcalTokenAt(expr, coord);
+const findNextInstance = (expression: PcalExpr, id: string, start: PcalCoord) => {
+  for (
+    let coord = expression.tokens.length === 0 ? undefined : { ...start };
+    coord !== undefined;
+  ) {
+    const token = getPcalTokenAt(expression, coord);
     const isString = token.type === PCAL_TOKEN.string;
     if (!isString && token.string === id) return coord;
     const afterNext =
       !isString && (token.string === "[" || token.string === ",")
-        ? stepPcalCoord(expr, coord, 2)
+        ? stepPcalCoord(expression, coord, 2)
         : undefined;
-    const fieldEnd = afterNext === undefined ? undefined : getPcalTokenAt(expr, afterNext);
+    const fieldEnd = afterNext === undefined ? undefined : getPcalTokenAt(expression, afterNext);
     const isFieldName =
       fieldEnd !== undefined &&
       fieldEnd.type !== PCAL_TOKEN.string &&
       [":", "|->", "↦"].includes(fieldEnd.string);
     const steps = isString ? 1 : token.string === "." ? 2 : isFieldName ? 3 : 1;
-    coord = stepPcalCoord(expr, coord, steps);
+    coord = stepPcalCoord(expression, coord, steps);
   }
   return undefined;
 };
 
 const substituteAt = (
-  expr: PcalExpr,
+  expression: PcalExpr,
   replacement: PcalExpr,
   coord: PcalCoord,
   isParenthesized: boolean,
 ) => {
-  const token = getPcalTokenAt(expr, coord);
-  if (isOneTokenPcalExpr(expr)) {
+  const token = getPcalTokenAt(expression, coord);
+  if (isOneTokenPcalExpr(expression)) {
     const cloned = clonePcalExpr(replacement);
-    expr.tokens = cloned.tokens;
-    expr.anchorTokens = cloned.anchorTokens;
-    expr.anchorTokCol = cloned.anchorTokCol;
+    expression.tokens = cloned.tokens;
+    expression.anchorTokens = cloned.anchorTokens;
+    expression.anchorTokCol = cloned.anchorTokCol;
     return undefined;
   }
-  const tokenLine = expr.tokens[coord.line];
+  const tokenLine = expression.tokens[coord.line];
   const spaces =
     coord.item + 1 < tokenLine.length
       ? tokenLine[coord.item + 1].column - (token.column + getPcalTokenWidth(token))
@@ -487,7 +497,7 @@ const substituteAt = (
   let lineIndex = coord.line;
   let indent = (isParenthesized ? 1 : 0) + token.column;
   let isInserting = !isParenthesized;
-  const getLine = () => expr.tokens[lineIndex];
+  const getLine = () => expression.tokens[lineIndex];
   if (isOneTokenPcalExpr(replacement)) {
     const replacementToken = replacement.tokens[0][0];
     token.string = replacementToken.string;
@@ -513,17 +523,17 @@ const substituteAt = (
       indent = 0;
       lineIndex += 1;
       const currentLine = lineIndex;
-      expr.tokens.splice(currentLine, 0, []);
-      const oldAnchors = expr.anchorTokens ?? [];
-      const oldColumns = expr.anchorTokCol ?? [];
-      expr.anchorTokens = expr.tokens.map((_line, item) =>
+      expression.tokens.splice(currentLine, 0, []);
+      const oldAnchors = expression.anchorTokens ?? [];
+      const oldColumns = expression.anchorTokCol ?? [];
+      expression.anchorTokens = expression.tokens.map((_line, item) =>
         item < currentLine
           ? oldAnchors[item]
           : item === currentLine
             ? newExpr.anchorTokens?.[index + 1]
             : oldAnchors[item - 1],
       );
-      expr.anchorTokCol = expr.tokens.map((_line, item) =>
+      expression.anchorTokCol = expression.tokens.map((_line, item) =>
         item < currentLine
           ? oldColumns[item]
           : item === currentLine
@@ -548,17 +558,17 @@ const substituteAt = (
       line.push(oldToken);
     });
   }
-  renormalizePcalExpr(expr);
-  return stepPcalCoord(expr, result, 1);
+  renormalizePcalExpr(expression);
+  return stepPcalCoord(expression, result, 1);
 };
 
 export const substitutePcalExpr = (
-  expr: PcalExpr,
+  innerExpression: PcalExpr,
   exprs: PcalExpr[],
   names: string[],
   isParenthesized = true,
 ) => {
-  const next = names.map((name) => findNextInstance(expr, name, { line: 0, item: 0 }));
+  const next = names.map((name) => findNextInstance(innerExpression, name, { line: 0, item: 0 }));
   for (;;) {
     const nearest = next.reduce<{ index: number; position: PcalCoord } | undefined>(
       (best, position, index) =>
@@ -571,12 +581,17 @@ export const substitutePcalExpr = (
       undefined,
     );
     if (nearest === undefined) return;
-    const afterNext = stepPcalCoord(expr, nearest.position, 1);
-    const newPosition = substituteAt(expr, exprs[nearest.index], nearest.position, isParenthesized);
+    const afterNext = stepPcalCoord(innerExpression, nearest.position, 1);
+    const newPosition = substituteAt(
+      innerExpression,
+      exprs[nearest.index],
+      nearest.position,
+      isParenthesized,
+    );
     next[nearest.index] =
       newPosition === undefined
         ? undefined
-        : findNextInstance(expr, names[nearest.index], newPosition);
+        : findNextInstance(innerExpression, names[nearest.index], newPosition);
     next.forEach((position, index) => {
       if (index === nearest.index || position === undefined || newPosition === undefined) return;
       // HACK: TLAExpr.substituteForAll throws an NPE when the substituted token ends the expression.
@@ -590,18 +605,22 @@ export const substitutePcalExpr = (
   }
 };
 
-export const getSubstitutedPcalExpr = (expr: PcalExpr, args: PcalExpr[], params: string[]) => {
-  const result = clonePcalExpr(expr);
+export const getSubstitutedPcalExpr = (
+  expression: PcalExpr,
+  args: PcalExpr[],
+  params: string[],
+) => {
+  const result = clonePcalExpr(expression);
   substitutePcalExpr(result, args, params);
   return result;
 };
 
 export const substitutePcalExprs = (exprs: PcalExpr[], args: PcalExpr[], params: string[]) =>
-  exprs.map((expr) => getSubstitutedPcalExpr(expr, args, params));
+  exprs.map((expression) => getSubstitutedPcalExpr(expression, args, params));
 
-const formatPcalExpr = (expr: PcalExpr, version?: TlcVersion) => {
+const formatPcalExpr = (expression: PcalExpr, version?: TlcVersion) => {
   const getColumn = (token: PcalToken) => (version === "1.7.4" ? "" : `(col${token.column}) `);
-  const tokens = expr.tokens.map((line) =>
+  const tokens = expression.tokens.map((line) =>
     line.map((token) => {
       if (token.type === PCAL_TOKEN.string) return `"\\"", "${token.string}", "\\""`;
       if (token.string === "\\/") return `"${getColumn(token)}\\\\/"`;
@@ -625,7 +644,7 @@ export const formatPcalNode = (
   inputVersionNumber: number,
   version?: TlcVersion,
 ) => {
-  const formatExpr = (expr: PcalExpr) => formatPcalExpr(expr, version);
+  const formatExpr = (expression: PcalExpr) => formatPcalExpr(expression, version);
   const columns = [0];
   let depth = 0;
   const indent = (text: string) => {

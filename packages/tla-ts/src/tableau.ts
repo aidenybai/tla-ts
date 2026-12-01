@@ -95,7 +95,7 @@ const MAXIMUM_DISJUNCTS = 2147483647;
 const TRUE: LiveBoolean = { kind: "Boolean", value: true };
 const FALSE: LiveBoolean = { kind: "Boolean", value: false };
 
-export const createBoolean = (value: boolean) => (value ? TRUE : FALSE);
+export const createBoolean = (isTrue: boolean) => (isTrue ? TRUE : FALSE);
 
 const isAtom = (expression: LiveExpression) =>
   expression.kind === "State" || expression.kind === "Enabled" || expression.kind === "Action";
@@ -249,14 +249,14 @@ const simplify = (expression: LiveExpression): LiveExpression => {
   switch (expression.kind) {
     case "And":
     case "Or": {
-      const absorbing = expression.kind === "Or";
+      const isAbsorbing = expression.kind === "Or";
       const operands: LiveExpression[] = [];
       for (const operand of expression.operands) {
         const simplified = simplify(operand);
         if (simplified.kind !== "Boolean") operands.push(simplified);
-        else if (simplified.value === absorbing) return createBoolean(absorbing);
+        else if (simplified.value === isAbsorbing) return createBoolean(isAbsorbing);
       }
-      if (operands.length === 0) return createBoolean(!absorbing);
+      if (operands.length === 0) return createBoolean(!isAbsorbing);
       return operands.length === 1 ? operands[0] : createJunction(expression.kind, operands);
     }
     case "Not": {

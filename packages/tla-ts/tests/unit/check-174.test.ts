@@ -364,7 +364,7 @@ describe("check matches TLC 1.7.4", () => {
       source:
         "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 1 - x\nSpec == Init /\\ [][Next]_x\nP == \\A k \\in {1 \\div 0} : <>(x = k)\n====",
       config: "SPECIFICATION Spec\nPROPERTY P",
-    }).catch((caught: unknown) => caught);
+    }).catch((innerError: unknown) => innerError);
     expect(error).toEqual(
       new TlaEvaluationError(
         `${getUnexpectedException("tlc2.tool.EvalException")}The second argument of \\div is 0.`,

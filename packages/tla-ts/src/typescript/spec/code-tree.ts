@@ -57,7 +57,7 @@ const getPlacementId = (
 
 const PLACEMENTS = Array.from(
   { length: INDENTS ** 3 * 2 },
-  (_, id) =>
+  (_value, id) =>
     new Placement(
       id,
       Math.floor(id / (2 * INDENTS * INDENTS)) - 1,
@@ -130,9 +130,9 @@ export const toExpression = (operand: Operand): Expression => {
   return fields.slice(1).reduce<Expression>((record, field) => dot(record, field), ref(fields[0]));
 };
 
-export const num = (value: number): Expression =>
+export const numeral = (value: number): Expression =>
   value < 0
-    ? apply("-.", [num(-value)])
+    ? apply("-.", [numeral(-value)])
     : { kind: "Number", value, text: String(value), location: INLINE };
 
 export const string = (value: string): Expression => ({

@@ -7,8 +7,8 @@ const GENERATED_DIRECTORY = join(PACKAGE_DIRECTORY, "src/generated");
 
 const getText = (ranges: number[][]) =>
   ranges
-    .map(([from, to]) =>
-      Array.from({ length: to - from + 1 }, (_code, index) =>
+    .map(([from, target]) =>
+      Array.from({ length: target - from + 1 }, (_code, index) =>
         String.fromCodePoint(from + index),
       ).join(""),
     )

@@ -899,7 +899,8 @@ describe("rule transformations", () => {
     const pDecl = manager.mkFuncDecl("p", [SORT_INT, SORT_INT], SORT_BOOL);
     const qDecl = manager.mkFuncDecl("q", [SORT_INT, SORT_INT], SORT_BOOL);
     const bad = manager.mkApp(manager.mkFuncDecl("bad", [], SORT_BOOL), [], SORT_BOOL);
-    for (const decl of [pDecl, qDecl, manager.decls[bad]]) context.registerPredicate(decl);
+    for (const declaration of [pDecl, qDecl, manager.decls[bad]])
+      context.registerPredicate(declaration);
     const mkRule = (names: string[], body: number, head: number) =>
       context.addRule(
         mkForall(

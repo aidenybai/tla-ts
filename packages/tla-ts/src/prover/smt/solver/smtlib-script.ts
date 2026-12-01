@@ -2642,8 +2642,8 @@ export const runSmtlibScript = (
         break;
       }
       run(list);
-    } catch (caught) {
-      const error = toSmtMemoryOutError(caught);
+    } catch (innerError) {
+      const error = toSmtMemoryOutError(innerError);
       if (error instanceof SmtMemoryOutError) {
         printLine('(error "out of memory")', true);
         break;

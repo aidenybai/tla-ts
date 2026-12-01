@@ -293,7 +293,7 @@ const getSamples = () => {
     seed = (seed * 1103515245 + 12345) % 2147483648;
     return seed % limit;
   };
-  return Array.from({ length: 200 }, (_, position): Sample => {
+  return Array.from({ length: 200 }, (_value, position): Sample => {
     const year = position < 3 ? [1583, 2000, 9999][position] : 1583 + next(8417);
     const month = 1 + next(12);
     return {

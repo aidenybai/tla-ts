@@ -1790,14 +1790,15 @@ export class Context extends Internalizer {
   }
 
   internalizeAndPush(asserted: AssertedFormulas) {
-    const wasConsistent = !this.isInconsistent();
+    const isInitiallyConsistent = !this.isInconsistent();
     this.internalizeAssertions(asserted);
     const limit = this.manager.limit;
     if (!limit.inc()) throw new SmtDefaultError("push canceled");
     const wasSuspended = limit.isSuspended;
     limit.isSuspended = true;
     if (!this.isInconsistent()) this.propagate();
-    if (wasConsistent && this.isInconsistent() && !asserted.isInconsistent) this.resolveConflict();
+    if (isInitiallyConsistent && this.isInconsistent() && !asserted.isInconsistent)
+      this.resolveConflict();
     limit.isSuspended = wasSuspended;
     this.push();
   }

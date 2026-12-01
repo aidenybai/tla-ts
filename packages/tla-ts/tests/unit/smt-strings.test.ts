@@ -541,9 +541,9 @@ describe("regular expression membership", () => {
 class ReleaseCountingManager extends AstManager {
   numDeadReleases = 0;
 
-  override decRef(expr: number) {
-    if (this.ids[expr] === -1) this.numDeadReleases++;
-    super.decRef(expr);
+  override decRef(expression: number) {
+    if (this.ids[expression] === -1) this.numDeadReleases++;
+    super.decRef(expression);
   }
 }
 

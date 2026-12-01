@@ -467,7 +467,7 @@ const getBuiltLiteral = (call: ts.CallExpression) => {
         ? []
         : Array.from(
             { length: Math.max(span[1] - span[0] + 1, 0) },
-            (_, offset) => span[0] + offset,
+            (_value, offset) => span[0] + offset,
           ),
     ),
   ];

@@ -227,8 +227,8 @@ export const decideSmt = (
 ): Verdict => {
   try {
     return checkSmt(text, options, report).verdict;
-  } catch (caught) {
-    const error = toSmtMemoryOutError(caught);
+  } catch (innerError) {
+    const error = toSmtMemoryOutError(innerError);
     if (
       error instanceof SmtUnsupportedError ||
       error instanceof SmtCanceledError ||

@@ -125,7 +125,7 @@ const rewriteRuleExtraVars = (prems: readonly Term[], elhs: Term, erhss: readonl
   );
 };
 
-const mkRrule2 = (thm: Thm, lhs: Term, elhs: Term, perm: boolean): Rrule => ({
+const mkRrule2 = (thm: Thm, lhs: Term, elhs: Term, isPermutation: boolean): Rrule => ({
   thm,
   lhs,
   elhs,
@@ -134,7 +134,7 @@ const mkRrule2 = (thm: Thm, lhs: Term, elhs: Term, perm: boolean): Rrule => ({
     thm.prop,
   ]),
   fo: isFirstOrder(elhs) || !isPattern(elhs),
-  perm,
+  perm: isPermutation,
 });
 
 const vperm = (left: Term, right: Term): boolean => {

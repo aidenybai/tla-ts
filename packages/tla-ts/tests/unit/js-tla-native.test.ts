@@ -28,7 +28,7 @@ const loadModule = (name: string) => {
 };
 
 const getUnits = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
 const HEAP = "HeapOf([j \\in 1..600 |-> [id |-> j]])";
 
@@ -44,8 +44,8 @@ const REJECTION_STATES = [
 ];
 
 const KEYS = [
-  ...Array.from({ length: 1200 }, (_, index) => `Str(${getUnits(String(index))})`),
-  ...Array.from({ length: 100 }, (_, index) => `Str(${getUnits(String(index * 42_949_672))})`),
+  ...Array.from({ length: 1200 }, (_value, index) => `Str(${getUnits(String(index))})`),
+  ...Array.from({ length: 100 }, (_value, index) => `Str(${getUnits(String(index * 42_949_672))})`),
   ...[
     "4294967294",
     "4294967295",
@@ -72,8 +72,8 @@ const KEYS = [
 ];
 
 const NUMERIC_STRINGS = [
-  ...Array.from({ length: 400 }, (_, index) => String(index - 200)),
-  ...Array.from({ length: 60 }, (_, index) => String((index - 30) * 35_791_394)),
+  ...Array.from({ length: 400 }, (_value, index) => String(index - 200)),
+  ...Array.from({ length: 60 }, (_value, index) => String((index - 30) * 35_791_394)),
   "1073741823",
   "1073741824",
   "-1073741823",
@@ -308,12 +308,16 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
       "IdentifierValue(ChainState, 13, Name(1), CHOOSE x \\in {} : TRUE)",
     ],
     ["an environment past the heap", "IdentifierValue(ChainState, 30, <<120>>, TRUE)"],
-  ])("reads identifiers as the TLA+ does on %s", { timeout: 180_000 }, async (_, expression) => {
-    const body = `${IDENTIFIER_STATE}\nASSUME PrintT(ToString(${expression}))`;
-    const expected = await getPrinted("JS", body);
-    expect(expected[1]).toBeDefined();
-    expect(await getPrinted("ESRuntime", body)).toEqual(expected);
-  });
+  ])(
+    "reads identifiers as the TLA+ does on %s",
+    { timeout: 180_000 },
+    async (_value, expression) => {
+      const body = `${IDENTIFIER_STATE}\nASSUME PrintT(ToString(${expression}))`;
+      const expected = await getPrinted("JS", body);
+      expect(expected[1]).toBeDefined();
+      expect(await getPrinted("ESRuntime", body)).toEqual(expected);
+    },
+  );
 
   it("gets a namespace's exports as the TLA+ does", { timeout: 180_000 }, async () => {
     const expected = await getPrinted("JS", NAMESPACE_GETS);
@@ -326,10 +330,14 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
     ["an export name that isn't units", "Obj(9), Str(<<121>>)"],
     ["a key without a value", "Obj(4), Sym(1)"],
     ["a deferred namespace", "Obj(10), Str(<<120>>)"],
-  ])("gets a namespace's export as the TLA+ does on %s", { timeout: 180_000 }, async (_, args) => {
-    const body = `${NAMESPACE_STATE}\nASSUME PrintT(ToString(NamespaceGet(NamespaceState, ${args})))`;
-    expect(await getPrinted("ESRuntime", body)).toEqual(await getPrinted("JS", body));
-  });
+  ])(
+    "gets a namespace's export as the TLA+ does on %s",
+    { timeout: 180_000 },
+    async (_value, args) => {
+      const body = `${NAMESPACE_STATE}\nASSUME PrintT(ToString(NamespaceGet(NamespaceState, ${args})))`;
+      expect(await getPrinted("ESRuntime", body)).toEqual(await getPrinted("JS", body));
+    },
+  );
 
   it("gives the values the TLA+ gives", { timeout: 300_000 }, async () => {
     const checks = getChecks();
@@ -339,7 +347,7 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
   it.each([
     ["the CONSTANTS the configuration gives", CONFIG],
     ["Empty bound to a value", "CONSTANTS None = None\nEmpty = 9\nAbsent = Absent\n"],
-  ])("reads bindings as the TLA+ does under %s", { timeout: 180_000 }, async (_, config) => {
+  ])("reads bindings as the TLA+ does under %s", { timeout: 180_000 }, async (_value, config) => {
     const expected = await getPrinted("JS", BINDINGS, config);
     expect(expected[0]).toBe("success");
     expect(await getPrinted("ESRuntime", BINDINGS, config)).toEqual(expected);
@@ -353,7 +361,7 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
       "GetBindingValue(State, 1, <<122, 122>>, CHOOSE x \\in {} : TRUE)",
     ],
     ["an environment past the heap", "HasBinding(State, 11, CHOOSE x \\in {} : TRUE)"],
-  ])("fails as the TLA+ fails on %s", { timeout: 180_000 }, async (_, expression) => {
+  ])("fails as the TLA+ fails on %s", { timeout: 180_000 }, async (_value, expression) => {
     const body = `${BINDING_STATE}\nASSUME PrintT(${expression})`;
     const expected = await getPrinted("JS", body);
     expect(expected[1]).toBeDefined();
@@ -378,7 +386,7 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
   ])(
     "reads an object's own properties, and Absent, as the TLA+ does under %s",
     { timeout: 120_000 },
-    async (_, config) => {
+    async (_value, config) => {
       const expected = await getPrinted("JS", OWN_PROPERTIES, config);
       expect(expected[0]).toBe("success");
       expect(await getPrinted("ESRuntime", OWN_PROPERTIES, config)).toEqual(expected);
@@ -421,7 +429,7 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
       "UnhandledRejection of a heap whose size passes its pages",
       'UnhandledRejection([objs |-> [size |-> 2, pages |-> <<<<MakeObject(Null, "ordinary", <<>>)>>>>]])',
     ],
-  ])("fails as the TLA+ fails on %s", { timeout: 120_000 }, async (_, expression) => {
+  ])("fails as the TLA+ fails on %s", { timeout: 120_000 }, async (_value, expression) => {
     const error = await getError("JS", expression);
     expect(error).toBeDefined();
     expect(await getError("ESRuntime", expression)).toBe(error);

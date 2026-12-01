@@ -14,7 +14,7 @@ import type {
 } from "../ast";
 import { TlaProofError, TlaUnsupportedError } from "../errors";
 import {
-  at,
+  placeAt,
   getFact,
   mapChildren,
   type Bound,
@@ -151,7 +151,7 @@ export const createModuleConverter = (
 
   const withExpressionMethod = (expression: Expr, range: SourceRange | undefined): Expr => {
     const method = getMethod(range);
-    return method ? at({ kind: "With", expression, method }, expression) : expression;
+    return method ? placeAt({ kind: "With", expression, method }, expression) : expression;
   };
 
   const getPointLocus = (location: SourceLocation, length: number): Locus => ({
@@ -168,7 +168,7 @@ export const createModuleConverter = (
   const convertOperator = (name: string, location: Locus | undefined): Expr => {
     const canonical = getCanonicalName(name);
     const builtin = BUILTINS.get(canonical);
-    return at(builtin ? { kind: "Internal", builtin } : { kind: "Opaque", name: canonical }, {
+    return placeAt(builtin ? { kind: "Internal", builtin } : { kind: "Opaque", name: canonical }, {
       location,
     });
   };
@@ -180,15 +180,17 @@ export const createModuleConverter = (
     argumentCounts?: number[],
   ): Expr => {
     if (name.startsWith("<") && !name.includes("!")) {
-      const operator = at({ kind: "Opaque", name }, { location });
-      return at({ kind: "Bang", expression: operator, selectors: [] }, { location });
+      const operator = placeAt({ kind: "Opaque", name }, { location });
+      return placeAt({ kind: "Bang", expression: operator, selectors: [] }, { location });
     }
     const builtin = BUILTINS.get(name);
-    if (builtin && args.length === 0) return at({ kind: "Internal", builtin }, { location });
+    if (builtin && args.length === 0) return placeAt({ kind: "Internal", builtin }, { location });
     const names = name.split("!");
     if (names.length === 1) {
-      const operator = at({ kind: "Opaque", name }, { location });
-      return args.length === 0 ? operator : at({ kind: "Apply", operator, args }, { location });
+      const operator = placeAt({ kind: "Opaque", name }, { location });
+      return args.length === 0
+        ? operator
+        : placeAt({ kind: "Apply", operator, args }, { location });
     }
     const counts =
       argumentCounts ?? names.map((_name, index) => (index === names.length - 1 ? args.length : 0));
@@ -196,14 +198,14 @@ export const createModuleConverter = (
       counts.slice(0, index).reduce((total, count) => total + count, 0),
     );
     const getArgs = (index: number) => args.slice(offsets[index], offsets[index] + counts[index]);
-    const head = at({ kind: "Opaque", name: names[0] }, { location });
-    return at(
+    const head = placeAt({ kind: "Opaque", name: names[0] }, { location });
+    return placeAt(
       {
         kind: "Bang",
         expression:
           counts[0] === 0
             ? head
-            : at({ kind: "Apply", operator: head, args: getArgs(0) }, { location }),
+            : placeAt({ kind: "Apply", operator: head, args: getArgs(0) }, { location }),
         selectors: names.slice(1).map((label, index) => ({
           kind: "Label",
           label: getCanonicalName(label),
@@ -253,7 +255,7 @@ export const createModuleConverter = (
   const expandTuples = (expanded: Expr, location: Locus) => {
     if (!isExpandingTuples)
       throw new TlaProofError("Unexpected tuple declaration", { failure: TUPLY_FAILURE });
-    return at(expanded, { location });
+    return placeAt(expanded, { location });
   };
 
   const hasTuple = (bounds: QuantifierExpression["bounds"]) =>
@@ -280,25 +282,25 @@ export const createModuleConverter = (
       return location;
     };
     const applyPrefix = (builtin: Builtin, operand: Expr): Expr =>
-      at(
+      placeAt(
         { kind: "Apply", operator: { kind: "Internal", builtin }, args: [operand] },
         { location: getOperatorLocus([operand], "Prefix") },
       );
     switch (expression.kind) {
       case "Number":
-        return at(
+        return placeAt(
           { kind: "Num", integer: expression.text ?? String(expression.value), fraction: "" },
           { location },
         );
       case "Decimal": {
         const [integer, fraction] = expression.text.split(".");
-        return at({ kind: "Num", integer, fraction }, { location });
+        return placeAt({ kind: "Num", integer, fraction }, { location });
       }
       case "String": {
         const written = /"((?:[^"\\]|\\.)*)"$/.exec(
           (lines[location.endLine - 1] ?? "").slice(0, location.endColumn - 1),
         );
-        return at({ kind: "String", value: written?.[1] ?? expression.value }, { location });
+        return placeAt({ kind: "String", value: written?.[1] ?? expression.value }, { location });
       }
       case "Identifier":
         return convertName(expression.name, [], location);
@@ -319,7 +321,7 @@ export const createModuleConverter = (
               (operatorLocus.startLine === first.startLine &&
                 operatorLocus.startColumn < first.startColumn));
           const operands = getOperatorLocus(args, operator.fixity);
-          return at(
+          return placeAt(
             { kind: "Apply", operator: convertOperator(expression.operator, undefined), args },
             { location: isNonfix ? mergeLoci(operatorLocus, operands) : operands },
           );
@@ -329,7 +331,7 @@ export const createModuleConverter = (
       case "OperatorReference":
         return convertOperator(expression.operator, location);
       case "Lambda":
-        return at(
+        return placeAt(
           {
             kind: "Lambda",
             params: expression.params.map((name) => ({ name, shape: 0 })),
@@ -341,10 +343,10 @@ export const createModuleConverter = (
       case "Or": {
         const items = expression.operands.map(recurse);
         if (expression.isBulleted)
-          return at({ kind: "List", bullet: expression.kind, items }, { location });
+          return placeAt({ kind: "List", bullet: expression.kind, items }, { location });
         const builtin = expression.kind === "And" ? "Conj" : "Disj";
         return items.reduce((left, right) =>
-          at(
+          placeAt(
             { kind: "Apply", operator: { kind: "Internal", builtin }, args: [left, right] },
             { location: mergeLoci(left.location, right.location) },
           ),
@@ -352,7 +354,7 @@ export const createModuleConverter = (
       }
       case "Prime": {
         const operand = recurse(expression.expression);
-        return at(
+        return placeAt(
           { kind: "Apply", operator: { kind: "Internal", builtin: "Prime" }, args: [operand] },
           { location: getOperatorLocus([operand], "Postfix") },
         );
@@ -362,7 +364,7 @@ export const createModuleConverter = (
       case "Enabled":
         return applyPrefix("ENABLED", recurse(expression.expression));
       case "If":
-        return at(
+        return placeAt(
           {
             kind: "If",
             condition: recurse(expression.condition),
@@ -372,7 +374,7 @@ export const createModuleConverter = (
           { location },
         );
       case "Case":
-        return at(
+        return placeAt(
           {
             kind: "Case",
             arms: expression.arms.map((arm) => ({
@@ -384,7 +386,7 @@ export const createModuleConverter = (
           { location },
         );
       case "Let":
-        return at(
+        return placeAt(
           {
             kind: "Let",
             definitions: [...expression.definitions, ...(expression.instances ?? [])]
@@ -410,7 +412,7 @@ export const createModuleConverter = (
             location,
           );
         }
-        return at(
+        return placeAt(
           {
             kind: "Quant",
             quantifier: expression.kind,
@@ -423,8 +425,8 @@ export const createModuleConverter = (
         const body = recurse(expression.body);
         const quantifier = expression.quantifier;
         return expression.isTemporal
-          ? at({ kind: "Tquant", quantifier, names: expression.names, body }, { location })
-          : at(
+          ? placeAt({ kind: "Tquant", quantifier, names: expression.names, body }, { location })
+          : placeAt(
               { kind: "Quant", quantifier, bounds: getUnbounded(expression.names), body },
               { location },
             );
@@ -440,7 +442,7 @@ export const createModuleConverter = (
             location,
           );
         }
-        return at(
+        return placeAt(
           {
             kind: "Choose",
             name: expression.pattern.name,
@@ -450,7 +452,10 @@ export const createModuleConverter = (
           { location },
         );
       case "SetEnumeration":
-        return at({ kind: "SetEnum", elements: expression.elements.map(recurse) }, { location });
+        return placeAt(
+          { kind: "SetEnum", elements: expression.elements.map(recurse) },
+          { location },
+        );
       case "SetFilter":
         if (expression.bound.pattern.kind === "Tuple") {
           return expandTuples(
@@ -462,7 +467,7 @@ export const createModuleConverter = (
             location,
           );
         }
-        return at(
+        return placeAt(
           {
             kind: "SetSt",
             name: expression.bound.pattern.name,
@@ -481,7 +486,7 @@ export const createModuleConverter = (
             location,
           );
         }
-        return at(
+        return placeAt(
           {
             kind: "SetOf",
             element: recurse(expression.expression),
@@ -491,7 +496,7 @@ export const createModuleConverter = (
         );
       case "Tuple":
         // tlapm's tuple parser keeps only the location of the closing >>.
-        return at(
+        return placeAt(
           { kind: "Tuple", elements: expression.elements.map(recurse) },
           {
             location: {
@@ -508,7 +513,7 @@ export const createModuleConverter = (
             location,
           );
         }
-        return at(
+        return placeAt(
           {
             kind: "Fcn",
             bounds: convertBounds(expression.bounds, isExcept),
@@ -517,13 +522,13 @@ export const createModuleConverter = (
           { location },
         );
       case "FunctionSet":
-        return at(
+        return placeAt(
           { kind: "Arrow", domain: recurse(expression.domain), range: recurse(expression.range) },
           { location },
         );
       case "Record":
       case "RecordSet":
-        return at(
+        return placeAt(
           {
             kind: expression.kind === "Record" ? "Record" : "Rect",
             fields: expression.fields.map((field) => ({
@@ -534,7 +539,7 @@ export const createModuleConverter = (
           { location },
         );
       case "Except":
-        return at(
+        return placeAt(
           {
             kind: "Except",
             function: recurse(expression.function),
@@ -556,13 +561,13 @@ export const createModuleConverter = (
           { location },
         );
       case "ExceptAt":
-        return at({ kind: "At", isExcept }, { location });
+        return placeAt({ kind: "At", isExcept }, { location });
       case "EnabledVariable":
         throw new TlaProofError("Unexpected variable of an instance inside ENABLED");
       case "Bracket":
         throw new TlaProofError("Unexpected [ without a function or subscript");
       case "FunctionApplication":
-        return at(
+        return placeAt(
           {
             kind: "FcnApp",
             function: recurse(expression.function),
@@ -571,12 +576,12 @@ export const createModuleConverter = (
           { location },
         );
       case "FieldAccess":
-        return at(
+        return placeAt(
           { kind: "Dot", expression: recurse(expression.record), field: expression.field },
           { location },
         );
       case "Product":
-        return at({ kind: "Product", factors: expression.factors.map(recurse) }, { location });
+        return placeAt({ kind: "Product", factors: expression.factors.map(recurse) }, { location });
       case "Always":
       case "Eventually": {
         const inner = expression.expression;
@@ -584,7 +589,7 @@ export const createModuleConverter = (
           (expression.kind === "Always" && inner.kind === "BoxAction") ||
           (expression.kind === "Eventually" && inner.kind === "AngleAction")
         ) {
-          return at(
+          return placeAt(
             {
               kind: "Tsub",
               modal: expression.kind === "Always" ? "Box" : "Dia",
@@ -598,7 +603,7 @@ export const createModuleConverter = (
       }
       case "BoxAction":
       case "AngleAction":
-        return at(
+        return placeAt(
           {
             kind: "Sub",
             modal: expression.kind === "BoxAction" ? "Box" : "Dia",
@@ -620,7 +625,7 @@ export const createModuleConverter = (
                 moveGluedStart,
               )
             : inner;
-        return at(
+        return placeAt(
           {
             kind: "Fair",
             fairness: expression.kind === "WeakFairness" ? "Weak" : "Strong",
@@ -631,7 +636,7 @@ export const createModuleConverter = (
         );
       }
       case "Label":
-        return at(
+        return placeAt(
           {
             kind: "Parens",
             expression: recurse(expression.body),
@@ -649,12 +654,12 @@ export const createModuleConverter = (
       case "Subexpression": {
         const [head, ...selectors] = expression.selectors;
         if (head.kind !== "Name") throw new TlaProofError("Unexpected subexpression reference");
-        const operator = at({ kind: "Opaque", name: head.name }, { location });
+        const operator = placeAt({ kind: "Opaque", name: head.name }, { location });
         const base =
           head.args.length === 0
             ? operator
-            : at({ kind: "Apply", operator, args: head.args.map(recurse) }, { location });
-        return at(
+            : placeAt({ kind: "Apply", operator, args: head.args.map(recurse) }, { location });
+        return placeAt(
           {
             kind: "Bang",
             expression: base,
@@ -719,7 +724,7 @@ export const createModuleConverter = (
         name,
         body: hasTuple(definition.bounds)
           ? expandTuples(expandFcn(getTuplyBounds(definition.bounds, isExcept), body), location)
-          : at(
+          : placeAt(
               { kind: "Fcn", bounds: convertBounds(definition.bounds, isExcept), body },
               { location },
             ),
@@ -729,7 +734,7 @@ export const createModuleConverter = (
     const operatorBody =
       definition.params.length === 0
         ? body
-        : at(
+        : placeAt(
             {
               kind: "Lambda",
               params: definition.params.map((param) => ({
@@ -773,7 +778,7 @@ export const createModuleConverter = (
         const expression =
           assumption.kind === "AssumeProve"
             ? getLabeled(
-                at(
+                placeAt(
                   { kind: "Sequent", sequent: convertSequent(assumption) },
                   { location: getLocus(assumption.location) },
                 ),
@@ -789,7 +794,7 @@ export const createModuleConverter = (
   const getLabeled = (expression: Expr, label: AssumeProve["label"]): Expr =>
     label === undefined
       ? expression
-      : at(
+      : placeAt(
           { kind: "Parens", expression, form: { kind: "Xlabel", label: label.name, indices: [] } },
           { location: getLocus(label.location) },
         );

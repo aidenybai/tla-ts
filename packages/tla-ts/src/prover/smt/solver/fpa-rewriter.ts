@@ -127,16 +127,21 @@ const isNanExpr = (manager: AstManager, expr: number) => {
   return value !== undefined && isNan(value);
 };
 
-const isInfExpr = (manager: AstManager, expr: number, sign: boolean) => {
+const isInfExpr = (manager: AstManager, expr: number, isNegative: boolean) => {
   const value = getFpNumeral(manager, expr);
-  return value !== undefined && isInf(value) && value.sign === sign;
+  return value !== undefined && isInf(value) && value.sign === isNegative;
 };
 
-const mkBool = (manager: AstManager, value: boolean) =>
-  value ? manager.trueExpr : manager.falseExpr;
+const mkBool = (manager: AstManager, isTrue: boolean) =>
+  isTrue ? manager.trueExpr : manager.falseExpr;
 
-const mkFromBits = (ebits: number, sbits: number, sign: boolean, biased: bigint, sig: bigint) =>
-  mkMpf(ebits, sbits, sign, unbiasExp(ebits, Number(biased)), sig);
+const mkFromBits = (
+  ebits: number,
+  sbits: number,
+  isNegative: boolean,
+  biased: bigint,
+  sig: bigint,
+) => mkMpf(ebits, sbits, isNegative, unbiasExp(ebits, Number(biased)), sig);
 
 const mkToFp = (manager: AstManager, decl: number, args: number[]): Result => {
   const parameters = manager.funcDecls[decl].parameters;

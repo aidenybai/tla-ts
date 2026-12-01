@@ -1001,8 +1001,8 @@ const collectReachedBodies = (
     isEffectful: boolean,
   ): void => {
     if (isEffectful && node.kind === "Apply") {
-      node.args.forEach((arg) => {
-        if (isOperatorName(arg, scope, environment)) addValue([arg], scope, true);
+      node.args.forEach((argument) => {
+        if (isOperatorName(argument, scope, environment)) addValue([argument], scope, true);
       });
     }
     switch (node.kind) {

@@ -35,7 +35,7 @@ import {
   forEachTextName,
   getCodeLength,
   layOutModule,
-  num,
+  numeral,
   printCodeExpression,
   ref,
   string,
@@ -109,7 +109,7 @@ const getUnitRuns = (units: readonly number[]) => {
   }
   return starts.length * 16 > units.length
     ? undefined
-    : apply("CodeUnitsOfRuns", [tuple(starts.map(num)), tuple(ends.map(num))]);
+    : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
 };
 
 const getLongUnits = (units: readonly number[], sequence: string) => {
@@ -126,7 +126,7 @@ const getUnitsDefinition = (unitsName: string, sequence: string) => {
     getStringUnits(units) ??
       getUnitRuns(units) ??
       getLongUnits(units, sequence) ??
-      tuple(units.map(num)),
+      tuple(units.map(numeral)),
   );
 };
 
@@ -142,8 +142,8 @@ const foldNode = (expression: Expression): Expression => {
     literal.kind === "String"
   ) {
     const units = tuple(
-      Array.from({ length: literal.value.length }, (_, index) =>
-        num(literal.value.charCodeAt(index)),
+      Array.from({ length: literal.value.length }, (_value, index) =>
+        numeral(literal.value.charCodeAt(index)),
       ),
     );
     return expression.operator === "N" ? units : apply("Str", [units]);
@@ -439,7 +439,7 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
     : ts.createSourceFile(name, `${code}\nexport {};\n`, options, true, ts.ScriptKind.JS);
 };
 
-const getOutcome = <T>(run: () => T): { value: T } | { error: unknown } => {
+const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
   try {
     return { value: run() };
   } catch (error) {
@@ -583,11 +583,11 @@ const isConditional = (node: ts.Node) =>
 // The function that Node wraps a CommonJS module's code in, as its loader writes it.
 const WRAPPER = ["(function (exports, require, module, __filename, __dirname) { ", "\n});"];
 
-const atSourceLocations = <T>(
+const atSourceLocations = <Result>(
   fileName: string,
   system: ProgramSystem,
-  compile: (names: ParsedNames) => T,
-): T => {
+  compile: (names: ParsedNames) => Result,
+): Result => {
   const names: ParsedNames = { paths: new Map(), wrapped: new Set() };
   try {
     return compile(names);
@@ -1374,7 +1374,7 @@ export const compileToJsTla = (
     ...ordered.sorted.map((definition) => definition.tree ?? definition.text ?? ""),
     ...stubs.map(
       (stub) =>
-        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
+        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_value, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
     ),
     steps,
     ...(model.assumptions ?? []),

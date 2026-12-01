@@ -238,8 +238,8 @@ const printObligationMessage = (obligation: PrintedObligation, status: string, f
     ...fields,
   ]);
 
-const quoteShellArgument = (arg: string) =>
-  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`;
+const quoteShellArgument = (argument: string) =>
+  /^[+,\-./0-9:=@A-Z_a-z]+$/.test(argument) ? argument : `'${argument.replaceAll("'", "'\\''")}'`;
 
 const STRICT_EXIT_STATUS = { failed: 10, incomplete: 11, emptyTarget: 12 };
 

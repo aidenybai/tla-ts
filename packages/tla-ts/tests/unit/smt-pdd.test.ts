@@ -14,7 +14,7 @@ import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 const createRational = (value: number) => Rational.fromNumber(value);
 
 const getVars = (manager: PddManager, count: number) =>
-  Array.from({ length: count }, (_, index) => manager.mkVar(index));
+  Array.from({ length: count }, (_value, index) => manager.mkVar(index));
 
 const getPolys = (solver: PddSolver) => solver.equations().map((equation) => `${equation.poly}`);
 
@@ -35,16 +35,16 @@ class Temporaries {
 describe("pdd", () => {
   it("canonizes sums and products", () => {
     const manager = new PddManager(3);
-    const [v0, v1, v2] = getVars(manager, 3);
-    expect(v0.mul(v1).mul(v2).equals(v2.mul(v0).mul(v1))).toBe(true);
-    expect(v0.add(v1).add(v2).equals(v2.add(v1).add(v0))).toBe(true);
-    const product = v0.add(v1).mul(v2);
-    expect(product.equals(v0.mul(v2).add(v1.mul(v2)))).toBe(true);
+    const [var0, var1, var2] = getVars(manager, 3);
+    expect(var0.mul(var1).mul(var2).equals(var2.mul(var0).mul(var1))).toBe(true);
+    expect(var0.add(var1).add(var2).equals(var2.add(var1).add(var0))).toBe(true);
+    const product = var0.add(var1).mul(var2);
+    expect(product.equals(var0.mul(var2).add(var1.mul(var2)))).toBe(true);
     expect(
       product
         .add(createRational(3))
         .add(createRational(1))
-        .equals(v0.mul(v2).add(v1.mul(v2)).add(createRational(1)).add(createRational(3))),
+        .equals(var0.mul(var2).add(var1.mul(var2)).add(createRational(1)).add(createRational(3))),
     ).toBe(true);
     const varA = manager.mkVar(0);
     const varB = manager.mkVar(1);
@@ -65,16 +65,16 @@ describe("pdd", () => {
 
   it("forms S-polynomials of overlapping leading monomials", () => {
     const manager = new PddManager(3);
-    const [v0, v1, v2] = getVars(manager, 3);
+    const [var0, var1, var2] = getVars(manager, 3);
     const getSpoly = (first: Pdd, second: Pdd) => {
       const result = manager.zero();
       return manager.trySpoly(first, second, result) ? `${result}` : null;
     };
-    expect(getSpoly(v1.mul(v2), v0.mul(v2).add(v2.mul(v2)))).toBe("- v2*v1*v0");
-    expect(getSpoly(v1.mul(v2), v0.mul(v2).add(v1.mul(v1)))).toBe("- v1^3");
-    expect(getSpoly(v1, v2)).toBeNull();
-    const reducer = v0.mul(v1).sub(v0.mul(v0));
-    const reduced = v0.mul(v1).mul(v2.add(v0)).add(v2).reduce(reducer);
+    expect(getSpoly(var1.mul(var2), var0.mul(var2).add(var2.mul(var2)))).toBe("- v2*v1*v0");
+    expect(getSpoly(var1.mul(var2), var0.mul(var2).add(var1.mul(var1)))).toBe("- v1^3");
+    expect(getSpoly(var1, var2)).toBeNull();
+    const reducer = var0.mul(var1).sub(var0.mul(var0));
+    const reduced = var0.mul(var1).mul(var2.add(var0)).add(var2).reduce(reducer);
     expect(reduced.equals(reduced.reduce(reducer))).toBe(true);
   });
 
@@ -191,13 +191,13 @@ describe("pdd", () => {
     for (const poly of polys) {
       for (const variable of [0, 1, 2, 3]) {
         for (let degree = 0; degree <= 5; degree++) {
-          const lc = manager.zero();
+          const linear = manager.zero();
           const rest = manager.zero();
-          poly.factor(variable, degree, lc, rest);
+          poly.factor(variable, degree, linear, rest);
           const power = manager.mkVar(variable).pow(degree);
-          expect(lc.mul(power).add(rest).equals(poly)).toBe(true);
+          expect(linear.mul(power).add(rest).equals(poly)).toBe(true);
           if (degree > 0) expect(getDegree(rest, variable)).toBeLessThan(degree);
-          else expect(lc.isZero()).toBe(true);
+          else expect(linear.isZero()).toBe(true);
         }
       }
     }
@@ -492,9 +492,9 @@ describe("pdd solver", () => {
   it("simplifies linear equations before saturation", () => {
     const manager = new PddManager(4);
     const solver = new PddSolver(manager, () => false);
-    const [v0, v1, v2, v3] = getVars(manager, 4);
-    solver.add(v3.sub(v2).sub(createRational(1)));
-    solver.add(v3.mul(v1).add(v0));
+    const [var0, var1, var2, var3] = getVars(manager, 4);
+    solver.add(var3.sub(var2).sub(createRational(1)));
+    solver.add(var3.mul(var1).add(var0));
     new PddSimplifier(solver).run();
     expect(solver.solved.map((equation) => `${equation.poly}`)).toEqual(["v3 - v2 - 1"]);
     expect(solver.toSimplify.map((equation) => `${equation.poly}`)).toEqual(["v2*v1 + v1 + v0"]);
