@@ -20,7 +20,7 @@ export const OUTCOME_EXITS = {
   "config-error": [151],
   "state-space-too-large": [152],
   "system-error": [153],
-  "tlc-error": [255],
+  "tlc-error": [1, 255],
 };
 
 export type Outcome = keyof typeof OUTCOME_EXITS;
