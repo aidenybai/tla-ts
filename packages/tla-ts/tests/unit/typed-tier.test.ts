@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { check, type CheckProgress, formatValue } from "../../src";
 import { type CheckOptions, checkSequentially, type SearchStatistics } from "../../src/check";
+import { checkWithClock } from "../../src/parallel";
 import { UNEXPECTED_EXCEPTION, WRONG_INVOCATION_EXCEPTION } from "../../src/errors";
 import { getActualProbability } from "../../src/tlc/summary";
 import { formatCallStackLines } from "./check-harness";
@@ -38,17 +39,13 @@ const checkOnTier = async (options: CheckOptions) => {
     isTierDeclined = true;
     return undefined;
   };
-  const result = await checkSequentially(options, performance.now(), markTierDeclined);
+  const result = await checkSequentially(options, 0, { now: () => 0 }, markTierDeclined);
   return {
     isTierDeclined,
     counts: [result.generatedStates, result.distinctStates, result.depth],
     message: result.failure?.message,
   };
 };
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 describe("typed tier matches TLC", () => {
   it.each([
@@ -699,15 +696,17 @@ describe("typed tier matches TLC", () => {
 
   const checkCounter = async (init: string, next: string, isTyped: boolean) => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
     const reported: (CheckProgress["kind"] | SearchStatistics)[] = [];
-    const result = await check({
-      source: `---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == ${init}\nNext == x < 1000 /\\ x' = ${next}\n====`,
-      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
-      maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
-      onProgress: (progress) =>
-        reported.push(progress.kind === "progress" ? progress.statistics : progress.kind),
-    });
+    const result = await checkWithClock(
+      {
+        source: `---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == ${init}\nNext == x < 1000 /\\ x' = ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+        onProgress: (progress) =>
+          reported.push(progress.kind === "progress" ? progress.statistics : progress.kind),
+      },
+      { now: () => (now += 1000) },
+    );
     return { status: result.status, reported };
   };
 
@@ -744,21 +743,23 @@ describe("typed tier matches TLC", () => {
 
   it("checks the temporal properties on the graph so far before its first progress report, as TLC's periodic work does after it expands x = 63", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 4000));
     const reported: string[] = [];
-    const result = await check({
-      source:
-        "---- MODULE Slow ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 200 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 200)\n====",
-      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
-      onProgress: (progress) => {
-        if (progress.kind === "liveness-started") {
-          reported.push(`${progress.isComplete ? "complete" : "current"} ${progress.states}`);
-        }
-        if (progress.kind === "liveness-finished" || progress.kind === "progress") {
-          reported.push(progress.kind);
-        }
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Slow ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 200 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == <>(x = 200)\n====",
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") {
+            reported.push(`${progress.isComplete ? "complete" : "current"} ${progress.states}`);
+          }
+          if (progress.kind === "liveness-finished" || progress.kind === "progress") {
+            reported.push(progress.kind);
+          }
+        },
       },
-    });
+      { now: () => (now += 4000) },
+    );
     expect([result.status, reported]).toEqual([
       "success",
       ["current 65", "liveness-finished", "progress", "complete 201", "liveness-finished"],
@@ -767,13 +768,15 @@ describe("typed tier matches TLC", () => {
 
   it("leaves a violation its periodic check finds to the interpreter", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 4000));
-    const result = await check({
-      source:
-        "---- MODULE Cycle ----\nEXTENDS Naturals\nVARIABLE x\nNext == IF x < 30 THEN x' \\in {(x + 1) % 30, x + 100} ELSE x < 400 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == []<>(x >= 100)\n====",
-      config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
-      onProgress: () => {},
-    });
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Cycle ----\nEXTENDS Naturals\nVARIABLE x\nNext == IF x < 30 THEN x' \\in {(x + 1) % 30, x + 100} ELSE x < 400 /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x /\\ WF_x(Next)\nProp == []<>(x >= 100)\n====",
+        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+        onProgress: () => {},
+      },
+      { now: () => (now += 4000) },
+    );
     expect([result.status, result.violation?.name]).toEqual(["liveness-violation", "Prop"]);
   });
 
@@ -806,16 +809,18 @@ describe("typed tier matches TLC", () => {
 
   it("reports no progress below the last report when the interpreter checks again what the tier searched, as TLC's counts never go back", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
     const reported: SearchStatistics[] = [];
-    const result = await check({
-      source:
-        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x, r\nInit == x = 0 /\\ r = [i \\in 1..3 |-> i]\nNext == x < 1000 /\\ x' = x + 1 /\\ r' = IF x = 900 THEN [r EXCEPT ![x] = 0] ELSE r\n====",
-      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
-      onProgress: (progress) => {
-        if (progress.kind === "progress") reported.push(progress.statistics);
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x, r\nInit == x = 0 /\\ r = [i \\in 1..3 |-> i]\nNext == x < 1000 /\\ x' = x + 1 /\\ r' = IF x = 900 THEN [r EXCEPT ![x] = 0] ELSE r\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onProgress: (progress) => {
+          if (progress.kind === "progress") reported.push(progress.statistics);
+        },
       },
-    });
+      { now: () => (now += 1000) },
+    );
     expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([
       1001, 1001, 1001,
     ]);

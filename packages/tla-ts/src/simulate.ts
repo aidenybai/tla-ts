@@ -1,4 +1,10 @@
-import { PROGRESS_INTERVAL, type CheckOptions, type TraceStep, type Violation } from "./check";
+import {
+  PROGRESS_INTERVAL,
+  type CheckOptions,
+  type Clock,
+  type TraceStep,
+  type Violation,
+} from "./check";
 import type { CoverageOutput } from "./coverage";
 import {
   FILE_NOT_FOUND_EXCEPTION,
@@ -88,6 +94,7 @@ export interface SimulationOptions extends CheckOptions {
   /** TLC's -simulate file=, which writes each behavior that ends without an error to <file>_0_<n> through writeFile. */
   behaviorFile?: string;
   onSimulation: (output: SimulationOutput) => void;
+  clock?: Clock;
 }
 
 export interface SimulationStatistics {
@@ -253,6 +260,7 @@ const createScheduler = (
 
 export const simulate = (options: SimulationOptions & CliSettings): number => {
   const output = options.onSimulation;
+  const clock = options.clock ?? performance;
   const capture = createOutputCapture(options.onPrint ?? console.log);
   const prepared = prepareSearch({ ...options, onPrint: capture.print });
   const config = prepared.config;
@@ -652,7 +660,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   );
   // TLC's Simulator deep-normalizes the initial states, which sorts their records.
   for (const node of initialStates) for (const item of node.state) markNormalized(item);
-  let reportAt = performance.now() + PROGRESS_INTERVAL;
+  let reportAt = clock.now() + PROGRESS_INTERVAL;
   let stepsUntilClock = REPORT_CLOCK_STEPS;
   let coverageCount = Math.trunc(options.coverage ?? 0);
   let isReporterDead = false;
@@ -700,7 +708,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   };
   const isStoppedByReport = () => {
     stepsUntilClock = REPORT_CLOCK_STEPS;
-    if (isReporterDead || stoppedStates !== undefined || performance.now() < reportAt) {
+    if (isReporterDead || stoppedStates !== undefined || clock.now() < reportAt) {
       return false;
     }
     if (flushedErrorCount < errors.length) {
@@ -718,7 +726,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       runtime.setEveryWorkerRegister = undefined;
     }
     reportProgress();
-    reportAt = performance.now() + PROGRESS_INTERVAL;
+    reportAt = clock.now() + PROGRESS_INTERVAL;
     return periodicStatus === EXIT_STATUS.assumptionViolation;
   };
 

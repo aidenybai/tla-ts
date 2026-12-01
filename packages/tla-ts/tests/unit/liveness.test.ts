@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue, TlaError, type CheckProgress, type CheckResult } from "../../src";
 import { printCheckProgress, printResult, type Timing } from "../../src/cli/tlc-output";
 import { getErrorExitCode, getUnexpectedException, STACK_OVERFLOW_MESSAGE } from "../../src/errors";
+import { checkWithClock } from "../../src/parallel";
 import type { MessagePrinter } from "../../src/tlc/messages";
 import type { TlcVersion } from "../../src/tlc/version";
 import { checkFixture, formatCallStackLines } from "./check-harness";
@@ -45,10 +46,6 @@ const getPrintedResult = (result: CheckResult, progress: CheckProgress[] = []) =
 
 const checkGithub710 = (configName: string, version?: TlcVersion) =>
   checkFixture("github710", "Github710d", configName, { version });
-
-afterEach(() => {
-  vi.restoreAllMocks();
-});
 
 const TLC_VERDICTS: [string, string][] = [
   ["Unfair-ReachesLimit", "liveness-violation"],
@@ -115,12 +112,14 @@ describe("liveness matches TLC", () => {
 
   it("finds a lasso in the part of the graph that TLC's periodic check sees", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1));
-    const result = await check({
-      source:
-        "---- MODULE Tree ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 4000000 /\\ x' \\in {2 * x + 1, 2 * x + 2}\nSpec == x = 0 /\\ [][Next]_x\nProperty == TRUE ~> FALSE\n====",
-      config: "SPECIFICATION Spec\nPROPERTY Property",
-    });
+    const result = await checkWithClock(
+      {
+        source:
+          "---- MODULE Tree ----\nEXTENDS Naturals\nVARIABLE x\nNext == x < 4000000 /\\ x' \\in {2 * x + 1, 2 * x + 2}\nSpec == x = 0 /\\ [][Next]_x\nProperty == TRUE ~> FALSE\n====",
+        config: "SPECIFICATION Spec\nPROPERTY Property",
+      },
+      { now: () => (now += 1) },
+    );
     expect(result.status).toBe("liveness-violation");
   });
 
@@ -134,22 +133,24 @@ describe("liveness matches TLC", () => {
     "checks the partial graph each minute only while the runtime ratio TLC last recorded is below 0.2, when the initial states take %i ms and a check takes %i ms",
     async (initialDuration, checkDuration, expected) => {
       let now = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => now);
       const checkedAt: number[] = [];
-      const result = await check({
-        source:
-          "---- MODULE Ticks ----\nEXTENDS Naturals, TLC\nVARIABLE x\nNext == x < 2500 /\\ PrintT(x) /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x\nProp == <>(x >= 0)\n====",
-        config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
-        onPrint: () => {
-          now += 100;
+      const result = await checkWithClock(
+        {
+          source:
+            "---- MODULE Ticks ----\nEXTENDS Naturals, TLC\nVARIABLE x\nNext == x < 2500 /\\ PrintT(x) /\\ x' = x + 1\nSpec == x = 0 /\\ [][Next]_x\nProp == <>(x >= 0)\n====",
+          config: "SPECIFICATION Spec\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
+          onPrint: () => {
+            now += 100;
+          },
+          onProgress: (progress) => {
+            if (progress.kind === "initial-states-computed") now += initialDuration;
+            if (progress.kind !== "liveness-started" || progress.isComplete) return;
+            checkedAt.push(now);
+            now += checkDuration;
+          },
         },
-        onProgress: (progress) => {
-          if (progress.kind === "initial-states-computed") now += initialDuration;
-          if (progress.kind !== "liveness-started" || progress.isComplete) return;
-          checkedAt.push(now);
-          now += checkDuration;
-        },
-      });
+        { now: () => now },
+      );
       expect([result.status, checkedAt]).toEqual(["success", expected]);
     },
   );
@@ -162,21 +163,23 @@ describe("liveness matches TLC", () => {
     async (periodic, expected) => {
       let now = 0;
       let stateDuration = 100;
-      vi.spyOn(performance, "now").mockImplementation(() => now);
       const checkedAt: number[] = [];
-      const result = await check({
-        source: CHAIN,
-        config: `SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE${periodic}`,
-        onPrint: () => {
-          now += stateDuration;
+      const result = await checkWithClock(
+        {
+          source: CHAIN,
+          config: `SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE${periodic}`,
+          onPrint: () => {
+            now += stateDuration;
+          },
+          onProgress: (progress) => {
+            if (progress.kind !== "liveness-started" || progress.isComplete) return;
+            checkedAt.push(now);
+            now += 750;
+            stateDuration = 30_000;
+          },
         },
-        onProgress: (progress) => {
-          if (progress.kind !== "liveness-started" || progress.isComplete) return;
-          checkedAt.push(now);
-          now += 750;
-          stateDuration = 30_000;
-        },
-      });
+        { now: () => now },
+      );
       expect([result.status, checkedAt]).toEqual(["success", expected]);
     },
   );
@@ -1024,14 +1027,16 @@ describe("_PERIODIC matches TLC", () => {
     "stops at the first periodic work when _PERIODIC %s isn't TRUE and prints what TLC prints",
     async (name, status, exitCode, messages) => {
       let now = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => now);
-      const result = await check({
-        source: CHAIN,
-        config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC ${name}`,
-        onPrint: () => {
-          now += 100;
+      const result = await checkWithClock(
+        {
+          source: CHAIN,
+          config: `INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC ${name}`,
+          onPrint: () => {
+            now += 100;
+          },
         },
-      });
+        { now: () => now },
+      );
       expect([result.status, result.failure?.exitCode, getPrintedResult(result)]).toEqual([
         status,
         exitCode,
@@ -1046,22 +1051,24 @@ describe("_PERIODIC matches TLC", () => {
 
   it("evaluates _PERIODIC after the periodic liveness check and before the progress line", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
     const events: string[] = [];
-    await check({
-      source: CHAIN,
-      config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE\n_PERIODIC Printed",
-      onPrint: (text) => {
-        now += 100;
-        if (text.startsWith("<<")) events.push(text);
+    await checkWithClock(
+      {
+        source: CHAIN,
+        config: "SPECIFICATION Spec\nPROPERTY Live\nCHECK_DEADLOCK FALSE\n_PERIODIC Printed",
+        onPrint: (text) => {
+          now += 100;
+          if (text.startsWith("<<")) events.push(text);
+        },
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started")
+            events.push(`${progress.kind} ${progress.states}`);
+          if (progress.kind === "liveness-finished" || progress.kind === "progress")
+            events.push(progress.kind);
+        },
       },
-      onProgress: (progress) => {
-        if (progress.kind === "liveness-started")
-          events.push(`${progress.kind} ${progress.states}`);
-        if (progress.kind === "liveness-finished" || progress.kind === "progress")
-          events.push(progress.kind);
-      },
-    });
+      { now: () => now },
+    );
     expect(events.slice(0, 4)).toEqual([
       "liveness-started 30",
       "liveness-finished",
@@ -1072,29 +1079,33 @@ describe("_PERIODIC matches TLC", () => {
 
   it("evaluates _PERIODIC in TLC's empty state, whose level is 1", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
-    const result = await check({
-      source: CHAIN,
-      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC Leveled",
-      onPrint: () => {
-        now += 100;
+    const result = await checkWithClock(
+      {
+        source: CHAIN,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC Leveled",
+        onPrint: () => {
+          now += 100;
+        },
       },
-    });
+      { now: () => now },
+    );
     expect(result.status).toBe("success");
   });
 
   it("sets every worker's register from _PERIODIC with -workers 2, as TLC's main thread does, in TLCGet(\"all\")", async () => {
     let now = 0;
-    vi.spyOn(performance, "now").mockImplementation(() => (now += 1));
     const printed: string[] = [];
-    const result = await check({
-      source:
-        '---- MODULE P ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nASSUME TLCSet(1, 0)\nInit == x = 0\nNext == x\' = x + 1\nStop == x >= 0 /\\ (TLCGetOrDefault(2, 0) = 9 => TLCSet("exit", TRUE))\nPeriodic == TLCSet(2, 9)\nPost == PrintT(TLCGet("all"))\n====',
-      config:
-        "INIT Init\nNEXT Next\nINVARIANT Stop\n_PERIODIC Periodic\nPOSTCONDITION Post\nCHECK_DEADLOCK FALSE",
-      workers: 2,
-      onPrint: (text) => printed.push(text),
-    });
+    const result = await checkWithClock(
+      {
+        source:
+          '---- MODULE P ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLE x\nASSUME TLCSet(1, 0)\nInit == x = 0\nNext == x\' = x + 1\nStop == x >= 0 /\\ (TLCGetOrDefault(2, 0) = 9 => TLCSet("exit", TRUE))\nPeriodic == TLCSet(2, 9)\nPost == PrintT(TLCGet("all"))\n====',
+        config:
+          "INIT Init\nNEXT Next\nINVARIANT Stop\n_PERIODIC Periodic\nPOSTCONDITION Post\nCHECK_DEADLOCK FALSE",
+        workers: 2,
+        onPrint: (text) => printed.push(text),
+      },
+      { now: () => (now += 1) },
+    );
     expect([result.status, printed]).toEqual(["success", ["<<<<0, 0>>, <<9, 9>>>>"]]);
   });
 });

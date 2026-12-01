@@ -423,6 +423,10 @@ const findIncompleteStep = <Action>(
 
 const STOP_REPLAY = new Error("The replay stopped");
 
+export interface Clock {
+  now: () => number;
+}
+
 export type ParallelCheck = (
   search: Search,
   description: SpecDescription,
@@ -431,6 +435,7 @@ export type ParallelCheck = (
 export const checkSequentially = (
   options: CheckOptions,
   startedAt: number,
+  clock: Clock,
   checkInParallel?: ParallelCheck,
   isTypedTierSkipped = false,
 ): CheckResult | Promise<CheckResult> => {
@@ -447,6 +452,7 @@ export const checkSequentially = (
       checkInParallel,
       isTypedTierSkipped,
       startedAt,
+      clock,
     );
   } catch (error) {
     throw isStackOverflow(error) ? createStackOverflowError() : error;
@@ -477,6 +483,7 @@ const searchStates = (
   checkInParallel: ParallelCheck | undefined,
   isTypedTierSkipped: boolean,
   startedAt: number,
+  clock: Clock,
 ): CheckResult | Promise<CheckResult> => {
   const config =
     typeof options.config === "string"
@@ -1576,7 +1583,7 @@ const searchStates = (
     (global?.kind === "Definition" && getStartupValue(global.definition, environment) === false);
   const isPeriodic = liveness !== undefined && (options.livenessCheck ?? "default") === "default";
   const createPeriodicWork = (): PeriodicWork => ({
-    at: performance.now() + PERIODIC_START,
+    at: clock.now() + PERIODIC_START,
     checkedCounts: liveness?.getStateCounts().map(() => 1) ?? [],
     runtimeRatio: 0,
     coverageCount: Math.trunc(options.coverage ?? 0),
@@ -1584,7 +1591,7 @@ const searchStates = (
   const getGraphStates = (checker: PeriodicGraph) =>
     checker.getStateCounts().reduce((sum, count) => sum + count, 0);
   const updateRuntimeRatio = (periodic: PeriodicWork, delta: number) => {
-    const totalRuntime = performance.now() - startedAt - PROGRESS_INTERVAL - delta;
+    const totalRuntime = clock.now() - startedAt - PROGRESS_INTERVAL - delta;
     const livenessRuntime = Math.max(totalRuntime * periodic.runtimeRatio, 0);
     periodic.runtimeRatio = (delta + livenessRuntime) / (totalRuntime + PROGRESS_INTERVAL + delta);
   };
@@ -1600,7 +1607,7 @@ const searchStates = (
     }
     // Here TLC checks below 0.2 and updates above it, so a ratio of exactly 0.2 stays.
     if (periodic.runtimeRatio === LIVENESS_RATIO) return undefined;
-    const checkedAt = performance.now();
+    const checkedAt = clock.now();
     if (isGrown) {
       periodic.checkedCounts = counts;
       options.onProgress?.({
@@ -1614,7 +1621,7 @@ const searchStates = (
       if (lasso) return lasso;
       options.onProgress?.({ kind: "liveness-finished" });
     }
-    updateRuntimeRatio(periodic, performance.now() - checkedAt);
+    updateRuntimeRatio(periodic, clock.now() - checkedAt);
     return undefined;
   };
   let isTypedInitialReported = false;
@@ -1651,7 +1658,7 @@ const searchStates = (
       },
       reportProgress: (generatedStates, distinctStates, queuedStates, depth) => {
         checkStored(distinctStates * (environment.variables.length + 1), distinctStates);
-        if (typedPeriodic === undefined || performance.now() < typedPeriodic.at) return;
+        if (typedPeriodic === undefined || clock.now() < typedPeriodic.at) return;
         if (isPeriodic && typedGraph) findPeriodicViolation(typedPeriodic, typedGraph);
         options.onProgress?.({
           kind: "progress",
@@ -1663,7 +1670,7 @@ const searchStates = (
             coverage: undefined,
           },
         });
-        typedPeriodic.at = performance.now() + PROGRESS_INTERVAL;
+        typedPeriodic.at = clock.now() + PROGRESS_INTERVAL;
       },
     });
   const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
@@ -2477,7 +2484,7 @@ const searchStates = (
       if (outcome) return outcome;
       outDegrees[getOutDegreeBucket()]++;
       newStateCount = 0;
-      if (hasPeriodicWork && performance.now() >= periodic.at) {
+      if (hasPeriodicWork && clock.now() >= periodic.at) {
         runtime.setEveryWorkerRegister = setEveryWorkerRegister;
         const lasso =
           isPeriodic && liveness ? findPeriodicViolation(periodic, liveness) : undefined;
@@ -2499,7 +2506,7 @@ const searchStates = (
             coverage: isCoverageDue ? progress.coverage : undefined,
           },
         });
-        periodic.at = performance.now() + PROGRESS_INTERVAL;
+        periodic.at = clock.now() + PROGRESS_INTERVAL;
         runtime.setEveryWorkerRegister = undefined;
       }
     }

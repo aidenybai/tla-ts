@@ -1,6 +1,7 @@
 import type { Expression } from "./ast";
 import {
   checkSequentially,
+  type Clock,
   PERIODIC_START,
   PROGRESS_INTERVAL,
   type CheckOptions,
@@ -91,8 +92,14 @@ interface Attempt {
 }
 
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
-export const check = async (options: CheckOptions & CliSettings): Promise<CheckResult> => {
-  const startedAt = performance.now();
+export const check = (options: CheckOptions & CliSettings): Promise<CheckResult> =>
+  checkWithClock(options, performance);
+
+export const checkWithClock = async (
+  options: CheckOptions & CliSettings,
+  clock: Clock,
+): Promise<CheckResult> => {
+  const startedAt = clock.now();
   const config =
     typeof options.config === "string"
       ? parseConfig(options.config, options.version)
@@ -147,6 +154,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     return checkSequentially(
       { ...options, config, ...createAttempt() },
       startedAt,
+      clock,
       undefined,
       true,
     );
@@ -165,10 +173,12 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     config.postconditions.length > 0 ||
     config.possible.length > 0 ||
     (options.moduleOperators?.length ?? 0) > 0;
-  if (isSequential) return checkSequentially({ ...options, config, ...createAttempt() }, startedAt);
+  if (isSequential)
+    return checkSequentially({ ...options, config, ...createAttempt() }, startedAt, clock);
   return checkSequentially(
     { ...options, config, ...createAttempt() },
     startedAt,
+    clock,
     (search, description) =>
       search.spec.init === undefined ||
       search.spec.next === undefined ||
