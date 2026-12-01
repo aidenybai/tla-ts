@@ -2154,7 +2154,10 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
       );
     }
     if (definition.params.length > 0) return unsupported();
-    if (isConstantLevel(definition, program.environment)) {
+    if (
+      isConstantLevel(definition, program.environment) &&
+      (startup !== undefined || !program.environment.theorems.has(name))
+    ) {
       const value = startup ?? evaluateConstant(program, definition.body, new Map());
       if (!isSettledValue(value) && isImpureDefinition(definition, program.environment)) {
         return unsupported();
