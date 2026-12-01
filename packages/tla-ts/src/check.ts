@@ -14,6 +14,7 @@ import {
   isVirtualMachineError,
   TlaBoundValueError,
   TlaEvaluationError,
+  TlaHeadedError,
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaModuleError,
@@ -119,7 +120,6 @@ import {
   getFailureMessage,
   getWrappedException,
   isEvalException,
-  isHeadedError,
   MESSAGE_CODE,
   TOO_MANY_INIT_MESSAGE,
   withUnexpectedException,
@@ -643,6 +643,7 @@ const searchStates = (
   ) => {
     if (hasPostconditions) {
       runtime.counterExample = createCounterExample(
+        runtime,
         trace.map(getState),
         trace.slice(1).map(getStepAction),
         loop,
@@ -2144,7 +2145,7 @@ const searchStates = (
           outcome = reportVirtualMachineError(error, index);
           return true;
         }
-        if (is174 && error instanceof TlaEvaluationError && !isHeadedError(error)) {
+        if (is174 && error instanceof TlaEvaluationError && !(error instanceof TlaHeadedError)) {
           const replay = captureOutput(() => replayNext(index));
           outcome = createFailureResult(
             new TlaEvaluationError(`${getWrappedException(error)}${error.message}`, error),

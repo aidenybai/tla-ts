@@ -69,12 +69,15 @@ export const createActionRecord = (action: string | undefined) =>
     ],
   ]);
 
-const counterExamples = new WeakSet<Value & object>();
-
 export const createTlcRecord = (fields: [string, Value][]) =>
   setFunctionClass(createWrittenFunction(fields), "record");
 
-const createCounterExampleRecord = (action: Value[], states: Value[], isConsole = true) => {
+const createCounterExampleRecord = (
+  runtime: CheckerRuntime,
+  action: Value[],
+  states: Value[],
+  isConsole = true,
+) => {
   // TLC's CounterExample interns its field names as the class loads, which orders them as strings.
   for (const item of ["state", "action", "console"]) rankString(item);
   const fields: [string, Value][] = [
@@ -82,7 +85,7 @@ const createCounterExampleRecord = (action: Value[], states: Value[], isConsole 
     ["state", createSet(states)],
   ];
   const counterExample = createTlcRecord(isConsole ? fields : [...fields, ["console", false]]);
-  counterExamples.add(counterExample);
+  runtime.counterExamples.add(counterExample);
   return counterExample;
 };
 
@@ -92,6 +95,7 @@ export interface CounterExampleLoop {
 }
 
 export const createCounterExample = (
+  runtime: CheckerRuntime,
   stateRecords: Record<string, Value>[],
   actions: Value[],
   loop: CounterExampleLoop | undefined,
@@ -106,7 +110,7 @@ export const createCounterExample = (
   const closing = loop
     ? [createTuple([states[states.length - 1], loop.action, states[loop.start]])]
     : [];
-  return createCounterExampleRecord([...steps, ...closing], states, isConsole);
+  return createCounterExampleRecord(runtime, [...steps, ...closing], states, isConsole);
 };
 
 const getRegister = (runtime: CheckerRuntime, key: Value) => {
@@ -260,11 +264,11 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     defineStateOperator(
       "CounterExample",
       0,
-      () => runtime.counterExample ?? createCounterExampleRecord([], []),
+      () => runtime.counterExample ?? createCounterExampleRecord(runtime, [], []),
     ),
     defineOperator("ToTrace", 1, (args) => {
       const counterExample = getValue(args, 0, "ToTrace");
-      if (typeof counterExample !== "object" || !counterExamples.has(counterExample)) {
+      if (typeof counterExample !== "object" || !runtime.counterExamples.has(counterExample)) {
         throw new TlaModuleError(
           `The argument of ToTrace should be a CounterExample, but instead it is:\n${prettyPrint(formatValue(counterExample))}`,
         );

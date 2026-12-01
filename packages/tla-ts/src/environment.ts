@@ -45,6 +45,7 @@ import {
   type StartupModule,
   type StartupSubstitute,
 } from "./evaluate";
+import { getIsCodeGenerationAllowed } from "./codegen";
 import {
   createInstanceArguments,
   createInstantiation,
@@ -138,6 +139,7 @@ import {
   isReevaluationShown,
   isWideDefinition,
   type BaseFacts,
+  type LetOwners,
   type PreparedFacts,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
@@ -425,6 +427,7 @@ export const createEnvironment = (
   const preparedTexts = [...(base?.preparedTexts ?? [])];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
+  const letOwners = new Set<LetOwners>();
   const narrowDefinitions = new Set<Definition>(base?.narrowDefinitions);
   const theorems = new Map<string, SourceRange>(base?.theorems);
   const unlinkedDefinitions = new Map<string, () => void>();
@@ -450,6 +453,7 @@ export const createEnvironment = (
     instanceReferences: new WeakMap(),
     instanceArguments: new WeakSet(),
     instanceOperators: new WeakSet(),
+    declaredArities: new WeakMap(),
   };
   const instanceParams = new Set<OperatorParam>();
   const substitutedNames = new Set(
@@ -2134,6 +2138,7 @@ export const createEnvironment = (
     const acceptedLevels = accepted?.levels ?? plainLevels;
     if (accepted) preparedTexts.push(accepted.text);
     if (accepted?.values) preparedValues.push(accepted.values);
+    if (accepted?.letOwners) letOwners.add(accepted.letOwners);
     const acceptedFacts = accepted?.facts;
     if (acceptedFacts) {
       for (const definition of module.definitions) {
@@ -2508,6 +2513,7 @@ export const createEnvironment = (
     preparedFacts,
     options.base?.facts,
     linkedBase && [...new Set(linkedBase.definitions.values())],
+    [...letOwners],
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
@@ -2576,6 +2582,11 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    definitionThunks: new WeakSet(),
+    recursiveLetBodies: new WeakSet(),
+    keptLazyExpressions: new WeakSet(),
+    unchangedWrappers: new WeakMap(),
+    isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
   preparedValues.forEach((values) => {
     for (const [definition, value] of values) {

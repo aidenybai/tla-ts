@@ -130,8 +130,6 @@ const PRIMITIVES = new Set(["undefined", "null", "boolean", "number", "string"])
 
 const getUnits = (text: string) =>
   createTuple(Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)));
-let lengthUnits: Value | undefined;
-let sizeUnits: Value | undefined;
 
 const getTruth = (value: Value) => {
   const type = getType(value);
@@ -286,6 +284,8 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
 export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
+  const lengthUnits = getUnits("length");
+  const sizeUnits = getUnits("size");
   const defineValues = (
     name: string,
     arity: number,
@@ -345,8 +345,6 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
       const type = getType(args[0]);
       if (type === undefined) return undefined;
       if (type === "lobject") return getProperty(shapes, args[0], args[1]);
-      lengthUnits ??= getUnits("length");
-      sizeUnits ??= getUnits("size");
       const length =
         type === "larray" && valuesEqual(args[1], lengthUnits)
           ? getList(getField(args[0], "elems"))?.length

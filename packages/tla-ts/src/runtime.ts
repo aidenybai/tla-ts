@@ -10,6 +10,7 @@ export interface CheckerRuntime {
   getBehavior: (state: Value[]) => Value[][];
   getSpecification: () => Value;
   counterExample: Value | undefined;
+  counterExamples: WeakSet<Value & object>;
   deferred: ((next: Value[]) => void) | undefined;
   setLivenessSource: (index: number | undefined) => void;
   getCurrentState: () => Value[] | undefined;
@@ -68,6 +69,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     getBehavior: () => [],
     getSpecification: () => createRecord([]),
     counterExample: undefined,
+    counterExamples: new WeakSet(),
     deferred: undefined,
     isSeen: () => false,
     markExplored: undefined,

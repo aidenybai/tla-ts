@@ -14,8 +14,6 @@ import {
   createJunction,
   createUnary,
   getSolutions,
-  getTermKey,
-  isFulfilling,
   type LiveAction,
   type LiveEnabled,
   type LiveExpression,
@@ -733,8 +731,7 @@ export const createLiveGraph = <State>(
           return literals ? Int32Array.from(literals) : node.statePredicates.map(compileCheck);
         }) ?? [],
     },
-    actionIds: Int32Array.from(solution.actionChecks, (predicate) => {
-      const key = getTermKey(predicate);
+    actionIds: Int32Array.from(solution.actionKeys, (key) => {
       const actionId = actionIds.get(key) ?? actionIds.size;
       actionIds.set(key, actionId);
       return actionId;
@@ -748,7 +745,7 @@ export const createLiveGraph = <State>(
     edgeActions: createPool((length) => new Int32Array(length)),
     fulfillments: Uint8Array.from(
       (solution.tableau?.nodes ?? []).flatMap((node) =>
-        solution.promises.map((promise) => (isFulfilling(node.particle, promise) ? 1 : 0)),
+        solution.promises.map((promise) => (solution.isFulfilling(node.particle, promise) ? 1 : 0)),
       ),
     ),
     nodeResults: createPool((length) => new Int32Array(length)),

@@ -32,7 +32,7 @@ import {
   substitutionFrames,
   withSubstitutionFrames,
 } from "./instances";
-import { defEntryErrors, parenthesizedRanges } from "./parser";
+import { parenthesizedRanges } from "./parser";
 import { STANDARD_LEVELS } from "./standard-definitions";
 import { resolveSynonym } from "./tlc/jar-data";
 import {
@@ -84,19 +84,22 @@ interface SelectingName {
   argumentRanges?: (SourceRange | undefined)[];
 }
 
-const declaredArities = new WeakMap<Definition, number>();
-
 const resolveDefinition = (
   definition: Definition,
   resolve: (expression: Expression, bound: string[]) => Expression,
+  records: SubexpressionRecords,
 ) => {
   const resolved = mapDefinition(definition, resolve);
-  const arity = declaredArities.get(definition);
-  if (arity !== undefined) declaredArities.set(resolved, arity);
+  const arity = records.declaredArities.get(definition);
+  if (arity !== undefined) records.declaredArities.set(resolved, arity);
   return resolved;
 };
 
-const setDeclaredArities = (declarations: Declaration[], definitions: Definition[]) => {
+const setDeclaredArities = (
+  declarations: Declaration[],
+  definitions: Definition[],
+  records: SubexpressionRecords,
+) => {
   const recursive = new Map(
     definitions
       .filter((definition) => definition.isRecursive)
@@ -105,7 +108,7 @@ const setDeclaredArities = (declarations: Declaration[], definitions: Definition
   );
   for (const declaration of declarations) {
     const definition = recursive.get(declaration.name);
-    if (definition) declaredArities.set(definition, declaration.arity);
+    if (definition) records.declaredArities.set(definition, declaration.arity);
   }
 };
 
@@ -410,7 +413,7 @@ const selectSubexpression = (
       return undefined;
     }
     const definition = found.definition;
-    const arity = declaredArities.get(definition) ?? getArity(definition);
+    const arity = records.declaredArities.get(definition) ?? getArity(definition);
     const isLast = selectorIndex === selectors.length - 1;
     if (found.args.length !== arity) {
       const range = reference.argumentRanges?.[selectorIndex] ?? location.range;
@@ -440,7 +443,7 @@ const selectSubexpression = (
     if (isLast || isOverride) return { definition, args: found.args, isOverride };
     const range = definition.location.range;
     const isUndefined =
-      declaredArities.has(definition) &&
+      records.declaredArities.has(definition) &&
       range?.module === location.range?.module &&
       isBefore(location, definition.location);
     applications.push({
@@ -834,7 +837,8 @@ const resolveSubexpressions = (
 ): Expression => {
   if (!containsReference(expression)) return expression;
   if (expression.kind === "Let") {
-    if (expression.recursive) setDeclaredArities(expression.recursive, expression.definitions);
+    if (expression.recursive)
+      setDeclaredArities(expression.recursive, expression.definitions, records);
     const scope = createLocalScope(lookup, isBound);
     [
       ...expression.definitions.filter((definition) => !isInstantiated(definition)),
@@ -850,15 +854,18 @@ const resolveSubexpressions = (
     };
     const isLocalGoal = (name: string) => !scope.isDefined(name) && isGoal(name);
     const definitions = expression.definitions.map((definition) => {
-      const result = resolveDefinition(definition, (child, bound) =>
-        resolveSubexpressions(
-          child,
-          local,
-          getStandardDefinition,
-          records,
-          isLocalGoal,
-          addBound(scope.isBound, bound),
-        ),
+      const result = resolveDefinition(
+        definition,
+        (child, bound) =>
+          resolveSubexpressions(
+            child,
+            local,
+            getStandardDefinition,
+            records,
+            isLocalGoal,
+            addBound(scope.isBound, bound),
+          ),
+        records,
       );
       resolved.set(definition, result);
       return result;
@@ -1102,6 +1109,7 @@ export const createModuleSubexpressions = (
   setDeclaredArities(
     module.units.flatMap((unit) => (unit.kind === "Recursive" ? unit.declarations : [])),
     module.definitions,
+    records,
   );
   const recursive = new Map(
     module.units.flatMap((unit): [string, SourceLocation][] =>
@@ -1177,7 +1185,7 @@ export const createModuleSubexpressions = (
     const resolveDefs = (defs: Fact[]) =>
       defs.map((def) => {
         if (def.kind === "ModuleFact") return def;
-        const resolved = resolveSubexpressions(
+        return resolveSubexpressions(
           def,
           lookup,
           getStandardDefinition,
@@ -1186,9 +1194,6 @@ export const createModuleSubexpressions = (
           isBound,
           true,
         );
-        const errors = defEntryErrors.get(def);
-        if (errors) defEntryErrors.set(resolved, errors);
-        return resolved;
       });
     const resolveBounds = (bounds: Bound[]) =>
       bounds.map((bound) => ({ ...bound, set: resolveInProof(bound.set) }));
@@ -1238,7 +1243,7 @@ export const createModuleSubexpressions = (
                       local.isProofGoal,
                       local.isBound,
                     )
-                  : resolveDefinition(definition, local.resolveBound);
+                  : resolveDefinition(definition, local.resolveBound, records);
               scope.bind(resolved);
               return resolved;
             }),
@@ -1346,14 +1351,17 @@ export const createModuleSubexpressions = (
       if (!getDefinitionExpressions(definition).some(isMapped)) continue;
       resolvedDefinitions.set(
         definition,
-        resolveDefinition(definition, (expression, bound) =>
-          resolve(
-            entry.isClause
-              ? expression
-              : getExpanded(expression, getVisibleLookup(definitionLookup, definition.location)),
-            definition.location,
-            bound,
-          ),
+        resolveDefinition(
+          definition,
+          (expression, bound) =>
+            resolve(
+              entry.isClause
+                ? expression
+                : getExpanded(expression, getVisibleLookup(definitionLookup, definition.location)),
+              definition.location,
+              bound,
+            ),
+          records,
         ),
       );
     }

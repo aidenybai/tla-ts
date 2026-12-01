@@ -15,14 +15,9 @@ import {
   type Expr,
   type Hyp,
   type Level,
+  type LevelInfo,
   type Scope,
 } from "./expression";
-
-interface LevelInfo {
-  level: number;
-  weights: boolean[];
-  params: Set<string>;
-}
 
 const getInfo = (level: number, arity = 0): LevelInfo => ({
   level,
@@ -120,8 +115,6 @@ const combineLevels = (infos: LevelInfo[]): LevelInfo => ({
   params: getUnion(infos.map((info) => info.params)),
 });
 
-const hypLevels = new WeakMap<Scope, LevelInfo>();
-
 const computeHypLevel = (scope: Scope): LevelInfo => {
   const hyp = scope.hyp;
   switch (hyp.kind) {
@@ -142,11 +135,8 @@ const computeHypLevel = (scope: Scope): LevelInfo => {
 };
 
 const getHypLevel = (scope: Scope): LevelInfo => {
-  const cached = hypLevels.get(scope);
-  if (cached) return cached;
-  const info = computeHypLevel(scope);
-  hypLevels.set(scope, info);
-  return info;
+  scope.hypLevel ??= computeHypLevel(scope);
+  return scope.hypLevel;
 };
 
 const getBoundsLevel = (scope: Scope | undefined, bounds: Bound[], body: Expr) => {

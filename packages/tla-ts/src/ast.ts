@@ -1,3 +1,5 @@
+import type { DefEntryError } from "./sany/generator-def-entries";
+
 interface LocalResolution {
   kind: "Local";
   isSelf?: boolean;
@@ -379,6 +381,7 @@ export interface OperatorParam {
 export interface OperatorDefinition {
   kind: "Operator";
   name: string;
+  sourceName?: string;
   params: OperatorParam[];
   body: Expression;
   bodyRange?: SourceRange;
@@ -392,6 +395,7 @@ export interface OperatorDefinition {
 export interface FunctionDefinition {
   kind: "Function";
   name: string;
+  sourceName?: string;
   bounds: Bound[];
   body: Expression;
   isLocal: boolean;
@@ -484,6 +488,7 @@ export interface UseOrHide {
   isOnly: boolean;
   facts: Fact[];
   defs: Fact[];
+  defErrors?: ReadonlyMap<number, DefEntryError[]>;
   keyword: SourceRange;
   location: SourceLocation;
 }
@@ -495,6 +500,7 @@ export type Proof =
       isOnly: boolean;
       facts: Fact[];
       defs: Fact[];
+      defErrors?: ReadonlyMap<number, DefEntryError[]>;
       keyword: SourceRange;
       location: SourceLocation;
     }

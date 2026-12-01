@@ -572,9 +572,9 @@ const STARTUP_MASK = NONCONSTANT | ABOVE_CONSTANT_BOUND;
 const isEvaluatedOnce = (definition: Definition, flags: number) =>
   definition.kind === "Operator" && definition.params.length === 0 && (flags & STARTUP_MASK) === 0;
 
-const letOwners = new WeakMap<Definition, Definition>();
+export type LetOwners = WeakMap<Definition, Definition>;
 
-export const noteLetOwners = (definition: Definition) => {
+export const noteLetOwners = (definition: Definition, letOwners: LetOwners) => {
   const visit = (node: Expression): void => {
     if (node.kind === "Let") {
       for (const inner of node.definitions) {
@@ -639,6 +639,7 @@ export const createDefinitionFacts = (
   prepared: ReadonlyMap<Definition, PreparedFacts> = new Map(),
   base: BaseFacts = EMPTY_BASE,
   baseDefinitions?: readonly Definition[],
+  letOwners: readonly LetOwners[] = [],
 ): DefinitionFacts => {
   const definitions = [...new Set(environment.definitions.values())];
   const offset = base.definitions.length;
@@ -773,7 +774,7 @@ export const createDefinitionFacts = (
   }
   const preparedLets: ((Definition | undefined)[] | undefined)[] = [];
   const getPreparedLetNumber = (definition: Definition) => {
-    const owner = letOwners.get(definition);
+    const owner = letOwners.find((noted) => noted.has(definition))?.get(definition);
     const id = owner === undefined ? undefined : ids.get(owner);
     if (owner === undefined || id === undefined || letStarts[id] === -1) return undefined;
     const position = (preparedLets[id] ??= collectLetDefinitions(

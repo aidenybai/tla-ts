@@ -137,6 +137,7 @@ interface ProveRun {
   lastByFingerprint: Map<string, number>;
   decide: DecidePool["decide"];
   settings: ProverSettings;
+  incompleteCaseHyps: WeakMap<Hyp, boolean>;
 }
 
 export const TLAPM_VERSION = "b91fb6c";
@@ -236,9 +237,7 @@ const hasIncompleteCase = (expression: Expr): boolean =>
   (expression.kind === "Case" && expression.other === undefined) ||
   getChildren(expression).some(hasIncompleteCase);
 
-const incompleteCaseHyps = new WeakMap<Hyp, boolean>();
-
-const isIncompleteCaseHyp = (hyp: Hyp) => {
+const isIncompleteCaseHyp = (hyp: Hyp, incompleteCaseHyps: ProveRun["incompleteCaseHyps"]) => {
   const known = incompleteCaseHyps.get(hyp);
   if (known !== undefined) return known;
   const expressions: Expr[] = [];
@@ -508,7 +507,8 @@ const proveWithBackends = async (
       const encoder = ENCODERS[method.prover];
       const isCaseNumbered =
         encoder.isCaseNumbered &&
-        (sequent.context.some(isIncompleteCaseHyp) || hasIncompleteCase(sequent.active));
+        (sequent.context.some((hyp) => isIncompleteCaseHyp(hyp, run.incompleteCaseHyps)) ||
+          hasIncompleteCase(sequent.active));
       const session = isCaseNumbered ? await getSession(run, index) : { caseErrors: 0 };
       const name = getTemporaryName();
       const file = `${name}${encoder.suffix}`;
@@ -633,6 +633,7 @@ export const proveObligations = async (
     isFingerprinted: options.isFingerprinted ?? (() => true),
     isProving: options.isProving ?? true,
     lastByFingerprint: new Map(),
+    incompleteCaseHyps: new WeakMap(),
     decide:
       pool?.decide ?? (async (prover, text, decideOptions) => decide(prover, text, decideOptions)),
     settings: {
