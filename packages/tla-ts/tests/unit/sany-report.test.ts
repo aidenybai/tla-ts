@@ -2816,6 +2816,79 @@ const getDivergenceText = (root: string, module: string, message: string) =>
     "",
   ]);
 
+const CALL_GOTO_RENAMED = `---- MODULE M ----
+EXTENDS Sequences
+(* --algorithm CallGotoLabelCollision {
+variables x = FALSE;
+procedure NoOp() {
+Body:
+    return;
+}
+process (First = 1) {
+Start:
+    call NoOp();
+    goto Shared;
+Shared:
+    x := TRUE;
+}
+process (Second = 2) {
+Shared:
+    goto Shared;
+}
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) = "7cdf3506" /\\ chksum(tla) \\in STRING)
+VARIABLES pc, x, stack
+\\* END TRANSLATION
+====
+`;
+
+const CALL_GOTO_DONE = `---- MODULE M ----
+EXTENDS Sequences
+(* --algorithm GotoDone {
+procedure NoOp() {
+  Body:
+    return;
+}
+{
+  Start:
+    call NoOp();
+    goto Done;
+}
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) = "e045062d" /\\ chksum(tla) \\in STRING)
+VARIABLES pc, stack
+\\* END TRANSLATION
+====
+`;
+
+const CALL_GOTO_MISSING = `---- MODULE M ----
+EXTENDS Sequences
+(* --algorithm Missing {
+procedure NoOp() {
+  Body:
+    return;
+}
+process (A = 1) {
+  Start:
+    call NoOp();
+    goto Violaton;
+  Violation:
+    skip;
+}
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) \\in STRING /\\ chksum(tla) \\in STRING)
+VARIABLES pc, stack
+\\* END TRANSLATION
+====
+`;
+
+const CALL_GOTO_MISSING_ERROR = joinLines([
+  "",
+  "Unrecoverable error:",
+  " -- goto to non-existent label `Violaton' at line 10, column 5.",
+  "",
+]);
+
 describe("getSanyReport on PlusCal", () => {
   it("reports the labels the translator adds to an algorithm that matches its checksums", () => {
     expect(getReport({ Counter: COUNTER })).toEqual({ text: "Labels added.\n", isFailed: false });
@@ -2906,6 +2979,20 @@ end algorithm; *)
 `,
     });
     expect(report).toEqual({ text: "Warning: symbols were renamed.\n", isFailed: false });
+  });
+
+  it.each([
+    ["the label the translator renamed", CALL_GOTO_RENAMED, "Warning: symbols were renamed.\n"],
+    ["Done", CALL_GOTO_DONE, ""],
+  ])("resumes a call-goto at %s, whose checksum then matches", (_title, source, text) => {
+    expect(getReport({ M: source })).toEqual({ text, isFailed: false });
+  });
+
+  it("rejects a call-goto to a label its process lacks", () => {
+    expect(getReport({ M: CALL_GOTO_MISSING })).toEqual({
+      text: CALL_GOTO_MISSING_ERROR,
+      isFailed: false,
+    });
   });
 
   it("reports an algorithm the translator rejects, whose checksum then differs", () => {
@@ -3033,6 +3120,13 @@ Termination == <>(pc = "Done")
 
 describe("getSanyReport for TLC 1.7.4", () => {
   const options: SanyReportOptions = { version: "1.7.4" };
+
+  it("rejects a call-goto to a label its process lacks, which TLC 1.7.4's translator accepts", () => {
+    expect(getReport({ M: CALL_GOTO_MISSING }, options)).toEqual({
+      text: CALL_GOTO_MISSING_ERROR,
+      isFailed: false,
+    });
+  });
 
   it("prints the errors and warnings of a module together", () => {
     const report = getReport(
