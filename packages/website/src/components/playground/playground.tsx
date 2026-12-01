@@ -5,7 +5,6 @@ import { playgroundContext, usePlayground, usePlaygroundState } from "./playgrou
 import {
   PlaygroundFiles,
   PlaygroundHeader,
-  PlaygroundMode,
   PlaygroundRun,
   PlaygroundSettings,
 } from "./playground-header";
@@ -53,7 +52,6 @@ const PlaygroundWorkspace = (props: PartProps) => {
 export const Playground = {
   Root: PlaygroundRoot,
   Header: PlaygroundHeader,
-  Mode: PlaygroundMode,
   Settings: PlaygroundSettings,
   Files: PlaygroundFiles,
   Run: PlaygroundRun,

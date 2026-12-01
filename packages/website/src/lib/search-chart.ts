@@ -20,7 +20,7 @@ export const getSearchChart = (search: Search) => {
               ? label
               : `${label.slice(0, MOST_LABEL_CHARACTERS - 1)}…`,
           color: undefined,
-          hasIcon: false,
+          hasIcon: true,
           isStart: state.parentId === undefined || !statesById.has(state.parentId),
         };
       }),

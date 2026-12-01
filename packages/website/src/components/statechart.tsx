@@ -1,4 +1,14 @@
-import { CornersOut, LockSimple, LockSimpleOpen, Minus, Plus } from "@phosphor-icons/react";
+import {
+  Bug,
+  Circle,
+  CornersOut,
+  FlagCheckered,
+  LockSimple,
+  LockSimpleOpen,
+  Minus,
+  Play,
+  Plus,
+} from "@phosphor-icons/react";
 import {
   useEffect,
   useEffectEvent,
@@ -40,6 +50,7 @@ const EDGE_PAN_PX = 10;
 const CARD_MARGIN_PX = 6;
 const MINIMAP_WIDTH_PX = 160;
 const MINIMAP_HEIGHT_PX = 100;
+const ICON_PX = 14;
 
 interface Spot {
   x: number;
@@ -153,6 +164,10 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
     });
   }, [layout, cells, moved]);
 
+  const ends = useMemo(() => {
+    const sources = new Set(layout.links.map(getSource));
+    return new Set(layout.cells.flatMap((_cell, index) => (sources.has(index) ? [] : [index])));
+  }, [layout]);
   const lit = useMemo(() => {
     const litCells = new Set<number>();
     const litLinks = new Set<number>();
@@ -424,6 +439,7 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
     states: chart.states,
     cells,
     links,
+    ends,
     lit,
     picked,
     marquee,
@@ -570,6 +586,13 @@ const StatechartCanvas = () => {
       </g>
       {state.cells.map((cell, index) => {
         const found = state.states.find((other) => other.id === cell.id);
+        const Icon = found?.isFailing
+          ? Bug
+          : found?.parentId === undefined
+            ? Play
+            : state.ends.has(index)
+              ? FlagCheckered
+              : Circle;
         return (
           <g
             key={cell.id}
@@ -604,8 +627,21 @@ const StatechartCanvas = () => {
                 state.picked.has(index) && "stroke-foreground stroke-[1.5]",
               )}
             />
+            <Icon
+              aria-hidden
+              x={10}
+              y={(cell.height - ICON_PX) / 2}
+              size={ICON_PX}
+              className={
+                found?.isFailing
+                  ? "text-destructive"
+                  : Icon === Circle
+                    ? "text-input"
+                    : "text-faint"
+              }
+            />
             <text
-              x={12}
+              x={33}
               y={cell.height / 2 + 4.5}
               className={cn(
                 "text-[13.5px]",

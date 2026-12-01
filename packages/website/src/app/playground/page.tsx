@@ -3,7 +3,6 @@ import { Playground } from "@/components/playground/playground";
 const Page = () => (
   <Playground.Root>
     <Playground.Header>
-      <Playground.Mode />
       <Playground.Settings />
       <Playground.Files />
       <Playground.Run />

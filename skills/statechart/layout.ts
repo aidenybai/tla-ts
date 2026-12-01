@@ -100,6 +100,7 @@ const CELL_GAP_PX = 44;
 export const MARGIN_PX = 28;
 const PORT_GAP_PX = 18;
 const LANE_PX = 8;
+const MOST_CROSSING_CHECKS = 150;
 export const LABEL_HEIGHT_PX = 18;
 const CURVE_STEPS = 16;
 const LABEL_STOPS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78];
@@ -591,7 +592,9 @@ export const getChartLayout = (
         cardBoxes,
         [...labelBoxes.values()],
         frameBoxes,
-        routes.flatMap((other) => (other === route ? [] : [other.points])),
+        routes.length > MOST_CROSSING_CHECKS
+          ? []
+          : routes.flatMap((other) => (other === route ? [] : [other.points])),
       ),
     );
   }
