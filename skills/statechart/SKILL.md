@@ -1,13 +1,13 @@
 ---
-name: state-diagram
+name: statechart
 description: Draw how a TypeScript file or TLA+ spec moves between states as a Mermaid statechart, in the user's words, checked by tla-ts with no JVM. Use when asked for a state diagram, statechart or state machine of some code, or to show how a bug is reached.
 ---
 
-# State diagram
+# Statechart
 
 You write the chart. tla-ts checks it against the code and marks what breaks.
 
-`state-diagram.ts` runs tla-ts on a file, finds every state the code can reach, and asks your view what to call each one. It writes three files:
+`statechart.ts` runs tla-ts on a file, finds every state the code can reach, and asks your view what to call each one. It writes three files:
 
 - `chart.html` draws the chart, with the shortest path to each bug in red. The user can pan, zoom and drag the cards, hover a card to see its steps, and click a card to see the states behind it. `chart.svg` is the same chart as a still image.
 - `chart.mmd` holds the same chart as a Mermaid `stateDiagram-v2`.
@@ -21,7 +21,7 @@ You write the chart. tla-ts checks it against the code and marks what breaks.
 4. Run the script with Node 22.18 or later:
 
    ```sh
-   node <this skill's folder>/state-diagram.ts src/checkout.ts --view src/checkout-view.ts --out <scratch folder>
+   node <this skill's folder>/statechart.ts src/checkout.ts --view src/checkout-view.ts --out <scratch folder>
    ```
 
 5. Read `report.md` and `chart.mmd`. Revise the view until the chart has about 20 arrows or fewer and reads without the code.

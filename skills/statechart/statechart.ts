@@ -113,14 +113,14 @@ const options = parseArgs({
 });
 const specPath = options.positionals.at(0);
 if (specPath === undefined) {
-  throw new Error("Usage: state-diagram.ts <spec.ts|Spec.tla> [--view view.ts] [--out directory]");
+  throw new Error("Usage: statechart.ts <spec.ts|Spec.tla> [--view view.ts] [--out directory]");
 }
 const view: View =
   options.values.view === undefined
     ? {}
     : await import(pathToFileURL(resolve(options.values.view)).href);
 
-const directory = mkdtempSync(join(tmpdir(), "state-diagram-"));
+const directory = mkdtempSync(join(tmpdir(), "statechart-"));
 const run = spawnSync(
   "npx",
   [
@@ -322,7 +322,7 @@ const bugSteps = new Set(
       ),
   ),
 );
-const outPath = resolve(options.values.out ?? "state-diagram");
+const outPath = resolve(options.values.out ?? "statechart");
 mkdirSync(outPath, { recursive: true });
 writeFileSync(join(outPath, "chart.mmd"), chart);
 writeFileSync(join(outPath, "report.md"), report);
