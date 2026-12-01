@@ -136,10 +136,11 @@ export class HornSubsumeModelConverter {
 
   apply(model: ProtoModel) {
     const manager = this.context.manager;
-    this.delayHeads.forEach((head, index) => {
+    for (let index = 0; index < this.delayHeads.length; index++) {
+      const head = this.delayHeads[index];
       this.funcs.push(manager.decls[head]);
       this.bodies.push(this.mkHorn(head, this.delayBodies[index]));
-    });
+    }
     this.delayHeads = [];
     this.delayBodies = [];
     for (let index = this.funcs.length - 1; index >= 0; index--) {

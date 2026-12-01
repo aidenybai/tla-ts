@@ -735,9 +735,10 @@ class Qsat {
   private abstractVars(vars: RefVector, formula: number) {
     const manager = this.manager;
     const subst = new Map<number, number>();
-    vars.items.forEach((innerVar, index) =>
-      subst.set(innerVar, this.pin(manager.mkVar(vars.size - 1 - index, manager.sorts[innerVar]))),
-    );
+    for (let index = 0; index < vars.items.length; index++) {
+      const innerVar = vars.items[index];
+      subst.set(innerVar, this.pin(manager.mkVar(vars.size - 1 - index, manager.sorts[innerVar])));
+    }
     const cache = new Map<number, number>();
     const visit = (expr: number): number => {
       const cached = cache.get(expr);

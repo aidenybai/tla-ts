@@ -313,13 +313,12 @@ export const processRecursive = (generation: ModuleGeneration, declarations: Dec
 export const checkForUndefinedRecursiveOps = (generation: ModuleGeneration) => {
   const recursion = generation.recursion;
   if (recursion.unresolvedCount[generation.curLevel] <= 0) return;
-  generation.recursiveDeclarations
-    .filter((node) => node.letInLevel === generation.curLevel && !node.isDefined)
-    .forEach((node) =>
-      generation.addError(
-        node.location,
-        `Symbol ${node.name} declared in RECURSIVE statement but not defined.`,
-      ),
+  for (const node of generation.recursiveDeclarations.filter(
+    (innerNode) => innerNode.letInLevel === generation.curLevel && !innerNode.isDefined,
+  ))
+    generation.addError(
+      node.location,
+      `Symbol ${node.name} declared in RECURSIVE statement but not defined.`,
     );
   recursion.unresolvedSum -= recursion.unresolvedCount[generation.curLevel];
 };
@@ -403,16 +402,16 @@ const processSubstitutions = (
       existing.isImplicit = false;
     } else substs.push({ op: target, expr: substitute, isImplicit: false });
   }
-  substs
-    .filter((subst) => subst.isImplicit && generation.version !== "1.7.4")
-    .forEach((subst) => checkArity(subst.op, subst.expr));
-  declarations
-    .filter((declaration) => !substs.some((subst) => subst.op.name === declaration.name))
-    .forEach((declaration) =>
-      generation.addError(
-        location,
-        `Substitution missing for symbol ${declaration.name} declared at ${formatSanyLocation(declaration.location)} \nand instantiated in module ${generation.currentModule.name}.`,
-      ),
+  for (const subst of substs.filter(
+    (innerSubst) => innerSubst.isImplicit && generation.version !== "1.7.4",
+  ))
+    checkArity(subst.op, subst.expr);
+  for (const declaration of declarations.filter(
+    (innerDeclaration) => !substs.some((subst) => subst.op.name === innerDeclaration.name),
+  ))
+    generation.addError(
+      location,
+      `Substitution missing for symbol ${declaration.name} declared at ${formatSanyLocation(declaration.location)} \nand instantiated in module ${generation.currentModule.name}.`,
     );
   return substs;
 };

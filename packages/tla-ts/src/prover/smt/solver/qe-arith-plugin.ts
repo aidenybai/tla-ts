@@ -582,7 +582,8 @@ const solveIntegerEquation = (values: Rational[]) => {
     if (gcd === 1n) break;
   }
   if (gcd !== 0n && gcd !== 1n)
-    values.forEach((value, index) => (values[index] = Rational.of(value.num / gcd)));
+    for (let index = 0; index < values.length; index++)
+      values[index] = Rational.of(values[index].num / gcd);
   let testGcd = 0n;
   for (let index = 1; testGcd !== 1n && index < values.length; index++) {
     const value = values[index].num < 0n ? -values[index].num : values[index].num;
@@ -600,15 +601,18 @@ const solveIntegerEquation = (values: Rational[]) => {
     }
   }
   if (least === 0n) return { index, isAux: false };
-  const negate = () => values.forEach((value, position) => (values[position] = value.neg()));
+  const negate = () => {
+    for (let position = 0; position < values.length; position++)
+      values[position] = values[position].neg();
+  };
   if (values[index].num === 1n) negate();
   const isAux = least !== 1n;
   if (isAux) {
     const modulus = least + 1n;
-    values.forEach((value, position) => {
-      const remainder = getEuclideanMod(value.num, modulus);
+    for (let position = 0; position < values.length; position++) {
+      const remainder = getEuclideanMod(values[position].num, modulus);
       values[position] = Rational.of(2n * remainder > modulus ? remainder - modulus : remainder);
-    });
+    }
     if (values[index].num === 1n) negate();
     values[index] = Rational.of(modulus);
   }

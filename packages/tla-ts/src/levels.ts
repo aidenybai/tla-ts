@@ -845,15 +845,15 @@ export const createLevelAnalyzer = (context: LevelContext) => {
 
   const localizeParams = <Params extends ReadonlySet<string>>(params: Params, scope: Scope) => {
     let local: Set<string> | undefined;
-    params.forEach((param) => {
+    for (const param of params) {
       const foreign = foreignParams.get(param);
-      if (foreign === undefined) return;
+      if (foreign === undefined) continue;
       const entry = scope.get(foreign.name);
-      if (entry?.kind !== "Formal" || entry.binder !== foreign.binder) return;
+      if (entry?.kind !== "Formal" || entry.binder !== foreign.binder) continue;
       local ??= new Set(params);
       local.delete(param);
       local.add(foreign.name);
-    });
+    }
     return local ?? params;
   };
 
@@ -2648,9 +2648,9 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     const body = walk(definition.body, undefined);
     if (body === undefined) return undefined;
     const constraints = new Map<string, number>();
-    names.forEach((name, bit) => {
+    for (const [bit, name] of names.entries()) {
       if ((constrained & (1 << bit)) !== 0) constraints.set(name, maxima[bit]);
-    });
+    }
     const getNames = (bitset: number) => {
       const named = new Set<string>();
       for (let bit = 0; bit < names.length; bit++) {
@@ -2901,7 +2901,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         staleDefinitions.add(member.definition);
       }
     }
-    members.forEach(recheck);
+    for (const member of members) recheck(member);
     setSectionAppliedParams(members);
   };
 
@@ -3174,7 +3174,7 @@ export const addRecursiveSections = (
     getInstanceSymbols,
   );
   for (const section of sections)
-    section.members.forEach((member) => recursiveSections.set(member.definition, section.members));
+    for (const member of section.members) recursiveSections.set(member.definition, section.members);
   return sections;
 };
 

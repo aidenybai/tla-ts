@@ -165,16 +165,17 @@ const addStepInstances = (instances: Instance[], body: StepBody) => {
     case "Instance":
       return addInstances(instances, body);
     case "Define":
-      return body.definitions.forEach((definition) =>
-        addDefinitionInstances(instances, definition),
-      );
+      for (const definition of body.definitions) addDefinitionInstances(instances, definition);
+      return;
     case "Have":
     case "Case":
       return addLetInstances(instances, body.expression);
     case "Witness":
-      return body.expressions.forEach((expression) => addLetInstances(instances, expression));
+      for (const expression of body.expressions) addLetInstances(instances, expression);
+      return;
     case "Take":
-      return body.bounds.forEach((bound) => addLetInstances(instances, bound.set));
+      for (const bound of body.bounds) addLetInstances(instances, bound.set);
+      return;
     case "Pick":
       for (const bound of body.bounds) addLetInstances(instances, bound.set);
       return addLetInstances(instances, body.body);
@@ -222,16 +223,26 @@ const getDependencies = (module: Module) => {
     const isExternal = (name: string) => !context.has(name);
     addImports(current.extends.filter(isExternal), extendees);
     const instances: Instance[] = [];
-    current.units.forEach((unit) => {
-      if (unit.kind === "Instance") return addInstances(instances, unit.instance);
-      if (unit.kind === "Definition") return addDefinitionInstances(instances, unit.definition);
+    for (const unit of current.units) {
+      if (unit.kind === "Instance") {
+        addInstances(instances, unit.instance);
+        continue;
+      }
+      if (unit.kind === "Definition") {
+        addDefinitionInstances(instances, unit.definition);
+        continue;
+      }
       if (unit.kind === "Theorem") {
         addStatementInstances(instances, unit.theorem.statement);
-        return addProofInstances(instances, unit.theorem.proof);
+        addProofInstances(instances, unit.theorem.proof);
+        continue;
       }
-      if (unit.kind === "Assumption") return addLetInstances(instances, unit.assumption.expression);
+      if (unit.kind === "Assumption") {
+        addLetInstances(instances, unit.assumption.expression);
+        continue;
+      }
       if (unit.kind === "Use") addFactInstances(instances, unit.use);
-    });
+    }
     addImports(
       instances
         .filter((instance) => isExternal(instance.module) && !isInternalInstance(current, instance))
@@ -526,14 +537,14 @@ export const parseSanySpecification = (
       const extendee = getModule(generation, name);
       currentModule.extendees.push(extendee);
       const context = getTopContext(contexts);
-      extendee.context.symbols.forEach((symbol) => {
+      for (const symbol of extendee.context.symbols) {
         if (
           symbol.kind !== "Module" &&
           symbol.kind !== "FormalParam" &&
           symbol.kind !== "OpDecl" &&
           symbol.isLocal
         ) {
-          return;
+          continue;
         }
         const existing =
           symbol.kind === "Module"
@@ -552,7 +563,7 @@ export const parseSanySpecification = (
             `Warning: the ${getKindName(existing)} of '${symbol.name}' conflicts with \nits ${getKindName(existing)} at ${formatSanyLocation(existing.location)}.`,
           );
         }
-      });
+      }
       for (const definition of extendee.topLevel) currentModule.topLevel.push(definition);
     }
 
@@ -601,9 +612,8 @@ export const parseSanySpecification = (
             [...contexts, createContext()],
             generation.recursion,
           );
-          inner.opDefsInRecursiveSection.forEach((definition) =>
-            currentModule.opDefsInRecursiveSection.push(definition),
-          );
+          for (const definition of inner.opDefsInRecursiveSection)
+            currentModule.opDefsInRecursiveSection.push(definition);
           const binding = resolveModule(generation, inner.name);
           if (binding === undefined) addToContext(getTopContext(contexts), inner);
           else if (binding !== inner) {

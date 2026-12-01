@@ -114,11 +114,12 @@ class RuleStratifier {
         if (elementComponent !== targetComponent) inDegrees[targetComponent]++;
       }
     }
-    this.components.forEach((component, index) => {
-      if (inDegrees[index] !== 0 || component === undefined) return;
+    for (let index = 0; index < this.components.length; index++) {
+      const component = this.components[index];
+      if (inDegrees[index] !== 0 || component === undefined) continue;
       this.strats.push(component);
       this.components[index] = undefined;
-    });
+    }
     for (let index = 0; index < this.strats.length; index++)
       for (const element of this.strats[index])
         for (const target of this.deps.getDeps(element)) {
@@ -131,9 +132,8 @@ class RuleStratifier {
           this.components[targetComponent] = undefined;
         }
     this.strats.reverse();
-    this.strats.forEach((component, index) => {
-      for (const element of component) this.predStrats.set(element, index);
-    });
+    for (let index = 0; index < this.strats.length; index++)
+      for (const element of this.strats[index]) this.predStrats.set(element, index);
   }
 }
 

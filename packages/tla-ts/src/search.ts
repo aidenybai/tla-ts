@@ -561,15 +561,14 @@ const getSpecification = (
           text: "TLC could not determine if the subscript of the next-state relation contains\nall state variables. Proceed with fingers crossed.",
         });
       }
-      getVariableOrder()
-        .filter((name) => variables !== undefined && !variables.includes(name))
-        .forEach((name) =>
-          onProgress?.({
-            kind: "warning",
-            code: MESSAGE_CODE.subscriptMissingVariable,
-            text: `The subscript of the next-state relation specified by the specification\ndoes not seem to contain the state variable ${name}`,
-          }),
-        );
+      for (const name of getVariableOrder().filter(
+        (innerName) => variables !== undefined && !variables.includes(innerName),
+      ))
+        onProgress?.({
+          kind: "warning",
+          code: MESSAGE_CODE.subscriptMissingVariable,
+          text: `The subscript of the next-state relation specified by the specification\ndoes not seem to contain the state variable ${name}`,
+        });
       if (nextActions.length > 0) {
         throw new TlaConfigError(
           "The specification contains more than one conjunct of the form [][Next]_v,\nbut TLC can handle only specifications with one next-state relation.",
@@ -1663,7 +1662,8 @@ export const createSearch = (
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
     // TLC's TLCStateMut#fingerPrint deep-normalizes a state before it evaluates the view.
-    if (view !== undefined) state.forEach(normalizeDeeply);
+    if (view !== undefined)
+      for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
     return symmetryGroup === undefined
       ? state
       : getRepresentative(state, symmetryGroup, getTlcOrder());

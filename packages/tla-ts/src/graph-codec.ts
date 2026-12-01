@@ -187,7 +187,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
     if (prototype === Set.prototype && value instanceof Set) {
       stream.push(SET, value.size);
-      value.forEach(write);
+      for (const item of value) write(item);
       return;
     }
     if (
@@ -230,7 +230,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
   };
   stream.push(pool.length);
-  pool.forEach(write);
+  for (let index = 0; index < pool.length; index++) write(pool[index]);
   write(root);
   isSegment = true;
   for (let segment = 0; segment < segments.length; segment++) {
@@ -240,14 +240,15 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   }
   const digits: string[] = [];
   const starts: number[] = [];
-  stream.forEach((value, index) => {
+  for (let index = 0; index < stream.length; index++) {
+    const value = stream[index];
     if (index === segmentStarts[starts.length]) starts.push(digits.length);
     for (let rest = value; ; rest = Math.floor(rest / 32)) {
       const isLast = rest < 32;
       digits.push(DIGITS[(rest % 32) + (isLast ? 0 : 32)]);
       if (isLast) break;
     }
-  });
+  }
   return {
     tables:
       segments.length === 0

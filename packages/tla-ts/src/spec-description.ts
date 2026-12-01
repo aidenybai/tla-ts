@@ -1021,7 +1021,7 @@ export const getSpecDescription = (
     );
   }
   // TLC creates the checker, which interns these, once Tool's constructor has split the next-state relation.
-  TLC_RUNTIME_STRINGS.forEach(rankString);
+  for (const text of TLC_RUNTIME_STRINGS) rankString(text);
   return description;
 };
 

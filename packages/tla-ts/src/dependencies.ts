@@ -1061,7 +1061,8 @@ const collectReachedBodies = (
             )
           : visit(node.body, scope, isEffectful);
       default:
-        return getChildren(node).forEach((child) => visit(child, scope, isEffectful));
+        for (const child of getChildren(node)) visit(child, scope, isEffectful);
+        return;
     }
   };
   const isStreamedDefinition = (id: number) => (effectRows.rows[id * words] & STREAMED) !== 0;

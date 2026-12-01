@@ -452,9 +452,10 @@ const prepareLibraryRuntime = (
       visited.add(name);
       for (const item of dependencies.get(name) ?? []) visit(item);
     };
-    [...library.definitions.values()]
-      .filter((definition) => definition.group === group)
-      .forEach((definition) => visit(definition.name));
+    for (const definition of [...library.definitions.values()].filter(
+      (innerDefinition) => innerDefinition.group === group,
+    ))
+      visit(definition.name);
     return [...visited].filter((name) => {
       const stubGroup = stubGroups.get(name);
       return stubGroup !== undefined && stubGroup !== group;

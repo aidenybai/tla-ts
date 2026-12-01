@@ -200,7 +200,7 @@ const getSteps = (
   for (const formula of formulas) clauses.push([encode(formula)]);
   const choices = [...nexts.values(), ...pendings.values()];
   const solver = createSolver(variableCount, isExpired);
-  clauses.forEach(solver.addClause);
+  for (let index = 0; index < clauses.length; index++) solver.addClause(clauses[index]);
   const steps: Step[] = [];
   for (;;) {
     const model = solver.solve([]);

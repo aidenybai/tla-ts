@@ -64,21 +64,32 @@ const getInitialViolationHeadline = (
         text: `Property ${name} is violated by the initial state:`,
       };
 
-const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefined) =>
-  lines?.forEach((line) => {
-    if (typeof line === "string") return printer.printOutput(line);
-    if (line.kind === "initial-states-progress") {
-      return printInitialStatesProgress(printer, line.count);
+const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefined) => {
+  for (const line of lines ?? []) {
+    if (typeof line === "string") {
+      printer.printOutput(line);
+      continue;
     }
-    if (line.kind === "warning") return printer.print(line.code, MESSAGE_LEVEL.warning, line.text);
-    if (line.kind === "violation") return printViolation(line.status, line.violation, printer);
+    if (line.kind === "initial-states-progress") {
+      printInitialStatesProgress(printer, line.count);
+      continue;
+    }
+    if (line.kind === "warning") {
+      printer.print(line.code, MESSAGE_LEVEL.warning, line.text);
+      continue;
+    }
+    if (line.kind === "violation") {
+      printViolation(line.status, line.violation, printer);
+      continue;
+    }
     const headline = getInitialViolationHeadline(line.status, line.name);
     printer.print(
       headline.code,
       MESSAGE_LEVEL.error,
       `${headline.text}\n${formatState(line.state)}`,
     );
-  });
+  }
+};
 
 const BEHAVIOR = {
   code: MESSAGE_CODE.behaviorUpToThisPoint,

@@ -436,7 +436,7 @@ const checkWithWorkers = async (
     for (let index = 0; index < requests.length; index++) {
       Atomics.store(requests, index, 0);
     }
-    counts.forEach((_count, index) => Atomics.store(counts, index, 0n));
+    for (let index = 0; index < counts.length; index++) Atomics.store(counts, index, 0n);
     send({ type: "level" });
     const messages = await collectLevels(await levelReports);
     if (isAborted(messages)) {

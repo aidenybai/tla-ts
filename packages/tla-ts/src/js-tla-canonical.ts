@@ -690,11 +690,11 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
       }
     }
   } else {
-    props.domain
+    for (const entry of props.domain
       .map((bucket, position) => ({ bucket, position }))
-      .filter((entry) => entry.bucket !== NAMED_BUCKET)
-      .sort((left, right) => Number(left.bucket) - Number(right.bucket))
-      .forEach((entry) => positionRefs(props, entry.position, realm, refs, path, bucketRefs));
+      .filter((innerEntry) => innerEntry.bucket !== NAMED_BUCKET)
+      .sort((left, right) => Number(left.bucket) - Number(right.bucket)))
+      positionRefs(props, entry.position, realm, refs, path, bucketRefs);
   }
   const keys = getList(get(object, "keys"));
   for (const type of KEY_TYPES) {
@@ -927,7 +927,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   };
   for (;;) {
     const more: number[] = [];
-    weakMaps.forEach((node) => {
+    for (let index = 0; index < weakMaps.length; index++) {
+      const node = weakMaps[index];
       const data = toFiniteFunction(get(get(getObject(node), "slots"), "weakMapData"));
       for (const entry of data.domain
         .flatMap((key, position) => {
@@ -936,7 +937,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         })
         .sort((left, right) => left.number - right.number))
         maybeRef(entry.value, realm, more, rootPath);
-    });
+    }
     for (const item of more) reach(item);
     if (head === order.length) break;
     walk();

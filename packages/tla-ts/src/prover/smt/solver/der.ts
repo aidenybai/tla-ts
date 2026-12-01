@@ -101,9 +101,10 @@ const getEliminationOrder = (manager: AstManager, definitions: (number | undefin
     }
     done.add(expr);
   };
-  definitions.forEach((definition, index) => {
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
     if (definition !== undefined) visit(manager.mkVar(index, manager.sorts[definition]));
-  });
+  }
   return order;
 };
 

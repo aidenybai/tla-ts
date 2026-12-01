@@ -86,11 +86,11 @@ const getDomain = (record: OpApplNode) =>
   ]);
 
 const getExtendedModules = (module: ModuleNode, found = new Set<ModuleNode>()) => {
-  module.extendees.forEach((extendee) => {
-    if (found.has(extendee)) return;
+  for (const extendee of module.extendees) {
+    if (found.has(extendee)) continue;
     found.add(extendee);
     getExtendedModules(extendee, found);
-  });
+  }
   return found;
 };
 
@@ -178,12 +178,12 @@ const getModuleSyntax = (module: Module) => {
     }
   };
   const proofObjects: unknown[] = [];
-  module.units.forEach((unit) => {
+  for (const unit of module.units) {
     if (unit.kind === "Definition") addDefinitions([unit.definition]);
     if (unit.kind === "Instance") addInstances([unit.instance]);
     if (unit.kind === "Assumption") pending.push(unit.assumption.expression);
     if (unit.kind === "Theorem" || unit.kind === "Use") proofObjects.push(unit);
-  });
+  }
   const visited = new Set<object>();
   while (proofObjects.length > 0) {
     const current = proofObjects.pop();

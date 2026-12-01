@@ -149,8 +149,9 @@ const getFingerprintText = (sequent: Sequent) => {
     if (!entry) throw new TlapmBugError();
     return entry;
   };
-  const pushVariables = (count: number) =>
-    Array.from({ length: count }).forEach(() => push({ kind: "Var" }));
+  const pushVariables = (count: number) => {
+    for (let index = 0; index < count; index++) push({ kind: "Var" });
+  };
   const popVariables = (count: number) => Array.from({ length: count }, pop);
   const getVariableNumber = (entry: Entry) => {
     if (entry.ident.kind === "VarIndex") return entry.ident.index;

@@ -772,7 +772,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   for (const item of sourceFile.statements) visit(item);
   if (replacements.length === 0 && overwrites.size === 0) return text;
   const units = text.split("");
-  replacements.forEach((entry) => {
+  for (const entry of replacements) {
     for (let index = entry[0]; index < entry[1]; index += 1) {
       const point = text.codePointAt(index) ?? 0;
       if (point > 0xffff) {
@@ -783,7 +783,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         units[index] = getBlank(point);
       }
     }
-  });
+  }
   for (const [index, value] of overwrites) {
     units[index] = value;
   }

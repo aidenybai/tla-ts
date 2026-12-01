@@ -1780,11 +1780,17 @@ export const frameModel = (
     }
   };
   const unsettled = new Set<string>();
-  called.forEach((definition) => {
+  for (const definition of called) {
     rung = rungs.get(definition) ?? RUNGS[0];
     const tag = getTag(definition);
-    if (tag !== undefined) return translateProperty(definition, tag);
-    if (isStepExport(definition)) return translateStep(definition);
+    if (tag !== undefined) {
+      translateProperty(definition, tag);
+      continue;
+    }
+    if (isStepExport(definition)) {
+      translateStep(definition);
+      continue;
+    }
     const returnType = getReturnType(definition);
     if (
       definition.node.parameters.length === 0 &&
@@ -1801,11 +1807,12 @@ export const frameModel = (
       returnType === undefined ||
       (returnType.flags & ts.TypeFlags.BooleanLike) === 0
     ) {
-      return translateCall(definition);
+      translateCall(definition);
+      continue;
     }
     predicates.push(`${definition.name} == TRUE`);
     list("INVARIANTS", definition.name);
-  });
+  }
   rung = RUNGS[0];
   if ((sections.get("VIEW") ?? []).length > 1) {
     throw new TlaTypeScriptError("Tag only one function @view");

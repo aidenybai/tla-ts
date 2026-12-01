@@ -294,7 +294,7 @@ export const createLivenessDump = (
     createWriter,
     close: () => {
       if (graphs.length === 0) return;
-      closers.forEach((close) => close());
+      for (const close of closers) close();
       // Deviation from TLC: the writers of its branches overwrite one another in the file, which leaves the tail of an earlier branch's graph past the end of a later one's.
       writeFile?.(path, graphs.join("\n"));
     },

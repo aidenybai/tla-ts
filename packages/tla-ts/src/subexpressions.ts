@@ -840,13 +840,12 @@ const resolveSubexpressions = (
     if (expression.recursive)
       setDeclaredArities(expression.recursive, expression.definitions, records);
     const scope = createLocalScope(lookup, isBound);
-    [
-      ...expression.definitions.filter((definition) => !isInstantiated(definition)),
+    for (const definition of [
+      ...expression.definitions.filter((innerDefinition) => !isInstantiated(innerDefinition)),
       ...(expression.instances ?? []),
-    ]
-      .toSorted((left, right) => compareLocations(left.location, right.location))
-      .forEach(scope.bind);
-    expression.definitions.filter(isInstantiated).forEach(scope.bind);
+    ].toSorted((left, right) => compareLocations(left.location, right.location)))
+      scope.bind(definition);
+    for (const definition of expression.definitions.filter(isInstantiated)) scope.bind(definition);
     const resolved = new Map<Definition, Definition>();
     const local: Lookup = (name) => {
       const definition = scope.lookup(name);
@@ -1306,7 +1305,7 @@ export const createModuleSubexpressions = (
           const resolved = { ...step, body, proof: proofResolver.resolveProof(step.proof) };
           if (resolved.body.kind === "Define") {
             const scope = createLocalScope(resolver.lookup, resolver.isBound);
-            resolved.body.definitions.forEach(scope.bind);
+            for (const definition of resolved.body.definitions) scope.bind(definition);
             resolver = createProofResolver(scope.lookup, scope.isBound);
           }
           const names =

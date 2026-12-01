@@ -861,11 +861,11 @@ export const toLiveExpression = (
       () => {
         // TLC 1.7.4 evaluates the arguments of an operator it expands.
         if (is174) {
-          args
-            .filter(
-              (argument) => argument.kind !== "Lambda" && argument.kind !== "OperatorReference",
-            )
-            .forEach((argument) => evaluate(argument, context));
+          for (const argument of args.filter(
+            (innerArgument) =>
+              innerArgument.kind !== "Lambda" && innerArgument.kind !== "OperatorReference",
+          ))
+            evaluate(argument, context);
         }
         return expand(
           operator.body,

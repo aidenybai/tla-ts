@@ -420,10 +420,10 @@ export class Fm {
 
   private sortCandidates() {
     const costs: [number, number][] = [];
-    this.forbidden.forEach((isForbidden, variable) => {
-      if (!isForbidden)
+    for (let variable = 0; variable < this.forbidden.length; variable++) {
+      if (!this.forbidden[variable])
         costs.push([variable, this.lowers[variable].length * this.uppers[variable].length]);
-    });
+    }
     const isLess = (first: [number, number], second: [number, number]) => {
       if (first[1] === 0) return second[1] > 0 || first[0] < second[0];
       if (second[1] === 0) return false;

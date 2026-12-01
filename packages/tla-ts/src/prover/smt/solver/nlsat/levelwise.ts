@@ -381,9 +381,8 @@ export class Levelwise {
   private computeSideMask() {
     if (this.lowerRf === UNSET) return;
     while (this.sideMask.length < this.levelPs.size) this.sideMask.push(0);
-    this.rootFunctions.forEach((rootFunction, index) => {
-      this.sideMask[rootFunction.psIndex] |= index <= this.lowerRf ? 1 : 2;
-    });
+    for (let index = 0; index < this.rootFunctions.length; index++)
+      this.sideMask[this.rootFunctions[index].psIndex] |= index <= this.lowerRf ? 1 : 2;
   }
 
   private getBoundIndex(rootFunctionIndex: number) {
@@ -486,11 +485,12 @@ export class Levelwise {
     });
     if (value.value instanceof Rational) {
       const closest = this.am.isolateRootsClosest(this.pm, p, values, value.value);
-      closest.roots.forEach((root, index) => {
+      for (let index = 0; index < closest.roots.length; index++) {
+        const root = closest.roots[index];
         (this.am.compare(root, value) <= 0 ? lower : upper).push(
           mkRootFunction(root, closest.indices[index]),
         );
-      });
+      }
       return closest.roots.length > 0;
     }
     const roots = this.am.isolateRoots(this.pm, p, values);

@@ -212,7 +212,7 @@ export const createScopedOverrides = (
 
 export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): AppliedConfig => {
   for (const assignment of config.constants) {
-    assignment.args?.forEach(createModelValues);
+    for (const argument of assignment.args ?? []) createModelValues(argument);
     createModelValues(assignment.value);
   }
   const getRootKey = (name: string) => linked.rootKeys.get(name) ?? name;
@@ -464,9 +464,8 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     }
     const forwarded = values.get(`!${target}`);
     if (forwarded) setValue({ name }, forwarded.value, [getRootKey(name)]);
-    tables
-      .get(`!${target}`)
-      ?.rows.forEach((row) => [...(row.args ?? []), row.value].forEach(toConstantValue));
+    for (const row of tables.get(`!${target}`)?.rows ?? [])
+      for (const value of [...(row.args ?? []), row.value]) toConstantValue(value);
     const targetArity = getTargetArity(target);
     const arity = linked.root.constants.find((constant) => constant.name === name)?.arity;
     if (targetArity !== undefined && targetArity !== arity) throw createArityError(name, target);
@@ -488,21 +487,21 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
   }
   const substitutions = new Map<string, string>();
   const rootSubstituted = new Set<string>();
-  lastSubstitutions
-    .filter((substitution) => !values.has(`!${substitution.target}`))
-    .forEach((substitution) => {
-      const targetKey = getRootKey(substitution.target);
-      const builtin = linked.builtins.get(targetKey);
-      for (const key of getSubstitutedKeys(substitution)) {
-        if (builtin !== undefined && builtin.arity > 0 && getKeyArity(key) === 0) {
-          setOperator(key, { ...builtin, arity: 0, isLazy: true, evaluateLazy: undefined });
-        } else {
-          // Deviation from TLC: TLC applies a [Mod] <- only where an expression refers to the name, not to a definition the configuration names.
-          substitutions.set(key, targetKey);
-          if (substitution.module === undefined) rootSubstituted.add(key);
-        }
+  for (const substitution of lastSubstitutions.filter(
+    (innerSubstitution) => !values.has(`!${innerSubstitution.target}`),
+  )) {
+    const targetKey = getRootKey(substitution.target);
+    const builtin = linked.builtins.get(targetKey);
+    for (const key of getSubstitutedKeys(substitution)) {
+      if (builtin !== undefined && builtin.arity > 0 && getKeyArity(key) === 0) {
+        setOperator(key, { ...builtin, arity: 0, isLazy: true, evaluateLazy: undefined });
+      } else {
+        // Deviation from TLC: TLC applies a [Mod] <- only where an expression refers to the name, not to a definition the configuration names.
+        substitutions.set(key, targetKey);
+        if (substitution.module === undefined) rootSubstituted.add(key);
       }
-    });
+    }
+  }
   for (const key of Array.from(substitutions.keys())) constants.delete(key);
   const overriddenOperatorConstants = new Map(
     linked.root.constants

@@ -898,22 +898,16 @@ const checkLabel = (
     }
     return isLegal;
   });
-  legal
-    .filter((param, index) => legal.indexOf(param) !== index)
-    .forEach((param) =>
-      unit.errors.push({
-        location,
-        message: `Repeated formal parameter ${param} \nin label \`${label.name}'.`,
-      }),
-    );
-  unit.labelParams
-    .filter((param) => !legal.includes(param))
-    .forEach((param) =>
-      unit.errors.push({
-        location,
-        message: `Label ${label.name} must contain formal parameter \`${param}'.`,
-      }),
-    );
+  for (const param of legal.filter((innerParam, index) => legal.indexOf(innerParam) !== index))
+    unit.errors.push({
+      location,
+      message: `Repeated formal parameter ${param} \nin label \`${label.name}'.`,
+    });
+  for (const param of unit.labelParams.filter((innerParam) => !legal.includes(innerParam)))
+    unit.errors.push({
+      location,
+      message: `Label ${label.name} must contain formal parameter \`${param}'.`,
+    });
   const extra = [
     ...new Set(legal.filter((param) => !unit.labelParams.includes(param))),
     ...label.params.filter((param) => !legal.includes(param)),
@@ -3123,26 +3117,24 @@ const checkSubstitutions = (
     };
     return [{ declaration, symbol, expression }];
   });
-  implicit
-    .filter((item) => item.declaration.arity === 0)
-    .forEach((item) => {
-      const symbol = item.symbol;
-      const arity =
-        symbol.kind === "Instance"
+  for (const item of implicit.filter((innerItem) => innerItem.declaration.arity === 0)) {
+    const symbol = item.symbol;
+    const arity =
+      symbol.kind === "Instance"
+        ? undefined
+        : getSymbolArity(item.expression, item.declaration.name, scope, unit);
+    const message =
+      symbol.kind === "Instance"
+        ? "Module instance identifier where operator should be."
+        : !arity || symbol.kind === "Parameter" || symbol.kind === "Theorem"
           ? undefined
-          : getSymbolArity(item.expression, item.declaration.name, scope, unit);
-      const message =
-        symbol.kind === "Instance"
-          ? "Module instance identifier where operator should be."
-          : !arity || symbol.kind === "Parameter" || symbol.kind === "Theorem"
-            ? undefined
-            : symbol.kind === "Definition"
-              ? `Wrong number of arguments (0) given to operator '${resolveSynonym(item.declaration.name)}', \nwhich requires ${arity} arguments.`
-              : "Operator used with the wrong number of arguments.";
-      if (message && instanceRange) {
-        unit.errors.push({ location: formatRange(instanceRange), message });
-      }
-    });
+          : symbol.kind === "Definition"
+            ? `Wrong number of arguments (0) given to operator '${resolveSynonym(item.declaration.name)}', \nwhich requires ${arity} arguments.`
+            : "Operator used with the wrong number of arguments.";
+    if (message && instanceRange) {
+      unit.errors.push({ location: formatRange(instanceRange), message });
+    }
+  }
   const substitutions = new Map<string, Expression>();
   for (const substitution of instance.substitutions) {
     const name = substitution.name;
@@ -3165,37 +3157,37 @@ const checkSubstitutions = (
       });
     }
   }
-  implicit
-    .filter((item) => !substitutions.has(item.declaration.name))
-    .forEach((item) => {
-      const arity =
-        item.declaration.arity === 0
-          ? 0
-          : item.symbol.kind === "Instance"
-            ? item.symbol.arity
-            : getSymbolArity(item.expression, item.declaration.name, scope, unit);
-      if (
-        (arity !== item.declaration.arity ||
-          (item.declaration.arity > 0 &&
-            // Deviation from SANY: Generator#checkSubstitutionForCorrectArity accepts a module instance of the right arity, and level checking the substitute then throws a NullPointerException.
-            (hasOperatorParam(item.declaration.name) || item.symbol.kind === "Instance"))) &&
-        instanceRange
-      ) {
-        reportArity(item.declaration, formatRange(instanceRange));
-      }
-      substitutions.set(item.declaration.name, item.expression);
-    });
-  declarations
-    .filter((declaration) => !substitutions.has(declaration.name))
-    .forEach((declaration) => {
-      const declared = declaration.location.range;
-      if (instanceRange && declared) {
-        unit.errors.push({
-          location: formatRange(instanceRange),
-          message: `Substitution missing for symbol ${resolveSynonym(declaration.name)} declared at ${formatRange(declared)} \nand instantiated in module ${instancer}.`,
-        });
-      }
-    });
+  for (const item of implicit.filter(
+    (innerItem) => !substitutions.has(innerItem.declaration.name),
+  )) {
+    const arity =
+      item.declaration.arity === 0
+        ? 0
+        : item.symbol.kind === "Instance"
+          ? item.symbol.arity
+          : getSymbolArity(item.expression, item.declaration.name, scope, unit);
+    if (
+      (arity !== item.declaration.arity ||
+        (item.declaration.arity > 0 &&
+          // Deviation from SANY: Generator#checkSubstitutionForCorrectArity accepts a module instance of the right arity, and level checking the substitute then throws a NullPointerException.
+          (hasOperatorParam(item.declaration.name) || item.symbol.kind === "Instance"))) &&
+      instanceRange
+    ) {
+      reportArity(item.declaration, formatRange(instanceRange));
+    }
+    substitutions.set(item.declaration.name, item.expression);
+  }
+  for (const declaration of declarations.filter(
+    (innerDeclaration) => !substitutions.has(innerDeclaration.name),
+  )) {
+    const declared = declaration.location.range;
+    if (instanceRange && declared) {
+      unit.errors.push({
+        location: formatRange(instanceRange),
+        message: `Substitution missing for symbol ${resolveSynonym(declaration.name)} declared at ${formatRange(declared)} \nand instantiated in module ${instancer}.`,
+      });
+    }
+  }
   const getOrder = (name: string) => {
     const index = implicit.findIndex((item) => item.declaration.name === name);
     return index === -1 ? implicit.length : index;
@@ -3498,9 +3490,8 @@ export const resolveModule = (
       ),
       ...module.instances.map((instance) =>
         createCheck(instance.location, undefined, false, (inner) => {
-          unit.instanced
-            .get(instance)
-            ?.forEach((symbol, name) => bindModuleName(bindings, name, symbol, inner));
+          for (const [name, symbol] of unit.instanced.get(instance) ?? [])
+            bindModuleName(bindings, name, symbol, inner);
           if (instance.name !== undefined) {
             bindModuleName(bindings, instance.name, getInstanceBinding(instance), inner);
           }

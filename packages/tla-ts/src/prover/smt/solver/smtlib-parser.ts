@@ -3135,12 +3135,13 @@ export const createSmtlibReader = (
     const names: string[] = [];
     const arities: number[] = [];
     const parameterNames: string[] = [];
-    declaration.items.forEach((item, index) => {
+    for (let index = 0; index < declaration.items.length; index++) {
+      const item = declaration.items[index];
       if (!isSmt26) {
         parameterNames.push(
           expectSymbol(item, "invalid sort parameter, symbol or ')' expected", item).text,
         );
-        return;
+        continue;
       }
       const sortDeclaration = expectListNext(item, "invalid sort declaration, '(' expected");
       const name = expectSymbol(
@@ -3165,14 +3166,15 @@ export const createSmtlibReader = (
       );
       if (sortDeclaration.items.length > 2)
         throw new SmtParseError("invalid sort declaration, ')' expected", sortDeclaration.items[2]);
-    });
+    }
     useManager(list.items[2] ?? list.end);
     const bodies = expectListNext(
       list.items[2] ?? list.end,
       "invalid datatype declaration, '(' expected",
     );
     if (!isSmt26)
-      bodies.items.forEach((item, index) => {
+      for (let index = 0; index < bodies.items.length; index++) {
+        const item = bodies.items[index];
         const datatype = expectListNext(item, "invalid datatype declaration, '(' or ')' expected");
         const name = expectSymbol(
           datatype.items[0],
@@ -3181,7 +3183,7 @@ export const createSmtlibReader = (
         ).text;
         datatypeIndexes.set(name, index);
         names.push(name);
-      });
+      }
     const refs: DatatypeRefs = { missing: [], psorts: new Map() };
     const bindings = bindSortParameters(parameterNames);
     const typeParameters = Array.from({ length: bindings.size }, (_unused, index) =>
