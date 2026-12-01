@@ -1,48 +1,67 @@
 ---
 name: state-diagram
-description: Draw every state a TypeScript file or TLA+ spec can reach as one diagram, checked by tla-ts with no JVM. Use when asked for a state diagram, state machine, statechart or flow of some code, or to see how a bug is reached.
+description: Draw how a TypeScript file or TLA+ spec moves between states as a Mermaid statechart, in the user's words, checked by tla-ts with no JVM. Use when asked for a state diagram, statechart or state machine of some code, or to show how a bug is reached.
 ---
 
 # State diagram
 
-`state-diagram.ts` checks a file with tla-ts and writes one HTML page. The page shows each state as a box and each step as a labelled arrow. A broken rule shows in red: the state that breaks it and the steps that lead there.
+You write the chart. tla-ts checks it against the code and marks what breaks.
+
+`state-diagram.ts` runs tla-ts on a file, finds every state the code can reach, and asks your view what to call each one. It writes `chart.mmd`, a Mermaid `stateDiagram-v2`, and `report.md`, with the shortest path to each rule that breaks.
 
 ## Steps
 
 1. Install tla-ts in the project if `npx tla-ts` doesn't find it: `npm install --save-dev tla-ts`.
-2. Run the script on the file, with Node 22.18 or later:
+2. Read the file. Each exported function is a step. Each exported function that returns a boolean is a rule.
+3. Write a view beside the file, as described below.
+4. Run the script with Node 22.18 or later:
 
    ```sh
-   node <this skill's folder>/state-diagram.ts src/cart.ts --out cart.html
+   node <this skill's folder>/state-diagram.ts src/checkout.ts --view src/checkout-view.ts --out <scratch folder>
    ```
 
-   It prints the verdict, the number of states, and the path of the page.
-3. Tell the user the verdict and the path of the page.
+5. Read `report.md` and `chart.mmd`. Revise the view until the chart has about 20 arrows or fewer and reads without the code.
+6. Show the user `chart.mmd` in a `mermaid` code block. Give one line per broken rule with the numbered path from `report.md`.
 
-## Grouping
+## Write the view
 
-The script groups states by a fixed rule, so the same file always gives the same diagram.
-
-- It groups by the variables that only hold strings or booleans, such as `status`. Each box is named by the string values and by the booleans that are true.
-- It drops a variable when the others already decide it.
-- If the file has no such variable, it groups by the number variable with the fewest values.
-- The page says which variables it grouped by.
-
-## Views
-
-Write a view only when the user asks for different boxes or names. A view names each state itself and replaces the rule. Commit it beside the source, so later runs stay the same.
+A view is a module that names what the user sees. The script calls it once per state and once per step.
 
 ```ts
-// cart-view.ts
-export default (variables: Record<string, string>) =>
-  variables.paid === "TRUE" ? "Paid" : variables.items === "<<>>" ? "Empty" : "Has items";
+export const title = "Checkout";
+
+export const state = (checkout) =>
+  checkout.status === "cart" ? (checkout.items === 0 ? "Empty cart" : "Cart with items") : "Paid";
+
+export const step = (action, before, after) =>
+  action === "pay" && before.status === "declined" ? "you try the card again" : "you pay";
+
+export const group = (checkout) => (checkout.status === "cart" ? "shopping" : "payment");
+
+export const colors = { shopping: "blue", payment: "yellow" };
 ```
 
-```sh
-node <this skill's folder>/state-diagram.ts src/cart.ts --view cart-view.ts --out cart.html
-```
+- `state(variables)` returns the state's name. States with the same name merge into one box. Return an array, such as `["Order", "Paid"]`, to draw a state inside a parent state.
+- `step(action, before, after)` returns the arrow's label. Return `null` to hide a step. Without it, the arrow shows the function's name.
+- `group(variables)` returns a phase. `colors` gives each phase one of `blue`, `orange`, `purple`, `yellow`, `teal`, `tan` or `pink`.
+- The variables are the file's top-level `let` and `const` values. A string is a string, a number is a number, an array and a `Set` are arrays, and a `Map` and an object are objects.
 
-- The view gets every variable as TLA+ text: `"3"`, `"TRUE"`, `"\"open\""`, `"<<1, 2>>"`. Hover a box in a diagram to see the exact text.
-- Name states for what the user would call them, such as `Loading` or `Paid`. Do not name them after variable values.
-- Keep states apart when a rule treats them differently. If the red state merges with a passing state, the box hides the bug.
-- A step between two states with the same name is not drawn.
+Follow these rules when you write it:
+
+- Name a state for what the user sees or cares about, such as "Charging the card". Do not use variable names.
+- Label an arrow with what happens, such as "the bank declines". Do not use function names.
+- Keep a state that breaks a rule apart from the states that pass. The chart marks a box `breaks` when every state in it breaks a rule, and `mayBreak` when only some do. Split a `mayBreak` box.
+- Never hide a step on a bug path. List every hidden step when you hand off.
+- Make `state`, `step` and `group` depend only on their arguments.
+
+## Read the chart
+
+- A red box breaks a rule. A box with a red outline is on the shortest path to it.
+- An orange box holds some states that break a rule and some that pass.
+- A step that stays inside one box is not drawn.
+- The check goes on past a broken rule, so the chart shows the states after a bug too.
+- A state with no step out is drawn as an end state. tla-ts does not report it as a deadlock here.
+
+## Render an image
+
+Mermaid text renders where Markdown does. For an SVG, install `pele@1.9.0` outside the repo and call `render(text, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 })` on `chart.mmd`.

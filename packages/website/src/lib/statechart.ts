@@ -1,4 +1,4 @@
-import { getLayout } from "../../../../skills/state-diagram/layout";
+import { getLayout } from "./chart-layout";
 import type { Search } from "./search";
 
 export const getStatechart = (search: Search) => {
