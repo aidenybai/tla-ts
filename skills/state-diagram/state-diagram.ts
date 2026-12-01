@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 // eslint-disable-next-line import/extensions
-import { drawChart, getCurve, startViewer, type StateDetail } from "./draw.ts";
+import { DOTS, drawChart, getCurve, startViewer, type StateDetail } from "./draw.ts";
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
 type Variables = Record<string, Value>;
@@ -22,6 +22,7 @@ interface View {
 interface ModelState {
   id: string;
   text: string;
+  lines: string[];
   variables: Variables;
   isStart: boolean;
 }
@@ -46,6 +47,7 @@ const COLORS: Record<string, string> = {
   tan: "#e5d9ce",
   pink: "#ffcbe6",
 };
+const MOST_ARROWS = 20;
 const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
 const VIOLATION = /^Error: (?:Invariant (\S+) is violated|Deadlock reached)\.$/;
@@ -143,6 +145,7 @@ for (const line of graph.split("\n")) {
   states.set(state[1], {
     id: state[1],
     text: assignments.join(", "),
+    lines: assignments,
     variables: Object.fromEntries(
       assignments.map((assignment) => {
         const [name, ...value] = assignment.split(" = ");
@@ -266,7 +269,13 @@ const chart = [
 
 const getLabel = (text: string) =>
   getPath(
-    states.get(idsByText.get(text) ?? "") ?? { id: "", text, variables: {}, isStart: false },
+    states.get(idsByText.get(text) ?? "") ?? {
+      id: "",
+      text,
+      lines: [],
+      variables: {},
+      isStart: false,
+    },
   ).join(" / ");
 const report = [
   `# ${title}`,
@@ -276,6 +285,12 @@ const report = [
     : `${bugPaths.length} ${bugPaths.length === 1 ? "rule breaks" : "rules break"}: ${bugPaths.map((trace) => trace.rule).join(", ")}.`,
   "",
   `${states.size} model states, drawn as ${members.size} chart states and ${arrows.size} arrows.`,
+  ...(arrows.size > MOST_ARROWS
+    ? [
+        "",
+        `The chart is too busy to read. Coarsen state() until it has ${MOST_ARROWS} arrows or fewer.`,
+      ]
+    : []),
   ...bugPaths.flatMap((trace) => [
     "",
     `## ${trace.rule}`,
@@ -347,15 +362,80 @@ const svg = drawChart(
   view.colors ?? {},
 );
 const MOST_DETAIL_STATES = 40;
+const MOST_VALUES = 6;
+const labelsById = new Map(
+  [...members.keys()].map((key): [string, string] => {
+    const name: string[] = JSON.parse(key);
+    return [chartIds.get(key) ?? "", name.join(" / ")];
+  }),
+);
 const details: Record<string, StateDetail> = Object.fromEntries(
   [...members].map((member) => {
-    const name: string[] = JSON.parse(member[0]);
+    const id = chartIds.get(member[0]) ?? "";
+    const rules = [
+      ...new Set(member[1].flatMap((state) => [...(brokenRules.get(state.id) ?? [])])),
+    ];
+    const groups = new Set(member[1].map((state) => view.group?.(state.variables) ?? ""));
+    const phase = groups.size === 1 ? ([...groups].at(0) ?? "") : "";
+    const names = [
+      ...new Set(member[1].flatMap((state) => state.lines.map((line) => line.split(" = ")[0]))),
+    ];
+    const getSteps = (isOutgoing: boolean) =>
+      [...arrows].flatMap((arrow) => {
+        const ends = arrow[0].split(" --> ");
+        if (ends[isOutgoing ? 0 : 1] !== id) return [];
+        const stateId = ends[isOutgoing ? 1 : 0];
+        return [
+          {
+            label: [...arrow[1]].join(", "),
+            stateId,
+            state: labelsById.get(stateId) ?? "",
+            isOnBugPath: bugSteps.has(arrow[0]),
+          },
+        ];
+      });
     return [
-      chartIds.get(member[0]) ?? "",
+      id,
       {
-        label: name.join(" / "),
-        rules: [...new Set(member[1].flatMap((state) => [...(brokenRules.get(state.id) ?? [])]))],
-        states: member[1].slice(0, MOST_DETAIL_STATES).map((state) => state.text),
+        label: labelsById.get(id) ?? "",
+        phase,
+        color: DOTS[view.colors?.[phase] ?? ""] ?? "currentColor",
+        rules,
+        bugPath:
+          rules.length === 0
+            ? []
+            : (bugPaths.find((trace) => rules.includes(trace.rule))?.texts ?? []).map((text) =>
+                getPath(
+                  states.get(idsByText.get(text) ?? "") ?? {
+                    id: "",
+                    text,
+                    lines: [],
+                    variables: {},
+                    isStart: false,
+                  },
+                ).join(" / "),
+              ),
+        variables: names.map((name) => {
+          const values = [
+            ...new Set(
+              member[1].flatMap((state) =>
+                state.lines.flatMap((line) =>
+                  line.startsWith(`${name} = `) ? [line.slice(name.length + 3)] : [],
+                ),
+              ),
+            ),
+          ];
+          return {
+            name,
+            values:
+              values.length > MOST_VALUES
+                ? [...values.slice(0, MOST_VALUES), `+${values.length - MOST_VALUES} more`]
+                : values,
+          };
+        }),
+        leadsTo: getSteps(true),
+        reachedFrom: getSteps(false),
+        states: member[1].slice(0, MOST_DETAIL_STATES).map((state) => state.lines.join("\n")),
         total: member[1].length,
       },
     ];
@@ -390,11 +470,32 @@ p { margin: 0; }
 .controls button { width: 32px; height: 32px; border: 0; background: none; color: var(--faint); font-size: 16px; line-height: 1; cursor: pointer; }
 .controls button:hover { color: var(--foreground); }
 .controls button + button { box-shadow: 0 -1px 0 var(--ring); }
-.detail { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; z-index: 2; box-sizing: border-box; width: min(320px, calc(100% - 24px)); padding: 16px; overflow-y: auto; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgb(0 0 0 / 0.08); cursor: auto; user-select: text; }
-.detail h2 { margin: 0 28px 2px 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 20px; }
-.detail .broken { color: var(--destructive); }
-.detail ul { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
-.detail li { padding: 8px 10px; border-radius: 8px; box-shadow: 0 0 0 1px var(--ring); color: var(--foreground); font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); z-index: 2; box-sizing: border-box; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 12px 32px rgb(0 0 0 / 0.12); font-size: 13px; line-height: 18px; cursor: auto; user-select: text; }
+.detail header { position: static; padding: 14px 44px 12px 16px; pointer-events: auto; }
+.detail h2 { margin: 0; color: var(--foreground); font-size: 15px; font-weight: 500; line-height: 20px; }
+.detail .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 4px; }
+.detail .phase { display: inline-flex; gap: 6px; align-items: center; color: var(--foreground); }
+.detail .dot { width: 7px; height: 7px; border-radius: 50%; }
+.detail section { padding: 12px 16px 14px; box-shadow: 0 -1px 0 var(--ring); }
+.detail h3 { margin: 0 0 6px; color: var(--faint); font-size: 11px; font-weight: 500; letter-spacing: 0.04em; line-height: 16px; text-transform: uppercase; }
+.detail .broken h3, .detail .rule { color: var(--destructive); }
+.detail ol { margin: 6px 0 0; padding-left: 20px; color: var(--foreground); }
+.detail ol li:last-child { color: var(--destructive); }
+.detail ul { margin: 0; padding: 0; list-style: none; }
+.detail .steps { display: grid; gap: 2px; margin: 0 -8px; }
+.detail .steps button { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: baseline; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--faint); font: inherit; text-align: left; cursor: pointer; }
+.detail .steps button:hover { background: color-mix(in oklab, var(--foreground) 6%, transparent); }
+.detail .steps .step-state { color: var(--foreground); }
+.detail .steps .bug, .detail .steps .bug .step-state { color: var(--destructive); }
+.detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.detail dt { color: var(--faint); }
+.detail dd { margin: 0; color: var(--foreground); overflow-wrap: anywhere; }
+.detail dd.varies { color: var(--faint); }
+.detail details { margin-top: 10px; }
+.detail summary { color: var(--faint); cursor: pointer; }
+.detail summary:hover { color: var(--foreground); }
+.detail .raw { display: grid; gap: 6px; margin-top: 8px; }
+.detail .raw li { padding: 8px 10px; border-radius: 8px; box-shadow: 0 0 0 1px var(--ring); color: var(--foreground); font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .detail-close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); font-size: 18px; line-height: 1; cursor: pointer; }
 .detail-close:hover { color: var(--foreground); }
 </style>

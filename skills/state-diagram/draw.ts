@@ -53,7 +53,7 @@ interface Curve {
   isOnBugPath: boolean;
 }
 
-const DOTS: Record<string, string> = {
+export const DOTS: Record<string, string> = {
   blue: "#3b82f6",
   orange: "#f97316",
   purple: "#8b5cf6",
@@ -217,9 +217,22 @@ export const getCurve = (
   };
 };
 
+export interface DetailStep {
+  label: string;
+  stateId: string;
+  state: string;
+  isOnBugPath: boolean;
+}
+
 export interface StateDetail {
   label: string;
+  phase: string;
+  color: string;
   rules: string[];
+  bugPath: string[];
+  variables: { name: string; values: string[] }[];
+  leadsTo: DetailStep[];
+  reachedFrom: DetailStep[];
   states: string[];
   total: number;
 }
@@ -352,6 +365,13 @@ export const startViewer = (
     );
   };
 
+  const make = (tag: string, className: string, text: string, children: Node[]) => {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (text !== "") element.textContent = text;
+    element.append(...children);
+    return element;
+  };
   let selected: SVGGElement | null = null;
   const select = (cell: SVGGElement | null) => {
     selected?.classList.remove("selected");
@@ -360,26 +380,95 @@ export const startViewer = (
     panel.hidden = cell === null || detail === undefined;
     if (cell === null || detail === undefined) return;
     cell.classList.add("selected");
-    const heading = document.createElement("h2");
-    heading.textContent = detail.label;
-    const count = document.createElement("p");
-    count.textContent =
-      detail.total === 1 ? "1 state behind this box" : `${detail.total} states behind this box`;
-    const rules = detail.rules.map((rule) => {
-      const line = document.createElement("p");
-      line.className = "broken";
-      line.textContent = `✕ breaks ${rule}`;
-      return line;
-    });
-    const list = document.createElement("ul");
-    list.append(
-      ...detail.states.map((text) => {
-        const item = document.createElement("li");
-        item.textContent = text.replaceAll(", ", "\n");
-        return item;
-      }),
+    const reveal = (stateId: string) => {
+      const target = cells.find((found) => found.dataset.state === stateId);
+      if (target === undefined) return;
+      const room = canvas.clientWidth - panel.offsetWidth;
+      view.left =
+        room / 2 - Number(target.dataset.x) * view.scale - chart.viewBox.baseVal.x * -view.scale;
+      view.top =
+        canvas.clientHeight / 2 -
+        (Number(target.dataset.top) - chart.viewBox.baseVal.y) * view.scale;
+      applyView(true);
+      select(target);
+    };
+    const getSteps = (title: string, steps: DetailStep[], arrow: string) =>
+      steps.length === 0
+        ? []
+        : [
+            make("section", "", "", [
+              make("h3", "", title, []),
+              make(
+                "ul",
+                "steps",
+                "",
+                steps.map((step) => {
+                  const row = make("button", step.isOnBugPath ? "bug" : "", "", [
+                    make("span", "step-label", step.label, []),
+                    make("span", "step-arrow", arrow, []),
+                    make("span", "step-state", step.state, []),
+                  ]);
+                  row.addEventListener("click", () => reveal(step.stateId));
+                  return make("li", "", "", [row]);
+                }),
+              ),
+            ]),
+          ];
+    const dot = make("span", "dot", "", []);
+    dot.style.background = detail.color;
+    const raw = make("details", "", "", [
+      make("summary", "", detail.total === 1 ? "The 1 state" : `All ${detail.total} states`, []),
+      make(
+        "ul",
+        "raw",
+        "",
+        detail.states.map((text) => make("li", "", text, [])),
+      ),
+    ]);
+    panel.querySelector(".detail-body")?.replaceChildren(
+      make("header", "", "", [
+        make("h2", "", detail.label, []),
+        make("p", "meta", "", [
+          ...(detail.phase === "" ? [] : [make("span", "phase", "", [dot, detail.phase])]),
+          make("span", "", detail.total === 1 ? "1 state" : `${detail.total} states merged`, []),
+        ]),
+      ]),
+      ...(detail.rules.length === 0
+        ? []
+        : [
+            make("section", "broken", "", [
+              make("h3", "", "Breaks", []),
+              ...detail.rules.map((rule) => make("p", "rule", `✕ ${rule}`, [])),
+              make(
+                "ol",
+                "",
+                "",
+                detail.bugPath.map((name) => make("li", "", name, [])),
+              ),
+            ]),
+          ]),
+      ...getSteps("Leads to", detail.leadsTo, "→"),
+      ...getSteps("Reached from", detail.reachedFrom, "←"),
+      make("section", "", "", [
+        make("h3", "", "Variables", []),
+        make(
+          "dl",
+          "",
+          "",
+          detail.variables.flatMap((variable) => [
+            make("dt", "", variable.name, []),
+            make(
+              "dd",
+              variable.values.length > 1 ? "varies" : "",
+              variable.values.join("  ·  "),
+              [],
+            ),
+          ]),
+        ),
+        raw,
+      ]),
     );
-    panel.querySelector(".detail-body")?.replaceChildren(heading, count, ...rules, list);
+    panel.scrollTop = 0;
   };
 
   let dragged: SVGGElement | null = null;
@@ -504,9 +593,24 @@ export const drawChart = (
       ranks.set(arrow.toId, Math.max(ranks.get(arrow.toId) ?? 0, (ranks.get(id) ?? 0) + 1));
     }
   }
-  const getRank = (id: string) => ranks.get(id) ?? 0;
+  const depths = new Map(states.filter((state) => state.isStart).map((state) => [state.id, 0]));
+  const queue = [...depths.keys()];
+  for (let index = 0; index < queue.length; index++) {
+    for (const arrow of outgoing.get(queue[index]) ?? []) {
+      if (depths.has(arrow.toId)) continue;
+      depths.set(arrow.toId, (depths.get(queue[index]) ?? 0) + 1);
+      queue.push(arrow.toId);
+    }
+  }
+  const getStretch = (levels: Map<string, number>) =>
+    arrows.reduce((total, arrow) => {
+      const drop = Math.abs((levels.get(arrow.toId) ?? 0) - (levels.get(arrow.fromId) ?? 0));
+      return total + (drop === 0 ? 1 : drop - 1);
+    }, 0);
+  const levels = getStretch(depths) * 2 < getStretch(ranks) ? depths : ranks;
+  const getRank = (id: string) => levels.get(id) ?? 0;
 
-  const rows = Array.from({ length: Math.max(...ranks.values()) + 2 }, (): Cell[] => []);
+  const rows = Array.from({ length: Math.max(...levels.values()) + 2 }, (): Cell[] => []);
   const cards = new Map(
     states.map((state) => {
       const cell: Cell = {
