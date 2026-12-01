@@ -731,6 +731,11 @@ const closeType = (type: Type, path: Type[] = []): Type => {
   // A function built lazily is only applied, never compared or stored.
   if (resolved.kind === "Lambda") return unsupported();
   if (resolved.kind === "Rec" && resolved.shapes.length === 0) return unsupported();
+  // TLC fails to compare a function on an interval with one whose domain holds a model value, and
+  // compares two functions on other domains, so whether it fails depends on how each was built.
+  if (resolved.kind === "Map" && resolveType(resolved.keys.element).kind === "Mix") {
+    return unsupported();
+  }
   if (resolved.kind === "Var") {
     const integer = createInt();
     resolved.target = integer;

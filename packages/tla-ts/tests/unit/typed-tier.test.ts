@@ -417,6 +417,14 @@ describe("typed tier matches TLC", () => {
     ]);
   });
 
+  it("reports TLC's error comparing a function on an interval with one on model values", async () => {
+    const result = await checkFixture("MixedKeys", true);
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to compare an integer with non-integer:\nm1.",
+    ]);
+  });
+
   it.each([
     [
       "MismatchedFilter",
