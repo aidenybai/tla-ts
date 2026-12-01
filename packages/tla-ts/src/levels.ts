@@ -722,7 +722,7 @@ const getRecursiveSections = (
 
   const walkUnits = (
     units: ModuleUnit[],
-    getInstanceSymbols: (instance: Instance) => Definition[],
+    getInnerInstanceSymbols: (instance: Instance) => Definition[],
   ) => {
     const recursiveDefinitions = new Map<string, Definition[]>();
     units.forEach((unit) => {
@@ -744,7 +744,7 @@ const getRecursiveSections = (
       if (unit.kind === "Instance" && pendingCount > 0) {
         // SANY puts the definitions an INSTANCE creates, but not its theorems, in the recursive section open where it is written.
         const isRechecked = (pending[depth] ??= new Set()).size > 0;
-        getInstanceSymbols(unit.instance).forEach((definition) =>
+        getInnerInstanceSymbols(unit.instance).forEach((definition) =>
           sections.at(-1)?.members.push({ definition, scope: getScope(), isRechecked }),
         );
       }
@@ -1944,11 +1944,11 @@ export const createLevelAnalyzer = (context: LevelContext) => {
   };
 
   const analyzeInstance = (
-    substitutes: InstanceSubstitutes,
+    innerSubstitutes: InstanceSubstitutes,
     instanced: ModuleLevels,
     scope: Scope,
   ) => {
-    const operands = getSubstitutes(substitutes, scope);
+    const operands = getSubstitutes(innerSubstitutes, scope);
     const substituted = createData();
     addSubstitutedLevels(
       substituted,
@@ -1961,7 +1961,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       instanced,
     );
     operands.forEach((operand) => mergeConstraints(substituted, operand.data));
-    const isParam = (name: string) => substitutes.params.some((param) => param.name === name);
+    const isParam = (name: string) => innerSubstitutes.params.some((param) => param.name === name);
     const data = createData();
     substituted.constraints.forEach((level, name) => {
       if (!isParam(name)) data.constraints.set(name, level);

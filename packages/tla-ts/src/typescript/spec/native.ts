@@ -992,19 +992,19 @@ export const getNativeFunctions = (
   };
 
   const isDeclaredOnce = (body: ts.Node, name: string) => {
-    let count = 0;
+    let innerCount = 0;
     const visit = (node: ts.Node): void => {
       if (
         (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isBindingElement(node)) &&
         ts.isIdentifier(node.name) &&
         node.name.text === name
       ) {
-        count += 1;
+        innerCount += 1;
       }
       ts.forEachChild(node, visit);
     };
     visit(body);
-    return count === 1;
+    return innerCount === 1;
   };
 
   const isExiting = (statement: ts.Statement): boolean =>

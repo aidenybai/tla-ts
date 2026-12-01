@@ -717,8 +717,8 @@ const loadFiles = (
     const found = preparsed.get(path);
     if (found !== undefined) return found;
     const analysis = parseCommonJs(text);
-    const names = new Set(analysis.exports);
-    preparsed.set(path, names);
+    const innerNames = new Set(analysis.exports);
+    preparsed.set(path, innerNames);
     for (const reexport of analysis.reexports) {
       const call = ts.createSourceFile(
         path,
@@ -737,10 +737,10 @@ const loadFiles = (
       const target = getRealPath(resolved);
       const targetText = readFile(target);
       if (getKind(target, targetText) === "commonjs" || target.endsWith(".js")) {
-        preparse(target, targetText).forEach((name) => names.add(name));
+        preparse(target, targetText).forEach((name) => innerNames.add(name));
       }
     }
-    return names;
+    return innerNames;
   };
   const facades = new Map<string, string>();
   const prepare = (path: string) => {
@@ -764,8 +764,13 @@ const loadFiles = (
               : "module";
     // Node reads a hashbang as a comment.
     const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
-    const isModule = kind !== "script" && kind !== "commonjs";
-    const transpiled = transpile(code, path, isModule, kind === "commonjs" ? WRAPPER : undefined);
+    const isInnerModule = kind !== "script" && kind !== "commonjs";
+    const transpiled = transpile(
+      code,
+      path,
+      isInnerModule,
+      kind === "commonjs" ? WRAPPER : undefined,
+    );
     const written = getSpecifiers(
       kind === "commonjs" && !/\.[cm]?ts$/.test(path)
         ? parseFile(path, text)
@@ -773,7 +778,7 @@ const loadFiles = (
       kind,
     );
     const sourceFile = record(
-      parse(transpiled.code, path, isModule),
+      parse(transpiled.code, path, isInnerModule),
       path,
       names,
       kind === "commonjs",
@@ -1051,7 +1056,7 @@ const getHostParseDate = (text: string, words: ReadonlySet<string>, realm: HostR
     ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
     "[object Object]",
   ]);
-  return `HostParseDate(u) ==\n  CASE ${[...strings].map((string) => `u = ${getUnitsOf(string)} -> [found |-> TRUE, time |-> ${printCodeExpression(getNumber(parseDate(string)))}]`).join("\n    [] ")}\n    [] OTHER -> [found |-> FALSE]`;
+  return `HostParseDate(u) ==\n  CASE ${[...strings].map((innerString) => `u = ${getUnitsOf(innerString)} -> [found |-> TRUE, time |-> ${printCodeExpression(getNumber(parseDate(innerString)))}]`).join("\n    [] ")}\n    [] OTHER -> [found |-> FALSE]`;
 };
 
 const MODULE_GROUPS = new Set(["79-proxy.tla", "86-promise.tla", "88-modules.tla"]);

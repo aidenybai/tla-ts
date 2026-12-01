@@ -718,9 +718,9 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     }
     case "FieldAccess": {
       expression.record = writeExpression(expression.record, gap, layout);
-      const dot = layout.write(".", NO_GAP);
+      const innerDot = layout.write(".", NO_GAP);
       layout.write(expression.field, NO_GAP);
-      layout.locate(expression, dot, start);
+      layout.locate(expression, innerDot, start);
       return;
     }
     case "FunctionConstruction": {

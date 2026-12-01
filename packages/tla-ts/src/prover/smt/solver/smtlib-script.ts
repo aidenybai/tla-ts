@@ -934,8 +934,8 @@ export const runSmtlibScript = (
     };
   };
   // Z3 reports a parse error at the token it last scanned, under an empty file name.
-  const readDefaultTactic = (text: string) => {
-    const reader = createCommandReader(text);
+  const readDefaultTactic = (innerText: string) => {
+    const reader = createCommandReader(innerText);
     try {
       return reader.readSExpr();
     } catch (error) {
@@ -1149,8 +1149,8 @@ export const runSmtlibScript = (
     };
   };
   const printDiagnostic = (line: string) => print(line, !settings.isDiagnosticOnStdout);
-  const write = (text: string, isDiagnostic: boolean) => {
-    const lines = text.split("\n");
+  const write = (innerText: string, isDiagnostic: boolean) => {
+    const lines = innerText.split("\n");
     const rest = lines.pop() ?? "";
     for (const line of lines) (isDiagnostic ? printDiagnostic : print)(line);
     pendingText += rest;
@@ -1426,10 +1426,10 @@ export const runSmtlibScript = (
     print(`(${core.items.map(formatWithoutDeclarations).join(" ")})`);
     core.reset();
   };
-  const setOptionParameter = (keyword: string, text: string, value: SmtToken) => {
+  const setOptionParameter = (keyword: string, innerText: string, value: SmtToken) => {
     const name = getParameterName(keyword);
     const optionName = `:${name}`;
-    const parameterValue = getParameterValue(name, text, value);
+    const parameterValue = getParameterValue(name, innerText, value);
     const defaultValue = UNPORTED_PARAMETER_DEFAULTS.get(name);
     if (
       defaultValue !== undefined &&
@@ -1439,7 +1439,7 @@ export const runSmtlibScript = (
       throw new SmtUnsupportedError(`the option :${name}`);
     settings.parameters.set(name, parameterValue);
     const isTrue = parameterValue === "true";
-    if (optionName === ":smt.mbqi.max_iterations") settings.mbqiMaxIterations = Number(text);
+    if (optionName === ":smt.mbqi.max_iterations") settings.mbqiMaxIterations = Number(innerText);
     if (name === "memory_max_size") state.manager.limit.maxHeapSize = getMaxHeapSize();
     // Z3 reads the parameters rlimit, proof, model and unsat_core again whenever any parameter is set.
     const rlimit = settings.parameters.get("rlimit");
@@ -1541,14 +1541,14 @@ export const runSmtlibScript = (
   };
   const setOptionNumeral = (keyword: string, value: SmtToken) => {
     // Z3 sets a numeral as the string of its rational, so 2.0 becomes 2 and 1.5 becomes 3/2.
-    const text =
+    const innerText =
       value.kind === "decimal"
         ? Rational.fromDecimal(value.text).toString()
         : BigInt(value.text.replace("#", "0")).toString();
     const toUnsigned = () => {
-      if (!/^[0-9]+$/.test(text) || !isUnsigned(text))
+      if (!/^[0-9]+$/.test(innerText) || !isUnsigned(innerText))
         throw new SmtParseError("option value is too big to fit in a machine integer.", value);
-      return Number(text);
+      return Number(innerText);
     };
     if (keyword === ":random-seed") settings.randomSeed = toUnsigned();
     else if (keyword === ":reproducible-resource-limit") settings.rlimit = toUnsigned();
@@ -1556,7 +1556,7 @@ export const runSmtlibScript = (
       if (toUnsigned() !== 0) throw new SmtUnsupportedError("the option :verbosity");
     } else if (BUILTIN_OPTIONS.has(keyword))
       throw new SmtParseError("option value is not a numeral", value);
-    else setOptionParameter(keyword, text, value);
+    else setOptionParameter(keyword, innerText, value);
   };
   const setOptionString = (keyword: string, value: SmtToken) => {
     if (keyword === ":regular-output-channel") {

@@ -247,8 +247,8 @@ export const createModuleView = (prepared: PreparedModule) => {
       if (isLeaf[name] === 1) continue;
       for (const unit of tables.nameUnits[name]) pending.push(...tables.unitReadIds[unit]);
     }
-    const keptUnits = Uint8Array.from(tables.unitNameIds, (names) =>
-      names.length === 0 || names.some((name) => keptNames[name] === 1) ? 1 : 0,
+    const keptUnits = Uint8Array.from(tables.unitNameIds, (innerNames) =>
+      innerNames.length === 0 || innerNames.some((name) => keptNames[name] === 1) ? 1 : 0,
     );
     const isKept = (location: SourceLocation) =>
       keptUnits[tables.lineUnits[location.line - 1]] === 1;

@@ -1978,7 +1978,7 @@ ASSUME TLCFP(a) = -887695703
         source: `---- MODULE M ----\nEXTENDS Naturals, TLC, Json\nVARIABLE x\nInit == x = 0 /\\ ${expression}\nNext == x' = x\n====`,
         config: "INIT Init\nNEXT Next",
         readFile: createFileReader(files),
-        writeFile: (path, content) => files.set(path, String(content)),
+        writeFile: (innerPath, content) => files.set(innerPath, String(content)),
       });
       expect([result.status, files.get(path)]).toEqual(["error", contents]);
     },

@@ -490,15 +490,15 @@ const hintMacroSolver =
       const acyclic = new Set<number>();
       const isAcyclic = (def: number) => {
         const visited = new Set<number>();
-        const visit = (current: number): boolean => {
-          if (visited.has(current)) return true;
-          visited.add(current);
-          const kind = manager.kinds[current];
+        const visit = (innerCurrent: number): boolean => {
+          if (visited.has(innerCurrent)) return true;
+          visited.add(innerCurrent);
+          const kind = manager.kinds[innerCurrent];
           if (kind === KIND_VAR) return true;
-          if (kind === KIND_QUANTIFIER) return visit(manager.getQuantifier(current).body);
-          const decl = manager.decls[current];
+          if (kind === KIND_QUANTIFIER) return visit(manager.getQuantifier(innerCurrent).body);
+          const decl = manager.decls[innerCurrent];
           if (fs.has(decl) && !acyclic.has(decl)) return false;
-          return manager.everyArg(current, (arg) => visit(arg));
+          return manager.everyArg(innerCurrent, (arg) => visit(arg));
         };
         return visit(def);
       };

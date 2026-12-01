@@ -1421,13 +1421,13 @@ export const createLiveGraph = <State>(
       behavior.fulfillments[behavior.nodeTableaux[node] * solution.promises.length + promise] === 1;
 
     const checkComponent = (root: number) => {
-      const top = components.pop() ?? root;
-      if (top === root && !isStuttering(top)) {
-        links[top] = MAXIMUM_LINK;
+      const innerTop = components.pop() ?? root;
+      if (innerTop === root && !isStuttering(innerTop)) {
+        links[innerTop] = MAXIMUM_LINK;
         return undefined;
       }
       let size = 0;
-      for (let member = top; ; member = components.pop() ?? root) {
+      for (let member = innerTop; ; member = components.pop() ?? root) {
         component[size++] = member;
         roots[member] = root;
         links[member] = MAXIMUM_LINK;
@@ -1570,7 +1570,7 @@ export const createLiveGraph = <State>(
       const start = behavior.nodeStates[end];
       const parents = new Map<number, number>();
       const seen = new Set<number>([start]);
-      const queue: [number, number][] = [];
+      const innerQueue: [number, number][] = [];
       for (let state = start, parent = -1, position = 0; ; position++) {
         for (const node of membersByState.get(state) ?? []) {
           for (const [edge, next] of getNodeSuccessors(behavior, node).entries()) {
@@ -1588,11 +1588,11 @@ export const createLiveGraph = <State>(
             const nextState = behavior.nodeStates[next];
             if (!membersByState.has(nextState) || seen.has(nextState)) continue;
             seen.add(nextState);
-            queue.push([nextState, state]);
+            innerQueue.push([nextState, state]);
           }
         }
         parents.set(state, parent);
-        const item = queue[position];
+        const item = innerQueue[position];
         if (item === undefined) {
           throw new TlaEvaluationError(
             "TLC failed to build the counterexample of a liveness property",

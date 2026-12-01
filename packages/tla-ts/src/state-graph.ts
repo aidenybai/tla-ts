@@ -171,9 +171,11 @@ const createDotWriter = (
         : alias === undefined
           ? state.getRecord()
           : getLabelRecord(state);
-      const label = formatState(alias ?? successor.getRecord(), previous);
+      const innerLabel = formatState(alias ?? successor.getRecord(), previous);
       const fill = constraint === undefined ? "" : ",style = filled, fillcolor=lightyellow";
-      lines.push(`${successor.fingerprint} [label="${toDotLabel(label)}"${tooltip}${fill}];\n`);
+      lines.push(
+        `${successor.fingerprint} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`,
+      );
     }
     addRank(state);
     writeSnapshot();

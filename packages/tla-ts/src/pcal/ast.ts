@@ -672,68 +672,68 @@ export const formatPcalNode = (
       .map((vector, index) => `${index > 0 ? `, ${getNewLine()}` : ""}${formatSeq(vector)}`)
       .join("")} >>${endIndent()}`;
   const formatEqOrIn = (isEq: boolean) => (isEq ? '"="' : '"\\\\in"');
-  const format = (node: PcalNode): string => {
-    switch (node.kind) {
+  const format = (innerNode: PcalNode): string => {
+    switch (innerNode.kind) {
       case "Uniprocess":
-        return `${indent("")}[type     |-> "uniprocess", ${getNewLine()} name  |-> "${node.name}", ${getNewLine()}${indent(" decls  |-> ")}${formatSeq(node.decls)},${endIndent()}${getNewLine()}${indent(" defs   |-> ")}${formatExpr(node.defs)},${endIndent()}${getNewLine()}${indent(" prcds  |-> ")}${formatSeq(node.prcds)},${endIndent()}${getNewLine()}${indent(" body  |-> ")}${formatSeq(node.body)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type     |-> "uniprocess", ${getNewLine()} name  |-> "${innerNode.name}", ${getNewLine()}${indent(" decls  |-> ")}${formatSeq(innerNode.decls)},${endIndent()}${getNewLine()}${indent(" defs   |-> ")}${formatExpr(innerNode.defs)},${endIndent()}${getNewLine()}${indent(" prcds  |-> ")}${formatSeq(innerNode.prcds)},${endIndent()}${getNewLine()}${indent(" body  |-> ")}${formatSeq(innerNode.body)}]${endIndent()}${endIndent()}`;
       case "Multiprocess":
-        return `${indent("")}[type    |-> "multiprocess", ${getNewLine()} name  |-> "${node.name}", ${getNewLine()}${indent(" decls |-> ")}${formatSeq(node.decls)},${endIndent()}${getNewLine()}${indent(" defs  |-> ")}${formatExpr(node.defs)},${endIndent()}${getNewLine()}${indent(" prcds |-> ")}${formatSeq(node.prcds)},${endIndent()}${getNewLine()}${indent(" procs |-> ")}${formatSeq(node.procs)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type    |-> "multiprocess", ${getNewLine()} name  |-> "${innerNode.name}", ${getNewLine()}${indent(" decls |-> ")}${formatSeq(innerNode.decls)},${endIndent()}${getNewLine()}${indent(" defs  |-> ")}${formatExpr(innerNode.defs)},${endIndent()}${getNewLine()}${indent(" prcds |-> ")}${formatSeq(innerNode.prcds)},${endIndent()}${getNewLine()}${indent(" procs |-> ")}${formatSeq(innerNode.procs)}]${endIndent()}${endIndent()}`;
       case "Procedure":
         return isOldVersion
-          ? `${indent("")}[name   |-> "${node.name}", ${getNewLine()}${indent(" params |-> ")}${formatSeq(node.params)},${endIndent()}${getNewLine()}${indent(" decls  |-> ")}${formatSeq(node.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(node.body)}]${endIndent()}${endIndent()}`
-          : `${indent("")}[name   |-> "${node.name}", ${getNewLine()}minusLabels |-> ${formatQuotedSeq(node.minusLabels)}, plusLabels |->${formatQuotedSeq(node.plusLabels)}, proceduresCalled |->${formatQuotedSeq(node.proceduresCalled)},${getNewLine()}${indent(" params |-> ")}${formatSeq(node.params)},${endIndent()}${getNewLine()}${indent(" decls  |-> ")}${formatSeq(node.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(node.body)}]${endIndent()}${endIndent()}`;
+          ? `${indent("")}[name   |-> "${innerNode.name}", ${getNewLine()}${indent(" params |-> ")}${formatSeq(innerNode.params)},${endIndent()}${getNewLine()}${indent(" decls  |-> ")}${formatSeq(innerNode.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(innerNode.body)}]${endIndent()}${endIndent()}`
+          : `${indent("")}[name   |-> "${innerNode.name}", ${getNewLine()}minusLabels |-> ${formatQuotedSeq(innerNode.minusLabels)}, plusLabels |->${formatQuotedSeq(innerNode.plusLabels)}, proceduresCalled |->${formatQuotedSeq(innerNode.proceduresCalled)},${getNewLine()}${indent(" params |-> ")}${formatSeq(innerNode.params)},${endIndent()}${getNewLine()}${indent(" decls  |-> ")}${formatSeq(innerNode.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(innerNode.body)}]${endIndent()}${endIndent()}`;
       case "Process":
         return isOldVersion
-          ? `${indent("")}[name   |-> "${node.name}", ${getNewLine()} eqOrIn |-> ${formatEqOrIn(node.isEq)},${getNewLine()} id     |-> ${formatExpr(node.id)},${getNewLine()}${indent(" decls  |-> ")}${formatSeq(node.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(node.body)}]${endIndent()}${endIndent()}`
-          : `${indent("")}[name   |-> "${node.name}",${getNewLine()} fairness |-> "${PCAL_FAIRNESS[node.fairness]}", minusLabels |-> ${formatQuotedSeq(node.minusLabels)}, plusLabels |->${formatQuotedSeq(node.plusLabels)}, proceduresCalled |->${formatQuotedSeq(node.proceduresCalled)},${getNewLine()} eqOrIn |-> ${formatEqOrIn(node.isEq)},${getNewLine()} id     |-> ${formatExpr(node.id)},${getNewLine()}${indent(" decls  |-> ")}${formatSeq(node.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(node.body)}]${endIndent()}${endIndent()}`;
+          ? `${indent("")}[name   |-> "${innerNode.name}", ${getNewLine()} eqOrIn |-> ${formatEqOrIn(innerNode.isEq)},${getNewLine()} id     |-> ${formatExpr(innerNode.id)},${getNewLine()}${indent(" decls  |-> ")}${formatSeq(innerNode.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(innerNode.body)}]${endIndent()}${endIndent()}`
+          : `${indent("")}[name   |-> "${innerNode.name}",${getNewLine()} fairness |-> "${PCAL_FAIRNESS[innerNode.fairness]}", minusLabels |-> ${formatQuotedSeq(innerNode.minusLabels)}, plusLabels |->${formatQuotedSeq(innerNode.plusLabels)}, proceduresCalled |->${formatQuotedSeq(innerNode.proceduresCalled)},${getNewLine()} eqOrIn |-> ${formatEqOrIn(innerNode.isEq)},${getNewLine()} id     |-> ${formatExpr(innerNode.id)},${getNewLine()}${indent(" decls  |-> ")}${formatSeq(innerNode.decls)},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(innerNode.body)}]${endIndent()}${endIndent()}`;
       case "VarDecl":
-        return `${indent("")}[var |-> "${node.var}", eqOrIn |-> ${formatEqOrIn(node.isEq)}, val |-> ${formatExpr(node.val)}]${endIndent()}`;
+        return `${indent("")}[var |-> "${innerNode.var}", eqOrIn |-> ${formatEqOrIn(innerNode.isEq)}, val |-> ${formatExpr(innerNode.val)}]${endIndent()}`;
       case "PVarDecl":
-        return `${indent("")}[var |-> "${node.var}", eqOrIn |-> "=", val |-> ${formatExpr(node.val)}]${endIndent()}`;
+        return `${indent("")}[var |-> "${innerNode.var}", eqOrIn |-> "=", val |-> ${formatExpr(innerNode.val)}]${endIndent()}`;
       case "LabeledStmt":
-        return `${indent("")}[label |-> "${node.label}",${getNewLine()}${indent(" stmts |-> ")}${formatSeq(node.stmts)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[label |-> "${innerNode.label}",${getNewLine()}${indent(" stmts |-> ")}${formatSeq(innerNode.stmts)}]${endIndent()}${endIndent()}`;
       case "While":
-        return `${indent("")}[type    |-> "while", ${getNewLine()} test    |-> ${formatExpr(node.test)},${getNewLine()}${indent(" labDo   |-> ")}${formatSeq(node.labDo)},${endIndent()}${getNewLine()}${indent(" unlabDo |-> ")}${formatSeq(node.unlabDo)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type    |-> "while", ${getNewLine()} test    |-> ${formatExpr(innerNode.test)},${getNewLine()}${indent(" labDo   |-> ")}${formatSeq(innerNode.labDo)},${endIndent()}${getNewLine()}${indent(" unlabDo |-> ")}${formatSeq(innerNode.unlabDo)}]${endIndent()}${endIndent()}`;
       case "Assign":
-        return `${indent("")}[type |-> "assignment",${getNewLine()}${indent(" ass  |-> ")}${formatSeq(node.ass)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type |-> "assignment",${getNewLine()}${indent(" ass  |-> ")}${formatSeq(innerNode.ass)}]${endIndent()}${endIndent()}`;
       case "SingleAssign":
-        return `${indent("")}[lhs |-> ${format(node.lhs)},${getNewLine()} rhs |-> ${formatExpr(node.rhs)}]${endIndent()}`;
+        return `${indent("")}[lhs |-> ${format(innerNode.lhs)},${getNewLine()} rhs |-> ${formatExpr(innerNode.rhs)}]${endIndent()}`;
       case "Lhs":
-        return `[var |-> "${node.var}", sub |-> ${formatExpr(node.sub)}]`;
+        return `[var |-> "${innerNode.var}", sub |-> ${formatExpr(innerNode.sub)}]`;
       case "If":
-        return `${indent("")}[type    |-> "if", ${getNewLine()} test    |-> ${formatExpr(node.test)},${getNewLine()}${indent(" then |-> ")}${formatSeq(node.Then)},${endIndent()}${getNewLine()}${indent(" else |-> ")}${formatSeq(node.Else)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type    |-> "if", ${getNewLine()} test    |-> ${formatExpr(innerNode.test)},${getNewLine()}${indent(" then |-> ")}${formatSeq(innerNode.Then)},${endIndent()}${getNewLine()}${indent(" else |-> ")}${formatSeq(innerNode.Else)}]${endIndent()}${endIndent()}`;
       case "Either":
-        return `${indent("")}[type |-> "either", ${getNewLine()}${indent(" ors  |-> ")}${formatSeqOfSeqs(node.ors)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type |-> "either", ${getNewLine()}${indent(" ors  |-> ")}${formatSeqOfSeqs(innerNode.ors)}]${endIndent()}${endIndent()}`;
       case "With":
-        return `${indent("")}[type   |-> "with", ${getNewLine()} var    |-> "${node.var}",${getNewLine()} eqOrIn |-> ${formatEqOrIn(node.isEq)},${getNewLine()} exp    |-> ${formatExpr(node.exp)},${getNewLine()}${indent(" do     |-> ")}${formatSeq(node.Do)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type   |-> "with", ${getNewLine()} var    |-> "${innerNode.var}",${getNewLine()} eqOrIn |-> ${formatEqOrIn(innerNode.isEq)},${getNewLine()} exp    |-> ${formatExpr(innerNode.exp)},${getNewLine()}${indent(" do     |-> ")}${formatSeq(innerNode.Do)}]${endIndent()}${endIndent()}`;
       case "When":
-        return `${indent("")}[type |-> "when", ${getNewLine()} exp |-> ${formatExpr(node.exp)}]${endIndent()}`;
+        return `${indent("")}[type |-> "when", ${getNewLine()} exp |-> ${formatExpr(innerNode.exp)}]${endIndent()}`;
       case "PrintS":
-        return `${indent("")}[type |-> "print", ${getNewLine()} exp |-> ${formatExpr(node.exp)}]${endIndent()}`;
+        return `${indent("")}[type |-> "print", ${getNewLine()} exp |-> ${formatExpr(innerNode.exp)}]${endIndent()}`;
       case "Assert":
-        return `${indent("")}[type |-> "assert", ${getNewLine()} exp |-> ${formatExpr(node.exp)}]${endIndent()}`;
+        return `${indent("")}[type |-> "assert", ${getNewLine()} exp |-> ${formatExpr(innerNode.exp)}]${endIndent()}`;
       case "Skip":
         return '[type |-> "skip"]';
       case "LabelIf":
-        return `${indent("")}[type      |-> "labelIf",${getNewLine()} test      |-> ${formatExpr(node.test)},${getNewLine()}${indent(" unlabThen |-> ")}${formatSeq(node.unlabThen)},${endIndent()}${getNewLine()}${indent(" labThen   |-> ")}${formatSeq(node.labThen)},${endIndent()}${getNewLine()}${indent(" unlabElse |-> ")}${formatSeq(node.unlabElse)},${endIndent()}${getNewLine()}${indent(" labElse   |-> ")}${formatSeq(node.labElse)}]${endIndent()}${getNewLine()}${endIndent()}`;
+        return `${indent("")}[type      |-> "labelIf",${getNewLine()} test      |-> ${formatExpr(innerNode.test)},${getNewLine()}${indent(" unlabThen |-> ")}${formatSeq(innerNode.unlabThen)},${endIndent()}${getNewLine()}${indent(" labThen   |-> ")}${formatSeq(innerNode.labThen)},${endIndent()}${getNewLine()}${indent(" unlabElse |-> ")}${formatSeq(innerNode.unlabElse)},${endIndent()}${getNewLine()}${indent(" labElse   |-> ")}${formatSeq(innerNode.labElse)}]${endIndent()}${getNewLine()}${endIndent()}`;
       case "LabelEither":
-        return `${indent("")}[type    |-> "labelEither",${getNewLine()}${indent(" clauses |-> ")}${formatSeq(node.clauses)}]${endIndent()}${getNewLine()}${endIndent()}`;
+        return `${indent("")}[type    |-> "labelEither",${getNewLine()}${indent(" clauses |-> ")}${formatSeq(innerNode.clauses)}]${endIndent()}${getNewLine()}${endIndent()}`;
       case "Clause":
-        return `${indent("")}${indent("[unlabOr |-> ")}${formatSeq(node.unlabOr)},${endIndent()}${getNewLine()}${indent(" labOr   |-> ")}${formatSeq(node.labOr)}]${endIndent()}${getNewLine()}${endIndent()}`;
+        return `${indent("")}${indent("[unlabOr |-> ")}${formatSeq(innerNode.unlabOr)},${endIndent()}${getNewLine()}${indent(" labOr   |-> ")}${formatSeq(innerNode.labOr)}]${endIndent()}${getNewLine()}${endIndent()}`;
       case "Call":
-        return `${indent("")}[type     |-> "call",${getNewLine()} returnTo |-> "${node.returnTo}",${getNewLine()} to       |-> "${node.to}",${getNewLine()}${indent(" args     |-> ")}${formatSeq(node.args)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type     |-> "call",${getNewLine()} returnTo |-> "${innerNode.returnTo}",${getNewLine()} to       |-> "${innerNode.to}",${getNewLine()}${indent(" args     |-> ")}${formatSeq(innerNode.args)}]${endIndent()}${endIndent()}`;
       case "Return":
-        return `[type |-> "return", from |-> "${node.from ?? "null"}"]`;
+        return `[type |-> "return", from |-> "${innerNode.from ?? "null"}"]`;
       case "CallReturn":
-        return `${indent("")}[type     |-> "callReturn",${getNewLine()} from     |-> "${node.from ?? "null"}",${getNewLine()} to       |-> "${node.to}",${getNewLine()}${indent("args     |-> ")}${formatSeq(node.args)}]${getNewLine()}${endIndent()}${endIndent()}`;
+        return `${indent("")}[type     |-> "callReturn",${getNewLine()} from     |-> "${innerNode.from ?? "null"}",${getNewLine()} to       |-> "${innerNode.to}",${getNewLine()}${indent("args     |-> ")}${formatSeq(innerNode.args)}]${getNewLine()}${endIndent()}${endIndent()}`;
       case "CallGoto":
-        return `${indent("")}[type     |-> "callGoto",${getNewLine()} after    |-> "${node.after}",${getNewLine()} to       |-> "${node.to}",${getNewLine()}${indent("args     |-> ")}${formatSeq(node.args)}]${getNewLine()}${endIndent()}${endIndent()}`;
+        return `${indent("")}[type     |-> "callGoto",${getNewLine()} after    |-> "${innerNode.after}",${getNewLine()} to       |-> "${innerNode.to}",${getNewLine()}${indent("args     |-> ")}${formatSeq(innerNode.args)}]${getNewLine()}${endIndent()}${endIndent()}`;
       case "Goto":
-        return `[type |-> "goto",  to |-> "${node.to}"]`;
+        return `[type |-> "goto",  to |-> "${innerNode.to}"]`;
       case "Macro":
-        return `${indent("")}[name   |-> "${node.name}", ${getNewLine()}${indent(" params |-> ")}${indent("<<")}${node.params.join(`, ${getNewLine()}`)}>>${endIndent()},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(node.body)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[name   |-> "${innerNode.name}", ${getNewLine()}${indent(" params |-> ")}${indent("<<")}${innerNode.params.join(`, ${getNewLine()}`)}>>${endIndent()},${endIndent()}${getNewLine()}${indent(" body   |-> ")}${formatSeq(innerNode.body)}]${endIndent()}${endIndent()}`;
       case "MacroCall":
-        return `${indent("")}[type |-> "macrocall",${getNewLine()} name |-> "${node.name}",${getNewLine()}${indent(" args     |-> ")}${formatSeq(node.args)}]${endIndent()}${endIndent()}`;
+        return `${indent("")}[type |-> "macrocall",${getNewLine()} name |-> "${innerNode.name}",${getNewLine()}${indent(" args     |-> ")}${formatSeq(innerNode.args)}]${endIndent()}${endIndent()}`;
     }
   };
   return format(node);

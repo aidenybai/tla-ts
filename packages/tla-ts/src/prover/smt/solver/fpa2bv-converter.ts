@@ -1287,15 +1287,15 @@ export class Fpa2BvConverter {
   }
 
   mkIsNegative(x: number) {
-    const isNan = this.mkIsNan(x);
+    const isInnerNan = this.mkIsNan(x);
     const isNeg = this.mkIsNeg(x);
-    return this.mkAnd(this.manager.mkNot(isNan), isNeg);
+    return this.mkAnd(this.manager.mkNot(isInnerNan), isNeg);
   }
 
   mkIsPositive(x: number) {
-    const isNan = this.mkIsNan(x);
+    const isInnerNan = this.mkIsNan(x);
     const isPos = this.mkIsPos(x);
-    return this.mkAnd(this.manager.mkNot(isNan), isPos);
+    return this.mkAnd(this.manager.mkNot(isInnerNan), isPos);
   }
 
   mkToFp(sort: number, args: number[]) {
@@ -1875,16 +1875,16 @@ export class Fpa2BvConverter {
   private mkIsPinf(expr: number) {
     return this.withLocals(() => {
       const isPos = this.mkIsPos(expr);
-      const isInf = this.mkIsInf(expr);
-      return this.simpAnd(isPos, isInf);
+      const isInnerInf = this.mkIsInf(expr);
+      return this.simpAnd(isPos, isInnerInf);
     });
   }
 
   private mkIsNinf(expr: number) {
     return this.withLocals(() => {
       const isNeg = this.mkIsNeg(expr);
-      const isInf = this.mkIsInf(expr);
-      return this.simpAnd(isNeg, isInf);
+      const isInnerInf = this.mkIsInf(expr);
+      return this.simpAnd(isNeg, isInnerInf);
     });
   }
 

@@ -409,11 +409,11 @@ export class IncSatSolver {
     const asm2dep = new Map<number, number>();
     for (const [dep, lit] of this.dep2asm) asm2dep.set(lit, dep);
     for (const expr of vars) {
-      const boolVars = this.internalizeVar(expr);
-      const fixed = boolVars
+      const innerBoolVars = this.internalizeVar(expr);
+      const fixed = innerBoolVars
         .map((boolVar) => (boolVar === undefined ? undefined : boolVar2conseq.get(boolVar)))
         .filter((consequence) => consequence !== undefined);
-      if (fixed.length < boolVars.length) continue;
+      if (fixed.length < innerBoolVars.length) continue;
       const value: number[] = [];
       const premises = new Set<number>();
       for (const consequence of fixed) {

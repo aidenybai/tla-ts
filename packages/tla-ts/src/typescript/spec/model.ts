@@ -623,10 +623,10 @@ export const planModel = (
   const appended: string[] = [];
   const entries = new Set<string>();
   let count = 0;
-  const define = (prefix: string, text: (name: string) => string) => {
+  const define = (prefix: string, innerText: (name: string) => string) => {
     count += 1;
     const name = `${prefix}${count}`;
-    steps.push(text(name));
+    steps.push(innerText(name));
     return name;
   };
   const copied = new Map<string, string>();
@@ -708,9 +708,9 @@ export const planModel = (
     });
   const opaque = new Set<string>();
   const lowerings = new Map<string, string | undefined>();
-  const lowerAs = (name: string, text: string | undefined) => {
-    lowerings.set(name, text === undefined ? undefined : `Lower${name}`);
-    if (text !== undefined) steps.push(`Lower${name}(x) == ${text}`);
+  const lowerAs = (name: string, innerText: string | undefined) => {
+    lowerings.set(name, innerText === undefined ? undefined : `Lower${name}`);
+    if (innerText !== undefined) steps.push(`Lower${name}(x) == ${innerText}`);
     return name;
   };
   const unsupported = (domain: Expression, type?: ts.TypeNode): string => {
@@ -767,9 +767,9 @@ export const planModel = (
         define("Convert", (name) => `${name}(s, x) == [s |-> s, v |-> ${body}]`),
         body,
       );
-    const lowered = (parts: Converter[], text: (names: string[]) => string) =>
+    const lowered = (parts: Converter[], innerText: (names: string[]) => string) =>
       parts.every((part) => part.lowered !== undefined)
-        ? text(parts.map((part) => part.lowered ?? ""))
+        ? innerText(parts.map((part) => part.lowered ?? ""))
         : undefined;
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
@@ -940,14 +940,14 @@ export const planModel = (
         converter: getConverter(argument),
       }));
       // TLC evaluates each set once as a constant. They share a line, keeping ProgramCode's lines.
-      const union = define("Convert", (name) => {
+      const innerUnion = define("Convert", (name) => {
         const sets = parts
           .slice(0, -1)
           .map((part, index) => `${name}In${index + 1} == ${part.set}`);
         return `${sets.join(" ")}\n${name}(s, x) == ${parts.map((part, index) => (index === parts.length - 1 ? `${part.converter.name}(s, x)` : `IF x \\in ${name}In${index + 1} THEN ${part.converter.name}(s, x) ELSE `)).join("")}`;
       });
       return lowerAs(
-        union,
+        innerUnion,
         lowered(
           parts.map((part) => part.converter),
           (names) =>
@@ -955,7 +955,7 @@ export const planModel = (
               .map((name, index) =>
                 index === names.length - 1
                   ? `${name}(x)`
-                  : `IF x \\in ${union}In${index + 1} THEN ${name}(x) ELSE `,
+                  : `IF x \\in ${innerUnion}In${index + 1} THEN ${name}(x) ELSE `,
               )
               .join(""),
         ),
@@ -1303,7 +1303,7 @@ export const planModel = (
     const call = `${operator}(${[model, "FALSE", ...names].join(", ")})`;
     return args.length === 0
       ? call
-      : `(LET ${args.map((argument, index) => `${names[index]} == ${argument}`).join("\n      ")}\n  IN IF ${names.map((name) => `${name}.type = "bail"`).join(" \\/ ")} THEN LBail ELSE ${call})`;
+      : `(LET ${args.map((argument, index) => `${names[index]} == ${argument}`).join("\n      ")}\n  IN IF ${names.map((innerName) => `${innerName}.type = "bail"`).join(" \\/ ")} THEN LBail ELSE ${call})`;
   };
   const getArguments = (action: string, state: string, values: (position: number) => string) => {
     const parameters = exported.get(action)?.parameters ?? [];
@@ -1352,10 +1352,12 @@ export const planModel = (
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
     entries.add(bindings.get(name) ?? name);
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
-    const converters = bounds.map((bound) => getConverter(bound.set).name);
-    converters.forEach((converter, index) => boundConverters.set(`${name} ${index}`, converter));
+    const innerConverters = bounds.map((bound) => getConverter(bound.set).name);
+    innerConverters.forEach((converter, index) =>
+      boundConverters.set(`${name} ${index}`, converter),
+    );
     actionParameters.set(name, names);
-    return converters;
+    return innerConverters;
   };
   const defineCheck = (name: string, kind: CheckKind, bounds: Bound[]) => {
     addCheckedFunction(name, bounds);
@@ -1377,13 +1379,13 @@ export const planModel = (
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
   };
   const findBounds = (name: string, expression: Expression | undefined) => {
-    const count = exported.get(name)?.parameters.length ?? 0;
-    const collect = (inner: Expression | undefined, found: Bound[]): Bound[] =>
-      found.length >= count || inner?.kind !== "Forall"
+    const innerCount = exported.get(name)?.parameters.length ?? 0;
+    const innerCollect = (inner: Expression | undefined, found: Bound[]): Bound[] =>
+      found.length >= innerCount || inner?.kind !== "Forall"
         ? found
-        : collect(inner.body, [...found, ...inner.bounds]);
-    const bounds = collect(expression, []);
-    return bounds.length < count ? undefined : bounds.slice(0, count);
+        : innerCollect(inner.body, [...found, ...inner.bounds]);
+    const bounds = innerCollect(expression, []);
+    return bounds.length < innerCount ? undefined : bounds.slice(0, innerCount);
   };
   const getBounds = (name: string, expression: Expression | undefined): Bound[] => {
     const bounds = findBounds(name, expression);
@@ -1547,9 +1549,9 @@ export const planModel = (
       native === undefined &&
       bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`))
     ) {
-      const converters = addCheckedFunction(name, bounds);
+      const innerConverters = addCheckedFunction(name, bounds);
       const domains = bounds.map((bound) => getArgumentDomain(bound.set)).join(" \\X ");
-      const table = getConvertedTable(bounds[0].set, converters[0]);
+      const table = getConvertedTable(bounds[0].set, innerConverters[0]);
       const key = getDomainsKey(bounds);
       const converting = convertingCalls.get(key);
       if (converting !== undefined) {
@@ -1560,7 +1562,7 @@ export const planModel = (
         );
         return defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
       }
-      const converted = converters.map((converter, index) =>
+      const converted = innerConverters.map((converter, index) =>
         index === 0 ? "e1 == a[1]" : `e${index + 1} == ${converter}(e${index}.s, a[${index + 1}])`,
       );
       const args = `<<${bounds.map((_bound, index) => `e${index + 1}.v`).join(", ")}>>`;
@@ -1636,7 +1638,7 @@ export const planModel = (
           (operatorName) =>
             `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>> IN\n  IF \\A i \\in DOMAIN ts : ts[i] = <<>> THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : ts[i] # <<>> /\\ \\A j \\in 1..(i - 1) : ts[j] = <<>>][1])`,
         );
-  const shownNames = today.variables.map((variable) => variable.name);
+  const shownNames = today.variables.map((innerVariable) => innerVariable.name);
   const defineStepCheck = (name: string) => {
     entries.add(name);
     defined.add(name);
@@ -1798,7 +1800,9 @@ export const planModel = (
     );
     steps.push(`${view} == ApplyTo(${operator}, ${variable})`);
   }
-  const shown = today.variables.map((variable) => bindings.get(variable.name) ?? variable.name);
+  const shown = today.variables.map(
+    (innerVariable) => bindings.get(innerVariable.name) ?? innerVariable.name,
+  );
   const isSpelled = shown.every((shownName) => /^\w*[A-Za-z]\w*$/.test(shownName));
   const alias = define(
     "Shown",
@@ -1868,7 +1872,7 @@ export const planModel = (
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
     );
   }
-  const getModelSteps = (file: number, start: string) =>
+  const getModelSteps = (innerFile: number, start: string) =>
     [
       "CONSTANTS TsNull, TsUndefined",
       `VARIABLE ${variable}`,
@@ -1876,7 +1880,7 @@ export const planModel = (
       "CanonicalState(s) == CanonicalStateOf(s, InitialState)",
       settle,
       isModule
-        ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, ${file}>>]).env)`
+        ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, ${innerFile}>>]).env)`
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
@@ -1978,7 +1982,8 @@ export const planModel = (
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
     isAugmented: today.isAugmented,
-    getSteps: (file: number) => getModelSteps(file, "Completed(ApplyTo(RunProgram, s)).s"),
+    getSteps: (innerFile: number) =>
+      getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
     finish,

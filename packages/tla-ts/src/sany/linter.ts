@@ -287,7 +287,7 @@ export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySe
         ),
       ),
     );
-    const isBuiltFromDeclarations = (expression: Expression) => {
+    const isInnerBuiltFromDeclarations = (expression: Expression) => {
       const visited = new Set<Definition>();
       const pending = [expression];
       while (pending.length > 0) {
@@ -326,7 +326,7 @@ export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySe
       syntax.records.some(
         (record) =>
           getRecordDomain(record) === domain &&
-          record.fields.some((field) => isBuiltFromDeclarations(field.value)),
+          record.fields.some((field) => isInnerBuiltFromDeclarations(field.value)),
       ),
     );
   });

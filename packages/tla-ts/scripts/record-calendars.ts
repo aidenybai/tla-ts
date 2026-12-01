@@ -48,7 +48,7 @@ const getYear = (calendar: string, year: number) => {
 const getMonthDays = (calendar: string) =>
   Array.from({ length: 24 }, (_value, index) => {
     const monthCode = `M${String((index >> 1) + 1).padStart(2, "0")}${index % 2 === 1 ? "L" : ""}`;
-    return Array.from({ length: 30 }, (_value, position) => {
+    return Array.from({ length: 30 }, (innerValue, position) => {
       const day = position + 1;
       const result = Temporal.PlainMonthDay.from({ calendar, monthCode, day });
       const isKept = result.monthCode === monthCode && result.day === day;

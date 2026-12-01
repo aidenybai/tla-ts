@@ -179,8 +179,8 @@ export const getSymmetryGroup = (
     generators.forEach((generator) =>
       members.slice(frontierStart, end).forEach((member) => {
         const composed = composePermutations(generator, member);
-        const key = getPermutationKey(composed);
-        if (composed.size > 0 && !group.has(key)) group.set(key, composed);
+        const innerKey = getPermutationKey(composed);
+        if (composed.size > 0 && !group.has(innerKey)) group.set(innerKey, composed);
       }),
     );
     frontierStart = end;

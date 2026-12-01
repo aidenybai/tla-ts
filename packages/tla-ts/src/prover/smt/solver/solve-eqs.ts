@@ -646,13 +646,13 @@ export class SolveEqs {
             if (manager.kinds[expr] === KIND_APP) manager.pushArgs(expr, stack);
             else if (manager.kinds[expr] === KIND_QUANTIFIER)
               stack.push(manager.getQuantifier(expr).body);
-            const id = this.var2id.get(expr);
-            if (id === undefined) continue;
-            if (this.id2level[id] < currLevel) {
+            const innerId = this.var2id.get(expr);
+            if (innerId === undefined) continue;
+            if (this.id2level[innerId] < currLevel) {
               isSafe = false;
               break;
             }
-            if (this.id2level[id] === Infinity) todo.push(id);
+            if (this.id2level[innerId] === Infinity) todo.push(innerId);
           }
           if (!isSafe) {
             todo.length = todoSize;

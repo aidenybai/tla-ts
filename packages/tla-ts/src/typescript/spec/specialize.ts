@@ -1837,7 +1837,7 @@ export const specialize = (
     const assign = (
       target: ReturnType<typeof getTarget>,
       state: string,
-      ref: Operand,
+      innerRef: Operand,
       assigned: Operand,
     ) =>
       target.isPattern
@@ -1845,7 +1845,7 @@ export const specialize = (
             target.inner as ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
             scope,
           )(state, "ctx", assigned)
-        : apply("PutValue", [state, ref, assigned]);
+        : apply("PutValue", [state, innerRef, assigned]);
     const steps: Step[] = [];
     let last: Operand;
     if (ts.isObjectLiteralExpression(node)) {
@@ -3502,17 +3502,20 @@ export const specialize = (
 
   const classDefinition = (
     node: ts.ClassLikeDeclaration,
-    binding: string | undefined,
+    innerBinding: string | undefined,
   ): NamedCode => {
     const scope: Scope = { isStrict: true, isClassBody: true, isAsyncGenerator: false };
     const heritage = node.heritageClauses?.find(
       (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
     )?.types[0]?.expression;
-    const isConstructor = (member: ts.ClassElement): member is ts.ConstructorDeclaration =>
-      ts.isConstructorDeclaration(member) && !hasModifier(member, ts.SyntaxKind.StaticKeyword);
+    const isConstructor = (
+      innerMember: ts.ClassElement,
+    ): innerMember is ts.ConstructorDeclaration =>
+      ts.isConstructorDeclaration(innerMember) &&
+      !hasModifier(innerMember, ts.SyntaxKind.StaticKeyword);
     const constructor = node.members.find(isConstructor);
     const elements = node.members.filter(
-      (member) => !isConstructor(member) && !ts.isSemicolonClassElement(member),
+      (innerMember) => !isConstructor(innerMember) && !ts.isSemicolonClassElement(innerMember),
     );
     for (const element of elements) {
       if (ts.canHaveDecorators(element) && ts.getDecorators(element)?.length)
@@ -3520,7 +3523,7 @@ export const specialize = (
     }
     if (ts.getDecorators(node)?.length)
       throw new TlaTypeScriptError("tla-ts can't compile a decorator to JS.tla yet", node);
-    const getClassName = () => (binding === undefined ? ref("name") : getStr(binding));
+    const getClassName = () => (innerBinding === undefined ? ref("name") : getStr(innerBinding));
     const privateNames = dedupe(
       elements.flatMap((element) =>
         element.name !== undefined && ts.isPrivateIdentifier(element.name)
@@ -3601,13 +3604,13 @@ export const specialize = (
               defineOperator(
                 "s0",
                 [],
-                binding === undefined
+                innerBinding === undefined
                   ? "env.s"
                   : dot(
                       apply("CreateImmutableBinding", [
                         "env.s",
                         "env.e",
-                        getUnits(binding),
+                        getUnits(innerBinding),
                         "TRUE",
                       ]),
                       "s",
@@ -3861,9 +3864,9 @@ export const specialize = (
         ),
       letStep([
         "sb",
-        binding === undefined
+        innerBinding === undefined
           ? "sm.s"
-          : dot(apply("InitializeBinding", ["sm.s", "env.e", getUnits(binding), "F"]), "s"),
+          : dot(apply("InitializeBinding", ["sm.s", "env.e", getUnits(innerBinding), "F"]), "s"),
       ]),
     );
     const name = define(
@@ -4605,14 +4608,14 @@ export const specialize = (
       ),
     );
     const expression = value(node.expression, scope);
-    const initialized =
+    const innerInitialized =
       ts.isVariableDeclarationList(initializer) &&
       initializer.declarations[0]?.initializer !== undefined
         ? declarationList(initializer, scope)
         : undefined;
     const head =
-      initialized !== undefined
-        ? checked("d", initialized("s", "ctx"), expression("d.s", "ctx"))
+      innerInitialized !== undefined
+        ? checked("d", innerInitialized("s", "ctx"), expression("d.s", "ctx"))
         : tdz.length === 0
           ? expression(resetSlots("s", tdzSlots), "ctx")
           : letIn(
@@ -4974,25 +4977,27 @@ export const specialize = (
     const importedNames: string[] = [];
     const exports: Expression[] = [];
     const requests: { request: Expression; text: string }[] = [];
-    for (const statement of statements) {
+    for (const innerStatement of statements) {
       if (
-        ts.isImportEqualsDeclaration(statement) ||
-        (ts.isExportAssignment(statement) && statement.isExportEquals === true)
+        ts.isImportEqualsDeclaration(innerStatement) ||
+        (ts.isExportAssignment(innerStatement) && innerStatement.isExportEquals === true)
       ) {
         throw new TlaTypeScriptError(
           "tla-ts can't compile TypeScript's CommonJS syntax to JS.tla",
-          statement,
+          innerStatement,
         );
       }
-      const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
-      if (ts.isImportDeclaration(statement)) {
-        const request = getRequest(statement);
+      const clause = ts.isImportDeclaration(innerStatement)
+        ? innerStatement.importClause
+        : undefined;
+      if (ts.isImportDeclaration(innerStatement)) {
+        const request = getRequest(innerStatement);
         if (request === undefined) continue;
         requests.push(request);
         if (clause?.phaseModifier !== undefined) {
           throw new TlaTypeScriptError(
             "tla-ts can't import a module's source or defer it yet",
-            statement,
+            innerStatement,
           );
         }
         const getEntry = (importName: Expression, localName: string) => {
@@ -5030,10 +5035,10 @@ export const specialize = (
         }
         continue;
       }
-      if (ts.isExportDeclaration(statement)) {
-        const request = getRequest(statement);
+      if (ts.isExportDeclaration(innerStatement)) {
+        const request = getRequest(innerStatement);
         if (request !== undefined) requests.push(request);
-        const clause = statement.exportClause;
+        const innerClause = innerStatement.exportClause;
         const getExportEntry = (exportName: Expression, kind: string, importName: Expression) =>
           apply("ExportEntry", [
             exportName,
@@ -5042,8 +5047,8 @@ export const specialize = (
             importName,
             tuple([]),
           ]);
-        if (request === undefined && clause !== undefined && ts.isNamedExports(clause)) {
-          clause.elements.forEach((element) =>
+        if (request === undefined && innerClause !== undefined && ts.isNamedExports(innerClause)) {
+          innerClause.elements.forEach((element) =>
             exports.push(
               apply("LocalExport", [
                 getUnits(element.name.text),
@@ -5051,12 +5056,12 @@ export const specialize = (
               ]),
             ),
           );
-        } else if (clause === undefined) {
+        } else if (innerClause === undefined) {
           exports.push(getExportEntry(tuple([]), "star", tuple([])));
-        } else if (ts.isNamespaceExport(clause)) {
-          exports.push(getExportEntry(getUnits(clause.name.text), "namespace", tuple([])));
+        } else if (ts.isNamespaceExport(innerClause)) {
+          exports.push(getExportEntry(getUnits(innerClause.name.text), "namespace", tuple([])));
         } else {
-          clause.elements.forEach((element) =>
+          innerClause.elements.forEach((element) =>
             exports.push(
               getExportEntry(
                 getUnits(element.name.text),
@@ -5068,55 +5073,59 @@ export const specialize = (
         }
         continue;
       }
-      if (ts.isExportAssignment(statement)) {
+      if (ts.isExportAssignment(innerStatement)) {
         exports.push(apply("LocalExport", [getUnits("default"), getUnits("*default*")]));
         continue;
       }
-      if (!isExported(statement)) continue;
-      if (ts.isVariableStatement(statement)) {
-        getDeclaredNames(statement.declarationList).forEach((name) =>
+      if (!isExported(innerStatement)) continue;
+      if (ts.isVariableStatement(innerStatement)) {
+        getDeclaredNames(innerStatement.declarationList).forEach((name) =>
           exports.push(apply("LocalExport", [getUnits(name), getUnits(name)])),
         );
-      } else if (ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) {
-        const name = getDeclaredName(statement);
+      } else if (
+        ts.isFunctionDeclaration(innerStatement) ||
+        ts.isClassDeclaration(innerStatement)
+      ) {
+        const name = getDeclaredName(innerStatement);
         exports.push(
           apply("LocalExport", [
-            getUnits(hasModifier(statement, ts.SyntaxKind.DefaultKeyword) ? "default" : name),
+            getUnits(hasModifier(innerStatement, ts.SyntaxKind.DefaultKeyword) ? "default" : name),
             getUnits(name),
           ]),
         );
       } else {
         throw new TlaTypeScriptError(
-          `tla-ts can't export ${ts.SyntaxKind[statement.kind]} from a module to JS.tla`,
-          statement,
+          `tla-ts can't export ${ts.SyntaxKind[innerStatement.kind]} from a module to JS.tla`,
+          innerStatement,
         );
       }
     }
-    const lexical = statements.flatMap((statement): LexicalDeclaration[] =>
-      ts.isFunctionDeclaration(statement)
+    const lexical = statements.flatMap((innerStatement): LexicalDeclaration[] =>
+      ts.isFunctionDeclaration(innerStatement)
         ? [
             {
-              names: [getDeclaredName(statement)],
-              nodes: [statement],
+              names: [getDeclaredName(innerStatement)],
+              nodes: [innerStatement],
               isConst: false,
-              fn: statement,
+              fn: innerStatement,
             },
           ]
-        : ts.isClassDeclaration(statement)
+        : ts.isClassDeclaration(innerStatement)
           ? [
               {
-                names: [getDeclaredName(statement)],
-                nodes: [statement],
+                names: [getDeclaredName(innerStatement)],
+                nodes: [innerStatement],
                 isConst: false,
                 fn: undefined,
               },
             ]
-          : ts.isExportAssignment(statement)
-            ? [{ names: ["*default*"], nodes: [statement], isConst: false, fn: undefined }]
-            : getLexicalDeclarations([statement], false),
+          : ts.isExportAssignment(innerStatement)
+            ? [{ names: ["*default*"], nodes: [innerStatement], isConst: false, fn: undefined }]
+            : getLexicalDeclarations([innerStatement], false),
     );
     const varNames = dedupe(
-      getVarScoped(statements.filter((statement) => !ts.isFunctionDeclaration(statement))).names,
+      getVarScoped(statements.filter((innerStatement) => !ts.isFunctionDeclaration(innerStatement)))
+        .names,
     );
     moduleNames = new Set([
       ...varNames,
@@ -5225,18 +5234,19 @@ export const specialize = (
       addNode("None");
       return undefined;
     }
-    const statement = file.sourceFile.statements[0];
+    const innerStatement = file.sourceFile.statements[0];
     const wrapper =
-      ts.isExpressionStatement(statement) && ts.isParenthesizedExpression(statement.expression)
-        ? statement.expression.expression
+      ts.isExpressionStatement(innerStatement) &&
+      ts.isParenthesizedExpression(innerStatement.expression)
+        ? innerStatement.expression.expression
         : undefined;
     if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
-      throw new TlaTypeScriptError("tla-ts can't read this CommonJS module", statement);
+      throw new TlaTypeScriptError("tla-ts can't read this CommonJS module", innerStatement);
     }
     if (getMayUseArguments(wrapper.body)) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
-        statement,
+        innerStatement,
       );
     }
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
@@ -5295,13 +5305,17 @@ export const specialize = (
     return undefined;
   };
   const hostCode = (file: ProgramFile, number: number) => {
-    const statement = file.sourceFile.statements[0];
+    const innerStatement = file.sourceFile.statements[0];
     const wrapper =
-      ts.isExpressionStatement(statement) && ts.isParenthesizedExpression(statement.expression)
-        ? statement.expression.expression
+      ts.isExpressionStatement(innerStatement) &&
+      ts.isParenthesizedExpression(innerStatement.expression)
+        ? innerStatement.expression.expression
         : undefined;
     if (wrapper === undefined || !ts.isFunctionExpression(wrapper)) {
-      throw new TlaTypeScriptError("tla-ts can't read the host's code for import()", statement);
+      throw new TlaTypeScriptError(
+        "tla-ts can't read the host's code for import()",
+        innerStatement,
+      );
     }
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
@@ -5343,7 +5357,7 @@ export const specialize = (
     name: string,
     params: string[],
     id: string,
-    count: number,
+    innerCount: number,
     getArm: (id: number) => Operand,
     message: string,
   ) =>
@@ -5352,7 +5366,9 @@ export const specialize = (
         name,
         params,
         onLine(
-          toExpression(count === 0 ? getUnreachable(message) : getDispatch(id, 1, count, getArm)),
+          toExpression(
+            innerCount === 0 ? getUnreachable(message) : getDispatch(id, 1, innerCount, getArm),
+          ),
           2,
         ),
       ),

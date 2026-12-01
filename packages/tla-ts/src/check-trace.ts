@@ -419,11 +419,11 @@ export const createTraceBuilder = (context: TraceContext) => {
           : states[path[0]],
       ).result;
       if (!initial) throw new TlaEvaluationError(INITIAL_RECOVERY_FAILURE);
-      const steps: Successor[] = [{ state: initial, action: undefined }];
+      const innerSteps: Successor[] = [{ state: initial, action: undefined }];
       for (let position = 1; position < path.length; position++) {
-        const previous = steps[position - 1].state;
+        const previous = innerSteps[position - 1].state;
         if (path[position - 1] === path[position]) {
-          steps.push({ state: previous, action: "Stuttering" });
+          innerSteps.push({ state: previous, action: "Stuttering" });
           continue;
         }
         const successor = findSuccessorWithFingerprint(
@@ -432,9 +432,9 @@ export const createTraceBuilder = (context: TraceContext) => {
           path[position],
         );
         if (!successor) throw new TlaEvaluationError(nextFailure);
-        steps.push(successor);
+        innerSteps.push(successor);
       }
-      return steps;
+      return innerSteps;
     });
     runtime.registers = registers;
     runtime.namedRegisters = namedRegisters;

@@ -494,7 +494,7 @@ describe("sat solver", () => {
   });
 
   it("keeps the cardinality constraints of a user scope to that scope", () => {
-    const getScript = (constraint: string) => [
+    const getInnerScript = (constraint: string) => [
       "(set-option :tactic.default_tactic sat)",
       "(declare-const a Bool)",
       "(declare-const b Bool)",
@@ -510,8 +510,8 @@ describe("sat solver", () => {
       "(assert b)",
       "(check-sat)",
     ];
-    expect(run(getScript("((_ at-most 1) a b c d)"))).toBe("sat\nsat\nsat");
-    expect(run(getScript("((_ pbeq 1 1 1 1 1) a b c d)"))).toBe("sat\nsat\nsat");
+    expect(run(getInnerScript("((_ at-most 1) a b c d)"))).toBe("sat\nsat\nsat");
+    expect(run(getInnerScript("((_ pbeq 1 1 1 1 1) a b c d)"))).toBe("sat\nsat\nsat");
   });
 
   it("drops a pseudo-Boolean equality of nine literals with its user scope, where Z3 keeps it", () => {

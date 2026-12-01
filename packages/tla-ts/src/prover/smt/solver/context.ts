@@ -1311,8 +1311,9 @@ export class Context extends Internalizer {
     }
     const isPhaseAvailable = this.hasBoolVarFlag(boolVar, BV_PHASE_AVAILABLE);
     if (phaseSelection === PS_THEORY) {
-      const phase = this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
-      if (phase !== L_UNDEF) return phase === L_TRUE;
+      const innerPhase =
+        this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
+      if (innerPhase !== L_UNDEF) return innerPhase === L_TRUE;
       return isPhaseAvailable ? this.hasBoolVarFlag(boolVar, BV_PHASE) : this.phaseDefault;
     }
     // Deviation from Z3: it exits at a phase selection it rejected; tla-ts reads the phase cache.

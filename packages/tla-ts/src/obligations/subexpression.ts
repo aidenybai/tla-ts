@@ -275,10 +275,10 @@ const getNumbered = (
               `subexpression of ASSUME/PROVE uses identifiers declared therein\nTlapm does not handle yet such subexpression namings.`,
             ),
           );
-          const message =
+          const innerMessage =
             "Subexpression of ASSUME/PROVE uses identifiers declared therein\n\nTlapm does not handle yet such subexpression namings.";
-          onWarning(getErrorSetting(expression.location, message));
-          throw new TlaProofError(message, { failure: "Expr.Deref.deref_num" });
+          onWarning(getErrorSetting(expression.location, innerMessage));
+          throw new TlaProofError(innerMessage, { failure: "Expr.Deref.deref_num" });
         }
         return shifted;
       }

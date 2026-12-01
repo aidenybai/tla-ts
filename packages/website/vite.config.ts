@@ -67,12 +67,12 @@ const getExample = (
   path: string,
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
 ): CompiledExample => {
-  const typescript = readFileSync(path, "utf8").trim();
+  const innerTypescript = readFileSync(path, "utf8").trim();
   const fileName = getFileName(path);
   return {
     fileName,
-    typescript: highlight(typescript, getSourceLanguage(fileName)),
-    sourceMarks: compileOnJsTla(typescript, fileName).sourceMarks,
+    typescript: highlight(innerTypescript, getSourceLanguage(fileName)),
+    sourceMarks: compileOnJsTla(innerTypescript, fileName).sourceMarks,
   };
 };
 

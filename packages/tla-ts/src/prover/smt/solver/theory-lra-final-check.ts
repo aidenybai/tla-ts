@@ -46,9 +46,9 @@ export abstract class TheoryLraFinalCheck extends TheoryLraModel {
     if (this.unsupportedTerms.length > 0) this.initVariableValues();
     for (const term of this.unsupportedTerms) {
       if (!context.isRelevant(term)) continue;
-      const status = this.evalUnsupported(term);
-      if (status === FC_CONTINUE) return FC_CONTINUE;
-      if (status === FC_GIVEUP) result = FC_GIVEUP;
+      const innerStatus = this.evalUnsupported(term);
+      if (innerStatus === FC_CONTINUE) return FC_CONTINUE;
+      if (innerStatus === FC_GIVEUP) result = FC_GIVEUP;
     }
     return result;
   }

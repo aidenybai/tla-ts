@@ -194,10 +194,13 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
       expect(outcome.status).toBe("success");
       const supported = getLocaleSource("en-US", 1);
       expect(runNode(supported, "locale.ts").status).toBe(0);
-      const recorded = await getRecorded(supported, "locale.ts");
+      const innerRecorded = await getRecorded(supported, "locale.ts");
       const answered = await live.getOutcome(supported, "locale.ts");
-      expect([recorded.status, recorded.message]).toEqual([answered.status, answered.message]);
-      expect(recorded.status).toBe("success");
+      expect([innerRecorded.status, innerRecorded.message]).toEqual([
+        answered.status,
+        answered.message,
+      ]);
+      expect(innerRecorded.status).toBe("success");
     });
 
     it("rejects another result", async () => {
@@ -208,10 +211,13 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
       expect(outcome.message).toContain("the script threw an exception");
       const supported = getLocaleSource("en-US", 0);
       expect(runNode(supported, "locale.ts").stderr).toContain("Error: en-US");
-      const recorded = await getRecorded(supported, "locale.ts");
+      const innerRecorded = await getRecorded(supported, "locale.ts");
       const answered = await live.getOutcome(supported, "locale.ts");
-      expect([recorded.status, recorded.message]).toEqual([answered.status, answered.message]);
-      expect(recorded.message).toContain("the script threw an exception");
+      expect([innerRecorded.status, innerRecorded.message]).toEqual([
+        answered.status,
+        answered.message,
+      ]);
+      expect(innerRecorded.message).toContain("the script threw an exception");
     });
   });
 

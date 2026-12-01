@@ -701,7 +701,7 @@ const parse = (
   const createUnexpected = (message: string, token: Token = peekRaw()) =>
     createError(message, token, token);
 
-  const attempt = <Result>(parse: () => Result): Result | undefined => {
+  const attempt = <Result>(innerParse: () => Result): Result | undefined => {
     const saved = {
       cursor,
       frame: attemptFrame,
@@ -712,7 +712,7 @@ const parse = (
     const frame = ++attemptCount;
     attemptFrame = frame;
     try {
-      const result = parse();
+      const result = innerParse();
       attemptFrame = saved.frame;
       return result;
     } catch (error) {
@@ -726,17 +726,17 @@ const parse = (
     }
   };
 
-  const commit = <Result>(parse: () => Result) => {
+  const commit = <Result>(innerParse: () => Result) => {
     const frame = attemptFrame;
     attemptFrame = undefined;
-    const result = parse();
+    const result = innerParse();
     attemptFrame = frame;
     return result;
   };
 
-  const withRestorePoint = <Result>(parse: () => Result) => {
+  const withRestorePoint = <Result>(innerParse: () => Result) => {
     restorePoints.push(cursor);
-    const result = parse();
+    const result = innerParse();
     restorePoints.pop();
     return result;
   };
@@ -828,10 +828,10 @@ const parse = (
     return advance().text;
   };
 
-  const withBracketLayout = <Result>(parse: () => Result) => {
-    if (!isTlapm) return parse();
+  const withBracketLayout = <Result>(innerParse: () => Result) => {
+    if (!isTlapm) return innerParse();
     offsideColumns.push(NO_OFFSIDE);
-    const result = parse();
+    const result = innerParse();
     offsideColumns.pop();
     return result;
   };
@@ -2849,8 +2849,11 @@ const parse = (
           const unitLocation = getLocation(advance());
           const declarations = parseSeparated(() => {
             const start = cursor;
-            const location = getLocation(peek());
-            return withRange({ name: expectIdentifier(), arity: 0, location }, start);
+            const innerLocation = getLocation(peek());
+            return withRange(
+              { name: expectIdentifier(), arity: 0, location: innerLocation },
+              start,
+            );
           });
           module.variables.push(...declarations);
           setRange(unitLocation, tokenIndex);

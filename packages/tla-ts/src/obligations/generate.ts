@@ -419,11 +419,11 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         case "Theorem": {
           const binding = bindTheoremName(unit.name, unit.sequent, unit.location);
           const named = [...current, ...binding.hyps];
-          const context = [...named, ...binding.sequent.context];
+          const innerContext = [...named, ...binding.sequent.context];
           const proof = generate(
-            { context, active: binding.sequent.active },
+            { context: innerContext, active: binding.sequent.active },
             unit.proof,
-            getScopeTime(context, "Always"),
+            getScopeTime(innerContext, "Always"),
           );
           obligations.push(...collect(proof));
           const theorem = getProofSummary(proof);

@@ -3370,14 +3370,14 @@ const compileApply = (
     const binding = lookupScope(context.scope, expression.operator);
     const operator = binding?.kind === "Operator" ? binding.operator : undefined;
     if (operator?.kind !== "Closure") return call(context);
-    const called = getCalledBody(expression, operator.body, environment);
-    if (called === undefined) return call(context);
+    const innerCalled = getCalledBody(expression, operator.body, environment);
+    if (innerCalled === undefined) return call(context);
     return callOperator(
       {
         kind: "Closure",
         name: operator.name,
         params: operator.params,
-        body: called,
+        body: innerCalled,
         scope: context.scope,
         site: undefined,
       },

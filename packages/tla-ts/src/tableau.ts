@@ -511,7 +511,8 @@ const getParticleClosure = (
   alphas.forEach((triple) => (alphaOf[triple.wholeId] = triple));
   const betaOf: (typeof betas)[number][] = [];
   betas.forEach((triple) => (betaOf[triple.wholeId] = triple));
-  const isMember = (particle: Particle, term: LiveExpression) => hasBit(particle.bits, getId(term));
+  const isInnerMember = (particle: Particle, term: LiveExpression) =>
+    hasBit(particle.bits, getId(term));
   const extend = (particle: Particle, term: LiveExpression): Particle => {
     const bits = [...particle.bits];
     setBit(bits, getId(term));
@@ -519,7 +520,7 @@ const getParticleClosure = (
   };
   const isLocallyConsistent = (particle: Particle) =>
     !particle.terms.some(
-      (term) => term.kind === "Not" && isStateAtom(term.body) && isMember(particle, term.body),
+      (term) => term.kind === "Not" && isStateAtom(term.body) && isInnerMember(particle, term.body),
     );
 
   const expandBeta = (particle: Particle): Particle[] => {

@@ -1688,33 +1688,33 @@ const getShapeModuleLoader = (next: string) => (name: string) =>
 const checkActionShape = async (shape: ActionShape) => {
   const variable = shape.names[2];
   const source = `---- MODULE Outer ----\nEXTENDS Naturals, TLC\n${shape.lines}\nInv == ${variable} < 2\nProp == <>[](${variable} = 3)\nASSUME PrintT({<<a.name, a.location.beginLine, a.location.beginColumn, a.location.endLine, a.location.endColumn, a.location.module>> : a \\in TLCGet("spec").actions})\n====`;
-  const loadModule = getShapeModuleLoader(shape.next);
+  const innerLoadModule = getShapeModuleLoader(shape.next);
   const getConfig = (loop: string, property: string) =>
     `SPECIFICATION ${shape.specification}\nCONSTANTS\n${shape.names[0]} = 3\n${shape.names[1]} = ${loop}\n${property}`;
   const printed: string[] = [];
   const violated = await check({
     source,
     config: getConfig("TRUE", "INVARIANT Inv"),
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: (text) => printed.push(text),
   });
   const deadlocked = await check({
     source,
     config: getConfig("FALSE", ""),
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: () => {},
   });
   const lasso = await check({
     source,
     config: getConfig("TRUE", "PROPERTY Prop"),
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: () => {},
   });
   const covered = await check({
     source,
     config: getConfig("TRUE", ""),
     coverage: 1,
-    loadModule,
+    loadModule: innerLoadModule,
     onPrint: () => {},
   });
   const generated = [
@@ -1725,7 +1725,7 @@ const checkActionShape = async (shape: ActionShape) => {
     simulate({
       source,
       config: getConfig("TRUE", ""),
-      loadModule,
+      loadModule: innerLoadModule,
       seed: run.seed,
       traceCount: run.traceCount,
       traceDepth: run.traceDepth,

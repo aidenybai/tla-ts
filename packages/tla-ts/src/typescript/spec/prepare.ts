@@ -317,11 +317,11 @@ export const getRuntimeGraphs = (directory: string) => {
 };
 
 export const recordJsTlaHost = (directory: string): JsTlaHost => {
-  const files = readJsTlaFiles(directory);
-  const library = createLibrary(files);
+  const innerFiles = readJsTlaFiles(directory);
+  const library = createLibrary(innerFiles);
   const realm = recordReferenceRealm(library);
   const graphs = getGraphs(library, realm);
-  return { files, realm, graph: graphs.runtime, extensions: graphs.extensions };
+  return { files: innerFiles, realm, graph: graphs.runtime, extensions: graphs.extensions };
 };
 
 const RUNTIME_TABLES = '"tla-ts:js-tla-tables"';

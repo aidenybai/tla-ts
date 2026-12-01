@@ -557,8 +557,8 @@ export class SeqRewriter {
         );
     }
     if (this.isApp(seq, OP_SEQ_EXTRACT, 3)) {
-      const length = this.getArg(seq, 2);
-      const lengthValue = this.getInt(length);
+      const innerLength = this.getArg(seq, 2);
+      const lengthValue = this.getInt(innerLength);
       if (
         this.getInt(this.getArg(seq, 1)) === 0n &&
         lengthValue !== undefined &&
@@ -566,7 +566,7 @@ export class SeqRewriter {
       ) {
         const sourceLength = this.mkLength(this.getArg(seq, 0));
         return rewrite(
-          this.mkIte(this.mkLe(sourceLength, length), sourceLength, length),
+          this.mkIte(this.mkLe(sourceLength, innerLength), sourceLength, innerLength),
           BR_REWRITE_FULL,
         );
       }

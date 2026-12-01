@@ -520,10 +520,10 @@ const walkHead = (
   expression: Expression,
   names: ReadonlyMap<string, HeadName>,
   walk: HeadWalk,
-  isKeptLazy: boolean,
+  isInnerKeptLazy: boolean,
 ): boolean => {
   const environment = walk.environment;
-  const walkEach = (expressions: Expression[], isLazy = isKeptLazy) =>
+  const walkEach = (expressions: Expression[], isLazy = isInnerKeptLazy) =>
     expressions.every((child) => walkHead(child, names, walk, isLazy));
   switch (expression.kind) {
     case "Number":
@@ -537,10 +537,15 @@ const walkHead = (
         if (name === undefined || expression.resolution?.isSelf) return false;
         if (name.isRead) return true;
         name.isRead = true;
-        walk.reads.push({ name, isKeptLazy, depth: walk.depth });
+        walk.reads.push({ name, isKeptLazy: isInnerKeptLazy, depth: walk.depth });
         if (name.definition === undefined) return true;
         walk.depth++;
-        const isTotal = walkHead(name.definition.body, name.definition.names, walk, isKeptLazy);
+        const isTotal = walkHead(
+          name.definition.body,
+          name.definition.names,
+          walk,
+          isInnerKeptLazy,
+        );
         walk.depth--;
         return isTotal;
       }
@@ -591,10 +596,10 @@ const walkHead = (
           isRead: false,
         }),
       );
-      return walkHead(expression.body, scope, walk, isKeptLazy);
+      return walkHead(expression.body, scope, walk, isInnerKeptLazy);
     }
     case "Apply":
-      return walkApplyHead(expression, names, walk, isKeptLazy);
+      return walkApplyHead(expression, names, walk, isInnerKeptLazy);
     default:
       return false;
   }
@@ -604,7 +609,7 @@ const walkApplyHead = (
   expression: Expression & { kind: "Apply" },
   names: ReadonlyMap<string, HeadName>,
   walk: HeadWalk,
-  isKeptLazy: boolean,
+  isInnerKeptLazy: boolean,
 ) => {
   const environment = walk.environment;
   const args = expression.args;
@@ -614,7 +619,7 @@ const walkApplyHead = (
     expression.operator === "~" ||
     expression.operator === "<=>"
   ) {
-    walkHead(args[0], names, walk, isKeptLazy);
+    walkHead(args[0], names, walk, isInnerKeptLazy);
     return false;
   }
   const callee = resolveGlobalOperator(expression.operator, environment);
@@ -625,7 +630,7 @@ const walkApplyHead = (
     const head = getOperatorHead(callee, environment);
     return (
       head.reads.every((read) =>
-        walkHead(args[read.index], names, walk, isKeptLazy || read.isKeptLazy),
+        walkHead(args[read.index], names, walk, isInnerKeptLazy || read.isKeptLazy),
       ) && head.isTotal
     );
   }
@@ -636,7 +641,7 @@ const walkApplyHead = (
   }
   if (callee.isLazy || !args.every((argument) => isValueArgument(argument, environment)))
     return false;
-  args.every((argument) => walkHead(argument, names, walk, isKeptLazy));
+  args.every((argument) => walkHead(argument, names, walk, isInnerKeptLazy));
   return false;
 };
 

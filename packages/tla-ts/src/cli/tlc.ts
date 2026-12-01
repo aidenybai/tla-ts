@@ -779,7 +779,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const programPaths = groupPaths.filter(isProgramPath);
   const checkGroup = async () => {
     const program = group?.program;
-    const inputs =
+    const innerInputs =
       program === undefined
         ? []
         : await (
@@ -818,7 +818,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             }
             try {
               const compiled = isTypeScript
-                ? (inputs[programPaths.indexOf(path)] ??
+                ? (innerInputs[programPaths.indexOf(path)] ??
                   (await (
                     await import("./typescript")
                   ).compileTypeScriptFile(path, parsed.maxSetSize)))

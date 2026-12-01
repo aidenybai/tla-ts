@@ -252,12 +252,12 @@ const createDefine =
   (
     name: string,
     arity: number,
-    evaluate: (args: Value[], context: Context | undefined) => Value | undefined,
+    innerEvaluate: (args: Value[], context: Context | undefined) => Value | undefined,
   ): Builtin => ({
     kind: "Builtin",
     name,
     arity,
-    evaluate: (args, context) => evaluate(args, context) ?? callReplaced(name, args, context),
+    evaluate: (args, context) => innerEvaluate(args, context) ?? callReplaced(name, args, context),
     evaluateUnary: undefined,
     evaluateBinary: undefined,
   });
@@ -289,12 +289,12 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
   const defineValues = (
     name: string,
     arity: number,
-    evaluate: (args: Value[]) => Value | undefined,
+    innerEvaluate: (args: Value[]) => Value | undefined,
   ) =>
     define(name, arity, (args) =>
       args.some(isOperator)
         ? undefined
-        : evaluate(args.filter((argument): argument is Value => !isOperator(argument))),
+        : innerEvaluate(args.filter((argument): argument is Value => !isOperator(argument))),
     );
   const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
     define(name, 2, (args) => {

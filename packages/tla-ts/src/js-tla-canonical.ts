@@ -1446,8 +1446,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           return environment <= realm.environments || isNumbered(-environment);
         })
         .map((pair) => {
-          const elements = getList(pair);
-          return toTuple(pair, [renameEnvironment(elements[0]), elements[1]]);
+          const innerElements = getList(pair);
+          return toTuple(pair, [renameEnvironment(innerElements[0]), innerElements[1]]);
         });
       return set.writtenElements === undefined && isEveryKept(elements, set.elements)
         ? set

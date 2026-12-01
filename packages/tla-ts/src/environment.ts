@@ -657,10 +657,10 @@ export const createEnvironment = (
   };
 
   const getStandardSymbols = (name: string) => {
-    const dependencies = STANDARD_DEPENDENCIES.get(name) ?? [];
+    const innerDependencies = STANDARD_DEPENDENCIES.get(name) ?? [];
     if (
       SOURCE_STANDARD_MODULES.has(name) ||
-      [name, ...dependencies].some(
+      [name, ...innerDependencies].some(
         (module) =>
           order.getPreparedModule(module) !== undefined ||
           order.getLoadedSource(module) !== undefined,
@@ -668,8 +668,8 @@ export const createEnvironment = (
     )
       return undefined;
     const symbols = addStandardModule(name);
-    if (symbols) useModule(name, dependencies);
-    if (symbols && dependencies.includes("Integers")) addStandardModule("Integers");
+    if (symbols) useModule(name, innerDependencies);
+    if (symbols && innerDependencies.includes("Integers")) addStandardModule("Integers");
     return symbols;
   };
 
@@ -1239,7 +1239,7 @@ export const createEnvironment = (
                   parameterized.get(entry[1].key) === true))),
         )
         .map((entry): [string, ModuleSymbol] => {
-          const isSubstituted =
+          const isInnerSubstituted =
             entry[1].isSubstituted === true ||
             (entry[1].kind === "Theorem" &&
               declarations.length > 0 &&
@@ -1269,7 +1269,7 @@ export const createEnvironment = (
                 functionArity:
                   parameterized.get(entry[1].key) === true ? undefined : entry[1].functionArity,
                 goal: entry[1].goal,
-                isSubstituted,
+                isSubstituted: isInnerSubstituted,
                 isCopiedTheorem:
                   entry[1].kind === "Theorem" &&
                   (instance.isLocal || parameterized.get(entry[1].key) === true),
@@ -1293,7 +1293,7 @@ export const createEnvironment = (
                 (parameterized.get(entry[1].key) === true ? undefined : entry[1].range),
               functionArity: declarations.length > 0 ? undefined : entry[1].functionArity,
               goal: entry[1].goal,
-              isSubstituted,
+              isSubstituted: isInnerSubstituted,
               isCopiedTheorem: entry[1].kind === "Theorem",
             },
           ];

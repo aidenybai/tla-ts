@@ -477,9 +477,9 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         }
         return found.bind(target);
       },
-      set: (target, key, value) => {
+      set: (target, key, innerValue) => {
         didWrite = true;
-        return Reflect.set(target, key, value, target);
+        return Reflect.set(target, key, innerValue, target);
       },
       defineProperty: (target, key, descriptor) => {
         didWrite = true;

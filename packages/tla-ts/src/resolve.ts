@@ -968,7 +968,9 @@ const checkReference = (
       const node = checkSelection(expression, selectors, nameLength, goal, unit, use, formals);
       if (!node) emptyExpressions.add(expression);
       if (node && node.kind !== "NewSymbol" && node.kind !== "AssumeProve") {
-        const args = selectors.flatMap((selector) => ("args" in selector ? selector.args : []));
+        const args = selectors.flatMap((innerSelector) =>
+          "args" in innerSelector ? innerSelector.args : [],
+        );
         // SANY applies a LAMBDA to a selection's arguments, or wraps a selection without them in $Nop.
         unit.goalOperands.set(expression, args.length > 0 ? args : [node]);
         unit.goalSelections.set(
@@ -1431,7 +1433,7 @@ const isInstanceArityReported = (
     .slice(0, nameCount === -1 ? selectors.length : nameCount)
     .flatMap((selector) => (selector.kind === "Name" ? [selector] : []));
   const instances = getInstances(
-    names.map((name) => name.name),
+    names.map((innerName) => innerName.name),
     scope,
     unit,
     nameCount === -1 ? names.length - 1 : names.length,
@@ -3367,8 +3369,8 @@ export const resolveModule = (
   });
   const isDefinitionBody = (statement: Expression | AssumeProve) =>
     module.definitions.some((definition) => definition.body === statement);
-  const bindDeclarations = (declarations: Declaration[], kind: "Constant" | "Variable") =>
-    declarations.map((declaration) =>
+  const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
+    innerDeclarations.map((declaration) =>
       createCheck(declaration.location, undefined, false, (inner) => {
         const range = declaration.location.range;
         if (kind === "Variable" && declaration.name === "@" && range) {

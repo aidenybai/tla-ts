@@ -1633,16 +1633,19 @@ describe("evaluation errors match TLC", () => {
   it.each([
     ["INVARIANT", "P == x < 2 \\/ 1 \\div 0 = 0"],
     ["PROPERTY", "P == [][x' < 2 \\/ 1 \\div 0 = 0]_x"],
-  ])("prints only the replay after the trace when %s P fails to evaluate", async (kind, check) => {
-    const result = await checkSteps(
-      `Step == Next /\\ PrintT(<<"s", x>>)\nSpec == Init /\\ [][Step]_x\n${check}`,
-      `SPECIFICATION Spec\n${kind} P`,
-    );
-    expect([result.failure?.traceOutput, result.failure?.trailingOutput]).toEqual([
-      [],
-      ['<<"s", 1>>'],
-    ]);
-  });
+  ])(
+    "prints only the replay after the trace when %s P fails to evaluate",
+    async (kind, innerCheck) => {
+      const result = await checkSteps(
+        `Step == Next /\\ PrintT(<<"s", x>>)\nSpec == Init /\\ [][Step]_x\n${innerCheck}`,
+        `SPECIFICATION Spec\n${kind} P`,
+      );
+      expect([result.failure?.traceOutput, result.failure?.trailingOutput]).toEqual([
+        [],
+        ['<<"s", 1>>'],
+      ]);
+    },
+  );
 
   it.each([
     ["Fail \\/ Shown", "", [['<<"s", 0>>'], []]],

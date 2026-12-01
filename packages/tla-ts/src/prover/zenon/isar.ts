@@ -358,9 +358,9 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
     lemma: string,
     conclusion: Expr,
     formulas: Expr[],
-    proof: LlProof,
+    innerProof: LlProof,
   ) => {
-    const subproof = getSingle(proof);
+    const subproof = getSingle(innerProof);
     const conclusionName = hname(conclusion);
     printHaves(
       indent,
@@ -377,12 +377,12 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
     lemma: string,
     conclusion: Expr,
     branches: Expr[][],
-    proof: LlProof,
+    innerProof: LlProof,
   ) => {
     const conclusionName = hname(conclusion);
     line(indent, "show FALSE\n");
     line(indent, `proof (rule zenon_${lemma} [OF ${conclusionName}])\n`);
-    printBranches(indent, dict, branches, proof.subproofs);
+    printBranches(indent, dict, branches, innerProof.subproofs);
   };
 
   const printInstance = (
@@ -393,10 +393,10 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
     quantified: Expr,
     term: Expr,
     conclusion: Expr,
-    proof: LlProof,
+    innerProof: LlProof,
     isGamma: boolean,
   ) => {
-    const subproof = getSingle(proof);
+    const subproof = getSingle(innerProof);
     const lambda = toLambda(quantified);
     const instance = exprs.apply(lambda, term);
     const body = isNegated ? exprs.enot(instance) : instance;
@@ -464,15 +464,15 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
       return;
     }
     const variable = exprs.newVar();
-    const context = exprs.elam(variable, "", make([...done, variable, ...lefts.slice(1)]));
-    const instance = exprs.apply(context, right);
+    const innerContext = exprs.elam(variable, "", make([...done, variable, ...lefts.slice(1)]));
+    const instance = exprs.apply(innerContext, right);
     line(increment(indent), `have ${hname(instance)}: "${expr(dict, instance)}"`);
     const next = printIs(dict, instance);
     const previousName = hname(previous);
     const equalityName = hname(equal(left, right));
     line(
       increment(indent),
-      `by (rule subst [where P="${expr(next, context)}", OF ${equalityName}], fact ${previousName})\n`,
+      `by (rule subst [where P="${expr(next, innerContext)}", OF ${equalityName}], fact ${previousName})\n`,
     );
     printSubstitution(
       indent,
@@ -489,18 +489,32 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
     args.map((arg) => `"${expr(dict, arg)}"`).join(" ");
   const printNames = (formulas: Expr[]) => formulas.map(hname).join(" ");
 
-  const printTree = (indent: number, dict: number, proof: LlProof): void => {
+  const printTree = (indent: number, dict: number, innerProof: LlProof): void => {
     if (getLimitFailure(context.limits) !== undefined) return;
-    const rule = proof.rule;
+    const rule = innerProof.rule;
     switch (rule.kind) {
       case "connect": {
         const left = rule.left;
         const right = rule.right;
         switch (rule.connective) {
           case "and":
-            return printAlpha(indent, dict, "and", exprs.eand(left, right), [left, right], proof);
+            return printAlpha(
+              indent,
+              dict,
+              "and",
+              exprs.eand(left, right),
+              [left, right],
+              innerProof,
+            );
           case "or":
-            return printBeta(indent, dict, "or", exprs.eor(left, right), [[left], [right]], proof);
+            return printBeta(
+              indent,
+              dict,
+              "or",
+              exprs.eor(left, right),
+              [[left], [right]],
+              innerProof,
+            );
           case "imply":
             return printBeta(
               indent,
@@ -508,7 +522,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
               "imply",
               exprs.eimply(left, right),
               [[exprs.enot(left)], [right]],
-              proof,
+              innerProof,
             );
           case "equiv":
             return printBeta(
@@ -520,7 +534,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
                 [exprs.enot(left), exprs.enot(right)],
                 [left, right],
               ],
-              proof,
+              innerProof,
             );
         }
         return;
@@ -536,7 +550,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
               "notand",
               exprs.enot(exprs.eand(left, right)),
               [[exprs.enot(left)], [exprs.enot(right)]],
-              proof,
+              innerProof,
             );
           case "or":
             return printAlpha(
@@ -545,7 +559,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
               "notor",
               exprs.enot(exprs.eor(left, right)),
               [exprs.enot(left), exprs.enot(right)],
-              proof,
+              innerProof,
             );
           case "imply":
             return printAlpha(
@@ -554,7 +568,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
               "notimply",
               exprs.enot(exprs.eimply(left, right)),
               [left, exprs.enot(right)],
-              proof,
+              innerProof,
             );
           case "equiv":
             return printBeta(
@@ -566,13 +580,13 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
                 [exprs.enot(left), right],
                 [left, exprs.enot(right)],
               ],
-              proof,
+              innerProof,
             );
         }
         return;
       }
       case "extension":
-        return printExtension(indent, dict, proof, rule);
+        return printExtension(indent, dict, innerProof, rule);
       case "notnot":
         return printAlpha(
           indent,
@@ -580,7 +594,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           "notnot",
           exprs.enot(exprs.enot(rule.formula)),
           [rule.formula],
-          proof,
+          innerProof,
         );
       case "ex":
         return printInstance(
@@ -591,7 +605,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           rule.quantified,
           rule.term,
           rule.quantified,
-          proof,
+          innerProof,
           false,
         );
       case "notall":
@@ -603,7 +617,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           rule.quantified,
           rule.term,
           exprs.enot(rule.quantified),
-          proof,
+          innerProof,
           false,
         );
       case "all":
@@ -615,7 +629,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           rule.quantified,
           rule.term,
           rule.quantified,
-          proof,
+          innerProof,
           true,
         );
       case "notex":
@@ -627,7 +641,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           rule.quantified,
           rule.term,
           exprs.enot(rule.quantified),
-          proof,
+          innerProof,
           true,
         );
       case "lemma": {
@@ -640,7 +654,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
         line(indent, `by (rule ${rule.name} [`);
         if (variables.length > 0)
           write(`where ${variables.map((variable) => `?${variable}=${variable}`).join(" and ")}, `);
-        write(`OF ${printNames(proof.conclusions)}])\n`);
+        write(`OF ${printNames(innerProof.conclusions)}])\n`);
         return;
       }
       case "cut":
@@ -650,7 +664,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           indent,
           dict,
           [[rule.formula], [exprs.enot(rule.formula)]],
-          proof.subproofs,
+          innerProof.subproofs,
         );
       case "axiom": {
         const positiveName = hname(rule.formula);
@@ -673,7 +687,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
         line(indent, `have ${hypothesisName}: "${expr(conclusionPattern[1], rule.unfolded)}"`);
         const next = printIs(conclusionPattern[1], rule.unfolded);
         line(indent, `by (unfold ${hypothesisName}_${conclusionName}, fact ${conclusionName})\n`);
-        return printTree(indent, next, getSingle(proof));
+        return printTree(indent, next, getSingle(innerProof));
       }
       case "notequal": {
         const left = rule.left;
@@ -683,7 +697,13 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
         const negation = exprs.enot(equal(left, right));
         line(indent, "show FALSE\n");
         line(indent, `proof (rule zenon_noteq [of "${expr(dict, right)}"])\n`);
-        const next = printArgumentEqualities(indent, dict, left.args, right.args, proof.subproofs);
+        const next = printArgumentEqualities(
+          indent,
+          dict,
+          left.args,
+          right.args,
+          innerProof.subproofs,
+        );
         return printSubstitution(
           indent,
           next,
@@ -711,7 +731,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           dict,
           positive.args,
           negated.args,
-          proof.subproofs,
+          innerProof.subproofs,
         );
         return printSubstitution(
           indent,
@@ -746,7 +766,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
         return;
       case "congruencelr":
       case "congruencerl": {
-        const subproof = getSingle(proof);
+        const subproof = getSingle(innerProof);
         const equality =
           rule.kind === "congruencelr"
             ? equal(rule.left, rule.right)
@@ -818,7 +838,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
   const printExtension = (
     indent: number,
     dict: number,
-    proof: LlProof,
+    innerProof: LlProof,
     rule: Extract<LlProof["rule"], { kind: "extension" }>,
   ) => {
     const args = rule.args;
@@ -835,7 +855,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           indent,
           `proof (rule zenon_case${isOther ? "other" : ""}${branches.length - 1} [of "${expr(dict, args[0])}", OF ${conclusionName}])\n`,
         );
-        return printBranches(indent, dict, branches, proof.subproofs);
+        return printBranches(indent, dict, branches, innerProof.subproofs);
       }
       case "zenon_stringequal": {
         if (args.length !== 2 || conclusions.length !== 1 || branches.length !== 0)
@@ -866,7 +886,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           hypothesis === undefined
         )
           throw malformed();
-        const subproof = getSingle(proof);
+        const subproof = getSingle(innerProof);
         const difference = exprs.enot(equal(args[1], args[3]));
         line(indent, `have ${hname(difference)}: "${expr(dict, difference)}"\n`);
         line(indent, "by auto\n");
@@ -889,7 +909,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           indent,
           dict,
           branches[0],
-          getSingle(proof),
+          getSingle(innerProof),
           () => `using ${hname(conclusion)} by auto\n`,
         );
       }
@@ -912,7 +932,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           hypothesis === undefined
         )
           throw malformed();
-        const subproof = getSingle(proof);
+        const subproof = getSingle(innerProof);
         const equation = equal(args[1], args[2]);
         line(indent, `have ${hname(equation)}: "${expr(dict, equation)}"`);
         const afterEquation = printIs(dict, equation);
@@ -944,7 +964,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
         const field = isApplication ? old.args[1] : undefined;
         if (record?.kind !== "app" || record.symbol !== "TLA.record" || field === undefined)
           throw malformed();
-        const subproof = getSingle(proof);
+        const subproof = getSingle(innerProof);
         const fieldPosition = record.args.indexOf(field);
         if (fieldPosition === -1) throw new TlaZenonError("Zenon: list_indexq");
         const position = Math.floor(fieldPosition / 2) + 1;
@@ -983,7 +1003,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           hypotheses.length < 2
         )
           throw malformed();
-        const subproof = getSingle(proof);
+        const subproof = getSingle(innerProof);
         const conclusion = conclusions[0];
         const element = args[0];
         const set = args[1];
@@ -1081,7 +1101,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
           indent,
           printLet(dict, indent, args[0]),
           branches,
-          proof.subproofs,
+          innerProof.subproofs,
         );
         line(indent, `show FALSE using ${hname(conclusions[0])} `);
         write(getNegatedNames(branches));
@@ -1091,7 +1111,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
       }
       case "zenon_notin_recordset": {
         if (args.length !== 2 || conclusions.length !== 1) throw malformed();
-        printNegatedHaves(indent, printLet(dict, indent, args[0]), branches, proof.subproofs);
+        printNegatedHaves(indent, printLet(dict, indent, args[0]), branches, innerProof.subproofs);
         line(indent, `show FALSE by (rule notE [OF ${hname(conclusions[0])}],\n`);
         line(indent, `               rule zenon_inrecordsetI${branches.length - 2} [OF `);
         write(getNegatedNames(branches));
@@ -1126,7 +1146,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
         indent,
         dict,
         branches[0],
-        getSingle(proof),
+        getSingle(innerProof),
         (next, position) =>
           `by (rule ${rule.name}_${position} [of ${printArgs(next, args)}, OF ${printNames(conclusions)}])\n`,
       );
@@ -1135,7 +1155,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
       indent,
       `proof (rule ${rule.name} [of ${printArgs(dict, args)}, OF ${printNames(conclusions)}])\n`,
     );
-    printBranches(indent, dict, branches, proof.subproofs);
+    printBranches(indent, dict, branches, innerProof.subproofs);
   };
 
   const printLemma = (indent: number, dict: number, lemma: Lemma) => {

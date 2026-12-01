@@ -886,7 +886,7 @@ describe("compiles scripts by specializing JS.tla", () => {
       );
     });
 
-    const getMerged = (expected: string) => `
+    const getMerged = (innerExpected: string) => `
       let calls = 0;
       let hash = 0;
       const sorted = Array.from({ length: 150 }, (_, index) => (index * 37) % 101).sort((a, b) => {
@@ -895,7 +895,7 @@ describe("compiles scripts by specializing JS.tla", () => {
         return a - b;
       });
       const result = calls + ":" + hash + ":" + sorted.slice(0, 5).join(",");
-      if (result !== "${expected}") throw new Error(result);
+      if (result !== "${innerExpected}") throw new Error(result);
     `;
 
     it("agrees with Node where TimSort merges runs", async () => {
@@ -2564,7 +2564,7 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
 
     describe("rejects a string that isn't a tag as Node does", () => {
-      const getSource = (expected: string) => `
+      const getInnerSource = (expected: string) => `
         let names = "";
         for (const tag of ["", "en-ß", " en"]) {
           try {
@@ -2578,14 +2578,14 @@ describe("compiles scripts by specializing JS.tla", () => {
 
       it("agrees with Node", async () => {
         const expected = "RangeError;RangeError;RangeError;";
-        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
-        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).not.toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toBeUndefined();
       });
 
       it("rejects another error", async () => {
         const expected = "RangeError;RangeError;TypeError;";
-        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).toThrow();
-        expect((await checkScript(getSource(expected))).message).toContain(THREW);
+        expect(() => runInNewContext(stripTypeScriptTypes(getInnerSource(expected)))).toThrow();
+        expect((await checkScript(getInnerSource(expected))).message).toContain(THREW);
       });
     });
   });
@@ -4752,65 +4752,67 @@ if (view !== "${expected}") throw new Error(view);
 
     // V8 places this SyntaxError on line 0, outside the file.
     describe("rejects a rest element's initializer in a for-await-of, as V8's parse does", () => {
-      const getSource = (pattern: string) =>
+      const getInnerSource = (pattern: string) =>
         `async function walk() {\n  for await (const [...${pattern}] of []) {}\n}\nwalk();\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource("[x] = []"), false)).toBe(false);
-        expect((await checkScript(getSource("[x] = []"), false)).message).toContain(
+        expect(isNodeParsed(getInnerSource("[x] = []"), false)).toBe(false);
+        expect((await checkScript(getInnerSource("[x] = []"), false)).message).toContain(
           "SyntaxError: Invalid left-hand side in for-await-of loop: Must have a single binding.",
         );
       });
 
       it("runs the rest element without one", async () => {
-        expect(isNodeParsed(getSource("[x]"), false)).toBe(true);
-        expect((await checkScript(getSource("[x]"), false)).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource("[x]"), false)).toBe(true);
+        expect((await checkScript(getInnerSource("[x]"), false)).message).toBeUndefined();
       });
     });
 
     describe("runs a module that V8's parse accepts", () => {
-      const getSource = (expected: number) =>
+      const getInnerSource = (expected: number) =>
         `export {};\nvar box = { await: 1 };\nbox.await = box.await + 1;\nif (box.await !== ${expected}) throw new Error("seen " + box.await);\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource(2), true)).toBe(true);
-        expect((await checkModule(getSource(2))).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource(2), true)).toBe(true);
+        expect((await checkModule(getInnerSource(2))).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect((await checkModule(getSource(3))).message).toContain(THREW);
+        expect((await checkModule(getInnerSource(3))).message).toContain(THREW);
       });
     });
 
     describe("runs a script that V8's parse accepts", () => {
-      const getSource = (expected: number) =>
+      const getInnerSource = (expected: number) =>
         `function make() {\n  function step() { return 1; }\n  var step = 2;\n  return step;\n}\nif (make() !== ${expected}) throw new Error("make");\n`;
 
       it("agrees with Node", async () => {
-        expect(isNodeParsed(getSource(2), false)).toBe(true);
-        expect(() => runInNewContext(getSource(2))).not.toThrow();
-        expect((await checkScript(getSource(2), false)).message).toBeUndefined();
+        expect(isNodeParsed(getInnerSource(2), false)).toBe(true);
+        expect(() => runInNewContext(getInnerSource(2))).not.toThrow();
+        expect((await checkScript(getInnerSource(2), false)).message).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect(() => runInNewContext(getSource(1))).toThrow("make");
-        expect((await checkScript(getSource(1), false)).message).toContain(THREW);
+        expect(() => runInNewContext(getInnerSource(1))).toThrow("make");
+        expect((await checkScript(getInnerSource(1), false)).message).toContain(THREW);
       });
     });
 
     describe("reads a let that a line break follows in a with statement as a name", () => {
-      const getSource = (expected: string) =>
+      const getInnerSource = (expected: string) =>
         `var seen = [];\nvar scope = { get let() { seen.push("read"); return 1; } };\nwith (scope) let // ASI\n{}\nwith (scope) let\nx = 2;\nif (seen.join() + x !== "${expected}") throw new Error(seen.join() + x);\n`;
 
       it("agrees with Node", async () => {
-        expect(() => runInNewContext(getSource("read,read2"))).not.toThrow();
+        expect(() => runInNewContext(getInnerSource("read,read2"))).not.toThrow();
         expect(
-          (await checkScript(getSource("read,read2"), false, "", "spec.js")).message,
+          (await checkScript(getInnerSource("read,read2"), false, "", "spec.js")).message,
         ).toBeUndefined();
       });
 
       it("rejects another result", async () => {
-        expect((await checkScript(getSource("2"), false, "", "spec.js")).message).toContain(THREW);
+        expect((await checkScript(getInnerSource("2"), false, "", "spec.js")).message).toContain(
+          THREW,
+        );
       });
     });
 

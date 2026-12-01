@@ -794,11 +794,11 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           commentWhitespace();
           if (!matchIdentifier(itId)) return;
           ch = commentWhitespace();
-          const readQuoted = (text: string) => {
+          const readQuoted = (innerText: string) => {
             if (ch !== code('"') && ch !== code("'")) return false;
             const quote = ch;
-            if (!matchesAt(pos + 1, text)) return false;
-            pos += text.length + 1;
+            if (!matchesAt(pos + 1, innerText)) return false;
+            pos += innerText.length + 1;
             ch = commentWhitespace();
             if (ch !== quote) return false;
             pos++;

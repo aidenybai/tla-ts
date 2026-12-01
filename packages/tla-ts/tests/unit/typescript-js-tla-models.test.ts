@@ -277,7 +277,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     // A call that throws is one Node's call would throw too, which the check finds.
     const getSource = (most: number) =>
       `export const hold = (options: { size?: 1 | 2; label?: "a" }) => {\n  if (Object.keys(options).length > ${most}) throw new Error("held");\n  return options.label ?? "none";\n};\nexport const size = (options: { size?: 1 | 2 }) => {\n  if ("size" in options && options.size === undefined) throw new Error("undefined");\n  return "size" in options;\n};\n`;
-    const check = (most: number, isExact: boolean) => {
+    const innerCheck = (most: number, isExact: boolean) => {
       const project = join(directory, isExact ? "exact" : "loose");
       mkdirSync(project, { recursive: true });
       writeFileSync(
@@ -291,15 +291,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node where optional fields are exact", async () => {
-      expect(getCounts(await check(2, true))).toEqual(["success", 0, 0]);
+      expect(getCounts(await innerCheck(2, true))).toEqual(["success", 0, 0]);
     });
 
     it("rejects another result", async () => {
-      expect((await check(1, true)).status).toBe("assumption-violation");
+      expect((await innerCheck(1, true)).status).toBe("assumption-violation");
     });
 
     it("calls the function with a field held as undefined where they aren't exact", async () => {
-      const result = await check(2, false);
+      const result = await innerCheck(2, false);
       expect(result.status).toBe("assumption-violation");
       expect(result.message).toContain('"undefined"');
     });
@@ -587,7 +587,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("checks the functions that a CommonJS module exports by name", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-commonjs-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const check = (operator: string, mode?: "compared") => {
+    const innerCheck = (operator: string, mode?: "compared") => {
       const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
       const path = join(directory, `${mode ?? "spec"}-${operator === "<" ? "less" : "most"}.cjs`);
       writeFileSync(path, source);
@@ -595,21 +595,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await check("<="))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await check("<"))).toEqual(["invariant-violation", 3, 3]);
+      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await check("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
     });
   });
 
   describe("checks a model whose actions count without end within its bound", () => {
-    const getSource = (check: string) =>
-      `let count = 0;\nexport const tick = () => {\n  count += 1;\n};\nexport const isSmall = () => ${check};\n`;
+    const getSource = (innerCheck: string) =>
+      `let count = 0;\nexport const tick = () => {\n  count += 1;\n};\nexport const isSmall = () => ${innerCheck};\n`;
 
     it("agrees with Node", async () => {
       expect(getCounts(await checkModel(getSource("count < 3")))).toEqual([
@@ -679,7 +679,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("keeps a CommonJS module's require in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-require-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const check = (operator: string, mode?: "compared") => {
+    const innerCheck = (operator: string, mode?: "compared") => {
       const source = `let count = 0;\nfunction tick() {\n  if (count < 2 && typeof require === "function") count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
       const path = join(directory, `${mode ?? "spec"}-${operator === "<" ? "less" : "most"}.cjs`);
       writeFileSync(path, source);
@@ -687,22 +687,22 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await check("<="))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await check("<"))).toEqual(["invariant-violation", 3, 3]);
+      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await check("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
     });
   });
 
   describe("keeps Node's util in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-util-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const check = (operator: string, mode?: "compared") => {
+    const innerCheck = (operator: string, mode?: "compared") => {
       const source = `const util = require("util");\nlet count = 0;\nfunction tick() {\n  if (count < 2 && util.TextEncoder === TextEncoder) count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
       const path = join(directory, `${mode ?? "spec"}-${operator === "<" ? "less" : "most"}.cjs`);
       writeFileSync(path, source);
@@ -710,22 +710,22 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await check("<="))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await check("<"))).toEqual(["invariant-violation", 3, 3]);
+      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await check("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
     });
   });
 
   describe("keeps an AsyncLocalStorage in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-storage-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const check = (operator: string, mode?: "compared") => {
+    const innerCheck = (operator: string, mode?: "compared") => {
       const source = `const storage = new (require("async_hooks").AsyncLocalStorage)();\nlet count = 0;\nfunction tick() {\n  if (count < 2 && typeof storage === "object") count += 1;\n}\nfunction isSmall() {\n  return count ${operator} 2;\n}\nexports.tick = tick;\nexports.isSmall = isSmall;\n`;
       const path = join(directory, `${mode ?? "spec"}-${operator === "<" ? "less" : "most"}.cjs`);
       writeFileSync(path, source);
@@ -733,21 +733,21 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await check("<="))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<="))).toEqual(["deadlock", 3, 3]);
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await check("<"))).toEqual(["invariant-violation", 3, 3]);
+      expect(getCounts(await innerCheck("<"))).toEqual(["invariant-violation", 3, 3]);
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await check("<=", "compared"))).toEqual(["deadlock", 3, 3]);
+      expect(getCounts(await innerCheck("<=", "compared"))).toEqual(["deadlock", 3, 3]);
     });
   });
 
   describe("keeps the handler of the host's objects in the state", () => {
-    const getSource = (check: string) =>
-      `Function.prototype.box = { get: () => "wrong" };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isDecoder = () => ${check};\n`;
+    const getSource = (innerCheck: string) =>
+      `Function.prototype.box = { get: () => "wrong" };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isDecoder = () => ${innerCheck};\n`;
 
     it("agrees with Node", async () => {
       expect(
@@ -788,15 +788,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   describe("stops where a step uses AsyncResource other than to make its objects", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-resource-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const check = (check: string, mode?: "compared") => {
-      const source = `const { AsyncResource } = require("async_hooks");\nlet count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nfunction isPlain() {\n  try {\n    return ${check};\n  } catch {\n    return false;\n  }\n}\nexports.tick = tick;\nexports.isPlain = isPlain;\n`;
-      const path = join(directory, `${mode ?? "spec"}-${check.length}.cjs`);
+    const innerCheck = (innerCheck: string, mode?: "compared") => {
+      const source = `const { AsyncResource } = require("async_hooks");\nlet count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nfunction isPlain() {\n  try {\n    return ${innerCheck};\n  } catch {\n    return false;\n  }\n}\nexports.tick = tick;\nexports.isPlain = isPlain;\n`;
+      const path = join(directory, `${mode ?? "spec"}-${innerCheck.length}.cjs`);
       writeFileSync(path, source);
       return checkModel(source, path, mode);
     };
 
     it("agrees with Node", async () => {
-      expect(getCounts(await check('typeof AsyncResource === "function"'))).toEqual([
+      expect(getCounts(await innerCheck('typeof AsyncResource === "function"'))).toEqual([
         "deadlock",
         3,
         3,
@@ -804,7 +804,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("rejects another result", async () => {
-      expect(getCounts(await check('typeof AsyncResource === "object"'))).toEqual([
+      expect(getCounts(await innerCheck('typeof AsyncResource === "object"'))).toEqual([
         "invariant-violation",
         1,
         1,
@@ -812,17 +812,15 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("stops at an instanceof", async () => {
-      const result = await check("!(({}) instanceof AsyncResource)");
+      const result = await innerCheck("!(({}) instanceof AsyncResource)");
       expect(result.status).not.toBe("invariant-violation");
       expect(result.message).toContain("tla-ts can't run the host's AsyncResource");
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
-      expect(getCounts(await check('typeof AsyncResource === "function"', "compared"))).toEqual([
-        "deadlock",
-        3,
-        3,
-      ]);
+      expect(
+        getCounts(await innerCheck('typeof AsyncResource === "function"', "compared")),
+      ).toEqual(["deadlock", 3, 3]);
     });
   });
 
@@ -847,7 +845,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       join(directory, "flip.ts"),
       "export const flip = (value: 0 | 1) => (value === 0 ? 1 : 0);\n",
     );
-    const check = (body: string) => {
+    const innerCheck = (body: string) => {
       const source = `import { flip } from "./flip.ts";\n${body}`;
       writeFileSync(join(directory, "model.ts"), source);
       return checkModel(source, join(directory, "model.ts"));
@@ -856,7 +854,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("agrees with Node", async () => {
       expect(
         getCounts(
-          await check(
+          await innerCheck(
             'export const undo = (value: 0 | 1) => {\n  if (flip(flip(value)) !== value) throw new Error("undone");\n  return value;\n};\n',
           ),
         ),
@@ -866,7 +864,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("rejects another result", async () => {
       expect(
         getCounts(
-          await check(
+          await innerCheck(
             'export const undo = (value: 0 | 1) => {\n  if (flip(value) !== value) throw new Error("undone");\n  return value;\n};\n',
           ),
         ),
@@ -874,7 +872,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("fails where a call that only returns throws for a value it takes", async () => {
-      const result = await check(
+      const result = await innerCheck(
         'export const twice = (value: 0 | 1 | 2) => {\n  if (value === 2) throw new RangeError("two");\n  return flip(flip(value));\n};\n',
       );
       expect(getCounts(result)).toEqual(STOPPED_ASSUMPTION);
@@ -885,11 +883,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `let count = 0;\nexport const tick = () => {\n  count = count === flip(0) + 1 ? 0 : count + 1;\n};\nexport const isBounded = () => count ${operator} 2;\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await check(getBody("<=")))).toEqual(["success", 3, 4]);
+        expect(getCounts(await innerCheck(getBody("<=")))).toEqual(["success", 3, 4]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await check(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
+        expect(getCounts(await innerCheck(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
       });
 
       it("numbers the state natively as ESCanonical does", async () => {
@@ -906,11 +904,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `export const short = (text: "a" | "bb" | undefined) => {\n  if (flip(0) !== 1 || (text !== undefined && text.length >= ${bound})) throw new Error("long");\n  return text;\n};\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await check(getBody(3)))).toEqual(["success", 0, 0]);
+        expect(getCounts(await innerCheck(getBody(3)))).toEqual(["success", 0, 0]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await check(getBody(2)))).toEqual(STOPPED_ASSUMPTION);
+        expect(getCounts(await innerCheck(getBody(2)))).toEqual(STOPPED_ASSUMPTION);
       });
     });
 
@@ -919,11 +917,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `export const Undone = (value: 0 | 1) => {\n  if (flip(${operator}) !== value) throw new Error("undone");\n  return value;\n};\nexport const heap = () => flip(1);\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await check(getBody("flip(value)")))).toEqual(["success", 0, 0]);
+        expect(getCounts(await innerCheck(getBody("flip(value)")))).toEqual(["success", 0, 0]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await check(getBody("value")))).toEqual(STOPPED_ASSUMPTION);
+        expect(getCounts(await innerCheck(getBody("value")))).toEqual(STOPPED_ASSUMPTION);
       });
     });
 
@@ -932,11 +930,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `let count = 0;\nconst later = typeof setImmediate;\nexport const tick = () => {\n  if (count < 2 && later === "function") count += flip(0);\n};\nexport const isSmall = () => count ${operator} 2;\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await check(getBody("<=")))).toEqual(["deadlock", 3, 3]);
+        expect(getCounts(await innerCheck(getBody("<=")))).toEqual(["deadlock", 3, 3]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await check(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
+        expect(getCounts(await innerCheck(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
       });
 
       it("numbers the state natively as ESCanonical does", async () => {
@@ -953,11 +951,11 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `let count = 0;\nconst host = [console, process];\nexport const tick = () => {\n  if (count < 2 && typeof host[0].log === "function") count += flip(0);\n};\nexport const isSmall = () => count ${operator} 2;\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await check(getBody("<=")))).toEqual(["deadlock", 3, 3]);
+        expect(getCounts(await innerCheck(getBody("<=")))).toEqual(["deadlock", 3, 3]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await check(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
+        expect(getCounts(await innerCheck(getBody("<")))).toEqual(["invariant-violation", 3, 3]);
       });
 
       it("numbers the state natively as ESCanonical does", async () => {
@@ -997,18 +995,18 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         `const Undone = ((value: 0 | 1) => {\n  if (flip(${operator}) !== value) throw new Error("undone");\n  return value;\n}) as (value: 0 | 1) => number;\nexport { Undone };\n`;
 
       it("agrees with Node", async () => {
-        expect(getCounts(await check(getBody("flip(value)")))).toEqual(["success", 0, 0]);
+        expect(getCounts(await innerCheck(getBody("flip(value)")))).toEqual(["success", 0, 0]);
       });
 
       it("rejects another result", async () => {
-        expect(getCounts(await check(getBody("value")))).toEqual(STOPPED_ASSUMPTION);
+        expect(getCounts(await innerCheck(getBody("value")))).toEqual(STOPPED_ASSUMPTION);
       });
     });
 
     it("calls none of the functions whose parameters take values it can't list", async () => {
       expect(
         getCounts(
-          await check(
+          await innerCheck(
             "export const isSame = (get: () => 0 | 1) => flip(get()) === get();\nexport const isFlipped = () => flip(0) === 1;\n",
           ),
         ),

@@ -261,13 +261,13 @@ export const checkPlainModule = (
     callee: OperatorLevels,
     expressions: Expression[],
     sets: Expression[],
-    names: (string | undefined)[],
+    innerNames: (string | undefined)[],
     isInExcept: boolean,
   ) => {
     const ranges = walkEach(sets, isInExcept);
     if (ranges === undefined) return undefined;
     const depth = locals.length;
-    const isBound = names.every((name) => name !== undefined && bind(name, EMPTY_DATA));
+    const isBound = innerNames.every((name) => name !== undefined && bind(name, EMPTY_DATA));
     const operands = isBound ? walkEach(expressions, isInExcept) : undefined;
     locals.length = depth;
     return operands && apply(callee, operands, ranges);

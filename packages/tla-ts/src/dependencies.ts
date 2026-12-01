@@ -522,18 +522,19 @@ const closeRows = (
       while (stack[bottom] !== node) bottom--;
       const top = stack.length - 1;
       const first = stack[top];
-      for (let position = top; position >= bottom; position--) {
-        component[stack[position]] = componentCount;
+      for (let innerPosition = top; innerPosition >= bottom; innerPosition--) {
+        component[stack[innerPosition]] = componentCount;
       }
       componentCount++;
-      for (let position = top; position >= bottom; position--) {
-        const member = stack[position];
+      for (let innerPosition = top; innerPosition >= bottom; innerPosition--) {
+        const member = stack[innerPosition];
         if (member !== first) orRow(first, member);
         for (let edge = starts[member]; edge < starts[member + 1]; edge++) {
           if (component[targets[edge]] !== component[first]) orRow(first, targets[edge]);
         }
       }
-      for (let position = top - 1; position >= bottom; position--) orRow(stack[position], first);
+      for (let innerPosition = top - 1; innerPosition >= bottom; innerPosition--)
+        orRow(stack[innerPosition], first);
       stack.length = bottom;
     }
   }
