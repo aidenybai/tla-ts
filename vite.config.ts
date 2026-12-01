@@ -99,6 +99,11 @@ export default defineConfig({
         excludeFiles: ["packages/tla-ts/src/prover/**"],
         rules: {
           "tla-ts/no-domain-scans": "warn",
+          "tla-ts/no-inline-intl": "warn",
+          "tla-ts/no-loop-finds": "warn",
+          "tla-ts/no-loop-regexps": "warn",
+          "tla-ts/no-map-filter-passes": "warn",
+          "tla-ts/no-sort-for-extremes": "warn",
           "tla-ts/no-joined-keys": "warn",
           "tla-ts/no-json-clones": "warn",
           "tla-ts/no-property-deletes": "warn",

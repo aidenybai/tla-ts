@@ -27,3 +27,54 @@ export const isInsideFunction = (node: ESTree.Node): boolean => {
   }
   return false;
 };
+
+const LOOPS = new Set([
+  "ForStatement",
+  "ForInStatement",
+  "ForOfStatement",
+  "WhileStatement",
+  "DoWhileStatement",
+]);
+const ITERATING_METHODS = new Set([
+  "forEach",
+  "map",
+  "flatMap",
+  "filter",
+  "reduce",
+  "some",
+  "every",
+  "find",
+  "findIndex",
+]);
+
+// The loop body or iterating callback a node runs in, before the nearest function that is not one.
+export const getEnclosingLoop = (node: ESTree.Node): ESTree.Node | null => {
+  let child: ESTree.Node = node;
+  let ancestor: ESTree.Node | null = node.parent;
+  while (ancestor) {
+    if (LOOPS.has(ancestor.type) && "body" in ancestor && ancestor.body === child) return ancestor;
+    if (isFunctionNode(ancestor)) {
+      const call = ancestor.parent;
+      const isIterating =
+        call?.type === "CallExpression" &&
+        call.arguments[0] === ancestor &&
+        call.callee.type === "MemberExpression" &&
+        !call.callee.computed &&
+        call.callee.property.type === "Identifier" &&
+        ITERATING_METHODS.has(call.callee.property.name);
+      return isIterating ? ancestor : null;
+    }
+    child = ancestor;
+    ancestor = ancestor.parent;
+  }
+  return null;
+};
+
+export const isWithin = (node: ESTree.Node, container: ESTree.Node): boolean => {
+  let ancestor: ESTree.Node | null = node;
+  while (ancestor) {
+    if (ancestor === container) return true;
+    ancestor = ancestor.parent;
+  }
+  return false;
+};

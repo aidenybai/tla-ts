@@ -10,8 +10,12 @@ import { noDomainScans } from "./no-domain-scans";
 import { noForwardingModules } from "./no-forwarding-modules";
 import { noIdentifierAliases } from "./no-identifier-aliases";
 import { noInlineExportedTypes } from "./no-inline-exported-types";
+import { noInlineIntl } from "./no-inline-intl";
 import { noJoinedKeys } from "./no-joined-keys";
 import { noJsonClones } from "./no-json-clones";
+import { noLoopFinds } from "./no-loop-finds";
+import { noLoopRegexps } from "./no-loop-regexps";
+import { noMapFilterPasses } from "./no-map-filter-passes";
 import { noMocks } from "./no-mocks";
 import { noModuleState } from "./no-module-state";
 import { noNestedTypes } from "./no-nested-types";
@@ -20,6 +24,7 @@ import { noPassthroughFunctions } from "./no-passthrough-functions";
 import { noPropertyDeletes } from "./no-property-deletes";
 import { noQueueShifts } from "./no-queue-shifts";
 import { noSingleUseVariables } from "./no-single-use-variables";
+import { noSortForExtremes } from "./no-sort-for-extremes";
 import { noThrowHelpers } from "./no-throw-helpers";
 import { noTimeouts } from "./no-timeouts";
 import { noUnnamedErrors } from "./no-unnamed-errors";
@@ -43,8 +48,12 @@ export default definePlugin({
     "no-forwarding-modules": noForwardingModules,
     "no-identifier-aliases": noIdentifierAliases,
     "no-inline-exported-types": noInlineExportedTypes,
+    "no-inline-intl": noInlineIntl,
     "no-joined-keys": noJoinedKeys,
     "no-json-clones": noJsonClones,
+    "no-loop-finds": noLoopFinds,
+    "no-loop-regexps": noLoopRegexps,
+    "no-map-filter-passes": noMapFilterPasses,
     "no-mocks": noMocks,
     "no-module-state": noModuleState,
     "no-nested-types": noNestedTypes,
@@ -53,6 +62,7 @@ export default definePlugin({
     "no-property-deletes": noPropertyDeletes,
     "no-queue-shifts": noQueueShifts,
     "no-single-use-variables": noSingleUseVariables,
+    "no-sort-for-extremes": noSortForExtremes,
     "no-throw-helpers": noThrowHelpers,
     "no-timeouts": noTimeouts,
     "no-unnamed-errors": noUnnamedErrors,
