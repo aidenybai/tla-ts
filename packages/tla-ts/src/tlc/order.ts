@@ -60,7 +60,7 @@ export interface SharedContexts {
 }
 
 interface ParsedModule {
-  getTokens: () => TokenList;
+  tokens: TokenList;
   start: number;
   end: number;
   isNested: boolean;
@@ -201,26 +201,6 @@ const createEntry = (name: string, kind: SymbolKind, isLocal: boolean): SymbolEn
   isLocal,
 });
 
-// The tokens of a module as TLC's order reads them, by index: the lexer's tokens until the
-// module is parsed, and after that their kinds, texts and positions in flat arrays, which hold a
-// fraction of the memory that a module's millions of token objects take.
-interface TokenList {
-  length: number;
-  getKind: (index: number) => Token["kind"] | undefined;
-  getText: (index: number) => string | undefined;
-  getLine: (index: number) => number;
-  getColumn: (index: number) => number;
-}
-
-// The lexer's tokens from start to end, as a list.
-const listTokens = (tokens: Token[], start = 0, end = tokens.length): TokenList => ({
-  length: end - start,
-  getKind: (index) => (index >= 0 && index < end - start ? tokens[start + index].kind : undefined),
-  getText: (index) => (index >= 0 && index < end - start ? tokens[start + index].text : undefined),
-  getLine: (index) => tokens[start + index].line,
-  getColumn: (index) => tokens[start + index].column,
-});
-
 const TOKEN_KINDS: Token["kind"][] = [
   "Identifier",
   "Number",
@@ -234,37 +214,69 @@ const TOKEN_KINDS: Token["kind"][] = [
   "End",
 ];
 
-// The lexer's tokens in flat arrays, as a list that keeps none of the tokens' objects.
-const packTokens = (tokens: Token[]): TokenList => {
+// The tokens of a module as TLC's order reads them, by index, in flat arrays, which hold a
+// fraction of the memory that a module's millions of token objects take.
+class TokenList {
+  readonly kinds: Uint8Array;
+  readonly texts: string[];
+  readonly lines: Int32Array;
+  readonly columns: Int32Array;
+  readonly start: number;
+  readonly length: number;
+  constructor(
+    kinds: Uint8Array,
+    texts: string[],
+    lines: Int32Array,
+    columns: Int32Array,
+    start: number,
+    length: number,
+  ) {
+    this.kinds = kinds;
+    this.texts = texts;
+    this.lines = lines;
+    this.columns = columns;
+    this.start = start;
+    this.length = length;
+  }
+  getKind(index: number) {
+    return index >= 0 && index < this.length
+      ? TOKEN_KINDS[this.kinds[this.start + index]]
+      : undefined;
+  }
+  getText(index: number) {
+    return index >= 0 && index < this.length ? this.texts[this.start + index] : undefined;
+  }
+  getLine(index: number) {
+    return this.lines[this.start + index];
+  }
+  getColumn(index: number) {
+    return this.columns[this.start + index];
+  }
+  slice(start: number, end: number) {
+    return new TokenList(
+      this.kinds,
+      this.texts,
+      this.lines,
+      this.columns,
+      this.start + start,
+      end - start,
+    );
+  }
+}
+
+const listTokens = (tokens: Token[]) => {
   const kinds = new Uint8Array(tokens.length);
+  const texts = tokens.map((token) => token.text);
   const lines = new Int32Array(tokens.length);
   const columns = new Int32Array(tokens.length);
-  const texts = tokens.map((token, index) => {
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
     kinds[index] = TOKEN_KINDS.indexOf(token.kind);
     lines[index] = token.line;
     columns[index] = token.column;
-    return token.text;
-  });
-  return {
-    length: tokens.length,
-    getKind: (index) =>
-      index >= 0 && index < texts.length ? TOKEN_KINDS[kinds[index]] : undefined,
-    getText: (index) => (index >= 0 && index < texts.length ? texts[index] : undefined),
-    getLine: (index) => lines[index],
-    getColumn: (index) => columns[index],
-  };
+  }
+  return new TokenList(kinds, texts, lines, columns, 0, tokens.length);
 };
-
-// The tokens of a list from start to end, as a list.
-const sliceTokens = (tokens: TokenList, start: number, end: number): TokenList => ({
-  length: end - start,
-  getKind: (index) =>
-    index >= 0 && index < end - start ? tokens.getKind(start + index) : undefined,
-  getText: (index) =>
-    index >= 0 && index < end - start ? tokens.getText(start + index) : undefined,
-  getLine: (index) => tokens.getLine(start + index),
-  getColumn: (index) => tokens.getColumn(start + index),
-});
 
 const getInstancedEntries = (table: SymbolTable) => {
   const entries = table.enumerate();
@@ -442,24 +454,25 @@ const findModule = (modules: Module[], name: string): Module | undefined =>
   modules.map((module) => findModule(module.modules, name)).find(Boolean);
 
 interface ModuleText {
-  getTokens: () => TokenList;
+  tokens: TokenList;
   ranges: Map<string, { start: number; end: number }>;
   getModule: () => Module;
 }
 
-// A module's text, read into its tokens, which, once the module is parsed, its list holds in flat
-// arrays rather than the lexer's objects.
-const readModuleText = (text: string | undefined, parsed?: ParsedSource): ModuleText => {
-  let tokens = parsed?.tokens ?? (text === undefined ? [] : tokenize(text));
-  let list = listTokens(tokens);
-  let parsedModule = parsed?.module;
+const readModuleText = (
+  text: string | undefined,
+  sharedTokens?: Token[],
+  sharedModule?: Module,
+): ModuleText => {
+  let tokens = sharedTokens ?? (text === undefined ? [] : tokenize(text));
+  const list = listTokens(tokens);
+  let parsedModule = sharedModule;
   return {
-    getTokens: () => list,
+    tokens: list,
     ranges: getRanges(list),
     getModule: () => {
       if (parsedModule !== undefined) return parsedModule;
       parsedModule = text === undefined ? parseModule("") : parseModuleTokens(text, tokens);
-      list = packTokens(tokens);
       tokens = [];
       return parsedModule;
     },
@@ -476,13 +489,12 @@ const createModuleSet = (
   parsedSources: ReadonlyMap<string, ParsedSource>,
 ) => {
   // The parser reads \X(a, b) as a product only outside SANY's mode, so such a text is parsed again.
-  const getSharedParse = (text: string | undefined) => {
+  const readSharedText = (text: string | undefined) => {
     const parsed = text === undefined ? undefined : parsedSources.get(text);
-    return parsed?.tokens.some(
+    const isProductRead = parsed?.tokens.some(
       (token, index) => token.text === "\\X" && parsed.tokens[index + 1]?.text === "(",
-    )
-      ? undefined
-      : parsed;
+    );
+    return readModuleText(text, parsed?.tokens, isProductRead ? undefined : parsed?.module);
   };
   const rootText = typeof source === "string" ? source : undefined;
   const files = new Map<string, ModuleFile>();
@@ -512,7 +524,7 @@ const createModuleSet = (
     if (cached) return cached;
     if (name === undefined && typeof source !== "string") {
       const file = {
-        getTokens: () => listTokens([]),
+        tokens: listTokens([]),
         start: 0,
         end: 0,
         isNested: false,
@@ -536,19 +548,20 @@ const createModuleSet = (
           (rootText === undefined ? undefined : extractModule(rootText, name)));
     const loaded = preparedModule === undefined ? getLoaded() : undefined;
     const text = preparedModule === undefined ? getText() : undefined;
-    const moduleText = preparedModule
+    const preparedTokens = preparedModule && listTokens(preparedModule.tokens);
+    const moduleText = preparedTokens
       ? {
-          getTokens: () => listTokens(preparedModule.tokens),
-          ranges: getRanges(listTokens(preparedModule.tokens)),
+          tokens: preparedTokens,
+          ranges: getRanges(preparedTokens),
           getModule: () => preparedModule.module,
         }
-      : readModuleText(text, getSharedParse(text));
-    const range = moduleText.ranges.get(getModuleName(moduleText.getTokens()) ?? "") ?? {
+      : readSharedText(text);
+    const range = moduleText.ranges.get(getModuleName(moduleText.tokens) ?? "") ?? {
       start: 0,
       end: 0,
     };
     const file = {
-      getTokens: moduleText.getTokens,
+      tokens: moduleText.tokens,
       ...range,
       isNested: false,
       isTreeOnly: preparedModule !== undefined && preparedModule.tokens.length === 0,
@@ -568,7 +581,7 @@ const createModuleSet = (
     moduleText.ranges.forEach((nestedRange, nestedName) => {
       if (nestedRange.start === range.start || nestedModules.has(nestedName)) return;
       nestedModules.set(nestedName, {
-        getTokens: moduleText.getTokens,
+        tokens: moduleText.tokens,
         ...nestedRange,
         isNested: true,
         isTreeOnly: false,
@@ -623,7 +636,7 @@ const createContexts = (
 ) => {
   const getUnits = (unit: ParsedModule) => {
     const module = unit.getModule();
-    const tokens = unit.getTokens();
+    const tokens = unit.tokens;
     const units: ModuleUnit[] = [];
     const statementLocations: SourceLocation[] = [];
     const declare = (index: number, kind: SymbolKind) => {
@@ -854,10 +867,7 @@ const getStringOrder = (
     getParsed(name).texts?.strings ?? getStrings(getUnitTokens(name));
   const getUnitTokens = (name: string | undefined) => {
     const unit = getParsed(name);
-    const tokens = unit.getTokens();
-    return unit.start === 0 && unit.end === tokens.length
-      ? tokens
-      : sliceTokens(tokens, unit.start, unit.end);
+    return unit.tokens.slice(unit.start, unit.end);
   };
   const innerModules = new Map<string, ModuleReferences>();
   const unitReferences = new Map<string | undefined, ModuleReferences>();
@@ -931,8 +941,8 @@ const getStringOrder = (
     dependencies.set(module.unit, [...(dependencies.get(module.unit) ?? []), name]);
     if (parsedUnits.has(name)) continue;
     parsedUnits.add(name);
-    if (getParsed(name).getTokens().length === 0 && !getParsed(name).isTreeOnly) {
-      const importer = module.unit ?? getModuleName(getParsed(undefined).getTokens());
+    if (getParsed(name).tokens.length === 0 && !getParsed(name).isTreeOnly) {
+      const importer = module.unit ?? getModuleName(getParsed(undefined).tokens);
       throw createMissingModuleError(name, importer);
     }
     getParsed(name).getModule();

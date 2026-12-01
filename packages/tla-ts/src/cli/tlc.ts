@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
 import { parseConfig } from "../config";
-import { checkDepthFirst } from "../dfid";
 import {
   TlaConfigError,
   TlaError,
@@ -26,7 +25,6 @@ import { EXIT_STATUS, setExitCode } from "../exit-codes";
 import { trimJava } from "../java-string";
 import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
-import { simulate } from "../simulate";
 import { CHECK_STACK_MB } from "../worker";
 import {
   checkHeldBack,
@@ -92,14 +90,7 @@ import {
   toLibraryPath,
   type JavaProperties,
 } from "./shared";
-import {
-  compileSharedFiles,
-  compileSharedProgram,
-  compileTypeScriptFile,
-  getProgramWorkers,
-  getNodeExit,
-  type CompiledInput,
-} from "./typescript";
+import type { CompiledInput } from "./typescript";
 
 const EXIT_CODES: Record<CheckStatus, number> = {
   success: EXIT_STATUS.success,
@@ -349,8 +340,9 @@ const checkSpec = async (
       "Parsing or semantic analysis failed.",
     );
   // A script that fails as Node would run it exits as Node does.
+  const getNodeExit = compiled?.isScript ? (await import("./typescript")).getNodeExit : undefined;
   const getScriptExit = (message: string) => {
-    const nodeExit = compiled?.isScript ? getNodeExit(message) : undefined;
+    const nodeExit = getNodeExit?.(message);
     if (nodeExit === undefined) return undefined;
     process.stderr.write(nodeExit.stderr);
     printFinished();
@@ -606,7 +598,7 @@ const checkSpec = async (
       // Deviation from TLC: its recorder appends every trace it prints to one trace spec, as under -continue or after a simulation error, which is no behavior of the spec, so tla-ts writes the last trace's.
       let recordedTraceSpec: string | undefined;
       if (args.mode !== "model-check") {
-        const status = simulate({
+        const status = (await import("../simulate")).simulate({
           ...options,
           traceDepth: args.traceDepth,
           traceCount: args.traceCount,
@@ -626,7 +618,7 @@ const checkSpec = async (
         return status;
       }
       if (args.dfidDepth !== undefined) {
-        const status = checkDepthFirst({
+        const status = (await import("../dfid")).checkDepthFirst({
           ...options,
           maxDepth: args.dfidDepth,
           isDiffTrace: args.isDiffTrace,
@@ -789,7 +781,13 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
       checkSharedGroups(process.argv.slice(2), paths.length, (first, count) => {
         const programPaths = paths.slice(first, first + count).filter(isProgramPath);
         return programPaths.length > 1
-          ? compileSharedProgram(programPaths, parsed.maxSetSize, SHARED_PROGRAM_BUDGET)
+          ? import("./typescript").then((typescript) =>
+              typescript.compileSharedProgram(
+                programPaths,
+                parsed.maxSetSize,
+                SHARED_PROGRAM_BUDGET,
+              ),
+            )
           : Promise.resolve(undefined);
       }),
     );
@@ -802,7 +800,9 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
     const inputs =
       program === undefined
         ? []
-        : await compileSharedFiles(program, {
+        : await (
+            await import("./typescript")
+          ).compileSharedFiles(program, {
             maxSetSize: parsed.maxSetSize,
             seed: parsed.seed,
             fingerprintPolynomial: parsed.fingerprintIndex,
@@ -840,14 +840,21 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             try {
               const compiled = isTypeScript
                 ? (inputs[programPaths.indexOf(path)] ??
-                  (await compileTypeScriptFile(path, parsed.maxSetSize)))
+                  (await (
+                    await import("./typescript")
+                  ).compileTypeScriptFile(path, parsed.maxSetSize)))
                 : undefined;
               compiled?.notes.forEach((note) => console.log(note));
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
               return await checkSpec(
                 compiled?.specPath ?? path,
-                drawSeeds(parsed, compiled === undefined ? 1 : getProgramWorkers(compiled)),
+                drawSeeds(
+                  parsed,
+                  compiled === undefined
+                    ? 1
+                    : (await import("./typescript")).getProgramWorkers(compiled),
+                ),
                 dump,
                 java,
                 printer,
