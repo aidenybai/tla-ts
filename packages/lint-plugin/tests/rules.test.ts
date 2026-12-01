@@ -478,3 +478,46 @@ runRule(
     "const largest = values.sort()[values.length - 1];": ["extreme"],
   },
 );
+
+runRule(
+  "no-char-splits",
+  [
+    'const words = text.split(" ");',
+    "const parts = text.split(separator);",
+    'const lines = text.split("", 2);',
+  ],
+  { 'const units = text.split("");': ["split"] },
+);
+
+runRule(
+  "no-loop-spreads",
+  [
+    "let items = []; items = [...items, next];",
+    "for (const item of list) { const copy = [...item, 1]; }",
+    "for (const item of list) { items.push(item); }",
+    "for (const item of list) { other = [...items, item]; }",
+  ],
+  {
+    "for (const item of list) { items = [...items, item]; }": ["spread"],
+    "while (isRunning) { state = { ...state, count: state.count + 1 }; }": ["spread"],
+    "list.forEach((item) => { items = items.concat(item); });": ["spread"],
+  },
+);
+
+runRule(
+  "no-reduce-spreads",
+  [
+    "const total = list.reduce((sum, item) => sum + item, 0);",
+    "const byId = list.reduce((map, item) => { map[item.id] = item; return map; }, {});",
+    "const merged = list.reduce((all, item) => ({ ...all }), {});",
+    "const copy = list.reduce((all, item) => [...all, item], seed);",
+    "const pairs = list.map((item) => [...item, 1]);",
+  ],
+  {
+    "const all = list.reduce((acc, item) => [...acc, item], []);": ["spread"],
+    "const byId = list.reduce((acc, item) => ({ ...acc, [item.id]: item }), {});": ["spread"],
+    "const kept = list.reduce((acc, item) => { if (item) return [...acc, item]; return acc; }, []);":
+      ["spread"],
+    "const kept = list.reduce((acc, item) => (item ? [...acc, item] : acc), []);": ["spread"],
+  },
+);
