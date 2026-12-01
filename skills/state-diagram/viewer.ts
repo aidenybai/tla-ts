@@ -24,7 +24,8 @@ export interface ViewerData {
 export const startViewer = (data: ViewerData) => {
   const NODE_HEIGHT_PX = 44;
   const START_PX = 30;
-  const ARROW_PX = 6;
+  const ARROW_PX = 8;
+  const CORNER_PX = 10;
   const FIT_PADDING_PX = 56;
   const SVG = "http://www.w3.org/2000/svg";
   const canvas = document.querySelector<HTMLElement>(".canvas");
@@ -35,8 +36,6 @@ export const startViewer = (data: ViewerData) => {
   const view = { left: 0, top: 0, scale: 1 };
   const applyView = () => {
     world.style.transform = `translate(${view.left}px, ${view.top}px) scale(${view.scale})`;
-    canvas.style.backgroundPosition = `${view.left}px ${view.top}px`;
-    canvas.style.backgroundSize = `${20 * view.scale}px ${20 * view.scale}px`;
   };
   const zoomAt = (clientX: number, clientY: number, factor: number) => {
     const bounds = canvas.getBoundingClientRect();
@@ -82,29 +81,21 @@ export const startViewer = (data: ViewerData) => {
       lines.append(mark);
       return { node, mark };
     });
-  const drawn = data.edges.map((edge, index) => {
+  const drawn = data.edges.map((edge) => {
     const group = document.createElementNS(SVG, "g");
     const line = document.createElementNS(SVG, "path");
     const arrow = document.createElementNS(SVG, "path");
-    const pulse = document.createElementNS(SVG, "path");
-    const backPulse = document.createElementNS(SVG, "path");
     arrow.setAttribute("class", "arrow");
-    for (const dash of [pulse, backPulse]) {
-      dash.setAttribute("class", dash === pulse ? "pulse" : "pulse back");
-      dash.setAttribute("pathLength", "100");
-      dash.style.animationDelay = `${-((index * 0.7) % 3.2)}s`;
-    }
-    group.append(line, arrow, pulse);
-    if (edge.backLabel !== "") group.append(backPulse);
+    group.append(line, arrow);
     lines.append(group);
     const label = document.createElement("span");
     label.className = "action";
     world.append(label);
-    return { edge, group, line, arrow, pulse, backPulse, label };
+    return { edge, group, line, arrow, label };
   });
 
   const getHead = (tipX: number, tipY: number, towardX: number, towardY: number) =>
-    `M${tipX + towardX * ARROW_PX - towardY * 3.5},${tipY + towardY * ARROW_PX + towardX * 3.5}L${tipX + towardX * ARROW_PX + towardY * 3.5},${tipY + towardY * ARROW_PX - towardX * 3.5}L${tipX},${tipY}Z`;
+    `M${tipX + towardX * ARROW_PX - towardY * 4.5},${tipY + towardY * ARROW_PX + towardX * 4.5}L${tipX + towardX * ARROW_PX + towardY * 4.5},${tipY + towardY * ARROW_PX - towardX * 4.5}L${tipX},${tipY}Z`;
 
   const render = () => {
     for (const node of data.nodes) {
@@ -137,18 +128,24 @@ export const startViewer = (data: ViewerData) => {
       const fromY = fromTipY + (hasBack ? stepY * ARROW_PX : 0);
       const toX = toTipX - stepX * ARROW_PX;
       const toY = toTipY - stepY * ARROW_PX;
-      const reach = Math.max(
-        24,
-        (Math.abs(toX - fromX) * Math.abs(stepX) + Math.abs(toY - fromY) * Math.abs(stepY)) / 2,
-      );
-      const firstX = fromX + stepX * reach;
-      const firstY = fromY + stepY * reach;
-      const secondX = toX - stepX * reach;
-      const secondY = toY - stepY * reach;
-      const path = `M${fromX},${fromY}C${firstX},${firstY} ${secondX},${secondY} ${toX},${toY}`;
+      const bendX = (fromX + toX) / 2;
+      const bendY = fromY + (toY - fromY) * 0.3;
+      const turnX = Math.sign(toX - fromX);
+      const turnY = Math.sign(toY - fromY);
+      const radius =
+        stepY === 0
+          ? Math.min(CORNER_PX, Math.abs(toY - fromY) / 2, Math.abs(toX - fromX) / 2)
+          : Math.min(
+              CORNER_PX,
+              Math.abs(toX - fromX) / 2,
+              Math.abs(bendY - fromY),
+              Math.abs(toY - bendY),
+            );
+      const path =
+        stepY === 0
+          ? `M${fromX},${fromY}H${bendX - turnX * radius}Q${bendX},${fromY} ${bendX},${fromY + turnY * radius}V${toY - turnY * radius}Q${bendX},${toY} ${bendX + turnX * radius},${toY}H${toX}`
+          : `M${fromX},${fromY}V${bendY - turnY * radius}Q${fromX},${bendY} ${fromX + turnX * radius},${bendY}H${toX - turnX * radius}Q${toX},${bendY} ${toX},${bendY + turnY * radius}V${toY}`;
       item.line.setAttribute("d", path);
-      item.pulse.setAttribute("d", path);
-      item.backPulse.setAttribute("d", path);
       item.arrow.setAttribute(
         "d",
         getHead(toTipX, toTipY, -stepX, -stepY) +
@@ -158,7 +155,10 @@ export const startViewer = (data: ViewerData) => {
       item.label.textContent = hasBack
         ? `${glyphs[0]} ${item.edge.label}\n${glyphs[1]} ${item.edge.backLabel}`
         : item.edge.label;
-      item.label.style.translate = `calc(${(fromX + 3 * firstX + 3 * secondX + toX) / 8}px - 50%) calc(${(fromY + 3 * firstY + 3 * secondY + toY) / 8}px - 50%)`;
+      item.label.style.translate =
+        stepY === 0
+          ? `calc(${bendX}px - 50%) calc(${(fromY + toY) / 2}px - 50%)`
+          : `calc(${toX}px - 50%) calc(${(bendY + toY) / 2}px - 50%)`;
     }
   };
 

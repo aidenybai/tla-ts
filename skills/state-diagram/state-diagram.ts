@@ -30,14 +30,14 @@ const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
 const TRACE_STATE = /^State \d+: .*\n((?:.+\n)+)/gm;
 const DARK =
-  "--background: #111110; --foreground: #eeeeec; --tray: #111110; --card: #191918; --line: #3b3a37; --dot: #2a2a28; --faint: #8a8982; --prose: #cdccc8; --pulse: #38bdf8; --destructive: oklch(70.4% 0.191 22.216); --success: #4cc38a; --shadow: 0 0 0 1px rgb(255 255 255 / 0.08); color-scheme: dark;";
+  "--background: #111110; --foreground: #eeeeec; --tray: #111110; --card: #191918; --line: #3b3a37; --edge: #6f6d66; --faint: #8a8982; --prose: #cdccc8; --destructive: oklch(70.4% 0.191 22.216); --success: #4cc38a; --shadow: 0 0 0 1px rgb(255 255 255 / 0.08); color-scheme: dark;";
 const STYLE = `
-:root { --background: #fdfdfc; --foreground: #21201c; --tray: #f8f8f6; --card: #fff; --line: #dad9d6; --dot: #e4e3df; --faint: #74746e; --prose: #42413e; --pulse: #0ea5e9; --destructive: oklch(57.7% 0.245 27.325); --success: #2b8a4a; --shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04); --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+:root { --background: #fdfdfc; --foreground: #21201c; --tray: #f8f8f6; --card: #fff; --line: #dad9d6; --edge: #a3a199; --faint: #74746e; --prose: #42413e; --destructive: oklch(57.7% 0.245 27.325); --success: #2b8a4a; --shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04); --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${DARK} } }
 :root[data-theme="dark"] { ${DARK} }
 html, body { height: 100%; }
 body { margin: 0; background: var(--background); color: var(--prose); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-.canvas { position: relative; height: 100%; min-height: 360px; overflow: hidden; background-image: radial-gradient(var(--dot) 1px, transparent 1px); cursor: grab; touch-action: none; user-select: none; }
+.canvas { position: relative; height: 100%; min-height: 360px; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
 .canvas:active { cursor: grabbing; }
 header { position: absolute; top: 20px; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 2; pointer-events: none; }
 h1 { margin: 0; color: var(--foreground); font: 400 16px/1.4 var(--mono); }
@@ -45,23 +45,18 @@ p { margin: 2px 0 0; color: var(--faint); }
 .verdict { color: var(--success); }
 .verdict.failed { color: var(--destructive); }
 .world { position: absolute; top: 0; left: 0; transform-origin: 0 0; font: 13px/20px var(--mono); }
-.world svg { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--line); stroke-width: 1.5; }
+.world svg { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--edge); stroke-width: 1.5; }
 .world svg g { transition: opacity 150ms ease-out; }
-.world svg .arrow { fill: var(--line); stroke: none; }
-.world svg .near { stroke: var(--faint); }
-.world svg .near .arrow { fill: var(--faint); }
-.world svg .start { fill: var(--faint); stroke: var(--faint); }
-.world svg .pulse { display: none; stroke: var(--pulse); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 5 95; animation: travel 2.4s linear infinite; }
-.world svg .near .pulse { display: block; }
-.world svg .pulse.back { animation-direction: reverse; }
-@keyframes travel { from { stroke-dashoffset: 105; } to { stroke-dashoffset: 5; } }
-@media (prefers-reduced-motion: reduce) { .world svg .pulse { display: none !important; } }
+.world svg .arrow { fill: var(--edge); stroke: none; }
+.world svg .near { stroke: var(--foreground); }
+.world svg .near .arrow { fill: var(--foreground); }
+.world svg .start { fill: var(--foreground); stroke: var(--foreground); }
 .state { position: absolute; top: 0; left: 0; box-sizing: border-box; padding: 4px; border: 0; border-radius: 12px; background: var(--tray); box-shadow: var(--shadow); font: inherit; text-align: left; cursor: grab; transition: opacity 150ms ease-out; }
 .state:active { cursor: grabbing; }
-.state:focus-visible { outline: 2px solid var(--pulse); outline-offset: 2px; }
+.state:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
 .state span { display: block; padding: 8px 12px; overflow: hidden; border-radius: 8px; background: var(--card); box-shadow: var(--shadow); color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
 .state.failed span { background: color-mix(in oklab, var(--destructive) 12%, var(--card)); color: var(--destructive); }
-.action { position: absolute; top: 0; left: 0; padding: 0 4px; background: var(--background); color: var(--faint); font-size: 11px; line-height: 16px; white-space: pre; pointer-events: none; transition: opacity 150ms ease-out; }
+.action { position: absolute; top: 0; left: 0; padding: 2px 6px; border-radius: 4px; background: var(--card); box-shadow: 0 0 0 1px var(--line); color: var(--prose); font-size: 11px; line-height: 16px; white-space: pre; pointer-events: none; transition: opacity 150ms ease-out; }
 .action.near { color: var(--foreground); }
 .far { opacity: 0.3; }
 .controls { position: absolute; bottom: max(16px, env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); z-index: 2; display: flex; flex-direction: column; border-radius: 8px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
