@@ -26,7 +26,7 @@ export const PlaygroundHeader = (props: HeaderProps) => (
   <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
     <a
       href="/"
-      className="group/logo -m-2 flex shrink-0 items-center gap-2 p-2 font-medium text-foreground"
+      className="group/logo relative -m-2 flex shrink-0 items-center gap-2 p-2 font-medium text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-[5px]"
     >
       <Logo />
       <span className="font-pixel text-lg/8 font-normal max-sm:sr-only">TLA-ts</span>
