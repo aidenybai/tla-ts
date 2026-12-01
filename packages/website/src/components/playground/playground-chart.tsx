@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, type ReactNode } from "react";
 import { Statechart } from "@/components/statechart";
+import { getHighlightColors } from "@/lib/highlight-colors";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { usePlayground } from "./playground-context";
 
@@ -39,11 +40,21 @@ export const PlaygroundChart = () => {
   useEffect(() => {
     if (isWaiting && playground.canRun) runWhenShown();
   }, [isWaiting, playground.canRun]);
+  const edges = playground.result?.search?.edges;
+  const colors = useMemo(
+    () => ({
+      ...getHighlightColors(
+        (edges ?? []).flatMap((edge) => edge.calls.map((call) => call.replace(/\(.*$/, ""))),
+      ),
+      ...playground.colors,
+    }),
+    [edges, playground.colors],
+  );
   if (!isShown) return null;
   const result = playground.result;
   const search = result?.search;
   if (playground.error) return <ChartNote>{playground.error}</ChartNote>;
-  if (result === undefined) return <ChartNote>Checking…</ChartNote>;
+  if (result === undefined) return <Statechart.Skeleton />;
   if (search === undefined || search.listedStates.length === 0) {
     return (
       <ChartNote>
@@ -54,7 +65,7 @@ export const PlaygroundChart = () => {
     );
   }
   return (
-    <Statechart.Root search={search} onHover={hoverState}>
+    <Statechart.Root search={search} colors={colors} onHover={hoverState}>
       <Statechart.Canvas />
       <Statechart.Controls />
       <Statechart.Minimap />

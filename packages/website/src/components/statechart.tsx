@@ -1,4 +1,4 @@
-import { Bug, Circle, CornersOut, FlagCheckered, Minus, Play, Plus } from "@phosphor-icons/react";
+import { Bug, CornersOut, FlagCheckered, Minus, Play, Plus } from "@phosphor-icons/react";
 import {
   useEffect,
   useEffectEvent,
@@ -65,6 +65,8 @@ type Gesture =
 const getSource = (link: { fromIndex: number; toIndex: number; isUp: boolean; isSide: boolean }) =>
   link.isUp && !link.isSide ? link.toIndex : link.fromIndex;
 
+const getStepName = (text: string) => text.replace(/^↑ /, "").replace(/\(.*$/, "");
+
 const getCardBox = (cell: PlacedCell): Box => ({
   left: cell.x - cell.width / 2 - CARD_MARGIN_PX,
   right: cell.x + cell.width / 2 + CARD_MARGIN_PX,
@@ -72,7 +74,11 @@ const getCardBox = (cell: PlacedCell): Box => ({
   bottom: cell.top + cell.height + CARD_MARGIN_PX,
 });
 
-const useStatechartState = (search: Search, onHover: (stateId: string | undefined) => void) => {
+const useStatechartState = (
+  search: Search,
+  colors: Record<string, string>,
+  onHover: (stateId: string | undefined) => void,
+) => {
   const chart = useMemo(() => getSearchChart(search), [search]);
   const layout = chart.layout;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -153,10 +159,6 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
     });
   }, [layout, cells, moved]);
 
-  const ends = useMemo(() => {
-    const sources = new Set(layout.links.map(getSource));
-    return new Set(layout.cells.flatMap((_cell, index) => (sources.has(index) ? [] : [index])));
-  }, [layout]);
   const lit = useMemo(() => {
     const litCells = new Set<number>();
     const litLinks = new Set<number>();
@@ -428,7 +430,8 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
     states: chart.states,
     cells,
     links,
-    ends,
+    roles: chart.roles,
+    colors,
     lit,
     picked,
     marquee,
@@ -453,12 +456,13 @@ const statechartContext =
 
 interface RootProps {
   search: Search;
+  colors: Record<string, string>;
   onHover: (stateId: string | undefined) => void;
   children: ReactNode;
 }
 
 const StatechartRoot = (props: RootProps) => {
-  const state = useStatechartState(props.search, props.onHover);
+  const state = useStatechartState(props.search, props.colors, props.onHover);
   return (
     <statechartContext.PartsContext value={state}>
       <div
@@ -517,21 +521,20 @@ const StatechartCanvas = () => {
       <g>
         {state.links.map((link, index) => {
           const isLit = state.lit.links.has(index);
-          const isLeaving = state.lit.leaving.has(index);
+          const color = link.isOnBugPath ? undefined : state.colors[getStepName(link.text)];
           return (
             <g
               key={index}
               data-link={index}
+              style={{ color }}
               className={cn(
                 "cursor-pointer transition-opacity duration-150 ease-out",
                 state.lit.isFocused && !isLit && "opacity-25",
                 link.isOnBugPath
                   ? "fill-destructive stroke-destructive"
-                  : isLeaving
-                    ? "fill-foreground stroke-foreground"
-                    : isLit
-                      ? "fill-faint stroke-faint"
-                      : "fill-input stroke-input",
+                  : color
+                    ? "fill-current stroke-current"
+                    : "fill-input stroke-input",
               )}
             >
               <path d={link.line} className="fill-none stroke-transparent stroke-[14]" />
@@ -557,13 +560,14 @@ const StatechartCanvas = () => {
             y={link.labelY + 4}
             textAnchor="middle"
             strokeLinejoin="round"
+            style={{ color: link.isOnBugPath ? undefined : state.colors[getStepName(link.text)] }}
             className={cn(
               "cursor-pointer stroke-background stroke-[6px] text-xs transition-opacity duration-150 ease-out [paint-order:stroke]",
               state.lit.isFocused && !state.lit.links.has(index) && "opacity-25",
               link.isOnBugPath
                 ? "fill-destructive"
-                : state.lit.leaving.has(index)
-                  ? "fill-foreground"
+                : state.colors[getStepName(link.text)]
+                  ? "fill-current"
                   : "fill-faint",
             )}
           >
@@ -573,13 +577,8 @@ const StatechartCanvas = () => {
       </g>
       {state.cells.map((cell, index) => {
         const found = state.states.find((other) => other.id === cell.id);
-        const Icon = found?.isFailing
-          ? Bug
-          : found?.parentId === undefined
-            ? Play
-            : state.ends.has(index)
-              ? FlagCheckered
-              : Circle;
+        const role = state.roles[index];
+        const Icon = { failing: Bug, start: Play, end: FlagCheckered, plain: undefined }[role];
         return (
           <g
             key={cell.id}
@@ -596,7 +595,7 @@ const StatechartCanvas = () => {
             )}
           >
             <title>{found?.text}</title>
-            {found?.parentId === undefined && (
+            {role === "start" && (
               <g className="fill-faint stroke-faint">
                 <circle cx={cell.width / 2} cy={-24} r={4} className="stroke-none" />
                 <path d={`M${cell.width / 2},-20V-7`} className="fill-none stroke-[1.5]" />
@@ -614,21 +613,17 @@ const StatechartCanvas = () => {
                 state.picked.has(index) && "stroke-foreground stroke-[1.5]",
               )}
             />
-            <Icon
-              aria-hidden
-              x={10}
-              y={(cell.height - ICON_PX) / 2}
-              size={ICON_PX}
-              className={
-                found?.isFailing
-                  ? "text-destructive"
-                  : Icon === Circle
-                    ? "text-input"
-                    : "text-faint"
-              }
-            />
+            {Icon && (
+              <Icon
+                aria-hidden
+                x={10}
+                y={(cell.height - ICON_PX) / 2}
+                size={ICON_PX}
+                className={role === "failing" ? "text-destructive" : "text-faint"}
+              />
+            )}
             <text
-              x={33}
+              x={Icon ? 33 : 12}
               y={cell.height / 2 + 4.5}
               className={cn(
                 "text-[13.5px]",
@@ -710,7 +705,34 @@ const StatechartMinimap = () => {
   );
 };
 
+const SKELETON_ROWS = [["w-36"], ["w-32", "w-40"], ["w-36", "w-28", "w-36"]];
+
+const StatechartSkeleton = () => (
+  <div role="status" className="grid size-full place-items-center">
+    <span className="sr-only">Checking…</span>
+    <div
+      aria-hidden
+      className="flex animate-pulse flex-col items-center gap-16 transition-opacity delay-150 duration-150 ease-out motion-reduce:animate-none starting:opacity-0"
+    >
+      {SKELETON_ROWS.map((row, rowIndex) => (
+        <div key={rowIndex} className="flex gap-11">
+          {row.map((width, index) => (
+            <span
+              key={index}
+              className={cn("relative flex h-9 items-center rounded-lg border bg-card px-3", width)}
+            >
+              {rowIndex > 0 && <span className="absolute -top-16 left-1/2 h-16 w-px bg-input" />}
+              <span className="h-2 w-2/3 rounded-sm bg-border" />
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  </div>
+);
+
 export const Statechart = {
+  Skeleton: StatechartSkeleton,
   Root: StatechartRoot,
   Canvas: StatechartCanvas,
   Controls: StatechartControls,
