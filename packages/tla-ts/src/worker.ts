@@ -84,8 +84,17 @@ export const createBreak = () => {
       : undefined;
   return async () => {
     (await jsc)?.edenGC();
-    await new Promise((resolve) =>
-      typeof setImmediate === "function" ? setImmediate(resolve) : setTimeout(resolve, 0),
-    );
+    await new Promise<void>((resolve) => {
+      if (typeof setImmediate === "function") {
+        setImmediate(resolve);
+        return;
+      }
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        resolve();
+      };
+      channel.port2.postMessage(undefined);
+    });
   };
 };
