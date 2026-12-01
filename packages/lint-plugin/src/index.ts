@@ -6,6 +6,7 @@ import { noBoxedLet } from "./no-boxed-let";
 import { noCaches } from "./no-caches";
 import { noComments } from "./no-comments";
 import { noDestructuring } from "./no-destructuring";
+import { noDomainScans } from "./no-domain-scans";
 import { noForwardingModules } from "./no-forwarding-modules";
 import { noIdentifierAliases } from "./no-identifier-aliases";
 import { noInlineExportedTypes } from "./no-inline-exported-types";
@@ -20,7 +21,9 @@ import { noTimeouts } from "./no-timeouts";
 import { noUnnamedErrors } from "./no-unnamed-errors";
 import { noUnpassedParameters } from "./no-unpassed-parameters";
 import { preferArrowFunctions } from "./prefer-arrow-functions";
+import { preferBitsets } from "./prefer-bitsets";
 import { preferCn } from "./prefer-cn";
+import { preferTypedArrays } from "./prefer-typed-arrays";
 
 export default definePlugin({
   meta: { name: "tla-ts" },
@@ -32,6 +35,7 @@ export default definePlugin({
     "no-caches": noCaches,
     "no-comments": noComments,
     "no-destructuring": noDestructuring,
+    "no-domain-scans": noDomainScans,
     "no-forwarding-modules": noForwardingModules,
     "no-identifier-aliases": noIdentifierAliases,
     "no-inline-exported-types": noInlineExportedTypes,
@@ -46,6 +50,8 @@ export default definePlugin({
     "no-unnamed-errors": noUnnamedErrors,
     "no-unpassed-parameters": noUnpassedParameters,
     "prefer-arrow-functions": preferArrowFunctions,
+    "prefer-bitsets": preferBitsets,
     "prefer-cn": preferCn,
+    "prefer-typed-arrays": preferTypedArrays,
   },
 });
