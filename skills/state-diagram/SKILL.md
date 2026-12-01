@@ -9,7 +9,7 @@ You write the chart. tla-ts checks it against the code and marks what breaks.
 
 `state-diagram.ts` runs tla-ts on a file, finds every state the code can reach, and asks your view what to call each one. It writes three files:
 
-- `chart.html` draws the chart, with the shortest path to each bug in red. The user can pan, zoom and drag the cards. `chart.svg` is the same chart as a still image. A step that would cut across the chart ends in a dashed pointer to its target state.
+- `chart.html` draws the chart, with the shortest path to each bug in red. The user can pan, zoom and drag the cards, hover a card to see its steps, and click a card to see the states behind it. `chart.svg` is the same chart as a still image.
 - `chart.mmd` holds the same chart as a Mermaid `stateDiagram-v2`.
 - `report.md` gives the shortest path to each rule that breaks.
 
@@ -47,7 +47,7 @@ export const colors = { shopping: "blue", payment: "yellow" };
 
 - `state(variables)` returns the state's name. States with the same name merge into one box. Return an array, such as `["Order", "Paid"]`, to draw a state inside a parent state.
 - `step(action, before, after)` returns the arrow's label. Return `null` to hide a step. Without it, the arrow shows the function's name.
-- `group(variables)` returns a phase. `colors` gives each phase one of `blue`, `orange`, `purple`, `yellow`, `teal`, `tan` or `pink`. Each state gets a dot in its phase's colour.
+- `group(variables)` returns a phase. `colors` gives each phase one of `blue`, `orange`, `purple`, `yellow`, `teal`, `tan` or `pink`. The chart draws a tinted frame around a phase when its cards sit together, and colours each card's icon or dot.
 - `icon(variables)` returns the name of a [Pierre icon](https://github.com/pierrecomputer/icons), such as `CreditCard` or `BoxTape`, to show on the state's card in its phase's colour. Install `@pierre/icons` in the project or the `--out` folder first. A state without an icon gets a dot.
 - The variables are the file's top-level `let` and `const` values. A string is a string, a number is a number, an array and a `Set` are arrays, and a `Map` and an object are objects.
 

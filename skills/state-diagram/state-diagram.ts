@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 // eslint-disable-next-line import/extensions
-import { drawChart, getCurve, startViewer } from "./draw.ts";
+import { drawChart, getCurve, startViewer, type StateDetail } from "./draw.ts";
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
 type Variables = Record<string, Value>;
@@ -346,6 +346,21 @@ const svg = drawChart(
   }),
   view.colors ?? {},
 );
+const MOST_DETAIL_STATES = 40;
+const details: Record<string, StateDetail> = Object.fromEntries(
+  [...members].map((member) => {
+    const name: string[] = JSON.parse(member[0]);
+    return [
+      chartIds.get(member[0]) ?? "",
+      {
+        label: name.join(" / "),
+        rules: [...new Set(member[1].flatMap((state) => [...(brokenRules.get(state.id) ?? [])]))],
+        states: member[1].slice(0, MOST_DETAIL_STATES).map((state) => state.text),
+        total: member[1].length,
+      },
+    ];
+  }),
+);
 const PAGE_DARK =
   "--background: #111110; --foreground: #eeeeec; --faint: #8a8982; --panel: #1c1c1b; --ring: rgb(255 255 255 / 0.09); --destructive: #ff6b6b; --success: #85e89d; color-scheme: dark;";
 const escapeHtml = (text: string) =>
@@ -375,6 +390,13 @@ p { margin: 0; }
 .controls button { width: 32px; height: 32px; border: 0; background: none; color: var(--faint); font-size: 16px; line-height: 1; cursor: pointer; }
 .controls button:hover { color: var(--foreground); }
 .controls button + button { box-shadow: 0 -1px 0 var(--ring); }
+.detail { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; z-index: 2; box-sizing: border-box; width: min(320px, calc(100% - 24px)); padding: 16px; overflow-y: auto; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 8px 24px rgb(0 0 0 / 0.08); cursor: auto; user-select: text; }
+.detail h2 { margin: 0 28px 2px 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 20px; }
+.detail .broken { color: var(--destructive); }
+.detail ul { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+.detail li { padding: 8px 10px; border-radius: 8px; box-shadow: 0 0 0 1px var(--ring); color: var(--foreground); font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.detail-close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); font-size: 18px; line-height: 1; cursor: pointer; }
+.detail-close:hover { color: var(--foreground); }
 </style>
 <div class="canvas">
 <header>
@@ -389,13 +411,17 @@ ${
 <p>${states.size} states checked, drawn as ${members.size}</p>
 </header>
 ${svg}
+<aside class="detail" hidden>
+<button type="button" class="detail-close" aria-label="Close">&times;</button>
+<div class="detail-body"></div>
+</aside>
 <div class="controls">
 <button type="button" class="zoom-in" aria-label="Zoom in">+</button>
 <button type="button" class="zoom-out" aria-label="Zoom out">&minus;</button>
 <button type="button" class="fit" aria-label="Fit to view">&#x26F6;</button>
 </div>
 </div>
-<script>(${startViewer.toString()})(${getCurve.toString()})</script>
+<script>(${startViewer.toString()})(${getCurve.toString()}, ${JSON.stringify(details).replaceAll("<", "\\u003c")})</script>
 </html>
 `;
 writeFileSync(join(outPath, "chart.svg"), svg);

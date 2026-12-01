@@ -21,7 +21,7 @@ export interface ChartArrow {
 }
 
 interface Cell {
-  kind: "state" | "chip";
+  kind: "state" | "lane";
   id: string;
   text: string;
   width: number;
@@ -32,10 +32,12 @@ interface Cell {
 }
 
 interface Curve {
-  from: Cell;
-  target: Cell;
+  upper: Cell;
+  lower: Cell;
+  lanes: Cell[];
+  isUp: boolean;
+  isSide: boolean;
   label: string;
-  backLabel: string;
   isOnBugPath: boolean;
 }
 
@@ -50,7 +52,6 @@ const DOTS: Record<string, string> = {
 };
 const CARD_HEIGHT_PX = 36;
 const MIN_CARD_PX = 96;
-const CHIP_HEIGHT_PX = 28;
 const WIDTHS = [
   228, 198, 342, 624, 588, 776, 621, 231, 310, 310, 427, 596, 198, 404, 198, 329, 587, 339, 536,
   573, 591, 551, 549, 490, 556, 549, 198, 200, 596, 596, 596, 499, 966, 626, 618, 703, 670, 579,
@@ -63,7 +64,11 @@ const SMALL_PX = 12;
 const ROW_GAP_PX = 84;
 const CELL_GAP_PX = 28;
 const MARGIN_PX = 28;
-const ARROW_PX = 6;
+const PORT_GAP_PX = 18;
+const LANE_PX = 8;
+const FRAME_PX = 14;
+const FRAME_TOP_PX = 30;
+const LANE_REACH_PX = 12;
 const SWEEPS = 6;
 const DARK =
   "--bg: #111110; --fg: #eeeeec; --muted: #8a8982; --line: #45443f; --card: #1c1c1b; --ring: rgb(255 255 255 / 0.09); --shade: transparent; --red: #ff6b6b; --red-fill: #3a1d1d;";
@@ -77,14 +82,23 @@ const STYLE = `
 .chart .breaks text { fill: var(--red); }
 .chart .mayBreak .card { stroke: var(--red); }
 .chart .name { fill: var(--fg); font-size: 13.5px; }
-.chart .chip rect { fill: none; stroke: var(--line); stroke-dasharray: 3 3; }
-.chart .chip text { fill: var(--muted); font-size: 12px; }
 .chart .curve { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linecap: round; }
 .chart .head { fill: var(--line); }
 .chart .step text { paint-order: stroke; stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; }
 .chart .step text, .chart .legend text { fill: var(--muted); font-size: 12px; }
 .chart .start { fill: var(--muted); }
-.chart .bug .curve, .chart .bug.chip rect { stroke: var(--red); }
+.chart .frame rect { fill: color-mix(in oklab, currentColor 5%, transparent); stroke: color-mix(in oklab, currentColor 32%, transparent); }
+.chart .frame text { fill: currentColor; font-size: 11.5px; font-style: italic; }
+.chart .hit { fill: none; stroke: transparent; stroke-width: 14; }
+.chart [data-cell], .chart [data-from], .chart .step { transition: opacity 150ms ease-out; }
+.chart.focused [data-cell]:not(.lit), .chart.focused [data-from]:not(.lit), .chart.focused .step:not(.lit) { opacity: 0.25; }
+.chart .lit:not(.bug) .curve { stroke: var(--muted); }
+.chart .lit:not(.bug) .head { fill: var(--muted); }
+.chart .step.lit:not(.bug) text { fill: var(--fg); }
+.chart .selected .card { stroke: var(--fg); stroke-width: 1.5; }
+.chart.smooth { transition: transform 220ms cubic-bezier(0.25, 1, 0.5, 1); }
+@media (prefers-reduced-motion: reduce) { .chart.smooth { transition: none; } }
+.chart .bug .curve { stroke: var(--red); }
 .chart .bug .head { fill: var(--red); }
 .chart .bug text, .chart .step.bug text { fill: var(--red); }
 `;
@@ -130,128 +144,302 @@ const placeRow = (row: Cell[], targets: number[]) => {
 
 // HACK: getCurve and startViewer are written into the page with toString, so they can't read anything outside themselves.
 export const getCurve = (
-  fromX: number,
-  fromBottom: number,
-  toX: number,
-  toTop: number,
-  hasBack: boolean,
+  upX: number,
+  upBottom: number,
+  lowX: number,
+  lowTop: number,
+  isUp: boolean,
   place: string,
   labelHeight: number,
+  lanes: number[],
+  isSide: boolean,
 ) => {
-  const fromY = fromBottom + (hasBack ? 6 : 0);
-  const toY = toTop - 6;
-  const middle = (fromY + toY) / 2;
+  if (isSide) {
+    const dip = Math.max(upBottom, lowTop) + 56;
+    return {
+      line: `M${upX},${upBottom}C${upX},${dip} ${lowX},${dip} ${lowX},${lowTop + 7}`,
+      head: `M${lowX - 4.5},${lowTop + 7}h9l-4.5,-7z`,
+      labelX: (upX + lowX) / 2,
+      labelY: dip - 10,
+    };
+  }
+  const upY = upBottom + (isUp ? 7 : 0);
+  const lowY = lowTop - (isUp ? 0 : 7);
+  let line = `M${upX},${upY}`;
+  let lastX = upX;
+  let lastY = upY;
+  for (let index = 0; index < lanes.length; index += 3) {
+    const bend = (lastY + lanes[index + 1]) / 2;
+    line += `C${lastX},${bend} ${lanes[index]},${bend} ${lanes[index]},${lanes[index + 1]}V${lanes[index + 2]}`;
+    lastX = lanes[index];
+    lastY = lanes[index + 2];
+  }
+  const middle = (lastY + lowY) / 2;
+  const spot = place === "along" && lanes.length > 0 ? "tail" : place;
+  const along = isUp ? 0.34 : 0.66;
+  const rest = 1 - along;
   return {
-    line: `M${fromX},${fromY}C${fromX},${middle} ${toX},${middle} ${toX},${toY}`,
-    heads: `M${toX - 4},${toY}h8l-4,6z${hasBack ? `M${fromX - 4},${fromY}h8l-4,-6z` : ""}`,
-    labelX: place === "target" ? toX : place === "source" ? fromX : (fromX + toX) / 2,
+    line: `${line}C${lastX},${middle} ${lowX},${middle} ${lowX},${lowY}`,
+    head: isUp ? `M${upX - 4.5},${upY}h9l-4.5,-7z` : `M${lowX - 4.5},${lowY}h9l-4.5,7z`,
+    labelX:
+      spot === "along"
+        ? upX * (rest ** 3 + 3 * rest ** 2 * along) +
+          lowX * (3 * rest * along ** 2 + along ** 3) +
+          (isUp ? 8 : -8)
+        : (spot === "head") === isUp
+          ? upX
+          : lowX,
     labelY:
-      place === "target"
-        ? toY - 8 - labelHeight / 2
-        : place === "source"
-          ? fromY + 8 + labelHeight / 2
-          : middle,
+      spot === "along"
+        ? upY * rest ** 3 + middle * 3 * rest * along + lowY * along ** 3
+        : (spot === "head") === isUp
+          ? upY + 8 + labelHeight / 2
+          : lowY - 8 - labelHeight / 2,
   };
 };
 
-export const startViewer = (curve: typeof getCurve) => {
+export interface StateDetail {
+  label: string;
+  rules: string[];
+  states: string[];
+  total: number;
+}
+
+export const startViewer = (curve: typeof getCurve, details: Record<string, StateDetail>) => {
   const canvas = document.querySelector<HTMLElement>(".canvas");
   const chart = document.querySelector<SVGSVGElement>(".canvas svg");
-  if (canvas === null || chart === null) return;
-  const view = { left: 0, top: 0, scale: 1 };
-  const applyView = () => {
-    chart.style.transform = `translate(${view.left}px, ${view.top}px) scale(${view.scale})`;
-  };
-  const fitView = () => {
-    const width = chart.width.baseVal.value;
-    const height = chart.height.baseVal.value;
-    view.scale = Math.min(1, canvas.clientWidth / width, canvas.clientHeight / height);
-    view.left = (canvas.clientWidth - width * view.scale) / 2;
-    view.top = Math.max(0, (canvas.clientHeight - height * view.scale) / 2);
-    applyView();
-  };
-  const zoomAt = (clientX: number, clientY: number, factor: number) => {
-    const bounds = canvas.getBoundingClientRect();
-    const scale = Math.min(2.5, Math.max(0.2, view.scale * factor));
-    view.left = clientX - bounds.left - ((clientX - bounds.left - view.left) * scale) / view.scale;
-    view.top = clientY - bounds.top - ((clientY - bounds.top - view.top) * scale) / view.scale;
-    view.scale = scale;
-    applyView();
-  };
+  const panel = document.querySelector<HTMLElement>(".detail");
+  if (canvas === null || chart === null || panel === null) return;
   const cells = [...chart.querySelectorAll<SVGGElement>("[data-cell]")];
   const links = [...chart.querySelectorAll<SVGGElement>("[data-from]")];
   const labels = [...chart.querySelectorAll<SVGGElement>(".step")];
+
+  const view = { left: 0, top: 0, scale: 1 };
+  const applyView = (isSmooth: boolean) => {
+    chart.classList.toggle("smooth", isSmooth);
+    chart.style.transform = `translate(${view.left}px, ${view.top}px) scale(${view.scale})`;
+  };
+  const fitView = (isSmooth: boolean) => {
+    const width = chart.width.baseVal.value;
+    const height = chart.height.baseVal.value;
+    const room = canvas.clientWidth - (panel.hidden ? 0 : panel.offsetWidth);
+    view.scale = Math.min(1, room / width, canvas.clientHeight / height);
+    view.left = (room - width * view.scale) / 2;
+    view.top = Math.max(0, (canvas.clientHeight - height * view.scale) / 2);
+    applyView(isSmooth);
+  };
+  const zoomAt = (clientX: number, clientY: number, factor: number, isSmooth: boolean) => {
+    const bounds = canvas.getBoundingClientRect();
+    const scale = Math.min(3, Math.max(0.2, view.scale * factor));
+    view.left = clientX - bounds.left - ((clientX - bounds.left - view.left) * scale) / view.scale;
+    view.top = clientY - bounds.top - ((clientY - bounds.top - view.top) * scale) / view.scale;
+    view.scale = scale;
+    applyView(isSmooth);
+  };
+  const zoomFromCenter = (factor: number) => {
+    const bounds = canvas.getBoundingClientRect();
+    zoomAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, factor, true);
+  };
+  const panBy = (left: number, top: number, isSmooth: boolean) => {
+    view.left += left;
+    view.top += top;
+    applyView(isSmooth);
+  };
+
   const redraw = (cell: SVGGElement) => {
     const index = cell.dataset.cell;
+    const frame = chart.querySelector<SVGGElement>(
+      `[data-frame="${CSS.escape(cell.dataset.group ?? "")}"]`,
+    );
+    const inside = cells.filter((found) => found.dataset.group === cell.dataset.group);
+    if (frame) {
+      const left =
+        Math.min(
+          ...inside.map((found) => Number(found.dataset.x) - Number(found.dataset.width) / 2),
+        ) - 14;
+      const right =
+        Math.max(
+          ...inside.map((found) => Number(found.dataset.x) + Number(found.dataset.width) / 2),
+        ) + 14;
+      const top = Math.min(...inside.map((found) => Number(found.dataset.top))) - 30;
+      const bottom =
+        Math.max(
+          ...inside.map((found) => Number(found.dataset.top) + Number(found.dataset.height)),
+        ) + 14;
+      const box = frame.querySelector("rect");
+      box?.setAttribute("x", String(left));
+      box?.setAttribute("y", String(top));
+      box?.setAttribute("width", String(right - left));
+      box?.setAttribute("height", String(bottom - top));
+      frame.querySelector("text")?.setAttribute("x", String(left + 4));
+      frame.querySelector("text")?.setAttribute("y", String(top - 7));
+    }
     cell.setAttribute(
       "transform",
       `translate(${Number(cell.dataset.x) - Number(cell.dataset.width) / 2},${cell.dataset.top})`,
     );
     for (const [position, link] of links.entries()) {
       if (link.dataset.from !== index && link.dataset.to !== index) continue;
-      const from = cells[Number(link.dataset.from)].dataset;
-      const target = cells[Number(link.dataset.to)].dataset;
+      const upper = cells[Number(link.dataset.from)].dataset;
+      const lower = cells[Number(link.dataset.to)].dataset;
+      const isSide = link.dataset.side === "true";
       const shape = curve(
-        Number(from.x),
-        Number(from.top) + Number(from.height),
-        Number(target.x),
-        Number(target.top),
-        link.dataset.back === "true",
+        Number(upper.x) + Number(link.dataset.fromDx),
+        Number(upper.top) + Number(upper.height),
+        Number(lower.x) + Number(link.dataset.toDx),
+        Number(lower.top) + (isSide ? Number(lower.height) : 0),
+        link.dataset.up === "true",
         link.dataset.place ?? "",
         Number(link.dataset.height),
+        (link.dataset.lanes ?? "").split(" ").filter(Boolean).map(Number),
+        isSide,
       );
       link.querySelector(".curve")?.setAttribute("d", shape.line);
-      link.querySelector(".head")?.setAttribute("d", shape.heads);
+      link.querySelector(".hit")?.setAttribute("d", shape.line);
+      link.querySelector(".head")?.setAttribute("d", shape.head);
       labels[position]?.setAttribute("transform", `translate(${shape.labelX},${shape.labelY})`);
     }
   };
+
+  const light = (lit: Set<Element>) => {
+    chart.classList.toggle("focused", lit.size > 0);
+    for (const element of [...cells, ...links, ...labels]) {
+      element.classList.toggle("lit", lit.has(element));
+    }
+  };
+  const lightCell = (cell: SVGGElement) => {
+    const lit = new Set<Element>([cell]);
+    for (const [position, link] of links.entries()) {
+      if (link.dataset.from !== cell.dataset.cell && link.dataset.to !== cell.dataset.cell)
+        continue;
+      lit.add(link).add(labels[position]);
+      lit.add(cells[Number(link.dataset.from)]).add(cells[Number(link.dataset.to)]);
+    }
+    light(lit);
+  };
+  const lightLink = (position: number) => {
+    const link = links[position];
+    light(
+      new Set<Element>([
+        link,
+        labels[position],
+        cells[Number(link.dataset.from)],
+        cells[Number(link.dataset.to)],
+      ]),
+    );
+  };
+
+  let selected: SVGGElement | null = null;
+  const select = (cell: SVGGElement | null) => {
+    selected?.classList.remove("selected");
+    selected = cell;
+    const detail = details[cell?.dataset.state ?? ""];
+    panel.hidden = cell === null || detail === undefined;
+    if (cell === null || detail === undefined) return;
+    cell.classList.add("selected");
+    const heading = document.createElement("h2");
+    heading.textContent = detail.label;
+    const count = document.createElement("p");
+    count.textContent =
+      detail.total === 1 ? "1 state behind this box" : `${detail.total} states behind this box`;
+    const rules = detail.rules.map((rule) => {
+      const line = document.createElement("p");
+      line.className = "broken";
+      line.textContent = `✕ breaks ${rule}`;
+      return line;
+    });
+    const list = document.createElement("ul");
+    list.append(
+      ...detail.states.map((text) => {
+        const item = document.createElement("li");
+        item.textContent = text.replaceAll(", ", "\n");
+        return item;
+      }),
+    );
+    panel.querySelector(".detail-body")?.replaceChildren(heading, count, ...rules, list);
+  };
+
   let dragged: SVGGElement | null = null;
   let isDragging = false;
+  let travel = 0;
   canvas.addEventListener("pointerdown", (event) => {
-    if (!(event.target instanceof Element) || event.target.closest(".controls")) return;
+    if (!(event.target instanceof Element) || event.target.closest(".controls, .detail")) return;
     dragged = event.target.closest<SVGGElement>("[data-cell]");
+    if (dragged) chart.append(dragged);
     isDragging = true;
+    travel = 0;
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!isDragging) return;
-    if (dragged === null) {
-      view.left += event.movementX;
-      view.top += event.movementY;
-      applyView();
-      return;
-    }
+    travel += Math.abs(event.movementX) + Math.abs(event.movementY);
+    if (dragged === null) return panBy(event.movementX, event.movementY, false);
     dragged.dataset.x = String(Number(dragged.dataset.x) + event.movementX / view.scale);
     dragged.dataset.top = String(Number(dragged.dataset.top) + event.movementY / view.scale);
     redraw(dragged);
   });
-  const endDrag = () => {
+  canvas.addEventListener("pointerup", () => {
+    if (isDragging && travel < 4) select(dragged === selected ? null : dragged);
     isDragging = false;
     dragged = null;
-  };
-  canvas.addEventListener("pointerup", endDrag);
-  canvas.addEventListener("pointercancel", endDrag);
+  });
+  canvas.addEventListener("pointercancel", () => {
+    isDragging = false;
+    dragged = null;
+  });
+  chart.addEventListener("pointerover", (event) => {
+    if (isDragging || !(event.target instanceof Element)) return;
+    const cell = event.target.closest<SVGGElement>("[data-cell]");
+    const link = event.target.closest<SVGGElement>("[data-from], .step");
+    if (cell) lightCell(cell);
+    else if (link) lightLink(Math.max(links.indexOf(link), labels.indexOf(link)));
+    else light(new Set());
+  });
+  chart.addEventListener("pointerleave", () => light(new Set()));
   canvas.addEventListener(
     "wheel",
     (event) => {
       event.preventDefault();
-      zoomAt(
-        event.clientX,
-        event.clientY,
-        Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)),
-      );
+      const isWheel =
+        event.deltaMode !== 0 ||
+        (event.deltaX === 0 && Number.isInteger(event.deltaY) && Math.abs(event.deltaY) >= 50);
+      if (event.ctrlKey || event.metaKey || isWheel) {
+        zoomAt(
+          event.clientX,
+          event.clientY,
+          Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)),
+          false,
+        );
+      } else panBy(-event.deltaX, -event.deltaY, false);
     },
     { passive: false },
   );
-  const zoomFromCenter = (factor: number) => {
-    const bounds = canvas.getBoundingClientRect();
-    zoomAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, factor);
-  };
+  canvas.addEventListener("dblclick", (event) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-cell], .controls, .detail")
+    ) {
+      return;
+    }
+    zoomAt(event.clientX, event.clientY, 1.6, true);
+  });
+  addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.key === "+" || event.key === "=") zoomFromCenter(1.25);
+    else if (event.key === "-") zoomFromCenter(0.8);
+    else if (event.key === "0") fitView(true);
+    else if (event.key === "Escape") select(null);
+    else if (event.key === "ArrowLeft") panBy(80, 0, true);
+    else if (event.key === "ArrowRight") panBy(-80, 0, true);
+    else if (event.key === "ArrowUp") panBy(0, 80, true);
+    else if (event.key === "ArrowDown") panBy(0, -80, true);
+  });
   document.querySelector(".zoom-in")?.addEventListener("click", () => zoomFromCenter(1.25));
   document.querySelector(".zoom-out")?.addEventListener("click", () => zoomFromCenter(0.8));
-  document.querySelector(".fit")?.addEventListener("click", fitView);
-  addEventListener("resize", fitView);
-  fitView();
+  document.querySelector(".fit")?.addEventListener("click", () => fitView(true));
+  document.querySelector(".detail-close")?.addEventListener("click", () => select(null));
+  addEventListener("resize", () => fitView(false));
+  fitView(false);
 };
 
 export const drawChart = (
@@ -314,61 +502,43 @@ export const drawChart = (
       return [state.id, cell];
     }),
   );
-  const labels = new Map(states.map((state) => [state.id, state.label]));
-  const curves = new Map<string, Curve>();
-  const connect = (curve: Curve) => {
-    curve.from.below.push(curve.target);
-    curve.target.above.push(curve.from);
-    return curve;
-  };
+  const curves: Curve[] = [];
   for (const arrow of arrows) {
     const from = cards.get(arrow.fromId);
     const target = cards.get(arrow.toId);
     if (from === undefined || target === undefined) continue;
-    if (getRank(arrow.toId) === getRank(arrow.fromId) + 1) {
-      curves.set(
-        `${arrow.fromId} ${arrow.toId}`,
-        connect({
-          from,
-          target,
-          label: arrow.label,
-          backLabel: "",
-          isOnBugPath: arrow.isOnBugPath,
-        }),
-      );
+    const drop = getRank(arrow.toId) - getRank(arrow.fromId);
+    const upper = drop >= 0 ? from : target;
+    const lower = drop >= 0 ? target : from;
+    const top = Math.min(getRank(arrow.fromId), getRank(arrow.toId));
+    const lanes = Array.from({ length: Math.max(0, Math.abs(drop) - 1) }, (_lane, index) => {
+      const lane: Cell = {
+        kind: "lane",
+        id: "",
+        text: "",
+        width: LANE_PX,
+        height: CARD_HEIGHT_PX,
+        x: 0,
+        above: [],
+        below: [],
+      };
+      rows[top + 1 + index].push(lane);
+      return lane;
+    });
+    const chain = drop === 0 ? [] : [upper, ...lanes, lower];
+    for (const [index, cell] of chain.entries()) {
+      if (index > 0) cell.above.push(chain[index - 1]);
+      if (index < chain.length - 1) cell.below.push(chain[index + 1]);
     }
-  }
-  for (const arrow of arrows) {
-    const from = cards.get(arrow.fromId);
-    if (from === undefined || getRank(arrow.toId) === getRank(arrow.fromId) + 1) continue;
-    const forward = curves.get(`${arrow.toId} ${arrow.fromId}`);
-    if (forward !== undefined) {
-      forward.backLabel = arrow.label;
-      forward.isOnBugPath ||= arrow.isOnBugPath;
-      continue;
-    }
-    const text = labels.get(arrow.toId) ?? "";
-    const chip: Cell = {
-      kind: "chip",
-      id: `${arrow.fromId} ${arrow.toId}`,
-      text,
-      width: getWidth(text, SMALL_PX) + 24,
-      height: CHIP_HEIGHT_PX,
-      x: 0,
-      above: [],
-      below: [],
-    };
-    rows[getRank(arrow.fromId) + 1].push(chip);
-    curves.set(
-      chip.id,
-      connect({
-        from,
-        target: chip,
-        label: arrow.label,
-        backLabel: "",
-        isOnBugPath: arrow.isOnBugPath,
-      }),
-    );
+    curves.push({
+      upper,
+      lower,
+      lanes,
+      isUp: drop < 0,
+      isSide: drop === 0,
+      label: arrow.label,
+      isOnBugPath: arrow.isOnBugPath,
+    });
   }
   const filled = rows.filter((row) => row.length > 0);
 
@@ -383,7 +553,10 @@ export const drawChart = (
     for (const row of filled.toReversed()) orderRow(row, (cell) => cell.below);
   }
   for (const row of filled) orderRow(row, (cell) => cell.above);
+  const groupOf = new Map(states.map((state) => [state.id, state.color]));
   for (const row of filled) {
+    const spots = Map.groupBy(row, (cell) => groupOf.get(cell.id) ?? cell);
+    orderRow(row, (cell) => spots.get(groupOf.get(cell.id) ?? cell) ?? []);
     placeRow(
       row,
       row.map(() => 0),
@@ -403,7 +576,8 @@ export const drawChart = (
       );
     }
   }
-  const cells = filled.flat();
+  const lanes = filled.flat();
+  const cells = lanes.filter((cell) => cell.kind === "state");
   const tops = new Map(
     filled.flatMap((row, index) =>
       row.map((cell): [Cell, number] => [
@@ -414,53 +588,92 @@ export const drawChart = (
   );
   const getTop = (cell: Cell) => tops.get(cell) ?? 0;
 
-  const legend = Object.keys(colors).filter((name) => states.some((state) => state.color === name));
-  const left = Math.min(...cells.map((cell) => cell.x - cell.width / 2)) - MARGIN_PX;
-  const right = Math.max(...cells.map((cell) => cell.x + cell.width / 2)) + MARGIN_PX;
+  const frames = Object.keys(colors).flatMap((name) => {
+    const inside = cells.filter((cell) => groupOf.get(cell.id) === name);
+    if (inside.length === 0) return [];
+    const frame = {
+      name,
+      left: Math.min(...inside.map((cell) => cell.x - cell.width / 2)) - FRAME_PX,
+      right: Math.max(...inside.map((cell) => cell.x + cell.width / 2)) + FRAME_PX,
+      top: Math.min(...inside.map(getTop)) - FRAME_TOP_PX,
+      bottom: Math.max(...inside.map((cell) => getTop(cell) + cell.height)) + FRAME_PX,
+    };
+    const isClean = cells.every(
+      (cell) =>
+        inside.includes(cell) ||
+        cell.x + cell.width / 2 < frame.left ||
+        cell.x - cell.width / 2 > frame.right ||
+        getTop(cell) + cell.height < frame.top ||
+        getTop(cell) > frame.bottom,
+    );
+    return isClean ? [frame] : [];
+  });
+  const legend = Object.keys(colors).filter(
+    (name) =>
+      states.some((state) => state.color === name) && !frames.some((frame) => frame.name === name),
+  );
+  const left = Math.min(...lanes.map((cell) => cell.x - cell.width / 2)) - MARGIN_PX;
+  const right = Math.max(...lanes.map((cell) => cell.x + cell.width / 2)) + MARGIN_PX;
   const top = -MARGIN_PX - 24;
   const bottom = Math.max(...cells.map((cell) => getTop(cell) + cell.height)) + MARGIN_PX;
 
-  const drawnCurves = [...curves.values()].map((curve) => {
-    const hasBack = curve.backLabel !== "";
-    const texts = hasBack ? [`↓ ${curve.label}`, `↑ ${curve.backLabel}`] : [curve.label];
-    const height = texts.length * 15 + 4;
-    const place =
-      curve.target.above.length === 1
-        ? "target"
-        : curve.from.below.length === 1
-          ? "source"
-          : "middle";
+  const getOffset = (cell: Cell, side: Curve[], curve: Curve, getOther: (found: Curve) => Cell) =>
+    (side
+      .toSorted(
+        (first, second) =>
+          getOther(first).x - getOther(second).x || Number(first.isUp) - Number(second.isUp),
+      )
+      .indexOf(curve) -
+      (side.length - 1) / 2) *
+    Math.min(PORT_GAP_PX, (cell.width - 28) / side.length);
+  const drawnCurves = curves.map((curve) => {
+    const below = curves.filter(
+      (other) => other.upper === curve.upper || (other.isSide && other.lower === curve.upper),
+    );
+    const above = curves.filter((other) => other.lower === curve.lower && !other.isSide);
+    const headCount = curve.isUp ? below.length : above.length;
+    const tailCount = curve.isUp ? above.length : below.length;
+    const place = headCount === 1 ? "head" : tailCount === 1 ? "tail" : "along";
+    const fromDx = getOffset(
+      curve.upper,
+      below,
+      curve,
+      (found) => found.lanes.at(0) ?? found.lower,
+    );
+    const toDx = curve.isSide
+      ? 0
+      : getOffset(curve.lower, above, curve, (found) => found.lanes.at(-1) ?? found.upper);
+    const height = 19;
+    const laneSpots = curve.lanes.flatMap((lane) => [
+      lane.x,
+      getTop(lane) - LANE_REACH_PX,
+      getTop(lane) + lane.height + LANE_REACH_PX,
+    ]);
     const shape = getCurve(
-      curve.from.x,
-      getTop(curve.from) + curve.from.height,
-      curve.target.x,
-      getTop(curve.target),
-      hasBack,
+      curve.upper.x + fromDx,
+      getTop(curve.upper) + curve.upper.height,
+      curve.lower.x + toDx,
+      getTop(curve.lower) + (curve.isSide ? curve.lower.height : 0),
+      curve.isUp,
       place,
       height,
+      laneSpots,
+      curve.isSide,
     );
     return {
-      line: `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.from)}" data-to="${cells.indexOf(curve.target)}" data-back="${hasBack}" data-place="${place}" data-height="${height}"><path class="curve" d="${shape.line}"/><path class="head" d="${shape.heads}"/></g>`,
-      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${shape.labelX},${shape.labelY})">${texts
-        .map(
-          (text, index) =>
-            `<text y="${-height / 2 + 13 + index * 15}" text-anchor="middle">${escapeXml(text)}</text>`,
-        )
-        .join("")}</g>`,
+      line: `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.upper)}" data-to="${cells.indexOf(curve.lower)}" data-up="${curve.isUp}" data-side="${curve.isSide}" data-place="${place}" data-height="${height}" data-from-dx="${fromDx}" data-to-dx="${toDx}" data-lanes="${laneSpots.join(" ")}"><path class="hit" d="${shape.line}"/><path class="curve" d="${shape.line}"/><path class="head" d="${shape.head}"/></g>`,
+      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${shape.labelX},${shape.labelY})"><text y="4" text-anchor="${place === "along" && curve.lanes.length === 0 && !curve.isSide ? (curve.isUp ? "start" : "end") : "middle"}">${escapeXml(curve.label)}</text></g>`,
     };
   });
 
   const drawnCells = cells.map((cell, index) => {
-    const data = `data-cell="${index}" data-x="${cell.x}" data-top="${getTop(cell)}" data-width="${cell.width}" data-height="${cell.height}" transform="translate(${cell.x - cell.width / 2},${getTop(cell)})"`;
-    if (cell.kind === "chip") {
-      return `<g class="chip${curves.get(cell.id)?.isOnBugPath ? " bug" : ""}" ${data}><rect width="${cell.width}" height="${cell.height}" rx="8"/><text x="${cell.width / 2}" y="18" text-anchor="middle">${escapeXml(cell.text)}</text></g>`;
-    }
+    const data = `data-cell="${index}" data-state="${cell.id}" data-group="${escapeXml(groupOf.get(cell.id) ?? "")}" data-x="${cell.x}" data-top="${getTop(cell)}" data-width="${cell.width}" data-height="${cell.height}" transform="translate(${cell.x - cell.width / 2},${getTop(cell)})"`;
     const state = states.find((found) => found.id === cell.id);
     const dot = DOTS[colors[state?.color ?? ""] ?? ""];
     const middle = cell.width / 2;
     return `<g class="${state?.mark ?? "none"}" ${data}>${
       state?.isStart
-        ? `<circle class="start" cx="${middle}" cy="-22" r="4"/><path class="curve" d="M${middle},-18V${-ARROW_PX}"/><path class="head" d="M${middle - 4},${-ARROW_PX}h8l-4,${ARROW_PX}z"/>`
+        ? `<circle class="start" cx="${middle}" cy="-24" r="4"/><path class="curve" d="M${middle},-20V-7"/><path class="head" d="M${middle - 4.5},-7h9l-4.5,7z"/>`
         : ""
     }<rect class="card" width="${cell.width}" height="${cell.height}" rx="8"/>${
       state?.icon
@@ -478,5 +691,12 @@ export const drawChart = (
     return item;
   });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="${left} ${top} ${right - left} ${bottom - top}" width="${right - left}" height="${bottom - top}"><style>${STYLE}</style><g class="legend">${drawnLegend.join("")}</g><g class="lines">${drawnCurves.map((drawn) => drawn.line).join("")}</g><g class="labels">${drawnCurves.map((drawn) => drawn.label).join("")}</g>${drawnCells.join("")}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="${left} ${top} ${right - left} ${bottom - top}" width="${right - left}" height="${bottom - top}"><style>${STYLE}</style><g class="legend">${drawnLegend.join("")}</g>${frames
+    .map(
+      (frame) =>
+        `<g class="frame" data-frame="${escapeXml(frame.name)}" style="color:${DOTS[colors[frame.name] ?? ""] ?? "var(--muted)"}"><rect x="${frame.left}" y="${frame.top}" width="${frame.right - frame.left}" height="${frame.bottom - frame.top}" rx="12"/><text x="${frame.left + 4}" y="${frame.top - 7}">${escapeXml(frame.name)}</text></g>`,
+    )
+    .join(
+      "",
+    )}<g class="lines">${drawnCurves.map((drawn) => drawn.line).join("")}</g><g class="labels">${drawnCurves.map((drawn) => drawn.label).join("")}</g>${drawnCells.join("")}</svg>\n`;
 };
