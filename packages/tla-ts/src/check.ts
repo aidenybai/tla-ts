@@ -106,11 +106,12 @@ import {
 } from "./state-graph";
 import {
   createIncompleteSuccessorError,
+  findGeneratedMatch,
   findIncompleteSuccessor,
+  findMatchingSuccessor,
   forEachInitialState,
   forEachSuccessor,
   getInitialStates,
-  getSuccessors,
   isComplete,
   type Successor,
 } from "./successors";
@@ -717,14 +718,23 @@ const searchStates = (
   const findSuccessorAction = (state: Value[], isMatch: (successor: Successor) => boolean) =>
     coverage
       ? coverageActions.find((item) => {
-          const successors: Successor[] = [];
-          walkCoveredSuccessors(coverage, item, state, environment, (successor) =>
-            successors.push({ state: successor, action: item.name }),
+          const generated: (Successor | TlaIncompleteSuccessorError)[] = [];
+          walkCoveredSuccessors(
+            coverage,
+            item,
+            state,
+            environment,
+            (successor) => generated.push({ state: successor, action: item.name }),
+            (partial, name) => {
+              generated.push(createIncompleteSuccessorError([...partial], name, environment));
+            },
           );
-          return successors.some(isMatch);
+          return findGeneratedMatch(generated, isMatch) !== undefined;
         })
-      : nextActions.find((item) =>
-          getSuccessors(item.expression, state, environment, item.scope).some(isMatch),
+      : nextActions.find(
+          (item) =>
+            findMatchingSuccessor(item.expression, state, environment, isMatch, item.scope) !==
+            undefined,
         );
   runtime.getSuccessorAction = (state, next) =>
     findSuccessorAction(state, (successor) =>

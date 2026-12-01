@@ -3575,6 +3575,38 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ["", {}],
+    [" with coverage", { coverage: 1 }],
+    [" with two workers", { workers: 2 }],
+  ])(
+    "prints the violating step of an action that leaves a later successor incomplete%s, as TLC does",
+    async (_title, options) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nA1 == x' = 1 /\\ y' = 1\nA2 == x' = 2\nNext == IF TRUE THEN A1 \\/ A2 ELSE FALSE\nInv == x = 0\n====",
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+        ...options,
+      });
+      expect([
+        result.status,
+        result.failure,
+        result.violation?.trace.map((step) => [
+          step.label,
+          formatValue(step.state.x),
+          formatValue(step.state.y),
+        ]),
+      ]).toEqual([
+        "invariant-violation",
+        undefined,
+        [
+          [undefined, "0", "0"],
+          ["Next line 6, col 9 to line 6, col 40 of module M", "1", "1"],
+        ],
+      ]);
+    },
+  );
+
+  it.each([
     [
       "an instance with parameters",
       "VARIABLES x, y\nI == INSTANCE Mid",

@@ -1673,6 +1673,44 @@ export const forEachSuccessor = (
   return run.successors;
 };
 
+// Tool#getState generates every successor of an action and fingerprints them in order up to the match, so it never reads an incomplete one past it.
+export const findGeneratedMatch = (
+  generated: (Successor | TlaIncompleteSuccessorError)[],
+  isMatch: (successor: Successor) => boolean,
+) => {
+  for (const successor of generated) {
+    if (successor instanceof TlaIncompleteSuccessorError) throw successor;
+    if (isMatch(successor)) return successor;
+  }
+  return undefined;
+};
+
+export const findMatchingSuccessor = (
+  expression: Expression,
+  state: Value[],
+  environment: Environment,
+  isMatch: (successor: Successor) => boolean,
+  scope?: Scope,
+) => {
+  const generated: (Successor | TlaIncompleteSuccessorError)[] = [];
+  forEachSuccessor(
+    expression,
+    state,
+    environment,
+    (successor) => {
+      generated.push(successor);
+      return false;
+    },
+    scope,
+    undefined,
+    undefined,
+    (partial, action) => {
+      generated.push(createIncompleteSuccessorError([...partial], action, environment));
+    },
+  );
+  return findGeneratedMatch(generated, isMatch);
+};
+
 export const findIncompleteSuccessor = (
   expression: Expression,
   state: Value[],
