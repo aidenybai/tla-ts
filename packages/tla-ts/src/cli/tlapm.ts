@@ -246,8 +246,8 @@ const STRICT_EXIT_STATUS = { failed: 10, incomplete: 11, emptyTarget: 12 };
 const checkStrictly = (module: ModuleObligations, isTargeted: boolean, isSummary: boolean) => {
   const summary = module.summary;
   if (!isSummary) {
-    summary.absent.forEach((locus) => console.error(`Missing proof at ${getLocusText(locus)}`));
-    summary.omitted.forEach((locus) => console.error(`Omitted proof at ${getLocusText(locus)}`));
+    for (const locus of summary.absent) console.error(`Missing proof at ${getLocusText(locus)}`);
+    for (const locus of summary.omitted) console.error(`Omitted proof at ${getLocusText(locus)}`);
   }
   const isIncomplete = summary.absent.length + summary.omitted.length > 0;
   if (isIncomplete) {
@@ -417,7 +417,7 @@ const solveWith = (
     ? fileSystem.readFileSync(outputPath, "utf8")
     : "";
   if (!isKeepingFiles)
-    [path, outputPath].forEach((file) => fileSystem.rmSync(file, { force: true }));
+    for (const file of [path, outputPath]) fileSystem.rmSync(file, { force: true });
   const isProved = SMT_PROOF_MARKERS.some((marker) => marker.test(output));
   return {
     verdict: isProved ? "unsat" : output.startsWith("sat") ? "sat" : "unknown",
@@ -449,15 +449,15 @@ const proveModule = async (
         solveWith(solver, `${directory}/${file}`, text, timeLimitMs, settings.isKeepingFiles),
     }),
     onReport: (report, obligation) => {
-      report.attempts.forEach((attempt) => {
+      for (const attempt of report.attempts) {
         if (attempt.kind === "decided" && attempt.errorOutput !== undefined)
           process.stdout.write(attempt.errorOutput);
         if (attempt.kind === "unavailable") process.stderr.write(`${attempt.warning}\n`);
-      });
-      report.warnings.forEach((warning) => printWarning(warning, settings.isToolbox));
+      }
+      for (const warning of report.warnings) printWarning(warning, settings.isToolbox);
       if (!settings.isToolbox) return;
       if (obligation.kind.kind === "Error") return printFailedObligation(obligation, "user error");
-      report.attempts.forEach((attempt) => printAttempt(obligation, attempt, settings.printing));
+      for (const attempt of report.attempts) printAttempt(obligation, attempt, settings.printing);
       if (report.obligation.status === "trivial")
         printObligationMessage(obligation, "trivial", ["prover:tlapm", "already:false"]);
     },
@@ -481,12 +481,9 @@ const proveModule = async (
       )
       .forEach((entry) => printFailedObligation(entry.obligation, "unexpected error"));
   }
-  unproved
-    .toReversed()
-    .forEach((entry) =>
-      console.error(
-        `${getAtPrefix(entry.obligation.locus)}${renderDoc(format("[ERROR]: @[<v2>Could not prove or check:@,%a@]", printSequent(entry.obligation.sequent, settings.printing)), 35)}`,
-      ),
+  for (const entry of unproved.toReversed())
+    console.error(
+      `${getAtPrefix(entry.obligation.locus)}${renderDoc(format("[ERROR]: @[<v2>Could not prove or check:@,%a@]", printSequent(entry.obligation.sequent, settings.printing)), 35)}`,
     );
   const total = `${module.obligations.length} obligation${module.obligations.length > 1 ? "s" : ""}`;
   console.error(
@@ -687,13 +684,12 @@ export const runTlapm = async (args: string[]) => {
     }
     if (parsed.has("--summary")) console.log(formatSummary(module));
     if (isToolbox) {
-      module.obligations.forEach((obligation) =>
+      for (const obligation of module.obligations)
         printObligationMessage(
           obligation,
           "to be proved",
           parsed.has("--printallobs") ? [`obl:${obligation.text}`] : [],
-        ),
-      );
+        );
       printToolboxMessage(["type:obligationsnumber", `count:${module.obligations.length}`]);
     }
     if (parsed.has("--strict"))

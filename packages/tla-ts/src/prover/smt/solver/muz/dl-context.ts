@@ -401,9 +401,11 @@ export class DatalogContext {
     if (rule.uninterpretedSize === rule.tail.length) return rule;
     const bound = getUsedVars(manager, [rule.head, ...rule.tail.slice(0, rule.uninterpretedSize)]);
     const indexSet = new Set<number>();
-    bound.forEach((sort, index) => {
+    for (let index = 0; index < bound.length; index++) {
+      const sort = bound[index];
+
       if (sort !== undefined) indexSet.add(index);
-    });
+    }
     const conjs = new RefVector(manager);
     for (const literal of rule.tail.slice(rule.uninterpretedSize)) conjs.push(literal);
     this.qe.reduceConjs((index) => !indexSet.has(index), conjs);

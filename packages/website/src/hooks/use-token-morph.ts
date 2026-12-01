@@ -152,7 +152,9 @@ export const useTokenMorph = (
 
     const isReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const matches = getMatches(getMatchTexts(before.tokens), getMatchTexts(tokens));
-    tokens.forEach((token, index) => {
+    for (let index = 0; index < tokens.length; index++) {
+      const token = tokens[index];
+
       const matched = before.tokens[matches.get(index) ?? -1];
       const color = colors[token.element.dataset.region ?? ""];
       if (color !== undefined) highlight(token.element, color, isReduced ? 0 : MORPH_DURATION_MS);
@@ -173,7 +175,7 @@ export const useTokenMorph = (
           ],
           { duration: MORPH_DURATION_MS, easing: EASING },
         );
-    });
+    }
     if (isReduced) return;
 
     container.animate(

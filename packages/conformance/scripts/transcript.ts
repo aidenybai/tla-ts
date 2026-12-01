@@ -87,23 +87,23 @@ export const normalizeTranscript = (output: string, options: TranscriptOptions) 
       .trimEnd();
     kept[message.slot] = isDropped ? undefined : `${message.code}:${message.severity} ${body}`;
   };
-  output.split("\n").forEach((line) => {
+  for (const line of output.split("\n")) {
     const split = splitAtMarkers(line);
-    split.parts.forEach((part) => {
+    for (const part of split.parts) {
       if (typeof part === "string") {
         if (part !== "") addText(part);
-        return;
+        continue;
       }
       if (part[1] === undefined) {
         closeMessage();
-        return;
+        continue;
       }
       open.push({ code: Number(part[1]), severity: Number(part[2]), lines: [], slot: kept.length });
       kept.push(undefined);
-    });
+    }
     const rest = line.slice(split.offset);
     if (split.parts.length === 0 || rest !== "") addText(rest);
-  });
+  }
   return kept.filter((entry) => entry !== undefined).join("\n");
 };
 

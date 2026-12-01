@@ -140,12 +140,10 @@ export const getSanyReport = (
   const session = createPcalSession(createPcalParams(), log);
   const loadedModules = new Map<string, ParsedSource>();
   const validations: Validation[] = [];
-  const printValidations = () =>
-    validations
-      .splice(0)
-      .forEach((validation) =>
-        validation.isError ? options.onPrintError?.(`${validation.text}\n`) : log(validation.text),
-      );
+  const printValidations = () => {
+    for (const validation of validations.splice(0))
+      validation.isError ? options.onPrintError?.(`${validation.text}\n`) : log(validation.text);
+  };
   const validate = (moduleName: string) => {
     const loaded = loadedModules.get(moduleName);
     const range = loaded?.module.location.range;
@@ -209,7 +207,7 @@ export const getSanyReport = (
     const warnings = parseMessages.filter((message) => message.isWarning);
     if (warnings.length > 0) {
       warn(`Warnings (${warnings.length}) during syntax parsing of ${name}:\n\n`);
-      warnings.forEach((warning) => warn(`${formatMessage(warning)}\n\n\n`));
+      for (const warning of warnings) warn(`${formatMessage(warning)}\n\n\n`);
     }
     if (warnings.length === parseMessages.length) return;
     log(formatErrors(parseMessages));
@@ -295,12 +293,12 @@ export const getSanyReport = (
           const warnings = messages.filter((message) => message.isWarning);
           if (warnings.length > 0) {
             warn(`*** Warnings: ${warnings.length}\n`);
-            warnings.forEach((warning) => warn(`${formatMessage(warning)}\n\n\n`));
+            for (const warning of warnings) warn(`${formatMessage(warning)}\n\n\n`);
           }
           const errors = messages.filter((message) => !message.isWarning);
           if (errors.length === 0) return;
           log(`Semantic errors:\n\n*** Errors: ${errors.length}\n`);
-          errors.forEach((error) => log(`${formatMessage(error)}\n\n`));
+          for (const error of errors) log(`${formatMessage(error)}\n\n`);
         },
       });
     } catch (error) {
@@ -331,14 +329,14 @@ export const getSanyReport = (
     if (specification !== undefined) reportParseMessages();
     if (specification !== undefined && !isFailed && !options.isXmlExport && !isTlc174) {
       const linted = specification.modules.filter((module) => !UNLINTED_MODULES.has(module.name));
-      if (describeFile) linted.forEach((module) => log(`Linting of module ${module.name}`));
+      if (describeFile) for (const module of linted) log(`Linting of module ${module.name}`);
       const warnings = options.suppressedCodes?.includes(RECORD_FIELD_CLASH)
         ? []
         : linted.flatMap(lintSanyModule);
       const prefix = options.errorCodes?.includes(RECORD_FIELD_CLASH)
         ? "Warning treated as error: "
         : "";
-      warnings.forEach((warning) => log(`${prefix}${formatMessage(warning)}\n\n\n`));
+      for (const warning of warnings) log(`${prefix}${formatMessage(warning)}\n\n\n`);
       if (prefix && warnings.length > 0) isFailed = true;
     }
     return {
@@ -360,7 +358,7 @@ export const getSanyReport = (
       parsed?.sources.forEach((parsedSource) => analyzeModule(parsedSource.module.name));
       reportParseMessages();
       if (describeFile)
-        getLintedNames().forEach((moduleName) => log(`Linting of module ${moduleName}`));
+        for (const moduleName of getLintedNames()) log(`Linting of module ${moduleName}`);
     },
     shareModules: () => {
       isShared = true;

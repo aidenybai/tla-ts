@@ -304,9 +304,11 @@ export class QeLite {
     const shifter = new InvVarShifter(manager);
     const disjuncts = new RefVector(manager);
     for (;;) {
-      remaining.forEach((index, position) => {
+      for (let position = 0; position < remaining.length; position++) {
+        const index = remaining[position];
+
         substMap.set(index, manager.mkNumeral(values[position]));
-      });
+      }
       const instConjs = new RefVector(manager);
       for (const conj of payload.items) {
         let instance = subst.apply(conj, substMap.items);

@@ -258,22 +258,24 @@ class Linear {
     sub.reset();
     sub.resize(sorts.length);
     const decl = rule.getDecl(manager);
-    manager.getArgs(rule.head).forEach((arg, index) => {
+    for (const [index, arg] of manager.getArgs(rule.head).entries()) {
       if (manager.isVar(arg) && sub.items[manager.values[arg]] === -1)
         sub.set(manager.values[arg], this.mkLevelArg(decl, index, level));
-    });
+    }
     for (let tailIndex = 0; tailIndex < rule.uninterpretedSize; tailIndex++) {
       const pred = rule.getTailDecl(manager, tailIndex);
-      manager.getArgs(rule.tail[tailIndex]).forEach((arg, index) => {
+      for (const [index, arg] of manager.getArgs(rule.tail[tailIndex]).entries()) {
         if (manager.isVar(arg) && sub.items[manager.values[arg]] === -1)
           sub.set(manager.values[arg], this.mkLevelArg(pred, index, level - 1));
-      });
+      }
     }
     let next = 0;
-    sorts.forEach((sort, index) => {
+    for (let index = 0; index < sorts.length; index++) {
+      const sort = sorts[index];
+
       if (sub.items[index] === -1)
         sub.set(index, this.mkLevelVar(decl, sort, ruleId, next++, level));
-    });
+    }
   }
 
   private compile(level: number) {

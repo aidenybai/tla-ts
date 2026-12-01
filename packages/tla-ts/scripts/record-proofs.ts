@@ -153,22 +153,25 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
       };
     });
 
-  getObligationRuns(".smt", getInputDigest, getSmtVerdict).forEach((innerRun) => {
+  for (const innerRun of getObligationRuns(".smt", getInputDigest, getSmtVerdict)) {
     if (innerRun.obligation) innerRun.obligation.smt = innerRun.record;
-  });
-  getObligationRuns(".smt2", getInputDigest, getSmtVerdict).forEach((innerRun) => {
+  }
+  for (const innerRun of getObligationRuns(".smt2", getInputDigest, getSmtVerdict)) {
     if (innerRun.obligation) innerRun.obligation.z3 = innerRun.record;
-  });
-  getObligationRuns(".znn", getInputDigest, getZenonVerdict).forEach((innerRun) => {
+  }
+  for (const innerRun of getObligationRuns(".znn", getInputDigest, getZenonVerdict)) {
     if (innerRun.obligation) innerRun.obligation.zenon = innerRun.record;
-  });
-  getObligationRuns(".thy", getIsabelleDigest, getIsabelleVerdict).forEach((innerRun) => {
+  }
+  for (const innerRun of getObligationRuns(".thy", getIsabelleDigest, getIsabelleVerdict)) {
     if (innerRun.obligation) innerRun.obligation.isabelle = innerRun.record;
-  });
+  }
   const ls4Runs = getBackendRecords(".ls4", getLs4Digest, getLs4Verdict).sort((left, right) =>
     left.record.input < right.record.input ? -1 : 1,
   );
-  ls4Runs.forEach((innerRun, index) => saveRun(String(index), ".ls4", innerRun));
+  for (let index = 0; index < ls4Runs.length; index++) {
+    const innerRun = ls4Runs[index];
+    saveRun(String(index), ".ls4", innerRun);
+  }
   rmSync(cacheDirectory, { recursive: true, force: true });
 
   const error = run.output

@@ -120,8 +120,8 @@ const CASES = MACHINES.flatMap((machine) => [
 // Deviation from TLC: TLC ends this counterexample in stuttering that WF_x(Next) rules out.
 const TLC_BUG_CASES = ["live_reset__weak__negated_leads_to"];
 
-export const generateTemporalMatrix = () =>
-  CASES.forEach((testCase) => {
+export const generateTemporalMatrix = () => {
+  for (const testCase of CASES) {
     const moduleName = `live_${testCase.machine.name}__${testCase.fairness.name}__${testCase.formula.name}`;
     writeTest(
       `liveness/${testCase.machine.name}/${testCase.fairness.name}`,
@@ -135,4 +135,5 @@ export const generateTemporalMatrix = () =>
       moduleName,
       `EXTENDS Integers\nVARIABLE x\nNext == ${testCase.machine.next}\nSpec == ${testCase.machine.init} /\\ [][Next]_x${testCase.fairness.text}\nProp == ${testCase.formula.text}`,
     );
-  });
+  }
+};

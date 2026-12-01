@@ -130,7 +130,7 @@ export const startSuccessorWorkers = (
     resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: heapLimitMb },
   });
   supervisor.unref();
-  ports.forEach((port) => port.unref());
+  for (const port of ports) port.unref();
   const decode = createStateDecoder(states[first]?.length ?? 0);
   const results = new Map<number, WorkerResult>();
   const publishedObjects = new Map<number, object[]>();
@@ -158,7 +158,7 @@ export const startSuccessorWorkers = (
       update.states.push(encoder.finish());
       update.levels.push(levels[position]);
     }
-    ports.forEach((port) => port.postMessage(update));
+    for (const port of ports) port.postMessage(update);
     published = Math.max(published, end);
     Atomics.store(control, PUBLISHED, published);
   };

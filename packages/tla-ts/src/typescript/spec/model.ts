@@ -375,12 +375,12 @@ const renameModelValues = (expression: Expression): Expression =>
   );
 
 const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
-  if (Array.isArray(node)) node.forEach((inner) => getNames(inner, names));
+  if (Array.isArray(node)) for (const inner of node) getNames(inner, names);
   else if (typeof node === "object" && node !== null) {
     const record = node as Record<string, unknown>;
     if (record.kind === "Identifier" && typeof record.name === "string") names.add(record.name);
     if (record.kind === "Apply" && typeof record.operator === "string") names.add(record.operator);
-    Object.values(record).forEach((inner) => getNames(inner, names));
+    for (const inner of Object.values(record)) getNames(inner, names);
   }
   return names;
 };
@@ -596,7 +596,7 @@ export const planModel = (
         !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
     )?.name ??
     "";
-  today.properties.forEach((name) => {
+  for (const name of today.properties) {
     const found = commonJsFunctions.find(
       (commonJsFunction) => commonJsFunction.name === (bindings.get(name) ?? name),
     );
@@ -609,16 +609,16 @@ export const planModel = (
       tags: getTags(found.tagged),
       node: found.node,
     });
-  });
-  bindings.forEach((binding, name) => {
-    if (today.variables.some((stateVariable) => stateVariable.name === name)) return;
-    if (today.properties.has(name)) return;
+  }
+  for (const [name, binding] of bindings) {
+    if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
+    if (today.properties.has(name)) continue;
     const found = exported.get(binding);
     if (found === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${binding}`);
     }
     exported.set(name, found);
-  });
+  }
   const steps: string[] = [];
   const appended: string[] = [];
   const entries = new Set<string>();
@@ -1353,9 +1353,10 @@ export const planModel = (
     entries.add(bindings.get(name) ?? name);
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
     const innerConverters = bounds.map((bound) => getConverter(bound.set).name);
-    innerConverters.forEach((converter, index) =>
-      boundConverters.set(`${name} ${index}`, converter),
-    );
+    for (let index = 0; index < innerConverters.length; index++) {
+      const converter = innerConverters[index];
+      boundConverters.set(`${name} ${index}`, converter);
+    }
     actionParameters.set(name, names);
     return innerConverters;
   };
@@ -1528,15 +1529,15 @@ export const planModel = (
   const getDomainsKey = (bounds: Bound[]) =>
     bounds.map((bound) => getDomainKey(bound.set)).join("\n");
   const domainCounts = new Map<string, number>();
-  module.assumptions.forEach((assumption) => {
-    if (assumption.expression.kind !== "Identifier") return;
+  for (const assumption of module.assumptions) {
+    if (assumption.expression.kind !== "Identifier") continue;
     const definition = definitions.get(assumption.expression.name);
     const body = definition?.kind === "Operator" ? definition.body : undefined;
     const bounds = findBounds(assumption.expression.name, body);
-    if (!isCallCheck(body) || bounds === undefined || bounds.length < 2) return;
+    if (!isCallCheck(body) || bounds === undefined || bounds.length < 2) continue;
     const key = getDomainsKey(bounds);
     domainCounts.set(key, (domainCounts.get(key) ?? 0) + 1);
-  });
+  }
   const convertingCalls = new Map<string, string>();
   const defineCalls = (name: string, bounds: Bound[]) => {
     const defineTable = (domain: string, call: string) =>
@@ -1588,7 +1589,7 @@ export const planModel = (
       check(started, sets.length === 1 ? ["v"] : sets.map((_value, index) => `v[${index + 1}]`)),
     );
   };
-  module.assumptions.forEach((assumption) => {
+  for (const assumption of module.assumptions) {
     if (assumption.expression.kind === "Identifier") {
       const name = assumption.expression.name;
       const definition = definitions.get(name);
@@ -1607,7 +1608,7 @@ export const planModel = (
           steps.push(`${name} == ${quantify(bounds, check(variable, names))}`);
           laterInvariants.push(name);
         }
-        return;
+        continue;
       }
       const calls = defineCalls(name, bounds);
       const outcome = define(
@@ -1629,7 +1630,7 @@ export const planModel = (
           : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
       );
     }
-  });
+  }
   const returned =
     thrown.length === 0
       ? undefined
@@ -1703,11 +1704,11 @@ export const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't check the property ${name} on JS.tla yet`);
     }
   }
-  config.actionConstraints.forEach((name) => steps.push(`${name} == ${defineStepCheck(name)}`));
+  for (const name of config.actionConstraints) steps.push(`${name} == ${defineStepCheck(name)}`);
   const initially = [...exported]
     .filter((entry) => entry[1].tags.has("initially"))
     .map((entry) => entry[0]);
-  initially.forEach((name) => entries.add(name));
+  for (const name of initially) entries.add(name);
   const view = config.view;
   if (view !== undefined) entries.add(view);
   const choose = choices.map((choice, index) => ({

@@ -553,9 +553,8 @@ it.each([
       onPrint: (text) => printed.push(text),
       onSimulation: (output) => {
         if (output.kind !== "behavior") return;
-        output.trace.forEach((step) =>
-          states.push([formatValue(step.state.x), formatValue(step.state.d)]),
-        );
+        for (const step of output.trace)
+          states.push([formatValue(step.state.x), formatValue(step.state.d)]);
       },
     });
     expect([printed, states]).toEqual([expectedPrinted, expectedStates]);
@@ -599,7 +598,7 @@ it("rates each periodic report by the states since the last one, as TLC does", (
     livenessStartTime: undefined,
     lastProgress: undefined,
   };
-  [8133, 179_596, 382_442].forEach((count) =>
+  for (const count of [8133, 179_596, 382_442])
     printCheckProgress(
       printer,
       {
@@ -613,8 +612,7 @@ it("rates each periodic report by the states since the last one, as TLC does", (
       },
       timing,
       ".",
-    ),
-  );
+    );
   expect(printed).toEqual([
     "Progress(8133) at _: 8,133 states generated (8,133 s/min), 8,133 distinct states found (8,133 ds/min), 0 states left on queue.",
     "Progress(179596) at _: 179,596 states generated (171,463 s/min), 179,596 distinct states found (171,463 ds/min), 0 states left on queue.",

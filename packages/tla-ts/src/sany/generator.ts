@@ -111,16 +111,16 @@ const getKindName = (symbol: SymbolNode) =>
 
 const addInstances = (instances: Instance[], instance: Instance) => {
   instances.push(instance);
-  instance.substitutions.forEach((substitution) =>
-    addLetInstances(instances, substitution.expression),
-  );
+  for (const substitution of instance.substitutions)
+    addLetInstances(instances, substitution.expression);
 };
 
 const addLetInstances = (instances: Instance[], expression: Expression) => {
   if (expression.kind === "Let") {
-    [...expression.definitions, ...(expression.instances ?? [])]
-      .sort((left, right) => compareLocations(left.location, right.location))
-      .forEach((definition) => addDefinitionInstances(instances, definition));
+    for (const definition of [...expression.definitions, ...(expression.instances ?? [])].sort(
+      (left, right) => compareLocations(left.location, right.location),
+    ))
+      addDefinitionInstances(instances, definition);
     return addLetInstances(instances, expression.body);
   }
   const children = getChildren(expression);
@@ -131,9 +131,8 @@ const addLetInstances = (instances: Instance[], expression: Expression) => {
 
 const addDefinitionInstances = (instances: Instance[], definition: Definition | Instance) => {
   if (definition.kind === "Instance") return addInstances(instances, definition);
-  getDefinitionExpressions(definition).forEach((expression) =>
-    addLetInstances(instances, expression),
-  );
+  for (const expression of getDefinitionExpressions(definition))
+    addLetInstances(instances, expression);
 };
 
 const addFactInstances = (instances: Instance[], use: { facts: Fact[]; defs: Fact[] }) => {
@@ -153,7 +152,7 @@ const addStatementInstances = (
     return;
   }
   if (statement.kind !== "AssumeProve") return addLetInstances(instances, statement);
-  statement.assumptions.forEach((assumption) => addStatementInstances(instances, assumption));
+  for (const assumption of statement.assumptions) addStatementInstances(instances, assumption);
   addStatementInstances(instances, statement.conclusion);
 };
 
@@ -176,7 +175,7 @@ const addStepInstances = (instances: Instance[], body: StepBody) => {
     case "Take":
       return body.bounds.forEach((bound) => addLetInstances(instances, bound.set));
     case "Pick":
-      body.bounds.forEach((bound) => addLetInstances(instances, bound.set));
+      for (const bound of body.bounds) addLetInstances(instances, bound.set);
       return addLetInstances(instances, body.body);
     case "Assert":
       return addStatementInstances(instances, body.statement);
@@ -188,10 +187,10 @@ const addStepInstances = (instances: Instance[], body: StepBody) => {
 const addProofInstances = (instances: Instance[], proof: Proof | undefined) => {
   if (proof?.kind === "By") return addFactInstances(instances, proof);
   if (proof?.kind !== "Steps") return;
-  proof.steps.forEach((step) => {
+  for (const step of proof.steps) {
     addStepInstances(instances, step.body);
     addProofInstances(instances, step.proof);
-  });
+  }
 };
 
 const isInternalInstance = (module: Module, instance: Instance) => {
@@ -213,11 +212,12 @@ const getDependencies = (module: Module) => {
   const instancees: string[] = [];
   const importers = new Map<string, string>();
   const visit = (current: Module, context: Map<string, Module>) => {
-    const addImports = (names: string[], imports: string[]) =>
-      names.forEach((name) => {
+    const addImports = (names: string[], imports: string[]) => {
+      for (const name of names) {
         imports.push(name);
         if (!importers.has(name)) importers.set(name, current.name);
-      });
+      }
+    };
     const isExternal = (name: string) => !context.has(name);
     addImports(current.extends.filter(isExternal), extendees);
     const instances: Instance[] = [];
@@ -238,27 +238,27 @@ const getDependencies = (module: Module) => {
       instancees,
     );
     const peers = new Map(context);
-    current.modules.forEach((inner) => {
+    for (const inner of current.modules) {
       const innerContext = new Map(peers);
       const extenders = new Set<Module>();
       const addExtendedInnerModules = (extender: Module) => {
         if (extenders.has(extender)) return;
         extenders.add(extender);
-        extender.extends.forEach((name) => {
+        for (const name of extender.extends) {
           const extendee = innerContext.get(name);
-          if (extendee === undefined) return;
-          extendee.modules.forEach((extendeeInner) => {
+          if (extendee === undefined) continue;
+          for (const extendeeInner of extendee.modules) {
             if (!innerContext.has(extendeeInner.name)) {
               innerContext.set(extendeeInner.name, extendeeInner);
             }
-          });
+          }
           addExtendedInnerModules(extendee);
-        });
+        }
       };
       addExtendedInnerModules(inner);
       visit(inner, innerContext);
       peers.set(inner.name, inner);
-    });
+    }
   };
   visit(module, new Map());
   return { extendees, instancees, importers };
@@ -348,9 +348,8 @@ export const parseSanySpecification = (
     visiting.add(name);
     path.push(name);
     const dependencies = getSource(name, text, importer).dependencies;
-    [...dependencies.extendees, ...dependencies.instancees].forEach((dependency) =>
-      calculateDependencies(dependency, loadModule(dependency), name),
-    );
+    for (const dependency of [...dependencies.extendees, ...dependencies.instancees])
+      calculateDependencies(dependency, loadModule(dependency), name);
     path.pop();
     order.push(name);
   };
@@ -395,9 +394,9 @@ export const parseSanySpecification = (
     const dependencies = getDependencies(module);
     if (name !== rootName || options.rootExtendees === undefined) return dependencies;
     dependencies.extendees.splice(module.extends.length, 0, ...options.rootExtendees);
-    options.rootExtendees.forEach((extendee) => {
+    for (const extendee of options.rootExtendees) {
       if (!dependencies.importers.has(extendee)) dependencies.importers.set(extendee, name);
-    });
+    }
     return dependencies;
   };
   loadSpecification(rootName);
@@ -521,7 +520,7 @@ export const parseSanySpecification = (
       }),
     };
 
-    ast.extends.forEach((name) => {
+    for (const name of ast.extends) {
       const extendee = getModule(generation, name);
       currentModule.extendees.push(extendee);
       const context = getTopContext(contexts);
@@ -552,22 +551,20 @@ export const parseSanySpecification = (
           );
         }
       });
-      extendee.topLevel.forEach((definition) => currentModule.topLevel.push(definition));
-    });
+      for (const definition of extendee.topLevel) currentModule.topLevel.push(definition);
+    }
 
-    ast.units.forEach((unit) => {
+    for (const unit of ast.units) {
       switch (unit.kind) {
         case "Variables":
           checkRecursiveSection(generation, unit.location, "A VARIABLE declaration");
-          unit.declarations.forEach((declaration) =>
-            createDeclaration(generation, declaration, VARIABLE_DECL_KIND),
-          );
+          for (const declaration of unit.declarations)
+            createDeclaration(generation, declaration, VARIABLE_DECL_KIND);
           break;
         case "Constants":
           checkRecursiveSection(generation, unit.location, "A declaration");
-          unit.declarations.forEach((declaration) =>
-            createDeclaration(generation, declaration, CONSTANT_DECL_KIND),
-          );
+          for (const declaration of unit.declarations)
+            createDeclaration(generation, declaration, CONSTANT_DECL_KIND);
           break;
         case "Recursive":
           processRecursive(generation, unit.declarations);
@@ -616,7 +613,7 @@ export const parseSanySpecification = (
           break;
         }
       }
-    });
+    }
 
     checkForUndefinedRecursiveOps(generation);
 
@@ -630,7 +627,7 @@ export const parseSanySpecification = (
       nullApplicationId = Array.from({ length: 4 }, getId)[1];
       const entry = getSource(name, undefined);
       const context = createContext();
-      builtins.toReversed().forEach((builtin) => addToContext(context, builtin));
+      for (const builtin of builtins.toReversed()) addToContext(context, builtin);
       const module = generateModule(entry.module, entry.file, undefined, [context]);
       externalModules.set(name, module);
       options.onModule?.(module, messages);

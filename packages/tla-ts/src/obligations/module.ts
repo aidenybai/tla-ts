@@ -286,10 +286,10 @@ export const getDependencies = (module: Mule) => {
   const addDependency = (name: string, location: Locus | undefined) => {
     if (!dependencies.has(name)) dependencies.set(name, location);
   };
-  const addExtendees = (extending: Mule) =>
-    extending.extendees.forEach((name, index) =>
-      addDependency(name, extending.extendeeLocations?.[index]),
-    );
+  const addExtendees = (extending: Mule) => {
+    for (const [index, name] of extending.extendees.entries())
+      addDependency(name, extending.extendeeLocations?.[index]);
+  };
   const locals = new Set<string>();
   const submodules = new Map<string, Mule>();
   const addInstances = (value: unknown) => {
@@ -310,7 +310,7 @@ export const getDependencies = (module: Mule) => {
     unit.module.body.forEach(visit);
   };
   module.body.forEach(visit);
-  locals.forEach((name) => dependencies.delete(name));
+  for (const name of locals) dependencies.delete(name);
   addExtendees(module);
   return {
     dependencies: [...dependencies.keys()].sort(compareNames),

@@ -323,8 +323,8 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
             isFlat: true,
           },
         );
-      const drawWay = (way: Square[], tone: number[], alpha: number) =>
-        way.slice(1).forEach((square, index) => {
+      const drawWay = (way: Square[], tone: number[], alpha: number) => {
+        for (const [index, square] of way.slice(1).entries()) {
           const from = getGround(way[index]);
           const innerTarget = getGround(square);
           renderer.draw(
@@ -340,7 +340,8 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
             ),
             { tone, alpha, isFlat: true },
           );
-        });
+        }
+      };
       drawWay(view.trail, colours.way, 1);
       if (view.route) drawWay(view.route, view.isHeartTaken ? RED : colours.way, 1);
       const isOverWall = isWall({

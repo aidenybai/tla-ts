@@ -73,13 +73,13 @@ describe("graphs", () => {
       location.column,
       location.range,
     ];
-    module.definitions.forEach((definition, index) => {
+    for (const [index, definition] of module.definitions.entries()) {
       const readDefinition = read.definitions[index];
       expect(getPlace(readDefinition.location)).toEqual(getPlace(definition.location));
       if (definition.kind === "Operator" && readDefinition.kind === "Operator") {
         expect(getPlace(readDefinition.body.location)).toEqual(getPlace(definition.body.location));
       }
-    });
+    }
     expect(encoded.tables[1].filter((keys) => keys.includes("endColumns"))).toHaveLength(1);
   });
 
@@ -105,10 +105,12 @@ describe("values in a graph", () => {
   );
 
   it("read back equal, printed alike, and shared", () => {
-    read.forEach((value, index) => {
+    for (let index = 0; index < read.length; index++) {
+      const value = read[index];
+
       expect(valuesEqual(value, values[index])).toBe(true);
       expect(formatValue(value)).toBe(formatValue(values[index]));
-    });
+    }
     expect(toFiniteFunction(read[1]).range[1]).toBe(read[0]);
   });
 

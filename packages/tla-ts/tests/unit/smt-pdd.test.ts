@@ -415,7 +415,8 @@ describe("pdd solver", () => {
   const solve = (polys: (vars: Pdd[]) => Pdd[]) => {
     const manager = new PddManager(4);
     const solver = new PddSolver(manager, () => false);
-    polys(getVars(manager, 4)).forEach((poly, index) => solver.add(poly, mkLeaf(index)));
+    for (const [index, poly] of polys(getVars(manager, 4)).entries())
+      solver.add(poly, mkLeaf(index));
     solver.saturate();
     return solver;
   };
@@ -476,10 +477,12 @@ describe("pdd solver", () => {
       () => keep(keep(vars[4].mul(vars[5])).sub(keep(vars[0].mul(vars[1])))).add(getVal(5)),
       () => keep(keep(vars[5].mul(vars[0])).sub(vars[1])).sub(getVal(7)),
     ];
-    polys.forEach((getPoly, index) => {
+    for (let index = 0; index < polys.length; index++) {
+      const getPoly = polys[index];
+
       solver.add(keep(getPoly()), mkLeaf(index));
       temporaries.release();
-    });
+    }
     solver.config.maxSteps = 40;
     solver.adjustConfig();
     solver.saturate();

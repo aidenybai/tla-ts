@@ -294,7 +294,7 @@ export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => 
   const tables = Array.from({ length: longest + 1 }, () => empty);
   const lows = [SLICE_LOW_0];
   const highs = [SLICE_HIGH_0];
-  runs.forEach((length) => {
+  for (const length of runs) {
     while (lows.length < length) {
       const previousLow = lows[lows.length - 1];
       const previousHigh = highs[highs.length - 1];
@@ -315,7 +315,7 @@ export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => 
       table.set(highs[length - 1 - position], 2048 + position * 256);
     }
     tables[length] = table;
-  });
+  }
   return tables;
 };
 

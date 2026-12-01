@@ -174,7 +174,7 @@ const TLC_BUG_INDEXES = new Set([
 
 export const generateRandomExpressions = () => {
   const generator = createGenerator(createRandom(SEED));
-  Array.from({ length: TEST_COUNT }).forEach((_value, index) => {
+  for (const [index, _value] of Array.from({ length: TEST_COUNT }).entries()) {
     const type = generator.pick(TYPES);
     const shard = String(Math.floor(index / TESTS_PER_DIRECTORY)).padStart(3, "0");
     writeTest(
@@ -192,5 +192,5 @@ export const generateRandomExpressions = () => {
       `random_${String(index).padStart(5, "0")}`,
       `EXTENDS ${MODULES}\nTest == PrintT(${generator.getExpression(type, MAXIMUM_DEPTH, [])})`,
     );
-  });
+  }
 };

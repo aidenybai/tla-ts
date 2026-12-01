@@ -305,7 +305,10 @@ class PredAbs {
 
   pred2LitVector(fmls: RefVector) {
     const concrete = this.mkConcrete(fmls.items, this.pred2Lit);
-    concrete.forEach((formula, index) => fmls.set(index, formula));
+    for (let index = 0; index < concrete.length; index++) {
+      const formula = concrete[index];
+      fmls.set(index, formula);
+    }
   }
 }
 

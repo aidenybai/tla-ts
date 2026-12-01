@@ -211,10 +211,10 @@ export const createScopedOverrides = (
 };
 
 export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): AppliedConfig => {
-  config.constants.forEach((assignment) => {
+  for (const assignment of config.constants) {
     assignment.args?.forEach(createModelValues);
     createModelValues(assignment.value);
-  });
+  }
   const getRootKey = (name: string) => linked.rootKeys.get(name) ?? name;
   const declaredConstants = new Set(linked.root.constants.map((constant) => constant.name));
   const getScopedSymbol = (item: ConfigName) => {
@@ -257,9 +257,9 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
           0);
   };
   const tables = new Map<string, ConfigTable>();
-  const addRows = (isRoot: boolean) =>
-    config.constants.forEach((assignment) => {
-      if (assignment.args === undefined || (assignment.module === undefined) !== isRoot) return;
+  const addRows = (isRoot: boolean) => {
+    for (const assignment of config.constants) {
+      if (assignment.args === undefined || (assignment.module === undefined) !== isRoot) continue;
       const tableKey = `${assignment.module ?? ""}!${assignment.name}`;
       const table = tables.get(tableKey) ?? {
         name: assignment.name,
@@ -273,7 +273,8 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       }
       table.rows.push(assignment);
       tables.set(tableKey, table);
-    });
+    }
+  };
   addRows(true);
   const assignedNames = new Set(
     [...config.constants, ...config.substitutions]
@@ -342,41 +343,41 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     );
   const overrides = getOverrides(undefined);
   if (overrides.size > 0) {
-    linked.order.getDeclarationOrder("constant").forEach((name) => {
+    for (const name of linked.order.getDeclarationOrder("constant")) {
       const target = overrides.get(name);
       if (target !== undefined) checkTarget(name, target, overrides, undefined);
-    });
+    }
     const rootDefinitions = linked.order
       .getDefinitionOrder(undefined)
       .filter((name) => linked.root.visible.get(name)?.kind === "Definition");
-    rootDefinitions.forEach((name) => {
+    for (const name of rootDefinitions) {
       const target = overrides.get(name);
       if (target !== undefined) {
         checkTarget(name, target, overrides, linked.root.visible.get(name)?.arity);
       }
-    });
+    }
     const missing = getHashtableOrder([...overrides.keys()]).find(
       (name) => !declaredConstants.has(name) && !rootDefinitions.includes(name),
     );
     if (missing !== undefined) throw createMissingError(missing);
   }
-  [...linked.moduleSymbols.keys()].forEach((module) => {
+  for (const module of [...linked.moduleSymbols.keys()]) {
     const moduleOverrides = getOverrides(module);
-    if (moduleOverrides.size === 0) return;
+    if (moduleOverrides.size === 0) continue;
     const definitions = linked.order
       .getDefinitionOrder(module === linked.root.module.name ? undefined : module)
       .filter((name) => getScopedSymbol({ name, module }) !== undefined);
-    definitions.forEach((name) => {
+    for (const name of definitions) {
       const target = moduleOverrides.get(name);
       if (target !== undefined) {
         checkTarget(name, target, moduleOverrides, getScopedSymbol({ name, module })?.arity);
       }
-    });
+    }
     const moduleMissing = getHashtableOrder([...moduleOverrides.keys()]).find(
       (name) => !definitions.includes(name),
     );
     if (moduleMissing !== undefined) throw createMissingError(moduleMissing);
-  });
+  }
   const unknownModule = getHashtableOrder(
     config.substitutions.flatMap((substitution) => substitution.module ?? []),
   ).find((module) => !linked.moduleSymbols.has(module));
@@ -386,12 +387,12 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     );
   }
   const scopedKeys = getModuleEntryKeys(config, (module) => linked.moduleSymbols.get(module));
-  [...plainKeys, ...scopedKeys].forEach((key) => {
+  for (const key of [...plainKeys, ...scopedKeys]) {
     const builtin = linked.builtins.get(key);
     if (builtin) linked.builtins.set(getCopyKey(key), builtin);
     const definition = scopedKeys.has(key) ? linked.definitions.get(key) : undefined;
     if (definition) linked.definitions.set(getCopyKey(key), definition);
-  });
+  }
   const constants = new Map<string, Value>();
   const bodyValues = new WeakMap(linked.javaValues);
   const setOperator = (key: string, operator: Builtin) => {
@@ -415,7 +416,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     const isNormalized = isConstant(item);
     const value = isNormalized ? toConstantValue(configValue) : toLiteralValue(configValue);
     if (isNormalized) markNormalized(value);
-    keys.forEach((key) => {
+    for (const key of keys) {
       const arity = getKeyArity(key);
       const definition = linked.definitions.get(key);
       // Deviation from TLC: TLC applies a [Mod] value to a <- or a config name only when the body is a literal.
@@ -436,7 +437,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
           evaluateBinary: undefined,
           isLazy: true,
         });
-    });
+    }
   };
   const setTable = (table: ConfigTable) => {
     const toRowValue = isConstant(table) ? toConstantValue : toLiteralValue;
@@ -444,23 +445,22 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       (row.args ?? []).map(toRowValue),
       toRowValue(row.value),
     ]);
-    getScopedKeys(table).forEach((key) =>
-      setOperator(key, createOperatorTable(table.name, getKeyArity(key), rows)),
-    );
+    for (const key of getScopedKeys(table))
+      setOperator(key, createOperatorTable(table.name, getKeyArity(key), rows));
   };
   const values = new Map(
     config.constants
       .filter((assignment) => assignment.args === undefined)
       .map((assignment) => [`${assignment.module ?? ""}!${assignment.name}`, assignment]),
   );
-  constantOrder.forEach((name) => {
+  for (const name of constantOrder) {
     const target = overrides.get(name);
     if (target === undefined) {
       const assignment = values.get(`!${name}`);
       const table = tables.get(`!${name}`);
       if (assignment) setValue(assignment, assignment.value, getScopedKeys(assignment));
       if (table) setTable(table);
-      return;
+      continue;
     }
     const forwarded = values.get(`!${target}`);
     if (forwarded) setValue({ name }, forwarded.value, [getRootKey(name)]);
@@ -470,22 +470,22 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     const targetArity = getTargetArity(target);
     const arity = linked.root.constants.find((constant) => constant.name === name)?.arity;
     if (targetArity !== undefined && targetArity !== arity) throw createArityError(name, target);
-  });
+  }
   // Deviation from TLC: TLC's Java override of a builtin replaces a = [Mod] value or table on the same body.
-  values.forEach((assignment) => {
+  for (const assignment of values.values()) {
     if (!isConstant(assignment)) {
       setValue(assignment, assignment.value, getScopedKeys(assignment));
     }
-  });
-  tables.forEach((table) => {
+  }
+  for (const table of tables.values()) {
     if (!isConstant(table)) setTable(table);
-  });
-  lastSubstitutions.forEach((substitution) => {
+  }
+  for (const substitution of lastSubstitutions) {
     const assignment = values.get(`!${substitution.target}`);
     if (assignment && !isConstant(substitution)) {
       setValue(substitution, assignment.value, getSubstitutedKeys(substitution));
     }
-  });
+  }
   const substitutions = new Map<string, string>();
   const rootSubstituted = new Set<string>();
   lastSubstitutions
@@ -493,7 +493,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     .forEach((substitution) => {
       const targetKey = getRootKey(substitution.target);
       const builtin = linked.builtins.get(targetKey);
-      getSubstitutedKeys(substitution).forEach((key) => {
+      for (const key of getSubstitutedKeys(substitution)) {
         if (builtin !== undefined && builtin.arity > 0 && getKeyArity(key) === 0) {
           setOperator(key, { ...builtin, arity: 0, isLazy: true, evaluateLazy: undefined });
         } else {
@@ -501,9 +501,9 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
           substitutions.set(key, targetKey);
           if (substitution.module === undefined) rootSubstituted.add(key);
         }
-      });
+      }
     });
-  [...substitutions.keys()].forEach((key) => constants.delete(key));
+  for (const key of [...substitutions.keys()]) constants.delete(key);
   const overriddenOperatorConstants = new Map(
     linked.root.constants
       .filter((constant) => constant.arity > 0 && substitutions.has(constant.key))
@@ -511,10 +511,10 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
   );
   const getUnsubstitutedKey = (key: string) =>
     plainKeys.has(key) && linked.builtins.has(getCopyKey(key)) ? getCopyKey(key) : key;
-  linked.standardAliasBodies.forEach((body) => {
+  for (const body of linked.standardAliasBodies) {
     if (body.kind === "Apply") body.operator = getUnsubstitutedKey(body.operator);
     else if (body.kind === "Identifier") body.name = getUnsubstitutedKey(body.name);
-  });
+  }
   const getOverride = createScopedOverrides(
     config,
     (module) => linked.moduleSymbols.get(module),
@@ -559,9 +559,9 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
         )
       : createLocalAlias(key, override.target, params, params, definition.location, resolution);
   };
-  linked.copySources.forEach((copy, key) => {
+  for (const [key, copy] of linked.copySources) {
     const definition = linked.definitions.get(key);
-    if (!definition) return;
+    if (!definition) continue;
     const override = getOverride(copy.source, copy.prefix);
     const params = definition.kind === "Operator" ? definition.params : [];
     const scoped = override
@@ -574,7 +574,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
         )
       : definition;
     linked.definitions.set(key, getRootAlias(scoped, key, undefined));
-  });
+  }
   const isLetOverridden = [...linked.copySources.keys()].some(
     (key) => !linked.definitions.has(key) && getRootOverride(key, 0) !== undefined,
   );
@@ -624,6 +624,6 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       for (const child of getChildren(expression)) pending.push(child);
     }
   }
-  linked.operatorConstants.forEach((value, name) => constants.set(name, value));
+  for (const [name, value] of linked.operatorConstants) constants.set(name, value);
   return { constants, bodyValues, substitutions, overriddenOperatorConstants };
 };

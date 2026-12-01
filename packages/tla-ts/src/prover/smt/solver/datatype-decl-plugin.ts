@@ -160,8 +160,10 @@ const isWellFounded = (manager: AstManager, defs: DatatypeDef[], sorts: number[]
   let numWellFounded = 0;
   for (let isChanged = true; isChanged && numWellFounded < defs.length;) {
     isChanged = false;
-    defs.forEach((def, index) => {
-      if (isWellFoundedDef[index]) return;
+    for (let index = 0; index < defs.length; index++) {
+      const def = defs[index];
+
+      if (isWellFoundedDef[index]) continue;
       const hasGroundedConstructor = def.constructors.some((constructor) =>
         constructor.accessors.every((accessor) => {
           for (const subsort of getSubsorts(manager, accessor.range, [])) {
@@ -173,11 +175,11 @@ const isWellFounded = (manager: AstManager, defs: DatatypeDef[], sorts: number[]
           return true;
         }),
       );
-      if (!hasGroundedConstructor) return;
+      if (!hasGroundedConstructor) continue;
       isChanged = true;
       isWellFoundedDef[index] = true;
       numWellFounded++;
-    });
+    }
   }
   return numWellFounded === defs.length;
 };

@@ -111,9 +111,8 @@ const results = runs.map((run) => {
 });
 
 const encoderCounts = new Map<string, number>();
-results.forEach((result) =>
-  encoderCounts.set(result.encoderOutcome, (encoderCounts.get(result.encoderOutcome) ?? 0) + 1),
-);
+for (const result of results)
+  encoderCounts.set(result.encoderOutcome, (encoderCounts.get(result.encoderOutcome) ?? 0) + 1);
 const proverResults = results.flatMap((result) =>
   result.prover === undefined ? [] : [result.prover],
 );
@@ -128,7 +127,7 @@ const formatTimes = (times: number[]) =>
 
 console.log("");
 console.log(`obligations: ${results.length}`);
-encoderCounts.forEach((count, outcome) => console.log(`encoder ${outcome}: ${count}`));
+for (const [outcome, count] of encoderCounts) console.log(`encoder ${outcome}: ${count}`);
 console.log(`prover inputs: ${proverResults.length}`);
 console.log(
   `prover proved: ${proverResults.filter((result) => result.isProved).length} (tlapm's Zenon found ${proverResults.filter((result) => result.isFound).length})`,

@@ -164,7 +164,7 @@ const workers = Array.from(
       resourceLimits: { stackSizeMb: 256 },
     }),
 );
-workers.forEach((worker) => worker.unref());
+for (const worker of workers) worker.unref();
 afterAll(() => Promise.all(workers.map((worker) => worker.terminate())));
 
 const pending: ((outcome: Outcome) => void)[] = [];

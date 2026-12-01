@@ -96,7 +96,7 @@ console.log(
   `speedup: geometric mean ${geometricMean.toFixed(2)}x, median ${getMedian(ratios).toFixed(2)}x, slowest ${ratios[0].toFixed(2)}x`,
 );
 console.log(`tla-ts slower than TLC on ${slower.length} models`);
-slower
+for (const timing of slower
   .sort((left, right) => right.tlaTs / right.tlc - left.tlaTs / left.tlc)
-  .slice(0, 10)
-  .forEach((timing) => console.log(`  ${(timing.tlc / timing.tlaTs).toFixed(2)}x  ${timing.id}`));
+  .slice(0, 10))
+  console.log(`  ${(timing.tlc / timing.tlaTs).toFixed(2)}x  ${timing.id}`);

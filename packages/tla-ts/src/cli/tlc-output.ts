@@ -111,7 +111,9 @@ const printTrace = (
   const isRebuiltAfterHeading = mode === "counter-example" && printer.version === "1.7.4";
   if (trace.length > 0) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
-    trace.forEach((step, index) => {
+    for (let index = 0; index < trace.length; index++) {
+      const step = trace[index];
+
       if (index > 0 || isRebuiltAfterHeading) printTraceOutput(printer, step.output);
       printTraceOutput(printer, step.aliasOutput);
       const isDiffed =
@@ -127,7 +129,7 @@ const printTrace = (
           isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
         ),
       );
-    });
+    }
   } catch (error) {
     printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, getTracePrintFailure(error));
   }
@@ -150,13 +152,15 @@ const formatFingerprintTrace = (sources: Expression[]) =>
 const formatCallStack = (expressions: Expression[]) => {
   if (expressions.length === 0) return "    The error call stack is empty.\n";
   const lines: string[] = [];
-  expressions.forEach((expression, index) => {
+  for (let index = 0; index < expressions.length; index++) {
+    const expression = expressions[index];
+
     const range = expression.location.range;
-    if (expression === expressions[index - 1] || !range) return;
+    if (expression === expressions[index - 1] || !range) continue;
     lines.push(
       `${lines.length}. Line ${range.start.line}, column ${range.start.column} to line ${range.end.line}, column ${range.end.column} in ${range.module}\n`,
     );
-  });
+  }
   return `${lines.join("")}\n`;
 };
 
@@ -218,10 +222,9 @@ const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startT
     MESSAGE_CODE.coverageStart,
     `The coverage statistics at ${formatTlcDate(new Date())} (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).`,
   );
-  coverage.variables.forEach((variable) =>
-    print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`),
-  );
-  coverage.relations.forEach((relation) => {
+  for (const variable of coverage.variables)
+    print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`);
+  for (const relation of coverage.relations) {
     const code = COVERAGE_CODES[relation.kind];
     print(
       code,
@@ -229,7 +232,7 @@ const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startT
         ? `<${relation.label}>`
         : `<${relation.label}>: ${relation.distinct}:${relation.generated}`,
     );
-    relation.expressions.forEach((expression) => {
+    for (const expression of relation.expressions) {
       const location = `  ${"|".repeat(expression.depth)}${expression.location}`;
       if (expression.cost > 0) {
         print(
@@ -237,8 +240,8 @@ const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startT
           `${location}: ${expression.count}:${expression.cost}`,
         );
       } else print(MESSAGE_CODE.coverageValue, `${location}: ${expression.count}`);
-    });
-  });
+    }
+  }
   if (Date.now() - startTime > COVERAGE_OVERHEAD) {
     print(
       MESSAGE_CODE.coverageEndOverhead,
@@ -530,11 +533,10 @@ export const printDepthFirst = (
       printCoverage(printer, output.coverage, startTime);
       return;
     case "behavior":
-      output.states.forEach((state, index) =>
+      for (const [index, state] of output.states.entries())
         output.isInvariant
           ? printer.print(MESSAGE_CODE.statePrint2, MESSAGE_LEVEL.state, `${index + 1}: \n${state}`)
-          : printer.print(MESSAGE_CODE.statePrint1, MESSAGE_LEVEL.state, `${index + 1}:\n${state}`),
-      );
+          : printer.print(MESSAGE_CODE.statePrint1, MESSAGE_LEVEL.state, `${index + 1}:\n${state}`);
       return;
     case "nested-expressions":
       printNestedExpressions(printer, output.callStack);
@@ -690,12 +692,12 @@ export const printSimulation = (
       return;
     case "behavior":
       if (output.trace.length > 0) print(BEHAVIOR.code, MESSAGE_LEVEL.error, BEHAVIOR.text);
-      output.trace.forEach((step, index) => {
+      for (const [index, step] of output.trace.entries()) {
         printTraceOutput(printer, step.aliasOutput);
         if (index < output.printedStates.length) {
           printTraceState(printer, output.levels[index], step, output.printedStates[index]);
         }
-      });
+      }
       if (output.printFailure !== undefined) {
         print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, output.printFailure);
       }

@@ -367,7 +367,9 @@ export const matchArguments = (
     );
     return;
   }
-  params.forEach((param, index) => {
+  for (let index = 0; index < params.length; index++) {
+    const param = params[index];
+
     const operand = operands[index];
     if (param.arity === 0 && operand.kind === "OpArg") {
       generation.addError(
@@ -389,5 +391,5 @@ export const matchArguments = (
         `Argument number ${index + 1} to operator '${operator.name}' \nshould be a ${param.arity}-parameter operator.`,
       );
     }
-  });
+  }
 };

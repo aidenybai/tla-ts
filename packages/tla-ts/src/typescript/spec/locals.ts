@@ -93,8 +93,8 @@ export const getLocals = (
     return undefined;
   }
   const captured = getCaptured(body);
-  parameters.forEach((parameter) => getCaptured(parameter, captured, true));
-  kept.forEach((name) => captured.add(name));
+  for (const parameter of parameters) getCaptured(parameter, captured, true);
+  for (const name of kept) captured.add(name);
   const slots = new Map<ts.Node, number>();
   const constant: boolean[] = [];
   const scopes: Map<string, number>[] = [];

@@ -313,7 +313,7 @@ const fixturePaths = new Set(
     pending.fixtures.map((fixture) => join(IMPORT_DIRECTORY, pending.directory, fixture)),
   ),
 );
-pendingTests.forEach((pending) => {
+for (const pending of pendingTests) {
   mkdirSync(join(IMPORT_DIRECTORY, pending.directory), { recursive: true });
   pending.fixtures
     .filter((fixture) => !testPaths.has(join(IMPORT_DIRECTORY, pending.directory, fixture)))
@@ -323,8 +323,8 @@ pendingTests.forEach((pending) => {
         readFileSync(join(pending.sourceDirectory, fixture)),
       ),
     );
-});
-pendingTests.forEach((pending) => writePending(pending, pending.metadata.outcome));
+}
+for (const pending of pendingTests) writePending(pending, pending.metadata.outcome);
 
 const host = getHost("tlapm");
 const kept = new Map<PendingTest, { outcome: string; recording: Recording }>();
@@ -368,23 +368,23 @@ const keptFixturePaths = new Set(
     pending.fixtures.map((fixture) => join(IMPORT_DIRECTORY, pending.directory, fixture)),
   ),
 );
-pendingTests.forEach((pending) => {
+for (const pending of pendingTests) {
   const path = getTestPath(pending);
   const result = kept.get(pending);
   if (result) {
     writePending(pending, result.outcome);
     const test = parseTest(path, readFileSync(path, "utf8"));
     if (test) writeRecordings(test, { model: result.recording });
-    return;
+    continue;
   }
   if (keptFixturePaths.has(path)) writeFileSync(path, pending.module);
   else rmSync(path, { force: true });
-});
+}
 [...fixturePaths]
   .filter((path) => !testPaths.has(path) && !keptFixturePaths.has(path))
   .forEach((path) => rmSync(path, { force: true }));
 
-skipped.sort().forEach((line) => console.log(`SKIPPED ${line}`));
+for (const line of skipped.sort()) console.log(`SKIPPED ${line}`);
 console.log(
   `Imported ${kept.size} of ${pendingTests.length} tlapm tests, skipped ${skipped.length}`,
 );

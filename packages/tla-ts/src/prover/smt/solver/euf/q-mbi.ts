@@ -309,11 +309,10 @@ export class Mbqi {
       domainEqs: new RefVector(manager),
       varArgs: [],
     };
-    data.sorts.forEach((sort, index) =>
+    for (const [index, sort] of data.sorts.entries())
       qb.vars.push(
         manager.mkApp(manager.mkFreshFuncDecl(data.names[index], [], sort, false), [], sort),
-      ),
-    );
+      );
     const fml = this.substitute(data.body, qb);
     qb.vbody.push(data.kind === QUANTIFIER_FORALL ? manager.mkApp(OP_NOT, [fml], SORT_BOOL) : fml);
     flattenAndVector(manager, qb.vbody);
@@ -477,14 +476,14 @@ export class Mbqi {
     for (const subterm of getSubterms(manager, expr)) {
       if (manager.isGroundApp(subterm) || !manager.isApp(subterm)) continue;
       if (manager.getNumArgs(subterm) === 0 || !manager.isUninterpreted(subterm)) continue;
-      manager.getArgs(subterm).forEach((arg, index) => {
+      for (const [index, arg] of manager.getArgs(subterm).entries()) {
         if (
           !manager.isGroundApp(arg) &&
           !isUninterpretedApp(manager, arg) &&
           !(manager.isVar(arg) && qb.freeVars.has(manager.values[arg]))
         )
           qb.varArgs.push([subterm, index]);
-      });
+      }
     }
   }
 

@@ -103,10 +103,10 @@ const setDeclaredArities = (declarations: Declaration[], definitions: Definition
       .toReversed()
       .map((definition) => [definition.name, definition]),
   );
-  declarations.forEach((declaration) => {
+  for (const declaration of declarations) {
     const definition = recursive.get(declaration.name);
     if (definition) declaredArities.set(definition, declaration.arity);
-  });
+  }
 };
 
 const getSelectorName = (selector: Selector) => {
@@ -248,7 +248,7 @@ const getOperatorArgument = (operand: Expression, arity: number): Expression => 
     ...(operand.kind === "Identifier" && { resolution: operand.resolution }),
   };
   untracedExpressions.add(application);
-  args.forEach((argument) => untracedExpressions.add(argument));
+  for (const argument of args) untracedExpressions.add(argument);
   operandApplications.set(operand, [...(operandApplications.get(operand) ?? []), application]);
   return withSubstitutionFrames(
     { kind: "Lambda", params, body: application, operator, location: operand.location },
@@ -379,13 +379,12 @@ const selectSubexpression = (
       if (selector.kind === "Name") {
         names.push(selector.name);
         const name = names.join("!");
-        selector.args.forEach((argument, index) =>
+        for (const [index, argument] of selector.args.entries())
           selectionArguments.set(argument, {
             operator: name,
             index: args.length + index,
             range: reference.selectorRanges?.[selectorIndex],
-          }),
-        );
+          });
         args.push(...selector.args);
         const definition = local
           ? local.find((candidate) => getSourceName(candidate) === name)
@@ -483,7 +482,7 @@ const selectSubexpression = (
         return;
       }
       if (!found) return report(range, missing);
-      found.applications.forEach((application) => checkNull(application, missing, true));
+      for (const application of found.applications) checkNull(application, missing, true);
       const params = found.label.params;
       if (selector.args.length !== params.length) {
         const message = `Label \`${selector.name}' used with wrong number of arguments.`;

@@ -486,9 +486,10 @@ export abstract class TheoryLraInternalize extends TheoryLraAxioms {
 
   private initLeftSide(vars: number[], coeffs: Rational[]) {
     const sums = new Map<number, Rational>();
-    vars.forEach((thVar, index) =>
-      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(coeffs[index])),
-    );
+    for (let index = 0; index < vars.length; index++) {
+      const thVar = vars[index];
+      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(coeffs[index]));
+    }
     const leftSide: [number, Rational][] = [];
     for (const thVar of vars) {
       const sum = sums.get(thVar);

@@ -2579,7 +2579,7 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
     ],
   ])("%s", (_name, files, args, status, line) => {
     const directory = mkdtempSync(join(FIXTURES, "monolith-"));
-    Object.entries(files).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
+    for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
     const result = runCliWith(directory, [...args, "M.tla"]);
     rmSync(directory, { recursive: true });
     expect([result.status, result.stdout]).toEqual([status, expect.stringContaining(line)]);
@@ -2610,9 +2610,16 @@ describe("the CLI prints a file it parses through a link or an unnormalized path
   const ODD_DIRECTORY = "dir with space%é\u00a0#";
   const createFiles = () => {
     const base = realpathSync(mkdtempSync(join(tmpdir(), "parsing-file-")));
-    ["real", "libreal", "libfiles", "mono", "monolink", "metareal", ODD_DIRECTORY].forEach(
-      (directory) => mkdirSync(join(base, directory)),
-    );
+    for (const directory of [
+      "real",
+      "libreal",
+      "libfiles",
+      "mono",
+      "monolink",
+      "metareal",
+      ODD_DIRECTORY,
+    ])
+      mkdirSync(join(base, directory));
     const files = {
       "real/Spec.tla":
         "---- MODULE Spec ----\nEXTENDS Ext, Lib\nVARIABLE x\nInit == x = <<A, B>>\nNext == UNCHANGED x\n====",
@@ -2624,7 +2631,7 @@ describe("the CLI prints a file it parses through a link or an unnormalized path
       "mono/Mono.cfg": "INIT Init\nNEXT Next",
       "monolink/Mono.cfg": "INIT Init\nNEXT Next",
     };
-    Object.entries(files).forEach((entry) => writeFileSync(join(base, entry[0]), entry[1]));
+    for (const entry of Object.entries(files)) writeFileSync(join(base, entry[0]), entry[1]);
     symlinkSync("real", join(base, "linkdir"));
     symlinkSync("metareal", join(base, "metalink"));
     symlinkSync("../mono/Mono.tla", join(base, "monolink/Mono.tla"));
@@ -2789,7 +2796,7 @@ describe("the CLI searches for a module where TLC's SimpleFilenameToStream does"
       "lib/Ext.tla": '---- MODULE Ext ----\nA == "lib"\n====',
       "lib/Lib.tla": '---- MODULE Lib ----\nB == "lib"\n====',
     };
-    Object.entries(files).forEach((entry) => writeFileSync(join(base, entry[0]), entry[1]));
+    for (const entry of Object.entries(files)) writeFileSync(join(base, entry[0]), entry[1]);
     const result = runCliWith(join(base, directory), [
       ...(isLibraryPassed ? [`-DTLA-Library=${base}/lib`, "tlc2.TLC"] : []),
       path.startsWith("/") ? `${base}${path}` : path,
@@ -3422,7 +3429,7 @@ describe("the CLI gives TLCGet the system properties of its Java launch, as TLC'
     ["simulates", unset, simulate, 0, [...unsetLines, "The number of states generated: 3"]],
   ])("when it %s with %j", (_mode, properties, modeArgs, status, lines) => {
     const directory = mkdtempSync(join(FIXTURES, "properties-"));
-    Object.entries(files).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
+    for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
     const result = runCliWith(directory, [
       ...properties,
       "tlc2.TLC",

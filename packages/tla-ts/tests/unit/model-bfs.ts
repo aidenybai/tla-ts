@@ -173,9 +173,9 @@ const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
       return expression.operands.flatMap((inner) => visit(inner, bounds));
     if (expression.kind === "Exists") {
       const inner = new Map(bounds);
-      expression.bounds.forEach((bound) => {
+      for (const bound of expression.bounds) {
         if (bound.pattern.kind === "Name") inner.set(bound.pattern.name, bound.set);
-      });
+      }
       return visit(expression.body, inner);
     }
     if (expression.kind === "And" && expression.operands[0].kind === "Identifier") {
@@ -218,15 +218,14 @@ const copy = (
   if (kind === "Map") {
     const made = new Map();
     copies.set(target, made);
-    (target as Map<unknown, unknown>).forEach((inner, key) =>
-      made.set(copy(key, targets, copies), copy(inner, targets, copies)),
-    );
+    for (const [key, inner] of target as Map<unknown, unknown>)
+      made.set(copy(key, targets, copies), copy(inner, targets, copies));
     return made;
   }
   if (kind === "Set") {
     const made = new Set();
     copies.set(target, made);
-    (target as Set<unknown>).forEach((inner) => made.add(copy(inner, targets, copies)));
+    for (const inner of target as Set<unknown>) made.add(copy(inner, targets, copies));
     return made;
   }
   if (
@@ -240,13 +239,13 @@ const copy = (
   const made: Record<string, unknown> | unknown[] =
     kind === "Array" ? Object.assign([], { length: (target as unknown[]).length }) : {};
   copies.set(target, made);
-  Object.keys(target).forEach((key) => {
+  for (const key of Object.keys(target)) {
     (made as Record<string, unknown>)[key] = copy(
       (target as Record<string, unknown>)[key],
       targets,
       copies,
     );
-  });
+  }
   return made;
 };
 
@@ -285,14 +284,14 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   const file = program.sourceFile;
   const checker = program.checker;
   const declarations = new Map<string, ts.VariableDeclaration>();
-  file.statements.forEach((statement) => {
-    if (!ts.isVariableStatement(statement)) return;
-    statement.declarationList.declarations.forEach((declaration) => {
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const declaration of statement.declarationList.declarations) {
       if (ts.isIdentifier(declaration.name) && names.includes(declaration.name.text)) {
         declarations.set(declaration.name.text, declaration);
       }
-    });
-  });
+    }
+  }
   const symbols = new Set(
     [...declarations.values()].map((declaration) => checker.getSymbolAtLocation(declaration.name)),
   );
@@ -345,7 +344,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       ? [{ name: conjunct.args[0].name, values: getValues(conjunct.args[1]) }]
       : [],
   );
-  declarations.forEach((declaration, name) => {
+  for (const [name, declaration] of declarations) {
     const list = declaration.parent;
     if ((list.flags & ts.NodeFlags.Const) !== 0) {
       const keyword = list.getFirstToken();
@@ -360,10 +359,10 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         text: `${name} = globalThis.__tlaTsInitial[${index}]`,
       });
     }
-  });
+  }
   const guards = new Map<string, string>();
   const appended: string[] = [];
-  file.statements.forEach((statement) => {
+  for (const statement of file.statements) {
     const functionNode = ts.isVariableStatement(statement)
       ? statement.declarationList.declarations[0]?.initializer
       : ts.isFunctionDeclaration(statement)
@@ -383,10 +382,10 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         ts.isFunctionDeclaration(functionNode)
       )
     )
-      return;
+      continue;
     const parameters = functionNode.parameters.map((parameter) => parameter.name.getText());
     const body = functionNode.body;
-    if (body === undefined || !ts.isBlock(body)) return;
+    if (body === undefined || !ts.isBlock(body)) continue;
     for (const inner of body.statements) {
       if (!ts.isIfStatement(inner) || !ts.isPrefixUnaryExpression(inner.expression)) break;
       const operand = inner.expression.operand;
@@ -405,7 +404,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       );
       guards.set(`${name} ${position}`, guard);
     }
-  });
+  }
   appended.push(`export const __tlaTsGet = () => ({ ${names.join(", ")} });`);
   appended.push(
     `export const __tlaTsSet = (state) => { ${names.map((name) => `${name} = state.${name};`).join(" ")} };`,

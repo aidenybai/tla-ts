@@ -310,9 +310,10 @@ export const flatten = (sequent: Sequent): Sequent => {
     }
     const extracted = extractEqualities(hyp.expression);
     const facts = [...(extracted[1] ? [extracted[1]] : []), ...extracted[0]];
-    facts.forEach((fact, index) =>
-      context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) }),
-    );
+    for (let index = 0; index < facts.length; index++) {
+      const fact = facts[index];
+      context.push({ ...hyp, expression: shiftExpr(index, substituteExpr(current, fact)) });
+    }
     return { kind: "Compose", outer: shift(facts.length - 1), inner: bumpBy(1, current) };
   }, shift(0));
   return { context, active: substituteExpr(substitution, sequent.active) };

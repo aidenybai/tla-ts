@@ -101,8 +101,8 @@ readProofRecords()
     abstraction.mismatch++;
     console.log(`mismatch   ${record.id}`);
     if (!isVerbose) return;
-    matching.extra.forEach((item) => console.log(`  tla-ts #${item.id}:\n${item.text}`));
-    matching.unprinted.forEach((key) => console.log(`  tlapm:\n${key}`));
+    for (const item of matching.extra) console.log(`  tla-ts #${item.id}:\n${item.text}`);
+    for (const key of matching.unprinted) console.log(`  tlapm:\n${key}`);
   });
 
 const decision = { agree: 0, disagree: 0, unknown: 0, timeout: 0, worstMs: 0, worst: "" };

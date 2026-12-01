@@ -7,7 +7,9 @@ import { DIST_CLI } from "./cli-harness";
 
 const copies: string[] = [];
 
-afterAll(() => copies.forEach((copy) => rmSync(copy, { recursive: true, force: true })));
+afterAll(() => {
+  for (const copy of copies) rmSync(copy, { recursive: true, force: true });
+});
 
 const runDump = (dump: string[]) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-metadir-"));

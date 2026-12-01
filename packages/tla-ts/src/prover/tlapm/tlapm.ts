@@ -32,13 +32,10 @@ const parseToolboxMessages = (text: string) =>
       const end = block.indexOf(MESSAGE_END);
       if (end === -1) return [];
       const fields = new Map<string, string>();
-      block
-        .slice(0, end)
-        .split(/\n(?=@!!)/)
-        .forEach((line) => {
-          const separator = line.indexOf(":");
-          fields.set(line.slice(3, separator), line.slice(separator + 1).replace(/\n$/, ""));
-        });
+      for (const line of block.slice(0, end).split(/\n(?=@!!)/)) {
+        const separator = line.indexOf(":");
+        fields.set(line.slice(3, separator), line.slice(separator + 1).replace(/\n$/, ""));
+      }
       return [fields];
     });
 
@@ -60,9 +57,8 @@ export const proveWithTlapm = async (
   if (tlapm === undefined)
     throw new TlaUnsupportedError("The tlapm backend needs tlapm on your PATH.");
   const directory = fileSystem.mkdtempSync(path.join(operatingSystem.tmpdir(), "tla-ts-"));
-  modules.forEach((source, moduleName) =>
-    fileSystem.writeFileSync(path.join(directory, `${moduleName}.tla`), source),
-  );
+  for (const [moduleName, source] of modules)
+    fileSystem.writeFileSync(path.join(directory, `${moduleName}.tla`), source);
   const results = new Map<number, TlapmResult>();
   const child = childProcess.spawn(
     tlapm,
@@ -77,13 +73,13 @@ export const proveWithTlapm = async (
     const end = text.lastIndexOf(MESSAGE_END);
     const parsedLength = end === -1 ? 0 : end + MESSAGE_END.length;
     unparsed = text.slice(parsedLength);
-    parseToolboxMessages(text.slice(0, parsedLength)).forEach((fields) => {
+    for (const fields of parseToolboxMessages(text.slice(0, parsedLength))) {
       const result = getResult(fields);
       const id = Number(fields.get("id"));
-      if (fields.get("type") !== "obligation" || !result) return;
+      if (fields.get("type") !== "obligation" || !result) continue;
       results.set(id, result);
       options.onResult?.(id, result);
-    });
+    }
   });
   const failure = await new Promise<Error | undefined>((resolve) => {
     child.on("error", resolve);

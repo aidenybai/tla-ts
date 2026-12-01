@@ -532,8 +532,10 @@ const writeList = (items: Expression[], layout: Layout) => {
   }
 };
 
-const writeBounds = (bounds: Bound[], layout: Layout, gap: number) =>
-  bounds.forEach((item, position) => {
+const writeBounds = (bounds: Bound[], layout: Layout, gap: number) => {
+  for (let position = 0; position < bounds.length; position++) {
+    const item = bounds[position];
+
     if (position > 0) layout.write(",", NO_GAP);
     const pattern = item.pattern;
     if (pattern.kind === "Name") {
@@ -550,7 +552,8 @@ const writeBounds = (bounds: Bound[], layout: Layout, gap: number) =>
     }
     layout.write("\\in", SPACE);
     item.set = writeExpression(item.set, SPACE, layout);
-  });
+  }
+};
 
 const writeTokens = (expression: Expression, gap: number, layout: Layout): void => {
   const start = layout.getCount();
@@ -617,12 +620,12 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     case "Case": {
       const innerIndent = getPlacement(expression.location).innerIndent;
       const keyword = layout.write("CASE", gap);
-      expression.arms.forEach((arm, position) => {
+      for (const [position, arm] of expression.arms.entries()) {
         if (position > 0) layout.write("[]", innerIndent);
         arm.condition = writeExpression(arm.condition, SPACE, layout);
         layout.write("->", SPACE);
         arm.body = writeExpression(arm.body, SPACE, layout);
-      });
+      }
       if (expression.other !== undefined) {
         layout.write("[]", innerIndent);
         const other = layout.write("OTHER", SPACE);
@@ -637,12 +640,12 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     }
     case "Let": {
       const keyword = layout.write("LET", gap);
-      expression.definitions.forEach((definition) => {
+      for (const definition of expression.definitions) {
         if (definition.kind !== "Operator") {
           throw new TlaUnsupportedError("tla-ts can't print a LET of a function's definition");
         }
         writeDefinition(definition, SPACE, layout);
-      });
+      }
       layout.write("IN", getPlacement(expression.location).innerIndent);
       expression.body = writeExpression(expression.body, SPACE, layout);
       layout.locate(expression, keyword, keyword);
@@ -659,13 +662,13 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     }
     case "Record": {
       const open = layout.write("[", gap);
-      expression.fields.forEach((field, position) => {
+      for (const [position, field] of expression.fields.entries()) {
         if (position > 0) layout.write(",", NO_GAP);
         const name = layout.write(field.name, position === 0 ? NO_GAP : SPACE);
         layout.locate(field, name, name);
         layout.write("|->", SPACE);
         field.value = writeExpression(field.value, SPACE, layout);
-      });
+      }
       layout.write("]", NO_GAP);
       layout.locate(expression, open, open);
       return;
@@ -674,36 +677,36 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
       const open = layout.write("[", gap);
       expression.function = writeExpression(expression.function, NO_GAP, layout);
       layout.write("EXCEPT", SPACE);
-      expression.updates.forEach((update, position) => {
+      for (const [position, update] of expression.updates.entries()) {
         if (position > 0) layout.write(",", NO_GAP);
         const heirStarts = [layout.write("!", SPACE)];
-        update.path.forEach((step) => {
+        for (const step of update.path) {
           if (step.kind === "Field") {
             heirStarts.push(layout.write(".", NO_GAP));
             layout.write(step.name, NO_GAP);
-            return;
+            continue;
           }
           heirStarts.push(layout.write("[", NO_GAP));
           writeList(step.args, layout);
           layout.write("]", NO_GAP);
-        });
+        }
         const equals = layout.write("=", SPACE);
         heirStarts.push(equals, equals + 1);
         update.value = writeExpression(update.value, SPACE, layout);
         heirStarts.push(layout.getCount());
-        if (!layout.isLocating) return;
+        if (!layout.isLocating) continue;
         const getHeirRange = (index: number) =>
           layout.getRange(heirStarts[index], heirStarts[index + 1] - 1);
-        update.path.forEach((step, index) => {
+        for (const [index, step] of update.path.entries()) {
           // SANY's Generator locates the $Tuple of component i at heir 2i + 1 of its ExceptSpec.
           if (step.kind === "Index") {
             step.tupleRange = getHeirRange(
               2 * index + 1 < heirStarts.length - 1 ? 2 * index + 1 : index + 1,
             );
           }
-        });
+        }
         update.range = layout.getRange(heirStarts[0], layout.getCount() - 1);
-      });
+      }
       layout.write("]", NO_GAP);
       layout.locate(expression, open, open);
       return;
@@ -758,9 +761,9 @@ const writeDefinition = (definition: OperatorDefinition, gap: number, layout: La
   const bodyStart = layout.getCount();
   definition.body = writeExpression(definition.body, SPACE, layout);
   if (!layout.isLocating) return;
-  definition.params.forEach((param, position) => {
+  for (const [position, param] of definition.params.entries()) {
     param.location = layout.getLocation(params[position], params[position], params[position]);
-  });
+  }
   definition.head = layout.getRange(name, head);
   definition.bodyRange = layout.getRange(bodyStart, layout.getCount() - 1);
   layout.locate(definition, name, name);
@@ -796,7 +799,9 @@ const getListLength = (items: readonly Expression[]) => {
 
 const getBoundsLength = (bounds: readonly Bound[], gap: number) => {
   let length = 0;
-  bounds.forEach((item, position) => {
+  for (let position = 0; position < bounds.length; position++) {
+    const item = bounds[position];
+
     const nameGap = getGapLength(position === 0 ? gap : SPACE);
     const pattern = item.pattern;
     length +=
@@ -811,7 +816,7 @@ const getBoundsLength = (bounds: readonly Bound[], gap: number) => {
           )) +
       4 +
       getExpressionLength(item.set, SPACE);
-  });
+  }
   return length;
 };
 
@@ -856,25 +861,25 @@ const getTokensLength = (expression: Expression, gap: number): number => {
     case "Case": {
       const innerGap = getGapLength(getPlacement(expression.location).innerIndent);
       let length = getGapLength(gap) + 4;
-      expression.arms.forEach((arm, position) => {
+      for (const [position, arm] of expression.arms.entries()) {
         length +=
           (position > 0 ? innerGap + 2 : 0) +
           getExpressionLength(arm.condition, SPACE) +
           3 +
           getExpressionLength(arm.body, SPACE);
-      });
+      }
       return expression.other === undefined
         ? length
         : length + innerGap + 2 + 6 + 3 + getExpressionLength(expression.other, SPACE);
     }
     case "Let": {
       let length = getGapLength(gap) + 3;
-      expression.definitions.forEach((definition) => {
+      for (const definition of expression.definitions) {
         if (definition.kind !== "Operator") {
           throw new TlaUnsupportedError("tla-ts can't print a LET of a function's definition");
         }
         length += getDefinitionLength(definition, SPACE);
-      });
+      }
       return (
         length +
         getGapLength(getPlacement(expression.location).innerIndent) +
@@ -888,21 +893,21 @@ const getTokensLength = (expression: Expression, gap: number): number => {
       return getGapLength(gap) + 2 + getListLength(expression.elements);
     case "Record": {
       let length = getGapLength(gap) + 2;
-      expression.fields.forEach((field, position) => {
+      for (const [position, field] of expression.fields.entries()) {
         length +=
           (position > 0 ? 2 : 0) + field.name.length + 4 + getExpressionLength(field.value, SPACE);
-      });
+      }
       return length;
     }
     case "Except": {
       let length = getGapLength(gap) + 1 + getExpressionLength(expression.function, NO_GAP) + 7 + 1;
-      expression.updates.forEach((update, position) => {
+      for (const [position, update] of expression.updates.entries()) {
         length += position > 0 ? 3 : 2;
-        update.path.forEach((step) => {
+        for (const step of update.path) {
           length += step.kind === "Field" ? 1 + step.name.length : 2 + getListLength(step.args);
-        });
+        }
         length += 2 + getExpressionLength(update.value, SPACE);
-      });
+      }
       return length;
     }
     case "FunctionApplication":
@@ -979,13 +984,14 @@ export const walkCode = (
       items[position] = walk(items[position]);
     }
   };
-  const walkBounds = (bounds: Bound[]) =>
-    bounds.forEach((item) => {
+  const walkBounds = (bounds: Bound[]) => {
+    for (const item of bounds) {
       const pattern = item.pattern;
       if (pattern.kind === "Name") visitWords(pattern.name);
       else pattern.names.forEach(visitWords);
       item.set = walk(item.set);
-    });
+    }
+  };
   const walk = (input: Expression): Expression => {
     const expression = replace(input);
     switch (expression.kind) {
@@ -1022,10 +1028,10 @@ export const walkCode = (
         break;
       case "Case":
         visitWords("CASE");
-        expression.arms.forEach((arm) => {
+        for (const arm of expression.arms) {
           arm.condition = walk(arm.condition);
           arm.body = walk(arm.body);
-        });
+        }
         if (expression.other !== undefined) {
           visitWords("OTHER");
           expression.other = walk(expression.other);
@@ -1033,13 +1039,13 @@ export const walkCode = (
         break;
       case "Let":
         visitWords("LET");
-        expression.definitions.forEach((definition) => {
+        for (const definition of expression.definitions) {
           visitWords(definition.name);
           if (definition.kind === "Operator") {
-            definition.params.forEach((param) => visitWords(param.name));
+            for (const param of definition.params) visitWords(param.name);
           }
           definition.body = walk(definition.body);
-        });
+        }
         visitWords("IN");
         expression.body = walk(expression.body);
         break;
@@ -1048,21 +1054,21 @@ export const walkCode = (
         walkList(expression.elements);
         break;
       case "Record":
-        expression.fields.forEach((field) => {
+        for (const field of expression.fields) {
           visitWords(field.name);
           field.value = walk(field.value);
-        });
+        }
         break;
       case "Except":
         expression.function = walk(expression.function);
         visitWords("EXCEPT");
-        expression.updates.forEach((update) => {
-          update.path.forEach((step) => {
+        for (const update of expression.updates) {
+          for (const step of update.path) {
             if (step.kind === "Field") visitWords(step.name);
             else walkList(step.args);
-          });
+          }
           update.value = walk(update.value);
-        });
+        }
         break;
       case "FunctionApplication":
         expression.function = walk(expression.function);
@@ -1130,22 +1136,22 @@ export class CodeShapes {
 
   addBounds(bounds: readonly Bound[]) {
     this.add(bounds.length);
-    bounds.forEach((item) => {
+    for (const item of bounds) {
       const pattern = item.pattern;
       if (pattern.kind === "Name") {
         this.add(-1);
         this.addWord(pattern.name);
       } else {
         this.add(pattern.names.length);
-        pattern.names.forEach((patternName) => this.addWord(patternName));
+        for (const patternName of pattern.names) this.addWord(patternName);
       }
-    });
+    }
   }
 
   addHead(definition: OperatorDefinition) {
     this.add(getPlacement(definition.location).id);
     this.add(definition.params.length);
-    definition.params.forEach((param) => this.addWord(param.name));
+    for (const param of definition.params) this.addWord(param.name);
   }
 
   addNode(expression: Expression) {
@@ -1175,10 +1181,10 @@ export class CodeShapes {
         return;
       case "Let":
         this.add(expression.definitions.length);
-        expression.definitions.forEach((definition) => {
+        for (const definition of expression.definitions) {
           this.addWord(definition.name);
           if (definition.kind === "Operator") this.addHead(definition);
-        });
+        }
         return;
       case "Tuple":
       case "SetEnumeration":
@@ -1186,19 +1192,19 @@ export class CodeShapes {
         return;
       case "Record":
         this.add(expression.fields.length);
-        expression.fields.forEach((field) => this.addWord(field.name));
+        for (const field of expression.fields) this.addWord(field.name);
         return;
       case "Except":
         this.add(expression.updates.length);
-        expression.updates.forEach((update) => {
+        for (const update of expression.updates) {
           this.add(update.path.length);
-          update.path.forEach((step) => {
+          for (const step of update.path) {
             if (step.kind === "Field") {
               this.add(-1);
               this.addWord(step.name);
             } else this.add(step.args.length);
-          });
-        });
+          }
+        }
         return;
       case "FunctionApplication":
         this.add(expression.args.length);
@@ -1339,7 +1345,7 @@ const getRecordFieldNames = (definitions: readonly OperatorDefinition[]) => {
   const pending = definitions.map((definition) => definition.body);
   for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
     if (current.kind === "Record" || current.kind === "RecordSet") {
-      current.fields.forEach((field) => names.push(field.name));
+      for (const field of current.fields) names.push(field.name);
     }
     pending.push(...getChildren(current));
   }
@@ -1370,9 +1376,9 @@ export const layOutModule = (name: string, parts: readonly (string | OperatorDef
       unit.kind === "Recursive" ? unit.declarations.map((declaration) => declaration.name) : [],
     ),
   );
-  trees.forEach((tree) => {
+  for (const tree of trees) {
     tree.definition.isRecursive = recursive.has(tree.definition.name);
-  });
+  }
   const texts = getModuleTexts(tokens, trees, layout);
   const definitions = trees.map((tree) => tree.definition);
   return {

@@ -148,7 +148,8 @@ export const LIBRARY_PATH = join(CONFORMANCE_DIRECTORY, ".library");
 export const linkLibraryModules = () => {
   rmSync(LIBRARY_PATH, { recursive: true, force: true });
   mkdirSync(LIBRARY_PATH);
-  getLibraryModules().forEach((path, name) => symlinkSync(path, join(LIBRARY_PATH, `${name}.tla`)));
+  for (const [name, path] of getLibraryModules())
+    symlinkSync(path, join(LIBRARY_PATH, `${name}.tla`));
 };
 
 export const getOption = (name: string) =>
@@ -269,9 +270,8 @@ export const writeLines = (path: string, results: unknown[]) =>
 export const reportModuleResults = (path: string, results: { verdict: string }[]) => {
   writeResults(path, results);
   console.log("");
-  Map.groupBy(results, (result) => result.verdict).forEach((group, verdict) =>
-    console.log(`${verdict}: ${group.length}`),
-  );
+  for (const [verdict, group] of Map.groupBy(results, (result) => result.verdict))
+    console.log(`${verdict}: ${group.length}`);
   console.log(`modules: ${results.length} (${basename(path)} has the details)`);
 };
 

@@ -7,9 +7,9 @@ import { runTlapmIn } from "./cli-harness";
 
 const directories: string[] = [];
 
-afterAll(() =>
-  directories.forEach((directory) => rmSync(directory, { recursive: true, force: true })),
-);
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+});
 
 const writeModule = (name: string, source: string) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-tlapm-parser-"));
@@ -152,7 +152,7 @@ describe("tlapm reads a float as OCaml's float_of_string does", () => {
 
   it("rejects an empty --stretch and one Arg.Float rejects", () => {
     const directory = writeModule("Empty", "---- MODULE Empty ----\n====\n");
-    ["", "0b11"].forEach((stretch) => {
+    for (const stretch of ["", "0b11"]) {
       const result = runTlapmIn(directory, ["--stretch", stretch, "-N", "Empty.tla"]);
       expect(result.stderr).toMatch(
         new RegExp(
@@ -160,7 +160,7 @@ describe("tlapm reads a float as OCaml's float_of_string does", () => {
         ),
       );
       expect(result.status).toBe(2);
-    });
+    }
   });
 
   it("accepts a --stretch with underscores", () => {

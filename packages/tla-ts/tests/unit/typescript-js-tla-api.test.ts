@@ -174,10 +174,10 @@ const getFailure = (outcome: Outcome) => outcome.message ?? outcome.error?.messa
 
 const runNode = (files: Record<string, string>, entry: string, environment = process.env) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-api-"));
-  Object.entries(files).forEach(([name, text]) => {
+  for (const [name, text] of Object.entries(files)) {
     mkdirSync(dirname(join(directory, name)), { recursive: true });
     writeFileSync(join(directory, name), text);
-  });
+  }
   const result = spawnSync(process.execPath, [join(directory, entry)], {
     encoding: "utf8",
     env: environment,
@@ -1010,7 +1010,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
     // The outcome of each program, compiled and checked under Bun, by its file's name.
     const outcomes: Record<string, { status: string; message?: string }> = {};
     beforeAll(() => {
-      Object.entries(files).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
       const jsTlaFiles = readJsTlaFiles(join(import.meta.dirname, "../../ecmascript"));
       writeFileSync(
         join(directory, "host.json"),
@@ -1046,9 +1046,9 @@ console.log(JSON.stringify(outcomes));
         ],
         { encoding: "utf8" },
       );
-      Object.entries(JSON.parse(run.stdout) as typeof outcomes).forEach((entry) => {
+      for (const entry of Object.entries(JSON.parse(run.stdout) as typeof outcomes)) {
         outcomes[entry[0].slice(directory.length + 1)] = entry[1];
-      });
+      }
     }, 300_000);
     const runFile = (name: string) =>
       spawnSync(process.execPath, [join(directory, name)], { encoding: "utf8" });

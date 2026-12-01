@@ -344,7 +344,7 @@ const getVariableRanges = (linked: LinkedModule) =>
 
 const getVariableIndex = (variables: string[], declared: string[]) => {
   const index = new Map(variables.map((name, position) => [name, position]));
-  new Set(declared).forEach((name) => index.set(getEnabledVariableName(name), index.size));
+  for (const name of new Set(declared)) index.set(getEnabledVariableName(name), index.size);
   return index;
 };
 
@@ -490,11 +490,12 @@ export const createEnvironment = (
   const linking: string[] = [];
   const usedModules = new Set<string>(base?.usedModules);
 
-  const useModule = (name: string, used: Iterable<string>) =>
-    [usedModules, ...loading].forEach((closure) => {
+  const useModule = (name: string, used: Iterable<string>) => {
+    for (const closure of [usedModules, ...loading]) {
       closure.add(name);
-      [...used].forEach((dependency) => closure.add(dependency));
-    });
+      for (const dependency of [...used]) closure.add(dependency);
+    }
+  };
   let copyCount = base?.copyCount ?? 0;
   const createName = (name: string) => `${name}#${copyCount++}`;
   const originalNames = new Map<string, string>();
@@ -642,7 +643,7 @@ export const createEnvironment = (
         exported.set(symbolName, symbol),
       ),
     );
-    operators.forEach((operator) => {
+    for (const operator of operators) {
       builtins.set(operator.name, operator);
       exported.set(operator.name, {
         key: operator.name,
@@ -651,7 +652,7 @@ export const createEnvironment = (
         kind: "Definition",
         range: getStandardRange(name, operator.name) ?? exported.get(operator.name)?.range,
       });
-    });
+    }
     standardExports.set(name, exported);
     return exported;
   };
@@ -712,16 +713,16 @@ export const createEnvironment = (
     enclosing: ReadonlyMap<string, Module>,
   ): void => {
     const scope = getModuleScope(module, enclosing);
-    module.extends.forEach((name) => {
+    for (const name of module.extends) {
       const extended = enclosing.get(name);
       if (extended) rejectInstancedLiterals(extended, enclosing);
-    });
+    }
     rejectDefinitionLiterals(getModuleConstantOrder(module), scope, true);
   };
   const rejectModuleLiterals = (module: Module, enclosing: ReadonlyMap<string, Module>): void => {
     const scope = getModuleScope(module, enclosing);
     rejectDefinitionLiterals(getModuleConstantOrder(module), scope, false);
-    module.modules.forEach((inner) => rejectModuleLiterals(inner, scope));
+    for (const inner of module.modules) rejectModuleLiterals(inner, scope);
     rejectLiterals(
       [
         ...module.assumptions.map((assumption) => assumption.expression),
@@ -798,11 +799,11 @@ export const createEnvironment = (
       (linkedModules.get(duplicate.name)?.module ?? loadModule(duplicate.name, parsed.name));
     const redefinition = loaded && getModuleRedefinition(duplicate, loaded);
     if (duplicate && !redefinition) throw createModuleRedefinedError(duplicate);
-    [...errors, ...(redefinition ? [redefinition] : [])].forEach((error) => {
+    for (const error of [...errors, ...(redefinition ? [redefinition] : [])]) {
       if (!semanticErrors.some((other) => isSameSanyError(other, error))) {
         semanticErrors.push(error);
       }
-    });
+    }
     // SANY's Errors#addMessage drops a message it already has, such as an instantiated body's.
     if (!isHidden && semanticErrors.length === 0) {
       semanticErrors.push(
@@ -820,14 +821,14 @@ export const createEnvironment = (
           .map((error) => ({ location: error.location, message: error.message })),
       );
       if (semanticErrors.length === 0) {
-        levelChecks.forEach((check) => options.onModuleLevels?.(check.module, check.levels));
+        for (const check of levelChecks) options.onModuleLevels?.(check.module, check.levels);
       }
     }
     if (linking.length === 0 && semanticErrors.length > 0) {
       throw createSanyError(semanticErrors, false, undefined, warnings);
     }
     if (linking.length === 0) {
-      uncheckedModules.splice(0).forEach((module) => rejectModuleLiterals(module, new Map()));
+      for (const module of uncheckedModules.splice(0)) rejectModuleLiterals(module, new Map());
     }
     return { linked, closure };
   };
@@ -949,9 +950,9 @@ export const createEnvironment = (
   // SANY adds an instanced module's definitions, then its theorems, in its symbol table's hash order.
   const getSymbolTableSymbols = (instance: Instance, symbols: Symbols) => {
     const indexes = new Map<string, number>();
-    order.getInstanceDefinitions(instance.module).forEach((name, index) => {
+    for (const [index, name] of order.getInstanceDefinitions(instance.module).entries()) {
       if (!indexes.has(name)) indexes.set(name, index);
-    });
+    }
     const prefixLength = instance.name === undefined ? 0 : instance.name.length + 1;
     const getIndex = (name: string) => indexes.get(resolveSynonym(name.slice(prefixLength))) ?? -1;
     return new Map([...symbols].toSorted((left, right) => getIndex(left[0]) - getIndex(right[0])));
@@ -970,9 +971,8 @@ export const createEnvironment = (
         { frame, replacement: entry[1] },
       ]),
     );
-    byName.forEach((substitution) =>
-      substitutedExpressions.set(substitution.replacement, substitution),
-    );
+    for (const substitution of byName.values())
+      substitutedExpressions.set(substitution.replacement, substitution);
     frameSubstitutions.set(frame, () => {
       const inferred = order
         .getInstanceDeclarations(module)
@@ -1050,7 +1050,7 @@ export const createEnvironment = (
       warnings: [],
     });
     const params = instance.params.map((param) => ({ ...param, name: `${param.name}${suffix}` }));
-    params.forEach((param) => instanceParams.add(param));
+    for (const param of params) instanceParams.add(param);
     const replacements = new Map(
       [...substitutions].map((entry) => [entry[0], renameLocals(entry[1], renamed)]),
     );
@@ -1630,13 +1630,13 @@ export const createEnvironment = (
     ]);
     const extendsReport: ModuleReport = { location: MODULE_START, errors: [], warnings: [] };
     const reports = [extendsReport];
-    const mergeExtended = (symbols: Symbols) =>
-      symbols.forEach((symbol, name) => {
+    const mergeExtended = (symbols: Symbols) => {
+      for (const [name, symbol] of symbols) {
         const current = exported.get(name);
         if (!current) {
           visible.set(name, symbol);
           exported.set(name, symbol);
-          return;
+          continue;
         }
         if (
           current === symbol ||
@@ -1645,7 +1645,7 @@ export const createEnvironment = (
           formatRange(current.sourceRange ?? current.range) ===
             formatRange(symbol.sourceRange ?? symbol.range)
         ) {
-          return;
+          continue;
         }
         const location = formatRange(symbol.range);
         const existing = formatRange(current.range);
@@ -1654,13 +1654,14 @@ export const createEnvironment = (
             location,
             message: `Warning: the ${getNodeWord(current.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
           });
-          return;
+          continue;
         }
         extendsReport.errors.push({
           location,
           message: `The ${getNodeWord(symbol.kind)} of '${name}' conflicts with \nits ${getNodeWord(current.kind)} at ${existing}.`,
         });
-      });
+      }
+    };
     const exported: Symbols = new Map();
     const modules = new Map<string, LinkedModule>();
     const extended: LinkedModule[] = [];
@@ -1674,12 +1675,12 @@ export const createEnvironment = (
     );
     const variables = declaredVariables.map((variable) => variable.name);
     const variableLocations = declaredVariables.map((variable) => variable.location);
-    parsed.extends.forEach((name) => {
+    for (const name of parsed.extends) {
       const nested = scope.modules.get(name);
       const standardSymbols = nested ? undefined : getStandardSymbols(name);
       if (standardSymbols) {
         mergeExtended(standardSymbols);
-        return;
+        continue;
       }
       const linked = nested ?? getLinkedModule(name, parsed.name);
       extendedConstants.push(
@@ -1689,19 +1690,19 @@ export const createEnvironment = (
             !variables.includes(constant.name),
         ),
       );
-      linked.variables.forEach((variable, index) => {
+      for (const [index, variable] of linked.variables.entries()) {
         const isDeclared =
           variables.includes(variable) ||
           parsed.constants.some((constant) => constant.name === variable) ||
           extendedConstants.some((constant) => constant.name === variable);
-        if (isDeclared) return;
+        if (isDeclared) continue;
         variables.push(variable);
         variableLocations.push(linked.variableLocations[index]);
-      });
+      }
       mergeExtended(linked.exported);
-      linked.modules.forEach((module, moduleName) => modules.set(moduleName, module));
+      for (const [moduleName, module] of linked.modules) modules.set(moduleName, module);
       extended.push(linked);
-    });
+    }
     const constants = [
       ...parsed.constants
         .filter(
@@ -1724,12 +1725,12 @@ export const createEnvironment = (
       range: declaration.location.range,
     });
     const firstDeclarations = new Map<string, (typeof declarations)[number]>();
-    declarations.forEach((declaration) => {
+    for (const declaration of declarations) {
       const first = firstDeclarations.get(declaration.name);
       if (first === undefined || isBefore(declaration.location, first.location)) {
         firstDeclarations.set(declaration.name, declaration);
       }
-    });
+    }
     declarations
       .filter(
         (declaration) =>
@@ -1960,16 +1961,16 @@ export const createEnvironment = (
       if (redefinition) report.errors.push(redefinition);
       if (!existing) modules.set(nested.name, linked);
       nestedRecursion.set(nested, linked.recursion);
-      linked.recursion.definitions.forEach((definition) => {
+      for (const definition of linked.recursion.definitions) {
         recursiveDefinitions.set(definition.name, [
           ...(recursiveDefinitions.get(definition.name) ?? []),
           definition,
         ]);
         bindDefinitionBefore(definition, nested.location);
-      });
+      }
     };
     const instancingUnit = getUnit(parsed);
-    [
+    for (const unit of [
       ...declarations.map((declaration) => ({
         location: declaration.location,
         link: () =>
@@ -2016,11 +2017,11 @@ export const createEnvironment = (
             new Map(symbolsBefore),
           );
           instanced.set(instance, getSymbolTableSymbols(instance, symbols));
-          symbols.forEach((symbol, name) => {
-            if (symbolsBefore.has(name)) return;
+          for (const [name, symbol] of symbols) {
+            if (symbolsBefore.has(name)) continue;
             visible.set(name, symbol);
             if (!instance.isLocal) exported.set(name, symbol);
-          });
+          }
           if (
             instance.name !== undefined &&
             !instance.isLocal &&
@@ -2037,16 +2038,15 @@ export const createEnvironment = (
               instance.location,
             );
           }
-          symbols.forEach((symbol, name) => bindBefore(name, symbol, instance.location));
+          for (const [name, symbol] of symbols) bindBefore(name, symbol, instance.location);
         },
       })),
       ...parsed.modules.map((nested) => ({
         location: nested.location,
         link: () => linkNested(nested),
       })),
-    ]
-      .sort((left, right) => compareLocations(left.location, right.location))
-      .forEach((unit) => unit.link());
+    ].sort((left, right) => compareLocations(left.location, right.location)))
+      unit.link();
     const isAccepted = acceptedModules.has(parsed) && parsed.modules.length === 0;
     const isPlainChecked = !(
       isAccepted ||
@@ -2068,7 +2068,7 @@ export const createEnvironment = (
     };
     const plain = isPlainChecked ? checkPlainModule(parsed, plainContext) : undefined;
     const plainLevels = plain?.levels;
-    if (plain && !plain.isWide) parsed.definitions.forEach((item) => narrowDefinitions.add(item));
+    if (plain && !plain.isWide) for (const item of parsed.definitions) narrowDefinitions.add(item);
     const leadingUnits = parsed.units.slice(
       0,
       parsed.units.findIndex((item) => item.kind !== "Definition"),
@@ -2101,7 +2101,7 @@ export const createEnvironment = (
     const plainLeading = leading.slice(0, leadingPlain?.levels.length ?? 0);
     const resolvedLeading = new Set(plainLeading);
     if (leadingPlain && !leadingPlain.isWide)
-      plainLeading.forEach((item) => narrowDefinitions.add(item));
+      for (const item of plainLeading) narrowDefinitions.add(item);
     const isLinkedAsIs = isAccepted || plainLevels !== undefined;
     const module = isLinkedAsIs ? parsed : subexpressions.resolve();
     parsed.theorems
@@ -2133,11 +2133,11 @@ export const createEnvironment = (
     if (accepted?.values) preparedValues.push(accepted.values);
     const acceptedFacts = accepted?.facts;
     if (acceptedFacts) {
-      module.definitions.forEach((definition) => {
+      for (const definition of module.definitions) {
         const facts = acceptedFacts.get(definition.name);
         if (facts) preparedFacts.set(definition, facts);
         if (facts && !facts.isWide) narrowDefinitions.add(definition);
-      });
+      }
     }
     const definitionLevels = acceptedLevels
       ? new Map(
@@ -2147,7 +2147,7 @@ export const createEnvironment = (
         new Map(
           plainLeading.map((definition, position) => [definition, leadingPlain.levels[position]]),
         );
-    unit.definitions.forEach((definition) => {
+    for (const definition of unit.definitions.values()) {
       const key = getKey(definition);
       definitions.set(key, definition);
       const levels = acceptedLevels && definitionLevels?.get(definition);
@@ -2161,21 +2161,21 @@ export const createEnvironment = (
       ) {
         unresolvedBodyKeys.add(key);
       }
-    });
-    resolved.boundDefinitions.forEach((definition) => {
+    }
+    for (const definition of resolved.boundDefinitions) {
       const symbol = getDefinitionSymbol(definition);
       visible.set(definition.name, symbol);
       if (!definition.isLocal) exported.set(definition.name, symbol);
       if (symbol.kind === "Theorem" && symbol.range) theorems.set(symbol.key, symbol.range);
-    });
-    resolved.boundRecursive.forEach((declaration) => {
+    }
+    for (const declaration of resolved.boundRecursive) {
       const symbol = getRecursiveSymbol(declaration);
       parameterized.set(symbol.key, !isParameterFree);
       unresolvedBodyKeys.add(symbol.key);
       visible.set(declaration.name, symbol);
       exported.set(declaration.name, symbol);
-    });
-    resolved.boundTheorems.forEach((theorem) => {
+    }
+    for (const theorem of resolved.boundTheorems) {
       const key = getKey(theorem);
       parameterized.set(key, !isParameterFree);
       const body = subexpressions.getAssumeProve(theorem.name);
@@ -2203,7 +2203,7 @@ export const createEnvironment = (
       if (symbol.range) theorems.set(key, symbol.range);
       visible.set(theorem.name, symbol);
       exported.set(theorem.name, symbol);
-    });
+    }
     const linked = {
       module,
       constants,
@@ -2342,12 +2342,12 @@ export const createEnvironment = (
     };
   };
   if (base !== undefined) {
-    standardExports.forEach((_symbols, name) =>
+    for (const name of standardExports.keys())
       getStandardOperators(name, options.print, runtime, options.files)?.forEach((operator) =>
         builtins.set(operator.name, operator),
-      ),
-    );
-    [...linkedModules, ...standardSources].forEach((entry) => overrideWithJava(entry[0], entry[1]));
+      );
+    for (const entry of [...linkedModules, ...standardSources])
+      overrideWithJava(entry[0], entry[1]);
   }
   const linkedBase = options.ownModule === undefined ? undefined : linkBase(options.ownModule);
   const linkedRoot = linkTopLevel(root).linked;
@@ -2374,20 +2374,20 @@ export const createEnvironment = (
   options.onFrontEnd?.(warnings.length > 0);
   const runtimeInvariants = options.runtimeInvariants ?? [];
   const rootKeys = new Map<string, string>();
-  runtimeInvariants.forEach((invariant) => {
-    if (invariant.module === undefined) return;
+  for (const invariant of runtimeInvariants) {
+    if (invariant.module === undefined) continue;
     linkedModules.set(root.name, linkedRoot);
     const linked = getLinkedModule(invariant.module, root.name);
     linkOrder.splice(linkOrder.indexOf(linked), 1);
     const key = linked.visible.get(invariant.name)?.key;
     if (key !== undefined && getLinkedDefinition(key)) rootKeys.set(invariant.name, key);
-  });
+  }
   // TLC's defns holds no theorem, so a name a root theorem shares with a Java override reaches the override.
-  linkedRoot.visible.forEach((symbol, name) => {
+  for (const [name, symbol] of linkedRoot.visible) {
     if (symbol.kind !== "Theorem") rootKeys.set(name, symbol.key);
-  });
-  linkedRoot.constants.forEach((constant) => rootKeys.set(constant.name, constant.key));
-  moduleOperators.forEach((operator) => {
+  }
+  for (const constant of linkedRoot.constants) rootKeys.set(constant.name, constant.key);
+  for (const operator of moduleOperators) {
     if (
       operator.kind !== "postcondition" &&
       operator.key !== undefined &&
@@ -2395,13 +2395,13 @@ export const createEnvironment = (
     ) {
       rootKeys.set(operator.operator, operator.key);
     }
-  });
+  }
 
   const assumptions: Assumption[] = [];
   const addAssumptions = (linked: LinkedModule, visited: Set<LinkedModule>) => {
     if (visited.has(linked)) return;
     visited.add(linked);
-    linked.extended.forEach((extended) => addAssumptions(extended, visited));
+    for (const extended of linked.extended) addAssumptions(extended, visited);
     assumptions.push(...linked.module.assumptions);
   };
   addAssumptions(linkedRoot, new Set());
@@ -2431,18 +2431,18 @@ export const createEnvironment = (
       );
     };
     const overridden = getModuleOverrides(linked.module, bytes, isVisibleInRoot);
-    overridden.values.forEach((value, name) => {
+    for (const [name, value] of overridden.values) {
       const key = linked.visible.get(name)?.key;
-      definitions.forEach((definition, definitionKey) => {
-        if (definition.kind !== "Operator" || getSourceKey(definitionKey) !== key) return;
+      for (const [definitionKey, definition] of definitions) {
+        if (definition.kind !== "Operator" || getSourceKey(definitionKey) !== key) continue;
         let body = definition.body;
         javaValues.set(body, value);
         while (body.kind === "Let" && boundSubstitutions.lets.has(body)) {
           body = body.body;
           javaValues.set(body, value);
         }
-      });
-    });
+      }
+    }
     return overridden.overrides;
   });
 
@@ -2573,12 +2573,12 @@ export const createEnvironment = (
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
   };
-  preparedValues.forEach((values) =>
-    values.forEach((value, definition) => {
+  preparedValues.forEach((values) => {
+    for (const [definition, value] of values) {
       const id = facts.ids.get(definition);
       if (id !== undefined) environment.startupValues[id] = value;
-    }),
-  );
+    }
+  });
   const getSubstitute = (key: string) => {
     const target = substitutions.get(key);
     const definition = target === undefined ? undefined : definitions.get(target);
@@ -2597,12 +2597,12 @@ export const createEnvironment = (
     }),
   );
   // HACK: a copy has no startup value, so each reference evaluates the substitute's body.
-  substitutions.forEach((_target, key) => {
+  for (const key of substitutions.keys()) {
     const definition = getSubstitute(key);
     if (definition && (options.isCovered || isReevaluationShown(definition, environment))) {
       environment.reevaluatedSubstitutes.set(key, { ...definition });
     }
-  });
+  }
   if (runtime.version !== "1.7.4") runtime.isStarted = true;
   const instantiated = new Set([
     ...linkOrder.flatMap((linked) => linked.module.instances.map((instance) => instance.module)),

@@ -15,7 +15,9 @@ import type { CheckBase, CliSettings } from "../../src/search";
 
 const directories: string[] = [];
 
-afterAll(() => directories.forEach((directory) => rmSync(directory, { recursive: true })));
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true });
+});
 
 const writeModules = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-shared-"));
@@ -35,7 +37,7 @@ const writeModules = () => {
     "replay.mjs":
       'await import("./first.ts");\nconst second = await import("./second.ts");\nconst late = await import("./late.ts");\nconsole.log(second.isSecond(), late.isFirst());\n',
   };
-  Object.entries(files).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
+  for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
   return directory;
 };
 

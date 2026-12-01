@@ -102,9 +102,8 @@ export const checkSharedGroups = async (
       );
       return checkFrom(first, Math.ceil(size / 2));
     }
-    report.output.forEach((item) =>
-      (item.isError ? process.stderr : process.stdout).write(item.text),
-    );
+    for (const item of report.output)
+      (item.isError ? process.stderr : process.stdout).write(item.text);
     exitCodes.push(...report.exitCodes);
     return checkFrom(
       first + size,

@@ -184,10 +184,12 @@ const getTrace = (last: TraceNode, order: number[]) => {
     trace.push(node);
   }
   trace.reverse();
-  trace.forEach((node, index) => {
+  for (let index = 0; index < trace.length; index++) {
+    const node = trace[index];
+
     node.predecessor = trace[index - 1];
     node.level = index + 1;
-  });
+  }
   return trace;
 };
 
@@ -207,9 +209,9 @@ const createScheduler = (
         return Math.floor(random.nextDouble() * nextActions.length);
       }
       const key = getQualityKey(node);
-      qualities.forEach((quality) => {
+      for (const quality of qualities) {
         if (!quality.has(key)) quality.set(key, 0);
-      });
+      }
       const weights = qualities.map((quality) => Math.exp(quality.get(key) ?? 0));
       const total = weights.reduce((sum, weight) => sum + weight, 0);
       const ranked = weights
@@ -648,7 +650,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     MESSAGE_LEVEL.none,
   );
   // TLC's Simulator deep-normalizes the initial states, which sorts their records.
-  initialStates.forEach((node) => node.state.forEach(markNormalized));
+  for (const node of initialStates) node.state.forEach(markNormalized);
   let reportAt = performance.now() + PROGRESS_INTERVAL;
   let stepsUntilClock = REPORT_CLOCK_STEPS;
   let coverageCount = Math.trunc(options.coverage ?? 0);

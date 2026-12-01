@@ -32,9 +32,8 @@ const loadModule = (name: string) =>
 
 const generate = (source = SPEC) => {
   const specification = parseSanySpecification(source, loadModule).generate();
-  specification.modules.forEach((module) =>
-    checkModuleLevels(module, { messages: [], isTlc174: false }),
-  );
+  for (const module of specification.modules)
+    checkModuleLevels(module, { messages: [], isTlc174: false });
   return specification;
 };
 

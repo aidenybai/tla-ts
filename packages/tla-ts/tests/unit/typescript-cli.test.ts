@@ -23,7 +23,9 @@ const SOURCE_CLI = join(import.meta.dirname, "../../src/cli.ts");
 
 const copies: string[] = [];
 
-afterAll(() => copies.forEach((copy) => rmSync(copy, { recursive: true, force: true })));
+afterAll(() => {
+  for (const copy of copies) rmSync(copy, { recursive: true, force: true });
+});
 
 const copyFixtures = (directory: string) => {
   const copy = mkdtempSync(join(tmpdir(), "tla-ts-typescript-"));
@@ -320,7 +322,7 @@ describe("the CLI with TypeScript files", () => {
       expect(runNode(directory, "dual.ts").status).toBe(0);
       const result = runCli(directory, ["dual.ts"]);
       expect(result.status).toBe(0);
-      NOTES.forEach((note) => expect(result.stdout).toContain(note));
+      for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
@@ -927,15 +929,14 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["kinds.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
-      [
+      for (const note of [
         "fetch: its parameter store is an object with methods",
         "open: its parameter box is an instance of a class",
         "name: its parameter store is a union with an object with methods",
         "echo: its parameter value is unknown",
         "loose: its parameter value is any, as an untyped parameter is",
-      ].forEach((note) =>
-        expect(result.stdout).toContain(`tla-ts calls no ${note}, whose values tla-ts can't list`),
-      );
+      ])
+        expect(result.stdout).toContain(`tla-ts calls no ${note}, whose values tla-ts can't list`);
       expect(result.stdout).toContain("tla-ts calls identity with T := {0, 1, 2}\n");
       expect(result.stdout).toContain(
         "tla-ts calls measure with methods as tables of no argument\n",
@@ -1154,10 +1155,10 @@ describe("the CLI with TypeScript files", () => {
     };
     const write = (file: string, source: string) => {
       const directory = copyFixtures("passing");
-      Object.entries({ ...PACKAGES, [file]: source }).forEach((entry) => {
+      for (const entry of Object.entries({ ...PACKAGES, [file]: source })) {
         mkdirSync(dirname(join(directory, entry[0])), { recursive: true });
         writeFileSync(join(directory, entry[0]), entry[1]);
-      });
+      }
       return dirname(join(directory, file));
     };
 
@@ -1731,7 +1732,7 @@ describe("the CLI with TypeScript files", () => {
     (entry, files) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "dep.cjs"), "exports.v = 1;\n");
-      Object.entries(files).forEach(([name, text]) => writeFileSync(join(directory, name), text));
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
       expect(runNode(directory, entry).stderr).toMatch(
         /^\(node:\d+\) Warning: Failed to load the ES module: /,
       );
@@ -1793,7 +1794,7 @@ describe("the CLI with TypeScript files", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
     writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
-    Object.entries(files).forEach(([name, text]) => writeFileSync(join(directory, name), text));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
     expect(runNode(directory, entry).stderr).toMatch(
       /^\(node:\d+\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /,
     );
@@ -1813,7 +1814,7 @@ describe("the CLI with TypeScript files", () => {
   ])("fails as Node does where it fails to link the program before it loads %s", (dep, files) => {
     const directory = copyFixtures("passing");
     mkdirSync(join(directory, "lib"), { recursive: true });
-    Object.entries(files).forEach(([name, text]) => writeFileSync(join(directory, name), text));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
     writeFileSync(join(directory, "main.mjs"), `import "./missing.mjs";\nimport "./${dep}";\n`);
     const node = runNode(directory, "main.mjs");
     expect(node.stderr).toContain("Error [ERR_MODULE_NOT_FOUND]: Cannot find module");

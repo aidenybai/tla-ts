@@ -43,17 +43,19 @@ export class HornSubsumeModelConverter {
     const conjs = new RefVector(manager);
     const subst = new RefVector(manager);
     conjs.push(body);
-    args.forEach((arg, index) => {
+    for (let index = 0; index < args.length; index++) {
+      const arg = args[index];
+
       const variable = manager.mkVar(sorts.length + index, manager.sorts[arg]);
       if (manager.kinds[arg] !== KIND_VAR) {
         conjs.push(manager.mkEq(variable, arg));
-        return;
+        continue;
       }
       const argIndex = manager.values[arg];
       if (subst.size <= argIndex) subst.resize(argIndex + 1);
       if (subst.items[argIndex] === -1) subst.set(argIndex, variable);
       else conjs.push(manager.mkEq(variable, subst.items[argIndex]));
-    });
+    }
     const conjunction = manager.mkApp(OP_AND, conjs.items, SORT_BOOL);
     manager.incRef(conjunction);
     const varSubst = new VarSubst(manager, false);

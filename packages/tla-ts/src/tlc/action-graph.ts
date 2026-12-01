@@ -97,12 +97,12 @@ const getActionFlowGraphSnapshot = (
 const getActionFlowGraphFull = (flow: ActionFlow) => {
   const snapshot = getActionFlowGraphSnapshot(flow, "keep");
   const clusters = new Map<string, number[]>();
-  snapshot.vertices.forEach((vertex, id) => {
+  for (const [id, vertex] of snapshot.vertices.entries()) {
     const context = getContextLabel(vertex.action.context);
     const cluster = clusters.get(context);
     if (cluster) cluster.push(id);
     else clusters.set(context, [id]);
-  });
+  }
   let text = DOT_HEADER;
   for (const [context, ids] of getHashMapOrder([...clusters], (cluster) =>
     getJavaHashCode(cluster[0]),

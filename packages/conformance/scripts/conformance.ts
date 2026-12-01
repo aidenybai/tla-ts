@@ -121,17 +121,14 @@ writeFileSync(resultsPath, `${JSON.stringify(results, null, 2)}\n`);
 
 const getTopic = (id: string) => id.split("/").slice(0, 3).join("/");
 const topics = new Map<string, { passed: number; total: number }>();
-results.forEach((result) => {
+for (const result of results) {
   const topic = topics.get(getTopic(result.id)) ?? { passed: 0, total: 0 };
   topic.total += 1;
   topic.passed += result.verdict === "pass" ? 1 : 0;
   topics.set(getTopic(result.id), topic);
-});
-[...topics.entries()]
-  .sort((left, right) => (left[0] < right[0] ? -1 : 1))
-  .forEach((entry) =>
-    console.log(`${entry[0].padEnd(48)} ${String(entry[1].passed).padStart(6)}/${entry[1].total}`),
-  );
+}
+for (const entry of [...topics.entries()].sort((left, right) => (left[0] < right[0] ? -1 : 1)))
+  console.log(`${entry[0].padEnd(48)} ${String(entry[1].passed).padStart(6)}/${entry[1].total}`);
 
 const tally = results.reduce<Record<string, number>>((counts, result) => {
   counts[result.verdict] = (counts[result.verdict] ?? 0) + 1;
@@ -156,11 +153,10 @@ const formatFiles = (recording: Recording | undefined) =>
     .join("");
 
 if (isVerbose) {
-  failures.forEach((result) =>
+  for (const result of failures)
     console.log(
       `\n--- ${result.id}: ${result.verdict}\nexpected exit ${result.expected?.exit}\n${result.expected?.transcript ?? ""}${formatFiles(result.expected)}\nactual exit ${result.actual.exit}\n${result.actual.transcript}${formatFiles(result.actual)}`,
-    ),
-  );
+    );
 }
 
 if (isUpdatingBaseline) {
@@ -179,13 +175,10 @@ if (isUpdatingBaseline) {
   process.exit(0);
 }
 
-regressions.slice(0, 100).forEach((result) => console.log(`NEW ${result.verdict} ${result.id}`));
-changed
-  .slice(0, 100)
-  .forEach((result) =>
-    console.log(`CHANGED ${baseline[result.id]} -> ${result.verdict} ${result.id}`),
-  );
-fixed.slice(0, 100).forEach((result) => console.log(`FIXED ${result.id}`));
+for (const result of regressions.slice(0, 100)) console.log(`NEW ${result.verdict} ${result.id}`);
+for (const result of changed.slice(0, 100))
+  console.log(`CHANGED ${baseline[result.id]} -> ${result.verdict} ${result.id}`);
+for (const result of fixed.slice(0, 100)) console.log(`FIXED ${result.id}`);
 console.log(
   `${regressions.length} not in the baseline, ${changed.length} failing differently, ${fixed.length} fixed since the baseline`,
 );

@@ -782,7 +782,7 @@ export const parsePcalAlgorithm = (
       hasStepLabel = true;
       outAssigned.length = 0;
     };
-    stmts.forEach((innerStatement) => {
+    for (const innerStatement of stmts) {
       if (innerStatement.lbl !== "") {
         hasStepLabel = true;
         outAssigned.length = 0;
@@ -813,7 +813,7 @@ export const parsePcalAlgorithm = (
             addLabels(innerStatement.unlabElse, false, isInWith, outAssigned, elseAssigned) ||
             isThenLabeled;
           copyInto(getUnion(thenAssigned, elseAssigned), outAssigned);
-          return;
+          continue;
         }
         case "LabelEither": {
           const eitherAssigned: string[] = [];
@@ -824,14 +824,14 @@ export const parsePcalAlgorithm = (
             copyInto(getUnion(orAssigned, eitherAssigned), eitherAssigned);
           });
           copyInto(eitherAssigned, outAssigned);
-          return;
+          continue;
         }
         case "While":
           if (isInWith) throw new PcalError("`while' inside a `with' statement", innerStatement);
           startStep(innerStatement);
           addLabels(innerStatement.unlabDo, false, false, outAssigned, []);
           isNextLabeled = false;
-          return;
+          continue;
         case "With": {
           const withAssigned: string[] = [];
           isNextLabeled = addLabels(
@@ -843,7 +843,7 @@ export const parsePcalAlgorithm = (
           );
           copyInto(withAssigned, outAssigned);
           if (!isInWith && !isDisjoint(inAssigned, outAssigned)) startStep(innerStatement);
-          return;
+          continue;
         }
       }
       const isCall = innerStatement.kind === "Call" || innerStatement.kind === "CallGoto";
@@ -869,7 +869,7 @@ export const parsePcalAlgorithm = (
       isNextLabeled = isCall || isReturn || innerStatement.kind === "Goto";
       if (isDisjoint(outAssigned, assigned)) {
         copyInto(getUnion(outAssigned, assigned), outAssigned);
-        return;
+        continue;
       }
       if (isInWith) {
         throw new PcalError(
@@ -881,7 +881,7 @@ export const parsePcalAlgorithm = (
       }
       startStep(innerStatement);
       copyInto(assigned, outAssigned);
-    });
+    }
     return hasStepLabel || isNextLabeled;
   };
 
@@ -892,7 +892,7 @@ export const parsePcalAlgorithm = (
       fixStmtSeq(unlabeled);
       return { unlabeled, labeled: makeLabeledStmts(index === -1 ? [] : sequence.slice(index)) };
     };
-    stmts.forEach((statement) => {
+    for (const statement of stmts) {
       switch (statement.kind) {
         case "LabelIf": {
           const thenParts = split(statement.unlabThen);
@@ -901,7 +901,7 @@ export const parsePcalAlgorithm = (
           const elseParts = split(statement.unlabElse);
           statement.unlabElse = elseParts.unlabeled;
           statement.labElse = elseParts.labeled;
-          return;
+          continue;
         }
         case "LabelEither":
           statement.clauses.forEach((clause) => {
@@ -909,22 +909,22 @@ export const parsePcalAlgorithm = (
             clause.unlabOr = parts.unlabeled;
             clause.labOr = parts.labeled;
           });
-          return;
+          continue;
         case "While": {
           const parts = split(statement.unlabDo);
           statement.unlabDo = parts.unlabeled;
           statement.labDo = parts.labeled;
         }
       }
-    });
+    }
   };
 
   const makeLabeledStmts = (stmts: PcalStmt[]) => {
     const result: PcalLabeledStmt[] = [];
-    stmts.forEach((statement) => {
+    for (const statement of stmts) {
       if (statement.lbl === "" && result.length > 0) {
         result[result.length - 1].stmts.push(statement);
-        return;
+        continue;
       }
       if (statement.lbl === "") {
         throw new PcalBugError("Failure of assertion: Missing Label in MakeLabeledStmtSeq");
@@ -939,7 +939,7 @@ export const parsePcalAlgorithm = (
         label: statement.lbl,
         stmts: [statement],
       });
-    });
+    }
     result.forEach((labeled) => fixStmtSeq(labeled.stmts));
     return result;
   };
@@ -949,9 +949,9 @@ export const parsePcalAlgorithm = (
     switch (node.kind) {
       case "LabelIf": {
         const thenClass = classifyStmtSeq(node.unlabThen);
-        node.labThen.forEach((statement) => classifyStmtSeq(statement.stmts));
+        for (const statement of node.labThen) classifyStmtSeq(statement.stmts);
         const elseClass = classifyStmtSeq(node.unlabElse);
-        node.labElse.forEach((statement) => classifyStmtSeq(statement.stmts));
+        for (const statement of node.labElse) classifyStmtSeq(statement.stmts);
         const isLabeled = node.labThen.length > 0 || node.labElse.length > 0;
         if (isLabeled || thenClass === 2 || elseClass === 2) return 2;
         stmts[index] = {
@@ -966,7 +966,7 @@ export const parsePcalAlgorithm = (
       case "LabelEither": {
         const eitherClass = node.clauses.reduce((result, clause) => {
           const unlabeledClass = Math.max(result, classifyStmtSeq(clause.unlabOr));
-          clause.labOr.forEach((statement) => classifyStmtSeq(statement.stmts));
+          for (const statement of clause.labOr) classifyStmtSeq(statement.stmts);
           return clause.labOr.length > 0 ? 2 : unlabeledClass;
         }, 0);
         if (eitherClass === 2) return 2;
@@ -993,7 +993,7 @@ export const parsePcalAlgorithm = (
           );
         }
         classifyStmtSeq(node.unlabDo);
-        node.labDo.forEach((statement) => classifyStmtSeq(statement.stmts));
+        for (const statement of node.labDo) classifyStmtSeq(statement.stmts);
         return 0;
       case "Call":
         return stmts[index + 1]?.kind === "Return" ? 0 : 1;
@@ -1035,7 +1035,7 @@ export const parsePcalAlgorithm = (
   const makeLabeledStmtSeq = (stmts: PcalStmt[]) => {
     addLabels(stmts, true, false, [], []);
     const result = makeLabeledStmts(stmts);
-    result.forEach((statement) => classifyStmtSeq(statement.stmts));
+    for (const statement of result) classifyStmtSeq(statement.stmts);
     return result;
   };
 
@@ -1255,11 +1255,13 @@ export const parsePcalAlgorithm = (
   };
 
   const checkForDuplicateMacros = (macros: PcalMacro[]) => {
-    macros.forEach((macro, index) => {
+    for (let index = 0; index < macros.length; index++) {
+      const macro = macros[index];
+
       if (macros.slice(index + 1).some((other) => other.name === macro.name)) {
         throw new PcalError(`Multiple definitions of macro name \`${macro.name}'`);
       }
-    });
+    }
   };
 
   const checkBody = (body: PcalStmt[]) => {
@@ -1342,11 +1344,11 @@ export const parsePcalAlgorithm = (
       }
       gobbleEndOrRightBrace("algorithm");
       checkForDuplicateMacros(macros);
-      procs.forEach((proc) => {
+      for (const proc of procs) {
         expandMacrosInStmtSeq(proc.body, macros);
         proc.body = makeLabeledStmtSeq(proc.body);
         checkBody(proc.body);
-      });
+      }
       fixProcedures(macros);
       if (addedLabels.length > 0) {
         if (!params.labelFlag) throwAddedLabels();

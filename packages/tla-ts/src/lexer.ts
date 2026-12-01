@@ -351,18 +351,18 @@ const IDENTIFIER = DIGIT | LETTER | UNDERSCORE;
 const LOWERCASE = "abcdefghijklmnopqrstuvwxyz";
 
 const CHARACTER_CLASSES = new Uint8Array(128);
-new Map([
+for (const [characters, characterClass] of new Map([
   ["0123456789", DIGIT | HEX_DIGIT],
   [LOWERCASE + LOWERCASE.toUpperCase(), LETTER],
   ["_", UNDERSCORE],
   ["01", BINARY_DIGIT],
   ["01234567", OCTAL_DIGIT],
   ["abcdefABCDEF", HEX_DIGIT],
-]).forEach((characterClass, characters) => {
+])) {
   for (const character of characters) {
     CHARACTER_CLASSES[character.charCodeAt(0)] |= characterClass;
   }
-});
+}
 
 const isInClass = (code: number, characterClass: number) =>
   code < 128 && (CHARACTER_CLASSES[code] & characterClass) !== 0;
@@ -379,12 +379,12 @@ interface OperatorMatch {
 }
 
 const SYMBOL_OPERATORS_BY_START = new Map<number, string[]>();
-SYMBOL_OPERATORS.forEach((symbol) => {
+for (const symbol of SYMBOL_OPERATORS) {
   const start = symbol.charCodeAt(0);
   const candidates = SYMBOL_OPERATORS_BY_START.get(start) ?? [];
   candidates.push(symbol);
   SYMBOL_OPERATORS_BY_START.set(start, candidates);
-});
+}
 
 const matchSymbolOperator = (source: string, index: number) => {
   const candidates = SYMBOL_OPERATORS_BY_START.get(source.charCodeAt(index));

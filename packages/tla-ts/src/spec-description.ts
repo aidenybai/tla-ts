@@ -457,7 +457,7 @@ const getActions = (
       actions.push(createSplitAction());
       return;
     case "Or":
-      expression.operands.forEach((operand) =>
+      for (const operand of expression.operands)
         getActions(
           operand,
           scope,
@@ -467,8 +467,7 @@ const getActions = (
           context,
           description,
           definition,
-        ),
-      );
+        );
       return;
     case "Exists": {
       const count = actions.length;
@@ -840,7 +839,7 @@ const describeSpecification = (
     return;
   }
   if (expression.kind === "And") {
-    expression.operands.forEach((operand) => recurse(operand, scope));
+    for (const operand of expression.operands) recurse(operand, scope);
     return;
   }
   if (expression.kind === "Always") {
@@ -911,7 +910,7 @@ const describeProperty = (
     if (isEnumerated) return;
   }
   if (expression.kind === "And") {
-    expression.operands.forEach((operand) => recurse(operand, scope));
+    for (const operand of expression.operands) recurse(operand, scope);
     return;
   }
   if (expression.kind === "Always") {
@@ -967,7 +966,7 @@ export const getSpecDescription = (
       next,
       substitutionFrames.get(specification.body),
     );
-    next.forEach((item) => {
+    for (const item of next) {
       if (item.frames.length === 0) {
         getActions(
           item.expression,
@@ -978,7 +977,7 @@ export const getSpecDescription = (
           [],
           description,
         );
-        return;
+        continue;
       }
       description.actions.push({
         name: UNNAMED_ACTION,
@@ -988,7 +987,7 @@ export const getSpecDescription = (
         expression: withSubstitutionFrames(item.expression, item.frames),
         scope: item.scope,
       });
-    });
+    }
   }
   const initKey = config.init === undefined ? undefined : getRootKey(config.init, environment);
   const init = initKey === undefined ? undefined : resolveGlobalOperator(initKey, environment);
@@ -1097,14 +1096,14 @@ export const getSpecificationValue = (
     impliedActions: [],
     impliedTemporals: [],
   };
-  config.invariants.forEach((name) => {
+  for (const name of config.invariants) {
     const definition = getOperatorDefinition(name, environment);
     if (definition) properties.invariants.push(createAction(name, definition.body));
-  });
-  config.properties.forEach((name) => {
+  }
+  for (const name of config.properties) {
     const definition = getOperatorDefinition(name, environment);
     if (definition) describeProperty(name, definition.body, undefined, environment, properties);
-  });
+  }
   const coverage = environment.coverage;
   const toSet = (actions: SpecAction[], kind?: CoverageKind) =>
     createSet(

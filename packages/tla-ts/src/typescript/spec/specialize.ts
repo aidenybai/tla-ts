@@ -376,7 +376,7 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
       } else if (ts.isStatement(child)) visitStatement(child, false);
     });
   };
-  statements.forEach((statement) => visitStatement(statement, true));
+  for (const statement of statements) visitStatement(statement, true);
   return { names, functions };
 };
 
@@ -935,7 +935,7 @@ export const specialize = (
     }
     ts.forEachChild(node, countNames);
   };
-  files.forEach((file) => countNames(file.sourceFile));
+  for (const file of files) countNames(file.sourceFile);
   const isProcessNode = isHostProcess(files);
   const fileNumbers = new Map(files.map((file, index) => [file.sourceFile, index + 1]));
   const fileStarts = new Map(
@@ -1394,7 +1394,9 @@ export const specialize = (
       if (last === undefined || typeof last === "string") parts.push([item]);
       else last.push(item);
     };
-    args.forEach((argument, index) => {
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index];
+
       const name = `a${index + 1}`;
       if (ts.isSpreadElement(argument)) {
         const spread = value(argument.expression, scope)(state, "ctx");
@@ -1415,19 +1417,19 @@ export const specialize = (
         );
         parts.push(`${name}l`);
         state = `${name}l.s`;
-        return;
+        continue;
       }
       const code = value(argument, scope);
       const constant = getConstant(code);
       if (constant !== undefined) {
         addValue(constant);
-        return;
+        continue;
       }
       const evaluated = code(state, "ctx");
       steps.push((rest) => checked(name, evaluated, rest));
       addValue(apply("Val", [name]));
       state = `${name}.s`;
-    });
+    }
     const getList = () =>
       parts
         .map((part) => (typeof part === "string" ? apply("Val", [part]) : tuple(part)))
@@ -1602,7 +1604,7 @@ export const specialize = (
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
       const keys: Expression[] = [];
-      name.elements.forEach((element, index) => {
+      for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
           steps.push((rest) => checked(result, step, rest));
@@ -1642,7 +1644,7 @@ export const specialize = (
               "env",
             ]),
           );
-          return;
+          continue;
         }
         const key: Code =
           element.propertyName === undefined
@@ -1673,13 +1675,13 @@ export const specialize = (
               "env",
             ]),
           );
-          return;
+          continue;
         }
         const nested = binding(element.name, scope);
         push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
         push(`w${id}`, initialized(element.initializer, element.name, scope, `v${id}`));
         push(`b${id}`, nested(state, "ctx", apply("Val", [`w${id}`]), "env"));
-      });
+      }
       last = apply("Ok", [state, "Empty"]);
     } else {
       steps.push(
@@ -1694,7 +1696,7 @@ export const specialize = (
         ]),
       );
       let previous = "e0";
-      name.elements.forEach((element, index) => {
+      for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
         const step = ((): Expression => {
@@ -1802,7 +1804,7 @@ export const specialize = (
         })();
         steps.push((rest) => checked(`e${id}`, step, rest, apply("IteratorEndThen", [`e${id}`])));
         previous = `e${id}`;
-      });
+      }
       last = apply("IteratorEndThen", [previous]);
     }
     const operator = define("Pattern", ["s", "ctx", "value", "env"], chain(steps, last));
@@ -1852,7 +1854,7 @@ export const specialize = (
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
       const keys: Expression[] = [];
-      node.properties.forEach((property, index) => {
+      for (const [index, property] of node.properties.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
           steps.push((rest) => checked(result, step, rest));
@@ -1871,7 +1873,7 @@ export const specialize = (
             ]),
           );
           keys.push(getStr(name));
-          return;
+          continue;
         }
         if (ts.isSpreadAssignment(property)) {
           const target = getTarget(property.expression);
@@ -1899,7 +1901,7 @@ export const specialize = (
             `p${id}`,
             apply("PutValue", [state, apply("Val", [`r${id}`]), apply("Val", [`o${id}`])]),
           );
-          return;
+          continue;
         }
         if (!ts.isPropertyAssignment(property)) {
           throw new TlaTypeScriptError(
@@ -1914,7 +1916,7 @@ export const specialize = (
         push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
         push(`w${id}`, initialized(target.initializer, target.inner, scope, `v${id}`));
         push(`p${id}`, assign(target, state, apply("Val", [`r${id}`]), apply("Val", [`w${id}`])));
-      });
+      }
       last = apply("Ok", [state, "Empty"]);
     } else {
       steps.push(
@@ -1929,7 +1931,7 @@ export const specialize = (
         ]),
       );
       let previous = "e0";
-      node.elements.forEach((element, index) => {
+      for (const [index, element] of node.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
         const step = ((): Expression => {
@@ -2010,7 +2012,7 @@ export const specialize = (
         })();
         steps.push((rest) => checked(`e${id}`, step, rest, apply("IteratorEndThen", [`e${id}`])));
         previous = `e${id}`;
-      });
+      }
       last = apply("IteratorEndThen", [previous]);
     }
     const operator = define("Destructure", ["s", "ctx", "value"], chain(steps, last));
@@ -2433,7 +2435,7 @@ export const specialize = (
     const steps: Step[] = [];
     let state = "s";
     let text = getUnits(node.head.text);
-    node.templateSpans.forEach((span, index) => {
+    for (const [index, span] of node.templateSpans.entries()) {
       const name = `t${index + 1}`;
       const evaluated = value(span.expression, scope)(state, "ctx");
       steps.push(
@@ -2445,7 +2447,7 @@ export const specialize = (
         getUnits(span.literal.text),
       ]);
       state = `${name}.s`;
-    });
+    }
     return defineCode("Template", chain(steps, apply("Ok", [state, apply("Str", [text])])));
   };
 
@@ -2503,12 +2505,14 @@ export const specialize = (
       let index: Operand = start === undefined ? initialIndex : numeral(start);
       const getNext = (before: Operand) =>
         staticIndex === undefined ? apply("+", [before, numeral(1)]) : numeral(staticIndex + 1);
-      elements.forEach((element, position) => {
+      for (let position = 0; position < elements.length; position++) {
+        const element = elements[position];
+
         const name = `e${position + 1}`;
         if (ts.isOmittedExpression(element)) {
           index = getNext(index);
           staticIndex = staticIndex === undefined ? undefined : staticIndex + 1;
-          return;
+          continue;
         }
         if (ts.isSpreadElement(element)) {
           const evaluated = value(element.expression, scope)(state, "ctx");
@@ -2543,7 +2547,7 @@ export const specialize = (
           state = `${name}p.s`;
           index = apply("Val", [`${name}p`]);
           staticIndex = undefined;
-          return;
+          continue;
         }
         const key =
           staticIndex === undefined
@@ -2556,7 +2560,7 @@ export const specialize = (
         state = `${name}.s`;
         index = getNext(index);
         staticIndex = staticIndex === undefined ? undefined : staticIndex + 1;
-      });
+      }
       return chain(steps, apply("Ok", [state, index]));
     };
   };
@@ -2569,7 +2573,7 @@ export const specialize = (
       ]),
     ];
     let state = "o.s";
-    node.properties.forEach((property, position) => {
+    for (const [position, property] of node.properties.entries()) {
       const name = `p${position + 1}`;
       const push = (result: Expression) => {
         steps.push((rest) => checked(name, result, rest));
@@ -2578,7 +2582,7 @@ export const specialize = (
       if (ts.isShorthandPropertyAssignment(property)) {
         if (property.objectAssignmentInitializer !== undefined) {
           push(apply("ThrowError", [state, string("SyntaxError")]));
-          return;
+          continue;
         }
         push(
           apply("CreateDataThen", [
@@ -2587,7 +2591,7 @@ export const specialize = (
             value(property.name, scope)(state, "ctx"),
           ]),
         );
-        return;
+        continue;
       }
       if (ts.isSpreadAssignment(property)) {
         push(
@@ -2596,7 +2600,7 @@ export const specialize = (
             value(property.expression, scope)(state, "ctx"),
           ]),
         );
-        return;
+        continue;
       }
       if (ts.isPropertyAssignment(property)) {
         const literal = getLiteralKey(property.name);
@@ -2609,7 +2613,7 @@ export const specialize = (
                 value(property.initializer, scope)(state, "ctx"),
               ]),
             );
-            return;
+            continue;
           }
           push(
             apply("CreateDataThen", [
@@ -2618,7 +2622,7 @@ export const specialize = (
               named(property.initializer, scope, getStr(literal))(state, "ctx"),
             ]),
           );
-          return;
+          continue;
         }
         if (!ts.isComputedPropertyName(property.name)) {
           throw new TlaTypeScriptError(
@@ -2638,7 +2642,7 @@ export const specialize = (
             named(property.initializer, scope, apply("Val", [`${name}k`]))(state, "ctx"),
           ]),
         );
-        return;
+        continue;
       }
       if (
         ts.isMethodDeclaration(property) ||
@@ -2652,10 +2656,10 @@ export const specialize = (
             "TRUE",
           ]),
         );
-        return;
+        continue;
       }
       throw new TlaTypeScriptError("tla-ts can't compile this property", property);
-    });
+    }
     return defineCode("Object", chain(steps, apply("Ok", [state, apply("Val", ["o"])])));
   };
 
@@ -3126,7 +3130,9 @@ export const specialize = (
       }
       const paramContext = () => except("ctx", [[[pathTo("lex")], "env"]]);
       let state = isArgumentsMade ? "s2" : "s1";
-      parameters.forEach((parameter, index) => {
+      for (let index = 0; index < parameters.length; index++) {
+        const parameter = parameters[index];
+
         if (
           ts.isIdentifier(parameter.name) &&
           parameter.initializer === undefined &&
@@ -3140,7 +3146,7 @@ export const specialize = (
           );
           steps.push((rest) => checked(`b${index + 1}`, bound, rest));
           state = `b${index + 1}.s`;
-          return;
+          continue;
         }
         const argument =
           parameter.dotDotDotToken !== undefined
@@ -3187,7 +3193,7 @@ export const specialize = (
           (rest) => checked(`b${index + 1}`, bindingCode, rest),
         );
         state = `b${index + 1}.s`;
-      });
+      }
       const varNames = dedupe(varScoped.names);
       if (!hasExpressions) {
         steps.push(
@@ -4090,11 +4096,11 @@ export const specialize = (
     if (kind !== "normal") words.add(kind === "sync-dispose" ? "dispose" : "asyncDispose");
     const steps: Step[] = [];
     let state = "s";
-    list.declarations.forEach((declaration, index) => {
+    for (const [index, declaration] of list.declarations.entries()) {
       const initializer = declaration.initializer;
       const result = `d${index + 1}`;
       if (!ts.isIdentifier(declaration.name)) {
-        if (initializer === undefined) return;
+        if (initializer === undefined) continue;
         const pattern = binding(declaration.name, scope);
         const evaluated = value(initializer, scope)(state, "ctx");
         const bound = pattern(
@@ -4108,11 +4114,11 @@ export const specialize = (
           (rest) => checked(result, bound, rest),
         );
         state = `${result}.s`;
-        return;
+        continue;
       }
       const name = declaration.name.text;
       words.add(name);
-      if (initializer === undefined && !isLet) return;
+      if (initializer === undefined && !isLet) continue;
       const lhs = `l${index + 1}`;
       const referenced = nameReference(declaration.name, scope)(state, "ctx");
       steps.push((rest) => checked(lhs, referenced, rest));
@@ -4129,7 +4135,7 @@ export const specialize = (
         : apply("PutValueThen", [apply("Val", [lhs]), assigned ?? "Undefined"]);
       steps.push((rest) => checked(result, initialization, rest));
       state = `${result}.s`;
-    });
+    }
     if (steps.length === 0) return (current) => apply("Ok", [current, "Empty"]);
     return defineCode("Declare", chain(steps, apply("Ok", [state, "Empty"])));
   };
@@ -4205,7 +4211,9 @@ export const specialize = (
   const blockDeclarations = (declarations: LexicalDeclaration[], scope: Scope): Code => {
     const steps: Step[] = [];
     let state = "s";
-    declarations.forEach((declaration, index) => {
+    for (let index = 0; index < declarations.length; index++) {
+      const declaration = declarations[index];
+
       const bound = getBound(declaration.names, declaration.nodes, scope);
       steps.push(
         letStep([
@@ -4267,7 +4275,7 @@ export const specialize = (
         );
         state = `fb${index + 1}`;
       }
-    });
+    }
     const operator = define(
       "Declarations",
       ["s", "ctx"],
@@ -4869,7 +4877,9 @@ export const specialize = (
       );
     }
     let state = hoisted.length > 0 ? "hoist.s" : "varCheck.s";
-    lexical.forEach((declaration, index) => {
+    for (let index = 0; index < lexical.length; index++) {
+      const declaration = lexical[index];
+
       const created = apply("CreateGlobalLexicalNames", [
         state,
         "env",
@@ -4878,8 +4888,10 @@ export const specialize = (
       ]);
       steps.push((rest) => checked(`x${index + 1}`, created, rest));
       state = `x${index + 1}.s`;
-    });
-    functions.forEach((declaration, index) => {
+    }
+    for (let index = 0; index < functions.length; index++) {
+      const declaration = functions[index];
+
       const instantiate = instantiateFunction(declaration, scope);
       const instantiated = instantiate(state, apply("ScriptContext", ["s"]));
       steps.push(letStep([`g${index + 1}`, instantiated]), (rest) =>
@@ -4896,7 +4908,7 @@ export const specialize = (
         ),
       );
       state = `h${index + 1}.s`;
-    });
+    }
     const varState = state;
     steps.push((rest) =>
       checked(
@@ -5027,11 +5039,10 @@ export const specialize = (
           );
         }
         if (bindings !== undefined && ts.isNamedImports(bindings)) {
-          bindings.elements.forEach((element) =>
+          for (const element of bindings.elements)
             imports.push(
               getEntry(getUnits((element.propertyName ?? element.name).text), element.name.text),
-            ),
-          );
+            );
         }
         continue;
       }
@@ -5048,28 +5059,26 @@ export const specialize = (
             tuple([]),
           ]);
         if (request === undefined && innerClause !== undefined && ts.isNamedExports(innerClause)) {
-          innerClause.elements.forEach((element) =>
+          for (const element of innerClause.elements)
             exports.push(
               apply("LocalExport", [
                 getUnits(element.name.text),
                 getUnits((element.propertyName ?? element.name).text),
               ]),
-            ),
-          );
+            );
         } else if (innerClause === undefined) {
           exports.push(getExportEntry(tuple([]), "star", tuple([])));
         } else if (ts.isNamespaceExport(innerClause)) {
           exports.push(getExportEntry(getUnits(innerClause.name.text), "namespace", tuple([])));
         } else {
-          innerClause.elements.forEach((element) =>
+          for (const element of innerClause.elements)
             exports.push(
               getExportEntry(
                 getUnits(element.name.text),
                 "name",
                 getUnits((element.propertyName ?? element.name).text),
               ),
-            ),
-          );
+            );
         }
         continue;
       }
@@ -5079,9 +5088,8 @@ export const specialize = (
       }
       if (!isExported(innerStatement)) continue;
       if (ts.isVariableStatement(innerStatement)) {
-        getDeclaredNames(innerStatement.declarationList).forEach((name) =>
-          exports.push(apply("LocalExport", [getUnits(name), getUnits(name)])),
-        );
+        for (const name of getDeclaredNames(innerStatement.declarationList))
+          exports.push(apply("LocalExport", [getUnits(name), getUnits(name)]));
       } else if (
         ts.isFunctionDeclaration(innerStatement) ||
         ts.isClassDeclaration(innerStatement)

@@ -134,14 +134,16 @@ const createPcalSymbolTable = (ast: PcalAlgorithm) => {
     if (!insertSymbol(table, PCAL_SYMBOL.label, labeledStmt.label, context)) {
       table.errorReport += `\nLabel ${labeledStmt.label} redefined at line ${labeledStmt.line}, column ${labeledStmt.col}`;
     }
-    labeledStmt.stmts.forEach((statement) => extractStmt(statement, context));
+    for (const statement of labeledStmt.stmts) extractStmt(statement, context);
   };
 
   const extractStmt = (statement: PcalStmt, context: string): void => {
-    const extractStmts = (stmts: PcalStmt[]) =>
-      stmts.forEach((innerStmt) => extractStmt(innerStmt, context));
-    const extractLabeledStmts = (stmts: PcalLabeledStmt[]) =>
-      stmts.forEach((innerStmt) => extractLabeledStmt(innerStmt, context));
+    const extractStmts = (stmts: PcalStmt[]) => {
+      for (const innerStmt of stmts) extractStmt(innerStmt, context);
+    };
+    const extractLabeledStmts = (stmts: PcalLabeledStmt[]) => {
+      for (const innerStmt of stmts) extractLabeledStmt(innerStmt, context);
+    };
     switch (statement.kind) {
       case "While":
         extractStmts(statement.unlabDo);
@@ -164,10 +166,10 @@ const createPcalSymbolTable = (ast: PcalAlgorithm) => {
         statement.ors.forEach(extractStmts);
         return;
       case "LabelEither":
-        statement.clauses.forEach((clause) => {
+        for (const clause of statement.clauses) {
           extractStmts(clause.unlabOr);
           extractLabeledStmts(clause.labOr);
-        });
+        }
         return;
       case "Assign":
       case "When":
@@ -209,15 +211,12 @@ const createPcalSymbolTable = (ast: PcalAlgorithm) => {
       });
     }
     insertSymbol(table, PCAL_SYMBOL.procedure, procedure.name, "");
-    procedure.decls.forEach((declaration) =>
-      extractVarDecl(declaration, procedure.name, PCAL_SYMBOL.procedureVar),
-    );
-    procedure.params.forEach((param) =>
-      extractVarDecl(param, procedure.name, PCAL_SYMBOL.parameter),
-    );
-    procedure.body.forEach((statement) =>
-      extractLabeledStmt(toLabeledStmt(statement), procedure.name),
-    );
+    for (const declaration of procedure.decls)
+      extractVarDecl(declaration, procedure.name, PCAL_SYMBOL.procedureVar);
+    for (const param of procedure.params)
+      extractVarDecl(param, procedure.name, PCAL_SYMBOL.parameter);
+    for (const statement of procedure.body)
+      extractLabeledStmt(toLabeledStmt(statement), procedure.name);
   };
 
   const extractProcess = (process: PcalProcess) => {
@@ -227,17 +226,18 @@ const createPcalSymbolTable = (ast: PcalAlgorithm) => {
     }
     if (!isRedefined) table.processNames.push(process.name);
     insertSymbol(table, PCAL_SYMBOL.process, process.name, "");
-    process.decls.forEach((declaration) => extractVarDecl(declaration, process.name));
-    process.body.forEach((statement) => extractLabeledStmt(toLabeledStmt(statement), process.name));
+    for (const declaration of process.decls) extractVarDecl(declaration, process.name);
+    for (const statement of process.body)
+      extractLabeledStmt(toLabeledStmt(statement), process.name);
   };
 
   insertSymbol(table, PCAL_SYMBOL.global, "pc", "");
   if (ast.prcds.length > 0) insertSymbol(table, PCAL_SYMBOL.global, "stack", "");
-  ast.decls.forEach((declaration) => extractVarDecl(declaration, ""));
+  for (const declaration of ast.decls) extractVarDecl(declaration, "");
   ast.prcds.forEach(extractProcedure);
   if (ast.kind === "Multiprocess") ast.procs.forEach(extractProcess);
   if (ast.kind === "Uniprocess") {
-    ast.body.forEach((statement) => extractLabeledStmt(toLabeledStmt(statement), ""));
+    for (const statement of ast.body) extractLabeledStmt(toLabeledStmt(statement), "");
   }
   if (table.errorReport.length > 0) throw new PcalError(table.errorReport);
   return table;
@@ -274,15 +274,15 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
   const fixExpr = (expression: PcalExpr, context: string) => {
     const names: string[] = [];
     const replacements: PcalExpr[] = [];
-    expression.tokens.forEach((line) =>
-      line.forEach((token) => {
-        if (token.type !== PCAL_TOKEN.ident) return;
+    expression.tokens.forEach((line) => {
+      for (const token of line) {
+        if (token.type !== PCAL_TOKEN.ident) continue;
         const useMe = useThisVar(table, token.string, context);
-        if (names.includes(token.string) || useMe === token.string) return;
+        if (names.includes(token.string) || useMe === token.string) continue;
         names.push(token.string);
         replacements.push(createNormalizedPcalExpr([[createIdentToken(useMe)]]));
-      }),
-    );
+      }
+    });
     if (replacements.length > 0) substitutePcalExpr(expression, replacements, names, false);
   };
 
@@ -301,16 +301,19 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
 
   const fixLabeledStmt = (labeledStmt: PcalLabeledStmt, context: string) => {
     labeledStmt.label = useThis(table, PCAL_SYMBOL.label, labeledStmt.label, context);
-    labeledStmt.stmts.forEach((statement) => fixStmt(statement, context));
+    for (const statement of labeledStmt.stmts) fixStmt(statement, context);
   };
 
   const fixStmt = (statement: PcalStmt, context: string): void => {
-    const fixStmts = (stmts: PcalStmt[]) =>
-      stmts.forEach((innerStmt) => fixStmt(innerStmt, context));
-    const fixLabeledStmts = (stmts: PcalLabeledStmt[]) =>
-      stmts.forEach((innerStmt) => fixLabeledStmt(innerStmt, context));
-    const fixExprs = (exprs: PcalExpr[]) =>
-      exprs.forEach((expression) => fixExpr(expression, context));
+    const fixStmts = (stmts: PcalStmt[]) => {
+      for (const innerStmt of stmts) fixStmt(innerStmt, context);
+    };
+    const fixLabeledStmts = (stmts: PcalLabeledStmt[]) => {
+      for (const innerStmt of stmts) fixLabeledStmt(innerStmt, context);
+    };
+    const fixExprs = (exprs: PcalExpr[]) => {
+      for (const expression of exprs) fixExpr(expression, context);
+    };
     switch (statement.kind) {
       case "LabeledStmt":
         fixLabeledStmt(statement, context);
@@ -383,10 +386,10 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
         statement.ors.forEach(fixStmts);
         return;
       case "LabelEither":
-        statement.clauses.forEach((clause) => {
+        for (const clause of statement.clauses) {
           fixStmts(clause.unlabOr);
           fixLabeledStmts(clause.labOr);
-        });
+        }
         return;
       default:
         throw new PcalBugError(`Unexpected AST type${statement.kind}`);
@@ -394,9 +397,10 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
   };
 
   const fixProcedure = (procedure: PcalProcedure) => {
-    procedure.decls.forEach((declaration) => fixVarDecl(declaration, procedure.name));
-    procedure.params.forEach((param) => fixVarDecl(param, procedure.name));
-    procedure.body.forEach((statement) => fixLabeledStmt(toLabeledStmt(statement), procedure.name));
+    for (const declaration of procedure.decls) fixVarDecl(declaration, procedure.name);
+    for (const param of procedure.params) fixVarDecl(param, procedure.name);
+    for (const statement of procedure.body)
+      fixLabeledStmt(toLabeledStmt(statement), procedure.name);
     const entry = getElement(table.procedures, findProcedureIndex(table, procedure.name));
     fixLabels(procedure.plusLabels, procedure.name);
     fixLabels(procedure.minusLabels, procedure.name);
@@ -408,8 +412,8 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
   };
 
   const fixProcess = (process: PcalProcess) => {
-    process.decls.forEach((declaration) => fixVarDecl(declaration, process.name));
-    process.body.forEach((statement) => fixLabeledStmt(toLabeledStmt(statement), process.name));
+    for (const declaration of process.decls) fixVarDecl(declaration, process.name);
+    for (const statement of process.body) fixLabeledStmt(toLabeledStmt(statement), process.name);
     fixLabels(process.plusLabels, process.name);
     fixLabels(process.minusLabels, process.name);
     process.name = useThis(table, PCAL_SYMBOL.process, process.name, "");
@@ -421,18 +425,21 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
     const isCalled = procedures.map((procedure) =>
       procedureNames.map((name) => procedure.proceduresCalled.includes(name)),
     );
-    procedureNames.forEach((_name, middle) =>
-      isCalled.forEach((row) =>
-        row.forEach((isPath, end) => {
-          row[end] = isPath || (row[middle] && isCalled[middle][end]);
-        }),
-      ),
-    );
-    procedures.forEach((procedure, index) => {
+    for (let middle = 0; middle < procedureNames.length; middle++) {
+      {
+        for (const row of isCalled)
+          row.forEach((isPath, end) => {
+            row[end] = isPath || (row[middle] && isCalled[middle][end]);
+          });
+      }
+    }
+    for (let index = 0; index < procedures.length; index++) {
+      const procedure = procedures[index];
+
       procedure.proceduresCalled = procedureNames.filter(
         (_name, calleeIndex) => isCalled[index][calleeIndex],
       );
-    });
+    }
     for (const process of processes) {
       fixProcess(process);
       const called = process.proceduresCalled;
@@ -444,19 +451,21 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
           );
           return;
         }
-        procedureNames.forEach((callee, calleeIndex) => {
+        for (let calleeIndex = 0; calleeIndex < procedureNames.length; calleeIndex++) {
+          const callee = procedureNames[calleeIndex];
+
           if (isCalled[procedureIndex][calleeIndex] && !called.includes(callee))
             called.push(callee);
-        });
+        }
       }
     }
   };
 
-  ast.decls.forEach((declaration) => fixVarDecl(declaration, ""));
+  for (const declaration of ast.decls) fixVarDecl(declaration, "");
   if (ast.kind === "Multiprocess") fixMultiprocess(ast.prcds, ast.procs);
   if (ast.kind === "Uniprocess") {
     ast.prcds.forEach(fixProcedure);
-    ast.body.forEach((statement) => fixLabeledStmt(toLabeledStmt(statement), ""));
+    for (const statement of ast.body) fixLabeledStmt(toLabeledStmt(statement), "");
   }
 };
 
@@ -467,42 +476,42 @@ const createIdentToken = (string: string) => createPcalToken(string, 0, PCAL_TOK
 
 const tokensToExpr = (tokens: PcalToken[], spaces: number) => {
   const line: PcalToken[] = [];
-  tokens.forEach((token) => {
+  for (const token of tokens) {
     const previous = line.at(-1);
     const column =
       previous === undefined ? 0 : previous.column + getPcalTokenWidth(previous) + spaces;
     line.push(createPcalToken(token.string, column, token.type));
-  });
+  }
   return createNormalizedPcalExpr([line]);
 };
 
 const prettifyStackTopExpr = (expression: PcalExpr) =>
   expression.tokens.forEach((line, lineIndex) => {
     let column = lineIndex === 0 || lineIndex === expression.tokens.length - 1 ? 1 : 6;
-    line.forEach((token) => {
+    for (const token of line) {
       token.column = column;
       column += getPcalTokenWidth(token);
-      if (token.type !== PCAL_TOKEN.builtin) return;
+      if (token.type !== PCAL_TOKEN.builtin) continue;
       switch (token.string) {
         case "|->":
         case "↦":
           token.column = Math.max(16, token.column + 1);
           column = token.column + 5;
-          return;
+          continue;
         case "[":
         case "<<":
           column += 1;
-          return;
+          continue;
         case "]":
         case ">>":
           token.column += 1;
           column += 1;
-          return;
+          continue;
         case "\\o":
           token.column += 1;
           column += 2;
       }
-    });
+    }
   });
 
 const createSingleAssign = (
@@ -591,14 +600,14 @@ const createStackPushExpr = (
     ],
     [createIdentToken("pc"), createBuiltInToken("|->"), ...pcTokens],
   ];
-  variables.forEach((variable) => {
+  for (const variable of variables) {
     tokens[tokens.length - 1].push(createBuiltInToken(","));
     tokens.push([
       createIdentToken(variable.var),
       createBuiltInToken("|->"),
       createIdentToken(variable.var),
     ]);
-  });
+  }
   tokens[tokens.length - 1].push(createBuiltInToken("]"), createBuiltInToken(">>"));
   tokens.push(tailTokens);
   const expression = createPcalExpr(tokens);
@@ -615,7 +624,7 @@ const createCallStmts = (
   if (entry.params.length !== call.args.length) {
     throw new PcalError(`Procedure ${call.to} called with wrong number of arguments`, call);
   }
-  entry.params.forEach((param, index) =>
+  for (const [index, param] of entry.params.entries())
     assign.ass.push(
       createSingleAssign(
         param.var,
@@ -624,8 +633,7 @@ const createCallStmts = (
         call.line,
         call.col,
       ),
-    ),
-  );
+    );
   return [
     assign,
     ...entry.decls.map((declaration) =>
@@ -712,7 +720,7 @@ const explodePcalAlgorithm = (
     const toEntry = table.procedures[toIndex];
     const assign = createAssign([], innerStatement.line, innerStatement.col);
     if (from !== innerStatement.to) {
-      fromEntry.decls.forEach((declaration) =>
+      for (const declaration of fromEntry.decls)
         assign.ass.push(
           createSingleAssign(
             declaration.var,
@@ -721,8 +729,7 @@ const explodePcalAlgorithm = (
             innerStatement.line,
             innerStatement.col,
           ),
-        ),
-      );
+        );
       const stackPush = createStackPushExpr(
         innerStatement.to,
         getStackHeadTokens("pc"),
@@ -813,9 +820,11 @@ const explodePcalAlgorithm = (
         });
         result.needsGoto = explodedOrs.every((exploded) => exploded.needsGoto);
         if (!shouldOmitPC && !result.needsGoto) {
-          explodedOrs.forEach((exploded, index) => {
+          for (let index = 0; index < explodedOrs.length; index++) {
+            const exploded = explodedOrs[index];
+
             if (exploded.needsGoto) last.ors[index].push(createPCUpdate(next));
-          });
+          }
         }
         break;
       }
@@ -923,7 +932,7 @@ const explodePcalAlgorithm = (
   const explodeLabelEither = (statement: PcalLabelEither, next: string) => {
     const ors: PcalStmt[][] = [];
     const labeledStmts: PcalLabeledStmt[] = [];
-    statement.clauses.forEach((clause) => {
+    for (const clause of statement.clauses) {
       const exploded = copyAndExplodeLastStmtWithGoto(
         clause.unlabOr,
         clause.labOr.length > 0 ? clause.labOr[0].label : next,
@@ -931,7 +940,7 @@ const explodePcalAlgorithm = (
       ors.push(exploded.stmts);
       labeledStmts.push(...exploded.labeledStmts);
       labeledStmts.push(...explodeLabeledStmtSeq(clause.labOr, next));
-    });
+    }
     const newEither: PcalStmt = {
       ...createPcalBase(),
       kind: "Either",
@@ -1013,14 +1022,13 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
   const vars = shouldOmitPC ? [] : ["pc"];
   vars.push(...explodedAst.decls.map((declaration) => declaration.var));
   if (explodedAst.prcds.length > 0) vars.push("stack");
-  explodedAst.prcds.forEach((procedure) => {
+  for (const procedure of explodedAst.prcds) {
     vars.push(...procedure.params.map((param) => param.var));
     vars.push(...procedure.decls.map((declaration) => declaration.var));
-  });
+  }
   if (explodedAst.kind === "Multiprocess") {
-    explodedAst.procs.forEach((process) =>
-      vars.push(...process.decls.map((declaration) => declaration.var)),
-    );
+    for (const process of explodedAst.procs)
+      vars.push(...process.decls.map((declaration) => declaration.var));
   }
   if (vars.length === 0) throw new PcalError("The algorithm has no variables.");
 
@@ -1031,10 +1039,13 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
     return changed[index];
   };
 
-  const mergeChanged = (changed: number[], other: number[]) =>
-    other.forEach((count, index) => {
+  const mergeChanged = (changed: number[], other: number[]) => {
+    for (let index = 0; index < other.length; index++) {
+      const count = other[index];
+
       changed[index] = Math.max(changed[index], count);
-    });
+    }
+  };
 
   const sortSingleAssigns = (assigns: PcalSingleAssign[]) =>
     [...assigns].sort((left, right) =>
@@ -1044,7 +1055,7 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
   const checkAssign = (assign: PcalAssign, changed: number[]) => {
     const thisChanged = [...changed];
     assign.ass = sortSingleAssigns(assign.ass);
-    new Set(assign.ass.map((single) => single.lhs.var)).forEach((variable) => {
+    for (const variable of new Set(assign.ass.map((single) => single.lhs.var))) {
       const group = assign.ass.filter((single) => single.lhs.var === variable);
       if (!vars.includes(variable)) {
         throw new PcalError(`Assignment to undeclared variable ${variable}`, group[0]);
@@ -1058,7 +1069,7 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
       ) {
         throw new PcalError(`Multiple assignment to ${variable}`, assign);
       }
-    });
+    }
     mergeChanged(changed, thisChanged);
   };
 
@@ -1080,14 +1091,14 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
         const allChanged = [...changed];
         statement.ors.forEach((orStmts) => {
           const orChanged = [...changed];
-          orStmts.forEach((innerStmt) => checkStmt(innerStmt, orChanged));
+          for (const innerStmt of orStmts) checkStmt(innerStmt, orChanged);
           mergeChanged(allChanged, orChanged);
         });
         mergeChanged(changed, allChanged);
         return;
       }
       case "With":
-        statement.Do.forEach((innerStmt) => checkStmt(innerStmt, changed));
+        for (const innerStmt of statement.Do) checkStmt(innerStmt, changed);
         return;
       case "When":
       case "PrintS":
@@ -1099,13 +1110,14 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
     }
   };
 
-  const checkBody = (body: PcalStmt[]) =>
-    body.forEach((statement) => {
+  const checkBody = (body: PcalStmt[]) => {
+    for (const statement of body) {
       const changed = vars.map(() => 0);
-      toLabeledStmt(statement).stmts.forEach((innerStmt) => checkStmt(innerStmt, changed));
-    });
+      for (const innerStmt of toLabeledStmt(statement).stmts) checkStmt(innerStmt, changed);
+    }
+  };
 
-  explodedAst.prcds.forEach((procedure) => checkBody(procedure.body));
+  for (const procedure of explodedAst.prcds) checkBody(procedure.body);
   (explodedAst.kind === "Uniprocess"
     ? [explodedAst.body]
     : explodedAst.procs.map((process) => process.body)

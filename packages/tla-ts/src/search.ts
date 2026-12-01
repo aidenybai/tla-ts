@@ -380,15 +380,14 @@ export const reportStartup = (
   const environment = specification.environment;
   environment.runtime.warn = (code, text) => onProgress?.({ kind: "warning", code, text });
   onProgress?.({ kind: "parsed" });
-  specification.javaOverrides.forEach((override) =>
-    onProgress?.({ kind: "java-override", ...override }),
-  );
+  for (const override of specification.javaOverrides)
+    onProgress?.({ kind: "java-override", ...override });
   evaluateStartupDefinitions(specification.startupModules, environment);
-  config.invariants.forEach((name) => {
+  for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {
       onProgress?.({ kind: "constant-level-invariant", name });
-      return;
+      continue;
     }
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
@@ -404,7 +403,7 @@ export const reportStartup = (
         EXIT_STATUS.safetyEvaluationFailure,
       );
     }
-  });
+  }
 };
 
 const getConjuncts = (expression: Expression, environment: Environment): Expression[] => {
@@ -526,10 +525,10 @@ const getSpecification = (
   const definition = getConfigOperator("name", config.specification, environment);
   const property = config.properties.length === 1 ? config.properties[0] : undefined;
   let isUntaggedFound = false;
-  expandTemporal(getOpDefBody(definition), undefined, environment, false).forEach((item) => {
+  for (const item of expandTemporal(getOpDefBody(definition), undefined, environment, false)) {
     const conjunct = item.expression;
     if (item.theorem) throw createTheoremError(item.theorem, "spec");
-    if (isConstantTrue(item, environment, "spec")) return;
+    if (isConstantTrue(item, environment, "spec")) continue;
     // Deviation from TLC: SpecProcessor#processConfigSpec looks an instance's parameter up without its substitute and rejects it as "cannot be used as a spec", where tla-ts takes the substitute.
     const variableIndex =
       conjunct.kind === "Identifier" && !isLocallyResolved(conjunct)
@@ -578,7 +577,7 @@ const getSpecification = (
         );
       }
       nextActions.push({ expression: conjunct.expression.action, scope: item.scope });
-      return;
+      continue;
     }
     if (
       conjunct.kind === "Always" &&
@@ -597,7 +596,7 @@ const getSpecification = (
     if (level === TEMPORAL_LEVEL) {
       if (property === undefined || !item.path.includes(property)) isUntaggedFound = true;
       temporals.push(item);
-      return;
+      continue;
     }
     if (level === ACTION_LEVEL) {
       throw new TlaConfigError(
@@ -605,7 +604,7 @@ const getSpecification = (
       );
     }
     initConjuncts.push(item);
-  });
+  }
   const items = [...initConjuncts, ...nextActions];
   const getName = (index: number) => `$specification${index}`;
   const scope = items.reduce<Scope | undefined>(
@@ -670,18 +669,18 @@ const getProperties = (
     actionProperties: [],
     liveness: [],
   };
-  config.properties.forEach((name) => {
+  for (const name of config.properties) {
     const definition = getConfigPredicate("property", name, environment);
-    if (!definition) return;
+    if (!definition) continue;
     const body = getOpDefBody(definition);
     if (getSanyLevel(body, undefined, environment) === VARIABLE_LEVEL) {
       onProgress?.({ kind: "state-level-property", name });
     }
     const bodyFrames = substitutionFrames.get(body) ?? [];
-    expandTemporal(body, undefined, environment, true).forEach((item) => {
+    for (const item of expandTemporal(body, undefined, environment, true)) {
       const conjunct = item.expression;
       if (item.theorem) throw createTheoremError(item.theorem, "property");
-      if (isConstantTrue(item, environment, "property")) return;
+      if (isConstantTrue(item, environment, "property")) continue;
       // Deviation from TLC: SpecProcessor#processConfigProps looks an instance's constant up without its substitute and rejects it as "cannot be used as a property", where tla-ts checks the substitute.
       const partName = item.name ?? name;
       const frames = [...bodyFrames, ...item.frames.filter((frame) => !bodyFrames.includes(frame))];
@@ -708,7 +707,7 @@ const getProperties = (
           ),
           scope: item.scope,
         });
-        return;
+        continue;
       }
       if (
         conjunct.kind === "Always" &&
@@ -730,7 +729,7 @@ const getProperties = (
           expression: withFrames(innerBody),
           scope: item.scope,
         });
-        return;
+        continue;
       }
       const level = getLevelBound(conjunct, item.scope, environment);
       if (level < ACTION_LEVEL) {
@@ -739,7 +738,7 @@ const getProperties = (
           expression: withFrames(conjunct),
           scope: item.scope,
         });
-        return;
+        continue;
       }
       if (level === ACTION_LEVEL) {
         const location = describeRange(conjunct);
@@ -755,8 +754,8 @@ const getProperties = (
         );
       }
       properties.liveness.push({ name, expression: conjunct, scope: item.scope });
-    });
-  });
+    }
+  }
   return properties;
 };
 
@@ -1065,12 +1064,13 @@ const holdsAsConjunct = (check: StateCheck, context: Context) =>
 
 const ignorePossible = () => {};
 
-const trackPossible = (items: NamedExpression[], runtime: CheckerRuntime, context: Context) =>
-  items.forEach((item) => {
+const trackPossible = (items: NamedExpression[], runtime: CheckerRuntime, context: Context) => {
+  for (const item of items) {
     const count = runtime.possibleCounts.get(item.name) ?? 0;
     const isWitnessed = holds(item.expression, context, `_POSSIBLE ${item.name}`);
     runtime.possibleCounts.set(item.name, isWitnessed ? count + 1 : count);
-  });
+  }
+};
 
 const getConstantFailure = (check: (context: Context) => boolean, environment: Environment) => {
   try {

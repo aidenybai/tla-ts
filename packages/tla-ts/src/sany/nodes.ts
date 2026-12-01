@@ -372,9 +372,8 @@ const rehash = (table: JavaHashtable) => {
   const capacity = table.buckets.length * 2 + 1;
   const buckets: HashtableEntry[][] = Array.from({ length: capacity }, () => []);
   for (let index = table.buckets.length - 1; index >= 0; index--) {
-    table.buckets[index].forEach((entry) =>
-      buckets[getBucketIndex(entry.hash, capacity)].unshift(entry),
-    );
+    for (const entry of table.buckets[index])
+      buckets[getBucketIndex(entry.hash, capacity)].unshift(entry);
   }
   table.buckets = buckets;
   table.threshold = Math.floor(capacity * 0.75);

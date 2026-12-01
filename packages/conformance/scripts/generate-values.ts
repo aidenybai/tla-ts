@@ -76,9 +76,9 @@ const BINARY_OPERATORS: BinaryOperator[] = [
   },
 ];
 
-const generateBinaryOperator = (operator: BinaryOperator) =>
-  VALUES.forEach((left) =>
-    VALUES.forEach((right) =>
+const generateBinaryOperator = (operator: BinaryOperator) => {
+  for (const left of VALUES) {
+    for (const right of VALUES)
       writeValueTest(
         `binary/${operator.name}/${left.name}`,
         `${operator.name}_${left.name}__${right.name}`,
@@ -86,9 +86,9 @@ const generateBinaryOperator = (operator: BinaryOperator) =>
         operator.ref,
         operator.render(left.text, right.text),
         operator.tlcBugPairs?.includes(`${left.name}__${right.name}`),
-      ),
-    ),
-  );
+      );
+  }
+};
 
 const ARITHMETIC_OPERATORS = [
   { name: "plus", symbol: "+" },
@@ -104,20 +104,20 @@ const ARITHMETIC_OPERATORS = [
 ];
 const INTEGER_VALUES = VALUES.filter((value) => value.valueClass === "IntValue");
 
-const generateArithmetic = () =>
-  ARITHMETIC_OPERATORS.forEach((operator) =>
-    INTEGER_VALUES.forEach((left) =>
-      VALUES.forEach((right) =>
+const generateArithmetic = () => {
+  for (const operator of ARITHMETIC_OPERATORS) {
+    for (const left of INTEGER_VALUES) {
+      for (const right of VALUES)
         writeValueTest(
           `arithmetic/${operator.name}`,
           `${operator.name}_${left.name}__${right.name}`,
           `${operator.symbol} of ${left.name} and ${right.name}, including overflow and type errors.`,
           "tlc2/module/Naturals.java; tlc2/module/Integers.java",
           `(${left.text}) ${operator.symbol} (${right.text})`,
-        ),
-      ),
-    ),
-  );
+        );
+    }
+  }
+};
 
 export const generateBinaryMatrix = () => {
   BINARY_OPERATORS.forEach(generateBinaryOperator);

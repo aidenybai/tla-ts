@@ -107,7 +107,8 @@ const unify = (inference: Inference, left: Typ, right: Typ) => {
     resolvedRight.kind === "Type" &&
     resolvedLeft.name === resolvedRight.name
   ) {
-    resolvedLeft.args.forEach((arg, index) => unify(inference, arg, resolvedRight.args[index]));
+    for (const [index, arg] of resolvedLeft.args.entries())
+      unify(inference, arg, resolvedRight.args[index]);
     return;
   }
   if (
@@ -226,7 +227,8 @@ const elaborate = (
 const matchScheme = (pattern: Typ, object: Typ, instantiation: Map<string, Typ>) => {
   if (pattern.kind === "Type") {
     if (object.kind === "Type")
-      pattern.args.forEach((arg, index) => matchScheme(arg, object.args[index], instantiation));
+      for (const [index, arg] of pattern.args.entries())
+        matchScheme(arg, object.args[index], instantiation);
     return;
   }
   instantiation.set(getSchemeKey(pattern), object);

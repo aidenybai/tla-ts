@@ -152,9 +152,8 @@ export class ModelFixer {
     if (interp === undefined || interp.isConstant()) return;
     const info = manager.funcDecls[decl];
     const args = new RefVector(manager);
-    info.domain.forEach((_sort, index) =>
-      args.push(this.addProjectionFunction(model, decl, index)),
-    );
+    for (const [index, _sort] of info.domain.entries())
+      args.push(this.addProjectionFunction(model, decl, index));
     if (interp.isPartial() && interp.entries.length > 0) {
       const index = this.ctx.s.rand.next() % interp.entries.length;
       interp.setElse(interp.entries[index].result);
@@ -200,9 +199,11 @@ export class ModelFixer {
       projection.isLess(first, second) ? -1 : projection.isLess(second, first) ? 1 : 0,
     );
     const unique = new RefVector(manager);
-    sorted.forEach((value, position) => {
+    for (let position = 0; position < sorted.length; position++) {
+      const value = sorted[position];
+
       if (position === 0 || sorted[position - 1] !== value) unique.push(value);
-    });
+    }
     values.reset();
     this.projectionData.set(`${decl}:${index}`, { values: unique, value2Term });
     const bound = manager.mkVar(0, sort);

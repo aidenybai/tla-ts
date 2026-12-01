@@ -344,11 +344,13 @@ const readPackageFiles = () => {
     });
   });
   const loaded = new Map([...files].filter((file) => read.has(file[0])));
-  programs.forEach((program, index) => {
+  for (let index = 0; index < programs.length; index++) {
+    const program = programs[index];
+
     if (getCode(program, loaded) !== codes[index]) {
       throw new Error(`${program.fileName} compiles otherwise on the package files that it reads`);
     }
-  });
+  }
   return loaded;
 };
 

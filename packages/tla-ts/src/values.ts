@@ -500,9 +500,11 @@ export const getWrittenPairs = (functionValue: FunctionValue): [Value, Value][] 
   const range = functionValue.range;
   if (keys === domain) return domain.map((key, index) => [key, range[index]]);
   const positions = new Map<Value, number>();
-  domain.forEach((key, index) => {
+  for (let index = 0; index < domain.length; index++) {
+    const key = domain[index];
+
     if (!positions.has(key)) positions.set(key, index);
-  });
+  }
   return keys.map((key) => [key, range[positions.get(key) ?? -1]]);
 };
 
@@ -1412,7 +1414,10 @@ export const createCanonicalizer = (isViewed = false, kept = { count: 0 }) => {
       value.kind === "Set" ? value.elements.length : value.domain.length + value.range.length;
     if (values.length * 4 > slots.length) {
       slots = new Int32Array(slots.length * 2);
-      values.forEach((stored, position) => insert(getValueHash(stored), position));
+      for (let position = 0; position < values.length; position++) {
+        const stored = values[position];
+        insert(getValueHash(stored), position);
+      }
     } else {
       insert(hash, values.length - 1);
     }
@@ -2226,12 +2231,12 @@ export const combineFunctions = (left: FunctionValue, right: FunctionValue): Fun
   if (left.domain.length + right.domain.length > getMaximumSetSize()) {
     const leftPairs = getWrittenPairs(left);
     const pairs: [Value, Value][] = [];
-    leftPairs.forEach((pair) => addBoundedElement(pairs, pair));
-    getWrittenPairs(right).forEach((pair) => {
+    for (const pair of leftPairs) addBoundedElement(pairs, pair);
+    for (const pair of getWrittenPairs(right)) {
       if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
         addBoundedElement(pairs, pair);
       }
-    });
+    }
     return createWrittenFunction(pairs);
   }
   const leftKeys = getWrittenKeys(left);
@@ -2257,10 +2262,10 @@ const findDroppedKeys = (left: FunctionValue, right: FunctionValue) => {
   if (!hasOrderlessKeys(left) || !hasOrderlessKeys(right)) return undefined;
   const dropped = new Set<Value>();
   try {
-    left.domain.forEach((key) => {
+    for (const key of left.domain) {
       const index = findSortedIndex(right.domain, key);
       if (index !== -1) dropped.add(right.domain[index]);
-    });
+    }
   } catch (error) {
     // TLC's loop reports whatever equality fails as it always has.
     if (error instanceof TlaEvaluationError) return undefined;
@@ -2997,16 +3002,17 @@ const enumerateSet = (
     }
     case "Union": {
       const elements: Value[] = [];
-      (opened ? getOpenedUnionSets(value, opened) : getUnionSets(value, getUnionBase)).forEach(
-        (set, index) => {
-          const unionSet = getUnionSet(set, index, value);
-          if (isBeyondSetBound(unionSet)) throw new TlaSetBoundError(getSetBoundMessage());
-          (opened && index === 0 && isEnumeratedSet(value.base)
-            ? getOpenedElements(unionSet, opened)
-            : getStreamedElements(unionSet)
-          ).forEach((element) => addBoundedElement(elements, element));
-        },
-      );
+      for (const [index, set] of (opened
+        ? getOpenedUnionSets(value, opened)
+        : getUnionSets(value, getUnionBase)
+      ).entries()) {
+        const unionSet = getUnionSet(set, index, value);
+        if (isBeyondSetBound(unionSet)) throw new TlaSetBoundError(getSetBoundMessage());
+        for (const element of opened && index === 0 && isEnumeratedSet(value.base)
+          ? getOpenedElements(unionSet, opened)
+          : getStreamedElements(unionSet))
+          addBoundedElement(elements, element);
+      }
       return toFiniteSet(createEnumeratedSet(elements)).elements;
     }
     case "SetOperation":
@@ -5060,9 +5066,9 @@ const describeUndecidedFilterMember = (element: Value, set: FilteredSetValue) =>
 const getUnionMemberSets = (base: SetValue | MixedSetValue | IntervalValue) => {
   const sets = toFiniteSet(base).elements;
   if (sets.length > 1) {
-    sets.forEach((inner) => {
+    for (const inner of sets) {
       if (typeof inner === "object" && inner.kind === "Set") inner.flags |= VALUE_NORMALIZED;
-    });
+    }
   }
   return sets;
 };
@@ -5994,10 +6000,10 @@ const fingerprintValue = (value: Value): void => {
       return;
     }
     const functionValue = toFiniteFunction(value);
-    functionValue.domain.forEach((argument, index) => {
+    for (const [index, argument] of functionValue.domain.entries()) {
       fingerprintValue(argument);
       fingerprintValue(functionValue.range[index]);
-    });
+    }
   });
 };
 
@@ -6561,7 +6567,7 @@ const copyValue = (
 export const formatNormalizedCopies = (values: Value[]) => {
   // TLC prints a deep copy, which copies functions but shares sets, so a set and the functions inside it stay normalized and cached.
   const copier: ValueCopier = { depth: 0, pending: undefined, copies: [] };
-  values.forEach((value) => copyValue(copier, value, false, true));
+  for (const value of values) copyValue(copier, value, false, true);
   return copier.copies.map((value) => formatValue(value, true, true));
 };
 

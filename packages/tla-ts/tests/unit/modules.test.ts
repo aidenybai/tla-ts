@@ -165,7 +165,7 @@ describe("nested module scoping matches SANY", () => {
         checkSource(`${use}\nASSUME DOMAIN EmptyBag = {} /\\ Mine = 5`, { Bags: bags }),
       ),
     );
-    results.forEach((result) => expect(result.status).toBe("success"));
+    for (const result of results) expect(result.status).toBe("success");
   });
 
   it("reads a Naturals that loadModule gives, for the standard modules that use it too", async () => {
@@ -189,7 +189,7 @@ describe("nested module scoping matches SANY", () => {
         version,
       });
     const results = await Promise.all([checkJson("master", '"1"'), checkJson("1.7.4", '"mine"')]);
-    results.forEach((result) => expect(result.status).toBe("success"));
+    for (const result of results) expect(result.status).toBe("success");
   });
 
   it("orders the variables of a user's TLCExt module as TLC 1.7.4 does", async () => {

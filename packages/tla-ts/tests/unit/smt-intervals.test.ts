@@ -298,7 +298,10 @@ describe("dep_intervals", () => {
 const mkCreator = (weights: number[]) => {
   const creator = new NexCreator();
   creator.setNumberOfVars(weights.length);
-  weights.forEach((weight, variable) => creator.setVarWeight(variable, weight));
+  for (let variable = 0; variable < weights.length; variable++) {
+    const weight = weights[variable];
+    creator.setVarWeight(variable, weight);
+  }
   return creator;
 };
 

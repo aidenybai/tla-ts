@@ -68,10 +68,10 @@ const runWorker = (start: StartMessage, parent: Port) => {
   const fingerprint = new Int32Array(2);
   let resumeLevel = () => {};
   let receiveLoot = (_states: EncodedStates) => {};
-  start.ports.forEach((port) => {
+  for (const port of start.ports) {
     port?.addEventListener("message", (event) => receiveLoot(event.data as EncodedStates));
     port?.start?.();
-  });
+  }
   let frontier = decode(start.frontier).map(createCanonicalizer());
   let isDrawnAfterNext = false;
   let isWarned = false;

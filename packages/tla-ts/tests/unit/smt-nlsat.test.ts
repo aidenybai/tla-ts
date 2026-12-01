@@ -268,10 +268,12 @@ const runAnumProgram = (program: string) => {
           roots = signed.roots;
           output = ` roots${roots.map((anum) => showAnum(algebraicManager, anum)).join("")} signs${signed.signs.map((sign) => ` ${sign}`).join("")}`;
         }
-        roots.forEach((root, index) => {
+        for (let index = 0; index < roots.length; index++) {
+          const root = roots[index];
+
           getRegister(8 + index);
           registers[8 + index] = algebraicManager.copy(root);
-        });
+        }
         output += " after";
         for (const binding of bindings) {
           registers[binding[1]] = algebraicManager.copy(values[binding[0]]);

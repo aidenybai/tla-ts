@@ -138,9 +138,9 @@ await Promise.all(Array.from({ length: jobCount }, run));
 
 const summarize = (view: "wall" | "cpu") => {
   const counts = new Map<Outcome, number>();
-  results.forEach((result) => counts.set(result[view], (counts.get(result[view]) ?? 0) + 1));
+  for (const result of results) counts.set(result[view], (counts.get(result[view]) ?? 0) + 1);
   console.log(`\nby ${view === "wall" ? "wall-clock" : "CPU"} time:`);
-  counts.forEach((count, outcome) => console.log(`  ${outcome}: ${count}`));
+  for (const [outcome, count] of counts) console.log(`  ${outcome}: ${count}`);
   return counts.get("unsound") ?? 0;
 };
 const unsound = summarize("wall") + summarize("cpu");

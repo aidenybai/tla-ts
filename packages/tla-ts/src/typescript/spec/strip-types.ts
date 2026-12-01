@@ -335,11 +335,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           getChildToken(node, ts.SyntaxKind.ConstructorKeyword).getStart(sourceFile),
         );
       }
-      node.parameters.forEach((parameter) => {
+      for (const parameter of node.parameters) {
         if (ts.getModifiers(parameter)?.length) {
           fail("TypeScript parameter property is not supported in strip-only mode", parameter);
         }
-      });
+      }
       visitChildren(node);
       return;
     }
@@ -693,7 +693,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       case ts.SyntaxKind.IfStatement: {
         const statement = node as ts.IfStatement;
-        [statement.thenStatement, statement.elseStatement].forEach((clause) => {
+        for (const clause of [statement.thenStatement, statement.elseStatement]) {
           if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
             const keyword = getChildToken(clause, ts.SyntaxKind.FunctionKeyword);
             reject(
@@ -704,7 +704,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
               keyword.end,
             );
           }
-        });
+        }
         visit(statement.expression);
         visitBody(statement.thenStatement);
         if (statement.elseStatement !== undefined) visitBody(statement.elseStatement);
@@ -751,13 +751,13 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     );
   };
 
-  const checkModules = (statements: readonly ts.Statement[]) =>
-    statements.forEach((statement) => {
-      if (!ts.isModuleDeclaration(statement)) return;
+  const checkModules = (statements: readonly ts.Statement[]) => {
+    for (const statement of statements) {
+      if (!ts.isModuleDeclaration(statement)) continue;
       const body = statement.body;
       if (body !== undefined && ts.isModuleBlock(body)) checkModules(body.statements);
-      if (ts.isStringLiteral(statement.name) || statement.name.text === "global") return;
-      if ((statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0) return;
+      if (ts.isStringLiteral(statement.name) || statement.name.text === "global") continue;
+      if ((statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0) continue;
       const keyword = statement
         .getChildren(sourceFile)
         .find(
@@ -768,7 +768,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       if (keyword?.kind === ts.SyntaxKind.ModuleKeyword) {
         fail("`module` keyword is not supported. Use `namespace` instead.", statement);
       }
-    });
+    }
+  };
 
   checkModules(sourceFile.statements);
   sourceFile.statements.forEach(visit);
@@ -786,8 +787,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
     }
   });
-  overwrites.forEach((value, index) => {
+  for (const [index, value] of overwrites) {
     units[index] = value;
-  });
+  }
   return units.join("");
 };

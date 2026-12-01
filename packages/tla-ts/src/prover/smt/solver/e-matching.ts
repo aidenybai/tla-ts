@@ -365,21 +365,26 @@ export class Mam implements LabelHasher {
     const mp = { quantifier, patterns };
     const numDecls = manager.getQuantifier(quantifier).sorts.length;
     const varPaths: Path[][] = Array.from({ length: numDecls }, () => []);
-    patterns.forEach((pattern, index) => this.updateFilters(pattern, null, index, varPaths, mp));
+    for (let index = 0; index < patterns.length; index++) {
+      const pattern = patterns[index];
+      this.updateFilters(pattern, null, index, varPaths, mp);
+    }
     this.collectGroundExprs(quantifier, patterns);
     this.newPatterns.push(mp);
-    patterns.forEach((pattern, firstIndex) => {
-      if (manager.isGroundApp(pattern)) return;
+    for (let firstIndex = 0; firstIndex < patterns.length; firstIndex++) {
+      const pattern = patterns[firstIndex];
+
+      if (manager.isGroundApp(pattern)) continue;
       const label = manager.decls[pattern];
       const tree = this.trees.get(label);
       if (tree !== undefined) {
         if (tree.numArgs === manager.getNumArgs(pattern))
           this.compiler.insert(tree, quantifier, patterns, firstIndex, false);
-        return;
+        continue;
       }
       this.trees.set(label, this.compiler.mkTree(quantifier, patterns, firstIndex, false));
       this.pushTrail(() => this.trees.delete(label));
-    });
+    }
   }
 
   private collectGroundExprs(quantifier: number, patterns: number[]) {

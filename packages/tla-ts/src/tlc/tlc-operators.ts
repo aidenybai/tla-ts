@@ -280,11 +280,11 @@ export const createTlcOperators = (
       throw createModuleArgumentError("second", "SortSeq", "boolean function", result);
     };
     const sorted = elements.slice(0, 1);
-    elements.slice(1).forEach((element) => {
+    for (const element of elements.slice(1)) {
       let position = sorted.length;
       while (position > 0 && precedes(element, sorted[position - 1])) position--;
       sorted.splice(position, 0, element);
-    });
+    }
     return createTuple(sorted);
   }),
   runtime.version === "1.7.4"

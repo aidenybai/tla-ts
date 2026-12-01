@@ -178,11 +178,13 @@ class Skolemizer {
     ).slice(count);
     const args = new RefVector(manager);
     const argSorts: number[] = [];
-    freeVarSorts.forEach((sort, index) => {
-      if (sort === undefined) return;
+    for (let index = 0; index < freeVarSorts.length; index++) {
+      const sort = freeVarSorts[index];
+
+      if (sort === undefined) continue;
       args.push(manager.mkVar(index, sort));
       argSorts.push(sort);
-    });
+    }
     const substitution = new RefVector(manager);
     for (let index = count - 1; index >= 0; index--) {
       const sort = data.sorts[index];
@@ -194,9 +196,10 @@ class Skolemizer {
         ),
       );
     }
-    freeVarSorts.forEach((sort, index) =>
-      substitution.push(sort === undefined ? -1 : manager.mkVar(index, sort)),
-    );
+    for (let index = 0; index < freeVarSorts.length; index++) {
+      const sort = freeVarSorts[index];
+      substitution.push(sort === undefined ? -1 : manager.mkVar(index, sort));
+    }
     substitution.items.reverse();
     const result = this.subst.apply(data.body, substitution.items);
     substitution.reset();

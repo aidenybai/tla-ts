@@ -98,17 +98,19 @@ const getFingerprintDistance = (fingerprints: bigint[], buckets: bigint) => {
     .map((value, index) => value - sorted[index])
     .filter((gap) => gap <= LONG_MAX);
   const ranges = new Map<bigint, { min: bigint; max: bigint }>();
-  fingerprints.forEach((fingerprint, index) => {
+  for (let index = 0; index < fingerprints.length; index++) {
+    const fingerprint = fingerprints[index];
+
     const bucket = fingerprint & (buckets - 1n);
     const range = ranges.get(bucket);
     const value = values[index];
     if (!range) {
       ranges.set(bucket, { min: value, max: value });
-      return;
+      continue;
     }
     range.min = value < range.min ? value : range.min;
     range.max = value > range.max ? value : range.max;
-  });
+  }
   const wraps = [...ranges.values()]
     .map((range) => range.max - range.min)
     .filter((difference) => difference > LONG_MAX)

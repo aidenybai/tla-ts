@@ -132,7 +132,7 @@ const getDependencies = (directory: string, moduleName: string, seen = new Set<s
     ...text.matchAll(/\bEXTENDS\s+([\w\s,]+?)(?=\n\s*\n|\n\s*[A-Z(\\-]|$)/g),
   ].flatMap((match) => match[1].split(",").map((name) => name.trim()));
   const instantiated = [...text.matchAll(/\bINSTANCE\s+(\w+)/g)].map((match) => match[1]);
-  [...extended, ...instantiated].forEach((name) => getDependencies(directory, name, seen));
+  for (const name of [...extended, ...instantiated]) getDependencies(directory, name, seen);
   return seen;
 };
 
@@ -321,14 +321,14 @@ const writeModule = (path: string, pending: PendingTest, metadata: TestMetadata)
 
 const writePending = (pending: PendingTest) => {
   mkdirSync(pending.directory, { recursive: true });
-  pending.fixtures.forEach((fixture) => {
+  for (const fixture of pending.fixtures) {
     const target = join(pending.directory, fixture.as);
     if (fixture.from.endsWith(".tla")) {
       writeFileSync(target, readFileSync(fixture.from));
-      return;
+      continue;
     }
     cpSync(fixture.from, target);
-  });
+  }
   const path = join(pending.directory, `${pending.moduleName}.tla`);
   writeModule(path, pending, pending.metadata);
   return path;
@@ -376,5 +376,5 @@ await runPool(pendingTests, WORKERS, async (pending) => {
   if (keptCount % 100 === 0) console.log(`${keptCount}/${pendingTests.length}`);
 });
 
-skipped.sort().forEach((line) => console.log(`SKIPPED ${line}`));
+for (const line of skipped.sort()) console.log(`SKIPPED ${line}`);
 console.log(`Ported ${keptCount} tests and skipped ${skipped.length}`);
