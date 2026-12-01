@@ -111,7 +111,7 @@ import {
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
-import { compileEnabled } from "./successors";
+import { compileEnabled, holdsComposition } from "./successors";
 import { getStandardModule, getStandardRange, STANDARD_LEVELS } from "./standard-definitions";
 import {
   createModuleSubexpressions,
@@ -2540,7 +2540,7 @@ export const createEnvironment = (
   });
   const environment: Environment = {
     runtime,
-    compiler: { generateEvaluator, generateOperator, compileEnabled },
+    compiler: { generateEvaluator, generateOperator, compileEnabled, holdsComposition },
     definitions,
     theorems,
     rootKeys,

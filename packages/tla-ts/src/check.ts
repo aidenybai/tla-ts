@@ -1884,6 +1884,9 @@ const searchStates = (
       index,
     );
   };
+  const addGenerated = (count: number) => {
+    runtime.generatedStates += count;
+  };
   const forEachActionSuccessor = (
     state: Value[],
     onUnsatisfied:
@@ -1915,6 +1918,9 @@ const searchStates = (
         spec.scope,
         undefined,
         onUnsatisfied,
+        undefined,
+        undefined,
+        addGenerated,
       );
     }
     let isStopped = false;
@@ -1936,6 +1942,7 @@ const searchStates = (
           onUnsatisfied && ((successor, conjunct) => onUnsatisfied(successor, conjunct, action)),
           undefined,
           getStepName(action),
+          addGenerated,
         )
       );
     }, 0);
