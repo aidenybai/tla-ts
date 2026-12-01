@@ -649,7 +649,9 @@ export const createEnvironment = (
         arity: operator.arity,
         params: STANDARD_LEVELS.get(operator.name)?.formals.map((formal) => formal.arity),
         kind: "Definition",
-        range: getStandardRange(name, operator.name) ?? exported.get(operator.name)?.range,
+        range:
+          getStandardRange(name, operator.name, runtime.version) ??
+          exported.get(operator.name)?.range,
       });
     }
     standardExports.set(name, exported);
