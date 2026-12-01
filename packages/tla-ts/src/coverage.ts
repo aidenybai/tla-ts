@@ -340,7 +340,6 @@ export const getCoverageLabel = (
       : (environment.instanceNames.get(key) ?? definition?.name);
   if (label === undefined || !head) {
     const predicate = getActionPredicate(expression);
-    // ActionWrapper prints an undeclared Action by Action#toString, which gives a NumeralNode as its image.
     if (predicate.kind === "Number") return `Action ${describeNode(predicate)}`;
     return `Action ${actual ? formatRange(actual) : "Unknown location"}`;
   }
@@ -738,7 +737,6 @@ export const buildCoverage = (
           : undefined;
         const walkApplication = () => {
           if (resolved && !expression.hasSubstitutedOperator) {
-            // CostModelCreator walks the definition the config substitutes with a CostModelCreator of its own, whose Context binds no operator argument.
             const isConfigSubstitute =
               !isLocallyResolved(expression) && environment.substitutions.has(expression.operator);
             walkDefinition(
@@ -764,7 +762,6 @@ export const buildCoverage = (
           (node) => {
             if (operatorBody) {
               const applied = applications.get(operatorBody) ?? [];
-              // CostModelCreator#node2Wrapper is a set of OpApplNodeWrappers, which are equal when their locations are.
               if (!applied.some((other) => isSameRange(coverage.ranges[other], range))) {
                 applications.set(operatorBody, [...applied, node]);
               }
@@ -944,7 +941,6 @@ export const getCoverageNode = (coverage: Coverage, node: number, expression: Ex
   return coverage.lets[node]?.findLast((item) => coverage.expressions[item] === expression) ?? node;
 };
 
-// LazyValue takes the CostModel its body gets, and ActionWrapper#get gives a LetInNode the child for the LET's body.
 export const getLazyValueNode = (coverage: Coverage, node: number, expression: Expression) =>
   getCoverageNode(
     coverage,
@@ -1087,7 +1083,6 @@ export const getSubstitutionNode = (
   if (!entry) return -1;
   const substitutionNode = coverage.substitutionNodes.get(entry.root)?.get(substitution) ?? -1;
   if (!entry.isCached || isPrimed) return substitutionNode;
-  // LazyValue#getValue reuses a value cached without a next state for any next state, but not the reverse.
   if (entry.countedWithoutNext.includes(substitution)) return -1;
   if (coverage.nextState === "empty") {
     entry.countedWithoutNext.push(substitution);
@@ -1134,7 +1129,6 @@ export const chargeSetOperation = (
   if (operator === "\\cup") {
     if (isEmptySet(receiver)) return result;
     if (!isReducibleSet(other)) {
-      // IntervalValue#cup and SetEnumValue#cup give a union they can't reduce the receiver's cost model.
       const unionNode = getValueNode(coverage, receiver);
       return result.kind === "SetOperation" &&
         (unionNode !== undefined || isCostedSet(coverage, other))
@@ -1249,7 +1243,6 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
   if (set.kind !== "RecordSet" && set.kind !== "ProductSet" && set.kind !== "FunctionSet") {
     return undefined;
   }
-  // A set that convertAndCache converted enumerates the SetEnumValue it keeps.
   if (set.cost?.charges === undefined) return undefined;
   if (set.kind === "FunctionSet" && size === 0) {
     chargeIsEmpty(coverage, set);
@@ -1264,14 +1257,12 @@ const createProductSetEnumerator = (coverage: Coverage, set: Value, size: number
   const sizes = getComponentSizes(sets, size);
   if (sizes === undefined) return undefined;
   chargeIsEmpty(coverage, set);
-  // SetOfFcnsValue's enumerator converts a domain that isn't an interval with toSetEnum.
   const domain =
     set.kind === "FunctionSet" && !sizes.includes(0) ? getChargedSet(set.domain) : undefined;
   if (domain) chargeSetEnumeration(coverage, domain);
   return createProductEnumerator(coverage, node, sets, sizes);
 };
 
-// A pass that converts the filter draws its base to the end, and the SetEnumValue a converted set keeps charges that last call too.
 export const createFilterBaseEnumerator = (
   coverage: Coverage,
   set: Value,
@@ -1429,7 +1420,7 @@ const createUnionOfSetsEnumerator = (
   let inner = outer.next() ? createEnumerator(coverage, sets[0], sizes[0], false) : undefined;
   return {
     next: () => {
-      // UnionValue's enumerator recurses into the next set and charges once per frame.
+      // TLC's UnionValue enumerator recurses into the next set and charges once per frame.
       let frames = 0;
       let isDrawn = false;
       while (inner !== undefined && !isDrawn) {
@@ -1536,7 +1527,7 @@ export const chargeRandomOrder = (coverage: Coverage, set: Value, size: number) 
   if (node !== undefined) coverage.secondary[node] += size;
 };
 
-// EnumerableValue#isSubsetEq draws from elements() until an element isn't a member, or once past the end.
+// TLC's isSubsetEq draws elements until one isn't a member, or once past the end.
 export const isChargedSubset = (coverage: Coverage, set: Value, superset: Value) => {
   const size = getKnownSize(set);
   const draws = size === undefined ? undefined : createEnumerator(coverage, set, size, false);
@@ -1564,7 +1555,7 @@ const convertCharged = (
   isSortedRead: boolean,
 ) => {
   if (set.kind === "Subset") {
-    // SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
+    // TLC's SubsetValue#toSetEnum sizes SUBSET S before its elements() sizes S again.
     chargeSize(coverage, set);
     chargeSubsetElements(coverage, set);
     const converted = convert(set, isSortedRead);
@@ -1577,7 +1568,6 @@ const convertCharged = (
     return convert(set, isSortedRead);
   }
   const converted = convert(set, isSortedRead);
-  // SetOfTuplesValue, SetOfRcdsValue and SetOfFcnsValue draw a filter they hold, whose size is known only once it converts.
   const size = converted.elements.length;
   const node = getValueNode(coverage, set);
   const draws =
@@ -1601,7 +1591,6 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
     case "Subset":
       return false;
     case "FilteredSet": {
-      // A converted SetPredValue's isEmpty draws from the SetEnumValue it keeps.
       if (!set.isCached) return undefined;
       const size = getCardinality(set);
       createEnumerator(coverage, set, size, false).next();
@@ -1634,7 +1623,6 @@ const chargeIsEmpty = (coverage: Coverage, set: Value): boolean | undefined => {
   }
 };
 
-// SetCupValue#size, SetCapValue#size, SetDiffValue#size and UnionValue#size convert with convertAndCache.
 export const chargeSize = (coverage: Coverage, set: Value): void => {
   if (typeof set !== "object") return;
   switch (set.kind) {
@@ -1644,7 +1632,6 @@ export const chargeSize = (coverage: Coverage, set: Value): void => {
       const isKnown = getKnownSize(set) !== undefined;
       chargeSetEnumeration(coverage, set);
       set.cost.charges = undefined;
-      // convertAndCache keeps the SetEnumValue it converts, so a later size() reads it.
       if (isKnown) getCardinality(set);
       return;
     }
@@ -1763,7 +1750,6 @@ export const chargeFunctionConstruction = (
   isDrained?: boolean[],
 ) => {
   const sizes = sets.map((set) => getCardinality(set));
-  // Sizing a filter converts it, as SetPredValue#size does.
   const advance = chargeBindings(
     sets.map((set, index) =>
       isDrained?.[index]
@@ -1790,11 +1776,10 @@ const COMPOSITE_SET_KINDS = new Set<string>([
   "SequenceSet",
 ]);
 
-// SubsetValue#member enumerates the element and UnionValue#member its set of sets, each until it decides, then once more to find the end.
+// TLC enumerates until it decides membership, then once more to find the end.
 const createChargedMembership = (coverage: Coverage) => {
   const isMember = (element: Value, set: Value): boolean => {
     if (typeof set !== "object") return isElementOf(element, set);
-    // SetEnumValue#member asks an unsorted set's members whether they equal a lazy set, which tests its emptiness and parts instead of converting it.
     if (set.kind === "Set" && isCostedSet(coverage, element))
       return isElementOfSetLikeTlc(element, set);
     if (set.kind !== "Subset" && set.kind !== "Union") {

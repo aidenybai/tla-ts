@@ -102,17 +102,14 @@ export interface ProofContext {
   readonly classical: ClassicalContext;
   readonly intuitionistic: IntuitionisticContext;
   readonly atomizeRules: readonly Thm[];
-  // PredicateLogic.thy's [symmetric, defn] rules, which Local_Defs.meta_rewrite_rule uses.
   readonly defnRules: readonly Thm[];
   readonly rulifyRules: readonly Thm[];
   readonly blastDepthTac: (context: ClassicalContext, limit: number) => GoalTactic;
   readonly blastTac: (context: ClassicalContext) => GoalTactic;
-  // Context_Rules' netpairs: of the rules declared with "!", without a mark and with "?".
   readonly contextRules: readonly NetPair<ContextRule>[];
   readonly induct: InductData;
 }
 
-// A method refines the goal in the context of its proof block, which its cases extend.
 export interface GoalState {
   readonly context: IsarContext;
   readonly goal: Thm;
@@ -122,7 +119,6 @@ type ContextTactic = (state: GoalState) => Seq<GoalState>;
 
 export type Method = (facts: readonly Thm[]) => ContextTactic;
 
-// Method.METHOD: a tactic that leaves the context as it is.
 const toMethod =
   (method: (facts: readonly Thm[]) => Tactic): Method =>
   (facts) =>
@@ -134,7 +130,6 @@ interface Modifier {
   readonly facts: readonly Thm[];
 }
 
-// Method.sections: each modifier, such as "simp add:", takes the facts up to the next one.
 const parseModifiers = (isar: IsarContext, args: readonly OuterToken[]): Modifier[] => {
   const headerLength = (position: number) => {
     for (let length = 1; length <= 2; length += 1)
@@ -224,7 +219,6 @@ export const normHhfTac = (limits: Limits): GoalTactic => {
   );
 };
 
-// Method.rule_tac: with facts, the rules first resolve against them.
 const ruleTac = (limits: Limits, rules: readonly Thm[], facts: readonly Thm[]): GoalTactic =>
   thenAllNew(
     (index) => (state) =>
@@ -237,8 +231,6 @@ const ruleTac = (limits: Limits, rules: readonly Thm[], facts: readonly Thm[]): 
     normHhfTac(limits),
   );
 
-// Classical.some_rule_tac: the rules of the context and the claset's extra rules that fit the
-// goal, or the first fact as an elimination rule.
 const someRuleTac = (context: ProofContext, facts: readonly Thm[]): GoalTactic =>
   thenAllNew(
     subgoal((goal, index) => {
@@ -255,7 +247,6 @@ const someRuleTac = (context: ProofContext, facts: readonly Thm[]): GoalTactic =
     normHhfTac(context.limits),
   );
 
-// Tactic.distinct_subgoals_tac: a subgoal that occurs again is solved by its first occurrence.
 const distinctSubgoalsTac: Tactic = (state) => {
   const prems = premsOf(state);
   const distinct = prems.filter(
@@ -273,8 +264,6 @@ const distinctSubgoalsTac: Tactic = (state) => {
   return singleSeq(impliesElim(rule, state));
 };
 
-// Class.standard_intro_classes_tac: without facts, intro_classes_tac, whose rules conclude
-// OFCLASS, so they resolve with no TLA+ goal unless its conclusion is a variable.
 const standardIntroClassesTac =
   (facts: readonly Thm[]): Tactic =>
   (state) => {
@@ -284,7 +273,6 @@ const standardIntroClassesTac =
     return distinctSubgoalsTac(state);
   };
 
-// Proof_Context.fact_tac: a fact closes the goal by composition, lifted over its parameters.
 const factTac = (limits: Limits, facts: readonly Thm[]): GoalTactic =>
   thenGoal(normHhfTac(limits), (index) =>
     facts.reduceRight<Tactic>(
@@ -309,7 +297,6 @@ const factTac = (limits: Limits, facts: readonly Thm[]): GoalTactic =>
     ),
   );
 
-// Drule.lift_all: the fact's variables become functions of the goal's parameters.
 const liftAll = (index: number, state: Thm, fact: Thm): Thm => {
   const vars = stripAllVars(stripImpPrems(state.prop)[index - 1]);
   const names = variantList(
@@ -353,8 +340,6 @@ const liftAll = (index: number, state: Thm, fact: Thm): Thm => {
   );
 };
 
-// Local_Defs.meta_rewrite_conv: object-level equations and implications become meta-level ones,
-// and Drule.equals_cong leaves meta-level equations alone.
 export const metaRewriteConv = (context: ProofContext, term: Term): Thm => {
   const defnContext = makeSimpContext(context.limits, context.defnRules);
   return rewriteCterm(
@@ -405,8 +390,6 @@ const rewriteGoalsRule = (limits: Limits, rules: readonly Thm[], state: Thm): Th
     state,
   );
 
-// Local_Defs.gen_unfold: the rules rewrite, then again as abstractions, which unfold the constants
-// they define where they are unapplied.
 const genUnfold =
   (rewrite: (limits: Limits, rules: readonly Thm[], thm: Thm) => Thm) =>
   (context: ProofContext, rules: readonly Thm[], thm: Thm): Thm => {
@@ -480,13 +463,11 @@ const allAssmTac =
           allAssmTac(limits)(index + 1),
         )(state);
 
-// Method.finish of an immediate proof, as qed and by are: assumptions finish the closing step.
 export const finishTac =
   (limits: Limits): Tactic =>
   (state) =>
     mapsSeq(flexflexTac(limits), allAssmTac(limits)(1)(state));
 
-// Seq.REPEAT, depth first.
 const repeat =
   (tactic: ContextTactic): ContextTactic =>
   (state) => {

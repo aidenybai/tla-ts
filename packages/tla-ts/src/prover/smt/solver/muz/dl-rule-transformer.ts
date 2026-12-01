@@ -34,7 +34,6 @@ export const removeDuplicateTails = (tail: RefVector, isNegated: boolean[]) => {
   }
 };
 
-// Plugins with the same priority keep the order they were registered in.
 export const transformRules = (context: DatalogContext, plugins: RuleTransformerPlugin[]) => {
   const ordered = plugins
     .map((plugin, index) => ({ plugin, index }))

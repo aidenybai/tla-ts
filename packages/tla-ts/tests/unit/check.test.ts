@@ -2160,8 +2160,6 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
-  // C's lazy function keeps k, which Init forces first, where nothing is assigned, and ENABLED
-  // forces again under another control, as TLC's LazyValue evaluates again in its context.
   it("evaluates a LET definition again under ENABLED in its own context after it holds a value", async () => {
     const result = await check({
       source:
@@ -2267,7 +2265,6 @@ ASSUME TLCFP(a) = -887695703
       "error",
       'Attempted to check equality of integer 1 with non-integer:\n"a"',
     ]);
-    // The call stack is what the replay of the failure finds.
     expect(result.failure?.callStack?.length).toBeGreaterThan(0);
   });
 
@@ -2533,8 +2530,6 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
-  // Tool#getActionsAppl splits an action at the values of arguments that SANY gives constant level,
-  // each LET definition at the level of its own body, though the two LETs name the same k.
   it.each([
     ["x # 1", "A(1) line 4, col 9 to line 4, col 14 of module M"],
     ["x < 2", "A line 6, col 28 to line 6, col 31 of module M"],
@@ -2657,7 +2652,6 @@ ASSUME TLCFP(a) = -887695703
   });
 
   describe("evaluates a tuple of more values than a function takes parameters", () => {
-    // Each read of a definition's value is a value that the generated function takes.
     const tuple = `<<${Array.from({ length: 70_000 }, () => "One").join(", ")}, "last">>`;
 
     it("agrees with TLC", async () => {
@@ -2676,7 +2670,6 @@ ASSUME TLCFP(a) = -887695703
       expect(result.status).toBe("invariant-violation");
     });
 
-    // Under the limit the generated function evaluates the tuple, and over it the interpreter.
     const getReads = (count: number) =>
       `<<${Array.from({ length: count }, () => "One").join(", ")}, "last">>`;
     const definitions = `One == 1\nUnder == ${getReads(9_900)}\nOver == ${getReads(12_000)}`;

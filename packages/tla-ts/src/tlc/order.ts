@@ -40,20 +40,14 @@ export interface SymbolTable {
   inserted: SymbolEntry[];
   ownStart: number;
   enumerate: () => SymbolEntry[];
-  // A table that starts as this one is, which neither changes for what the other puts.
   fork: () => SymbolTable;
 }
 
-// The context of a module as its builtins and the modules it extends first leave it, which a check
-// of a group's base records for its root and its own module, so that the check of a file of the
-// group whose module extends the same modules first starts from a fork of it.
 interface ContextStart {
   extended: readonly string[];
   table: SymbolTable;
 }
 
-// The contexts that a group's base built, which the check of each file of the group reads: those
-// of the modules that every file's spec extends, by name, and the starts of the others.
 export interface SharedContexts {
   tables: ReadonlyMap<string, SymbolTable>;
   starts: ReadonlyMap<string, ContextStart>;
@@ -70,15 +64,11 @@ interface ParsedModule {
   texts?: ModuleTexts;
 }
 
-// The texts that a module's tokens add to TLC's order of strings: the texts it parses and its string
-// literals, in the order they come, either list free to leave out a text that came before.
 export interface ModuleTexts {
   parsed: readonly string[];
   strings: readonly string[];
 }
 
-// A module of the module set read once from its file, with its text and the text the loader gave
-// for it.
 interface ModuleFile extends ParsedModule {
   text: string | undefined;
   loaded: string | undefined;
@@ -86,10 +76,6 @@ interface ModuleFile extends ParsedModule {
 
 type ModuleLoader = ((name: string) => string | undefined) | undefined;
 
-// A module that a compiler hands a check already read into its tokens and syntax tree. When SANY's
-// checks accepted its names and levels, levels holds the levels they found for each of its
-// definitions, so that a check links it as it is. values holds what its definitions without
-// parameters evaluate to as a check starts, where every check that links it starts them alike.
 export interface PreparedModule {
   name: string;
   text: string;
@@ -122,9 +108,6 @@ const CANONICAL_OPERATORS = new Map(
 
 const getCanonicalName = (name: string) => CANONICAL_OPERATORS.get(name) ?? name;
 
-// A table as SANY's Context's Java Hashtable holds it: each bucket's entries, the newest last, and
-// its keys. A fork shares the buckets and keys it starts with, and each table that shares a bucket
-// copies it before it puts into it.
 const createSymbolTable = (
   start = {
     buckets: Array.from({ length: 11 }, (): SymbolEntry[] => []),
@@ -136,7 +119,6 @@ const createSymbolTable = (
 ): SymbolTable => {
   let buckets = start.buckets;
   let threshold = start.threshold;
-  // Whether each bucket is this table's own, which it puts into without a copy.
   let ownBuckets = new Uint8Array(buckets.length).fill(start.isForked ? 0 : 1);
   let sharedKeys = start.sharedKeys;
   let keys = new Set<string>();
@@ -214,8 +196,6 @@ const TOKEN_KINDS: Token["kind"][] = [
   "End",
 ];
 
-// The tokens of a module as TLC's order reads them, by index, in flat arrays, which hold a
-// fraction of the memory that a module's millions of token objects take.
 class TokenList {
   readonly kinds: Uint8Array;
   readonly texts: string[];
@@ -303,7 +283,6 @@ const getDeclaredName = (tokens: TokenList, start: number) => {
   return { name: first, end: close + 1 };
 };
 
-// The kind of symbol that each declaring keyword declares.
 const DECLARATION_KINDS = new Map<string, SymbolKind>([
   ["CONSTANT", "constant"],
   ["CONSTANTS", "constant"],
@@ -424,7 +403,6 @@ export const getParsedTexts = (tokens: Token[]) => getTokenTexts(listTokens(toke
 
 const getModuleName = (tokens: TokenList) => tokens.getText(2);
 
-// The texts of a list's string literals, in their order.
 const getStrings = (tokens: TokenList) => {
   const strings: string[] = [];
   for (let index = 0; index < tokens.length; index++) {
@@ -479,9 +457,6 @@ const readModuleText = (
   };
 };
 
-// The modules TLC reads for a spec: the root module, TLC's standard modules, the files the loader
-// returns, the modules that follow the root module, and the modules nested in any of these. A
-// module without a source has no tokens.
 const createModuleSet = (
   source: string | Module,
   loadModule: ModuleLoader,
@@ -539,7 +514,6 @@ const createModuleSet = (
     const preparedModule = prepared.find((item) => item.name === name);
     const getLoaded = () =>
       name === undefined ? undefined : (preparedModule?.text ?? loadModule?.(name));
-    // A prepared module's text, which a tree prints only where something reads it.
     const getText = () =>
       name === undefined
         ? rootText
@@ -594,8 +568,6 @@ const createModuleSet = (
   return {
     getParsed: (name: string | undefined): ParsedModule =>
       (name === undefined ? undefined : nestedModules.get(name)) ?? getFile(name),
-    // The module of the file read for name, or of another text for it, such as a version's
-    // standard module, read apart.
     getModule: (name: string | undefined, text: string) => {
       const file = getFile(name);
       return file.text === text ? file.getModule() : readModuleText(text).getModule();
@@ -629,7 +601,6 @@ const internStrings = (module: Module, intern: (text: string) => void) =>
     if (unit.kind === "Assumption") internExpressionStrings(unit.assumption.expression, intern);
   });
 
-// The contexts of the modules, from those that a check of a group's base built.
 const createContexts = (
   getParsed: ModuleSet,
   shared: SharedContexts = { tables: new Map(), starts: new Map() },
@@ -656,8 +627,6 @@ const createContexts = (
           : [],
       ),
     );
-    // A module without source text, such as one tla-ts compiles from TypeScript, declares what its
-    // units declare.
     if (tokens.length === 0) {
       module.units.forEach((moduleUnit) => {
         if (
@@ -768,10 +737,8 @@ const createContexts = (
   };
 
   const contexts = new Map<string, SymbolTable>();
-  // The number of entries that each context took from its group's start, by module name.
   const startLengths = new Map<string, number>();
-  // SANY copies the builtins into a file module's context, but an inner module's context starts
-  // empty, and then the contexts of the modules it extends.
+  // SANY copies the builtins into a file module's context, but not into an inner module's.
   const putStart = (table: SymbolTable, unit: ParsedModule, extended: readonly string[]) => {
     if (!unit.isNested) {
       SANY_BUILTINS.toReversed().forEach((builtin) =>
@@ -811,9 +778,6 @@ const createContexts = (
       getContext(name);
       return startLengths.get(name ?? "");
     },
-    // The contexts that the check of each file of a group whose base this is reads: those of the
-    // modules but the root and ownModule, and the starts of those two, from their builtins and the
-    // modules they extend before ownModule.
     getSharedContexts: (ownModule: string): SharedContexts => {
       getContext(undefined);
       return {
@@ -860,7 +824,6 @@ const getStringOrder = (
     internConfigValue(constant.value);
   });
   TLC_STARTUP_STRINGS.forEach(intern);
-  // A file that is one module, as a prepared module is, is its own unit.
   const getUnitParsedTexts = (name: string | undefined) =>
     getParsed(name).texts?.parsed ?? getTokenTexts(getUnitTokens(name));
   const getUnitStrings = (name: string | undefined) =>
@@ -988,15 +951,12 @@ export interface TlcOrder {
   ) => string[];
   getDeclarationOrder: (kind: "variable" | "constant", module?: string) => string[];
   getDefinitionOrder: (module: string | undefined) => string[];
-  // The definitions of a module's context after those it took from its group's start, or undefined
-  // where it took none.
   getDefinitionsAfterStart: (module: string | undefined) => string[] | undefined;
   getInstanceDeclarations: (module: string) => string[];
   getInstanceDefinitions: (module: string) => string[];
   hasInstancedDefinition: (module: string) => boolean;
   getInnerModuleOrder: (module: string | undefined) => string[];
   createDefinitionOrder: () => (name: string | undefined) => string[];
-  // The contexts that the check of each file of a group whose base this check is reads.
   getSharedContexts: (ownModule: string) => SharedContexts;
   getModule: (name: string | undefined, source: string) => Module;
   parseFile: (source: string, name: string) => Module;
@@ -1004,8 +964,6 @@ export interface TlcOrder {
   getPreparedModule: (name: string) => PreparedModule | undefined;
 }
 
-// The orders of a spec's modules, with the contexts of a group's base's modules, which their own
-// modules make in each spec alike.
 export const createTlcOrder = (
   source: string | Module,
   loadModule: ModuleLoader,

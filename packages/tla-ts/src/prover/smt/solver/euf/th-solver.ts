@@ -27,7 +27,6 @@ export class TrailStack {
   }
 }
 
-// A th_explain: the literals and equalities that explain a propagation or a conflict.
 export interface ThExplain {
   readonly lits: readonly number[];
   readonly eqs: readonly (readonly [Enode, Enode])[];

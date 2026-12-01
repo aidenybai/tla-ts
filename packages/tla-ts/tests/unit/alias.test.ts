@@ -226,11 +226,6 @@ describe("ALIAS matches TLC", () => {
     );
   });
 
-  // TLC names the fields of an ALIAS that is a function, not a record, as FcnRcdValue.toRcd
-  // normalizes it, in the order of its strings, which TLC ranks by when it first read each, as
-  // Names reads "alpha" before Alias reads "zeta". It names a record's in the order it was written.
-  // Real TLC prints alpha = 10 before zeta = 0 for the function, and zeta = 0 before alpha = 10
-  // for the record.
   it.each([
     ['("zeta" :> x) @@ ("alpha" :> x + 10)', ["alpha = 10", "zeta = 0"]],
     ["[zeta |-> x, alpha |-> x + 10]", ["zeta = 0", "alpha = 10"]],

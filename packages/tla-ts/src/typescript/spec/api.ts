@@ -9,11 +9,6 @@ import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
 import type { JsTlaRuntime } from "./prepare";
 
-// The steps of a script's spec as the API checks it: the spec keeps one state, the script's end, as
-// the CLI's does, so that a check of a script that ends reports that state rather than none. A
-// script that throws fails the check as it starts, with the message of the error it threw, or the
-// thrown value as a string, and one that leaves a promise rejected with no handler fails with
-// today's message for it.
 const SCRIPT_STEPS =
   foldNames(String.raw`ScriptCharacter == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
 RECURSIVE ScriptText(_)
@@ -37,8 +32,6 @@ Init ==
 Next == UNCHANGED programDone
 Spec == Init /\ [][Next]_vars`);
 
-// A declaration at the top level of the file, by where its text is, with the definitions of the
-// program's code that it compiles to.
 export interface SourceRegion {
   name: string;
   start: number;
@@ -48,17 +41,9 @@ export interface SourceRegion {
 
 export interface JsTlaCompiled extends CompiledSpec {
   regions: SourceRegion[];
-  // The characters of the text of the program's code, which prints only on demand.
   codeLength: number;
 }
 
-// What compile gives on JS.tla: a script's spec, which runs it as Node does, or a model's, whose
-// steps call its exported functions, whose frame TypeScript's types give with its declaration
-// files, parsed once in library by a host that compiles many models. A program runs on the host's
-// files, or on those that the options pass, with the file's own source at its path, as on a host
-// without a file system, such as a browser, which loads the file by its extension, its package's
-// type and its syntax, as Node loads a file, or on the system that a host gives, such as one that
-// records the files that the program reads.
 export const compileJsTla = (
   options: CompileOptions,
   runtime: JsTlaRuntime,
@@ -72,7 +57,6 @@ export const compileJsTla = (
 ): JsTlaCompiled => {
   const fileName = options.fileName ?? "spec.ts";
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
-  // A module whose exported functions the model calls none of runs as a script.
   const model = isScript(sourceFile)
     ? undefined
     : compileModelToJsTla(options.source, fileName, runtime, library, true, undefined, system);
@@ -98,8 +82,6 @@ export const compileJsTla = (
     loadModule: spec.loadModule,
     preparedModules: spec.preparedModules,
     codeLength: spec.codeLength,
-    // The program's code is of the file as tla-ts rewrote it, so a region finds its declaration in
-    // the file's own text by the first name it declares.
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

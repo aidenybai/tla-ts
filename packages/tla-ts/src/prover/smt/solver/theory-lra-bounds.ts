@@ -57,7 +57,6 @@ export abstract class TheoryLraBounds extends TheoryLraInternalize {
     return true;
   }
 
-  // mk_ge of theory_lra: the atom of an objective bound, without the enode of its term.
   protected mkObjectiveBound(
     atom: number,
     thVar: number,

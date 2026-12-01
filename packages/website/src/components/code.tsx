@@ -18,7 +18,6 @@ import { Tooltip } from "@/components/ui/tooltip";
 const NO_MARKS: Mark[] = [];
 const NO_COLORS = {};
 const NO_PATH: SearchState[] = [];
-// Hundreds of rows added at once hold the page still for half a second.
 const MORE_ROWS_PER_FRAME = 40;
 
 interface Expanded {
@@ -48,12 +47,9 @@ const codeContext = createPartsContext<CodeState>("Code.Root");
 
 interface RootProps {
   source: Source;
-  // The rows shown of the source, where they are not its lines one by one.
   rows?: OutputRow[];
-  // The most rows shown until the reader asks for the rest with Code.More.
   limit?: number;
   onToggleFold?: (name: string) => void;
-  // Each line's marks, which tint on hover and flash as code comes into view.
   lineMarks?: Mark[][];
   colors?: Record<string, string>;
   activeLine?: number;
@@ -74,7 +70,6 @@ const CodeRoot = (props: RootProps) => {
     [props.rows, lines],
   );
   const limit = props.limit ?? rows.length;
-  // Other code starts within the limit again.
   const [expanded, setExpanded] = useState<Expanded>();
   if (expanded && expanded.code !== code) setExpanded(undefined);
   const isExpanded = expanded?.code === code;
@@ -187,7 +182,6 @@ const CodeContent = () => {
     <code
       ref={contentRef}
       data-hovering-name={hoveredName === undefined ? undefined : ""}
-      // Code that grows under a pointer at rest is not hovered until the pointer moves.
       onPointerMove={(event) => {
         if (event.movementX === 0 && event.movementY === 0) return;
         if (!(event.target instanceof HTMLElement)) return setHoveredName(undefined);
@@ -258,7 +252,6 @@ const CodeActions = (props: ActionsProps) => {
 interface RunProps {
   isRunning: boolean;
   isDone: boolean;
-  // Whether running is the next thing to do, which draws the eye to the button.
   isSuggested?: boolean;
   onRun: () => void;
 }

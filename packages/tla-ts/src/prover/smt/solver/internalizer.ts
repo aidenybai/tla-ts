@@ -108,8 +108,6 @@ export const BV_THEORY = 1 << 31;
 export const UNDO_ADD_EQ = 8;
 export const UNDO_TH_VAR = 9;
 
-// func_decl_info::is_flat_associative of a commutative declaration. cg_table::mk_table_for gives
-// such a declaration the n-ary table, not the binary commutative one.
 const isFlatAssociativeDecl = (manager: AstManager, decl: number) => {
   switch (manager.funcDecls[decl].op) {
     case OP_AND:
@@ -742,7 +740,6 @@ export abstract class Internalizer {
     return family === FAMILY_BASIC || family === FAMILY_USER;
   }
 
-  // Internalizes bottom up in topological order, so the recursion of internalizeRec stays shallow.
   private internalizeDeep(exprs: readonly number[]) {
     const manager = this.manager;
     const isDeep = (expr: number) =>

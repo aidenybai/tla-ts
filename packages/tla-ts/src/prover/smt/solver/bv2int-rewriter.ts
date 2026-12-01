@@ -495,7 +495,6 @@ export class Bv2IntRewriter extends RewriterTpl {
         this.mkExtend(1, aligned[1], false),
       ]);
     }
-    // ite(bv1 == b[n-1:n-1], bv2int(b[0:n-2]) - 2^{n-1}, bv2int(b[0:n-2]))
     if (manager.getOp(expr) !== OP_ITE) return undefined;
     const [condition, thenExpr, elseExpr] = manager.getArgs(expr);
     if (manager.getOp(condition) !== OP_EQ || manager.getOp(thenExpr) !== OP_SUB) return undefined;

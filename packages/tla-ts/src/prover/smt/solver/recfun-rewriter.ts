@@ -17,7 +17,6 @@ const getRhs = (manager: AstManager, decl: number) => manager.recFunDefs.get(dec
 const isFunMacro = (manager: AstManager, decl: number) =>
   manager.recFunDefs.get(decl)?.cases.length === 1;
 
-// Leaves cycles through unconditional bodies to the resource-limited theory solver.
 const isOnMacroCycle = (manager: AstManager, decl: number) => {
   const todo = [decl];
   const visited = new Set(todo);
@@ -87,8 +86,6 @@ export const isRecFunWithGroundRecursionArgs = (manager: AstManager, expr: numbe
   return hasDecreasing;
 };
 
-// recfun_rewriter::mk_app_core, which unfolds a body with uninterpreted functions only with
-// unfold_recursive_functions, which only the model evaluator sets.
 export const mkRecFunApp = (
   manager: AstManager,
   decl: number,

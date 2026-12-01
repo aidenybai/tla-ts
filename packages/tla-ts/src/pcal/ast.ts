@@ -579,8 +579,7 @@ export const substitutePcalExpr = (
         : findNextInstance(expr, names[nearest.index], newPosition);
     next.forEach((position, index) => {
       if (index === nearest.index || position === undefined || newPosition === undefined) return;
-      // HACK: TLAExpr.substituteForAll dereferences afterNextPos without checking for null, which
-      // throws a NullPointerException when the substituted token ends the expression.
+      // HACK: TLAExpr.substituteForAll throws an NPE when the substituted token ends the expression.
       if (afterNext === undefined) {
         throw new PcalRuntimeError("NullPointerException: TLAExpr.substituteForAll");
       }

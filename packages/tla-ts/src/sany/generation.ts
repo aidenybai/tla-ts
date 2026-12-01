@@ -119,7 +119,6 @@ export interface ModuleGeneration {
   contexts: Context[];
   currentModule: ModuleNode;
   curLevel: number;
-  // A module's inner modules share its Generator, so its RECURSIVE counters too.
   recursion: Recursion;
   functions: { name: string; node: OpApplNode }[];
   exceptStack: OpApplNode[];

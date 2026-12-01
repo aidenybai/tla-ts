@@ -1079,8 +1079,7 @@ export class Simplifier {
     }
   }
 
-  // tmp_clause::set computes the approximation only when it allocates the clause, so every later
-  // binary is filtered with the approximation of the first one.
+  // Z3 filters every later binary with the approximation of the first one.
   private setDummy(first: number, second: number, isLearned: boolean) {
     const arena = this.solver.arena;
     const previousArena = this.dummyArena;

@@ -386,7 +386,7 @@ const getPositions = (source: string) => {
   return { lines, columns };
 };
 
-// JavaCC places the end of the file at the file's last character.
+// SANY's JavaCC lexer places the end of the file at the file's last character.
 export const getEndOfFile = (source: string) => {
   const positions = getPositions(source);
   return {

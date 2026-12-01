@@ -31,7 +31,7 @@ const getPowerOfTwoMultiple = (value: bigint) => {
   return count;
 };
 
-// An inexact root comes out one too large, as the callers expect.
+// In Z3's mpf, an inexact root comes out one too large, as the callers expect.
 const getRoot = (value: bigint) => {
   if (value < 2n) return { root: value, isExact: true };
   let low = 1n;
@@ -644,7 +644,6 @@ export const mpfRem = (first: Mpf, second: Mpf): Mpf => {
   return result;
 };
 
-// The callers rule out the unspecified min and max of zeros of different signs.
 export const mpfMaximum = (first: Mpf, second: Mpf) =>
   isNan(first)
     ? copy(second)

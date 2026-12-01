@@ -49,7 +49,7 @@ class QuasiMacros {
     this.newEqs = new RefVector(manager);
   }
 
-  // A term reached a second time counts again, and a third time not.
+  // In Z3, a term reached a second time counts again, and a third time not.
   private findOccurrences(expr: number) {
     const manager = this.manager;
     const visitedOnce = new Set<number>();
@@ -121,7 +121,6 @@ class QuasiMacros {
     return undefined;
   }
 
-  // The macro comes with a reference, which the caller releases, and -1 is no macro.
   private toMacro(quantifier: number, macro: QuasiMacro) {
     const manager = this.manager;
     const data = manager.getQuantifier(quantifier);

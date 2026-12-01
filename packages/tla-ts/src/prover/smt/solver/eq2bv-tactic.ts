@@ -105,7 +105,6 @@ export const createEq2BvTactic = (manager: AstManager) => (goal: Goal) => {
     manager.isNumeral(constant) &&
     isUnsigned(manager.getRationalValue(constant)) &&
     !nonFd.has(expr);
-  // is_bound: a lower bound c <= x, then an upper bound x <= c, gives x.
   const getBoundVar = (form: number) => {
     const op = manager.getOp(form);
     if ((op !== OP_LE && op !== OP_GE) || manager.getNumArgs(form) !== 2) return -1;

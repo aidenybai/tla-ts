@@ -33,9 +33,6 @@ import {
 } from "./values";
 import { CHECK_STACK_MB } from "./worker";
 
-// A thread of a check's successor workers (see successor-workers.ts): the supervisor, which starts
-// the workers and marks each one gone as it ends, out of memory too, which the search, blocked as it
-// waits, can't hear of itself; or a worker.
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
 
@@ -58,7 +55,6 @@ const supervise = (data: SupervisorData) => {
       workerData: { start: data.start, port, worker } satisfies WorkerData,
       transferList: [port],
       resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: data.heapLimitMb },
-      // The check prints what the program prints, so a worker's own output goes nowhere.
       stdout: true,
       stderr: true,
     });
@@ -86,7 +82,6 @@ const work = async (data: WorkerData) => {
   const compiled = await compileTypeScriptFile(start.programPath, start.settings.maxSetSize);
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
-  // Whether the expansion under way printed, or warned, which the search would show as it expands.
   let isShown = false;
   const created = createCheckEnvironment(
     start.config,
@@ -116,8 +111,6 @@ const work = async (data: WorkerData) => {
     specification.instanceActions,
   );
   const next = search.spec.next;
-  // The worker ranked the strings that the search ranked as it started, before those it ranked
-  // since, unless their starts differ, where the worker leaves the search to itself.
   const ranked = getRankedStrings();
   if (
     next === undefined ||
@@ -148,7 +141,6 @@ const work = async (data: WorkerData) => {
     Atomics.store(control, claimWord, -1);
     notify(control, RESULTS);
   };
-  // The next state that no one has taken, once the search publishes it, or -1 once it stops.
   const claim = () => {
     for (;;) {
       if (Atomics.load(control, STOPPED) === 1) return -1;
@@ -227,7 +219,6 @@ const work = async (data: WorkerData) => {
       flags,
     };
     send(result);
-    // An evaluation that threw may leave what it cached half made, and ends the search anyway.
     if (isThrown) end();
   };
   Atomics.store(control, getStatusWord(data.worker), WORKER_READY);

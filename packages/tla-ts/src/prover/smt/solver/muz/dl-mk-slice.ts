@@ -18,7 +18,6 @@ export class MkSlice implements RuleTransformerPlugin {
   private isVarSliceable: boolean[] = [];
   private solvedVars: number[] = [];
   readonly predicates = new Map<number, number>();
-  // slice_model_converter::m_slice2old
   private slice2old: ObjMap<number>;
 
   constructor(private context: DatalogContext) {
@@ -102,7 +101,7 @@ export class MkSlice implements RuleTransformerPlugin {
     }
     if (manager.kinds[expr] === KIND_VAR)
       return { index: manager.values[expr], value: manager.trueExpr };
-    // is_not rebinds the expression to its argument, so the equation under a negation is solved.
+    // Z3's is_not rebinds the expression, so the equation under a negation is solved.
     const atom = manager.isNot(expr) ? manager.getArg(expr, 0) : expr;
     if (atom !== expr && manager.kinds[atom] === KIND_VAR)
       return { index: manager.values[atom], value: manager.falseExpr };
@@ -293,8 +292,6 @@ export class MkSlice implements RuleTransformerPlugin {
     return result;
   }
 
-  // slice_model_converter::operator(): the interpretation of a sliced predicate over the
-  // arguments of the predicate it was sliced from.
   private convertModel(
     model: ProtoModel,
     slice2old: ObjMap<number>,

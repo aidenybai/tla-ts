@@ -98,7 +98,6 @@ export class SmtKernel {
     this.isSetUp = this.context.setupContext(this.setup, isUsingStaticFeatures, this.asserted);
   }
 
-  // context::copy sets up and internalizes a copy as soon as it makes it.
   internalize() {
     this.setupContext(this.setup?.isAutoConfig ?? false);
     this.context.internalizeAssertions(this.asserted);
@@ -108,7 +107,6 @@ export class SmtKernel {
     this.asserted.isPreprocessing = isPreprocessing;
   }
 
-  // context::assert_expr_core counts a step, and drops the formula once the limit is spent.
   assertExpr(expr: number) {
     if (this.context.checkCanceled()) return;
     this.context.popToBaseLevel();

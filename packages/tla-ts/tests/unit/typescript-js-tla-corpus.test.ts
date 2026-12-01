@@ -5,10 +5,6 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, it } from "vite-plus/test";
 
-// The programs of today's compiler's unit tests, each with what Node does with it, checked on
-// JS.tla. A script either runs as Node runs it or throws what Node throws; a model's check finds
-// what today's compiler's found. A case that JS.tla stops on is skipped with its stop.
-
 interface Outcome {
   status: string;
   message: string | undefined;
@@ -17,22 +13,16 @@ interface Outcome {
   trace: Record<string, string>[] | undefined;
 }
 
-// A run's program is its group's source, or that with one replacement made, or its own source.
 interface Run {
   name: string;
   source?: string;
   replace?: [string, string];
   stop?: string;
-  // Whether JS.tla takes longer to check the run than a unit test may take.
   isSlow?: boolean;
-  // Where JS.tla gives another result than Node, what of JS.tla is wrong, so that the run's test
-  // fails until JS.tla is fixed.
   wrong?: string;
 }
 
 interface ScriptRun extends Run {
-  // What Node's process throws, as the check's failure shows it: an error's message, or the
-  // value as a string, or the message of a promise that rejects with no handler.
   thrown?: string;
 }
 
@@ -44,7 +34,6 @@ interface ModelRun extends Run {
   failure?: string[];
 }
 
-// The runs of one of today's compiler's describes, on one file of one kind.
 interface Group<T extends Run> {
   name: string;
   fileName?: string;
@@ -78,7 +67,6 @@ interface Corpus {
   models: Group<ModelRun>[];
 }
 
-// Shows a value as text, in each script that checks an expression's or the statements' result.
 const SHOWN = `const getQuoted = (text: string) =>
   JSON.stringify(text).replace(/[^ -~]/g, (unit) => \`\\\\u\${unit.charCodeAt(0).toString(16).padStart(4, "0")}\`);
 const getShown = (value: unknown, seen: unknown[] = []): string => {
@@ -107,9 +95,6 @@ const corpus: Corpus = JSON.parse(
   readFileSync(join(PACKAGE, "tests/fixtures/typescript/js-tla-corpus.json"), "utf8"),
 );
 
-// JS.tla's evaluation nests deeper than a test's stack, so checks run on workers with a 256 MB
-// stack, each of which prepares JS.tla's runtime once. A script's
-// steps fail with what it threw: an error's message, or the value as a string.
 const WORKER = String.raw`const { register } = require("node:module");
 const { parentPort, workerData } = require("node:worker_threads");
 // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
@@ -197,7 +182,6 @@ const ready = Promise.all(
       }),
   ),
 );
-// Each worker prepares the runtime before its first check, which takes longer than a check.
 beforeAll(() => ready, 120_000);
 
 interface Program {
@@ -207,7 +191,6 @@ interface Program {
   isModel: boolean;
 }
 
-// Checks a program on the first worker that is free. A fixture's file name is the package's.
 const checkProgram = (program: Program) =>
   new Promise<Outcome>((resolve) => {
     const id = pending.length;
@@ -237,11 +220,9 @@ const getFailure = (text: string) =>
 
 const SLOW = "JS.tla takes longer to check it than a unit test may take";
 
-// Whether JS.tla stops on a case where the corpus records that it stops.
 const isStopped = (outcomes: Outcome[], stop: string | undefined) =>
   stop !== undefined && outcomes.some((outcome) => outcome.message?.includes(stop) === true);
 
-// The script that checks a shown result, which fails with what it shows of the value otherwise.
 const getShownSource = (body: string, value: string, shown: string) =>
   `"use strict";\n${SHOWN}\n${body}\nconst shownText = getShown(${value});\nif (shownText !== ${JSON.stringify(shown)}) throw new Error(shownText);\n`;
 

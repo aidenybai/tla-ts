@@ -315,7 +315,6 @@ export class Fpa2BvRewriter extends RewriterTpl {
     );
   }
 
-  // The result comes with a reference, which the caller releases.
   convert(theoryRewriter: Rewriter, expr: number) {
     const manager = this.manager;
     const sort = manager.sorts[expr];

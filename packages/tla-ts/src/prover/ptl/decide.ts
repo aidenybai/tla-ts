@@ -1,7 +1,6 @@
 import type { DecideOptions, Verdict } from "../verdict";
 import { getSatisfiability, type BinaryKind, type PtlFormula } from "./tableau";
 
-// ptl_to_trp's binary operators, from the loosest.
 const BINARY_LEVELS = [
   new Map<string, BinaryKind>([["until", "Until"]]),
   new Map<string, BinaryKind>([["unless", "Unless"]]),
@@ -38,7 +37,6 @@ const RESERVED = /^(skolem|hidden|constant|NV_V\w*|NVV\w*)$/;
 
 const MAX_LS4_IDENTIFIER = 31;
 
-// ptl_to_trp and LS4 reach no verdict on text that this reads as undefined.
 const parseLs4 = (text: string): PtlFormula | undefined => {
   const tokens = text.replace(/;.*/g, "").match(/<=>|<->|=>|->|[A-Za-z]\w*|\S/g) ?? [];
   let position = 0;
@@ -60,13 +58,11 @@ const parseLs4 = (text: string): PtlFormula | undefined => {
     const prefix = PREFIX_OPERATORS.get(token);
     if (prefix !== undefined) {
       const body = parsePrefix();
-      // ptl_to_trp does not translate the past operators.
       return body === undefined || prefix === "Past" ? undefined : { kind: prefix, body };
     }
     if (token === "!" || token === "?") {
       if (tokens[position++] !== "[") return undefined;
       const variables = takeList();
-      // foyacc.mly checks only that the last variable of the list is uppercase.
       return variables !== undefined &&
         /^[A-Z]/.test(variables[variables.length - 1]) &&
         tokens[position++] === "]"
@@ -78,7 +74,6 @@ const parseLs4 = (text: string): PtlFormula | undefined => {
       return tokens[position++] === ")" ? inner : undefined;
     }
     if (token === "True" || token === "False") return { kind: "Constant", value: token === "True" };
-    // LS4 reads no predicate with arguments and no identifier longer than 31 characters.
     return isIdentifier(token) && tokens[position] !== "(" && token.length <= MAX_LS4_IDENTIFIER
       ? { kind: "Atom", name: token }
       : undefined;

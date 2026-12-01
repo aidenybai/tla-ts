@@ -154,7 +154,6 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     options.coverage !== undefined ||
     options.maxStoredValues !== undefined ||
     options.isContinued === true ||
-    // A compiled program's search computes successors on workers of its own.
     options.programPath !== undefined ||
     config.view !== undefined ||
     config.periodic !== undefined ||

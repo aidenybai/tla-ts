@@ -1,5 +1,3 @@
-// This strategy skips elim-uncnstr's elimination and the simplifier's local_ctx option, as they
-// change almost none of tlapm's obligations.
 import type { AstManager } from "./ast";
 import { ctxSimplify } from "./ctx-simplify";
 import { collectUnconstrained, disableQuantified } from "./elim-uncnstr";

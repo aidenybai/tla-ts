@@ -10,8 +10,6 @@ const run = (lines: string[]) => {
   return output.join("\n").split("\n");
 };
 
-// The expected outputs are Z3 5.3.2's. spacer.use_iuc is off where Z3's lemma is an interpolant,
-// which the port's subset cores do not produce.
 describe("the model of a Horn goal", () => {
   it("is the invariant spacer found", () => {
     expect(

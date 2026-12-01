@@ -1,6 +1,3 @@
-// The port parses no polymorphic axioms, so the theory never has instances to assert. It still
-// assumes a fresh constant whenever formulas were asserted since its last assumption, which takes a
-// fresh name and a Boolean variable as Z3's does.
 import { FAMILY_POLY, SORT_BOOL } from "./ast";
 import type { Context } from "./context";
 import { Theory } from "./theory";

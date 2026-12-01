@@ -2405,8 +2405,6 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
     },
   );
 
-  // The ENABLED of R(1) makes its parameters non-Leibniz in F, among them X's i, which reaches R
-  // from Q, but F's i is another parameter of the same name, so TLC accepts F as Op.
   it.each(["i", "j"])(
     "accepts an operator whose formal shares a recursive member's parameter's name, as TLC does, where X's is %s",
     async (name) => {

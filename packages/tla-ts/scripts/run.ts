@@ -2,8 +2,6 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
 const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
-// `--build <directory>` builds the script into that directory, with the graphs it reads written in,
-// and runs nothing, for runs that start the bundle themselves, with the node on the PATH.
 const buildIndex = process.argv.indexOf("--build");
 const buildDirectory = buildIndex === -1 ? undefined : process.argv[buildIndex + 1];
 const OUT_DIRECTORY = join(PACKAGE_DIRECTORY, buildDirectory ?? ".scripts");
@@ -33,7 +31,6 @@ const build = spawnSync(
   { cwd: PACKAGE_DIRECTORY, stdio: ["ignore", "ignore", "inherit"] },
 );
 if (build.status !== 0) process.exit(build.status ?? 1);
-// JS.tla's runtime is prepared on the host that runs the bundles, as its realm is the host's.
 const runtimeGraph = spawnSync(
   "node",
   ["--stack-size=4000", join(OUT_DIRECTORY, "js-tla-graph.js"), OUT_DIRECTORY],

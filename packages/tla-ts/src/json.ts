@@ -218,7 +218,7 @@ const openLikeNio = <Result>(open: () => Result) => {
   }
 };
 
-// Files.newBufferedWriter writes the text over the start of a file that it neither truncates nor appends to.
+// TLC writes over the start of a file that it neither truncates nor appends to.
 const serializeWithOptions = (
   files: FileSystem,
   path: string,

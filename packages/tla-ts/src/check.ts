@@ -187,11 +187,7 @@ export interface CheckOptions {
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
   coverage?: number;
-  /**
-   * The most values a check stores before it stops with TlaStoreLimitError: each state's variables
-   * and one more, and each element, domain entry and range entry of the sets and functions that its
-   * states hold and no state before held.
-   */
+  /** The most values a check stores before it stops with TlaStoreLimitError. */
   maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
@@ -487,7 +483,6 @@ const searchStates = (
       : options.config;
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
-  // The modules and classes the check loads, which its successor workers load as it did.
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
   const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
@@ -618,7 +613,6 @@ const searchStates = (
     specification.runtimeInvariants,
     specification.instanceActions,
   );
-  // A set of small integers on the tier is a 31-bit mask, which a lower bound could overflow.
   const isTierBounded = options.maxSetSize === undefined;
   const findViolatedAssumption = () =>
     findAssumptionViolation(
@@ -631,8 +625,6 @@ const searchStates = (
     config.possible.length > 0 ||
     (options.moduleOperators ?? []).some((operator) => operator.kind === "postcondition") ||
     options.traceSpec?.traceFile !== undefined;
-  // A postcondition reads the statistics and the counterexample once the search ends, which the
-  // tier's search gives as the interpreter's would, but the possible states need every state seen.
   const isTypedSearchable = config.possible.length === 0;
   const tracedSteps = new WeakMap<TraceStep, TracedStep>();
   const getStepState = (step: TraceStep) => tracedSteps.get(step)?.state ?? step.state;
@@ -873,10 +865,6 @@ const searchStates = (
       isConstrained: search.isConstrained,
     });
   }
-  // The steps of Next answer a fair action that Next splits into only where they are the steps
-  // that ENABLED and the action would find again: with no coverage, symmetry or view, and a Next
-  // whose evaluation shows nothing when it runs again. An Assert that would fail there fails in
-  // Next first.
   const isStepTaken =
     !coverage && !search.isSymmetric && !search.isViewed && !search.isNextReplayed;
   const liveness = withLivenessExitCode(() =>
@@ -951,7 +939,6 @@ const searchStates = (
                     addGenerated,
                   );
                 }
-                // TableauLiveChecker#addNextState checks the constraints once Tool#getNextStates returns the action's successors.
                 for (let item = 0; item < generated.length; item++) {
                   const successor = generated[item];
                   if (!isComplete(successor)) {
@@ -1172,8 +1159,7 @@ const searchStates = (
       incomplete: error.state,
       isPrintedOnly: true,
     }).trace;
-    // TLCTrace#printTrace prints the successor Tool#getState generates again, which TLCState#equals sorts as it compares it.
-    // Deviation from TLC: TLCState#equals fails on a function of Nat, so TLCTrace#printTrace throws a NullPointerException where tla-ts prints the successor.
+    // Deviation from TLC: printTrace throws an NPE for a successor with a function of Nat.
     for (const value of successor ?? []) if (value !== undefined) getValueHash(value);
     const checked = checkFailedTrace(
       withTrailingOutput(
@@ -1298,7 +1284,6 @@ const searchStates = (
     exploredFingerprintStates.push(fingerprintState);
     runtime.distinctStates++;
   };
-  // TLCExt#getTrace rebuilds through the expanded state only for a successor Worker has written, before its invariants.
   const getTracedParent = (state: Value[], index: number) => {
     if (index !== -1) return parents[index];
     if (current.index === -1) return -1;
@@ -1308,7 +1293,6 @@ const searchStates = (
       findStateIndex(seenStates, getStateHash(unstoredFingerprint), unstoredFingerprint) === -1;
     return isWritten ? current.index : parents[current.index];
   };
-  // Worker hands the liveness checker an unwritten copy of a seen successor, so TLCExt#getTrace extends the expanded state's trace with it.
   const findWrittenIndex = (state: Value[]) => {
     const source = current.livenessSource;
     if (source !== -1 && state === states[source]) return source;
@@ -1410,8 +1394,6 @@ const searchStates = (
     addState(state, fingerprintState, -1, undefined);
     return undefined;
   };
-  // Looks a successor up, where the constraints keep it in the model, as the search does before it
-  // checks the successor.
   const lookUpSuccessor = (state: Value[], successor: Successor) => {
     const isStateInModel = search.satisfiesConstraints(successor.state, state);
     if (isStateInModel) search.trackStatePossible(successor.state);
@@ -1579,10 +1561,6 @@ const searchStates = (
   const assumptionViolation = findViolatedAssumption();
   if (assumptionViolation) return createResult("assumption-violation", assumptionViolation);
   options.onProgress?.({ kind: "initial-states-started" });
-  // A next-state relation that is the constant FALSE leaves every initial state without a successor,
-  // so with deadlock checked the typed tier, which decides only a search that succeeds, would only
-  // search the initial states for the interpreter to search again. A script compiled from
-  // TypeScript runs in its initial state and has no next-state relation.
   const global =
     spec.next?.kind === "Identifier" && spec.scope === undefined
       ? findGlobalName(spec.next.name, environment)
@@ -1633,8 +1611,6 @@ const searchStates = (
     updateRuntimeRatio(periodic, performance.now() - checkedAt);
     return undefined;
   };
-  // The typed tier reports its initial states as it has them, and its progress at TLC's intervals,
-  // so that a long search shows them as TLC does; the interpreter then reports none of them again.
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
@@ -1667,8 +1643,6 @@ const searchStates = (
         options.onProgress?.({ kind: "initial-states-computed", initialStates });
         typedPeriodic = createPeriodicWork();
       },
-      // The tier stores less of a state than the interpreter does, so it counts each state as the
-      // least that the interpreter stores of one: its variables and one more.
       reportProgress: (generatedStates, distinctStates, queuedStates, depth) => {
         checkStored(distinctStates * (environment.variables.length + 1), distinctStates);
         if (typedPeriodic === undefined || performance.now() < typedPeriodic.at) return;
@@ -1855,15 +1829,11 @@ const searchStates = (
   const isNamingEdges = Boolean(
     options.dump?.dot && (options.dump.actionLabels || options.dump.colorize),
   );
-  // Tool's constructor evaluates the bounds and arguments it splits Next on once, which shows when they draw, print or read a register.
   const isNextSplit =
     isNamingEdges ||
     search.isNextReplayed ||
     liveness?.isTakingSteps === true ||
     getDescription().isNextOverlapping;
-  // A check of a compiled program computes the successors of the states it will expand next on
-  // workers, where nothing that it computes from a successor's evaluation as it expands the state,
-  // which a worker computes all at once, could tell the difference.
   let isWorkerStartDue =
     programPath !== undefined &&
     options.maxStoredValues === undefined &&
@@ -2057,8 +2027,7 @@ const searchStates = (
       }
     }).result;
   };
-  // Deviation from TLC: under -continue, TLC's Worker reports a state whose next-state relation failed as deadlocked, or else reports the failure twice as its replay fails again.
-  // Deviation from TLC: under -continue, ModelChecker#doNextEvalFailed rethrows a failed invariant or action property to Worker#doNextFailed, which reports it again with the code of its error.
+  // Deviation from TLC: under -continue it reports a failure twice, or as a deadlock.
   const reportNextStateFailure = (
     error: unknown,
     index: number,
@@ -2082,7 +2051,6 @@ const searchStates = (
     );
     return replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
   };
-  // A state is expanded once Next has taken every step from it.
   const addLiveState = (
     index: number,
     liveSuccessors: LiveSuccessor[],
@@ -2377,16 +2345,12 @@ const searchStates = (
     outDegrees.splice(0, outDegrees.length, ...searched.outDegrees);
     newStateCount = 0;
   };
-  // The tier found a state without successors, or a successor that violates an invariant or an
-  // action property. The interpreter rebuilds the tier's path to it and reports it, as it would after
-  // its own search.
   const path = typed?.deadlock ?? typed?.violation;
   const initialIndex = path ? states.findIndex((state) => path.isPathState(0, state)) : -1;
   if (typed && path && initialIndex !== -1) {
     const steps: { successor: Successor; action: SpecAction | undefined }[] = [];
     const getLastState = () => steps.at(-1)?.successor.state ?? states[initialIndex];
     for (let position = 1; position === steps.length + 1 && position < path.length; position++) {
-      // The interpreter expands only the states it stores, which it has canonicalized.
       canonicalizeState(getLastState());
       forEachActionSuccessor(getLastState(), undefined, (successor, action) => {
         if (!path.isPathState(position, successor.state)) return false;
@@ -2435,8 +2399,6 @@ const searchStates = (
       if (result) return result;
     }
   }
-  // The tier found a behavior that violates a temporal property after its whole search. The
-  // interpreter stores the paths to the lasso's states and reports it, as it would after its own.
   const lassoSteps = new Map<number, { successor: Successor; action: SpecAction | undefined }>();
   for (const entry of typed?.lasso?.states ?? []) {
     const initial = entry.parent === -1 ? states.find(entry.isState) : undefined;
@@ -2448,7 +2410,6 @@ const searchStates = (
     }
     const parent = lassoSteps.get(entry.parent)?.successor.state;
     if (!parent) continue;
-    // The interpreter expands only the states it stores, which it has canonicalized.
     canonicalizeState(parent);
     forEachActionSuccessor(parent, undefined, (successor, action) => {
       if (!entry.isState(successor.state)) return false;
@@ -2484,11 +2445,6 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
-  // The workers start once the search has expanded 64 states for each of them and one waits behind
-  // the one it expands. Each worker takes about as long to start as the check did, and reads each
-  // state it expands in full, which costs more than the expansion where a state is large and quick to
-  // expand: Effect's Schema.ts, whose 256 states of 140,000 objects each expand in 0.4 s, checked in
-  // 242 s alone and 793 s with four workers that started at its 17th state.
   const searchQueue = () => {
     for (
       let index = typedLasso ? states.length : 0;

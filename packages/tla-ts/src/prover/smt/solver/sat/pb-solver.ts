@@ -38,7 +38,6 @@ const getGcd = (first: number, second: number) => {
   return left;
 };
 
-// Literals with their weights, the parallel arrays of a svector<wliteral>.
 interface WLits {
   coeffs: number[];
   lits: number[];
@@ -178,7 +177,6 @@ export class PbSolver implements SatExtension, ConstraintHost {
     }
   }
 
-  // x <=> a*x + B*y >= k splits into k*~x + a*x + B*y >= k and its negation.
   private splitRoot(constraint: Constraint) {
     const weights = this.weights;
     const numLits = 2 * this.solver.numVars();
@@ -1145,7 +1143,6 @@ export class PbSolver implements SatExtension, ConstraintHost {
     list.length = next;
   }
 
-  // A >= k subsumes A + B >= k' when k' + |A'| + |comp| <= k.
   private isCardSubsumed(first: Card, second: Card, complements: number[]) {
     if (second.lit !== NULL_LITERAL) return false;
     const solver = this.solver;
@@ -1292,7 +1289,6 @@ export class PbSolver implements SatExtension, ConstraintHost {
     for (const lit of constraint.lits) weights[lit] = 0;
   }
 
-  // lit <=> the conjunction of the unassigned literals.
   private assertUnconstrained(lit: number, lits: number[]) {
     const solver = this.solver;
     if (lit === NULL_LITERAL) {

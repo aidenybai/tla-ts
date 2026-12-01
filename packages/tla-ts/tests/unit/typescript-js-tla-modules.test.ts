@@ -12,8 +12,6 @@ interface ModuleResult {
   code?: string;
 }
 
-// JS.tla's evaluation nests deeper than a test's stack, so checks run on one worker with a
-// 256 MB stack, which prepares JS.tla's runtime once for them all.
 const worker = new Worker(
   `const { register } = require("node:module");
   const { readFileSync } = require("node:fs");
@@ -66,12 +64,8 @@ const ready = new Promise((resolve) => {
     result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
 });
-// The worker prepares the runtime before the first check, which takes longer than a check.
 beforeAll(() => ready, 60_000);
 
-// Checks a program whose entry is main.js, in a directory of its files, whose package makes each
-// JavaScript file an ES module unless the files give a package.json of their own, as Node runs
-// them.
 const checkModules = (files: Record<string, string>, isModule = true, isCodeReturned = false) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-modules-"));
   directories.push(directory);
@@ -90,8 +84,6 @@ const checkModules = (files: Record<string, string>, isModule = true, isCodeRetu
   });
 };
 
-// Writes a program's files into a directory of their own, and checks the program from entry, as
-// Node runs it, with the status that Node exits with.
 const checkEntry = (files: Record<string, string>, entry: string) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-kinds-"));
   directories.push(directory);
@@ -107,9 +99,6 @@ const checkEntry = (files: Record<string, string>, entry: string) => {
   });
 };
 
-// Writes a program's files into a directory of their own, and checks the program from main.js with
-// the files of candidates, which an import() of a computed string may load, as test262 gives a
-// test its fixtures, with the status that Node exits with.
 const checkCandidates = (files: Record<string, string>, candidates: readonly string[]) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-candidates-"));
   directories.push(directory);
@@ -130,7 +119,6 @@ const checkCandidates = (files: Record<string, string>, candidates: readonly str
 
 const THREW = "the script threw an exception";
 
-// A module whose code throws unless its log, joined, is what's expected.
 const getMain = (imports: string, expected: string) => `${imports}
 const result = log.join();
 if (result !== "${expected}") throw new Error(result);
@@ -316,7 +304,6 @@ describe("compiles modules by specializing JS.tla", () => {
   });
 
   describe("runs import() in the jobs that Node's loader takes", () => {
-    // A module that counts jobs as they run and logs when each import() settles.
     const getImporting = (imports: string, expected: string) => ({
       "main.js": `import "./static.js";
         const log = [];
@@ -445,8 +432,6 @@ describe("compiles modules by specializing JS.tla", () => {
     });
   });
 
-  // Node parses a CommonJS file in its wrapper, whose function takes a return at the file's top
-  // level, and an ES module as a module, where a return there is a SyntaxError.
   describe("parses each file in its own goal, as node --check does", () => {
     const files = {
       "returns.cjs": "module.exports = 1;\nreturn;\nmodule.exports = 2;",
@@ -496,8 +481,6 @@ describe("compiles modules by specializing JS.tla", () => {
     });
   });
 
-  // Node's resolution rejects an import() of a file or a package that it finds none for, with an
-  // error whose properties Node writes, for which a value stands that stops at each use.
   describe("rejects an import() of a module that Node finds none for, as Node does", () => {
     const getFiles = (expected: string, use = "typeof error") => ({
       "package.json": '{ "type": "module" }',
@@ -542,8 +525,6 @@ describe("compiles modules by specializing JS.tla", () => {
     });
   });
 
-  // An import() of a computed string loads a candidate that "./" and its name names, as Node's
-  // resolution finds it, and rejects one of a name that no file of the directory has.
   describe("loads a candidate that an import() of a computed string names, as Node does", () => {
     const getFiles = (expected: string, missing = "./c_FIXTURE.js") => ({
       "package.json": '{ "type": "module" }',
@@ -582,8 +563,6 @@ describe("compiles modules by specializing JS.tla", () => {
     });
   });
 
-  // EvaluateImportCall of the source phase imports proposal rejects its promise where the
-  // specifier's string throws, before the host loads the module.
   describe("rejects an import.source() whose specifier throws, as Node does", () => {
     const getFiles = (expected: string) => ({
       "package.json": '{ "type": "module" }',
@@ -813,9 +792,6 @@ describe("gives a module the part of Node's process and TextEncoder that Effect 
   });
 });
 
-// Node's performance.now, whose name and length a program reads, which it calls on performance,
-// and which throws a TypeError where it's called on another object, so the check stops there, as
-// it does at every other use of the function.
 describe("calls performance.now on performance, and stops at every other use", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -848,9 +824,6 @@ describe("calls performance.now on performance, and stops at every other use", (
   });
 });
 
-// A program replaces the host's clock as Node lets it: performance is an accessor of the global
-// object whose setter keeps the program's value, performance.now and Date.now take the program's
-// functions, and a read of the host's own clock still stops where its time is used.
 describe("reads the clock that a program gives in place of the host's", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -908,9 +881,6 @@ describe("reads the clock that a program gives in place of the host's", () => {
   );
 });
 
-// A global binding that holds the host's performance, which HasBinding and GetBindingValue read
-// natively from the global object's own data property, and a missing one, which reaches the trap
-// of a proxy on the global object's prototype, so that the host's object and the trap still run.
 describe("reads global bindings through the global object and the proxy on its prototype", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -948,8 +918,6 @@ describe("reads global bindings through the global object and the proxy on its p
   });
 });
 
-// The source text of a function of the host, which Node gives as its own code has it, stops, where
-// a proxy would give a native function's text that Node doesn't.
 describe("stops at the source text of the host's functions", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -993,9 +961,6 @@ describe("stops at the source text of the host's functions", () => {
   });
 });
 
-// A function's source text, as Function.prototype.toString gives it, is the text of its file that
-// its code spans, which the program's TLA+ holds, without the text between functions that no
-// function's source text holds, such as a module's comments.
 describe("gives a function's source text as Node does, without the text between functions", () => {
   const LIB = `// A comment \u2713 between declarations, ${"which no function holds ".repeat(20)}
 export async function load(a, b) { return "\u00e9" + a + b; }
@@ -1041,8 +1006,6 @@ const log = [load, Box, Object.getOwnPropertyDescriptor(Box.prototype, "value").
   });
 });
 
-// process.getBuiltinModule, whose name and length are Node's, loads async_hooks, and stops at
-// every other use, such as its prototype, which Node's, an ordinary function, has.
 describe("calls process.getBuiltinModule as Node does, and stops at every other use", () => {
   const getFiles = (expected: string) => ({
     "main.js": getMain(
@@ -1078,10 +1041,6 @@ describe("calls process.getBuiltinModule as Node does, and stops at every other 
   });
 });
 
-// A MessageChannel's port delivers the messages posted to it once it listens, which it does once
-// a program sets its onmessage, in the order the program posted them, each a task of its own after
-// the jobs before it, as a call of onmessage on the port of a MessageEvent of the message's data,
-// as Node's EventTarget dispatches it. A program closes the port, so that Node ends.
 describe("delivers a MessagePort's messages in order, as Node does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -1123,8 +1082,6 @@ describe("delivers a MessagePort's messages in order, as Node does", () => {
     expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 
-  // Node delivers a message as its poll finds it, among the timers and immediates, and the
-  // messages of two ports in an order of its own, and keeps running while a port listens.
   it.each([
     [
       "const c = new MessageChannel(); c.port1.onmessage = () => c.port1.close(); c.port2.postMessage(1); setImmediate(() => {});",
@@ -1179,8 +1136,6 @@ describe("gives a module a Timeout of setTimeout, which stops where its code use
     );
   });
 
-  // Node runs a timer of a delay from 0 to 1 as one of no delay, which its timers make 1, and calls
-  // its callback of the arguments after the delay.
   describe("runs a timer of a delay that Node runs as none", () => {
     const getDelayFiles = (expected: string) => ({
       "package.json": '{ "type": "module" }',
@@ -1203,8 +1158,6 @@ describe("gives a module a Timeout of setTimeout, which stops where its code use
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
     });
 
-    // Node times a longer delay on its clock, and warns of a negative one and of NaN, and converts
-    // a delay of another type.
     it.each(["2", "1.5", "-1", "NaN", '"0"'])("stops at a delay of %s", async (delay) => {
       expect(
         (await checkModules({ "main.js": `setTimeout(() => {}, ${delay});` })).message,
@@ -1233,8 +1186,6 @@ describe("gives a module a Timeout of setTimeout, which stops where its code use
   });
 });
 
-// queueMicrotask's callback runs of no arguments and no receiver, in V8's one queue of jobs with
-// the promises' reactions, as Node runs it.
 describe("runs queueMicrotask's callback in the queue of jobs, as Node does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -1288,11 +1239,6 @@ describe("runs queueMicrotask's callback in the queue of jobs, as Node does", ()
   );
 });
 
-// setImmediate's callbacks run in the order the program queued them, each a task of its own after
-// the jobs before it, on its Immediate, of the arguments that setImmediate gave it, and one that a
-// callback queues after those queued before it, as Node runs them in its check phase
-// (lib/internal/timers.js). clearImmediate takes one from the queue, and does nothing of a falsy
-// value or an Immediate that ran.
 describe("runs setImmediate's callbacks in order, as Node does", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -1328,8 +1274,6 @@ describe("runs setImmediate's callbacks in order, as Node does", () => {
     expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
   });
 
-  // Node runs a timer first where its clock says the timer is due as its loop starts or runs its
-  // timers again, and an immediate first otherwise.
   it.each([
     "setImmediate(() => {}); setTimeout(() => {});",
     "setTimeout(() => setImmediate(() => {})); setTimeout(() => {});",
@@ -1407,8 +1351,6 @@ describe("gives a module the part of Node's console that writes primitives and m
     );
   });
 
-  // A task's run, whose name and length are Node's, is an ordinary function in Node, with a
-  // prototype and a new that throws an Error, so every use of it but a call stops.
   it.each([
     "typeof task.run.prototype",
     "Reflect.ownKeys(task.run)",
@@ -1424,7 +1366,6 @@ describe("gives a module the part of Node's console that writes primitives and m
 });
 
 describe("compiles CommonJS modules as Node loads them", () => {
-  // A CommonJS module that requires others, of a package without a type.
   const getFiles = (main: string, expected: string) => ({
     "package.json": "{}",
     "main.js": `const log = [];
@@ -1464,8 +1405,6 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
-  // Node's util, of which a program reads only TextEncoder, the global's own, as React's server
-  // builds do, and each require gives the same object.
   describe("requires Node's util, which stops where the code uses more of it", () => {
     const main = `const util = require("util");
       log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length);`;
@@ -1497,8 +1436,6 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
-  // Node's crypto and stream, which React's server builds require and use only in functions that
-  // they export, and each require gives the same object, of the type Node's is.
   describe("requires Node's crypto and stream, which stop where the code uses them", () => {
     const main = `const crypto = require("crypto");
       const stream = require("stream");
@@ -1539,8 +1476,6 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
-  // Node's AsyncLocalStorage, which React's server builds make one of as they load, makes an
-  // object of no arguments, whose every use stops, as its store follows the async context.
   describe("makes an AsyncLocalStorage of no arguments, which stops where the code uses it", () => {
     const main = `const Storage = require("async_hooks").AsyncLocalStorage;
       const storage = new Storage();
@@ -1592,8 +1527,6 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
-  // Node's AsyncResource, whose name and length a program reads and whose objects it makes with
-  // new, as Effect does, stops at every other use, such as an instanceof, which Node answers.
   describe("stops where the code uses AsyncResource other than to make its objects", () => {
     it.each([
       "({}) instanceof AsyncResource",
@@ -1620,8 +1553,6 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
-  // An AsyncResource's runInAsyncScope and emitDestroy, whose names and lengths are Node's, run as
-  // Node's do, and stop at every other use.
   describe("runs an AsyncResource's methods as Node does, and stops at every other use", () => {
     const main = `const { AsyncResource } = require("async_hooks");
       const resource = new AsyncResource("t");
@@ -1908,14 +1839,10 @@ describe("compiles CommonJS modules as Node loads them", () => {
   });
 });
 
-// Each kind of file loads as Node loads it: .mts and .mjs as ES modules, .cts and .cjs as
-// CommonJS, and .ts and .js as the package.json beside them says, whose types Node strips.
 describe("loads each kind of file as Node does", () => {
   const LIBRARIES = ["ts", "mts", "cts", "js", "mjs", "cjs"];
   const isModuleKind = (extension: string, type: string) =>
     extension.startsWith("m") || (!extension.startsWith("c") && type === "module");
-  // A library of each kind, named by its extension, which exports its extension and, in
-  // TypeScript, a typed value.
   const getLibrary = (extension: string, type: string) => {
     const annotation = extension.endsWith("ts") ? ": string" : "";
     const value = `const kind${annotation} = "${extension}";`;
@@ -1923,8 +1850,6 @@ describe("loads each kind of file as Node does", () => {
       ? `${value}\nexport { kind };\nexport const where = typeof import.meta.url;\n`
       : `${value}\nexports.kind = kind;\nexports.where = typeof __filename;\n`;
   };
-  // An entry of a kind that loads every library, as an import or a require, and throws unless
-  // what they export, joined, is what's expected.
   const getEntry = (extension: string, type: string, expected: string) => {
     const isModule = isModuleKind(extension, type);
     const loads = LIBRARIES.map((library, index) =>
@@ -1959,9 +1884,6 @@ describe("loads each kind of file as Node does", () => {
     });
   });
 
-  // An import of a .js file loads the file that Node finds, which isn't the TypeScript file of its
-  // name, so the compile stops where Node finds none, and where TypeScript would read the types of
-  // that TypeScript file beside the .js file that Node loads.
   it("stops at an import of a .js file that only its TypeScript has, which Node doesn't find", async () => {
     const result = await checkEntry(
       {
@@ -1995,8 +1917,6 @@ describe("loads each kind of file as Node does", () => {
     ]);
   });
 
-  // Node runs a file of no module syntax, in a package that names no type, as CommonJS, in the
-  // function it wraps a module's code in, with Node's globals.
   describe("runs a TypeScript file of no module syntax as CommonJS", () => {
     const getFiles = (expected: string) => ({
       "main.ts": `const kinds: string = [typeof process, typeof performance, typeof crypto, typeof Buffer, typeof require, typeof module, typeof __filename, this === module.exports].join();\nif (kinds !== "${expected}") throw new Error(kinds);\n`,

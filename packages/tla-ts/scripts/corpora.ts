@@ -48,9 +48,6 @@ export const listFiles = (directory: string, isSorted = false): string[] => {
 
 export const TEST262_DIRECTORY = join(CORPORA_DIRECTORY, "test262", "test");
 
-// test262's tests, without the fixture files that its module tests import, among those whose ids
-// may start with one of the prefixes given: the entries of each prefix's directory that start as
-// its last part does, or every test where none is given.
 export const listTest262Files = (prefixes: readonly string[] = []) =>
   (prefixes.length === 0
     ? listFiles(TEST262_DIRECTORY)

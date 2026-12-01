@@ -96,7 +96,6 @@ export const mkPbEq = (
   return mkPbApp(manager, OP_PB_EQ, [normalized.k, ...normalized.coeffs], args);
 };
 
-// ast_util's mk_not and pb_util's negate.
 const negate = (manager: AstManager, expr: number) =>
   expr === manager.trueExpr
     ? manager.falseExpr
@@ -226,7 +225,6 @@ const prune = (manager: AstManager, args: PbArg[], bound: { k: Rational }, isEq:
   normalizePb(manager, args, bound, isEq);
 };
 
-// pb_rewriter::mk_app_core.
 export const mkPbAppCore = (
   manager: AstManager,
   decl: number,

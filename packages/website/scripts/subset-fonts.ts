@@ -14,14 +14,11 @@ const getText = (ranges: number[][]) =>
     )
     .join("");
 
-// Each font with only the text the site sets in it. The full font stays declared behind the
-// smaller one, so any other character or weight still loads it.
 const FONTS = [
   {
     family: "Allo",
     fileName: "allo.woff2",
     source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
-    // English letters, punctuation, and a few arrows and signs, from the regular weight up.
     text: getText([
       [0x20, 0x7e],
       [0xa0, 0xa0],
@@ -46,7 +43,6 @@ const FONTS = [
     text: "TLA-ts",
     weight: "400",
     variationAxes: undefined,
-    // The title is in the first paint, and its six letters are under 2 kB.
     isInline: true,
   },
   {
@@ -65,7 +61,6 @@ const subsets = await Promise.all(
   FONTS.map((font) =>
     subsetFont(readFileSync(join(PACKAGE_DIRECTORY, font.source)), font.text, {
       targetFormat: "woff2",
-      // Browsers draw the glyphs a touch lighter when the font has lost their names.
       glyphNames: true,
       variationAxes: font.variationAxes,
     }),

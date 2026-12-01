@@ -240,7 +240,7 @@ const getFingerprintText = (sequent: Sequent) => {
         popVariables(definitions.length);
         return `${definitions.join("")}${body}`;
       }
-      // fp_expr pairs a quantifier's bounds with its variables from the last one down.
+      // tlapm's fp_expr pairs a quantifier's bounds with its variables from the last one down.
       case "Quant": {
         const bound = printBound(expression.bounds.length, expression.body);
         return `$Quant(${QUANTIFIERS[expression.quantifier]};${printBounds(bound.entries, expression.bounds)}.${bound.text})`;

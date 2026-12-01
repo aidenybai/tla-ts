@@ -1,8 +1,6 @@
 import { InfEps } from "./inf-eps";
 import type { AlgebraicManager, Anum } from "./nlsat/algebraic";
 
-// A bound whose finite part may also be known exactly, as an algebraic number, while the bound
-// keeps an outward rational endpoint.
 export class ObjectiveValue {
   static readonly infinity = new ObjectiveValue(InfEps.infinity);
   static readonly minusInfinity = new ObjectiveValue(InfEps.minusInfinity);
@@ -38,7 +36,6 @@ export class ObjectiveValue {
     );
   }
 
-  // Equal isolating endpoints do not imply equal algebraic values.
   equals(other: ObjectiveValue, am: AlgebraicManager) {
     const first = this.bound;
     const second = other.bound;

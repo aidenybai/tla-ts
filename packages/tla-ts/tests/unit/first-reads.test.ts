@@ -2,10 +2,6 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { check, parseModule } from "../../src";
 import { setFirstReadPassed } from "../../src/codegen";
 
-// A module prepared as JS.tla's runtime is, whose generated code passes the values of what an
-// operator reads first. A LET keeps each operator from being inlined. Each test operator runs once
-// interpreted, then generated, and the third call fails, where TLC, which evaluates an argument or
-// a LET definition where the body first reads it, reports the failure that the body reads first.
 const RUNTIME = `---- MODULE Runtime ----
 EXTENDS Naturals, TLC
 Fail(i, name) == Assert(i < 3, name)

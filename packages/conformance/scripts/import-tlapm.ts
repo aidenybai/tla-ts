@@ -278,9 +278,6 @@ const candidates: PendingTest[] = [
   ),
 ];
 
-// Their output depends on the machine rather than the input: on when OCaml's GC frees a lambda
-// from Zenon's weak expression table, on whether Zenon's heap passes 1 GB before tlapm's 10 s
-// timeout, or on whether cvc4 is installed.
 const MACHINE_DEPENDENT = [
   "zenon/test/test13.znn",
   "zenon/test/test14.znn",
@@ -309,8 +306,6 @@ const writePending = (pending: PendingTest, outcome: string) => {
   writeFileSync(getTestPath(pending), renderTest(metadata, pending.module));
 };
 
-// A fixture can be a test too, so every file is written before any test runs and rewritten after
-// all have run.
 rmSync(IMPORT_DIRECTORY, { recursive: true, force: true });
 const testPaths = new Set(pendingTests.map(getTestPath));
 const fixturePaths = new Set(

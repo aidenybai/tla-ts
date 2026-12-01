@@ -121,7 +121,6 @@ export class BvSolver extends BvInternalize {
         this.mkNewDiseqAxiom(thVar, occ.thVar, index);
   }
 
-  // v1[idx] = ~v2[idx], so v1 /= v2 is a theory axiom.
   private mkNewDiseqAxiom(v1: number, v2: number, _index: number) {
     const eq = this.manager.mkEq(this.var2expr(v1), this.var2expr(v2));
     this.addUnit(this.ctx.internalize(eq, false, false) ^ 1);

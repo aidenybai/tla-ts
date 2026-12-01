@@ -144,7 +144,6 @@ const serializeValue = (value: Value, variableNames: string[]) => {
   const writeString = (text: string) => {
     writeByte(TAGS.string);
     writeInt(0);
-    // UniqueString#getVarLoc gives the index of a root module variable's name, and -1 for any other string.
     writeInt(variableNames.indexOf(text));
     writeInt(text.length);
     text.split("").forEach((unit) => writeByte(unit.charCodeAt(0)));
@@ -243,7 +242,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
 const createCutShortError = (path: string) =>
   new TlaCorruptTraceError(`The trace file ${path} is cut short.`);
 
-// FcnRcdValue#sort and RecordValue#sort insertion-sort the keys and report the one at the position where they find a key twice.
+// TLC insertion-sorts the keys and reports a repeated one at the position where it finds it.
 const getRepeatedKey = (written: Value[]) => {
   const keys = [...written];
   for (let index = 1; index < keys.length; index++) {
@@ -334,7 +333,7 @@ const hasDataError = (bytes: Uint8Array, start: number, end: number) => {
   }
 };
 
-// GZIPInputStream inflates 512 input bytes at a time into reads of at most 8192 bytes, and a read that meets bad data returns none of it.
+// TLC reads through GZIPInputStream, whose read that meets bad data returns none of it.
 const getOutputBeforeDataError = (bytes: Uint8Array, start: number, bufferStart: number) => {
   let low = start;
   let high = bytes.length;
@@ -427,7 +426,6 @@ const deserializeValue = (bytes: Uint8Array, path: string) => {
   const stream = gunzipLikeJava(bytes, path);
   const data = stream.data;
   const failure = stream.failure;
-  // ValueInputStream reads through two BufferedDataInputStreams, which fill 8192 bytes at a time and refill as they read the last.
   const failureEnd =
     STREAM_BUFFER_SIZE * Math.max(0, Math.ceil(data.length / STREAM_BUFFER_SIZE) - 1);
   if (failure !== undefined && failureEnd === 0) throw failure;

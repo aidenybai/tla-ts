@@ -1,5 +1,3 @@
-// Module.Elab's check_enabled_axioms_usage and check_enabled_axioms_map.
-
 import { TlapmBugError } from "../errors";
 import {
   adjoin,
@@ -17,7 +15,7 @@ import { getDefineHyp, getStepDefinition, setDefinition, setExpression } from ".
 import { getContextLevel, getLevelInfo } from "./levels";
 import { getStepName, type Proof, type Step } from "./proof";
 
-// level is shared with the enclosing proof, which an assertion overwrites.
+// tlapm shares level with the enclosing proof, which an assertion overwrites.
 interface CheckState {
   context: Hyp[];
   level: { value: number };

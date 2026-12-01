@@ -480,8 +480,6 @@ const getInfoRec = (manager: AstManager, table: (ReInfo | undefined)[], expr: nu
   return result;
 };
 
-// Each seq_util of Z3 caches the infos and pins the expressions it computed them for, until it is
-// destroyed.
 export class ReInfoCache {
   private infos: (ReInfo | undefined)[] = [];
   private pins: RefVector;

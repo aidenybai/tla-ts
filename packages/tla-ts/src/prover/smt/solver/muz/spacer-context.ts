@@ -202,8 +202,6 @@ const isPobLess = (manager: AstManager, first: Pob, second: Pob) => {
   return firstHead !== secondHead ? firstHead < secondHead : first.id < second.id;
 };
 
-// A binary heap by isPobLess, which orders the proof obligations totally and reads nothing that
-// changes while they are queued.
 class PobQueue {
   root: Pob | undefined;
   maxLevel = 0;
@@ -495,7 +493,6 @@ class PredTransformer {
     }
   }
 
-  // The model of the state when it is reachable.
   isMustReachable(state: number) {
     const manager = this.manager;
     if (this.reachFacts.length === 0) return undefined;
@@ -789,7 +786,6 @@ class PredTransformer {
     return true;
   }
 
-  // The level the lemma is invariant at, or undefined.
   isInvariant(level: number, lemma: Lemma) {
     if (lemma.isBlocked || this.isCtpBlocked(lemma)) return undefined;
     const manager = this.manager;
@@ -814,7 +810,6 @@ class PredTransformer {
     });
   }
 
-  // Shrinks the state to a core and returns the level it is inductive at, or undefined.
   checkInductive(level: number, state: number[]) {
     const manager = this.manager;
     const conj = this.mkAssumptions(
@@ -1317,8 +1312,6 @@ export class SpacerContext {
     }
   }
 
-  // context::get_model with get_level_property and inductive_property::to_model, before the
-  // model converter.
   getModel() {
     const manager = this.manager;
     const model = new ProtoModel(manager);

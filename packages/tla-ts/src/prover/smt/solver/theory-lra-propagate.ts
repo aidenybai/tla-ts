@@ -321,8 +321,6 @@ export abstract class TheoryLraPropagate extends TheoryLraBounds {
     }
   }
 
-  // An implied bound keeps only a rational and a strict bit, so one explained by a bound with an
-  // infinitesimal could strengthen x >= r - eps into x > r.
   private propagateLpSolverBound(implied: ImpliedBound) {
     const epsConstraints = this.activeInfEpsConstraints;
     if (

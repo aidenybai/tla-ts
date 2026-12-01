@@ -65,7 +65,6 @@ export class MissingHostFileError extends Error {
 export interface Host {
   tlc?: string[];
   tlapm?: string[];
-  // The oracle of a backend is that backend's own command.
   backend?: string[] | "oracle";
 }
 
@@ -79,7 +78,6 @@ export const HOSTS = new Map<string, Host>([
         "-XX:TieredStopAtLevel=1",
         "-XX:-UsePerfData",
         "-Xmx1g",
-        // The recordings come from macOS arm64, whose default thread stack is 2 MB.
         "-Xss2m",
         "-cp",
         TLC_JAR,
@@ -157,7 +155,6 @@ interface Run {
   limits: Limits;
 }
 
-// Not the kill command: procps reads `kill -9 -<group>` as `kill -9 -1`, every process of the user.
 const killGroup = (groupId: number | undefined) => {
   if (groupId === undefined) return;
   try {
@@ -320,7 +317,6 @@ const runBackend = async (
     limits,
   });
   return {
-    // The verdict that the oracle's transcript gives covers its exit status.
     exit: result.exceeded ? CRASH_EXIT : command === "oracle" ? 0 : result.exit,
     exceeded: result.exceeded,
     transcript:

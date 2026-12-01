@@ -149,7 +149,7 @@ const instantiate = (onWarning: Warn, expression: Expr, args: Expr[]): Expr => {
         const expected = expression.bounds.length;
         const message = `Arity mismatch in subexpression instance.\nExpected ${expected} argument${expected === 1 ? "" : "s"}, but found${args.length < expected ? " only" : ""} ${args.length}.`;
         onWarning(getErrorNote(expression.location, message));
-        // Errors.set takes the message from Printf, which keeps the @ of Format's @\n.
+        // tlapm's Errors.set takes the message from Printf, which keeps the @ of Format's @\n.
         onWarning(getErrorSetting(expression.location, message.replace("\n", "@\n")));
         throw new TlaProofError(message, { failure: "Expr.Deref.deref_inst" });
       }

@@ -31,7 +31,6 @@ export const createDatalogContext = (
   new DatalogContext(manager, parameters, rewriterOptions, (context, engine) => {
     if (engine === ENGINE_DATALOG)
       return {
-        // rel_context::query checks the rules with the query's before the saturation the port lacks.
         query: (query) => {
           context.ruleManager.mkQuery(query, context.getRules());
           context.ensureClosed();
@@ -120,7 +119,6 @@ class HornTactic {
     }
   }
 
-  // The rule or query the formula is, or undefined when it is neither.
   private getFormulaKind(formula: number) {
     const manager = this.manager;
     const visited = new Set<number>();

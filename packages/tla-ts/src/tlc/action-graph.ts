@@ -33,7 +33,7 @@ const getNameOfDefault = (action: SpecAction) =>
 const writeAction = (vertex: ActionVertex, id: number) =>
   `${id} [shape=box,label="${getNameOfDefault(vertex.action)}${vertex.isInitPredicate ? '",style = filled]' : '"]'}\n`;
 
-// BigDecimal#valueOf rounds the shortest decimal form of a double, not its binary value.
+// TLC rounds the shortest decimal form of a double (BigDecimal#valueOf), not its binary value.
 const roundHalfUp = (weight: number) => {
   const [whole, fraction = ""] = String(weight).split(".");
   const hundredths = Number(fraction.slice(0, 2).padEnd(2, "0"));
@@ -69,7 +69,6 @@ const getActionFlowGraphSnapshot = (
 ): ActionFlowGraphSnapshot => {
   const vertices = flow.actions.map((action, id) => ({
     action,
-    // SpecProcessor#processConfigSpec marks an initial predicate as one only when it has a name.
     isInitPredicate: id < flow.initCount && isNamedAction(action),
   }));
   if (contexts === "keep") return { vertices, actionStats: flow.actionStats };
@@ -108,7 +107,7 @@ const getActionFlowGraphFull = (flow: ActionFlow) => {
   for (const [context, ids] of getHashMapOrder([...clusters], (cluster) =>
     getJavaHashCode(cluster[0]),
   )) {
-    // Java's Math#abs leaves Integer.MIN_VALUE negative.
+    // TLC uses Java's Math#abs, which leaves Integer.MIN_VALUE negative.
     text += `subgraph cluster_${Math.abs(getJavaHashCode(context)) | 0} {\ncolor="white"\nlabel="${context}"\n`;
     for (const id of getHashMapOrder(ids, (innerId) => innerId)) {
       text += writeAction(snapshot.vertices[id], id);

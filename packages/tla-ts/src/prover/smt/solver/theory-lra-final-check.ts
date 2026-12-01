@@ -16,7 +16,6 @@ import { TheoryLraModel } from "./theory-lra-model";
 export abstract class TheoryLraFinalCheck extends TheoryLraModel {
   private lia = new IntSolver(this.solver);
 
-  // Level 2 also runs nlsat's full check.
   override numFinalCheckLevels() {
     return 2;
   }

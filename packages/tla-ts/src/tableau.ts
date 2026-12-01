@@ -460,13 +460,11 @@ const getTriples = (
     return parts ? [{ whole: term, first: parts.first, second: parts.second }] : [];
   });
 
-// A particle's terms in the order they joined it, and the set of their ids as a bitset.
 interface Particle {
   terms: LiveExpression[];
   bits: number[];
 }
 
-// Gives each distinct term of a tableau an id, by its key.
 const createTermIds = () => {
   const ids = new Map<string, number>();
   return (term: LiveExpression) => {
@@ -484,7 +482,6 @@ const setBit = (bits: number[], id: number) => {
   bits[id >>> 5] |= 1 << (id & 31);
 };
 
-// The same key for particles with the same terms.
 const getParticleKey = (particle: Particle) => {
   let end = particle.bits.length;
   while (end > 0 && particle.bits[end - 1] === 0) end--;
@@ -510,8 +507,6 @@ const getParticleClosure = (
     }));
   const alphas = getIds(getTriples(closure, "Always", "And"));
   const betas = getIds(getTriples(closure, "Eventually", "Or"));
-  // The expansion of each term of the closure that has one, by its id. A particle holds only terms
-  // with the keys of the closure's terms.
   const alphaOf: (typeof alphas)[number][] = [];
   alphas.forEach((triple) => (alphaOf[triple.wholeId] = triple));
   const betaOf: (typeof betas)[number][] = [];
@@ -522,7 +517,6 @@ const getParticleClosure = (
     setBit(bits, getId(term));
     return { terms: [...particle.terms, term], bits };
   };
-  // A particle is inconsistent where it holds a state atom and its negation.
   const isLocallyConsistent = (particle: Particle) =>
     !particle.terms.some(
       (term) => term.kind === "Not" && isStateAtom(term.body) && isMember(particle, term.body),

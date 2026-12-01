@@ -10,7 +10,6 @@ import {
 } from "./ast";
 import { isAppOf } from "./ast-util";
 
-// The result comes with a reference, which the caller releases.
 export const simplifyInjAxiom = (manager: AstManager, quantifier: number) => {
   const data = manager.getQuantifier(quantifier);
   const body = data.body;

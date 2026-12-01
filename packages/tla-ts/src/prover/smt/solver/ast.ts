@@ -324,7 +324,6 @@ export const OP_FUN_DEFINED = RECFUN_OP_BASE;
 export const OP_FUN_CASE_PRED = RECFUN_OP_BASE + 1;
 export const OP_NUM_ROUNDS = RECFUN_OP_BASE + 2;
 
-// The number of elements of a sort, with -1 for an infinite sort and -2 for a very big one.
 export const SORT_SIZE_INFINITE = -1n;
 export const SORT_SIZE_VERY_BIG = -2n;
 
@@ -354,7 +353,6 @@ export interface FuncDecl {
   parameters: number[];
 }
 
-// The rhs of a definition is -1 until its body is parsed.
 export interface RecFunDef {
   decl: number;
   rhs: number;
@@ -667,7 +665,6 @@ export class AstManager {
   sorts = new Int32Array(1024);
   values = new Int32Array(1024);
   private numeralValues: Rational[] = [];
-  // An irrational numeral is never shared: each takes a fresh id, which its deletion frees.
   private algebraicNumerals: AlgebraicNumeral[] = [];
   private freeAlgebraicIds: number[] = [];
   private nextAlgebraicId = 0;
@@ -712,9 +709,7 @@ export class AstManager {
   private fpaDecls = new Map<string, number>();
   private labelDecls = new Map<string, number>();
   private pbDecls = new Map<string, number>();
-  // The parameters of a pseudo-Boolean declaration: its bound, then a coefficient per argument.
   private pbParameters = new Map<number, Rational[]>();
-  // The names of the labels, which the parameters of a label declaration index.
   private labelNames: string[] = [];
   private labelNameIds = new Map<string, number>();
   private fpValues: Mpf[] = [];
@@ -746,7 +741,6 @@ export class AstManager {
   private numDecls = FIRST_FREE_SMALL_ID;
   private signatureDecls = new Map<number | string, SignatureDecl>();
   private declRefCounts: number[] = [];
-  // The recfun plugin's definitions by declaration, and their cases by case predicate.
   readonly recFunDefs = new ObjMap<RecFunDef>((decl) => this.declHashes[decl]);
   readonly recFunCases = new Map<number, RecFunCase>();
   hasRecDefs = false;
@@ -763,7 +757,6 @@ export class AstManager {
   private argBuffer: number[] = [];
   private smallInts: number[] = [];
   private smallReals: number[] = [];
-  // The finite set plugin makes the only type variables, so this is set once it is initialized.
   hasTypeVars = false;
   readonly trueExpr: number;
   readonly falseExpr: number;
@@ -886,7 +879,6 @@ export class AstManager {
     for (const variable of def.vars) this.decRef(variable);
   }
 
-  // recfun::def: the declaration of a defined function, which the definition holds.
   mkRecFuncDecl(name: SmtSymbol, domain: number[], range: number) {
     const decl = this.mkRecFunDecl(OP_FUN_DEFINED, name, [0], domain, range);
     this.declRefCounts[decl] = 1;
@@ -894,7 +886,6 @@ export class AstManager {
     return decl;
   }
 
-  // case_def: the predicate of a case, which the case holds.
   mkRecFunCasePredDecl(def: number, index: number) {
     const decl = this.mkRecFunDecl(
       OP_FUN_CASE_PRED,
@@ -1351,7 +1342,6 @@ export class AstManager {
     return decl;
   }
 
-  // pb_decl_plugin::mk_func_decl: a parameter that fits in 32 bits is an integer, else a rational.
   mkPbDecl(op: number, parameters: Rational[], domain: number[]) {
     const key = `${op}:${parameters.join(",")}:${domain.join(",")}`;
     const existing = this.pbDecls.get(key);
@@ -1426,7 +1416,6 @@ export class AstManager {
     return this.charSort;
   }
 
-  // String keeps its element out of its parameters, since it prints as a plain name.
   mkStringSort() {
     if (this.stringSort !== -1) return this.stringSort;
     const charHash = this.sortHashes[this.mkCharSort()];
@@ -1666,8 +1655,7 @@ export class AstManager {
       op === OP_CONST_ARRAY
         ? this.sortHashes[parameter]
         : op === OP_ARRAY_MAP || op === OP_AS_ARRAY
-          ? // A builtin declaration hashes by the signature of each application, which a map lacks.
-            (this.getDeclHash(parameter) ?? 0)
+          ? (this.getDeclHash(parameter) ?? 0)
           : parameter,
     );
     const decl = this.addDecl(
@@ -1740,7 +1728,6 @@ export class AstManager {
     this.sortSizes[sort] = size;
   }
 
-  // The sort named by the number index, which stands for a parameter of a datatype declaration.
   mkTypeParameter(index: number) {
     const sort = this.mkUninterpretedSort(index, []);
     this.typeParameters[index] = sort;
@@ -2408,8 +2395,6 @@ export class AstManager {
     return id;
   }
 
-  // A label takes its polarity and names as the parameters of its declaration, and a label literal
-  // takes its names.
   mkLabel(isPositive: boolean, names: string[], expr: number) {
     return this.mkApp(this.mkLabelDecl(OP_LABEL, isPositive, names), [expr], SORT_BOOL);
   }

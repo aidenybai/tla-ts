@@ -1830,9 +1830,7 @@ Spec == Init /\\ [][Next]_x
     expect(report.isFailed).toBe(false);
   });
 
-  // OpDefNode.setParams gives the operator its definition's parameters before SANY generates the
-  // body, so the body's call to the operator knows which argument is an operator. tla-ts reports
-  // the operator parameter that the RECURSIVE declaration doesn't declare, which TLC misses.
+  // Deviation from TLC: it misses an operator parameter that RECURSIVE doesn't declare.
   it("takes an operator that a recursive operator passes to itself", () => {
     const getRecursive = (argument: string) =>
       getReport({

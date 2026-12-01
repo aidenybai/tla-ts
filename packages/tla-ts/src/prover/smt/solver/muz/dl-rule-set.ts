@@ -4,7 +4,6 @@ import { ObjHashtable } from "../hashtable";
 import type { DatalogContext } from "./dl-context";
 import type { Rule } from "./dl-rule";
 
-// For each predicate, the predicates its rules depend on. Every predicate in a set is a key.
 class RuleDependencies {
   readonly data = new Map<number, Set<number>>();
 
@@ -53,8 +52,6 @@ class RuleDependencies {
 
 const EMPTY_SET: ReadonlySet<number> = new Set();
 
-// Strongly connected components of the dependencies, topologically sorted so that later strata
-// depend only on earlier ones.
 class RuleStratifier {
   readonly strats: Set<number>[] = [];
   private predStrats = new Map<number, number>();

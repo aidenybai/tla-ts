@@ -1,4 +1,3 @@
-// Cores are subset cores: the port has no proofs to interpolate.
 import { MBQI_MAX_ITERATIONS } from "../context";
 import { type AstManager, KIND_APP, SORT_BOOL } from "../ast";
 import { flattenAndVector } from "../ast-util";
@@ -18,8 +17,6 @@ class DefManager {
 const isUninterpretedConst = (manager: AstManager, expr: number) =>
   manager.kinds[expr] === KIND_APP && manager.isUninterpretedConst(expr);
 
-// A solver of the pool, with Z3's iuc_solver around it: the assumptions that are not literals of
-// constants become proxy constants, and the background assumptions come first.
 export class IucSolver {
   private kernel: SmtKernel;
   private proxies: number[] = [];
@@ -240,7 +237,6 @@ export class PropSolver {
     this.context.assertExpr(this.manager.mkOr([form, this.posLevelAtoms[level]]));
   }
 
-  // prop_solver::maxsmt: the soft literals in the core are dropped one at a time.
   private maxsmt(hard: number[], soft: number[], clauses: readonly (readonly number[])[]) {
     const context = this.context;
     context.mkProxies(hard);

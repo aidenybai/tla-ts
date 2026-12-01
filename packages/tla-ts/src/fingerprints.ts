@@ -66,7 +66,7 @@ export interface StateTable {
   states: Value[][];
 }
 
-// A Map holds at most 2^24 entries, so an open-addressing table keeps each hash and index + 1.
+// A V8 Map holds at most 2^24 entries.
 export const createStateTable = (states: Value[][]): StateTable => ({
   slots: new Int32Array(1 << 17),
   size: 0,

@@ -31,7 +31,6 @@ const STORED_PROVERS = [
 
 type StoredProver = (typeof STORED_PROVERS)[number];
 
-// A constant constructor's tag is the value itself.
 const PROVERS: Record<StoredProver, { field: number; tag: number; isConstant?: boolean }> = {
   zenon: { field: 1, tag: 1 },
   isabelle: { field: 2, tag: 0 },
@@ -138,7 +137,7 @@ const decodeResult = (
   };
 };
 
-// Fpfile.fp_writes counts the date's months from 0.
+// tlapm's Fpfile.fp_writes counts the date's months from 0.
 const encodeResult = (prover: StoredProver, attempt: ProofAttempt) => {
   const now = new Date();
   const method = attempt.method;

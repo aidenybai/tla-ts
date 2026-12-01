@@ -88,7 +88,7 @@ class TargetFinder {
     return manager.kinds[expr] === KIND_APP && manager.getFamily(expr) === FAMILY_ARITH;
   }
 
-  // Constants visited at the top stay on the work list until a later formula drains it.
+  // In Z3, constants visited at the top stay on the work list until a later formula drains it.
   process(form: number) {
     const manager = this.manager;
     if (this.visited.has(form)) return true;

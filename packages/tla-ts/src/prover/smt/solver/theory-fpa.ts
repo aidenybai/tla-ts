@@ -45,7 +45,6 @@ const CONVERTED_OPS = new Set([
   OP_FPA_TO_IEEE_BV,
 ]);
 
-// m_th_rw, with arith_lhs, and the converter and the rewriter that share it.
 export const mkFpaConversion = (manager: AstManager) => {
   const theoryRewriter = new Rewriter(manager, {
     isEliminatingAnd: false,
@@ -66,8 +65,6 @@ export const mkRmValue = (manager: AstManager, value: number) => {
   return mkRmNumeral(manager, rm <= 3 ? rm : 4);
 };
 
-// fpa2bv_converter_wrapped::bv2fpa_value, of the sign, exponent and significand or of their
-// concatenation.
 export const mkFpValue = (manager: AstManager, sort: number, values: number[]) => {
   const sbits = BigInt(manager.getSbits(sort));
   const parts = values.map((value) => manager.getBvNumeralValue(value));
@@ -83,7 +80,6 @@ export const mkFpValue = (manager: AstManager, sort: number, values: number[]) =
 export const mkFpZero = (manager: AstManager, sort: number) =>
   mkFpNumeral(manager, mkZero(manager.getEbits(sort), manager.getSbits(sort), false));
 
-// finalize_model: the model of the floating-point functions that the conversion made.
 export const finalizeFpaModel = (
   manager: AstManager,
   converter: WrappedFpa2BvConverter,

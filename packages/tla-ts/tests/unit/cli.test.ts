@@ -947,8 +947,7 @@ describe("the CLI reports results like TLC", () => {
     [
       "SetBoundUnion",
       75,
-      // Deviation from TLC: UnionValue#toString lets toSetEnum's WrongInvocationException through,
-      // where tla-ts prints the union's lazy form, as for UNION {Nat}.
+      // Deviation from TLC: it throws WrongInvocationException, where tla-ts prints the lazy form.
       [
         "Starting... (_)",
         "Computing initial states...",
@@ -1458,10 +1457,6 @@ describe("the CLI reports results like TLC", () => {
   });
 });
 
-// TLC prints its banner, the files it parses, and the start of its search before it searches, so
-// a search that never ends, of x' = x + 1, still shows them where the run is stopped, as real TLC
-// shows them before its first progress line. The CLI's thread writes them as it prints them,
-// though the search holds the thread's event loop.
 describe("the CLI prints the start of a search that never ends as TLC does", () => {
   const getRun = (next: string, variables = "x", init = "x = 0") => {
     const directory = mkdtempSync(join(tmpdir(), "endless-"));
@@ -1486,8 +1481,6 @@ describe("the CLI prints the start of a search that never ends as TLC does", () 
     expect(result.stdout).toMatch(/\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/);
   });
 
-  // The typed tier searches the 27 billion states of three counters faster than the interpreter,
-  // and prints its initial states, and its progress three seconds in, as TLC does.
   it("prints the initial states and the progress of a long search on the typed tier", () => {
     const result = getRun(
       [
@@ -1671,8 +1664,6 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
     },
   );
 
-  // The coverage estimates each variable's distinct values from TLC's fingerprints of them, so a
-  // fixed polynomial keeps the estimate from depending on the one the run draws.
   it("counts the successors TLC generates again to find the action of a step in the coverage", () => {
     const result = runCliWith(
       "tlc-ext",
@@ -2595,8 +2586,6 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
   });
 });
 
-// TLC overflows Sum's recursion of 1,000, which Node's main thread holds, so the CLI checks a spec
-// there.
 describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC does", () => {
   const runBuiltCli = (args: string[]) =>
     spawnSync(process.execPath, [join(import.meta.dirname, "../../dist/cli.js"), ...args], {

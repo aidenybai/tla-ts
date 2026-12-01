@@ -7,15 +7,10 @@ import { type CodeDefinition, forEachBodyName, walkCode } from "./code-tree";
 
 const printText = (definition: OperatorDefinition) => printDefinition(definition).join("\n");
 
-// The steps whose results suspend the body that evaluates them: a yield, a delegated yield, an
-// await, an async generator's return, which awaits its value, and the disposal of an await using
-// declaration's resources, which awaits each one's result.
 const SUSPENDING = ["YieldThen", "YieldStarThen", "AwaitThen", "ReturnThen", "DisposeThen"];
 
 const LOCATION = { line: 0, column: 0 };
 
-// The expressions that evaluate each of their parts, whose part that suspends can go first. The
-// generated code applies operators to results that they read.
 const STRICT_KINDS = new Set<Expression["kind"]>([
   "Apply",
   "If",
@@ -36,9 +31,6 @@ const apply = (operator: string, args: Expression[]): Expression => ({
   location: LOCATION,
 });
 
-// The names a definition's body reads, with LoopN for each loop N that it runs, whose iterations
-// the runtime runs through LoopIteration: each capitalized word of its text, as the names of
-// definitions and steps are, and of a loop's record [id |-> N, labels |-> ...], LoopN.
 const getReferencedNames = (definition: CodeDefinition) => {
   const names = new Set<string>();
   if (definition.tree === undefined) {
@@ -77,20 +69,10 @@ const getNames = (expression: Expression, names = new Set<string>()): Set<string
   return names;
 };
 
-// A program's definitions where a body of a generator or an async function that a yield or an await
-// suspends passes on, with each step that waits on such a suspension, a frame of what the step needs
-// to go on: JS.tla's scheme for its interpreter, whose steps that end in Then pass a suspension on,
-// and whose ResumeFrame runs a frame's step on the result that the body resumes with. A step of the
-// program's code is a definition ResumeN(captures, r) of what remains of a definition once r, the
-// result it waits on, is known, with the values it reads of the definition's parameters and LET
-// definitions as captures. Its frame is [step |-> "Code", args |-> <<N, captures>>], which
-// ResumeCode dispatches on. A runtime step in resumable passes a suspension of its last parameter on
-// by itself. A function's code, CodeN, starts a body's driver rather than waits on its suspension.
 export const suspendDefinitions = (
   definitions: readonly CodeDefinition[],
   resumable: ReadonlySet<string>,
 ): CodeDefinition[] => {
-  // The definitions that read each name, but CodeN, which starts a driver rather than suspends.
   const readers = new Map<string, string[]>();
   definitions.forEach((definition) => {
     if (/^Code\d+$/.test(definition.name)) return;
@@ -100,7 +82,6 @@ export const suspendDefinitions = (
       else names.push(definition.name);
     });
   });
-  // The steps that suspend, and each definition that reads one.
   const suspending = new Set(SUSPENDING);
   const pending = [...SUSPENDING];
   while (pending.length > 0) {
@@ -110,8 +91,6 @@ export const suspendDefinitions = (
       pending.push(name);
     });
   }
-  // A loop's record, [id |-> N, labels |-> ...], whose iterations LoopN runs, which makes an
-  // operator applied to it suspend.
   const isSuspendingLoop = (expression: Expression) =>
     expression.kind === "Record" &&
     expression.fields.some((field) => field.name === "labels") &&
@@ -130,8 +109,6 @@ export const suspendDefinitions = (
     getChildren(expression).some(isSuspending);
   const steps: { name: string; captures: string[] }[] = [];
   const resumptions: OperatorDefinition[] = [];
-  // Evaluates value, then goes on with rest, which reads value as name, through a step that the
-  // body resumes where value suspends.
   const waitOn = (
     value: Expression,
     name: string,
@@ -186,10 +163,7 @@ export const suspendDefinitions = (
       location: LOCATION,
     };
   };
-  // The expression with every suspension it waits on passed on: where a part suspends, the rest of
-  // the expression is a step that the body resumes.
   const transform = (expression: Expression, scope: readonly string[]): Expression => {
-    // An operator that suspends, applied to parts that don't, passes the suspension on as it is.
     if (!isSuspending(expression) || !getChildren(expression).some(isSuspending)) {
       return expression;
     }
@@ -235,7 +209,6 @@ export const suspendDefinitions = (
         other: expression.other && transform(expression.other, scope),
       };
     }
-    // A resumable step passes on a suspension of its last argument itself.
     if (
       expression.kind === "Apply" &&
       resumable.has(expression.operator) &&
@@ -247,13 +220,10 @@ export const suspendDefinitions = (
         args: expression.args.map((arg, index) => (index === last ? transform(arg, scope) : arg)),
       };
     }
-    // Otherwise the first part that suspends is evaluated first, and the rest waits on it, where
-    // the expression evaluates each of its parts.
     if (!STRICT_KINDS.has(expression.kind)) {
       throw new TlaTypeScriptError(`tla-ts can't suspend inside a ${expression.kind} expression`);
     }
     let waited: Expression | undefined;
-    // The step that waits on the part has the next number, which no other name of the program has.
     const name = `susp${steps.length + 1}`;
     const rest = mapChildren(expression, (child, bound) => {
       if (waited !== undefined || !isSuspending(child)) return child;
@@ -306,7 +276,6 @@ export const suspendDefinitions = (
   ];
 };
 
-// A balanced tree of comparisons on args[1] from 1 to count.
 const getDispatch = (count: number, getArm: (id: number) => string) => {
   const dispatch = (low: number, high: number): string => {
     if (low === high) return getArm(low);

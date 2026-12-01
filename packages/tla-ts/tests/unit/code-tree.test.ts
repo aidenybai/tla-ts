@@ -45,16 +45,13 @@ const POSITIONS = new Set([
   "range",
 ]);
 
-// A definition's syntax without the positions of its nodes.
 const getSyntax = (definition: Definition) =>
   JSON.parse(JSON.stringify(definition, (key, value) => (POSITIONS.has(key) ? undefined : value)));
 
 const parseDefinition = (text: string) =>
   parseModule(`---- MODULE M ----\n${text}\n====`).definitions[0];
 
-// The units of the source text that t gives, as a program's code reads them.
 const getSourceUnits = () => {
-  // TLA+ reads t[2] + i - 1 as t[2] + (i - 1), as - binds tighter than +.
   const getPosition = () => apply("+", [subscript("t", [num(2)]), apply("-", ["i", num(1)])]);
   return defineOperator(
     "SourceUnits",
@@ -146,8 +143,6 @@ describe("the syntax trees of a program's code", () => {
   });
 });
 
-// A module's syntax with each node's position, its keys in order, as the parser and the layout
-// give it.
 const getPlacedSyntax = (value: unknown) =>
   JSON.stringify(value, (_key, item: unknown) => {
     if (item === null || typeof item !== "object" || Array.isArray(item)) return item;
@@ -158,7 +153,6 @@ const getPlacedSyntax = (value: unknown) =>
     );
   });
 
-// A module's text and its parts: a definition of each kind of node, on lines of their own, and text.
 const getModuleParts = () => [
   "---- MODULE Code ----",
   "EXTENDS Naturals",

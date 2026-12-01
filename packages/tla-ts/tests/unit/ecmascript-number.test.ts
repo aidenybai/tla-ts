@@ -244,8 +244,6 @@ const createBinaryChecks = (
     expected: getExpected(left, right),
   }));
 
-// What a module that extends another prints: ESNumber or ESBigNat, whose operators tla-ts runs
-// natively where it can, or its copy named with Plain, the same TLA+ under a name tla-ts doesn't know.
 const getPrintedResults = async (module: string, results: string[]) => {
   const printed: string[] = [];
   const result = await check({
@@ -262,8 +260,6 @@ const getPrintedResults = async (module: string, results: string[]) => {
   return [result.status, result.violation?.message, ...printed];
 };
 
-// Doubles at the edges that the native arithmetic must keep: subnormals, the largest finite
-// doubles, the integers about 2^53, and the 2^30 bound of an "int" Number.
 const EDGE_VALUES = [
   2 ** -1060,
   -(2 ** -1074) * 5,
@@ -281,7 +277,6 @@ const ARITHMETIC_PAIRS = [...PAIR_VALUES, ...EDGE_VALUES].flatMap((left) =>
   [...PAIR_VALUES, ...EDGE_VALUES].map((right) => [left, right] as const),
 );
 
-// Bases and exponents whose powers PowFinite computes exactly, and others that fall back.
 const POWER_PAIRS = [...SPECIAL_VALUES.slice(0, 28), 1024, 2 ** 29, 3 ** 20, -2, 0.75].flatMap(
   (base) =>
     [1, 2, 3, 5, 10, 31, 52, 53, 100, -1, -2, 0.5, 0, -0].map(
@@ -536,10 +531,6 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(failures).toEqual([]);
   });
 
-  // tla-ts runs StrToNum natively for a string of decimal digits, so it must give the record
-  // StringToNumber builds, printed in the same order of fields.
-  // tla-ts runs ESNumber's arithmetic natively where JavaScript's doubles give a finite nonzero
-  // result of finite nonzero operands, which must be the record the TLA+ builds, printed alike.
   it("computes the arithmetic natively as its TLA+ does", { timeout: 300_000 }, async () => {
     const results = [
       ...["NumAdd", "NumSubtract", "NumMultiply", "NumDivide", "NumRemainder"].flatMap((operator) =>
@@ -558,8 +549,6 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(await getPrintedResults("ESNumber", results)).toEqual(expected);
   });
 
-  // BigNats across limb boundaries, and one with a zero limb at the top, which ESBigNat's operators
-  // keep or drop as their TLA+ does.
   it("runs ESBigNat's operators natively as its TLA+ does", async () => {
     const bigNats = [
       "<<>>",
@@ -588,7 +577,6 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(await getPrintedResults("ESBigNat", results)).toEqual(expected);
   });
 
-  // A zero result is the TLA+'s constant PosZero or NegZero, which keeps its sign.
   it("keeps the sign of a zero as its TLA+ does", { timeout: 120_000 }, async () => {
     const results = (
       [
@@ -683,7 +671,6 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(await getPrinted('"k", "neg", "i", "m", "e"')).toEqual(["<<TRUE, TRUE>>"]);
   });
 
-  // StrToNum reads only a finite function natively, so a lazy one fails as StringToNumber fails.
   it.each(["[i \\in Nat |-> 49]", "[i \\in Nat |-> CHOOSE x \\in {} : TRUE]"])(
     "fails in StrToNum as StringToNumber does on %s",
     async (argument) => {
@@ -934,7 +921,6 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
         actual: `MathHypot(<<${numbers.map(encodeNumber).join(", ")}>>)`,
         expected: encodeNumber(Math.hypot(...numbers)),
       })),
-      // sqrt(14), which Math.hypot rounds wrongly.
       {
         name: "MathHypot(1, 2, 3)",
         actual: `MathHypot(<<${[1, 2, 3].map(encodeNumber).join(", ")}>>)`,

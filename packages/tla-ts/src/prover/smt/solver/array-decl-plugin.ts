@@ -115,8 +115,6 @@ const getExtSignature = (
   return { name: "array-ext", domain: argSorts, range: parameters[index] };
 };
 
-// The parameter of const is its array sort, of map the declaration it maps, and of array-ext the
-// index of its domain.
 export const getArraySignature = (
   manager: AstManager,
   op: number,

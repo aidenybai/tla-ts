@@ -5,10 +5,8 @@ import { startJsTlaWorker } from "@/lib/js-tla-worker";
 import { getPageFile } from "./router";
 import "./app/globals.css";
 
-// Each page is a chunk of its own, so a route loads only its page.
 const pages = import.meta.glob<ComponentType>("./app/**/page.tsx", { import: "default" });
 const route = location.pathname.replace(/(?:\.html|\/)$/, "") || "/";
-// The playground's checker loads JS.tla as the page loads, before the page's chunk and its fonts.
 if (route === "/playground") startJsTlaWorker();
 const [Page] = await Promise.all([
   (pages[getPageFile(route)] ?? pages[getPageFile("/")])(),

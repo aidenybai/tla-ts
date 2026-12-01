@@ -108,7 +108,6 @@ export class QeLite {
     return result;
   }
 
-  // The formula comes with a reference, and so does the result.
   private reduceFormula(isVariableIndex: (index: number) => boolean, formula: number) {
     const manager = this.manager;
     const disjs = new RefVector(manager);

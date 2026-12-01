@@ -19,7 +19,6 @@ export interface TlcArguments {
   maxSetSize: number | undefined;
   isLazyValueExpanded: boolean;
   isViewPrinted: boolean;
-  // An extension: whether a TypeScript model's check prints its frame.
   isFramePrinted: boolean;
   isShared: boolean;
   metadir: string | undefined;
@@ -181,7 +180,6 @@ const getDigitValue = (code: number) => {
   return offset % 10;
 };
 
-// Integer.parseInt and Long.parseLong read a decimal digit of any script, one UTF-16 unit at a time.
 const parseJavaInteger = (text: string, bits: 32 | 64) => {
   const digits = text.replace(/\p{Nd}/gu, (digit) =>
     digit.length === 1 ? String(getDigitValue(digit.charCodeAt(0))) : digit,

@@ -361,7 +361,7 @@ export const getTraceSpecArithmetic = (builtin: Builtin) => {
   return index === -1 ? undefined : INTEGERS_ARITHMETIC[index];
 };
 
-// Naturals#GEQ names itself > in its errors, and Integers#GT returns a BoolValue.
+// TLC's Naturals#GEQ names itself > in its errors.
 const createComparisonOperators = (module: string) => {
   const getSignature = (method: string, result = "tlc2.value.IBoolValue") =>
     `public static ${result} tlc2.module.${module}.${method}(tlc2.value.impl.Value,tlc2.value.impl.Value)`;
@@ -481,8 +481,6 @@ const createSequencesOperators = (version: TlcVersion) =>
       }
       return rankString(left + right);
     }),
-    // A copy by concat, which builds the long sequences of a loop that appends to one several times
-    // faster than a spread.
     defineOperator("Append", 2, (args) => {
       const message = getEvaluatingMessage(
         version === "1.7.4" ? "Append(v, s)" : "Append(s, v)",

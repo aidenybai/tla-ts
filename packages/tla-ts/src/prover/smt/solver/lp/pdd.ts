@@ -309,8 +309,7 @@ export class PddManager {
         if (this.level(this.firstLeading(q)) > this.level(p)) return p;
         break;
     }
-    // Z3's op_entry equality compares the cached first operand with the new second one, so only equal operands hit.
-    // Deviation from Z3: on a hash collision Z3 returns that result for unequal operands too.
+    // Deviation from Z3: on a hash collision it returns the cached result for unequal operands too.
     const isCached = p === q;
     if (isCached) {
       const cached = this.opCache.get(q * NO_OP + op);

@@ -46,7 +46,6 @@ export const getSetOfAxioms = (name: string, free: string[], element: string, bo
   );
   const set = call(name, [...sets, ...free]);
   const guards = variables.map((variable, index) => `(${MEM} ${variable} ${sets[index]})`);
-  // N_axioms.assert_issetof names its one set a.
   const single = count === 1 ? ["a"] : sets;
   const asserted = call(name, [...single, ...free]);
   return [

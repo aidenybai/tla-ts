@@ -376,8 +376,6 @@ class PurifyRewriter extends RewriterTpl {
     return -1;
   }
 
-  // Inside [-1, 1], k is asin on its principal range. Outside it, k is asin-u when the
-  // purification is complete.
   private processAsin(decl: number, x: number) {
     const state = this.state;
     if (!state.options.isElimInverses) return -1;
@@ -413,8 +411,6 @@ class PurifyRewriter extends RewriterTpl {
     return fresh;
   }
 
-  // Inside [-1, 1], k is acos on its principal range. Outside it, k is acos-u when the
-  // purification is complete.
   private processAcos(decl: number, x: number) {
     const state = this.state;
     if (!state.options.isElimInverses) return -1;
@@ -541,8 +537,6 @@ const mkCongruence = (state: PurifyState, defs: BinDef[], goal: Goal) => {
     }
 };
 
-// The interpretation of an unspecified operator that maps the arguments of each purified
-// application to its fresh constant.
 const mkTable = (state: PurifyState, defs: BinDef[], sort: number) => {
   const manager = state.manager;
   const pin = (expr: number) => state.pin(expr);

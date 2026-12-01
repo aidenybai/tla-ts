@@ -53,14 +53,11 @@ export interface NamedCasesRule {
 }
 
 export interface InductData {
-  // Newest first, as Item_Net.content lists them.
   readonly casesType: readonly NamedCasesRule[];
   readonly casesPred: readonly NamedCasesRule[];
   readonly casesDefault: CasesRule;
   readonly trivialRule: Thm;
-  // The theorems of a fact of the logic with their tags.
   readonly getTaggedFact: (name: string) => readonly CasesRule[] | undefined;
-  // Whether some fact of the logic tags this theorem.
   readonly isTagged: (thm: Thm) => boolean;
 }
 
@@ -75,7 +72,6 @@ const error = (message: string) => new TlaIsabelleError("ERROR", message);
 const isInductConst = (term: Term) =>
   term.kind === "Const" && term.name.startsWith("PredicateLogic.cases_");
 
-// Induct.vars_of: the variables left to right, each where it occurs last.
 const varsOf = (term: Term): Var[] => {
   const occurrences: Var[] = [];
   const visit = (current: Term) => {
@@ -97,7 +93,6 @@ const varsOf = (term: Term): Var[] => {
     .reverse();
 };
 
-// Net.encode_type: a type as a term, for indexing.
 const encodeType = (type: Typ): Term => {
   switch (type.kind) {
     case "Type":
@@ -117,7 +112,6 @@ const leftVarPrem = (rule: Thm): Term => {
   return encodeType(variable.type);
 };
 
-// Item_Net.retrieve: the rules whose index could unify with the term, newest first.
 const retrieve = (
   rules: readonly NamedCasesRule[],
   index: (rule: Thm) => Term,
@@ -139,7 +133,6 @@ const lookupRule = (rules: readonly NamedCasesRule[], kind: string, name: string
   return found.rule;
 };
 
-// Object_Logic.elim_concl: an elimination rule concludes a variable that a premise concludes.
 const isElimRule = (rule: Thm) =>
   dropJudgment(conclOf(rule)).kind === "Var" &&
   premsOf(rule).some((prem) => aconv(conclOf(rule), stripAssumsConcl(prem)));
@@ -172,7 +165,6 @@ const readRule = (isar: IsarContext, tokens: readonly OuterToken[]): CasesRule =
 
 const RULE_KEYWORDS = new Set(["arbitrary", "taking", "type", "pred", "set", "rule"]);
 
-// The cases method's syntax: (no_simp)?, instantiations separated by "and", then a rule.
 const parseCasesArgs = (isar: IsarContext, tokens: readonly OuterToken[]): CasesArgs => {
   const isSymbol = (position: number, text: string) =>
     tokens[position]?.kind === "symbol" && tokens[position].text === text;
@@ -223,8 +215,6 @@ const alignLeft = <Left, Right>(
   return rights.map((right, index) => [lefts[index], right]);
 };
 
-// Drule.infer_instantiate: the variables' types unify with their instances', then
-// Drule.instantiate_normalize.
 const inferInstantiate = (pairs: readonly [Var, Term][], rule: Thm): Thm => {
   if (pairs.length === 0) return rule;
   const tyenv = pairs.reduce<TyEnv>((env, pair) => {
@@ -244,8 +234,6 @@ const inferInstantiate = (pairs: readonly [Var, Term][], rule: Thm): Thm => {
   );
 };
 
-// Induct.simplified_rule' with the induct simpset. Its other rules and simprocs rewrite only
-// PredicateLogic's cases_* constants, which no premise here mentions.
 const simplifiedRule = (isar: IsarContext, rule: Thm): Thm => {
   if (premsOf(rule).some((prem) => existsSubterm(isInductConst, prem)))
     throw error("Unsupported cases rule with induct constraints");
@@ -270,7 +258,6 @@ const firstResult = <Item>(seq: Seq<Item>): Seq<Item> => {
   return cell === undefined ? seq : singleSeq(cell[0]);
 };
 
-// Induct.cases_context_tactic on the first goal, as the cases method runs it under Seq.DETERM.
 export const casesMethod = (isar: IsarContext, tokens: readonly OuterToken[]): Method => {
   const args = parseCasesArgs(isar, tokens);
   const induct = isar.tactics.induct;
@@ -328,7 +315,6 @@ export const casesMethod = (isar: IsarContext, tokens: readonly OuterToken[]): M
               try {
                 return singleSeq(instRule(candidate));
               } catch (caught) {
-                // Seq.try: any failure but an interrupt drops the candidate.
                 if (caught instanceof TlaIsabelleError && caught.exception !== "Interrupt")
                   return seqOfList([]);
                 throw caught;

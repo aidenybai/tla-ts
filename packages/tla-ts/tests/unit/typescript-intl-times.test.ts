@@ -19,7 +19,6 @@ if (!threw) throw new Error("formatToParts read a Date");
 const runNode = (source: string) =>
   spawnSync(process.execPath, ["--input-type=commonjs", "-e", source], { encoding: "utf8" }).status;
 
-// The clock moves on, so a compile that read it gives another spec.
 const waitForClock = () => {
   const start = Date.now();
   while (Date.now() === start);

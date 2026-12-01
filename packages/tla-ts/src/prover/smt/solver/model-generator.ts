@@ -10,9 +10,6 @@ export interface GeneratedModel {
   root2value: ObjMap<number>;
 }
 
-// include_func_interp: the model interprets uninterpreted functions, the decls that their theory
-// asks for, such as theory_lra's divisions by zero, and the decls of a family without a theory, such
-// as model values, which stand for themselves.
 const isIncludedFuncInterp = (context: Context, decl: number) => {
   const family = context.manager.funcDecls[decl].family;
   if (family === FAMILY_USER) return true;

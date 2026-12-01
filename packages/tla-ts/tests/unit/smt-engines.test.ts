@@ -14,7 +14,6 @@ const run = (lines: string[]) => {
   return output;
 };
 
-// A random 3-SAT instance over x0 to x69: 1 is x0 and -1 is (not x0).
 const LUBY_CLAUSES = [
   [-13, -29, 17],
   [46, -34, -18],
@@ -341,8 +340,6 @@ describe("the SAT solver searches as Z3's does", () => {
 });
 
 describe("the Horn engine reports what Z3 reports", () => {
-  // Z3 prints a numerical symbol n as k!n (symbol.cpp), and rule_properties::check_uninterpreted_free
-  // prints the function's symbol.
   it("names an uninterpreted function with a numerical symbol as Z3 does", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const variable = manager.mkVar(0, SORT_INT);

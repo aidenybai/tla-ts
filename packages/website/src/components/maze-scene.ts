@@ -1,6 +1,3 @@
-// The maze as the sandbox draws it: a pale board over a wire grid, outlined walls, a pink
-// heart, and the player as a wireframe robot. The robot and the heart are the Crucible app's.
-
 import {
   add,
   ball,
@@ -21,7 +18,6 @@ import {
 import { createRenderer, getCameraAxes, type Genie, isDark, KIND } from "@/lib/sandbox-render";
 import type { SearchState } from "@/lib/search";
 
-// The board of the example's code: # is a wall and o is the heart.
 export const MAZE_MAP = [
   ".......",
   ".......",
@@ -45,24 +41,17 @@ export const getStateSquare = (state: SearchState | undefined): Square => {
 
 export interface MazeView {
   player: Square;
-  // The way the player last went, as a turn about the up axis.
   yaw: number;
-  // The squares the reader has stood on, in order.
   trail: Square[];
-  // Where the move that brought the player here began, where it was not the last square.
   cameFrom: Square | undefined;
-  // The squares a search has reached so far, in order.
   reached: (Square & { isFailing: boolean })[];
   route: Square[] | undefined;
   isHeartTaken: boolean;
-  // Whether the reader asked for less motion, so that nothing bobs, turns or glides.
   isStill: boolean;
 }
 
-// The camera looks down from in front with no perspective, so the board stays a straight grid.
 const EYE = vec(0.5, 12, 6.4);
 const TARGET = vec(0.5, 0, 0.62);
-// Half the height of what the camera shows.
 const REACH = 3.4;
 export interface PlainCamera {
   eye: Vec3;
@@ -102,7 +91,6 @@ const BOT_VISOR = [0.05, 0.62, 0.36, 0.22];
 const MOVE_MS = 190;
 const RED = [0.92, 0.12, 0.2];
 
-// The page's own warm whites, under the sandbox's blue lines.
 const LIGHT = {
   track: rgb("#FDFDFC"),
   block: rgb("#F6F5F3"),
@@ -124,7 +112,6 @@ const DARK = {
   way: rgb("#4DA1FF"),
 };
 
-// A box from -1 to 1 on each axis, each face flat, so the shader can find its edges.
 const getCube = (): Shape => {
   const positions: number[] = [];
   const normals: number[] = [];
@@ -157,8 +144,6 @@ const getCube = (): Shape => {
   return { positions, normals, indices };
 };
 
-// A heart, standing up: two round lobes with straight sides down to a point, puffed out front
-// and back like a pillow.
 const LOBE = 0.5;
 const TIP = -1.25;
 
@@ -177,7 +162,6 @@ const isInsideHeart = (x: number, y: number) => {
   return Math.abs(x) <= width;
 };
 
-// Where a ray from the heart's middle leaves it.
 const getHeartEdge = (turn: number) => {
   const middle = -0.4;
   const angle = turn * Math.PI * 2;
@@ -210,7 +194,6 @@ const getHeart = (): Shape => {
   });
 };
 
-// The robot's head: rounder above, flatter below, a little boxy.
 const dome = (sphere: Vec3) => {
   const across = blend(0.5, 0.86, smooth(-0.5, 0.75, sphere.y));
   const up = sphere.y < 0 ? 0.5 : 0.72;
@@ -242,10 +225,8 @@ const getPatches = (patches: number[][]): Shape => ({
   ),
 });
 
-// The middle of a square, on the board's top.
 const getGround = (square: Square) => vec(square.x - 2.5, 0, square.y - 2.5);
 
-// Returns nothing where the browser cannot draw the scene.
 export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
   const renderer = createRenderer(canvas);
   if (!renderer) return undefined;
@@ -261,7 +242,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
   const walls = squares.filter((square) => square.kind === "#");
   const heart = squares.find((square) => square.kind === "o") ?? { x: 0, y: 0 };
   const isWall = (square: Square) => map[square.y]?.[square.x] === "#";
-  // The step the robot is making: where from, where to, and when it set off.
   let step = { from: vec(0, 0, 0), to: vec(0, 0, 0), startedAt: 0, isFirst: true };
   let aspect = 1;
 
@@ -286,7 +266,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     aspect = renderer.begin(EYE, TARGET, REACH);
     const drawBox = (centre: Vec3, half: Vec3, tone: number[], kind: number) =>
       renderer.draw(meshes.cube, place(centre, 0, half), { tone, kind });
-    // The void's floor, a wire grid far below the board.
     drawBox(vec(0.5, -5, 0.5), vec(120, 0.01, 120), colours.floor, KIND.floor);
     drawBox(vec(0.5, -0.25, 0.5), vec(3.5, 0.25, 3.5), colours.track, KIND.track);
     for (const wall of walls)
@@ -334,7 +313,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     drawBot(bot, colours.wireFill, view.isHeartTaken && hasArrived, true);
 
     renderer.drawBlended(() => {
-      // A square the search stood on is a shade darker, with no edge of its own.
       for (const square of view.reached)
         renderer.draw(
           meshes.cube,
@@ -345,7 +323,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
             isFlat: true,
           },
         );
-      // A way across the board is one thin line: the reader's in blue, the search's in red.
       const drawWay = (way: Square[], tone: number[], alpha: number) =>
         way.slice(1).forEach((square, index) => {
           const from = getGround(way[index]);
@@ -520,7 +497,6 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
     }
   };
 
-  // The square under a point of the canvas, given across and down it from 0 to 1.
   const pick = (across: number, down: number): Square => {
     const axes = getCameraAxes(EYE, TARGET);
     const from = add(

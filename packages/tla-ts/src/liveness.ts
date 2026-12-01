@@ -192,16 +192,12 @@ export const getSanyLevel = (
   return environment.sanyLevels.analyze(expression, createBoundScope(bindings)).level;
 };
 
-// While a definition's own level bound is read, the definitions that its body reads the bounds of,
-// which the reading takes as constants.
 let calledDefinitions: Set<Definition> | undefined;
 
-// A definition's level bound but for the definitions it calls, and those it calls.
 const readOwnBound = (definition: Definition, environment: Environment) => {
   const outer = calledDefinitions;
   const called = new Set<Definition>();
   calledDefinitions = called;
-  // A read that throws leaves the next read its own definitions.
   try {
     const bound = Math.max(
       ...getDefinitionExpressions(definition).map((item) =>
@@ -214,12 +210,6 @@ const readOwnBound = (definition: Definition, environment: Environment) => {
   }
 };
 
-// Tool.getLevelBound of a definition's body reads the body of each definition it calls, but one that
-// the reading came through, which it takes as a constant, so the bound is the highest level of any
-// definition it reaches. A check reads each definition's bound once: the definitions it reaches, as
-// Tarjan's algorithm orders their cycles of calls without recursion, each cycle after those it
-// calls, as SANY checks the levels of a module's definitions in order. A chain of calls, as a
-// program's nested literals compile to, then takes no deeper stack than one definition does.
 const getDefinitionBound = (definition: Definition, environment: Environment): number => {
   const known = environment.levelBounds.get(definition);
   if (known !== undefined) return known;
@@ -267,7 +257,6 @@ const getDefinitionBound = (definition: Definition, environment: Environment): n
       );
     }
     if (lowLinks.get(frame.definition) !== indexes.get(frame.definition)) continue;
-    // A cycle of calls, whose definitions reach each other and so share one bound.
     const members = cycle.splice(cycle.indexOf(frame.definition));
     members.forEach((member) => onCycle.delete(member));
     const bound = Math.max(
@@ -286,9 +275,6 @@ const getDefinitionBound = (definition: Definition, environment: Environment): n
   return environment.levelBounds.get(definition) ?? CONSTANT_LEVEL;
 };
 
-// The level that SANY gives an expression, with the levels of what its scope binds read in, as
-// Specs.getLevel finds it, or with isLevelBound the bound on it that Tool.getLevelBound finds
-// through the definitions the expression calls.
 export const getLevel = (
   expression: Expression,
   scope: Scope | undefined,
@@ -297,8 +283,6 @@ export const getLevel = (
   bindingLevels = new Map<object, number>(),
   isLevelBound = false,
 ): number => {
-  // Specs.getLevel reads each level parameter of an expression once, however often it occurs, and
-  // Tool.getLevelBound reads each definition once.
   const getBodyLevel = (binding: object, body: Expression, bodyScope: Scope | undefined) => {
     const known = bindingLevels.get(binding);
     if (known !== undefined) return isLevelBound ? CONSTANT_LEVEL : known;
@@ -374,7 +358,7 @@ export const getLevel = (
     });
     return level;
   };
-  // SymbolNodeValueLookupProvider#getLevelBoundAppl returns 1 for a substituted declaration named like a root variable (opName.getVarLoc() >= 0).
+  // TLC's getLevelBoundAppl returns 1 for a substituted declaration named like a root variable.
   if (isLevelBound && hasSubstitutedName(expression, environment.variableIndex)) {
     return VARIABLE_LEVEL;
   }
@@ -449,8 +433,6 @@ export const getLevel = (
           ? undefined
           : environment.getOperatorLevels(expression.operator);
       if (operator?.formals.length !== expression.args.length) return level;
-      // SANY levels a call by the operator's own level and the levels of the arguments to the
-      // formals that its level reads.
       let callLevel = operator.level;
       for (let index = 0; index < argumentLevels.length; index++) {
         if (operator.weights[index] === 1) callLevel = Math.max(callLevel, argumentLevels[index]);
@@ -540,7 +522,6 @@ export const expandTemporal = (
         getActionPredicate(whole),
     },
   ];
-  // An instanced body reaches the theorem its module named, and a direct reference the one its INSTANCE made.
   const getTheoremReference = (
     reference: Expression & { kind: "Identifier" | "Apply" },
     key: string,
@@ -616,7 +597,6 @@ export const expandTemporal = (
     const definition = environment.constants.has(expression.name)
       ? undefined
       : getDefinition(expression.name, environment);
-    // A name the configuration file substitutes looks up the target's definition, not the value processConstantDefns stored for it.
     const isConfigSubstitute = environment.substitutions.has(expression.name);
     if (
       !binding &&
@@ -652,7 +632,6 @@ export const expandTemporal = (
     if (theorem) return getLeaf(theorem);
   }
   const context = getConstantContext(environment, scope);
-  // SpecProcessor#processConfigSpec and #processConfigProps take apart an application of a parameterized definition whatever its level.
   if (expression.kind === "Apply" && environment.runtime.version !== "1.7.4") {
     const operator = resolveApplyOperator(expression, context);
     const definition = isLocallyResolved(expression)
@@ -677,7 +656,6 @@ export const expandTemporal = (
       if (isArgumentFree && definition && getLookupValue(definition, environment) !== undefined) {
         return getLeaf(undefined, definition);
       }
-      // SymbolNodeValueLookupProvider#lookup gives an applied definition as its literal body, which SpecProcessor takes whole.
       if (getBodyLiteral(operator.body, environment) !== undefined) return getLeaf();
       const bound = bindUncachedArguments(operator, expression.args, context);
       if (
@@ -1079,13 +1057,11 @@ export const toLiveExpression = (
   return convert(root, rootScope);
 };
 
-// Evaluates the atoms of a formula, which the interpreter and the typed tier evaluate differently.
 export interface LiveAtoms<State> {
   holdsState: (atom: LiveState | LiveEnabled, state: State) => boolean;
   holdsAction: (atom: LiveAction, state: State, next: State) => boolean;
 }
 
-// Whether a step leaves the subscript of <<A>>_v unchanged, so that the step doesn't take it.
 export const isUnchangedStep = (
   atom: LiveAction,
   state: Value[],

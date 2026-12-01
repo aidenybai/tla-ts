@@ -80,7 +80,6 @@ export class SubstReplacer extends RewriterTpl {
   }
 }
 
-// default_expr_replacer empties its cache after a rewrite that used a dependency.
 class DependentSubstReplacer extends SubstReplacer {
   dependency: Dependency | undefined = undefined;
   private usedDependency: Dependency | undefined = undefined;
@@ -587,7 +586,7 @@ export class SolveEqs {
     if (!this.goal.isProofsEnabled) {
       extract((form) => this.getBvEqs(form, eqs));
       extract((form) => this.getArrayEqs(form, eqs));
-      // ff_extract_eq finds no equations without finite fields, but its pass still counts steps.
+      // Z3's ff_extract_eq finds no equations without finite fields, but its pass still counts steps.
       state.forEachIndex(() => {});
     }
     return eqs;
@@ -721,8 +720,6 @@ export class SolveEqs {
     return this.isConst(expr) && !this.unsafeVars.has(expr);
   }
 
-  // filter_unsafe_vars: the recfun theory unfolds a recursive definition, which a substitution
-  // does not reach, so the constants in its body stay.
   private runRound(getEqs: () => DependentEq[]) {
     const manager = this.manager;
     this.unsafeVars = new Set(

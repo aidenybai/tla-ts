@@ -372,7 +372,6 @@ export class LarSolver {
     return { kind, bound };
   }
 
-  // A non-zero eps makes the bound rhs + eps*delta.
   mkVarBound(column: number, kind: ConstraintKind, rhs: Rational, eps = Rational.zero) {
     const adjusted = this.adjustBoundForInt(column, kind, rhs);
     return this.constraints.add(column, adjusted.kind, new Impq(adjusted.bound, eps));
@@ -630,7 +629,6 @@ export class LarSolver {
     return this.localIsInt.includes(true);
   }
 
-  // Columns added after the backup get basic values from their rows, as the tableau requires.
   restoreX() {
     const core = this.core;
     const isGrown = core.getBackupSize() < core.getColumnCount();

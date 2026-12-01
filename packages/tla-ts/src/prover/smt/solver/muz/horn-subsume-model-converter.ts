@@ -32,8 +32,6 @@ export class HornSubsumeModelConverter {
     this.delayBodies.push(conjunction);
   }
 
-  // The predicate of the head is the body with the head's arguments as the variables above the
-  // existentially bound ones. The result comes with a reference.
   mkHorn(head: number, body: number) {
     const manager = this.context.manager;
     const args = manager.getArgs(head);
@@ -87,7 +85,6 @@ export class HornSubsumeModelConverter {
     return result;
   }
 
-  // add_default_proc under for_each_expr: the predicates the model leaves open are false.
   private addDefaultFalseInterpretation(root: number, model: ProtoModel) {
     const manager = this.context.manager;
     const visited = new Set<number>([root]);
@@ -168,7 +165,6 @@ export class HornSubsumeModelConverter {
     return model;
   }
 
-  // del_rule of dl_util.cpp.
   delRule(rule: Rule, unreachable: number) {
     const manager = this.context.manager;
     this.insert(

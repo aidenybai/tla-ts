@@ -119,7 +119,6 @@ const getSizeOrder = (manager: AstManager, left: number, right: number) => {
   return Math.sign(manager.depths[right] - manager.depths[left]);
 };
 
-// is_demodulator: the rule comes with references to both sides, which the caller releases.
 const getDemodulator = (manager: AstManager, expr: number): Demodulator | undefined => {
   if (
     manager.kinds[expr] !== KIND_QUANTIFIER ||
@@ -155,8 +154,6 @@ const getDemodulator = (manager: AstManager, expr: number): Demodulator | undefi
   return undefined;
 };
 
-// A substitution from the variables of two banks: offset 0 holds the variables of a rule, and
-// offset 1 those of the term it matches. The shifts of both banks are zero.
 class Substitution {
   private bindings = new Map<number, ExprOffset>();
   private refs: RefVector;
@@ -191,7 +188,6 @@ class Substitution {
     this.isInserted = false;
   }
 
-  // The result stays referenced by the substitution until its next reset.
   apply(root: ExprOffset) {
     const manager = this.manager;
     if (this.isInserted) this.resetCache();
@@ -246,7 +242,6 @@ class Substitution {
     return result;
   }
 
-  // The bindings move under the bound variables. The result comes with a reference.
   private applyQuantifier(quantifier: number, offset: number) {
     const manager = this.manager;
     const data = manager.getQuantifier(quantifier);
@@ -325,7 +320,6 @@ class MatchSubstitution {
     return true;
   }
 
-  // match_args_aux_proc: the variables of a shared term are bound to themselves.
   private bindToSelf(expr: number) {
     const manager = this.manager;
     let isMatching = true;
@@ -405,7 +399,6 @@ class MatchSubstitution {
     return true;
   }
 
-  // The instance of the right side, held by the substitution or the rule, and -1 is no match.
   rewrite(lhs: number, rhs: number, args: number[]) {
     if (!this.matchArgs(lhs, args)) return -1;
     return this.isAllArgsEq ? rhs : this.subst.apply({ expr: rhs, offset: 0 });
@@ -474,8 +467,6 @@ class DemodulatorRewriter {
   private inProcessed: RefVector;
   private newArgs: RefVector;
   private rewriteTodo: RefVector;
-  // array_map: reset only advances the timestamp, and a stale entry keeps its references until
-  // its key is inserted again or the map is flushed.
   private rewriteCache = new Map<number, CacheEntry>();
   private timestamp = 0;
   private newExprs: RefVector;
@@ -544,7 +535,6 @@ class DemodulatorRewriter {
     manager.decRef(demodulator);
   }
 
-  // The instance is held by newExprs, and -1 is no rewrite.
   private rewriteStep(declId: number, args: number[]) {
     if (!this.fwdDeclHashes.has(declId)) return -1;
     const demodulators = this.fwdIdx.get(declId) as ObjHashtable;
@@ -627,7 +617,6 @@ class DemodulatorRewriter {
     manager.decRef(updated);
   }
 
-  // The result is held by the rewrite cache.
   private rewrite(root: number) {
     const manager = this.manager;
     if (this.fwdIdx.size === 0) return root;

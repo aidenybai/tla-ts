@@ -165,9 +165,6 @@ export const INFIX_OPERATORS = new Map<string, InfixOperator>([
 
 const NEGATION_PRECEDENCE = 12;
 
-// tlapm's Optable has SANY's infix precedences, groups % and \X to the left with the operators
-// SANY takes as associative, and has these prefix precedences. A function application and a field
-// bind above every operator.
 const isTlapmLeft = (text: string, infix: InfixOperator) =>
   infix.isAssociative || text === "%" || text === "\\X";
 
@@ -391,7 +388,6 @@ const PRINTED_NEWLINE: ProofErrorEnds = { printed: "\n", set: "" };
 
 const NEWLINES: ProofErrorEnds = { printed: "\n", set: "\n" };
 
-// p_parser.ml ends some of the messages it prints, and of those it sets, with a newline.
 const createProofError = (
   message: string,
   span: Span,
@@ -569,7 +565,6 @@ const parse = (
   let precedingOperator: Precedence | undefined;
   const recursiveScopes: Set<string>[] = [];
   const openModules: Module[] = [];
-  // Pco's backtracking: a failure not past a commit rewinds to its attempt's frame.
   let attemptFrame: number | undefined;
   let attemptCount = 0;
   const restorePoints: number[] = [];
@@ -577,8 +572,6 @@ const parse = (
 
   const isRecursiveName = (name: string) => recursiveScopes[recursiveScopes.length - 1].has(name);
 
-  // The module's name, which its header gives, and its tokens' positions, which its nodes'
-  // locations read their ranges from.
   const table = {
     module: "",
     lines: new Int32Array(tokens.length),
@@ -599,7 +592,6 @@ const parse = (
       table,
     );
 
-  // Dense, as an array written at scattered indices turns into a dictionary that reads slowly.
   const tokenStarts = Array.from<SourceLocation | undefined>({ length: tokens.length });
   const tokenEnds = Array.from<SourceLocation | undefined>({ length: tokens.length });
   const tokenRanges = Array.from<SourceRange | undefined>({ length: tokens.length });
@@ -622,8 +614,6 @@ const parse = (
     return range;
   };
 
-  // A location that the parser made, whose range runs from the token at startIndex to the one at
-  // endIndex, as every location that it gives a range does.
   const setRange = (location: SourceLocation, startIndex: number, endIndex = cursor - 1) => {
     if (!(location instanceof TokenLocation)) {
       throw new TlaError("The parser gives a range only to a location that it made");
@@ -640,7 +630,6 @@ const parse = (
 
   const peek = (offset = 0) => {
     const token = peekRaw(offset);
-    // Reading an empty array at -1 looks the index up as a property, which is slow.
     const offsideColumn =
       offsideColumns.length === 0 ? undefined : offsideColumns[offsideColumns.length - 1];
     if (offsideColumn === undefined || offsideColumn === NO_OFFSIDE || token.kind === "End") {
@@ -707,7 +696,6 @@ const parse = (
   const createUnexpected = (message: string, token: Token = peekRaw()) =>
     createError(message, token, token);
 
-  // Pco.attempt: a failure that backtracks to it leaves the input as it was, and gives undefined.
   const attempt = <Result>(parse: () => Result): Result | undefined => {
     const saved = {
       cursor,
@@ -733,7 +721,6 @@ const parse = (
     }
   };
 
-  // Pco.commit: a failure in parse no longer backtracks.
   const commit = <Result>(parse: () => Result) => {
     const frame = attemptFrame;
     attemptFrame = undefined;
@@ -1099,7 +1086,6 @@ const parse = (
         operands.push(parseExpression());
       }
     };
-    // bulleted_list: a first item that fails leaves expr_or_op's other readings to fail after it.
     if (isTlapm) commit(parseItems);
     else parseItems();
     offsideColumns.pop();
@@ -1182,8 +1168,7 @@ const parse = (
                 : {
                     kind: "Index",
                     args: component,
-                    // SANY's Generator locates the $Tuple of component i at heir 2i + 1 of its ExceptSpec, not i + 1.
-                    // Deviation from SANY: past the last heir, that throws ArrayIndexOutOfBoundsException; tla-ts locates it at the component.
+                    // Deviation from SANY: past the last heir it throws; tla-ts locates the $Tuple at the component.
                     tupleRange: getHeirRange(
                       2 * index + 1 < heirStarts.length - 1 ? 2 * index + 1 : index + 1,
                     ),
@@ -1777,7 +1762,6 @@ const parse = (
     apply,
   });
 
-  // expr_or_op's non_test: a postfix operator before an expression in parentheses is an atom.
   const parseTlapmNonfixPostfix = (token: Token) =>
     token.kind === "Operator" && DEFINABLE_POSTFIX_OPERATORS.has(token.text) && isAt("(", 1)
       ? attempt(() =>
@@ -1792,8 +1776,6 @@ const parse = (
         )
       : undefined;
 
-  // A comma directly inside the parentheses after the operator, without which non_test's
-  // attempt at `(e, f)` fails. A selector's << or >> isn't a bracket.
   const hasNonfixComma = () => {
     let depth = 0;
     for (let index = cursor + 1; index < tokens.length; index++) {
@@ -1807,7 +1789,6 @@ const parse = (
     return false;
   };
 
-  // expr_or_op's non_test: an infix operator before two expressions in parentheses is an atom.
   const parseTlapmNonfixInfix = (token: Token) =>
     isAt("(", 1) && hasNonfixComma()
       ? attempt(() =>
@@ -1855,7 +1836,6 @@ const parse = (
         }));
       }
       if (infix) {
-        // Pco.resolve has no operator to put before that atom, so the expression ends here.
         if (parseTlapmNonfixInfix(token)) {
           cursor = start;
           return undefined;
@@ -1877,7 +1857,6 @@ const parse = (
       }
       if (token.kind !== "Operator" || !DEFINABLE_POSTFIX_OPERATORS.has(token.text))
         return undefined;
-      // Pco.resolve has no operator to put before that atom, so the expression ends here.
       if (parseTlapmNonfixPostfix(token)) {
         cursor = start;
         return undefined;
@@ -1944,7 +1923,6 @@ const parse = (
   const isBelow = (left: Precedence, right: Precedence | undefined) =>
     right !== undefined && left.high < right.low;
 
-  // Port of Pco.resolve. A failure after the first item backtracks no further than its attempt.
   const parseTlapmExpression = (): Expression =>
     withRestorePoint(() => {
       const first = attempt(() => parseTlapmItem(true));
@@ -2415,14 +2393,11 @@ const parse = (
     if (peek().kind === "Keyword" && NEW_SYMBOL_STARTS.has(peek().text))
       return isTlapm ? commit(parseNewSymbol) : parseNewSymbol();
     if (!isTlapm) return parseExpression();
-    // expr_or_sequent: where no expression starts, the sequent's ASSUME fails last.
     const expression = attempt(parseExpression);
     if (expression === undefined) throw createUnexpected("Expected a hypothesis");
     return expression;
   };
 
-  // comma1 (hyp b): Pco.star attempts the hypotheses after the first, each inside the one before,
-  // so a failure that backtracks ends the list, and tlapm reports any other before the first comma.
   const parseTlapmHypotheses = () => {
     const assumptions = [parseHypothesis()];
     withRestorePoint(() => {

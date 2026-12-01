@@ -97,7 +97,6 @@ interface SanyGenerationOptions {
   onModule?: (module: ModuleNode, messages: SanyMessage[]) => void;
   version?: TlcVersion;
   rootExtendees?: string[];
-  // Modules a caller already parsed, by name, which the generator reads instead of parsing their text again.
   parsedSources?: ReadonlyMap<string, ParsedSource>;
 }
 
@@ -298,8 +297,7 @@ export const parseSanySpecification = (
     if (lexicalError !== undefined) throw getParseFailure(lexicalError);
     const parsed = options.parsedSources?.get(name);
     if (parsed?.text === text) return parsed;
-    // HACK: the parser's errors are not SANY's, so a module that fails to parse gets the report of
-    // SANY's parser, or the parser's own where SANY's parser would accept the module.
+    // HACK: the parser's errors are not SANY's, so a failing module gets SANY's parser's report.
     try {
       const tokens = tokenize(text);
       return { module: parseSanyModule(text, tokens), tokens };
@@ -547,7 +545,7 @@ export const parseSanySpecification = (
             `The ${getKindName(symbol)} of '${symbol.name}' conflicts with \nits ${getKindName(existing)} at ${formatSanyLocation(existing.location)}.`,
           );
         } else if (existing !== symbol && !isSameOrigin(existing, symbol)) {
-          // Context.mergeExtendContext names the kind of the existing symbol twice.
+          // SANY's Context.mergeExtendContext names the kind of the existing symbol twice.
           addWarning(
             symbol.location,
             `Warning: the ${getKindName(existing)} of '${symbol.name}' conflicts with \nits ${getKindName(existing)} at ${formatSanyLocation(existing.location)}.`,
@@ -628,7 +626,7 @@ export const parseSanySpecification = (
   const generate = () => {
     const modules = order.map((name) => {
       options.onAnalyze?.(name);
-      // Each module's Generator creates its nullODN, nullOAN, nullOpArg and nullLabelNode.
+      // SANY's Generator creates nullODN, nullOAN, nullOpArg and nullLabelNode for each module.
       nullApplicationId = Array.from({ length: 4 }, getId)[1];
       const entry = getSource(name, undefined);
       const context = createContext();

@@ -259,7 +259,6 @@ export class BitBlasterRewriter extends RewriterTpl {
     );
   }
 
-  // A numeral's declaration carries no value here, so reduce_num substitutes the numeral.
   getSubst(expr: number) {
     const manager = this.manager;
     if (!manager.isBvNumeral(expr)) return undefined;
@@ -511,7 +510,6 @@ export class BitBlasterRewriter extends RewriterTpl {
     return result;
   }
 
-  // ~blaster_rewriter_cfg, after the tactic's cleanup of the rewriter.
   releaseCfg() {
     const manager = this.manager;
     for (const decl of this.newbits) manager.decDeclRef(decl);
@@ -565,8 +563,6 @@ const convertModel = (manager: AstManager, consts: BlastedConst[], source: Proto
   return target;
 };
 
-// inc_sat_solver passes a rewriter that keeps its bits across calls; each call converts the
-// constants it blasts.
 export const runBitBlast =
   (manager: AstManager, params: BitBlastParams, persistent?: BitBlasterRewriter) =>
   (goal: Goal) => {

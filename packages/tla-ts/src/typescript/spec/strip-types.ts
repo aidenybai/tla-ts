@@ -1,11 +1,6 @@
 import ts from "@typescript/typescript6";
 import { TlaStrippingError, TlaTypeScriptError } from "../../errors";
 
-// Node's type stripping, which runs a .ts file by replacing its types with whitespace, so that
-// positions and function source texts stay those of the file: swc's strip-only mode
-// (swc_ts_fast_strip's TsStrip, as amaro 1.1.11 in Node 26 builds it), ported to TypeScript's
-// syntax tree, as node:module's stripTypeScriptTypes isn't in a browser.
-
 interface Token {
   kind: ts.SyntaxKind;
   start: number;
@@ -13,19 +8,16 @@ interface Token {
   isAfterLineBreak: boolean;
 }
 
-// The characters that stripping keeps: ECMAScript's white space and line terminators.
 const KEPT = /[\t\v\f\uFEFF \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\n\r\u2028\u2029]/;
 
 const NEW_LINE = /[\n\r\u2028\u2029]/;
 
-// The white space of a character of each length in UTF-8, as swc writes it in place of the
-// character's bytes, which keeps its length in UTF-16 too.
+// Node's swc writes white space of the same UTF-8 length as the character that it replaces.
 const getBlank = (point: number) => (point < 0x80 ? " " : point < 0x800 ? "\u00A0" : "\u2002");
 
 const getUtf8Length = (point: number) =>
   point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
 
-// The binary operators by swc's precedence, which a type assertion may sit between.
 const PRECEDENCES = new Map([
   [ts.SyntaxKind.AsteriskAsteriskToken, 15],
   [ts.SyntaxKind.AsteriskToken, 14],
@@ -54,8 +46,6 @@ const PRECEDENCES = new Map([
   [ts.SyntaxKind.QuestionQuestionToken, 4],
 ]);
 
-// The tokens after a removed statement at whose start, on a line of its own, ASI wouldn't end the
-// statement before it.
 const ASI_HAZARDS = new Set([
   ts.SyntaxKind.OpenParenToken,
   ts.SyntaxKind.OpenBracketToken,
@@ -72,8 +62,6 @@ const EXPRESSION_HAZARDS = new Set([
   ts.SyntaxKind.NoSubstitutionTemplateLiteral,
 ]);
 
-// The tokens that may follow a class member's modifier for it to be one (swc's
-// ts_next_token_can_follow_modifier).
 const MODIFIER_FOLLOWERS = new Set([
   ts.SyntaxKind.OpenBracketToken,
   ts.SyntaxKind.OpenBraceToken,
@@ -106,7 +94,6 @@ const getModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
     ? ts.getModifiers(node)?.find((modifier) => modifier.kind === kind)
     : undefined;
 
-// Whether a declaration has no code once its types are gone: swc's is_ts_declare.
 const isDeclare = (node: ts.Node): boolean => {
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;
   if (ts.isModuleDeclaration(node)) {
@@ -121,7 +108,6 @@ const isDeclare = (node: ts.Node): boolean => {
   return false;
 };
 
-// Whether a declaration declares only types: swc's is_uninstantiated.
 const isUninstantiated = (node: ts.Node): boolean => {
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;
   if (!ts.isModuleDeclaration(node) || node.body === undefined) return false;
@@ -130,8 +116,6 @@ const isUninstantiated = (node: ts.Node): boolean => {
     : isUninstantiated(node.body);
 };
 
-// Strips a TypeScript file's types as Node does, or throws Node's error where it rejects syntax
-// that strip-only mode can't remove.
 export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const text = sourceFile.text;
   const replacements: [number, number][] = [];
@@ -152,7 +136,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     throw new TlaStrippingError(code, message, node, start, end);
   };
 
-  // swc's parser: a getter takes no parameter but this.
   const rejectGetterParameters = (node: ts.FunctionLikeDeclaration) => {
     const extra = ts.isGetAccessor(node)
       ? node.parameters.find(
@@ -162,8 +145,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     if (extra !== undefined) fail("A `get` accessor cannot have parameters", extra);
   };
 
-  // The first token that starts at or after a position, where position is a token's start or a
-  // token's end.
   const getNextToken = (position: number): Token | undefined => {
     scanner.resetTokenState(position);
     const kind = scanner.scan();
@@ -178,7 +159,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     };
   };
 
-  // The child token of a node of a kind, after a position.
   const getChildToken = (node: ts.Node, kind: ts.SyntaxKind, after = node.getStart()) => {
     const found = node
       .getChildren(sourceFile)
@@ -186,7 +166,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     return found === undefined ? fail(`tla-ts can't find a ${ts.SyntaxKind[kind]}`, node) : found;
   };
 
-  // The token before a node, in the order of the file's tokens, if any.
   const getPreviousToken = (node: ts.Node): ts.Node | undefined => {
     if (ts.isSourceFile(node)) return undefined;
     const siblings = node.parent
@@ -204,8 +183,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const replace = (start: number, end: number) => replacements.push([start, end]);
   const replaceNode = (node: ts.Node) => replace(node.getStart(sourceFile), node.end);
 
-  // swc's fix_asi: a statement removed from between two lines whose second would continue the
-  // first, as a ( would call it, keeps them apart with a semicolon.
   const fixAsi = (node: ts.Node) => {
     const next = getNextToken(node.end);
     if (next === undefined || !next.isAfterLineBreak || !ASI_HAZARDS.has(next.kind)) return;
@@ -245,7 +222,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     if (token !== undefined) replaceNode(token);
   };
 
-  // The start of a member after its decorators.
   const getMemberStart = (node: ts.Node) => {
     const decorators = ts.canHaveDecorators(node) ? ts.getDecorators(node) : undefined;
     return decorators === undefined || decorators.length === 0
@@ -256,14 +232,12 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const hasDecorators = (node: ts.Node) =>
     ts.canHaveDecorators(node) && (ts.getDecorators(node)?.length ?? 0) > 0;
 
-  // A type annotation, from its colon.
   const replaceAnnotation = (node: ts.Node, type: ts.TypeNode | undefined) => {
     if (type === undefined) return;
     const colon = getChildToken(node, ts.SyntaxKind.ColonToken);
     replace(colon.getStart(sourceFile), type.end);
   };
 
-  // Type parameters or arguments, from the < to the >.
   const replaceAngles = (node: ts.Node, list: ts.NodeArray<ts.Node> | undefined) => {
     if (list === undefined) return;
     const less = getNextLess(node, list);
@@ -278,7 +252,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       .at(-1)
       ?.getStart(sourceFile) ?? fail("tla-ts can't find a <", node);
 
-  // swc's fix_asi_in_arrow_expr: type parameters across lines after return, yield, or throw.
   const fixArrowAsi = (node: ts.Expression | undefined) => {
     if (node === undefined || !ts.isArrowFunction(node) || node.typeParameters === undefined) {
       return;
@@ -291,7 +264,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     overwrites.set(less, "(");
   };
 
-  // The binary operator of an assertion chain's base expression, if it's one.
   const getBaseOperator = (node: ts.Expression): ts.SyntaxKind | undefined =>
     ts.isAsExpression(node) || ts.isSatisfiesExpression(node)
       ? getBaseOperator(node.expression)
@@ -312,7 +284,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     );
   };
 
-  // swc's visit_params: a leading this parameter, with its comma.
   const visitParameters = (parameters: ts.NodeArray<ts.ParameterDeclaration>) => {
     const first = parameters.at(0);
     if (first !== undefined && ts.isIdentifier(first.name) && first.name.text === "this") {
@@ -327,7 +298,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     parameters.forEach(visit);
   };
 
-  // A function-like node's parts in the order swc visits them.
   const visitFunction = (node: ts.SignatureDeclarationBase & { body?: ts.Node }) => {
     replaceAngles(node, node.typeParameters);
     visitParameters(node.parameters);
@@ -460,7 +430,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     node.members.forEach(visitClassMember);
   };
 
-  // The statements that a declare-able body of an if or a loop is: a removed one keeps a ;.
   const visitBody = (node: ts.Statement) => {
     visit(node);
     if (isDeclare(node)) overwrites.set(node.getStart(sourceFile), ";");
@@ -724,7 +693,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       case ts.SyntaxKind.IfStatement: {
         const statement = node as ts.IfStatement;
-        // A function that an if declares as its clause, which swc's parser rejects.
         [statement.thenStatement, statement.elseStatement].forEach((clause) => {
           if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
             const keyword = getChildToken(clause, ts.SyntaxKind.FunctionKeyword);
@@ -783,7 +751,6 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     );
   };
 
-  // swc's ErrorOnTsModule: a namespace that the module keyword declares.
   const checkModules = (statements: readonly ts.Statement[]) =>
     statements.forEach((statement) => {
       if (!ts.isModuleDeclaration(statement)) return;

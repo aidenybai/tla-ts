@@ -46,7 +46,6 @@ export abstract class Theory {
     return this.varEnodes.length;
   }
 
-  // The variable of the node itself, not one an equality moved to its list.
   isAttachedToVar(node: Enode) {
     const thVar = node.getThVar(this.id);
     return thVar >= 0 && this.varEnodes[thVar] === node;
@@ -182,7 +181,6 @@ export abstract class Theory {
     return false;
   }
 
-  // undefined stands for a fresh value of the sort.
   mkValue(_node: Enode): number | DependentValue | undefined {
     return undefined;
   }

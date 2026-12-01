@@ -113,7 +113,6 @@ class LackrModelConstructor {
     return true;
   }
 
-  // The result comes with a reference.
   private evaluate(app: number) {
     const manager = this.manager;
     const decl = manager.decls[app];
@@ -212,7 +211,6 @@ export class Lackr {
     return true;
   }
 
-  // ~lackr: the lemmas, the simplifier, the abstraction info and the abstractions, in that order.
   release(isInfoKept: boolean) {
     this.ackrs.reset();
     this.simp.release();

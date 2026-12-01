@@ -20,8 +20,6 @@ import {
   type Value,
 } from "../../src/values";
 
-// What another thread could tell of a value: its kind, class, flags, hash, fingerprint and written
-// order, a page's tables and the records it has made, and the same of what it holds.
 const describeValue = (value: Value): unknown => {
   if (typeof value !== "object") return value;
   if (value.kind === "ModelValue" || value.kind === "Interval") return value;
@@ -73,9 +71,6 @@ const toFunction = (value: Value): FunctionValue => {
   return value;
 };
 
-// A trip of states from one thread to another: the writer's base is the objects of the state it
-// read last, by their numbers, and the reader's the objects of the state it wrote, as a worker's and
-// the search's are.
 const getRoundTrip = (
   states: Value[][],
   base?: ReadonlyMap<object, number>,
@@ -142,7 +137,6 @@ describe("a worker's states", () => {
 
   it("share the values that a successor keeps of its state with the reader's copy of the state", () => {
     const parent = createParent();
-    // The worker holds its own copy of the state, of which the successor keeps all but one value.
     const trip = getRoundTrip([parent]);
     const copy = trip.states[0];
     const numbers = new Map(trip.objectLists[0].map((object, number) => [object, number]));
@@ -190,8 +184,6 @@ const checkGrid = (args: string[]) =>
     { cwd: WORKERS, encoding: "utf8" },
   );
 
-// A check's output but what differs from run to run: the banner, with the workers and the process,
-// the times, and the progress, which the search reports by the clock.
 const getShown = (stdout: string) =>
   stdout
     .split("\n")

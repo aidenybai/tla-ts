@@ -31,7 +31,6 @@ export const nextLevel = (level: number) => (isInftyLevel(level) ? level : level
 export const prevLevel = (level: number) =>
   isInftyLevel(level) ? INFTY_LEVEL : level === 0 ? 0 : level - 1;
 
-// Spacer keeps the expressions it makes alive until it is done.
 export const pin = (manager: AstManager, expr: number) => {
   manager.incRef(expr);
   return expr;
@@ -73,7 +72,6 @@ export const flattenAnd = (manager: AstManager, exprs: readonly number[]) => {
   return result;
 };
 
-// std::sort under ast_lt_proc, which orders by id.
 export const sortByAstLt = (manager: AstManager, exprs: number[]) =>
   exprs.sort((first, second) => manager.ids[first] - manager.ids[second]);
 
@@ -260,7 +258,6 @@ export const computeImplicantLiterals = (model: ProtoModel, formula: readonly nu
   return result;
 };
 
-// qe_project with spacer.native_mbp: the variables that remain come back in vars.
 export const qeProject = (
   manager: AstManager,
   vars: number[],

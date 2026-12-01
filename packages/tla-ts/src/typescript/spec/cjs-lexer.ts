@@ -1,8 +1,3 @@
-// The names a CommonJS module exports and the specifiers it re-exports, as Node's ESM loader finds
-// them by reading the module's code, before it runs: a port of merve 1.2.2 (deps/merve/merve.cpp),
-// the lexer that Node 26 binds as cjs_lexer, itself a port of cjs-module-lexer. It reads the code's
-// UTF-8 bytes, as Node's binding does, and gives no names where it finds a syntax error.
-
 const STACK_DEPTH = 2048;
 const MAX_STAR_EXPORTS = 256;
 const NO_TEMPLATE = 65535;
@@ -69,8 +64,6 @@ const DECODER = new TextDecoder();
 
 const getUtf8 = (codePoint: number) => [...ENCODER.encode(String.fromCodePoint(codePoint))];
 
-// unescapeJsString: the bytes of a name with its escapes read, or undefined for an invalid one,
-// such as a lone surrogate.
 const unescape = (bytes: readonly number[]): number[] | undefined => {
   const result: number[] = [];
   const readHex = (from: number, to: number) => {
@@ -179,12 +172,9 @@ export interface CommonJsAnalysis {
   reexports: string[];
 }
 
-// parse_commonjs: the module's export names and re-exported specifiers, as Node's binding turns
-// them into strings, or no names where the lexer finds an error.
 export const parseCommonJs = (text: string): CommonJsAnalysis => {
   const source = ENCODER.encode(text);
   const end = source.length;
-  // The byte at an index, which is 0 outside the source, as the binding's terminated buffer gives.
   const at = (index: number) => (index >= 0 && index < end ? source[index] : 0);
   const matchesAt = (index: number, expected: string) => {
     if (end - index < expected.length) return false;
@@ -460,7 +450,6 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     pos = revertPos;
     return false;
   };
-  // tryParsePropertyValue, which gives the character after the value, or undefined for none.
   const tryParsePropertyValue = (ch: number) =>
     (ch === code("r") && tryParseRequire(RequireType.ExportAssign)) || identifier(ch)
       ? at(pos)
@@ -586,8 +575,6 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     }
     pos = revertPos;
   };
-  // A sequence of expected tokens, each a character, a keyword the character starts, or a
-  // parsing step, which stops at the first that doesn't match.
   const matchIdentifier = (range: [number, number]) => {
     if (!matchesBytes(pos, range)) return false;
     pos += range[1] - range[0];
@@ -632,9 +619,6 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
     pos++;
     return true;
   };
-  // The getter `get: function () { return id.name }`, `get() { return id["name"] }`, and the like,
-  // from its key, which tryParseObjectDefineOrKeys reads of Object.defineProperty, with the value
-  // read as returnValue parses it. Gives whether it parses.
   const tryParseGetter = (returnValue: () => boolean) => {
     if (!matchesAt(pos + 1, "et")) return false;
     pos += 3;
@@ -808,7 +792,6 @@ export const parseCommonJs = (text: string): CommonJsAnalysis => {
           commentWhitespace();
           if (!matchIdentifier(itId)) return;
           ch = commentWhitespace();
-          // A string of the quote given, of the text given.
           const readQuoted = (text: string) => {
             if (ch !== code('"') && ch !== code("'")) return false;
             const quote = ch;

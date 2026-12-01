@@ -85,7 +85,6 @@ export type ProofAttempt =
       errorOutput?: string;
     }
   | { kind: "error"; method: Method }
-  // A frontend whose soundness check failed, or a backend whose encoding failed.
   | { kind: "refused" | "unencoded"; method: Method; reason: string }
   // Cooper's method, which tlapm warns it no longer has.
   | { kind: "unavailable"; method: Method; warning: string; shipped: string }
@@ -110,7 +109,6 @@ interface ProofReport extends ProofResult {
 // tlapm checks a backend's time limit only once its --wait period has passed.
 const BACKEND_WAIT_MS = 3000;
 
-// The frontends in the order Prep.normalize_expand names the one whose soundness check failed.
 const FAILING_FRONTENDS: Method["prover"][] = [
   "expandenabled",
   "expandcdot",
@@ -234,8 +232,6 @@ const getNote = (method: Method, decision: Decision) =>
     ? `\n(* SMT failed with status = ${decision.output} *)\n`
     : undefined;
 
-// The frontends and Prep.flatten add no CASE without OTHER, so checking after Prep.normalize_expand
-// suffices.
 const hasIncompleteCase = (expression: Expr): boolean =>
   (expression.kind === "Case" && expression.other === undefined) ||
   getChildren(expression).some(hasIncompleteCase);
@@ -295,8 +291,6 @@ export const getFailureReason = (attempt: ProofAttempt) => {
   }
 };
 
-// A failed obligation as tlapm prints it: Prep.normalize_expand for a new failure, as far as
-// normalize_expr for a frontend's, and Toolbox.normalize, which keeps pragmas, for a reused one.
 export const formatNormalized = (
   obligation: PrintedObligation,
   attempt: ProofAttempt,
@@ -443,9 +437,7 @@ const proveWithBackends = async (
       method: { prover, timeLimitMs: Infinity },
       reason: expanded.message,
     });
-    // Prep.ship goes on with the obligation normalize_expand left, whose goal is FALSE: it checks
-    // that for triviality, then each method still answers from the fingerprints file. A stored
-    // failure prints that obligation when ExpandENABLED is cited.
+    // tlapm's Prep.ship goes on with the obligation normalize_expand left, whose goal is FALSE.
     const falsified: Sequent = {
       ...normalizeSequent(expandDefs(obligation.sequent)),
       active: { kind: "Internal", builtin: "FALSE" },
@@ -491,7 +483,6 @@ const proveWithBackends = async (
       continue;
     }
     if (!run.isProving) continue;
-    // Prep.prove_with: the Trivial method stops without a result, and the Fail method proves nothing.
     if (method.prover === "trivial")
       return getUnprovedReport(obligation, "failed", "the trivial method", attempts);
     if (method.prover === "fail") {
@@ -540,7 +531,6 @@ const proveWithBackends = async (
         }
       })();
       const text = chunks.join("");
-      // A failed encoding leaves the file as far as it got.
       run.settings.onInput?.(file, text);
       if (encodingError instanceof TlaProverError) {
         record({ kind: "unencoded", method, reason: encodingError.message });

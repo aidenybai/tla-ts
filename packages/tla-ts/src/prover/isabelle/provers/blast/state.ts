@@ -56,7 +56,6 @@ export interface BlastState {
   readonly trail: VarRef[];
 }
 
-// Not an Error: backtracking is frequent and needs no stack trace.
 class Backtrack {
   readonly token: object | undefined;
   constructor(token: object | undefined) {

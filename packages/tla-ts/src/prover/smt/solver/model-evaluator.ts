@@ -354,10 +354,8 @@ export class ModelEvaluator extends RewriterTpl {
     const arity = firstStores[0].length - 1;
     const getKey = (store: number[]) => store.slice(0, arity).join(",");
     const firstTable = new Map<string, number[]>();
-    // A store of a smaller index takes precedence.
     for (const store of [...firstStores].reverse()) firstTable.set(getKey(store), store);
     const secondKeys = new Set<string>();
-    // A pair that is neither equal nor distinct is left as an equality.
     const isDistinct = (left: number, right: number) => {
       if (left === right) return false;
       if (manager.areDistinct(left, right)) return true;

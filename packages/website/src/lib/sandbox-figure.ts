@@ -1,5 +1,3 @@
-// The vectors, frames and shapes of the sandbox renderer, from the Crucible app's figures.
-
 export interface Vec3 {
   readonly x: number;
   readonly y: number;
@@ -46,7 +44,6 @@ export const smooth = (low: number, high: number, value: number) => {
   return share * share * (3 - 2 * share);
 };
 
-// A frame at `origin`, turned about the up axis by `yaw` and stretched to `size`.
 export const place = (origin: Vec3, yaw = 0, size = vec(1, 1, 1)): Frame => {
   const turn = (vector: Vec3) =>
     vec(
@@ -76,7 +73,6 @@ export const within = (parent: Frame, child: Frame): Frame => {
   };
 };
 
-// A closed tube of `around` columns and `along` rows, through the points `getPoint` gives.
 export const surface = (
   around: number,
   along: number,
@@ -134,7 +130,6 @@ export const ball = (
     return vec(radii.x * warped.x, radii.y * warped.y, radii.z * warped.z);
   });
 
-// Flattens a ball along one axis, as an ear or a cap is.
 export const pressed = (flat: "x" | "y") => (sphere: Vec3) =>
   vec(
     flat === "x" ? Math.sign(sphere.x) * Math.abs(sphere.x) ** 0.3 : sphere.x,

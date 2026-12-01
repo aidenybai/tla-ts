@@ -93,8 +93,6 @@ export interface Queue {
   instSize: List<[number, Heap]>;
   instFront: List<Node>;
   instBack: List<Node>;
-  // The OCaml words of the nodes inserted so far. Removed nodes still count, because the queues of
-  // the branches above keep them.
   nodeWords: number;
 }
 
@@ -155,7 +153,6 @@ const canInstantiate = (meta: Expr, expression: Expr): boolean => {
   }
 };
 
-// A list cell and a node record take 3 and 6 words, and each block has a header word.
 const getNodeWords = (node: Node) => {
   let words =
     3 +

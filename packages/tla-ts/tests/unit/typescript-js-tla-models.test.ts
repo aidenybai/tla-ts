@@ -16,8 +16,6 @@ interface ModelResult {
   trace: Record<string, string>[] | undefined;
 }
 
-// JS.tla's evaluation nests deeper than a test's stack, so checks run on one worker with a
-// 256 MB stack, which prepares JS.tla's runtime once for them all.
 const worker = new Worker(
   `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
@@ -171,15 +169,8 @@ const ready = new Promise((resolve) => {
     result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
 });
-// The worker prepares the runtime before the first check, which takes longer than a check.
 beforeAll(() => ready, 60_000);
 
-// Checks a module's model on JS.tla, with its steps' states lowered where the module lets them,
-// raw, canonical where the native canonical form, its incremental form, and ESCanonical's TLA+
-// compare equal, lowered where each lowered state materializes to the canonical state it lowers
-// and each lowered converter gives what lowering its converter's objects gives, lowered where each
-// native call gives what JS.tla's gives, or with the assumptions operators, which read ESNative's
-// operators and their TLA+ as PlainX.
 const checkModel = (
   source: string,
   fileName = "spec.ts",
@@ -204,8 +195,6 @@ const EXAMPLES = join(import.meta.dirname, "../fixtures/typescript/examples");
 const getCounts = (result: ModelResult) => [result.status, result.distinct, result.generated];
 
 describe("checks a module's exported functions as a model on JS.tla", () => {
-  // A model without state variables or actions has no state, whose boolean exports TLC checks
-  // once, as ASSUMEs, as it recommends for constant-level invariants.
   describe("checks the calls of a model without state", () => {
     const getSource = (expected: number) =>
       `const memo = [1, 2];\nexport const isTotal = () => memo.reduce((sum, value) => sum + value, 0) === ${expected};\n`;
@@ -221,7 +210,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // Each function that a check only calls returns, whatever today's spec names its result.
   describe("checks each call of functions that only return", () => {
     const getSource = (thrown: number) =>
       `export const twice = (n: 0 | 1) => n * 2;\nexport const thrice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 3;\n};\n`;
@@ -235,8 +223,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A model without state calls each function, on each value of its parameters, from the state
-  // that its module's top level leaves, as a fresh import of the module in Node does.
   describe("calls each function from the state the module's top level leaves", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-started-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -272,8 +258,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A parameter whose type has more values than TLC puts in a set, as the compiled glob that
-  // Effect's internal glob module matches, takes values tla-ts can't list, and the rest still run.
   describe("calls no function whose parameter has more values than TLC lists", () => {
     const getSource = (thrown: number) =>
       `export const isCode = (codes: [number, number, number, number, number, number, number, number]) => codes.length === 8;\nexport const twice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 2;\n};\n`;
@@ -287,10 +271,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // An object's optional field may be missing or held, which the in operator tells apart: the
-  // check calls a function with each record of the fields it may hold, where a held field takes
-  // undefined too unless the program's options make optional fields exact, as TypeScript reads
-  // them, so that a call with { size: undefined } is one Node may make.
   describe("calls a function with each set of an object's optional fields", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-optional-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -325,9 +305,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A BigInt parameter or state variable takes each BigInt from -3n to 3n, none of which is a
-  // number, so a check tells 1n from 1. A parameter of BigInts and numbers mixes values that TLC
-  // can't compare, so the check calls no function that takes one, and checks the rest.
   describe("calls a function with each BigInt from -3n to 3n", () => {
     const STATE = `let count!: bigint;\nexport const bump = () => {\n  if (count >= 3n) return;\n  count = count + 1n;\n};\nexport const isSmall = () => typeof count === "bigint" && count <= 3n;\n`;
     const getSource = (thrown: string) =>
@@ -363,9 +340,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A WeakMap in the state keeps the entries whose keys a step can still read, and drops the rest,
-  // as the host's collector may, so a step that adds an entry no code can read leaves the state as
-  // it was, as bippy's cache of component frames does.
   describe("keeps the entries of a WeakMap that a step can read", () => {
     const getSource = (operator: string) =>
       `const keys = [{}, {}];\nconst cache = new WeakMap<object, number>();\nlet count = 0;\nexport const tick = () => {\n  cache.set({}, count);\n  if (count < 2) {\n    cache.set(keys[count], count);\n    count += 1;\n  }\n};\nexport const isCached = () =>\n  count ${operator} 2 && keys.slice(0, count).every((key, index) => cache.get(key) === index);\n`;
@@ -387,10 +361,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A WeakRef in the state keeps its target where a step can still reach it, and a
-  // FinalizationRegistry its callback, as bippy's registry of fibers does. A target that nothing
-  // else reaches the host may collect at any time after the step, which a check can't tell, so it
-  // stops, as it does where a program registers a target.
   describe("keeps the WeakRefs whose targets a step reaches, and a FinalizationRegistry", () => {
     const getSource = (operator: string, target = "fibers[count]") =>
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;
@@ -418,8 +388,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A RegExp in the state keeps its pattern, and its lastIndex as a step leaves it, as a module's
-  // constant pattern does.
   describe("keeps a RegExp that a step uses", () => {
     const getSource = (operator: string) =>
       `const pattern = /a/g;\nlet count = 0;\nexport const tick = () => {\n  if (count < 2 && pattern.test("aa")) count += 1;\n};\nexport const isSmall = () => count ${operator} 2 && pattern.lastIndex === count;\n`;
@@ -441,7 +409,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A typed array in the state keeps the ArrayBuffer it views, as a module's constant bytes do.
   describe("keeps a typed array that a step writes", () => {
     const getSource = (operator: string) =>
       `const bytes = new Uint8Array(2);\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    bytes[count] = 1;\n    count += 1;\n  }\n};\nexport const isSmall = () => count ${operator} 2 && bytes[0] + bytes[1] === count;\n`;
@@ -463,8 +430,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A function that JS.tla's runtime names an operator after, as Effect's SchemaGetter exports
-  // BigInt, gets a name of its own in the spec, which still calls it.
   describe("checks a function named as one of the runtime's operators", () => {
     const getSource = (thrown: number) =>
       `export function BigInt(n: 0 | 1) {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n;\n}\n`;
@@ -478,8 +443,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A model with state and no action takes no step, so TLC checks no deadlock of it, as a deadlock
-  // there tells nothing, as of a library module whose functions tla-ts calls none of as actions.
   describe("checks no deadlock of a model with state and no action", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const isSmall = () => count ${operator} 0;\n`;
@@ -493,8 +456,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A model with an action keeps the check, even where no call of it ever writes, as a deadlock
-  // there is a finding: no step can run.
   describe("checks the deadlock of a model whose action never writes", () => {
     const getSource = (bound: number) =>
       `let count = 0;\nexport const tick = (n: 0 | 1) => {\n  if (n > ${bound} && count < 1) count += 1;\n};\nexport const isSmall = () => count <= 1;\n`;
@@ -508,8 +469,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A variable without an initializer whose type has values TLC can't list, as Solid's
-  // SuspenseContext, starts at undefined, as Node starts it.
   describe("starts a variable of a type it can't list at undefined", () => {
     const getSource = (operator: string) =>
       `let handler: (() => number) | undefined;\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += handler === undefined ? 1 : handler();\n};\nexport const isSmall = () => count ${operator} 2;\n`;
@@ -523,8 +482,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A step runs the jobs of a program that names then but not Promise, as Solid's server build
-  // does, with the promises' operators that run them.
   describe("settles a step of a program that names then but not Promise", () => {
     const getSource = (limit: number) =>
       `const box = { then: 1 };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += box.then;\n};\nexport const isSmall = () => count < ${limit};\n`;
@@ -538,8 +495,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // Promises that a step settles stay in the state, where each later step checks that none is
-  // rejected with no handler.
   describe("keeps the promises that each step settles", () => {
     const getSource = (operator: string, rejected = "Promise.reject(count).catch(() => count)") =>
       `const promises: Promise<number>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    promises.push(Promise.resolve(count), ${rejected});\n    count += 1;\n  }\n};\nexport const isSmall = () => count ${operator} 2;\n`;
@@ -571,9 +526,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A step's call returns, then its jobs run, then its tasks, each followed by the jobs it queues,
-  // until none is left, before the next step, as Node runs its loop once a call that a driver
-  // makes on beforeExit returns.
   describe("runs the jobs and tasks that a step queues before the next step, as Node does", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -615,8 +567,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // An ES module that reads a host's global that a script's realm lacks, as Solid's build reads
-  // queueMicrotask and console, runs as the module it is, where the host's globals are.
   describe("checks an ES module that reads the host's console", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const tick = () => {\n  if (count < 2 && typeof console.warn === "function") count += 1;\n};\nexport const isSmall = () => count ${operator} 2;\n`;
@@ -634,8 +584,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A CommonJS module's functions that its exports name, as exports.tick = tick does, as Solid's
-  // CommonJS build exports them, are the model's, which the steps call in Node's wrapper.
   describe("checks the functions that a CommonJS module exports by name", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-commonjs-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -659,8 +607,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A model whose actions count on without end, and that checks an invariant, checks the states
-  // within its bound of steps, so a violation there is the violation, and stops where none is.
   describe("checks a model whose actions count without end within its bound", () => {
     const getSource = (check: string) =>
       `let count = 0;\nexport const tick = () => {\n  count += 1;\n};\nexport const isSmall = () => ${check};\n`;
@@ -690,9 +636,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A function without parameters whose return type is any, as one that reads an untyped package's
-  // result has, may be an invariant or a check. They disagree only where it returns false, which
-  // it does once text gains a z.
   describe("stops where a function whose return type may be a boolean returns false", () => {
     const getSource = (returned: string, isZ = true) => `
       let text = "abc";
@@ -733,8 +676,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A CommonJS module's require, which a function of it closes over, is in the state, as in Solid's
-  // CommonJS build, which refers to nothing but the module's file.
   describe("keeps a CommonJS module's require in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-require-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -758,8 +699,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // Node's util, which a CommonJS module's function closes over, as React's server builds do, is in
-  // the state, under a number of no file.
   describe("keeps Node's util in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-util-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -783,8 +722,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // An AsyncLocalStorage that a CommonJS module makes as it loads, as React's server builds do, is
-  // in the state.
   describe("keeps an AsyncLocalStorage in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-storage-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -808,9 +745,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // The handler of the host's proxies keeps its number in a step's state, so a host object that a
-  // step makes, such as a TextDecoder, stops where its code uses it, rather than using a program's
-  // object that took the handler's number, such as one with a method named get.
   describe("keeps the handler of the host's objects in the state", () => {
     const getSource = (check: string) =>
       `Function.prototype.box = { get: () => "wrong" };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isDecoder = () => ${check};\n`;
@@ -851,8 +785,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A step that asks whether an object is an AsyncResource, which Node answers, stops rather than
-  // catching a throw that Node doesn't make.
   describe("stops where a step uses AsyncResource other than to make its objects", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-resource-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -894,8 +826,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A step settles the jobs that its program queues, which a program that names then only in a
-  // comment queues none of.
   describe("settles a step of a program that queues no jobs", () => {
     const getSource = (limit: number) =>
       `// Each step then counts one more.\nlet count = 0;\nexport const step = () => {\n  if (count < 2) count++;\n};\nexport const isSmall = () => count < ${limit};\n`;
@@ -909,9 +839,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A model that imports a file runs as an ES module, with the module it imports beside it. A
-  // model without state checks only that its functions' calls return, as today's spec does, which
-  // fails as an assumption where one throws.
   describe("checks the exported functions of a model that imports a file", () => {
     const STOPPED_ASSUMPTION = ["assumption-violation", 0, 0];
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-plan-"));
@@ -953,8 +880,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(getCounts(result)).toEqual(STOPPED_ASSUMPTION);
     });
 
-    // The module records and the module's environment stay in the state, which the canonical
-    // form numbers both natively and in TLA+ alike.
     describe("keeps the state of a module whose step writes it", () => {
       const getBody = (operator: string) =>
         `let count = 0;\nexport const tick = () => {\n  count = count === flip(0) + 1 ? 0 : count + 1;\n};\nexport const isBounded = () => count ${operator} 2;\n`;
@@ -976,7 +901,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       });
     });
 
-    // A parameter of a literal's type or undefined takes each value of its set, by the set it's in.
     describe("passes a value of a union with undefined", () => {
       const getBody = (bound: number) =>
         `export const short = (text: "a" | "bb" | undefined) => {\n  if (flip(0) !== 1 || (text !== undefined && text.length >= ${bound})) throw new Error("long");\n  return text;\n};\n`;
@@ -990,7 +914,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       });
     });
 
-    // A function whose name a definition of the spec may take, as JS.tla's do, gets one of its own.
     describe("calls a function whose name TLA+ takes another for", () => {
       const getBody = (operator: string) =>
         `export const Undone = (value: 0 | 1) => {\n  if (flip(${operator}) !== value) throw new Error("undone");\n  return value;\n};\nexport const heap = () => flip(1);\n`;
@@ -1004,8 +927,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       });
     });
 
-    // A global of the host that JS.tla lacks is a built-in that stops where a program calls it,
-    // which the state keeps, as it refers to nothing.
     describe("keeps the host's globals that stop where a program calls them", () => {
       const getBody = (operator: string) =>
         `let count = 0;\nconst later = typeof setImmediate;\nexport const tick = () => {\n  if (count < 2 && later === "function") count += flip(0);\n};\nexport const isSmall = () => count ${operator} 2;\n`;
@@ -1027,8 +948,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       });
     });
 
-    // The host's console and process, which a module reads, hold built-ins whose data is a value,
-    // such as console.createTask's function that runs a task, as bippy's core module reads them.
     describe("keeps the host's console and process", () => {
       const getBody = (operator: string) =>
         `let count = 0;\nconst host = [console, process];\nexport const tick = () => {\n  if (count < 2 && typeof host[0].log === "function") count += flip(0);\n};\nexport const isSmall = () => count ${operator} 2;\n`;
@@ -1050,8 +969,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       });
     });
 
-    // A class without a constructor of its own has a built-in one, which holds the class's
-    // fields, and which the canonical form numbers natively and in TLA+ alike.
     describe("keeps a class whose constructor is the default one", () => {
       writeFileSync(join(directory, "box.ts"), "export class Box {\n  size = 1;\n}\n");
       const getSource = (operator: string) =>
@@ -1075,7 +992,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       });
     });
 
-    // A function that a cast gives, and one that a list of the module's names exports.
     describe("calls a function that a cast gives or a list exports", () => {
       const getBody = (operator: string) =>
         `const Undone = ((value: 0 | 1) => {\n  if (flip(${operator}) !== value) throw new Error("undone");\n  return value;\n}) as (value: 0 | 1) => number;\nexport { Undone };\n`;
@@ -1534,7 +1450,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   });
 
   describe("drops a native call's writes where it bails, and runs the call on JS.tla", () => {
-    // The step bails where it adds a number to a string, after it writes count.
     const source = `
       let count = 0;
       let label = "";
@@ -1569,10 +1484,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A function's result that its body just made, which a step stores in the state, a Map's value,
-  // or a Set's element, and then changes there, natively. A function that returns its parameter
-  // gives the caller the object it was passed, which the state would then hold in two places, as
-  // Node holds it, where the check stops rather than keep a copy.
   describe("owns a function's fresh result, and keeps no copy of a returned parameter", () => {
     const source = `
       let current = [0];
@@ -1643,9 +1554,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // Array.prototype.sort of an array the step just made, which tla-ts runs natively as LSort by
-  // a - b, b - a, or no comparator: the one result of a stable sort, as JS.tla and Node give it,
-  // with -0 before or after 0 as they came, and NaN, where a - b isn't consistent, on JS.tla.
   describe("sorts a fresh array natively, stably, as JS.tla and Node sort it", () => {
     const source = `
       let values: number[] = [];
@@ -1696,10 +1604,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // An object literal of the state's arrays, which a function that only reads its parameter
-  // borrows rather than owns, so the call runs natively, and one that a function returns a part
-  // of, which it owns, so the call runs on JS.tla. Comparing the borrowed array with the state's
-  // own, as Node finds them the same object, still bails and runs on JS.tla.
   describe("borrows the state's arrays into a literal that a function only reads", () => {
     const source = `
       let cells = [false, false, false];
@@ -1735,9 +1639,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // Array.prototype.with, which tla-ts runs natively as LWith on an index within the array, and on
-  // JS.tla where with throws a RangeError, at an index past the end, where the check stops as Node
-  // throws.
   describe("runs an array's with natively, and on JS.tla where it throws, as Node runs it", () => {
     const source = `
       let cells = [false, false, false];
@@ -1758,8 +1659,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
     });
 
-    // The runtime prepares ESCanonical and ESNative once, which a check reads as it would parse
-    // them, with the same states.
     it("checks alike with ESCanonical and ESNative prepared and parsed", async () => {
       expect(getCounts(await checkModel(source, "spec.ts"))).toEqual(
         getCounts(await checkModel(source, "spec.ts", "unprepared")),
@@ -1820,11 +1719,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // Each function of Numbers runs as plain integers where its arguments are "int" Numbers, and as
-  // its lowered form where a result would be -0, NaN, an infinity, or past 2^30. Each pair is the
-  // edge of a guard: a negative dividend or divisor, a product or a quotient that is -0, a sum and
-  // a power at 2^30, a difference at -2^30, the largest operands of a product, and a quotient just
-  // below an integer, whose double must still round below it.
   describe("runs a function of int Numbers on plain integers, as JS.tla does", () => {
     const source = `
       const pairs = [
@@ -1857,7 +1751,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("gives what JS.tla gives in every call, as TLC counts", async () => {
-      // The state before the run and after it, which the run leaves as it is.
       const counts = ["deadlock", 2, 2];
       expect(getCounts(await checkModel(source, "spec.ts", "native"))).toEqual(counts);
       expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
@@ -1882,9 +1775,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A function that only reads fields of an object parameter runs as a twin that takes the fields,
-  // where a call passes an object literal of them, which then builds no object: of shorthands, in
-  // another order, with a string key, and with a key written twice.
   describe("passes the fields of an object literal to a function that only reads them", () => {
     const source = `
       type Slot = 0 | 1 | 2;
@@ -1919,8 +1809,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A field that the twin doesn't read still runs, so a read that throws where the box is null
-  // throws, as Node does, rather than the twin giving a value without it.
   describe("evaluates every field of an object literal passed to a twin", () => {
     const source = `
       let box: { n: number } | null = { n: 1 };
@@ -1942,8 +1830,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       const explored = await exploreInNode(source, "spec.ts");
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
       expect(counts[0]).toBe("error");
-      // The native mode runs JS.tla's step before each native one, so only the model run as it
-      // runs by default stops on the twin's call alone.
       const run = await checkModel(source, "spec.ts");
       const compared = await checkModel(source, "spec.ts", "compared");
       expect(getCounts(run)).toEqual(counts);
@@ -1953,8 +1839,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // An object literal with a getter, a method, or a computed key, or a parameter passed on or
-  // returned, makes no twin's call, and each call runs as JS.tla runs it.
   describe("runs a call of a literal or a parameter that a twin can't take as JS.tla does", () => {
     const source = `
       let turn = 0;
@@ -1987,8 +1871,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A function that changes, or gives back, the object that a field of its parameter holds, which
-  // the state holds too, runs as JS.tla runs it, whose object the state shares.
   describe("runs a call that changes or gives back a field's object as JS.tla does", () => {
     const source = `
       let cells = [false, false];
@@ -2069,7 +1951,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
 
     it("gives what JS.tla gives in every call, with Node's states", async () => {
-      // Slot 1's count, and slots 2 and 3 each absent or at a count, in the order they were added.
       const explored = await exploreInNode(source, "spec.ts");
       expect(explored.error).toBeUndefined();
       const counts = [explored.status, explored.distinctStates, explored.generatedStates];
@@ -2103,10 +1984,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // TypeScript's type of a parameter gives the values that a step passes it: every value of a
-  // finite type, and a few values of a type parameter or a callback. A step keeps the key of the value it was passed, so the model has one state for
-  // each value besides the initial one, and an invariant holds where each key is one that the
-  // list gives.
   describe("passes a parameter every value of its type", () => {
     const key = (value: unknown) =>
       JSON.stringify(value, (_, inner) =>
@@ -2275,8 +2152,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   });
 
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {
-    // Today's domain of step is its TLA+ of choices, which reads its TLA+ of bits; the guard's
-    // Set is the module's own code.
     const source = `
       const bits = (x: number, bit: number): number =>
         x === 0 ? 0 : 2 ** bit * (x % 2) + bits(Math.floor(x / 2), bit + 1);
@@ -2296,7 +2171,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(getCounts(await checkModel(source, "spec.ts", "compared"))).toEqual(counts);
     });
 
-    // bits runs on plain integers, whose floor of a quotient is PlainFloorDiv's.
     it("tells a floor that gives 0 of an integer", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
         "THEN PlainBail ELSE a \\div b",
@@ -2373,7 +2247,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   });
 
   describe("checks a model without state natively, in the state its top level leaves", () => {
-    // A port of Stones.tla with 2 stones of a weight of 4.
     const source = `
       const w = 4;
       const n = 2;
@@ -2403,22 +2276,17 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "IN IF i = 0 THEN True ELSE IF rs[i].type",
         "IN IF i = 0 THEN False ELSE IF rs[i].type",
       ]);
-      // An assumption reports no message of the Assert that its comparison fails.
       expect(result.status).toBe("assumption-violation");
     });
   });
 
   describe("runs ESNative's operators natively, as their TLA+ runs them", () => {
-    // A model that lowers its state, whose module ESNative the checks read.
     const source = `
       let count = 0;
       export const step = () => {
         if (count < 1) count += 1;
       };
     `;
-    // Every operator that tla-ts runs natively, on every argument of a pool of lowered values:
-    // integers at ESNumber's limits, the other kinds of Number, strings, objects, arrays, Sets,
-    // Maps, a BigInt, and LBail.
     const operators = String.raw`
 PoolNumber(k, neg, i, m, e) == [type |-> "number", value |-> [k |-> k, neg |-> neg, i |-> i, m |-> m, e |-> e]]
 PoolInt(i) == PoolNumber("int", i < 0, i, <<>>, 0)

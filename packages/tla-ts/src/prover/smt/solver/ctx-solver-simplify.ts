@@ -16,7 +16,7 @@ interface ExprPos {
   expr: number;
 }
 
-// The first kernel reads some parameters before using_params updates them.
+// Z3's first kernel reads some parameters before using_params updates them.
 export const createCtxSolverSimplify = (
   manager: AstManager,
   frontParams: KernelParams,

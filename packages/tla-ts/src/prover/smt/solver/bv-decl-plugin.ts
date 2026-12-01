@@ -329,7 +329,6 @@ export const getBvSignature = (
   }
 };
 
-// mk_func_decl checks each argument against the declaration whose size the first one gives.
 export const getMismatchedArgument = (signature: BvSignature, argSorts: number[]) =>
   argSorts.length === signature.domain.length
     ? argSorts.findIndex((sort, index) => sort !== signature.domain[index])

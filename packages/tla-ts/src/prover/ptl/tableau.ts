@@ -110,7 +110,6 @@ const createTable = () => {
           ]);
         case "Until":
         case "Unless": {
-          // translate/fofunctions.ml#negate: ~(f until g) is ~g unless (~f & ~g), and dually.
           const kind = (formula.kind === "Until") === isNegated ? "Unless" : "Until";
           const right = normalize(formula.right, isNegated);
           return isNegated

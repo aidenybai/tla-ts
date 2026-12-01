@@ -680,8 +680,6 @@ export class NlaCore {
     return this.checkTranscendentalsAndFinish();
   }
 
-  // The applications of transcendental functions still need checking when the monomials hold. A
-  // failure of the check needs nlsat, and a model of nlsat that is not tight enough is unknown.
   private checkTranscendentalsAndFinish() {
     const transcendentals = this.transcendentals;
     if (transcendentals.isEmpty) return L_TRUE;

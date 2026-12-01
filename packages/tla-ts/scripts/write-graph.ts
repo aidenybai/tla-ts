@@ -2,9 +2,6 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { EncodedGraph } from "../src/graph-codec";
 
-// Writes a graph into each bundle of the directories given that holds the strings that stand for
-// it, its tables as JSON and its stream as it is, but the bundles of the names left out, and tells
-// whether any did. A bundler may quote each string in any of three ways.
 export const writeGraph = (
   directories: string[],
   name: string,

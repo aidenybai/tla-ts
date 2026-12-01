@@ -562,7 +562,6 @@ const isBoundOnce = (replacement: Expression, instantiation: Instantiation): boo
       isBoundOnce(definition.body, instantiation)
     );
   }
-  // Spec#lookup gives a constant the configuration substitutes its substitute's OpDefNode, which Tool#evalImplSubstInKind binds as a cachable LazyValue.
   return (
     instantiation.isSubstitutedConstant(replacement.name) ||
     (definition?.kind === "Operator" &&

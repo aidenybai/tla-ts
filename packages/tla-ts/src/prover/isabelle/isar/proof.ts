@@ -64,7 +64,6 @@ interface Node {
   readonly goal: Goal | undefined;
 }
 
-// The stack of blocks, innermost last.
 export type State = readonly Node[];
 
 const error = (message: string) => new TlaIsabelleError("ERROR", message);
@@ -129,8 +128,6 @@ const provideGoal = (state: State, thm: Thm) =>
 const usingFacts = (state: State, using: readonly Thm[]) =>
   mapGoal(state, (context, goal) => [context, { ...goal, using }]);
 
-// Proof.refine: the method applies to the goal with its facts, in the given context, and its
-// cases join the goal's context.
 const refine = (state: State, text: MethodText): Seq<State> => {
   const [, goalContext, goal] = findGoal(state);
   const method = evaluate(contextOf(state), text);
@@ -160,7 +157,6 @@ const theResult = <Item>(seq: Seq<Item>, message: string): Item => {
   return result;
 };
 
-// Proof.end_proof: the closing method, then the goal must have no subgoals.
 const endProof = (state: State, text: MethodText | undefined): Seq<State> => {
   assertMode(state, ["forward"]);
   const closed = usingFacts(closeBlock(state), []);
@@ -190,7 +186,6 @@ const concludeGoal = (context: IsarContext, goal: Goal): Thm => {
   return thm;
 };
 
-// Proof.generic_qed and its after_qed.
 const genericQed = (state: State): State => {
   const [, context, goal] = findGoal(state);
   if (top(state).goal === undefined) throw error("No current goal");
@@ -200,7 +195,6 @@ const genericQed = (state: State): State => {
 export const qed = (state: State, text: MethodText | undefined): State =>
   genericQed(theResult(endProof(state, text), "Failed to finish proof"));
 
-// Proof.terminal_proof, as by: the first initial result that the terminal method finishes.
 export const terminalProof = (
   state: State,
   initial: MethodText,
@@ -213,14 +207,12 @@ export const terminalProof = (
     ),
   );
 
-// Auto_Bind.goal: ?thesis is a single goal's conclusion, abstracted over its parameters.
 const thesisOf = (prop: Term) =>
   stripParams(prop).reduceRight(
     (body, param) => mkAbs(param.name, param.type, body),
     dropJudgment(stripAssumsConcl(prop)),
   );
 
-// Proof.generic_goal: a new block whose goal is the proposition.
 const genericGoal = (
   state: State,
   goalContext: IsarContext,
@@ -245,7 +237,6 @@ interface Statement {
   readonly binds: readonly [string, number, Term][];
 }
 
-// Proof_Context.read_propp: the propositions together, then their patterns, which bind.
 export const readStatement = (
   context: IsarContext,
   parts: readonly StatementPart[],
@@ -287,7 +278,6 @@ export const readStatement = (
 const bindAll = (context: IsarContext, binds: readonly [string, number, Term][]) =>
   binds.reduce((result, bind) => bindTerm(result, ...bind), context);
 
-// Proof.local_results: the results become named facts and the current facts.
 const localResults = (
   state: State,
   parts: readonly StatementPart[],
@@ -305,7 +295,6 @@ const localResults = (
   );
 };
 
-// Proof.local_goal for have and show, whose statements are propositions only.
 const localGoal = (state: State, parts: readonly StatementPart[], afterQed: AfterQed): State => {
   const statement = readStatement(contextOf(state), parts, "default");
   const props = statement.props.flat();
@@ -325,7 +314,6 @@ const localGoal = (state: State, parts: readonly StatementPart[], afterQed: Afte
   });
 };
 
-// Proof.refine_goals: the result, exported as a rule, refines some pending goal.
 const finishGoalTac = (limits: Limits, count: number): GoalTactic =>
   count === 0
     ? () => (state) => singleSeq(state)
@@ -393,19 +381,15 @@ export const have = (state: State, parts: readonly StatementPart[]) =>
 export const show = (state: State, parts: readonly StatementPart[]) =>
   localGoal(state, parts, refineGoals);
 
-// Proof.chain: the current facts feed the next goal.
 export const chain = (state: State) =>
   putMode(putFactsOf(assertMode(state, ["forward"]), theFacts(state)), "chain");
 
-// Calculation.update_calculation: the calculation belongs to the block at the current level.
 const updateCalculation = (state: State, result: readonly Thm[] | undefined): State =>
   mapContext(state, (context) => ({
     ...putFacts(context, "calculation", result),
     calculation: result === undefined ? undefined : { result, level: state.length },
   }));
 
-// Calculation.moreover and ultimately: the current facts join the calculation, which ultimately
-// passes on to the next goal.
 export const collect = (state: State, isFinal: boolean): State => {
   const facts = theFacts(assertMode(state, isFinal ? ["forward"] : ["forward", "chain"]));
   const calculation = contextOf(state).calculation;
@@ -418,7 +402,6 @@ export const collect = (state: State, isFinal: boolean): State => {
     : updated;
 };
 
-// Proof.assume: each group of propositions becomes hypotheses, which a named group names.
 const assumeProps = (
   state: State,
   groups: readonly {
@@ -464,8 +447,6 @@ export const assume = (state: State, parts: readonly StatementPart[]): State => 
   );
 };
 
-// Proof.case: the case's fixes, under the names given, its term bindings and nested cases, then
-// its assumptions, which the case's name names.
 export const invokeCase = (
   state: State,
   binding: string | undefined,
@@ -512,7 +493,6 @@ export const invokeCase = (
   return mapContext(assumed, (current) => putFacts(current, caseName, theFacts(assumed)));
 };
 
-// Proof.fix: the variables are arbitrary but fixed from here on.
 export const fix = (state: State, variables: readonly FixedVariable[]): State =>
   putFactsOf(
     mapContext(assertMode(state, ["forward"]), (context) => {
@@ -540,7 +520,6 @@ export const next = (state: State): State =>
 export const using = (state: State, facts: readonly Thm[]): State =>
   usingFacts(assertMode(state, ["backward"]), [...findGoal(state)[2].using, ...facts]);
 
-// Proof.unfolding: the facts unfold both the goal and the facts it uses.
 export const unfolding = (state: State, facts: readonly Thm[]): State =>
   mapGoal(assertMode(state, ["backward"]), (context, goal) => [
     context,
@@ -556,7 +535,6 @@ export const from = (state: State, facts: readonly Thm[], isWith: boolean): Stat
     putFactsOf(assertMode(state, ["forward"]), isWith ? [...facts, ...theFacts(state)] : facts),
   );
 
-// Proof.theorem: the lemma's goal, whose result the after_qed stores.
 export const theorem = (
   context: IsarContext,
   props: readonly Term[],

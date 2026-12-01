@@ -49,11 +49,6 @@ describe("level checking matches SANY", () => {
     },
   );
 
-  // A string's code units as a tuple, as a compiled program writes a long one, has more elements
-  // than a call's arguments can spread.
-  // SANY gives every member of a recursive section the parameters of its RECURSIVE operators, as
-  // nodes: X's own i weighs on X, which applies R, so TLC rejects X(x') in an invariant, but G's i,
-  // another parameter of the same name, doesn't, so TLC checks G(x').
   const getSectionSpec = (invariant: string) =>
     check({
       source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE R(_)\nX(i) == LET RECURSIVE Q(_)\n            Q(k) == IF k = 0 THEN i ELSE Q(k - 1)\n        IN R(1)\nR(n) == IF n = 0 THEN 0 ELSE R(n - 1)\nG(i) == R(1)\nInv == ${invariant}(x') = 0\nInit == x = 0\nNext == x' = x\n====`,
@@ -3426,8 +3421,6 @@ describe("level checking matches SANY", () => {
   });
 });
 
-// Tool.getLevelBound reads through every definition that a formula calls, which a check reads once
-// each, those it calls first, so that a long chain of calls takes no deeper stack than one does.
 describe("read the level bound of a long chain of calls, as TLC does", () => {
   const getChain = (length: number, bound: number) =>
     [

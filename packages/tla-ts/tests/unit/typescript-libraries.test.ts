@@ -5,8 +5,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { createLibrary, createProgram } from "../../src/typescript/program";
 import { createMemorySystem } from "../../src/typescript/system";
 
-// The texts of lib.esnext.d.ts and the declaration files it references, as the website bundled them
-// before it bundled every one.
 const getEsnextLibraries = (fileName: string, libraries: Map<string, string>) => {
   if (libraries.has(fileName)) return libraries;
   const text = readFileSync(join(dirname(ts.getDefaultLibFilePath({})), fileName), "utf8");
@@ -19,8 +17,6 @@ const getEsnextLibraries = (fileName: string, libraries: Map<string, string>) =>
 
 const SOURCE = "export const seen = new Set<number>();\n";
 
-// A program of a page's project, whose options its tsconfig.json gives, on a host that gives the
-// texts of only the declaration files that lib.esnext.d.ts reads.
 const createPageProgram = (options: string) =>
   createProgram(
     SOURCE,
@@ -32,8 +28,6 @@ const createPageProgram = (options: string) =>
     ),
   );
 
-// Without the declaration file that a project's target names, TypeScript's checker finds no
-// global, as Set, and the model's state would lose a Set that Node keeps.
 describe("read a project's declaration files from a host that gives their texts", () => {
   it("stops where the host gives no text of the target's default library", () => {
     expect(() => createPageProgram('{ "target": "ES2022" }')).toThrow(

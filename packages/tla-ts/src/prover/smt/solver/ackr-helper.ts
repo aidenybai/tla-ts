@@ -156,7 +156,6 @@ export class AckrInfo {
     this.manager.incRef(constant);
   }
 
-  // The result comes with a reference.
   abstract(expr: number) {
     return this.replacer.rewrite(expr);
   }

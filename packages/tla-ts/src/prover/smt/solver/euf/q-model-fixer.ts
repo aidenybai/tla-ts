@@ -23,7 +23,6 @@ import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
 import type { EufSolver } from "./euf-solver";
 import type { QSolver } from "./q-solver";
 
-// subterms::ground: the subterms of an expression, outside quantifier bodies.
 export const getSubterms = (manager: AstManager, expr: number) => {
   const subterms: number[] = [];
   const stack = [expr];
@@ -41,7 +40,6 @@ export const getSubterms = (manager: AstManager, expr: number) => {
 export const isUninterpretedApp = (manager: AstManager, expr: number) =>
   manager.isApp(expr) && manager.isUninterpreted(expr);
 
-// The quantifier_macro_info of a flattened quantifier, with the macro candidates of its body.
 interface MacroInfo {
   readonly condMacros: CondMacro[];
   readonly ngDecls: Set<number>;
@@ -50,13 +48,11 @@ interface MacroInfo {
   theOne: number | null;
 }
 
-// projection_function: the order of the values of a sort, and its strict comparison.
 interface ProjectionFunction {
   readonly isLess: (first: number, second: number) => boolean;
   readonly mkLt: (first: number, second: number) => number;
 }
 
-// projection_meta_data: the sorted values an argument of a function has, and a term of each.
 interface ProjectionData {
   readonly values: RefVector;
   readonly value2Term: Map<number, number>;
@@ -89,7 +85,6 @@ export class ModelFixer {
     this.macroRewriter = new Rewriter(ctx.manager, TACTIC_REWRITER_OPTIONS);
   }
 
-  // operator(): macros for the universal quantifiers, then an else for every partial function.
   fix(model: ProtoModel) {
     const manager = this.manager;
     const univ = this.qs.universal.map((lit) => this.ctx.boolVar2expr(lit >> 1) as number);
@@ -151,8 +146,6 @@ export class ModelFixer {
     for (const decl of decls) this.addProjectionFunctionsOf(model, decl);
   }
 
-  // f becomes f_aux(p_1(x_1), ..., p_n(x_n)), for f_aux the old interpretation of f and p_i the
-  // projection of its i'th argument onto the values that argument has in the e-graph.
   private addProjectionFunctionsOf(model: ProtoModel, decl: number) {
     const manager = this.manager;
     const interp = model.funcInterps.get(decl);
@@ -179,8 +172,6 @@ export class ModelFixer {
     model.registerFunc(auxDecl, interp);
   }
 
-  // p(x) := if x < v_2 then v_1 else if x < v_3 then v_2 ... else v_n, for the sorted values v_i
-  // of the idx'th arguments of the applications of f.
   private addProjectionFunction(model: ProtoModel, decl: number, index: number) {
     const manager = this.manager;
     const sort = manager.funcDecls[decl].domain[index];
@@ -247,13 +238,10 @@ export class ModelFixer {
     };
   }
 
-  // invert_app: the root of the class whose value t has.
   invertApp(value: number) {
     return this.ctx.values2root().get(value)?.owner ?? value;
   }
 
-  // invert_arg: bounds t_j <= arg < t_{j+1} on the i'th argument of t, for the terms whose values
-  // v_j <= value < v_{j+1} surround the argument's value.
   invertArg(term: number, index: number, value: number, lits: RefVector) {
     const manager = this.manager;
     const decl = manager.decls[term];
@@ -289,8 +277,6 @@ export class ModelFixer {
     lits.push(mkLe(getTerm(values.length - 1), arg));
   }
 
-  // restrict_arg: the i'th argument of t is one of the terms of the ground applications of its
-  // function.
   restrictArg(term: number, index: number) {
     const manager = this.manager;
     const data = this.projectionData.get(`${manager.decls[term]}:${index}`);

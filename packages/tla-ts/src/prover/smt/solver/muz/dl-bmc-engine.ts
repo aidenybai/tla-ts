@@ -215,7 +215,7 @@ class Linear {
     const solver = this.solver;
     const result =
       solver.kind === "fd" ? solver.solver.check([assumption]) : solver.kernel.check([assumption]);
-    // solver::check_sat counts a step to see whether the limit stopped a search that gave up.
+    // Z3's check_sat counts a step to see whether the limit stopped a search that gave up.
     if (solver.kind === "smt" && result === L_UNDEF) manager.limit.inc();
     release(manager, assumption);
     return result;

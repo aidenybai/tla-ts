@@ -11,8 +11,7 @@ import {
 import { type Goal, UNDER } from "./goal";
 import type { Rational } from "./rational";
 
-// Z3's add_bounds_tactic never adds the goal to its bound_manager, so every arithmetic constant
-// counts as unbounded and gets both bounds.
+// Z3 never adds the goal to its bound_manager, so each arithmetic constant gets both bounds.
 export const addBounds = (manager: AstManager, goal: Goal, lower: Rational, upper: Rational) => {
   let numBounds = 0;
   const visited = new Set<number>();

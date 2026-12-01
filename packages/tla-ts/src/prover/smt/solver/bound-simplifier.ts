@@ -36,8 +36,7 @@ interface Bound {
   isStrict: boolean;
 }
 
-// bound_simplifier never adds a linear equation to its bound_propagator, so the propagator only
-// keeps the asserted bounds and its propagate has nothing to do.
+// Z3 never adds a linear equation to this propagator, so propagate has nothing to do.
 class BoundPropagator {
   private isInts: boolean[] = [];
   readonly lowers: (Bound | undefined)[] = [];
@@ -296,7 +295,6 @@ class BoundSimplifier {
     return this.manager.mkNumeralOfSort(value, SORT_INT);
   }
 
-  // The result comes with a reference, and -1 is BR_FAILED.
   reduceApp(decl: number, args: number[], sort: number): number {
     const manager = this.manager;
     const op = manager.funcDecls[decl].op;
@@ -351,7 +349,6 @@ class BoundSimplifier {
     return arg;
   }
 
-  // x <= n when isUpper, and x >= n otherwise.
   private reduceBound(expr: number, value: Rational, isUpper: boolean) {
     const manager = this.manager;
     if (isUpper) {

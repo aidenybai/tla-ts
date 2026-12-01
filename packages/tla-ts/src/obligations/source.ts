@@ -244,7 +244,6 @@ export const createModuleConverter = (
       };
     });
 
-  // P_visit.map fails on the tuples a TAKE or PICK declares before the expression visitors do.
   const convertStepBounds = (body: { names: string[]; bounds: QuantifierExpression["bounds"] }) => {
     if (body.bounds.some((bound) => bound.pattern.kind === "Tuple"))
       throw new TlaProofError("Unexpected tuple declaration", { failure: STEP_TUPLY_FAILURE });

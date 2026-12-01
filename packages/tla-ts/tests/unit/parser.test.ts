@@ -391,10 +391,6 @@ describe("parseModule reads proofs like SANY", () => {
   });
 });
 
-// A location that a check derives from a node's, with another end, as an error that names part of
-// a conjunction does, reads the node's line and column, and the node's range starts where SANY's
-// does. SANY's XML export of Numbered places Sum's IF at line 5, columns 11 to 45, and its ELSE
-// operand n + Sum(n - 1) at columns 32 to 45, with its own location at the + at column 34.
 describe("parseModule reads a location derived from a node's as SANY places the node", () => {
   const source = readFileSync(
     join(import.meta.dirname, "../fixtures/xml-export/Numbered.tla"),

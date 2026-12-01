@@ -6,21 +6,8 @@ import { createStateDecoder, createStateEncoder, type EncodedStates } from "./tr
 import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
 import { CHECK_STACK_MB } from "./worker";
 
-// Workers that compute the successors of the states the sequential search will expand next, which
-// the search visits as it would those it computes, so that it reports what one worker does. Each
-// worker compiles the program again and starts its spec as the search did, then takes the next
-// queued state that no one has, until the search stops it. The search computes a state itself
-// where no worker has it, and where a worker's evaluation could differ from its own: it printed,
-// threw, raised a value flag, made a model value, or compared two strings whose order depends on
-// which the search ranked first.
-// Deviation from TLC: its workers share one queue, and the first that finds a violation reports
-// it, with the counts of that moment, so that TLC with several workers can report another trace and
-// other counts from run to run; tla-ts reports what one worker does.
+// Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
 
-// The words of the array that the search and its workers share: the next state to take, how many
-// states the workers can read, the state the search expands, two counters that a thread waits on
-// for the others to move on, and whether the search stopped; then each worker's status and the
-// state it took.
 export const CLAIM = 0;
 export const PUBLISHED = 1;
 export const EXPANDING = 2;
@@ -32,14 +19,11 @@ const FIRST_WORKER = 6;
 export const getStatusWord = (worker: number) => FIRST_WORKER + 2 * worker;
 export const getClaimWord = (worker: number) => FIRST_WORKER + 2 * worker + 1;
 
-// A worker's status, which is 0 as it starts.
 export const WORKER_READY = 1;
 export const WORKER_GONE = 2;
 
-// How far past the state being expanded the workers take states, as a count per worker.
 const WINDOW_PER_WORKER = 16;
 
-// The settings of a check that a worker starts its own from, as the search's options give them.
 export interface WorkerSettings extends Pick<
   CheckOptions & CliSettings,
   | "seed"
@@ -64,7 +48,6 @@ export interface WorkerStart {
   settings: WorkerSettings;
   modules: [string, string | undefined][];
   classes: [string, Uint8Array | undefined][];
-  // The strings the search had ranked, in order, and its value flags, as the workers started.
   strings: string[];
   flags: number;
   control: Int32Array;
@@ -83,7 +66,6 @@ export interface WorkerResult {
   index: number;
   successors: EncodedStates | undefined;
   actions: (string | undefined)[];
-  // The strings that the worker ranked, and how many of them it had ranked by each successor.
   strings: string[];
   marks: number[];
   flags: number;
@@ -95,8 +77,6 @@ export const notify = (control: Int32Array, word: number) => {
 };
 
 export interface SuccessorWorkers {
-  // Visits the successors of the state at index that a worker computed in their order, as
-  // forEachSuccessor does, until onSuccessor stops, or undefined where the search computes them.
   take: (index: number) => ((onSuccessor: (successor: Successor) => boolean) => number) | undefined;
   stop: () => void;
 }
@@ -116,8 +96,6 @@ const getHeapLimitMb = () => {
   return v8 && Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20);
 };
 
-// Starts count workers on the states from first on, which the search holds in states at the levels
-// in levels, or undefined where this host has no threads to start them on.
 export const startSuccessorWorkers = (
   start: Omit<WorkerStart, "control" | "window" | "strings" | "flags">,
   count: number,
@@ -151,19 +129,15 @@ export const startSuccessorWorkers = (
     transferList: channels.map((channel) => channel.port2),
     resourceLimits: { stackSizeMb: CHECK_STACK_MB, maxOldGenerationSizeMb: heapLimitMb },
   });
-  // The supervisor's thread ends with the check's; the search never waits on its events.
   supervisor.unref();
   ports.forEach((port) => port.unref());
   const decode = createStateDecoder(states[first]?.length ?? 0);
   const results = new Map<number, WorkerResult>();
-  // The objects of each state that the workers hold, by the numbers that they write them as.
   const publishedObjects = new Map<number, object[]>();
   let published = first;
   let rankedCount = getRankedCount();
   let flags = getValueFlags();
   let isStopped = false;
-  // Sends the states up to the window past index that the workers lack, and the strings the search
-  // ranked and the flags it raised since it last sent them.
   const publish = (index: number) => {
     const end = Math.min(states.length, index + 1 + window);
     const strings = getRankedStrings(rankedCount);
@@ -178,7 +152,6 @@ export const startSuccessorWorkers = (
       strings,
       flags,
     };
-    // A state that the encoder can't write reads back as none, which a worker leaves to the search.
     for (let position = published; position < end; position++) {
       const encoder = createStateEncoder();
       if (encoder.encode(states[position])) publishedObjects.set(position, encoder.getObjects());
@@ -205,7 +178,6 @@ export const startSuccessorWorkers = (
     }
     return -1;
   };
-  // A worker's result for the state at index, or undefined where the search computes the state.
   const getResult = (index: number): WorkerResult | undefined => {
     for (;;) {
       const resultCount = Atomics.load(control, RESULTS);
@@ -219,7 +191,6 @@ export const startSuccessorWorkers = (
       const owner = findOwner(index);
       if (owner === -1) continue;
       if (Atomics.load(control, getStatusWord(owner)) === WORKER_GONE) {
-        // A worker that ended took the state with it, unless it sent it first.
         drain();
         const sent = results.get(index);
         results.delete(index);

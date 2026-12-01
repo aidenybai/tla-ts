@@ -157,9 +157,7 @@ class ModelSearch {
   }
 }
 
-// Deviation from Z3: gpdr_check_reachability closes only the node that reaches its premises
-// (set_closed), so the root of a reachable query stays open and Z3 answers unreachable
-// (spacer_pdr.cpp). The parents that all their children close are closed here, up to the root.
+// Deviation from Z3: it leaves the root of a reachable query open and answers unreachable.
 const closeNode = (node: ModelNode, root: ModelNode) => {
   node.isClosed = true;
   for (let parent = node.parent; parent?.isOneClosed(); parent = parent.parent)

@@ -1,4 +1,3 @@
-// MaxSMT runs on the SMT core.
 import { SmtUnsupportedError } from "../../../errors";
 import {
   type AstManager,
@@ -61,7 +60,6 @@ export const O_MAXSMT = 2;
 
 export interface OptObjective {
   type: number;
-  // The minimized or maximized term, or -1 for soft constraints.
   term: number;
   terms: number[];
   weights: Rational[];
@@ -103,7 +101,6 @@ const isPropositional = (manager: AstManager, expr: number) => {
   return true;
 };
 
-// is_fd: Boolean structure over Boolean and bit-vector constants and bit-vector operations.
 const isFiniteDomain = (manager: AstManager, formulas: readonly number[]) => {
   const seen = new Set<number>();
   const todo = [...formulas];
@@ -216,8 +213,6 @@ export class OptContext {
     return L_TRUE;
   }
 
-  // On a pure NRA problem the dominance and blocking constraints go to nlsat, which decides atoms
-  // over irrational algebraic numerals that the SMT core does not internalize.
   private mkParetoSolver(solver: OptSolver, hard: readonly number[], options: OptOptions) {
     const manager = this.manager;
     if (!options.isParetoNlsat || options.hasAssumptions) return new OptParetoSolver(solver);
@@ -408,7 +403,6 @@ export class OptContext {
     return SAT_MAXSAT_ENGINES.has(options.maxsat.maxsatEngine) && options.priority !== "pareto";
   }
 
-  // The model's objective values are lower bounds, or upper bounds.
   private updateBound(optsmt: Optsmt, isLower: boolean) {
     const manager = this.manager;
     const model = this.rawModel;
@@ -461,7 +455,6 @@ export class OptContext {
     if (solver === null) throw new SmtUnsupportedError("optimization without a solver");
     if (isScoped) solver.push();
     const result = optsmt.lex(index);
-    // A later lexicographic objective cannot be optimized at an unattained real value.
     const isOpen = result === L_TRUE && optsmt.hasOpenBound(index);
     const isBlockingLater = isOpen && isCommitted && this.internal.length > 1;
     if (isBlockingLater)
@@ -492,9 +485,6 @@ export class OptContext {
     return L_TRUE;
   }
 
-  // Each later arithmetic objective takes the limit of its optima as the unbounded objective
-  // grows. A determined limit is committed before the next objective; an interval ends the search,
-  // and the later objectives keep their unrestricted intervals.
   private executeLexAfterUnbounded(optsmt: Optsmt, unbounded: number) {
     const count = this.internal.length;
     for (let index = unbounded + 1; index < count; index++) {
@@ -580,7 +570,6 @@ export class OptContext {
       : term;
   }
 
-  // is_maxsat on a minimized or maximized term: a pseudo-Boolean sum or a bit-vector.
   private getMaxsat(term: number, isMax: boolean) {
     const manager = this.manager;
     const sum = getPbSum(manager, term, this.normalizedTerms);

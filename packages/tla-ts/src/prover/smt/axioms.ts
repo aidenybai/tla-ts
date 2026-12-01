@@ -71,7 +71,6 @@ export const getEnumeration = (count: number) => {
   return [intro, elim];
 };
 
-// Standardize writes a typed number as a cast and an untyped one as an IntLit.
 export const getNumeral = (value: number, isArithmetic: boolean) =>
   isArithmetic ? `(${CAST_INT} ${value})` : tla(`IntLit_${value}`);
 

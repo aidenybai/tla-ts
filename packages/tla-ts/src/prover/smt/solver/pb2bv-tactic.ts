@@ -35,8 +35,6 @@ import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "./smt2-printer";
 
 const LINEAR_OPS = [OP_LE, OP_GE, OP_LT, OP_GT, OP_ADD, OP_NUM];
 
-// only_01_visitor, which visits each subterm after its arguments: the first expression outside
-// pseudo-Boolean constraints over Booleans and 0-1 integers, or undefined.
 export const findNonPb = (manager: AstManager, forms: number[], bounds: BoundManager) => {
   const isNonPb = (expr: number) => {
     if (manager.kinds[expr] !== KIND_APP) return true;

@@ -172,16 +172,10 @@ interface EnvironmentOptions {
   systemProperties?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
   isCovered?: boolean;
-  // The link of a group's shared modules that this link starts from, which it copies and never
-  // changes.
   base?: EnvironmentBase;
-  // The module that every file of a group has its own of: a link that names it links the root's
-  // other extended modules first and records their link as the group's base.
   ownModule?: string;
 }
 
-// The state that linking the modules a group's files share leaves, which each file's link copies,
-// so that it links only its own modules.
 export interface LinkedBase {
   definitions: ReadonlyMap<string, Definition>;
   preparedLevels: ReadonlyMap<string, OperatorLevels>;
@@ -203,8 +197,6 @@ export interface LinkedBase {
   acceptedModules: ReadonlySet<Module>;
 }
 
-// A group's base: its link, the facts of its definitions, which hold ids 0 to B - 1 in every
-// file's facts, and what they evaluated to as the group started.
 export interface EnvironmentBase {
   link: LinkedBase;
   facts: BaseFacts;
@@ -212,10 +204,6 @@ export interface EnvironmentBase {
   startup: BaseStartup;
 }
 
-// The definitions of the base's modules that a check evaluates as it starts, in TLC's order, and the
-// module that each definition comes from. starts holds, by module name, the root's under "", the
-// definitions of the entries that the contexts of the root and the own module take from their
-// group's start, which a check evaluates as it starts.
 export interface BaseStartup {
   modules: readonly StartupModule[];
   origins: ReadonlyMap<string, LinkedModule>;
@@ -227,8 +215,6 @@ export interface RuntimeInvariant {
   module: string | undefined;
 }
 
-// The operators that the analysis of a whole spec's levels takes as variables, which no plain module
-// reads.
 const RUNTIME_VARIABLES = ["TLCGet", "Trace", "CounterExample"];
 export interface ResolvedModuleOperator extends ModuleOperator {
   key: string | undefined;
@@ -245,8 +231,6 @@ export interface Specification {
   rootName: string;
   linkedBase: LinkedBase | undefined;
   baseStartup: Omit<BaseStartup, "starts"> | undefined;
-  // The startup definitions of the module, the root where undefined, for the names of its context,
-  // or undefined where no module of the name links.
   getStartupDefinitions: (
     module: string | undefined,
     names: readonly string[],
@@ -313,7 +297,7 @@ interface ModuleScope {
   levelChecks: ReturnType<typeof checkModuleLevels>[];
 }
 
-// Generator#processFunction looks a function's name up among its own bound names, so x[x \in S] defines nothing unless RECURSIVE x took the name first.
+// SANY looks up a function's name among its bound names, so x[x \in S] defines nothing.
 const isDefining = (definition: Definition) =>
   definition.kind !== "Function" ||
   definition.isRecursive ||
@@ -393,7 +377,6 @@ const getConstantChildren = (expression: Expression): Expression[] => {
   }
 };
 
-// A Context lists its OpDefNodes in insertion order, and a RECURSIVE declaration inserts its operator.
 const getConstantOrder = (
   definitions: Definition[],
   instances: Instance[],
@@ -437,11 +420,9 @@ export const createEnvironment = (
   const definitions = new Map<string, Definition>(base?.definitions);
   // The levels of the definitions of the prepared modules that SANY's checks accepted, by key.
   const preparedLevels = new Map<string, OperatorLevels>(base?.preparedLevels);
-  // The texts of the prepared modules whose levels a check links.
   const preparedTexts = [...(base?.preparedTexts ?? [])];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
-  // The definitions that hold no wide string nor read a deserializer, as their modules tell.
   const narrowDefinitions = new Set<Definition>(base?.narrowDefinitions);
   const theorems = new Map<string, SourceRange>(base?.theorems);
   const unlinkedDefinitions = new Map<string, () => void>();
@@ -480,16 +461,11 @@ export const createEnvironment = (
   const standardExports = new Map<string, Symbols>(base?.standardExports);
   const standardSources = new Map<string, LinkedModule>(base?.standardSources);
   const replacedDefinitions = new Map<string, Definition>(base?.replacedDefinitions);
-  // SANY levels an operator by its TLA+, which a builtin that replaced it keeps, where no signature
-  // levels the builtin.
   const getReplacedLevelDefinition = (key: string, name: string) =>
     getSignatureLevels(name) === undefined ? replacedDefinitions.get(key) : undefined;
   // SANY levels the source definition of an operator that a Java override replaces.
   const getParsedDefinition = (key: string, name: string) =>
     getLinkedDefinition(key) ?? getReplacedLevelDefinition(key, name);
-  // The definition that an INSTANCE copies under a key: one that a builtin replaced is copied as its
-  // TLA+ where its module has CONSTANTS or VARIABLES, which the INSTANCE may substitute, as the
-  // builtin can't read the substitutes.
   const getInstanceDefinition = (key: string) =>
     getLinkedDefinition(key) ??
     (parameterized.get(key) === true ? replacedDefinitions.get(key) : undefined);
@@ -532,7 +508,6 @@ export const createEnvironment = (
   const checkedNodes = new WeakMap<Expression, boolean>();
   const statementLevels = new Map<Expression | AssumeProve, LevelData>();
   const resolvedSubstitutions = new WeakMap<Instance, Map<string, Expression>>();
-  // Each place that resolves an instance's selections, such as a theorem and its ASSUME/PROVE clause, copies the instance.
   const getInstanceKey = (instance: Instance) =>
     subexpressionRecords.instanceReferences.get(instance) ?? instance;
   const getInstanceSubstitute = (instance: Instance, name: string): Expression =>
@@ -716,7 +691,6 @@ export const createEnvironment = (
       );
       rejectLiterals([expression.body], scope);
     });
-  // SpecProcessor#processConstants reaches a substitute only through the OpDefNodes its INSTANCE brings in.
   const rejectDefinitionLiterals = (
     units: (Definition | Instance)[],
     scope: ReadonlyMap<string, Module>,
@@ -760,8 +734,6 @@ export const createEnvironment = (
   };
   const uncheckedModules: Module[] = [];
 
-  // The modules read from prepared modules that SANY's checks already accepted, whose names and
-  // levels a check doesn't resolve or check again.
   const acceptedModules = new Set<Module>(base?.acceptedModules);
   const loadModule = (name: string, importer: string) => {
     const prepared = order.getPreparedModule(name);
@@ -873,8 +845,6 @@ export const createEnvironment = (
     return top.linked;
   };
 
-  // Replaces the definitions of a linked module that Java overrides with builtins of this check's
-  // print, runtime and files.
   const overrideWithJava = (name: string, linked: LinkedModule) => {
     const evaluateReplaced = (operator: string, args: Value[], context: Context | undefined) => {
       const definition = replacedDefinitions.get(linked.visible.get(operator)?.key ?? operator);
@@ -886,8 +856,6 @@ export const createEnvironment = (
       if (definition?.kind !== "Operator" || !context || args.length !== definition.params.length) {
         throw new TlaEvaluationError(`No definition of ${operator} to fall back to`);
       }
-      // A lazy builtin falls back with the expressions of its arguments, and any other with the
-      // values and operators it took.
       return evaluate(definition.body, {
         environment: context.environment,
         scope:
@@ -1641,7 +1609,6 @@ export const createEnvironment = (
           declarations.map((declaration) => [declaration.key, getReplacement(declaration)]),
         ),
         getArgParams: () => instanceLevels.getArgParams(instance.module),
-        // Names resolve after the expansion, and with them the order of the substitutions.
         getSubstitutionNames: () =>
           getSubstitutedDeclarations(instance, declarations).map(
             (declaration) => `${declaration.name}${suffix}`,
@@ -1899,7 +1866,6 @@ export const createEnvironment = (
       const boundLocation = boundLocations.get(name);
       return bound.has(name) || (boundLocation !== undefined && isBefore(boundLocation, location));
     };
-    // A prepared module that the build found no LET instance in needs no walk of its bodies.
     const isPreparedWithoutLetInstances =
       acceptedModules.has(parsed) &&
       order.getPreparedModule(parsed.name)?.hasLetInstances === false;
@@ -2081,11 +2047,7 @@ export const createEnvironment = (
     ]
       .sort((left, right) => compareLocations(left.location, right.location))
       .forEach((unit) => unit.link());
-    // SANY's checks found nothing in a module they accepted to instantiate or resolve, nor in a view
-    // of it.
     const isAccepted = acceptedModules.has(parsed) && parsed.modules.length === 0;
-    // A plain module, whose names and levels SANY's checks find in one pass, links as it is, where
-    // what it extends conflicts nowhere, which only the full checks report.
     const isPlainChecked = !(
       isAccepted ||
       runtime.version !== "master" ||
@@ -2107,11 +2069,6 @@ export const createEnvironment = (
     const plain = isPlainChecked ? checkPlainModule(parsed, plainContext) : undefined;
     const plainLevels = plain?.levels;
     if (plain && !plain.isWide) parsed.definitions.forEach((item) => narrowDefinitions.add(item));
-    // The definitions before the first unit of another kind of a prepared module that isn't plain,
-    // such as a program's code before its model's steps, which the same pass resolves and levels up
-    // to the first that isn't plain, such as a step that passes an operator, so that the full checks
-    // bind them without walking them. The pass finds none of the errors that the full checks
-    // report, which a prepared module's definitions have none of.
     const leadingUnits = parsed.units.slice(
       0,
       parsed.units.findIndex((item) => item.kind !== "Definition"),
@@ -2155,8 +2112,6 @@ export const createEnvironment = (
           getStandardSymbols(instance.module) ?? getLinkedModule(instance.module, parsed.name),
       );
     const unit = getUnit(module);
-    // A module that SANY's checks accepted, or a plain one, binds each of its definitions, and
-    // leaves no RECURSIVE declaration open.
     const resolved = isLinkedAsIs
       ? {
           errors: [],
@@ -2330,8 +2285,6 @@ export const createEnvironment = (
     return linked;
   };
 
-  // The link of the root's extended modules but the group's own module, which leaves no state but
-  // what a file's link copies where SANY's checks accepted each of them as it is.
   const linkBase = (ownModule: string): LinkedBase => {
     root.extends
       .filter((name) => name !== ownModule)
@@ -2365,8 +2318,6 @@ export const createEnvironment = (
       definitions: new Map(definitions),
       preparedLevels: new Map(preparedLevels),
       preparedTexts: [...preparedTexts],
-      // A check reads whether a definition holds a wide string where its module doesn't tell, which
-      // the base's definitions tell once.
       narrowDefinitions: new Set([
         ...narrowDefinitions,
         ...[...definitions.values()].filter(
@@ -2390,8 +2341,6 @@ export const createEnvironment = (
       acceptedModules: new Set(acceptedModules),
     };
   };
-  // A check that starts from its group's base prints, reads its runtime and reads files with
-  // builtins of its own, as a check of its file alone does, rather than with the base's.
   if (base !== undefined) {
     standardExports.forEach((_symbols, name) =>
       getStandardOperators(name, options.print, runtime, options.files)?.forEach((operator) =>
@@ -2558,9 +2507,6 @@ export const createEnvironment = (
     linkedBase && [...new Set(linkedBase.definitions.values())],
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
-  // A prepared module's levels hold here where its text names none of the operators that this
-  // analysis takes as variables. The parsed texts of JS.tla's runtime are the strings it ranked,
-  // which name TLC's operators wherever they come.
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
   const isPreparedLevelsLinked =
     runtimeVariables.length === 0 || preparedTexts.every((text) => !runtimeVariableName.test(text));
@@ -2676,7 +2622,6 @@ export const createEnvironment = (
   const nestedModules = new Set(linkOrder.flatMap((linked) => [...linked.modules.values()]));
   const getDefinitionKey = (linked: LinkedModule, name: string) =>
     linked.visible.get(name)?.key ?? name;
-  // The modules linked after the base's, whose startup a check finds, after the base's.
   const baseStartup = options.base?.startup;
   const ownModules = linkOrder.slice(base?.linkOrder.length ?? 0);
   const getOwnDefinitionOrder = order.createDefinitionOrder();
@@ -2689,9 +2634,6 @@ export const createEnvironment = (
         ? [{ definition, isOverride }]
         : [];
     });
-  // A module of a group's file whose context starts from its group's start takes the definitions
-  // of the start's entries from the base, where its file's own modules instance none, so that each
-  // module processes at startup as in the base.
   const isStartShared =
     ownModules.every((linked) => linked.module.instances.length === 0) &&
     locallyInstantiated.size === 0;

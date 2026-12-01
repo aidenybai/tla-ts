@@ -33,15 +33,12 @@ interface NameScope {
 export interface PropToCheck {
   readonly ast: Ast;
   readonly fixed: ReadonlySet<string>;
-  // The type the term must have, a proposition unless given.
   readonly type?: Typ;
 }
 
 export interface CheckOptions {
   readonly fixedTypes: ReadonlyMap<string, Typ>;
-  // The types of the schematic variables a term binding gives, Variable.def_type.
   readonly varTypes?: (name: string, index: number) => Typ | undefined;
-  // Proof_Context.mode_pattern: dummies and open type parameters become schematic.
   readonly isPattern?: boolean;
 }
 
@@ -139,7 +136,6 @@ const instantiateScheme = (inference: Inference, type: Typ) => {
   return instantiate(type);
 };
 
-// Type.mark_polymorphic: each use of a term binding instantiates its type variables afresh.
 const instantiateTVars = (inference: Inference, type: Typ, params = new Map<string, Typ>()) => {
   const instantiate = (current: Typ): Typ => {
     if (current.kind === "Type") return mkType(current.name, current.args.map(instantiate));
@@ -273,7 +269,6 @@ export const checkProps = (
     nextParam: 0,
     nextDummy: 0,
   };
-  // Type_Infer.paramify_vars: the expected types' variables are open, the same in each.
   const expected = new Map<string, Typ>();
   const elaborated = props.map((prop) => {
     const [term, type] = elaborate(scope, inference, prop.fixed, [], prop.ast);

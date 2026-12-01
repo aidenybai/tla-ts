@@ -20,7 +20,6 @@ export interface MboRow {
   type: number;
   value: Rational;
   isAlive: boolean;
-  // The variable a mod or div row defines.
   id: number;
 }
 
@@ -58,7 +57,6 @@ interface VarDef {
   readonly v: MboVar;
 }
 
-// A definition of a projected variable, a linear term of the other variables.
 export type MboDef = AddDef | MulDef | DivDef | ConstDef | VarDef;
 
 const mkAddDef = (x: MboDef, y: MboDef): MboDef => ({ kind: DEF_ADD, x, y });
@@ -92,8 +90,6 @@ const substituteDef = (def: MboDef, id: number, other: MboDef): MboDef => {
   return def;
 };
 
-// def::from_row: x := (value - coeffs - coeff)/a for the row a*x + coeffs + coeff, rounded so the
-// row holds.
 const getDefFromRow = (row: MboRow, id: number) => {
   let div = Rational.one;
   let lc = Rational.of(row.coeff.den);
@@ -137,7 +133,6 @@ const mkRow = (): MboRow => ({
   id: NONE,
 });
 
-// rational's gcd and lcm, which on fractions combine the numerators and the denominators.
 const getRationalGcd = (first: Rational, second: Rational) =>
   Rational.of(getGcd(first.num, second.num), getLcm(first.den, second.den));
 
@@ -227,7 +222,6 @@ export class ModelBasedOpt {
     return this.rows.filter((row) => row.isAlive);
   }
 
-  // With isComputingDef, also the definitions of the projected variables, in their order.
   project(vars: readonly number[], isComputingDef: boolean) {
     this.result = [];
     for (const id of vars) {
@@ -316,12 +310,10 @@ export class ModelBasedOpt {
     return target;
   }
 
-  // -x + lo <= 0
   private addLowerBound(id: number, lower: Rational) {
     this.addConstraint([{ id, coeff: Rational.minusOne }], lower, T_LE);
   }
 
-  // x - hi <= 0
   private addUpperBound(id: number, upper: Rational) {
     this.addConstraint([{ id, coeff: Rational.one }], upper.neg(), T_LE);
   }
@@ -382,7 +374,6 @@ export class ModelBasedOpt {
     if (isAllInt && !gcd.equals(Rational.one)) this.mul(rowId, Rational.one.div(gcd));
   }
 
-  // row1 <- row1 + factor*row2
   private mulAddRows(isSameSign: boolean, rowId1: number, factor: Rational, rowId2: number) {
     if (factor.isZero()) return;
     const newVars: MboVar[] = [];
@@ -425,7 +416,6 @@ export class ModelBasedOpt {
     else if (isSameSign && row1.type === T_LT && row2.type === T_LT) row1.type = T_LE;
   }
 
-  // Resolution for integer rows.
   private mulAddInt(
     id: number,
     sourceCoeff: Rational,
@@ -452,7 +442,6 @@ export class ModelBasedOpt {
       this.mulAddRows(false, rowTarget, absTarget, rowSource);
       return;
     }
-    // A finite disjunction for |b|: exists z in [0 .. |b|-2] . |b| | (z + s) && a*n_sign(b)(s + z) + |b|t <= 0.
     if (absTarget.compare(absSource) <= 0) {
       let slackValue = getMod(targetValue, absTarget);
       if (!slackValue.isZero()) slackValue = absTarget.sub(slackValue);
@@ -501,7 +490,6 @@ export class ModelBasedOpt {
     this.normalize(rowTarget);
   }
 
-  // Picks the glb or lub that represents the fewest inequalities.
   private projectVar(id: number, isComputingDef: boolean): MboDef | null {
     const lubRows: number[] = [];
     const glbRows: number[] = [];
@@ -600,7 +588,6 @@ export class ModelBasedOpt {
     return result;
   }
 
-  // Replaces x by K*y + z, 0 <= z < K, for the lcm K of the mod and div rows.
   private solveModDiv(
     id: number,
     modRowIds: readonly number[],
@@ -652,7 +639,6 @@ export class ModelBasedOpt {
       if (isUnitModulus) offset = constant;
       else if (coeffs.length === 0) offset = getDiv(constant, modulus);
       else divVar = this.addDiv(coeffs, constant, modulus);
-      // v = a*y + w + k, k*K <= a*z + b mod K < (k+1)*K, for w = b div K.
       const definedVar = this.rows[rowId].id;
       const bValue = this.evalTerm(coeffs, constant);
       const quotient = getDiv(coeff.mul(zValue).add(getMod(bValue, modulus)), modulus);
@@ -696,7 +682,6 @@ export class ModelBasedOpt {
       if (coeffs.length === 0 || rowMod.equals(Rational.one)) offset = getMod(constant, rowMod);
       else modVar = this.addMod(coeffs, constant, rowMod);
       const modValue = modVar === NONE ? offset : this.var2Value[modVar];
-      // v = a*z + w - V, for V = v_value - a*z_value - w_value.
       const shift = definedValue.sub(coeff.mul(zValue)).sub(modValue);
       const modCoeffs: MboVar[] = [
         { id: definedVar, coeff: Rational.minusOne },
@@ -724,7 +709,6 @@ export class ModelBasedOpt {
     return result;
   }
 
-  // x := D*x' + u, for the lcm D of the divisors and u = eval(x) mod D.
   private solveDivides(id: number, divideRows: readonly number[], isComputingDef: boolean) {
     let modulus = Rational.one;
     for (const rowId of divideRows) modulus = getRationalLcm(modulus, this.rows[rowId].mod);
@@ -751,7 +735,6 @@ export class ModelBasedOpt {
     return result;
   }
 
-  // x |-> C
   private replaceVarByConst(rowId: number, id: number, value: Rational) {
     const row = this.rows[rowId];
     let coeff = Rational.zero;
@@ -764,7 +747,6 @@ export class ModelBasedOpt {
     row.value = row.value.add(coeff.mul(value.sub(this.var2Value[id])));
   }
 
-  // x |-> A*y + B
   private replaceVarByOne(
     rowId: number,
     id: number,
@@ -782,7 +764,6 @@ export class ModelBasedOpt {
     this.var2RowIds[yVar].push(rowId);
   }
 
-  // x |-> A*y + B*z
   private replaceVarByTwo(
     rowId: number,
     id: number,

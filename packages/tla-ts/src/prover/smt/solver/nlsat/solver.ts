@@ -1,6 +1,3 @@
-// Of Z3's nlsat parameters only seed and factor are ported, so nlsat_simplify and the bounds of
-// eliminated variables are not. The search counts its steps against the resource limit, but not the
-// memory, which Z3 also bounds by max_memory.
 import { SmtInvariantError } from "../../../../errors";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { type Dependency, linearize, mkJoin, mkLeaf } from "../lp/dependency";
@@ -614,7 +611,6 @@ export class NlsatSolver {
     return result;
   }
 
-  // Keeps in assumptions the ones in the core when unsatisfiable, and none otherwise.
   checkAssumptions(assumptions: number[]) {
     const tags = assumptions.map((literal) => {
       const tag = --this.nextTag;
@@ -675,7 +671,6 @@ export class NlsatSolver {
       seen.add(witness >> 1);
       cube.push(witness);
     }
-    // Strict sector bounds keep every point of the projection extensible.
     this.explain.isFullDimensional = false;
     const projected = new ScopedLiterals(this.atoms);
     try {

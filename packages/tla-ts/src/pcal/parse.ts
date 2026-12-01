@@ -463,7 +463,6 @@ export const parsePcalAlgorithm = (
       gobbleThis("if");
       gobbleThis(";");
     }
-    // ParseAlgorithm.GetIf reads the last then statement, which throws when there is none.
     if (result.unlabElse.length === 0) {
       getElement(result.unlabThen, result.unlabThen.length - 1);
     }
@@ -562,8 +561,7 @@ export const parsePcalAlgorithm = (
     };
     while (peekAtAlgToken(1) === "||" || peekAtAlgToken(1) === "‖") {
       getAlgToken();
-      // HACK: ParseAlgorithm.GetAssign replaces the error of an assignment after the first with
-      // its own.
+      // HACK: ParseAlgorithm.GetAssign replaces a later assignment's error with its own.
       try {
         result.ass.push(getSingleAssign());
       } catch (error) {
@@ -1093,7 +1091,6 @@ export const parsePcalAlgorithm = (
       case "Assert":
       case "PrintS":
         return { ...base, kind: stmt.kind, exp: substitute(stmt.exp) };
-      // SubstituteInStmt doesn't copy a skip's macro position.
       case "Skip":
         return {
           ...base,
@@ -1400,8 +1397,7 @@ export const parsePcalAlgorithm = (
     };
   };
 
-  // HACK: ParseAlgorithm.getAlgorithm turns any RuntimeException, such as an index out of bounds
-  // on input it doesn't expect, into a parsing error at the last token.
+  // HACK: getAlgorithm turns any RuntimeException into a parsing error at the last token.
   try {
     const ast = parse();
     return { ast, shouldOmitPC, hasDefaultInitialization };

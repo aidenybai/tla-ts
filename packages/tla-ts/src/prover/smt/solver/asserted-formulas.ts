@@ -264,8 +264,6 @@ export class AssertedFormulas {
     this.formulas = new RefVector(manager);
     this.macros = new MacroManager(manager);
     this.substitution = new Substitution(manager);
-    // set_eliminate_and turns coalesce_chars off when smt.string_solver is seq, its default, so
-    // string literals reach the seq theory as concatenations of units.
     this.rewriter = new Rewriter(manager, {
       ...KERNEL_REWRITER_OPTIONS,
       isCoalescingChars: false,
@@ -355,7 +353,6 @@ export class AssertedFormulas {
     manager.decRef(rewritten);
   }
 
-  // The setup's parameters, which set_eliminate_and gives the rewriter.
   setup(config: SmtConfig) {
     this.config = config;
   }

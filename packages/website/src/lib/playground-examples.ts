@@ -3,7 +3,6 @@ const sources = import.meta.glob<string>(
   { query: "?raw", import: "default", eager: true },
 );
 
-// Code from real libraries comes first, and the port of a TLA+ spec last.
 const FILE_NAMES = [
   "likes.ts",
   "search-box.tsx",

@@ -109,8 +109,6 @@ export class QSolver extends ThSolver {
     return thVar;
   }
 
-  // instantiate: the literal of the body of q, or of its negation, with each bound variable
-  // replaced by mkVar.
   private instantiate(
     quantifier: number,
     isNegated: boolean,
@@ -174,7 +172,6 @@ export class QSolver extends ThSolver {
     this.ematch.getAntecedents(data, antecedents);
   }
 
-  // flatten: q with its nested quantifiers pulled out, or its injectivity axiom refined.
   flatten(quantifier: number) {
     const manager = this.manager;
     const existing = this.flats.get(quantifier);
@@ -198,8 +195,6 @@ export class QSolver extends ThSolver {
     return result;
   }
 
-  // expand: whether rewriting q gives formulas to assert in place of q, left in this.expanded.
-  // smt.q.lite is off by default, so qe-lite does not run.
   private expand(quantifier: number) {
     const manager = this.manager;
     const expanded = this.expanded;
@@ -288,7 +283,6 @@ export class QSolver extends ThSolver {
     return finish(false);
   }
 
-  // split: the two halves of a disjunct over literals, owned by the caller.
   private split(arg: number): [number, number] | null {
     const manager = this.manager;
     const isNot = manager.isNot(arg);

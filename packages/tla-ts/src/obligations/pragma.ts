@@ -1,6 +1,3 @@
-// tlapm's method pragmas: the new (*{ by (prover:"zenon"; timeout:@) }*) after a definition, which
-// E_parser.read_new_method reads, and the old (*{ by (zenon) }*) of Method_prs.
-
 import type { Locus } from "./expression";
 
 type PragmaValue =
@@ -160,7 +157,6 @@ export const readOldMethod = (lines: string[], start: Position) => {
   return index === tokens.length ? method : undefined;
 };
 
-// A value is a string, a number, or @ for the argument the definition is applied to.
 export const readNewMethod = (lines: string[], start: Position, file: string) => {
   const tokens = tokenizePragma(lines, start);
   if (!tokens) return undefined;

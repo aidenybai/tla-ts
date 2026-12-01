@@ -4,7 +4,6 @@ import { type Dependency, type Goal, joinDependencies } from "./goal";
 import { ObjMap } from "./hashtable";
 import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
 
-// Quantifier bodies are included and patterns excluded.
 class SharedOccs {
   private readonly sharedById: (number | undefined)[] = [];
 
@@ -93,7 +92,6 @@ export class PropagateValuesTactic {
       if (rewritten !== current) isModified = true;
       const used = goal.isCoresEnabled ? rewriter.usedDependencies : undefined;
       const dependency = joinDependencies(goal.getDependency(index), used);
-      // Forgetting the used dependencies drops the cache, whose results would hide them next time.
       if (used !== undefined) {
         rewriter.usedDependencies = undefined;
         rewriter.setSubstitution(substitution, dependencies);
@@ -152,7 +150,6 @@ export class PropagateValuesTactic {
     this.occs.reset();
   }
 
-  // The destructor frees the members in the reverse of the order cleanup does.
   release() {
     this.occs.reset();
     this.releaseSubstitution();

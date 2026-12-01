@@ -131,9 +131,7 @@ interface Expression {
   operator: number;
   isTaggedTemplate: boolean;
   isPrivateReference: boolean;
-  // A binary operation's left operand's position, where an n-ary operation that merges it starts.
   firstPosition: number;
-  // How many expressions a comma list or an async arrow function's head holds.
   arity: number;
 }
 
@@ -156,8 +154,6 @@ const createExpression = (
 
 const createFailure = () => createExpression(EXPRESSION.Failure, -1);
 
-// What a statement's parse gives: nothing after an error, an empty statement, a string literal's
-// statement, which may be a directive, or another statement.
 type Statement = "null" | "empty" | "string" | "other";
 
 const EXPRESSION_SCOPE = {
@@ -185,7 +181,6 @@ interface ExpressionScope {
   hasPossibleParameterInScopeChain: boolean;
   hasPossibleArrowParameterInScopeChain: boolean;
   hasAsyncArrowInScopeChain: boolean;
-  // The expression's error and its pattern's error, which its use as one or the other reports.
   errors: (Report | undefined)[];
   variables: VariableProxy[];
   mode: number;
@@ -272,9 +267,6 @@ const FUNCTION_NAME = { IsStrictReserved: 0, SkipCheck: 1, Unknown: 2 } as const
 
 const isEvalOrArguments = (name: string) => name === "eval" || name === "arguments";
 
-// The kind of a function that flags make, as a plain function, a method or a static method.
-// V8's Code::kMaxArguments, past which a call takes too many arguments and a function too many
-// parameters.
 const MAX_ARGUMENTS = 65526;
 
 const getFunctionKind = (subKind: number, flags: number) => {
@@ -309,8 +301,6 @@ const getLine = (source: string, position: number) => {
   return line;
 };
 
-// The SyntaxError that V8 throws as it parses a script or a module, with its line, or undefined
-// where V8 accepts it.
 export const getV8SyntaxError = (source: string, isModule: boolean) => {
   const scanner = createScanner(source, isModule);
   let pendingError: { location: Location; message: string } | undefined;
@@ -319,12 +309,9 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
   let expressionScope: ExpressionScope | undefined;
   let isInAccepted = true;
   let parameters: FormalParameters | undefined;
-  // What the parse of an arrow function's head leaves for its body.
   let nextArrowStrictParameterError: Report | undefined;
   let nextArrowScope: Scope | undefined;
-  // The block scope of the object literal whose methods the parser reads, if any.
   let objectLiteralScope: Scope | undefined;
-  // The module's exports, by their export names and local names, and its declared scope.
   const regularExports: { exportName: string; localName: string; location: Location }[] = [];
   const specialExports: { exportName: string; location: Location }[] = [];
 
@@ -464,7 +451,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     if (scanner.isLiteralEscaped()) reportUnexpectedToken(TOKEN.EscapedKeyword);
   };
   const peekInOrOf = () => peek() === TOKEN.In || peekContextualToken(TOKEN.Of);
-  // Consumes an in or an of, and returns which, or undefined for neither.
   const checkInOrOf = () => {
     if (check(TOKEN.In)) return "for-in";
     if (checkContextualToken(TOKEN.Of)) return "for-of";
@@ -486,8 +472,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     scanner.clearInvalidTemplateEscape();
     return shouldThrow;
   };
-
-  // Scopes.
 
   const newScope = (type: number) => createScope(type, scope);
   const newVarblockScope = () => {
@@ -593,8 +577,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
   };
 
   const isUsingAllowed = () => scope.type !== SCOPE_TYPE.Script && !scope.isNonlinear;
-
-  // Expression scopes.
 
   const isCertainlyDeclaration = (target: ExpressionScope) =>
     target.type >= EXPRESSION_SCOPE.ParameterDeclaration &&
@@ -780,8 +762,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     target.errors[PATTERN_ERROR] = undefined;
   };
 
-  // The variable that an identifier names, which a declaration's scope declares and an
-  // expression's scope tracks, as a possible arrow function's parameter.
   const newVariable = (name: string, start: number) => {
     const target = getExpressionScope();
     if (canBeExpression(target)) {
@@ -848,8 +828,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     }
   };
 
-  // Checks an arrow function's head where an arrow follows it, and returns the arrow function's
-  // scope, which declares its parameters.
   const validateAndCreateArrowScope = (target: ExpressionScope) => {
     const kind =
       target.type === EXPRESSION_SCOPE.MaybeAsyncArrowParameterDeclaration
@@ -936,8 +914,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     }
   };
 
-  // Identifiers.
-
   const parseAndClassifyIdentifier = (token: number) => {
     const name = scanner.getCurrentLiteral();
     if (token >= TOKEN.Identifier && token <= TOKEN.Async) {
@@ -1010,8 +986,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     reportUnexpectedToken(token);
     return createFailure();
   };
-
-  // Literals.
 
   const parseRegExpLiteral = () => {
     const at = peekPosition();
@@ -1472,7 +1446,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
       }
     });
 
-  // Parses a class element, and returns its property's kind, or undefined where it fails.
   const parseClassPropertyDefinition = (
     classInfo: ClassInfo,
     info: PropertyInfo,
@@ -1578,7 +1551,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     );
   };
 
-  // Parses an object literal's property, and returns false where it fails.
   const parseObjectPropertyDefinition = (info: PropertyInfo, proto: { isSeen: boolean }) => {
     const nameToken = peek();
     const nextLocation = scanner.getPeekLocation();
@@ -1703,7 +1675,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     });
   };
 
-  // Parses a call's arguments, and returns how many it gives.
   const parseArguments = (isMaybeArrow: boolean) => {
     consume();
     let count = 0;
@@ -1904,8 +1875,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     return createExpression(EXPRESSION.Other, conditionPosition);
   };
 
-  // An operation that merges a binary or an n-ary operation of the same operator into an n-ary
-  // one, which starts at its first operand and is never parenthesized, or undefined for another.
+  // V8 starts an n-ary operation at its first operand and never counts it as parenthesized.
   const collapseNary = (left: Expression, op: number) => {
     if (op === TOKEN.Exp || !(op === TOKEN.Comma || (op >= TOKEN.Nullish && op <= TOKEN.Sub))) {
       return undefined;
@@ -1935,8 +1905,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     TOKEN.Exp,
   ]);
 
-  // A binary operation, as V8 builds it: a comparison, a literal that it folds from two number
-  // literals or two strings, or an operation that it merges into an n-ary one.
   const createBinary = (left: Expression, op: number, at: number, right: Expression) => {
     if (isCompareOp(op)) return createExpression(EXPRESSION.Other, at);
     if (
@@ -2360,7 +2328,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     return expression;
   };
 
-  // Parses a function's formal parameter into the parameters.
   const parseFormalParameter = (formals: FormalParameters) => {
     const at = peekPosition();
     const pattern = parseBindingPattern();
@@ -2958,8 +2925,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     }
     return result;
   };
-
-  // Statements.
 
   const parseStatementList = (endToken: number) => {
     while (peek() === TOKEN.String) {
@@ -3656,8 +3621,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
       }),
     );
 
-  // Functions.
-
   const parseFunctionLiteral = (
     functionName: string | undefined,
     nameLocation: Location,
@@ -3707,8 +3670,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     if (functionScope.isStrict) checkStrictOctalLiteral(start, end);
     return createExpression(EXPRESSION.FunctionLiteral, at);
   };
-
-  // Modules.
 
   const parseModuleItem = (): Statement => {
     const token = peek();
@@ -4001,8 +3962,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     return result;
   };
 
-  // Reports a module's duplicate export or an export of a name that it doesn't declare, in the
-  // order of V8's maps of its exports.
   const validateModule = (moduleScope: Scope) => {
     const compare = (left: string, right: string) => {
       const length = Math.min(left.length, right.length);
@@ -4041,8 +4000,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
       }
     }
   };
-
-  // The program.
 
   const parseProgram = () => {
     const programScope = isModule

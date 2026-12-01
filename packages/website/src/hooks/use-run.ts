@@ -11,12 +11,10 @@ export const useRun = (isWarm = false) => {
     setIsRunning(false);
   };
 
-  // The page showed the run's result, so the tab outlived the run.
   useEffect(() => {
     if (result !== undefined) clearCrashNote("run");
   }, [result]);
 
-  // A warm runner loads the checker ahead of the first run, which then starts at once.
   useEffect(() => {
     if (isWarm) startJsTlaWorker();
   }, [isWarm]);

@@ -183,8 +183,6 @@ const encodeContext = (sequent: Sequent, encoder: Encoder) =>
           if (guard === undefined) return extend(binding, [declaration]);
           return extend(binding, [declaration, ...getEntries(encoder, `(assert ${guard})`)]);
         }
-        // Rewrite.elim_flex declares a variable and then its primed copy, so the hypotheses after
-        // it type both.
         case "Flex": {
           const symbol = getUniqueName(encoder, hyp.name);
           const primed = getUniqueName(encoder, `${hyp.name}_prime`);
@@ -231,7 +229,6 @@ const encodeContext = (sequent: Sequent, encoder: Encoder) =>
               [`; omitted declaration of '${definition.name}' (second-order)`],
             );
           const symbol = getUniqueName(encoder, definition.name);
-          // Type.Synthesize types a hidden constant definition as it types a NEW constant.
           const type =
             hyp.visibility === "Hidden" && body.kind !== "Lambda"
               ? searchDeclarationType(encoder, rest, true, state.env, HYPOTHESIS)

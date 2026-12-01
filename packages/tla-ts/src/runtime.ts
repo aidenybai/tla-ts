@@ -82,7 +82,6 @@ export const createRuntime = (checkDeadlock: boolean, seed = 0n): CheckerRuntime
     getRandom: () => {
       if (isStartup) return startupRandom;
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
-      // A worker without a current state, as AbstractChecker#setErrState leaves it, draws on from its random unseeded.
       if (state === undefined) return isWorkerStateSet ? workerRandom : startupRandom;
       if (state !== seededState) {
         workerRandom.setSeed(runtime.getFingerprint(state) ^ BigInt.asUintN(64, seed));

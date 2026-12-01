@@ -47,7 +47,6 @@ interface TlapmArgument {
 
 const BLANK_ARGUMENT: TlapmArgument = { name: "", values: [], doc: " " };
 
-// The option list of tlapm_args.ml's init.
 const TLAPM_ARGUMENTS: TlapmArgument[] = [
   BLANK_ARGUMENT,
   { name: "(basic options)", values: [], doc: " " },
@@ -169,7 +168,6 @@ const TLAPM_ARGUMENTS: TlapmArgument[] = [
 
 const getMetavariableLength = (doc: string) => /^[^ ]* */.exec(doc)?.[0].length ?? 0;
 
-// OCaml's Arg.align and Arg.usage_string.
 const getArgumentUsage = () => {
   const width = Math.max(
     ...TLAPM_ARGUMENTS.map(
@@ -186,7 +184,6 @@ const getArgumentUsage = () => {
     .join("")}`;
 };
 
-// OCaml's Arg.parse_argv: the first argument it rejects, with the Arg.Bad of tlapm_args.ml's setters.
 const getArgumentError = (args: string[]) => {
   for (let index = 0; index < args.length; index++) {
     const name = args[index];
@@ -613,7 +610,6 @@ export const runTlapm = async (args: string[]) => {
   });
   if (generation.kind === "aborted") {
     const lastLocus = errorSettings.at(-1)?.locus;
-    // Errors.set keeps the last location and puts each message before the earlier ones.
     reportAbnormalEnding(
       generation.error,
       {

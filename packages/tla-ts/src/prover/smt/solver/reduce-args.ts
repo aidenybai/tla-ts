@@ -54,7 +54,6 @@ const forEachSubterm = (manager: AstManager, goal: Goal, visit: (expr: number) =
   }
 };
 
-// may_be_unique: the base of a bit-vector offset, or the term itself, is null for a unique value.
 const getUniqueBase = (manager: AstManager, expr: number) => {
   if (manager.isUniqueValue(expr)) return null;
   const isOffset =

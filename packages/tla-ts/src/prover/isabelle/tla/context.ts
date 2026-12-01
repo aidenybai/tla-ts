@@ -27,17 +27,14 @@ const ATOMIZE_RULES = [
   "PredicateLogic.atomize_all",
 ];
 
-// PredicateLogic.thy declares these [symmetric, rulify], newest first, after Pure's norm_hhf_eq.
 const RULIFY_RULES = ["PredicateLogic.atomize_imp", "PredicateLogic.atomize_all"];
 
-// PredicateLogic.thy declares these [symmetric, defn].
 const DEFN_RULES = [
   "PredicateLogic.atomize_all",
   "PredicateLogic.atomize_imp",
   "PredicateLogic.atomize_eq",
 ];
 
-// PredicateLogic.thy's instantiation of Induct takes case_split as the default cases rule.
 const CASES_DEFAULT = "PredicateLogic.case_split";
 
 export const getProofContext = (logic: TlaLogic, limits: Limits): ProofContext => {

@@ -73,7 +73,6 @@ export class IncSatSolver {
   private dep2asm = new Map<number, number>();
   private asms: number[] = [];
   private bitBlaster: BitBlasterRewriter | undefined;
-  // m_mcs.back(), the model converters of the preprocessed goals.
   private readonly converters: Goal;
   private readonly satConverter: Sat2GoalConverter;
   private isInternalizedConverted = false;
@@ -117,7 +116,6 @@ export class IncSatSolver {
     if (params.get("euf") === true && this.goal2sat.euf === null) this.ensureEuf();
   }
 
-  // A goal2sat made before sat.euf stays out of euf mode and leaves the euf solver unfed.
   private ensureEuf() {
     const factory = mkThSolver(this.parameters);
     if (!this.goal2sat.isInitialized) this.goal2sat.initEuf(factory);
@@ -256,7 +254,6 @@ export class IncSatSolver {
         this.propagator.cleanup();
         this.releaseBitBlaster();
         if (!(error instanceof SmtTacticError || error instanceof SmtCanceledError)) throw error;
-        // The tactics of the preprocessing report a limit that stops their rewriters as a tactic_exception.
         this.reasonUnknown =
           error instanceof SmtCanceledError ? this.manager.limit.getCancelMessage() : error.message;
         return undefined;
@@ -369,7 +366,6 @@ export class IncSatSolver {
       if (getLitValue(lit, model) !== L_TRUE) throw new SmtDefaultError("bad state");
   }
 
-  // internalize_var: the variables of a constant's bits, undefined for a bit the solver lacks.
   private internalizeVar(expr: number) {
     const manager = this.manager;
     if (!manager.isUninterpretedConst(expr)) return [undefined];
@@ -514,8 +510,6 @@ export class IncSatSolver {
       .map((mutex) => mutex.map((lit) => lit2expr.get(lit) as number));
   }
 
-  // convert_internalized: the formulas the SAT solver holds, or the asserted ones while they are
-  // not internalized.
   getAssertions() {
     this.solver.popToBaseLevel();
     if (this.fmlsHead !== this.fmls.size && this.fmlsHead > 0) this.internalizeFormulas();
@@ -530,8 +524,6 @@ export class IncSatSolver {
     return this.internalized.items;
   }
 
-  // get_model_converter: the converters of the preprocessed goals and sat2goal's, once the
-  // asserted formulas are internalized.
   getConverters(): Goal["converters"] {
     this.getAssertions();
     if (!this.isInternalizedConverted) return [];

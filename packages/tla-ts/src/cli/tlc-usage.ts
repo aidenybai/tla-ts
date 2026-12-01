@@ -268,7 +268,6 @@ const getItalic = (word: string) => `\u001b[3m${word}\u001b[0m`;
 const isDashArgument = (argument: UsageArgument) =>
   argument.name.startsWith("-") && !argument.name.startsWith("--");
 
-// Java's String.compareTo orders by UTF-16 code unit, as < does.
 const compareNames = (left: UsageArgument, right: UsageArgument) =>
   left.name < right.name ? -1 : left.name > right.name ? 1 : 0;
 

@@ -17,8 +17,6 @@ interface CompileState {
 
 const SLOW_LOAD_MS = 4000;
 
-// Compiles a file to TLA+ and highlights both. An example that nobody has edited was compiled and
-// highlighted with the site, so it needs neither the compiler nor the highlighter.
 export const useCompile = (source: string, fileName: string) => {
   const [state, setState] = useState<CompileState>({ response: undefined, compiled: undefined });
   const [precompiled, setPrecompiled] = useState(() => new Map([[initial.fileName, initial]]));
@@ -36,7 +34,6 @@ export const useCompile = (source: string, fileName: string) => {
         response,
         compiled: response.compilation ? response : previous.compiled,
       }));
-    // The worker that checks compiles too.
     workerRef.current = { postMessage: compileOnJsTla };
     void import("@/lib/highlighter")
       .then((loaded) => loaded.createHighlighter())
@@ -44,19 +41,15 @@ export const useCompile = (source: string, fileName: string) => {
     return listenToCompiles(receive);
   }, [isStarted]);
 
-  // The page showed the compile's answer, so the tab outlived the compile.
   useEffect(() => {
     if (state.response !== undefined) clearCrashNote("compile");
   }, [state.response]);
 
   const isBuilt = built?.source === source;
-  // A file that the site built needs no compile.
   useEffect(() => {
     if (!isBuilt) workerRef.current?.postMessage({ source, fileName } satisfies CompileRequest);
   }, [source, fileName, isStarted, isBuilt]);
 
-  // The compiler and the highlighter are large downloads. A page that loaded fast fetches them
-  // at once. A slow one waits until they are needed, so they do not hold up the page or a run.
   useEffect(() => {
     if (isEdited || performance.now() < SLOW_LOAD_MS) setIsStarted(true);
   }, [isEdited]);
@@ -67,7 +60,6 @@ export const useCompile = (source: string, fileName: string) => {
     );
   }, [fileName]);
 
-  // An edit keeps the last output on screen until its own lands. Another file's does not.
   const compilation =
     !isBuilt && state.compiled?.fileName === fileName
       ? state.compiled.compilation

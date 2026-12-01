@@ -30,7 +30,6 @@ const getChildren = (manager: AstManager, expr: number, isUnderQuantifiers: bool
       ? manager.getArgs(expr)
       : [];
 
-// subterms::all goes under quantifiers, and subterms::ground does not.
 export const getSubterms = (manager: AstManager, expr: number, isUnderQuantifiers = true) => {
   const visited = new Set<number>();
   const todo = [expr];
@@ -42,8 +41,6 @@ export const getSubterms = (manager: AstManager, expr: number, isUnderQuantifier
   return [...visited];
 };
 
-// Whether a subterm of the roots satisfies the predicate, which the walk calls in no particular
-// order.
 export const hasSubterm = (
   manager: AstManager,
   roots: readonly number[],
@@ -69,7 +66,6 @@ export const isDefinedApp = (manager: AstManager, expr: number) =>
 export const containsDef = (manager: AstManager, expr: number) =>
   hasSubterm(manager, [expr], (term) => isDefinedApp(manager, term), false);
 
-// An ite on a condition without a defined function, with one in a branch.
 const containsIte = (manager: AstManager, expr: number) =>
   hasSubterm(
     manager,
@@ -116,8 +112,6 @@ const addCase = (
   });
 };
 
-// convert_path: the conditions of the choices, the last first, and the substitution of each ite by
-// its branch.
 const convertPath = (manager: AstManager, path: ChoiceList | null, subst: ExprSafeReplace) => {
   const conditions: number[] = [];
   for (let choice = path; choice !== null; choice = choice.next) {
@@ -130,8 +124,6 @@ const convertPath = (manager: AstManager, path: ChoiceList | null, subst: ExprSa
   return conditions;
 };
 
-// def::compute_cases: a case for each path through the ites whose branches call a defined
-// function, with the conditions on the path as its guards.
 const computeCases = (manager: AstManager, def: RecFunDef, isMacro: boolean, rhs: number) => {
   manager.incRef(rhs);
   def.rhs = rhs;
@@ -189,8 +181,7 @@ const computeCases = (manager: AstManager, def: RecFunDef, isMacro: boolean, rhs
   }
 };
 
-// compute_scores: the number of ites on the paths from the root to each subterm. The scores are in
-// an obj_map, whose order decides which of the ites with the highest score redirect_ite takes.
+// Z3's obj_map order decides which of the ites with the highest score redirect_ite takes.
 const computeScores = (manager: AstManager, expr: number) => {
   const parents = new Map<number, number[]>([[expr, []]]);
   const byDepth = new Map<number, number[]>();
@@ -217,8 +208,6 @@ const computeScores = (manager: AstManager, expr: number) => {
   return scores;
 };
 
-// redirect_ite: an ite under more than four others that calls a defined function becomes a fresh
-// function, so that the cases do not multiply.
 const redirectIte = (manager: AstManager, def: RecFunDef, rhs: number) => {
   const domain = manager.funcDecls[def.decl].domain;
   const vars = domain.map((sort, index) => manager.mkVar(domain.length - 1 - index, sort));
@@ -234,7 +223,6 @@ const redirectIte = (manager: AstManager, def: RecFunDef, rhs: number) => {
         maxScore = score;
       }
     if (maxScore <= 4) break;
-    // mk_fresh_id gives the id after the increment.
     const decl = manager.mkRecFuncDecl(
       `fold-rec-${manager.mkFreshId() + 1}`,
       domain,
@@ -255,7 +243,6 @@ const redirectIte = (manager: AstManager, def: RecFunDef, rhs: number) => {
   return result;
 };
 
-// plugin::set_definition: a definition that is not a macro is recursive.
 export const setRecFunDefinition = (
   manager: AstManager,
   def: RecFunDef,

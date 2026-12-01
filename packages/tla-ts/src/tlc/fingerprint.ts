@@ -254,9 +254,6 @@ const extendScalar = (value: boolean | number | string | ModelValue) => {
   return 5;
 };
 
-// TLC's fingerprint is linear in the bytes it extends by. A value extends it as zero bytes of its
-// length would, and then by its fingerprint from zero, so code may extend by a value it knows
-// without inspecting it.
 export const getExtension = (value: Value) => {
   const outerHigh = high;
   const outerLow = low;
@@ -268,8 +265,6 @@ export const getExtension = (value: Value) => {
   return extension;
 };
 
-// Code that extends a fingerprint in the locals h and l as the functions here extend theirs, with
-// a local m and the tables FINGERPRINT_TABLES gives as H0 to H3 and L0 to L3.
 const getByteCode = (byte: string) =>
   `m = (${byte} ^ l) & 255; l = ((l >>> 8) | (h << 24)) ^ L0[m]; h = (h >>> 8) ^ H0[m];`;
 const getWordCode = (word: string) =>
@@ -286,19 +281,14 @@ export const FINGERPRINT_CODE = {
     `${getByteCode(String(BOOL_VALUE))} ${getByteCode(`(${value} ? 116 : 102)`)}`,
   set: (length: string) => `${getByteCode(String(SET_ENUM_VALUE))} ${getWordCode(length)}`,
   function: (length: string) => `${getByteCode(String(FCN_RCD_VALUE))} ${getWordCode(length)}`,
-  // A value of the extension getExtension gives.
   scalar: (length: string, scalarHigh: string, scalarLow: string) =>
     `${getZeroBytesCode(length)} h ^= ${scalarHigh}; l ^= ${scalarLow};`,
-  // A scalar whose zero bytes extend at once by table, the one getZeroRunTables makes for its length.
   scalarRun: (table: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = ${table}; ${getZeroRunCode("z")} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
-  // A scalar whose zero bytes extend at once by Z's table for its length, unless that is empty.
   scalarLookup: (length: string, scalarHigh: string, scalarLow: string) =>
     `{ const z = Z[${length}]; if (z.length !== 0) { ${getZeroRunCode("z")} } else ${getZeroBytesCode(length)} } h ^= ${scalarHigh}; l ^= ${scalarLow};`,
 };
 
-// Tables, by length, that extend by that many zero bytes at once. A table's row for the fingerprint's
-// byte at position p is that of a byte followed by length - 1 - p zero bytes, low words then high.
 export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => {
   const empty = new Int32Array(0);
   const tables = Array.from({ length: longest + 1 }, () => empty);
@@ -341,7 +331,6 @@ export const getFingerprintTables = () => ({
   initialLow,
 });
 
-// Extends the fingerprint held in state, as low and high words, by a value.
 export const extendFingerprint = (state: Int32Array, value: Value) => {
   const outerHigh = high;
   const outerLow = low;
@@ -414,7 +403,6 @@ export const getTlcFingerprint = (state: Value[]) => {
   return fingerprint;
 };
 
-// Fingerprints each of count states from the values extend adds for it.
 const getExtendedFingerprints = (count: number, extend: (position: number) => void) => {
   const fingerprints = new BigInt64Array(count);
   const words = new Int32Array(fingerprints.buffer);

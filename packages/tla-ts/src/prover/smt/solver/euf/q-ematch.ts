@@ -13,14 +13,12 @@ import type { EufSolver } from "./euf-solver";
 import { getGroundSubterms, Mam } from "./mam";
 import type { QSolver } from "./q-solver";
 
-// q::lit: lhs = rhs, or lhs != rhs when sign is set.
 export interface QLit {
   readonly lhs: number;
   readonly rhs: number;
   readonly sign: boolean;
 }
 
-// q::binding: a match of a clause's quantifier, in a circular list of the clause's bindings.
 export class Binding {
   next: Binding = this;
   prev: Binding = this;
@@ -45,7 +43,6 @@ export class Clause {
   ) {}
 }
 
-// q::justification: the evidence for a propagation from a binding.
 interface Justification {
   readonly generation: number;
   readonly explain: readonly number[];
@@ -293,14 +290,12 @@ interface QueueEntry {
   isInstantiated: boolean;
 }
 
-// q::queue, with the default cost "(+ weight generation)" and new generation "cost".
 class Queue {
   private newEntries: QueueEntry[] = [];
   private delayedEntries: QueueEntry[] = [];
   private subst: VarSubst;
   private readonly eagerCostThreshold: number;
 
-  // queue::setup reads the eager threshold once, and lazy_propagate reads the lazy one each time.
   constructor(
     private ematch: Ematch,
     private ctx: EufSolver,
@@ -437,7 +432,6 @@ export class Ematch {
     }
   }
 
-  // mk_justification: the explanation of the evidence, taken while it is created.
   private mkJustification(generation: number, clause: Clause, binding: readonly Enode[]) {
     const ctx = this.ctx;
     const explain: number[] = [];
@@ -565,8 +559,6 @@ export class Ematch {
     });
   };
 
-  // propagate(is_owned, ...): whether the binding needs no instantiation, and whether it
-  // propagated.
   propagate(isOwned: boolean, binding: readonly Enode[], maxGeneration: number, clause: Clause) {
     const ctx = this.ctx;
     if (ctx.s.isInconsistent) return { isDone: true, isPropagated: false };
@@ -665,7 +657,6 @@ export class Ematch {
     this.ctx.trail.push(() => this.clauseQueue.pop());
   }
 
-  // clausify: a basic clausifier, for a normalized quantifier.
   private clausify(quantifier: number) {
     const ctx = this.ctx;
     const manager = ctx.manager;
@@ -730,7 +721,6 @@ export class Ematch {
     return lit;
   }
 
-  // attach_ground_pattern_terms: the ground subterms of patterns appear shared.
   private attachGroundPatternTerms(pattern: number) {
     for (const ground of getGroundSubterms(this.ctx.manager, pattern)) {
       const node = this.ctx.egraph.find(ground) as Enode;

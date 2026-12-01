@@ -44,17 +44,12 @@ const isConnective = (manager: AstManager, atom: number) => {
   );
 };
 
-// The batch manager and its only worker. Shared clauses never reach the worker that shares them,
-// and the backbone candidates and core minimization jobs only feed workers that one hardware
-// thread leaves out, so those are not ported.
 class ParallelSolver {
   private state = STATE_RUNNING;
   private readonly tree: SearchTree;
-  // Holds the literals of the tree, the cores and the global backbones.
   private readonly literals: RefVector;
   private readonly globalBackbones = new Set<number>();
   private readonly knownUnits = new Set<number>();
-  // smt_solver's random_gen, which cube_vsids draws from.
   private readonly random = new RandomGen(0);
   private readonly context: Context;
   private readonly numInitialAtoms: number;
@@ -107,7 +102,6 @@ class ParallelSolver {
     return cube;
   }
 
-  // The worker's loop over one cube, which answers whether the worker goes on to the next cube.
   private conquer(lease: SearchNode, cube: number[]) {
     for (;;) {
       this.context.maxConflicts = this.threadsMaxConflicts;
@@ -125,7 +119,6 @@ class ParallelSolver {
         this.backtrack(this.params.isAblatingBacktracking ? cube : core, lease);
         return true;
       }
-      // Only a cube that ran out of conflicts gets more conflicts or a split.
       const reason = this.context.getLastFailureMessage();
       if (reason !== "max-conflicts-reached") {
         this.setUnknown();
@@ -157,7 +150,6 @@ class ParallelSolver {
     if (this.state === STATE_RUNNING) this.state = STATE_UNKNOWN;
   }
 
-  // cube_vsids: the unassigned atom of the highest activity, ties broken at random.
   private getSplitAtom(cube: number[]) {
     const manager = this.manager;
     const context = this.context;
@@ -202,7 +194,6 @@ class ParallelSolver {
     const targets: SearchNode[] = [];
     for (const node of this.tree.findNonclosedNodesWithLiteral(literal)) {
       if (node === source) continue;
-      // Another branch's node can only take the conflict when its path has the whole core.
       if (source !== undefined && (isAncestor(source, node) || isAncestor(node, source))) continue;
       if (!core.every((coreLiteral) => isPathContaining(node, coreLiteral))) continue;
       if (node.parent !== undefined && targets.some((target) => isAncestor(target, node.parent)))
@@ -248,8 +239,6 @@ class ParallelSolver {
     if (targets.length > 0) this.backtrackNodes([negation], undefined, targets);
   }
 
-  // Shares the new units of the base level among the initial atoms, skipping the trail's prefix of
-  // base-level literals that it already went through.
   private shareUnits() {
     const manager = this.manager;
     const context = this.context;
@@ -274,9 +263,6 @@ class ParallelSolver {
   }
 }
 
-// parallel_tactic over mk_smt_solver. Z3 runs a worker for each hardware thread, but the port runs
-// the schedule of one hardware thread, where neither backbone nor core minimizer workers run.
-// threads.max caps the threads, so that schedule is Z3's with parallel.threads.max=1.
 export const solveParallel = (
   manager: AstManager,
   kernelParams: KernelParams,
@@ -287,7 +273,6 @@ export const solveParallel = (
   if (params.numBbThreads > 2)
     throw new SmtTacticError("parallel.num_bb_threads must be 0, 1, or 2");
   if (params.threadsMax === 0) throw new SmtTacticError("par2: inconsistent end state");
-  // The tactic's solver keeps the asserted formulas, and its worker copies them.
   const source = new AssertedFormulas(manager, kernelParams.isFindingMacros);
   for (const clause of clauses) source.assertExpr(clause);
   const kernel = new SmtKernel(manager, kernelParams);

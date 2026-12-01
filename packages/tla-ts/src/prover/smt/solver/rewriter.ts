@@ -181,13 +181,12 @@ export class Rewriter extends RewriterTpl {
     return this.defaultBool;
   }
 
-  // A rewrite that the spent resource limit stops answers its input instead of failing.
   rewrite(expr: number) {
     try {
       return super.rewrite(expr);
     } catch (caught) {
       const error = toSmtMemoryOutError(caught);
-      // The z3 shell exits where it runs out of memory, so th_rewriter's catch never sees it.
+      // The Z3 shell exits where it runs out of memory, so th_rewriter's catch never sees it.
       if (
         !(error instanceof TlaError) ||
         error instanceof SmtMemoryOutError ||
@@ -235,7 +234,6 @@ export class Rewriter extends RewriterTpl {
     this.arith.isEq2Ineq = isEq2Ineq;
   }
 
-  // The caller may extend the substitution between rewrites without a reset.
   setSubstitution(
     substitution: Substitution,
     dependencies = new Map<number, Dependency | undefined>(),
@@ -392,7 +390,6 @@ export class Rewriter extends RewriterTpl {
         : reduced.expr;
   }
 
-  // bool_rewriter::mk_app, for a Boolean operator: an equality is not passed to the theories.
   mkBoolApp(decl: number, args: number[], sort: number) {
     const op = this.manager.funcDecls[decl].op;
     const reduced =

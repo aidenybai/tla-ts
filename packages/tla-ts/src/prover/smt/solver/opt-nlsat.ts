@@ -191,8 +191,6 @@ export class NlsatOpt {
     private environment: TacticEnvironment,
   ) {}
 
-  // hard, T = objective, lower <= T <= upper, normalized for goal2nlsat. T only occurs in these
-  // assertions, so preprocessing can only lose it by eliminating the objective.
   private preprocess(
     hard: readonly number[],
     objective: number,
@@ -229,7 +227,6 @@ export class NlsatOpt {
       : { status: L_UNDEF };
   }
 
-  // The objective is nlsat's first variable and its maximization target.
   private load(goal: Goal, objective: number): Loaded | null {
     const solver = new NlsatSolver(this.manager.limit);
     const variable = solver.mkVar(false);
@@ -290,7 +287,6 @@ export class NlsatOpt {
     return loaded.solver.checkLimit(loaded.variable, bound);
   }
 
-  // Whether the objective is unbounded above over the assertions with objective >= lower.
   proveUnbounded(hard: readonly number[], objective: number, lower: Rational) {
     if (!isInNraFragment(this.manager, [...hard, objective])) return L_UNDEF;
     const preprocessed = this.preprocess(hard, objective, lower, null);
@@ -298,8 +294,6 @@ export class NlsatOpt {
     return this.checkLimit(preprocessed.goal, preprocessed.objective, null);
   }
 
-  // Refuting T >= sup, at a model below an open candidate supremum, proves a strict upper bound,
-  // but not that feasible values approach it.
   private proveStrictUpperBound(loaded: Loaded, sup: Anum, best: Anum): NlsatSupremum | null {
     const solver = loaded.solver;
     if (solver.am.compare(sup, best) <= 0) return null;
@@ -335,8 +329,6 @@ export class NlsatOpt {
     let model: ProtoModel | null = null;
     let isUnbounded = false;
     let unboundedRounds = 0;
-    // A round without a candidate supremum is inconclusive, since bounds through later variables
-    // reach the objective only through conflicts, so five in a row probe for a feasible ray.
     for (let round = 0; round < maxRounds && this.manager.limit.inc(); round++) {
       status = solver.check();
       if (status !== L_TRUE) break;

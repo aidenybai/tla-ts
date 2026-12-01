@@ -32,10 +32,8 @@ const MAX_QUICK_CHECK_ROUNDS = 100;
 const MAX_UNBOUNDED_EQUALITIES = 10;
 const MAX_CHOOSE_CANDIDATES = 10;
 
-// The families of the arith, datatype and array project plugins of mbqi.
 const PLUGIN_FAMILIES = new Set([FAMILY_ARITH, FAMILY_DATATYPE, FAMILY_ARRAY]);
 
-// mbqi::q_body: the fresh constants of q's variables and its negated body over them.
 interface QBody {
   readonly vars: RefVector;
   readonly freeVars: Set<number>;
@@ -137,8 +135,6 @@ export class Mbqi {
     return result;
   }
 
-  // restrict_to_universe: sk is one of the universe's values made by at most generationBound
-  // instantiations.
   private restrictToUniverse(sk: number, universe: readonly number[]) {
     const manager = this.manager;
     const values2root = this.ctx.values2root();
@@ -300,8 +296,6 @@ export class Mbqi {
     return qb;
   }
 
-  // q2body: fresh constants for the variables of q, which, unlike skolem constants, models of
-  // the sub-solver interpret.
   private getBody(quantifier: number) {
     const existing = this.q2body.get(quantifier);
     if (existing !== undefined) return existing;
@@ -338,9 +332,6 @@ export class Mbqi {
     return qb;
   }
 
-  // The variables of the plugins' families go through the plugins' projections; the array and
-  // datatype plugins have no projection without definitions, and leave their variables to the
-  // model values.
   private solverProject(model: ProtoModel, qb: QBody, eqs: number[], isUsingInst: boolean) {
     const manager = this.manager;
     const qmodel = this.getModel();
@@ -391,9 +382,6 @@ export class Mbqi {
     return result;
   }
 
-  // add_domain_eqs: an argument of an uninterpreted function is one of the terms its ground
-  // applications have, and a variable that some positive equality binds takes one of at most
-  // MAX_UNBOUNDED_EQUALITIES ground values.
   private addDomainEqs(qb: QBody) {
     const manager = this.manager;
     qb.domainEqs.reset();
@@ -444,8 +432,6 @@ export class Mbqi {
     this.manager.decRef(expr);
   }
 
-  // add_domain_bounds: the model of the sub-solver gives the variables their values, and the
-  // arguments of uninterpreted functions get the bounds of the projections around their values.
   private addDomainBounds(model: ProtoModel, qb: QBody) {
     const manager = this.manager;
     const qmodel = this.getModel();
@@ -464,8 +450,6 @@ export class Mbqi {
     }
   }
 
-  // eliminate_nested_vars: F[g(t)] becomes F[s] and g(t) = s, for the ground s that g(t) evaluates
-  // to.
   private eliminateNestedVars(fmls: RefVector, qb: QBody) {
     if (qb.varArgs.length === 0) return;
     const manager = this.manager;
@@ -488,7 +472,6 @@ export class Mbqi {
     for (const eq of eqs) fmls.push(eq);
   }
 
-  // extract_var_args: the arguments of uninterpreted functions that hold bound variables.
   private extractVarArgs(expr: number, qb: QBody) {
     const manager = this.manager;
     for (const subterm of getSubterms(manager, expr)) {
@@ -505,7 +488,6 @@ export class Mbqi {
     }
   }
 
-  // extract_free_vars: the variables of positive equalities with a term that is not a variable.
   private extractFreeVars(quantifier: number, qb: QBody) {
     const manager = this.manager;
     const data = manager.getQuantifier(quantifier);
@@ -577,8 +559,6 @@ export class Mbqi {
     return binding;
   }
 
-  // next_offset: the next binding, which also restarts every earlier variable and the variable
-  // itself when it runs out.
   private nextOffset(offsets: number[], vars: readonly number[]) {
     for (let index = 0; index < vars.length; index++) {
       if (this.nextOffsetAt(offsets, vars, index, offsets[index] + 1)) return true;

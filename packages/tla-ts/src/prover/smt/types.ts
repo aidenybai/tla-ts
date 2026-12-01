@@ -32,7 +32,6 @@ export const getTypeName = (type: Type): string => {
 
 export const isSameType = (left: Type, right: Type) => getTypeName(left) === getTypeName(right);
 
-// The order Stdlib.compare gives T_t.ty, whose constructors TVar and TFSet tla-ts never builds.
 export const getTypeKey = (type: Type): AxiomArgument => {
   switch (type.kind) {
     case "Set":
@@ -48,8 +47,6 @@ export const getTypeKey = (type: Type): AxiomArgument => {
   }
 };
 
-// The SMT sort of a value of this type. tlapm also gives a STRING-bounded variable the sort String,
-// though its membership in StrSet then needs an Idv, so a string stays an Idv here.
 export const getSort = (type: Type | undefined) =>
   type?.kind === "Int" || type?.kind === "Bool" ? type.kind : "Idv";
 
@@ -115,7 +112,7 @@ const visit = (
       return getFirst([() => recurse(args[0], !isPositive), () => recurse(args[1])]);
   }
   switch (expression.kind) {
-    // T_hyps folds a list that must agree from None, so it never agrees.
+    // tlapm's T_hyps folds a list that must agree from None, so it never agrees.
     case "List":
       return expression.bullet !== "Refs" && (expression.bullet === "Or") === isPositive
         ? getFirst(expression.items.map((item) => () => recurse(item)))

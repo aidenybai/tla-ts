@@ -22,8 +22,6 @@ import { getBinaryArgs, getNumeral } from "./mbp-plugin";
 
 export interface SolvePlugin {
   readonly family: number;
-  // Rewrites the atom of a literal into a form that solves for a variable. The result lives as
-  // long as the caller's pin does.
   solve(atom: number, isPositive: boolean): number;
 }
 
@@ -49,7 +47,6 @@ export const mkArithSolvePlugin = (
         ? args[0]
         : manager.mkApp(OP_ADD, args, sort);
 
-  // r * (sum of sign * e)
   const mkTerm = (isInt: boolean, factor: Rational, isPositive: boolean, exprs: SignedExpr[]) => {
     const sort = isInt ? SORT_INT : SORT_REAL;
     const result = exprs.map((signed) => {
@@ -71,7 +68,6 @@ export const mkArithSolvePlugin = (
       : undefined;
   };
 
-  // Whether the term is value * v, for a value that is safe to divide by.
   const getInvertibleMul = (isInt: boolean, expr: number) => {
     if (isVariable(expr)) return { expr, value: Rational.one };
     const args = getBinaryArgs(manager, expr, OP_MUL);
@@ -87,7 +83,6 @@ export const mkArithSolvePlugin = (
     return undefined;
   };
 
-  // Whether lhs = rhs solves as v = t for a variable v.
   const solveEq = (lhs: number, rhs: number) => {
     if (manager.sorts[lhs] !== SORT_INT && manager.sorts[rhs] !== SORT_REAL) return undefined;
     const isInt = manager.sorts[lhs] === SORT_INT;
@@ -129,7 +124,6 @@ export const mkArithSolvePlugin = (
     let left = first;
     let right = second;
     if (isZero(manager, left)) [left, right] = [right, left];
-    // y + -1*x == 0 --> y = x
     const args = isZero(manager, right) ? getBinaryArgs(manager, left, OP_ADD) : undefined;
     if (args !== undefined) {
       const negated1 = manager.getTimesMinusOneArg(args[1]);
@@ -161,10 +155,8 @@ export const mkArithSolvePlugin = (
   const mkLeCore = (arg1: number, arg2: number) => {
     const value = getNumeral(manager, arg2);
     const isInt = manager.sorts[arg1] === SORT_INT;
-    // t <= -1 ==> ! (t >= 0)
     if (isInt && value?.equals(Rational.minusOne)) return manager.mkNot(mkBoundZero(arg1, OP_GE));
     if (value?.isZero()) return mkBoundZero(arg1, OP_LE);
-    // t <= n ==> ! (t >= n + 1)
     if (isInt && value !== undefined && value.isNegative())
       return manager.mkNot(
         manager.mkApp(OP_GE, [arg1, manager.mkNumeral(value.num + 1n)], SORT_BOOL),
@@ -175,10 +167,8 @@ export const mkArithSolvePlugin = (
   const mkGeCore = (arg1: number, arg2: number) => {
     const value = getNumeral(manager, arg2);
     const isInt = manager.sorts[arg1] === SORT_INT;
-    // t >= 1 ==> ! (t <= 0)
     if (isInt && value?.equals(Rational.one)) return manager.mkNot(mkBoundZero(arg1, OP_LE));
     if (value?.isZero()) return mkBoundZero(arg1, OP_GE);
-    // t >= n ==> ! (t <= n - 1)
     if (isInt && value !== undefined && value.isPositive())
       return manager.mkNot(
         manager.mkApp(OP_LE, [arg1, manager.mkNumeral(value.num - 1n)], SORT_BOOL),
@@ -186,7 +176,6 @@ export const mkArithSolvePlugin = (
     return undefined;
   };
 
-  // k*y == x -----> y = x div k && x mod k == 0
   const tryIntMulSolve = (atom: number, isPositive: boolean) => {
     if (!isPositive) return undefined;
     const eq = getBinaryArgs(manager, atom, OP_EQ);
@@ -248,7 +237,6 @@ export const mkBasicSolvePlugin = (
       else if (isVariable(rhs) && !isVariable(lhs)) result = manager.mkEq(rhs, lhs);
       pin(result);
     }
-    // (ite cond (= VAR t) (= VAR t2))
     if (isAppOf(manager, atom, OP_ITE)) {
       const solved1 = basicSolve(manager.getArg(atom, 1), true);
       const solved2 = basicSolve(manager.getArg(atom, 2), true);

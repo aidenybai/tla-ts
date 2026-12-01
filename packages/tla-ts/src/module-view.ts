@@ -3,14 +3,10 @@ import type { Token } from "./lexer";
 import { parseModule } from "./parser";
 import { getParsedTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
 
-// The body of a definition that a view stands in for one whose value the prepared module carries,
-// which a check never evaluates, and which fails if it did: CHOOSE from the empty set.
 const STAND_IN_BODY = parseModule(
   "---- MODULE StandIn ----\nStandIn == CHOOSE value \\in {} : TRUE\n====",
 ).definitions[0].body;
 
-// A copy of a definition with another body, which reads no other property's value, so a body that
-// a prepared graph decodes as it's first read stays unread.
 const withBody = (definition: Definition, body: Expression): Definition =>
   Object.defineProperties(
     { body },
@@ -24,8 +20,6 @@ const withBody = (definition: Definition, body: Expression): Definition =>
 // Characters and operators whose presence in a definition changes how TLC fingerprints strings.
 const WIDE_TOKEN = /[\u0100-\uffff]|^(?:nd)?JsonDeserialize$/;
 
-// The names that a text reads, of the definitions of a prepared module, which name each with a
-// capital.
 const getReadNames = (text: string) => [...(text.match(/\b[A-Z]\w*\b/g) ?? [])];
 
 const getUnitLocation = (unit: ModuleUnit): SourceLocation => {
@@ -54,8 +48,6 @@ const getUnitNames = (unit: ModuleUnit) =>
       ? unit.declarations.map((declaration) => declaration.name)
       : [];
 
-// The module that the units kept leave, which is what reading the module's text with every other
-// line blank gives.
 const getModuleView = (module: Module, isKept: (location: SourceLocation) => boolean): Module => ({
   ...module,
   modules: module.modules.filter((nested) => isKept(nested.location)),
@@ -72,8 +64,6 @@ const getModuleView = (module: Module, isKept: (location: SourceLocation) => boo
 const getNameIds = (nameIds: ReadonlyMap<string, number>, names: string[]) =>
   Int32Array.from(new Set(names.flatMap((name) => nameIds.get(name) ?? [])));
 
-// The tables of a prepared module's views that its text, its units and its values give, which a
-// build records in the prepared module, so that a process reads them rather than computes them.
 export interface ViewTables {
   nameIds: Map<string, number>;
   nameUnits: number[][];
@@ -81,22 +71,14 @@ export interface ViewTables {
   unitReadIds: Int32Array[];
   rootReadIds: Int32Array;
   lineUnits: Int32Array;
-  // The line each unit starts at, after which the next one starts.
   unitStarts: Int32Array;
   unitTextsInOrder: ModuleTexts[];
   unitTokenStarts: Int32Array;
-  // Whether each unit defines only operators without parameters whose values the module carries,
-  // which a view stands in.
   isStoodIn: Uint8Array;
 }
 
 export const getViewTables = (prepared: PreparedModule): ViewTables => {
-  // The lines of the module in units: the header, each top-level unit as the parser read it, and
-  // the line that closes the module. A unit holds every line up to the next one, so its lines stay
-  // together whatever their layout.
   const moduleLines = prepared.text.split("\n");
-  // The column of each line's first token, before which a line that starts a unit holds only
-  // blanks, not the end of a comment that a unit before it opened.
   const firstColumns = new Int32Array(moduleLines.length).fill(-1);
   for (let index = prepared.tokens.length - 1; index >= 0; index--) {
     firstColumns[prepared.tokens[index].line - 1] = prepared.tokens[index].column;
@@ -118,11 +100,9 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
     return {
       lines,
       names: unitStartNames.get(start) ?? [],
-      // A RECURSIVE declaration reads nothing; the definition it declares reads what it reads.
       reads: lines[0].startsWith("RECURSIVE ") ? [] : getReadNames(lines.join("\n")),
     };
   });
-  // An id for each name a unit declares, and the units that declare each.
   const nameIds = new Map<string, number>();
   moduleUnits.forEach((unit) =>
     unit.names.forEach((name) => nameIds.set(name, nameIds.get(name) ?? nameIds.size)),
@@ -133,18 +113,14 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   );
   const unitNameIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.names));
   const unitReadIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.reads));
-  // A unit that defines nothing, such as the header or an ASSUME, stays with what it reads.
   const rootReadIds = getNameIds(
     nameIds,
     moduleUnits.filter((unit) => unit.names.length === 0).flatMap((unit) => unit.reads),
   );
-  // The unit of each line.
   const lineUnits = new Int32Array(moduleLines.length);
   unitStarts.forEach((start, position) =>
     lineUnits.fill(position, start, start + moduleUnits[position].lines.length),
   );
-  // Where each unit's tokens start in the module's tokens, which follow one another by line, and
-  // where the last one ends.
   const unitTokenStarts = new Int32Array(moduleUnits.length + 1);
   for (let index = 0, unit = 0; index <= prepared.tokens.length; index++) {
     const line =
@@ -181,7 +157,6 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
       ? 1
       : 0,
   );
-  // A definition that a view stands in reads nothing in it.
   isStoodIn.forEach((isUnitStoodIn, unit) => {
     if (isUnitStoodIn === 1) unitReadIds[unit] = new Int32Array(0);
   });
@@ -199,8 +174,6 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
   };
 };
 
-// The tables that a module's views are made of, which hold none of the prepared module but what
-// its views keep of it.
 const readModule = (prepared: PreparedModule) => {
   const tables = prepared.viewTables ?? getViewTables(prepared);
   const isStoodIn = tables.isStoodIn;
@@ -221,17 +194,12 @@ const readModule = (prepared: PreparedModule) => {
     ),
   };
   const unitTextsInOrder = tables.unitTextsInOrder;
-  // A view of a module that carries values adds all of the module's texts to TLC's order of
-  // strings, which its values' strings keep the order of.
   const allTexts = prepared.texts ?? {
     parsed: unitTextsInOrder.flatMap((texts) => texts.parsed),
     strings: unitTextsInOrder.flatMap((texts) => texts.strings),
   };
   const values = prepared.values ?? new Map();
   const viewValues = new Map([...values].map((entry) => [getStandIn(entry[0]), entry[1]]));
-  // The tokens of each unit, which a view keeps, but for those of a definition it stands in. A
-  // module that a graph recorded without its tokens gives views without tokens, whose orders TLC
-  // reads from their syntax trees.
   const unitTokenStarts = tables.unitTokenStarts;
   const getUnitTokens = (unit: number) =>
     isStoodIn[unit] === 1
@@ -263,13 +231,6 @@ const readModule = (prepared: PreparedModule) => {
   };
 };
 
-// Views of a prepared module, each with only the definitions that a text reads, directly or
-// through other definitions, so that a check reads and analyzes only those. A view keeps a leaf
-// that it reaches without what the leaf reads, for a spec that overrides the leaf. A definition
-// whose value the prepared module carries reads nothing in a view, which keeps its line and stands
-// it in for one without its body or tokens. Every other line of a view is blank, so each definition
-// keeps its line. Its tokens, syntax tree, levels, and values are those of the prepared module on
-// the lines kept, and so are its facts.
 export const createModuleView = (prepared: PreparedModule) => {
   const tables = readModule(prepared);
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
