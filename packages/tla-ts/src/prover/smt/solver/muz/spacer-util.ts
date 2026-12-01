@@ -196,7 +196,8 @@ class ImplicantPicker {
         }
         return;
       case OP_EQ: {
-        const [left, right] = args;
+        const left = args[0];
+        const right = args[1];
         if (left === right || manager.areDistinct(left, right)) return;
         if (
           manager.sorts[left] === SORT_BOOL &&
@@ -207,7 +208,9 @@ class ImplicantPicker {
         return;
       }
       case OP_ITE: {
-        const [condition, thenExpr, elseExpr] = args;
+        const condition = args[0];
+        const thenExpr = args[1];
+        const elseExpr = args[2];
         if (thenExpr === elseExpr) this.todo.push(thenExpr);
         else if (isTrueIn(model, thenExpr) && isTrueIn(model, elseExpr))
           this.todo.push(thenExpr, elseExpr);

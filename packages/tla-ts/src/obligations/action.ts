@@ -259,7 +259,8 @@ const bindVariables = (
       names: [],
       depth: Math.max(current?.depth ?? 0, primed?.depth ?? 0) + 1,
     };
-    const [first, second] = args;
+    const first = args[0];
+    const second = args[1];
     const bound = [
       bindVariables(options, onWarning, current, fresh, scope, first),
       ...(second ? [bindVariables(options, onWarning, fresh, primed, scope, second)] : []),

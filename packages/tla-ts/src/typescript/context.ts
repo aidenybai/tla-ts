@@ -150,14 +150,14 @@ const getCommonJsProperties = (sourceFile: ts.SourceFile) =>
 
 export const getCommonJsExports = (sourceFile: ts.SourceFile) =>
   new Map(
-    [...getCommonJsProperties(sourceFile)].flatMap(([name, property]): [string, string][] => {
-      const value = property.value;
+    [...getCommonJsProperties(sourceFile)].flatMap((entry): [string, string][] => {
+      const value = entry[1].value;
       const local = ts.isShorthandPropertyAssignment(value)
         ? value.name
         : ts.isPropertyAssignment(value)
           ? skipCasts(value.initializer)
           : value;
-      return ts.isIdentifier(local) ? [[name, local.text]] : [];
+      return ts.isIdentifier(local) ? [[entry[0], local.text]] : [];
     }),
   );
 

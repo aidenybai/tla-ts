@@ -1210,7 +1210,8 @@ export class BvRewriter extends PolyRewriter {
       this.isConcat(newArgs[0]) &&
       this.isConcat(newArgs[1])
     ) {
-      const [first, second] = newArgs;
+      const first = newArgs[0];
+      const second = newArgs[1];
       let index = 0;
       while (index < size && (this.isZeroBit(first, index) || this.isZeroBit(second, index)))
         index++;

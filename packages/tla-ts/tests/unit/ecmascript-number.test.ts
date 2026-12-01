@@ -238,10 +238,10 @@ const createBinaryChecks = (
   getExpected: (left: number, right: number) => string,
   pairs: (readonly [number, number])[] = PAIRS,
 ) =>
-  pairs.map(([left, right]) => ({
-    name: `${operator}(${Object.is(left, -0) ? "-0" : left}, ${Object.is(right, -0) ? "-0" : right})`,
-    actual: `${operator}(${encodeNumber(left)}, ${encodeNumber(right)})`,
-    expected: getExpected(left, right),
+  pairs.map((entry) => ({
+    name: `${operator}(${Object.is(entry[0], -0) ? "-0" : entry[0]}, ${Object.is(entry[1], -0) ? "-0" : entry[1]})`,
+    actual: `${operator}(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])})`,
+    expected: getExpected(entry[0], entry[1]),
   }));
 
 const getPrintedResults = async (module: string, results: string[]) => {
@@ -535,12 +535,12 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     const results = [
       ...["NumAdd", "NumSubtract", "NumMultiply", "NumDivide", "NumRemainder"].flatMap((operator) =>
         ARITHMETIC_PAIRS.map(
-          ([left, right]) => `ToString(${operator}(${encodeNumber(left)}, ${encodeNumber(right)}))`,
+          (entry) => `ToString(${operator}(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])}))`,
         ),
       ),
       ...POWER_PAIRS.map(
-        ([base, exponent]) =>
-          `ToString(NumExponentiate(${encodeNumber(base)}, ${encodeNumber(exponent)}))`,
+        (entry) =>
+          `ToString(NumExponentiate(${encodeNumber(entry[0])}, ${encodeNumber(entry[1])}))`,
       ),
       ...[...VALUES, ...EDGE_VALUES].map((value) => `ToString(MathFloor(${encodeNumber(value)}))`),
     ];
@@ -593,10 +593,7 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
         ["NumAdd", 2.5, -2.5],
         ["NumSubtract", -0, 0],
       ] as const
-    ).map(
-      ([operator, left, right]) =>
-        `ToString(${operator}(${encodeNumber(left)}, ${encodeNumber(right)}))`,
-    );
+    ).map((entry) => `ToString(${entry[0]}(${encodeNumber(entry[1])}, ${encodeNumber(entry[2])}))`);
     const floors = [-0.5, -0.25, 0.25, -0, -Number.MIN_VALUE].map(
       (value) => `ToString(MathFloor(${encodeNumber(value)}))`,
     );
@@ -842,12 +839,12 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
       ['MathLogarithm("log10",', 0.9999, -0.000043431619807505604],
     ];
     const failures = await getFailures(
-      expectations.map(([operator, value, expected]) => ({
-        name: `${operator}(${value})`,
-        actual: operator.endsWith(",")
-          ? `${operator} ${encodeNumber(value)})`
-          : `${operator}(${encodeNumber(value)})`,
-        expected: encodeNumber(expected),
+      expectations.map((entry) => ({
+        name: `${entry[0]}(${entry[1]})`,
+        actual: entry[0].endsWith(",")
+          ? `${entry[0]} ${encodeNumber(entry[1])})`
+          : `${entry[0]}(${encodeNumber(entry[1])})`,
+        expected: encodeNumber(entry[2]),
       })),
     );
     expect(failures).toEqual([]);
@@ -876,13 +873,13 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     ];
     const values = [0, -0, NaN, Infinity, -Infinity, 2 ** -40, -(2 ** -60), 5e-324];
     const failures = await getFailures(
-      operators.flatMap(([operator, compute]) =>
+      operators.flatMap((entry) =>
         values.map((value) => ({
-          name: `${operator}(${Object.is(value, -0) ? "-0" : value})`,
-          actual: operator.endsWith(",")
-            ? `${operator} ${encodeNumber(value)})`
-            : `${operator}(${encodeNumber(value)})`,
-          expected: encodeNumber(compute(value)),
+          name: `${entry[0]}(${Object.is(value, -0) ? "-0" : value})`,
+          actual: entry[0].endsWith(",")
+            ? `${entry[0]} ${encodeNumber(value)})`
+            : `${entry[0]}(${encodeNumber(value)})`,
+          expected: encodeNumber(entry[1](value)),
         })),
       ),
     );
@@ -1019,10 +1016,10 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
         actual: `ParseFloatUnits(${encodeString(text)})`,
         expected: encodeNumber(parseFloat(text)),
       })),
-      ...integers.map(([text, radix]) => ({
-        name: `parseInt(${JSON.stringify(text)}, ${radix})`,
-        actual: `ParseIntUnits(${encodeString(text)}, ${radix})`,
-        expected: encodeNumber(parseInt(text, radix)),
+      ...integers.map((entry) => ({
+        name: `parseInt(${JSON.stringify(entry[0])}, ${entry[1]})`,
+        actual: `ParseIntUnits(${encodeString(entry[0])}, ${entry[1]})`,
+        expected: encodeNumber(parseInt(entry[0], entry[1])),
       })),
     ]);
     expect(failures).toEqual([]);

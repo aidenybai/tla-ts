@@ -449,7 +449,7 @@ const getBags = (service: Service, literals: Literals) => {
     false,
   ];
   const optionCandidates = new Map(
-    Object.entries(service.options).map(([name, isValid]) => [name, candidates.filter(isValid)]),
+    Object.entries(service.options).map((entry) => [entry[0], candidates.filter(entry[1])]),
   );
   const getNames = (name: ts.PropertyName | undefined) =>
     name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name))
@@ -551,7 +551,7 @@ const getParts = (parts: readonly object[]) =>
     .map(
       (part) =>
         `<<${Object.entries(part)
-          .map(([key, value]) => `<<${getUnitsOf(key)}, ${getUnitsOf(String(value))}>>`)
+          .map((entry) => `<<${getUnitsOf(entry[0])}, ${getUnitsOf(String(entry[1]))}>>`)
           .join(", ")}>>`,
     )
     .join(", ")}>>]`;
@@ -617,15 +617,15 @@ const getSlots = (slots: string[], resolved: Record<string, unknown>) =>
   `<<${slots.map((key) => getTlaValue(resolved[key] === false ? "false" : resolved[key])).join(", ")}>>`;
 
 const getRead = (service: Service, bag: Record<string, unknown>) => {
-  const values = Object.entries(service.options).map(([key, isAllowed]) => {
-    const encode = service.encoders?.[key];
-    return bag[key] === undefined
+  const values = Object.entries(service.options).map((entry) => {
+    const encode = service.encoders?.[entry[0]];
+    return bag[entry[0]] === undefined
       ? "Empty"
       : encode !== undefined
-        ? encode(bag[key])
-        : isAllowed === isBoolean
-          ? getTlaValue(Boolean(bag[key]))
-          : getTlaValue(String(bag[key]));
+        ? encode(bag[entry[0]])
+        : entry[1] === isBoolean
+          ? getTlaValue(Boolean(bag[entry[0]]))
+          : getTlaValue(String(bag[entry[0]]));
   });
   return values.some((value) => value === undefined) ? undefined : `<<${values.join(", ")}>>`;
 };
@@ -921,7 +921,7 @@ const SERVICES: Service[] = [
       if (getEntryCount(count, isFormat, isRange) > most) return undefined;
       const values = [
         ...times.map((time) => ({ key: getNumberArgument(time), value: time as unknown })),
-        ...[...literals.temporals].map(([key, value]) => ({ key, value: value as unknown })),
+        ...[...literals.temporals].map((entry) => ({ key: entry[0], value: entry[1] as unknown })),
       ];
       if (isFormat) {
         for (const value of values) {
@@ -1202,10 +1202,10 @@ const getLocaleEntries = (literals: Literals) => {
         const value: unknown = Reflect.apply(Reflect.get(locale, method), locale, []);
         if (Array.isArray(value)) return getArray(value);
         if (typeof value === "object" && value !== null) {
-          const pairs = Object.entries(value).map(([key, inner]) => [key, getJsTlaValue(inner)]);
+          const pairs = Object.entries(value).map((entry) => [entry[0], getJsTlaValue(entry[1])]);
           return pairs.some((pair) => pair[1] === undefined)
             ? undefined
-            : `[found |-> "options", pairs |-> <<${pairs.map(([key, inner]) => `<<${getUnitsOf(String(key))}, ${inner}>>`).join(", ")}>>]`;
+            : `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`;
         }
         return getValue(value);
       });
@@ -1312,7 +1312,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         })();
         if (object === undefined) continue;
         const resolved = { ...object.resolvedOptions() };
-        const pairs = Object.entries(resolved).map(([key, value]) => [key, getJsTlaValue(value)]);
+        const pairs = Object.entries(resolved).map((entry) => [entry[0], getJsTlaValue(entry[1])]);
         if (pairs.some((pair) => pair[1] === undefined)) continue;
         const read = isResolving ? service.getConfig(bag, resolved) : reads[position];
         if (read === undefined) continue;
@@ -1327,7 +1327,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         }
         entries.set(
           `<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`,
-          `[found |-> "options", pairs |-> <<${pairs.map(([key, value]) => `<<${getUnitsOf(String(key))}, ${value}>>`).join(", ")}>>]`,
+          `[found |-> "options", pairs |-> <<${pairs.map((entry) => `<<${getUnitsOf(String(entry[0]))}, ${entry[1]}>>`).join(", ")}>>]`,
         );
       }
     }
@@ -1405,10 +1405,10 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       .map((entry, index) => [entry[0], `IntlShared${index + 1}`] as const),
   );
   const shared = [...entries].map(
-    ([key, answer]) =>
+    (entry) =>
       [
-        key.replace(REPEATED_TUPLE, (tuple) => parts.get(tuple) ?? tuple),
-        parts.get(answer) ?? answer,
+        entry[0].replace(REPEATED_TUPLE, (tuple) => parts.get(tuple) ?? tuple),
+        parts.get(entry[1]) ?? entry[1],
       ] as const,
   );
   const tables = Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_value, index) => ({
@@ -1424,12 +1424,16 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
   );
   const tableKey = defaultLocales.size === 0 ? "key" : "read";
   const definitions = [
-    ...[...parts].map(([part, name]) => ({ name, arity: 0, text: `${name} == ${part}` })),
+    ...[...parts].map((entry) => ({
+      name: entry[1],
+      arity: 0,
+      text: `${entry[1]} == ${entry[0]}`,
+    })),
     ...tables.map((table) => ({
       name: table.name,
       arity: 0,
       text: `${table.name} ==\n  ${joinInHalves(
-        table.entries.map(([key, value]) => `(${key} :> ${value})`),
+        table.entries.map((entry) => `(${entry[0]} :> ${entry[1]})`),
         (left, right) => `(${left}\n  @@ ${right})`,
       )}`,
     })),
@@ -1439,7 +1443,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
           {
             name: "IntlDefaultLocales",
             arity: 0,
-            text: `IntlDefaultLocales ==\n  [${[...defaultLocales].map(([name, lists]) => `${name} |-> {${[...lists].join(", ")}}`).join(",\n   ")}]`,
+            text: `IntlDefaultLocales ==\n  [${[...defaultLocales].map((entry) => `${entry[0]} |-> {${[...entry[1]].join(", ")}}`).join(",\n   ")}]`,
           },
         ]),
     {

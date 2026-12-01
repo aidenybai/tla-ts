@@ -453,7 +453,8 @@ class BoundSimplifier {
     const manager = this.manager;
     const le = this.getBinary(form, OP_LE);
     if (le !== undefined) {
-      const [variable, modExpr] = le;
+      const variable = le[0];
+      const modExpr = le[1];
       const modArgs = this.getBinary(modExpr, OP_MOD);
       const modulus = modArgs === undefined ? undefined : this.getNumeral(modArgs[1]);
       if (modArgs !== undefined && modulus !== undefined) {
@@ -476,7 +477,8 @@ class BoundSimplifier {
             !variableLower.value.isNegative() &&
             sum !== undefined
           ) {
-            const [first, second] = sum;
+            const first = sum[0];
+            const second = sum[1];
             const firstUpper = first === variable ? this.getUpper(second) : undefined;
             if (firstUpper !== undefined && firstUpper.value.compare(modulus) < 0)
               this.assertUpper(modArgs[0], modulus, true);

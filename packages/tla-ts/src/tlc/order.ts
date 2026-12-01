@@ -903,7 +903,8 @@ const getStringOrder = (
     const found =
       findExtension(rootReferences, new Set()) ?? findInstantiation(rootReferences, new Set());
     if (!found) break;
-    const [module, name] = found;
+    const module = found[0];
+    const name = found[1];
     relations.add(`${module.key}>${name}`);
     dependencies.set(module.unit, [...(dependencies.get(module.unit) ?? []), name]);
     if (parsedUnits.has(name)) continue;

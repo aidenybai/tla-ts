@@ -863,15 +863,15 @@ const loadFiles = (
     const missingRequires = new Set<string>();
     const targets = new Map(
       [...(isRejected ? [] : getSpecifiers(sourceFile, kind, isDead)), ...candidates].flatMap(
-        ([specifier, parsed]) => {
-          const literal = requested.get(specifier);
+        (entry) => {
+          const literal = requested.get(entry[0]);
           const builtin =
             literal !== undefined && kind === "module" && !ts.isCallExpression(literal.parent)
               ? getAsyncHooksSpecifier(literal)
               : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
-            return [[specifier, numbers.get(builtin) ?? 0] as const];
+            return [[entry[0], numbers.get(builtin) ?? 0] as const];
           }
           const found = literal === undefined ? undefined : resolve(literal);
           const isRequired =
@@ -881,13 +881,13 @@ const loadFiles = (
             ts.isCallExpression(literal.parent) &&
             !isImportCall(literal.parent);
           if (isRequired && resolveModule(literal, true).failure !== undefined) {
-            missingRequires.add(specifier);
+            missingRequires.add(entry[0]);
           } else if (
             isRequired &&
             /^\.\.?\//.test(literal.text) &&
             ts.findAncestor(literal, isConditional) === undefined
           ) {
-            throw new TlaTypeScriptError(`tla-ts can't load the module ${literal.text}`, parsed);
+            throw new TlaTypeScriptError(`tla-ts can't load the module ${literal.text}`, entry[1]);
           }
           const missing =
             found === undefined &&
@@ -895,14 +895,14 @@ const loadFiles = (
             (!ts.isCallExpression(literal.parent) || isImportCall(literal.parent))
               ? resolveModule(literal, false)
               : undefined;
-          if (missing?.failure !== undefined) failures.set(specifier, missing.failure);
+          if (missing?.failure !== undefined) failures.set(entry[0], missing.failure);
           if (
             literal !== undefined &&
             isImportCall(literal.parent) &&
-            isOnlyImportCalled(sourceFile, specifier) &&
+            isOnlyImportCalled(sourceFile, entry[0]) &&
             missing?.isMissing === true
           ) {
-            return [[specifier, 0] as const];
+            return [[entry[0], 0] as const];
           }
           if (found === undefined || !/\.([cm]?[jt]sx?|json)$/.test(found)) return [];
           const target = getRealPath(found);
@@ -922,7 +922,7 @@ const loadFiles = (
             return [];
           }
           if (!isRequire && targetText !== undefined && !facades.has(path)) {
-            warnTypelessImport(target, targetText, parsed);
+            warnTypelessImport(target, targetText, entry[1]);
           }
           if (!numbers.has(target)) numbers.set(target, numbers.size + 1);
           const facade = `${target}.facade.mjs`;
@@ -935,7 +935,7 @@ const loadFiles = (
             facades.set(facade, target);
             numbers.set(facade, numbers.size + 1);
           }
-          return [[specifier, numbers.get(target) ?? 0] as const];
+          return [[entry[0], numbers.get(target) ?? 0] as const];
         },
       ),
     );

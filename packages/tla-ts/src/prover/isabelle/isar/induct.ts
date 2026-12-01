@@ -335,7 +335,9 @@ export const casesMethod = (isar: IsarContext, tokens: readonly OuterToken[]): M
         (candidate: [CaseInfo, number, CasesRule]) =>
           mapsSeq(
             (consumed) => {
-              const [info, , remaining, consumedRule] = consumed;
+              const info = consumed[0];
+              const remaining = consumed[2];
+              const consumedRule = consumed[3];
               const simplified = args.isSimp ? simplifiedRule(isar, consumedRule) : consumedRule;
               const cases = makeCommon(
                 limits,

@@ -62,7 +62,8 @@ class DivRewriter extends RewriterTpl {
   reduceApp(decl: number, args: number[]) {
     const manager = this.manager;
     if (decl !== OP_DIV || args.length !== 2) return -1;
-    const [num, den] = args;
+    const num = args[0];
+    const den = args[1];
     if (
       manager.isNumeral(num) &&
       manager.isNumeral(den) &&

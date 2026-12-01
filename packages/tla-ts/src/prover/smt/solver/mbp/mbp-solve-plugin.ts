@@ -180,14 +180,16 @@ export const mkArithSolvePlugin = (
     if (!isPositive) return undefined;
     const eq = getBinaryArgs(manager, atom, OP_EQ);
     if (eq === undefined || manager.sorts[eq[0]] !== SORT_INT) return undefined;
-    let [lhs, rhs] = eq;
+    let lhs = eq[0];
+    let rhs = eq[1];
     if (!isAppOf(manager, rhs, OP_MUL)) {
       if (!isAppOf(manager, lhs, OP_MUL)) return undefined;
       [lhs, rhs] = [rhs, lhs];
     }
     const factors = getBinaryArgs(manager, rhs, OP_MUL);
     if (factors === undefined) return undefined;
-    let [first, second] = factors;
+    let first = factors[0];
+    let second = factors[1];
     if (!manager.isNumeral(first)) {
       if (!manager.isNumeral(second)) return undefined;
       [first, second] = [second, first];
@@ -229,7 +231,8 @@ export const mkBasicSolvePlugin = (
     let result = atom;
     const eq = getBinaryArgs(manager, atom, OP_EQ);
     if (eq !== undefined) {
-      const [lhs, rhs] = eq;
+      const lhs = eq[0];
+      const rhs = eq[1];
       if (manager.isNot(lhs) && isVariable(manager.getArg(lhs, 0)))
         result = manager.mkEq(manager.getArg(lhs, 0), mkNot(manager, rhs));
       else if (manager.isNot(rhs) && isVariable(manager.getArg(rhs, 0)))

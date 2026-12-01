@@ -165,7 +165,9 @@ export class QuantifierHoister {
       return this.pin(manager.mkApp(OP_IMPLIES, [premise, conclusion], SORT_BOOL));
     }
     if (isAppOf(manager, formula, OP_ITE)) {
-      const [condition, thenExpr, elseExpr] = args;
+      const condition = args[0];
+      const thenExpr = args[1];
+      const elseExpr = args[2];
       const pulledThen = this.pull(thenExpr, type, vars);
       const pulledElse = this.pull(elseExpr, type, vars);
       if (!manager.hasQuantifierFlags[condition])

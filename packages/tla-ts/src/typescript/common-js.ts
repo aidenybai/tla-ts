@@ -120,9 +120,11 @@ const resolveTarget = (
   }
   if (!isObject(target)) return undefined;
   return Object.entries(target).reduce<string | undefined>(
-    (found, [condition, inner]) =>
+    (found, entry) =>
       found ??
-      (conditions.has(condition) ? resolveTarget(directory, inner, match, conditions) : undefined),
+      (conditions.has(entry[0])
+        ? resolveTarget(directory, entry[1], match, conditions)
+        : undefined),
     undefined,
   );
 };
