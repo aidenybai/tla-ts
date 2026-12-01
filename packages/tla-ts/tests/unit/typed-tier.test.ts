@@ -964,6 +964,19 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each(["A", "B", "D", "E", "F", "H", "I", "J", "K", "L"])(
+    "compiles the @ of Github1521%s.cfg as the f[d] it stands for, so a prime reads the next state",
+    async (variant) => {
+      const directory = join(import.meta.dirname, "../fixtures/github1521");
+      expect(
+        await checkOnTier({
+          source: readFileSync(join(directory, "Github1521Semantics.tla"), "utf8"),
+          config: readFileSync(join(directory, `Github1521${variant}.cfg`), "utf8"),
+        }),
+      ).toEqual({ isTierDeclined: false, counts: [3, 2, 2], message: undefined });
+    },
+  );
+
   it("compiles RECURSIVE operators that read only their parameters once, and the others where they're applied", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SharedRecursions"))).toEqual({
       isTierDeclined: false,

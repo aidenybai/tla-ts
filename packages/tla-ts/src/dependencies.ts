@@ -1182,3 +1182,6 @@ export const getReadVariables = (
 
 export const isNonconstant = (expression: Expression, environment: Environment) =>
   (getExpressionsRow([expression], environment)[0] & NONCONSTANT) !== 0;
+
+export const isActionLevel = (expression: Expression, environment: Environment) =>
+  (getExpressionsRow([expression], environment)[0] & ACTION_LEVEL_FLAGS) === ACTION_LEVEL_FLAGS;

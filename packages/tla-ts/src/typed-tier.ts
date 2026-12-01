@@ -2,6 +2,7 @@ import {
   getArgumentName,
   getChildren,
   getDefinitionExpressions,
+  getExceptAtExpression,
   getReferencedName,
   isLocallyResolved,
   isRecursiveConstruction,
@@ -3957,7 +3958,7 @@ const compileExcept = (
   frame: Frame,
 ): Compiled => {
   const base = compileValue(program, expression.function, frame);
-  const updates = expression.updates.map((update) => {
+  const updates = expression.updates.map((update, position) => {
     const steps: ((container: string) => Step)[] = [];
     const leaf = update.path.reduce<Type>((type, step) => {
       const resolved = resolveType(type);
@@ -4009,7 +4010,24 @@ const compileExcept = (
     const value = expectType(
       compileValue(program, update.value, {
         ...frame,
-        scope: bindCode(frame.scope, "@", leaf, old),
+        scope: withBinding(frame.scope, "@", {
+          kind: "Code",
+          compiled: { type: leaf, emit: () => old, isInfallible: () => true },
+          source: {
+            kind: "Operator",
+            definition: {
+              kind: "Operator",
+              name: "@",
+              params: [],
+              body: getExceptAtExpression(expression, position),
+              isLocal: true,
+              isRecursive: false,
+              location: expression.location,
+            },
+            scope: frame.scope,
+          },
+          domain: undefined,
+        }),
       }),
       leaf,
     );

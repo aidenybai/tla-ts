@@ -699,6 +699,30 @@ export const isLocallyResolved = (expression: Expression) =>
 
 export const getArgumentName = (index: number) => `#${index}`;
 
+export const getExceptAtExpression = (
+  expression: Expression & { kind: "Except" },
+  position: number,
+) =>
+  expression.updates[position].path.reduce<Expression>(
+    (base, step) =>
+      step.kind === "Field"
+        ? { kind: "FieldAccess", record: base, field: step.name, location: expression.location }
+        : {
+            kind: "FunctionApplication",
+            function: base,
+            args: step.args,
+            location: expression.location,
+          },
+    position === 0
+      ? expression.function
+      : {
+          kind: "Except",
+          function: expression.function,
+          updates: expression.updates.slice(0, position),
+          location: expression.location,
+        },
+  );
+
 const ASSUME_PROVE_OPERATOR = "$AssumeProve";
 
 const NEW_DECLARATION = "$New";
