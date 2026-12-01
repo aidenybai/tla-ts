@@ -10,11 +10,15 @@ import { noDomainScans } from "./no-domain-scans";
 import { noForwardingModules } from "./no-forwarding-modules";
 import { noIdentifierAliases } from "./no-identifier-aliases";
 import { noInlineExportedTypes } from "./no-inline-exported-types";
+import { noJoinedKeys } from "./no-joined-keys";
+import { noJsonClones } from "./no-json-clones";
 import { noMocks } from "./no-mocks";
 import { noModuleState } from "./no-module-state";
 import { noNestedTypes } from "./no-nested-types";
 import { noNondeterministicTests } from "./no-nondeterministic-tests";
 import { noPassthroughFunctions } from "./no-passthrough-functions";
+import { noPropertyDeletes } from "./no-property-deletes";
+import { noQueueShifts } from "./no-queue-shifts";
 import { noSingleUseVariables } from "./no-single-use-variables";
 import { noThrowHelpers } from "./no-throw-helpers";
 import { noTimeouts } from "./no-timeouts";
@@ -39,11 +43,15 @@ export default definePlugin({
     "no-forwarding-modules": noForwardingModules,
     "no-identifier-aliases": noIdentifierAliases,
     "no-inline-exported-types": noInlineExportedTypes,
+    "no-joined-keys": noJoinedKeys,
+    "no-json-clones": noJsonClones,
     "no-mocks": noMocks,
     "no-module-state": noModuleState,
     "no-nested-types": noNestedTypes,
     "no-nondeterministic-tests": noNondeterministicTests,
     "no-passthrough-functions": noPassthroughFunctions,
+    "no-property-deletes": noPropertyDeletes,
+    "no-queue-shifts": noQueueShifts,
     "no-single-use-variables": noSingleUseVariables,
     "no-throw-helpers": noThrowHelpers,
     "no-timeouts": noTimeouts,

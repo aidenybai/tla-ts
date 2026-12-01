@@ -329,3 +329,33 @@ runRule(
     "const slots = new Array(length).fill(-1);": ["typed"],
   },
 );
+
+runRule(
+  "no-joined-keys",
+  [
+    "const value = table.get(`${module}.${name}`);",
+    "seen.add(`file ${index}`);",
+    "const value = table.get(key);",
+    "const value = table.get(`${name}`);",
+  ],
+  {
+    "const value = table.get(`${left},${right}`);": ["joined"],
+    "pairs.set(`${from}|${to}|${depth}`, edge);": ["joined"],
+    "if (seen.has(`${row}:${column}`)) return;": ["joined"],
+  },
+);
+
+runRule(
+  "no-json-clones",
+  ["const value = JSON.parse(text);", "const text = JSON.stringify(value);"],
+  { "const copy = JSON.parse(JSON.stringify(value));": ["clone"] },
+);
+
+runRule("no-property-deletes", ["table.delete(key);", "record.field = undefined;"], {
+  "delete record.field;": ["delete"],
+  "delete table[key];": ["delete"],
+});
+
+runRule("no-queue-shifts", ["const first = queue[head++];", "const shifted = bits.shift(2);"], {
+  "const first = queue.shift();": ["shift"],
+});
