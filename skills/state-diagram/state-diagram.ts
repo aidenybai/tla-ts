@@ -421,7 +421,7 @@ ${svg}
 <button type="button" class="fit" aria-label="Fit to view">&#x26F6;</button>
 </div>
 </div>
-<script>(${startViewer.toString()})(${getCurve.toString()}, ${JSON.stringify(details).replaceAll("<", "\\u003c")})</script>
+<script>(${startViewer.toString()})(document, ${getCurve.toString()}, ${JSON.stringify(details).replaceAll("<", "\\u003c")})</script>
 </html>
 `;
 writeFileSync(join(outPath, "chart.svg"), svg);

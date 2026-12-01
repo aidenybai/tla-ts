@@ -31,6 +31,18 @@ interface Cell {
   below: Cell[];
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 interface Curve {
   upper: Cell;
   lower: Cell;
@@ -66,6 +78,9 @@ const CELL_GAP_PX = 28;
 const MARGIN_PX = 28;
 const PORT_GAP_PX = 18;
 const LANE_PX = 8;
+const LABEL_HEIGHT_PX = 18;
+const CURVE_STEPS = 16;
+const LABEL_STOPS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78];
 const FRAME_PX = 14;
 const FRAME_TOP_PX = 30;
 const LANE_REACH_PX = 12;
@@ -209,10 +224,14 @@ export interface StateDetail {
   total: number;
 }
 
-export const startViewer = (curve: typeof getCurve, details: Record<string, StateDetail>) => {
-  const canvas = document.querySelector<HTMLElement>(".canvas");
-  const chart = document.querySelector<SVGSVGElement>(".canvas svg");
-  const panel = document.querySelector<HTMLElement>(".detail");
+export const startViewer = (
+  root: ParentNode & { hidden?: boolean },
+  curve: typeof getCurve,
+  details: Record<string, StateDetail>,
+) => {
+  const canvas = root.querySelector<HTMLElement>(".canvas");
+  const chart = root.querySelector<SVGSVGElement>(".canvas svg");
+  const panel = root.querySelector<HTMLElement>(".detail");
   if (canvas === null || chart === null || panel === null) return;
   const cells = [...chart.querySelectorAll<SVGGElement>("[data-cell]")];
   const links = [...chart.querySelectorAll<SVGGElement>("[data-from]")];
@@ -428,7 +447,7 @@ export const startViewer = (curve: typeof getCurve, details: Record<string, Stat
     zoomAt(event.clientX, event.clientY, 1.6, true);
   });
   addEventListener("keydown", (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (root.hidden || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === "+" || event.key === "=") zoomFromCenter(1.25);
     else if (event.key === "-") zoomFromCenter(0.8);
     else if (event.key === "0") fitView(true);
@@ -438,11 +457,12 @@ export const startViewer = (curve: typeof getCurve, details: Record<string, Stat
     else if (event.key === "ArrowUp") panBy(0, 80, true);
     else if (event.key === "ArrowDown") panBy(0, -80, true);
   });
-  document.querySelector(".zoom-in")?.addEventListener("click", () => zoomFromCenter(1.25));
-  document.querySelector(".zoom-out")?.addEventListener("click", () => zoomFromCenter(0.8));
-  document.querySelector(".fit")?.addEventListener("click", () => fitView(true));
-  document.querySelector(".detail-close")?.addEventListener("click", () => select(null));
+  root.querySelector(".zoom-in")?.addEventListener("click", () => zoomFromCenter(1.25));
+  root.querySelector(".zoom-out")?.addEventListener("click", () => zoomFromCenter(0.8));
+  root.querySelector(".fit")?.addEventListener("click", () => fitView(true));
+  root.querySelector(".detail-close")?.addEventListener("click", () => select(null));
   addEventListener("resize", () => fitView(false));
+  root.addEventListener("shown", () => fitView(false));
   fitView(false);
 };
 
@@ -632,11 +652,6 @@ export const drawChart = (
     (name) =>
       states.some((state) => state.color === name) && !frames.some((frame) => frame.name === name),
   );
-  const left = Math.min(...lanes.map((cell) => cell.x - cell.width / 2)) - MARGIN_PX;
-  const right = Math.max(...lanes.map((cell) => cell.x + cell.width / 2)) + MARGIN_PX;
-  const top = -MARGIN_PX - 24;
-  const bottom = Math.max(...cells.map((cell) => getTop(cell) + cell.height)) + MARGIN_PX;
-
   const getOffset = (cell: Cell, side: Curve[], curve: Curve, getOther: (found: Curve) => Cell) =>
     (side
       .toSorted(
@@ -646,7 +661,7 @@ export const drawChart = (
       .indexOf(curve) -
       (side.length - 1) / 2) *
     Math.min(PORT_GAP_PX, (cell.width - 28) / side.length);
-  const drawnCurves = curves.map((curve) => {
+  const routes = curves.map((curve) => {
     const below = curves.filter(
       (other) => other.upper === curve.upper || (other.isSide && other.lower === curve.upper),
     );
@@ -663,28 +678,138 @@ export const drawChart = (
     const toDx = curve.isSide
       ? 0
       : getOffset(curve.lower, above, curve, (found) => found.lanes.at(-1) ?? found.upper);
-    const height = 19;
     const laneSpots = curve.lanes.flatMap((lane) => [
       lane.x,
       getTop(lane) - LANE_REACH_PX,
       getTop(lane) + lane.height + LANE_REACH_PX,
     ]);
+    const upX = curve.upper.x + fromDx;
+    const upBottom = getTop(curve.upper) + curve.upper.height;
+    const lowX = curve.lower.x + toDx;
+    const lowTop = getTop(curve.lower) + (curve.isSide ? curve.lower.height : 0);
     const shape = getCurve(
-      curve.upper.x + fromDx,
-      getTop(curve.upper) + curve.upper.height,
-      curve.lower.x + toDx,
-      getTop(curve.lower) + (curve.isSide ? curve.lower.height : 0),
+      upX,
+      upBottom,
+      lowX,
+      lowTop,
       curve.isUp,
       place,
-      height,
+      LABEL_HEIGHT_PX,
       laneSpots,
       curve.isSide,
     );
+    const points: Point[] = [];
+    let lastX = upX;
+    let lastY = upBottom + (curve.isUp ? 7 : 0);
+    const addCurve = (toX: number, toY: number) => {
+      const bend = (lastY + toY) / 2;
+      for (let step = 0; step <= CURVE_STEPS; step++) {
+        const along = step / CURVE_STEPS;
+        const rest = 1 - along;
+        points.push({
+          x:
+            lastX * (rest ** 3 + 3 * rest ** 2 * along) +
+            toX * (3 * rest * along ** 2 + along ** 3),
+          y: lastY * rest ** 3 + bend * 3 * rest * along + toY * along ** 3,
+        });
+      }
+      lastX = toX;
+      lastY = toY;
+    };
+    for (let index = 0; index < laneSpots.length; index += 3) {
+      addCurve(laneSpots[index], laneSpots[index + 1]);
+      for (let laneY = laneSpots[index + 1]; laneY < laneSpots[index + 2]; laneY += 12) {
+        points.push({ x: laneSpots[index], y: laneY });
+      }
+      lastY = laneSpots[index + 2];
+    }
+    if (curve.isSide) points.push({ x: shape.labelX, y: shape.labelY });
+    else addCurve(lowX, lowTop - (curve.isUp ? 0 : 7));
+    return { curve, place, fromDx, toDx, laneSpots, shape, points };
+  });
+
+  const isOverlapping = (first: Box, second: Box) =>
+    first.left < second.right &&
+    second.left < first.right &&
+    first.top < second.bottom &&
+    second.top < first.bottom;
+  const cardBoxes = cells.map((cell): Box => ({
+    left: cell.x - cell.width / 2 - 6,
+    right: cell.x + cell.width / 2 + 6,
+    top: getTop(cell) - 6,
+    bottom: getTop(cell) + cell.height + 6,
+  }));
+  const frameBoxes = frames.map((frame): Box => ({
+    left: frame.left,
+    right: frame.left + getWidth(frame.name, SMALL_PX) + 12,
+    top: frame.top - 22,
+    bottom: frame.top,
+  }));
+  const labelBoxes = new Map<Curve, Box>();
+  for (const route of routes.toSorted(
+    (first, second) => Number(second.curve.isOnBugPath) - Number(first.curve.isOnBugPath),
+  )) {
+    const width = getWidth(route.curve.label, SMALL_PX) + 10;
+    const spots = LABEL_STOPS.flatMap((stop) => {
+      const point = route.points[Math.round(stop * (route.points.length - 1))];
+      return [
+        [0, 0],
+        [width / 2 + 8, 0],
+        [-width / 2 - 8, 0],
+        [0, -LABEL_HEIGHT_PX],
+        [0, LABEL_HEIGHT_PX],
+        [width / 2 + 8, -LABEL_HEIGHT_PX],
+        [-width / 2 - 8, LABEL_HEIGHT_PX],
+      ].map((shift): Box => ({
+        left: point.x + shift[0] - width / 2,
+        right: point.x + shift[0] + width / 2,
+        top: point.y + shift[1] - LABEL_HEIGHT_PX / 2,
+        bottom: point.y + shift[1] + LABEL_HEIGHT_PX / 2,
+      }));
+    });
+    const costs = spots.map(
+      (spot, index) =>
+        index +
+        1000 * cardBoxes.filter((box) => isOverlapping(spot, box)).length +
+        1000 * [...labelBoxes.values()].filter((box) => isOverlapping(spot, box)).length +
+        400 * frameBoxes.filter((box) => isOverlapping(spot, box)).length +
+        60 *
+          routes.filter(
+            (other) =>
+              other !== route &&
+              other.points.some(
+                (point) =>
+                  point.x > spot.left - 3 &&
+                  point.x < spot.right + 3 &&
+                  point.y > spot.top - 2 &&
+                  point.y < spot.bottom + 2,
+              ),
+          ).length,
+    );
+    labelBoxes.set(route.curve, spots[costs.indexOf(Math.min(...costs))]);
+  }
+
+  const drawnCurves = routes.map((route) => {
+    const curve = route.curve;
+    const box = labelBoxes.get(curve) ?? { left: 0, right: 0, top: 0, bottom: 0 };
     return {
-      line: `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.upper)}" data-to="${cells.indexOf(curve.lower)}" data-up="${curve.isUp}" data-side="${curve.isSide}" data-place="${place}" data-height="${height}" data-from-dx="${fromDx}" data-to-dx="${toDx}" data-lanes="${laneSpots.join(" ")}"><path class="hit" d="${shape.line}"/><path class="curve" d="${shape.line}"/><path class="head" d="${shape.head}"/></g>`,
-      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${shape.labelX},${shape.labelY})"><text y="4" text-anchor="${place === "along" && curve.lanes.length === 0 && !curve.isSide ? (curve.isUp ? "start" : "end") : "middle"}">${escapeXml(curve.label)}</text></g>`,
+      line: `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.upper)}" data-to="${cells.indexOf(curve.lower)}" data-up="${curve.isUp}" data-side="${curve.isSide}" data-place="${route.place}" data-height="${LABEL_HEIGHT_PX}" data-from-dx="${route.fromDx}" data-to-dx="${route.toDx}" data-lanes="${route.laneSpots.join(" ")}"><path class="hit" d="${route.shape.line}"/><path class="curve" d="${route.shape.line}"/><path class="head" d="${route.shape.head}"/></g>`,
+      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${(box.left + box.right) / 2},${(box.top + box.bottom) / 2})"><text y="4" text-anchor="middle">${escapeXml(curve.label)}</text></g>`,
     };
   });
+  const labelEdges = [...labelBoxes.values()];
+  const left =
+    Math.min(
+      ...lanes.map((cell) => cell.x - cell.width / 2),
+      ...labelEdges.map((box) => box.left),
+    ) - MARGIN_PX;
+  const right =
+    Math.max(
+      ...lanes.map((cell) => cell.x + cell.width / 2),
+      ...labelEdges.map((box) => box.right),
+    ) + MARGIN_PX;
+  const top = -MARGIN_PX - 24;
+  const bottom = Math.max(...cells.map((cell) => getTop(cell) + cell.height)) + MARGIN_PX;
 
   const drawnCells = cells.map((cell, index) => {
     const data = `data-cell="${index}" data-state="${cell.id}" data-group="${escapeXml(groupOf.get(cell.id) ?? "")}" data-x="${cell.x}" data-top="${getTop(cell)}" data-width="${cell.width}" data-height="${cell.height}" transform="translate(${cell.x - cell.width / 2},${getTop(cell)})"`;
