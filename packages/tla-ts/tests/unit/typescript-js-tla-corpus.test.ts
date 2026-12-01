@@ -325,7 +325,7 @@ describe.concurrent("checks today's compiler's models as it did", () => {
           if (run.distinct !== undefined) context.expect(outcome.distinct).toBe(run.distinct);
           if (run.generated !== undefined) context.expect(outcome.generated).toBe(run.generated);
           if (run.trace !== undefined) context.expect(outcome.trace).toEqual(run.trace);
-          run.failure?.forEach((text) => context.expect(outcome.message).toContain(text));
+          for (const text of run.failure ?? []) context.expect(outcome.message).toContain(text);
         });
       }
     });

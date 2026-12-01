@@ -2837,7 +2837,7 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
         visited.add(local.definition);
         check(local.definition.body, local.scope);
       }
-      getChildren(expression).forEach(findLocals);
+      for (const item of getChildren(expression)) findLocals(item);
     };
     findLocals(root);
   };
@@ -5374,9 +5374,9 @@ const getUsedNames = (expression: LetExpression) => {
     if (name !== undefined && !names.has(name)) {
       names.add(name);
       const definition = definitions.get(name);
-      if (definition) getDefinitionExpressions(definition).forEach(visit);
+      if (definition) for (const item of getDefinitionExpressions(definition)) visit(item);
     }
-    getChildren(inner).forEach(visit);
+    for (const item of getChildren(inner)) visit(item);
   };
   visit(expression.body);
   return names;

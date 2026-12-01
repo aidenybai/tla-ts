@@ -1873,7 +1873,7 @@ describe("name resolution matches SANY", () => {
   ])("reports %j at the range SANY reports", async (source, errors) => {
     await expect(checkNames(source)).rejects.toThrow(
       createSanyError(
-        errors.map(([location, message]) => ({ location: `${location} of module M`, message })),
+        errors.map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1922,7 +1922,7 @@ describe("name resolution matches SANY", () => {
             "line 4, col 37 to line 4, col 56",
             "Argument number 2 to operator 'S!SelectSeq' \nshould be a 1-parameter operator.",
           ],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });

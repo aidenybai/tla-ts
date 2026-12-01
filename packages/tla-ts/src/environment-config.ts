@@ -174,7 +174,7 @@ const getModuleOrder = (module: LinkedModule, visited: Set<LinkedModule>): Linke
 
 const createModelValues = (value: ConfigValue) => {
   if (value.kind === "ModelValue") createModelValue(value.name);
-  if (value.kind === "Set") value.elements.forEach(createModelValues);
+  if (value.kind === "Set") for (const item of value.elements) createModelValues(item);
 };
 
 // TLC's instance copy has an OpDefNode of its own, so it reads the [Mod] entries on the body but not a plain entry.
@@ -361,7 +361,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     );
     if (missing !== undefined) throw createMissingError(missing);
   }
-  for (const module of [...linked.moduleSymbols.keys()]) {
+  for (const module of Array.from(linked.moduleSymbols.keys())) {
     const moduleOverrides = getOverrides(module);
     if (moduleOverrides.size === 0) continue;
     const definitions = linked.order
@@ -503,7 +503,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
         }
       }
     });
-  for (const key of [...substitutions.keys()]) constants.delete(key);
+  for (const key of Array.from(substitutions.keys())) constants.delete(key);
   const overriddenOperatorConstants = new Map(
     linked.root.constants
       .filter((constant) => constant.arity > 0 && substitutions.has(constant.key))

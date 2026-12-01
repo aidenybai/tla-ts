@@ -1509,7 +1509,7 @@ describe("level checking matches SANY", () => {
       }),
     ).rejects.toThrow(
       createSanyError(
-        errors.map(([location, message]) => ({ location: `${location} of module M`, message })),
+        errors.map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1537,7 +1537,7 @@ describe("level checking matches SANY", () => {
             "line 6, col 9 to line 6, col 22",
             "Non-constant TAKE, WITNESS, or HAVE for temporal goal.",
           ],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1565,7 +1565,7 @@ describe("level checking matches SANY", () => {
             "Non-constant TAKE, WITNESS, or HAVE for temporal goal.",
           ],
           ["line 18, col 7 to line 18, col 16", "Non-constant CASE for temporal goal."],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });
@@ -1590,7 +1590,7 @@ describe("level checking matches SANY", () => {
           ["line 14, col 7 to line 14, col 11", prime],
           ["line 10, col 43 to line 10, col 47", prime],
           ["line 10, col 5 to line 10, col 47", constant],
-        ].map(([location, message]) => ({ location: `${location} of module M`, message })),
+        ].map((entry) => ({ location: `${entry[0]} of module M`, message: entry[1] })),
       ),
     );
   });

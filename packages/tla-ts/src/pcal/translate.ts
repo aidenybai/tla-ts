@@ -234,8 +234,8 @@ const createPcalSymbolTable = (ast: PcalAlgorithm) => {
   insertSymbol(table, PCAL_SYMBOL.global, "pc", "");
   if (ast.prcds.length > 0) insertSymbol(table, PCAL_SYMBOL.global, "stack", "");
   for (const declaration of ast.decls) extractVarDecl(declaration, "");
-  ast.prcds.forEach(extractProcedure);
-  if (ast.kind === "Multiprocess") ast.procs.forEach(extractProcess);
+  for (const item of ast.prcds) extractProcedure(item);
+  if (ast.kind === "Multiprocess") for (const item of ast.procs) extractProcess(item);
   if (ast.kind === "Uniprocess") {
     for (const statement of ast.body) extractLabeledStmt(toLabeledStmt(statement), "");
   }
@@ -420,7 +420,7 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
   };
 
   const fixMultiprocess = (procedures: PcalProcedure[], processes: PcalProcess[]) => {
-    procedures.forEach(fixProcedure);
+    for (const item of procedures) fixProcedure(item);
     const procedureNames = procedures.map((procedure) => procedure.name);
     const isCalled = procedures.map((procedure) =>
       procedureNames.map((name) => procedure.proceduresCalled.includes(name)),
@@ -464,7 +464,7 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
   for (const declaration of ast.decls) fixVarDecl(declaration, "");
   if (ast.kind === "Multiprocess") fixMultiprocess(ast.prcds, ast.procs);
   if (ast.kind === "Uniprocess") {
-    ast.prcds.forEach(fixProcedure);
+    for (const item of ast.prcds) fixProcedure(item);
     for (const statement of ast.body) fixLabeledStmt(toLabeledStmt(statement), "");
   }
 };
@@ -1118,10 +1118,10 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
   };
 
   for (const procedure of explodedAst.prcds) checkBody(procedure.body);
-  (explodedAst.kind === "Uniprocess"
+  for (const item of explodedAst.kind === "Uniprocess"
     ? [explodedAst.body]
-    : explodedAst.procs.map((process) => process.body)
-  ).forEach(checkBody);
+    : explodedAst.procs.map((process) => process.body))
+    checkBody(item);
 };
 
 export const translatePcalAlgorithm = (

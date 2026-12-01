@@ -199,7 +199,7 @@ const setApplicationAppliedParams = (node: OpApplNode) => {
       if (!formals.includes(param)) applied.add(param);
     }
   } else if (node.levelParams.has(operator)) applied.add(operator);
-  parts.forEach((part) => addAll(applied, part.appliedParams ?? part.levelParams));
+  for (const part of parts) addAll(applied, part.appliedParams ?? part.levelParams);
   for (const symbol of getBoundSymbols(node)) applied.delete(symbol);
   node.appliedParams = applied;
 };
@@ -548,9 +548,8 @@ const constrainArguments = (
     putLevelConstraints(node.levelConstraints, range.levelConstraints);
   for (const [index, operand] of node.operands.entries()) {
     const level = getMaxLevel(operator, index);
-    operand?.levelParams.forEach((param) =>
-      putLevelConstraint(node.levelConstraints, param, level),
-    );
+    for (const param of operand?.levelParams ?? [])
+      putLevelConstraint(node.levelConstraints, param, level);
   }
   for (const [index, operand] of node.operands.entries()) {
     if (operand?.kind !== "OpArg" || !isAnyDef(operand.op)) continue;
@@ -561,9 +560,8 @@ const constrainArguments = (
       for (let position = 0; position < arity; position++) {
         if (!getOpLevelCond(operator, index, otherIndex, position)) continue;
         const level = getMaxLevel(argument, position);
-        other?.levelParams.forEach((param) =>
-          putLevelConstraint(node.levelConstraints, param, level),
-        );
+        for (const param of other?.levelParams ?? [])
+          putLevelConstraint(node.levelConstraints, param, level);
         if (!argument.isLeibniz && !isLeibnizArgument(argument, position) && other) {
           addAll(node.nonLeibnizParams, other.allParams);
         }

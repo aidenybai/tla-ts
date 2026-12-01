@@ -493,7 +493,7 @@ export const createEnvironment = (
   const useModule = (name: string, used: Iterable<string>) => {
     for (const closure of [usedModules, ...loading]) {
       closure.add(name);
-      for (const dependency of [...used]) closure.add(dependency);
+      for (const dependency of Array.from(used)) closure.add(dependency);
     }
   };
   let copyCount = base?.copyCount ?? 0;
@@ -638,11 +638,10 @@ export const createEnvironment = (
     if (!operators) return undefined;
     STANDARD_DEPENDENCIES.get(name)?.forEach(addStandardModule);
     const exported: Symbols = new Map();
-    STANDARD_EXTENDS.get(name)?.forEach((extended) =>
+    for (const extended of STANDARD_EXTENDS.get(name) ?? [])
       addStandardModule(extended)?.forEach((symbol, symbolName) =>
         exported.set(symbolName, symbol),
-      ),
-    );
+      );
     for (const operator of operators) {
       builtins.set(operator.name, operator);
       exported.set(operator.name, {
@@ -2343,9 +2342,9 @@ export const createEnvironment = (
   };
   if (base !== undefined) {
     for (const name of standardExports.keys())
-      getStandardOperators(name, options.print, runtime, options.files)?.forEach((operator) =>
-        builtins.set(operator.name, operator),
-      );
+      for (const operator of getStandardOperators(name, options.print, runtime, options.files) ??
+        [])
+        builtins.set(operator.name, operator);
     for (const entry of [...linkedModules, ...standardSources])
       overrideWithJava(entry[0], entry[1]);
   }

@@ -205,19 +205,19 @@ const dome = (sphere: Vec3) => {
 };
 
 const getPatches = (patches: number[][]): Shape => ({
-  positions: patches.flatMap(([left, back, right, front]) => [
-    left,
+  positions: patches.flatMap((entry) => [
+    entry[0],
     0,
-    back,
-    left,
+    entry[1],
+    entry[0],
     0,
-    front,
-    right,
+    entry[3],
+    entry[2],
     0,
-    front,
-    right,
+    entry[3],
+    entry[2],
     0,
-    back,
+    entry[1],
   ]),
   normals: patches.flatMap(() => [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
   indices: patches.flatMap((_patch, index) =>

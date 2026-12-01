@@ -393,7 +393,8 @@ const getDomainKey = (domain: Expression) => {
   JSON.stringify(domain, (key, value: unknown) => {
     if (key === "pattern" && typeof value === "object" && value !== null) {
       if ("name" in value) addBound(value.name);
-      if ("names" in value && Array.isArray(value.names)) value.names.forEach(addBound);
+      if ("names" in value && Array.isArray(value.names))
+        for (const item of value.names) addBound(item);
     }
     return value;
   });
@@ -1239,7 +1240,7 @@ export const planModel = (
     } else if (expression.kind === "Identifier" && exported.has(expression.name)) {
       actionParameters.set(expression.name, []);
     } else if (expression.kind === "Or" || expression.kind === "And") {
-      expression.operands.forEach(findApplied);
+      for (const item of expression.operands) findApplied(item);
     } else if (expression.kind === "Exists") findApplied(expression.body);
   };
   if (next?.kind === "Operator") findApplied(next.body);
@@ -1491,9 +1492,9 @@ export const planModel = (
       `${name} == ${exported.get(name)?.tags.has("assume") === true ? `TLCGet("level") > 1 \\/ ${holds}` : holds}`,
     );
   };
-  config.invariants.forEach(defineInvariant);
-  config.constraints.forEach(defineInvariant);
-  config.postconditions.forEach(defineInvariant);
+  for (const item of config.invariants) defineInvariant(item);
+  for (const item of config.constraints) defineInvariant(item);
+  for (const item of config.postconditions) defineInvariant(item);
   const thrown: string[] = [];
   const changes: string[] = [];
   const argumentDomains = new Map<string, string>();
@@ -1773,7 +1774,7 @@ export const planModel = (
         : [...loweredInitialSteps, ...initialSteps.slice(2)]),
   );
   if (rewrittenNext !== undefined) {
-    terminating.forEach(defineInvariant);
+    for (const item of terminating) defineInvariant(item);
     steps.push(
       printText({
         ...(next as OperatorDefinition),

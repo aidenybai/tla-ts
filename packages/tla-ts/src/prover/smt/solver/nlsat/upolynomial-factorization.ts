@@ -567,11 +567,16 @@ const flipFactorSignIfLmNeg = (p: Upolynomial, fs: UpolynomialFactors, k: number
   return p.map((coeff) => -coeff);
 };
 
+interface UpolynomialFactorization {
+  isComplete: boolean;
+  factors: UpolynomialFactors;
+}
+
 export const factorUpolynomial = (
   z: UpolynomialManager,
   p: Upolynomial,
   params: FactorParams,
-): { isComplete: boolean; factors: UpolynomialFactors } => {
+): UpolynomialFactorization => {
   const fs = mkFactors();
   if (p.length <= 1) {
     fs.constant = p.length === 0 ? 0n : p[0];

@@ -141,8 +141,10 @@ export const getSanyReport = (
   const loadedModules = new Map<string, ParsedSource>();
   const validations: Validation[] = [];
   const printValidations = () => {
-    for (const validation of validations.splice(0))
-      validation.isError ? options.onPrintError?.(`${validation.text}\n`) : log(validation.text);
+    for (const validation of validations.splice(0)) {
+      if (validation.isError) options.onPrintError?.(`${validation.text}\n`);
+      else log(validation.text);
+    }
   };
   const validate = (moduleName: string) => {
     const loaded = loadedModules.get(moduleName);
@@ -196,9 +198,10 @@ export const getSanyReport = (
     );
     loadedModules.set(moduleName, parsed);
     extenders.forEach(() => validate(moduleName));
-    getExtendees(parsed.module)
-      .filter((extendee) => extendee !== moduleName && loadedModules.has(extendee))
-      .forEach(validate);
+    for (const item of getExtendees(parsed.module).filter(
+      (extendee) => extendee !== moduleName && loadedModules.has(extendee),
+    ))
+      validate(item);
   };
   const reportParseMessages = () => {
     printValidations();
@@ -314,9 +317,9 @@ export const getSanyReport = (
   let isShared = false;
   const analyze = (): SanyReport => {
     if (isShared) {
-      parsed?.sources.forEach((parsedSource) => {
+      for (const parsedSource of parsed?.sources ?? []) {
         parsedSource.module = parseSanyModule(parsedSource.text, parsedSource.tokens);
-      });
+      }
     }
     const specification = (() => {
       try {
@@ -355,7 +358,7 @@ export const getSanyReport = (
       isLintClean(parsed.sources, new Set(getLintedNames())),
     analyze,
     accept: () => {
-      parsed?.sources.forEach((parsedSource) => analyzeModule(parsedSource.module.name));
+      for (const parsedSource of parsed?.sources ?? []) analyzeModule(parsedSource.module.name);
       reportParseMessages();
       if (describeFile)
         for (const moduleName of getLintedNames()) log(`Linting of module ${moduleName}`);

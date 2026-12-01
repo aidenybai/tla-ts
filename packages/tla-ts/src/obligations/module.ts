@@ -297,7 +297,7 @@ export const getDependencies = (module: Mule) => {
     if ("instance" in value && isInstanceDefinition(value.instance)) {
       addDependency(value.instance.module, value.instance.location);
     }
-    Object.values(value).forEach(addInstances);
+    for (const item of Object.values(value)) addInstances(item);
   };
   const visit = (unit: ModuleUnit) => {
     if (unit.kind !== "Submod") {
@@ -307,9 +307,9 @@ export const getDependencies = (module: Mule) => {
     locals.add(unit.module.name);
     submodules.set(unit.module.name, unit.module);
     addExtendees(unit.module);
-    unit.module.body.forEach(visit);
+    for (const item of unit.module.body) visit(item);
   };
-  module.body.forEach(visit);
+  for (const item of module.body) visit(item);
   for (const name of locals) dependencies.delete(name);
   addExtendees(module);
   return {
@@ -397,11 +397,16 @@ const substituteUnit = (
 export const substituteUnits = (substitution: Substitution, units: ModuleUnit[]) =>
   mapAccumulate(substitution, units, substituteUnit)[1];
 
+interface NamedSequent {
+  hyps: Hyp[];
+  sequent: Sequent;
+}
+
 export const bindTheoremName = (
   name: string | undefined,
   sequent: Sequent,
   location: Locus | undefined,
-): { hyps: Hyp[]; sequent: Sequent } =>
+): NamedSequent =>
   name === undefined
     ? { hyps: [], sequent }
     : {

@@ -120,6 +120,6 @@ const generateArithmetic = () => {
 };
 
 export const generateBinaryMatrix = () => {
-  BINARY_OPERATORS.forEach(generateBinaryOperator);
+  for (const item of BINARY_OPERATORS) generateBinaryOperator(item);
   generateArithmetic();
 };

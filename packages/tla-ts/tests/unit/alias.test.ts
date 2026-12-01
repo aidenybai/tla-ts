@@ -27,7 +27,7 @@ const getAliasRegisters = async (
 
 const formatTrace = (trace: TraceStep[] | undefined) =>
   (trace ?? []).map((step) =>
-    Object.entries(step.state).map(([name, value]) => `${name} = ${formatValue(value)}`),
+    Object.entries(step.state).map((entry) => `${entry[0]} = ${formatValue(entry[1])}`),
   );
 
 describe("ALIAS matches TLC", () => {

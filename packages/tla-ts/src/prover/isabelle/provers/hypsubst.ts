@@ -222,7 +222,8 @@ const instSubstTac = (context: HypsubstContext, isLeft: boolean, rule: Thm): Goa
       }
     })();
     if (sides === undefined) return noTac(state);
-    const [left, right] = sides;
+    const left = sides[0];
+    const right = sides[1];
     const params = stripParams(goal);
     const paramType = fastypeOf1(
       [...params].reverse().map((param) => param.type),

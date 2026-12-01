@@ -254,7 +254,7 @@ const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string |
     ).join(", ")}>>`;
   return `VARIABLE programDone
 ThrowSiteLocation(site) ==
-  CASE ${files.flatMap((file) => [...file.sites].map(([index, text]) => `site = <<${file.number}, ${index}>> -> ${getTlaString(text)}\n    [] `)).join("")}OTHER -> Empty
+  CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
 FileUrls == ${getByFile((file) => getUnits(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}

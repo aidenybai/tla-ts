@@ -436,7 +436,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
         }),
     );
   const getHostFiles = (files: Record<string, string>) =>
-    Object.fromEntries(Object.entries(files).map(([name, text]) => [`/${name}`, text]));
+    Object.fromEntries(Object.entries(files).map((entry) => [`/${entry[0]}`, entry[1]]));
 
   describe("check the website's search box on React's files", () => {
     const WEBSITE = join(import.meta.dirname, "../../../website");

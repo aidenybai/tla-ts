@@ -511,12 +511,12 @@ export const buildCoverage = (
     coverage.isPrimed[node] = range !== undefined && primed.has(getRangeKey(range));
     const applied =
       expression === unadopted ? undefined : expression && applications.get(expression);
-    applied?.forEach((application) => {
+    for (const application of applied ?? []) {
       const bodies = (coverage.appliedBodies[application] ??= []);
       const adopted = bodies.find((item) => coverage.expressions[item.node] === expression);
       if (adopted) adopted.node = node;
       else bodies.push({ after: coverage.lastChild[application], node });
-    });
+    }
     const body = expression && letBodies.get(expression);
     if (body) {
       stack.forEach((outer) => {
@@ -994,7 +994,7 @@ export const runReportedInto = <Result>(
     ) {
       addDescendant(child);
     }
-    coverage.appliedBodies[parent]?.forEach((body) => addDescendant(body.node));
+    for (const body of coverage.appliedBodies[parent] ?? []) addDescendant(body.node);
   }
   try {
     return run();
@@ -1882,10 +1882,11 @@ const getChildGroups = (coverage: Coverage, group: number[]) => {
   };
   for (const node of group) {
     const bodies = coverage.appliedBodies[node];
-    const addBodiesAfter = (sibling: number) =>
-      bodies?.forEach((body) => {
+    const addBodiesAfter = (sibling: number) => {
+      for (const body of bodies ?? []) {
         if (body.after === sibling) addChild(body.node);
-      });
+      }
+    };
     addBodiesAfter(-1);
     for (let child = coverage.firstChild[node]; child !== -1; child = coverage.nextSibling[child]) {
       addChild(child);

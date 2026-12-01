@@ -1389,12 +1389,12 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     const instances = expression.instances?.flatMap(
       (instance) => context.instances.getLetInstance(instance) ?? [],
     );
-    instances?.forEach((instance) => {
+    for (const instance of instances ?? []) {
       for (const definition of expression.definitions) {
         const copy = instance.copies.get(definition.name);
         if (copy) letCopies.set(definition, copy);
       }
-    });
+    }
     const inner = createLetScope(expression, scope);
     const instanceUnits = expression.instances?.flatMap((instance) =>
       context.instances.getLetInstance(instance)
@@ -1497,10 +1497,10 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           addRequiredLeibnizArgs(undefined, body.requiredLeibnizArgs.values()),
         ) ?? NO_REQUIRED_LEIBNIZ_ARGS,
     };
-    entered.instances?.forEach((instance) => {
+    for (const instance of entered.instances ?? []) {
       for (const entry of getInstanceArgParams(instance, entered.inner))
         data.argParams.set(entry[0], entry[1]);
-    });
+    }
     for (const levels of definitions) mergeConstraints(data, levels);
     return data;
   };
@@ -1848,7 +1848,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           : instanced.variables.has(entry[0])
             ? VARIABLE_LEVEL
             : entry[1];
-      getParams(entry[0]).forEach((name) => putConstraint(data.constraints, name, level));
+      for (const name of getParams(entry[0])) putConstraint(data.constraints, name, level);
     }
     for (const entry of source.argConstraints) {
       const parameter = parseArgumentKey(entry[0]);
@@ -1865,9 +1865,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     for (const parameter of source.argParams) {
       const operator = operands.get(parameter.operator);
       if (operator?.kind === "Operator") {
-        getParams(parameter.param).forEach((name) =>
-          putConstraint(data.constraints, name, getMaxLevel(operator.data, parameter.index)),
-        );
+        for (const name of getParams(parameter.param))
+          putConstraint(data.constraints, name, getMaxLevel(operator.data, parameter.index));
       }
       const target =
         operator === undefined
@@ -1884,9 +1883,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           value.data.level,
         );
       }
-      (operator === undefined ? [parameter.param] : getParams(parameter.param)).forEach((name) =>
-        addArgumentParam(data.argParams, target, parameter.index, name),
-      );
+      for (const name of operator === undefined ? [parameter.param] : getParams(parameter.param))
+        addArgumentParam(data.argParams, target, parameter.index, name);
     }
   };
 
@@ -1905,7 +1903,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     data.isCorrect =
       body.isCorrect && [...operands.values()].every((operand) => operand.data.isCorrect);
     for (const param of body.params)
-      (operands.get(param)?.data.params ?? [param]).forEach((name) => data.params.add(name));
+      for (const name of operands.get(param)?.data.params ?? [param]) data.params.add(name);
     const isBodyApplied = (param: string) =>
       body.appliedParams === undefined
         ? body.params.includes(param)
@@ -1915,9 +1913,9 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       [...operands.values()].some((operand) => hasAppliedParams(operand.data))
     ) {
       const applied = new Set<string>();
-      (body.appliedParams ?? body.params).forEach((param) => {
+      for (const param of body.appliedParams ?? body.params) {
         if (!operands.has(param)) applied.add(param);
-      });
+      }
       for (const [param, operand] of operands) {
         if (isBodyApplied(param)) addOperandAppliedParams(applied, operand);
       }

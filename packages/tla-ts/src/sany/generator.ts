@@ -139,8 +139,8 @@ const addFactInstances = (instances: Instance[], use: { facts: Fact[]; defs: Fac
   const addFact = (fact: Fact) => {
     if (fact.kind !== "ModuleFact") addLetInstances(instances, fact);
   };
-  use.facts.forEach(addFact);
-  use.defs.forEach(addFact);
+  for (const item of use.facts) addFact(item);
+  for (const item of use.defs) addFact(item);
 };
 
 const addStatementInstances = (

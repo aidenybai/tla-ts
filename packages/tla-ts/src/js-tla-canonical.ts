@@ -911,7 +911,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     objectRef(get(pair.entry, "module"), realm, roots, rootPath);
   maybeRef(get(state, "hostHandler"), realm, roots, rootPath);
   maybeRef(get(state, "hostImport"), realm, roots, rootPath);
-  roots.forEach(reach);
+  for (const item of roots) reach(item);
   let head = 0;
   const walk = () => {
     for (; head < order.length; head++) {
@@ -937,7 +937,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         .sort((left, right) => left.number - right.number))
         maybeRef(entry.value, realm, more, rootPath);
     });
-    more.forEach(reach);
+    for (const item of more) reach(item);
     if (head === order.length) break;
     walk();
   }

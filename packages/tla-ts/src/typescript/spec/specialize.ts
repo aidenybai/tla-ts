@@ -3034,7 +3034,7 @@ export const specialize = (
         : undefined;
     const countedLocals = countReads === undefined ? undefined : getFrameLocals(true);
     const isCounted = (countedLocals?.top.get("arguments") ?? 0) !== 0;
-    if (isCounted) countReads?.forEach((read) => argumentCounts.add(read));
+    if (isCounted) for (const read of countReads ?? []) argumentCounts.add(read);
     const isArgumentsMade = argumentsNeeded && !isCounted;
     const parameterBindings = isArgumentsMade ? [...parameterNames, "arguments"] : parameterNames;
     const locals = isCounted

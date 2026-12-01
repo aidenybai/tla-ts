@@ -232,12 +232,10 @@ const writeToPool = <Data extends Int32Array | Uint8Array>(
   pool: Pool<Data>,
   offset: number,
   values: ArrayLike<number>,
-  start = 0,
-  length = values.length - start,
 ) => {
-  reservePool(pool, offset + length);
-  for (let position = 0; position < length; position++) {
-    pool.data[offset + position] = values[start + position];
+  reservePool(pool, offset + values.length);
+  for (let position = 0; position < values.length; position++) {
+    pool.data[offset + position] = values[position];
   }
 };
 
@@ -633,11 +631,11 @@ export const createLivenessChecker = (
     isTakingSteps: takers.some((taken) => taken.length > 0),
     takeStep: (state, next, action) => {
       startExpansion(state);
-      enabledTakers.get(action)?.forEach((taker) => {
+      for (const taker of enabledTakers.get(action) ?? []) {
         if (!isUnchangedStep(taker.atom, state, next, environment)) {
           expansion.enabled[taker.position] = 1;
         }
-      });
+      }
     },
     storeState: graph.storeState,
     getStateCounts: graph.getStateCounts,

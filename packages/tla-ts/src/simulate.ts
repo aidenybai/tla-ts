@@ -485,7 +485,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const toTraceSteps = (
     trace: TraceNode[],
     positions = trace.map((_node, index) => index),
-    isAliased = true,
   ): TraceStep[] =>
     positions.map((position) => {
       const node = trace[position];
@@ -494,7 +493,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         action: node.action.name,
         label: getActionLabel(node.action, options.version, node.level === 1),
         state:
-          config.alias === undefined || !isAliased
+          config.alias === undefined
             ? toRecord(node.state)
             : search.evaluateAlias(
                 config.alias,
@@ -650,7 +649,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     MESSAGE_LEVEL.none,
   );
   // TLC's Simulator deep-normalizes the initial states, which sorts their records.
-  for (const node of initialStates) node.state.forEach(markNormalized);
+  for (const node of initialStates) for (const item of node.state) markNormalized(item);
   let reportAt = performance.now() + PROGRESS_INTERVAL;
   let stepsUntilClock = REPORT_CLOCK_STEPS;
   let coverageCount = Math.trunc(options.coverage ?? 0);
@@ -1032,9 +1031,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
 
   const printError = (error: WorkerError) => {
     if (error.violation) {
-      error.failures?.forEach((failure) =>
-        reportMessage(failure.code, failure.message, failure.toolMessage),
-      );
+      for (const failure of error.failures ?? [])
+        reportMessage(failure.code, failure.message, failure.toolMessage);
       options.onProgress?.({
         kind: "violation",
         status: "liveness-violation",
@@ -1096,7 +1094,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     started.traceId = statistics.traces;
   };
   // TLC's workers race, so tla-ts starts every worker's first behavior and then finishes one behavior per worker in turn, as workers of the same speed would.
-  workers.forEach(startTrace);
+  for (const item of workers) startTrace(item);
   while (true) {
     runtime.getRandom = worker.getRandom;
     useRegisters(worker.id);

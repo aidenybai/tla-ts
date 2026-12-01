@@ -550,7 +550,7 @@ const generateProof = (
       sufficesContexts.push(assumeContext);
       generation.contexts.push(assumeContext);
     }
-    pickContext?.symbols.forEach((symbol) => addSymbol(generation, symbol));
+    for (const symbol of pickContext?.symbols ?? []) addSymbol(generation, symbol);
     return {
       ...createLevelFields(generation.getId()),
       kind: "Theorem",
@@ -562,7 +562,8 @@ const generateProof = (
     };
   });
   sufficesContexts.forEach(() => {
-    generation.contexts.pop()?.symbols.forEach((symbol) => addToContext(proofContext, symbol));
+    for (const symbol of generation.contexts.pop()?.symbols ?? [])
+      addToContext(proofContext, symbol);
   });
   generation.contexts.pop();
   return {

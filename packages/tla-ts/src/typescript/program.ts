@@ -93,7 +93,8 @@ const getNamedLibraries = (
       add(`lib.${match[1]}.d.ts`);
     }
   };
-  if (options.noLib !== true) (options.lib ?? [ts.getDefaultLibFileName(options)]).forEach(add);
+  if (options.noLib !== true)
+    for (const item of options.lib ?? [ts.getDefaultLibFileName(options)]) add(item);
   return [...named];
 };
 
@@ -318,7 +319,7 @@ const getAugmentedRoots = (
     const visit = (file: ts.SourceFile | undefined) => {
       if (file === undefined || reached.has(file)) return;
       reached.add(file);
-      imports.get(file)?.forEach((name) => visit(program.getSourceFile(name)));
+      for (const name of imports.get(file) ?? []) visit(program.getSourceFile(name));
     };
     visit(program.getSourceFile(root));
     return reached;

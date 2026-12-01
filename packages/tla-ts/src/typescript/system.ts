@@ -57,9 +57,14 @@ export const getHostSystem = (): ProgramSystem => {
   };
 };
 
+interface EntryFile {
+  fileName: string;
+  source: string;
+}
+
 export const createMemorySystem = (
   files: ReadonlyMap<string, string>,
-  entry: { fileName: string; source: string },
+  entry: EntryFile,
 ): ProgramSystem => {
   const texts = new Map(
     [...files, [entry.fileName, entry.source] as const].map((file) => [

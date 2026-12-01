@@ -100,7 +100,7 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
   parseToolboxMessages(run.output)
     .map(
       (fields) =>
-        new Map([...fields].map(([name, value]): [string, string] => [name, value.trim()])),
+        new Map([...fields].map((entry): [string, string] => [entry[0], entry[1].trim()])),
     )
     .filter((fields) => fields.get("type") === "obligation")
     .forEach((fields) => {
@@ -108,7 +108,7 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
       fieldsById.set(id, new Map([...(fieldsById.get(id) ?? []), ...fields]));
     });
   const obligations = new Map(
-    [...fieldsById].map(([id, fields]) => [id, getObligationRecord(id, fields)]),
+    [...fieldsById].map((entry) => [entry[0], getObligationRecord(entry[0], entry[1])]),
   );
 
   const files = listFiles(cacheDirectory);

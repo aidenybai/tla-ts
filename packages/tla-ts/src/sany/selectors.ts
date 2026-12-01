@@ -274,7 +274,8 @@ export const createSelectorResolver =
                 `The operator ${walk.name} requires ${nodeArity - walk.definitionArityFound} arguments.`,
               );
             }
-            collectedArgs.forEach((argument, argumentIndex) =>
+            for (let argumentIndex = 0; argumentIndex < collectedArgs.length; argumentIndex++) {
+              const argument = collectedArgs[argumentIndex];
               walk.definitionArgs.push(
                 generator.generateArgument(
                   symbol,
@@ -282,8 +283,8 @@ export const createSelectorResolver =
                   argument,
                   getItemLocation(),
                 ),
-              ),
-            );
+              );
+            }
           }
           walk.definitionArityFound = nodeArity;
           if (symbol.kind === "OpDef" && symbol.defKind === "ModuleInstance") {

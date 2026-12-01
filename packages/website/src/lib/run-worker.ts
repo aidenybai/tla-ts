@@ -67,7 +67,7 @@ const getNote = (line: number, text: string, tone: LineNote["tone"]): LineNote =
 
 const getStateText = (state: Record<string, Value>) =>
   Object.entries(state)
-    .map(([name, value]) => `${name} = ${formatValue(value)}`)
+    .map((entry) => `${entry[0]} = ${formatValue(entry[1])}`)
     .join(", ");
 
 const host: Promise<JsTlaHost> = fetch(
@@ -80,12 +80,12 @@ const jsTla = Promise.all([
   import("../../../tla-ts/src/typescript/program"),
   import("../../../tla-ts/src/typescript/spec/api"),
   import("../../../tla-ts/src/typescript/spec/prepare"),
-]).then(async ([loaded, libraries, packageFiles, program, api, prepare]) => ({
-  library: program.createLibrary(libraries.default),
-  files: packageFiles.default,
-  runtime: prepare.prepareHostRuntime(await host),
-  compile: api.compileJsTla,
-  getCompilation: loaded.getJsTlaCompilation,
+]).then(async (entry) => ({
+  library: entry[3].createLibrary(entry[1].default),
+  files: entry[2].default,
+  runtime: entry[5].prepareHostRuntime(await host),
+  compile: entry[4].compileJsTla,
+  getCompilation: entry[0].getJsTlaCompilation,
 }));
 
 const getRun = async (request: RunRequest) => {

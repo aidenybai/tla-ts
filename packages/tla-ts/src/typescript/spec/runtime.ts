@@ -2090,8 +2090,8 @@ export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) 
   const isFormat = words.has("DateTimeFormat") && words.has("format");
   const entries =
     realm.locale === "en-US" && realm.timeZone === "UTC"
-      ? Object.entries(DATE_FORMATS).filter(([key]) => {
-          const kind = key.slice(0, key.indexOf("|"));
+      ? Object.entries(DATE_FORMATS).filter((entry) => {
+          const kind = entry[0].slice(0, entry[0].indexOf("|"));
           return kind.startsWith("DateTimeFormat")
             ? isFormat && (kind === "DateTimeFormat" || words.has("Temporal"))
             : isTemporal && (words.has(kind) || words.has(`to${kind}`));
@@ -2104,7 +2104,7 @@ export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) 
   return entries.length === 0
     ? `HostDateFormat(key) == [found |-> "unknown"]`
     : `HostDateFormat(key) ==\n  LET table == ${joinInHalves(
-        entries.map(([key, format]) => `("${key}" :> ${getEntry(format)})`),
+        entries.map((entry) => `("${entry[0]}" :> ${getEntry(entry[1])})`),
         (left, right) => `(${left}\n    @@ ${right})`,
       )}\n  IN IF key \\in DOMAIN table THEN table[key] ELSE [found |-> "unknown"]`;
 };
@@ -2227,7 +2227,7 @@ export const getHostLocale = (
   }
   return entries.size === 0
     ? `HostLocale(tag) == [found |-> "unknown"]`
-    : `HostLocale(tag) ==\n  CASE ${[...entries].map(([tag, entry]) => `tag = ${getUnitsOf(tag)} -> ${entry}`).join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`;
+    : `HostLocale(tag) ==\n  CASE ${[...entries].map((pair) => `tag = ${getUnitsOf(pair[0])} -> ${pair[1]}`).join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`;
 };
 
 export const getUnitsOf = (text: string) =>

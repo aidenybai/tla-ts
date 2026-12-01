@@ -1158,7 +1158,7 @@ export const sortByDependencies = (definitions: Definition[]) => {
     }
     sorted.push(definition);
   };
-  definitions.forEach(visit);
+  for (const item of definitions) visit(item);
   return sorted;
 };
 

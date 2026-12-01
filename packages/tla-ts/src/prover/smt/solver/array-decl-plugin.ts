@@ -64,9 +64,14 @@ const getConstSignature = (
   return { name: "const", domain: argSorts, range: sort };
 };
 
+interface MappedFunction {
+  domain: readonly number[];
+  range: number;
+}
+
 export const getMapSignature = (
   manager: AstManager,
-  mapped: { domain: readonly number[]; range: number },
+  mapped: MappedFunction,
   argSorts: number[],
 ): ArraySignature | string => {
   if (argSorts.length !== mapped.domain.length)

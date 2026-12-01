@@ -579,12 +579,12 @@ export const noteLetOwners = (definition: Definition) => {
     if (node.kind === "Let") {
       for (const inner of node.definitions) {
         letOwners.set(inner, definition);
-        getDefinitionExpressions(inner).forEach(visit);
+        for (const item of getDefinitionExpressions(inner)) visit(item);
       }
     }
-    getChildren(node).forEach(visit);
+    for (const item of getChildren(node)) visit(item);
   };
-  getDefinitionExpressions(definition).forEach(visit);
+  for (const item of getDefinitionExpressions(definition)) visit(item);
 };
 
 const collectLetDefinitions = (
@@ -872,9 +872,9 @@ const getOuterReach = (
     if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
       reach |= scope.get(name) ?? 0;
     }
-    getChildren(node).forEach(visit);
+    for (const item of getChildren(node)) visit(item);
   };
-  if (scope.size > 0) expressions.forEach(visit);
+  if (scope.size > 0) for (const item of expressions) visit(item);
   return reach & mask;
 };
 

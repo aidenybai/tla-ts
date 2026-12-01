@@ -940,7 +940,7 @@ export const parsePcalAlgorithm = (
         stmts: [statement],
       });
     }
-    result.forEach((labeled) => fixStmtSeq(labeled.stmts));
+    for (const labeled of result) fixStmtSeq(labeled.stmts);
     return result;
   };
 

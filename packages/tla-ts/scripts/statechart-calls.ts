@@ -81,10 +81,7 @@ export const prepareStatechart = (spec: string, jar: string) => {
     work: workFolder,
     getArgs: (call: StatechartCall) => {
       const args = call.args.map((argument) =>
-        placeholders.reduce(
-          (text, [placeholder, path]) => text.replaceAll(placeholder, path),
-          argument,
-        ),
+        placeholders.reduce((text, entry) => text.replaceAll(entry[0], entry[1]), argument),
       );
       const temporary = args.find((argument) => argument.startsWith(TEMPORARY_DIRECTORY));
       if (temporary) mkdirSync(temporary.slice(TEMPORARY_DIRECTORY.length), { recursive: true });
@@ -92,7 +89,7 @@ export const prepareStatechart = (spec: string, jar: string) => {
     },
     normalize: (output: string) =>
       placeholders
-        .reduce((text, [placeholder, path]) => text.replaceAll(path, placeholder), output)
+        .reduce((text, entry) => text.replaceAll(entry[1], entry[0]), output)
         .replace(ENVIRONMENT_MESSAGE, "")
         .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "DATE")
         .replace(/\[pid: \d+\]/g, "[pid]")

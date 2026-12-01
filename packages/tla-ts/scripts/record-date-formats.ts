@@ -43,8 +43,8 @@ const BAGS: Record<string, Value>[] = [
   ...STYLES.map((dateStyle) => ({ dateStyle })),
   ...STYLES.map((timeStyle) => ({ timeStyle })),
   ...STYLES.flatMap((dateStyle) => STYLES.map((timeStyle) => ({ dateStyle, timeStyle }))),
-  ...Object.entries(COMPONENTS).flatMap(([key, values]) =>
-    values.map((value) => ({ [key]: value })),
+  ...Object.entries(COMPONENTS).flatMap((entry) =>
+    entry[1].map((value) => ({ [entry[0]]: value })),
   ),
   ...CYCLES,
   ...CYCLES.flatMap((cycle) => [
@@ -231,9 +231,7 @@ const TOKENS: Part[][] = [
   ["weekday", ["long", "short", "narrow"]],
   ["month", ["long", "short", "narrow"]],
   ["era", ["long", "short", "narrow"]],
-].flatMap(([field, styles]) =>
-  (styles as string[]).map((style) => [{ field: field as string, style }]),
-);
+].flatMap((entry) => (entry[1] as string[]).map((style) => [{ field: entry[0] as string, style }]));
 
 const getCandidates = (text: string): Part[][] => {
   if (text === "") return [[]];

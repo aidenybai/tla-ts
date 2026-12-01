@@ -917,7 +917,7 @@ export const runSmtlibScript = (
     if (status !== L_UNDEF && settings.status !== L_UNDEF && status !== settings.status)
       throw new SmtParseError(`check annotation that says ${getVerdict(settings.status)}`, end);
   };
-  const setCheck = (status: number, result: Partial<Omit<CheckResult, "status">> = {}) => {
+  const setCheck = (status: number, result: Partial<Omit<CheckResult, "status">>) => {
     result.model?.incRef();
     state.check = {
       status,
