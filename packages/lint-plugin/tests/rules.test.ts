@@ -1,0 +1,293 @@
+import { RuleTester } from "vite-plus/lint/plugins-dev";
+import { describe, it } from "vite-plus/test";
+import plugin from "../src/index";
+
+RuleTester.describe = describe;
+RuleTester.it = it;
+
+const ruleTester = new RuleTester({ languageOptions: { parserOptions: { lang: "tsx" } } });
+
+const runRule = (name: string, valid: string[], invalid: Record<string, string[]>) =>
+  ruleTester.run(name, plugin.rules[name], {
+    valid,
+    invalid: Object.entries(invalid).map((entry) => ({
+      code: entry[0],
+      errors: entry[1].map((messageId) => ({ messageId })),
+    })),
+  });
+
+runRule(
+  "boolean-prefix",
+  [
+    "const isReady = true;",
+    "const hasItems = items.length > 0;",
+    "let didMove = false;",
+    "const IS_DEBUG = !isProduction;",
+    "const run = (shouldStop: boolean, isStrict = false) => shouldStop && isStrict;",
+    "const count = left + right;",
+    "const name = first || second;",
+    "const isPrime: (value: number) => boolean = check;",
+  ],
+  {
+    "const ready = true;": ["prefix"],
+    "const empty = items.length === 0;": ["prefix"],
+    "const island = !water;": ["prefix"],
+    "const run = (strict: boolean, quiet = false) => strict && quiet;": ["prefix", "prefix"],
+    "let found: boolean;": ["prefix"],
+  },
+);
+
+runRule(
+  "no-abbreviations",
+  ["const index = 0;", "try {} catch (error) {}", "const read = (options: Options) => options;"],
+  {
+    "const idx = 0;": ["abbreviation"],
+    "try {} catch (err) {}": ["abbreviation"],
+    "const read = (opts = {}, ctx: Context) => opts;": ["abbreviation", "abbreviation"],
+  },
+);
+
+runRule(
+  "no-alias-imports",
+  [
+    'import { resolve } from "node:path";',
+    'import React from "react";',
+    'import { default as plugin } from "./plugin";',
+  ],
+  { 'import { resolve as pathResolve } from "node:path";': ["alias"] },
+);
+
+runRule(
+  "no-boxed-let",
+  [
+    "let end = 0; end = 1;",
+    "const box = { value: 0 }; read(box); box.value = 1;",
+    "const box = { value: 0 }; read(box.value);",
+    "const point = { value: 0, label: name }; point.value = 1;",
+  ],
+  {
+    "const end = { value: 0 }; end.value = 1;": ["box"],
+    "const end = { current: 0 }; const advance = () => end.current++;": ["box"],
+  },
+);
+
+runRule("no-caches", ["const names = new Map();", "const cacheSize = 10;"], {
+  "const nameCache = new Map();": ["cache"],
+  "class Rewriter { private cache = new WeakMap(); }": ["cache"],
+  "const memo = new Map();": ["cache"],
+});
+
+runRule(
+  "no-comments",
+  [
+    "#!/usr/bin/env node\nrun();",
+    "// oxlint-disable-next-line no-console\nrun();",
+    "// @ts-expect-error\nrun();",
+    "// HACK: the driver drops the first event\nrun();",
+    "// Deviation from TLC: an empty set has no largest element\nrun();",
+    "// https://github.com/tlaplus/tlaplus/issues/1\nrun();",
+    "// V8 rounds this half to even\nrun();",
+    "/** Reads a spec. */\nexport const read = () => 1;",
+    "interface Options {\n  /** Where the spec is. */\n  path: string;\n}",
+    'const spec = "\\\\* not a comment";',
+  ],
+  {
+    "// Reads the value\nread();": ["comment"],
+    "// HACK:\nrun();": ["comment"],
+    "// TODO: remove\nrun();": ["comment"],
+    "/** Reads a spec. */\nconst read = () => 1;": ["comment"],
+    "// V8 rounds this half to even,\n// so add a half first\nrun();": ["paragraph"],
+    "/**\n * Reads a spec.\n * Slowly.\n */\nexport const read = () => 1;": ["paragraph"],
+    "read(); // Reads\nwrite(); // Writes": ["comment", "comment"],
+  },
+);
+
+runRule(
+  "no-destructuring",
+  [
+    "const read = (options: Options) => options.path;",
+    "const [first, second] = split(text);",
+    "for (const [key, value] of entries) run(key, value);",
+    "const { className, ...rest } = props;",
+    'const run = async () => { const { read } = await import("./read"); return read; };',
+  ],
+  {
+    "const read = ({ path }: Options) => path;": ["parameter"],
+    "const read = ({ path } = {}) => path;": ["parameter"],
+    "entries.map(([key]) => key);": ["parameter"],
+    "const { path } = options;": ["variable"],
+    "const [first] = items;": ["variable"],
+  },
+);
+
+runRule(
+  "no-forwarding-modules",
+  ['import { read } from "./read";\nexport const value = read();', 'import "./setup";'],
+  {
+    'export { read } from "./read";': ["forward"],
+    'export * from "./read";': ["forward"],
+    'import { read } from "./read";\nexport { read };': ["forward"],
+  },
+);
+
+runRule(
+  "no-identifier-aliases",
+  [
+    "const read = (value: string) => { const copy = value.trim(); return copy; };",
+    "let head = first(); const start = head; head = next(head);",
+    "const LIMIT = 1; const limit = LIMIT;",
+  ],
+  { "const read = (value: string) => { const copy = value; return copy; };": ["alias"] },
+);
+
+runRule(
+  "no-inline-exported-types",
+  [
+    "const read = (entry: { path: string }) => entry;",
+    "export const read = (entry: Entry): Result => parse(entry);",
+  ],
+  {
+    "export const read = (entry: { path: string }) => entry;": ["inline"],
+    "export const read = (): { path: string } => entry;": ["inline"],
+  },
+);
+
+runRule("no-mocks", ["const run = fn();", 'vi.waitFor(() => expect(text).toBe("a"));'], {
+  "const run = vi.fn();": ["mock"],
+  'vi.mock("./read");': ["mock"],
+});
+
+runRule(
+  "no-module-state",
+  [
+    'const NAMES = new Set(["a"]);',
+    "const read = () => { let count = 0; count++; return count; };",
+    "const names = []; names.push(first);",
+  ],
+  {
+    "let count = 0; const next = () => count++;": ["state"],
+    "export let count = 0; export const next = () => { count = 1; };": ["state"],
+    "const seen = new Set(); const mark = (id) => seen.add(id);": ["state"],
+  },
+);
+
+runRule("no-nested-types", ["interface Entry { path: string }", "type Id = string | number;"], {
+  "const read = () => { interface Entry { path: string } };": ["nested"],
+  "const read = () => { type Id = string | number; };": ["nested"],
+});
+
+runRule(
+  "no-nondeterministic-tests",
+  ["const time = new Date(0);", "const value = Math.floor(1.5);"],
+  {
+    "const value = Math.random();": ["nondeterministic"],
+    "const time = Date.now();": ["nondeterministic"],
+    "const time = new Date();": ["nondeterministic"],
+  },
+);
+
+runRule(
+  "no-passthrough-functions",
+  [
+    "const read = (path) => parse(path, true);",
+    "const read = (path, text) => parse(text, path);",
+    "const read = (path) => files.parse(path);",
+    "const read: Reader = (path) => parse(path);",
+  ],
+  {
+    "const read = (path) => parse(path);": ["passthrough"],
+    "const read = (path, text) => { return parse(path, text); };": ["passthrough"],
+  },
+);
+
+runRule(
+  "no-single-use-variables",
+  [
+    "const read = () => { const text = load(); check(text); return text; };",
+    "const read = () => { const text: Text = load(); return text; };",
+    "const read = () => { const inner = () => inner; return inner; };",
+    "const read = () => load();",
+  ],
+  { "const read = () => { const text = load(); return text; };": ["inline"] },
+);
+
+runRule(
+  "no-throw-helpers",
+  [
+    "const read = () => { if (isDone) throw new ReadError(); return 1; };",
+    "expect(() => { throw new ReadError(); });",
+  ],
+  {
+    "const fail = (message) => { throw new ReadError(message); };": ["helper"],
+    "function fail() { throw new ReadError(); }": ["helper"],
+  },
+);
+
+runRule(
+  "no-timeouts",
+  [
+    "// HACK: the socket reports ready too early\nsetTimeout(run, 10);",
+    'it("reads", () => {});',
+    'it.each([1, 2])("reads", () => {});',
+  ],
+  {
+    "setTimeout(run, 10);": ["hack"],
+    'it("reads", () => {}, 10_000);': ["test"],
+    'it("reads", { timeout: 10_000 }, () => {});': ["test"],
+    "beforeAll(start, 60_000);": ["test"],
+  },
+);
+
+runRule(
+  "no-unnamed-errors",
+  ["const read = () => { throw new ReadError(); };", "const read = () => { throw error; };"],
+  {
+    'const read = () => { throw new Error("no file"); };': ["unnamed"],
+    'const read = () => { throw TypeError("no file"); };': ["unnamed"],
+  },
+);
+
+runRule(
+  "no-unpassed-parameters",
+  [
+    "const read = (path, isStrict = false) => path; read(first); read(second, true);",
+    "export const read = (path, isStrict = false) => path; read(first);",
+    "const read = (path, isStrict = false) => path; paths.map(read);",
+    "const read = (path, options = {}) => path; read(first, given);",
+  ],
+  {
+    "const read = (path, isStrict = false) => path; read(first);": ["never"],
+    "const read = (path: string, mode?: Mode) => path; read(first);": ["never"],
+    "const read = (path, isStrict = false) => path; read(first, true);": ["always"],
+  },
+);
+
+runRule(
+  "prefer-arrow-functions",
+  [
+    "const read = () => 1;",
+    "const reader = { read() { return 1; } };",
+    "class Reader { read() { return 1; } get path() { return this.name; } }",
+    "function* walk() { yield 1; }",
+    "const paint = function () { return this.frame; };",
+    "const count = function () { return arguments.length; };",
+    "start(function paint() { start(paint); });",
+    "function read(path: string): string;\nfunction read(path: string) { return path; }",
+    "function isEntry(value: unknown): value is Entry { return true; }",
+  ],
+  {
+    "function read() { return 1; }": ["arrow"],
+    "export default function read() { return 1; }": ["arrow"],
+    "const read = function () { return 1; };": ["arrow"],
+    "class Reader { read() { return [function () { return 1; }, this]; } }": ["arrow"],
+  },
+);
+
+runRule(
+  "prefer-cn",
+  ['const view = <a className="one" />;', 'const view = <a className={cn("one", two)} />;'],
+  {
+    "const view = <a className={`one ${two}`} />;": ["cn"],
+    'const view = <a className={"one " + two} />;': ["cn"],
+  },
+);

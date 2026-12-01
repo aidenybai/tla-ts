@@ -5,12 +5,13 @@
   "scripts": {
     "dev": "vp run @tla-ts/website#dev",
     "build": "vp run tla-ts#build",
-    "test": "pnpm --filter tla-ts --filter @tla-ts/conformance test",
+    "test": "pnpm --filter tla-ts --filter @tla-ts/conformance --filter @tla-ts/lint-plugin test",
     "publint": "vp run tla-ts#publint",
     "fmt": "vp fmt",
-    "lint": "vp lint",
-    "check": "vp check",
-    "typecheck": "pnpm run build && pnpm --filter tla-ts --filter @tla-ts/website --filter @tla-ts/conformance typecheck",
+    "lint": "vp run @tla-ts/lint-plugin#build && vp lint",
+    "lint:changed": "vp run @tla-ts/lint-plugin#build && bun packages/lint-plugin/scripts/lint-changed.ts",
+    "check": "vp run @tla-ts/lint-plugin#build && vp check --quiet",
+    "typecheck": "pnpm run build && pnpm --filter tla-ts --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
     "changeset": "nr build && changeset",
     "version": "changeset version",
     "release": "changeset publish"
@@ -20,6 +21,7 @@
     "@changesets/changelog-git": "^0.2.0",
     "@changesets/cli": "^2.30.0",
     "@shadcn/lint": "^0.2.5",
+    "@tla-ts/lint-plugin": "workspace:*",
     "vite-plus": "1.4.0"
   },
   "packageManager": "pnpm@10.12.1",

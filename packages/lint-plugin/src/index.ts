@@ -1,0 +1,51 @@
+import { definePlugin } from "vite-plus/lint/plugins";
+import { booleanPrefix } from "./boolean-prefix";
+import { noAbbreviations } from "./no-abbreviations";
+import { noAliasImports } from "./no-alias-imports";
+import { noBoxedLet } from "./no-boxed-let";
+import { noCaches } from "./no-caches";
+import { noComments } from "./no-comments";
+import { noDestructuring } from "./no-destructuring";
+import { noForwardingModules } from "./no-forwarding-modules";
+import { noIdentifierAliases } from "./no-identifier-aliases";
+import { noInlineExportedTypes } from "./no-inline-exported-types";
+import { noMocks } from "./no-mocks";
+import { noModuleState } from "./no-module-state";
+import { noNestedTypes } from "./no-nested-types";
+import { noNondeterministicTests } from "./no-nondeterministic-tests";
+import { noPassthroughFunctions } from "./no-passthrough-functions";
+import { noSingleUseVariables } from "./no-single-use-variables";
+import { noThrowHelpers } from "./no-throw-helpers";
+import { noTimeouts } from "./no-timeouts";
+import { noUnnamedErrors } from "./no-unnamed-errors";
+import { noUnpassedParameters } from "./no-unpassed-parameters";
+import { preferArrowFunctions } from "./prefer-arrow-functions";
+import { preferCn } from "./prefer-cn";
+
+export default definePlugin({
+  meta: { name: "tla-ts" },
+  rules: {
+    "boolean-prefix": booleanPrefix,
+    "no-abbreviations": noAbbreviations,
+    "no-alias-imports": noAliasImports,
+    "no-boxed-let": noBoxedLet,
+    "no-caches": noCaches,
+    "no-comments": noComments,
+    "no-destructuring": noDestructuring,
+    "no-forwarding-modules": noForwardingModules,
+    "no-identifier-aliases": noIdentifierAliases,
+    "no-inline-exported-types": noInlineExportedTypes,
+    "no-mocks": noMocks,
+    "no-module-state": noModuleState,
+    "no-nested-types": noNestedTypes,
+    "no-nondeterministic-tests": noNondeterministicTests,
+    "no-passthrough-functions": noPassthroughFunctions,
+    "no-single-use-variables": noSingleUseVariables,
+    "no-throw-helpers": noThrowHelpers,
+    "no-timeouts": noTimeouts,
+    "no-unnamed-errors": noUnnamedErrors,
+    "no-unpassed-parameters": noUnpassedParameters,
+    "prefer-arrow-functions": preferArrowFunctions,
+    "prefer-cn": preferCn,
+  },
+});

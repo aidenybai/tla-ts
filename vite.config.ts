@@ -1,5 +1,11 @@
 import { defineConfig } from "vite-plus";
 
+const PORTED_FILES = [
+  "packages/tla-ts/tests/conformance/**",
+  "packages/tla-ts/tests/fixtures/**",
+  "packages/website/src/examples/**",
+];
+
 export default defineConfig({
   staged: {
     "*.{js,ts,tsx}": "vp check --fix",
@@ -17,7 +23,8 @@ export default defineConfig({
     ],
   },
   lint: {
-    jsPlugins: ["@shadcn/lint"],
+    plugins: ["eslint", "typescript", "unicorn", "oxc", "import"],
+    jsPlugins: ["@shadcn/lint", "@tla-ts/lint-plugin"],
     rules: {
       "no-unused-vars": [
         "warn",
@@ -31,6 +38,100 @@ export default defineConfig({
       "no-console": "off",
     },
     overrides: [
+      {
+        files: ["**/*.{ts,tsx}"],
+        excludeFiles: PORTED_FILES,
+        rules: {
+          "id-length": ["warn", { min: 3, properties: "never" }],
+          "no-else-return": "error",
+          "no-empty": "warn",
+          "no-implicit-coercion": "error",
+          "no-lonely-if": "error",
+          "no-param-reassign": "warn",
+          "no-shadow": "warn",
+          "no-useless-return": "warn",
+          "object-shorthand": "error",
+          "prefer-const": "warn",
+          "prefer-template": "warn",
+          "import/extensions": ["warn", "never", { json: "always" }],
+          "import/no-cycle": "warn",
+          "import/no-default-export": "warn",
+          "import/no-namespace": "error",
+          "oxc/no-accumulating-spread": "warn",
+          "typescript/consistent-generic-constructors": "warn",
+          "typescript/consistent-type-assertions": ["warn", { assertionStyle: "never" }],
+          "typescript/consistent-type-definitions": ["error", "interface"],
+          "typescript/consistent-type-imports": "warn",
+          "typescript/no-explicit-any": "error",
+          "typescript/no-import-type-side-effects": "warn",
+          "typescript/no-inferrable-types": "error",
+          "typescript/no-non-null-assertion": "warn",
+          "unicorn/catch-error-name": "warn",
+          "unicorn/filename-case": ["error", { case: "kebabCase" }],
+          "unicorn/no-array-for-each": "warn",
+          "unicorn/prefer-set-has": "warn",
+          "unicorn/prefer-ternary": "warn",
+          "tla-ts/boolean-prefix": "warn",
+          "tla-ts/no-abbreviations": "warn",
+          "tla-ts/no-alias-imports": "warn",
+          "tla-ts/no-boxed-let": "error",
+          "tla-ts/no-comments": "warn",
+          "tla-ts/no-destructuring": "warn",
+          "tla-ts/no-forwarding-modules": "warn",
+          "tla-ts/no-identifier-aliases": "error",
+          "tla-ts/no-inline-exported-types": "warn",
+          "tla-ts/no-nested-types": "warn",
+          "tla-ts/no-passthrough-functions": "error",
+          "tla-ts/no-single-use-variables": "error",
+          "tla-ts/no-throw-helpers": "warn",
+          "tla-ts/no-timeouts": "warn",
+          "tla-ts/no-unpassed-parameters": "warn",
+          "tla-ts/prefer-arrow-functions": "error",
+        },
+      },
+      {
+        files: ["packages/*/src/**/*.{ts,tsx}"],
+        excludeFiles: PORTED_FILES,
+        rules: { "tla-ts/no-caches": "warn", "tla-ts/no-module-state": "warn" },
+      },
+      {
+        files: ["packages/tla-ts/src/**/*.ts"],
+        rules: { "tla-ts/no-unnamed-errors": "warn" },
+      },
+      {
+        files: ["packages/tla-ts/src/errors.ts"],
+        rules: { "no-restricted-imports": ["error", { patterns: ["node:*"] }] },
+      },
+      {
+        files: ["packages/tla-ts/src/prover/**/*.ts"],
+        rules: {
+          "id-length": "off",
+          "tla-ts/no-abbreviations": "off",
+          "tla-ts/no-caches": "off",
+          "tla-ts/no-identifier-aliases": "off",
+        },
+      },
+      {
+        files: ["packages/*/tests/**/*.test.ts"],
+        rules: { "tla-ts/no-mocks": "warn", "tla-ts/no-nondeterministic-tests": "warn" },
+      },
+      {
+        files: ["packages/tla-ts/src/index.ts"],
+        rules: { "tla-ts/no-forwarding-modules": "off" },
+      },
+      {
+        files: [
+          "**/vite.config.ts",
+          "packages/lint-plugin/src/index.ts",
+          "packages/tla-ts/tests/setup/build.ts",
+          "packages/website/src/app/**/*.tsx",
+        ],
+        rules: { "import/no-default-export": "off" },
+      },
+      {
+        files: ["packages/website/src/**/*.tsx"],
+        rules: { "tla-ts/prefer-cn": "error" },
+      },
       {
         files: ["packages/website/src/**/*.tsx"],
         rules: {
