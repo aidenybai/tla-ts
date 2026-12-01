@@ -73,8 +73,10 @@ const WIDTHS = [
 ];
 const NAME_PX = 13.5;
 const SMALL_PX = 12;
-const ROW_GAP_PX = 84;
-const CELL_GAP_PX = 28;
+const ROW_GAP_PX = 72;
+const ROW_GAP_PER_STEP_PX = 12;
+const MOST_COUNTED_STEPS = 10;
+const CELL_GAP_PX = 44;
 const MARGIN_PX = 28;
 const PORT_GAP_PX = 18;
 const LANE_PX = 8;
@@ -317,6 +319,7 @@ export const startViewer = (
       "transform",
       `translate(${Number(cell.dataset.x) - Number(cell.dataset.width) / 2},${cell.dataset.top})`,
     );
+    const moved: number[] = [];
     for (const [position, link] of links.entries()) {
       if (link.dataset.from !== index && link.dataset.to !== index) continue;
       const upper = cells[Number(link.dataset.from)].dataset;
@@ -336,7 +339,64 @@ export const startViewer = (
       link.querySelector(".curve")?.setAttribute("d", shape.line);
       link.querySelector(".hit")?.setAttribute("d", shape.line);
       link.querySelector(".head")?.setAttribute("d", shape.head);
-      labels[position]?.setAttribute("transform", `translate(${shape.labelX},${shape.labelY})`);
+      moved.push(position);
+    }
+    const cards = cells.map((found) => found.dataset);
+    for (const position of moved) {
+      const path = links[position].querySelector<SVGPathElement>(".curve");
+      const label = labels[position];
+      if (path === null || label === undefined) continue;
+      const width = Number(label.dataset.width);
+      const length = path.getTotalLength();
+      let best = { x: 0, y: 0, cost: Infinity };
+      for (const [order, stop] of [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78].entries()) {
+        const point = path.getPointAtLength(length * stop);
+        for (const [shift, offset] of [
+          [0, 0],
+          [width / 2 + 8, 0],
+          [-width / 2 - 8, 0],
+          [0, -18],
+          [0, 18],
+        ].entries()) {
+          const spotX = point.x + offset[0];
+          const spotY = point.y + offset[1];
+          const isHitting = (
+            otherX: number,
+            otherY: number,
+            otherWidth: number,
+            otherHeight: number,
+          ) =>
+            Math.abs(spotX - otherX) < (width + otherWidth) / 2 &&
+            Math.abs(spotY - otherY) < (18 + otherHeight) / 2;
+          const cost =
+            order * 5 +
+            (shift === 0 ? 0 : 45) +
+            1000 *
+              cards.filter((card) =>
+                isHitting(
+                  Number(card.x),
+                  Number(card.top) + Number(card.height) / 2,
+                  Number(card.width) + 12,
+                  Number(card.height) + 12,
+                ),
+              ).length +
+            1000 *
+              labels.filter(
+                (other) =>
+                  other !== label &&
+                  isHitting(
+                    Number(other.dataset.x),
+                    Number(other.dataset.y),
+                    Number(other.dataset.width),
+                    18,
+                  ),
+              ).length;
+          if (cost < best.cost) best = { x: spotX, y: spotY, cost };
+        }
+      }
+      label.dataset.x = String(best.x);
+      label.dataset.y = String(best.y);
+      label.setAttribute("transform", `translate(${best.x},${best.y})`);
     }
   };
 
@@ -383,14 +443,18 @@ export const startViewer = (
     element.append(...children);
     return element;
   };
-  let selected: SVGGElement | null = null;
-  const select = (cell: SVGGElement | null) => {
-    selected?.classList.remove("selected");
-    selected = cell;
+  const picked = new Set<SVGGElement>();
+  const select = (next: SVGGElement[]) => {
+    for (const found of picked) found.classList.remove("selected");
+    picked.clear();
+    for (const found of next) {
+      picked.add(found);
+      found.classList.add("selected");
+    }
+    const cell = next.length === 1 ? next[0] : undefined;
     const detail = details[cell?.dataset.state ?? ""];
-    panel.hidden = cell === null || detail === undefined;
-    if (cell === null || detail === undefined) return;
-    cell.classList.add("selected");
+    panel.hidden = cell === undefined || detail === undefined;
+    if (cell === undefined || detail === undefined) return;
     const reveal = (stateId: string) => {
       const target = cells.find((found) => found.dataset.state === stateId);
       if (target === undefined) return;
@@ -401,14 +465,36 @@ export const startViewer = (
         canvas.clientHeight / 2 -
         (Number(target.dataset.top) - chart.viewBox.baseVal.y) * view.scale;
       applyView(true);
-      select(target);
+      select([target]);
     };
     const getSection = (title: string, count: string, children: Node[]) =>
       make("section", "", "", [
         make("header", "", "", [make("h3", "", title, []), make("span", "count", count, [])]),
         ...children,
       ]);
-    const getSteps = (title: string, steps: DetailStep[]) =>
+    const lightStep = (fromState: string, toState: string) => {
+      const lit = new Set<Element>(
+        cells.filter(
+          (found) => found.dataset.state === fromState || found.dataset.state === toState,
+        ),
+      );
+      const leaving = new Set<Element>();
+      for (const [position, link] of links.entries()) {
+        const isBack = link.dataset.up === "true" && link.dataset.side !== "true";
+        const source = cells[Number(isBack ? link.dataset.to : link.dataset.from)];
+        const target = cells[Number(isBack ? link.dataset.from : link.dataset.to)];
+        if (source.dataset.state !== fromState || target.dataset.state !== toState) continue;
+        lit.add(link).add(labels[position]);
+        leaving.add(link).add(labels[position]);
+      }
+      light(lit, leaving);
+    };
+    const watch = (row: HTMLElement, show: () => void) => {
+      row.addEventListener("pointerenter", show);
+      row.addEventListener("pointerleave", () => light(new Set(), new Set()));
+      return row;
+    };
+    const getSteps = (title: string, steps: DetailStep[], isLeaving: boolean) =>
       steps.length === 0
         ? []
         : [
@@ -421,10 +507,16 @@ export const startViewer = (
                   const box = make("button", "box", step.state, []);
                   box.title = step.state;
                   box.addEventListener("click", () => reveal(step.stateId));
-                  return make("li", step.isOnBugPath ? "bug" : "", "", [
-                    make("span", "call", step.label, []),
-                    box,
-                  ]);
+                  return watch(
+                    make("li", step.isOnBugPath ? "bug" : "", "", [
+                      make("span", "call", step.label, []),
+                      box,
+                    ]),
+                    () =>
+                      isLeaving
+                        ? lightStep(cell.dataset.state ?? "", step.stateId)
+                        : lightStep(step.stateId, cell.dataset.state ?? ""),
+                  );
                 }),
               ),
             ]),
@@ -456,15 +548,23 @@ export const startViewer = (
                 "chain",
                 "",
                 detail.bugPath.map((name, index) =>
-                  make("li", "", "", [
-                    getBox(name, index === detail.bugPath.length - 1 ? "box failing" : "box"),
-                  ]),
+                  watch(
+                    make("li", "", "", [
+                      getBox(name, index === detail.bugPath.length - 1 ? "box failing" : "box"),
+                    ]),
+                    () => {
+                      const found = cells.find(
+                        (other) => details[other.dataset.state ?? ""]?.label === name,
+                      );
+                      if (found) lightCell(found);
+                    },
+                  ),
                 ),
               ),
             ]),
           ]),
-      ...getSteps("Leads to", detail.leadsTo),
-      ...getSteps("Reached from", detail.reachedFrom),
+      ...getSteps("Leads to", detail.leadsTo, true),
+      ...getSteps("Reached from", detail.reachedFrom, false),
       getSection("Variables", String(detail.variables.length), [
         make(
           "dl",
@@ -496,32 +596,82 @@ export const startViewer = (
   };
 
   let dragged: SVGGElement | null = null;
+  let marquee: HTMLElement | null = null;
   let isDragging = false;
+  let isAdding = false;
   let travel = 0;
+  let startX = 0;
+  let startY = 0;
   canvas.addEventListener("pointerdown", (event) => {
     if (!(event.target instanceof Element) || event.target.closest(".controls, .detail")) return;
     dragged = event.target.closest<SVGGElement>("[data-cell]");
-    if (dragged) chart.append(dragged);
+    isAdding = event.shiftKey;
     isDragging = true;
     travel = 0;
+    startX = event.clientX;
+    startY = event.clientY;
+    if (dragged) chart.append(dragged);
+    else if (isAdding) {
+      marquee = document.createElement("div");
+      marquee.className = "marquee";
+      canvas.append(marquee);
+    }
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!isDragging) return;
     travel += Math.abs(event.movementX) + Math.abs(event.movementY);
+    if (marquee) {
+      const bounds = canvas.getBoundingClientRect();
+      marquee.style.left = `${Math.min(startX, event.clientX) - bounds.left}px`;
+      marquee.style.top = `${Math.min(startY, event.clientY) - bounds.top}px`;
+      marquee.style.width = `${Math.abs(event.clientX - startX)}px`;
+      marquee.style.height = `${Math.abs(event.clientY - startY)}px`;
+      return;
+    }
     if (dragged === null) return panBy(event.movementX, event.movementY, false);
-    dragged.dataset.x = String(Number(dragged.dataset.x) + event.movementX / view.scale);
-    dragged.dataset.top = String(Number(dragged.dataset.top) + event.movementY / view.scale);
-    redraw(dragged);
+    for (const moved of picked.has(dragged) ? picked : [dragged]) {
+      moved.dataset.x = String(Number(moved.dataset.x) + event.movementX / view.scale);
+      moved.dataset.top = String(Number(moved.dataset.top) + event.movementY / view.scale);
+      redraw(moved);
+    }
   });
   canvas.addEventListener("pointerup", () => {
-    if (isDragging && travel < 4) select(dragged === selected ? null : dragged);
+    if (marquee) {
+      const area = marquee.getBoundingClientRect();
+      select([
+        ...new Set([
+          ...picked,
+          ...cells.filter((cell) => {
+            const box = cell.getBoundingClientRect();
+            return (
+              box.left < area.right &&
+              area.left < box.right &&
+              box.top < area.bottom &&
+              area.top < box.bottom
+            );
+          }),
+        ]),
+      ]);
+      marquee.remove();
+    } else if (isDragging && travel < 4) {
+      const cell = dragged;
+      if (cell === null) select([]);
+      else if (isAdding) {
+        select(
+          picked.has(cell) ? [...picked].filter((found) => found !== cell) : [...picked, cell],
+        );
+      } else select(picked.size === 1 && picked.has(cell) ? [] : [cell]);
+    }
     isDragging = false;
     dragged = null;
+    marquee = null;
   });
   canvas.addEventListener("pointercancel", () => {
+    marquee?.remove();
     isDragging = false;
     dragged = null;
+    marquee = null;
   });
   chart.addEventListener("pointerover", (event) => {
     if (isDragging || !(event.target instanceof Element)) return;
@@ -560,11 +710,17 @@ export const startViewer = (
     zoomAt(event.clientX, event.clientY, 1.6, true);
   });
   addEventListener("keydown", (event) => {
-    if (root.hidden || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (root.hidden || event.altKey) return;
+    if (event.metaKey || event.ctrlKey) {
+      if (event.key !== "a") return;
+      event.preventDefault();
+      select(cells);
+      return;
+    }
     if (event.key === "+" || event.key === "=") zoomFromCenter(1.25);
     else if (event.key === "-") zoomFromCenter(0.8);
     else if (event.key === "0") fitView(true);
-    else if (event.key === "Escape") select(null);
+    else if (event.key === "Escape") select([]);
     else if (event.key === "ArrowLeft") panBy(80, 0, true);
     else if (event.key === "ArrowRight") panBy(-80, 0, true);
     else if (event.key === "ArrowUp") panBy(0, 80, true);
@@ -573,7 +729,7 @@ export const startViewer = (
   root.querySelector(".zoom-in")?.addEventListener("click", () => zoomFromCenter(1.25));
   root.querySelector(".zoom-out")?.addEventListener("click", () => zoomFromCenter(0.8));
   root.querySelector(".fit")?.addEventListener("click", () => fitView(true));
-  root.querySelector(".detail-close")?.addEventListener("click", () => select(null));
+  root.querySelector(".detail-close")?.addEventListener("click", () => select([]));
   addEventListener("resize", () => fitView(false));
   root.addEventListener("shown", () => fitView(false));
   fitView(false);
@@ -749,11 +905,30 @@ export const drawChart = (
   }
   const lanes = filled.flat();
   const cells = lanes.filter((cell) => cell.kind === "state");
+  const rowOf = new Map(
+    filled.flatMap((row, index) => row.map((cell): [Cell, number] => [cell, index])),
+  );
+  const rowTops: number[] = [];
+  for (const index of filled.keys()) {
+    const crossing = curves.filter((curve) => {
+      const upper = rowOf.get(curve.upper) ?? 0;
+      const lower = rowOf.get(curve.lower) ?? 0;
+      return curve.isSide ? upper === index - 1 : upper < index && lower >= index;
+    }).length;
+    rowTops.push(
+      index === 0
+        ? 0
+        : rowTops[index - 1] +
+            CARD_HEIGHT_PX +
+            ROW_GAP_PX +
+            ROW_GAP_PER_STEP_PX * Math.min(crossing, MOST_COUNTED_STEPS),
+    );
+  }
   const tops = new Map(
     filled.flatMap((row, index) =>
       row.map((cell): [Cell, number] => [
         cell,
-        index * (CARD_HEIGHT_PX + ROW_GAP_PX) + (CARD_HEIGHT_PX - cell.height) / 2,
+        rowTops[index] + (CARD_HEIGHT_PX - cell.height) / 2,
       ]),
     ),
   );
@@ -926,7 +1101,7 @@ export const drawChart = (
     const box = labelBoxes.get(curve) ?? { left: 0, right: 0, top: 0, bottom: 0 };
     return {
       line: `<g class="${curve.isOnBugPath ? "bug" : ""}${curve.isUp || curve.isSide ? " back" : ""}" data-from="${cells.indexOf(curve.upper)}" data-to="${cells.indexOf(curve.lower)}" data-up="${curve.isUp}" data-side="${curve.isSide}" data-place="${route.place}" data-height="${LABEL_HEIGHT_PX}" data-from-dx="${route.fromDx}" data-to-dx="${route.toDx}" data-lanes="${route.laneSpots.join(" ")}"><path class="hit" d="${route.shape.line}"/><path class="curve" d="${route.shape.line}"/><path class="head" d="${route.shape.head}"/></g>`,
-      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${(box.left + box.right) / 2},${(box.top + box.bottom) / 2})"><text y="4" text-anchor="middle">${escapeXml(getStepText(curve))}</text></g>`,
+      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" data-x="${(box.left + box.right) / 2}" data-y="${(box.top + box.bottom) / 2}" data-width="${box.right - box.left}" transform="translate(${(box.left + box.right) / 2},${(box.top + box.bottom) / 2})"><text y="4" text-anchor="middle">${escapeXml(getStepText(curve))}</text></g>`,
     };
   });
   const labelEdges = [...labelBoxes.values()];

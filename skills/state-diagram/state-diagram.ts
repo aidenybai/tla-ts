@@ -466,6 +466,7 @@ h1 { margin: 0; color: var(--foreground); font-size: 14px; font-weight: 500; lin
 p { margin: 0; }
 .verdict { color: var(--success); }
 .verdict.failed { color: var(--destructive); }
+.marquee { position: absolute; z-index: 1; border: 1px solid var(--faint); border-radius: 2px; background: color-mix(in oklab, var(--faint) 12%, transparent); pointer-events: none; }
 .controls { position: absolute; bottom: max(16px, env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); z-index: 1; display: flex; flex-direction: column; overflow: hidden; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring); }
 .controls button { width: 32px; height: 32px; border: 0; background: none; color: var(--faint); font-size: 16px; line-height: 1; cursor: pointer; }
 .controls button:hover { color: var(--foreground); }
@@ -473,6 +474,7 @@ p { margin: 0; }
 .detail { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; box-sizing: border-box; width: 352px; max-width: 100%; border-left: 1px solid var(--ring); background: var(--background); font-size: 14px; line-height: 20px; cursor: auto; user-select: text; }
 .detail > header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--ring); }
 .detail h2, .detail h3 { margin: 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 20px; }
+[hidden] { display: none !important; }
 .detail-close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
 .detail-close:hover { color: var(--foreground); }
 .detail-body { display: flex; flex: 1; flex-direction: column; gap: 24px; min-height: 0; padding: 16px; overflow-y: auto; }
