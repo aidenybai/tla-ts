@@ -20,27 +20,20 @@ export interface JsTlaModel extends JsTlaSpec {
   isScript: false;
   variables: StateVariable[];
   notes: string[];
-  // The model's frame, as a spec of its own and its config.
   frame: string;
 }
 
-// The steps within which the search checks the states of a model whose actions count without end.
 const ENDLESS_STEPS = 20;
 
-// A module whose exported functions the model calls none of, which runs as a script does.
 export interface JsTlaScript {
   isScript: true;
   notes: string[];
   isAugmented: boolean;
 }
 
-// The note of a file whose types another file of its run could change, which a program of its own
-// reads, as a run of the file alone does.
 export const getAugmentedNote = (fileName: string) =>
   `tla-ts reads the types of ${fileName.slice(fileName.lastIndexOf("/") + 1)} in a program of its own [augmented]: another file of its run augments what they read`;
 
-// The definitions every model's steps read: how a step calls a function that the module binds,
-// what a check shows of a JavaScript value, and the message of what a step throws.
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
 RECURSIVE UnitsToString(_)
@@ -235,9 +228,6 @@ BeforeOf(s, from, names) ==
   LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
-// The definitions of a model that read nothing of its file, the substitute for CallBuiltin among
-// them, which the program of files that share it holds in place of each file's model, so that the
-// modules they share call none of a file's.
 export const SHARED_MODEL_DEFINITIONS = MODEL_DEFINITIONS.slice(
   MODEL_DEFINITIONS.indexOf("Mutators =="),
   MODEL_DEFINITIONS.indexOf("RECURSIVE SetToSeq(_)"),
@@ -259,12 +249,8 @@ const printExpression = (expression: Expression) =>
     location: expression.location,
   }).replace(/^X ==\s*/, "");
 
-// The model value that stands for the value at index of the symmetric type set.
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
-// A lowered model's symmetric values: the model value of each value of a @symmetric type, which
-// its lowered state holds in place of the string, and the permutations of each type's values,
-// which TLC's SYMMETRY takes. A model without one has none.
 const getSymmetricDefinitions = (symmetric: string[][]) => {
   const entries = symmetric.flatMap((values, set) =>
     values.map((value, index) => ({ name: getSymmetricName(set, index), units: getUnits(value) })),
@@ -280,8 +266,6 @@ const getSymmetricDefinitions = (symmetric: string[][]) => {
       ];
 };
 
-// A lowered model's definitions of its bindings: the state the module's top level leaves, its
-// declarative environment, ModelBase, and how a step's state materializes and lowers the bindings.
 const getLoweredSteps = (names: string[]) => {
   const reset = (env: string) =>
     `[${env} EXCEPT ${names.map((name) => `!.b[${getUnits(name)}].value = Undefined`).join(", ")}]`;
@@ -298,9 +282,6 @@ const getLoweredSteps = (names: string[]) => {
   ];
 };
 
-// A step that calls name with the arguments that convert makes, from the state s: no state where
-// the call writes nothing that existed before it, and otherwise the state StepEnd makes of the
-// state it ends in.
 const STEP_OF = String.raw`StepOf(s, name, converted) ==
   LET r == Completed(ModelCall(converted.s, name, converted.args)) IN
   IF r.s.written THEN {StepEnd(r.s)} ELSE {}
@@ -315,9 +296,6 @@ SettledStepOf(s, name, args) ==
   LET r == Completed(ModelCall(s, name, args)) IN
   IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r)`;
 
-// How a check calls its function: whether the call returns true, or returns, or returns other than
-// false, each of which stops where the call changes the state, or the states that the call leaves
-// as a step, or, for an assumption, what it throws and the states it leaves.
 type CheckKind =
   | "HoldsOf"
   | "ReturnsOf"
@@ -326,9 +304,6 @@ type CheckKind =
   | "SettledStepOf"
   | "AssumedOf";
 
-// What a check of the kind gives of the native call n of the function name from the lowered state
-// a[1], where the call doesn't bail. A lowered state holds only the module's bindings, so a call
-// changes it where it leaves them other than they were.
 const getNativeOutcome = (kind: CheckKind, name: string) => {
   const changed = String.raw`IF n.w /\ n.m # a[1] THEN {n.m} ELSE {}`;
   const settled = (rest: string) =>
@@ -344,9 +319,6 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
   return outcomes[kind];
 };
 
-// The names that the model's steps bind in a LET, as a parameter, or as a bound after an export's
-// definition, which no export may take as its definition's name, as TLA+ allows no LET to define
-// one again: an export named x takes another.
 const LOCAL_NAMES = new Set(
   (
     "listHead listRest listValues keyOrder choiceList converted constructed before s0 ka va ts " +
@@ -354,19 +326,14 @@ const LOCAL_NAMES = new Set(
   ).split(" "),
 );
 
-// The function that the module gets appended that makes a callback of its table's keys and values.
 const TABLE = "$tlaTsTable";
 
-// Whether a domain is the set of records of one field, which a frame tags a set's values with, as
-// [bigint |-> i] is a BigInt and [callback |-> t] a callback of the table t.
 const isTagged = (domain: Expression, field: string) =>
   domain.kind === "SetMap" &&
   domain.expression.kind === "Record" &&
   domain.expression.fields.length === 1 &&
   domain.expression.fields[0].name === field;
 
-// The constructor and the bounds of its arguments of a domain of the values that a constructor
-// makes, [constructed |-> [name |-> args]]: a set of one, or the set of each list of arguments.
 const getConstructed = (domain: Expression) => {
   const record =
     domain.kind === "SetMap"
@@ -385,8 +352,6 @@ const getConstructed = (domain: Expression) => {
     : undefined;
 };
 
-// Whether a domain's values hold a callback or a constructed value anywhere, which only JS.tla
-// makes.
 const holdsFunction = (node: unknown): boolean =>
   typeof node === "object" &&
   node !== null &&
@@ -395,17 +360,13 @@ const holdsFunction = (node: unknown): boolean =>
       getConstructed(node as Expression) !== undefined)) ||
     Object.values(node).some(holdsFunction));
 
-// The global that holds the values the initial state chose for the state variables without an
-// initializer, as the module's top level runs.
 const INITIAL = "$tlaTsInitial";
 
-// Today's names of the values that JavaScript has one of each of, as the model's constants.
 const MODEL_VALUES = new Map([
   ["Null", "TsNull"],
   ["Undefined", "TsUndefined"],
 ]);
 
-// An expression with each of today's model values by the model's name for it.
 const renameModelValues = (expression: Expression): Expression =>
   JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
     key === "name" && typeof value === "string" && MODEL_VALUES.has(value)
@@ -458,26 +419,16 @@ interface Application {
 }
 
 interface Guard {
-  // The function the module gets appended that gives the set a guard chooses a parameter from.
   name: string;
-  // The parameters of the action that the guard reads, which the function takes in order.
   parameters: string[];
-  // The native operator that gives the set, if the lowered model has one.
   native: string | undefined;
 }
 
 interface Converter {
-  // The definition of an operator of a state and a TLA+ value of the domain, which gives the state
-  // and the JavaScript value that the value stands for.
   name: string;
-  // The definition of an operator of a TLA+ value of the domain, Lower<name>, which gives the
-  // lowered value of the JavaScript value that name makes, where it makes one that lowers.
   lowered: string | undefined;
 }
 
-// A model's code and its steps, which a spec checks once a program of its code compiles: the
-// program of its file, or a program shared with other files, where the model's file is the one
-// numbered file.
 export interface ModelPlan {
   isScript: false;
   code: string;
@@ -487,44 +438,29 @@ export interface ModelPlan {
   isShareable: boolean;
   isAugmented: boolean;
   getSteps: (file: number) => string;
-  // The modules besides the runtime that the model's code extends, and its assumptions, which a
-  // program of its own compiles into its code.
   extensions: readonly string[];
   assumptions: readonly string[];
   finish: (compiled: JsTlaSpec, shared?: number) => JsTlaModel;
 }
 
-// The model of a TypeScript module, checked on JS.tla: one variable holds JS.tla's state after the
-// module's top level, as model, the module's bindings lowered out of JS.tla's heap (see
-// lowered.ts), where the module lets it, or else as heap, the canonical state. Each exported
-// function that today's compiler makes an action calls the function through JS.tla with the
-// arguments that today's compiler chooses, natively where it can (see native.ts). Invariants,
-// properties, and the other checks call the functions they name. A trace shows each state
-// variable as today's compiler does.
 export const planModel = (
   source: string,
   fileName: string,
   runtime: JsTlaRuntime,
   library?: Library,
-  // Whether the state may lower out of JS.tla's heap, which a test turns off to check the heap.
   isLowerable = true,
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number,
   system = getHostSystem(),
 ): ModelPlan | JsTlaScript => {
-  // The module's text with its JSX the calls it compiles to, which the steps run.
   const text = getJsxText(fileName, source, system);
   const file = parseFile(fileName, text);
-  // A model that imports files runs as the ES module it is, whose frame TypeScript's checker gives.
-  // The names that the file's code reads, of which a host's global may be one.
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) identifiers.add(node.text);
     ts.forEachChild(node, collect);
   };
   collect(file);
-  // An ES module of Node's that reads a global of the host's, such as console or queueMicrotask,
-  // which a script's realm lacks, runs as the module it is too.
   const hostGlobals = [
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
@@ -539,15 +475,11 @@ export const planModel = (
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
       hostGlobals.some((name) => identifiers.has(name)));
-  // A CommonJS file whose exports name its functions, as exports.name = local does, runs as the
-  // CommonJS module that Node loads, in Node's wrapper, whose scope its functions close over.
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
     (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
     getModuleFormat(fileName, text, system) === "commonjs";
-  // The frame calls the functions that bindings name, and the plain ones that module.exports holds
-  // without one, but no other.
   const unnamed =
     getModuleFormat(fileName, text, system) === "commonjs"
       ? findUnnamedCommonJsExport(file)
@@ -564,16 +496,13 @@ export const planModel = (
   }
   const module = today.source;
   const config = parseConfig(today.config);
-  // The binding of the function that each of the spec's names calls.
   const bindings = today.bindings;
-  // A function that no binding names a step calls through module.exports, at its key there.
   const getBinding = (name: string) =>
     getUnits(`${today.properties.has(name) ? "module.exports." : ""}${bindings.get(name) ?? name}`);
   const definitions = new Map<string, Definition>(
     module.definitions.map((definition) => [definition.name, definition]),
   );
   const variables = new Set(module.variables.map((variable) => variable.name));
-  // The module's exported functions, by name, with their parameters and tags.
   const exported = new Map<
     string,
     {
@@ -583,7 +512,6 @@ export const planModel = (
       node: ts.FunctionLikeDeclaration | ts.SignatureDeclaration;
     }
   >();
-  // A function that a declaration's initializer gives, through parentheses and casts.
   const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
     node === undefined
       ? undefined
@@ -595,7 +523,6 @@ export const planModel = (
             ts.isNonNullExpression(node)
           ? getFunction(node.expression)
           : undefined;
-  // The local names that the module exports in a list of its own, or by name as CommonJS does.
   const listed = new Set([
     ...commonJsExports.values(),
     ...file.statements.flatMap((statement) =>
@@ -638,8 +565,6 @@ export const planModel = (
     }
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
-        // A const whose type names a function that its initializer gives from elsewhere, or whose
-        // type has the call signature that the frame calls.
         const fn =
           getFunction(declaration.initializer) ??
           (declaration.initializer !== undefined &&
@@ -664,8 +589,6 @@ export const planModel = (
       }
     }
   }
-  // The name that a CommonJS module exports one of its functions as, whose scope is the module's:
-  // a function that a binding names, or else one that no name of its own encloses.
   const commonJsExported =
     [...commonJsExports].find((entry) => exported.has(entry[1]))?.[0] ??
     commonJsFunctions.find(
@@ -706,7 +629,6 @@ export const planModel = (
     steps.push(text(name));
     return name;
   };
-  // Today's definitions that a domain reads, which read no state, under names of their own.
   const copied = new Map<string, string>();
   const copyDefinitions = (expression: Expression): Expression => {
     for (const name of getNames(expression)) {
@@ -730,8 +652,6 @@ export const planModel = (
       seen.add(name);
       return isStateful(definition.body, seen);
     });
-  // Whether an expression applies a definition of today's with parameters, today's TLA+ of a
-  // function of the module, itself or through definitions it reads.
   const isComputed = (expression: Expression, seen = new Set<string>()): boolean =>
     [...getNames(expression)].some((name) => {
       const definition = definitions.get(name);
@@ -739,11 +659,7 @@ export const planModel = (
       seen.add(name);
       return definition.params.length > 0 || isComputed(definition.body, seen);
     });
-  // The converter of the values of a domain: TLA+'s values of today's model as JavaScript's.
   const converters = new Map<string, Converter>();
-  // A parameter's type, where today's domain of it is an expression of no shape the converters
-  // know, such as a helper's set of numbers, converts its values: a number, a string, or a
-  // boolean.
   const PRIMITIVE_TYPES = new Map([
     [ts.SyntaxKind.NumberKeyword, "IntV(x)"],
     [ts.SyntaxKind.StringKeyword, "Str(StringUnits(x))"],
@@ -761,17 +677,12 @@ export const planModel = (
     if (holdsFunction(domain)) opaque.add(name);
     return converter;
   };
-  // The definitions of a constructor's call in a state with the arguments of the value x of a
-  // domain of constructed values, whose completion r is.
   const getConstructedCall = (domain: Expression, state: string) => {
     const constructed = getConstructed(domain);
     const parts = (constructed?.bounds ?? []).map((bound) => getConverter(bound.set).name);
     entries.add(constructed?.name ?? "");
     return `${parts.map((part, index) => `e${index + 1} == ${part}(${index === 0 ? state : `e${index}.s`}, x.constructed.${constructed?.name}[${index + 1}])\n      `).join("")}r == ModelCall(${parts.length === 0 ? state : `e${parts.length}.s`}, ${getUnits(constructed?.name ?? "")}, <<${parts.map((_, index) => `e${index + 1}.v`).join(", ")}>>)`;
   };
-  // An expression whose sets of constructed values hold only those that their constructors make,
-  // in the state that the module's top level leaves: a list of arguments whose call throws makes
-  // none.
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_, value: unknown) => {
       if (typeof value !== "object" || value === null || !("kind" in value)) return value;
@@ -795,11 +706,7 @@ export const planModel = (
         location,
       };
     });
-  // The converters whose values hold a function, which no native call takes.
   const opaque = new Set<string>();
-  // The lowered converter of each converter, by name, where the values it makes lower: its
-  // lowered value, which LowerValue gives of the objects that the converter makes, built
-  // directly, as a TLA+ value of its own.
   const lowerings = new Map<string, string | undefined>();
   const lowerAs = (name: string, text: string | undefined) => {
     lowerings.set(name, text === undefined ? undefined : `Lower${name}`);
@@ -822,8 +729,6 @@ export const planModel = (
     expression.kind === "Apply" && expression.operator === "\\cup"
       ? expression.args.flatMap(getUnion)
       : [expression];
-  // The domain of the elements of a set of tuples: {<<>>}, {<<e>> : e \in D}, or D \X D, by its
-  // text, or "" for the set of the empty tuple.
   const getTupleElements = (set: Expression): string | undefined =>
     set.kind === "SetEnumeration" &&
     set.elements.length === 1 &&
@@ -841,8 +746,6 @@ export const planModel = (
             )
           ? printExpression(set.factors[0])
           : undefined;
-  // How the elements of a domain convert: "number", "string", "boolean", or the operator that
-  // converts them.
   const getPrimitive = (element: Expression): string | undefined =>
     element.kind === "Number" ||
     (element.kind === "Apply" && element.operator === "-." && element.args[0].kind === "Number")
@@ -852,7 +755,6 @@ export const planModel = (
         : element.kind === "Identifier" && (element.name === "TRUE" || element.name === "FALSE")
           ? "Bool(x)"
           : undefined;
-  // A list of TLA+ values as JavaScript values, each converted in turn.
   const defineList = (element: string) =>
     define(
       "ConvertList",
@@ -865,7 +767,6 @@ export const planModel = (
         define("Convert", (name) => `${name}(s, x) == [s |-> s, v |-> ${body}]`),
         body,
       );
-    // The lowered text of converters whose lowered converters exist, or undefined.
     const lowered = (parts: Converter[], text: (names: string[]) => string) =>
       parts.every((part) => part.lowered !== undefined)
         ? text(parts.map((part) => part.lowered ?? ""))
@@ -873,8 +774,6 @@ export const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
-    // A value that a constructor of the module makes: the constructor's call with its arguments,
-    // which the domain's filter keeps to those that return.
     if (getConstructed(domain) !== undefined) {
       return lowerAs(
         define(
@@ -885,8 +784,6 @@ export const planModel = (
         undefined,
       );
     }
-    // A callback, the record of its table: the function that the module gets appended makes it of
-    // the table's keys and values, and returns the value at the key that its first argument is.
     if (isTagged(domain, "callback")) {
       const table = domain.kind === "SetMap" ? domain.bounds[0].set : domain;
       if (table.kind !== "FunctionSet") return unsupported(domain, type);
@@ -913,8 +810,6 @@ export const planModel = (
         ? createConverter(definition.body)
         : unsupported(domain, type);
     }
-    // The empty object, as the empty function stands for it, which a domain of an object whose
-    // fields are all optional holds.
     if (
       domain.kind === "SetEnumeration" &&
       domain.elements.length === 1 &&
@@ -961,7 +856,6 @@ export const planModel = (
         name: field.name,
         converter: getConverter(field.value),
       }));
-      // An object's keys come in the order NewRecord adds them, as no field names an index.
       return lowerAs(
         define(
           "Convert",
@@ -977,7 +871,6 @@ export const planModel = (
             ),
       );
     }
-    // Arrays up to a length: UNION {[1 .. length -> D] : length \in L}.
     if (
       domain.kind === "Apply" &&
       domain.operator === "UNION" &&
@@ -987,7 +880,6 @@ export const planModel = (
       const set = domain.args[0].expression;
       const range = getConverter(set.range);
       const isArray = set.domain.kind === "Apply" && set.domain.operator === "..";
-      // Maps: UNION {[keys -> V] : keys \in SUBSET K}.
       const bound = domain.args[0].bounds[0];
       const keys =
         !isArray && bound.set.kind === "Apply" && bound.set.operator === "SUBSET"
@@ -1012,7 +904,6 @@ export const planModel = (
             ),
       );
     }
-    // Arrays up to a length of one element type, as a union of sets of tuples.
     const union = getUnion(domain);
     const tuples = union.map(getTupleElements);
     const elements = new Set(tuples.filter((element) => element !== ""));
@@ -1043,9 +934,6 @@ export const planModel = (
         );
       }
     }
-    // A union, such as a discriminated union of record sets or a literal's set with undefined:
-    // each value by the set it's in, which TLC compares it with, as today's domain is of values
-    // it can compare.
     if (domain.kind === "Apply" && domain.operator === "\\cup") {
       const parts = getUnion(domain).map((arg) => ({
         set: printExpression(renameModelValues(arg)),
@@ -1092,8 +980,6 @@ export const planModel = (
   };
 
   const notes = [...today.notes];
-  // The guards that choose a parameter from a set, by action and parameter: the function the
-  // module gets appended, which returns the set from the parameters its guard reads.
   const getGuard = (action: string, parameter: string) => {
     const definition = exported.get(action);
     const body =
@@ -1145,11 +1031,8 @@ export const planModel = (
     const name = `$tlaTsGuard${appended.length}`;
     appended.push(`const ${name} = (${parameters.join(", ")}) => ${set.getText()};`);
     entries.add(name);
-    // A lowered model evaluates the set natively, as the function does, where it can.
     return { name, parameters, native: native?.getExpressionOperator(set, parameters) };
   };
-  // The native call of an action's guard in the lowered state model, with the parameters it reads
-  // of the values given, converted and lowered, or undefined.
   const getNativeGuardCall = (
     action: string,
     guard: Guard,
@@ -1167,9 +1050,6 @@ export const planModel = (
       ? undefined
       : `${guard.native}(${[model, "FALSE", ...args].join(", ")})`;
   };
-  // An expression of today's spec with the parts that read today's state variables in their
-  // place: the set a guard chooses a parameter from, which the module's function gives. The names
-  // of the model's own definitions stay, which the model defines its own way.
   const KEPT = new Set(["Init", "Next", "vars", "Spec"]);
   const isKept = (name: string) => KEPT.has(name) || exported.has(name);
   const rewriteGuards = (expression: Expression, application?: Application): Expression => {
@@ -1215,7 +1095,6 @@ export const planModel = (
             args: expression.args.map((arg) => rewriteGuards(arg, application)),
           };
         }
-        // A fairness condition that a guard checks: proc \in set.
         if (
           expression.operator === "\\in" &&
           application !== undefined &&
@@ -1238,8 +1117,6 @@ export const planModel = (
     }
     return filterConstructed(copyDefinitions(renameModelValues(expression)));
   };
-  // The exported function that an action or a fairness condition applies, with the names it
-  // passes as arguments.
   const getApplication = (expression: Expression): Application | undefined =>
     expression.kind === "Apply" && exported.has(expression.operator)
       ? {
@@ -1255,7 +1132,6 @@ export const planModel = (
             : expression.kind === "WeakFairness" || expression.kind === "StrongFairness"
               ? getApplication(expression.action)
               : undefined;
-  // The names today's action binds its parameters to, by the module's parameter names.
   const actionParameters = new Map<string, string[]>();
   const getGuardDomain = (application: Application, bound: string): Expression => {
     const action = application.name;
@@ -1266,8 +1142,6 @@ export const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't tell which parameter of ${action} ${bound} is`);
     }
     const guard = getGuard(action, parameter);
-    // A parameter that the guard reads converts from its domain, or, where an earlier guard that
-    // reads no parameter chose it, is the element of that guard's set that shows as its value.
     const read = guard.parameters.map((name) => {
       const index = exported.get(action)?.parameters.indexOf(name) ?? -1;
       const choice = guardChoices.get(`${action} ${index}`);
@@ -1293,8 +1167,6 @@ export const planModel = (
       (name) =>
         `${name}(a) ==\n  LET ${read.map(getRead).join("\n      ")}${read.length === 0 ? "" : "\n     "} g == GuardElements(${read.length === 0 ? getState("a[1]") : `e${read.length}.s`}, ${getUnits(guard.name)}, <<${read.map((_, index) => `e${index + 1}.v`).join(", ")}>>)\n  IN {Shown(g.state, e, 0) : e \\in g.elements}`,
     );
-    // A Set of primitives that the guard gives natively shows its elements as JS.tla's do, which
-    // no state's objects decide.
     const nativeGuard = getNativeGuardCall(action, guard, "a[1]", (index) => {
       const at = guard.parameters.indexOf(exported.get(action)?.parameters[index] ?? "");
       return `a[${at + 2}]`;
@@ -1329,8 +1201,6 @@ export const planModel = (
       location: module.location,
     };
   };
-  // The converter of each action's parameter by "action position", from the domain today's Next
-  // chooses it from, and the guards that choose a parameter from a set instead.
   const boundConverters = new Map<string, string>();
   const guardChoices = new Map<string, Guard>();
   const rewriteBound = (bound: Bound, application: Application | undefined): Bound => {
@@ -1339,8 +1209,6 @@ export const planModel = (
     }
     const name = bound.pattern.name;
     const position = application.args.indexOf(name);
-    // A set that today's state or a function of the module gives is the set that the action's
-    // guard gives, as JS.tla evaluates the module's code, rather than today's TLA+ of it.
     if (isStateful(bound.set) || isComputed(bound.set)) {
       return { ...bound, set: getGuardDomain(application, name) };
     }
@@ -1353,7 +1221,6 @@ export const planModel = (
     return { ...bound, set: rewriteGuards(bound.set, application) };
   };
 
-  // The actions: each of today's definitions that Next applies, by its parameters.
   const next = definitions.get("Next");
   const terminating = [...exported]
     .filter((entry) => entry[1].tags.has("terminating"))
@@ -1373,8 +1240,6 @@ export const planModel = (
   };
   if (next?.kind === "Operator") findApplied(next.body);
   const actions = [...actionParameters];
-  // The state variables that start at every value of their type, and the predicates the initial
-  // states satisfy.
   const init = definitions.get("Init");
   const conjuncts =
     init?.kind !== "Operator" ? [] : init.body.kind === "And" ? init.body.operands : [init.body];
@@ -1386,16 +1251,8 @@ export const planModel = (
       ? [{ name: conjunct.args[0].name, domain: conjunct.args[1] }]
       : [],
   );
-  // A model without state variables or actions checks its functions in the state its module's top
-  // level leaves, which no step compares with another, so it keeps it as it is, and has states only
-  // where a call of one changes what existed.
   const isStateless = module.variables.length === 0 && actions.length === 0;
   const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
-  // The bindings that the state lowers out of JS.tla's heap, where the module lets it (see
-  // lowered.ts), whose variable model holds them, and otherwise the variable heap holds JS.tla's
-  // state. A step's or a check's JS.tla state is what the variable's value gives.
-  // A state variable that TLA+ names otherwise than its binding keeps its state on the heap, whose
-  // steps read it by the binding's name.
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
     isAsync || isModule || isCommonJs || !isLowerable || isRenamed
@@ -1403,9 +1260,6 @@ export const planModel = (
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const variable = lowered === undefined ? "heap" : "model";
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
-  // A symmetric model's states hold its symmetric values as model values, which only its lowered
-  // state does, and which its functions' native calls don't read. A symmetry can hide a temporal
-  // property's violation, as TLC warns.
   const symmetric = today.symmetric;
   if (symmetric.length > 0 && lowered === undefined) {
     throw new TlaTypeScriptError(
@@ -1415,12 +1269,8 @@ export const planModel = (
   if (symmetric.length > 0 && config.properties.length > 0) {
     throw new TlaTypeScriptError("tla-ts can't check a symmetric model's temporal properties");
   }
-  // A lowered model's functions run natively where they can, and on JS.tla where that bails.
   const native =
     lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
-  // The native call of a function in the lowered state model, with the arguments of the values
-  // given, converted and lowered, or undefined where the function runs on JS.tla only.
-  // A call of one function with another's arguments, as a property's target takes its own.
   const getNativeCall = (
     name: string,
     model: string,
@@ -1429,8 +1279,6 @@ export const planModel = (
   ) => {
     const operator = native?.getOperator(name);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
-    // A parameter that a guard chooses is the element of the guard's native Set that shows as the
-    // value given, and the call bails where the guard bails or no element does.
     const args = parameters.map((_, index) => {
       const guard = guardChoices.get(`${argumentsOf} ${index}`);
       const converter = boundConverters.get(`${argumentsOf} ${index}`);
@@ -1453,8 +1301,6 @@ export const planModel = (
       ? call
       : `(LET ${args.map((arg, index) => `${names[index]} == ${arg}`).join("\n      ")}\n  IN IF ${names.map((name) => `${name}.type = "bail"`).join(" \\/ ")} THEN LBail ELSE ${call})`;
   };
-  // A step's or a check's arguments, converted in turn from a[1], the state, with the
-  // parameters' values from a[2] on.
   const getArguments = (action: string, state: string, values: (position: number) => string) => {
     const parameters = exported.get(action)?.parameters ?? [];
     return parameters.length === 0
@@ -1507,8 +1353,6 @@ export const planModel = (
     actionParameters.set(name, names);
     return converters;
   };
-  // A check of a function's result at a state: whether it holds, or only that it returns, or the
-  // states that its call leaves as a step.
   const defineCheck = (name: string, kind: CheckKind, bounds: Bound[]) => {
     addCheckedFunction(name, bounds);
     const operator = define(
@@ -1528,8 +1372,6 @@ export const planModel = (
     return (state: string, values: string[]) =>
       `ApplyTo(${checked}, <<${[state, ...values].join(", ")}>>)`;
   };
-  // The bounds that today's check of a function quantifies its parameters over, the first ones
-  // of its \A, as many as the function's parameters.
   const findBounds = (name: string, expression: Expression | undefined) => {
     const count = exported.get(name)?.parameters.length ?? 0;
     const collect = (inner: Expression | undefined, found: Bound[]): Bound[] =>
@@ -1552,8 +1394,6 @@ export const planModel = (
       : `\\A ${bounds.map((bound) => `${bound.pattern.kind === "Name" ? bound.pattern.name : ""} \\in ${printExpression(rewriteGuards(bound.set))}`).join(", ")} : ${body}`;
   const boundNames = (bounds: Bound[]) =>
     bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
-  // Invariants, and the checks that only call a function, which today's spec defines as
-  // \A bounds : LET result == ... IN result = result, or result_2 where the body names result.
   const isCallCheck = (expression: Expression | undefined): boolean =>
     expression?.kind === "Forall"
       ? isCallCheck(expression.body)
@@ -1561,13 +1401,8 @@ export const planModel = (
         expression.body.kind === "Apply" &&
         expression.body.operator === "=" &&
         expression.definitions.some((definition) => /^result(_\d+)?$/.test(definition.name));
-  // The state the module's top level leaves, lowered where the module lets it, in which a model
-  // without state checks its functions as it starts, and any model its assumptions.
   const started = lowered === undefined ? "ModelStartState" : "ModelInitial";
   const defined = new Set<string>();
-  // The definition that the ASSUME of each check names, where the check's own name names another:
-  // a model without state checks its functions again in each state that a call of one leaves, in
-  // an invariant or a step of the check's name.
   const assumedNames = new Map<string, string>();
   const defineAssumed = (name: string, body: string) => {
     if (!isStateless) {
@@ -1579,11 +1414,7 @@ export const planModel = (
       define("Assumed", (operatorName) => `${operatorName} == ${body}`),
     );
   };
-  // The invariants of a model without state that check its assumptions in each state after it starts.
   const laterInvariants: string[] = [];
-  // The disjuncts of Next that the checks that only call a function add: Node's driver calls a
-  // check whatever state it changes, and a call that changes what existed is a step, whatever it
-  // returns.
   const checkSteps: Expression[] = [];
   const defineCheckStep = (
     name: string,
@@ -1616,9 +1447,6 @@ export const planModel = (
           },
     );
   };
-  // The invariants that only call a function, which are steps instead, as a call that throws stops
-  // a step as it stops an invariant. An @assume holds in the initial states alone, and a
-  // constraint, a postcondition or an end state checks more than that the call returns.
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
       const definition = definitions.get(name);
@@ -1652,7 +1480,6 @@ export const planModel = (
       defineAssumed(name, quantify(bounds, check(started, names)));
     }
     const holds = quantify(bounds, check(variable, names));
-    // An @assume that reads state holds in the initial states, as today's invariant checks it.
     steps.push(
       `${name} == ${exported.get(name)?.tags.has("assume") === true ? `TLCGet("level") > 1 \\/ ${holds}` : holds}`,
     );
@@ -1660,13 +1487,7 @@ export const planModel = (
   config.invariants.forEach(defineInvariant);
   config.constraints.forEach(defineInvariant);
   config.postconditions.forEach(defineInvariant);
-  // Each call that an ASSUME checks gives what it throws as a value, for each list of arguments,
-  // so that its ASSUME prints the first one it throws and holds, and one last ASSUME fails with
-  // the first export's, as TLC stops at the first ASSUME that fails: each export's outcome is
-  // reported, rather than the first that throws stopping the rest.
   const thrown: string[] = [];
-  // Whether the calls that a model without state's ASSUMEs check change what existed, after which
-  // its checks run as steps and invariants, from the state its module's top level leaves.
   const changes: string[] = [];
   const argumentDomains = new Map<string, string>();
   const getArgumentDomain = (set: Expression) => {
@@ -1711,10 +1532,6 @@ export const planModel = (
     domainCounts.set(key, (domainCounts.get(key) ?? 0) + 1);
   });
   const convertingCalls = new Map<string, string>();
-  // The table of each list of arguments' AssumedOf, in the state the module's top level leaves, a
-  // constant, which TLC evaluates once for the ASSUMEs and Init. The first table of a list of two
-  // or more domains that another check's parameters share keeps the arguments it converts, in the
-  // order it converts and calls them, and the later tables of those domains call with them.
   const defineCalls = (name: string, bounds: Bound[]) => {
     const defineTable = (domain: string, call: string) =>
       define(
@@ -1795,8 +1612,6 @@ export const planModel = (
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(${JSON.stringify(`${bindings.get(name) ?? name} throws: `)} \\o ${outcome}[1])`;
-      // A model with state checks its assumptions as it starts alone, so a call that changes what
-      // existed stops as a check's does.
       if (isStateless) {
         changes.push(changed);
         defineCheckStep(name, "CheckStepOf", bounds);
@@ -1817,9 +1632,6 @@ export const planModel = (
           (operatorName) =>
             `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>> IN\n  IF \\A i \\in DOMAIN ts : ts[i] = <<>> THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : ts[i] # <<>> /\\ \\A j \\in 1..(i - 1) : ts[j] = <<>>][1])`,
         );
-  // The temporal properties, from the tags of the functions that today's properties name.
-  // A check of a step, of a function of before, the state before the step, which the function
-  // reads as an object of the state variables' values, copied into the state after the step.
   const shownNames = today.variables.map((variable) => variable.name);
   const defineStepCheck = (name: string) => {
     entries.add(name);
@@ -1829,7 +1641,6 @@ export const planModel = (
       (operatorName) =>
         `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], <<${shownNames.map(getBinding).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnits).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getUnits(name)}, <<before.v>>)`,
     );
-    // A function of no parameters, which ignores the state before, runs on the state after alone.
     const arity = exported.get(name)?.parameters.length;
     const nativeOperator = arity === 0 || arity === 1 ? native?.getOperator(name) : undefined;
     const checked =
@@ -1900,17 +1711,9 @@ export const planModel = (
     lowered: getConverter(choice.domain).lowered,
     set: printExpression(rewriteGuards(choice.domain)),
   }));
-  // As compileToJsTla runs a script's jobs and tasks, a step runs the ones a call leaves.
   const settle =
     "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
-  // The module's top level reads each state variable that starts at every value of its type, at
-  // its declaration, from the global $tlaTsInitial, which the initial state's choice holds before
-  // the module runs, and which the module deletes as it ends.
-  // A lowered model's initial states each convert the choice's values in ModelBase and lower
-  // them, with the values that ModelBase's module gave the other bindings.
   const isChoiceLowered = choose.every((choice) => choice.lowered !== undefined);
-  // The lowered initial states are the set of each choice's lowered state, which TLC and tla-ts make
-  // and sort at once, filtered by the @initially checks.
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
       .map((choice, index) =>
@@ -1963,7 +1766,6 @@ export const planModel = (
         : [...loweredInitialSteps, ...initialSteps.slice(2)]),
   );
   if (rewrittenNext !== undefined) {
-    // A @terminating function's state, where Next stutters, which isn't a deadlock.
     terminating.forEach(defineInvariant);
     steps.push(
       printText({
@@ -1992,8 +1794,6 @@ export const planModel = (
     );
     steps.push(`${view} == ApplyTo(${operator}, ${variable})`);
   }
-  // A trace shows each state variable by its binding's name, as a function of the names where TLA+
-  // can't spell one as a record's field, whose fields TLC shows in the order of its domain.
   const shown = today.variables.map((variable) => bindings.get(variable.name) ?? variable.name);
   const isSpelled = shown.every((shownName) => /^\w*[A-Za-z]\w*$/.test(shownName));
   const alias = define(
@@ -2012,13 +1812,9 @@ export const planModel = (
                 .join(" @@ ")
       }`,
   );
-  // The declarations of the state variables that start at every value of their type, which read
-  // their values from $tlaTsInitial.
   const declarations = file.statements.flatMap((statement) =>
     ts.isVariableStatement(statement) ? statement.declarationList.declarations : [],
   );
-  // A module that imports none runs as a strict script, whose top-level declarations the steps
-  // read by name, so its declarations lose their export keywords and its export lists go.
   const exports = file.statements.flatMap((statement) =>
     isModule
       ? []
@@ -2063,8 +1859,6 @@ export const planModel = (
       : [`delete (globalThis as { ${INITIAL}?: unknown }).${INITIAL};`]),
     "",
   ].join("\n");
-  // Where the actions count a state variable on without end, the search checks every state within
-  // ENDLESS_STEPS steps, then stops where a state takes more, as the states never end.
   if (today.endlessCount !== undefined) {
     steps.push(
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
@@ -2077,8 +1871,6 @@ export const planModel = (
       `vars == <<${variable}>>`,
       "CanonicalState(s) == CanonicalStateOf(s, InitialState)",
       settle,
-      // The scope that a step reads the module's bindings in: the script's, the module's own, or the
-      // one of Node's wrapper of a CommonJS module, which the function it exports first closes over.
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, ${file}>>]).env)`
         : isCommonJs
@@ -2094,12 +1886,9 @@ export const planModel = (
         : [
             ...getSymmetricDefinitions(symmetric),
             ...getLoweredSteps(lowered),
-            // The lowered value of a converter's [s, v], an argument of a native call.
             "LowerConverted(c) == LowerValue(c.s, c.v, 0).v",
             ...(native?.definitions ?? []),
           ]),
-      // The state the module's top level leaves, a constant, which a check evaluates once, as TLC
-      // evaluates a constant definition once as it starts, rather than at each value of a call.
       "ModelStartState == ApplyTo(StartState, InitialState)",
       STEP_OF,
       ...steps,
@@ -2117,17 +1906,12 @@ export const planModel = (
       : []),
   ];
   const assumed = `${assumptions.join("\n")}${assumptions.length === 0 ? "" : "\n"}====\n`;
-  // The model's spec of the compiled program: its steps in the program's own module, or, in a
-  // program shared with other files, in a module of their own that extends it.
   const finish = (compiled: JsTlaSpec, shared?: number): JsTlaModel => {
     const configLines = [
       ...getModelConstants(compiled.config),
       config.specification === undefined
         ? "INIT Init\nNEXT Next"
         : `SPECIFICATION ${config.specification}`,
-      // A model without state checks its boolean exports once, as ASSUMEs, which TLC recommends
-      // for constant-level invariants: an invariant that TLC evaluates as it starts and that
-      // throws is left unevaluated, where a spec without state has no initial state to check it in.
       ...[...config.invariants, ...laterInvariants]
         .filter((name) => !checkStepNames.has(name))
         .map((name) => `INVARIANT ${name}`),
@@ -2144,15 +1928,10 @@ export const planModel = (
         ),
       ),
       ...(symmetric.length === 0 ? [] : ["SYMMETRY SymmetricPerms"]),
-      // A model without actions takes no step, so its every state is a deadlock that tells nothing,
-      // and TLC checks none, as it checks none where a spec has no variables. A model with actions
-      // keeps the check, even where none is ever enabled, as a deadlock there is a finding.
       ...(config.checkDeadlock && actions.length > 0 ? [] : ["CHECK_DEADLOCK FALSE"]),
       "ALIAS ModelAlias",
       "",
     ];
-    // A program shared with other files has its model in a module of its own; a program of its
-    // own compiles with the model's extensions and assumptions in its code.
     const modelCode =
       shared === undefined
         ? undefined
@@ -2189,13 +1968,10 @@ export const planModel = (
   };
   return {
     isScript: false,
-    // The module runs as an ES module does, in strict mode.
     code: isModule || isCommonJs ? augmented : `"use strict";\n${augmented}`,
     isModule: isModule || isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    // A module whose model keeps its code as it is and starts from the one state its top level
-    // leaves reads that state the same in a program of other files that import it.
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
     isAugmented: today.isAugmented,
     getSteps: (file: number) => getModelSteps(file, "Completed(ApplyTo(RunProgram, s)).s"),
@@ -2205,8 +1981,6 @@ export const planModel = (
   };
 };
 
-// The CONSTANT lines of the config of a model of a program whose config is given: the program's,
-// with the model's substitute for CallBuiltin, then the model's own.
 export const getModelConstants = (config: string) => [
   ...config
     .trimEnd()

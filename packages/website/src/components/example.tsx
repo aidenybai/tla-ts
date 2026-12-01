@@ -27,14 +27,11 @@ type View = (typeof VIEWS)[number];
 
 interface ExampleState {
   example: (typeof examples)[number];
-  // The example's TLA+, once its compilation has loaded.
   tla: Source | undefined;
   view: View;
   setView: (view: View) => void;
   isRunning: boolean;
-  // Whether TLA-ts has run.
   hasRun: boolean;
-  // Whether the reader has reached the heart, which the run button then asks to be pressed for.
   isBugFound: boolean;
   findBug: () => void;
   isPreviewHidden: boolean;
@@ -58,9 +55,7 @@ const ExampleRoot = (props: RootProps) => {
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
   const [isPreviewHidden, setIsPreviewHidden] = useState(false);
-  // The example's TLA+ loads apart from the page, as the playground loads a file's.
   const [compiled, setCompiled] = useState<Precompiled>();
-  // A run starts once the example's compilation has loaded.
   const [isRunWaiting, setIsRunWaiting] = useState(false);
   const isRunning = runner.isRunning || isRunWaiting;
   const result = isRunning ? undefined : runner.result;
@@ -80,7 +75,6 @@ const ExampleRoot = (props: RootProps) => {
       typescript: { source: example.typescript.code, fileName: example.fileName },
     });
   }, [isRunWaiting, compiled, example, runner]);
-  // A run shows where it ended in the TLA+.
   const run = () => {
     setHasRun(true);
     setView("tla");
@@ -116,12 +110,9 @@ const ExampleRoot = (props: RootProps) => {
       }}
     >
       <div
-        // The checker takes seconds to load, so it starts as a pointer or the focus reaches the
-        // example, ahead of the run. A touch comes with the tap, too late to help.
         onPointerEnter={(event) => event.pointerType === "mouse" && startJsTlaWorker()}
         onFocus={startJsTlaWorker}
         data-example
-        // The card is wider than the column it sits in, for a board large enough to play on.
         className="relative flex flex-col gap-3 sm:-mx-3"
       >
         {props.children}
@@ -170,15 +161,12 @@ const ExampleSource = (props: SourceProps) => {
   const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
   const failingLine = state.result?.notes.find((note) => note.tone === "danger")?.line;
-  // A run's verdict is on a line that may be below the fold of the code.
   useEffect(() => {
     const scroller = scrollRef.current;
     const line = scroller?.querySelector<HTMLElement>(`[data-line="${failingLine}"]`);
     if (!scroller || !line || state.view !== "tla") return;
     scroller.scrollTo({ top: line.offsetTop - scroller.clientHeight / 2 });
   }, [failingLine, state.view]);
-  // Each declaration is marked on the model's line for it: a function on its action or check, and
-  // any other on Init. The definitions it compiles to fold away with the rest of JS.tla's code.
   const lineMarks = useMemo(() => {
     const code = tla?.code ?? "";
     return getLineMarks(
@@ -201,9 +189,7 @@ const ExampleSource = (props: SourceProps) => {
     () => getHighlightColors(example.sourceMarks.map((mark) => mark.name)),
     [example],
   );
-  // The TLA+ shows once it has loaded, and the TypeScript until then.
   const isCompiled = state.view === "tla" && tla !== undefined;
-  // A run's marks are on the TLA+, so the game and the TypeScript show none of them.
   const result = isCompiled ? state.result : undefined;
   const rows = useMemo(
     () =>
@@ -270,7 +256,6 @@ const ExampleSource = (props: SourceProps) => {
   );
 };
 
-// The game the reader plays, over the code's corner, which a run takes over to play the check out.
 const ExamplePreview = () => {
   const state = exampleContext.useParts();
   const isHidden = state.isPreviewHidden;

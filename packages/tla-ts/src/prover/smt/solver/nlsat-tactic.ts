@@ -23,7 +23,6 @@ const containsUnsupported = (
     (term) => !manager.isUninterpretedConst(term) && !isSupportedTranscendental(manager, term),
   ) || [...a2b.keys()].some((atom) => !manager.isUninterpretedConst(atom));
 
-// Undefined when nlsat assigns a fraction to an integer variable.
 const mkModel = (
   manager: AstManager,
   solver: NlsatSolver,

@@ -118,7 +118,6 @@ interface Variable {
 interface Declaration {
   variable: Variable;
   position: number;
-  // The scope that a var declaration nested in a block or a with statement is written in.
   nestedScope: Scope | undefined;
 }
 
@@ -134,8 +133,6 @@ export interface Scope {
   variables: Map<string, Variable>;
   declarations: Declaration[];
   privateNames: Map<string, Variable>;
-  // The private names that the class's body reads and that no class has resolved yet, by their
-  // names and positions.
   unresolvedPrivateNames: { name: string; position: number }[];
   isParsingHeritage: boolean;
   isPrivateNameLookupSkippingOuterClass: boolean;
@@ -182,8 +179,6 @@ export const getReceiverScope = (scope: Scope): Scope =>
     ? scope
     : getReceiverScope(scope.outer);
 
-// The result of declaring a name: the variable, whether it is new, and whether the declaration
-// is allowed beside an earlier one of the name.
 export const declareVariable = (
   scope: Scope,
   name: string,
@@ -219,8 +214,6 @@ const declareVariableIn = (scope: Scope, name: string, mode: number, kind: numbe
   return { variable: existing, isAdded: false, isOk };
 };
 
-// A name that a var declares where a block between it and its function declares the name
-// lexically, as V8 finds it at the end of the function.
 export const findConflictingVarDeclaration = (scope: Scope) =>
   scope.declarations.find((declaration) => {
     const nested = declaration.nestedScope;
@@ -233,7 +226,6 @@ export const findConflictingVarDeclaration = (scope: Scope) =>
     return false;
   });
 
-// A name that a scope declares that another scope declares with a mode up to the limit.
 export const findVariableDeclaredIn = (scope: Scope, other: Scope, modeLimit: number) =>
   [...other.variables.keys()].find((name) => {
     const variable = scope.variables.get(name);
@@ -244,8 +236,6 @@ const isComplementaryAccessorPair = (first: number, second: number) =>
   (first === VARIABLE_MODE.PrivateGetterOnly && second === VARIABLE_MODE.PrivateSetterOnly) ||
   (first === VARIABLE_MODE.PrivateSetterOnly && second === VARIABLE_MODE.PrivateGetterOnly);
 
-// Declares a class's private name, and returns whether the class has no other of its name, but a
-// getter's or a setter's of the same staticness, which the declaration completes.
 export const declarePrivateName = (scope: Scope, name: string, mode: number, isStatic: boolean) => {
   const existing = scope.privateNames.get(name);
   if (existing === undefined) {
@@ -259,8 +249,6 @@ export const declarePrivateName = (scope: Scope, name: string, mode: number, isS
   return false;
 };
 
-// The class scopes that a private name in a scope may name, from the innermost, as V8's
-// PrivateNameScopeIterator walks them.
 export const getPrivateNameScopes = (start: Scope) => {
   const scopes: Scope[] = [];
   const getNext = (from: Scope) => {

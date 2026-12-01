@@ -1,12 +1,10 @@
 import { CONGRUENCE_JUSTIFICATIONS, type Enode } from "./enode";
 
-// The smt enode and the euf enode share the congruence table.
 export interface CgNode {
   readonly owner: number;
   readonly decl: number;
   readonly numArgs: number;
   readonly isCommutative: boolean;
-  // Whether cg_table::mk_table_for gives the declaration the binary commutative table.
   readonly isCommutativeTable: boolean;
   readonly root: CgNode;
   getArg(index: number): CgNode;

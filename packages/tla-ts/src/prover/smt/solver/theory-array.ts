@@ -29,7 +29,6 @@ import {
   Theory,
 } from "./theory";
 
-// The theory itself as the data of a fingerprint, which no expression is.
 export const THEORY_DATA = -1;
 const EXTENSIONALITY_FINGERPRINT = 0;
 const LARGE_DOMAIN_SIZE = 1n << 14n;
@@ -603,7 +602,6 @@ export class TheoryArray extends Theory {
     this.restoreSorts(0);
   }
 
-  // The model is free to choose the defaults when no store, const or default term is relevant.
   private isUnspecifiedDefaultOk() {
     for (let thVar = 0; thVar < this.getNumVars(); thVar++) {
       const node = this.getEnode(thVar);
@@ -719,7 +717,6 @@ export class TheoryArray extends Theory {
 
   private propagateSelects() {
     const todo: [Enode, Enode][] = [];
-    // Propagating adds to the sets, so it goes over the selects found before it.
     for (const [root, set] of Array.from(this.selectSets))
       for (const select of Array.from(set.values()))
         this.propagateSelectToStoreParents(root, select, todo);

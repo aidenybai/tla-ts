@@ -24,7 +24,6 @@ export interface Atan2App {
   readonly val: number;
 }
 
-// atan2 has a branch cut where it jumps by 2 pi, so its error bound is generous.
 const getAtan2ErrorBound = (value: number) => 4096 * Number.EPSILON * Math.max(1, Math.abs(value));
 
 // Z3's arith.nl.transcendental_tolerance.
@@ -36,9 +35,6 @@ const mkTerm = (first: number, firstCoeff: number, second: number, secondCoeff: 
     [second, Rational.fromNumber(secondCoeff)],
   ]);
 
-// A cheap check of the applications of transcendental functions against the LP assignment. It adds
-// exact range bounds and linear lemmas, and leaves the polynomial refinement to nlsat, which a
-// value away from the function by more than round-off sends the problem to.
 export class NlaTranscendentals {
   readonly apps: TranscendentalApp[] = [];
   readonly atan2Apps: Atan2App[] = [];
@@ -101,8 +97,6 @@ export class NlaTranscendentals {
     else if (op === "exp") this.addVarBound(val, KIND_GT, Rational.zero);
   }
 
-  // sin, tanh and atan vanish at 0 and are 1-Lipschitz, so they stay below x for x >= 0 and above
-  // it for x <= 0.
   private checkLinearMajorant(app: TranscendentalApp) {
     if (app.op !== "sin" && app.op !== "tanh" && app.op !== "atan") return false;
     const arg = this.core.val(app.arg);
@@ -123,8 +117,6 @@ export class NlaTranscendentals {
     return false;
   }
 
-  // sin is positive on (0, pi) and negative on (-pi, 0), and cos is positive on (-pi/2, pi/2) and
-  // negative on (pi/2, 3pi/2), stated in terms of the pi column rather than its bounds.
   private checkSignOnPiRange(app: TranscendentalApp) {
     if (this.piVar === NULL_LPVAR || (app.op !== "sin" && app.op !== "cos")) return false;
     const core = this.core;
@@ -166,7 +158,6 @@ export class NlaTranscendentals {
     return false;
   }
 
-  // exp(x) >= 1 + x everywhere.
   private checkExpLowerBound(app: TranscendentalApp) {
     if (app.op !== "exp") return false;
     const arg = this.core.val(app.arg);
@@ -175,7 +166,6 @@ export class NlaTranscendentals {
     return true;
   }
 
-  // log(x) <= x - 1 for x > 0.
   private checkLogUpperBound(app: TranscendentalApp) {
     if (app.op !== "log") return false;
     const arg = this.core.val(app.arg);
@@ -187,7 +177,6 @@ export class NlaTranscendentals {
     return true;
   }
 
-  // x1 < x2 implies exp(x1) < exp(x2).
   private checkExpMonotonicity(app: TranscendentalApp) {
     if (app.op !== "exp") return false;
     const core = this.core;
@@ -213,7 +202,6 @@ export class NlaTranscendentals {
     return false;
   }
 
-  // 0 < x1 < x2 implies log(x1) < log(x2).
   private checkLogMonotonicity(app: TranscendentalApp) {
     if (app.op !== "log") return false;
     const core = this.core;
@@ -245,8 +233,6 @@ export class NlaTranscendentals {
     return false;
   }
 
-  // A value away from the function by more than round-off is a failure, which only nlsat can
-  // settle. A value outside the domain is left to the rest of the solver.
   private checkApp(app: TranscendentalApp) {
     if (
       this.checkLinearMajorant(app) ||
@@ -265,8 +251,6 @@ export class NlaTranscendentals {
     return false;
   }
 
-  // sign(atan2(y, x)) = sign(y) for y != 0. Past that, a value away from atan2 by more than the
-  // tolerance splits on x.
   private checkAtan2(app: Atan2App) {
     const core = this.core;
     const y = core.val(app.y);

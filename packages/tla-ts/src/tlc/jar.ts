@@ -24,7 +24,6 @@ const readBytes = (descriptor: number, start: number, length: number) => {
   return bytes;
 };
 
-// A jar's entries by name, which its zip's central directory lists, read without the rest of the jar.
 const readDirectory = (descriptor: number) => {
   const size = fileSystem.fstatSync(descriptor).size;
   const tailStart = Math.max(0, size - END_OF_DIRECTORY_SIZE - MAX_ZIP_COMMENT_SIZE);
@@ -57,7 +56,6 @@ export const getJarEntryNames = (jar: string) => {
   return names;
 };
 
-// An entry's bytes, which follow its local header, inflated where the jar deflated them.
 const readEntry = (descriptor: number, entry: JarEntry) => {
   const header = readBytes(descriptor, entry.localHeader, LOCAL_HEADER_SIZE);
   const data = readBytes(

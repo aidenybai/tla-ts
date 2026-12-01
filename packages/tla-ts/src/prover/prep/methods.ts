@@ -106,7 +106,6 @@ const HEX_FLOAT =
 const DECIMAL_FLOAT = /^[\t-\r ]*[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
 const SPECIAL_FLOAT = /^[\t-\r ]*[+-]?(?:(inf(?:inity)?)|nan(?:\([^)]*\))?)$/i;
 
-// OCaml's float_of_string_opt: caml_float_of_string drops underscores, then reads a C99 float.
 export const parseOcamlFloat = (text: string) => {
   const digits = text.replaceAll("_", "");
   const sign = digits.trimStart().startsWith("-") ? -1 : 1;
@@ -123,7 +122,6 @@ export const parseOcamlFloat = (text: string) => {
 const OCAML_INT =
   /^([+-]?)(?:0x([\da-f][\da-f_]*)|0o([0-7][0-7_]*)|0b([01][01_]*)|(0u)?(\d[\d_]*))$/i;
 
-// OCaml's int_of_string_opt: only an unprefixed decimal is range-checked as a signed 63-bit integer.
 export const parseOcamlInt = (text: string) => {
   const match = OCAML_INT.exec(text);
   if (!match) return undefined;
@@ -162,7 +160,6 @@ interface MethodValues {
   tactic?: string;
 }
 
-// Each @ takes the next argument the pragma is applied to at the use.
 const computeMethod = (settings: PragmaSetting[], args: Expr[], use: Locus | undefined): Method => {
   const values = settings.reduce<MethodValues>(
     (state, setting) => {

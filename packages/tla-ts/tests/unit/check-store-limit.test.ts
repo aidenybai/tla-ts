@@ -13,8 +13,6 @@ const checkCounter = (limit: number, maxStoredValues?: number, maxSetSize?: numb
     maxSetSize,
   });
 
-// A check that the website runs stops before its states fill the heap that a browser gives its
-// worker, which the worker can't recover from running out of.
 describe("bound the values a check stores", () => {
   it("checks a search within the bound as it would without one", async () => {
     const bounded = await checkCounter(100, 1000);

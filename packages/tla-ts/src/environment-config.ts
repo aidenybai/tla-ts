@@ -509,7 +509,6 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
       .filter((constant) => constant.arity > 0 && substitutions.has(constant.key))
       .map((constant) => [constant.key, constant]),
   );
-  // A root override replaces only the root's definition, not an instance's copy of a standard operator.
   const getUnsubstitutedKey = (key: string) =>
     plainKeys.has(key) && linked.builtins.has(getCopyKey(key)) ? getCopyKey(key) : key;
   linked.standardAliasBodies.forEach((body) => {

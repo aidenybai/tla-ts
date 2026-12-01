@@ -55,7 +55,6 @@ export class Enode {
   parents: Enode[] = NO_ENODES;
   transTarget: Enode | null = null;
   transJustification: EqJustification = AXIOM_EQ_JUSTIFICATION;
-  // The first theory variable inline, -1 when there is none, then the rest in the order added.
   thVar = -1;
   thId = -1;
   thNext: ThVarCell | null = null;

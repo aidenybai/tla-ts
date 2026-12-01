@@ -2,8 +2,6 @@ import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { getHostIntl } from "../../src/typescript/spec/intl";
 
-// A program that formats with a NumberFormat of a locale it computes, which may be any of the tags
-// it writes, each the prefix and four letters: a language V8 has none of, or a variant of English.
 const getTable = (count: number, prefix = "l") => {
   const tags = Array.from(
     { length: count },

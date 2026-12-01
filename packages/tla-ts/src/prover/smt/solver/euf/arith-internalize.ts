@@ -33,7 +33,6 @@ import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { ThSolver } from "./th-solver";
 
-// lp_api::bound<sat::literal>: lit means that the variable is at least, or at most, the value.
 export interface ArithBound {
   readonly lit: number;
   readonly thVar: number;

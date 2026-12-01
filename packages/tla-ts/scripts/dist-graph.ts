@@ -1,6 +1,3 @@
-// Writes the graph of JS.tla's prepared runtime into the package's bundles, so that a process reads
-// the runtime rather than prepares it, which takes a deeper stack than Node's default. The realm is
-// the host's, so Node, with a deeper stack, prepares it, from a bundle of js-tla-graph.ts.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 

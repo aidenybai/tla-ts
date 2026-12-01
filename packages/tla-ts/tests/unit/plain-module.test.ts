@@ -3,7 +3,6 @@ import { parseModule } from "../../src/parser";
 import { checkPlainModule } from "../../src/plain-module";
 
 describe("checkPlainModule", () => {
-  // A module that reads the constant C of a module it extends.
   const getLevels = (source: string) =>
     checkPlainModule(parseModule(`---- MODULE M ----\n${source}\n====`), {
       imported: new Map([["C", { key: "C", arity: 0, kind: "Constant" }]]),

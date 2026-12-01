@@ -125,8 +125,7 @@ interface SearchStatistics {
 
 export type SearchFailure = "exhausted" | "time limit" | "memory limit" | "aborted";
 
-// Zenon gives up once its heap passes 1 GB. Modeled as a 2M-word formula table, 20 words per formula
-// created and 1.1 per word of queued nodes, the heap is within 8% of Zenon's past 600 MB on the corpus.
+// Zenon gives up once its heap passes 1 GB, which this estimate models.
 const getHeapWords = (context: SearchContext, queue: Queue) =>
   2_000_000 + 20 * context.exprs.getCreatedCount() + 1.1 * queue.nodeWords;
 

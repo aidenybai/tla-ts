@@ -86,8 +86,6 @@ export class Bv2RealUtil {
     };
   }
 
-  // bv2real_util::is_bv2real(expr*, expr_ref&, expr_ref&, rational&, rational&): also a rational
-  // numeral that is not an integer.
   getBv2RealOrNumeral(expr: number): Bv2Real | undefined {
     const manager = this.manager;
     const found = this.getBv2Real(expr);

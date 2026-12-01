@@ -136,7 +136,6 @@ const getRealPath = (path: string) => {
 const getLocatedPath = (path: string) =>
   getJavaPath(isAbsolute(path) ? path : `${process.cwd()}/${path}`);
 
-// java.net.URI quotes ASCII outside a path's legal characters, and non-ASCII spaces and controls, as UTF-8.
 const getFileUri = (path: string) =>
   `file:${path.replace(/[^\w\-.!~*'():@&=+$,;/\P{ASCII}]|[\p{Cc}\p{Z}]/gu, (character) => encodeURIComponent(character))}`;
 
@@ -181,7 +180,6 @@ const createFileDescriber = (
   };
 };
 
-// Java's \s matches only ASCII whitespace.
 const getEmbeddedConfig = (contents: string, name: string) => {
   const marker = new RegExp(
     `^-{4,}[ \\t\\v\\f]*CONFIG[ \\t\\v\\f]+${name.replace(/\W/g, "\\$&")}[ \\t\\v\\f]*-{4,}$`,
@@ -308,7 +306,6 @@ const checkSpec = async (
   }
   printStartupBanner(printer, args);
   const configPath = args.configPath ?? specPath.replace(/\.tla$/, ".cfg");
-  // A spec compiled from TypeScript has its config with it, unless -config names another.
   const compiledConfig = args.configPath === undefined ? compiled?.config : undefined;
   if (compiledConfig === undefined && !fileSystem.existsSync(configPath)) {
     printer.print(
@@ -348,8 +345,6 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
-  // A TypeScript program whose check overflows the stack is one that tla-ts can't check, which
-  // isn't TLC's verdict on it.
   const printFailure = (failure: TlaError) => {
     const error =
       compiled !== undefined && failure instanceof TlaStackOverflowError
@@ -371,8 +366,6 @@ const checkSpec = async (
       const given = configPath.endsWith(".tla")
         ? getEmbeddedConfig(contents, configPath.replaceAll(".tla", ""))
         : contents;
-      // A compiled spec keeps the constants that its own config assigns, which its runtime reads,
-      // under the config -config names.
       const kept =
         compiled === undefined
           ? []
@@ -437,8 +430,6 @@ const checkSpec = async (
     );
   }
   const rootSource = compiled?.source;
-  // A compiled spec is checked from its prepared modules, which SANY's report can't parse from
-  // their texts, so its report is the line of the file it compiles.
   if (compiled !== undefined) {
     console.log(`Parsing file ${resolve(compiled.path)}`);
   }
@@ -472,8 +463,6 @@ const checkSpec = async (
             onPrintError: (text) => process.stderr.write(text),
           },
         );
-  // A check whose own front end accepts the spec prints the lines of SANY's semantic checks in
-  // place of running them, and one whose front end doesn't accept it runs them first.
   const checkParsedSpec = async (deferredSany: typeof sany): Promise<number> => {
     const report = deferredSany === undefined ? sany?.analyze() : undefined;
     const specification = report?.specification;
@@ -548,8 +537,6 @@ const checkSpec = async (
         version,
         onProgress: (progress) => printCheckProgress(printer, progress, timing, directory),
         onPrint: printer.printOutput,
-        // A compiled spec is checked from its text, whose strings the check ranks with those of its
-        // prepared modules.
         source,
         config,
         onPause: () => fileSystem.readSync(0, Buffer.alloc(1)),
@@ -761,21 +748,16 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
   const userFile = parsed.userFile;
-  // Several TypeScript or JavaScript files share a program of each project of theirs.
   const shareFiles = async <T>(programPaths: readonly string[], run: () => Promise<T>) =>
     programPaths.length > 1
       ? (await import("../typescript/program")).shareParsedFiles(programPaths, run)
       : run();
-  // With -shared, the TypeScript files check in groups, each of which shares one program, which
-  // runs once, and each file's model starts from the state it leaves.
   const isShared =
     parsed.isShared &&
     paths.filter(isProgramPath).length > 1 &&
     (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = isShared ? getSharedGroup() : undefined;
-  // The run compiles the shared program of each group of its TypeScript files, so that it parses
-  // each file once for every group, and checks the group in a worker of its own.
   if (isShared && group === undefined) {
     return shareFiles(paths.filter(isProgramPath), () =>
       checkSharedGroups(process.argv.slice(2), paths.length, (first, count) => {
@@ -827,8 +809,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
         exitCodes.push(
           await reportErrors(async () => {
             const isTypeScript = isProgramPath(path);
-            // An extension: TLC refuses more than one spec, and tla-ts checks each one under its name,
-            // before a TypeScript file compiles, so a stop names the file it comes from.
             if (paths.length > 1) {
               console.log(
                 isTypeScript
@@ -836,7 +816,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                   : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
               );
             }
-            // A stack overflow that nothing caught ends the check as one that the check caught does.
             try {
               const compiled = isTypeScript
                 ? (inputs[programPaths.indexOf(path)] ??

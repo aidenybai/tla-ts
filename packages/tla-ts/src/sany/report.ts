@@ -21,8 +21,6 @@ interface SanyReport {
   specification?: SanySpecification;
 }
 
-// SANY's report of a spec it parsed: analyze runs SANY's semantic checks, and accept prints only the
-// lines they print of a spec that a check's own front end accepted.
 interface ParsedSanyReport {
   // Whether SANY's checks of a spec that a check's own front end accepts print only what accept does.
   isAcceptable: boolean;
@@ -36,7 +34,6 @@ export type SanyModuleOrigin = "file" | "root file" | "standard";
 
 export interface SanyReportOptions {
   fileName?: string;
-  // The root module's source, when it has no file, such as a spec tla-ts compiles from TypeScript.
   rootSource?: string;
   describeFile?: (moduleName: string, origin: SanyModuleOrigin) => string;
   isXmlExport?: boolean;
@@ -93,8 +90,7 @@ const getExtendees = (module: Module) => {
   return extendees.filter((extendee) => !innerNames.has(extendee));
 };
 
-// HACK: the report parses a module to find the lines SANY's validation of its PlusCal reads, and
-// a module that doesn't parse is one SANY stops at before validating it.
+// HACK: parses a module to find the lines SANY's validation of its PlusCal reads.
 const parseValidatedModule = (text: string) => {
   try {
     const tokens = tokenize(text);
@@ -268,8 +264,7 @@ export const getSanyReport = (
       log(`Semantic processing of module ${moduleName}`);
     }
   };
-  // HACK: SANY reports a fatal parsing error by the exception it throws, so the report catches the
-  // TlaSyntaxError the generator throws for one.
+  // HACK: SANY throws on a fatal parsing error, so this catches the generator's TlaSyntaxError.
   const parsed = (() => {
     try {
       if (source === undefined) {

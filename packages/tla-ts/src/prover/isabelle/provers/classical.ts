@@ -168,7 +168,6 @@ const insertRules = (
     ...intros.map((rule) => ({ isElim: false, rule })),
   ]).reduceRight((result, tagged) => insertTaggedBrl(tagged, result), netpair);
 
-// insert' with the default weight of an unsafe rule.
 const insertExtra = (
   counts: readonly [number, number],
   isElim: boolean,

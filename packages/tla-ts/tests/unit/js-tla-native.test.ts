@@ -11,8 +11,6 @@ const CONFIG = "CONSTANTS None = None\nEmpty = Empty\nAbsent = Absent\n";
 const getRuntimeDefinition = (name: string) =>
   RUNTIME_DEFINITIONS.find((definition) => definition.name === name)?.text ?? "";
 
-// A compiled spec's IdentifierValue, whose errors throw as ThrowError does, since their messages
-// need the realm of a compiled spec.
 const RUNTIME_ADDITIONS = `${getRuntimeDefinition("UnhandledRejection")}
 NotDefined(s, name) == ThrowError(s, "ReferenceError")
 ThrowMessage(s, kind, units) == ThrowError(s, kind)
@@ -20,9 +18,6 @@ BeforeInitialization(name) == name
 RECURSIVE IdentifierValue(_, _, _, _)
 ${getRuntimeDefinition("IdentifierValue")}`;
 
-// JS.tla's TLA+ with a compiled spec's UnhandledRejection and IdentifierValue, under the name of
-// the runtime, whose operators that read a CONSTANT tla-ts runs natively, and under its own name,
-// whose operators run as written.
 const loadModule = (name: string) => {
   const path = join(ECMASCRIPT_DIRECTORY, `${name === "ESRuntime" ? "JS" : name}.tla`);
   if (!existsSync(path)) return undefined;
@@ -37,9 +32,6 @@ const getUnits = (text: string) =>
 
 const HEAP = "HeapOf([j \\in 1..600 |-> [id |-> j]])";
 
-// Heaps of 300 objects that UnhandledRejection tells apart: ordinary objects only, and promises on
-// either side of a page's end that are pending, fulfilled, rejected and handled, or rejected with
-// no handler, where the first one rejected with no handler wins.
 const getPromiseState = (promises: string) =>
   `[objs |-> HeapOf([j \\in 1..300 |-> IF j \\in DOMAIN (${promises}) THEN MakeObject(Null, "promise", [state |-> (${promises})[j][1], result |-> IntV(j), isHandled |-> (${promises})[j][2]]) ELSE MakeObject(Null, "ordinary", <<>>)])]`;
 const REJECTION_STATES = [
@@ -51,8 +43,6 @@ const REJECTION_STATES = [
   getPromiseState('(258 :> <<"rejected", FALSE>>) @@ (3 :> <<"rejected", FALSE>>)'),
 ];
 
-// Keys of every kind that PropBucket and IsArrayIndex tell apart: indices in each bucket, the
-// largest index and the integers past it, strings that aren't indices, and symbols and objects.
 const KEYS = [
   ...Array.from({ length: 1200 }, (_, index) => `Str(${getUnits(String(index))})`),
   ...Array.from({ length: 100 }, (_, index) => `Str(${getUnits(String(index * 42_949_672))})`),
@@ -81,9 +71,6 @@ const KEYS = [
   '[type |-> "string", value |-> <<97, "a">>]',
 ];
 
-// Strings that CanonicalNumericIndexString tells apart: the canonical strings of integers on
-// either side of 0 and 2^30, of fractions, exponents, NaN and the infinities, strings that read as
-// Numbers but aren't their canonical strings, and strings that no Number's string spells.
 const NUMERIC_STRINGS = [
   ...Array.from({ length: 400 }, (_, index) => String(index - 200)),
   ...Array.from({ length: 60 }, (_, index) => String((index - 30) * 35_791_394)),
@@ -126,9 +113,6 @@ const NUMERIC_STRINGS = [
   "Infinityx",
 ];
 
-// Lists and values of each kind KeyIndex meets: entries of every type, Empty, a value found twice,
-// whose first index wins, -0 against +0 and NaN against NaN, which SameValueZero finds equal, a
-// Number that isn't an integer, and entries it can't compare before and after the one it finds.
 const KEY_LIST =
   "<<Str(<<97>>), IntV(1), Empty, Obj(1), Sym(1), True, Undefined, Null, Str(<<98>>), IntV(1), Num(NegZero), Num(NaN), Num(PosInf)>>";
 const KEY_INDEX_CALLS = [
@@ -173,8 +157,6 @@ const getChecks = () => [
         `${operator}(${key}) = Plain!${operator}(${key}) /\\ ToString(${operator}(${key})) = ToString(Plain!${operator}(${key}))`,
     ),
   ),
-  // HeapGet's TLA+ reads a heap and an index lazily, so neither the page's other records nor the
-  // set whose size is the index is built.
   ...[
     "HeapGet([pages |-> <<[i \\in 1..256 |-> IF i = 2 THEN CHOOSE x \\in {} : TRUE ELSE i]>>], 1)",
     "HeapGet([pages |-> <<<<5>>>>], Cardinality(DOMAIN [i \\in 1..1 |-> CHOOSE x \\in {} : TRUE]))",
@@ -186,7 +168,6 @@ const getChecks = () => [
   }),
 ];
 
-// Whether each check holds, where the root module extends ESRuntime and instances JS.tla as Plain.
 const getOutcomes = async (checks: string[]) => {
   const printed: string[] = [];
   const result = await check({
@@ -199,7 +180,6 @@ const getOutcomes = async (checks: string[]) => {
   return printed.join("\n").match(/TRUE|FALSE/g) ?? [];
 };
 
-// The error that evaluating an expression in a module extending the given one stops with.
 const getError = async (module: string, expression: string) =>
   (
     await check({
@@ -209,9 +189,6 @@ const getError = async (module: string, expression: string) =>
     })
   ).violation?.message?.replaceAll("module ESRuntime", "module JS");
 
-// What a module that extends the runtime prints, under the name ESRuntime, whose operators that
-// read a CONSTANT tla-ts runs natively, or under JS.tla, whose operators run as written. An INSTANCE
-// such as Plain would run the TLA+ of both.
 const getPrinted = async (module: string, body: string, config = CONFIG) => {
   const printed: string[] = [];
   const result = await check({
@@ -235,11 +212,6 @@ Keys == <<Str(<<97>>), Str(<<98>>), Sym(1), Sym(2), Str(<<>>)>> \\o [n \\in 1..9
 ASSUME PrintT([i \\in 1..Len(Objects) |-> [j \\in 1..Len(Keys) |->
   ToString(OrdinaryGetOwnProperty(Objects[i], Keys[j]))]])`;
 
-// A state's environments and objects, of each kind that HasBinding and GetBindingValue tell apart:
-// an ordinary global object and a declarative part, with an initialized binding and one that
-// isn't, function, module, and catch environments, an import, a with statement's object
-// environment, an accessor, and a proxy, as the global environment's object and as an object
-// environment's.
 const BINDING_STATE = `Name(j) == <<97 + (j % 26)>> \\o IntToRadix(j, 10)
 Desc(v) == DataDesc(v, TRUE, TRUE, TRUE)
 GlobalObject == WithDataProps(MakeObject(Null, "ordinary", <<>>), [j \\in 1..40 |-> <<Str(Name(j)), Num(NumIntNum(j))>>])
@@ -273,9 +245,6 @@ ASSUME PrintT(<<
   ToString(GetBindingValue(State, 10, Name(41), FALSE))
 >>)`;
 
-// Namespaces of a module's own exports, with a name exported twice, an import, a binding that isn't
-// initialized and one its environment lacks, an indirect export, a module without an environment,
-// a synthetic module, no exports, a name that isn't units, and a deferred namespace.
 const NAMESPACE_STATE = `${BINDING_STATE}
 Module(env, local, indirect) == [ModuleRecord("source", None, Undefined, <<>>, <<>>, FALSE, <<>>, local, indirect, <<>>) EXCEPT !.env = env, !.loaded = <<2>>]
 Modules == <<Module(6, <<LocalExport(<<120>>, <<120>>), LocalExport(<<106>>, <<105>>), LocalExport(<<107>>, <<122>>)>>,
@@ -302,9 +271,6 @@ ASSUME PrintT(<<
   ToString(NamespaceGet(NamespaceState, Obj(8), CHOOSE x \\in {} : TRUE))
 >>)`;
 
-// Environments that IdentifierValue walks from: a function's and a block's to a module's, to the
-// global one, to a with statement's, and to a global one whose object is a proxy, and a module's
-// imports of a module without an environment and of another import.
 const IDENTIFIER_STATE = `${NAMESPACE_STATE}
 Chain == <<[kind |-> "declarative", outer |-> 6, b |-> <<121>> :> Binding(Num(NumIntNum(7)), TRUE, TRUE, FALSE, FALSE)],
            [kind |-> "function", outer |-> 11, b |-> <<122>> :> Binding(Undefined, TRUE, FALSE, FALSE, FALSE), this |-> Undefined, thisStatus |-> "lexical", fn |-> Obj(1), newTarget |-> Undefined],
@@ -394,8 +360,6 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
     expect(await getPrinted("ESRuntime", body)).toEqual(expected);
   });
 
-  // The TLA+ compares a descriptor with Absent before its value, which fails where Absent is a
-  // number.
   it(
     "fails as the TLA+ fails on a global's value where Absent is a number",
     { timeout: 180_000 },

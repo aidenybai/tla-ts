@@ -77,8 +77,7 @@ interface TraceContext {
   ) => SpecAction | undefined;
 }
 
-// Tool#getState skips a successor whose comparison throws a TLCRuntimeException but lets an EvalException through.
-// Deviation from TLC: when it skips the step's own successor, TLC reports a TLC bug(5), or a NullPointerException after an initial state.
+// Deviation from TLC: skipping the step's own successor, TLC reports a bug(5) or an NPE.
 const isEqualOnRebuild = (value: Value, other: Value) => {
   try {
     return isEqualLikeTlc(value, other);
@@ -265,8 +264,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         steps[position].state,
         steps[position + 1]?.state ?? traceOptions.incomplete ?? steps[loopStart ?? position].state,
         position + 1,
-        // Deviation from TLC: TLCTrace#printTrace gives the ALIAS an empty Trace when the trace is an initial state and its successor.
-        // Deviation from TLC: LiveWorker#printTrace leaves each state of a lasso's prefix out of the Trace its ALIAS reads.
+        // Deviation from TLC: printTrace gives ALIAS an empty Trace, or one without the lasso's prefix.
         () => {
           if (isPathRebuilt) rebuildPath(path[position - 1]);
           return steps.slice(0, position + 1).map((inner) => inner.state);
@@ -332,8 +330,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           ? getViewOutput(step.state, position + 1)
           : [],
     }));
-    // TLCTrace#printTrace leaves current the last state it aliases, else the state it rebuilds the last one from.
-    // Deviation from TLC: Worker#doPostCondition misses a random initial state drawn from this seed and skips the postcondition.
+    // Deviation from TLC: it misses a random initial state here and skips the postcondition.
     const seedPosition = alias === undefined ? last - 1 : last;
     const rebuiltOutput = isRebuiltAgain
       ? [
@@ -451,10 +448,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     }
     return path.reverse();
   };
-  // TLCExt#getTrace rebuilds the path from fingerprints, which evaluates Init and the actions again.
-  // Deviation from TLC: TLCExt#getTrace leaves a rebuilt state current, so later draws and Trace in the same step start from it.
-  // Deviation from TLC: TLCExt#getTrace draws for the initial state from the current state's seed, so it misses a random one and throws a NullPointerException.
-  // Deviation from TLC: FcnLambdaValue evaluates its body in a copy of the state without its uid, so TLCExt#getTrace builds Trace there from the thread's current state instead of the state's path.
+  // Deviation from TLC: getTrace leaves a rebuilt state current and misses a random initial one.
   const rebuildPath = (index: number) => {
     const path = getIndexPath(index);
     if (path.length === 0) return;
@@ -478,7 +472,6 @@ export const createTraceBuilder = (context: TraceContext) => {
     if (!lastSuccessor) return toTrace(steps, path, traceOptions);
     return toTrace([...steps, lastSuccessor], path, { ...traceOptions, known: 2 });
   };
-  // TLCTrace#printTrace applies the alias to every state but an initial one it prints without a successor.
   const getStateTrace = (index: number, traceOptions: TraceOptions = {}): Behavior => {
     if (context.parents[index] !== -1) return getTrace(index, undefined, traceOptions);
     const state = states[index];

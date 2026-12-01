@@ -473,7 +473,6 @@ class UncnstrRewriter extends RewriterTpl {
     return found.fresh;
   }
 
-  // head(x) -> fresh, x := cons(fresh, arb)
   private processDatatype(decl: number, args: number[], sort: number) {
     const manager = this.manager;
     if (manager.funcDecls[decl].op !== OP_DT_ACCESSOR || !this.isUncnstr(args[0])) return -1;

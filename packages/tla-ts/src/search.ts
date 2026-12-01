@@ -164,33 +164,24 @@ export interface CliSettings {
   systemProperties?: ReadonlyMap<string, string>;
   // Whether SANY's checks accepted the spec, whose levels the check then doesn't check again.
   isSanyAccepted?: boolean;
-  // Called once the check's own front end accepts the spec, with whether it warned of it.
   onFrontEnd?: (hasWarnings: boolean) => void;
   // The modules SANY's report parsed, by their texts, which the check reads rather than parsing them.
   parsedSources?: ReadonlyMap<string, ParsedSource>;
   // The modules whose operators TLC overrides in Java, as the class path's override classes name them.
   overriddenModules?: ReadonlySet<string>;
-  // The base of the group of files this check's spec is one of, which the check starts from, and
-  // the strings of the spec in the order the check ranks them, its own and then the base's.
   base?: CheckBase;
   rankedStrings?: readonly string[];
-  // The TypeScript or JavaScript file that the spec was compiled from, which the check's successor
-  // workers compile again, so that a check with several workers computes successors on them.
   programPath?: string;
 }
 
-// A group's base, and the strings ranked once it started, which a check of one of the group's files
-// ranks after its own, as its startup would rank those its own ranking lacks.
 export interface CheckBase {
   environment: EnvironmentBase;
   strings: readonly string[];
   // The contexts of the base's modules, which TLC's orders read.
   contexts: SharedContexts;
-  // The strings that the base's values hold, whose order those values keep.
   valueStrings: ReadonlySet<string>;
 }
 
-// The strings in the values, as a walk of the objects they are made of finds them.
 const getValueStrings = (values: readonly unknown[]) => {
   const strings = new Set<string>();
   const visited = new Set<object>();
@@ -471,9 +462,7 @@ const isConstantTrue = (
       usage,
     );
   }
-  // SpecProcessor#processConfigProps looks up no VARIABLE, so it checks a substitute for one whatever its value.
   if (conjunct.kind !== "Identifier" || getSubstitutedName(conjunct) !== undefined) return false;
-  // SpecProcessor#processConfigSpec looks a definition up as the value processConstantDefns stored, if it stored one.
   const definition =
     isLocallyResolved(conjunct) || environment.constants.has(conjunct.name)
       ? undefined
@@ -771,8 +760,6 @@ const getProperties = (
   return properties;
 };
 
-// The expressions the LET definitions and arguments of a scope stand for, or undefined if it binds
-// an operator only as a function.
 const getScopeExpressions = (scope: Scope | undefined): Expression[] | undefined => {
   const expressions: Expression[] = [];
   const visited = new Set<Scope>();
@@ -920,8 +907,6 @@ const isWideExpression = (
 // TLC fingerprints a string by the low byte of each character, so it merges states whose strings differ only above U+00FF.
 const hasWideString = (config: ModelConfig, environment: Environment) => {
   const checked = new Set<Expression>();
-  // A name stands for a deserializer through a substitution or a module's key, which the facts of a
-  // definition's module can't tell, so where the check holds one every definition is walked.
   const hasDeserializer = [...environment.builtins.values()].some((builtin) =>
     isDeserializer(builtin.name),
   );
@@ -1012,8 +997,6 @@ export interface Search {
   findPostconditionViolation: (isAfterViolation?: boolean) => Postcondition | undefined;
 }
 
-// An ALIAS's fields, of a record in the order it was written, and of another function in the order
-// of its domain, as FcnRcdValue.toRcd normalizes the function before it names the fields.
 const toAliasRecord = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
   const fn = toFiniteFunction(value);
@@ -1193,9 +1176,6 @@ export const createCheckEnvironment = (
   return { order, specification };
 };
 
-// The base of a group of files whose specs extend the same modules but ownModule: those modules
-// linked, the facts of their definitions, what those evaluate to as a check starts, and the strings
-// ranked by then. A startup that shows anything starts no base, as each file's check would show it.
 export const createCheckBase = (
   config: ModelConfig,
   options: EnvironmentSettings,
@@ -1221,7 +1201,6 @@ export const createCheckBase = (
   }
   const startupValues = environment.startupValues.slice(0, facts.definitions.length);
   const contexts = created.order.getSharedContexts(ownModule);
-  // The definitions of each start's entries that a file's check evaluates as it starts.
   const starts = new Map(
     [...contexts.starts].flatMap((entry) => {
       const definitions = specification.getStartupDefinitions(
@@ -1243,8 +1222,6 @@ export const createCheckBase = (
     }),
   );
   return {
-    // A file's check walks the startup of the base's modules again, which evaluates only what the
-    // base's walk left pending.
     environment: {
       link,
       facts,
@@ -1933,7 +1910,6 @@ export const createSearch = (
       const initialExpressions = properties.initialPredicates.map(
         (predicate) => predicate.expression,
       );
-      // An operator a scope binds without its expression can reach any definition.
       const hasReplayedEffects =
         isStartupValueReplayed ||
         (scopeExpressions === undefined

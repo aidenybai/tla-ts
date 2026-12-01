@@ -13,8 +13,6 @@ interface ScriptResult {
   prints: string[];
 }
 
-// JS.tla's evaluation nests deeper than a test's stack, so checks run on one worker with the
-// stack that test262-engine262 gives JS.tla, which prepares JS.tla's runtime once for them all.
 const worker = new Worker(
   `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
@@ -72,11 +70,8 @@ const ready = new Promise((resolve) => {
     result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
 });
-// The worker prepares the runtime before the first check, which takes longer than a check.
 beforeAll(() => ready, 60_000);
 
-// Checks a script, with the definitions in appended added to the module of its code, on Node's
-// host or on test262's.
 const checkScript = (
   source: string,
   isStrict = true,
@@ -112,8 +107,6 @@ const checkModule = (source: string, fileName = "/tla-ts/stack.ts") =>
 const THREW = "the script threw an exception";
 
 describe("compiles scripts by specializing JS.tla", () => {
-  // Each operation on two finite nonzero doubles runs natively in ESNumber, and each with a zero, an
-  // infinity, or a zero result runs its TLA+.
   describe("computes doubles, their powers and floors, and signed zeros", () => {
     const getSource = (expected: string) => `
       const values = [0.1, -2.5, 3, 2 ** 53 + 2, 1e-310];
@@ -141,8 +134,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each lookup reads an object's own property with OrdinaryGetOwnProperty, which tla-ts runs
-  // natively, and a missing one goes on to the prototype.
   describe("reads own and inherited properties", () => {
     const getSource = (expected: string) => `
       const base: Record<string, number> = { a: 1 };
@@ -179,8 +170,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // CanonicalNumericIndexString, which tla-ts runs natively, tells the keys that a typed array
-  // keeps as its own properties from those it reads as indices.
   describe("keeps a typed array's keys that aren't canonical numeric strings", () => {
     const getSource = (expected: string) => `
       const array = new Uint8Array(3);
@@ -210,8 +199,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each key goes in the bucket that PropBucket gives it, and each object in the page of the heap
-  // that HeapGet reads, which tla-ts runs natively.
   describe("orders an object's keys and reads objects past a page of the heap", () => {
     const getSource = (expected: string) => `
       const object: Record<string, number> = {};
@@ -240,8 +227,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each key of the typed array is a string that CanonicalNumericIndexString reads with StrToNum,
-  // which tla-ts runs natively for a string of decimal digits.
   describe("reads the keys of a typed array that are canonical numeric strings", () => {
     const getSource = (expected: string) => `
       const array = new Uint8Array(4);
@@ -272,8 +257,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each set puts a key into a WeakMap's table with @@, which finds an object's key without
-  // comparing it with each key the table holds.
   describe("sets and gets the keys of a WeakMap that grows a key at a time", () => {
     const getSource = (expected: string) => `
       const map = new WeakMap<object, object>();
@@ -774,8 +757,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       ).toContain(THREW);
     }, 600_000);
 
-    // The script's run reaches JS.tla's Asserts, so the check's LET of it evaluates at each
-    // reference, as TLC's does, rather than run the script again at each reference to what it kept.
     it("rejects another result over a shorter string in a check's time", async () => {
       expect(
         (
@@ -926,8 +907,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // MergeElements merges by index into chunks of 64 values, so the sizes around a chunk and a
-  // comparator that throws partway pin the order and the arguments of its calls.
   describe("calls a typed array's sort comparator on the pairs that V8's merge sort compares, in its order", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -970,9 +949,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // JSON.parse reads a string's units, an array's items and an object's members into chunks, and
-  // evaluates the items by index, so the sizes around a chunk and a reviver that logs its calls pin
-  // what it reads and the order in which it evaluates and revives them.
   describe("parses JSON arrays, strings and objects across chunks, reviving in order", () => {
     const getSource = (expected: string) => `
       const quote = String.fromCharCode(34);
@@ -1016,8 +992,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // Array.prototype.join collects each element's units, and each separator, as parts in chunks,
-  // so the sizes around a chunk and elements that log their toString pin the text and the order.
   describe("joins arrays across chunks of parts, converting the elements in order", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1050,8 +1024,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // ReadThrough reads an array's elements into chunks and SetElements writes them by index, so the
-  // sizes around a chunk pin what toReversed, toSpliced, with, sort and push read and write.
   describe("reads and writes an array's elements across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1086,8 +1058,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // SplitFrom collects the substrings in chunks, so sizes and limits around a chunk pin where split
-  // stops, and the calls pin that it converts the limit before the separator.
   describe("splits a string into substrings across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1128,8 +1098,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // ListFromArrayLike reads an array-like into chunks, so sizes around a chunk and a proxy that logs
-  // its gets pin what apply, Reflect.apply, Reflect.construct and a proxy's ownKeys read, in order.
   describe("reads an array-like's elements into a list across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1178,8 +1146,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // A TypedArray's join builds its parts in halves and its toLocaleString in chunks, so sizes around
-  // a chunk, a logging separator and a toLocaleString that throws partway pin their calls and order.
   describe("joins a typed array's elements across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1228,8 +1194,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // String.fromCharCode and String.fromCodePoint read their arguments by index into chunks, so sizes
-  // around a chunk and a RangeError partway pin which arguments they convert, in order.
   describe("makes a string from thousands of code units and code points across chunks", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1277,9 +1241,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // JSONEvaluateMembers evaluates an object's members by index into chunks and maps each key to its
-  // last member's record in halves, so sizes around a chunk and repeated keys pin the reviver's
-  // calls, their order, and the source each one sees.
   describe("parses a JSON object's members across chunks, reviving each key's last member", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1316,9 +1277,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // AddIndexProps makes the buckets of 100 index properties that a new array or arguments object
-  // reaches at once, so sizes around a bucket, a store into a later bucket and a push pin the
-  // properties, their order and their attributes.
   describe("gives a new array and an arguments object their elements across buckets", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1366,8 +1324,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // JSON.parse makes the parse records that a reviver reads only where the reviver is callable, so
-  // revivers that are missing, plain objects, functions and proxies pin the result and the calls.
   describe("parses JSON with and without a callable reviver", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1404,9 +1360,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     }, 600_000);
   });
 
-  // A store replaces each byte page it reaches once, and fill, reverse, sort, slice, toSorted and
-  // toReversed store their elements' bytes at once, so stores across pages, unaligned DataView
-  // stores, and a buffer that shrinks before the stores pin the bytes.
   describe("stores a typed array's elements across byte pages", () => {
     const getSource = (expected: string) => `
       let text = "";
@@ -1661,7 +1614,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // A program that names no Intl still reads the host's locale data through a case mapping.
   describe("maps case in a locale that tailors it as Node does", () => {
     const getSource = (expected: string) => `
       const result = [
@@ -2180,7 +2132,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // The realm has Temporal only where the host that compiles the script has it.
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "runs a named time zone from the host's recorded table",
     () => {
@@ -2612,7 +2563,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
-    // Strings the program writes that aren't structurally valid tags, such as the empty one.
     describe("rejects a string that isn't a tag as Node does", () => {
       const getSource = (expected: string) => `
         let names = "";
@@ -2692,9 +2642,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // The formats of 412 numbers, their negations, and the seven a program always may take are 831
-  // answers, so the default and five of the tags that a program computes fill HostIntl's table
-  // with the options of all fourteen.
   describe("constructs a DurationFormat whose answers a full table leaves out", () => {
     const getSource = (expected: string) => `
       const tags = ["en", "de", "fr", "es", "it", "ja", "ko", "nl", "pt", "ru", "sv", "tr"];
@@ -2761,7 +2708,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Each pair of 80 strings is more answers than HostIntl's table holds, and their ranks aren't.
   describe("compares the strings that a program writes by their ranks in the host's order", () => {
     const words = [
       "a",
@@ -2970,8 +2916,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(source)).message).toContain("tla-ts can't");
     });
 
-    // The host's table holds a Collator's rank of each string a program writes, within its 5,000
-    // entries: 80 strings make 80 ranks, whose 6,400 pairs it couldn't hold, and 5,001 make more.
     const getCompareSource = (count: number) => `
       const words = [${Array.from({ length: count }, (_, index) => `"w${index}"`).join(", ")}];
       if (new Intl.Collator("en").compare(words[1], words[2]) !== -1) throw new Error("compare");`;
@@ -3022,9 +2966,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     },
   );
 
-  // The host's answers for many locales and options, as Effect's DateTime records them, repeat the
-  // same options and the same answers, which the table names once each, and a lookup of any of them
-  // gives Node's answer.
   describe.runIf(Reflect.has(globalThis, "Temporal"))(
     "answers each locale and options of a DateTimeFormat as Node does, from a shared table",
     () => {
@@ -3252,10 +3193,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     },
   );
 
-  // HostIntl's table holds at most 5,000 answers, and an object's answers go in only where all of
-  // them fit, so a range of every pair of a program's numbers, for each locale it may take, stops
-  // past 32 of them. Past the bound the compile computes no more of an object's answers, which for
-  // thousands of numbers took more memory than the compile has.
   describe("records the host's Intl answers to its table's bound, and stops past it", () => {
     const getSource = (count: number, expected: string) => `
       const values = [${Array.from({ length: count }, (_, index) => index + 1).join(", ")}];
@@ -3553,8 +3490,6 @@ describe("compiles scripts by specializing JS.tla", () => {
       }
     });
 
-    // The runner reports the name of the constructor of an uncaught value, which test262 matches
-    // against a negative test's type, without reading the message.
     it("names the constructor of such an error left uncaught, as Node does", async () => {
       const getName = (source: string) => {
         try {
@@ -3841,8 +3776,6 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
-  // Node runs a .ts file with its types stripped to whitespace, as its stripTypeScriptTypes gives,
-  // and rejects the syntax that only a transform could remove.
   describe("starts a static method's source text after static, as V8 does", () => {
     const getSource = (expected: string) => `
       class Point {
@@ -4337,10 +4270,6 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     });
   });
 
-  // Node runs no JSX, which a bundler compiles to the calls that TypeScript emits for it, here by
-  // the factories that the file's pragmas name.
-  // TypeScript writes a file of JSX under React's runtime as an ES module, though a pragma names a
-  // factory of its own.
   describe("runs a file of JSX as the ES module that TypeScript emits for it", () => {
     const getSource = (expected: string) => `/** @jsxRuntime classic */
 /** @jsx h */
@@ -4373,7 +4302,6 @@ if (view !== "${expected}") throw new Error(view);
     });
   });
 
-  // A .jsx file is JavaScript with JSX, which compiles as a .tsx file does.
   describe("runs a file of JavaScript's JSX as the ES module that TypeScript emits for it", () => {
     const getSource = (expected: string) => `/** @jsxRuntime classic */
 /** @jsx h */
@@ -4599,8 +4527,6 @@ if (view !== "${expected}") throw new Error(view);
   });
 
   describe("compiles a program whose strings run to a million characters", () => {
-    // Escapes in a string's source and characters that a TLA+ string can't hold, so that the
-    // program's source text and the code units of a string are each one long definition.
     const getSource = (escapes: number, wides: number, expected: number) => `
       const escaped = "${'ab\\n\\"'.repeat(escapes)}";
       const wide = "${"é".repeat(wides)}";
@@ -4670,7 +4596,6 @@ if (view !== "${expected}") throw new Error(view);
 
   // Node throws a SyntaxError as it parses a program with an early error, and runs nothing of it.
   describe("rejects the early errors of the program's own file, as Node does", () => {
-    // A program whose last statement throws where total holds other than 1.
     const getSource = (statement: string) =>
       `"use strict";\nconst box = { total: 1 };\nlet total = 1;\n${statement};\nif (total !== 1) throw new Error("total");\n`;
 
@@ -4702,8 +4627,6 @@ if (view !== "${expected}") throw new Error(view);
       });
     });
 
-    // Node's verdict on a script's or a module's syntax, as it loads it: whether it strips its
-    // types and parses it.
     const isNodeParsed = (source: string, isModule: boolean) => {
       try {
         const stripped = stripTypeScriptTypes(source);
@@ -4721,8 +4644,6 @@ if (view !== "${expected}") throw new Error(view);
       }
     };
 
-    // The programs that today's compiler's tests rejected as SyntaxErrors, each a script or a
-    // module, which V8's parse rejects as Node loads them.
     const REJECTED: [string, string, boolean][] = [
       ["a malformed regular expression", "const pattern = /[$$]/v;", false],
       [
@@ -4821,8 +4742,6 @@ if (view !== "${expected}") throw new Error(view);
       ["a with statement in strict mode", '"use strict";\nwith ({}) {}', false],
     ];
 
-    // Of a TypeScript file, Node's type stripping rejects a with statement and a function as an
-    // if's branch before V8 parses it, with its own SyntaxError.
     describe.each(REJECTED)("rejects %s, as V8's parse does", (_, source, isModule) => {
       it("agrees with Node", async () => {
         expect(isNodeParsed(source, isModule)).toBe(false);
@@ -4879,11 +4798,6 @@ if (view !== "${expected}") throw new Error(view);
       });
     });
 
-    // TypeScript reports a var in a catch block that redeclares the catch's parameter, which Annex
-    // B allows and Node runs.
-    // TypeScript's parser reads a let that a line break follows as a declaration, where it's a with
-    // statement's body, which JavaScript reads as the name let.
-    // A .js file, as Node's type stripping rejects a with statement.
     describe("reads a let that a line break follows in a with statement as a name", () => {
       const getSource = (expected: string) =>
         `var seen = [];\nvar scope = { get let() { seen.push("read"); return 1; } };\nwith (scope) let // ASI\n{}\nwith (scope) let\nx = 2;\nif (seen.join() + x !== "${expected}") throw new Error(seen.join() + x);\n`;
@@ -4916,7 +4830,6 @@ if (view !== "${expected}") throw new Error(view);
     });
   });
 
-  // The realm's recursions over its intrinsics run as loops, so it starts within a small stack.
   it("starts JS.tla's realm within a 1 MB stack", async () => {
     const shallow = new Worker(
       `const { register } = require("node:module");
@@ -4949,21 +4862,11 @@ if (view !== "${expected}") throw new Error(view);
   }, 300_000);
 });
 
-// test262's includes that tla-ts compiles from a TypeScript port, run on JS.tla and in Node, where
-// the port must behave as the include does. A port that reads its error's stack runs in a module,
-// whose location in a stack Node gives as test262's runner does, and one that passes its global
-// this runs in a script.
-// test262's host gives its global $262, whose createRealm makes a realm as Node's vm makes a new
-// context (DONT_CONTEXTIFY), and gives its global.
 describe("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
-  // The own keys of a global, each with its kind of value and its attributes, which typeof reads
-  // of a value that stops at each use without stopping.
   const DESCRIBE = `(global) => Reflect.ownKeys(global).map((key) => {
     const d = Reflect.getOwnPropertyDescriptor(global, key);
     return String(key) + ":" + ("value" in d ? typeof d.value : "accessor") + ":" + (d.writable ? "w" : "") + (d.enumerable ? "e" : "") + (d.configurable ? "c" : "");
   }).join(" ")`;
-  // The globals of a new V8 context that JS.tla lacks, which tla-ts's realm has as values that stop
-  // at each use: the diff of the two realms' own keys, which are otherwise the same.
   const STOPPING = ["console", "WebAssembly"];
   const nodeKeys: string = runInContext(
     `(${DESCRIBE})(globalThis)`,
@@ -4997,7 +4900,6 @@ describe("gives test262's host a $262 whose createRealm makes a new context's re
     }
   });
 
-  // A realm of its own intrinsics, whose objects are other than the first realm's.
   const getRealmSource = (expected: string) => `
     const other = Reflect.get(globalThis, "$262").createRealm();
     const result = [other === globalThis, other.Array === Array, Object.getPrototypeOf(other.Array.prototype) === other.Object.prototype, other.Array.isArray(new Array()), new other.Array() instanceof Array].join();
@@ -5037,7 +4939,6 @@ describe("ports test262's harness includes", () => {
     }
   };
 
-  // The part of test262's assert that the shells call.
   const ASSERT = `
     const assert = {
       sameValue(actual: unknown, expected: unknown, message?: string) {
@@ -5220,8 +5121,6 @@ describe("ports test262's harness includes", () => {
     }, 120_000);
   });
 
-  // A part of the shell's run checks every sequence of four of its 39 timestamps, too many for a
-  // unit test, so these run its parts past the last, which check none or read past the timestamps.
   describe("SpiderMonkey's Date shell", () => {
     const port = ASSERT + readPort("test262-sm-date-shell.ts");
 

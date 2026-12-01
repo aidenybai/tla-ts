@@ -25,7 +25,6 @@ const run = (lines: string[]) => {
   return output;
 };
 
-// dl_query_cmd prints the exception of a query and then the unknown status.
 const getFailedQuery = (message: string) => [`(error "query failed: ${message}")`, "unknown"];
 
 const COUNTER_RELATIONS = [
@@ -112,7 +111,6 @@ const COUNTER_PROFILE = [
   "Transformed rules",
 ];
 
-// The expected values are the output of z3 5.3.2.
 describe("datalog queries", () => {
   it("answers sat for a reachable relation", () => {
     expect(
@@ -120,8 +118,6 @@ describe("datalog queries", () => {
     ).toEqual(["sat"]);
   });
 
-  // spacer marks the datalog context BOUNDED when it reaches fp.spacer.max_level, and only
-  // dl_query_cmd prints that status.
   it.each([
     ["spacer", []],
     ["gpdr", ["(set-option :fp.spacer.gpdr true)"]],
@@ -138,8 +134,6 @@ describe("datalog queries", () => {
     ).toEqual(["bounded", "sat"]);
   });
 
-  // dl_context copies the fp parameters when its first declare-rel, declare-var, rule or query
-  // makes the datalog context, so a later bound on the levels doesn't stop spacer.
   it.each([
     ["relation", COUNTER_RELATIONS[0]],
     ["variable", COUNTER_RELATIONS[2]],
@@ -845,8 +839,7 @@ describe("rule transformations", () => {
     );
   });
 
-  // Z3 answers unsat: it keeps the resolvent that has a quantifier without inlining u into it and
-  // drops the rule of u. The query is reachable through p(0, 0), u(1), w(1), w(2).
+  // Deviation from Z3: it answers unsat, though the query is reachable.
   it("inlines the rest of the tail of a resolvent that has a quantifier", () => {
     expect(
       run([
@@ -877,8 +870,6 @@ describe("rule transformations", () => {
     ).toThrow(new SmtUnsupportedError("inlining a rule with a quantifier"));
   });
 
-  // Z3 answers unknown: the inflation bound wraps to zero, so one if-then-else stays in the rule
-  // and Z3 hands it to a tactic that is not ported.
   it("wraps the inflation bound of the if-then-else blaster", () => {
     expect(() =>
       run([
@@ -893,7 +884,6 @@ describe("rule transformations", () => {
     ).toThrow(new SmtUnsupportedError("eliminating the term if-then-else of a Horn rule"));
   });
 
-  // The rules z3 -v:2 prints for the same rules and (query bad).
   it("slices the argument an equation under a negation solves", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const context = createDatalogContext(
@@ -958,8 +948,7 @@ describe("rule transformations", () => {
 });
 
 describe("gpdr", () => {
-  // Z3 answers sat with fp.spacer.gpdr and unsat without it. False is derivable: the first rule
-  // gives a(false, false, 0), the second a(false, true, g) for any g, and the third false.
+  // Deviation from Z3: it answers sat with fp.spacer.gpdr, though false is derivable.
   it("closes the parents of a reachable node", () => {
     expect(
       run([

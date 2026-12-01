@@ -22,8 +22,6 @@ class AuxContext {
   private context: Context;
   private asserted: AssertedFormulas;
 
-  // init_aux_context copies the kernel's smt_params and theories, so the context has a model
-  // finder too, though it never sees a quantifier.
   constructor(parent: Context) {
     this.asserted = new AssertedFormulas(
       parent.manager,
@@ -167,7 +165,7 @@ export class ModelChecker {
       sks.set(numDecls - index - 1, sk);
       if (model.isFinite(sort)) {
         const universe = model.getKnownUniverse(sort).map((value) => manager.mkEq(sk, value));
-        // ast_manager::mk_or keeps a single disjunct in an or.
+        // Z3's mk_or keeps a single disjunct in an or.
         const constraint = manager.mkApp(OP_OR, universe, SORT_BOOL);
         manager.incRef(constraint);
         aux.assert(constraint);
@@ -177,7 +175,7 @@ export class ModelChecker {
     const subst = new VarSubst(manager, true);
     try {
       const skBody = subst.apply(body, sks.items);
-      // m.mk_not, which makes (not true) of a true body too.
+      // Z3's m.mk_not makes (not true) of a true body too.
       const negated = manager.mkApp(OP_NOT, [skBody], SORT_BOOL);
       manager.incRef(negated);
       aux.assert(negated);

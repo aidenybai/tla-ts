@@ -1,11 +1,3 @@
-// Records the Chinese and Dangi calendars, which Node computes astronomically, into
-// src/typescript/calendars.ts, as the Node that runs it gives them: each year from 1800 through 2200,
-// and each year outside them that test262's tests that name the calendar write, with the years
-// either side, where the whole year is within Temporal's limits; and for each month code and day,
-// the ISO reference date and the month code and day of the month-day that Temporal.PlainMonthDay
-// constrains it to.
-// Usage: bun scripts/run.ts record-calendars (with a Node that has Temporal)
-
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { listTest262Files, TEST262_DIRECTORY } from "./corpora";
@@ -31,8 +23,6 @@ const getNamedYears = (calendar: string) =>
     )
     .filter((year) => year < FIRST_YEAR || year > LAST_YEAR);
 
-// A year's ISO start as epoch days, the ordinal of its leap month or 0, and its months of 30 days
-// as bits from the first month's, or undefined where part of it is outside the limits.
 const getYear = (calendar: string, year: number) => {
   try {
     const first = Temporal.PlainDate.from(

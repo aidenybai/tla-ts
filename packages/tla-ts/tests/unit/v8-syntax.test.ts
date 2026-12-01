@@ -3,9 +3,6 @@ import { Script } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 import { getV8SyntaxError } from "../../src/typescript/v8-syntax/parser";
 
-// The SyntaxError that Node's V8 throws as it parses a script or a module, with its line, or
-// undefined where it accepts the source: a script through vm, and a module through Node's check,
-// which prints the line of the error.
 const getNodeError = (source: string, isModule: boolean) => {
   if (!isModule) {
     try {
@@ -39,8 +36,6 @@ interface SyntaxCase {
   isModule?: boolean;
 }
 
-// Each source V8 rejects as tla-ts does, with V8's message and line, and its accepted variant
-// that both accept.
 const checkCases = (cases: SyntaxCase[]) => {
   it.each(cases)("rejects $name as V8 does", (item) => {
     const isModule = item.isModule ?? false;

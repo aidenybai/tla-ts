@@ -134,13 +134,11 @@ export interface Tactic {
   cleanup?: () => void;
 }
 
-// A property on a function is slow to add, so a tactic that has nothing to clean goes without one.
 const withCleanup = (run: (goal: Goal) => Goal[], cleanup: (() => void) | undefined): Tactic =>
   cleanup === undefined ? run : Object.assign(run, { cleanup });
 
 const hasCleanup = (tactics: Tactic[]) => tactics.some((tactic) => tactic.cleanup !== undefined);
 
-// binary_tactical and unary_tactical reach their children only after a run.
 const withGuardedCleanup = (run: (goal: Goal) => Goal[], children: Tactic[]) => {
   if (!hasCleanup(children)) return run;
   let isClean = true;
@@ -176,8 +174,6 @@ export const destroyTactics = (destructors: (() => void)[]) => {
   destructors.length = 0;
 };
 
-// A tactic that tracks dependencies keeps the dependency of every formula it changes, so the goal
-// gets the assertion names only for those.
 interface TacticBuilder {
   descrs: ParamDescrs;
   isRejectingUnknown: boolean;
@@ -401,7 +397,7 @@ const getSmtRandomSeed = (environment: TacticEnvironment, params: TacticParams) 
 const isArithPropagatingEqs = (environment: TacticEnvironment) =>
   getParameter(environment, "smt.arith.propagate_eqs", "true") !== "false";
 
-// smt_params ands the auto_config of the tactic with the global one, which smt does not scope.
+// Z3 ands the tactic's auto_config with the global one, which smt does not scope.
 const isAutoConfig = (environment: TacticEnvironment, params: TacticParams) =>
   getBool(
     params,
@@ -434,8 +430,6 @@ const getSmtRestartStrategy = (environment: TacticEnvironment, params: TacticPar
     ),
   );
 
-// The dependencies are assertion names, which are Boolean constants, so each one is its own
-// assumption.
 const getKernelParams = (environment: TacticEnvironment, params: TacticParams, goal: Goal) => {
   const manager = environment.manager;
   const hasQuantifiers = goal.forms.items.some((form) => manager.hasQuantifierFlags[form]);
@@ -476,7 +470,6 @@ const getKernelParams = (environment: TacticEnvironment, params: TacticParams, g
   };
 };
 
-// extract_clauses_and_dependencies: each form's clause gets the negations of its dependencies.
 export const extractClauses = (manager: AstManager, goal: Goal) => {
   const assumptions: number[] = [];
   const clauses = new RefVector(manager);
@@ -523,7 +516,6 @@ export const getSmtTacticFailure = (context: Context) =>
     ? "canceled"
     : `smt tactic failed to show goal to be sat/unsat ${context.getLastFailureMessage()}`;
 
-// sat_params reads what using-params leaves unset from the sat module's global parameters.
 const getSatTacticParams = (environment: TacticEnvironment, params: TacticParams) =>
   new Map([...getSatParams(environment.parameters), ...params]);
 
@@ -549,10 +541,8 @@ const runSmt = (environment: TacticEnvironment, params: TacticParams) => {
   }
   return (goal: Goal) => {
     const manager = environment.manager;
-    // mk_smt_tactic: with sat.euf, the smt tactic is the sat tactic.
     if (environment.parameters.get("sat.euf") === "true") return runSat(environment, params)(goal);
     const kernelParams = getKernelParams(environment, params, goal);
-    // Without unsat cores, smt_tactic asserts the goal's formulas, which only the goal holds.
     const extracted = goal.isCoresEnabled
       ? extractClauses(manager, goal)
       : { clauses: new RefVector(manager), assumptions: [] };
@@ -635,7 +625,7 @@ const createTacticSolver = (environment: TacticEnvironment, strategy: string): A
   let converters: Goal["converters"] = [];
   return {
     assert: (expr) => assertions.push(expr),
-    // tactic2solver cleans its tactic before the goal is built and again before it is freed.
+    // Z3's tactic2solver cleans its tactic before the goal is built and again before it is freed.
     check: () => {
       model?.decRef();
       model = undefined;
@@ -644,7 +634,6 @@ const createTacticSolver = (environment: TacticEnvironment, strategy: string): A
       const goal = new Goal(manager);
       for (const assertion of assertions.items) goal.assert(assertion);
       const checked = checkSatUsing(tactic, goal);
-      // tactic2solver keeps the goal's model converter until its next check.
       decConverterRefs(manager, converters);
       converters = goal.converters;
       goal.converters = [];
@@ -1389,7 +1378,6 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
               new Map([...params, ["arith_lhs", true], ["elim_and", true], ["som", true]]),
             ),
           );
-          // and_then stops at a decided goal.
           if (goal.isDecided()) return;
           fm(manager, goal, {
             isRealOnly: getBool(params, "fm_real_only", true),
@@ -1863,7 +1851,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       descrs: SAT_DESCRS,
       isRejectingUnknown: false,
       isTrackingDependencies: true,
-      // inc_sat_solver makes the euf solver for a global sat.euf even when using-params turns it off.
+      // Z3 makes the euf solver for a global sat.euf even when using-params turns it off.
       build: (environment, params) => {
         if (environment.parameters.get("sat.euf") === "true" || params.get("euf") === true)
           checkSmtNumerals(environment.parameters);
@@ -2006,7 +1994,6 @@ const checkParams = (descrs: ParamDescrs, params: TacticParams) => {
   }
 };
 
-// sexpr2tactic reports an error at the s-expression: a list at its closing parenthesis.
 const getSexprPosition = (sexpr: SExpr) => (sexpr.kind === "list" ? sexpr.end : sexpr);
 
 const getParams = (
@@ -2129,7 +2116,6 @@ const runAndThen = (first: Tactic, second: Tactic) =>
     [first, second],
   );
 
-// nary_tactical cleans every child, tried or not.
 const runOrElse = (tactics: Tactic[]) =>
   withCleanup(
     (goal) => {
@@ -2233,7 +2219,6 @@ const compile = (
   const frames = state.frames;
   if (sexpr.kind !== "list") {
     if (!isSymbol(sexpr)) throw new SmtParseError("invalid tactic, unexpected input", sexpr);
-    // mk_smt_tactic makes the sat tactic under sat.euf, with its parameters.
     const named = NAMED_TACTICS.get(
       sexpr.text === "smt" && environment.parameters.get("sat.euf") === "true" ? "sat" : sexpr.text,
     );
@@ -2329,7 +2314,6 @@ const compile = (
             }),
       };
     }
-    // The timeout is not ported, so the child runs to the end.
     case "try-for": {
       if (sexpr.items.length !== 3)
         throw new SmtParseError("invalid try-for combinator, two arguments expected", sexpr.end);
@@ -2455,7 +2439,7 @@ const compile = (
         build: (params) => runOrElse([child.build(params), (goal) => [goal]]),
       };
     }
-    // annotate_tactical never passes cleanup on to its child.
+    // Z3's annotate_tactical never passes cleanup on to its child.
     case "annotate": {
       if (!isInternal)
         throw new SmtParseError(`invalid tactic, unknown tactic combinator annotate`, sexpr.end);
@@ -2560,14 +2544,12 @@ const compile = (
   }
 };
 
-// inc_sat_solver's init_preprocess, with sat.euf.
 export const mkIncSatEufPreprocess = (manager: AstManager, propagator: PropagateValuesTactic) =>
   runAndThen(
     inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
     inPlace((goal) => propagator.run(goal)),
   );
 
-// inc_sat_solver's init_preprocess, without sat.euf.
 export const mkIncSatPreprocess = (
   manager: AstManager,
   bitBlaster: BitBlasterRewriter,
@@ -2647,7 +2629,6 @@ interface TacticCheck {
 // The port's declarations of division by zero leave out their domain; Z3's have two arguments.
 const DIVISION_BY_ZERO_DECLS = new Set([OP_DIV0, OP_IDIV0, OP_MOD0, OP_POWER0]);
 
-// A constant of an uninterpreted sort the model lacks puts its value in that sort's universe.
 export const applyDefinitions = (definitions: readonly Definition[], model: ProtoModel) => {
   const manager = model.manager;
   const universes = new ObjMap<number[]>((sort) => manager.getSortHash(sort));
@@ -2708,7 +2689,6 @@ export const applyDefinitions = (definitions: readonly Definition[], model: Prot
 const applyConverter = (entry: Goal["converters"][number], model: ProtoModel) => {
   if ("convert" in entry) {
     const converted = entry.convert(model);
-    // The model_ref that the converter assigns frees the model it replaced.
     if (converted !== model) {
       model.incRef();
       model.decRef();
@@ -2811,7 +2791,7 @@ export const applyTactic = (tactic: Tactic, goal: Goal) => {
   try {
     return exec(tactic, goal);
   } catch (error) {
-    // apply_tactic_cmd only catches tactic_exception, so a rewriter_exception fails the command.
+    // Z3's apply only catches tactic_exception, so a rewriter_exception fails the command.
     if (error instanceof SmtRewriterCanceledError)
       throw new SmtDefaultError(goal.manager.limit.getCancelMessage());
     if (error instanceof SmtCanceledError)

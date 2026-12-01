@@ -106,9 +106,7 @@ export interface TlaLogic {
     readonly plain: LogicNetPair<ContextRule>;
     readonly query: LogicNetPair<ContextRule>;
   };
-  // The Rule_Cases tags of the facts that have them, by name and position.
   readonly factTags: ReadonlyMap<string, ReadonlyMap<number, Tags>>;
-  // Induct's cases rules for types and for predicates or sets, newest first.
   readonly casesRules: {
     readonly type: readonly NamedCasesRule[];
     readonly pred: readonly NamedCasesRule[];
@@ -176,8 +174,6 @@ const parseLogic = (): TlaLogic => {
     );
     return { intro, elim };
   };
-  // Isabelle hides the weights of the rules declared with "?", so their order stands in for their
-  // tags, which is all their unweighted retrieval reads.
   const toOrderedItems = (pair: [number[], number[]]): LogicNetPair<ContextRule> => {
     const [intro, elim] = pair.map((side, isElim) =>
       side.map((id, tag) => ({ weight: 0, tag, isElim: isElim === 1, rule: thms[id] })),

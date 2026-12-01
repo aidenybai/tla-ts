@@ -338,7 +338,6 @@ const printLemma = (sequent: Sequent) => {
     }
   };
 
-  // A pragma's definition ends the lemma with an empty line in place of the goal.
   const lines: string[] = [];
   const printSequent = (sequent: Sequent) => {
     for (const hyp of sequent.context) {

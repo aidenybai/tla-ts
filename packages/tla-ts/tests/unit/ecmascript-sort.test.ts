@@ -10,15 +10,11 @@ const loadModule = (name: string) => {
   return existsSync(path) ? readFileSync(path, "utf8") : undefined;
 };
 
-// Names whose order by code units differs from their order in the set and from their order by
-// characters: a prefix, a capital, a non-ASCII letter, and a pair of surrogates.
 const NAMES = ["b", "ab", "a", "", "\u{1F600}", "é", "B", "ba", "\uffff"];
 
 const getUnits = (name: string) =>
   `<<${Array.from({ length: name.length }, (_, index) => name.charCodeAt(index)).join(", ")}>>`;
 
-// Whether JS.tla's expression is the names in the given order, as a check of a spec that extends
-// JS.tla asserts.
 const getStatus = async (expression: string, names: string[]) =>
   (
     await check({
@@ -28,7 +24,6 @@ const getStatus = async (expression: string, names: string[]) =>
     })
   ).status;
 
-// JavaScript sorts strings by their UTF-16 code units, as CodeUnitLess orders names.
 const SORTED = NAMES.toSorted();
 
 describe("sorts names by their code units in JS.tla", () => {

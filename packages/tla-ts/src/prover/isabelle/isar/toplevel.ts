@@ -108,8 +108,6 @@ const putTheoryFacts = (theory: Theory, name: string, thms: readonly Thm[]): The
   facts: new Map([...theory.facts, [name, thms]]),
 });
 
-// Primitive_Defs.dest_def: the head is new and its arguments are distinct variables, the only free
-// variables of the right-hand side.
 const destDef = (prop: Term): [Free, Free[], Term] => {
   const [lhs, rhs] = destEquals(prop);
   const [head, args] = stripComb(lhs);
@@ -127,8 +125,6 @@ const destDef = (prop: Term): [Free, Free[], Term] => {
   return [head, frees, rhs];
 };
 
-// Specification.definition: the head becomes a constant, whose definitional axiom proves the
-// equation as stated.
 const define = (
   theory: Theory,
   context: IsarContext,
@@ -172,7 +168,6 @@ const define = (
   );
 };
 
-// Specification.theorems: the declarations of each fact's attributes, whose results it drops.
 const declare = (context: IsarContext, references: readonly FactReference[]): ProofContext =>
   references.reduce(
     (current, reference) =>
@@ -180,7 +175,6 @@ const declare = (context: IsarContext, references: readonly FactReference[]): Pr
     context,
   ).tactics;
 
-// Specification.theorem: the statement's elements, then the goal whose results the theory keeps.
 const startTheorem = (
   outer: IsarContext,
   command: Extract<Command, { kind: "theorem" }>,
@@ -286,7 +280,6 @@ const proofCommand = (state: State, command: Command): State => {
   }
 };
 
-// Thy_Info.use_thy: the theory fails at its first failing command.
 export const runTheory = (logic: TlaLogic, text: TheoryText, limits: Limits) => {
   let theory: Theory = {
     name: text.name,

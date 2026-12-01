@@ -65,13 +65,11 @@ export interface LabelHasher<E = Enode> {
   getLblHash(node: E): number;
 }
 
-// The part of an enode that compiling a pattern reads.
 export interface MamEnode<E> {
   readonly root: E;
   lblHash: number;
 }
 
-// The context that undoes a compiler's updates of shared code trees.
 interface CompilerContext {
   readonly manager: AstManager;
   pushTrail(undo: () => void): void;
@@ -164,7 +162,6 @@ const mkInit = <E>(op: number, numArgs: number) => {
   return instr;
 };
 
-// isAc marks the associative-commutative labels that euf's matcher starts with OP_INITAC.
 export class Compiler<E extends MamEnode<E> = Enode> {
   private manager: AstManager;
   private registers: number[] = [];

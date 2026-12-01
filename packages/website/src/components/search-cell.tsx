@@ -33,8 +33,6 @@ const ValueText = memo((props: ValueTextProps) =>
   )),
 );
 
-// States sit at the end of the line that produced them, at their own width, so the code keeps
-// the rest of the line.
 export const SearchCell = (props: SearchCellProps) => {
   const states = props.search.states.filter((state) => state.line === props.line);
   return (

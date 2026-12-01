@@ -48,7 +48,6 @@ export const Maze = (props: MazeProps) => {
     setTrail(hasBug ? [START, next] : isSame(next, from) ? trail : [...trail, next]);
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };
-  // The arrow keys scroll the page again once the board is off screen.
   useEffect(() => {
     if (!isInView) return;
     const handleKey = (event: KeyboardEvent) => {

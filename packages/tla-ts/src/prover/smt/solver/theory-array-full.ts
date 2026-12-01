@@ -124,7 +124,6 @@ export class TheoryArrayFull extends TheoryArray {
     this.pushBack(this.parentMaps[this.unionFind.find(inputVar)], map);
   }
 
-  // add_const and add_as_array take the variable as it is, the root that merge_eh passes.
   private addConst(thVar: number, constArray: Enode) {
     this.setPropUpwardStores(thVar);
     this.pushBack(this.consts[thVar], constArray);

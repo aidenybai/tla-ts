@@ -1,13 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 
-// An arrow bends only this close to the other pane, so it stays off the code on other lines.
 const BEND_WIDTH_PX = 96;
 const HEAD_LENGTH_PX = 4;
-// How far past the pane's edge an arrow ends where its line is out of view.
 const OUT_OF_VIEW_PX = 48;
-// Where the panes are stacked, each arrow runs down its own lane in the margin left of the line
-// numbers. The lanes share this width, and sit at most the gap apart.
 const LANE_LEFT_PX = 3;
 const LANES_WIDTH_PX = 6;
 const LANE_GAP_PX = 3;
@@ -33,19 +29,14 @@ interface ConnectorProps {
   names: string[];
   hoveredName: string | undefined;
   colors: Record<string, string>;
-  // The first line of the output that each name is on, which places a name whose line the output
-  // pane does not show.
   outputLines?: Record<string, number>;
 }
 
-// A name points at its first row in view, so code that is linked twice still gets an arrow when
-// its first use is scrolled away.
 const getBoxes = (container: Element, paneName: string) => {
   const boxes = new Map<string, Box>();
   const pane = container.querySelector(`[data-pane="${paneName}"]`);
   const view = pane?.getBoundingClientRect();
   if (!pane || !view) return boxes;
-  // The names whose first row has ended, whose other words need no measuring.
   const placed = new Set<string>();
   for (const element of pane.querySelectorAll<HTMLElement>("[data-region]")) {
     const name = element.dataset.region ?? "";
@@ -70,8 +61,6 @@ const getBoxes = (container: Element, paneName: string) => {
   return boxes;
 };
 
-// Where the arrow of a name ends when the output pane does not show the name's line: past the
-// pane's top or bottom, on the side the line is on.
 const getOutOfViewBox = (container: Element, line: number): Box | undefined => {
   const pane = container.querySelector('[data-pane="output"]');
   const view = pane?.getBoundingClientRect();
@@ -91,8 +80,6 @@ const getOutOfViewBox = (container: Element, line: number): Box | undefined => {
   };
 };
 
-// A steep curve has left its level end tangent well before the head, so the head takes the
-// direction the curve has one head length back.
 const getHeadAngle = (bendX: number, fromY: number, toX: number, toY: number) => {
   const middleX = (bendX + toX) / 2;
   for (let progress = 0.99; progress > 0; progress -= 0.01) {
@@ -148,8 +135,6 @@ export const Connector = (props: ConnectorProps) => {
             const headX = left + LANE_HEAD_PX;
             const lane = `M ${headX} ${fromY} H ${laneX + LANE_CORNER_PX} Q ${laneX} ${fromY} ${laneX} ${fromY + LANE_CORNER_PX}`;
             const outputTop = outputView.top - origin.top;
-            // A line above the lines in view is past the top of its pane, which is where the
-            // source pane is, so its arrow ends as it enters the pane.
             return toY < outputTop
               ? {
                   name: end.name,
@@ -180,7 +165,6 @@ export const Connector = (props: ConnectorProps) => {
       );
     };
     update();
-    // A scroll changes a pane's lines many times in a frame, and each measuring lays the page out.
     let frame = 0;
     const schedule = () => {
       frame ||= requestAnimationFrame(() => {
@@ -191,7 +175,6 @@ export const Connector = (props: ConnectorProps) => {
     const observer = new ResizeObserver(schedule);
     for (const element of container.querySelectorAll("[data-pane], [data-pane] > *"))
       observer.observe(element);
-    // A pane may hold only its lines in view, which change as it scrolls.
     const lineObserver = new MutationObserver(schedule);
     for (const element of container.querySelectorAll("[data-pane]"))
       lineObserver.observe(element, { childList: true, subtree: true });

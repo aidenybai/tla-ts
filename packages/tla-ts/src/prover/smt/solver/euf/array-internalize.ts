@@ -42,8 +42,6 @@ interface VarData {
 
 const PACKED_EXPR_LIMIT = 2 ** 24;
 
-// The kind, the node and the select or its only index in one exact integer, when both
-// expressions are small enough.
 const getAxiomKey = (record: AxiomRecord) => {
   const node = record.node.owner;
   const select = record.select;

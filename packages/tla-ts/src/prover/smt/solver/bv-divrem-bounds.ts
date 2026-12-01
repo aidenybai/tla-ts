@@ -57,7 +57,6 @@ const mkBound = (manager: AstManager, target: number) => {
           );
 };
 
-// bv_util::mk_bv_divrem_bound: the clause b = 0 or bound, for a division or remainder by b.
 export const mkBvDivremBound = (manager: AstManager, term: number) => {
   if (manager.kinds[term] !== KIND_APP || !DIVREM_OPS.has(manager.getOp(term))) return [];
   const divisor = manager.getArg(term, 1);

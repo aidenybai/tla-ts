@@ -342,7 +342,6 @@ export class ProtoModel {
   private enumeratedTerms: RefVector;
   private freshEnumerations = new Map<number, TermEnumeration>();
   private nextValue = new Map<number, number>();
-  // array_factory::m_ranges: the ranges whose fresh value an array's fresh value is waiting for.
   private freshArrayRanges: number[] = [];
   private finiteSorts = new Set<number>();
   private universes: ObjMap<RefVector>;
@@ -351,7 +350,6 @@ export class ProtoModel {
   private evaluator: ModelEvaluator;
   private rewriter: Rewriter;
   private refCount = 0;
-  // A model, rather than the proto_model it was made from, takes its values from the manager.
   private isFinal = false;
   private isCompact = false;
   private seqFactory: SeqFactory | undefined;
@@ -372,7 +370,6 @@ export class ProtoModel {
     this.enumeratedTerms = new RefVector(manager);
     this.auxDecls = new ObjHashtable((decl) => manager.getDeclHash(decl));
     this.evaluator = new ModelEvaluator(manager, this);
-    // proto_model::eval leaves array equalities unexpanded, where a model's evaluator expands them.
     if (isProto) this.evaluator.setExpandArrayEqualities(false);
     this.rewriter = new Rewriter(manager, TACTIC_REWRITER_OPTIONS);
   }
@@ -390,7 +387,6 @@ export class ProtoModel {
     this.updateFuncInterp(decl, interp)?.release();
   }
 
-  // model_core::update_func_interp: the replaced interpretation goes to the caller.
   updateFuncInterp(decl: number, interp: FuncInterp) {
     const old = this.funcInterps.get(decl);
     if (old === undefined) {
@@ -401,8 +397,6 @@ export class ProtoModel {
     return old;
   }
 
-  // add_rec_funs: a recursive function without an interpretation takes its definition, whose
-  // variables a function interpretation numbers from the first argument.
   addRecFuns() {
     const manager = this.manager;
     for (const def of manager.recFunDefs.values()) {
@@ -476,7 +470,6 @@ export class ProtoModel {
     this.evaluator.setModelCompletion(isModelCompletion);
   }
 
-  // model::unfold_as_array: the array an as-array denotes, from its function's interpretation.
   unfoldAsArray(expr: number) {
     const manager = this.manager;
     if (!manager.isApp(expr) || !isAsArray(manager, manager.decls[expr])) return expr;
@@ -620,8 +613,6 @@ export class ProtoModel {
     return this.mkValue(0, sort);
   }
 
-  // array_factory::mk_array_interp: as-array of a fresh function, whose interpretation the caller
-  // fills in.
   private mkArrayInterp(sort: number) {
     const manager = this.manager;
     const domain = manager.getSortParameters(sort).slice(0, -1);
@@ -633,8 +624,6 @@ export class ProtoModel {
     return { value, interp };
   }
 
-  // array_factory::get_fresh_value. Z3 falls back to two fresh indexes when the range has no fresh
-  // value; that case is left to the caller as a failure.
   private getFreshArrayValue(sort: number) {
     const manager = this.manager;
     if (this.getValueSet(sort).size === 0) return this.getSomeValue(sort);
@@ -762,7 +751,6 @@ export class ProtoModel {
     return [...this.values.keys()].filter((sort) => this.manager.isUninterpretedSort(sort));
   }
 
-  // A registered universe keeps its order, as model::get_universe does.
   getKnownUniverse(sort: number): number[] {
     return [...(this.universes.get(sort)?.items ?? this.values.get(sort) ?? [])];
   }
@@ -771,9 +759,6 @@ export class ProtoModel {
     for (const decl of this.funcDecls) this.funcInterps.get(decl)?.compress();
   }
 
-  // model::compress, which get-model and get-value apply, unlike the compress of a proto_model: it
-  // inlines the skolem functions and the arrays that the other interpretations use, and drops the
-  // skolem declarations that none uses.
   compact() {
     if (this.isCompact) return;
     const manager = this.manager;
@@ -869,7 +854,6 @@ export class ProtoModel {
     this.isCompact = true;
   }
 
-  // can_inline_def: an interpretation that more than one other uses is inlined when it is small.
   private canInlineDef(decl: number, occurCounts: Map<number, number>) {
     if ((occurCounts.get(decl) ?? 0) <= 1) return true;
     const interp = this.funcInterps.get(decl);
@@ -888,7 +872,6 @@ export class ProtoModel {
     return true;
   }
 
-  // model::cleanup_expr: the result comes with a reference, which the caller releases.
   private compactExpr(
     rewriter: Rewriter,
     expr: number,
@@ -902,7 +885,6 @@ export class ProtoModel {
     const todo = [expr];
     while (todo.length > 0) {
       const current = todo[todo.length - 1];
-      // A numeral carries its value, so the rewriter keeps every constant as it is.
       if (
         manager.kinds[current] !== KIND_APP ||
         (manager.getNumArgs(current) === 0 && !isAsArray(manager, manager.decls[current]))
@@ -1042,7 +1024,6 @@ export class ProtoModel {
     trail.reset();
   }
 
-  // The last constant takes the place of a removed one.
   unregisterDecl(decl: number) {
     const value = this.constInterps.get(decl);
     if (value !== undefined) {
@@ -1132,7 +1113,6 @@ const isAsArray = (manager: AstManager, decl: number) =>
 const isArrayMap = (manager: AstManager, decl: number) =>
   manager.funcDecls[decl].family === FAMILY_ARRAY && manager.funcDecls[decl].op === OP_ARRAY_MAP;
 
-// for_each_expr: each distinct subterm, after its arguments.
 const forEachExpr = (manager: AstManager, expr: number, visit: (term: number) => void) => {
   const visited = new Set<number>();
   const walk = (term: number) => {
@@ -1145,8 +1125,7 @@ const forEachExpr = (manager: AstManager, expr: number, visit: (term: number) =>
   walk(expr);
 };
 
-// top_sort: each declaration comes after the ones its interpretation uses. Like Z3's, it never pops
-// the path stack, so the declarations of a cycle get partitions of their own.
+// Z3 never pops the path stack, so a cycle's declarations get partitions of their own.
 class DeclTopSort {
   readonly sorted: number[] = [];
   readonly partitions = new Map<number, number>();

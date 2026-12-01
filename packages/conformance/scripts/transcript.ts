@@ -50,7 +50,6 @@ interface MarkerSplit {
   offset: number;
 }
 
-// A message can embed another's full text, so its markers can open mid-line.
 const splitAtMarkers = (line: string) =>
   [...line.matchAll(MARKER)].reduce<MarkerSplit>(
     (state, match) => ({

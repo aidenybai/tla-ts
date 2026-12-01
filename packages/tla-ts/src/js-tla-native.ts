@@ -31,18 +31,11 @@ import {
   valuesEqual,
 } from "./values";
 
-// ESNative's operators on a lowered model's values (see typescript/spec/native.ts), which tla-ts
-// runs natively where their operands are the common ones, and through the module's TLA+ otherwise,
-// while TLC always runs the TLA+. Each native case gives the value the TLA+ gives: Numbers are
-// ESNumber's records, of which only integers of kind "int" run natively, strings are sequences of
-// code units, and a native case that meets anything it doesn't know falls back.
-
 type CallReplaced = (name: string, args: Value[], context: Context | undefined) => Value;
 
 const isFunction = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
-// A record's field, or undefined where the value isn't a record that has it.
 const getField = (value: Value | undefined, field: string) => {
   if (!isFunction(value)) return undefined;
   const domain = value.domain;
@@ -60,12 +53,9 @@ const getType = (value: Value | undefined) => {
 const getList = (value: Value | undefined) =>
   value === undefined ? undefined : getSequenceElements(value);
 
-// A finite function's elements as a tuple, or undefined for any other value, so that a lazy
-// function falls back to the TLA+ rather than being applied here.
 const getTuple = (value: Value | undefined) =>
   isFunction(value) ? getSequenceElements(value) : undefined;
 
-// The records of one literal, with the fields in the order TLA+ writes them, which tla-ts keeps.
 const createShape = (written: string[]) => {
   let names: string[] | undefined;
   let order: number[] | undefined;
@@ -98,7 +88,6 @@ interface Shapes {
   descriptor: Shape;
 }
 
-// A check's string order sorts a shape's fields, so each check makes its own shapes.
 const createShapes = (): Shapes => ({
   number: createShape(["k", "neg", "i", "m", "e"]),
   value: createShape(["type", "value"]),
@@ -109,7 +98,6 @@ const createShapes = (): Shapes => ({
   descriptor: createShape(["value", "writable", "get", "set", "enumerable", "configurable"]),
 });
 
-// ESNumber's IntLimit: a Number of kind "int" is an integer strictly within it.
 const INT_LIMIT = 1073741824;
 
 const createNumber = (shapes: Shapes, number: Value) => shapes.value(["number", number]);
@@ -119,7 +107,6 @@ const createNegativeZero = (shapes: Shapes) =>
   createNumber(shapes, shapes.number(["nzero", true, 0, createTuple([]), 0]));
 const createBool = (shapes: Shapes, isTrue: boolean) => shapes.value(["boolean", isTrue]);
 const createBail = (shapes: Shapes) => shapes.type(["bail"]);
-// LArray of a list of lowered values, or undefined where one isn't a lowered value.
 const createArray = (shapes: Shapes, elements: Value[]) =>
   elements.some((element) => getType(element) === undefined)
     ? undefined
@@ -127,11 +114,9 @@ const createArray = (shapes: Shapes, elements: Value[]) =>
       ? createBail(shapes)
       : shapes.array(["larray", createTuple(elements)]);
 
-// IntV(n) for an integer n, where it's an "int" Number, or undefined.
 const toInt = (shapes: Shapes, int: number) =>
   -INT_LIMIT < int && int < INT_LIMIT ? createInt(shapes, int) : undefined;
 
-// The integer of a Number of kind "int", or undefined for any other value.
 const getInt = (value: Value | undefined) => {
   if (getType(value) !== "number") return undefined;
   const number = getField(value, "value");
@@ -148,7 +133,6 @@ const getUnits = (text: string) =>
 let lengthUnits: Value | undefined;
 let sizeUnits: Value | undefined;
 
-// ToBooleanValue of a value of a type other than bigint, or undefined.
 const getTruth = (value: Value) => {
   const type = getType(value);
   if (type === "undefined" || type === "null") return false;
@@ -169,10 +153,8 @@ const getTruth = (value: Value) => {
         : undefined;
 };
 
-// LTruthy, or undefined where ToBooleanValue would look further.
 const getTruthy = (value: Value) => (COMPOSITES.has(getType(value) ?? "") ? true : getTruth(value));
 
-// The value of a key of a lowered object's vals, or LBail.
 const getProperty = (shapes: Shapes, object: Value, key: Value) => {
   const values = getField(object, "vals");
   if (!isFunction(values)) return undefined;
@@ -180,11 +162,9 @@ const getProperty = (shapes: Shapes, object: Value, key: Value) => {
   return index === -1 ? createBail(shapes) : values.range[index];
 };
 
-// [o EXCEPT !.vals[k] = v] for a key that o's vals has.
 const setProperty = (object: Value, key: Value, value: Value) =>
   updateFunction(object, ["vals", key], 0, () => value);
 
-// IsStrictlyEqual of two primitives, or undefined for Numbers other than "int" ones.
 const isStrictlyEqual = (left: Value, right: Value) => {
   const leftType = getType(left);
   if (leftType !== getType(right)) return false;
@@ -194,14 +174,11 @@ const isStrictlyEqual = (left: Value, right: Value) => {
   return leftInt === undefined || rightInt === undefined ? undefined : leftInt === rightInt;
 };
 
-// Whether a list of primitives has an element SameValueZero to another, which for primitives is
-// IsStrictlyEqual but on NaN and -0, or undefined where a Number other than an "int" one decides.
 const hasElement = (list: Value[], element: Value) => {
   const sames = list.map((inner) => isStrictlyEqual(inner, element));
   return sames.includes(true) ? true : sames.includes(undefined) ? undefined : false;
 };
 
-// The elements of a list that test keeps, or undefined where test can't tell for one.
 const keepElements = (list: Value[], test: (element: Value) => boolean | undefined) => {
   const tests = list.map(test);
   return tests.includes(undefined) ? undefined : list.filter((_, index) => tests[index]);
@@ -210,7 +187,6 @@ const keepElements = (list: Value[], test: (element: Value) => boolean | undefin
 const createSet = (shapes: Shapes, elements: Value[] | undefined) =>
   elements && shapes.array(["lset", createTuple(elements)]);
 
-// NumberOperation of two "int" Numbers, where its result is an "int" Number or -0.
 const getArithmetic = (shapes: Shapes, operator: Value, left: number, right: number) => {
   if (operator === "+") return toInt(shapes, left + right);
   if (operator === "-") return toInt(shapes, left - right);
@@ -245,11 +221,9 @@ const getRelation = (operator: Value, left: number, right: number) =>
           ? left >= right
           : undefined;
 
-// The results of a callback on a list's elements and their indices, in order.
 const getResults = (shapes: Shapes, elements: Value[], callback: OperatorValue) =>
   elements.map((element, index) => callback.call([element, createInt(shapes, index)]));
 
-// The index of the first result that bails or fails test, or -1; undefined where test can't tell.
 const findStop = (results: Value[], test: (truth: boolean) => boolean) => {
   for (let index = 0; index < results.length; index++) {
     if (getType(results[index]) === "bail") return index;
@@ -260,7 +234,6 @@ const findStop = (results: Value[], test: (truth: boolean) => boolean) => {
   return -1;
 };
 
-// LRelative: an index of slice, or -1 where it isn't an "int" Number or undefined.
 const getRelative = (value: Value, length: number, fallback: number) => {
   const type = getType(value);
   if (type === "undefined") return fallback;
@@ -272,10 +245,8 @@ const getRelative = (value: Value, length: number, fallback: number) => {
 const isOperator = (value: Value): value is OperatorValue =>
   typeof value === "object" && value.kind === "Operator";
 
-// An argument's value, or undefined for an operator.
 const getValue = (arg: Value) => (isOperator(arg) ? undefined : arg);
 
-// An operator that runs natively, or through its TLA+ where evaluate gives undefined.
 const createDefine =
   (callReplaced: CallReplaced) =>
   (
@@ -291,13 +262,9 @@ const createDefine =
     evaluateBinary: undefined,
   });
 
-// The code units that StringUnits gives the characters a TLA+ string can hold.
 const isStringCharacter = (code: number) =>
   (code >= 32 && code <= 126) || code === 9 || code === 10 || code === 12 || code === 13;
 
-// The operators of a JS.tla program's module that convert TLA+ values to JS.tla's: StringUnits,
-// a string's code units, and a model's SetToSeq, a set's elements in the order CHOOSE takes them,
-// which for a normalized set is the order it holds them in.
 export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
@@ -319,7 +286,6 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
 export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
-  // An operator of values, which falls back where an argument is an operator.
   const defineValues = (
     name: string,
     arity: number,
@@ -330,7 +296,6 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
         ? undefined
         : evaluate(args.filter((arg): arg is Value => !isOperator(arg))),
     );
-  // Every and some, which stop at the first result that bails or fails test.
   const defineStop = (name: string, test: (truth: boolean) => boolean, isAll: boolean) =>
     define(name, 2, (args) => {
       const callback = args[1];
@@ -609,12 +574,10 @@ export const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[
 const PLUS = 43;
 const MINUS = 45;
 
-// ESBigNat's limbs, of 15 bits each, lowest first.
 const BN_BASE = 32768;
 const LIMB = BigInt(BN_BASE);
 const MAX_MANTISSA = 2n ** 53n;
 
-// The mantissa that a canonical Number's limbs spell, or undefined where they aren't a BigNat's.
 const getMantissa = (limbs: Value[]) => {
   if (limbs.length === 0 || limbs.at(-1) === 0) return undefined;
   if (!limbs.every((limb) => typeof limb === "number" && Number.isInteger(limb) && limb >= 0)) {
@@ -631,14 +594,10 @@ const getMantissa = (limbs: Value[]) => {
 
 interface Finite {
   isNegative: boolean;
-  // The value is (-1)^isNegative * mantissa * 2^exponent, with an odd mantissa.
   mantissa: bigint;
   exponent: number;
 }
 
-// The parts of a Number of kind "int" or "fin" in ESNumber's canonical form other than zero, or
-// undefined for any other value, among them 0, -0, NaN, and the infinities, which the TLA+ may give
-// back as they are.
 const getFinite = (value: Value | undefined): Finite | undefined => {
   const kind = getField(value, "k");
   const isNegative = getField(value, "neg");
@@ -663,7 +622,6 @@ const getFinite = (value: Value | undefined): Finite | undefined => {
   }
   if (!Number.isInteger(exponent) || mantissa > MAX_MANTISSA || exponent < -1074) return undefined;
   if (exponent + mantissa.toString(2).length > 1024) return undefined;
-  // A "fin" Number is never an integer that "int" holds.
   if (exponent >= 0 && exponent + mantissa.toString(2).length <= 30) return undefined;
   return { isNegative, mantissa, exponent };
 };
@@ -674,14 +632,9 @@ const getTrailingZeros = (value: bigint) => {
   return zeros;
 };
 
-// The double that the parts give, exactly.
 const getDouble = (finite: Finite) =>
   (finite.isNegative ? -1 : 1) * Number(finite.mantissa) * 2 ** finite.exponent;
 
-// The record of a double in ESNumber's canonical form, as the TLA+ builds it afresh for any finite
-// result other than 0 or -0: NumIntNum for an integer strictly within 2^30, and MkNum("fin", ...)
-// of its odd mantissa otherwise. Undefined for 0, -0, NaN, and the infinities, which the TLA+ gives
-// as constants that print their fields in another order.
 const createNumberRecord = (shapes: Shapes, value: number) => {
   if (!Number.isFinite(value) || value === 0) return undefined;
   if (Number.isInteger(value) && Math.abs(value) < INT_LIMIT) {
@@ -706,8 +659,6 @@ const createNumberRecord = (shapes: Shapes, value: number) => {
   ]);
 };
 
-// A binary operation on two Numbers natively, where both are finite and nonzero and the double
-// that JavaScript computes, which IEEE 754 rounds as ESNumber does, is finite and nonzero.
 const defineFinite = (
   define: ReturnType<typeof createDefine>,
   shapes: Shapes,
@@ -722,8 +673,6 @@ const defineFinite = (
       : createNumberRecord(shapes, compute(getDouble(left), getDouble(right)));
   });
 
-// base ** n for an integer n from 1 to 2200, as PowFinite gives it exactly, where the power's
-// mantissa fits a double without rounding.
 const getPower = (base: Finite, power: number) => {
   const mantissa = base.mantissa ** BigInt(power);
   const exponent = base.exponent * power;
@@ -731,11 +680,6 @@ const getPower = (base: Finite, power: number) => {
   return getDouble({ isNegative: base.isNegative && power % 2 === 1, mantissa, exponent });
 };
 
-// ESNumber's operators that tla-ts runs natively, while TLC runs the module's TLA+. StrToNum reads
-// a string of an optional sign and decimal digits whose nonzero value is below 2^30 as
-// NumIntNum(value), the record StringToNumber builds for it, and falls back for any other string.
-// A zero falls back because StringToNumber gives the constant PosZero or NegZero, which TLC
-// normalizes, so it prints its fields in another order.
 export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
@@ -764,14 +708,12 @@ export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] =
       const power = getField(getValue(args[1]), "i");
       if (base === undefined || getField(getValue(args[1]), "k") !== "int") return undefined;
       if (typeof power !== "number" || power < 1 || power > 2200) return undefined;
-      // PowFinite computes exactly only where n * BNBitLength(NumMag(base)) <= 2200.
       const magnitude = base.exponent >= 0 ? base.mantissa << BigInt(base.exponent) : base.mantissa;
       const isInt = getField(getValue(args[0]), "k") === "int";
       if (power * (isInt ? magnitude : base.mantissa).toString(2).length > 2200) return undefined;
       const result = getPower(base, power);
       return result === undefined ? undefined : createNumberRecord(shapes, result);
     }),
-    // MathFloor gives an integral Number back as it is, so only a fraction runs natively.
     define("MathFloor", 1, (args) => {
       const value = getFinite(getValue(args[0]));
       return value === undefined || value.exponent >= 0
@@ -818,8 +760,6 @@ const multiplySmall = (limbs: number[], factor: number) => {
   return createTuple(product);
 };
 
-// BNCarryFrom adds two of BNColumn's sums and a carry, which stay below 2^31, as TLC's integers
-// must, for at most 2^14 products a column.
 const MOST_COLUMN_PRODUCTS = 16_384;
 
 export const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] => {
@@ -950,13 +890,10 @@ export const createEsBigNatOperators = (callReplaced: CallReplaced): Builtin[] =
 
 const isLazyFunction = (value: Value) => typeof value === "object" && value.kind === "LazyFunction";
 
-// JS.tla's HeapPageSize and NamedBucket.
 const HEAP_PAGE_SIZE = 256;
 const NAMED_BUCKET = -1;
-// The units of "4294967295", 2^32 - 1, the least integer that isn't an array index.
 const INDEX_LIMIT = [52, 50, 57, 52, 57, 54, 55, 50, 57, 53];
 
-// Whether units of digits are below INDEX_LIMIT, as DigitsBelow orders them.
 const isBelowIndexLimit = (units: number[]) => {
   if (units.length !== INDEX_LIMIT.length) return units.length < INDEX_LIMIT.length;
   const index = units.findIndex((unit, position) => unit !== INDEX_LIMIT[position]);
@@ -966,8 +903,6 @@ const isBelowIndexLimit = (units: number[]) => {
 const isIntegers = (values: Value[]): values is number[] =>
   values.every((value) => typeof value === "number");
 
-// The units of a key that IsArrayIndex holds for, an empty list for a key it doesn't hold for,
-// or undefined where the key isn't a record with a type or a string's units aren't all integers.
 const getIndexUnits = (key: Value | undefined) => {
   const type = getType(key);
   if (type === undefined) return undefined;
@@ -982,8 +917,6 @@ const getIndexUnits = (key: Value | undefined) => {
     : [];
 };
 
-// The code units of the strings NumToString gives: decimal digits, "+", "-", ".", "e", and the
-// letters of "NaN" and "Infinity".
 const NUMBER_STRING_UNITS = new Set([
   ...Array.from({ length: 10 }, (_, index) => 48 + index),
   43,
@@ -1000,8 +933,6 @@ const NUMBER_STRING_UNITS = new Set([
   121,
 ]);
 
-// The integer that units spell where they are NumToString's form of an integer below 2^30 other
-// than 0, or undefined.
 const getCanonicalInteger = (units: number[]) => {
   const isNegative = units[0] === MINUS;
   const digits = isNegative ? units.slice(1) : units;
@@ -1012,7 +943,6 @@ const getCanonicalInteger = (units: number[]) => {
   return isNegative ? -value : value;
 };
 
-// The bucket of an object's props that PropBucket gives a key of these units.
 const getBucket = (units: number[]) =>
   units.length === 0
     ? NAMED_BUCKET
@@ -1020,19 +950,14 @@ const getBucket = (units: number[]) =>
       ? 0
       : units.slice(0, -2).reduce((value, unit) => value * 10 + unit - 48, 0);
 
-// The value of one of the runtime's CONSTANTS as its TLA+ reads it, which the check keys by the
-// name and the module that declares it, or undefined where the configuration binds it to an
-// expression rather than a value. An INSTANCE copies the TLA+ of the runtime's operators instead.
 const getConstant = (context: Context | undefined, name: string) =>
   context?.environment.constants.get(`${name}@ESRuntime`);
 
-// A heap page's record at a slot, of which a canonical page makes only that one.
 const getPageEntry = (page: Value | undefined, slot: number) => {
   if (page === undefined || !isCanonicalPage(page)) return getTuple(page)?.[slot];
   return slot < page.records.length ? getPageRecord(page, slot) : undefined;
 };
 
-// The record of a heap's pages at an index, HeapGet(h, i), or undefined.
 const getHeapEntry = (pages: Value | undefined, index: Value) =>
   typeof index === "number" && Number.isInteger(index) && index >= 1
     ? getPageEntry(
@@ -1041,8 +966,6 @@ const getHeapEntry = (pages: Value | undefined, index: Value) =>
       )
     : undefined;
 
-// OrdinaryGetOwnProperty(o, k): the descriptor of k in o's props, or absent, or undefined where o
-// or k isn't one the TLA+ reads without failing.
 const getOwnDescriptor = (
   object: Value | undefined,
   key: Value | undefined,
@@ -1059,8 +982,6 @@ const getOwnDescriptor = (
     : absent;
 };
 
-// The classes of the objects that the compiled spec reads and writes through the ordinary internal
-// methods alone.
 const ORDINARY_CLASSES = new Set(["ordinary", "immutableProto"]);
 
 const isOrdinaryObject = (record: Value | undefined): record is FunctionValue => {
@@ -1068,11 +989,9 @@ const isOrdinaryObject = (record: Value | undefined): record is FunctionValue =>
   return typeof kind === "string" && ORDINARY_CLASSES.has(kind);
 };
 
-// The TLA+ boolean of JS.tla's True or False, or undefined for another value.
 const getBoolean = (value: Value | undefined) =>
   getType(value) === "boolean" ? getField(value, "value") : undefined;
 
-// IsDataDescriptor(d), or undefined where d lacks a field that it reads.
 const isDataDescriptor = (descriptor: Value, absent: Value) => {
   const value = getField(descriptor, "value");
   const writable = getField(descriptor, "writable");
@@ -1081,9 +1000,6 @@ const isDataDescriptor = (descriptor: Value, absent: Value) => {
     : !isEqualLikeTlc(value, absent) || !isEqualLikeTlc(writable, absent);
 };
 
-// Whether OrdinarySetWithOwnDescriptor of a key that the receiver doesn't hold, from its prototype,
-// reaches CreateDataProperty through a chain of ordinary objects, none of which holds the key but
-// as a writable data property.
 const isChainWritable = (
   pages: Value | undefined,
   proto: Value | undefined,
@@ -1107,7 +1023,6 @@ const isChainWritable = (
   return getType(current) === "null";
 };
 
-// PutProp(o, k, d) of a key in the bucket of these units, which o's props don't hold.
 const putNewProp = (record: Value, key: Value, units: number[], descriptor: Value) => {
   const props = getField(record, "props");
   const keys = getTuple(getField(record, "keys"));
@@ -1128,7 +1043,6 @@ const putNewProp = (record: Value, key: Value, units: number[], descriptor: Valu
     : withProps;
 };
 
-// SetO(s, v, o) as the compiled spec defines it, for the object at an index.
 const setObject = (state: Value, id: number, record: Value) => {
   const written = getField(state, "written");
   const mark = getField(getField(state, "writeMark"), "objects");
@@ -1149,9 +1063,6 @@ interface Assigned {
   index: number;
 }
 
-// AssignKeys(s, to, from, ks) over the keys up to the first that isn't absent from an ordinary
-// source, one it doesn't hold as enumerable, or a data property it holds as enumerable that an
-// ordinary target doesn't hold and takes as a new one: the state then, and that key's index.
 const assignKeys = (
   shapes: Shapes,
   state: Value,
@@ -1208,17 +1119,12 @@ const assignKeys = (
 
 const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
 
-// Ok(s, v), whose completion's target is Empty.
 const createOk = (shapes: Shapes, state: Value, value: Value, empty: Value) =>
   shapes.ok([state, shapes.completion(["normal", value, empty])]);
 
-// E(s, e), the environment at an index of a state's envs, or undefined.
 const getEnvironment = (state: Value, index: Value) =>
   getHeapEntry(getField(getField(state, "envs"), "pages"), index);
 
-// The descriptor that an object environment's object holds of a name as its own property, where
-// the object is ordinary, so that HasProperty and GetV read it through OrdinaryGetOwnProperty, or
-// undefined. A proxy or any other exotic object, such as a host's, runs the TLA+.
 const getObjectDescriptor = (shapes: Shapes, state: Value, environment: Value, name: Value) => {
   const object = getHeapEntry(
     getField(getField(state, "objs"), "pages"),
@@ -1234,8 +1140,6 @@ interface BindingConstants {
   absent: Value;
 }
 
-// HasBinding(s, e, name) where e is a declarative environment, a global one whose declarative
-// part or object holds name, or an object one without a with statement whose object holds it.
 const getHasBinding = (
   shapes: Shapes,
   state: Value,
@@ -1317,9 +1221,6 @@ const getImportValue = (
     : createOk(shapes, state, value, constants.empty);
 };
 
-// GetBindingValue(s, e, name, strict) where name is an initialized binding of a declarative
-// environment, or a module's import of one, or a data property that an object environment's
-// object, or a global one's, holds as its own.
 const getBindingValue = (
   shapes: Shapes,
   state: Value,
@@ -1366,8 +1267,6 @@ const getBindingValue = (
     : undefined;
 };
 
-// The constants that the runtime's TLA+ reads, where it compares descriptors with Absent, which can
-// fail only where Absent isn't an untyped model value.
 const getBindingConstants = (context: Context): BindingConstants | undefined => {
   const empty = getConstant(context, "Empty");
   const absent = getConstant(context, "Absent");
@@ -1379,8 +1278,6 @@ const getBindingConstants = (context: Context): BindingConstants | undefined => 
     : { empty, absent };
 };
 
-// A lazy builtin that reads its arguments' expressions as the TLA+ reads them, and falls back with
-// the values it has read and the rest as lazy arguments.
 const createLazyOperator = (
   callReplaced: CallReplaced,
   name: string,
@@ -1412,8 +1309,6 @@ const createLazyOperator = (
 const getLazyArguments = (args: Expression[], from: number, context: Context) =>
   args.slice(from).map((arg) => getLazyArgument(arg, context));
 
-// HasBinding or GetBindingValue, which reads its state and environment as E(s, e) reads them, as
-// it applies them, then the name, and never strict where it runs natively.
 const createBindingOperator = (
   callReplaced: CallReplaced,
   shapes: Shapes,
@@ -1449,8 +1344,6 @@ const createBindingOperator = (
     );
   });
 
-// Whether a name equals the code units, as TLC compares a tuple with another, by length and then by
-// each element up to the first that differs, or undefined where TLC could fail to compare them.
 const isSameUnits = (name: Value | undefined, units: number[]) => {
   const elements = getTuple(name);
   if (elements === undefined) return undefined;
@@ -1574,8 +1467,6 @@ const getIdentifierValue = (
   return undefined;
 };
 
-// IdentifierValue reads strict only where it resolves name through a reference, which a literal
-// TRUE or FALSE gives without failing.
 const isBooleanLiteral = (expression: Expression) =>
   expression.kind === "Identifier" && (expression.name === "TRUE" || expression.name === "FALSE");
 
@@ -1624,11 +1515,6 @@ const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
     );
   });
 
-// JS.tla's operators on its heap and property keys that tla-ts runs natively, while TLC runs the
-// runtime's TLA+: HeapGet, a heap's record at an index, IsArrayIndex, PropBucket, the bucket of an
-// object's props that holds a key, and CanonicalNumericIndexString, which gives Undefined for a
-// string NumToString can't give and a nonzero integer's Number for its canonical string. Each falls
-// back where its operands aren't the common ones.
 export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   const shapes = createShapes();
@@ -1645,8 +1531,6 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       arity: 2,
       isLazy: true,
       evaluate: (args, context) => callReplaced("HeapGet", args, context),
-      // HeapGet's TLA+ reads h.pages, then i, as it applies them, which keeps the functions they
-      // build lazy, and fails on h.pages before it reads i.
       evaluateLazy: (args, context) => {
         const lazyContext = toKeepLazyContext(context);
         const heap = evaluate(args[0], lazyContext);
@@ -1673,7 +1557,6 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       const units = getIndexUnits(getValue(args[0]));
       return units === undefined ? undefined : getBucket(units);
     }),
-    // OrdinaryGetOwnProperty(o, k): the descriptor of k in o's props, or Absent.
     define("OrdinaryGetOwnProperty", 2, (args, context) =>
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
@@ -1702,8 +1585,6 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
             }
             if ((bits & 1) === 0) continue;
           }
-          // A canonical page's record that it hasn't made differs from its source only in its refs'
-          // ids, which this doesn't read.
           const object = records[slot] ?? canonical?.sources[slot];
           const objectClass = getField(object, "class");
           if (typeof objectClass !== "string") return undefined;
@@ -1717,8 +1598,6 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return createOk(shapes, state, shapes.type(["undefined"]), empty);
     }),
-    // HostTimeIn(values): FALSE where each value is a record without a host field, whose field
-    // names TLC finds unequal to HostTime's before it compares any field's value.
     define("HostTimeIn", 1, (args) => {
       const values = getTuple(getValue(args[0]));
       if (values === undefined) return undefined;
@@ -1729,8 +1608,6 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return false;
     }),
-    // AssignKeys(s, to, from, ks), natively up to a key that it reads otherwise, from which the
-    // TLA+ runs with the state that the keys before it gave.
     define("AssignKeys", 4, (args, context) => {
       const state = getValue(args[0]);
       const to = getValue(args[1]);
@@ -1760,9 +1637,6 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     createNamespaceGet(callReplaced, shapes),
     createIdentifierValue(callReplaced, shapes),
-    // KeyIndex(list, v): the first index of the list whose entry isn't Empty and is SameValueZero to
-    // v, or 0, where each entry it reaches compares exactly: a Number of kind "int" against
-    // another, or a value of another type of JS.tla's, which SameValueZero compares as it is.
     define("KeyIndex", 2, (args, context) => {
       const list = getTuple(getValue(args[0]));
       const value = getValue(args[1]);
@@ -1791,8 +1665,6 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
   ];
 };
 
-// The types of JS.tla's values that SameValueZero compares as they are, but for Numbers, and whose
-// fields hold only integers and sequences of them, which compare without failing.
 const COMPARED_TYPES = new Set([
   "undefined",
   "null",

@@ -68,64 +68,26 @@ export interface JsTlaSpec {
   regions: ProgramRegion[];
   loadModule: (name: string) => string | undefined;
   preparedModules: PreparedModule[];
-  // The characters of the text of the program's code, which prints only on demand.
   codeLength: number;
 }
 
 export interface JsTlaSteps {
-  // The steps, or what makes them of the program's files, numbered from 1 as its code numbers them.
   steps: string | ((files: readonly ProgramFile[]) => string);
   entries: readonly string[];
-  // The text of other modules the steps extend, whose reads of the runtime the spec keeps.
   reads?: string;
-  // Whether the host is test262's, which loads every file of code as an ES module rather than as
-  // Node does, and whose global has $262, which a new context's has none of (DefineContextHost262).
   isTest262Host?: boolean;
-  // The files that an import() of a computed string may load, which the program compiles though
-  // no literal names them, as test262's fixtures beside a test: an import() of "./" and one's name
-  // from a file in its directory loads it, and of a name that no file of the directory has
-  // rejects.
   candidates?: readonly string[];
-  // The modules besides the runtime that the code extends, and the assumptions after its steps.
   extensions?: readonly string[];
   assumptions?: readonly string[];
 }
 
-// The most characters of a program's TLA+ code that a check parses, past which parsing alone would
-// pass 80% of Node's default heap, which Node 26 gives this machine as 4,192 MB
-// (v8.getHeapStatistics().heap_size_limit), 3,354 MB. A check that runs out of the heap within the
-// bound stops with a TlaHeapLimitError (see cli.ts), so the bound only stops early a program whose
-// parse would. The heap that compiling Effect's modules and parsing their code use before a
-// collection, as --trace-gc gives it, and the heap left after the largest, at a load of 30:
-//
-//                           characters   used       left
-//   Effect.ts               13.9 million    847 MB     618 MB
-//   Schema.ts               36.4 million  2,016 MB     982 MB
-//   Arbitrary.ts            40.0 million  2,360 MB   1,218 MB
-//   Config.ts               44.4 million  2,477 MB   1,476 MB
-//   RequestResolver.ts      47.3 million  2,551 MB   1,219 MB
-//   index.ts                61.9 million  3,644 MB   3,456 MB
-//
-// The heap used grows 75 MB a million characters past RequestResolver.ts's, as index.ts's does,
-// which reaches 3,354 MB at 58 million.
 const MOST_CODE_CHARACTERS = 55_000_000;
 
-// A program's definitions with each one whose text is another's but for its name and the names of
-// definitions merged before it merged into the first, but for the hooks, which the config names,
-// and with each literal sequence of numbers, such as a name's code units, a definition of its own,
-// so that a check reads each one once. A sequence of the code units of characters that a TLA+
-// string can hold is that string's units.
 const getStringUnits = (units: readonly number[]) => {
   const text = units.map((unit) => String.fromCharCode(unit)).join("");
   return isTlaString(text) ? apply("StringUnits", [string(text)]) : undefined;
 };
 
-// A long sequence of code units as runs of consecutive code points, the first of each and the code
-// unit where each ends, which CodeUnitsOfRuns makes the units of as a function: a few numbers that
-// TLA+ reads in place of a tuple of millions, as a string of every character of a Unicode property
-// holds. Each run's code points are all below 65536 or all from there, so that each takes one code
-// unit or two; a surrogate pair is one code point and a lone surrogate one code unit, which the
-// runs encode back to the units they came from.
 const getUnitRuns = (units: readonly number[]) => {
   if (units.length < 4096 || units.some((unit) => unit > 0xffff)) return undefined;
   const starts: number[] = [];
@@ -150,15 +112,12 @@ const getUnitRuns = (units: readonly number[]) => {
     : apply("CodeUnitsOfRuns", [tuple(starts.map(num)), tuple(ends.map(num))]);
 };
 
-// A long sequence of code units as its text's source string and the units that the string holds as
-// "?" (see getPatchedUnits), where that's shorter than the sequence.
 const getLongUnits = (units: readonly number[], sequence: string) => {
   if (units.length < 4096) return undefined;
   const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
   return printCodeExpression(patched).length < sequence.length ? patched : undefined;
 };
 
-// The units of a literal sequence of numbers, as the definition of its own that reads them.
 const getUnitsDefinition = (unitsName: string, sequence: string) => {
   const units = (sequence.match(/\d+/g) ?? []).map(Number);
   return defineOperator(
@@ -171,8 +130,6 @@ const getUnitsDefinition = (unitsName: string, sequence: string) => {
   );
 };
 
-// A node with the name of a hook, which the program's code takes the place of, as the program's
-// own, or a literal N or SV of a string as its units, as foldNames makes them.
 const foldNode = (expression: Expression): Expression => {
   if (expression.kind === "Identifier" && HOOKS.has(expression.name)) {
     expression.name = `Program${expression.name}`;
@@ -197,22 +154,17 @@ const foldNode = (expression: Expression): Expression => {
 
 const HOOK_NAMES = new RegExp(`\\b(?:${[...HOOKS.keys()].join("|")})\\b`, "g");
 
-// Whether an expression is a literal sequence of numbers, which compact makes a definition of its
-// own.
 const isUnits = (expression: Expression) =>
   expression.kind === "Tuple" &&
   expression.elements.length > 0 &&
   expression.elements.every((element) => element.kind === "Number");
 
-// A definition of the program's code with the capitalized words that name definitions in its text,
-// and those of its body outside strings, which it reads.
 interface NamedDefinition {
   definition: CodeDefinition;
   names: string[];
   reads: string[];
 }
 
-// The words of a definition of a tree whose body walkCode visits.
 const getTreeWords = (definition: CodeDefinition) => {
   const named: NamedDefinition = { definition, names: [], reads: [] };
   const tree = definition.tree;
@@ -228,7 +180,6 @@ const visitWord = (named: NamedDefinition) => (name: string, isInString: boolean
   if (!isInString) named.reads.push(name);
 };
 
-// The words of a definition of text.
 const getTextWords = (definition: CodeDefinition) => {
   const named: NamedDefinition = { definition, names: [], reads: [] };
   forEachTextName(definition.text ?? "", (name) => named.names.push(name));
@@ -238,15 +189,10 @@ const getTextWords = (definition: CodeDefinition) => {
   return named;
 };
 
-// The program's definitions with their hooks and literals folded, each that reads the same as one
-// before it merged into that one, and each literal sequence of numbers made a definition of its own:
-// the trees' in one walk to fold, rename and record their shapes, and in another to rename again,
-// replace their sequences and read their words.
 const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
   const merged = new Map<string, string>();
   const firsts = new Map<string, string>();
   const shapes = new CodeShapes();
-  // The trees that come first with their shape, by its hash, and where their shapes run.
   const firstTrees = new Map<number, { name: string; start: number; end: number }[]>();
   const rename = (text: string) =>
     text.replace(/\b[A-Za-z_][A-Za-z0-9_]*\b/g, (name) => merged.get(name) ?? name);
@@ -306,7 +252,6 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
     sequences.set(sequence, name);
     return name;
   };
-  // A node renamed, or, for a literal sequence of numbers, its definition's name.
   const renameUnits = (expression: Expression) =>
     isUnits(expression) && expression.kind === "Tuple"
       ? ref(
@@ -326,8 +271,6 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
       }
       return getTextWords({
         ...definition,
-        // The parts of a long sequence are split rather than matched by a repeated group, whose
-        // backtracking runs out of stack.
         text: rename(definition.text ?? "").replace(/<<[\d, ]+>>/g, (sequence) =>
           sequence
             .slice(2, -2)
@@ -351,9 +294,6 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
 
 const keepNode = (expression: Expression) => expression;
 
-// A program's definitions in an order where each comes after those that it reads, unless they read
-// each other, and the names of the ones that a definition reads before they come, which TLA+ needs
-// declared RECURSIVE.
 const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   const byName = new Map(definitions.map((named) => [named.definition.name, named]));
   const isVisited = new Map<string, boolean>();
@@ -361,7 +301,6 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   const recursive = new Set<string>();
   const visit = (named: NamedDefinition) => {
     isVisited.set(named.definition.name, false);
-    // A name inside a string, such as SourceText's, is text rather than a read.
     for (const name of named.reads) {
       const read = byName.get(name);
       if (read === undefined) continue;
@@ -377,9 +316,6 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   return { sorted, recursive };
 };
 
-// The source file of a file's code as TypeScript parses it to transpile it, as a module where
-// isModule, of a program that reads the file alone, or of the run's program of the file, which
-// parses every file as a module, and stops at its first syntax error.
 const parseCode = (code: string, fileName: string, isModule: boolean) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   const program =
@@ -396,15 +332,10 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
             moduleDetection: isModule
               ? ts.ModuleDetectionKind.Force
               : ts.ModuleDetectionKind.Legacy,
-            // A script runs in strict mode only where it says so, which TypeScript 6 deprecates.
             alwaysStrict: false,
             ignoreDeprecations: "6.0",
-            // A file of no extension that TypeScript knows, such as Node's async_hooks, parses as
-            // TypeScript, as transpileModule parses it.
             allowNonTsExtensions: true,
           },
-          // A host of the one file, which needs no file system, so that a browser parses it too,
-          // and which reads none of its JSDoc, as stripping its types reads none.
           host: {
             jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
             getSourceFile: (name, languageVersion) =>
@@ -437,13 +368,6 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
   return sourceFile;
 };
 
-// The JavaScript that Node runs of a file: a .ts file's code with its types replaced by whitespace,
-// as Node strips them, which keeps its positions and its functions' source texts, and a .js file's
-// code as it is, with the source file of the code that TypeScript parses, which is a .js file's
-// code where Node wraps it. A module is one where it neither imports nor exports too, where await
-// at its top level awaits, which its JavaScript marks with an empty export after its code. A
-// CommonJS module's JavaScript is in the function that Node wraps it in, where a .js file may
-// return.
 const transpile = (source: string, fileName: string, isModule: boolean, wrapper = ["", ""]) => {
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
   const sourceFile = parseCode(
@@ -457,24 +381,17 @@ const transpile = (source: string, fileName: string, isModule: boolean, wrapper 
   };
 };
 
-// The files that tla-ts parses, by the names it parses them under, which name a TypeScript file's
-// code as JavaScript's: each one's path, and the names of those whose code Node's wrapper holds.
 interface ParsedNames {
   paths: Map<string, string>;
   wrapped: Set<string>;
 }
 
-// A parsed file of the file at path, whose name names records, as one that Node wraps where
-// isWrapped.
 const record = (sourceFile: ts.SourceFile, path: string, names: ParsedNames, isWrapped = false) => {
   names.paths.set(sourceFile.fileName, path);
   if (isWrapped) names.wrapped.add(sourceFile.fileName);
   return sourceFile;
 };
 
-// Where a let that a line break follows is a with statement's body, which TypeScript's parser reads
-// as a declaration, and JavaScript as the name let, with a semicolon after it by ASI: the end of
-// each such let.
 const findLineBrokenLets = (node: ts.Node): number[] => {
   const name = ts.isVariableStatement(node)
     ? node.declarationList.declarations.at(0)?.name
@@ -505,8 +422,6 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
     jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
   };
   const sourceFile = ts.createSourceFile(name, code, options, true, ts.ScriptKind.JS);
-  // Each such let takes the semicolon that ASI gives it, in place of the space after it where there
-  // is one, so that the code keeps its positions.
   const lets = findLineBrokenLets(sourceFile);
   if (lets.length > 0) {
     return parse(
@@ -524,7 +439,6 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
     : ts.createSourceFile(name, `${code}\nexport {};\n`, options, true, ts.ScriptKind.JS);
 };
 
-// What a call gives, or what it throws, which a load throws once it meets it in its order.
 const getOutcome = <T>(run: () => T): { value: T } | { error: unknown } => {
   try {
     return { value: run() };
@@ -533,8 +447,6 @@ const getOutcome = <T>(run: () => T): { value: T } | { error: unknown } => {
   }
 };
 
-// Whether a file's code has an early error, for which Node throws a SyntaxError where it loads the
-// file, as tla-ts finds a program's.
 const hasEarlyError = (
   sourceFile: ts.SourceFile,
   nodeParse: ReturnType<typeof getNodeParses>[number],
@@ -551,8 +463,6 @@ const hasEarlyError = (
 const isImportCall = (node: ts.Node): node is ts.CallExpression =>
   ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword;
 
-// Whether a file requests a specifier only by import(), and not by an import or an export of a
-// module, or a require.
 const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   const isRequested = (node: ts.Node): boolean =>
     ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
@@ -569,16 +479,6 @@ const isOnlyImportCalled = (sourceFile: ts.SourceFile, specifier: string) => {
   return !isRequested(sourceFile);
 };
 
-// The error that Node's link of a program's graph of ES modules throws first, where it's an
-// import's resolution's that the files alone decide: Node resolves and loads each request of a
-// module in order, and links each module that it loads anew before the next request (ModuleJob's
-// syncLink), so a depth-first walk from the entry meets the failures in Node's order, and Node runs
-// none of the program's code. The walk gives "linked" where no import fails, and "unknown" where a
-// module before the failure may fail to load, as a file with an early error, a JSON file that the
-// attributes don't type as one, a TypeScript file in node_modules, a file of JSX, a module's source
-// or deferred import, or a file that tla-ts doesn't load, does, or where Node warns, with its
-// process's id, as it loads a module (a file's warning), as where it detects a module's format.
-// Only Node's resolution fails so, so a walk with failures runs where Node is at hand.
 const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) => {
   if (files.every((file) => (file.failures?.size ?? 0) === 0)) return "linked";
   const visited = new Set<number>();
@@ -632,8 +532,6 @@ const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) =>
   return visit(1);
 };
 
-// The specifier of each import and export of a module, or each require of a string of a CommonJS
-// module but those that isSkipped skips, with the literal that names it.
 const getSpecifiers = (
   sourceFile: ts.SourceFile,
   kind: ProgramFile["kind"],
@@ -663,9 +561,6 @@ const getSpecifiers = (
   return specifiers;
 };
 
-// Whether a node runs its children only where something holds, or later, rather than each time it
-// runs: a function or a class, a branch of an if, a conditional, a switch or a short-circuiting
-// operator, a loop, an optional chain, or a try.
 const isConditional = (node: ts.Node) =>
   ts.isFunctionLike(node) ||
   ts.isClassLike(node) ||
@@ -688,9 +583,6 @@ const isConditional = (node: ts.Node) =>
 // The function that Node wraps a CommonJS module's code in, as its loader writes it.
 const WRAPPER = ["(function (exports, require, module, __filename, __dirname) { ", "\n});"];
 
-// Runs compile, whose stops name where they are in the code that tla-ts parses, as the file's own
-// code places them: in the file by its own name, the entry by the name the compile gives it, and a
-// file that Node wraps, as CommonJS, at its own columns, which the wrapper moves on its first line.
 const atSourceLocations = <T>(
   fileName: string,
   system: ProgramSystem,
@@ -700,8 +592,6 @@ const atSourceLocations = <T>(
   try {
     return compile(names);
   } catch (error) {
-    // Node's stripping of a file's types reads the file's own code, which its error points into,
-    // and a failure of Node's link is at no place of the code.
     const found =
       error instanceof TlaTypeScriptError &&
       !(error instanceof TlaStrippingError) &&
@@ -730,25 +620,15 @@ const isJson = (text: string) => {
   }
 };
 
-// The names that Node's ModuleWrap of a CommonJS module exports: its lexer's, then default and
-// module.exports.
 const getWrapperNames = (names: ReadonlySet<string>) => [
   ...names,
   ...["default", "module.exports"].filter((name) => !names.has(name)),
 ];
 
-// A program's files: the script, or the module and each file that its imports and requires load,
-// as the model's resolver finds them, each once, by path. A require of a file that Node reads as
-// other than code, such as JSON, loads none.
-// Node's async_hooks as an ES module imports it: the module of the names that tla-ts models, which
-// Node's builtin module exports as the properties of the object that process.getBuiltinModule
-// gives, and that object as its default export.
 const ASYNC_HOOKS = "node:async_hooks";
 const ASYNC_HOOKS_NAMES = ["AsyncLocalStorage", "AsyncResource"];
 const ASYNC_HOOKS_FACADE = `const hooks = process.getBuiltinModule(${JSON.stringify(ASYNC_HOOKS)});\n${ASYNC_HOOKS_NAMES.map((name) => `export const ${name} = hooks.${name};\n`).join("")}export default hooks;\n`;
 
-// The specifier of Node's async_hooks that an ES module's import or export statement names, which
-// stops where the statement reads a name that tla-ts doesn't model, or every name.
 const getAsyncHooksSpecifier = (literal: ts.StringLiteralLike) => {
   if (literal.text !== ASYNC_HOOKS && literal.text !== "async_hooks") return undefined;
   const statement = literal.parent;
@@ -782,16 +662,13 @@ const loadFiles = (
   system: ProgramSystem,
   isPruned: boolean,
 ): ProgramFile[] => {
-  // Whether the host loads a file as an ES module or as CommonJS (see getModuleFormat).
   const getKind = (path: string, text: string): ProgramFile["kind"] =>
     host.isTest262Host === true ? "module" : getModuleFormat(path, text, system);
-  // The text of a file that the program loads, which its resolution found.
   const readFile = (path: string) => {
     const text = system.readFile(path);
     if (text === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
     return text;
   };
-  // A script loads modules only where it calls import().
   const isScript = !isModule;
   if (isScript && !/\bimport\s*\(/.test(source)) {
     const sourceFile = record(
@@ -812,9 +689,6 @@ const loadFiles = (
     ];
   }
   const resolveModule = createModuleResolver(fileName, system);
-  // The file that a literal of a file's code loads, as Node loads it: a require's in CommonJS's
-  // mode. TypeScript's program reads the types of the file that TypeScript resolves it to, so a
-  // literal that the two resolve to different files stops.
   const resolve = (literal: ts.StringLiteralLike) => {
     const resolved = resolveModule(
       literal,
@@ -836,13 +710,8 @@ const loadFiles = (
   };
   const getRealPath = (path: string) => system.realpath(system.resolvePath(path));
   const entry = system.fileExists(fileName) ? getRealPath(fileName) : fileName;
-  // Each file's number, by its path, in the order the program finds them.
   const numbers = new Map([[entry, 1]]);
   const files: ProgramFile[] = [];
-  // cjsPreparseModuleExports of Node's ESM loader: the names that a CommonJS module exports, as its
-  // lexer finds them, with those of each module that it re-exports, which a require from it
-  // resolves to and Node reads as CommonJS or JavaScript. A module's names are read once, before
-  // its re-exports', so that a cycle of re-exports ends, as Node's loader keeps them.
   const preparsed = new Map<string, Set<string>>();
   const preparse = (path: string, text: string): Set<string> => {
     const found = preparsed.get(path);
@@ -873,12 +742,7 @@ const loadFiles = (
     }
     return names;
   };
-  // The facade of each ES module that a CommonJS module requires, by its path, as Node's
-  // createRequiredModuleFacade writes it, whose namespace a require gives where the module exports
-  // a default.
   const facades = new Map<string, string>();
-  // A file as the program loads it, before its requests: a JSON file's text, or another file's
-  // kind, the specifiers its code writes, and its code's source file.
   const prepare = (path: string) => {
     const original = facades.get(path);
     const text =
@@ -888,9 +752,6 @@ const loadFiles = (
           ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
           : getJsxText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
-    // A module entry that no file holds runs as an ES module, as no package's type or syntax
-    // makes it CommonJS for Node, but for a host without a file system, whose one file Node
-    // would load by its extension and syntax.
     const kind =
       path === ASYNC_HOOKS
         ? "module"
@@ -905,8 +766,6 @@ const loadFiles = (
     const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
     const isModule = kind !== "script" && kind !== "commonjs";
     const transpiled = transpile(code, path, isModule, kind === "commonjs" ? WRAPPER : undefined);
-    // The specifiers of the code that the file holds, which a JavaScript file that Node wraps parses
-    // outside the wrapper.
     const written = getSpecifiers(
       kind === "commonjs" && !/\.[cm]?ts$/.test(path)
         ? parseFile(path, text)
@@ -921,16 +780,11 @@ const loadFiles = (
     );
     return { path, text, kind, written, sourceFile };
   };
-  // The stop at each file where Node prints a warning that names its process id as it loads the
-  // file, which the entry's load stops at, and another file's where Node loads it (see warning).
   const warnings = new Map<string, TlaTypeScriptError>();
   const warn = (path: string, warning: TlaTypeScriptError) => {
     if (path === entry) throw warning;
     if (!warnings.has(path)) warnings.set(path, warning);
   };
-  // Node's loader of ES modules, which loads the entry and each file that an import requests, but
-  // not one that a require does, warns where it reads a file of a package.json without a type as
-  // an ES module (see getTypelessManifest).
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
     const manifest = getTypelessManifest(path, text, system);
     if (manifest === undefined) return;
@@ -942,7 +796,6 @@ const loadFiles = (
       ),
     );
   };
-  // A prepared file's requests, which number the files it loads, and the file itself.
   const load = (
     file: ReturnType<typeof prepare>,
     nodeParse: ReturnType<typeof getNodeParses>[number],
@@ -963,8 +816,6 @@ const loadFiles = (
     const kind = file.kind;
     const written = file.written;
     const sourceFile = file.sourceFile;
-    // Node warns where it fails to load a file of an ES module's syntax as CommonJS, which the
-    // file's extension or package names.
     if (
       kind === "commonjs" &&
       hasEarlyError(sourceFile, nodeParse) &&
@@ -982,8 +833,6 @@ const loadFiles = (
       rejectEarlyErrors(sourceFile, nodeParse);
     }
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
-    // The candidates of the file's directory, each requested as an import() of "./" and its name
-    // would request it, which Node's resolution finds as it finds the file of a literal's.
     const directory = path.slice(0, path.lastIndexOf("/"));
     const candidates = isRejected
       ? []
@@ -1004,13 +853,8 @@ const loadFiles = (
             : [];
         });
     const requested = new Map([...written, ...candidates]);
-    // A require that never runs, where the files are pruned, loads nothing.
     const isDead = (call: ts.CallExpression) => isPruned && isDeadCode(call, false, system);
-    // The error that Node's resolution throws for each specifier of an import that it finds no file
-    // for, where the files alone decide it.
     const failures = new Map<string, ResolutionFailure>();
-    // The specifiers of the requires that Node's require finds no module for, where the files
-    // alone decide it.
     const missingRequires = new Set<string>();
     const targets = new Map(
       [...(isRejected ? [] : getSpecifiers(sourceFile, kind, isDead)), ...candidates].flatMap(
@@ -1025,11 +869,6 @@ const loadFiles = (
             return [[specifier, numbers.get(builtin) ?? 0] as const];
           }
           const found = literal === undefined ? undefined : resolve(literal);
-          // A CommonJS module's require that Node finds no module for throws Node's error, where
-          // the files alone decide it, and else stops as an import of one does, where the module's
-          // code always requires it as it loads, rather than in a function, a class, a branch, a
-          // loop, or a try, which may not run it, at the require in the code that tla-ts parses,
-          // which Node's wrapper holds.
           const isRequired =
             found === undefined &&
             literal !== undefined &&
@@ -1052,8 +891,6 @@ const loadFiles = (
               ? resolveModule(literal, false)
               : undefined;
           if (missing?.failure !== undefined) failures.set(specifier, missing.failure);
-          // An import() of a string that Node's resolution rejects, which the file requests no
-          // other way, has the target 0, at which the host rejects the call as Node does.
           if (
             literal !== undefined &&
             isImportCall(literal.parent) &&
@@ -1071,8 +908,6 @@ const loadFiles = (
           const targetText = target.endsWith(".json")
             ? undefined
             : getJsxText(target, readFile(target), system);
-          // A require of a file that Node warns it fails to load as CommonJS (see warn) has no
-          // target, so that the require stops where it runs.
           if (
             isRequire &&
             targetText !== undefined &&
@@ -1081,7 +916,6 @@ const loadFiles = (
           ) {
             return [];
           }
-          // A require's facade of an ES module imports it as the require loads it.
           if (!isRequire && targetText !== undefined && !facades.has(path)) {
             warnTypelessImport(target, targetText, parsed);
           }
@@ -1113,10 +947,6 @@ const loadFiles = (
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
     });
   };
-  // The files in waves, each of the files that the waves before it request: each one prepared,
-  // then parsed by V8 at once, as getNodeParses parses them, then its requests loaded in order,
-  // which number the next wave's files. A file that fails to prepare stops the program where
-  // loading the files before it hasn't stopped it first, as it would one file at a time.
   const loadWave = (start: number): void => {
     const wave = [...numbers.keys()].slice(start);
     if (wave.length === 0) return;
@@ -1126,8 +956,6 @@ const loadFiles = (
       outcomes.push(outcome);
       if ("error" in outcome) break;
     }
-    // V8 parses the entry, which Node runs nothing of where it fails to parse, and each other file
-    // but a script, whose requests Node loads none of where it fails to parse.
     const parsed = outcomes.flatMap((outcome) =>
       "value" in outcome &&
       outcome.value.kind !== "json" &&
@@ -1178,15 +1006,8 @@ const loadFiles = (
     : withFacades;
 };
 
-// The frames of Node 26 below the top level of the ES module it runs as its entry, where V8's stack
-// trace ends: the module job that evaluates the module, and the async frames of the loader that
-// awaits it.
 const NAME = String.raw`[A-Za-z_][A-Za-z0-9_]*`;
 
-// The names that a spec's text binds below its top level, each where it binds it: a LET's
-// definitions and their parameters, an operator's parameters, a quantifier's, CHOOSE's, a set's or
-// a function's bound names, and LAMBDA's parameters. A definition at the top level starts its
-// line; one in a LET follows LET or an indent.
 const getBindings = (text: string) => {
   const list = String.raw`${NAME}(?:\s*,\s*${NAME})*`;
   const patterns = [
@@ -1214,8 +1035,6 @@ const ENTRY_MODULE_FRAMES = [
   "async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
 ];
 
-// Where Node places a file's code in a stack trace: a file URL, but for a JavaScript file that Node
-// loads as CommonJS, its path; none for a script, which tla-ts doesn't know how a host runs.
 const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
   file.kind === "script"
     ? "Empty"
@@ -1225,10 +1044,6 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-// The program's HostParseDate, where it names Date: the time value that the host's Date.parse
-// gives each string that the program writes between quotes, and an ordinary object's string, for
-// those outside ECMA-262's formats, whose reading is the host's own. A host whose realm was
-// recorded reads none of them.
 const getHostParseDate = (text: string, words: ReadonlySet<string>, realm: HostRealm) => {
   const parseDate = realm.parseDate;
   if (!words.has("Date") || parseDate === undefined) return "HostParseDate(u) == [found |-> FALSE]";
@@ -1239,8 +1054,6 @@ const getHostParseDate = (text: string, words: ReadonlySet<string>, realm: HostR
   return `HostParseDate(u) ==\n  CASE ${[...strings].map((string) => `u = ${getUnitsOf(string)} -> [found |-> TRUE, time |-> ${printCodeExpression(getNumber(parseDate(string)))}]`).join("\n    [] ")}\n    [] OTHER -> [found |-> FALSE]`;
 };
 
-// The groups of JS.tla's parts that a module runs on: its loading, linking, and evaluation, the
-// promise of its evaluation, and the proxies that stand for what of the host JS.tla lacks.
 const MODULE_GROUPS = new Set(["79-proxy.tla", "86-promise.tla", "88-modules.tla"]);
 
 // A scope of its own, so that V8's closure context for getText doesn't hold compileToJsTla's files.
@@ -1261,12 +1074,6 @@ const getProgramCode = (module: Module, texts: ModuleTexts, getText: () => strin
   };
 };
 
-// Compiles a TypeScript script or module to a spec whose Init runs it as JS.tla runs a script or a
-// host its entry module: the realm, then the program, then the jobs it queued. An uncaught exception
-// fails Init's assertion. The spec's module ProgramCode holds the program's code and the spec's
-// steps, the variables and the definitions of Init and Next, and the runtime's prepared modules
-// the rest. A model gives its own steps, and the names of the functions they call, which the
-// program may name nowhere else.
 export const compileToJsTla = (
   source: string,
   fileName: string,
@@ -1275,16 +1082,9 @@ export const compileToJsTla = (
   model: JsTlaSteps = { steps: SCRIPT_STEPS, entries: [] },
   system = getHostSystem(),
 ): JsTlaSpec => {
-  // Node reads a program's file as UTF-8, where a lone surrogate, which a string in memory may
-  // hold, is U+FFFD.
   const { files, program } = atSourceLocations(fileName, system, (names) => {
     const load = (isPruned: boolean) =>
       loadFiles(source.toWellFormed(), fileName, isModule, model, names, system, isPruned);
-    // The files that the program loads but those that only a require that never runs loads, where
-    // a condition on process.env skips it, as the branch of a package's index for the other
-    // NODE_ENV does, which holds where the program's process is Node's, whose env each file's code
-    // reads as a constant. Only a CommonJS file requires. A program that fails to load so loads
-    // them all, as it did before.
     const pruned = getOutcome(() => load(true));
     const loaded =
       "value" in pruned &&
@@ -1298,8 +1098,6 @@ export const compileToJsTla = (
         failure.stderr,
       );
     }
-    // Node loads a file that it warns at where it links the program, or where the program's code
-    // requires or imports it as it runs, which may not run.
     const warning = loaded.find((file) => file.warning !== undefined)?.warning;
     if (warning !== undefined) throw warning;
     return {
@@ -1311,8 +1109,6 @@ export const compileToJsTla = (
       ),
     };
   });
-  // The runtime's setTimeout gives a script undefined where Node gives a Timeout, so a script may
-  // only call it as a statement.
   const findTimerValue = (node: ts.Node): ts.Node | undefined =>
     ts.isIdentifier(node) &&
     node.text === "setTimeout" &&
@@ -1330,8 +1126,6 @@ export const compileToJsTla = (
   if (timerValue !== undefined) {
     throw new TlaTypeScriptError("tla-ts can't read the value of setTimeout", timerValue);
   }
-  // A module program's host globals and built-ins' properties that JS.tla's realm lacks stop where
-  // its code reaches them, and a script's, where its code names them.
   const hostOnly = isModule
     ? undefined
     : (runtime.realm.scriptGlobals.find((name) => program.identifiers.has(name)) ??
@@ -1349,16 +1143,12 @@ export const compileToJsTla = (
     program.identifiers.has("setTimeout");
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
     ((isModule || files.length > 1) && MODULE_GROUPS.has(gate.group)) ||
-    // A program that queues jobs runs them, as RunJobs of the promises' group does.
     (isQueuing && gate.group === "86-promise.tla") ||
-    // A JSON file's exports are what JSON.parse gives.
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
-    // A TextEncoder's encode makes a Uint8Array.
     (isModule && gate.group === "84" && program.words.has("TextEncoder")) ||
     [...gate.triggers].some((word) => program.words.has(word));
   const included = runtime.gates.filter(isIncluded);
   const kept = new Set(included.flatMap((gate) => gate.reached));
-  // The operators of the groups that the program names none of the triggers of.
   const leaves = runtime.gates
     .filter((gate) => !isIncluded(gate))
     .flatMap((gate) => gate.stubs)
@@ -1366,7 +1156,6 @@ export const compileToJsTla = (
   const leftOut = new Set(
     runtime.gates.filter((gate) => !isIncluded(gate)).map((gate) => gate.group),
   );
-  // The host's globals, then, where the program calls import(), the host's code for it.
   const hostFile = files.findIndex((file) => file.kind === "host") + 1;
   const hostImport =
     hostFile === 0
@@ -1374,15 +1163,10 @@ export const compileToJsTla = (
       : `LET g == DefineHost(s, HostProperties) IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
-  // Node keeps running a program that leaves a MessagePort listening, which a model's steps call
-  // on, and a program alone never ends.
   const getEnd = (tasks: string) =>
     model.entries.length === 0 && program.words.has("MessageChannel")
       ? `LET w == ${tasks} IN IF ~IsAbrupt(w) /\\ IsPortListening(w.s) THEN Assert(FALSE, "tla-ts can't end a program whose MessagePort listens, which keeps Node running") ELSE w`
       : tasks;
-  // A host exits with an error where its entry module still awaits once nothing is left to run,
-  // which the completion's target marks, and reports the rejection of its entry module's
-  // evaluation as an uncaught exception, before any other promise's rejection, as Node does.
   const run =
     files[0].kind === "module"
       ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`
@@ -1393,7 +1177,6 @@ export const compileToJsTla = (
           : isQueuing
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
-  // test262's host first gives its global $262.
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
@@ -1401,7 +1184,6 @@ export const compileToJsTla = (
           "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
         )
       : run;
-  // A host whose realm was recorded answers none of Intl's questions, as if the program asked none.
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
     runtime.realm.getLocale === undefined ? new Set<string>() : program.words,
@@ -1416,13 +1198,11 @@ export const compileToJsTla = (
           text: `HostProperties == <<${(isModule
             ? [
                 ...runtime.realm.moduleGlobals.filter((global) => program.words.has(global.name)),
-                ...runtime.realm.builtInProperties
-                  // Error.stackTraceLimit, which an error's stack reads, is always the host's.
-                  .filter(
-                    (property) =>
-                      program.words.has(property.key) ||
-                      (property.owner === "Error" && property.key === "stackTraceLimit"),
-                  ),
+                ...runtime.realm.builtInProperties.filter(
+                  (property) =>
+                    program.words.has(property.key) ||
+                    (property.owner === "Error" && property.key === "stackTraceLimit"),
+                ),
               ].flatMap((property) => property.record ?? [])
             : []
           ).join(", ")}>>`,
@@ -1430,15 +1210,12 @@ export const compileToJsTla = (
         {
           name: "HostTimeZone",
           arity: 1,
-          // The zones of Temporal's objects and of Intl's timeZone option, which a program's code
-          // names and a model's steps may pass, as the strings its parameters take.
           text:
             program.words.has("Temporal") ||
             files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
               ? getHostTimeZone(
                   [
                     ...files.map((file) => file.sourceFile.text),
-                    // Each TLA+ string of the steps, on a line of its own.
                     ...(typeof model.steps === "string"
                       ? [...model.steps.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((found) =>
                           JSON.stringify(found[1]),
@@ -1489,7 +1266,6 @@ export const compileToJsTla = (
         {
           name: "HostFilePath",
           arity: 1,
-          // The path of the file that the host loaded each module from, which import.meta gives.
           text: `HostFilePath(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${file.kind === "module" ? getUnitsOf(system.resolvePath(file.path)) : "Empty"}`).join("\n    [] ")}`,
         },
         {
@@ -1511,8 +1287,6 @@ export const compileToJsTla = (
         {
           name: "SettleJobs",
           arity: 1,
-          // The jobs, the rejections, and the tasks that a model's call leaves, which a program
-          // that queues none has none of.
           text: isQueuing
             ? `SettleJobs(s) == ${runJobs.replaceAll("p.s", "s")} RunTasks(u.s)`
             : "SettleJobs(s) == Ok(s, Undefined)",
@@ -1546,8 +1320,6 @@ export const compileToJsTla = (
     );
   }
   const steps = typeof model.steps === "string" ? model.steps : model.steps(files);
-  // A name that the program's code and its steps define twice, or that the runtime's modules
-  // declare, which TLA+ rejects as multiply defined.
   const seen = new Set<string>();
   const twice = [
     ...definitions.map((definition) => definition.name),
@@ -1564,9 +1336,6 @@ export const compileToJsTla = (
       `tla-ts can't name ${twice} in TLA+, which the program's spec defines twice or its runtime declares`,
     );
   }
-  // A name that the runtime declares, or that the program's code or its steps define before, which
-  // a LET, a parameter, or a bound of the steps binds again, as a LET of a step may bind an
-  // export's name, which TLA+ rejects too.
   const defined = new Set([...runtime.names, ...definitions.map((definition) => definition.name)]);
   const stepDefinitions = new Map(
     [...steps.matchAll(/^([A-Za-z_][A-Za-z0-9_]*)(?:\([^)\n]*\))? ==/gm)]
@@ -1582,8 +1351,6 @@ export const compileToJsTla = (
       `tla-ts can't name ${rebound} in TLA+, which the program's spec binds again after it defines it`,
     );
   }
-  // The names that the code, its steps, the modules they extend and the root read, of which the
-  // runtime's view keeps the definitions.
   const names = new Set<string>();
   const addName = (name: string) => names.add(name);
   named.forEach((item) => item.names.forEach(addName));
@@ -1595,7 +1362,6 @@ export const compileToJsTla = (
   const viewed = new Set(view.module.definitions.map((definition) => definition.name));
   const stubs = leaves.filter((leaf) => viewed.has(leaf.name));
   const ordered = sortDefinitions(named);
-  // The module's parts in order: its text and the trees of its definitions.
   const parts = [
     "---- MODULE ProgramCode ----",
     `EXTENDS ${["ESRuntime", ...(model.extensions ?? [])].join(", ")}`,

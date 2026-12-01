@@ -1,5 +1,3 @@
-// The cases here are common ones: no rule structure outlines nested cases.
-
 import { TlaIsabelleError } from "../../../errors";
 import { isNormHhf, multiResolves } from "../pure/drule";
 import type { Limits } from "../pure/interrupt";
@@ -20,7 +18,6 @@ import { assume, nprems, renamedProp, type Thm } from "../pure/thm";
 
 export type Tags = readonly (readonly [string, string])[];
 
-// A rule with the tags that Rule_Cases reads off it.
 export interface CasesRule {
   readonly rule: Thm;
   readonly tags: Tags;
@@ -69,7 +66,6 @@ const getCaseConcls = (tags: Tags, name: string) => {
 
 export const getConstraints = (tags: Tags) => readNat(tags, "constraints") ?? 0;
 
-// Rule_Cases.get: the cases a rule names, which are its premises after those it consumes.
 export const getCases = (rule: CasesRule): [CaseInfo, number] => {
   const consumes = readNat(rule.tags, "consumes") ?? 0;
   const names = lookupTag(rule.tags, "case_names");
@@ -116,8 +112,6 @@ const destBinops = (concls: readonly string[], term: Term): [string, Term][] => 
   return dest(concls.length, term).map((arg, index) => [concls[index], arg]);
 };
 
-// Rule_Cases.extract_case without an outline: the parameters become the case's fixes, the
-// hypotheses its assumptions and the conclusion ?case.
 const extractCase = (
   limits: Limits,
   rawProp: Term,
@@ -149,7 +143,6 @@ const extractCase = (
   };
 };
 
-// Rule_Cases.make_common: the i-th case of n comes from the i-th premise.
 export const makeCommon = (limits: Limits, prop: Term, info: CaseInfo): Cases => {
   const prems = stripImpPrems(prop);
   const kept = info.slice(Math.max(info.length - prems.length, 0));
@@ -162,7 +155,6 @@ export const makeCommon = (limits: Limits, prop: Term, info: CaseInfo): Cases =>
   });
 };
 
-// Rule_Cases.apply: the case's terms, abstracted over its fixes, applied to their values.
 export const applyCase = (args: readonly Term[], ruleCase: RuleCase): RuleCase => ({
   fixes: ruleCase.fixes,
   assumes: ruleCase.assumes.map((assumption) => ({
@@ -176,7 +168,6 @@ export const applyCase = (args: readonly Term[], ruleCase: RuleCase): RuleCase =
   cases: ruleCase.cases.map((entry) => ({ name: entry.name, case: applyCase(args, entry.case) })),
 });
 
-// Rule_Cases.consume: the rule's first premises take up the facts it consumes.
 export const consume = <Info>(
   limits: Limits,
   facts: readonly Thm[],
@@ -212,8 +203,6 @@ const renameParams = (names: readonly string[], term: Term): Term => {
   return term;
 };
 
-// Rule_Cases.internalize_params: unless the rule's cases are open, their parameters get internal
-// names, which a case binds only under the names it is given.
 export const internalizeParams = (rule: CasesRule): Thm => {
   if (lookupTag(rule.tags, "cases_open") !== undefined) return rule.rule;
   const renamed = stripImpPrems(rule.rule.prop).map((prem) =>

@@ -2,7 +2,6 @@ import type { BvInternalize } from "./bv-internalize";
 
 const UINT_MAX = 0xffffffff;
 
-// dyn_ack_params: dack.factor, dack.threshold and dack.gc.
 const DACK_FACTOR = 0.1;
 const DACK_THRESHOLD = 10;
 const DACK_GC = 2000;

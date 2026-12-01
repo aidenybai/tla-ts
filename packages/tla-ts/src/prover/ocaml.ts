@@ -1,4 +1,3 @@
-// A bigint is an OCaml int beyond what a number holds exactly.
 type OcamlValue = number | bigint | string | OcamlValue[];
 
 export const compareStrings = (left: string, right: string) =>

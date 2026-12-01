@@ -96,7 +96,6 @@ interface Trail {
   readonly next: Trail | undefined;
 }
 
-// EVY and evyBack as one loop: blast replays thousands of tactics, too deep for mutual recursion.
 export const every =
   (tactics: readonly Tactic[]): Tactic =>
   (start) => {

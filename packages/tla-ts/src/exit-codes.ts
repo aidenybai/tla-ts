@@ -16,14 +16,10 @@ export const EXIT_STATUS = {
   error: 255,
 } as const;
 
-// Node's exit status for a module whose top-level await never settles, and the start of the warning
-// it prints.
 export const UNSETTLED_AWAIT_EXIT_CODE = 13;
 export const UNSETTLED_AWAIT_WARNING = "Detected unsettled top-level await at ";
 // Node's exit status for a script that throws or rejects with what nothing handles.
 export const UNCAUGHT_EXCEPTION_EXIT_CODE = 1;
-// Where Node 26 says that an ES module threw, and that a promise rejected with what nothing handles,
-// both in its own code, and what it prints after a primitive that nothing catches.
 export const MODULE_UNCAUGHT_LOCATION =
   "node:internal/modules/run_main:111\n    triggerUncaughtException(\n    ^";
 export const UNHANDLED_REJECTION_LOCATION =

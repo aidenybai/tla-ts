@@ -13,7 +13,6 @@ const getPowerOfTwoMultiple = (value: bigint) => {
 
 export const getLog2 = (value: bigint) => (value < 0n ? -value : value).toString(2).length - 1;
 
-// The exact n-th root, or else the ceiling of the real root.
 const getIntegerRoot = (value: bigint, n: number) => {
   if (value === 0n || n === 1) return { value, isExact: true };
   const exponent = BigInt(n);

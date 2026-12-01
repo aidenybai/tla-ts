@@ -756,7 +756,6 @@ export class ArithRewriter extends PolyRewriter {
               ? 3
               : -1;
       if (quarter !== -1) {
-        // sin(x + q pi/2) is sin, cos, -sin, -cos, and cos(x + q pi/2) is cos, -sin, -cos, sin.
         const shifted = isSin ? quarter : quarter + 1;
         return this.mkWithoutTerm(
           shifted % 2 === 0 ? OP_SIN : OP_COS,
@@ -1407,7 +1406,6 @@ export class ArithRewriter extends PolyRewriter {
     );
   }
 
-  // x^k = 0 has the roots of x, and x^k <= 0 those of x or of x^2 by the parity of k.
   private reducePower(expr: number, isEq: boolean) {
     const manager = this.manager;
     if (this.isZero(expr)) return expr;

@@ -173,7 +173,6 @@ class ConsequenceFinder {
     for (const key of toDelete) this.var2val.delete(key);
   }
 
-  // The clause short-circuits the congruence justifications in the next rounds.
   private extractFixedEqs() {
     const context = this.context;
     const manager = context.manager;

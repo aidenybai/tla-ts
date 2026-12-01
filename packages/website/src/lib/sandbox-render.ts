@@ -1,6 +1,3 @@
-// A small WebGL2 renderer with one shader for a light sandbox look: a pale void, white boxes
-// with crisp blue outlines, grids, fog and blob shadows. From the Crucible app's tutorial game.
-
 import { cross, type Frame, type Shape, type Vec3 } from "./sandbox-figure";
 
 export const KIND = {
@@ -17,7 +14,6 @@ export const KIND = {
 
 export const isDark = () => document.documentElement.classList.contains("dark");
 
-// The void things fade into, and every line's colour, in the light and in the dark.
 const THEMES = {
   light: { void: [1, 1, 1], line: [0.0103, 0.513, 0.9595] },
   dark: { void: [0.098, 0.098, 0.094], line: [0.3, 0.631, 1.0] },
@@ -239,7 +235,6 @@ interface Mesh {
   readonly mode: number;
 }
 
-// A wireframe: the shape filled, drawn flat and a hair behind, and its grid of edges as lines.
 export interface Wire {
   readonly fill: Mesh;
   readonly lines: Mesh;
@@ -249,17 +244,11 @@ export interface Look {
   readonly tone: number[];
   readonly kind?: number;
   readonly alpha?: number;
-  // How far the eyes are smiling, from 0 to 1.
   readonly cheer?: number;
-  // A visor on the front, left clear of a wireframe's lines: centre height, half width, half
-  // height and corner.
   readonly visor?: number[];
-  // Drawn flat and unlit, as a wireframe's fill is.
   readonly isFlat?: boolean;
 }
 
-// The edges of a surface made of `around` columns: the rings and the lines from pole to pole,
-// not the diagonals.
 const getGridEdges = (shape: Shape, around: number) => {
   const rows = shape.positions.length / 3 / around;
   const edges: number[] = [];
@@ -272,7 +261,6 @@ const getGridEdges = (shape: Shape, around: number) => {
   return edges;
 };
 
-// A flat view with no vanishing point: `reach` is half the height of what it shows.
 const getParallel = (reach: number, aspect: number, near: number, far: number) =>
   new Float32Array([
     1 / (reach * aspect),
@@ -319,7 +307,6 @@ const getPerspective = (
     0,
   ]);
 
-// The camera's own axes: to its right, up, and back from what it looks at.
 export const getCameraAxes = (eye: Vec3, target: Vec3) => {
   const away = { x: eye.x - target.x, y: eye.y - target.y, z: eye.z - target.z };
   const length = Math.hypot(away.x, away.y, away.z);
@@ -369,9 +356,7 @@ const multiply = (first: Float32Array, second: Float32Array) => {
 
 export type Renderer = NonNullable<ReturnType<typeof createRenderer>>;
 
-// Returns nothing where the browser has no WebGL2, or cannot build the shader.
 export const createRenderer = (canvas: HTMLCanvasElement) => {
-  // See-through where nothing is drawn, so the page shows behind.
   const gl = canvas.getContext("webgl2", {
     antialias: true,
     alpha: true,
@@ -447,8 +432,6 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     return { x: 0.5 + (0.5 * at(0)) / at(3), y: 0.5 - (0.5 * at(1)) / at(3) };
   };
 
-  // Clears the canvas at its size on the page and sets the camera. Returns its width over its
-  // height.
   const begin = (eye: Vec3, target: Vec3, reach: number, isPerspective = false, fog = [22, 70]) => {
     const ratio = Math.min(devicePixelRatio, 2);
     const width = Math.round(canvas.clientWidth * ratio);
@@ -522,7 +505,6 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     gl.drawElements(mesh.mode, mesh.count, gl.UNSIGNED_SHORT, 0);
   };
 
-  // A wireframe's fill goes a hair back, so only the lines in front of it show over it.
   const drawWire = (shape: Wire, frame: Frame, look: Look) => {
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1, 1);
@@ -531,7 +513,6 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     draw(shape.lines, frame, { ...look, kind: KIND.wire });
   };
 
-  // See-through things go last, over what is solid, without writing depth.
   const drawBlended = (paint: () => void) => {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

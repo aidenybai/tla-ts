@@ -1,4 +1,3 @@
-// The solver decides like `z3 -smt2 AUTO_CONFIG=false smt.MBQI=true`.
 import {
   isStackOverflow,
   SmtCanceledError,
@@ -45,7 +44,6 @@ export interface KernelParams {
   isModelValidating?: boolean;
   isArrayExtensional?: boolean;
   isProofsEnabled?: boolean;
-  // A kernel without a setup runs as with auto_config false.
   setup?: SmtSetup;
 }
 
@@ -65,8 +63,6 @@ interface SmtCheck {
   numInstances: number;
 }
 
-// The context makes its asserted formulas first, and asserts the formulas. It makes the theories
-// next, before the formulas are reduced.
 export const solveGoal = (manager: AstManager, forms: number[], params: KernelParams) => {
   const asserted = new AssertedFormulas(
     manager,
@@ -132,8 +128,6 @@ export const solveAssertions = (
   return solveGoal(manager, goal.forms.items, params);
 };
 
-// combined_solver searches with its incremental smt kernel, without the tactic, once the check has
-// assumptions.
 export const solveAssuming = (
   manager: AstManager,
   assertions: number[],
@@ -215,7 +209,6 @@ export const checkSmt = (
       report,
     );
     if (!problem.hasCheckSat) return { verdict: "unknown", numInstances: 0 };
-    // cmd_context::check_sat bounds the steps of the search by the rlimit from the count so far.
     manager.limit.push(problem.rlimit);
     const solved = solveAssertions(manager, problem.assertions);
     return {
@@ -227,8 +220,6 @@ export const checkSmt = (
   }
 };
 
-// report gets each SmtParseError, and Z3 goes on past one only when report returns. Anything else
-// it cannot decide is unknown.
 export const decideSmt = (
   text: string,
   options: DecideOptions,

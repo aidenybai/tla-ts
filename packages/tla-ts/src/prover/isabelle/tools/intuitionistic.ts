@@ -44,7 +44,6 @@ interface Visited {
   readonly concl: Term;
 }
 
-// orderlist_no_weight sorts by tag alone.
 const orderContextRules = (rules: readonly ContextRule[], isWeighted: boolean) => {
   const sorted = [...rules].sort(
     (left, right) => (isWeighted ? left.weight - right.weight : 0) || left.tag - right.tag,
@@ -60,8 +59,6 @@ const orderContextRules = (rules: readonly ContextRule[], isWeighted: boolean) =
 const orderRules = (rules: ContextRule[]): BiresRule[] =>
   orderContextRules(rules, true).map((rule) => ({ isElim: rule.isElim, rule: rule.rule }));
 
-// Context_Rules.find_rules_netpair: the elimination rules for the first fact, then the
-// introduction rules for the goal.
 export const findRulesNetpair = (
   isWeighted: boolean,
   facts: readonly Thm[],

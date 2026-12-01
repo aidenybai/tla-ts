@@ -7,7 +7,6 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
   strict: true,
   noEmit: true,
   allowJs: true,
-  // TypeScript checks JavaScript's types only where tla-ts asks for a file's errors.
   checkJs: true,
   target: ts.ScriptTarget.ESNext,
   module: ts.ModuleKind.ESNext,
@@ -20,7 +19,6 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
   types: [],
 };
 
-// The extensions of the files that TypeScript compiles itself, rather than declares.
 const CODE_EXTENSIONS = new Set<string>([
   ts.Extension.Ts,
   ts.Extension.Tsx,
@@ -29,13 +27,10 @@ const CODE_EXTENSIONS = new Set<string>([
   ts.Extension.Json,
 ]);
 
-// TypeScript reads this of any host, though only its WatchCompilerHost declares it.
 interface SourceRedirectingHost {
   useSourceOfProjectReferenceRedirect: () => boolean;
 }
 
-// A specifier that only types read, which a package's declarations give where it has them, as
-// import("fs") in a type, or an import or an export of only types.
 const isTypeImport = (literal: ts.StringLiteralLike) => {
   const parent = literal.parent;
   const clause = ts.isImportDeclaration(parent) ? parent.importClause : undefined;
@@ -53,8 +48,6 @@ const isTypeImport = (literal: ts.StringLiteralLike) => {
   );
 };
 
-// The declaration of JSON's modules, which TypeScript reads where it finds no other: a JSON file's
-// value, which tla-ts reads as any, as JSON.parse gives it.
 const JSON_DECLARATIONS = {
   path: "/tla-ts/json.d.ts",
   text: 'declare module "*.json" { const value: any; export = value; }',
@@ -88,8 +81,6 @@ const createLibraryHost = (libraries: ReadonlyMap<string, string>): ts.CompilerH
   readFile: (fileName) => libraries.get(fileName),
 });
 
-// The declaration files that options name, as their lib does or as their target's default library
-// does, and those that they reference.
 const getNamedLibraries = (
   options: ts.CompilerOptions,
   libraries: ReadonlyMap<string, string>,
@@ -106,9 +97,6 @@ const getNamedLibraries = (
   return [...named];
 };
 
-// A host that gives the texts of TypeScript's declaration files gives those that the program's
-// options name, without which TypeScript's checker would find none of the globals they declare,
-// as a project's target's default library declares Set.
 const checkLibraries = (options: ts.CompilerOptions, libraries: ReadonlyMap<string, string>) => {
   const missing = getNamedLibraries(options, libraries).find((name) => !libraries.has(name));
   if (missing !== undefined) {
@@ -118,14 +106,11 @@ const checkLibraries = (options: ts.CompilerOptions, libraries: ReadonlyMap<stri
   }
 };
 
-// TypeScript's declaration files of its default library, by name, which every program shares, and,
-// for a host without a file system, the texts that its files read from.
 export interface Library {
   files: ReadonlyMap<string, ts.SourceFile>;
   texts: ReadonlyMap<string, string> | undefined;
 }
 
-// A program of no code that reads the default library through a host, whose files it parses.
 const LIBRARY_ROOT = "/library.ts";
 
 const parseLibrary = (
@@ -137,7 +122,6 @@ const parseLibrary = (
     options: COMPILER_OPTIONS,
     host: {
       ...host,
-      // A declaration file's JSDoc documents its types, which the checker doesn't read.
       jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
       getSourceFile: (fileName, languageVersion) =>
         fileName === LIBRARY_ROOT
@@ -157,19 +141,14 @@ const parseLibrary = (
   };
 };
 
-// A browser has no file system, so it passes the texts of TypeScript's declaration files, which
-// it parses once into its library.
 export const createLibrary = (texts: ReadonlyMap<string, string>) =>
   parseLibrary(createLibraryHost(texts), texts);
 
-// Where there is a file system, the compiler parses the default library from it as it loads.
 const DEFAULT_LIBRARY: Library =
   ts.sys === undefined
     ? { files: new Map(), texts: undefined }
     : parseLibrary(ts.createCompilerHost(COMPILER_OPTIONS), undefined);
 
-// A file of the program, which TypeScript parses as JavaScript where its extension is one, with the
-// format that Node loads it in among the system's files.
 const createFile = (
   fileName: string,
   text: string,
@@ -180,11 +159,6 @@ const createFile = (
     ? createJavaScriptFile(fileName, text, languageVersion, system)
     : ts.createSourceFile(fileName, text, languageVersion, true);
 
-// The module that a file's literal names, for a file whose imports load as Node loads them where
-// isValue: TypeScript's resolution, where TypeScript compiles the module's code itself or only
-// types read it, and else the file that Node loads, as a package or JavaScript, though a package
-// may give its types, which isDeclared tells. containingFile is the file's path as TypeScript
-// resolves from it, which a model's own file, named as the CLI is given it, may not be.
 const resolveLiteral = (
   literal: ts.StringLiteralLike,
   containingFile: string,
@@ -206,7 +180,6 @@ const resolveLiteral = (
           undefined,
           redirectedReference,
         );
-  // tla-ts reads JSON's value as any, which the declaration of JSON's modules gives.
   if (resolved?.resolvedModule?.extension === ts.Extension.Json) {
     return { module: { resolvedModule: undefined }, isDeclared: false };
   }
@@ -232,8 +205,6 @@ const resolveLiteral = (
   };
 };
 
-// The project of the nearest tsconfig.json among the system's files, where it holds the file, as an
-// editor finds it.
 const getProject = (path: string, system: ProgramSystem) => {
   if (!system.fileExists(path)) return undefined;
   const file = system.resolvePath(path).replaceAll("\\", "/");
@@ -249,8 +220,6 @@ const getProject = (path: string, system: ProgramSystem) => {
   return project?.fileNames.includes(file) ? project : undefined;
 };
 
-// A project's options, with those that tla-ts needs: strict types, which it reads values by, every
-// file a module, and no output, which a program of one root file can't build.
 const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
   ...options,
   strict: true,
@@ -270,17 +239,11 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
   ignoreDeprecations: "6.0",
 });
 
-// The options of the project of the nearest tsconfig.json that holds the file at path, with those
-// that tla-ts needs, or undefined where no project holds it.
 export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
   const project = getProject(path, system);
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
-// The text of a file as tla-ts runs it: a file of JSX's as TypeScript emits it, by the options of
-// its project, or by TypeScript's defaults with React's automatic runtime where no project holds
-// it, as Node runs the JavaScript that TypeScript writes, and any other file's as it is. A project
-// that leaves JSX for another tool to compile has no JavaScript for Node to run.
 export const getJsxText = (path: string, text: string, system = getHostSystem()) => {
   if (!/\.[jt]sx$/.test(path)) return text;
   const project = getProject(path, system);
@@ -306,28 +269,17 @@ export const getJsxText = (path: string, text: string, system = getHostSystem())
   return emitted.outputText;
 };
 
-// The files that a run's programs parse, by the options they parse with and their path, which each
-// program after the first reads rather than parsing and binding again, as an editor's projects
-// share theirs. A run is the CLI's check of the files it's given; outside one, each program parses
-// its own.
 let runFiles: Map<string, ts.SourceFile> | undefined;
 
-// The paths of a run's files, and the project of each, which the run reads as a file first needs
-// its program.
 let runPaths: readonly string[] | undefined;
 let runProjects: Map<string, RunProject> | undefined;
 
-// A project of a run's files: its options, where a tsconfig.json holds the files, the files, and
-// their program, which the run makes as a file of the project first needs it, with the files whose
-// types another of the files could change.
 interface RunProject {
   project: ts.ParsedCommandLine | undefined;
   roots: string[];
   program?: { program: ts.Program; augmented: ReadonlySet<string> };
 }
 
-// Runs the programs of a run of the files at paths, each of whose models reads the one program of
-// the run's files that its project holds.
 export const shareParsedFiles = async <T>(paths: readonly string[], run: () => Promise<T>) => {
   runFiles = new Map();
   runPaths = [...new Set(paths.map((path) => path.replaceAll("\\", "/")))];
@@ -340,10 +292,6 @@ export const shareParsedFiles = async <T>(paths: readonly string[], run: () => P
   }
 };
 
-// Whether a file declares what a file that doesn't import it reads: a global, as a declaration file
-// that isn't a module, a global augmentation, or a namespace that a module exports as a global
-// does, a module, as an ambient module or a module augmentation does, or the files that its
-// references include.
 const isAugmenting = (file: ts.SourceFile) =>
   (file.isDeclarationFile && !ts.isExternalModule(file)) ||
   file.referencedFiles.length > 0 ||
@@ -357,10 +305,6 @@ const isAugmenting = (file: ts.SourceFile) =>
           (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0)),
   );
 
-// The roots of a program whose types another root's files could change: those that a file of
-// another root's imports augments, which no import of their own reaches. A program of a root alone
-// reads the files of its imports and those that every program reads, such as the default library
-// and the project's types, which no root's imports reach.
 const getAugmentedRoots = (
   program: ts.Program,
   roots: readonly string[],
@@ -383,12 +327,6 @@ const getAugmentedRoots = (
   );
 };
 
-// TypeScript's program of root files and the files they import, by the options of their project,
-// whose checker gives the types of their code, and the names of the files that each file imports.
-// A root's file is named as its path names it, though another file imports it, and source, where
-// given, holds the text of a root's file in place of the file system's. The program reads the
-// system's files, and TypeScript's declaration files from the host's file system or from the texts
-// that a host without one passes.
 const createRootsProgram = (
   roots: readonly string[],
   project: ts.ParsedCommandLine | undefined,
@@ -406,7 +344,6 @@ const createRootsProgram = (
   if (libraries !== undefined) checkLibraries(options, libraries);
   const libraryHost =
     libraries === undefined ? ts.createCompilerHost(options) : createLibraryHost(libraries);
-  // A file of TypeScript's declaration files, which the library's host reads.
   const isLibraryFile = (fileName: string) =>
     libraries === undefined
       ? fileName.startsWith(`${libraryHost.getDefaultLibLocation?.()}/`)
@@ -452,11 +389,7 @@ const createRootsProgram = (
   const imports = new Map<ts.SourceFile, string[]>();
   const programHost: ts.CompilerHost & SourceRedirectingHost = {
     ...host,
-    // TypeScript reads the types of a JavaScript file's JSDoc, and the model the tags of a root's,
-    // and nothing reads a TypeScript file's other JSDoc.
     jsDocParsingMode: ts.JSDocParsingMode.ParseForTypeInfo,
-    // A project that references others compiles their code, as an editor does, rather than the
-    // declarations that building them would write.
     useSourceOfProjectReferenceRedirect: () => true,
     getSourceFile: (fileName, given) => {
       const languageVersion = roots.includes(fileName)
@@ -515,7 +448,6 @@ const createRootsProgram = (
   };
   const program = ts.createProgram({
     rootNames: [...roots, JSON_DECLARATIONS.path],
-    // TypeScript parses JSX as it is, which only its types read.
     options: { ...options, jsx: ts.JsxEmit.Preserve, jsxImportSource: undefined },
     projectReferences: project?.projectReferences,
     host: programHost,
@@ -523,7 +455,6 @@ const createRootsProgram = (
   return { program, imports };
 };
 
-// The projects of a run's files, by path.
 const getRunProjects = (paths: readonly string[]) => {
   const system = getHostSystem();
   const projects = paths.map((path) => getProject(path, system));
@@ -541,7 +472,6 @@ const getRunProjects = (paths: readonly string[]) => {
   );
 };
 
-// The run's program of the project of a file of the run, which the run makes once.
 const getRunProgram = (path: string) => {
   if (runPaths === undefined || !runPaths.includes(path)) return undefined;
   runProjects ??= getRunProjects(runPaths);
@@ -562,8 +492,6 @@ const getRunProgram = (path: string) => {
   return project.program;
 };
 
-// The source file at path of a program that the run has made, of text, which a run's program
-// parses as a module, with its syntax errors, or undefined where none holds it.
 export const getRunSourceFile = (path: string, text: string) =>
   [...new Set(runProjects?.values())]
     .flatMap((project) => {
@@ -575,15 +503,10 @@ export const getRunSourceFile = (path: string, text: string) =>
     })
     .at(0);
 
-// The source file of a file's text, as a run's program parses it, or as a file of its own.
 export const parseFile = (path: string, text: string) =>
   getRunSourceFile(path, text)?.file ??
   ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
 
-// TypeScript's program of a model's file and the files it imports, whose checker gives the types
-// of their code, which is the run's program of the file's project in a run, unless another of the
-// run's files could change its types, which isAugmented tells. A file with type errors still runs,
-// as Node runs it, so nothing here rejects one.
 export const createProgram = (
   source: string,
   path: string,

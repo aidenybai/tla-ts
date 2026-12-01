@@ -34,30 +34,18 @@ import {
 } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
 
-// Specializes JS.tla's evaluation rules to a program: each syntax node gives the TLA+ that JS.tla's
-// Evaluate rule for its kind leaves once the node is known, with the evaluation of each child in
-// place of Evaluate(s, ctx, child). The runtime values still go through JS.tla's operators, so
-// only what the syntax says folds away.
-
-// The TLA+ of an evaluation in the state and context that the two operands give, whose result is
-// a record [s, c].
 interface Code {
   (state: Operand, context: Operand): Expression;
 }
 
-// The TLA+ of ArrayAccumulation into an array from an index, in a state and the context ctx, whose
-// result is a record [s, c] with the next index.
 interface ElementsCode {
   (state: Operand, array: Operand, index: Operand): Expression;
 }
 
 interface Scope {
   isStrict: boolean;
-  // The code ids of the functions that the scope's code is in, outermost first.
   isClassBody: boolean;
-  // Whether the scope's code is an async generator's, whose return awaits its value.
   isAsyncGenerator: boolean;
-  // The bindings of the scope's function that its frame holds.
   locals?: Locals;
 }
 
@@ -65,18 +53,14 @@ interface NamedCode {
   (state: Operand, context: Operand, name: Operand): Expression;
 }
 
-// The TLA+ of binding the value that the third operand gives to a binding's names, in the
-// environment the fourth gives, or by assignment where it's NoEnv.
 interface BindingCode {
   (state: Operand, context: Operand, value: Operand, env: Operand): Expression;
 }
 
-// The TLA+ of assigning the value the third operand gives to a destructuring pattern.
 interface PatternCode {
   (state: Operand, context: Operand, value: Operand): Expression;
 }
 
-// The TLA+ of a step that goes on with the rest of its operator's steps.
 interface Step {
   (rest: Expression): Expression;
 }
@@ -90,43 +74,29 @@ interface FunctionLike {
 
 interface LexicalDeclaration {
   names: string[];
-  // The identifier that declares each name.
   nodes: ts.Node[];
   isConst: boolean;
   fn: ts.FunctionDeclaration | undefined;
 }
 
-// A file of a program at its path: a script, an ES module, or a CommonJS module, whose code is the
-// function that Node wraps it in, its only statement. A module's requests and requires load the
-// files at the indices of the program's files that targets gives by specifier, starting at 1.
 export interface ProgramFile {
   sourceFile: ts.SourceFile;
   path: string;
-  // A JSON file's sourceFile is empty, and its text is its JSON, where JSON.parse reads it.
   kind: "script" | "module" | "commonjs" | "json" | "host";
   json?: string;
   targets: ReadonlyMap<string, number>;
-  // The error that Node's resolution throws for each specifier of an import that it finds no file
-  // for, where the files alone decide it.
   failures?: ReadonlyMap<string, ResolutionFailure>;
-  // The specifiers of a CommonJS module's requires that Node's require finds no module for, where
-  // the files alone decide it.
   missingRequires?: ReadonlySet<string>;
   // The names that Node's ModuleWrap of a CommonJS module exports, which its lexer finds.
   exportNames: readonly string[];
-  // The file of an ES module's facade, which a require of it gives the namespace of.
   facade?: number;
   // Whether the file has an early error, for which Node throws a SyntaxError where it loads it.
   isRejected?: boolean;
   // A stop where Node prints a warning that names its process id as it loads the file.
   warning?: Error;
-  // The names of the files of its directory, where an import() of a computed string may name one
-  // of its candidates (JsTlaSteps), and else none.
   names?: readonly string[];
 }
 
-// A declaration at the top level of the program's first file, with the definitions of the program's
-// code that it compiles to, which a host shows beside it.
 export interface ProgramRegion {
   names: string[];
   definitions: string[];
@@ -136,9 +106,7 @@ export interface SpecializedProgram {
   definitions: CodeDefinition[];
   regions: ProgramRegion[];
   words: Set<string>;
-  // The names the program's identifiers resolve, which may be the global object's.
   identifiers: Set<string>;
-  // Whether the program has an async function, whose awaits queue jobs.
   isAsync: boolean;
 }
 
@@ -147,10 +115,8 @@ const getUnits = (text: string) =>
 
 const getStr = (text: string) => apply("Str", [getUnits(text)]);
 
-// A state that no code names, which a code's text holds where the code reads its state.
 const NO_STATE = "NoState";
 
-// Whether an expression names a name, as a word of its text.
 const isNaming = (expression: Expression, names: ReadonlySet<string>): boolean =>
   (expression.kind === "Identifier" && names.has(expression.name)) ||
   (expression.kind === "Apply" && names.has(expression.operator)) ||
@@ -161,7 +127,6 @@ const isNaming = (expression: Expression, names: ReadonlySet<string>): boolean =
 
 const CONTEXT_NAMES = new Set([NO_STATE, "ctx"]);
 
-// The value of code that evaluates to the same value in every state, if it does.
 const getConstant = (code: Code) => {
   const result = code(NO_STATE, "ctx");
   return result.kind === "Apply" &&
@@ -194,7 +159,6 @@ const getNumberRecord = (
     ["e", num(exponent)],
   ]);
 
-// A Number as ESNumber's canonical record, the record that a numeric literal gives.
 export const getNumber = (value: number) => {
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value);
@@ -228,12 +192,9 @@ const getBool = (value: boolean) => ref(value ? "TRUE" : "FALSE");
 const getCompletion = (type: string, value: Operand, target: Operand) =>
   apply("Completion", [string(type), value, target]);
 
-// A step that names a result, whose abrupt completion ends the steps: LET name == result IN IF
-// IsAbrupt(name) THEN abrupt ELSE rest.
 const checked = (name: string, result: Operand, rest: Operand, abrupt: Operand = name) =>
   letIn([defineOperator(name, [], result)], ifThen(apply("IsAbrupt", [name]), abrupt, rest));
 
-// A step that names values: LET name == value ... IN rest.
 const letStep =
   (...named: (readonly [string, Operand])[]): Step =>
   (rest) =>
@@ -242,11 +203,9 @@ const letStep =
       rest,
     );
 
-// Steps, each going on with the next on a line of its own at an indent, and then last.
 const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
   steps.reduceRight((rest, step) => step(onLine(rest, indent)), toExpression(last));
 
-// An expression that stops the check with a message where it's evaluated.
 const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
 
 const BINARY_OPERATORS = new Map([
@@ -295,11 +254,8 @@ const EQUALITY_OPERATORS = new Map([
   [ts.SyntaxKind.ExclamationEqualsToken, "!="],
 ]);
 
-// The test that decides whether a logical operator, or its assignment, keeps the left value.
-// Whether a value is truthy, or falsy.
 const isTruthy = (value: Expression) => apply("ToBooleanValue", [value]);
 const isFalsy = (value: Expression) => apply("~", [apply("ToBooleanValue", [value])]);
-// Whether a value is neither undefined nor null.
 const isPresent = (value: Expression) => apply("~", [apply("IsNullish", [value])]);
 
 const LOGICAL_TESTS = new Map([
@@ -320,7 +276,6 @@ const hasUseStrict = (statements: readonly ts.Statement[]) => {
   return false;
 };
 
-// BoundNames (§8.2.1) of a binding: its name, or the names its pattern binds, in order.
 const getBoundNames = (name: ts.BindingName): string[] =>
   ts.isIdentifier(name)
     ? [name.text]
@@ -328,7 +283,6 @@ const getBoundNames = (name: ts.BindingName): string[] =>
         ts.isOmittedExpression(element) ? [] : getBoundNames(element.name),
       );
 
-// The identifiers that declare a binding's names, in order.
 const getBoundIdentifiers = (name: ts.BindingName): ts.Identifier[] =>
   ts.isIdentifier(name)
     ? [name]
@@ -336,11 +290,9 @@ const getBoundIdentifiers = (name: ts.BindingName): ts.Identifier[] =>
         ts.isOmittedExpression(element) ? [] : getBoundIdentifiers(element.name),
       );
 
-// The names a declaration list binds, in order.
 const getDeclaredNames = (list: ts.VariableDeclarationList) =>
   list.declarations.flatMap((declaration) => getBoundNames(declaration.name));
 
-// Whether a binding holds an initializer or a computed key (ContainsExpression, §8.5.2).
 const containsExpression = (node: ts.Node): boolean =>
   ts.isBindingElement(node) &&
   (node.initializer !== undefined ||
@@ -356,11 +308,9 @@ const isUsing = (list: ts.VariableDeclarationList) => {
   return kind === ts.NodeFlags.Using || kind === ts.NodeFlags.AwaitUsing;
 };
 
-// IsConstantDeclaration (§8.2.4): a const, using, or await using declaration.
 const isConst = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.Const || isUsing(list);
 
-// The kind of the resources that a declaration's bindings add (DeclarationKind in JS.tla).
 const getResourceKind = (list: ts.VariableDeclarationList) =>
   (list.flags & ts.NodeFlags.BlockScoped) === ts.NodeFlags.AwaitUsing
     ? "async-dispose"
@@ -368,15 +318,11 @@ const getResourceKind = (list: ts.VariableDeclarationList) =>
       ? "sync-dispose"
       : "normal";
 
-// Whether a statement list declares resources in the environment that it runs in (HasUsing in
-// JS.tla).
 const hasUsing = (statements: readonly ts.Statement[]) =>
   statements.some(
     (statement) => ts.isVariableStatement(statement) && isUsing(statement.declarationList),
   );
 
-// VarScopedDeclarations (§8.2.7) of a function body or script: the var names, and the function
-// declarations at its top level, in order.
 const getVarScoped = (statements: readonly ts.Statement[]) => {
   const names: string[] = [];
   const functions: ts.FunctionDeclaration[] = [];
@@ -434,8 +380,6 @@ const getVarScoped = (statements: readonly ts.Statement[]) => {
   return { names, functions };
 };
 
-// LexicallyScopedDeclarations (§8.2.5) of a statement list: each let, const, or class declaration,
-// with a function declaration too where the list is a block's.
 const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: boolean) =>
   statements.flatMap((statement): LexicalDeclaration[] => {
     const inner = ts.isLabeledStatement(statement) ? statement.statement : statement;
@@ -467,9 +411,6 @@ const getLexicalDeclarations = (statements: readonly ts.Statement[], isBlock: bo
     return [];
   });
 
-// The function declarations in blocks that Annex B hoists to the var scope of a function body or
-// script outside strict mode (HoistableFunctions in JS.tla, §B.3.2.1), each one whose name nothing
-// around it declares lexically, as replacing it with a var wouldn't be an early error.
 const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   const inList = (
     items: readonly ts.Statement[],
@@ -520,7 +461,6 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
     }
     if (ts.isTryStatement(node)) {
       const parameter = node.catchClause?.variableDeclaration;
-      // §B.3.4: a var may repeat a catch parameter that is a lone identifier.
       const caught =
         parameter === undefined || ts.isIdentifier(parameter.name)
           ? []
@@ -541,14 +481,12 @@ const getHoistableFunctions = (statements: readonly ts.Statement[]) => {
   return statements.flatMap((statement) => inStatement(statement, blocked));
 };
 
-// Whether a declaration has a modifier of the kind given, as export or default.
 const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
   ts.canHaveModifiers(node) &&
   (ts.getModifiers(node)?.some((modifier) => modifier.kind === kind) ?? false);
 
 const isExported = (node: ts.Node) => hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
-// Syntax that only a module has: an import or export declaration, or a declaration it exports.
 const isModuleItem = (node: ts.Statement) =>
   ts.isImportDeclaration(node) ||
   ts.isImportEqualsDeclaration(node) ||
@@ -556,12 +494,9 @@ const isModuleItem = (node: ts.Statement) =>
   ts.isExportAssignment(node) ||
   isExported(node);
 
-// The name a module's declaration binds, *default* for a default export without a name.
 const getDeclaredName = (node: ts.FunctionDeclaration | ts.ClassDeclaration) =>
   node.name?.text ?? "*default*";
 
-// Whether a module's code awaits outside its functions (HasTopLevelAwait, §16.2.1.7.1), where a
-// computed key of a method or a field still runs.
 const hasTopLevelAwait = (node: ts.Node): boolean => {
   if (
     ts.isAwaitExpression(node) ||
@@ -579,8 +514,6 @@ const hasTopLevelAwait = (node: ts.Node): boolean => {
   return ts.forEachChild(node, (child) => (hasTopLevelAwait(child) ? true : undefined)) ?? false;
 };
 
-// The function declarations to initialize (§10.2.11 step 15): the last of each name, in the order
-// of the last ones.
 const getFunctionsToInitialize = (functions: ts.FunctionDeclaration[]) => {
   const seen = new Set<string>();
   const picked: ts.FunctionDeclaration[] = [];
@@ -637,8 +570,6 @@ const isOperand = (node: ts.Expression) => {
   );
 };
 
-// Whether code may read the arguments object: it names arguments, outside a nested function
-// that isn't an arrow, or it calls eval.
 const getMayUseArguments = (node: ts.Node): boolean => {
   if (ts.isIdentifier(node)) return node.text === "arguments";
   if (
@@ -655,7 +586,6 @@ const getMayUseArguments = (node: ts.Node): boolean => {
   return ts.forEachChild(node, (child) => (getMayUseArguments(child) ? true : undefined)) ?? false;
 };
 
-// The lexical environment of a context that a TLA+ expression gives.
 const getLex = (context: Operand) => {
   const expression = typeof context === "string" ? ref(context) : context;
   return dot(
@@ -666,19 +596,15 @@ const getLex = (context: Operand) => {
   );
 };
 
-// Whether a with statement holds a node, whose object environment may then resolve its names, in
-// the functions that close over it too.
 const hasWithAround = (node: ts.Node): boolean =>
   node.parent !== undefined && (ts.isWithStatement(node.parent) || hasWithAround(node.parent));
 
-// Whether code reads its function's this value, its home object, or new.target.
 const readsThis = (node: ts.Node): boolean =>
   node.kind === ts.SyntaxKind.ThisKeyword ||
   node.kind === ts.SyntaxKind.SuperKeyword ||
   ts.isMetaProperty(node) ||
   (ts.forEachChild(node, (child) => (readsThis(child) ? true : undefined)) ?? false);
 
-// Whether code makes a function or a class, whose closure keeps the environment it runs in.
 const hasClosure = (node: ts.Node): boolean =>
   ts.isFunctionDeclaration(node) ||
   ts.isFunctionExpression(node) ||
@@ -705,8 +631,6 @@ const getLiteralKey = (name: ts.PropertyName) => {
   return undefined;
 };
 
-// A dispatch on an id from low to high as a balanced tree of comparisons, which TLC and tla-ts
-// evaluate in log n steps where a CASE takes n.
 const getDispatch = (
   id: string,
   low: number,
@@ -722,12 +646,7 @@ const getDispatch = (
   );
 };
 
-// The name that a function is reached by, other than as a value where it's written: a declaration's
-// or method's, or that of the property or variable a function expression initializes. An accessor
-// runs wherever its property is read or written, by keys that JS.tla may compute, as an array's
-// operators compute indices, so it has none, nor has a function under an index.
 const getFunctionKey = (node: ts.Node) => {
-  // A module's namespace object reaches what the module exports by any key.
   if (
     isExported(node) ||
     (ts.isVariableDeclaration(node.parent) && isExported(node.parent.parent.parent))
@@ -749,8 +668,6 @@ const getFunctionKey = (node: ts.Node) => {
     : undefined;
 };
 
-// The reserved words that V8's scanner gives tokens of their own, which, as a callee's last token,
-// make a call's position in a stack trace its ( rather than the callee's name.
 const RESERVED_WORDS = new Set([
   "break",
   "case",
@@ -789,8 +706,6 @@ const RESERVED_WORDS = new Set([
   "with",
 ]);
 
-// The words that V8's scanner gives tokens of their own among its identifiers, which a tagged
-// template's position doesn't take as its tag's name.
 const CONTEXTUAL_WORDS = new Set([
   "get",
   "set",
@@ -813,10 +728,6 @@ const CONTEXTUAL_WORDS = new Set([
 const isCallableName = (node: ts.Node | undefined): node is ts.Identifier =>
   node !== undefined && ts.isIdentifier(node) && !RESERVED_WORDS.has(node.text);
 
-// The offset that V8 gives a call, new, or tagged template as its position in a stack trace
-// (ParserBase::ParseLeftHandSideContinuation): a call's callee's last token where that is an
-// identifier or super, and its ( otherwise; a new's new; a tagged template's tag's name where its
-// last token is an identifier, and its template otherwise. A tag that calls has none here.
 const getCallOffset = (
   node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
 ): number | undefined => {
@@ -847,8 +758,6 @@ const getCallOffset = (
     ?.getStart();
 };
 
-// Whether an expression holds syntax at which V8's FuncNameInferrer may name the functions it
-// waits on: a function, class, object literal, or assignment.
 const hasNamingSyntax = (node: ts.Node): boolean =>
   ts.isFunctionLike(node) ||
   ts.isClassLike(node) ||
@@ -858,8 +767,6 @@ const hasNamingSyntax = (node: ts.Node): boolean =>
     node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
   ts.forEachChild(node, hasNamingSyntax) === true;
 
-// The names that V8's FuncNameInferrer gathers of an assignment's target, a property path of
-// identifiers and this, without prototype, where the target is one.
 const getTargetNames = (node: ts.Expression): string[] | undefined => {
   if (ts.isIdentifier(node)) return [node.text];
   if (node.kind === ts.SyntaxKind.ThisKeyword) return [];
@@ -880,11 +787,6 @@ const getTargetNames = (node: ts.Expression): string[] | undefined => {
   return undefined;
 };
 
-// The name V8 infers for an anonymous function or class where it's sure (FuncNameInferrer): none
-// as a call's callee or argument, which the call takes out of those to name, where no later
-// argument names it first, and the target's path where a statement assigns it to a property in
-// code that V8 parses on its own, as it does a function that isn't parenthesized, and so not
-// called at once.
 const getInferredName = (node: ts.Node): string | undefined => {
   const value =
     ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
@@ -919,8 +821,6 @@ const getInferredName = (node: ts.Node): string | undefined => {
   return getTargetNames(outer.left)?.join(".");
 };
 
-// The name that a function or class has as its literal's in V8, which its syntax gives it, or none,
-// and whether a computed key names it as it runs instead.
 interface LiteralName {
   name: string | undefined;
   isComputed: boolean;
@@ -935,8 +835,6 @@ const getKeyName = (name: ts.PropertyName): LiteralName => ({
   isComputed: ts.isComputedPropertyName(name),
 });
 
-// The name that the context of a function or class gives it as NamedEvaluation does: a binding's,
-// a property's, a field's, or default.
 const getContextName = (node: ts.Node): LiteralName => {
   const value =
     ts.findAncestor(node, (ancestor) => !ts.isParenthesizedExpression(ancestor.parent)) ?? node;
@@ -974,7 +872,6 @@ const getContextName = (node: ts.Node): LiteralName => {
   return named(ts.isExportAssignment(outer) ? "default" : undefined);
 };
 
-// Whether a function is a generator, async, or both, as JS.tla's function kinds name it.
 type Flavor = "normal" | "generator" | "async" | "asyncGenerator";
 
 const getFlavor = (
@@ -986,7 +883,6 @@ const getFlavor = (
   return isGenerator ? (isAsync ? "asyncGenerator" : "generator") : isAsync ? "async" : "normal";
 };
 
-// The intrinsic that a function of each flavor has as its prototype (FunctionPrototypeFor).
 const FUNCTION_PROTOTYPES = {
   normal: "FunctionPrototype",
   generator: "GeneratorFunctionPrototype",
@@ -994,7 +890,6 @@ const FUNCTION_PROTOTYPES = {
   asyncGenerator: "AsyncGeneratorFunctionPrototype",
 };
 
-// The productions of a function declaration or expression of each flavor, as JS.tla names them.
 const FUNCTION_PRODUCTIONS = {
   normal: "Function",
   generator: "Generator",
@@ -1002,7 +897,6 @@ const FUNCTION_PRODUCTIONS = {
   asyncGenerator: "AsyncGenerator",
 };
 
-// The productions of a method of each flavor.
 const METHOD_PRODUCTIONS = {
   normal: "MethodDefinition",
   generator: "GeneratorMethod",
@@ -1010,15 +904,9 @@ const METHOD_PRODUCTIONS = {
   asyncGenerator: "AsyncGeneratorMethod",
 };
 
-// Whether the program's process is Node's, whose env a module's code reads as the constant that the
-// system's environment gives, where no file declares process and a module runs in Node's context,
-// whose global object has it.
 export const isHostProcess = (files: readonly ProgramFile[]) =>
   files[0].kind !== "script" && !files.some((file) => isProcessDeclared(file.sourceFile));
 
-// The range of a file's text that a function's or a class's source text spans, which starts at
-// async where the code says it, after the modifiers that ECMAScript's syntax leaves out of it, such
-// as static and export, and the ones whose text Node strips, such as private.
 const getSourceRange = (node: ts.Node) => {
   const modifiers = ts.canHaveModifiers(node) ? (ts.getModifiers(node) ?? []) : [];
   const async = modifiers.find((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
@@ -1034,19 +922,12 @@ const getSourceRange = (node: ts.Node) => {
   return { start, end: node.getEnd() };
 };
 
-// Specializes JS.tla to a script. A function reached only by a name that the script never writes
-// elsewhere, and that JS.tla's own operators don't use as a key, has a body that stops the check,
-// as a call to it can only come by reflection.
 export const specialize = (
   files: readonly ProgramFile[],
   internalKeys: ReadonlySet<string>,
-  // The variables of the environment that the program's process.env holds.
   getEnvironmentVariable: (name: string) => string | undefined,
 ): SpecializedProgram => {
-  // The names of the bindings of the function that Node wraps the entry module in, which the
-  // environment holds rather than its frame.
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
-  // How many times the program writes each name, as an identifier or a string.
   const occurrences = new Map<string, number>();
   const countNames = (node: ts.Node): void => {
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node) || ts.isStringLiteralLike(node)) {
@@ -1056,8 +937,6 @@ export const specialize = (
   };
   files.forEach((file) => countNames(file.sourceFile));
   const isProcessNode = isHostProcess(files);
-  // Each file's number, from 1, and where its text starts in the program's texts, one after
-  // another, which makes the sites of the program's nodes distinct.
   const fileNumbers = new Map(files.map((file, index) => [file.sourceFile, index + 1]));
   const fileStarts = new Map(
     files.map((file, index) => [
@@ -1065,10 +944,6 @@ export const specialize = (
       files.slice(0, index).reduce((start, other) => start + other.sourceFile.text.length, 0),
     ]),
   );
-  // The segments of each file's text that hold the source text of its functions and classes, each
-  // where its text starts in the file's SourceText, which holds them one after another and leaves
-  // out the text between them, such as the comments between a module's declarations, which no
-  // function's source text holds. A function's or class's text spans one segment.
   const sourceSegments = new Map(
     files.map((file) => {
       const ranges: { start: number; end: number }[] = [];
@@ -1087,8 +962,6 @@ export const specialize = (
       return [file.sourceFile, segments] as const;
     }),
   );
-  // Each throw statement's number in its file, from 1, in the order of the file's text, which
-  // stays the order of the throws in the file the program was transpiled from.
   const throwIndexes = new Map(
     files.flatMap((file) => {
       const throws: ts.Node[] = [];
@@ -1105,7 +978,6 @@ export const specialize = (
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
   const codes: { id: number; definition?: OperatorDefinition }[] = [];
-  // The bodies of the generators, which RunBody runs by their number.
   const bodies: Code[] = [];
   let isAsync = false;
   const loops: { id: number; body?: Expression }[] = [];
@@ -1113,7 +985,6 @@ export const specialize = (
   let templateSites = 0;
   const regions: ProgramRegion[] = [];
   let isInRegion = false;
-  // Records the definitions that compiling a declaration at the top of the first file adds.
   const inRegion = <Compiled>(node: ts.Node, compile: () => Compiled): Compiled => {
     const names = ts.isVariableStatement(node)
       ? getDeclaredNames(node.declarationList)
@@ -1130,21 +1001,13 @@ export const specialize = (
       ...codes.slice(first.code).map((code) => `Code${code.id}`),
       ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
     ];
-    // A function declaration compiles where its scope instantiates it, and adds nothing where
-    // its statement runs.
     if (added.length > 0) regions.push({ names, definitions: added });
     return compiled;
   };
-  // The names that the top level of the module being compiled declares, which its code never
-  // resolves to the global object's.
   let moduleNames: ReadonlySet<string> = new Set();
 
-  // A function declaration's site, which the state's hoisted pairs with a var environment: where
-  // the declaration starts in the program.
   const getSite = (node: ts.Node) => (fileStarts.get(node.getSourceFile()) ?? 0) + node.getStart();
 
-  // The position V8 gives a call, new, or tagged template in a stack trace, as <<file, line, column>>
-  // of its file as Node runs it, or <<>> where tla-ts can't tell it.
   const getCallSite = (
     node: ts.CallExpression | ts.NewExpression | ts.TaggedTemplateExpression,
   ) => {
@@ -1152,8 +1015,6 @@ export const specialize = (
     return offset === undefined ? tuple([]) : getPosition(node, offset);
   };
 
-  // The position of an offset of a node's file as V8 gives it, whose CommonJS code starts after the
-  // function that wraps it here, and which a class's default constructor has as its frame's.
   const getPosition = (node: ts.Node, offset: number) => {
     const sourceFile = node.getSourceFile();
     const file = fileNumbers.get(sourceFile) ?? 1;
@@ -1165,13 +1026,6 @@ export const specialize = (
     return tuple([num(file), num(position.line + 1), num(position.character + 1 - wrapper)]);
   };
 
-  // A node's source text, as its file's number and the range of the file's text it spans, which
-  // SourceUnits makes code units of when a program reads it.
-  // The call or new of a callee that V8 names by its source text where the callee isn't callable,
-  // as a name or a chain of property names, and otherwise the call that JS.tla's message leaves
-  // to the host.
-  // The text that V8 prints of an expression in a message, a name or a chain of property names,
-  // or undefined for another.
   const getPrintedText = (node: ts.Expression) =>
     /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(node.getText()) &&
     !/^super\b/.test(node.getText())
@@ -1185,8 +1039,6 @@ export const specialize = (
         ])
       : apply(call, args);
 
-  // A function's or a class's source text, as its file's number and the range of the file's
-  // SourceText it spans, which SourceUnits makes code units of when a program reads it.
   const getSourceText = (node: ts.Node) => {
     const range = getSourceRange(node);
     const segment = sourceSegments
@@ -1202,8 +1054,6 @@ export const specialize = (
     ]);
   };
 
-  // A function's code record, which the module evaluates once, as it has no parameters.
-  // A bare code runs without the environment that a call makes for it (OrdinaryCallRun).
   const defineRecord = (
     id: number,
     isStrict: boolean,
@@ -1231,9 +1081,6 @@ export const specialize = (
     return `CodeRecord${id}`;
   };
 
-  // How V8 names a function in a stack trace: by the name its literal has (sfi), or, without one,
-  // the name its parser infers, Empty where tla-ts can't tell; by the name a computed key gave it
-  // as it ran, which its name property holds; and a class's initializers by names of their own.
   const getNaming = (node: ts.Node, kind: string, literal: LiteralName) => {
     if (literal.isComputed) {
       return recordOf([
@@ -1296,7 +1143,6 @@ export const specialize = (
   const addDefinition = (definition: OperatorDefinition) => {
     definitions.push({ name: definition.name, arity: definition.params.length, tree: definition });
   };
-  // An operator of the next number with the prefix, whose body starts a line of its own.
   const define = (prefix: string, parameters: string[], body: Operand) => {
     count += 1;
     const name = `${prefix}${count}`;
@@ -1308,8 +1154,6 @@ export const specialize = (
     return (state, context) => apply(name, [state, context]);
   };
 
-  // The lexical bindings of a scope's declarations, which CreateLexicalDeclarations of the runtime
-  // makes in their order, in a loop rather than in calls nested as deep as they are many.
   const createLexicalDeclarations = (
     declarations: readonly { names: readonly string[]; isConst: boolean }[],
     state: Operand,
@@ -1331,9 +1175,6 @@ export const specialize = (
           num(1),
         ]);
 
-  // The functions that the declarations of a scope instantiate, by the number that
-  // InstantiateCode dispatches on, which InstantiateDeclarations of the runtime runs in turn, in a
-  // loop rather than a chain of states as deep as the scope's declarations are many.
   const instantiations: Code[] = [];
   const instantiateDeclarations = (
     entries: readonly {
@@ -1359,7 +1200,6 @@ export const specialize = (
     return apply("InstantiateDeclarations", [state, context, environment, tuple(records), num(1)]);
   };
 
-  // Evaluate (§13): a result whose value may be a Reference Record.
   const reference = (node: ts.Expression, scope: Scope): Code => {
     if (ts.isIdentifier(node)) {
       words.add(node.text);
@@ -1374,7 +1214,6 @@ export const specialize = (
     return value(node, scope);
   };
 
-  // The reference of a name, which a local's frame slot holds.
   const nameReference = (node: ts.Identifier, scope: Scope): Code => {
     const slot = scope.locals?.slots.get(node);
     return slot === undefined
@@ -1392,11 +1231,9 @@ export const specialize = (
           ]);
   };
 
-  // The names of those that nodes declare that an environment holds rather than a frame.
   const getBound = (names: readonly string[], nodes: readonly ts.Node[], scope: Scope) =>
     names.filter((_, index) => scope.locals?.slots.get(nodes[index]) === undefined);
 
-  // A state whose frame holds no value yet at slots, as a binding is before its declaration runs.
   const resetSlots = (state: Operand, slots: readonly number[]) =>
     slots.length === 0
       ? state
@@ -1405,15 +1242,12 @@ export const specialize = (
           slots.map((slot) => [[pathTo("frame"), pathTo([num(slot)])], "Empty"] as const),
         );
 
-  // The frame slots of those that nodes declare.
   const getSlots = (nodes: readonly ts.Node[], scope: Scope) =>
     nodes.flatMap((node) => {
       const slot = scope.locals?.slots.get(node);
       return slot === undefined ? [] : [slot];
     });
 
-  // A node that ends an optional chain turns the chain's short circuit, a completion of type
-  // "nullish", into undefined (§13.3.9.1).
   const chainRoot = (node: ts.Expression, code: Code): Code => {
     const isChain = (node.flags & ts.NodeFlags.OptionalChain) !== 0;
     const parent = node.parent;
@@ -1434,8 +1268,6 @@ export const specialize = (
     );
   };
 
-  // The base of a member access: its value, short-circuiting where the link is ?. and the value
-  // is nullish.
   const chainBase = (node: ts.Expression, isOptional: boolean, scope: Scope): Code => {
     const base = value(node, scope);
     if (!isOptional) return base;
@@ -1453,7 +1285,6 @@ export const specialize = (
     );
   };
 
-  // Property accessors (§13.3.2) and super properties (§13.3.7).
   const member = (
     node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
     scope: Scope,
@@ -1541,14 +1372,10 @@ export const specialize = (
     );
   };
 
-  // ArgumentListEvaluation (§13.3.8.1): a result whose value is the list of arguments. An
-  // argument whose evaluation is a value whatever the state, such as a literal's, is that value in
-  // the list, and a list of such arguments needs no definition of its own.
   const argumentList = (args: readonly ts.Expression[], scope: Scope): Code => {
     if (args.length === 0) return (state) => apply("Ok", [state, tuple([])]);
     const steps: Step[] = [];
     let state = "s";
-    // The list's parts, each a run of single values or a spread's list.
     const parts: (Expression[] | string)[] = [];
     const addValue = (item: Expression) => {
       const last = parts.at(-1);
@@ -1589,7 +1416,6 @@ export const specialize = (
       addValue(apply("Val", [name]));
       state = `${name}.s`;
     });
-    // The list, with runs of single values as one sequence.
     const getList = () =>
       parts
         .map((part) => (typeof part === "string" ? apply("Val", [part]) : tuple(part)))
@@ -1598,7 +1424,6 @@ export const specialize = (
     return defineCode("Arguments", chain(steps, apply("Ok", [state, getList()])));
   };
 
-  // Function calls (§13.3.6) and super calls (§13.3.7.1).
   const call = (node: ts.CallExpression, scope: Scope): Code => {
     const args = argumentList(node.arguments, scope);
     if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
@@ -1616,8 +1441,6 @@ export const specialize = (
         ),
       );
     }
-    // EvaluateImportCall (§13.3.10.2), whose specifier and options the host takes, as V8 gives
-    // them to Node's import, with the file of the code that calls it as the referrer.
     if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
       if (!files.some((file) => file.kind === "host")) {
         throw new TlaTypeScriptError("tla-ts can't compile import() outside a module", node);
@@ -1645,8 +1468,6 @@ export const specialize = (
         ),
       );
     }
-    // EvaluateImportCall of an import.source() call, of the source phase imports proposal, whose
-    // one argument is the specifier.
     if (
       ts.isMetaProperty(node.expression) &&
       node.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
@@ -1668,7 +1489,6 @@ export const specialize = (
     if (ts.isIdentifier(callee) && callee.text === "eval") {
       throw new TlaTypeScriptError("tla-ts can't run eval", node);
     }
-    // A short circuit of an optional call where the callee is nullish.
     const getShortCircuit = (calleeValue: Expression, rest: Expression) =>
       node.questionDotToken === undefined
         ? rest
@@ -1677,8 +1497,6 @@ export const specialize = (
             apply("Abrupt", ["c.s", getCompletion("nullish", "Undefined", "Empty")]),
             rest,
           );
-    // A name's this value is undefined (EvaluateCall, §13.3.6.2) but where a with statement's object
-    // environment holds it.
     if (ts.isIdentifier(callee) && !hasWithAround(node)) {
       const fn = value(callee, scope);
       const evaluated = fn("s", "ctx");
@@ -1723,8 +1541,6 @@ export const specialize = (
     );
   };
 
-  // NamedEvaluation (§8.4.5) where the node is an anonymous function definition, with the name
-  // that the TLA+ expression gives, and otherwise the node's value.
   const named = (node: ts.Expression, scope: Scope, name: Operand): Code => {
     if (ts.isParenthesizedExpression(node)) return named(node.expression, scope, name);
     if (!isAnonymousFunctionDefinition(node)) return value(node, scope);
@@ -1734,8 +1550,6 @@ export const specialize = (
     return (state, context) => make(state, context, name);
   };
 
-  // The value of an initializer for a binding target where the value v is undefined: named by
-  // the target when the target is a single name.
   const initialized = (
     initializer: ts.Expression | undefined,
     target: ts.Node,
@@ -1753,7 +1567,6 @@ export const specialize = (
     );
   };
 
-  // BindingInitialization (§8.6.2): a result once a binding's names hold the value.
   const binding = (name: ts.BindingName, scope: Scope): BindingCode => {
     const strict = scope.isStrict;
     if (ts.isIdentifier(name)) {
@@ -1784,7 +1597,6 @@ export const specialize = (
           state = `${result}.s`;
         };
         if (element.dotDotDotToken !== undefined) {
-          // RestBindingInitialization (§14.3.3.2).
           const units = getBoundNames(element.name)[0];
           push(
             `l${id}`,
@@ -1826,7 +1638,6 @@ export const specialize = (
             : propertyKey(element.propertyName, scope);
         push(`k${id}`, key(state, "ctx"));
         keys.push(apply("Val", [`k${id}`]));
-        // KeyedBindingInitialization (§14.3.3.3).
         if (ts.isIdentifier(element.name)) {
           words.add(element.name.text);
           push(
@@ -1859,8 +1670,6 @@ export const specialize = (
       });
       last = apply("Ok", [state, "Empty"]);
     } else {
-      // IteratorBindingInitialization (§8.6.4) over the pattern's elements, which closes the
-      // iterator that the elements leave undone.
       steps.push(
         (rest) => checked("it", apply("GetIterator", ["s", "value", string("sync")]), rest),
         letStep([
@@ -1988,7 +1797,6 @@ export const specialize = (
     return (state, context, bound, env) => apply(operator, [state, context, bound, env]);
   };
 
-  // The target of a destructuring assignment: a pattern, or what its reference evaluates to.
   const getTarget = (node: ts.Expression) => {
     const target =
       ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
@@ -2004,8 +1812,6 @@ export const specialize = (
     };
   };
 
-  // DestructuringAssignmentEvaluation (§13.15.5.2): a result once the pattern's targets hold
-  // the value.
   const destructuring = (
     node: ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
     scope: Scope,
@@ -2015,7 +1821,6 @@ export const specialize = (
       target.isPattern
         ? (current) => apply("Ok", [current, "Empty"])
         : reference(target.target, scope);
-    // AssignTargetThen: a pattern destructures the value, and a reference gets it.
     const assign = (
       target: ReturnType<typeof getTarget>,
       state: string,
@@ -2091,7 +1896,6 @@ export const specialize = (
         }
         push(`k${id}`, propertyKey(property.name, scope)(state, "ctx"));
         keys.push(apply("Val", [`k${id}`]));
-        // KeyedDestructuringAssignmentEvaluation (§13.15.5.6).
         const target = getTarget(property.initializer);
         push(`r${id}`, evaluateTarget(target)(state, "ctx"));
         push(`v${id}`, apply("GetValueProperty", [state, "value", apply("Val", [`k${id}`])]));
@@ -2100,7 +1904,6 @@ export const specialize = (
       });
       last = apply("Ok", [state, "Empty"]);
     } else {
-      // IteratorDestructuringAssignmentEvaluation (§13.15.5.5).
       steps.push(
         (rest) => checked("it", apply("GetIterator", ["s", "value", string("sync")]), rest),
         letStep([
@@ -2201,7 +2004,6 @@ export const specialize = (
     return (state, context, assigned) => apply(operator, [state, context, assigned]);
   };
 
-  // The value of an expression (Evaluate, then GetValue).
   const value = (node: ts.Expression, scope: Scope): Code => {
     switch (node.kind) {
       case ts.SyntaxKind.NullKeyword:
@@ -2235,8 +2037,6 @@ export const specialize = (
       words.add(node.text);
       return (state) => apply("Ok", [state, getStr(node.text)]);
     }
-    // A read of process.env.NAME, of Node's process, is the environment's value as the program's
-    // system has it: the process's that compiles, or none of a host's files.
     if (
       isProcessNode &&
       ts.isPropertyAccessExpression(node) &&
@@ -2380,7 +2180,6 @@ export const specialize = (
     if (ts.isBinaryExpression(node)) return binary(node, scope);
     if (ts.isSpreadElement(node))
       throw new TlaTypeScriptError("tla-ts can't compile a spread here", node);
-    // Yield (§15.5.5) and Await (§15.8.5), whose results suspend the body.
     if (ts.isYieldExpression(node)) {
       const operand = node.expression === undefined ? undefined : value(node.expression, scope);
       return defineCode(
@@ -2396,7 +2195,6 @@ export const specialize = (
     }
     if (ts.isTaggedTemplateExpression(node)) return taggedTemplate(node, scope);
     if (ts.isRegularExpressionLiteral(node)) {
-      // RegExpCreateLiteral (§13.2.7.3) of the literal's body and flags, as written.
       const text = node.text;
       const end = text.lastIndexOf("/");
       words.add("RegExp");
@@ -2419,7 +2217,6 @@ export const specialize = (
       return assignment(node, scope);
     }
     if (ts.isPrivateIdentifier(node.left)) {
-      // #x in o (§13.10.1), with PrivateInThen's steps.
       const right = value(node.right, scope);
       const name = node.left;
       return defineCode(
@@ -2489,7 +2286,6 @@ export const specialize = (
     );
   };
 
-  // Assignment operators (§13.15.2).
   const assignment = (node: ts.BinaryExpression, scope: Scope): Code => {
     const operator = node.operatorToken.kind;
     const target = node.left;
@@ -2497,7 +2293,6 @@ export const specialize = (
       operator === ts.SyntaxKind.EqualsToken &&
       (ts.isObjectLiteralExpression(target) || ts.isArrayLiteralExpression(target))
     ) {
-      // DestructuringAssignmentEvaluation, whose value is the right side's.
       const pattern = destructuring(target, scope);
       const evaluated = value(node.right, scope)("s", "ctx");
       return defineCode(
@@ -2565,16 +2360,12 @@ export const specialize = (
     );
   };
 
-  // Tagged templates (§13.3.11): the tag called with its site's template object, which
-  // GetTemplateObject makes once per site, and the substitutions, as TagThen does.
   const taggedTemplate = (node: ts.TaggedTemplateExpression, scope: Scope): Code => {
     const tag = reference(node.tag, scope);
     const template = node.template;
     const parts = ts.isNoSubstitutionTemplateLiteral(template)
       ? [template]
       : [template.head, ...template.templateSpans.map((span) => span.literal)];
-    // The parser marks a part whose escapes have no cooked value, which TemplateCookedList holds
-    // as None (TokenFlags.ContainsInvalidEscape).
     const cooked = parts.map((part) => {
       const flags: unknown = Reflect.get(part, "templateFlags");
       return typeof flags === "number" && (flags & 2048) !== 0 ? ref("None") : getUnits(part.text);
@@ -2625,7 +2416,6 @@ export const specialize = (
     );
   };
 
-  // Template literals (§13.2.8.6).
   const template = (node: ts.TemplateExpression, scope: Scope): Code => {
     const steps: Step[] = [];
     let state = "s";
@@ -2646,7 +2436,6 @@ export const specialize = (
     return defineCode("Template", chain(steps, apply("Ok", [state, apply("Str", [text])])));
   };
 
-  // Array initializers (§13.2.4).
   const arrayLiteral = (node: ts.ArrayLiteralExpression, scope: Scope): Code =>
     defineCode(
       "Array",
@@ -2672,9 +2461,6 @@ export const specialize = (
       ),
     );
 
-  // ArrayAccumulation (§13.2.4.1) of the elements into array from index, whose result is the next
-  // index. start is the index when it's known before the code runs. A list of more than 64 runs as
-  // its halves, each a list, so that thousands of elements nest log n deep rather than n.
   const arrayElements = (
     elements: readonly ts.Expression[],
     scope: Scope,
@@ -2702,7 +2488,6 @@ export const specialize = (
       let state = initialState;
       let staticIndex = start;
       let index: Operand = start === undefined ? initialIndex : num(start);
-      // The index after one at a known position, or one past the index before.
       const getNext = (before: Operand) =>
         staticIndex === undefined ? apply("+", [before, num(1)]) : num(staticIndex + 1);
       elements.forEach((element, position) => {
@@ -2763,7 +2548,6 @@ export const specialize = (
     };
   };
 
-  // Object initializers (§13.2.5).
   const objectLiteral = (node: ts.ObjectLiteralExpression, scope: Scope): Code => {
     const steps: Step[] = [
       letStep([
@@ -2848,7 +2632,6 @@ export const specialize = (
         ts.isGetAccessorDeclaration(property) ||
         ts.isSetAccessorDeclaration(property)
       ) {
-        // MethodDefinitionEvaluation (§15.4.5), which makes the method an enumerable property.
         push(
           apply("DefineElementOn", [
             apply("Val", ["o"]),
@@ -2863,7 +2646,6 @@ export const specialize = (
     return defineCode("Object", chain(steps, apply("Ok", [state, apply("Val", ["o"])])));
   };
 
-  // The property key of a class element or an object literal's method (§13.2.5.4).
   const propertyKey = (name: ts.PropertyName, scope: Scope): Code => {
     const literal = getLiteralKey(name);
     if (literal !== undefined) {
@@ -2880,14 +2662,9 @@ export const specialize = (
     throw new TlaTypeScriptError("tla-ts can't compile this property name to JS.tla yet", name);
   };
 
-  // The Private Name of a private identifier in the running private environment
-  // (ResolvePrivateIdentifier, §9.2.1.1), whose names JS.tla holds without the #.
   const getPrivateName = (name: ts.PrivateIdentifier, state: Operand, context: Operand) =>
     apply("ResolvePrivateIdentifier", [state, context, getUnits(name.text.slice(1))]);
 
-  // ClassElementEvaluation (§15.7.13) of a method, getter, or setter: its element record, with
-  // the closure's home object home. TypeScript parses a static method named constructor as a
-  // constructor.
   const classElement = (
     node:
       | ts.MethodDeclaration
@@ -2958,8 +2735,6 @@ export const specialize = (
     return (state: Operand, context: Operand, home: Operand) => apply(name, [state, context, home]);
   };
 
-  // ClassFieldDefinitionEvaluation (§15.7.10): a field's element record, with its initializer a
-  // method of home whose body gives the initializer's value.
   const classField = (node: ts.PropertyDeclaration, scope: Scope) => {
     if (node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AccessorKeyword)) {
       throw new TlaTypeScriptError("tla-ts can't compile an auto-accessor to JS.tla yet", node);
@@ -3009,8 +2784,6 @@ export const specialize = (
     return (state: Operand, context: Operand, home: Operand) => apply(name, [state, context, home]);
   };
 
-  // A field initializer's code, whose body gives the initializer's value, named by the field's
-  // key (§15.7.10, EvaluateFieldInitializer).
   const fieldCode = (node: ts.PropertyDeclaration, initializer: ts.Expression) => {
     const id = codes.length + 1;
     codes.push({ id });
@@ -3051,8 +2824,6 @@ export const specialize = (
     );
   };
 
-  // InstantiateOrdinaryFunctionExpression (§15.2.5) and InstantiateArrowFunctionExpression
-  // (§15.3.4), with the name that NamedEvaluation gives, or EmptyStr.
   const functionExpression = (
     node: ts.FunctionExpression | ts.ArrowFunction,
     scope: Scope,
@@ -3069,7 +2840,6 @@ export const specialize = (
       },
       scope,
     );
-    // CodeFunctionCreate of the code in state, its environment env.
     const create = (state: string, isArrow: boolean, env: string) =>
       apply("CodeFunctionCreate", [
         state,
@@ -3146,7 +2916,6 @@ export const specialize = (
     return (state, context, functionName) => apply(name, [state, context, functionName]);
   };
 
-  // InstantiateFunctionObject (§15.2.4): a result [s, c] with the function object.
   const instantiateFunction = (node: ts.FunctionDeclaration, scope: Scope): Code =>
     inRegion(node, () => {
       const flavor = getFlavor(node);
@@ -3188,14 +2957,10 @@ export const specialize = (
       );
     });
 
-  // A function's code: the record that its function objects hold as their body, whose id
-  // CallCode dispatches on to the body that FunctionDeclarationInstantiation (§10.2.11) and the
-  // body's evaluation specialize to.
   const functionCode = (fn: FunctionLike, outer: Scope): string => {
     const node = fn.node;
     const flavor = getFlavor(node);
     if (flavor === "async" || flavor === "asyncGenerator") isAsync = true;
-    // The machinery of generators and async functions reaches the promise group's operators.
     if (flavor !== "normal") words.add("Promise");
     const body = fn.body;
     const statements = body !== undefined && ts.isBlock(body) ? body.statements : [];
@@ -3224,8 +2989,6 @@ export const specialize = (
       !parameterNames.includes("arguments") &&
       (hasExpressions ||
         (!functionNames.includes("arguments") && !lexicalNames.includes("arguments")));
-    // An ordinary function's bindings that only its own code reaches are its frame's, which its
-    // code makes each time it runs.
     const isFrameable =
       flavor === "normal" &&
       ["normal", "arrow", "method", "get", "set"].includes(fn.kind) &&
@@ -3271,8 +3034,6 @@ export const specialize = (
     };
     const id = codes.length + 1;
     codes.push({ id });
-    // A function whose parameters are names that its body declares nothing beside instantiates
-    // through one shared operator, as the steps below fold to the same few for all of them.
     const isPlain =
       isSimple &&
       !hasDuplicates &&
@@ -3283,7 +3044,6 @@ export const specialize = (
       (isStrict || getHoistableFunctions(statements).length === 0);
     const getSteps = () => {
       const steps: Step[] = [];
-      // Step 19-20: the environment that holds the parameters.
       steps.push(
         !isStrict && hasExpressions
           ? letStep(
@@ -3314,7 +3074,6 @@ export const specialize = (
               ],
             ),
       );
-      // Step 22: the arguments object.
       if (isArgumentsMade) {
         steps.push(
           letStep([
@@ -3352,7 +3111,6 @@ export const specialize = (
           ]),
         );
       }
-      // Steps 24-26: each parameter bound to its argument, or its initializer's value.
       const paramContext = () => except("ctx", [[[pathTo("lex")], "env"]]);
       let state = isArgumentsMade ? "s2" : "s1";
       parameters.forEach((parameter, index) => {
@@ -3417,7 +3175,6 @@ export const specialize = (
         );
         state = `b${index + 1}.s`;
       });
-      // Steps 27-28: the var bindings, in their own environment when parameters have expressions.
       const varNames = dedupe(varScoped.names);
       if (!hasExpressions) {
         steps.push(
@@ -3461,11 +3218,7 @@ export const specialize = (
           ),
         );
       }
-      // Step 32.a (§B.3.2.1): outside strict mode, var bindings for the block functions that no
-      // parameter names, and the sites whose evaluation then sets them.
       const hoistable = isStrict ? [] : getHoistableFunctions(statements);
-      // JS.tla keeps the earlier editions' reading, where a block function named arguments
-      // leaves the arguments object, and Node, as the current edition, makes it the function.
       if (
         isArgumentsMade &&
         hoistable.some((declaration) => declaration.name?.text === "arguments")
@@ -3516,7 +3269,6 @@ export const specialize = (
         );
       }
       const varState = hoisted.length > 0 ? "s4a" : "s4";
-      // Steps 30-34: the lexical environment and its bindings.
       if (!isStrict) {
         steps.push(letStep(["le", apply("NewDeclarativeEnvironment", [varState, "varEnv"])]));
       }
@@ -3545,7 +3297,6 @@ export const specialize = (
           ]),
         );
       }
-      // Step 36: the functions.
       const functionState = lexical.length > 0 ? "s6" : isStrict ? varState : "le.s";
       const instantiated = instantiateDeclarations(
         functions.map((declaration) => {
@@ -3567,8 +3318,6 @@ export const specialize = (
     const key = getFunctionKey(node);
     const isUnnamed =
       key !== undefined && (occurrences.get(key) ?? 0) <= 1 && !internalKeys.has(key);
-    // A generator's code makes the generator, whose body RunBody runs from the context that
-    // instantiation gives, and an async function's starts the driver of its body.
     const isGenerator = flavor === "generator" || flavor === "asyncGenerator";
     if (isGenerator && !isUnnamed) {
       bodies.push(statementList(statements, scope));
@@ -3597,12 +3346,9 @@ export const specialize = (
                 apply("Abrupt", ["e.s", getCompletion("return", apply("Val", ["e"]), "Empty")]),
               );
     const slotCount = locals?.constant.length ?? 0;
-    // Where the frame holds each binding the body declares, its environment would hold none.
     const isFramed =
       slotCount > 0 &&
       [...parameterNames, ...varScoped.names, ...lexicalNames].every((name) => isLocal(name));
-    // Each slot's value as the code starts: a parameter's argument where the frame holds them all,
-    // undefined for a var or a function, and no value for a lexical declaration's.
     const getFrame = () =>
       tuple(
         Array.from({ length: slotCount }, (_, index) => {
@@ -3722,9 +3468,6 @@ export const specialize = (
     const length = parameters.findIndex(
       (parameter) => parameter.initializer !== undefined || parameter.dotDotDotToken !== undefined,
     );
-    // A function whose frame holds all its bindings, which makes no closure and, unless it's an
-    // arrow, whose this an arrow would find in an outer function, reads no this, super, or
-    // new.target, can't observe the environment a call makes for it, which holds nothing.
     const isBare =
       isFramed &&
       !isUnnamed &&
@@ -3742,9 +3485,6 @@ export const specialize = (
     );
   };
 
-  // ClassDefinitionEvaluation (§15.7.14) of a class whose elements are methods, accessors,
-  // fields, and static blocks: a result with the class's constructor, named by binding or else by
-  // the name it's called with.
   const classDefinition = (
     node: ts.ClassLikeDeclaration,
     binding: string | undefined,
@@ -3753,7 +3493,6 @@ export const specialize = (
     const heritage = node.heritageClauses?.find(
       (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
     )?.types[0]?.expression;
-    // TypeScript parses a static method named constructor as a constructor.
     const isConstructor = (member: ts.ClassElement): member is ts.ConstructorDeclaration =>
       ts.isConstructorDeclaration(member) && !hasModifier(member, ts.SyntaxKind.StaticKeyword);
     const constructor = node.members.find(isConstructor);
@@ -3767,7 +3506,6 @@ export const specialize = (
     if (ts.getDecorators(node)?.length)
       throw new TlaTypeScriptError("tla-ts can't compile a decorator to JS.tla yet", node);
     const getClassName = () => (binding === undefined ? ref("name") : getStr(binding));
-    // PrivateBoundIdentifiers (§15.7.3): the class's private names, each once.
     const privateNames = dedupe(
       elements.flatMap((element) =>
         element.name !== undefined && ts.isPrivateIdentifier(element.name)
@@ -3889,7 +3627,6 @@ export const specialize = (
           ],
           rest,
         ),
-      // The heritage runs in the class's scope with the outer private environment.
       (rest) => checked("h", heritageValue, rest),
       (rest) =>
         checked(
@@ -4039,7 +3776,6 @@ export const specialize = (
       );
     });
     const getRecords = (list: typeof records) => tuple(list.map((record) => record.name));
-    // The methods, getters, and setters, static ones first, as DecorateElements defines them.
     const methods = records.filter((record) => record.kind === "method");
     const elementList = classElements(records.map((record) => record.getCode))("s4");
     steps.push(
@@ -4068,8 +3804,6 @@ export const specialize = (
     const state = "di.s";
     const instanceFields = records.filter((record) => record.kind === "field" && !record.isStatic);
     const statics = records.filter((record) => record.kind !== "method" && record.isStatic);
-    // The private methods and accessors go on each instance as it's made, and the static ones on
-    // the class now (§15.7.14 steps 30-34).
     steps.push(
       letStep([
         "sf",
@@ -4132,10 +3866,6 @@ export const specialize = (
     return (current, context, className) => apply(name, [current, context, className]);
   };
 
-  // The records of a class's elements in order, from ClassElementEvaluation (§15.7.14 step 26),
-  // as the value of the result, in the class's cctx with its constructor F and prototype proto. A
-  // list of more than 64 runs as its halves, each a list, so that thousands of elements nest log n
-  // deep rather than n.
   const classElements = (
     elements: ((state: string) => Expression)[],
   ): ((state: string) => Expression) => {
@@ -4171,15 +3901,12 @@ export const specialize = (
     };
   };
 
-  // The completion of a statement (§14).
   const statement = (node: ts.Statement, scope: Scope, labels: string[]): Code =>
     inRegion(node, () => declaredStatement(node, scope, labels));
   const declaredStatement = (node: ts.Statement, scope: Scope, labels: string[]): Code => {
     if (ts.isExpressionStatement(node)) return value(node.expression, scope);
     if (ts.isVariableStatement(node)) return declarationList(node.declarationList, scope);
     if (ts.isFunctionDeclaration(node)) {
-      // §B.3.2.1: a block's function that the var scope's instantiation hoisted sets the var
-      // binding as its declaration runs.
       if (scope.isStrict) return (state) => apply("Ok", [state, "Empty"]);
       return (state, context) =>
         ifThen(
@@ -4193,9 +3920,6 @@ export const specialize = (
         );
     }
     if (ts.isClassDeclaration(node)) {
-      // BindingClassDeclarationEvaluation (§15.7.15) binds the class in the running context too,
-      // and a module's default export of a class without a name binds *default* to the class that
-      // it names default (§16.2.3.7).
       const definition = classDefinition(node, node.name?.text);
       const evaluated = definition(
         "s",
@@ -4226,10 +3950,8 @@ export const specialize = (
         ),
       );
     }
-    // An import, and an export of names, evaluate to empty (§16.2.2.7, §16.2.3.7).
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
       return (state) => apply("Ok", [state, "Empty"]);
-    // export default of an expression, which binds *default* (§16.2.3.7).
     if (ts.isExportAssignment(node) && node.isExportEquals !== true) {
       const exported = named(node.expression, scope, getStr("default"));
       return defineCode(
@@ -4242,7 +3964,6 @@ export const specialize = (
     if (ts.isBlock(node)) return block(node.statements, scope);
     if (ts.isIfStatement(node)) {
       const test = value(node.expression, scope);
-      // §B.3.4: a function declaration as a clause runs as a block that holds it.
       const getClause = (clause: ts.Statement) =>
         ts.isFunctionDeclaration(clause) ? block([clause], scope) : statement(clause, scope, []);
       const whenTrue = getClause(node.thenStatement);
@@ -4339,11 +4060,9 @@ export const specialize = (
     );
   };
 
-  // Variable statements (§14.3.2.1) and let and const declarations (§14.3.1.2).
   const declarationList = (list: ts.VariableDeclarationList, scope: Scope): Code => {
     const isLet = isLexical(list);
     const kind = getResourceKind(list);
-    // A using declaration reads its values' @@dispose or @@asyncDispose.
     if (kind !== "normal") words.add(kind === "sync-dispose" ? "dispose" : "asyncDispose");
     const steps: Step[] = [];
     let state = "s";
@@ -4351,8 +4070,6 @@ export const specialize = (
       const initializer = declaration.initializer;
       const result = `d${index + 1}`;
       if (!ts.isIdentifier(declaration.name)) {
-        // A pattern binds the initializer's value, in the running lexical environment for let
-        // and const, and by assignment for var (§14.3.2.1, §14.3.1.2).
         if (initializer === undefined) return;
         const pattern = binding(declaration.name, scope);
         const evaluated = value(initializer, scope)(state, "ctx");
@@ -4393,19 +4110,13 @@ export const specialize = (
     return defineCode("Declare", chain(steps, apply("Ok", [state, "Empty"])));
   };
 
-  // A statement list's evaluation (§14.2.2): the completion of the last statement that has a
-  // value, each statement in its own operator.
   const statementList = (statements: readonly ts.Statement[], scope: Scope): Code => {
     const list = statementSequence(statements, scope);
-    // A block's, function body's, or module's resources are disposed of once its statements
-    // complete (EvaluateDisposing in JS.tla).
     return hasUsing(statements)
       ? (state, context) => apply("DisposeThen", [dot(context, "lex"), list(state, context)])
       : list;
   };
 
-  // The statements in order, each in an operator of its own. A list of more than 64 runs as its
-  // halves, each a list, so that thousands of statements nest log n deep rather than n.
   const statementSequence = (statements: readonly ts.Statement[], scope: Scope): Code => {
     if (statements.length === 0) return (state) => apply("Ok", [state, "Empty"]);
     if (statements.length > 64) {
@@ -4423,7 +4134,6 @@ export const specialize = (
       );
     }
     const statementCodes = statements.map((current) => statement(current, scope, []));
-    // Each statement's result, its value Empty's where it has none, of the statement before it.
     const results = statementCodes.map((code, index) =>
       apply("StatementResult", [
         code(index === 0 ? "s" : `q${index}.s`, "ctx"),
@@ -4443,8 +4153,6 @@ export const specialize = (
     return (state, context) => apply(name, [state, context]);
   };
 
-  // Blocks (§14.2.2) and BlockDeclarationInstantiation (§14.2.3). A block that declares nothing
-  // runs in its context, as a new environment without bindings changes nothing it can observe.
   const block = (statements: readonly ts.Statement[], scope: Scope): Code => {
     const declarations = getLexicalDeclarations(statements, true);
     const list = statementList(statements, scope);
@@ -4465,15 +4173,11 @@ export const specialize = (
     );
   };
 
-  // Whether declarations bind a name that an environment holds rather than a frame.
   const hasBound = (declarations: readonly LexicalDeclaration[], scope: Scope) =>
     declarations.some(
       (declaration) => getBound(declaration.names, declaration.nodes, scope).length > 0,
     );
 
-  // BlockDeclarationInstantiation (§14.2.3, §B.3.2.6): the state once the declarations have their
-  // bindings in the environment that the context's lexical environment is, and each function its
-  // object.
   const blockDeclarations = (declarations: LexicalDeclaration[], scope: Scope): Code => {
     const steps: Step[] = [];
     let state = "s";
@@ -4540,8 +4244,6 @@ export const specialize = (
         state = `fb${index + 1}`;
       }
     });
-    // A list of no declarations has a line of two spaces before its state, as the steps' text
-    // joined to it had.
     const operator = define(
       "Declarations",
       ["s", "ctx"],
@@ -4550,8 +4252,6 @@ export const specialize = (
     return (current, context) => apply(operator, [current, context]);
   };
 
-  // The while, do-while, and for statements (§14.7), whose iterations JS.tla's LoopFrom runs: a
-  // loop is [id, labels, lets], and LoopIteration runs the iteration of the loop id.
   const loop = (
     node: ts.WhileStatement | ts.DoStatement | ts.ForStatement,
     scope: Scope,
@@ -4567,7 +4267,6 @@ export const specialize = (
         ["lets", lets],
       ]);
     const body = statement(node.statement, scope, []);
-    // The end of an iteration whose body completed abruptly, or the rest.
     const getIterationEnd = (rest: Expression) =>
       ifThen(
         apply("#", [apply("IterationEnd", ["b", "loop.labels", "v"]), "Empty"]),
@@ -4667,9 +4366,6 @@ export const specialize = (
       const nodes = initializer.declarations.flatMap((item) => getBoundIdentifiers(item.name));
       const names = getBound(getDeclaredNames(initializer), nodes, scope);
       const slots = getSlots(nodes, scope);
-      // CreatePerIterationEnvironment (§14.7.4.4) copies the let bindings so that each closure an
-      // iteration makes keeps its own. Where the statement makes no closure, nothing can tell the
-      // copies from the bindings they copy, so the iterations share one environment.
       const lets =
         isConst(initializer) || !hasClosure(node) ? tuple([]) : tuple(names.map(getUnits));
       const declaration = declarationList(initializer, scope);
@@ -4730,15 +4426,12 @@ export const specialize = (
     );
   };
 
-  // The for-in and for-of statements (§14.7.5): ForIn/OfHeadEvaluation, then JS.tla's LoopFrom
-  // over the iteration LoopIteration gives for the loop's id.
   const forInOf = (
     node: ts.ForInStatement | ts.ForOfStatement,
     scope: Scope,
     labels: string[],
   ): Code => {
     const isEnumerate = ts.isForInStatement(node);
-    // A for-await statement awaits each result of its async iterator's next.
     const isAwait = ts.isForOfStatement(node) && node.awaitModifier !== undefined;
     if (isAwait) isAsync = true;
     const id = loops.length + 1;
@@ -4749,8 +4442,6 @@ export const specialize = (
     let tdz: string[] = [];
     let tdzSlots: number[] = [];
     if (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0) {
-      // TypeScript parses the identifier let as the head of a for-in statement outside strict
-      // mode as a let declaration of no names.
       if (!isEnumerate || scope.isStrict) {
         throw new TlaTypeScriptError("tla-ts can't compile a declaration of no names", node);
       }
@@ -4788,7 +4479,6 @@ export const specialize = (
         ]);
       } else if (isLexical(initializer)) {
         tdz = names;
-        // A using declaration's binding adds its value's resource first (ForInOfBind in JS.tla).
         const kind = getResourceKind(initializer);
         if (kind !== "normal") words.add(kind === "sync-dispose" ? "dispose" : "asyncDispose");
         bind = letIn(
@@ -4861,7 +4551,6 @@ export const specialize = (
           ])
         : body("bound.s", apply("Val", ["bound"]));
     const next = apply("Call", ["s", "it.next", "it.iterator", tuple([])]);
-    // The iteration of the iterator it that the loop holds.
     loops[id - 1].body = letIn(
       [defineOperator("it", [], "loop.it")],
       chain(
@@ -4895,7 +4584,6 @@ export const specialize = (
       ),
     );
     const expression = value(node.expression, scope);
-    // §B.3.5: a var's initializer in a for-in head assigns the var before the head's expression.
     const initialized =
       ts.isVariableDeclarationList(initializer) &&
       initializer.declarations[0]?.initializer !== undefined
@@ -4937,8 +4625,6 @@ export const specialize = (
     );
   };
 
-  // The switch statement (§14.12): CaseBlockEvaluation searches the clauses before the default,
-  // then those after it, and runs every clause from the one that matches, or from the default.
   const switchStatement = (node: ts.SwitchStatement, scope: Scope): Code => {
     const clauses = node.caseBlock.clauses;
     const defaultIndex = clauses.findIndex(ts.isDefaultClause);
@@ -5020,7 +4706,6 @@ export const specialize = (
     );
   };
 
-  // The try statement (§14.15).
   const tryStatement = (node: ts.TryStatement, scope: Scope): Code => {
     const tryBlock = block(node.tryBlock.statements, scope);
     const clause = node.catchClause;
@@ -5072,7 +4757,6 @@ export const specialize = (
     );
   };
 
-  // ScriptEvaluation (§16.1.6) with GlobalDeclarationInstantiation (§16.1.7).
   const script = (sourceFile: ts.SourceFile) => {
     const statements = sourceFile.statements;
     const isStrict = hasUseStrict(statements);
@@ -5135,8 +4819,6 @@ export const specialize = (
           rest,
         ),
     ];
-    // Step 12 (§B.3.2.2): outside strict mode, var bindings for the block functions that the
-    // global object can take.
     const hoisted = isStrict ? [] : getHoistableFunctions(statements);
     if (hoisted.length > 0) {
       steps.push((rest) =>
@@ -5203,7 +4885,6 @@ export const specialize = (
     );
   };
 
-  // The files of a module's specifiers, as a function from each specifier's code units.
   const getTargets = (file: ProgramFile) =>
     file.targets.size === 0
       ? tuple([])
@@ -5211,9 +4892,6 @@ export const specialize = (
           .map((target) => parenthesized(apply(":>", [getUnits(target[0]), num(target[1])])))
           .reduce((left, right) => apply("@@", [left, right]));
   const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(getUnits));
-  // The error that Node's resolution throws for each specifier that only an import() of the file
-  // requests, which the host's code for import() throws, as a function from each specifier's code
-  // units.
   const getFailures = (file: ProgramFile) => {
     const failures = [...(file.failures ?? [])].filter(
       (failure) => file.targets.get(failure[0]) === 0,
@@ -5238,16 +4916,9 @@ export const specialize = (
           .reduce((left, right) => apply("@@", [left, right]));
   };
 
-  // A Source Text Module Record's fields that ParseModule (§16.2.1.7.1) reads of the module's code,
-  // as JS.tla's ImportEntries, ExportEntries, ModuleRequests, and ModuleRequestPhases give them, the
-  // file of each request, and the module's body, which RunBody runs; and the declarations that
-  // InitializeEnvironment (§16.2.1.7.3.1) instantiates once the module binds its imports.
   const moduleCode = (file: ProgramFile, number: number) => {
     const statements = file.sourceFile.statements;
     const scope: Scope = { isStrict: true, isClassBody: false, isAsyncGenerator: false };
-    // ModuleRequest (§16.2.1.4), with the attributes of its with clause (WithClauseToAttributes,
-    // §16.2.2.4), a function from each key to its value, and its text, by which requests that
-    // read alike are one.
     const getRequest = (node: ts.ImportDeclaration | ts.ExportDeclaration) => {
       const specifier = node.moduleSpecifier;
       if (specifier === undefined || !ts.isStringLiteral(specifier)) return undefined;
@@ -5339,7 +5010,6 @@ export const specialize = (
         const request = getRequest(statement);
         if (request !== undefined) requests.push(request);
         const clause = statement.exportClause;
-        // An export entry of the request, which a statement with a clause has.
         const getExportEntry = (exportName: Expression, kind: string, importName: Expression) =>
           apply("ExportEntry", [
             exportName,
@@ -5398,8 +5068,6 @@ export const specialize = (
         );
       }
     }
-    // LexicallyScopedDeclarations (§16.2.1.4) of the module: its let, const, class, and function
-    // declarations, and *default* for a default export of an expression.
     const lexical = statements.flatMap((statement): LexicalDeclaration[] =>
       ts.isFunctionDeclaration(statement)
         ? [
@@ -5507,10 +5175,6 @@ export const specialize = (
     return declarations;
   };
 
-  // A CommonJS module's code: the function that Node wraps the module's code in, which RequireFile
-  // calls with the module's exports, require, module, __filename and __dirname, as Node's loader
-  // does (lib/internal/modules/cjs/loader.js). Its code may not read the wrapper's arguments
-  // object, whose callee is the runtime's function rather than Node's.
   const commonJsCode = (file: ProgramFile, number: number) => {
     const directory = file.path.slice(0, Math.max(file.path.lastIndexOf("/"), 1));
     const addNode = (code: Operand) =>
@@ -5551,7 +5215,6 @@ export const specialize = (
         statement,
       );
     }
-    // The entry's bindings that a model's steps read, which its environment holds.
     if (number === 1) keptByWrapper.set(wrapper, internalKeys);
     const code = functionCode(
       { node: wrapper, parameters: wrapper.parameters, body: wrapper.body, kind: "normal" },
@@ -5562,7 +5225,6 @@ export const specialize = (
   };
 
   const entry = files[0];
-  // A script that calls import() loads the files of its specifiers.
   if (entry.kind === "script" && files.length > 1) {
     addDefinition(
       defineOperator(
@@ -5608,7 +5270,6 @@ export const specialize = (
     );
     return undefined;
   };
-  // The host's code for import(), the function that NODE_IMPORT is, which SetupHostImport calls.
   const hostCode = (file: ProgramFile, number: number) => {
     const statement = file.sourceFile.statements[0];
     const wrapper =
@@ -5654,7 +5315,6 @@ export const specialize = (
       : entry.kind === "commonjs"
         ? apply("RequireFile", ["s", num(1), num(0)])
         : apply(script(entry.sourceFile), ["s"]);
-  // A dispatch on an id to its arms, or, where it has none, a stop with the message.
   const defineDispatch = (
     name: string,
     params: string[],
@@ -5744,8 +5404,6 @@ export const specialize = (
         .join(""),
     ),
   );
-  // The position in its file of the unit at an offset of the source text that t gives, which TLA+
-  // reads as t[2] + (offset - 1), as - binds tighter than +.
   const getSourcePosition = (offset: string) =>
     apply("+", [subscript("t", [num(2)]), apply("-", [offset, num(1)])]);
   const sourceDefinitions = [

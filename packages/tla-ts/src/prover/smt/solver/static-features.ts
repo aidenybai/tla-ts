@@ -125,7 +125,6 @@ export const collectStaticFeatures = (
   const accNumeral = (expr: number) => {
     if (manager.isNumeral(expr)) accNum(manager.getRationalValue(expr));
   };
-  // is_diff_term: a term x or (+ k x), with the k it adds.
   const getDiffTermConstant = (expr: number) => {
     if (!isArithExpr(expr)) return Rational.zero;
     if (manager.isNumeral(expr)) return manager.getRationalValue(expr);
@@ -147,7 +146,6 @@ export const collectStaticFeatures = (
       !isIte(factor)
     );
   };
-  // An atom x <= k, x = k or x - y <= k, with the subtraction written as (+ x (* -1 y)).
   const isDiffAtom = (expr: number) => {
     const lhs = manager.getArg(expr, 0);
     const rhs = manager.getArg(expr, 1);
@@ -235,7 +233,6 @@ export const collectStaticFeatures = (
       if (!uninterpretedDecls.has(decl)) features.numUninterpretedFunctions++;
       uninterpretedDecls.add(decl);
     }
-    // An argument of another theory is an alien term.
     if (isExprGate || family === FAMILY_ARITH) return;
     for (const arg of manager.getArgs(expr))
       if (manager.getSortFamily(manager.sorts[arg]) === FAMILY_ARITH) countArithTerm(arg);
@@ -246,7 +243,6 @@ export const collectStaticFeatures = (
   const postProcessed = new Set<number>();
   const iteDepths = new Map<number, number>();
   const todo: ToProcess[] = [];
-  // pre_process: whether every child is done, so that the expression can be post-processed.
   const preProcess = (expr: number) => {
     if (postProcessed.has(expr) || preProcessed.has(expr)) return true;
     preProcessed.add(expr);

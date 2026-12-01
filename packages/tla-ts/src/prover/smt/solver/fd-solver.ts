@@ -113,7 +113,6 @@ class SolverFormulas extends Goal {
     pinned.reset();
   }
 
-  // expr_ref_vector::shrink frees the formulas it drops first to last.
   shrinkTo(size: number) {
     const dropped = this.forms.items.slice(size);
     for (const form of dropped) this.manager.incRef(form);
@@ -447,7 +446,6 @@ class Enum2BvSimplifier {
   }
 }
 
-// The sole uninterpreted constant of a term, which stands for it in the SAT solver.
 const getRepresentative = (manager: AstManager, expr: number) => {
   const visited = new Set<number>();
   const todo = [expr];
@@ -545,7 +543,7 @@ export class FdSolver {
     const flushed = this.flush(assumptions);
     const result = this.solver.check(flushed.items);
     flushed.reset();
-    // solver::check_sat counts a step to see whether the limit stopped a search that gave up.
+    // Z3's check_sat counts a step to see whether the limit stopped a search that gave up.
     if (result === L_UNDEF) this.manager.limit.inc();
     return result;
   }
@@ -704,7 +702,6 @@ export class FdSolver {
       try {
         simplify();
       } catch (error) {
-        // The rewriter_exception of a canceled rewrite or of a nested datatype.
         if (!(error instanceof SmtCanceledError || error instanceof SmtTacticError)) throw error;
         break;
       }

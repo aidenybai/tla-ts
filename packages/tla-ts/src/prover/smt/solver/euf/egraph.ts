@@ -195,7 +195,6 @@ export interface ThEq {
   readonly id: number;
   readonly v1: number;
   readonly v2: number;
-  // child for an equality, the equality atom for a disequality
   readonly child: Enode;
   readonly root: Enode | null;
 }
@@ -233,7 +232,6 @@ interface ToMerge {
   kind: number;
 }
 
-// func_decl_info::is_commutative, which the decl plugins set by family and kind.
 export const isCommutativeDecl = (manager: AstManager, decl: number): boolean => {
   const funcDecl = manager.funcDecls[decl];
   switch (funcDecl.op) {
@@ -869,7 +867,6 @@ export class Egraph {
     this.explainTodo(justifications);
   }
 
-  // Returns the Boolean variable of the false equality that explains the disequality, or -1.
   explainDiseq(justifications: number[], a: Enode, b: Enode) {
     const ra = a.root;
     const rb = b.root;

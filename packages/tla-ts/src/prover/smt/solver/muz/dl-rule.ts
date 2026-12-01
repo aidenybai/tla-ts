@@ -26,7 +26,6 @@ import type { RuleSet } from "./dl-rule-set";
 export const mkPp = (manager: AstManager, expr: number) =>
   printExpr(manager, DEFAULT_PRINT_ENVIRONMENT, expr);
 
-// output_predicate of src/muz/base/dl_util.cpp.
 const outputPredicate = (manager: AstManager, predicate: number) =>
   `${getSymbolName(manager.funcDecls[manager.decls[predicate]].name)}(${manager
     .getArgs(predicate)
@@ -35,7 +34,6 @@ const outputPredicate = (manager: AstManager, predicate: number) =>
     )
     .join(",")})`;
 
-// The tail lists the positive predicates, then the negated ones, then the interpreted formulas.
 export class Rule {
   refCount = 0;
   parent: Rule | undefined;
@@ -616,6 +614,5 @@ export class RuleManager {
   }
 }
 
-// rule_manager::to_formula names the variables A, B, ..., Z, A1, ...
 const getVarName = (index: number) =>
   `${String.fromCharCode(65 + (index % 26))}${index < 26 ? "" : Math.floor(index / 26)}`;

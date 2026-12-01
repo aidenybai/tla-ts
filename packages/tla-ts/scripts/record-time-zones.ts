@@ -1,13 +1,3 @@
-// Records the named time zones that Node takes into src/typescript/time-zones.ts: each zone and
-// link of the system's tzdata, of the version that Node's is, each that Intl.supportedValuesOf
-// gives, and each that test262's Temporal tests name.
-// Each has its offsets and the instants it changes them at, through 2037, as the Node that runs it
-// gives them, and the rule of its later transitions that the tzdata gives where Node agrees with
-// it. Zones whose transitions are the same share them. For each zone named by a prefix and a
-// number, such as Etc/GMT-1, it records the names of that prefix and up to three digits that Node
-// rejects, so that a program that joins such a name of parts tells them.
-// Usage: bun scripts/run.ts record-time-zones (with a Node that has Temporal)
-
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { listTest262Files, TEST262_DIRECTORY } from "./corpora";
@@ -44,8 +34,6 @@ const keys = new Set(
 );
 keys.delete("utc");
 
-// The transitions of a zone before the end, as their epoch seconds and the offsets in seconds that
-// they start, and whether the zone changes its offset again after them.
 const getTransitions = (key: string) => {
   const times: number[] = [];
   const offsets: number[] = [];
@@ -62,9 +50,6 @@ const getTransitions = (key: string) => {
   return { times, offsets: [first.offsetNanoseconds / 1e9, ...offsets], isFinal };
 };
 
-// The rule of a POSIX TZ string, such as "CET-1CEST,M3.5.0,M10.5.0/3", as a zone's standard and
-// daylight offsets in seconds east, and the month, the week, where 5 is the last, the weekday, from
-// Sunday as 0, and the local time in seconds of the start of daylight time and of its end.
 const parsePosixRule = (text: string) => {
   const match =
     /^(?:[A-Za-z]{3,}|<[^>]+>)([+-]?\d+(?::\d+){0,2})(?:[A-Za-z]{3,}|<[^>]+>)([+-]?\d+(?::\d+){0,2})?,M(\d+)\.(\d)\.(\d)(?:\/([+-]?\d+(?::\d+){0,2}))?,M(\d+)\.(\d)\.(\d)(?:\/([+-]?\d+(?::\d+){0,2}))?$/.exec(
@@ -88,7 +73,6 @@ const parsePosixRule = (text: string) => {
   ];
 };
 
-// The epoch seconds of the start and the end of daylight time in a year under a rule.
 const getRuleTransitions = (rule: number[], year: number) => {
   const getLocal = (month: number, week: number, weekday: number, time: number) => {
     const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
@@ -104,8 +88,6 @@ const getRuleTransitions = (rule: number[], year: number) => {
   ];
 };
 
-// The rule that the zone's tzdata file ends with, where the transitions that Node gives from 2030
-// on, and at a few far years, agree with it.
 const getRule = (id: string, times: number[]) => {
   const text =
     readFileSync(join("/usr/share/zoneinfo", id), "utf8").trim().split("\n").at(-1) ?? "";
@@ -144,8 +126,6 @@ const getRule = (id: string, times: number[]) => {
 };
 
 const sorted = [...keys].sort();
-// A zone's primary identifier, by which zones compare: UTC for the zones that equal it, which
-// tla-ts reads without a table, and otherwise the first recorded zone that equals it.
 const getPrimary = (key: string) =>
   new Temporal.ZonedDateTime(
     0n,
@@ -154,7 +134,6 @@ const getPrimary = (key: string) =>
     ) ?? key,
   ).timeZoneId;
 
-// Each zone's transitions, under the first key of the zones that have them.
 const shared = new Map<string, string>();
 const data: string[] = [];
 const entries = sorted.map((key) => {

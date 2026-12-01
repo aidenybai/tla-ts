@@ -1,5 +1,3 @@
-// Z3 registers only the satisfiability mode as a tactic, so the elimination mode of mk_nlqe_tactic
-// is not ported.
 import { SmtTacticError } from "../../../errors";
 import {
   type AstManager,
@@ -257,7 +255,6 @@ class Nlqsat {
     clause.push(isExists(this.level) ? this.isTrue ^ 1 : this.isTrue);
     this.solver.mkExternalClause(clause.literals, null);
     clause.reset();
-    // Past the last case, the projection has auxiliary variables from root objects.
     this.pop(
       clauseLevel === NO_LEVEL
         ? 2 * Math.floor(this.level / 2)

@@ -23,8 +23,6 @@ import { QSolver } from "./q-solver";
 import { RecfunSolver } from "./recfun-solver";
 import type { ThSolver } from "./th-solver";
 
-// euf::solver::get_solver: the theory solver of a family, or of quantifiers for family -1. A goal
-// that needs a theory the port lacks goes back to the smt kernel.
 export const mkThSolver = (parameters: ReadonlyMap<string, string>) => {
   checkSmtNumerals(parameters);
   if (Number(parameters.get("smt.relevancy") ?? "2") > 2)

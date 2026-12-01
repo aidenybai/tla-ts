@@ -17,7 +17,6 @@ import { createNames } from "../names";
 import { createProgram, type Library } from "../program";
 import type { ProgramSystem } from "../system";
 
-// A state variable of a model, which a trace shows by its binding's name.
 export interface StateVariable {
   name: string;
 }
@@ -30,17 +29,12 @@ interface Declared {
 
 interface Exported {
   name: string;
-  // The node whose reads tell whether a check reads the state: the function's declaration.
   declaration: ts.Node;
   identifier: ts.Identifier;
   node: FunctionNode | ts.SignatureDeclaration;
   body: ts.ConciseBody;
   tags: Map<string, string>;
-  // The signature of a const's type that the model calls, where the type has call signatures of
-  // its own, as an overloaded or a dual function's does, and how the call reaches it.
   signature?: { value: ts.Signature; note: string };
-  // How the program names the key of module.exports that the model calls the function through,
-  // where no binding of the module names it, as exports.name.
   label?: string;
 }
 
@@ -48,18 +42,14 @@ interface Parameter {
   node: ts.ParameterDeclaration;
   name: string;
   symbol: ts.Symbol | undefined;
-  // Its type, as the signature that the model calls instantiates it.
   type: ts.Type;
 }
 
-// Why a type has no finite set of values.
-// A finite type's values as a TLA+ set, and how many it has.
 interface Domain {
   text: string;
   size: number;
 }
 
-// A member of a union as the program writes it, with the node that writes it alone.
 interface WrittenMember {
   type: ts.Type;
   node?: ts.TypeNode;
@@ -71,9 +61,6 @@ interface Infinite {
   isIncomparable?: boolean;
 }
 
-// What TLC compares in a value of a finite type: a primitive's kind, or a set's elements, or a
-// function's keys and values, as a tuple, an array, a record, or a map is a function. Undefined and
-// null are model values, which TLC compares with any value.
 interface Shape {
   kind: "model" | "boolean" | "number" | "bigint" | "string" | "set" | "function";
   keys?: Shape;
@@ -87,7 +74,6 @@ const TEMPORAL_TAGS = new Map([
   ["eventuallyAlways", (value: string) => `<>[](${value})`],
 ]);
 
-// The tags whose functions become named predicates, by the section of the config that lists them.
 const PREDICATE_TAGS = new Map([
   ["constraint", "CONSTRAINTS"],
   ["actionConstraint", "ACTION_CONSTRAINTS"],
@@ -96,7 +82,6 @@ const PREDICATE_TAGS = new Map([
   ["assume", "ASSUME"],
 ]);
 
-// The tags that make an exported function a property of the spec rather than an action.
 const VALUE_TAGS = new Set([
   ...TEMPORAL_TAGS.keys(),
   ...PREDICATE_TAGS.keys(),
@@ -108,7 +93,6 @@ const VALUE_TAGS = new Set([
 
 const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "symmetric", "noDeadlock"]);
 
-// The methods that change the array, set, or map they're called on.
 const MUTATING_METHODS = new Set([
   "push",
   "unshift",
@@ -129,13 +113,8 @@ const MUTATING_METHODS = new Set([
 
 const MAX_ARRAY_LENGTH = 3;
 
-// The most characters of a type that a note prints, as TypeScript's typeToString prints at most
-// where the program's options don't ask for whole errors.
 const MOST_TYPE_CHARACTERS = 320;
 
-// The types that TypeScript makes before it reads a program, with the keywords that write them, in
-// the order of their ids, which no run changes: a union's members of these types come first, as
-// typeToString prints them and as a frame lists them.
 const INTRINSICS = [
   { keyword: ts.SyntaxKind.AnyKeyword, flag: ts.TypeFlags.Any },
   { keyword: ts.SyntaxKind.UnknownKeyword, flag: ts.TypeFlags.Unknown },
@@ -149,12 +128,8 @@ const INTRINSICS = [
   { keyword: ts.SyntaxKind.ObjectKeyword, flag: ts.TypeFlags.NonPrimitive },
 ];
 
-// The values that a frame lists first of a union's literals, in this order, before its numbers in
-// order of value and its strings in order of their text.
 const FIRST_LITERALS = ["Undefined", "Null", "FALSE", "TRUE"];
 
-// The kinds of a parameter's type that a note names where no domain lists it, in the order that it
-// names the first of a union's.
 const UNLISTED_KINDS = [
   "any, as an untyped parameter is",
   "unknown",
@@ -163,12 +138,8 @@ const UNLISTED_KINDS = [
   "an object with methods",
 ];
 
-// The kinds of values that a note names where a union mixes them, in the order that it names them.
 const VALUE_KINDS = ["string", "number", "bigint", "boolean", "array", "Set", "Map", "object"];
 
-// The values that an export's domains take in place of its types that have no finite set of
-// values, each rung smaller than the one before: what every type parameter without a constraint
-// takes, and the longest array, which bounds an iterable and a tuple with a rest element too.
 interface Rung {
   values: readonly number[];
   length: number;
@@ -180,24 +151,14 @@ const RUNGS: readonly Rung[] = [
   { values: [0], length: 1 },
 ];
 
-// The most argument lists that the model calls an export with on a rung, which the export takes
-// the first rung that fits. Each is a call on JS.tla: a check of Effect's Array.ts, whose 95
-// generic exports this bound gives 48,846 argument lists, took 961 s, about 50 calls a second, so
-// a file's checks of its generic exports end well within the hour that a check is given.
 const INSTANTIATED_LISTS = 10_000;
 
-// The most characters of TLA+ that a parameter's set of values takes, which the model writes into
-// its spec beside each check of the parameter.
 const MOST_DOMAIN_CHARACTERS = 1_000_000;
 
-// The names that the model's own definitions and variables take, which no TypeScript name may.
-// A bound whose set a guard in the module's function gives, which a step reads in its state.
 const GUARDED = "GuardedSet";
 
 const MODEL_NAMES = new Set(["heap", "model", GUARDED]);
 
-// Whether one typo, as an insertion, a deletion, a substitution, or a swap of two adjacent
-// characters, turns one name into the other.
 const isOneTypoApart = (name: string, other: string) => {
   const [shorter, longer] = name.length <= other.length ? [name, other] : [other, name];
   const start = [...shorter].findIndex((character, index) => character !== longer[index]);
@@ -212,8 +173,6 @@ const isOneTypoApart = (name: string, other: string) => {
   );
 };
 
-// A tag that tla-ts doesn't know is documentation, such as @since or TSDoc's @typeParam, unless
-// it's a typo of one that it knows.
 const getTags = (node: ts.Node) =>
   new Map(
     ts.getJSDocTags(node).flatMap((tag): [string, string][] => {
@@ -243,7 +202,6 @@ const getRoot = (node: ts.Expression): ts.Expression =>
     ? getRoot(node.expression)
     : node;
 
-// What an assignment, an increment, or a method that changes its receiver in place writes.
 const getWritten = (node: ts.Node) => {
   if (
     ts.isBinaryExpression(node) &&
@@ -259,7 +217,6 @@ const getWritten = (node: ts.Node) => {
   ) {
     return node.operand;
   }
-  // A method that changes an array literal changes only the array that the literal makes.
   return ts.isCallExpression(node) &&
     ts.isPropertyAccessExpression(node.expression) &&
     MUTATING_METHODS.has(node.expression.name.text) &&
@@ -268,8 +225,6 @@ const getWritten = (node: ts.Node) => {
     : undefined;
 };
 
-// The variables or other root expressions that an assignment target writes, as a destructuring
-// target writes each of its elements.
 const getWrittenRoots = (target: ts.Expression): ts.Expression[] => {
   if (ts.isArrayLiteralExpression(target)) return target.elements.flatMap(getWrittenRoots);
   if (ts.isObjectLiteralExpression(target)) {
@@ -294,8 +249,6 @@ const isBareReturn = (statement: ts.Statement): boolean =>
       statement.statements.length === 1 &&
       isBareReturn(statement.statements[0]);
 
-// Whether every call of a function throws, or never returns: a function that isn't async or a
-// generator, whose body returns nowhere and ends in a throw.
 const isAlwaysThrowing = (node: FunctionNode) => {
   const body = node.body;
   const isReturning = (inner: ts.Node): boolean =>
@@ -311,7 +264,6 @@ const isAlwaysThrowing = (node: FunctionNode) => {
   );
 };
 
-// A value that evaluating can't throw or change.
 const isInertValue = (argument: ts.Expression): boolean =>
   ts.isLiteralExpression(argument) ||
   ts.isIdentifier(argument) ||
@@ -332,7 +284,6 @@ const isInertValue = (argument: ts.Expression): boolean =>
         isInertValue(property.initializer),
     ));
 
-// A junction of items, as a bulleted list of each on its own line, or one item alone.
 const junction = (bullet: string, items: readonly string[]) =>
   items.length === 1 ? items[0] : items.map((item) => `\n  ${bullet} ${item}`).join("");
 
@@ -344,15 +295,12 @@ const isInfinite = (domain: string | Infinite): domain is Infinite => typeof dom
 
 const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "message" in domain;
 
-// The checker gives type arguments only of type references, which the public API can't detect.
 const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
   (type.flags & ts.TypeFlags.Object) !== 0 &&
   ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
 
 const getTypeName = (type: ts.Type) => type.getSymbol()?.getName() ?? "";
 
-// The collection's type of a class that extends one and adds only static members, whose instances
-// are the collection's, or the type itself.
 const getCollectionType = (type: ts.Type) => {
   const declaration = type.getSymbol()?.valueDeclaration;
   const base =
@@ -376,13 +324,6 @@ const isSetType = (type: ts.Type) =>
 const isMapType = (type: ts.Type) =>
   ["Map", "ReadonlyMap"].includes(getTypeName(getCollectionType(type)));
 
-// The frame of a model that tla-ts checks on JS.tla, which TypeScript's types give: the state
-// variables, the set of values that each state variable without an initializer starts at and
-// each parameter of an exported function takes, which function is an action, an invariant, or a
-// property its tag names, and the config that checks them. It's a spec whose definitions name
-// the module's functions, which compileModelToJsTla calls on JS.tla. A program with type errors
-// still has a frame, as Node still runs it. Its names avoid reserved, the names of the runtime that
-// the spec extends.
 export const frameModel = (
   source: string,
   fileName: string,
@@ -390,23 +331,18 @@ export const frameModel = (
   reserved: ReadonlySet<string> = new Set(),
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound = getSetBound(),
-  // The names that the model binds below its spec's top level, which no export's definition takes.
   localNames: ReadonlySet<string> = new Set(),
   system?: ProgramSystem,
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
   const checker = program.checker;
-  // The names of the exported functions and their parameters, which the model's code defines and
-  // binds beside its own, and of the state variables, which only name the fields of its records.
   const names = createNames(new Set([...MODEL_NAMES, ...reserved]));
   const fieldNames = createNames(new Set());
   const getSymbol = (node: ts.Node) =>
     ts.isShorthandPropertyAssignment(node.parent) && node.parent.name === node
       ? checker.getShorthandAssignmentValueSymbol(node.parent)
       : checker.getSymbolAtLocation(node);
-  // The declaration of a function or a constant at the module's top level, which a call or a read
-  // of the symbol runs.
   const getTopLevelDeclaration = (symbol: ts.Symbol | undefined) => {
     const declaration =
       symbol?.declarations?.find(
@@ -427,7 +363,6 @@ export const frameModel = (
     sourceFile.statements.map((statement) => [statement, getTags(statement)]),
   );
   const symmetric = getSymmetricSets(sourceFile, tags, checker);
-  // The functions and the variables that the module's statements declare.
   const declarations = sourceFile.statements.flatMap((statement): Declared[] => {
     if (ts.isFunctionDeclaration(statement) && statement.body !== undefined) {
       if (statement.name === undefined) {
@@ -451,8 +386,6 @@ export const frameModel = (
       })),
     );
   });
-  // A const whose object a write changes in place holds a new value after it, as a let does, where
-  // a literal or a new collection makes the object.
   const isLiteralObject = (symbol: ts.Symbol) => {
     const declaration = symbol.valueDeclaration;
     const initializer =
@@ -476,8 +409,6 @@ export const frameModel = (
           )))
     );
   };
-  // The objects that a function's write changes in place, which a step may run. A write that the
-  // module's top level makes runs once, as the module loads.
   const changed = new Set<ts.Symbol>();
   const findChanged = (node: ts.Node): void => {
     const written = getWritten(node);
@@ -490,8 +421,6 @@ export const frameModel = (
     ts.forEachChild(node, findChanged);
   };
   findChanged(sourceFile);
-  // A let is a state variable, and so is a const whose value a write changes in place. A variable
-  // that holds a function or a class is the module's code, not its state.
   const isLet = (declared: Declared) => {
     const declaration = declared.declaration;
     const symbol = getSymbol(declared.identifier);
@@ -512,11 +441,7 @@ export const frameModel = (
       )
     );
   };
-  // The bindings of the module by the names that TLA+ gives them, where those differ.
   const bindings = new Map<string, string>();
-  // JS.tla reads a state variable and calls an exported function by its binding's name, which
-  // TLA+ must take too, but for a state variable whose name TLA+ can't spell, as $ or _ are, which
-  // takes a name that no binding of the module has.
   const getName = (declared: Declared, kind: string) => {
     if (
       kind === "state variable" &&
@@ -552,7 +477,6 @@ export const frameModel = (
     return { name: getName(declared, "state variable"), symbol, declared };
   });
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
-  // Whether a function assigns a state variable, directly or through a function it calls.
   const writesState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
     const written = getWritten(node);
     if (
@@ -573,9 +497,6 @@ export const frameModel = (
     }
     return ts.forEachChild(node, (child) => writesState(child, visited) || undefined) ?? false;
   };
-  // Whether a function reads a state variable, directly or through a declaration it reads, or a
-  // CommonJS module's exports or module, which hold what a step may change, as the functions that
-  // module.exports holds.
   const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
     if (ts.isIdentifier(node)) {
       const symbol = getSymbol(node);
@@ -602,8 +523,6 @@ export const frameModel = (
     return ts.forEachChild(node, (child) => readsState(child, visited) || undefined) ?? false;
   };
   const helpers = declarations.filter((declared) => !isLet(declared));
-  // The local bindings that the module's export lists export, as export { local as name } does,
-  // and those that a CommonJS file's exports name, as exports.name = local does.
   const commonJsLocals = new Set(getCommonJsExports(sourceFile).values());
   const listed = new Set([
     ...declarations.flatMap((declared) => {
@@ -625,11 +544,6 @@ export const frameModel = (
         : [],
     ),
   ]);
-  // The signature that a call of a const reaches, where the const's type has call signatures, as an
-  // overloaded function's type literal, or a named function type such as Order<A>, has: for a dual
-  // function, the data-first signature, which dual dispatches to by its arity or by its predicate,
-  // and otherwise the signature that takes the most parameters. Overloads are TypeScript's alone,
-  // so each call runs the one function the initializer gives, as Node runs it.
   const getCalledSignature = (type: ts.TypeNode, initializer: ts.Expression) => {
     const signatures = checker.getTypeFromTypeNode(type).getCallSignatures();
     if (signatures.length === 0) return undefined;
@@ -658,8 +572,6 @@ export const frameModel = (
         : `its signature ${shown}, which takes the most parameters, and which dual dispatches to by its predicate`;
     return { value, note };
   };
-  // A function that a CommonJS file exports without a binding that names it, which a step calls
-  // through module.exports, as a program that requires the file calls it.
   const getPropertyExport = (
     exported: ReturnType<typeof getCommonJsFunctions>[number],
   ): Exported => ({
@@ -685,8 +597,6 @@ export const frameModel = (
     if (node?.body !== undefined) {
       return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
     }
-    // A const whose type names a function, which its initializer gives from elsewhere, as another
-    // module's function does, runs as a call of what the initializer gives.
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
     if (initializer === undefined || type === undefined) return [];
@@ -710,8 +620,6 @@ export const frameModel = (
       : [];
   });
   const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
-  // An exported function whose name TLA+ takes for its own gets a name of its own, which a step
-  // calls the function's binding by.
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
@@ -724,8 +632,6 @@ export const frameModel = (
   const getTag = (definition: Exported) =>
     [...definition.tags.keys()].find((candidate) => VALUE_TAGS.has(candidate));
 
-  // The first type that has no end, or the domains of every type, which the nodes may write. A
-  // method is an object's property, whose callback's table the note names as a method's.
   const findDomains = (
     types: readonly ts.Type[],
     path: readonly ts.Type[],
@@ -760,14 +666,12 @@ export const frameModel = (
     if (rank !== -1) return rank;
     return type.isNumberLiteral() ? FIRST_LITERALS.length : FIRST_LITERALS.length + 1;
   };
-  // A type parameter's constraint, or undefined where it has none but unknown.
   const getConstraint = (type: ts.Type) => {
     const constraint = checker.getBaseConstraintOfType(type);
     return constraint === undefined || constraint.flags & ts.TypeFlags.Unknown
       ? undefined
       : constraint;
   };
-  // The one call signature of a function type that has no properties, which a table stands for.
   const getCallback = (type: ts.Type) => {
     const signatures = type.getCallSignatures();
     return signatures.length === 1 &&
@@ -776,7 +680,6 @@ export const frameModel = (
       ? signatures[0]
       : undefined;
   };
-  // A type that holds itself, as a constructed value's type may, is a record's shape.
   const getShape = (type: ts.Type, outer: readonly ts.Type[] = []): Shape | undefined => {
     if (outer.includes(type))
       return { kind: "function", keys: { kind: "string" }, values: new Map() };
@@ -785,7 +688,6 @@ export const frameModel = (
       const constraint = getConstraint(type);
       return constraint === undefined ? { kind: "number" } : getInner(constraint);
     }
-    // A callback is the record of its table, as its domain makes it.
     if (getCallback(type) !== undefined) {
       return { kind: "function", keys: { kind: "string" }, values: new Map() };
     }
@@ -838,8 +740,6 @@ export const frameModel = (
       ),
     };
   };
-  // The shape of the values of two shapes, or undefined where TLC would compare values of
-  // different kinds, such as a string with a number, which it can't.
   const unifyShapes = (left: Shape, right: Shape): Shape | undefined => {
     if (left.kind === "model") return right;
     if (right.kind === "model") return left;
@@ -871,14 +771,9 @@ export const frameModel = (
           ),
         };
   };
-  // A type's text, as typeToString prints it, with each union's keywords first, as their types'
-  // ids order them, then its other members in order of their text, and null and undefined last.
-  // typeToString orders a union's members by their types' ids, which a checker that frames several
-  // files numbers in the order that the frames read them.
   const printer = ts.createPrinter({ removeComments: true });
   const printNode = (node: ts.Node) =>
-    // HACK: printNode's declaration asks for a source file, but typeToString prints with none, so
-    // that a node the checker reuses from a declaration prints from its own file's text.
+    // HACK: printNode's type asks for a source file, but typeToString prints with none.
     printer.printNode(ts.EmitHint.Unspecified, node, undefined as unknown as ts.SourceFile);
   const getMemberRank = (node: ts.TypeNode) => {
     const rank = INTRINSICS.findIndex((intrinsic) => intrinsic.keyword === node.kind);
@@ -921,10 +816,7 @@ export const frameModel = (
   const getInfinite = (type: ts.Type, reason: string): Infinite => ({
     message: `${printType(type)} isn't finite: ${reason}`,
   });
-  // The rung that the export whose domains are being listed takes, the first but while the
-  // model tries a rung for an export and translates its call.
   let rung = RUNGS[0];
-  // The arrays of an element's values from a length up to the rung's.
   const getArrayDomain = (element: Domain, shortest: number): Domain => {
     const length = names.getFresh("length");
     return {
@@ -935,26 +827,17 @@ export const frameModel = (
       ).reduce((sum, count) => sum + count, 0),
     };
   };
-  // What the domains of the last export's parameters took in place of a type that has no finite
-  // set of values, which the note of its call states: a type parameter's values, an iterable as an
-  // array, and a callback as a table.
   const assumed = new Set<string>();
-  // A held optional field's type, where the program's options make optional fields exact, holds the
-  // missing type, which TypeScript adds to it beside any undefined that it declares, and which no
-  // value of the field is, as removeMissingType tells.
   const isMissing = (type: ts.Type) =>
     program.options.exactOptionalPropertyTypes === true &&
     (type.flags & ts.TypeFlags.Undefined) !== 0 &&
     type !== checker.getUndefinedType();
-  // The symbol that a name refers to, through imports.
   const getReferenced = (name: ts.EntityName) => {
     const symbol = checker.getSymbolAtLocation(name);
     return symbol !== undefined && symbol.flags & ts.SymbolFlags.Alias
       ? checker.getAliasedSymbol(symbol)
       : symbol;
   };
-  // A type node as the program writes its type, through parentheses and the aliases that take no
-  // type parameters.
   const getWrittenNode = (node: ts.TypeNode): ts.TypeNode => {
     if (ts.isParenthesizedTypeNode(node)) return getWrittenNode(node.type);
     const declaration = ts.isTypeReferenceNode(node)
@@ -964,8 +847,6 @@ export const frameModel = (
       ? node
       : getWrittenNode(declaration.type);
   };
-  // The node that writes a type: its alias's declaration, as a type's alias is the one that wrote
-  // it, or else the node that the type comes from.
   const findWrittenNode = (type: ts.Type, node: ts.TypeNode | undefined) => {
     const declaration =
       type.aliasTypeArguments === undefined
@@ -974,9 +855,6 @@ export const frameModel = (
     const written = declaration?.type ?? node;
     return written === undefined ? undefined : getWrittenNode(written);
   };
-  // A union's members as a node writes them, each at its place, with the unions written in it
-  // flattened in place. A union that no node writes, such as a keyof's or an enum's, puts its
-  // members at one place.
   const getWrittenMembers = (node: ts.TypeNode): WrittenMember[][] => {
     const written = getWrittenNode(node);
     if (ts.isUnionTypeNode(written)) return written.types.flatMap(getWrittenMembers);
@@ -985,13 +863,10 @@ export const frameModel = (
       type.isUnion() ? type.types.map((member) => ({ type: member })) : [{ type, node: written }],
     ];
   };
-  // The place of a type among a union's written members, or the place after them.
   const getPlace = (written: readonly WrittenMember[][], type: ts.Type) => {
     const place = written.findIndex((members) => members.some((member) => member.type === type));
     return place === -1 ? written.length : place;
   };
-  // The nodes that write a collection's or a tuple's type arguments, where a node writes the type
-  // itself rather than an alias that may reorder them.
   const getArgumentNodes = (type: ts.Type, node: ts.TypeNode | undefined) => {
     const written = findWrittenNode(type, node);
     if (written === undefined || checker.getTypeFromTypeNode(written) !== type) return [];
@@ -1010,9 +885,6 @@ export const frameModel = (
       ? (inner.typeArguments ?? [])
       : [];
   };
-  // A mapped type's keys, as the program writes the union that the type maps, where it writes one
-  // that names every property: the mapped type's constraint, or an argument of its alias, such as
-  // Record's keys.
   const findWrittenKeys = (type: ts.Type, node: ts.TypeNode | undefined) => {
     const written = node === undefined ? undefined : getWrittenNode(node);
     const argumentNodes =
@@ -1041,10 +913,6 @@ export const frameModel = (
       )
       .find((keys) => names.every((name) => keys.some((place) => place.includes(name))));
   };
-  // Whether a type is plain data: a primitive, a type parameter, or an array, a tuple, or an
-  // object of plain data that holds at least one property that TLA+ can name, not counting
-  // methods. An effect holds none, a function, a Set, and a Map aren't plain data, and a mutable
-  // object fails isImmutable.
   const isData = (type: ts.Type, outer: readonly ts.Type[]): boolean => {
     if (outer.includes(type)) return true;
     const path = [...outer, type];
@@ -1062,8 +930,6 @@ export const frameModel = (
       fields.length > 0 && fields.every((field) => isData(checker.getTypeOfSymbol(field), path))
     );
   };
-  // The properties of an object that TLA+ can name, but its methods, which a method's syntax
-  // declares.
   const getFields = (type: ts.Type) =>
     type
       .getProperties()
@@ -1075,8 +941,6 @@ export const frameModel = (
               ts.isMethodSignature(declaration) || ts.isMethodDeclaration(declaration),
           ),
       );
-  // Whether a data type's values can't change: each member's required fields are read-only, and
-  // its declaration has no type parameter that is both in and out, as a mutable cell's is.
   const isImmutable = (type: ts.Type, symbol: ts.Symbol) =>
     (type.isUnion() ? type.types : [type]).every((member) =>
       getFields(member).every(
@@ -1100,7 +964,6 @@ export const frameModel = (
           );
         }),
     );
-  // Whether a constructor's parameter takes only primitives or a type parameter's values.
   const isSimple = (type: ts.Type): boolean =>
     type.isUnion()
       ? type.types.every(isSimple)
@@ -1113,12 +976,7 @@ export const frameModel = (
             ts.TypeFlags.Undefined |
             ts.TypeFlags.TypeParameter)) !==
         0;
-  // The type whose constructors' parameters are being listed, which take no constructed values.
   const constructing = new Set<ts.Type>();
-  // A type that has no finite set of values, which the module declares, which is plain data, and
-  // whose type arguments are type parameters without constraints, takes each value that the
-  // module's constructors of it make: its exported functions that return it from parameters that
-  // take only primitives or type parameters' values, each of each list of their arguments.
   const getConstructedDomain = (type: ts.Type, outer: readonly ts.Type[]): Domain | undefined => {
     if (constructing.size > 0) return undefined;
     const symbol = type.aliasSymbol ?? type.getSymbol();
@@ -1165,8 +1023,6 @@ export const frameModel = (
     );
     const texts = parts.map((part) => {
       const bound = part.domains.map(() => names.getFresh("argument"));
-      // The arguments are a field named by the constructor, as TLC compares two records' field
-      // names before their values, which another constructor's arguments may not match.
       const record = `[constructed |-> [${part.definition.identifier.text} |-> <<${bound.join(", ")}>>]]`;
       return bound.length === 0
         ? `{${record}}`
@@ -1180,7 +1036,6 @@ export const frameModel = (
       ),
     };
   };
-  // The domain of a type, or of the values that the module's constructors make of it.
   const findSizedDomain = (
     type: ts.Type,
     outer: readonly ts.Type[],
@@ -1191,9 +1046,6 @@ export const frameModel = (
     const domain = findListedDomain(type, outer, node, isHeldOptional, isMethod);
     return isUnlisted(domain) ? (getConstructedDomain(type, outer) ?? domain) : domain;
   };
-  // The set of every value that a finite type allows, which TLC enumerates, as TLA+, with how many
-  // values it has. outer holds the types around this one, so a type that holds itself, such as a
-  // tree, has no end. node, where it's given, writes the type.
   const findListedDomain = (
     type: ts.Type,
     outer: readonly ts.Type[],
@@ -1205,8 +1057,6 @@ export const frameModel = (
       return { message: `${printType(type)} holds itself, so it has no end` };
     }
     const path = [...outer, type];
-    // A type parameter takes its constraint's values, or, without one, those of one finite type
-    // that TLC compares, which every type parameter takes.
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
       const domain =
@@ -1221,11 +1071,6 @@ export const frameModel = (
       const members = isHeldOptional
         ? type.types.filter((member) => !isMissing(member))
         : type.types;
-      // The members go in the order that the program writes them, as TLC enumerates a union's
-      // operands, and a set's strings, in order: literals as Undefined, Null, FALSE, and TRUE,
-      // then numbers by value, then strings, and then other types, intrinsic types first. Their
-      // types' ids, which TypeScript orders them by, depend on what else the run's program read
-      // first, so members that nothing writes, such as a keyof's, go by their text.
       const writtenNode = findWrittenNode(type, node);
       const written = writtenNode === undefined ? [] : getWrittenMembers(writtenNode);
       const literalTypes = members
@@ -1279,13 +1124,11 @@ export const frameModel = (
     const literal = getLiteral(type);
     if (literal !== undefined) return { text: `{${literal}}`, size: 1 };
     if (type.flags & ts.TypeFlags.Number) return { text: "-3..3", size: 7 };
-    // A BigInt from -3n to 3n, as the record of its integer, which no number's integer is.
     if (type.flags & ts.TypeFlags.BigInt) {
       const integer = names.getFresh("integer");
       return { text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 };
     }
     if (type.flags & ts.TypeFlags.String) return { text: '{"", "a", "b"}', size: 3 };
-    // A subclass's instances are objects, which no domain lists.
     if (
       ((isSetType(type) || isMapType(type)) && getCollectionType(type) === type) ||
       checker.isTupleType(type)
@@ -1308,8 +1151,6 @@ export const frameModel = (
       }
       const flags = isTypeReference(type) ? (type.target as ts.TupleType).elementFlags : [];
       const isFixed = flags.every((flag) => (flag & ts.ElementFlags.Required) !== 0);
-      // A tuple of required elements and a rest of one type, as [A, ...A[]], is each array of
-      // that type from its required length up to the rung's.
       const elementTypes = isTypeReference(type) ? checker.getTypeArguments(type) : [];
       const isRest =
         flags.length <= rung.length + 1 &&
@@ -1331,7 +1172,6 @@ export const frameModel = (
       const element = names.getFresh("element");
       return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size };
     }
-    // An iterable is each array of its elements, which iterates them.
     const isIterable = getTypeName(type) === "Iterable";
     if ((checker.isArrayType(type) || isIterable) && isTypeReference(type)) {
       const element = findSizedDomain(
@@ -1347,8 +1187,6 @@ export const frameModel = (
       );
       return getArrayDomain(element, 0);
     }
-    // A callback is each table from the values of its first argument, or undefined where it takes
-    // none, to those of its result, which a record holds apart from any other value.
     const callback = getCallback(type);
     if (callback !== undefined) {
       const first = callback.getParameters().at(0);
@@ -1378,9 +1216,6 @@ export const frameModel = (
         size: values.size ** keys.size,
       };
     }
-    // A mapped type's properties, which no declaration gives, go in the order of its keys' union's
-    // members, which their ids give, so the record's fields go in the order that the program writes
-    // the union, or else by their names.
     const declared = type.getProperties();
     const writtenKeys = declared.some((property) => property.declarations === undefined)
       ? (findWrittenKeys(type, node) ?? [])
@@ -1405,7 +1240,6 @@ export const frameModel = (
     if (!isRecord) {
       return getInfinite(type, "use a union of literals, or records, tuples, and sets of them");
     }
-    // A class's instances are objects that its constructor makes, which no record stands for.
     const declaration = type.getSymbol()?.valueDeclaration;
     if (declaration !== undefined && ts.isClassLike(declaration)) {
       return getInfinite(type, "tla-ts can't list the instances of a class");
@@ -1434,14 +1268,7 @@ export const frameModel = (
     if (optional.length > 0 && keys.some(isNumericKey)) {
       return getInfinite(type, `the optional field ${properties[optional[0]].name} may be missing`);
     }
-    // An object with optional fields is the record of each set of them that it holds, with its
-    // other fields: a field that it holds takes the values of its type, and one that it lacks is
-    // missing, as the in operator tells. An object that holds no field is the empty function, which a record of no
-    // fields is.
     if (optional.length > 0) {
-      // The records number the product of each field's values, one more for an optional field,
-      // which may be missing: past the bound, the 2^n records of the optional fields' sets aren't
-      // written out.
       const count = fields.reduce(
         (product, field, position) =>
           product * (optional.includes(position) ? field.size + 1 : field.size),
@@ -1450,8 +1277,6 @@ export const frameModel = (
       if (count > setBound) {
         return getInfinite(type, `it has more than ${setBound} values, which TLC lists at most`);
       }
-      // A field's text appears in each of the 2^n records that hold it: half of them for an optional
-      // field, all of them for another.
       const length = fields.reduce(
         (sum, field, position) =>
           sum +
@@ -1502,8 +1327,6 @@ export const frameModel = (
       size,
     };
   };
-  // The domain of a type, which TLC lists only where it has at most as many values as TLC puts in a
-  // set.
   const findDomain = (type: ts.Type, node: ts.TypeNode | undefined): string | Infinite => {
     const domain = findSizedDomain(type, [], node);
     if (isUnlisted(domain)) return domain;
@@ -1538,13 +1361,9 @@ export const frameModel = (
             : checker.getTypeOfSymbolAtLocation(symbol, definition.declaration),
       };
     });
-  // The type that a call of an exported function returns.
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
-  // A leading `if (!set.has(parameter)) return;` chooses the parameter from that set, as
-  // `\E parameter \in set` does, so TLC doesn't enumerate the parameter's whole type. The set may
-  // use parameters that earlier guards chose, as in \E a \in A : \E b \in B(a).
   const getGuard = (
     statement: ts.Statement,
     parameters: Parameter[],
@@ -1588,7 +1407,6 @@ export const frameModel = (
       ? undefined
       : { parameter, isDependent: used.length > 0 };
   };
-  // The parameters that a step's leading guards choose, with whether each one's set uses others.
   const readGuards = (definition: Exported, parameters: Parameter[]) => {
     const statements = ts.isBlock(definition.body) ? definition.body.statements : [];
     const chosen = new Map<Parameter, boolean>();
@@ -1599,8 +1417,6 @@ export const frameModel = (
     }
     return chosen;
   };
-  // Whether a finite type's set of values is all its values, not the bounds that a number, a
-  // string, or an array takes.
   const isExact = (type: ts.Type): boolean => {
     if (type.isUnion()) return type.types.every(isExact);
     if (getLiteral(type) !== undefined || type.flags & ts.TypeFlags.Boolean) return true;
@@ -1625,9 +1441,6 @@ export const frameModel = (
     }
     return type.getProperties().every((property) => isExact(checker.getTypeOfSymbol(property)));
   };
-  // The parameters that a step chooses from its guards' sets in the state: those whose types have
-  // no exact finite set of values. A parameter of such a type takes each value of its type, as a
-  // value outside the guard's set makes a call that writes nothing, which is no step.
   const readStateGuards = (definition: Exported, parameters: Parameter[]) =>
     new Map(
       [...readGuards(definition, parameters)].filter((entry) => {
@@ -1635,7 +1448,6 @@ export const frameModel = (
         return isInfinite(findDomain(type, entry[0].node.type)) || !isExact(type);
       }),
     );
-  // Whether an exported function is an action: one that changes state or returns nothing.
   const isStepExport = (definition: Exported) => {
     if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
@@ -1644,10 +1456,6 @@ export const frameModel = (
       (returnType.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)) !== 0
     );
   };
-  // The kind of a type that no domain lists, as a note names it, where it's one of the kinds that a
-  // program's code most often gives a parameter: any or unknown, a function other than a callback, a
-  // class's instance, or an object with methods, alone or in a union. A type parameter or a callback
-  // that no domain lists has a part that none does, which the note's reason names.
   const getUnlistedKind = (type: ts.Type): string | undefined => {
     if (type.flags & ts.TypeFlags.Any) return "any, as an untyped parameter is";
     if (type.flags & ts.TypeFlags.Unknown) return "unknown";
@@ -1682,8 +1490,6 @@ export const frameModel = (
                 : isMapType(type)
                   ? "Map"
                   : "object";
-  // The kinds of the values that a union mixes, beside null and undefined, which TLC compares with
-  // any value.
   const getMixedKinds = (type: ts.Type) => {
     const kinds = new Set<string>(
       (type.isUnion() ? type.types : [type])
@@ -1692,8 +1498,6 @@ export const frameModel = (
     );
     return VALUE_KINDS.filter((kind) => kinds.has(kind));
   };
-  // A call's argument lists, every combination of the values of its parameters that no guard
-  // chooses.
   const getListCount = (definition: Exported) => {
     const parameters = getParameters(definition);
     const guarded = isStepExport(definition) ? readGuards(definition, parameters) : new Map();
@@ -1704,9 +1508,6 @@ export const frameModel = (
         return isUnlisted(domain) ? product : product * BigInt(domain.size);
       }, 1n);
   };
-  // Why the model calls no exported function: Node runs only a module's top level, so an export
-  // runs only where TLC can choose its arguments, which it can't where a parameter takes values
-  // that tla-ts can't list, and where a call of it may return.
   const getUncalledReason = (definition: Exported) => {
     if (getTag(definition) !== undefined) return undefined;
     const parameters = getParameters(definition);
@@ -1715,8 +1516,6 @@ export const frameModel = (
       const domain = findDomain(parameter.type, parameter.node.type);
       return !guarded.has(parameter) && isInfinite(domain);
     });
-    // A call's argument lists, which the model lists only where they're at most as many as TLC
-    // puts in a set, as it lists one parameter's values.
     const count = getListCount(definition);
     if (unlisted === undefined && count > BigInt(setBound)) {
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
@@ -1742,8 +1541,6 @@ export const frameModel = (
       : undefined;
   };
   const notes: string[] = [];
-  // What the domains of an export's parameters take in place of types that have no finite set of
-  // values.
   const getAssumed = (definition: Exported) => {
     assumed.clear();
     getParameters(definition).forEach((parameter) =>
@@ -1753,12 +1550,8 @@ export const frameModel = (
       (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
     );
   };
-  // Whether an export's domains took values in place of a type, beside an array's bound, which
-  // every array takes.
   const isInstantiated = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
-  // The rung of each export that the model calls: the first whose argument lists fit
-  // INSTANTIATED_LISTS, where its domains took values in place of a type.
   const rungs = new Map<Exported, Rung>();
   const called = exported.filter((definition) => {
     const fitting = RUNGS.find((candidate) => {
@@ -1784,8 +1577,6 @@ export const frameModel = (
       notes.push(`tla-ts calls ${definition.name}${by}${taking}`);
     return reason === undefined;
   });
-  // A function that the model calls through module.exports, whose this is the object that a
-  // caller reads it from, which Node's callers give as they call it, stops.
   called.forEach((definition) => {
     const findThis = (node: ts.Node): ts.Node | undefined =>
       node.kind === ts.SyntaxKind.ThisKeyword
@@ -1821,9 +1612,6 @@ export const frameModel = (
     ].map((section) => [section, []]),
   );
   const list = (section: string, name: string) => sections.get(section)?.push(name);
-  // A state variable starts at its initializer, or at every value of its type without one, or at
-  // undefined, as Node starts it, where its type has values TLC can't list, or values that only a
-  // call's arguments take in place of a type, as a callback.
   variables.forEach((variable) => {
     const declaration = variable.declared.declaration;
     if (ts.isVariableDeclaration(declaration) && declaration.initializer === undefined) {
@@ -1850,8 +1638,6 @@ export const frameModel = (
       ...parameter,
       tla: names.getFresh(parameter.name),
     }));
-  // An exported function that changes state, as an action and its disjunct of Next. Each
-  // parameter ranges over its type, or over the set that a guard chooses it from.
   const translateStep = (definition: Exported) => {
     const parameters = declareParameters(definition);
     const chosen = readStateGuards(definition, parameters);
@@ -1875,7 +1661,6 @@ export const frameModel = (
     const independent = parameters.flatMap((parameter, index) =>
       chosen.get(parameter) === true ? [] : [`${parameter.tla} \\in ${domains[index]}`],
     );
-    // Guards run in order, so each dependent parameter is chosen after the ones its set uses.
     const step = quantify(
       "\\E",
       independent,
@@ -1889,8 +1674,6 @@ export const frameModel = (
     );
     next.push(step);
     if (kind === undefined) return;
-    // Fairness holds for each parameter value when every parameter has a finite type, with the
-    // guards that chose parameters kept inside the action.
     const typeDomains = parameters.map((parameter, index) =>
       chosen.has(parameter) ? findDomain(parameter.type, parameter.node.type) : domains[index],
     );
@@ -1910,8 +1693,6 @@ export const frameModel = (
       ),
     );
   };
-  // An exported function that returns a value without asserting it, which TLC calls with every
-  // argument, in every state when it reads state and once before the search otherwise.
   const translateCall = (definition: Exported) => {
     const parameters = declareParameters(definition);
     predicates.push(
@@ -1931,7 +1712,6 @@ export const frameModel = (
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
     const hasPreviousState = tag === "always" || tag === "actionConstraint";
-    // A temporal property's parameters hold for every value, as in \A p \in P : []<>Eats(p).
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
@@ -1969,7 +1749,6 @@ export const frameModel = (
       define(node.parameters.length === 0 ? "[](TRUE)" : "[][TRUE]_vars");
       list("PROPERTIES", definition.name);
     }
-    // An end state takes a step that changes nothing, as PlusCal's Terminating does.
     if (tag === "terminating") {
       define("TRUE");
       next.push(`${definition.name} /\\ UNCHANGED vars`);
@@ -1977,8 +1756,6 @@ export const frameModel = (
     const section = PREDICATE_TAGS.get(tag);
     if (section !== undefined) {
       define("TRUE");
-      // An assumption that reads the state holds in the initial states instead, before the search
-      // goes on.
       list(
         section === "ASSUME" &&
           readsState(definition.declaration, new Set([definition.declaration]))
@@ -1988,11 +1765,7 @@ export const frameModel = (
       );
     }
   };
-  // The checks without parameters whose return type may be a boolean but needn't be, such as any,
-  // which may be invariants instead.
   const unsettled = new Set<string>();
-  // An exported function is a property if a tag says so, an action if it changes state, and an
-  // invariant if it returns a boolean.
   called.forEach((definition) => {
     rung = rungs.get(definition) ?? RUNGS[0];
     const tag = getTag(definition);
@@ -2023,7 +1796,6 @@ export const frameModel = (
   if ((sections.get("VIEW") ?? []).length > 1) {
     throw new TlaTypeScriptError("Tag only one function @view");
   }
-  // A state variable that a whole number that its declaration gives starts at.
   const endless = findEndlessCount(sourceFile, checker, called.filter(isStepExport), (target) => {
     const symbol = ts.isIdentifier(target) ? getSymbol(target) : undefined;
     const declaration = symbol?.valueDeclaration;
@@ -2045,8 +1817,6 @@ export const frameModel = (
       Number.isSafeInteger(Number(start.text))
     );
   });
-  // A model whose states never end and that checks nothing can't fail, so the compile stops. One
-  // that checks something checks the states that a bounded number of steps reach first.
   const isChecking = [...sections.values()].some((names) => names.length > 0);
   if (endless !== undefined && !isChecking) {
     throw new TlaTypeScriptError(
@@ -2082,8 +1852,6 @@ export const frameModel = (
   ].join("\n");
   return {
     isScript: called.length === 0,
-    // Whether another file of the run could change the types that the frame reads, which it reads
-    // in a program of its own.
     isAugmented: program.isAugmented,
     text,
     source: parseModule(text),
@@ -2091,13 +1859,9 @@ export const frameModel = (
     variables: stateNames.map((name): StateVariable => ({ name })),
     notes,
     bindings,
-    // The names of the functions that the model calls through module.exports, whose keys there
-    // bindings gives where they differ.
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
     ),
-    // The signature that the model calls of each exported const whose type has call signatures,
-    // by the const's name.
     signatures: new Map(
       exported.flatMap((definition) =>
         definition.signature === undefined
@@ -2107,13 +1871,10 @@ export const frameModel = (
     ),
     symmetric,
     unsettled,
-    // The state variable that the model's actions count on without end, whose search checks the
-    // states within ENDLESS_STEPS steps and then stops.
     endlessCount: endless?.getText(),
   };
 };
 
-// The methods that a symmetric model may call, none of which reads an order or a text.
 const SYMMETRIC_METHODS = new Set([
   "add",
   "clear",
@@ -2133,8 +1894,6 @@ const SYMMETRIC_METHODS = new Set([
   "union",
 ]);
 
-// The binary operators that a symmetric model may apply to a value that may be a string: those
-// that only test a value's identity or truthiness, or bind it.
 const SYMMETRIC_OPERATORS = new Set([
   ts.SyntaxKind.EqualsEqualsEqualsToken,
   ts.SyntaxKind.ExclamationEqualsEqualsToken,
@@ -2145,11 +1904,6 @@ const SYMMETRIC_OPERATORS = new Set([
   ts.SyntaxKind.CommaToken,
 ]);
 
-// The values of each @symmetric type, a union of strings that the model's states may permute, as
-// TLC's SYMMETRY does: the model asserts that a permutation of each type's values maps each
-// behavior to another, which tla-ts takes from the tag, as TLC takes SYMMETRY. Where the code
-// might tell the values apart, it stops, and where unsure it stops too: it allows only comparisons
-// for equality, the module's own functions, and the methods of a Set, a Map, or an array.
 const getSymmetricSets = (
   sourceFile: ts.SourceFile,
   tags: ReadonlyMap<ts.Node, Map<string, string>>,
@@ -2162,8 +1916,6 @@ const getSymmetricSets = (
     if (tags.get(statement)?.has("symmetric") !== true) return [];
     if (!ts.isTypeAliasDeclaration(statement)) return stop(statement, "whose tag isn't on a type");
     const members = ts.isUnionTypeNode(statement.type) ? statement.type.types : [statement.type];
-    // A value that isn't a name, or that names a property of every object, reads otherwise as a
-    // key or a number.
     const values = members.map((member) =>
       ts.isLiteralTypeNode(member) &&
       ts.isStringLiteral(member.literal) &&
@@ -2177,7 +1929,6 @@ const getSymmetricSets = (
   if (sets.length === 0) return sets;
   const named = new Set(sets.flat());
   if (named.size !== sets.flat().length) stop(sourceFile, "whose symmetric types share a value");
-  // A type that may hold a string that no literal type gives, or any value.
   const isWide = (type: ts.Type) =>
     (type.isUnion() ? type.types : [type]).some(
       (inner) =>
@@ -2206,7 +1957,6 @@ const getSymmetricSets = (
       )
     );
   };
-  // An object that a string indexes otherwise than by its own keys.
   const isIndexed = (node: ts.Expression) => {
     const type = checker.getTypeAtLocation(node);
     return (
@@ -2216,9 +1966,6 @@ const getSymmetricSets = (
       type.getCallSignatures().length > 0
     );
   };
-  // A module-level object literal whose keys are every value of a symmetric type, each with the
-  // same initializer that reads nothing and calls nothing but a Set's or Map's constructor,
-  // makes a symmetric value.
   const isInert = (node: ts.Expression): boolean =>
     ts.isNumericLiteral(node) ||
     (ts.isStringLiteral(node) && !named.has(node.text)) ||
@@ -2260,7 +2007,6 @@ const getSymmetricSets = (
     ts.isGetAccessorDeclaration(node.parent) ||
     ts.isSetAccessorDeclaration(node.parent) ||
     ts.isEnumMember(node.parent);
-  // A function that the module declares, whose body the checks read too.
   const isModuleFunction = (node: ts.Expression) =>
     ts.isIdentifier(node) &&
     (checker.getSymbolAtLocation(node)?.declarations ?? []).some(
@@ -2273,7 +2019,6 @@ const getSymmetricSets = (
             (ts.isArrowFunction(declaration.initializer) ||
               ts.isFunctionExpression(declaration.initializer)))),
     );
-  // A method of a Set, a Map, or an array that reads no order or text.
   const isSymmetricMethod = (node: ts.Expression) => {
     if (!ts.isPropertyAccessExpression(node) || !SYMMETRIC_METHODS.has(node.name.text)) {
       return false;
@@ -2361,10 +2106,6 @@ const getSymmetricSets = (
   return sets;
 };
 
-// The state variable that a statement counts up or down by a whole number, from a whole number
-// that its declaration gives, at each run: a step of one, a step of a literal, or a step of a value
-// of a union of whole literals of one sign. A for-in over an object literal with a key runs its body
-// at least once.
 const getCounted = (
   statement: ts.Statement,
   isState: (target: ts.Expression) => boolean,
@@ -2411,15 +2152,12 @@ const getCounted = (
   return target !== undefined && isState(target) ? target : undefined;
 };
 
-// The state variable that an action counts on, where every action only counts state variables, so
-// that each step reaches a state that no step before reached, and the states never end.
 const findEndlessCount = (
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
   called: readonly Exported[],
   isState: (target: ts.Expression) => boolean,
 ): ts.Expression | undefined => {
-  // A declaration runs nothing, as a string as a statement, such as a "use strict" directive, does.
   const isInertStatement = (statement: ts.Statement) =>
     ts.isFunctionDeclaration(statement) ||
     ts.isTypeAliasDeclaration(statement) ||
@@ -2443,7 +2181,6 @@ const findEndlessCount = (
       ? types
       : undefined;
   };
-  // An action with a parameter of another type may have none to take, which leaves it disabled.
   const counts = called.map((definition) =>
     !definition.node.parameters.every((parameter) => getLiterals(parameter.name) !== undefined)
       ? [undefined]

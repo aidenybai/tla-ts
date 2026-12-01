@@ -96,7 +96,6 @@ export class RuleUnifier {
   }
 }
 
-// The rules at a position of a head or tail, and which of them can still be expanded or removed.
 class Visitor implements StVisitor {
   unifiers: number[] = [];
   readonly positions = new Map<number, number[]>();
@@ -295,9 +294,7 @@ export class MkRuleInliner implements RuleTransformerPlugin {
     candidates.reset();
   }
 
-  // Deviation from Z3: transform_rule keeps a rule that has a quantifier without inlining the rest
-  // of its tail, although the rules of those predicates are dropped, so Z3 answers unreachable for
-  // a reachable query (dl_mk_rule_inliner.cpp). The rest of the tail is inlined here.
+  // Deviation from Z3: it keeps a rule with a quantifier without inlining the rest of its tail.
   private transformRule(source: RuleSet, original: Rule, target: RuleSet) {
     const manager = this.context.manager;
     const ruleManager = this.context.ruleManager;
@@ -370,7 +367,6 @@ export class MkRuleInliner implements RuleTransformerPlugin {
     return true;
   }
 
-  // Returns undefined when nothing applies, or the replacement, where null deletes the rule.
   private doEagerInliningRule(rule: Rule, rules: RuleSet): Rule | null | undefined {
     const manager = this.context.manager;
     if (rule.hasNegation()) return undefined;

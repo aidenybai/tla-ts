@@ -3,7 +3,6 @@ import { ExprParray } from "./parray";
 import type { ProtoModel } from "./proto-model";
 import { RefVector } from "./ref-vector";
 
-// A dependency is a leaf, which holds an expression, or the join of two dependencies.
 export interface Dependency {
   value: number;
   children: Dependency[];
@@ -53,7 +52,6 @@ export const PRECISION_NAMES = ["precise", "under", "over", "under-over"];
 const getPrecisionUnion = (first: number, second: number) =>
   first === PRECISE ? second : second === PRECISE || first === second ? first : UNDER_OVER;
 
-// A definition of -1 hides the declaration.
 export interface Definition {
   decl: number;
   def: number;
@@ -79,7 +77,6 @@ export const incConverterRefs = (converters: Goal["converters"]) => {
   for (const converter of converters) converter.refs++;
 };
 
-// concat_model_converter frees its second converter before its first.
 export const decConverterRefs = (manager: AstManager, converters: Goal["converters"]) => {
   for (let index = converters.length - 1; index >= 0; index--) {
     const converter = converters[index];
@@ -97,7 +94,6 @@ export const decConverterRefs = (manager: AstManager, converters: Goal["converte
 
 export class Goal {
   readonly forms: ExprParray;
-  // Kept only while unsat cores are enabled.
   dependencies: (Dependency | undefined)[] = [];
   isInconsistent = false;
   depth = 0;
@@ -206,8 +202,6 @@ export class Goal {
     if (this.isCoresEnabled) this.dependencies.push(dependency);
   }
 
-  // The formula comes with a reference, and so does the result. The negations it creates are held
-  // until it returns.
   private quickProcess(form: number, isSavingFirst: boolean, dependency: Dependency | undefined) {
     const manager = this.manager;
     const op = manager.getOp(form);
@@ -291,7 +285,6 @@ export class Goal {
     if (this.isCoresEnabled) this.dependencies[to] = this.dependencies[from];
   }
 
-  // The marks hold the literals until it returns.
   elimRedundancies() {
     const manager = this.manager;
     if (this.isInconsistent) return;

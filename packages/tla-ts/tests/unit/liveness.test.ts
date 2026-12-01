@@ -538,8 +538,6 @@ describe("liveness matches TLC", () => {
   });
 
   it("levels a property's conjunct by the bound TLC finds through the operators it calls", async () => {
-    // TLCExt.tla defines PickSuccessor at the constant level, and its Java override at the action
-    // level, which TLC's getLevelBound reads through Test.
     const getCheck = (property: string) =>
       check({
         source: [
@@ -560,8 +558,6 @@ describe("liveness matches TLC", () => {
   });
 
   it("finds the level of a call from the levels SANY gives its operator, not by expanding it", async () => {
-    // Expanding each call to find its level would read each argument once for each place that
-    // names it, which doubles the work at each of the operators here.
     const operators = Array.from(
       { length: 14 },
       (_, index) => `Op${index + 1}(n) == Op${index}(IF n = 0 THEN n ELSE n)`,
@@ -1062,8 +1058,6 @@ describe("_PERIODIC matches TLC", () => {
   });
 });
 
-// Next takes the steps of a fair action that is a call it splits into, and the checker reads
-// ENABLED and the action from those steps. Each expected result is TLC's.
 describe("a fair action that Next splits into matches TLC", () => {
   // TLC's default set bound, given explicitly, keeps the search on the interpreter.
   const checkFair = (definitions: string, config = "SPECIFICATION Spec\nPROPERTY Prop") =>
@@ -1157,8 +1151,6 @@ describe("a fair action that Next splits into matches TLC", () => {
     ]).toEqual([255, ["6.42-6.42", "4.6-4.24", "4.6-4.10", "4.15-4.24", "6.33-6.39"], 2, 2]);
   });
 
-  // A and B step from y = a to states that the symmetry or the view merges, so the step of B
-  // reaches A's state without being A's step.
   it.each([
     ["SYMMETRY Perms", 5, 2],
     ["VIEW OnlyZ", 5, 2],

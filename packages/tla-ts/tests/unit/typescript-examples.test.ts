@@ -13,9 +13,6 @@ const getCounts = (checked: Checked) => ({
   depth: checked.depth,
 });
 
-// Each port checks as Node runs it, as a search of its states in Node finds them, and as its
-// original checks, but for the states generated: a call that writes nothing is no step, where an
-// action of the original may be enabled and leave the state as it was.
 describe("ports of tlaplus/Examples check like the originals", () => {
   for (const name of readdirSync(EXAMPLES).sort()) {
     const directory = join(EXAMPLES, name);

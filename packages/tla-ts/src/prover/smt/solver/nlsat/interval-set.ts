@@ -86,7 +86,7 @@ export class IntervalSetManager {
     );
   }
 
-  // push_back drops the clause, so a union only keeps the clauses of a set it returns unchanged.
+  // Z3's push_back drops the clause, so a union only keeps those of a set it returns unchanged.
   private copyInterval(
     interval: Interval,
     isUpperOpen = interval.isUpperOpen,

@@ -41,9 +41,6 @@ interface Stub {
   arity: number;
 }
 
-// A group of JS.tla's parts that a program's spec leaves out when its program names none of the
-// group's triggers: the group's operators that the spec stops at in their place, and the operators
-// of other groups' stubs that the group's own operators name, which a spec with the group keeps.
 export interface Gate {
   group: string;
   triggers: ReadonlySet<string>;
@@ -52,55 +49,31 @@ export interface Gate {
 }
 
 export interface JsTlaRuntime {
-  // The modules that the runtime extends, which every program's spec links whole.
   modules: PreparedModule[];
-  // The runtime with the definitions that the names read, and the leaves given without what they
-  // read.
   getView: (names: readonly string[], leaves: readonly string[]) => PreparedModule;
-  // The names that the runtime's modules declare or define, which a program's own definitions
-  // avoid.
   names: ReadonlySet<string>;
   families: Family[];
   gates: Gate[];
-  // The property keys that the runtime's own operators get or call.
   internalKeys: ReadonlySet<string>;
-  // The runtime's steps that take a result as their last parameter and, where it suspends, pass it
-  // on with a frame that ResumeFrame resumes.
   resumableSteps: ReadonlySet<string>;
-  // What a program's spec reads of the host whose behavior it models.
   realm: HostRealm;
-  // A module that a model's spec extends besides the runtime, ESCanonical or ESNative, prepared
-  // once as the runtime is, which every model's spec links whole. They're read from their graph
-  // as a model's spec first asks for one, so that a host that checks no model doesn't read them.
   getExtension: (name: string) => PreparedModule | undefined;
 }
 
-// What a host prepares JS.tla's runtime from: JS.tla's texts, the realm of the host that the
-// runtime models, and the graph of the runtime that a build prepared from them, if one did.
 export interface JsTlaHost {
   files: JsTlaFiles;
   realm: HostRealm;
   graph?: EncodedGraph;
-  // The graph of the modules that a model's spec extends besides the runtime.
   extensions?: EncodedGraph;
 }
 
-// Every compiled spec's root module. It extends each module of the runtime before the program's,
-// so that the strings of the runtime come first in TLC's order of strings for every program, and
-// what the runtime's definitions evaluate to as a check starts is the same for every program. Its
-// text is the same for every program too, as TLC ranks the strings of the root's tokens first: the
-// program's code declares the variables and defines Init and Next. TLC orders a record's fields as
-// it ranks their names, and = compares the fields in that order, so RootOrder, which no spec reads,
-// ranks a value's type before its value: = on two values of different types, such as a string and
-// true, then finds the types unequal before it would compare a sequence with a boolean, and fail.
+// TLC compares a record's fields in the rank of their names, so RootOrder ranks type first.
 export const ROOT = `---- MODULE Program ----
 EXTENDS Naturals, Integers, Sequences, FiniteSets, TLC, ESBigNat, ESNumber, ESRuntime, ProgramCode
 RootOrder(r) == r.c.type = "throw"
 ====
 `;
 
-// The variable and the steps of a script's spec, whose Init runs the script and whose Next leaves
-// it as it ends.
 export const SCRIPT_STEPS = `VARIABLE programDone
 Init ==
   LET r == ApplyTo(RunProgram, InitialState) IN
@@ -108,14 +81,12 @@ Init ==
   /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
 
-// The program's code is ProgramCode's, which the config puts in place of the runtime's hooks.
 export const CONFIG = `INIT Init
 NEXT Next
 CONSTANTS None = None Empty = Empty Absent = Absent
 ${[...HOOKS.keys()].map((hook) => `CONSTANT ${hook} <- Program${hook}`).join("\n")}
 `;
 
-// A program with no code, with which the runtime is checked and started.
 const EMPTY_PROGRAM = [
   "---- MODULE ProgramCode ----",
   "EXTENDS ESRuntime",
@@ -128,9 +99,6 @@ const EMPTY_PROGRAM = [
   "",
 ].join("\n");
 
-// A program with no code that extends the modules a model's spec extends besides the runtime,
-// with which they're checked and started after the runtime, so that the runtime's strings and
-// values stay as they are without them.
 const EXTENSIONS_PROGRAM = EMPTY_PROGRAM.replace(
   "EXTENDS ESRuntime",
   "EXTENDS ESRuntime, ESCanonical, ESNative",
@@ -140,8 +108,6 @@ const EXTENSION_TEXTS = [
   ["ESNative", NATIVE_MODULE],
 ] as const;
 
-// The realm's tables and what building them runs, which a program's spec keeps whole, so that a
-// program sees every property the realm has, even of the built-ins it can't run.
 const REALM_ROOTS = ["InitialState", "Intrinsics", "RealmProperties", "IntrinsicIndex"];
 
 const prepare = (name: string, text: string): PreparedModule => {
@@ -163,7 +129,6 @@ const prepare = (name: string, text: string): PreparedModule => {
 
 const files = { readFile: undefined, writeFile: undefined, makeDirectory: undefined };
 
-// The definitions that the runtime puts in place of JS.tla's, as a compiled spec runs them.
 const getOverrides = (library: Library, realm: HostRealm) => {
   const overrides = getBaseOverrides(library, realm);
   return [...overrides, ...getMessageDefinitions(library, overrides, realm)];
@@ -174,8 +139,6 @@ const getBaseOverrides = (library: Library, realm: HostRealm) => [
   ...getHostDefinitions(library),
   ...getLocalDefinitions(library),
   ...getRealmDefinitions(library, realm),
-  // The realm's first objects, which the runtime evaluates once, as it starts, rather than
-  // deep in the realm's properties, where building them would take a deeper stack.
   {
     name: "InitialObjects",
     arity: 0,
@@ -188,15 +151,12 @@ const getBaseOverrides = (library: Library, realm: HostRealm) => [
       .replace("HeapOf(IntrinsicObjects(0, 1))", "InitialObjects")
       .replace(
         "jobs |-> <<>>,",
-        // The task that runs, below whose frames a stack trace ends (STACK_DEFINITIONS).
         'jobs |-> <<>>, tasks |-> <<>>, required |-> <<>>, hostHandler |-> Empty, written |-> FALSE, writeMark |-> [objects |-> 0, environments |-> 0], hostImport |-> Empty, frame |-> <<>>, task |-> [kind |-> "main"],',
       ),
   },
   {
     name: "DescribeResult",
     arity: 1,
-    // A thrown error whose message Node writes is described by its constructor's name alone, as
-    // nothing may read the message.
     text: `DescribeResult(r) ==
   IF IsObject(r.c.value) /\\ O(r.s, r.c.value).class = "error" /\\ "hostMessage" \\in DOMAIN O(r.s, r.c.value).slots
   THEN [name |-> ThrownNameUnits(ThrownName(r.s, r.c.value)), message |-> <<>>]
@@ -204,16 +164,11 @@ const getBaseOverrides = (library: Library, realm: HostRealm) => [
   },
 ];
 
-// The names and texts of the modules of the runtime: those that JS.tla extends, then the runtime.
 const getModuleTexts = (library: Library, realm: HostRealm) => [
   ...library.modules,
   ["ESRuntime", assembleRuntime(library, getOverrides(library, realm), INTERPRETER)] as const,
 ];
 
-// The modules of the texts, read, checked by SANY's checks, and started, after the prepared modules
-// they extend and with a program that extends them: each one's levels, the strings it ranks, what
-// its definitions without parameters evaluate to, among them the realm, and the facts of its
-// definitions, of the runtime's as its views stand in its values.
 const prepareModules = (
   texts: readonly (readonly [string, string])[],
   extended: readonly PreparedModule[] = [],
@@ -249,8 +204,6 @@ const prepareModules = (
     () => {},
   ).specification;
   evaluateStartupDefinitions(started.startupModules, started.environment);
-  // The strings of the values, some of which only evaluating them makes, keep their order in a
-  // check that ranks every string the runtime ranked as it started before any of a program's.
   const strings = getRankedStrings();
   const getFacts = (definitions: readonly Definition[]) =>
     new Map(
@@ -285,9 +238,6 @@ const prepareModules = (
   });
 };
 
-// A spec's program code, read and checked by SANY's checks once, so that the specs of several models
-// that extend it link it as the checks accepted it. It keeps no tokens, as a module that tla-ts
-// compiles declares what its units declare.
 export const prepareProgram = (
   spec: Pick<JsTlaSpec, "config" | "loadModule" | "preparedModules">,
 ): PreparedModule => {
@@ -308,13 +258,10 @@ export const prepareProgram = (
   return { ...prepared, tokens: [], levels: levels.get(prepared.module) };
 };
 
-// The prepared modules as a graph holds them, each value a plain copy, without their tokens, which
-// lexing a module's text makes faster than the graph reads them.
 interface PreparedGraph {
   modules: (Omit<PreparedModule, "tokens" | "values"> & { values: Map<Definition, unknown> })[];
 }
 
-// The graph of prepared modules, each value a plain copy.
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
@@ -332,15 +279,10 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       viewTables: prepared.viewTables,
     })),
   };
-  // Each module definition's body is a segment of its own, which a check decodes as it first reads
-  // it.
   const definitions = new Set<object>(modules.flatMap((prepared) => prepared.module.definitions));
   return encodeGraph(graph, (holder, key) => key === "body" && definitions.has(holder));
 };
 
-// The graphs of the runtime of JS.tla's texts for a realm and of the modules a model's spec extends
-// besides it, prepared, which a build writes into a bundle so that a process reads the modules
-// rather than prepares them.
 const getGraphs = (library: Library, realm: HostRealm) => {
   const runtime = prepareModules(getModuleTexts(library, realm));
   return {
@@ -352,16 +294,13 @@ const getGraphs = (library: Library, realm: HostRealm) => {
 // The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
 const REFERENCE_NODE = "26";
 
-// The realm of the host that runs this process, which only Node records: Bun, which gives itself
-// Node's version, has globals and built-ins of its own, which a compiled spec would model as Node's.
+// Bun gives itself Node's version but has its own globals, so only Node records a realm.
 const recordNodeRealm = (library: Library) => {
   const bun = globalThis.process?.versions.bun;
   if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
   return recordHostRealm(library);
 };
 
-// The realm of the host that runs this process, which only the reference Node records, so that a
-// recorded host is the same wherever it's recorded.
 const recordReferenceRealm = (library: Library) => {
   const version = globalThis.process?.versions.node ?? "";
   if (version.split(".")[0] !== REFERENCE_NODE) {
@@ -372,16 +311,11 @@ const recordReferenceRealm = (library: Library) => {
   return recordNodeRealm(library);
 };
 
-// The graphs of the runtime of JS.tla's directory for the realm of the host that runs this process,
-// and of the modules a model's spec extends besides it.
 export const getRuntimeGraphs = (directory: string) => {
   const library = createLibrary(readJsTlaFiles(directory));
   return getGraphs(library, recordReferenceRealm(library));
 };
 
-// The host that a browser prepares JS.tla's runtime from, as this process records it: JS.tla's
-// texts, the realm of the host that runs this process as plain data, and the runtime's graph, for
-// a page to fetch as JSON.
 export const recordJsTlaHost = (directory: string): JsTlaHost => {
   const files = readJsTlaFiles(directory);
   const library = createLibrary(files);
@@ -390,20 +324,16 @@ export const recordJsTlaHost = (directory: string): JsTlaHost => {
   return { files, realm, graph: graphs.runtime, extensions: graphs.extensions };
 };
 
-// The build writes the graph of the prepared runtime in place of these strings, its tables as JSON
-// and its stream as it is. Unbuilt, the tables are JSON for a string.
 const RUNTIME_TABLES = '"tla-ts:js-tla-tables"';
 const RUNTIME_STREAM = "tla-ts:js-tla-stream";
 const EXTENSIONS_TABLES = '"tla-ts:js-tla-extensions-tables"';
 const EXTENSIONS_STREAM = "tla-ts:js-tla-extensions-stream";
 
-// A graph that the build wrote into this bundle in place of its strings, if it wrote one.
 const readBundledGraph = (text: string, stream: string): EncodedGraph | undefined => {
   const tables: unknown = JSON.parse(text);
   return Array.isArray(tables) ? { tables: tables as EncodedGraph["tables"], stream } : undefined;
 };
 
-// The modules that a build prepared in an encoded graph, where it prepared them from the same texts.
 const readPreparedModules = (
   texts: readonly string[],
   encoded: EncodedGraph | undefined,
@@ -416,8 +346,6 @@ const readPreparedModules = (
   ) {
     return undefined;
   }
-  // The facts number each definition's LET definitions by where they come in its body, which the
-  // graph notes as it decodes the body.
   graph.modules.forEach((prepared) =>
     prepared.module.definitions.forEach((definition) => {
       const read = Object.getOwnPropertyDescriptor(definition, "body")?.get;
@@ -454,16 +382,11 @@ const readPreparedModules = (
   let position = 0;
   return graph.modules.map((prepared, index) => ({
     ...prepared,
-    // A module whose views the graph records lexes each unit a view keeps, as the view keeps it.
     tokens: prepared.viewTables === undefined ? tokenize(prepared.text) : [],
     values: new Map(entries[index].map((entry) => [entry[0], values[position++]])),
   }));
 };
 
-// JS.tla's runtime of a library for a realm, read, checked by SANY's checks, and started once for
-// every program a process compiles, or read as a build prepared it in a graph: its modules, the
-// levels of their definitions, and what their definitions without parameters evaluate to, among
-// them the realm.
 const prepareLibraryRuntime = (
   library: Library,
   hostRealm: HostRealm,
@@ -494,8 +417,6 @@ const prepareLibraryRuntime = (
   const realm = new Set(
     getView(REALM_ROOTS).module.definitions.map((definition) => definition.name),
   );
-  // An operator of a gated group on its objects, which the realm's tables don't run, other than a
-  // test of an object's class.
   const stubs = [...library.definitions.values()].filter(
     (definition) =>
       library.triggers.has(definition.group) &&
@@ -504,15 +425,12 @@ const prepareLibraryRuntime = (
       !realm.has(definition.name),
   );
   const stubGroups = new Map(stubs.map((stub) => [stub.name, stub.group]));
-  // The names that each definition reads, read once for every group's walk.
   const dependencies = new Map(
     [...library.definitions.values()].map((definition) => [
       definition.name,
       getDependencies(definition.text),
     ]),
   );
-  // The stubs of other groups that a group's operators reach, through any operators between, which
-  // a spec with the group keeps.
   const getReachedStubs = (group: string) => {
     const visited = new Set<string>();
     const visit = (name: string): void => {
@@ -560,12 +478,9 @@ const prepareLibraryRuntime = (
   };
 };
 
-// JS.tla's runtime for a host that a build recorded, such as a browser.
 export const prepareHostRuntime = (host: JsTlaHost) =>
   prepareLibraryRuntime(createLibrary(host.files), host.realm, host.graph, host.extensions);
 
-// JS.tla's runtime of its directory for the host that runs this process, read as the build
-// prepared it where the build wrote its graph into this bundle.
 export const prepareRuntime = (directory: string) => {
   const library = createLibrary(readJsTlaFiles(directory));
   return prepareLibraryRuntime(

@@ -119,8 +119,6 @@ const ASSOCIATIVE_OPS = new Set([OP_AND, OP_OR, OP_XOR, OP_ADD, OP_MUL, OP_SEQ_C
 
 export const isAssociativeOp = (op: number) => ASSOCIATIVE_OPS.has(op) || isAssociativeBvOp(op);
 
-// Like Z3, marks only the expressions with several references, and counts an associative
-// application of n arguments as n - 1 binary ones.
 export const getNumExprs = (manager: AstManager, root: number) => {
   const marked = new Set<number>();
   const isUnvisited = (expr: number) => {
@@ -259,7 +257,6 @@ export const getExtendedNumeral = (manager: AstManager, expr: number) => {
 const isZeroNumeral = (manager: AstManager, expr: number) =>
   manager.isNumeral(expr) && manager.getRationalValue(expr).isZero();
 
-// m.is_considered_uninterpreted and arith_util's.
 const isConsideredUninterpreted = (manager: AstManager, expr: number) => {
   const op = manager.getOp(expr);
   const args = manager.getArgs(expr);

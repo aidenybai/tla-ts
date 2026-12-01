@@ -15,7 +15,6 @@ export class ModelFinder {
   private quantifiers: number[] = [];
   private scopes: number[] = [];
   private rewriter: Rewriter;
-  // macro_util's rewriter stays apart from the one above, so that its last result is never released early.
   private macroRewriter: Rewriter;
   readonly aufSolver: AufSolver;
   private newConstraints: number[] = [];
@@ -123,7 +122,7 @@ export class ModelFinder {
       for (const value of set.inv.keys())
         if (manager.sorts[value] === manager.sorts[sk]) eqs.push(manager.mkEq(sk, value));
       if (eqs.size > 0) {
-        // ast_manager::mk_or keeps a single disjunct in an or.
+        // Z3's mk_or keeps a single disjunct in an or.
         const constraint = manager.mkApp(OP_OR, eqs.items, SORT_BOOL);
         manager.incRef(constraint);
         assert(constraint);

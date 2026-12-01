@@ -32,8 +32,6 @@ export interface NameScope {
 }
 
 interface Assumption {
-  // Assumption.assume_export discharges a goal's assumption as a protected premise, presume_export
-  // never does.
   readonly isPresumed: boolean;
   readonly props: readonly Term[];
 }
@@ -43,16 +41,12 @@ export interface IsarContext {
   readonly getGlobalFact: (name: string) => readonly Thm[];
   readonly tactics: ProofContext;
   readonly fixes: readonly string[];
-  // Variable.default_type: the types of the free variables the context declares.
   readonly types: ReadonlyMap<string, Typ>;
   readonly assumptions: readonly Assumption[];
   readonly facts: ReadonlyMap<string, readonly Thm[]>;
   readonly binds: ReadonlyMap<string, Term>;
-  // Calculation.get_calculation: the facts that moreover collects in the block at this level.
   readonly calculation: { readonly result: readonly Thm[]; readonly level: number } | undefined;
-  // Variable.is_body: statements in a proof body fix none of their free variables.
   readonly isBody: boolean;
-  // Proof_Context.cases_of: the named cases that the case command invokes.
   readonly cases: ReadonlyMap<string, RuleCase>;
 }
 
@@ -63,7 +57,6 @@ const bindKey = (name: string, index: number) => `${name}.${index}`;
 export const getFact = (context: IsarContext, name: string): readonly Thm[] =>
   context.facts.get(name) ?? context.getGlobalFact(name);
 
-// Proof_Context.put_thms: without theorems, the name is no longer bound.
 export const putFacts = (
   context: IsarContext,
   name: string,
@@ -97,7 +90,6 @@ const freeTypes = (term: Term, types: Map<string, Typ>): Map<string, Typ> => {
   return types;
 };
 
-// Variable.declare_term: a term's free variables keep their types.
 export const declareTerm = (context: IsarContext, term: Term): IsarContext => ({
   ...context,
   types: freeTypes(term, new Map(context.types)),
@@ -110,7 +102,6 @@ export const addFixes = (context: IsarContext, names: readonly string[]): IsarCo
   return { ...context, fixes: [...context.fixes, ...names] };
 };
 
-// Proof_Context.augment: outside a proof body, a statement fixes its free variables.
 export const augment = (context: IsarContext, term: Term): IsarContext =>
   declareTerm(
     context.isBody
@@ -128,7 +119,6 @@ export const bindTerm = (context: IsarContext, name: string, index: number, term
     term,
   );
 
-// Proof_Context.maybe_bind_term: without a term, the name is no longer bound.
 export const maybeBindTerm = (
   context: IsarContext,
   name: string,
@@ -142,7 +132,6 @@ export const maybeBindTerm = (
       }
     : bindTerm(context, name, index, term);
 
-// Proof_Context.update_cases: a case without a context is no longer defined.
 export const updateCases = (context: IsarContext, cases: Cases): IsarContext => ({
   ...context,
   cases: cases.reduce((result, entry) => {
@@ -170,7 +159,6 @@ const expandBinds = (context: IsarContext, term: Term): Term => {
   return betaNorm(expand(term));
 };
 
-// Syntax.read_props and Syntax.read_terms in a mode: an item without a type is a proposition.
 export const readTerms = (
   context: IsarContext,
   items: readonly { readonly text: string; readonly type?: Typ }[],
@@ -202,7 +190,6 @@ export const readTerms = (
   return expanded;
 };
 
-// Unify.matchers: the variables that the patterns bring, above the object's, move back down.
 const decrIndexes = (term: Term, maxidx: number, offset: number): Term => {
   const decrType = (type: Typ) =>
     mapAtyps(
@@ -229,7 +216,6 @@ const decrIndexes = (term: Term, maxidx: number, offset: number): Term => {
   return decrVars(mapTypes(decrType, term));
 };
 
-// Vars.add_vars: the variables in the order they occur.
 export const varsOf = (terms: readonly Term[]): Var[] => {
   const found: Var[] = [];
   const visit = (term: Term) => {
@@ -248,8 +234,6 @@ export const varsOf = (terms: readonly Term[]): Var[] => {
   return found;
 };
 
-// Proof_Context.simult_matches by Unify.matchers: the patterns match by a unifier that leaves the
-// object's variables alone, and the first one binds.
 export const simultMatches = (
   context: IsarContext,
   object: Term,
@@ -279,7 +263,6 @@ export const simultMatches = (
   });
 };
 
-// Assumption.add_assms: each proposition becomes a hypothesis.
 export const addAssumptions = (
   context: IsarContext,
   isPresumed: boolean,
@@ -308,7 +291,6 @@ const impliesIntrProtected = (props: readonly Term[], thm: Thm): Thm =>
     ),
   );
 
-// Proof_Context.export_: Assumption.export, then Variable.export.
 export const exportThm = (
   inner: IsarContext,
   outer: IsarContext,

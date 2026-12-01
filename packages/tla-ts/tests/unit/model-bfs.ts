@@ -8,8 +8,6 @@ import { parseConfig } from "../../src/config";
 import { createProgram } from "../../src/typescript/program";
 import { frameModel } from "../../src/typescript/spec/frame";
 
-// What a breadth-first search of a model finds as Node runs its module: the verdict on its
-// invariants and deadlocks, the states it generates and the distinct ones, and its depth.
 export interface Explored {
   status: string;
   generatedStates: number;
@@ -17,8 +15,6 @@ export interface Explored {
   depth: number;
 }
 
-// A step that the search takes: an exported function, with the guarded sets of its parameters,
-// and the values of each parameter.
 interface Step {
   name: string;
   domains: (unknown[] | { guard: string })[];
@@ -50,8 +46,6 @@ const getKind = (value: object) =>
         ? "Array"
         : "Object";
 
-// Every value of a domain that the model's frame gives, in JavaScript, as the model's converters
-// make them.
 const getValues = (domain: Expression): unknown[] => {
   switch (domain.kind) {
     case "Identifier":
@@ -101,9 +95,6 @@ const getValues = (domain: Expression): unknown[] => {
         return Array.from({ length: high - low + 1 }, (_, offset) => low + offset);
       }
       if (domain.operator === "\\cup") return args.flatMap(getValues);
-      // TLC enumerates SUBSET S in its normalized order: the smaller subsets first, and subsets
-      // of one size by their elements in S's order. That order is numeric for numbers, and for
-      // strings the order TLC first meets them in, which the search takes as the order S lists them.
       if (domain.operator === "SUBSET") {
         const listed = getValues(args[0]);
         const elements = listed.every((value) => typeof value === "number")
@@ -173,7 +164,6 @@ const getScalar = (expression: Expression): unknown => {
   throw new Error(`The search can't read a ${expression.kind} as a value`);
 };
 
-// The steps of Next, each of the exported function it calls with the domains of its parameters.
 const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
   const visit = (expression: Expression, bounds: Map<string, Expression>): Step[] => {
     if (expression.kind === "Or")
@@ -212,8 +202,6 @@ const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
   return next.kind === "Identifier" && next.name === "FALSE" ? [] : visit(next, new Map());
 };
 
-// A copy of a state's values, read through the proxies that watch them, with each object once,
-// so that two names of one object stay one object.
 const copy = (
   value: unknown,
   targets: WeakMap<object, object>,
@@ -258,8 +246,6 @@ const copy = (
   return made;
 };
 
-// The encoding of a state that tells states apart as the model's canonical state does: each
-// collection in its order, and each object by the first place it's reached.
 const encode = (value: unknown, seen = new Map<object, number>()): string => {
   if (!isObject(value)) {
     return value === undefined
@@ -281,11 +267,6 @@ const encode = (value: unknown, seen = new Map<object, number>()): string => {
   return `${kind === "Array" ? `A${(value as unknown[]).length}` : "O"}(${keys.map((key) => `${key}:${encode((value as Record<string, unknown>)[key], seen)}`).join(",")})`;
 };
 
-// Searches the model of a module breadth first, as TLC searches the model's spec, running the
-// module itself in Node. The frame gives the state variables, the steps and their parameters'
-// values. A call is a step where it writes what existed before it, as the model's step is: its
-// module's text marks each write to a state variable, and a Proxy each write to an object or a
-// collection that the state holds, though the write stores the value that was there.
 export const exploreModel = async (source: string, fileName: string): Promise<Explored> => {
   const frame = frameModel(source, fileName);
   const config = parseConfig(frame.config);
@@ -328,7 +309,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
           ? getRoots(target.expression)
           : [target];
   const edits: { start: number; end: number; text: string }[] = [];
-  // Each write to a state variable's binding marks a write.
   const visit = (node: ts.Node): void => {
     const written =
       ts.isBinaryExpression(node) &&
@@ -351,8 +331,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     ts.forEachChild(node, visit);
   };
   visit(file);
-  // A state variable is a let, which the search sets, and one without an initializer starts at
-  // a value of $tlaTsInitial.
   const init = definitions.get("Init");
   const conjuncts =
     init?.kind === "Operator" ? (init.body.kind === "And" ? init.body.operands : [init.body]) : [];
@@ -379,7 +357,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       });
     }
   });
-  // The guards that choose a parameter from a set, as the model's steps read them.
   const guards = new Map<string, string>();
   const appended: string[] = [];
   file.statements.forEach((statement) => {
@@ -436,7 +413,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     directory,
     fileName.slice(fileName.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, ".ts"),
   );
-  // The search writes each state's values back before each call.
   writeFileSync(path, `${text}\n${appended.join("\n")}\n`);
   const steps = getSteps(
     definitions.get("Next")?.kind === "Operator"
@@ -444,7 +420,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       : { kind: "Identifier", name: "FALSE", location: frame.source.location },
     guards,
   );
-  // The tags of each top-level function, by its name.
   const tags = file.statements.flatMap((statement) => {
     const name = ts.isVariableStatement(statement)
       ? statement.declarationList.declarations[0]?.name.getText()
@@ -526,7 +501,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   const initially = tags.filter((entry) => entry[1] === "initially").map((entry) => entry[0]);
   type Module = Record<string, (...args: unknown[]) => unknown>;
   const loaded = new Map<string, Module>();
-  // A module of each initial choice, whose top level ran with the choice's values.
   const load = async (choice: unknown[], index: number) => {
     Reflect.set(globalThis, "__tlaTsInitial", choice);
     const module: Module = await import(`${pathToFileURL(path).href}?choice=${index}`);
@@ -547,7 +521,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     const fresh = copy(state, targets) as Record<string, unknown>;
     module.__tlaTsSet(Object.fromEntries(names.map((name) => [name, watch(fresh[name])])));
   };
-  // A state that a constraint fails is generated, and the search goes no further from it.
   const add = (state: unknown, level: number, module: Module): string | undefined => {
     const key = encode(state);
     if (states.has(key)) return undefined;
@@ -558,7 +531,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     queue.push(key);
     return key;
   };
-  // The assumptions, which read no state, hold as the module's top level leaves it.
   const assumptions = frame.source.assumptions.flatMap((assumption) =>
     assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
   );

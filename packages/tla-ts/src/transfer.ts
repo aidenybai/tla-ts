@@ -16,13 +16,6 @@ import {
   type Value,
 } from "./values";
 
-// Writes states as words that another thread reads back as the same values: each set's and
-// function's flags, hash, fingerprint and written order as they are, each canonical page with its
-// tables and the records it has made, and an object that a state holds twice as one object. A
-// state's objects are numbered in the order it first holds them, and a state written against a
-// base, the numbered objects of another state, writes each object of the base as its number, so
-// that a reader that holds its own base, the same state's objects by the same numbers, shares them
-// with the state it reads as the writer's state shares them with the writer's base.
 const FALSE_TAG = 0;
 const TRUE_TAG = 1;
 const INTEGER_TAG = 2;
@@ -41,11 +34,9 @@ const LIST_TAG = 14;
 
 const FUNCTION_CLASSES: FunctionValue["functionClass"][] = [undefined, "tuple", "record"];
 
-// The fields of a set and of a function, which a value made by spreading one holds as its own.
 const SET_FIELD_COUNT = 6;
 const FUNCTION_FIELD_COUNT = 8;
 
-// The slot of an object being read, which the object takes once it's made.
 const PENDING = {};
 
 export interface EncodedStates {
@@ -55,9 +46,7 @@ export interface EncodedStates {
 }
 
 interface StateEncoder {
-  // Writes a state, against base, the numbers of another state's objects, if given.
   encode: (state: Value[], base?: ReadonlyMap<object, number>) => boolean;
-  // The objects of the state that encode last wrote, by their numbers.
   getObjects: () => object[];
   finish: () => EncodedStates;
 }
@@ -87,7 +76,6 @@ export const createStateEncoder = (): StateEncoder => {
     pushWord(strings.length);
     strings.push(value);
   };
-  // Writes an object as its number in the base or in the state, or else numbers it and writes it.
   const pushObject = (object: object, write: () => boolean) => {
     const based = base?.get(object);
     if (based !== undefined) {
@@ -215,8 +203,6 @@ export const createStateEncoder = (): StateEncoder => {
     if (interval === undefined && !encodeValues(value.domain)) return false;
     return encodeValues(value.range) && encodeKeys(value.writtenKeys);
   };
-  // The pages made from a page hold its tables as the same objects. Its records are made as they're
-  // read, and a slot without one yet is written as such.
   const encodePage = (page: CanonicalPage) => {
     if (page.makeRecord !== makeRecord || page.writtenKeys !== undefined) return false;
     pushWord(PAGE_TAG);
@@ -256,8 +242,6 @@ export const createStateEncoder = (): StateEncoder => {
   };
 };
 
-// Reads the states that createStateEncoder wrote, against base where they were written against
-// one, and adds each state's objects, by their numbers, to objectLists.
 export const createStateDecoder =
   (width: number) =>
   (
@@ -269,8 +253,6 @@ export const createStateDecoder =
     const strings = encoded.strings;
     let cursor = 0;
     let objects: object[] = [];
-    // Reads an object written as its number, or else numbers the object that read makes, before
-    // read reads what it holds, as the writer numbered it.
     const readObject = <Read extends object>(
       read: (keep: <Made extends Read>(made: Made) => Made) => Read,
     ): Read => {
@@ -320,8 +302,7 @@ export const createStateDecoder =
         return keep(Array.from(words.subarray(cursor - length, cursor)));
       });
     };
-    // Lists that the reader pushes to, which V8 keeps packed, as the writer's lists are, where a
-    // list made at its length would hold holes that every read of it then checks for.
+    // V8 keeps a list that is pushed to packed, where one made at its length would hold holes.
     const decodeValues = (length: number) => {
       const values: Value[] = [];
       for (let index = 0; index < length; index++) values.push(decodeValue());
@@ -382,7 +363,6 @@ export const createStateDecoder =
       page.functionClass = functionClass;
       page.flags = flags;
       page.fingerprint = fingerprint;
-      // A page that has made its records reads its range from them.
       if (isMade) page.made = page.range;
       return page;
     };

@@ -68,7 +68,6 @@ export class DefinedNames {
     const manager = this.manager;
     const existing = this.names.get(expr);
     if (existing !== undefined) return { name: existing, definition: -1 };
-    // A variable that does not occur still takes a position, filled with true.
     const freeVarSorts = getFreeVarSorts(manager, expr, manager.freeVarBounds[expr]);
     const varSorts = freeVarSorts.map((sort) => sort ?? SORT_BOOL);
     const sort = manager.sorts[expr];
@@ -116,7 +115,6 @@ export class DefinedNames {
   }
 }
 
-// The nested formula namer also names each application of a Boolean operator below the root.
 class ExprNamer extends RewriterTpl {
   private definitions: RefVector | null = null;
   private root = -1;

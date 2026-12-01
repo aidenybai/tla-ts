@@ -66,7 +66,6 @@ const collectUserDecls = (manager: AstManager, expr: number, decls: Set<number>)
   }
 };
 
-// The definition comes with a reference, which the caller releases.
 const getHeadDef = (manager: AstManager, quantifier: number, decl: number): HeadDef => {
   const body = manager.getQuantifier(quantifier).body;
   const isNegated = isAppOf(manager, body, OP_NOT);
@@ -208,12 +207,10 @@ export class MacroManager {
     return current;
   }
 
-  // The tactic stops after one round per formula, and keeps unsafe macros out of the result.
   findInGoal(formulas: number[], dependencies: (Dependency | undefined)[]) {
     return this.expandRounds(formulas, dependencies, formulas.length);
   }
 
-  // The definitions come with a reference, which the caller releases.
   getInterpretations() {
     return this.decls.map((decl, index) => ({ decl, def: this.getInterpretation(index) }));
   }
@@ -276,7 +273,6 @@ export class MacroManager {
     return isFound;
   }
 
-  // The result comes with a reference, which the caller releases.
   expand(expr: number) {
     return this.expandJustified(expr, undefined).expr;
   }
@@ -314,8 +310,6 @@ export class MacroManager {
   insert(decl: number, quantifier: number, dependency?: Dependency) {
     const manager = this.manager;
     if (this.decl2macro.has(decl)) return false;
-    // The recfun theory unfolds a recursive definition, which the expansion of the macro does not
-    // reach.
     for (const def of manager.recFunDefs.values())
       if (
         !def.isMacro &&

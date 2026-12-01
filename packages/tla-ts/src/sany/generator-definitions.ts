@@ -287,7 +287,7 @@ export const processRecursive = (generation: ModuleGeneration, declarations: Dec
   recursion.unresolvedSum += declarations.length;
   declarations.forEach((declaration) => {
     const span = getDeclarationSpan(generation.file, declaration);
-    // The OpDeclNode buildParameter makes of the declaration to read its name and arity.
+    // SANY's buildParameter makes an OpDeclNode here, which takes an id.
     generation.getId();
     const params = Array.from({ length: declaration.arity }, () =>
       createFormalParam(generation, "", 0, undefined, false),
@@ -328,7 +328,7 @@ const processSubstitutions = (
   instanceeContext: Context,
   location: SanyLocation,
 ) => {
-  // The SubstInNode processSubst creates, which only the substitutions' templates use.
+  // SANY's processSubst makes a SubstInNode here, which takes an id.
   generation.getId();
   const declarations = getHashtableValues(instanceeContext.table).filter(
     (symbol): symbol is OpDeclNode => symbol.kind === "OpDecl",

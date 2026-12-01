@@ -100,8 +100,6 @@ export interface ArgumentParam {
   param: string;
 }
 
-// The parameters of an operator's arguments that a definition's level depends on, each by its key,
-// operator, index, and parameter, with the parts it was made of, which the analysis reads as it is.
 export type ArgumentParams = Map<string, ArgumentParam>;
 
 interface SubstitutedSource {
@@ -158,8 +156,6 @@ interface LevelContext {
   variables: Set<string>;
   getDefinition: (name: string) => Definition | undefined;
   getQualifiedName?: (name: string) => string | undefined;
-  // The levels of a definition of a prepared module that SANY's checks accepted, which they found
-  // when they checked it.
   getPreparedLevels?: (name: string) => OperatorLevels | undefined;
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
@@ -176,8 +172,6 @@ export interface InstanceLevelCheck {
   substitutesCheck: "Definition" | "Theorem" | "Instance";
 }
 
-// A formal parameter's binder is the definition or LAMBDA whose parameter it is, the same object
-// wherever the analysis binds it, and a bound name has none.
 type ScopeEntry =
   | { kind: "Formal"; arity: number; level: number; binder?: object }
   | { kind: "Let"; definition: Definition; scope: Scope }
@@ -263,7 +257,6 @@ export const getArgumentKey = (operator: string, index: number) =>
 const getArgumentParamKey = (operator: string, index: number, param: string) =>
   `${operator}${SEPARATOR}${index}${SEPARATOR}${param}`;
 
-// The operator and the index of an argument constraint's key.
 export const parseArgumentKey = (key: string) => {
   const parts = key.split(SEPARATOR);
   return { operator: parts[0], index: Number(parts[1]) };
@@ -485,7 +478,6 @@ const ANGLE_ACT_LEVELS = createSignature("$AngleAct", 2, [2, 1], [0, 0]);
 const WF_LEVELS = createSignature("$WF", 3, [1, 2], [0, 0]);
 const SF_LEVELS = createSignature("$SF", 3, [1, 2], [0, 0]);
 
-// The levels of a builtin operator or a standard module's operator, by name.
 export const getSignatureLevels = (name: string) =>
   CORE_SIGNATURES.get(name) ?? STANDARD_LEVELS.get(name);
 
@@ -832,9 +824,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
   let labelChecks = 0;
   const errors: CodedSanyError[] = [];
   const messages: LevelMessage[] = [];
-  // A recursive section's parameters as SANY's nodes keep them: a formal or bound parameter that
-  // one member names reaches another member, and a definition that applies one, under a name of
-  // its own, the parameter's name where a scope binds it alike, as its binder's region does.
   const foreignParams = new Map<string, { name: string; binder: object }>();
   const binderNumbers = new Map<object, number>();
 
@@ -996,7 +985,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         }
       }
     }
-    // A tuple of a long sequence's units has more operands than a call's arguments can spread.
     const data = createData(
       operands.reduce(
         (level, operand, index) =>
@@ -2135,7 +2123,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     );
   };
 
-  // A selection's LAMBDA shares its location with the application of it.
   const findOriginal = (
     expression: Expression,
     target: Expression,
@@ -2651,7 +2638,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     return data;
   };
 
-  // A definition's prepared levels, but not where a recursive section it belongs to raises them.
   const getDefinitionLevels = (name: string, definition: Definition) =>
     (context.recursiveSections.has(definition) ? undefined : context.getPreparedLevels?.(name)) ??
     analyzeDefinition(definition, new Map());
@@ -2751,8 +2737,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     );
   };
 
-  // A member applies another member's parameter where its own scope binds the name alike, or where
-  // the name is a constant or variable, as SANY's nodes tell apart two parameters of one name.
   const setSectionAppliedParams = (members: SectionMember[]) => {
     const bindings = new Map<string, (ScopeEntry | undefined)[]>();
     members.forEach((member) =>
@@ -2830,8 +2814,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       (maximum, levels) => Math.max(maximum, levels.level),
       CONSTANT_LEVEL,
     );
-    // The recursive members' parameters, each with the entry of the scope that binds it, if one
-    // does, which a member names as its own where its scope binds the name alike.
     const getBound = (names: (levels: OperatorLevels) => ReadonlySet<string>) =>
       recursive.flatMap((member, index) =>
         [...names(firstPass[index])].map((name) => ({ name, entry: member.scope.get(name) })),
@@ -3131,8 +3113,6 @@ export const createProofChecker = (
   };
 };
 
-// resolvedLevels holds the levels of the definitions that a pass levelled already, which the
-// checks take rather than analyze.
 export const addRecursiveSections = (
   module: Module,
   recursiveSections: WeakMap<Definition, SectionMember[]>,
@@ -3170,7 +3150,6 @@ export const checkModuleLevels = (
     })),
   ];
   const statementBodies = new Set(statements.map((statement) => statement.statement));
-  // The levels of each definition, which a check of a module that extends a prepared module links.
   const levels: (OperatorLevels | undefined)[] = module.definitions.map(() => undefined);
   const createCheck = (location: SourceLocation, run: () => void) => ({
     location,

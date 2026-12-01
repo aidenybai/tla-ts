@@ -6,8 +6,7 @@ const INT_VALUE = "tlc2.value.impl.IntValue";
 const getBitwiseSignature = (method: string, arity: number) =>
   `public static ${INT_VALUE} tlc2.overrides.Bitwise.${method}(${Array.from({ length: arity }, () => INT_VALUE).join(",")})`;
 
-// One of Bitwise's recursive operators of four arguments, which tlc2.overrides.Bitwise computes from
-// the Java ints of the first two, as TLC's MethodHandle casts all four from the last to the first.
+// TLC's MethodHandle casts all four arguments, from the last to the first.
 const defineBitwisePair = (name: string, compute: (left: number, right: number) => number) => {
   const signature = getBitwiseSignature(name, 4);
   return checkJavaArity(

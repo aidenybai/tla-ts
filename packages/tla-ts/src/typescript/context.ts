@@ -11,16 +11,11 @@ const isModuleSyntax = (statement: ts.Statement) =>
       (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
     ));
 
-// An await that no function encloses.
 const hasTopLevelAwait = (node: ts.Node): boolean =>
   ts.isAwaitExpression(node) ||
   (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||
   (!ts.isFunctionLike(node) && (ts.forEachChild(node, hasTopLevelAwait) ?? false));
 
-// A file that imports, exports, or awaits outside a function, which Node runs only as a module.
-// Node runs another file as a script where it strips its types, and a CommonJS module's code in a
-// function. A JavaScript file is a module where Node loads it as one, and a script, as a page's,
-// where it runs as no module.
 export const isModuleFile = (file: ts.SourceFile) =>
   isJavaScriptFile(file.fileName)
     ? file.impliedNodeFormat === ts.ModuleKind.ESNext
@@ -37,7 +32,6 @@ export const skipCasts = (node: ts.Expression): ts.Expression =>
     ? skipCasts(node.expression)
     : node;
 
-// A function that is neither async nor a generator.
 export const isPlain = (node: FunctionNode) =>
   node.asteriskToken === undefined &&
   !(node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
@@ -50,13 +44,11 @@ const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined =>
       ? getAnyFunction(skipCasts(node.initializer))
       : undefined;
 
-// The plain function that a node is, or that a variable declaration initializes.
 export const getFunction = (node: ts.Node | undefined) => {
   const found = getAnyFunction(node);
   return found !== undefined && isPlain(found) ? found : undefined;
 };
 
-// Whether a file has an ES module's import or export syntax, which a CommonJS file lacks.
 const hasModuleSyntax = (sourceFile: ts.SourceFile) =>
   sourceFile.statements.some(
     (statement) =>
@@ -69,8 +61,6 @@ const hasModuleSyntax = (sourceFile: ts.SourceFile) =>
         )),
   );
 
-// An assignment of a CommonJS file's top level to exports or module.exports, the target, or to a
-// property of the target that name names, as exports.name = value assigns it.
 interface CommonJsAssignment {
   name: ts.Identifier | undefined;
   target: ts.Expression;
@@ -106,11 +96,6 @@ const getCommonJsAssignments = (sourceFile: ts.SourceFile) =>
           : [];
       });
 
-// The value that a CommonJS file's top level last gives each property of module.exports, as
-// exports.name = value, module.exports.name = value, or module.exports = { name: value } gives it,
-// or { name } as its shorthand, or { name() {} } as a method. An assignment to module.exports
-// replaces the object, and with it the properties that earlier assignments gave, and one to
-// exports or module.exports leaves exports naming an object that Node doesn't export.
 const getCommonJsProperties = (sourceFile: ts.SourceFile) =>
   getCommonJsAssignments(sourceFile).reduce(
     (exported, assignment) => {
@@ -163,9 +148,6 @@ const getCommonJsProperties = (sourceFile: ts.SourceFile) =>
     },
   ).properties;
 
-// The local names that a CommonJS file's top level exports by name, by the names it exports them
-// as, in exports.name = local, module.exports.name = local, or module.exports = { name: local },
-// or { local } as its shorthand.
 export const getCommonJsExports = (sourceFile: ts.SourceFile) =>
   new Map(
     [...getCommonJsProperties(sourceFile)].flatMap(([name, property]): [string, string][] => {
@@ -179,9 +161,6 @@ export const getCommonJsExports = (sourceFile: ts.SourceFile) =>
     }),
   );
 
-// The plain functions that a CommonJS file's top level exports without a binding that names them,
-// by the names it exports them as, which a model calls through module.exports: exports.name =
-// () => {}, or module.exports = { name() {} }. Each has the node that its tags are on.
 export const getCommonJsFunctions = (sourceFile: ts.SourceFile) =>
   [...getCommonJsProperties(sourceFile)].flatMap((entry) => {
     const value = entry[1].value;
@@ -196,7 +175,6 @@ export const getCommonJsFunctions = (sourceFile: ts.SourceFile) =>
       ? [
           {
             name: entry[0],
-            // How the program names the property: exports.name, or module.exports.name.
             label: ts.isExpression(value)
               ? entry[1].left.getText()
               : `${entry[1].left.getText()}.${entry[0]}`,
@@ -209,9 +187,6 @@ export const getCommonJsFunctions = (sourceFile: ts.SourceFile) =>
       : [];
   });
 
-// Where a CommonJS file's top level exports a function that the model's frame can't call: a
-// function that module.exports is, an accessor, an async function or a generator, or a function
-// under a name that isn't an identifier.
 export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
   const called = new Set<ts.Node>(
     getCommonJsFunctions(sourceFile).map((exported) => exported.node),
@@ -239,11 +214,6 @@ export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
   );
 };
 
-// A file that exports no function, which a spec exports as an action, runs as JavaScript does
-// rather than as a spec's model. A CommonJS file may export a function by name, which the model's
-// frame tells.
-// Whether a const's type may give it call signatures that the model's frame calls: a function
-// type, a type literal with a call signature, or a named type, which the frame resolves.
 const isTypedCallable = (declaration: ts.VariableDeclaration) => {
   const type = declaration.type;
   return (
@@ -261,7 +231,6 @@ export const isScript = (sourceFile: ts.SourceFile) =>
   findUnnamedCommonJsExport(sourceFile) === undefined &&
   sourceFile.statements.every(
     (statement) =>
-      // An export list may name a function, which the model's frame tells.
       !(
         ts.isExportDeclaration(statement) &&
         statement.moduleSpecifier === undefined &&

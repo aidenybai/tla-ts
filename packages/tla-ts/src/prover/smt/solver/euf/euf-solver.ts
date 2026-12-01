@@ -49,7 +49,6 @@ export interface EufInternalizer {
   setExpr2VarReplay(replay: Map<number, number> | null): void;
 }
 
-// A theory solver for the family of a declaration, created on first use like euf::solver::get_solver.
 export type ThSolverFactory = (ctx: EufSolver, family: number) => ThSolver | null;
 
 export interface UnhandledFun {
@@ -69,7 +68,6 @@ interface Constraint {
   readonly data: unknown;
 }
 
-// The external justification of an egraph merge: a literal, or the index of a theory constraint.
 const literalPayload = (lit: number) => lit * 2;
 const constraintPayload = (index: number) => index * 2 + 1;
 const isLiteralPayload = (payload: number) => (payload & 1) === 0;
@@ -839,7 +837,6 @@ export class EufSolver implements SatExtension {
     this.scopes.length -= numScopes;
   }
 
-  // user_push: the scope literal of the sat solver gets a fresh constant, out of the egraph.
   userPush() {
     this.push();
     const manager = this.manager;
@@ -879,7 +876,6 @@ export class EufSolver implements SatExtension {
     const replay = new Map<number, number>();
     for (const reinit of this.reinits) replay.set(reinit.expr, reinit.boolVar);
     si.setExpr2VarReplay(replay);
-    // scoped_suspend_rlimit: the replay runs to its end even when the limit is spent.
     const limit = manager.limit;
     const wasSuspended = limit.isSuspended;
     limit.isSuspended = true;
@@ -970,7 +966,6 @@ export class EufSolver implements SatExtension {
 
   findMutexes() {}
 
-  // Every theory solver but pb's returns false from to_formulas, which ends the walk.
   toFormulas(_lit2expr: (lit: number) => number, formulas: number[]) {
     if (this.solvers.length > 0) return;
     for (const node of this.egraph.nodes)
@@ -1001,8 +996,7 @@ export class EufSolver implements SatExtension {
     return model;
   }
 
-  // validate_model, for its side effect: evaluating an application of a partial theory function,
-  // such as a division by zero, completes its interpretation with some value.
+  // In Z3, evaluating a partial function's application completes its interpretation.
   private validateModel(model: ProtoModel) {
     if (
       this.hasUnhandled() ||
@@ -1151,8 +1145,6 @@ export class EufSolver implements SatExtension {
   }
 }
 
-// euf::solver::user_sort: the universe of each uninterpreted sort, with fresh values from a
-// user_sort_factory.
 class UserSortValues {
   private sort2values: ObjMap<number[]>;
   private registered = new Map<number, Set<number>>();
@@ -1197,7 +1189,6 @@ class UserSortValues {
   }
 }
 
-// top_sort<enode>: the nodes ordered so that each comes after the nodes it depends on.
 class EnodeTopSort {
   readonly deps: Dependencies = new Map();
   readonly sorted: Enode[] = [];
@@ -1246,7 +1237,6 @@ class EnodeTopSort {
   }
 }
 
-// An obj_hashtable<enode> iterates its nodes by hash, which is the id of their expression.
 const sortByExprId = (manager: AstManager, nodes: readonly Enode[]) => {
   const table = new ObjHashtable((expr) => manager.ids[expr]);
   const byId = new Map<number, Enode>();

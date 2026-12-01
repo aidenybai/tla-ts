@@ -19,7 +19,6 @@ export const RunIcon = (props: RunIconProps) => {
     <AnimatePresence mode="popLayout" initial={false}>
       <m.span
         key={state}
-        // The animation engine loads after the page, and would play the first icon's entrance then.
         initial={hasChanged ? HIDDEN : false}
         animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
         exit={HIDDEN}

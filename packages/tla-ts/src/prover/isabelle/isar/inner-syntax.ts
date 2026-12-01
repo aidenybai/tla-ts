@@ -144,7 +144,6 @@ const tokenize = (text: string): Token[] => {
   return tokens;
 };
 
-// Lexicon.read_indexname: trailing digits are the index.
 const readIndexname = (text: string) => {
   const digits = /\d*$/.exec(text)?.[0] ?? "";
   return { name: text.slice(0, text.length - digits.length), index: Number(digits || 0) };
@@ -505,7 +504,6 @@ class Parser {
           this.position += 1;
           return toTerm(toConstant("SetTheory.emptyset"), 100);
         }
-        // SetTheory's {x \<in> S : P} and {e : x \<in> S}, then an enumeration.
         if (this.peek().kind === "id" && this.isDelimiter("\\<in>", 1)) {
           const start = this.position;
           const name = this.parseIdentifier();

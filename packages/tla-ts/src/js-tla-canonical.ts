@@ -40,11 +40,6 @@ import {
   WEAK_MAP_BITS,
 } from "./values";
 
-// ESCanonical's CanonicalStateOf, which tla-ts runs natively while TLC runs the module's TLA+
-// definition: the same walk, numbering, and renaming, step for step, so that both give the same
-// value. JS.tla's state is a record whose objs and envs are heaps [size, pages] of pages of 256
-// records, an object's props maps a bucket to a function from key to descriptor, and a JavaScript
-// object value is [type |-> "object", id |-> n].
 const NAMED_BUCKET = -1;
 const PAGE_EDGES = -2;
 const EDGE_NODES = EDGE_STARTS + PAGE_SIZE + 1;
@@ -126,7 +121,6 @@ const isPlainOf = (
 const isEveryKept = (changed: Value[], values: Value[]) =>
   changed.length === values.length && changed.every((inner, index) => inner === values[index]);
 
-// A function with each of its values changed, which keeps its domain and its class.
 const mapRange = (value: Value, change: (inner: Value, key: Value) => Value): FunctionValue => {
   const functionValue = toFiniteFunction(value);
   let range: Value[] | undefined;
@@ -168,7 +162,6 @@ const toRecord = (record: Value, fields: [string, Value][]) =>
     ? record
     : createRecord(fields);
 
-// [record EXCEPT !.field = change(@), ...].
 const except = (record: Value, changes: Record<string, (inner: Value, record: Value) => Value>) => {
   const functionValue = toFiniteFunction(record);
   let range: Value[] | undefined;
@@ -185,8 +178,6 @@ const except = (record: Value, changes: Record<string, (inner: Value, record: Va
     : createChangedFunction(functionValue, range ?? functionValue.range.slice());
 };
 
-// The record at each index of a heap, which reads each page's records once and makes only the
-// records it reads of a canonical page.
 const createHeapReader = (heap: Value) => {
   const pages = getList(get(heap, "pages"));
   const pageRecords: Value[][] = [];
@@ -199,14 +190,12 @@ const createHeapReader = (heap: Value) => {
   };
 };
 
-// A heap of size records in pages.
 const createHeap = (before: Value, size: number, pages: Value[]) =>
   toRecord(before, [
     ["size", size],
     ["pages", toTuple(get(before, "pages"), pages)],
   ]);
 
-// The object value [type |-> "object", id |-> number] that value becomes.
 const renameRef = (value: Value, number: number) => {
   if (!isPlainOf(value, "record") || value.domain.length !== 2) {
     return createRecord([
@@ -223,7 +212,6 @@ const renameRef = (value: Value, number: number) => {
 
 const ID_HASH = getValueHash("id");
 
-// The hash of the object value that renameRef makes of value, less its id's entry.
 const getRefBaseHash = (value: Value) => {
   const renamed = toFiniteFunction(
     isPlainOf(value, "record") && value.domain.length === 2 ? value : renameRef(value, 0),
@@ -232,7 +220,6 @@ const getRefBaseHash = (value: Value) => {
   return (getValueHash(renamed) - getEntryContribution(ID_HASH, getValueHash(id))) | 0;
 };
 
-// How many of its first steps a location shares with the location before, of those into holders.
 const getCommonSteps = (located: number[], previousAt: number, at: number) => {
   if (previousAt === -1) return 0;
   const limit = Math.min(located[previousAt + 1], located[at + 1]) - 1;
@@ -241,10 +228,6 @@ const getCommonSteps = (located: number[], previousAt: number, at: number) => {
   return common;
 };
 
-// The source's hash, then for each of its locations in turn: its position among the edges, how many
-// of the holders that the location before went into it leaves, how many holders it goes into after
-// those, and the hashes of each one's key, its value and its entry; then the hashes of its key in its
-// holder, its value and its entry, and the base hash of the object value there.
 const createHashPlan = (source: Value, hash: number, located: number[]) => {
   let size = 1;
   for (let at = 0, previousAt = -1; at < located.length; at += 2 + located[at + 1]) {
@@ -286,8 +269,6 @@ const createHashPlan = (source: Value, hash: number, located: number[]) => {
   return plan;
 };
 
-// The record at a slot of a canonical page: its source with the node of each of its edges at each
-// of its locations, which copies only the values on the paths to the nodes that it changes.
 export const makeRecord = (page: CanonicalPage, slot: number): Value => {
   const source = page.sources[slot];
   const located = page.locations[slot];
@@ -332,9 +313,6 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
     : markCanonical(createChangedFunction(root, openRanges[0]));
 };
 
-// The slots of a heap at its new numbers. A slot's record is the record that renaming made, or else
-// undefined, where its source with its edges by their new numbers at its locations makes it. A slot
-// is in place where it is the slot of the heap before at its number, as that was.
 interface Slots {
   records: (Value | undefined)[];
   sources: Value[];
@@ -372,16 +350,10 @@ const pushSlot = (
   slots.plans[at] = plan;
 };
 
-// The classes of weak collections, whose renaming keeps the entries whose keys the walk reaches.
 const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef"]);
 
-// Renaming makes these classes' entries anew, which substituting along a path can't give.
 const ENTRY_CLASSES = new Set(["map", "set"]);
 
-// Where the walk is in a record, and where it found each node the record refers to. A step is the
-// position of the value it goes into in the range of the value that holds it, times two, plus one
-// where renaming makes that holder anew as a tuple rather than as a changed function. located holds
-// for each node: its position among the record's edges, its number of steps, and the steps.
 interface Path {
   steps: number[];
   located: number[];
@@ -503,16 +475,8 @@ const PLAIN_CLASSES = new Set([
   "arrayBuffer",
 ]);
 
-// The classes that view an ArrayBuffer, which their slots' buffer holds.
 const VIEW_CLASSES = new Set(["typedArray", "dataView"]);
 
-// The built-in functions whose data is a value: the cell of a promise's resolving functions or
-// capability, and the host's: console.createTask's function that runs a task, the getter of a
-// global's value, and the traps of the proxies that stand for process.hrtime, an AsyncResource, and
-// a TextEncoder, of the value each one reads, the call of performance.now, of performance, the
-// calls of a replaceable accessor's getter and setter, of the cell that holds its value, the read
-// of an AbortController's signal, of the signal, and the construct of a MessageChannel and the
-// reads of its ports, of the object of its ports' methods.
 const OBJECT_DATA_BUILTINS = new Set([
   "Promise resolveFunction",
   "Promise rejectFunction",
@@ -540,11 +504,9 @@ const getDomain = (record: Value) =>
 const isObjectDataBuiltin = (slots: Value) =>
   OBJECT_DATA_BUILTINS.has(getList(get(slots, "id")).map(String).join(" "));
 
-// The host's AsyncResource constructor, whose data is a record of the functions run and destroy.
 const isAsyncResourceBuiltin = (slots: Value) =>
   getList(get(slots, "id")).map(String).join(" ") === "Module asyncResource";
 
-// The slots of a class's default constructor, a built-in that holds the class's elements.
 const DEFAULT_CONSTRUCTOR_SLOTS = [
   ...BUILTIN_SLOTS,
   "ctorKind",
@@ -559,10 +521,6 @@ const isDefaultConstructor = (slots: Value) => {
   return id.length === 2 && id[0] === "Class" && id[1] === "default";
 };
 
-// The built-in functions whose data refers to nothing: the host's that stop, and the reads of a
-// host method's name and length, whose data is a name,
-// a CommonJS module's require, whose data is its file's number, and the RegExp constructor, whose
-// data is the strings of its last match, as RegExp.$1 reads.
 const NAMED_BUILTINS = new Set([
   "Module hostStop",
   "Module hostMethodGet",
@@ -639,9 +597,7 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   } else if (objectClass === "cell" && getDomain(slots).join() === "value") {
     fieldRefs(slots, "value", realm, refs, path, maybeRef);
   } else if (objectClass === "weakMap" || objectClass === "weakSet" || objectClass === "weakRef") {
-    // A weak collection's entries refer to objects only where the walk reaches their keys.
   } else if (objectClass === "finalizationRegistry" && getList(get(slots, "cells")).length === 0) {
-    // A registry holds no cell, as the runtime stops where a program registers a target.
     fieldRefs(slots, "cleanupCallback", realm, refs, path, objectRef);
   } else if (objectClass === "builtin" && isPlainBuiltin(slots)) {
     if (isObjectDataBuiltin(slots)) fieldRefs(slots, "data", realm, refs, path, objectRef);
@@ -660,7 +616,6 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   path.steps.pop();
 };
 
-// An array index's number, from the code units of its canonical decimal string.
 const getIndex = (key: Value) =>
   getList(get(key, "value")).reduce<number>((total, unit) => total * 10 + Number(unit) - 48, 0);
 
@@ -685,7 +640,6 @@ const positionRefs = (
   path.steps.pop();
 };
 
-// The refs of the descriptors of an index bucket's keys, by their indexes ascending.
 const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
   const bucket = toFiniteFunction(value);
   let previous = -Infinity;
@@ -707,8 +661,6 @@ const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
     .forEach((pair) => positionRefs(bucket, pair.position, realm, refs, path, descriptorRefs));
 };
 
-// The refs of an object's properties in OwnKeysOf's order: index keys ascending, then the string
-// keys and the symbol keys in the order they were added.
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   fieldRefs(object, "proto", realm, refs, path, maybeRef);
   const props = toFiniteFunction(get(object, "props"));
@@ -753,7 +705,6 @@ const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => 
   slotRefs(object, realm, refs, path);
 };
 
-// LexLess on sequences of code units: a prefix first, then by the first unit that differs.
 const compareUnits = (left: Value[], right: Value[]) => {
   for (let index = 0; index < Math.min(left.length, right.length); index++) {
     if (left[index] !== right[index]) return Number(left[index]) - Number(right[index]);
@@ -790,8 +741,6 @@ const environmentRefs = (environment: Value, realm: Realm, refs: number[], path:
   else stop(`an environment of kind ${kind}`);
 };
 
-// What a module record refers to: its environment, its namespaces, its import.meta, a synthetic
-// module's value, its module source, the capability of its evaluation, and what it threw.
 const moduleRefs = (module: Value, realm: Realm, refs: number[], path: Path) => {
   const environment = get(module, "env");
   if (environment !== 0) environmentRef(environment, realm, refs, path);
@@ -807,11 +756,6 @@ const moduleRefs = (module: Value, realm: Realm, refs: number[], path: Path) => 
 
 const NULL = createRecord([["type", "null"]]);
 
-// CanonicalStateOf of a state. Where isIncremental, a record that a canonicalization made stays as
-// it is, rather than renamed anew, where the walk numbers each node it refers to as their numbers
-// already are, which renaming gives back equal; and so does a page of such records. The
-// state is then the same value, whose records and pages that a step left alone are the same
-// objects as before it, whose hashes they hold.
 const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean): Value => {
   const isEmptyList = (field: string) => getList(get(state, field)).length === 0;
   if (
@@ -824,7 +768,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   ) {
     stop("pending work");
   }
-  // The CommonJS modules that require loaded, by file, whose module objects the walk starts from.
   const required = toFiniteFunction(get(state, "required"));
   if (required.range.some((entry) => get(entry, "loaded") !== true)) {
     stop("a module that require is loading");
@@ -842,7 +785,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   const getInitialObject = createHeapReader(initialObjs);
   const getEnvironment = createHeapReader(envs);
   const environmentPages = getList(get(envs, "pages"));
-  // A heap's pages that canonicalStateOf made against this realm, whose records' edges it reads.
   const getCanonicalPages = (heapPages: Value[]) =>
     heapPages.map((page) =>
       isIncremental &&
@@ -855,7 +797,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   const objectCanonicalPages = getCanonicalPages(pages);
   const environmentCanonicalPages = getCanonicalPages(environmentPages);
   const getSlot = (node: number) => ((node > 0 ? node : -node) - 1) & (PAGE_SIZE - 1);
-  // The page of a node whose record a step didn't write since CanonicalStateOf made the page.
   const getPage = (node: number) => {
     const page = (node > 0 ? objectCanonicalPages : environmentCanonicalPages)[
       ((node > 0 ? node : -node) - 1) >> PAGE_BITS
@@ -870,9 +811,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       if (!valuesEqual(getObject(id), getInitialObject(id))) changed.push(id);
     }
   });
-  // The nodes that each walked record refers to, an object by its id and an environment by its
-  // number negated: from where a node's edges start, its count and then the nodes. A node whose
-  // edges the walk read from its page starts at PAGE_EDGES, and they stay there.
   const edges: number[] = [];
   const objectEdgeStarts = new Int32Array(getNumber(objs, "size") + 1).fill(-1);
   const environmentEdgeStarts = new Int32Array(getNumber(envs, "size") + 1).fill(-1);
@@ -889,7 +827,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     edges.push(0);
     return start;
   };
-  // undefined where renaming the record moved what it holds.
   const walkedLocations = new Map<number, number[] | undefined>();
   const path: Path = { steps: [], located: [], count: 0 };
   const endWalked = (node: number, start: number) => {
@@ -898,7 +835,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     path.located.length = 0;
     path.count = 0;
   };
-  // Reaches the nodes that the record refers to, and gives whether it is a WeakMap.
   const walkRecord = (node: number) => {
     const page = getPage(node);
     if (page !== undefined) {
@@ -921,8 +857,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     reachEdges(node, start, undefined);
     return getString(object, "class") === "weakMap";
   };
-  // The breadth-first walk numbers each node where it first reaches it, from the roots and then
-  // from the nodes that each node it numbered refers to.
   const objectNumbers = new Int32Array(objectEdgeStarts.length);
   const environmentNumbers = new Int32Array(environmentEdgeStarts.length);
   const isNumbered = (node: number) =>
@@ -968,7 +902,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     .map((file, position) => ({ file: Number(file), entry: required.range[position] }))
     .sort((left, right) => left.file - right.file)
     .forEach((pair) => objectRef(get(pair.entry, "module"), realm, roots, rootPath));
-  // The handler of the host's proxies and the host's import, which the state names by object.
   maybeRef(get(state, "hostHandler"), realm, roots, rootPath);
   maybeRef(get(state, "hostImport"), realm, roots, rootPath);
   roots.forEach(reach);
@@ -980,16 +913,11 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     }
   };
   walk();
-  // A weak collection's key that the walk reached, which a step can still read the entry by, and
-  // its new number.
   const getWeakKeyNumber = (key: Value) => {
     if (getString(key, "type") !== "object") stop("a weak collection keyed by a symbol");
     const id = getNumber(key, "id");
     return id <= realm.objects ? id : objectNumbers[id] === 0 ? undefined : objectNumbers[id];
   };
-  // The walk again from the objects that the values of the walked WeakMaps' reached entries refer
-  // to, by the walk's order of the WeakMaps and each one's keys by their new numbers, until it
-  // reaches no more.
   for (;;) {
     const more: number[] = [];
     weakMaps.forEach((node) => {
@@ -1196,12 +1124,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
             : globalChanges,
     );
   };
-  // The edges of the page that the rename is making, which grows to hold the most of any page, and
-  // where its next edge goes.
   let pageScratch = new Int32Array(EDGE_NODES + 4 * PAGE_SIZE);
   let pageAt = EDGE_NODES;
-  // Adds a node's edges by their new numbers to the page, and gives whether the walk numbers each as
-  // it was.
   const pushEdges = (node: number, start: number, page: CanonicalPage | undefined) => {
     const array = getEdgeArray(start, page);
     const first = getEdgeFirst(node, start, array);
@@ -1241,8 +1165,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         getEntryContribution(levelKeys[level], levelHashes[level])) |
       0;
   };
-  // The hash of the record that makeRecord makes of a source with the edges by their new numbers
-  // from first in renamedEdges, from the source's plan.
   const getMadeHash = (renamedEdges: Int32Array, first: number, plan: Int32Array) => {
     if (plan.length > levelHashes.length) {
       levelKeys = new Int32Array(plan.length);
@@ -1274,7 +1196,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     for (; open > 0; open--) closeHashLevel(open);
     return levelHashes[0];
   };
-  // Dropping an emptied bucket moves the values after it.
   let isEveryPositionKept = true;
   const getRecord = (node: number) => (node > 0 ? getObject(node) : getEnvironment(-node));
   const keepSlot = (
@@ -1319,8 +1240,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       false,
     );
   };
-  // The slot of a node at a new number, after its edges on the page: as it is, where renaming would
-  // give it back, or renamed. A canonical record's renaming waits until a reader reads it.
   const rename = (
     node: number,
     number: number,
@@ -1361,8 +1280,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     if (!isEveryPositionKept) walkedLocations.set(node, undefined);
     pushSlot(slots, renamed, renamed, undefined, getValueHash(renamed), false);
   };
-  // The node that each new number names, in each heap, where a realm's object that no step changed
-  // names none.
   const objectNodes = new Int32Array(realm.objects + objectCount + 1);
   const environmentNodes = new Int32Array(realm.environments + environmentCount + 1);
   for (let environment = 1; environment <= realm.environments; environment++) {
@@ -1400,8 +1317,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     }
     return true;
   };
-  // Renames each node of a heap at its new number a page at a time, and makes each page, which is
-  // the page of the heap before where each of its slots is in place.
   const renameHeap = (
     nodes: Int32Array,
     renameRecord: (inner: Value) => FunctionValue,
@@ -1530,9 +1445,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   });
 };
 
-// Whether each CanonicalStateOf also renames every record anew and stops where the two differ in
-// value, hash, fingerprint, or a page's edges, which a test sets to check the incremental form
-// against the full one.
 let isDifferential = false;
 
 export const setCanonicalDifferential = (isEnabled: boolean) => {

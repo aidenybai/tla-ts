@@ -255,7 +255,6 @@ class ExprSubstitutionSimplifier {
   }
 }
 
-// Each simplify method returns its result with a reference, which the caller releases.
 class DominatorSimplifier {
   private simplifier: ExprSubstitutionSimplifier;
   private dominators: ExprDominators;

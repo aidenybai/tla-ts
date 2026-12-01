@@ -6,9 +6,6 @@ const reject = (message: string, node: ts.Node): never => {
   throw new TlaTypeScriptError(`SyntaxError: ${message}`, node);
 };
 
-// A let or a const that is a with statement's body, which the statement's rewrite would put in a
-// block. A compile gives a let that a line break follows there the semicolon that JavaScript reads
-// after it, as the name let, before it parses the file.
 const rejectLexicalWithBody = (node: ts.Node) => {
   if (
     !ts.isVariableStatement(node) ||
@@ -27,8 +24,6 @@ const getNodeAt = (node: ts.Node, position: number): ts.Node =>
       : undefined,
   ) ?? node;
 
-// The program that Node runs under Bun to parse a script as vm does, which prints what --check
-// prints for a module: the line of the SyntaxError, then the error.
 const SCRIPT_CHECK = `const vm = require("node:vm");
 try {
   new vm.Script(require("node:fs").readFileSync(0, "utf8"), { filename: "[stdin]" });
@@ -39,8 +34,6 @@ try {
   process.exit(1);
 }`;
 
-// Whether V8 accepts a module's text, as vm's SourceTextModule compiles it, as the loader's
-// ModuleWrap does, and runs nothing of it.
 const IS_ACCEPTED = `const { SourceTextModule } = require("node:vm");
 const isAccepted = (text) => {
   try {
@@ -52,14 +45,9 @@ const isAccepted = (text) => {
   }
 };`;
 
-// The program that a Node on the path runs under Bun to parse modules as its loader does: it reads
-// their texts, as JSON, and prints whether V8 accepts each one.
 const MODULES_CHECK = `${IS_ACCEPTED}
 console.log(JSON.stringify(JSON.parse(require("node:fs").readFileSync(0, "utf8")).map(isAccepted)));`;
 
-// The program of a worker that parses modules as MODULES_CHECK does, for each request of texts,
-// which posts whether V8 accepts each one, or nothing where V8 stops on what isn't a SyntaxError,
-// as a Node that MODULES_CHECK stops prints nothing.
 const MODULES_WORKER = `${IS_ACCEPTED}
 require("node:worker_threads").parentPort.on("message", (request) => {
   let accepted = [];
@@ -71,15 +59,10 @@ require("node:worker_threads").parentPort.on("message", (request) => {
   Atomics.notify(request.done, 0);
 });`;
 
-// Whether a file parses as a script: one of no import or export declaration, which a model's
-// file, whose compile reads it as a script, is not.
 const isScriptFile = (sourceFile: ts.SourceFile) =>
   sourceFile.impliedNodeFormat !== ts.ModuleKind.ESNext && !ts.isExternalModule(sourceFile);
 
-// V8's parse of a file's JavaScript, as Node parses it as it loads the file, which runs nothing of
-// it: the SyntaxError it throws and its line, or none where it accepts the file, or undefined where
-// no Node is at hand. A module parses through Node's loader, as vm parses modules only under a
-// flag. Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
+// Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
 const getNodeParse = (sourceFile: ts.SourceFile) => {
   const host = globalThis.process;
   const vm = host?.getBuiltinModule?.("node:vm");
@@ -113,9 +96,6 @@ const getNodeParse = (sourceFile: ts.SourceFile) => {
     : { error: { message: message.slice("SyntaxError: ".length), line: Number(line ?? 1) } };
 };
 
-// A worker of the Node that runs tla-ts, which parses modules as MODULES_WORKER does while the
-// thread that asks it waits, or undefined where Node doesn't run tla-ts, as under Bun, whose vm
-// parses with JavaScriptCore.
 export const createModulesParser = () => {
   const host = globalThis.process;
   const threads = host?.getBuiltinModule?.("node:worker_threads");
@@ -139,9 +119,6 @@ export const createModulesParser = () => {
   };
 };
 
-// V8's parse of each file's JavaScript, as getNodeParse gives it, where parser, or else a Node on
-// the path, parses every module at once, rather than one Node each, and only a module that it
-// rejects parses again on its own, for its SyntaxError and its line, which Node's loader prints.
 export const getNodeParses = (
   sourceFiles: readonly ts.SourceFile[],
   parser: ReturnType<typeof createModulesParser>,
@@ -171,8 +148,6 @@ export const getNodeParses = (
   );
 };
 
-// V8's parse of a file's JavaScript where no Node is at hand, as tla-ts's port of V8's parser
-// gives it, as a module's or a script's, which a stack too small for the file's nesting stops.
 const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sourceFile)) => {
   try {
     return { error: getV8SyntaxError(sourceFile.text, isModule) };
@@ -185,13 +160,10 @@ const getPortedParse = (sourceFile: ts.SourceFile, isModule = !isScriptFile(sour
   }
 };
 
-// Rejects programs that JavaScript rejects as it parses, as V8 does, with Node's V8 where Node is
-// at hand and else with tla-ts's port of V8's parser.
 export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodeParse(sourceFile)) => {
   const error = (parse ?? getPortedParse(sourceFile)).error;
   if (error !== undefined) {
-    // V8 gives some errors line 0, as a rest element's initializer, so a line outside the file
-    // places the error at its start.
+    // V8 gives some errors line 0, as a rest element's initializer.
     const lineStarts = sourceFile.getLineStarts();
     reject(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
   }
@@ -202,14 +174,8 @@ export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodePars
   visit(sourceFile);
 };
 
-// The parameters of the function that Node's loader compiles a CommonJS file's code as the body of
-// (CompileFunctionForCJSLoader of src/node_contextify.cc).
 const COMMON_JS_PARAMETERS = ["exports", "require", "module", "__filename", "__dirname"];
 
-// What V8's SyntaxError says, with its name before, where ShouldRetryAsESM (src/node_contextify.cc)
-// reads code that fails to compile as CommonJS as an ES module's: syntax that only an ES module
-// has, and syntax that fails only in CommonJS, as a declaration of a parameter of the wrapper or an
-// await at the top level, where the code compiles as an ES module.
 const MODULE_SYNTAX_ERRORS = [
   "Cannot use import statement outside a module",
   "Unexpected token 'export'",
@@ -222,9 +188,6 @@ const COMMON_JS_ONLY_ERRORS = [
   "SyntaxError: Unexpected",
 ];
 
-// The message of V8's SyntaxError where it compiles a file's code as CommonJS, as the body of
-// Node's wrapper, or undefined where it compiles: by Node's V8 where Node runs tla-ts, and else by
-// the port, of the code in the wrapper's text, which reads a hashbang where code starts.
 const getCommonJsError = (fileName: string, code: string) => {
   const host = globalThis.process;
   const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
@@ -242,10 +205,6 @@ const getCommonJsError = (fileName: string, code: string) => {
   }
 };
 
-// Whether Node 26 runs a file's code as an ES module where neither its extension nor its package
-// names its format, as containsModuleSyntax detects it: where V8 fails to compile it as CommonJS
-// with an error that ShouldRetryAsESM reads, and parses it as a module where the error is one
-// that only CommonJS has.
 export const containsModuleSyntax = (fileName: string, code: string) => {
   const message = getCommonJsError(fileName, code);
   if (message === undefined) return false;

@@ -15,11 +15,6 @@ import { formatString } from "../../printer";
 import { TokenLocation } from "../../source-location";
 import { getParsedTexts } from "../../tlc/order";
 
-// The TLA+ of a program's code as syntax trees, as the parser reads them from the text the code
-// prints as: builders of the nodes, and the layout that writes them as tokens. A node's location
-// holds where it goes until the layout places it: on the line of the token before it, or on a line
-// of its own at an indent; in parentheses or not; and for a LET or a CASE, the indent of the line
-// that its IN or each of its [] starts, where they start lines of their own.
 class Placement implements SourceLocation {
   readonly line = 0;
   readonly column = 0;
@@ -27,7 +22,6 @@ class Placement implements SourceLocation {
   readonly indent: number;
   readonly isParenthesized: boolean;
   readonly innerIndent: number;
-  // The spaces of a line of nothing else before the node's, or -1 where it has none.
   readonly blankIndent: number;
 
   constructor(
@@ -45,13 +39,11 @@ class Placement implements SourceLocation {
   }
 }
 
-// The gap before a token: none, a space, or, from 0, a line break and that many spaces.
 const NO_GAP = -2;
 const SPACE = -1;
 
 const MOST_INDENT = 6;
 
-// The indents of a placement, from SPACE or none to MOST_INDENT.
 const INDENTS = MOST_INDENT + 2;
 
 const getPlacementId = (
@@ -63,7 +55,6 @@ const getPlacementId = (
   (((indent + 1) * INDENTS + innerIndent + 1) * INDENTS + blankIndent + 1) * 2 +
   Number(isParenthesized);
 
-// Every placement, by its id.
 const PLACEMENTS = Array.from(
   { length: INDENTS ** 3 * 2 },
   (_, id) =>
@@ -81,8 +72,6 @@ const INLINE = PLACEMENTS[getPlacementId(SPACE, false, SPACE, -1)];
 const getPlacement = (location: SourceLocation) =>
   location instanceof Placement ? location : INLINE;
 
-// A copy of a node, placed where placement says, but for what it leaves undefined, which stays as
-// the node's.
 const place = <Node extends { location: SourceLocation }>(
   node: Node,
   placement: {
@@ -108,18 +97,15 @@ const place = <Node extends { location: SourceLocation }>(
   };
 };
 
-// A node whose line comes after a line of nothing but spaces.
 export const afterBlankLine = (operand: Operand, blankIndent: number) =>
   place(toExpression(operand), { blankIndent });
 
-// A node that starts a line of its own at an indent.
 export const onLine = <Node extends { location: SourceLocation }>(node: Node, indent: number) =>
   place(node, { indent });
 
 export const parenthesized = (operand: Operand) =>
   place(toExpression(operand), { isParenthesized: true });
 
-// A LET whose IN, or a CASE each of whose [], starts a line of its own at an indent.
 export const withInnerLines = (expression: Expression, indent: number) =>
   place(expression, { innerIndent: indent });
 
@@ -136,7 +122,6 @@ export const dot = (record: Operand, field: string): Expression => ({
   location: INLINE,
 });
 
-// An operand of a builder: an expression, or a name, or a path of fields of a name, as "r.s" is.
 export type Operand = Expression | string;
 
 export const toExpression = (operand: Operand): Expression => {
@@ -158,8 +143,6 @@ export const string = (value: string): Expression => ({
 
 const PREFIX_WORDS = new Set(["DOMAIN", "SUBSET", "UNION", "ENABLED", "UNCHANGED"]);
 
-// An operator applied to arguments, written between them where it's an infix operator of two, with
-// the properties that the parser gives the application it reads.
 export const apply = (operator: string, args: readonly Operand[]): Expression => {
   const operands = args.map(toExpression);
   if (operands.length === 2 && INFIX_OPERATORS.has(operator)) {
@@ -231,14 +214,12 @@ export const recordOf = (fields: readonly (readonly [string, Operand])[]): Expre
   location: INLINE,
 });
 
-// The range of a part of an EXCEPT, which the layout gives it.
 const UNPLACED_RANGE: SourceRange = {
   module: "",
   start: { line: 0, column: 0 },
   end: { line: 0, column: 0 },
 };
 
-// A step of an EXCEPT's path: a field's name, or the arguments of an index.
 export const pathTo = (step: string | readonly Operand[]): ExceptPathStep =>
   typeof step === "string"
     ? { kind: "Field", name: step }
@@ -302,7 +283,6 @@ export const defineOperator = (
   location: INLINE,
 });
 
-// A definition of a program's code: its syntax tree, or, for one that a template writes, its text.
 export interface CodeDefinition {
   name: string;
   arity: number;
@@ -323,11 +303,6 @@ const grow = (items: Int32Array) => {
   return grown;
 };
 
-// The tokens of trees as a layout writes them, each after its gap: their texts, and their positions
-// in a table of the parser's shape, whose text it prints. A layout that locates the trees gives
-// their nodes the locations and ranges that the parser gives the nodes it reads from that text, and
-// keeps the placement of each node it places at the token it locates the node at, and the value of
-// each string.
 class Layout {
   readonly positions: GrowingPositions;
   readonly texts: string[] = [];
@@ -335,12 +310,10 @@ class Layout {
   placements: Int32Array;
   readonly stringTokens: number[] = [];
   readonly stringValues: string[] = [];
-  // The lines of nothing but spaces, and their spaces.
   readonly blankLines: number[] = [];
   readonly blankIndents: number[] = [];
   line = 1;
   column = 1;
-  // The characters of the text that the tokens print as.
   length = 0;
 
   constructor(module: string, isLocating: boolean) {
@@ -407,15 +380,12 @@ class Layout {
     return location;
   }
 
-  // Gives a node the location at a token, whose range runs from start to the last token written,
-  // where the layout locates its trees, and keeps the placement of the node at the token.
   locate(node: { location: SourceLocation }, token: number, start: number) {
     if (!this.isLocating) return;
     this.placements[token] = getPlacement(node.location).id;
     node.location = this.getLocation(token, start, this.texts.length - 1);
   }
 
-  // The placement of a node that the layout located, at the token where it located the node.
   getLocatedPlacement(location: SourceLocation) {
     const positions = this.positions;
     let low = 0;
@@ -431,7 +401,6 @@ class Layout {
     return PLACEMENTS[this.placements[low]];
   }
 
-  // The text of the tokens from start to end, from the start of a line.
   print(start: number, end: number, line: number) {
     const positions = this.positions;
     const parts: string[] = [];
@@ -455,8 +424,6 @@ class Layout {
   }
 }
 
-// A copy of a node that the layout located already, placed where the node was, so that each place
-// of a node that the tree holds twice has a node of its own.
 const copyLocated = (expression: Expression, layout: Layout): Expression => {
   const copy = (item: Expression) => copyLocated(item, layout);
   const copyBounds = (bounds: readonly Bound[]) =>
@@ -539,8 +506,6 @@ const copyLocated = (expression: Expression, layout: Layout): Expression => {
   return copied;
 };
 
-// Writes an expression's tokens, the first after gap, unless the expression starts a line, and
-// gives the expression laid out: itself, or its copy where the layout located it already.
 const writeExpression = (input: Expression, gap: number, layout: Layout): Expression => {
   const expression =
     layout.isLocating && !(input.location instanceof Placement)
@@ -560,7 +525,6 @@ const writeExpression = (input: Expression, gap: number, layout: Layout): Expres
   return expression;
 };
 
-// Writes expressions in order, with a comma before each but the first.
 const writeList = (items: Expression[], layout: Layout) => {
   for (let position = 0; position < items.length; position++) {
     if (position > 0) layout.write(",", NO_GAP);
@@ -712,7 +676,6 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
       layout.write("EXCEPT", SPACE);
       expression.updates.forEach((update, position) => {
         if (position > 0) layout.write(",", NO_GAP);
-        // The tokens where the update's heirs start, as the parser's ExceptSpec holds them.
         const heirStarts = [layout.write("!", SPACE)];
         update.path.forEach((step) => {
           if (step.kind === "Field") {
@@ -732,8 +695,7 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
         const getHeirRange = (index: number) =>
           layout.getRange(heirStarts[index], heirStarts[index + 1] - 1);
         update.path.forEach((step, index) => {
-          // SANY's Generator locates the $Tuple of component i at heir 2i + 1 of its ExceptSpec,
-          // as the parser does.
+          // SANY's Generator locates the $Tuple of component i at heir 2i + 1 of its ExceptSpec.
           if (step.kind === "Index") {
             step.tupleRange = getHeirRange(
               2 * index + 1 < heirStarts.length - 1 ? 2 * index + 1 : index + 1,
@@ -783,8 +745,6 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
   }
 };
 
-// Writes a definition's tokens, the first after gap, unless the definition starts a line, and lays
-// it out as the parser reads it where the layout locates the trees.
 const writeDefinition = (definition: OperatorDefinition, gap: number, layout: Layout) => {
   const placement = getPlacement(definition.location);
   const name = layout.write(definition.name, placement.indent === SPACE ? gap : placement.indent);
@@ -806,7 +766,6 @@ const writeDefinition = (definition: OperatorDefinition, gap: number, layout: La
   layout.locate(definition, name, name);
 };
 
-// A definition's text, as a module holds it on lines of its own.
 export const printCodeDefinition = (definition: OperatorDefinition) => {
   const layout = new Layout("", false);
   writeDefinition(definition, NO_GAP, layout);
@@ -815,7 +774,6 @@ export const printCodeDefinition = (definition: OperatorDefinition) => {
 
 const getGapLength = (gap: number) => (gap === SPACE ? 1 : gap >= 0 ? gap + 1 : 0);
 
-// The characters of the tokens that writeExpression writes of an expression.
 const getExpressionLength = (expression: Expression, gap: number): number => {
   const placement = getPlacement(expression.location);
   const first = placement.indent === SPACE ? gap : placement.indent;
@@ -857,7 +815,6 @@ const getBoundsLength = (bounds: readonly Bound[], gap: number) => {
   return length;
 };
 
-// The characters of the tokens that writeTokens writes of an expression.
 const getTokensLength = (expression: Expression, gap: number): number => {
   switch (expression.kind) {
     case "Number":
@@ -991,7 +948,6 @@ const getDefinitionLength = (definition: OperatorDefinition, gap: number) => {
   );
 };
 
-// The characters of a definition's text, as printCodeDefinition prints it.
 export const getCodeLength = (definition: OperatorDefinition) =>
   getDefinitionLength(definition, NO_GAP);
 
@@ -1005,10 +961,6 @@ const CAPITALIZED = /\b[A-Z]\w*\b/g;
 
 const NAME = /^[A-Za-z_]\w*$/;
 
-// Walks an expression's nodes in the order of their tokens, each replaced in place, before its
-// tokens, by what replace gives for it, and visits each capitalized word of the tokens, as
-// \b[A-Z]\w*\b finds them in its text, and whether it's in a string: the names of definitions,
-// which no other word is.
 export const walkCode = (
   root: Expression,
   replace: (expression: Expression) => Expression,
@@ -1017,7 +969,6 @@ export const walkCode = (
   const visitWords = (text: string) => {
     if (visit === undefined) return;
     const first = text.charCodeAt(0);
-    // A capital starts a name, a quote a string, and a backslash an operator such as \E.
     if (first >= 65 && first <= 90 && NAME.test(text)) visit(text, false);
     else if (first === 34 || first === 92 || (first >= 65 && first <= 90)) {
       for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
@@ -1159,9 +1110,6 @@ const KINDS = new Map<Expression["kind"], number>(
   ).map((kind, index) => [kind, index]),
 );
 
-// The shapes of definitions as runs of numbers, one after another: each node's kind, placement,
-// words and counts, in the order that walkCode replaces the nodes in, which two definitions share
-// where their texts after their names are the same.
 export class CodeShapes {
   items = new Int32Array(1 << 16);
   length = 0;
@@ -1194,7 +1142,6 @@ export class CodeShapes {
     });
   }
 
-  // A definition's placement and parameters, before the nodes of its body.
   addHead(definition: OperatorDefinition) {
     this.add(getPlacement(definition.location).id);
     this.add(definition.params.length);
@@ -1276,7 +1223,6 @@ export class CodeShapes {
     return hash;
   }
 
-  // Whether the shape that runs from start to end is the one that runs from otherStart.
   isSame(start: number, end: number, otherStart: number, otherEnd: number) {
     if (end - start !== otherEnd - otherStart) return false;
     for (let index = 0; index < end - start; index++) {
@@ -1288,7 +1234,6 @@ export class CodeShapes {
 
 const keepExpression = (expression: Expression) => expression;
 
-// Each capitalized word of an expression's text, as walkCode visits them.
 export const forEachCodeName = (
   expression: Expression,
   visit: (name: string, isInString: boolean) => void,
@@ -1296,7 +1241,6 @@ export const forEachCodeName = (
   walkCode(expression, keepExpression, visit);
 };
 
-// Each capitalized word of a text, as forEachCodeName gives an expression's.
 export const forEachTextName = (
   text: string,
   visit: (name: string, isInString: boolean) => void,
@@ -1307,7 +1251,6 @@ export const forEachTextName = (
   }
 };
 
-// Each capitalized word of a definition's body, as forEachCodeName gives them.
 export const forEachBodyName = (
   definition: CodeDefinition,
   visit: (name: string, isInString: boolean) => void,
@@ -1338,7 +1281,6 @@ const getUnitLine = (unit: ModuleUnit) => {
   }
 };
 
-// Two lists in order of their lines, merged in order of their lines.
 const mergeByLine = <Item>(
   left: readonly Item[],
   right: readonly Item[],
@@ -1363,8 +1305,7 @@ interface LaidOutTree {
   line: number;
 }
 
-// The texts of the tokens in order: the trees' and the text's, merged by line. A function of its
-// own, so that the closure context V8 gives getText doesn't hold the text's tokens.
+// V8 would keep the text's tokens alive in getText's closure context if this were inlined.
 const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: Layout) => {
   const parsed = new Set<string>();
   const strings = new Set<string>();
@@ -1393,11 +1334,6 @@ const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: 
   return { parsed: [...parsed], strings: [...strings] };
 };
 
-// A module of definitions as trees and parts as text, one after another, each from a line of its
-// own, as the parser reads the text they print as: the trees laid out as the parser places their
-// nodes, and the text parsed where it is, with the lines of the trees blank; the texts that its
-// tokens add to TLC's order of strings; its text, which prints on demand; and the characters of that
-// text.
 const getRecordFieldNames = (definitions: readonly OperatorDefinition[]) => {
   const names: string[] = [];
   const pending = definitions.map((definition) => definition.body);
@@ -1412,7 +1348,6 @@ const getRecordFieldNames = (definitions: readonly OperatorDefinition[]) => {
 
 export const layOutModule = (name: string, parts: readonly (string | OperatorDefinition)[]) => {
   const layout = new Layout(name, true);
-  // The text's lines, with each tree's blank, and where each tree's tokens start and end.
   const lines: string[] = [];
   const trees: LaidOutTree[] = [];
   for (const part of parts) {

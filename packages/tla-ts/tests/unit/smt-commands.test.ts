@@ -10,7 +10,6 @@ const run = (lines: string[], timeLimitMs = 5000) => {
   return output.join("\n").split("\n");
 };
 
-// A random 3-SAT instance over x0 to x53: 1 is x0 and -1 is (not x0).
 const RESTART_CLAUSES = [
   [-23, -26, 29],
   [12, -21, 25],
@@ -259,8 +258,6 @@ const getSoftLines = (rlimit: number) => [
   "(get-info :reason-unknown)",
 ];
 
-// One more pigeon than holes, where pI_J puts pigeon I in hole J: unsatisfiable, and too hard for
-// either solver to refute within the limits of these tests.
 const getPigeonholeLines = (holeCount: number) => {
   const pigeons = [...Array(holeCount + 1).keys()];
   const holes = [...Array(holeCount).keys()];
@@ -330,8 +327,6 @@ const CIGARETTE_SMOKERS = readFileSync(
   "utf8",
 );
 
-// Reduced from a tlapm obligation of tlaplus/Examples' byzpaxos VoteProof, whose push runs out of its
-// rlimit in the reduce that ends propagate_values.
 const VOTE_PROOF = readFileSync(join(SMT_FIXTURES, "VoteProof-push-canceled.smt2"), "utf8");
 
 const readZ3Output = (name: string) =>
@@ -344,7 +339,6 @@ const CHECK_AND_MODEL = [
   "(get-model)",
 ];
 
-// Each expected value is what z3 5.3.2 prints for the script.
 describe("runSmtlibScript runs its commands as Z3 does", () => {
   it("prints the assertions under :produce-assertions", () => {
     expect(
@@ -400,7 +394,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // parse_check_sat shrinks the expression stack, so p is a new term at each check.
   it("releases the literals of a check once it has run", () => {
     expect(
       run([
@@ -424,7 +417,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["sat", "(and p (not (<= x 3)))", "sat", "sat", "unsat", "(q s r p)"]);
   });
 
-  // context::m_unsat_core keeps the assumptions of the core alive until the next check.
   it("keeps the unsat core alive after its literals are released", () => {
     expect(
       run([
@@ -558,7 +550,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // sat_params reads the sat module's global parameters where using-params sets none.
   it("searches with the global sat parameters in the sat tactic", () => {
     expect(
       run([
@@ -593,7 +584,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["sat", "sat"]);
   });
 
-  // generic_model_converter reads the arity of div0 and mod0 from their declarations: two.
   it("defines division by zero as a function of two arguments", () => {
     expect(
       run([
@@ -644,7 +634,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // dl_query_cmd prints the exception of the query and then the unknown status.
   it("reports a failed query as an error and unknown", () => {
     expect(
       run([
@@ -673,7 +662,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // parser::parse_func_decl_ref and dl_query_cmd::set_next_arg.
   it("reads the predicate of a query as a function declaration reference", () => {
     expect(
       run([
@@ -709,7 +697,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // cmd_context::reason_unknown and check_sat_using_tactic_cmd.
   it("prints the reason of an unknown answer", () => {
     expect(
       run([
@@ -748,7 +735,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // The tactic answers a fresh check and the incremental smt kernel answers once there are scopes.
   it("prints the reason of the solver that answered check-sat", () => {
     expect(
       run([
@@ -786,7 +772,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // smt_tactic names the failure of the context it gives up on.
   it("prints the reason of an incomplete smt tactic", () => {
     expect(
       run([
@@ -878,8 +863,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["unknown", "(:rlimit 8)", "unknown", "(:rlimit 169)", "unknown", "(:rlimit 448)"]);
   });
 
-  // The sat tactic leaves the reason of its solver on the goal. A tactic's checkpoint reports an
-  // exhausted rlimit, where the smt kernel reports a cancel.
   it("prints the reason of a check stopped at a limit", () => {
     expect(
       run([
@@ -1631,8 +1614,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // The time limit is Z3's soft timeout: check-sat gives every solver the reason timeout, which
-  // the smt kernel keeps for its later checks and reports while its last search did not fail.
   it("prints the reason of a check that timed out", () => {
     expect(
       run(
@@ -1663,8 +1644,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // opt::context::reason_unknown asks the solver that optimized: opt_solver's kernel, or the sat
-  // solver of a finite-domain maxsat problem.
   it("prints the reason of the solver that optimized", () => {
     expect(
       run([
@@ -1802,7 +1781,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["sat", "", "sat", "", "(=> r r)", "(=> (not p) (not p))", "(=> (not p) q)"]);
   });
 
-  // The SAT solver gives up on the dependency, which goal2sat takes before the bit-blasting.
   it("tracks the assumptions of get-consequences that are not literals through the preprocessing", () => {
     expect(
       run([
@@ -1884,8 +1862,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // The reason is left out: Z3 gives canceled when the sat solver throws at a checkpoint, and no
-  // reason when its search stops first.
   it("answers unknown when the finite-domain solver stops in get-consequences", () => {
     expect(
       run([
@@ -2052,7 +2028,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["unsat", "sat"]);
   });
 
-  // mk_fm_tactic is and_then(simplify, fm), and and_then stops at a decided goal.
   it("skips fm once simplify has decided the goal", () => {
     expect(
       run([
@@ -2091,7 +2066,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ]);
   });
 
-  // set-logic makes a new solver; the scopes that are open stay open in it.
   it("sets the logic inside a scope", () => {
     expect(
       run([
@@ -2364,7 +2338,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["a", "(:rlimit 1)", "(:rlimit 1)"]);
   });
 
-  // check_sat counts one resource unit once the model of a decided goal is converted, and answers unknown when that exceeds the limit.
   it("counts the resource units of check-sat-using as Z3 does", () => {
     expect(
       run([
@@ -2464,7 +2437,6 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     ).toEqual(["pb", "(and p p)p", "(forall ((x Int)) (> x 0))", "(not p)"]);
   });
 
-  // opt_solver reads optsmt_dual_bound_rlimit; 0 turns the probe of a strict bound off.
   it("reads opt.optsmt_dual_bound_rlimit", () => {
     expect(
       run([

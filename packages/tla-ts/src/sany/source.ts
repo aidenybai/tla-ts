@@ -53,7 +53,6 @@ const countTokensBefore = (file: SourceFile, position: SourceLocation, isAtCount
   return low;
 };
 
-// Tokens are in source order at distinct positions, so this finds the token at a position too.
 export const getTokenIndex = (file: SourceFile, position: SourceLocation) =>
   Math.min(countTokensBefore(file, position, false), file.tokens.length - 1);
 

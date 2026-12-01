@@ -31,8 +31,6 @@ const ESCAPES = new Map([
 export const formatString = (value: string) =>
   `"${value.replace(/[\\"\n\t\r\f]/g, (character) => ESCAPES.get(character) ?? character)}"`;
 
-// Appends to the lines in place, as copying them for each part takes time quadratic in a long
-// list's length.
 const concat = (...parts: (string | string[])[]) =>
   parts.reduce<string[]>(
     (lines, part) => {
@@ -135,9 +133,6 @@ const printAtom = (expression: Expression) =>
     ? print(expression)
     : parenthesize(print(expression));
 
-// A part that is itself a LET, an IF, or an existential quantifier starts a line after its keyword,
-// at its parent's column, or indented under a definition, so that a long chain of them, as a
-// compiled script's code is, doesn't indent once per link.
 const printPart = (prefix: string[], expression: Expression, lines: string[], indent = "") =>
   lines.length > 1 &&
   (expression.kind === "Let" || expression.kind === "If" || expression.kind === "Exists")

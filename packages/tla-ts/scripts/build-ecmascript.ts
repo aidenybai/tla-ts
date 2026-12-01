@@ -59,7 +59,6 @@ const names = [
 const getCodeUnits = (text: string) =>
   Array.from({ length: text.length }, (_, index) => text.charCodeAt(index));
 
-// A chain of @@ nests a level a name, deeper than a browser worker's stack lets a check load.
 const mergeBalanced = (entries: string[]): string[] => {
   if (entries.length === 1) return entries;
   const middle = Math.floor(entries.length / 2);

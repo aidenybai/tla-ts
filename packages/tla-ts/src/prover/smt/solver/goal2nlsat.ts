@@ -143,8 +143,6 @@ export const goal2nlsat = (
     solver.mkExternalClause(literals.map(processLiteral), assumption);
   }
 
-  // The polynomial conversion treats a transcendental application, argument included, as one
-  // variable, so its argument gets a variable here, through an equation unless it is one already.
   const mkArgVar = (term: number) => {
     const p = new PolynomialRef(pm);
     const denominator = expr2poly.toPolynomial(term, p);
@@ -172,7 +170,6 @@ export const goal2nlsat = (
     return variable;
   };
 
-  // An argument can bring in applications nested inside it, so this repeats to a fixed point.
   const seen = new Set<number>();
   let piVar: number | undefined;
   for (let isChanged = true; isChanged;) {

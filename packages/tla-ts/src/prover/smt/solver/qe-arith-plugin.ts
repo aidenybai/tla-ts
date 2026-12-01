@@ -37,7 +37,6 @@ const isOne = (value: Rational) => value.equals(Rational.one);
 const isArith = (manager: AstManager, expr: number) =>
   manager.sorts[expr] === SORT_INT || manager.sorts[expr] === SORT_REAL;
 
-// k*x + rest, where k is not zero.
 interface Coeff {
   k: Rational;
   rest: number;
@@ -146,7 +145,6 @@ class ArithQeUtil {
     );
   }
 
-  // arith_rewriter's mk_le, which keeps a rewrite without rewriting it further.
   mkLeRewrite(first: number, second: number) {
     return this.pin(
       getExpr(this.arithRewriter.mkLe(first, second), () =>
@@ -205,7 +203,6 @@ class ArithQeUtil {
     return contains.has(rest) ? undefined : { k, rest };
   }
 
-  // The p of an inequality written as p <= 0 for isLe, or as p >= 0 otherwise.
   private getLeGe(expr: number, isLe: boolean) {
     const manager = this.manager;
     const first = isLe ? 0 : 1;
@@ -229,7 +226,6 @@ class ArithQeUtil {
     return this.getLeGe(expr, false);
   }
 
-  // The p of a strict inequality written as p < 0.
   isLt(expr: number) {
     const manager = this.manager;
     if (isAppOf(manager, expr, OP_LT))
@@ -239,7 +235,6 @@ class ArithQeUtil {
     return undefined;
   }
 
-  // Matches 0 = p mod k and p mod k = 0.
   isDivides(expr: number) {
     const manager = this.manager;
     if (!isAppOf(manager, expr, OP_EQ)) return undefined;
@@ -267,7 +262,6 @@ class ArithQeUtil {
     return this.manager.isReal(x);
   }
 
-  // b*t <= a*s, or b*t < a*s when isStrict.
   mkBoundAux(isStrict: boolean, a: Rational, t: number, b: Rational, s: number) {
     const manager = this.manager;
     const ss = this.mkMul(a.abs(), s);
@@ -301,7 +295,6 @@ class ArithQeUtil {
     return this.simplify(result);
   }
 
-  // a*x + t = 0
   mkEq(a: Rational, x: number, t: number) {
     return this.pin(
       this.manager.mkEq(this.mkAdd(this.mkMul(a, x), t), this.mkZero(this.manager.sorts[x])),
@@ -317,7 +310,6 @@ class ArithQeUtil {
     );
   }
 
-  // b*t <= a*s, with the cases of integer resolution.
   mkResolve(x: number, isStrict: boolean, a: Rational, t: number, b: Rational, s: number) {
     const manager = this.manager;
     const bt = this.mkMul(b.abs(), t);
@@ -325,7 +317,6 @@ class ArithQeUtil {
     const asBt = this.mkAdd(as, bt);
     const result = isStrict ? this.mkLt(asBt) : this.mkLe(asBt);
     if (isOne(a.abs()) || isOne(b.abs())) return result;
-    // a*s + b*t + (a-1)(b-1) <= 0
     const slack = this.mkNumeral(a.abs().sub(Rational.one).mul(b.abs().sub(Rational.one)));
     const result1 = this.mkLe(this.mkApp(OP_ADD, [asBt, slack], manager.sorts[asBt]));
     const isSwapped = a.abs().compare(b.abs()) < 0;
@@ -333,7 +324,6 @@ class ArithQeUtil {
     const b1 = isSwapped ? a : b;
     const s1 = isSwapped ? t : s;
     const bt1 = isSwapped ? as : bt;
-    // exists z in [0 .. |b|-2] . |b| | (z + s) && a*n_sign(b)(s + z) + |b|t <= 0
     const sum = this.mkAdd(s1, x);
     const sz = b1.isPositive() ? this.mkUminus(sum) : sum;
     const aszBtLe0 = this.mkLe(this.mkAdd(this.mkMul(a1, sz), bt1));
@@ -468,7 +458,6 @@ class ArithQeUtil {
     return this.context.blastOr(zBv, this.replace(x, z, bounded));
   }
 
-  // The coefficient of x, when x occurs in exactly one summand of p.
   private isolateX(p: number, x: number, contains: ContainsApp) {
     const manager = this.manager;
     let current = p;
@@ -499,7 +488,6 @@ class ArithQeUtil {
         ? this.mkApp(OP_ADD, [p, x], sort)
         : this.mkApp(OP_SUB, [x, p], sort)
       : (() => {
-          // p = p' + k*x = 0, so x = (p - k*x) / -k.
           const ke = this.mkNumeral(k.neg(), false);
           return this.mkApp(
             OP_DIV,
@@ -523,7 +511,6 @@ class ArithQeUtil {
     const sort = manager.sorts[p];
     let p1: number;
     if (solved.isAux) {
-      // A fresh variable stands for x, with the coefficient values[index].
       const z = this.pin(manager.mkFreshConst("x", sort));
       this.addVar(z);
       p1 = this.mkMulApp(this.pin(manager.mkNumeralOfSort(values[solved.index], sort)), z);
@@ -546,7 +533,6 @@ class ArithQeUtil {
     return this.solveLinear(p, formula);
   }
 
-  // The constant of p, then the coefficient of each variable, when p is linear in them.
   private getLinear(p: number, vars: readonly number[]) {
     const manager = this.manager;
     if (vars.length === 0) return undefined;
@@ -581,9 +567,6 @@ class ArithQeUtil {
   }
 }
 
-// One step of the omega test's equality elimination on a1*x1 + ... + an*xn + a0 = 0, where
-// values[0] is a0: it picks the variable of least absolute coefficient, whose coefficient becomes
-// -1, or a fresh one's coefficient when it is not a unit.
 const solveIntegerEquation = (values: Rational[]) => {
   if (!values.every((value) => value.isInt())) return undefined;
   let gcd = 0n;
@@ -719,7 +702,6 @@ class BoundsProc {
     const p = util.isLe(atom);
     const coeff = p === undefined ? undefined : util.getCoeff(contains, p);
     if (coeff === undefined) return false;
-    // k*x + rest <= 0
     let k = coeff.k;
     let rest = coeff.rest;
     if (util.isReal(contains.x)) {
@@ -736,7 +718,6 @@ class BoundsProc {
     const p = util.isLt(atom);
     let coeff = p === undefined ? undefined : util.getCoeff(contains, p);
     if (coeff === undefined && manager.isNot(atom)) {
-      // not (k*x + rest >= 0), that is k*x + rest < 0.
       const negatedP = util.isGe(manager.getArg(atom, 0));
       coeff = negatedP === undefined ? undefined : util.getCoeff(contains, negatedP);
     }
@@ -768,7 +749,6 @@ class BoundsProc {
   }
 }
 
-// x is coeff*x' + term after a substitution.
 class XSubst {
   term = -1;
   coeff = Rational.one;
@@ -815,7 +795,6 @@ export class ArithPlugin implements QeSolverPlugin {
     let result = this.assignNestedDivs(bounds, formula);
     result = this.assignDivs(contains, bounds, xT, result);
     if (value === 0n) {
-      // The case where x is unbounded.
       result = this.mkNonBounds(bounds, true, isLower, result);
       result = this.mkNonBounds(bounds, false, isLower, result);
       result = this.mkNonResolve(bounds, true, isLower, result);
@@ -823,8 +802,6 @@ export class ArithPlugin implements QeSolverPlugin {
       this.addCache(x, formula, value, util.simplify(result));
       return;
     }
-    // Strict bounds come after the others, and a non-strict bound of a real is two cases: x equals
-    // it, or x is below it.
     const position = Number(value) - 1;
     const isStrict = sizes.eSize <= position;
     const isEq = !isStrict && util.isReal(x) && position % 2 === 0;
@@ -907,7 +884,6 @@ export class ArithPlugin implements QeSolverPlugin {
     const divZ = bounds.getDivZ();
     if (divZ === undefined) return formula;
     util.addVar(divZ.zBv);
-    // z < d, d | (x - z) and (c | ax + t <-> c | az + t) for each divisor.
     const d1 = divZ.d.sub(Rational.one);
     this.context.addConstraint(false, util.mkLeApp(divZ.z, util.mkNumeral(d1)));
     const zLeD1 = util.mkLeRewrite(divZ.z, util.mkNumeral(d1));
@@ -935,7 +911,6 @@ export class ArithPlugin implements QeSolverPlugin {
     if (divZ === undefined) throw new SmtInvariantError("quantifier elimination found no divisor");
     let result = formula;
     for (const nested of bounds.nestedDivs) {
-      // mod_term = arg_0 mod k, with z1 < k and (coeff*x + rest - z1) mod k = 0.
       util.addVar(nested.zBv);
       const k1 = nested.divisor.sub(Rational.one);
       this.context.addConstraint(false, util.mkLeApp(nested.z, util.mkNumeral(k1)));
@@ -945,7 +920,6 @@ export class ArithPlugin implements QeSolverPlugin {
       );
       this.context.addConstraint(false, util.pin(manager.mkEq(modTerm, util.mkZero(SORT_INT))));
       result = util.replace(nested.atom, nested.z, result);
-      // (coeff*z + rest - z1) mod k = 0
       const scaled = util.mkMulApp(util.mkNumeral(nested.coeff), nested.z);
       const sum = util.mkAdd(scaled, util.mkSub(nested.term, divZ.z));
       const modEq = util.simplify(
@@ -998,7 +972,6 @@ export class ArithPlugin implements QeSolverPlugin {
     return util.simplify(result);
   }
 
-  // The bounds of the same direction as the chosen one at index, which is a*x <= t.
   private mkBounds(
     context: BoundContext,
     isStrict: boolean,
@@ -1026,7 +999,6 @@ export class ArithPlugin implements QeSolverPlugin {
         result = util.replace(atom, manager.trueExpr, result);
         continue;
       }
-      // Substitutions keep the exact value of an atom, which may occur in both polarities.
       const isResultStrict = isNonStrictReal && context.isEq && isStrict;
       const tmp = this.mkBound(isResultStrict, context.isLower, a, t, bound.coeff, bound.term);
       result = util.replace(bound.atom, tmp, result);
@@ -1035,7 +1007,6 @@ export class ArithPlugin implements QeSolverPlugin {
     return result;
   }
 
-  // The bounds of the other direction, resolved against the chosen one.
   private mkResolve(
     context: BoundContext,
     xT: XSubst,

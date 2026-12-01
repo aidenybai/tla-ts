@@ -1,16 +1,3 @@
-// The canonical form of JS.tla's state at the end of a model's step, as the module ESCanonical,
-// whose CanonicalStateOf tla-ts runs natively (see js-tla-canonical.ts) and TLC runs as written. A
-// call leaves behind the objects and environments that nothing reaches any more, and numbers the
-// ones it makes in the order it made them, so that states that are equal to JavaScript differ as
-// values. The canonical form keeps the realm's objects and environments where they are, drops
-// every other one that the realm's objects, the global environments, the template registry, and
-// the host's handler and import don't reach, and numbers the rest in the order a breadth-first
-// walk from those roots visits them, which only the graph decides: the realm's changed objects by
-// id, an object's prototype, its properties in OrdinaryOwnPropertyKeys order, its private elements
-// and its internal slots, an environment's outer one and its bindings by name. A Map's or a Set's deleted entries go, as
-// no iterator can read them once a step ends, and so do the buckets of properties that deletes
-// emptied, which no lookup tells from a bucket never made. Where a state holds what the walk can't number,
-// such as a suspended generator or a pending job, the check stops.
 export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments

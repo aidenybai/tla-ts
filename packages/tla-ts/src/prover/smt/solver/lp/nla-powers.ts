@@ -13,7 +13,6 @@ const MAX_UNSIGNED = 0xffffffffn;
 const isUnsigned = (value: Rational) =>
   value.isInt() && value.num >= 0n && value.num <= MAX_UNSIGNED;
 
-// x != 0 => x^0 = 1
 const xExp0 = (core: NlaCore, result: number, base: number, exponent: number) => {
   const lemma = new LemmaBuilder(core);
   lemma.addIneq(mkIneq(base, KIND_EQ, 0));
@@ -22,7 +21,6 @@ const xExp0 = (core: NlaCore, result: number, base: number, exponent: number) =>
   return L_FALSE;
 };
 
-// y != 0 => 0^y = 0
 const zeroExpY = (core: NlaCore, result: number, base: number, exponent: number) => {
   const lemma = new LemmaBuilder(core);
   lemma.addIneq(mkIneq(base, KIND_NE, 0));
@@ -31,7 +29,6 @@ const zeroExpY = (core: NlaCore, result: number, base: number, exponent: number)
   return L_FALSE;
 };
 
-// x > 0 => x^y > 0
 const xGt0 = (core: NlaCore, result: number, base: number) => {
   const lemma = new LemmaBuilder(core);
   lemma.addIneq(mkIneq(base, KIND_LE, 0));
@@ -39,7 +36,6 @@ const xGt0 = (core: NlaCore, result: number, base: number) => {
   return L_FALSE;
 };
 
-// x > 1, y < 0 => x^y < 1
 const yLt1 = (core: NlaCore, result: number, base: number, exponent: number) => {
   const lemma = new LemmaBuilder(core);
   lemma.addIneq(mkIneq(base, KIND_LE, 1));
@@ -48,7 +44,6 @@ const yLt1 = (core: NlaCore, result: number, base: number, exponent: number) => 
   return L_FALSE;
 };
 
-// x > 1, y > 0 => x^y > 1
 const yGt1 = (core: NlaCore, result: number, base: number, exponent: number) => {
   const lemma = new LemmaBuilder(core);
   lemma.addIneq(mkIneq(base, KIND_LE, 1));
@@ -57,7 +52,6 @@ const yGt1 = (core: NlaCore, result: number, base: number, exponent: number) => 
   return L_FALSE;
 };
 
-// x >= 3, y > 0 => x^y > ln(x)y + 1
 const xGe3 = (core: NlaCore, result: number, base: number, exponent: number) => {
   const lemma = new LemmaBuilder(core);
   lemma.addIneq(mkIneq(base, KIND_LT, THREE));

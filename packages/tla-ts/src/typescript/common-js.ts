@@ -71,9 +71,6 @@ const NODE_MODULES = new Set([
 const IMPORT_CONDITIONS = new Set(["node", "import", "module-sync", "default"]);
 const REQUIRE_CONDITIONS = new Set(["node", "require", "module-sync", "default"]);
 
-// The directory that holds a path, which Node finds from the absolute path, as it resolves a relative
-// one from the working directory, which a host without a file system, such as a browser, takes as
-// the root.
 const getDirectory = (system: ProgramSystem, path: string) => {
   const absolute = system.resolvePath(path).replaceAll("\\", "/");
   return absolute.slice(0, Math.max(absolute.lastIndexOf("/"), 1));
@@ -105,8 +102,6 @@ const readPackage = (
   return isObject(parsed) ? parsed : undefined;
 };
 
-// PACKAGE_TARGET_RESOLVE of Node's resolver: a target of a package's exports, with what a pattern
-// matched in place of each star.
 const resolveTarget = (
   directory: string,
   target: unknown,
@@ -192,10 +187,6 @@ const getNodeModuleDirectories = (system: ProgramSystem, directory: string): str
         ...getNodeModuleDirectories(system, getDirectory(system, directory)),
       ];
 
-// The file of the first package of the node_modules directories that a subpath names: the one
-// that it exports, or, for a package with no exports, the one that the subpath names as a path,
-// where Node looks on in the next directory if there's none. Node finds no file where a package
-// doesn't export the subpath.
 const resolvePackage = (
   system: ProgramSystem,
   specifier: string,
@@ -253,8 +244,6 @@ const isRelative = (specifier: string) =>
 export const isNodeModule = (specifier: string) =>
   specifier.startsWith("node:") || NODE_MODULES.has(specifier);
 
-// The file that a require of a specifier loads, as Node's require resolves it from a module, or
-// undefined where it loads none, or a module that Node builds in or a package's import.
 const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
   if (isNodeModule(specifier) || specifier.startsWith("#")) return undefined;
   const directory = getDirectory(system, fileName);
@@ -270,7 +259,6 @@ const resolveRequire = (system: ProgramSystem, specifier: string, fileName: stri
   return found === undefined ? undefined : system.realpath(found);
 };
 
-// A name that a node declares, rather than one that it reads or a property's name.
 const isBindingName = (node: ts.Identifier) => {
   const parent = node.parent;
   return (
@@ -292,8 +280,6 @@ export const isProcessDeclared = (file: ts.SourceFile) => {
   return visit(file);
 };
 
-// The value of an expression that only compares literals and the environment variables that
-// process.env names, as the system's environment gives them, or undefined for another.
 const getConstant = (
   node: ts.Expression,
   isProcessDeclared: boolean,
@@ -336,8 +322,6 @@ const getConstant = (
           : undefined;
 };
 
-// Code that never runs, as a condition that only compares constants skips it, such as the branch
-// of a package's index for the other NODE_ENV, whose requires load nothing.
 export const isDeadCode = (
   node: ts.Node,
   isProcessDeclared: boolean,
@@ -363,8 +347,6 @@ export const isDeadCode = (
   return isSkipped || isDeadCode(parent, isProcessDeclared, system);
 };
 
-// The file that an import of a specifier loads, as Node's import resolves it, or undefined where
-// it loads none, or a module that Node builds in or a package's import.
 const resolveImport = (system: ProgramSystem, specifier: string, fileName: string) => {
   if (isNodeModule(specifier) || specifier.startsWith("#")) return undefined;
   const directory = getDirectory(system, fileName);
@@ -393,9 +375,6 @@ const isRequireCall = (node: ts.Node): node is ts.CallExpression =>
   node.arguments.length === 1 &&
   ts.isStringLiteralLike(node.arguments[0]);
 
-// The file that Node loads for a module's specifier, which a require or an import names, among the
-// system's files, or undefined for a require that never runs, where a condition that only compares
-// constants skips it, such as the one of a package's index for the other NODE_ENV.
 export const resolveModule = (
   specifier: ts.StringLiteralLike,
   fileName: string,
@@ -410,7 +389,6 @@ export const resolveModule = (
   return resolveImport(system, specifier.text, fileName);
 };
 
-// The type that the package.json nearest a directory gives its JavaScript files.
 const getPackageType = (system: ProgramSystem, directory: string): unknown => {
   const found = readPackage(system, directory);
   return found !== undefined || directory === "/"
@@ -418,8 +396,6 @@ const getPackageType = (system: ProgramSystem, directory: string): unknown => {
     : getPackageType(system, getDirectory(system, directory));
 };
 
-// Syntax that only an ES module has, which makes Node load a .js file of a package with no type as
-// one.
 const hasModuleSyntax = (node: ts.Node): boolean =>
   ts.isImportDeclaration(node) ||
   ts.isExportDeclaration(node) ||
@@ -433,8 +409,6 @@ const hasModuleSyntax = (node: ts.Node): boolean =>
   (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||
   (!ts.isFunctionLike(node) && (ts.forEachChild(node, hasModuleSyntax) ?? false));
 
-// A JavaScript file, which Node loads as an ES module where its extension or its package's type
-// makes it one, or, for a .js file of a package with no type, its syntax, and else as CommonJS.
 export const createJavaScriptFile = (
   fileName: string,
   text: string,

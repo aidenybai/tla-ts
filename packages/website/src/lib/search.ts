@@ -23,7 +23,6 @@ interface SearchEdge {
 export interface Search {
   states: SearchState[];
   listedStates: SearchState[];
-  // Every state the search reached before it stopped.
   checkedStates: SearchState[];
   edges: SearchEdge[];
 }
@@ -68,7 +67,6 @@ export const getSearch = (
       call: steps.get(node[1])?.call,
       line: getLine(steps.get(node[1])?.call),
       text,
-      // A short state is shown whole, because two states can share a change.
       change:
         text.length <= WHOLE_STATE_LENGTH
           ? text
@@ -83,7 +81,6 @@ export const getSearch = (
   }
   const failing = [...states.values()].find((state) => state.isFailing);
   const failingIds = getPath(states, failing?.id).map((state) => state.id);
-  // A failing run shows only the steps to the failing state.
   const shown = new Set(
     failingIds.length > 0 ? failingIds : [...states.keys()].slice(0, SHOWN_STATES),
   );
@@ -96,7 +93,6 @@ export const getSearch = (
   };
 };
 
-// The names of the code a state came from: its step, or its variables when it is a first state.
 export const getStateNames = (state: SearchState) =>
   state.call === undefined
     ? state.variables.map((variable) => variable.name)

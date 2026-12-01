@@ -90,7 +90,6 @@ export class DatalogContext {
   private engineType = ENGINE_LAST;
   private engine: Engine | undefined;
   readonly rewriter: Rewriter;
-  // m_mc: the converters since the last query, or undefined before one.
   modelConverters: ModelConverter[] | undefined;
   status: ExecutionResult = "ok";
   readonly params: FpParams;
@@ -152,7 +151,6 @@ export class DatalogContext {
     this.rewriter.release();
   }
 
-  // th_rewriter: the result comes with a reference.
   simplify(expr: number) {
     return this.rewriter.rewrite(expr);
   }
@@ -328,7 +326,6 @@ export class DatalogContext {
     this.engineType = engine;
   }
 
-  // engine_type_proc
   private isSpacerTerm(expr: number) {
     const manager = this.manager;
     const sort = manager.sorts[expr];
@@ -377,7 +374,6 @@ export class DatalogContext {
     return this.ensureEngine().getModel();
   }
 
-  // engine_base::query over one relation.
   relQuery(relation: number) {
     const manager = this.manager;
     const engine = this.ensureEngine();
@@ -400,8 +396,6 @@ export class DatalogContext {
     return engine.query(query);
   }
 
-  // rule_manager::reduce_unbound_vars: qe_lite eliminates the variables of the interpreted tail
-  // that the head and the predicates leave unbound.
   reduceUnboundVars(rule: Rule) {
     const manager = this.manager;
     if (rule.uninterpretedSize === rule.tail.length) return rule;

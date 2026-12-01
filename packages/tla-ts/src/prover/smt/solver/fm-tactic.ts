@@ -34,8 +34,6 @@ export interface FmOptions {
   isOcc: boolean;
 }
 
-// lits \/ (as[0]*xs[0] + ... + as[n-1]*xs[n-1] <= c), with < when strict. A literal is the index
-// of a Boolean constant, negative when negated.
 interface Constraint {
   id: number;
   lits: number[];
@@ -504,7 +502,6 @@ class Fm {
     list.length = kept;
   }
 
-  // The coefficient of variable is unit in all of list, or undefined when a variable is real.
   private getUnitCoeff(list: Constraint[], variable: number) {
     let isUnit = true;
     for (const constraint of list)

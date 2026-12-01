@@ -17,9 +17,6 @@ const isCompileCached =
   enableCompileCache?.(javaTmpdir && join(javaTmpdir, "node-compile-cache"))?.directory !==
     undefined;
 
-// A program checks on a thread of its own, whose stack holds evaluations deeper than Node's main
-// thread's does, and whose heap is the one Node gives this process, and exits with the code that the
-// thread leaves, or stops where the thread runs out of its heap.
 const runOnWorker = () => {
   const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
   let isOutOfHeap = false;
@@ -41,9 +38,6 @@ const runOnWorker = () => {
     });
 };
 
-// Output reaches the process only as the thread's event loop turns, from a worker or into a pipe
-// that's full, which a check holds for as long as its search runs, so the CLI writes each to the
-// process's own descriptor as it prints, as TLC does, and waits out a pipe that's full.
 const getWrite =
   (descriptor: number) =>
   (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {

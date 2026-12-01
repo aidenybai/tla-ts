@@ -162,7 +162,6 @@ const THEORY_MAKERS = new Map<number, (context: Context) => Theory>([
   ],
 ]);
 
-// get_luby
 const getLuby = (index: number): number => {
   if (index === 1) return 1;
   const exponent = Math.log(index + 1) / Math.log(2);
@@ -203,7 +202,6 @@ export interface SmtParams {
   mbqiId?: string;
   isModelValidating?: boolean;
   isArrayExtensional?: boolean;
-  // The model checker's auxiliary context pretends every array operation is supported.
   isArrayFakeSupport?: boolean;
   isProofsEnabled?: boolean;
 }
@@ -376,7 +374,6 @@ export class Context extends Internalizer {
     this.contextRelevancyLevel = this.relevancyLevel;
   }
 
-  // setup_context and setup_components. The setup's theories come in its order, then setup_card's.
   setupContext(
     setup: SmtSetup | undefined,
     isUsingStaticFeatures: boolean,
@@ -405,7 +402,6 @@ export class Context extends Internalizer {
     return true;
   }
 
-  // register_plugin keeps the theory a family already has.
   registerFamily(family: number) {
     if (this.getTheory(family) !== undefined) return;
     const theory = THEORY_MAKERS.get(family)!(this);
@@ -428,7 +424,6 @@ export class Context extends Internalizer {
     return this.checkLimitCanceled();
   }
 
-  // theory_lra reads only the resource limit, not m_internal_completed.
   checkLimitCanceled(cost = 1) {
     if (this.manager.limit.inc(cost)) return false;
     this.lastSearchFailure = FAILURE_CANCELED;

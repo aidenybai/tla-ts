@@ -1,5 +1,4 @@
-// A statement that discards its result builds a term that upstream builds and never uses, so the
-// terms after it get the ids Z3 gives them.
+// Z3 builds terms it never uses; discarded results here keep the later terms' ids the same.
 import { SmtDefaultError, SmtUnsupportedError } from "../../../errors";
 import {
   type AstManager,

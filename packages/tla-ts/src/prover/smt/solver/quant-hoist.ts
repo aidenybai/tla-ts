@@ -46,7 +46,6 @@ const setQuantifierType = (type: QuantifierType, isForall: boolean) => {
   else if (type.value === Q_NONE_NEG) type.value = isForall ? Q_EXISTS_NEG : Q_FORALL_NEG;
 };
 
-// Brings the quantifiers of one kind into prenex form, with fresh constants for their variables.
 export class QuantifierHoister {
   private rewriter: Rewriter;
   private trail: RefVector;
@@ -61,7 +60,6 @@ export class QuantifierHoister {
     this.trail.reset();
   }
 
-  // The result comes with a reference, which the caller releases.
   pullQuantifier(isForall: boolean, formula: number, vars: RefVector) {
     const result = this.pull(formula, { value: isForall ? Q_FORALL_POS : Q_EXISTS_POS }, vars);
     this.manager.incRef(result);
@@ -69,9 +67,6 @@ export class QuantifierHoister {
     return result;
   }
 
-  // The overload with sorts and names: the variables of the pulled quantifiers stay bound, numbered
-  // after the free ones, and their sorts and names go in front of those of the prefix. The result
-  // comes with a reference, which the caller releases.
   pullQuantifierBound(isForall: boolean, formula: number, sorts: number[], names: string[]) {
     const manager = this.manager;
     let index = manager.freeVarBounds[formula];
@@ -190,7 +185,6 @@ export class QuantifierHoister {
       const negated2 = this.pull(mkNot(args[1]), type, vars);
       return this.pin(manager.mkAnd([mkOr(negated1, pulled2), mkOr(negated2, pulled1)]));
     }
-    // The formula has a quantifier, but out of reach.
     return formula;
   }
 }

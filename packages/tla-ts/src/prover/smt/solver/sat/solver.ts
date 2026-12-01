@@ -1057,7 +1057,6 @@ export class Solver {
     if (this.core.length > 1) this.core = this.core.filter((lit) => this.lvl(lit) > 0);
   }
 
-  // max_cliques over the binary clauses, the largest mutexes first.
   findMutexes(lits: readonly number[]) {
     const remaining = [...lits];
     const extMutexes: number[][] = [];
@@ -1781,7 +1780,6 @@ export class Solver {
     this.reinitAssumptions();
   }
 
-  // pop_vars keeps every variable made in the popped scopes: no variable is freed for reuse.
   private popVars(numScopes: number) {
     this.varsToReinit = [];
     const oldNumVars = this.varsLim[this.varsLim.length - numScopes];
@@ -1874,8 +1872,6 @@ export class Solver {
     }
   }
 
-  // user_push: every clause added in the scope is guarded by the scope's literal. Without free
-  // variables, the scope variable is the last one.
   userPush() {
     this.popToBaseLevel();
     this.userScopeLiterals.push(2 * this.mkVar(true));
@@ -1897,7 +1893,6 @@ export class Solver {
     this.limit.isSuspended = wasSuspended;
   }
 
-  // gc_vars: drop the variables from maxVar on, with their watches and clauses.
   private gcVars(maxVar: number) {
     this.initVisited();
     const others: number[] = [];

@@ -126,8 +126,6 @@ export const TOKEN = {
   RegExpLiteral: 119,
 } as const;
 
-// Each token's text, which V8's message for an unexpected token quotes, and which is undefined for
-// a token of no fixed text.
 const TOKEN_STRINGS = [
   undefined,
   undefined,
@@ -317,8 +315,6 @@ const isKeyword = (token: number) =>
 export const isPropertyName = (token: number) =>
   isAnyIdentifier(token) || token === TOKEN.EscapedKeyword || isKeyword(token);
 
-// Whether a token names a binding in code of the given strictness, inside a generator or not, and
-// where await is reserved or not.
 export const isValidIdentifier = (
   token: number,
   isStrict: boolean,
@@ -534,7 +530,6 @@ const createTokenDesc = (): TokenDesc => ({
 export const INVALID_LOCATION: Location = { start: -1, end: 0 };
 
 export const createScanner = (source: string, isModule: boolean) => {
-  // The code point that the scanner looks at, and the position of its first code unit.
   let lookahead = END_OF_INPUT;
   const getLookahead = () => lookahead;
   let position = -1;
@@ -546,14 +541,12 @@ export const createScanner = (source: string, isModule: boolean) => {
   let next = createTokenDesc();
   let nextNext = createTokenDesc();
   let nextNextNext = createTokenDesc();
-  // The token that the scanner fills in.
   let scanning = next;
   let literal: string[] = [];
 
   const getSourcePosition = () => position;
   const readAt = (index: number) =>
     isParserError || index >= source.length || index < 0 ? END_OF_INPUT : source.charCodeAt(index);
-  // The position past getLookahead(), which is two code units past it where getLookahead() is a surrogate pair's.
   let nextIndex = 0;
   const advance = () => {
     position = nextIndex;
@@ -680,8 +673,6 @@ export const createScanner = (source: string, isModule: boolean) => {
     return value;
   };
 
-  // Scans an escape sequence after its backslash, adding its character to the literal, and
-  // returns whether it is valid.
   const scanEscape = (isTemplate: boolean) => {
     const code = getLookahead();
     advance();
@@ -762,7 +753,6 @@ export const createScanner = (source: string, isModule: boolean) => {
     }
   };
 
-  // Scans an identifier from its first character, which the caller has seen starts one.
   const scanIdentifierOrKeywordInner = () => {
     const start = literal.length;
     let isEscaped = false;
@@ -990,7 +980,6 @@ export const createScanner = (source: string, isModule: boolean) => {
     scannerError = undefined;
     octalLocation = INVALID_LOCATION;
     octalMessage = "";
-    // Moves an error of an escape into the token, where its first one stays.
     const moveErrors = () => {
       if (scannerError !== undefined) {
         scanning.invalidTemplateEscape ??= scannerError;
@@ -1223,7 +1212,6 @@ export const createScanner = (source: string, isModule: boolean) => {
     return nextNextNext.token;
   };
 
-  // Whether a token's literal differs from its source, which an escape makes it.
   const isLiteralEscaped = (desc: TokenDesc) =>
     desc.literal.length !== desc.end - desc.start - (desc.token === TOKEN.String ? 2 : 0);
 
@@ -1244,7 +1232,6 @@ export const createScanner = (source: string, isModule: boolean) => {
     getNextLiteral: () => next.literal,
     isLiteralEscaped: () => isLiteralEscaped(current),
     isNextLiteralEscaped: () => isLiteralEscaped(next),
-    // Whether the next token is a string of exactly the text, without escapes.
     isNextLiteralExactly: (text: string) =>
       next.literal === text && next.end - next.start === text.length + 2,
     hasLineTerminatorBeforeNext: () => next.isAfterLineTerminator,
@@ -1267,8 +1254,6 @@ export const createScanner = (source: string, isModule: boolean) => {
     clearInvalidTemplateEscape: () => {
       current.invalidTemplateEscape = undefined;
     },
-    // Puts the scanner in V8's error state, where every token it has scanned and will scan is
-    // illegal.
     setParserError: () => {
       if (isParserError) return;
       lookahead = END_OF_INPUT;
@@ -1278,8 +1263,6 @@ export const createScanner = (source: string, isModule: boolean) => {
       }
     },
     hasParserError: () => isParserError,
-    // Scans a regular expression literal's pattern after the next token, its / or its /=, into
-    // the next token, and returns whether it ends.
     scanRegExpPattern: () => {
       scanning = next;
       let isInCharacterClass = false;
@@ -1308,8 +1291,6 @@ export const createScanner = (source: string, isModule: boolean) => {
       next.literal = literal.join("");
       return true;
     },
-    // Scans a regular expression literal's flags, and returns them, or undefined where one is
-    // invalid or repeated.
     scanRegExpFlags: () => {
       const flags: string[] = [];
       while (isIdentifierPart(getLookahead())) {

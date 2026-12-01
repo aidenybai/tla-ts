@@ -67,8 +67,6 @@ export const parseFactReferences = (tokens: readonly OuterToken[]): FactReferenc
 
 const varsOfThm = (thm: Thm) => varsOf([...thm.tpairs.flat(), thm.prop]);
 
-// Rule_Insts.where_rule: the terms are read against the variables' types, whose type variables
-// they instantiate, then Drule.instantiate_normalize.
 const whereRule = (
   context: IsarContext,
   insts: readonly { readonly name: string; readonly index: number; readonly text: string }[],
@@ -105,8 +103,6 @@ const whereRule = (
   return compIncr(instantiated, asmRl);
 };
 
-// Rule_Insts.of_rule: the terms instantiate the theorem's variables in the order they occur,
-// those after concl: the conclusion's.
 const ofRule = (context: IsarContext, args: readonly OuterToken[], thm: Thm): Thm => {
   const concl = args.findIndex(
     (token, index) => token.text === "concl" && args[index + 1]?.text === ":",
@@ -160,7 +156,6 @@ const parseWhere = (args: readonly OuterToken[]) => {
   return insts;
 };
 
-// Drule.OF: the facts resolve against the rule's premises, from the first, with a unique result.
 const ofFacts = (context: IsarContext, rule: Thm, facts: readonly Thm[]): Thm => {
   const [results] = chopSeq(2, multiResolves(context.tactics.limits, facts, [rule]));
   if (results.length === 0) throw new TlaIsabelleError("THM", "OF: no unifiers");
@@ -168,12 +163,9 @@ const ofFacts = (context: IsarContext, rule: Thm, facts: readonly Thm[]): Thm =>
   return results[0];
 };
 
-// Object_Logic.rulify: object-level rules become meta-level ones.
 const rulify = (context: IsarContext, thm: Thm): Thm =>
   zeroVarIndexes(genAll(rewriteRule(context.tactics.limits, context.tactics.rulifyRules, thm)));
 
-// Simplifier.simp_add and Classical's unsafe_intro, unsafe_elim and unsafe_dest: the declarations
-// that add the theorem to a set the methods read.
 const declareRule = (tactics: ProofContext, name: string, thm: Thm): ProofContext => {
   if (name === "simp")
     return {
@@ -188,7 +180,6 @@ const declareRule = (tactics: ProofContext, name: string, thm: Thm): ProofContex
   };
 };
 
-// Thm.apply_attribute: a rule attribute changes the theorem, a declaration the context.
 const applyAttribute = (
   context: IsarContext,
   attribute: AttributeSource,
@@ -219,7 +210,6 @@ const applyAttribute = (
   }
 };
 
-// Thm.proof_attributes over a fact's theorems: each attribute sees what those before it declared.
 export const applyAttributes = (
   context: IsarContext,
   attributes: readonly AttributeSource[],
@@ -236,7 +226,6 @@ export const applyAttributes = (
     [context, []],
   );
 
-// The facts a command or a method cites, where the port keeps no declaration.
 export const getThms = (context: IsarContext, references: readonly FactReference[]): Thm[] =>
   references.flatMap((reference) => {
     const [declared, thms] = applyAttributes(

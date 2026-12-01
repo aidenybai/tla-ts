@@ -54,7 +54,6 @@ class BlastTermIte extends RewriterTpl {
   }
 }
 
-// The result comes with a reference.
 export const blastTermIte = (manager: AstManager, fml: number, maxInflation: number) => {
   const blaster = new BlastTermIte(manager, maxInflation, getNumExprs(manager, fml));
   const result = blaster.rewrite(fml);

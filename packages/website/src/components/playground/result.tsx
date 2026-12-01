@@ -72,8 +72,6 @@ interface ResultSkeletonProps {
   children: ReactNode;
 }
 
-// The outline of a result: a title and a verdict, then a title, a count, and the states. It
-// shows only if a check takes long enough to notice.
 const ResultSkeleton = (props: ResultSkeletonProps) => (
   <div
     role="status"

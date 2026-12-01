@@ -209,9 +209,6 @@ const findNullSelection = (nulls: NullSelection[] | undefined) =>
 
 const findNullError = (nulls: NullSelection[] | undefined) => findNullSelection(nulls)?.error;
 
-// The symbol that a name resolved to, by the expression that the resolution renamed to its key, so
-// that another resolution of the same module, as a second check of a spec makes, reads it as the
-// first did.
 const renamedSymbols = new WeakMap<Expression, ModuleSymbol>();
 
 export const KEY_SEPARATOR = "@";
@@ -1248,8 +1245,6 @@ const resolveDefinition = (
       isTaken &&
       !current.isPending &&
       (current.kind === "Definition" || current.kind === "Instance");
-    // SANY names a function declared RECURSIVE by its definition in the body, and any other by a parameter of its own.
-    // Generator#processFunction gives a function whose name is taken no such parameter, and its bound names only when a definition took the name.
     resolveExpression(
       definition.body,
       !isTaken
@@ -1423,7 +1418,6 @@ const isInstanceArityReported = (
   unit: Unit,
 ) => {
   if (!isReference(expression)) return false;
-  // A name without a ! names no instance, so no instance's count of arguments can be wrong.
   const name =
     expression.kind === "Subexpression"
       ? undefined
@@ -3286,8 +3280,6 @@ export const collectSemanticErrors = (units: SemanticUnit[], warnings: SanyError
   return errors;
 };
 
-// resolved holds the definitions whose bodies a pass resolved already, which the checks bind
-// without walking them.
 export const resolveModule = (
   module: Module,
   unit: ModuleUnit,

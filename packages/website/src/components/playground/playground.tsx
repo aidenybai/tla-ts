@@ -16,8 +16,6 @@ import {
 } from "./playground-panes";
 import { PlaygroundResult } from "./playground-result";
 
-// Runs as the page is parsed, before React loads. The page is built with one file, so a link to
-// another hides the built one.
 const SHARED_SCRIPT = `if (/[#&](file|code)=/.test(location.hash)) document.documentElement.dataset.shared = "";`;
 
 interface PartProps {

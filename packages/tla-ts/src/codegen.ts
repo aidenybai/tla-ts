@@ -145,8 +145,6 @@ const createGeneratedHelpers = () => ({
   expectFunction,
   tuple: createTuple,
   set: createEnumeratedSet,
-  // x \in S, or x \notin S where isNegated, for S an enumeration of strings, which holds a string x
-  // where it's one of them, without making S, and of any other x is what the set tells.
   inStrings: (value: Value, strings: string[], isNegated: boolean) =>
     (typeof value === "string"
       ? strings.includes(value)
@@ -225,9 +223,6 @@ let generatedHelpers: ReturnType<typeof createGeneratedHelpers> | undefined;
 
 let isCodeGenerationAllowed: boolean | undefined;
 
-// Hosts such as Cloudflare Workers, or a page whose CSP lacks 'unsafe-eval', throw an EvalError.
-// The most values a generated function takes as its parameters, which the call that makes it
-// spreads on the stack: far below the 65,534 that a function can take.
 const MAX_PARAMETERS = 10_000;
 
 const getIsCodeGenerationAllowed = () => {
@@ -424,8 +419,6 @@ const generateFunctionConstruction = (
     return `const ${domain} = ${set}; ${built} const ${isBeyond} = isBeyondBound(${domain}); const ${keys} = ${isBeyond} ? ${domain} : functionDomain(${domain}); if (${isBeyond}) cardinality(${domain}); const ${values} = []; ${generateLoop(generator, keys, element, store)} return ${isBeyond} ? ${builder}.createLazy(${domain}, ${builtContext}) : constructedFunction(${domain}, ${keys}, ${values});`;
   });
 
-// The strings of a set enumeration of string literals, such as {"a", "b"}, or undefined for any
-// other.
 const getStringLiterals = (elements: Expression[]) =>
   elements.every((element) => element.kind === "String")
     ? elements.map((element) => (element.kind === "String" ? element.value : ""))
@@ -485,8 +478,6 @@ const isDirectCall = (
   closure.params.every((param) => param.arity === 0) &&
   getCalledBody(expression, closure.body, environment) === undefined;
 
-// A name that an operator's body reads: one of its parameters, by index, or a LET definition, with
-// the names that its body sees, and whether the evaluation read it yet.
 interface HeadName {
   index: number | undefined;
   definition: { body: Expression; names: ReadonlyMap<string, HeadName> } | undefined;
@@ -496,7 +487,6 @@ interface HeadName {
 interface HeadNameRead {
   name: HeadName;
   isKeptLazy: boolean;
-  // How many reads of definitions the read is within.
   depth: number;
 }
 
@@ -508,36 +498,24 @@ interface HeadWalk {
 
 const NO_HEAD: OperatorHead = { reads: [], isTotal: false };
 
-// Whether generated code evaluates what an expression reads first in the place of its thunks,
-// which the differential mode turns off to compare a run with one that binds every argument and
-// definition as a thunk (see scripts/test262.ts).
 let isFirstReadPassed = true;
 
 export const setFirstReadPassed = (isPassed: boolean) => {
   isFirstReadPassed = isPassed;
 };
 
-// Where generated code evaluates first reads: in JS.tla's specs, as neither a trace nor coverage,
-// which read each evaluation, runs.
 const isStrictEnvironment = (environment: Environment) =>
   isFirstReadPassed &&
   environment.runtimeModules.size > 0 &&
   !environment.callStack &&
   !environment.coverage;
 
-// Whether a call passes an operator the values of its head's arguments: one of TLC's constant
-// operators.
 const isHeadCalled = (closure: Closure, environment: Environment) =>
   isStrictEnvironment(environment) &&
   closure.scope === undefined &&
   closure.params.every((param) => param.arity === 0) &&
   !isNonconstant(closure.body, environment);
 
-// Walks the start of an expression's evaluation, as the interpreter and generated code both run it,
-// recording the names that it reads, in order, before it does anything that can fail, and tells
-// whether nothing that it does after them can fail. A first read of a LET definition evaluates the
-// definition's body there, and a read kept lazy, as the function of an application is, keeps lazy
-// the reads within it.
 const walkHead = (
   expression: Expression,
   names: ReadonlyMap<string, HeadName>,
@@ -582,7 +560,6 @@ const walkHead = (
     case "Tuple":
       return walkEach(expression.elements);
     case "SetEnumeration":
-      // A set of more than one element compares its elements, which can fail.
       return walkEach(expression.elements) && expression.elements.length <= 1;
     case "FieldAccess":
       walkEach([expression.record]);
@@ -653,7 +630,6 @@ const walkApplyHead = (
     );
   }
   if (callee?.kind !== "Builtin") return false;
-  // A builtin that keeps its first argument lazy reads it first, kept lazy.
   if (callee.kept !== undefined && args.length === 2) {
     walkHead(args[0], names, walk, true);
     return false;
@@ -663,8 +639,6 @@ const walkApplyHead = (
   return false;
 };
 
-// The arguments that an operator's body reads first (see OperatorHead). A recursive operator reads
-// none of its own while its walk runs.
 export const getOperatorHead = (closure: Closure, environment: Environment): OperatorHead => {
   const code = getOperatorCode(closure, environment);
   if (code.head !== undefined) return code.head;
@@ -731,7 +705,6 @@ const generateArgumentBinding = (generator: Generator, argument: Expression, fra
       isLocallyResolved(argument) || substitute !== undefined
         ? undefined
         : findGlobalName(argument.name, environment);
-    // A definition that the check evaluated as it started has that value wherever it's read.
     const value =
       global?.kind === "Value"
         ? global.value
@@ -744,8 +717,6 @@ const generateArgumentBinding = (generator: Generator, argument: Expression, fra
       return addReference(generator, { kind: "Value", value, argument: undefined, isSelf: false });
     }
   }
-  // A field of a record that a local holds is read without fail, so it's bound as a value, and of
-  // any other value as a thunk, which fails as it's read.
   const record = argument.kind === "FieldAccess" ? argument.record : undefined;
   const local =
     record?.kind === "Identifier" &&
@@ -803,8 +774,6 @@ const generateApply = (
     }
     const environment = generator.environment;
     const code = addReference(generator, getOperatorCode(builtin, environment));
-    // The call evaluates the arguments that the operator reads first as their thunks would, but
-    // one that the operator reads kept lazy, where that could build a function another way.
     const reads = getOperatorHead(builtin, environment).reads;
     if (
       reads.length > 0 &&
@@ -1204,8 +1173,6 @@ export const generateEvaluator = (
   const body = generateExpression(generator, expression, frame);
   if (body === "reference0(context)") return getEvaluator(expression, environment);
   generatedHelpers ??= createGeneratedHelpers();
-  // An expression that reads more values than that, such as a tuple of a long string's code
-  // units, the interpreter evaluates.
   if (Object.keys(generatedHelpers).length + generator.references.length > MAX_PARAMETERS) {
     return undefined;
   }
@@ -1230,9 +1197,6 @@ const isSupportedLet = (expression: Expression & { kind: "Let" }, environment: E
       definition.kind === "Operator" && definition.params.length === 0 && !definition.isRecursive,
   );
 
-// The definitions of a LET that its body reads first, in the order it reads them, each before the
-// body reads any other name that it hasn't read or does anything else that can fail, whose values
-// the LET can evaluate in their thunks' place, as the body would evaluate them then.
 const getFirstDefinitions = (
   generator: Generator,
   expression: Expression & { kind: "Let" },
@@ -1280,9 +1244,6 @@ const generateLetDeclarations = (
 ) => {
   const first = getFirstDefinitions(generator, expression, bodyFrame);
   const locals = new Map(first.map((definition) => [definition, createLocal(generator)]));
-  // The thunks come first, as making one evaluates nothing, then the values in the order the body
-  // reads them, none of which reads one after it. Each value is declared before any of them, as a
-  // helper that the code of a thunk or of a value calls takes every local, read or not.
   const declarations = first.map((definition) => `let ${locals.get(definition)};`);
   const thunks = expression.definitions.map((definition) => {
     const local = locals.get(definition);
@@ -1397,8 +1358,6 @@ export const generateOperator = (
     inlined: [],
   };
   const parameters = closure.params.map((_param, index) => `binding${index}`);
-  // The code takes the values of the arguments that its head reads, as calls pass them, in the
-  // head's order, then the bindings of the others.
   const reads = getOperatorHead(closure, environment).reads;
   const values = reads.map((read) => `value${read.index}`);
   const lazyIndexes = closure.params.flatMap((_param, index) =>
@@ -1429,7 +1388,6 @@ export const generateOperator = (
     substitutions: new Map(),
     isDetached: true,
   };
-  // A loop rebinds each argument at each turn, so it reads the values it was passed as bindings.
   const loopStart = reads
     .map(
       (read, position) => `let ${loop.parameters[read.index]} = valueBinding(${values[position]});`,

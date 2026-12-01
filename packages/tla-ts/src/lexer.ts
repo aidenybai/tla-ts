@@ -472,7 +472,7 @@ const matchBasedNumber = (source: string, index: number, isTlapm = false) => {
   return end === index + 2 ? 0 : end - index;
 };
 
-// A call to a method stays optimized across lexers; a call to a per-call closure deopts on the next call.
+// V8 deoptimizes a call to a per-call closure on the next call, but not a call to a method.
 class Lexer {
   readonly tokens: Token[] = [];
   readonly source: string;
@@ -572,7 +572,6 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
   }
   const lineRest = /[^\n\r]*/y;
   const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
-  // Each name is one string object, so looking a name up in a scope compares pointers.
   const names = new Map<string, string>();
   const prefixLines = source.slice(0, headerMatch.index).split(/\r\n?|\n/);
   const lexer = new Lexer(

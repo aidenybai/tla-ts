@@ -1,15 +1,8 @@
-// JS.tla, split into its definitions, of which a compiled spec's runtime is made. The directory
-// holds JS.tla, the modules it extends, and parts, whose tables list the realm's properties.
-
 interface Definition {
   name: string;
   text: string;
   arity: number;
-  // A definition without parameters, or with an operator parameter, which TLA+ can't declare
-  // RECURSIVE, so the module defines it before its uses.
   isEager: boolean;
-  // Whether its first parameter is the state, which an operator on a group's objects takes and a
-  // pure helper doesn't.
   isStateful: boolean;
   group: string;
 }
@@ -28,15 +21,9 @@ export interface GeneratedDefinition {
 export interface Library {
   definitions: Map<string, Definition>;
   order: string[];
-  // The families of built-ins that CallBuiltin dispatches on.
   families: Family[];
-  // The words that reach each group of parts whose objects only its built-ins make: the names of
-  // its globals and of its constructors' own properties.
   triggers: Map<string, Set<string>>;
-  // The names that JS.tla's own operators use as property keys, such as toString and then.
   internalKeys: Set<string>;
-  // The realm's properties with a string key, by the intrinsic that holds each, as the property
-  // tables list them.
   properties: { owner: string; key: string }[];
   modules: Map<string, string>;
 }
@@ -46,7 +33,6 @@ const HEADER = /^([A-Z][A-Za-z0-9_]*)(?:\((.*)\))?\s*==/;
 const getHeader = (definition: string) =>
   definition.split("\n").find((line) => !line.startsWith("\\*")) ?? "";
 
-// The names that a definition reads.
 export const getDependencies = (text: string) => [
   ...new Set(
     text
@@ -63,8 +49,6 @@ const splitDefinitions = (text: string) =>
     .map((definition) => definition.trimEnd())
     .filter((definition) => HEADER.test(getHeader(definition)));
 
-// Parts that hold one kind of object each form a group: regular expressions, buffers and typed
-// arrays, and Temporal.
 const getGroup = (part: string) =>
   part.startsWith("83-regexp")
     ? "83-regexp"
@@ -74,9 +58,6 @@ const getGroup = (part: string) =>
         ? "89"
         : part;
 
-// The groups whose operators run only on objects that the group's own built-ins make, or on code
-// that a compiled script never has, so that a program that names none of the group's globals
-// reaches none of them.
 const GATED_GROUPS = [
   "77-json.tla",
   "79-proxy.tla",
@@ -94,15 +75,8 @@ const GATED_GROUPS = [
   "90-intl.tla",
 ];
 
-// String methods that make regular expressions, the methods of collections and arrays that give
-// iterators, whose helpers, such as every and map, a program may call, the methods that give
-// promises, Date's method that gives a Temporal.Instant, the methods that format through Intl,
-// Intl's DurationFormat, which reads a duration as Temporal does, and its DateTimeFormat, which
-// formats a time value through Temporal's patterns and Date's fields.
 const EXTRA_TRIGGERS = new Map([
   ["83-regexp", ["match", "matchAll", "replace", "replaceAll", "search", "split"]],
-  // A new context's realm, whose globals that JS.tla lacks are proxies of the host's that stop at
-  // each use.
   ["79-proxy.tla", ["createRealm"]],
   ["88-modules.tla", ["createRealm"]],
   ["81-iterator.tla", ["values", "keys", "entries"]],
@@ -122,21 +96,14 @@ const EXTRA_TRIGGERS = new Map([
   ["82-date.tla", ["DateTimeFormat"]],
 ]);
 
-// The prototypes that every generator's and built-in iterator's prototype chain reaches, whose
-// methods a program calls without naming any global.
 const ITERATOR_PROTOTYPES = new Set(["IteratorPrototype", "AsyncIteratorPrototype"]);
 
-// What JS.tla's parts give a library: the group of each definition that a part defines, the
-// words that reach each gated group, and the realm's properties with a string key, by the intrinsic
-// that holds each, as the property tables list them.
 export interface PartTables {
   groups: [name: string, group: string][];
   triggers: [group: string, words: string[]][];
   properties: { owner: string; key: string }[];
 }
 
-// JS.tla's texts that a library reads: JS.tla, the tables of its parts, and the modules it
-// extends by name, which a host without JS.tla's directory, such as a browser, is given.
 export interface JsTlaFiles {
   core: string;
   tables: PartTables;
@@ -160,13 +127,11 @@ const getPartTables = (files: [name: string, text: string][]): PartTables => {
     for (const match of part.text.matchAll(/GlobalLink\("[A-Za-z0-9_]+", N\("([^"]+)"\)\)/g)) {
       triggers.get(part.group)?.add(match[1]);
     }
-    // The globals that a table of names links, such as TypedArrayNames.
     for (const table of part.text.matchAll(/^[A-Z][A-Za-z0-9]*Names ==\n?((?:.*\n)*?)(?=^\S)/gm)) {
       for (const match of table[1].matchAll(/"([A-Z][A-Za-z0-9]*)"/g)) {
         triggers.get(part.group)?.add(match[1]);
       }
     }
-    // A constructor's own properties, such as Promise.resolve.
     for (const match of part.text.matchAll(
       /\b(?:M|G)\("([A-Za-z0-9_]+)", SV\("([^"]+)"\), "([A-Za-z0-9]+)"/g,
     )) {
@@ -174,8 +139,6 @@ const getPartTables = (files: [name: string, text: string][]): PartTables => {
         triggers.get(groupOf.get(`${match[3]}Builtin`) ?? "")?.add(match[2]);
       }
     }
-    // The iterator prototypes' methods and accessors, such as map, Symbol.dispose and
-    // Symbol.toStringTag, by the word that names each.
     for (const match of part.text.matchAll(
       /\b(?:M|G)\("([A-Za-z]+)", (?:SV\("([^"]+)"\)|Sym([A-Za-z]+)), "([A-Za-z0-9]+)"/g,
     )) {
@@ -200,7 +163,6 @@ const getPartTables = (files: [name: string, text: string][]): PartTables => {
         owner: "GlobalObject",
         key: match[1],
       })),
-      // The globals that a table of names links: the native errors and the typed arrays.
       ...[
         ...part.text.matchAll(
           /^(?:NativeErrors|[A-Z][A-Za-z0-9]*Names) ==\n?((?:.*\n)*?)(?=^\S)/gm,
@@ -274,16 +236,12 @@ export const createLibrary = (files: JsTlaFiles): Library => {
 const getUnits = (text: string) =>
   `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
 
-// N and SV of a literal name as the code units that ESNames's table gives it, which spares a spec
-// building the table of every name JS.tla uses.
 export const foldNames = (text: string) =>
   text.replace(/\b(N|SV)\("((?:[^"\\]|\\.)*)"\)/g, (_, operator: string, literal: string) => {
     const units = getUnits(JSON.parse(`"${literal}"`));
     return operator === "N" ? units : `Str(${units})`;
   });
 
-// JS.tla's definitions that a compiled spec has no use for: SV, whose literal uses the module
-// folds, and the test262 harness's entry points, which run the interpreter on parse nodes.
 const UNUSED = new Set(["SV", "HarnessResult", "RunFrom", "RunModuleFrom"]);
 
 const getParameters = (arity: number) =>
@@ -292,8 +250,6 @@ const getParameters = (arity: number) =>
 const getStub = (definition: Definition) =>
   `${definition.name}(${getParameters(definition.arity)}) ==\n  Assert(FALSE, "tla-ts can't run ${definition.name}, which a compiled spec leaves out of JS.tla")`;
 
-// The operators of the runtime that a program's code takes the place of, which the runtime
-// defines as stops and a config overrides with the program's, by their parameters.
 export const HOOKS = new Map([
   ["CallCode", "s, f, ctx, args, id"],
   ["LoopIteration", "s, ctx, loop, v"],
@@ -318,11 +274,6 @@ export const HOOKS = new Map([
   ["ModuleDeclarations", "s, ctx, node"],
 ]);
 
-// The module ESRuntime: every JS.tla definition, with the overrides in place of JS.tla's and a
-// stub that stops the check in place of each operator in cut. A compiled program's code takes the
-// place of the hooks, so that one runtime serves every program. They are definitions rather than
-// operator constants, whose arguments' levels SANY's checks would trace through every operator
-// that calls them.
 export const assembleRuntime = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
@@ -351,16 +302,13 @@ export const assembleRuntime = (
         (hook) =>
           `${hook[0]}(${hook[1]}) == Assert(FALSE, "tla-ts can't run ${hook[0]} without a program")`,
       ),
-      // TLC computes the level of each definition without parameters by walking the bodies of
-      // the operators it applies, along every path, so Init reaches the program only through
-      // an operator argument, whose body TLC doesn't walk.
+      // TLC's level check walks every operator body it applies, but not an operator argument's.
       "ApplyTo(F(_), x) == F(x)",
       ...recursive.map(
         (definition) =>
           `RECURSIVE ${definition.name}(${Array.from({ length: definition.arity }, () => "_").join(", ")})`,
       ),
       ...copied.filter((definition) => definition.isEager).map((definition) => definition.text),
-      // An override without parameters comes before the operators, which TLA+ reads in order.
       ...[...replaced.values()]
         .filter((definition) => definition.arity === 0)
         .map((definition) => definition.text),
@@ -375,9 +323,6 @@ export const assembleRuntime = (
   );
 };
 
-// The locale-sensitive methods that JS.tla runs as ECMA-402 does, through HostIntl: those that
-// format a Number, a BigInt, or a Date or compare strings, and those that call their elements' or
-// their own.
 const LOCALE_FORMATTING = [
   ["Number", "toLocaleString"],
   ["BigInt", "toLocaleString"],
@@ -390,9 +335,6 @@ const LOCALE_FORMATTING = [
   ["Date", "toLocaleTimeString"],
 ];
 
-// A program's CallBuiltin, which runs the built-ins of the families given and stops at the others
-// and at the methods in stoppedMethods, but for Temporal's, which format through HostDateFormat,
-// and those of LOCALE_FORMATTING.
 export const getCallBuiltin = (
   name: string,
   families: readonly Family[],

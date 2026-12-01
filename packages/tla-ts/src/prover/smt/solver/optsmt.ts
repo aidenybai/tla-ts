@@ -11,8 +11,6 @@ import { RefVector } from "./ref-vector";
 import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
 import type { TacticEnvironment } from "./tactic";
 
-// The initial budget is the one of the bounded nlsat run in nla_core; the known proofs of
-// unboundedness need 4k to 23k.
 const UNBOUNDED_CHECK_RLIMIT = 100000;
 const UNBOUNDED_CHECK_ROUNDS = 8;
 const MAX_ONE_SIDED_ROUNDS = 16;
@@ -39,7 +37,6 @@ class GeometricStep {
   private stepIncs = 0;
   value = Rational.one;
 
-  // A round that cannot grow uses step one but keeps both counters.
   update(canIncrease: boolean) {
     if (!canIncrease) {
       this.value = Rational.one;
@@ -61,8 +58,6 @@ class GeometricStep {
   }
 }
 
-// A region excludes the objective values at or below its bound, so a certificate over the region
-// lifts to the whole search space with the values every enclosing cut discarded.
 class ObjectiveSearch {
   private excludedUpper = InfEps.minusInfinity;
   private regions: InfEps[] = [];
@@ -103,7 +98,6 @@ class ObjectiveSearch {
   }
 }
 
-// The pushes that try bounds such as obj >= best + step, which may be infeasible.
 class ScopedPushes {
   size = 0;
 
@@ -203,14 +197,12 @@ export class Optsmt {
     this.lower[index] = this.lower[index].withRationalBound(value);
   }
 
-  // A model callback can reset the bound to infinity, which does not refine its exact value.
   updateUpperBound(index: number, value: InfEps) {
     this.upper[index] = value.isFinite()
       ? this.upper[index].withRationalBound(value)
       : new ObjectiveValue(value);
   }
 
-  // A finite, unattained limit that nlsat certified.
   hasOpenBound(index: number) {
     return this.lower[index].exact !== null && this.lower[index].hasInfinitesimal();
   }
@@ -259,8 +251,6 @@ export class Optsmt {
     const lower = this.getLower(index);
     const exact = this.lower[index].exact;
     if (exact !== null && !this.manager.am.isRational(exact)) {
-      // The SMT core cannot use a root numeral, so the defining equation and its isolating
-      // interval stand for it.
       const constraint = mkAlgebraicEq(this.manager, this.objs.items[index], exact);
       this.pinned.push(constraint);
       solver.assertExpr(constraint);
@@ -291,7 +281,6 @@ export class Optsmt {
     while (manager.limit.inc()) {
       status = solver.check();
       if (status === L_TRUE) {
-        // Once a finite cap is known, the search refines it without more probes.
         const maximized = solver.maximizeObjective(
           index,
           this.params.isDualBounds && !isInt,
@@ -309,8 +298,6 @@ export class Optsmt {
           break;
         }
         step.update(isInt && this.lower[index].isFinite());
-        // A real objective may improve forever without refuting an upper bound, so a streak of
-        // improvements tries to prove it unbounded, with a budget and retries that back off.
         if (isInt || search.upper.isFinite()) climbRounds = 0;
         else if (this.params.isNlsat && ++climbRounds >= unboundedCheckRounds) {
           climbRounds = 0;
@@ -321,7 +308,6 @@ export class Optsmt {
           }
           if (unboundedCheckRlimit <= 0xffffffff / 2) unboundedCheckRlimit *= 2;
         }
-        // An unvalidated hint gives a blocker beyond any model, so the model's value steps instead.
         if (
           !isLastBoundValid ||
           step.value.compare(Rational.one) > 0 ||
@@ -330,12 +316,8 @@ export class Optsmt {
           bound = enterRegion(objective);
         lastObjective = objective;
         if (bound === lastBound) {
-          // The model's value may beat the relaxation where nonlinear terms, mod or to_int hide
-          // part of the feasible region from it.
           if (this.lower[index].isFinite() && this.getLower(index).compare(objective) > 0)
             bound = solver.mkGe(index, this.getLower(index));
-          // An objective infinitesimally above the previous strict bound is not an optimum: the
-          // relaxation could not leave the bound, so the search steps beyond it.
           if (bound === lastBound && objective.epsilon.isPositive()) bound = enterRegion(objective);
           if (bound === lastBound) break;
         }
@@ -355,7 +337,6 @@ export class Optsmt {
         search.refuteRegion();
         this.upper[index] = new ObjectiveValue(search.upper);
       }
-      // After the model-derived step, a refuted region does not make the model's value optimal.
       if (
         ((status === L_FALSE && !isLastBoundValid) || status === L_UNDEF) &&
         !isInt &&
@@ -373,7 +354,6 @@ export class Optsmt {
     scopes.reset();
     if (status === L_FALSE && this.model === null) return L_FALSE;
     if (!manager.limit.inc() || status === L_UNDEF) return L_UNDEF;
-    // Without a model value the lower bound is still -oo, which is no optimum.
     if (!this.lower[index].isFinite() && this.getLower(index).isNegative()) return L_UNDEF;
     if (this.lower[index].exact === null) this.upper[index] = this.lower[index];
     return L_TRUE;
@@ -383,8 +363,6 @@ export class Optsmt {
     return [...this.optSolver.getAssertions()];
   }
 
-  // Projects the feasible nlsat regions onto the objective, within a resource budget; the bounds
-  // the climb pushed hold in the current model.
   private proveUnboundedAbove(index: number, rlimit: number) {
     if (!this.lower[index].isFinite()) return false;
     const engine = new NlsatOpt(this.manager, this.environment);
@@ -424,9 +402,6 @@ export class Optsmt {
     return L_TRUE;
   }
 
-  // Maximizes the objective over the nlsat cells of the assertions within [lower, upper]. An
-  // irrational optimum keeps its exact value with outward rational brackets, and an open limit
-  // is sup - epsilon.
   private optimizeNlsatCells(index: number, upper: InfEps) {
     if (!this.lower[index].isFinite()) return NLSAT_NO_RESULT;
     const optimized = new NlsatOpt(this.manager, this.environment).maximize(
@@ -449,7 +424,6 @@ export class Optsmt {
       return NLSAT_CERTIFIED;
     }
     if (certified?.isOpen === true) {
-      // The model is a feasible witness below the limit.
       this.model = model;
       const lower = InfEps.of(certified.lower, Rational.minusOne);
       this.setBest(index, lower);
@@ -476,8 +450,6 @@ export class Optsmt {
     return NLSAT_INCOMPLETE;
   }
 
-  // Searches [lower, upper] when the arithmetic cannot push a real objective: obj > lower proves
-  // lower optimal when unsatisfiable, and obj >= (lower + upper) / 2 halves the gap.
   private bisect(index: number, initialUpper: InfEps) {
     const manager = this.manager;
     const solver = this.optSolver;
@@ -511,7 +483,6 @@ export class Optsmt {
       if (status === L_TRUE) {
         const model = this.model;
         if (model === null) break;
-        // An algebraic model value is no numeral, so the bound it satisfies stands for it.
         const evaluated = model.eval(this.objs.items[index], false);
         const numeral = manager.isNumeral(evaluated) ? manager.getRationalValue(evaluated) : null;
         manager.decRef(evaluated);
@@ -534,8 +505,6 @@ export class Optsmt {
     return result === L_TRUE || lower.equals(upper) ? L_TRUE : L_UNDEF;
   }
 
-  // Whether objective index still has the supremum +oo under the current assertions, with a
-  // feasible witness from the search; all objective bounds are restored afterwards.
   private reachesInfinity(index: number) {
     const lower = [...this.lower];
     const upper = [...this.upper];
@@ -543,11 +512,9 @@ export class Optsmt {
     const model = this.model;
     this.lower[index] = ObjectiveValue.minusInfinity;
     this.upper[index] = ObjectiveValue.infinity;
-    // geometricSearch reports infeasibility only without a model.
     this.model = null;
     const solver = this.optSolver;
     solver.push();
-    // The objective is known to be unbounded, so one climb round precedes the proof.
     const status = this.geometricSearch(index, 1);
     solver.pop(1);
     const isUnbounded = status === L_TRUE && !this.upper[index].isFinite();
@@ -567,10 +534,6 @@ export class Optsmt {
     return value;
   }
 
-  // Objective unbounded is +oo, so objective index takes L = lim_{c -> +oo} sup { f : F, u > c }.
-  // A threshold t with F, f >= t keeping u unbounded has t <= L; one with F, f > t leaving u
-  // bounded has L <= t. Thresholds come from model values and the relaxation's hints; a limit of
-  // +-oo is never certified, and without a deciding threshold f keeps the interval [lo, hi].
   lexAfterUnbounded(unbounded: number, index: number) {
     if (!this.params.isLexAfterUnbounded) return L_TRUE;
     const manager = this.manager;
@@ -580,7 +543,6 @@ export class Optsmt {
     let lower = InfEps.minusInfinity;
     let upper = InfEps.infinity;
     let candidate: Rational | null = null;
-    // f > lower keeps u unbounded, so lower is no limit unless upper closes in.
     let isAboveLowerFeasible = false;
     let best: ProtoModel | null = null;
     const step = new GeometricStep();
@@ -635,7 +597,6 @@ export class Optsmt {
       const reached = this.reachesInfinity(unbounded);
       let hint: InfEps | null = null;
       if (reached.status === L_TRUE && solver.check() === L_TRUE) {
-        // The relaxation's largest value of f under the trial is only a threshold to check.
         const maximized = solver.maximizeObjective(index, false, false);
         if (maximized.result.isBoundValid && maximized.result.hint.isFinite())
           hint = maximized.result.hint;

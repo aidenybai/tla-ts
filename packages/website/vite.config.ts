@@ -36,24 +36,17 @@ const BENCHMARK_ROW =
 
 const getFileName = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
-// The site's programs, the examples and the playground's files, by absolute path.
 const getProgramPaths = () =>
   globSync([...EXAMPLE_PATHS, ...PLAYGROUND_PATHS], {
     cwd: fileURLToPath(new URL(".", import.meta.url)),
   }).map((path) => fileURLToPath(new URL(path, import.meta.url)));
 
-// JS.tla's runtime, which the build prepares once, from the host it records, for the files it
-// compiles ahead of time.
 let jsTlaRuntime: JsTlaRuntime | undefined;
 const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(getJsTlaHost())));
 
 const compileOnJsTla = (source: string, fileName: string) =>
   getJsTlaCompilation(source, fileName, getJsTlaRuntime(), getPackageFiles());
 
-// The code that builds a source, from the code of an expression of its text: each distinct style
-// once, and each run of tokens of one style as its text with the style's number. JS.tla's code of
-// a program runs to a thousand lines, whose tokens each with its own style would be most of what a
-// page loads.
 const packSource = (source: Source, code: string) => {
   const styles: string[] = [];
   const lines = source.lines.map((tokens) => {
@@ -70,8 +63,6 @@ const packSource = (source: Source, code: string) => {
   return `((styles) => ({ code: ${code}, lines: ${JSON.stringify(lines)}.map((line) => line.map((run) => ({ content: run[0], style: styles[run[1]] }))) }))([${styles.join(",")}])`;
 };
 
-// An example as the home page shows it before it runs, whose TLA+ the page loads with the
-// playground's compilation of the file, as the TLA+ of a program on React runs to megabytes.
 const getExample = (
   path: string,
   highlight: Awaited<ReturnType<typeof createHighlighter>>,
@@ -91,9 +82,6 @@ const maskText = (text: string) =>
     .replace(/\d/g, "0")
     .replace(/[^\sa0]/g, ".");
 
-// The shape of the rows that the playground shows of a file's TLA+, with their text masked: a
-// line as its number and tokens, split by tabs, a comment after an empty cell, and a fold's count
-// of lines after a plus. The playground draws it while its compiler loads.
 const getOutline = (path: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) => {
   const compiled = compileOnJsTla(readFileSync(path, "utf8").trim(), getFileName(path));
   return getOutputRows({
@@ -209,8 +197,6 @@ const JS_TLA_DIRECTORY = fileURLToPath(new URL("../tla-ts/ecmascript", import.me
 
 const JS_TLA_HOST = "js-tla-host.json";
 
-// The host that the page prepares JS.tla's runtime from, as JSON, which Node records, with a stack
-// deep enough to start JS.tla's realm, from a bundle of tla-ts's script, as tla-ts's scripts run.
 const recordJsTlaHost = () => {
   const directory = fileURLToPath(new URL("./node_modules/.js-tla-host/", import.meta.url));
   const steps = [
@@ -239,11 +225,8 @@ const recordJsTlaHost = () => {
   return readFileSync(join(directory, JS_TLA_HOST), "utf8");
 };
 
-// The file of the host that this process recorded, which the build's prerender servers, which
-// load this config again, read rather than record it again.
 const RECORDED_HOST = "TLA_TS_JS_TLA_HOST";
 
-// The host, recorded once a process.
 let jsTlaHost: string | undefined;
 const getJsTlaHost = () => {
   const recorded = process.env[RECORDED_HOST];
@@ -251,8 +234,6 @@ const getJsTlaHost = () => {
   return jsTlaHost;
 };
 
-// The page fetches the host beside its scripts: a build writes it, and a dev server records it
-// when the page first asks.
 const hostFile = (): Plugin => ({
   name: "js-tla-host",
   configureServer(server) {
@@ -270,8 +251,6 @@ const COMPILATIONS = "virtual:compilations";
 const COMPILATION = "virtual:compilation/";
 const INITIAL_FILE_NAME = "likes.ts";
 
-// Every example compiled ahead of time. The playground's first file ships with the page, and
-// each other file is a chunk of its own, fetched when it is opened.
 const compilations = (): Plugin => ({
   name: "compilations",
   resolveId: (id) => (id === COMPILATIONS || id.startsWith(COMPILATION) ? `\0${id}` : undefined),
@@ -308,12 +287,10 @@ const compilations = (): Plugin => ({
   },
 });
 
-// The packages that the site's programs import, from the root's node_modules.
 const PACKAGES = ["react", "react-dom"];
 
 const PACKAGE_FILES = "virtual:package-files";
 
-// Every file of the packages, by its path from the root.
 const getEveryPackageFile = () =>
   new Map(
     PACKAGES.flatMap((name) => {
@@ -330,11 +307,6 @@ const getEveryPackageFile = () =>
     }),
   );
 
-// The files of the packages that compiling the site's programs reads, which the page passes as the
-// files that a program runs on, as a browser has no file system: the files that JS.tla loads as
-// Node's resolution finds them, and those that their resolution and the names of their exports
-// read. The rest, such as React's development builds and react-dom's client, no program loads.
-// Each program compiles on these as on every file of the packages, which the build checks.
 const readPackageFiles = () => {
   const files = getEveryPackageFile();
   const read = new Set<string>();
@@ -380,7 +352,6 @@ const readPackageFiles = () => {
   return loaded;
 };
 
-// The files, read once a process.
 let packageFileMap: Map<string, string> | undefined;
 const getPackageFiles = () => (packageFileMap ??= readPackageFiles());
 
@@ -395,8 +366,6 @@ const packageFiles = (): Plugin => ({
 
 const TYPESCRIPT_LIBRARIES = "virtual:typescript-libraries";
 
-// Every declaration file of TypeScript's library, as a project's options may name any of them, as its
-// target's default library does.
 const getLibraries = (directory: string) =>
   new Map(
     readdirSync(directory)
@@ -431,7 +400,6 @@ const logoFiles = (): Plugin => ({
   },
 });
 
-// Each route but / is built from the HTML file of its name.
 const ROUTES = ["/playground"];
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
@@ -457,7 +425,6 @@ const pages = (): Plugin => ({
     order: "post",
     async handler(html, context) {
       if (context.server) return html;
-      // Its own cache, so a build does not overwrite the modules a running dev server serves.
       const server = await createServer({
         server: { middlewareMode: true },
         appType: "custom",
@@ -470,8 +437,6 @@ const pages = (): Plugin => ({
       const page = Object.values(context.bundle ?? {}).find(
         (chunk) => chunk.type === "chunk" && chunk.facadeModuleId?.endsWith(pageFile),
       );
-      // The entry imports the route's page by its path, so the page's chunks are named here to
-      // load beside the entry, not after it.
       const preloads = (page?.type === "chunk" ? [page.fileName, ...page.imports] : [])
         .map((fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`)
         .join("");
@@ -479,7 +444,6 @@ const pages = (): Plugin => ({
         .replace("</head>", `${preloads}</head>`)
         .replace(STYLESHEET, (link, fileName) => {
           const styles = context.bundle?.[fileName];
-          // The styles ride in the HTML, so the first paint does not wait on a second request.
           return styles?.type === "asset" ? `<style>${styles.source}</style>` : link;
         })
         .replace(EMPTY_ROOT, `<div id="root">${prerender.getHtml(route)}</div>`);

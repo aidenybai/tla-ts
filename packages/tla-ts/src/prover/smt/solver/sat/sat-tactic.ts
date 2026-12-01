@@ -10,7 +10,6 @@ import { Goal2Sat } from "./goal2sat";
 import { Sat2GoalConverter, sat2goal } from "./sat2goal";
 import { Solver } from "./solver";
 
-// With a theory factory, the sat solver runs the euf solver of sat.euf as its extension.
 export const createSatTactic =
   (
     manager: AstManager,

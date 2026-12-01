@@ -173,7 +173,6 @@ export const printModel = (
           }
         : formatExpr(manager, environment, interp.elseExpr, interp.arity, "x");
     const varNames = formatted.names.map((name) => mkText(name));
-    // The port's declarations of division by zero leave out their domain, the sort of their range.
     const domainSorts =
       funcDecl.domain.length === interp.arity
         ? funcDecl.domain

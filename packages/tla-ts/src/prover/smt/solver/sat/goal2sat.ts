@@ -52,7 +52,6 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
   euf: EufSolver | null = null;
   isInitialized = false;
 
-  // A theory factory puts goal2sat in sat.euf mode, where atoms go to the euf solver.
   constructor(
     private manager: AstManager,
     private solver: Solver,

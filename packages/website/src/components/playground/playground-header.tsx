@@ -14,8 +14,6 @@ import { DropdownMenu } from "@/components/ui/dropdown-menu";
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad/;
 
-// Runs as the page is parsed, before React loads. The page is built with the Mac shortcut, so
-// other systems get their key before the first paint.
 const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) document.currentScript.previousElementSibling.querySelector("kbd").textContent = "Ctrl ↵";`;
 
 interface HeaderProps {
@@ -62,8 +60,6 @@ export const PlaygroundSettings = () => {
   );
 };
 
-// Runs right after the built file's name, and writes the name of the file a link carries in its
-// place, so the name's button has its width from the first paint.
 const SHARED_NAME_SCRIPT = `{const shared = new URLSearchParams(location.hash.slice(1)); const name = shared.get("file") ?? (shared.has("code") ? "example.ts" : null); if (name !== null) document.currentScript.previousElementSibling.textContent = name;}`;
 
 export const PlaygroundFiles = () => {

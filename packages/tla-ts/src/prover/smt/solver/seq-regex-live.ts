@@ -138,7 +138,6 @@ export class LiveStates {
     return index < search.liveFrontier.length;
   }
 
-  // The root is yielded first: liveness reaches it last, but callers search in this order.
   private getLive(search: LiveSearch, index: number) {
     const root = search.rootId;
     const states = this.states.items;

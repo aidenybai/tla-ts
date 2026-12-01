@@ -172,7 +172,6 @@ const evaluatePrimed = (expression: Expression, context: Context) => {
   }
 };
 
-// Tool#enabledUnchanged evaluates the second side in s1 with TLCState.Empty under EvalControl.Primed, where a LazyValue's cache serves it.
 const holdsEnabledUnchanged = (expression: Expression, context: Context) => {
   try {
     const before = evaluate(expression, toEmptyContext(context));
@@ -246,7 +245,6 @@ const getRuntimeVariableIndex = (
     const letScope = bindDefinitions(expression.definitions, getContext(run, scope, partial));
     return getRuntimeVariableIndex(expression.body, letScope, partial, run, isPrimed);
   }
-  // SymbolNodeValueLookupProvider#getVar looks a declaration up through its SubstInNode, which a LET instance with parameters applies as an operator.
   if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
     const closure = getSubstituteClosure(expression, scope);
     if (!closure) return undefined;
@@ -366,11 +364,6 @@ export const hasBranches = (
   return getChildren(expression).some((child) => hasBranches(child, environment, visited));
 };
 
-// Whether a conjunct after the first of some conjunction in an action branches. Once every
-// variable is assigned, Tool#getNextStates evaluates the rest of a conjunction as a boolean, which
-// stops at the first disjunct or witness that holds, where Tool#enabled still tries each branch
-// in turn until one takes a step, so ENABLED reaches code there that Next doesn't. Both evaluate a
-// guard, an assignment, UNCHANGED and the condition of an IF or CASE alike.
 export const hasLateBranches = (expression: Expression, environment: Environment) => {
   const isValue = (operand: Expression) =>
     (operand.kind === "Apply" &&
@@ -389,10 +382,8 @@ export const hasLateBranches = (expression: Expression, environment: Environment
     if (name === undefined || isValue(inner)) return undefined;
     return isLocallyResolved(inner) ? locals.get(name) : getDefinition(name, environment);
   };
-  // A LET definition sees the definitions around it, and a module's definition none of them.
   const getCalledLocals = (inner: Expression, locals: Map<string, Definition>) =>
     isLocallyResolved(inner) ? locals : new Map<string, Definition>();
-  // The parts of an action that the runner walks as actions themselves.
   const getParts = (inner: Expression): Expression[] => {
     switch (inner.kind) {
       case "And":
@@ -424,7 +415,6 @@ export const hasLateBranches = (expression: Expression, environment: Environment
           ...inner.definitions.map((definition) => [definition.name, definition] as const),
         ])
       : locals;
-  // An operator argument's call and a lazy function's application may branch, unlike a value.
   const isBranching = (
     inner: Expression,
     locals: Map<string, Definition>,
@@ -575,7 +565,6 @@ const compileConjunction = (
         if (!state) return;
         let unchanged: State | undefined;
         for (const variable of conjunct.variables) {
-          // Tool#enabledUnchanged evaluates the variable, which fails where ENABLED runs on a partial state.
           const value =
             state[variable.index] ?? evaluate(variable.expression, getContext(run, scope, current));
           const assigned = (unchanged ?? current)[variable.index];
@@ -734,7 +723,6 @@ const compileFunctionAction = (
     if (lambda === undefined && !isFunctionValue(value)) {
       throw createRunError(run, getNonFunctionMessage(run, value, expression));
     }
-    // Kept inline: sharing replay's helper for these lines cost 1.4% per lazy action.
     const argument =
       expression.args.length === 1
         ? evaluate(expression.args[0], context)
@@ -968,7 +956,7 @@ const compileIdentifier = (
   let calledRunner: Runner | undefined;
   return (run, scope, partial, action, isFixed, onComplete) => {
     const binding = lookupScope(scope, expression.name);
-    // Tool#getNextStatesAppl takes a LET definition's literal body as a value, where Tool#enabled enters it.
+    // TLC's getNextStates takes a LET definition's literal body as a value, where enabled enters it.
     if (
       binding?.kind === "Thunk" &&
       !binding.isReleased &&
@@ -996,7 +984,6 @@ const compileIdentifier = (
       );
       return;
     }
-    // Tool#getNextStatesAppl enters the LazyValue that Tool#getOpContext binds a literal argument to.
     if (binding?.kind === "Value" && binding.argument !== undefined) {
       throw createRunError(run, getRelationMessage(run, binding.argument));
     }
@@ -1456,7 +1443,7 @@ const compileAction = (
         body(run, scope, partial, action, isFixed, (nextPartial, nextAction) => {
           const context = getContext(run, scope, nextPartial);
           if (!run.isEnabled) {
-            // Tool#getNextStates evaluates a CHANGED item in s1 with TLCState.Empty, and Tool#enabled with TLCState.Null.
+            // TLC evaluates CHANGED items with TLCState.Empty in getNextStates, TLCState.Null in enabled.
             const isSame =
               (indexes && isUnchangedState(indexes, context.state, nextPartial)) ??
               isReceiverEqual(

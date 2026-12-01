@@ -8,7 +8,6 @@ import { getBackendVerdict, isSmtScript } from "./tlapm";
 
 const backend = process.argv[2];
 const text = readFileSync(process.argv[3], "utf8");
-// The oracle runs each backend with no time limit of its own.
 const options = { timeLimitMs: Infinity };
 
 // The oracle records Z3's stdout followed by its stderr.

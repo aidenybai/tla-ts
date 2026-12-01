@@ -29,8 +29,6 @@ const SIMPLIFIED_FAMILIES = [
   FAMILY_FPA,
 ];
 
-// Rewrites with mk_simplified_app, which has the theory rewriters but none of th_rewriter's
-// extras, and substitutes the cofactor atom by true or false.
 class CofactorRewriter extends RewriterTpl {
   private atom = -1;
   private isNegated = false;
@@ -121,7 +119,6 @@ class CofactorElimTermIte {
     );
   }
 
-  // The term if-then-else condition of least depth, then most occurrences, preferring equalities.
   private getBest(expr: number) {
     const manager = this.manager;
     const occs = new ObjMap<number>((key) => manager.hashes[key]);
@@ -215,7 +212,6 @@ class CofactorElimTermIte {
     );
   }
 
-  // The result comes with a reference, which the caller releases.
   apply(root: number) {
     const manager = this.manager;
     const frames = [{ expr: root, isFirst: true }];

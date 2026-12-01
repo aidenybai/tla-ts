@@ -396,7 +396,6 @@ interface CheckResult {
   fdSolver: FdSolver | undefined;
   satSolver: IncSatSolver | undefined;
   core: number[] | undefined;
-  // check_sat_result::reason_unknown, where the port tracks it.
   reasonUnknown?: string;
   isHoldingSolver: boolean;
   heldSolver: SolverParts | undefined;
@@ -428,7 +427,6 @@ interface ScriptState {
   implications: number[];
   assertionTexts: string[];
   objectives: OptObjective[];
-  // The objective of each soft constraint, in the order they were asserted.
   softTrail: number[];
   optimizer: OptContext | undefined;
   checkedObjectives: number;
@@ -437,10 +435,7 @@ interface ScriptState {
   isProofsEnabled: boolean | undefined;
   isIncremental: boolean;
   hasChecked: boolean;
-  // The datalog context of the declare-rel, declare-var, rule and query commands.
   datalog: DatalogContext | undefined;
-  // combined_solver's incremental smt kernel, which keeps one context across the checks, or
-  // undefined while Z3 has made no such kernel.
   kernel: SmtKernel | undefined;
   satSolver: IncSatSolver | undefined;
   fdSolver: FdSolver | undefined;
@@ -452,7 +447,6 @@ interface ScriptState {
   tacticModel: ProtoModel | undefined;
   lastAssertions: RefVector;
   isLastAssertionsValid: boolean;
-  // The solver takes the flag of models when it is made, and only produce-models changes it.
   isSolverProducingModels: boolean;
 }
 
@@ -568,7 +562,6 @@ export const runSmtlibScript = (
     );
   const getOptOptions = () => {
     const parameters = settings.parameters;
-    // symba and farkas run on the infinitesimal arithmetic solver, which is not ported.
     if ((parameters.get("opt.optsmt_engine") ?? "basic") !== "basic")
       throw new SmtUnsupportedError("the option :opt.optsmt_engine");
     return {
@@ -638,7 +631,6 @@ export const runSmtlibScript = (
       print(getVerdict(status));
       return true;
     } catch (error) {
-      // The unported parts of optimization keep the answer of the hard constraints.
       if (error instanceof SmtUnsupportedError) {
         resetOptimizer();
         return false;
@@ -664,7 +656,6 @@ export const runSmtlibScript = (
     state.optimizer?.release();
     state.optimizer = undefined;
   };
-  // The port keeps answering with the smt kernel where it lacks a piece of the logic's strategy.
   const checkWithStrategy = (tactic: Tactic, goal: Goal) => {
     try {
       const checked = checkSatUsing(tactic, goal);
@@ -673,7 +664,6 @@ export const runSmtlibScript = (
         for (const form of goal.forms.items) state.lastAssertions.push(form);
         state.isLastAssertionsValid = true;
       }
-      // tactic2solver keeps the goal's model converter until its next check.
       decConverterRefs(state.manager, state.tacticConverters);
       state.tacticConverters = goal.converters;
       goal.converters = [];
@@ -690,7 +680,7 @@ export const runSmtlibScript = (
       goal.release();
     }
   };
-  // tactic2solver cleans its tactic before the goal is built and again before it is freed.
+  // Z3's tactic2solver cleans its tactic before the goal is built and again before it is freed.
   const solveWithStrategy = (strategy: string) => {
     releaseTacticResult();
     try {
@@ -750,7 +740,6 @@ export const runSmtlibScript = (
   });
   const checkFdSolver = (fdSolver: FdSolver, extra: number[]) => {
     const result = fdSolver.check(extra);
-    // cmd_context::check_sat counts a step to see whether the limit stopped a search that gave up.
     if (result === L_UNDEF) state.manager.limit.inc();
     return {
       result,
@@ -778,9 +767,6 @@ export const runSmtlibScript = (
     clearCheck();
     const deadline = Date.now() + options.timeLimitMs;
     state.manager.limit.restart(deadline);
-    // opt::context::optimize answers as the search of the hard constraints does: once they are
-    // satisfiable, optsmt and maxsmt only improve the model. The unported parts of optimization
-    // only get that answer.
     if (state.objectives.length > 0 && optimize(extra, end)) return;
     const strategy = state.strategy;
     if (strategy === undefined) {
@@ -821,7 +807,6 @@ export const runSmtlibScript = (
           : isFromTactic
             ? { ...solveWithStrategy(strategy), core: undefined }
             : kernel;
-      // solver::check_sat and cmd_context::check_sat each count a step for an unknown answer.
       if (fdSolver === undefined && !isOptimizing && solved.result === L_UNDEF) {
         manager.limit.inc();
         manager.limit.inc();
@@ -927,13 +912,11 @@ export const runSmtlibScript = (
     state.tacticModel = undefined;
     state.isLastAssertionsValid = false;
   };
-  // cmd_context::validate_check_sat_result runs after the answer is printed.
   const validateCheck = (end: SmtToken) => {
     const status = state.check?.status ?? L_UNDEF;
     if (status !== L_UNDEF && settings.status !== L_UNDEF && status !== settings.status)
       throw new SmtParseError(`check annotation that says ${getVerdict(settings.status)}`, end);
   };
-  // The check holds a reference to its model until clearCheck.
   const setCheck = (status: number, result: Partial<Omit<CheckResult, "status">> = {}) => {
     result.model?.incRef();
     state.check = {
@@ -1088,7 +1071,6 @@ export const runSmtlibScript = (
     parts.lastAssertions.reset();
     parts.assertions.reset();
   };
-  // init_manager marks the manager made before the solver, so a failure leaves no solver or logic check.
   const useManager = (at: SExpr) => {
     if (state.isProofsEnabled !== undefined) return;
     state.isProofsEnabled = settings.parameters.get("proof") === "true";
@@ -1102,7 +1084,6 @@ export const runSmtlibScript = (
     }
     state.reader.setCheckedLogic(state.logic);
   };
-  // The parts of inc_sat_solver that are not ported leave its answers to the smt kernel.
   const useSatSolver = <Result>(action: (solver: IncSatSolver) => Result) => {
     const solver = state.satSolver;
     if (solver === undefined) return undefined;
@@ -1115,7 +1096,6 @@ export const runSmtlibScript = (
       return undefined;
     }
   };
-  // solver_na2as asserts a named assertion as an implication from its name.
   const assertInKernel = (formula: number, name: number) => {
     const manager = state.manager;
     const implication = name === -1 ? -1 : manager.mkApp(OP_IMPLIES, [name, formula], SORT_BOOL);
@@ -1163,7 +1143,7 @@ export const runSmtlibScript = (
       ...solved,
       model: undefined,
       core: undefined,
-      // inc_sat_solver, which these logics use, keeps "no reason given" after an answer.
+      // Z3's inc_sat_solver keeps "no reason given" even after an answer.
       reasonUnknown:
         solved.result === L_UNDEF ? solved.context.getLastFailureMessage() : "no reason given",
     };
@@ -1181,7 +1161,6 @@ export const runSmtlibScript = (
       settings.parameters.get("auto_config") !== "false" &&
       settings.parameters.get("smt.auto_config") !== "false",
   });
-  // tactic2solver gives its tactic the parameters as they are at each check.
   const getTacticEnvironment = (destructors: (() => void)[], inits: (() => void)[]) => ({
     manager: state.manager,
     get isMbqi() {
@@ -1236,7 +1215,6 @@ export const runSmtlibScript = (
     return getGoal(settings.isProducingModels, isTrackingDependencies);
   };
   const hasNames = () => state.names.some((name) => name !== -1);
-  // parse_check_sat shrinks the expression stack once the check has run.
   const checkSatAssuming = (items: SmtList["items"], itemsEnd: SmtToken, end: SmtToken) => {
     const literals: number[] = [];
     try {
@@ -1319,8 +1297,6 @@ export const runSmtlibScript = (
     manager.decRef(result);
     manager.decRef(substituted);
   };
-  // parser::parse_func_decl_ref: a name, or a name with its signature. Z3 ends the message of an
-  // unexpected token with the last identifier it read.
   const getFuncDeclRef = (reference: SExpr) => {
     if (isSymbol(reference)) {
       const decls = state.reader.getFuncs(reference.text);
@@ -1378,7 +1354,6 @@ export const runSmtlibScript = (
       throw new SmtUnsupportedError("a function declaration reference with trailing terms");
     return found;
   };
-  // get_info_cmd prints in set_next_arg, before the parser checks the rest of the command.
   const printInfo = (list: SmtList, info: SmtToken) => {
     const keyword = info.text;
     if (keyword === ":reason-unknown") {
@@ -1692,7 +1667,6 @@ export const runSmtlibScript = (
           throw new SmtParseError("invalid query command, argument expected", list.end);
         const relation = getFuncDeclRef(list.items[1]);
         const datalog = getDatalog();
-        // dl_query_cmd::set_next_arg runs once the parser is past the reference.
         const follower = list.items[2] ?? list.end;
         if (!datalog.isPredicateDecl(relation))
           throw new SmtParseError(
@@ -1856,7 +1830,6 @@ export const runSmtlibScript = (
             printConsequences(found.result, found.consequences);
             return;
           }
-          // The combined solver answers get-consequences with its incremental solver, and stays with it.
           state.isIncremental = true;
           const satSolver = state.satSolver;
           const satFound = useSatSolver((solver) => solver.getConsequences(assumptions, vars));
@@ -2038,7 +2011,6 @@ export const runSmtlibScript = (
           manager,
           getRewriterOptions(manager, getSimplifyParams(list.items.slice(2))),
         );
-        // simplify_cmd prints a failure of the rewriter and then the term as it was.
         const simplified = (() => {
           try {
             return rewriter.rewrite(term);
@@ -2056,7 +2028,6 @@ export const runSmtlibScript = (
         manager.decRef(term);
       },
     ],
-    // The Boolean rewriter alone matches the simplifier only on Boolean structure over constants.
     [
       "dbg-bool-flat-rewriter",
       (list) => {
@@ -2092,7 +2063,7 @@ export const runSmtlibScript = (
         if (list.items[1] === undefined)
           throw new SmtParseError("apply needs a tactic argument", list.end);
         expectClosed(list.items[1]);
-        // apply_tactic_cmd, unlike check-sat-using, gives the tactic no logic.
+        // Z3's apply, unlike check-sat-using, gives the tactic no logic.
         const destructors: (() => void)[] = [];
         const inits: (() => void)[] = [];
         const builder = compileTactic(
@@ -2131,7 +2102,6 @@ export const runSmtlibScript = (
         })();
         if (params.get("print_statistics") === true)
           throw new SmtUnsupportedError("the statistics of a tactic");
-        // apply_tactic_cmd releases the result goals and then the input goal.
         if (goals === undefined) {
           input.release();
           destroyTactics(destructors);
@@ -2395,7 +2365,7 @@ export const runSmtlibScript = (
         const manager = state.manager;
         const model = getModel(list);
         const last = list.items[list.items.length - 1];
-        // get_model_cmd takes any number of indices and keeps the last.
+        // Z3's get-model takes any number of indices and keeps the last.
         if (last.kind === "numeral" && BigInt(last.text) > 0n)
           throw new SmtUnsupportedError("the index of get-model");
         if (settings.parameters.get("model.compact") !== "false") model.compact();
@@ -2504,7 +2474,7 @@ export const runSmtlibScript = (
         if (value.kind === "symbol") setOptionSymbol(keyword, value);
         else if (value.kind === "string") setOptionString(keyword, value);
         else setOptionNumeral(keyword, value);
-        // parse_ext_cmd sets the option as it reads the value, before it rejects a third argument.
+        // Z3's parse_ext_cmd sets the option before it rejects a third argument.
         checkArgumentCount(list, 2);
         if (keyword === ":expand-definitions" && value.kind === "symbol") {
           print("unsupported");

@@ -4,50 +4,26 @@ import { joinInHalves } from "./units";
 
 type Validator = (value: unknown) => boolean;
 
-// The literals that a program writes, which its Intl objects may take as locales, options, and
-// arguments, as test262's tests and most programs write them.
 interface Literals {
   strings: Set<string>;
-  // The strings that are a call's arguments, an array literal's elements, or a method's receiver.
   arguments: Set<string>;
-  // Each number by its key, which tells -0 from 0.
   numbers: Map<string, number>;
   bigints: Set<string>;
-  // The time values of the dates that Date's constructor and Date.UTC make of literals.
   times: Set<number>;
-  // The Temporal objects that Temporal's constructors and methods make of literals, each with the
-  // key of JS.tla's HostIntl entries for it.
   temporals: Map<string, object>;
-  // The durations that object literals, strings, and Temporal's methods make of literals, by the
-  // key of JS.tla's HostIntl entries for them.
   durations: Map<string, unknown>;
-  // The lists of strings that array literals write.
   lists: string[][];
   objects: ts.ObjectLiteralExpression[];
-  // The locales that each call of a service names, by its service: a literal, a list of them, or
-  // undefined, and whether a call names others.
   locales: Map<string, (string | string[] | undefined)[]>;
   openLocales: Set<string>;
-  // The tags that a template or a sum of a literal prefix of subtags and another expression may
-  // write, such as `de-u-hc-${value}`, of each subtag sequence the program writes after it.
   tags: Set<string>;
-  // The values that Intl.supportedValuesOf gives of each key the program writes, where it calls
-  // it, which the program may pass on as options.
   values: Set<string>;
 }
 
-// A service of Intl that HostIntl answers for: the options its constructor reads, by the values a
-// literal may give each, the methods whose words make the program record its answers, and its
-// constructor's name in another built-in's call.
 interface Service {
   name: string;
   options: Record<string, Validator>;
-  // The key of an object in HostIntl's entries but for its requested locales, from the options
-  // its constructor read and what its resolvedOptions gives, or undefined where JS.tla keeps none.
   getConfig: (bag: Record<string, unknown>, resolved: Record<string, unknown>) => string;
-  // The entries of an object's methods for the arguments the program's literals make, or
-  // undefined where they're more than most, which HostIntl's table can't hold, so that the rest go
-  // uncomputed.
   getMethods: (
     object: never,
     literals: Literals,
@@ -55,7 +31,6 @@ interface Service {
     most: number,
   ) => Map<string, string> | undefined;
   callers: string[];
-  // How JS.tla holds an option it read where that isn't as a string's units or a Boolean.
   encoders?: Record<string, (value: unknown) => string | undefined>;
 }
 
@@ -93,19 +68,14 @@ const DIGITS = {
 
 const MOST_BAGS_PER_LITERAL = 256;
 const MOST_ENTRIES = 5000;
-// The pairs of a Collator's strings that a compile compares, to rank them and check the ranks.
 const MOST_COMPARES = 250_000;
 const TABLE_SIZE = 200;
-// A tuple of five or more plain elements in an entry's key, as a service's options, each a constant,
-// a number, or a string's code units, and the shortest answer, that a table shares where its
-// entries repeat them.
 const TUPLE_ELEMENT = String.raw`(?:Empty|TRUE|FALSE|True|False|-?\d+|<<[\d, ]*>>|Str\(<<[\d, ]*>>\))`;
 const REPEATED_TUPLE = new RegExp(String.raw`<<${TUPLE_ELEMENT}(?:, ${TUPLE_ELEMENT}){4,}>>`, "g");
 const SHARED_LENGTH = 40;
 
 const getNumberKey = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
 
-// What a call of the host gives, or undefined where it throws.
 const attempt = <T>(run: () => T) => {
   try {
     return run();
@@ -133,7 +103,6 @@ const NUMBER_CONSTANTS = new Set([
   "NaN",
 ]);
 
-// A numeric literal's value, whose separators Number doesn't read.
 const getNumber = (text: string) => Number(text.replaceAll("_", ""));
 
 const getLiteralValue = (node: ts.Expression): { value: unknown } | undefined => {
@@ -150,7 +119,6 @@ const getLiteralValue = (node: ts.Expression): { value: unknown } | undefined =>
       : undefined;
   }
   if (ts.isParenthesizedExpression(node)) return getLiteralValue(node.expression);
-  // Arithmetic of numbers and joins of strings that are literals, as the host computes them.
   if (ts.isBinaryExpression(node) && Object.hasOwn(OPERATORS, node.operatorToken.kind)) {
     const left = getLiteralValue(node.left)?.value;
     const right = getLiteralValue(node.right)?.value;
@@ -197,8 +165,6 @@ const getCalleeName = (node: ts.NewExpression | ts.CallExpression) =>
       ? node.expression.text
       : "";
 
-// The value of an expression of literals and Temporal's constructors and methods, which runs no code
-// of the program's, as the host's Temporal gives it, or undefined where it isn't one or throws.
 const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
   const temporal: unknown = Reflect.get(globalThis, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return undefined;
@@ -260,8 +226,6 @@ const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
   }
 };
 
-// The key of JS.tla's HostIntl entries for a Temporal object (TemporalFormatKey): its kind, its
-// ISO fields or its epoch nanoseconds, its time zone's identifier, and its calendar.
 const getTemporalKey = (value: unknown) => {
   if (typeof value !== "object" || value === null) return undefined;
   const kind = /^\[object Temporal\.(\w+)\]$/.exec(Object.prototype.toString.call(value))?.[1];
@@ -290,8 +254,6 @@ const getTemporalKey = (value: unknown) => {
   return undefined;
 };
 
-// The key of JS.tla's HostIntl entries for the duration that Temporal reads of a value, the units
-// of its fields from years to nanoseconds, or undefined where Temporal reads none.
 const DURATION_FIELDS = [
   "years",
   "months",
@@ -383,7 +345,6 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       const list = getStringList(node);
       if (list !== undefined) literals.lists.push(list);
     }
-    // A string is a list of its code points, as an iterable.
     if (
       (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
       node.text.length <= 8
@@ -394,7 +355,6 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       const name = getCalleeName(node);
       const values = (node.arguments ?? []).map((argument) => getLiteralValue(argument));
       const isDate = ts.isNewExpression(node) ? name === "Date" : name === "UTC";
-      // A Date of no arguments reads the host's clock, so its time isn't a literal's.
       if (
         isDate &&
         values.length > 0 &&
@@ -406,7 +366,6 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
         );
         if (time !== undefined) literals.times.add(time);
       }
-      // localeCompare's locales follow the string it compares.
       const locales = node.arguments?.[name === "localeCompare" ? 1 : 0];
       const named = literals.locales.get(name) ?? [undefined];
       literals.locales.set(name, named);
@@ -449,8 +408,6 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
   for (const prefix of prefixes) {
     for (const subtag of subtags) literals.tags.add(prefix + subtag);
   }
-  // A program that calls BigInt may convert any integer it writes, as test262's MayNeedBigInt does,
-  // and a BigInt typed array holds 0n until a program writes it.
   if (
     sourceFiles.some((sourceFile) => /\bBig(?:Int\(|Int64Array|Uint64Array)/.test(sourceFile.text))
   ) {
@@ -473,7 +430,6 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       }
     }
   }
-  // A subclass's calls name the locales of the service it extends.
   for (const [name, service] of subclasses) {
     literals.locales.set(service, [
       ...(literals.locales.get(service) ?? [undefined]),
@@ -484,8 +440,6 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
   return literals;
 };
 
-// The option bags that a service's constructor may read: none, and each that an object literal
-// gives, with each property that isn't a literal taking each literal that its option takes.
 const getBags = (service: Service, literals: Literals) => {
   const candidates = [
     ...literals.strings,
@@ -494,12 +448,9 @@ const getBags = (service: Service, literals: Literals) => {
     true,
     false,
   ];
-  // The literals that each option may take, which every bag of it reads.
   const optionCandidates = new Map(
     Object.entries(service.options).map(([name, isValid]) => [name, candidates.filter(isValid)]),
   );
-  // The options that a property may name: its name, or for a name a program computes, each option
-  // that a string of it names.
   const getNames = (name: ts.PropertyName | undefined) =>
     name !== undefined && (ts.isIdentifier(name) || ts.isStringLiteral(name))
       ? [name.text]
@@ -537,7 +488,6 @@ const getLocaleCandidates = (service: Service, literals: Literals) => {
   const names = [service.name, ...service.callers];
   const named = names.flatMap((name) => literals.locales.get(name) ?? []);
   const isTag = (text: string) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text);
-  // A call whose locales the program computes may take any tag or list of tags it writes.
   const open = names.some((name) => literals.openLocales.has(name))
     ? [
         ...[...literals.strings, ...literals.tags].filter(isTag),
@@ -555,7 +505,6 @@ const getCanonical = (locales: string | string[] | undefined) => {
   }
 };
 
-// A value as JS.tla's key holds it: units, a TLA+ Boolean, an integer, or Empty.
 const getTlaValue = (value: unknown): string =>
   value === undefined
     ? "Empty"
@@ -567,8 +516,6 @@ const getTlaValue = (value: unknown): string =>
           : "FALSE"
         : String(value);
 
-// A value as JS.tla holds it, or a record of the elements of an array of them, or undefined where
-// it's neither.
 const getJsTlaValue = (value: unknown): string | undefined =>
   value === undefined
     ? "Undefined"
@@ -591,7 +538,6 @@ const getElements = (values: readonly unknown[]) => {
     : `[elements |-> <<${elements.join(", ")}>>]`;
 };
 
-// An answer of an array of values.
 const getArray = (values: readonly unknown[]) => {
   const elements = getElements(values);
   return elements === undefined ? undefined : `[found |-> "array", ${elements.slice(1)}`;
@@ -615,7 +561,6 @@ const getValue = (value: unknown) => {
   return jsTla === undefined ? undefined : `[found |-> "value", value |-> ${jsTla}]`;
 };
 
-// What the host answers to a call: its answer, or the error it throws.
 const getAnswer = (answer: () => string | undefined) => {
   try {
     return answer();
@@ -626,18 +571,12 @@ const getAnswer = (answer: () => string | undefined) => {
 
 const getNumbers = (literals: Literals) => [...literals.numbers.values()];
 
-// The entries of a method's answers for count values, each of a key of its own, where it answers
-// for each value and for each pair of values. A getMethods whose entries are more than its most
-// gives none, as getHostIntl drops them, before it computes any.
 const getEntryCount = (count: number, isEach: boolean, isPairs: boolean) =>
   (isEach ? count : 0) + (isPairs ? count ** 2 : 0);
 
-// TimeClip, whose -0 is +0, as a DateTimeFormat reads a time value.
 const getTimeClip = (time: number) =>
   !Number.isFinite(time) || Math.abs(time) > 8.64e15 ? Number.NaN : Math.trunc(time) + 0;
 
-// The resolved options of a NumberFormat but for its locale and its numbering system, in the order
-// that resolvedOptions gives them, and of a PluralRules but for its locale and its categories.
 const NUMBER_FORMAT_SLOTS = [
   "style",
   "currency",
@@ -674,13 +613,9 @@ const PLURAL_RULES_SLOTS = [
   "trailingZeroDisplay",
 ];
 
-// A useGrouping of false is units in JS.tla's key, which no string useGrouping is.
 const getSlots = (slots: string[], resolved: Record<string, unknown>) =>
   `<<${slots.map((key) => getTlaValue(resolved[key] === false ? "false" : resolved[key])).join(", ")}>>`;
 
-// The options of a service that IntlConstruct reads, each as JS.tla holds what it read: a
-// string's units, a Boolean, or Empty, or as the service encodes it, or undefined where JS.tla
-// can't hold it.
 const getRead = (service: Service, bag: Record<string, unknown>) => {
   const values = Object.entries(service.options).map(([key, isAllowed]) => {
     const encode = service.encoders?.[key];
@@ -719,7 +654,7 @@ const SERVICES: Service[] = [
         NUMBER_FORMAT_SLOTS,
         {
           ...resolved,
-          // resolvedOptions gives "standard" where signDisplay is "never", but the slot keeps it.
+          // Node's resolvedOptions gives "standard" where signDisplay is "never", but the slot keeps it.
           currencySign:
             resolved.style === "currency" ? String(bag.currencySign ?? "standard") : undefined,
         },
@@ -822,8 +757,6 @@ const SERVICES: Service[] = [
       if (!words.has("compare") && !words.has("localeCompare")) return methods;
       const strings = [...literals.arguments].filter((text) => text.length <= 40);
       if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
-      // Each string's rank, the count of those it sorts after, whose difference's sign is each
-      // pair's compare where the host orders the strings consistently. Else the table holds none.
       const ranks = strings.map(
         (text) => strings.filter((other) => collator.compare(text, other) > 0).length,
       );
@@ -860,7 +793,6 @@ const SERVICES: Service[] = [
           value,
           key: `<<${value.map(getUnitsOf).join(", ")}>>`,
         }));
-        // Two lists of the same strings are one entry.
         if (new Set(values.map((value) => value.key)).size > most) return undefined;
         for (const list of values) {
           methods.set(
@@ -887,7 +819,6 @@ const SERVICES: Service[] = [
       if (words.has("format") || words.has("formatToParts")) {
         const units = [...literals.strings].filter((text) => /^[a-z]{3,12}$/.test(text));
         const numbers = getNumbers(literals);
-        // Each pair of a number and a unit is an entry of its own.
         if (numbers.length * units.length > most) return undefined;
         for (const value of numbers) {
           for (const unit of units) {
@@ -964,7 +895,6 @@ const SERVICES: Service[] = [
       timeStyle: isOneOf("full", "long", "medium", "short"),
     },
     encoders: {
-      // A time zone's identifier as Temporal gives it, which JS.tla's time zones hold.
       timeZone: (value) => {
         if (String(value).toUpperCase() === "UTC") return getUnitsOf("UTC");
         const temporal: unknown = Reflect.get(globalThis, "Temporal");
@@ -984,7 +914,6 @@ const SERVICES: Service[] = [
     getConfig: () => "",
     getMethods: (format: Intl.DateTimeFormat, literals, words, most) => {
       const methods = new Map<string, string | undefined>();
-      // NaN, which a range with a Temporal object meets after its TypeError.
       const times = [...new Set([...getNumbers(literals), ...literals.times].map(getTimeClip))];
       const isFormat = words.has("format") || words.has("formatToParts");
       const isRange = words.has("formatRange") || words.has("formatRangeToParts");
@@ -1044,7 +973,6 @@ const SERVICES: Service[] = [
     getMethods: (format: object, literals, words, most) => {
       const methods = new Map<string, string | undefined>();
       if (["format", "formatToParts", "toLocaleString"].some((word) => words.has(word))) {
-        // Each duration is an entry of its own.
         if (literals.durations.size > most) return undefined;
         for (const [key, value] of literals.durations) {
           methods.set(
@@ -1084,10 +1012,7 @@ const SERVICES: Service[] = [
   },
 ];
 
-// The options of Intl.Locale, any of whose strings the host may reject.
 const isStringLike: Validator = (value) => typeof value === "string" || isInteger(value);
-// The options of a Temporal object's toLocaleString after its locale matcher, its calendar and
-// numbering system, its hour cycle, and its time zone, in the order it reads them.
 const TEMPORAL_FORMAT_OPTIONS = [
   "weekday",
   "era",
@@ -1105,8 +1030,6 @@ const TEMPORAL_FORMAT_OPTIONS = [
   "timeStyle",
 ];
 
-// The entries of the toLocaleString of the Temporal objects that the program's literals make, for
-// each of its locales and option bags, keyed as JS.tla's TemporalToLocaleString keys them.
 const getTemporalEntries = (literals: Literals) => {
   const entries = new Map<string, string>();
   const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
@@ -1136,7 +1059,6 @@ const getTemporalEntries = (literals: Literals) => {
                 : getTlaValue(String(bag[option])),
           ),
         ];
-        // The table holds no more answers, so none goes computed.
         if (entries.size > MOST_ENTRIES) break;
         const answer = getAnswer(() =>
           getValue(Reflect.apply(Reflect.get(value, "toLocaleString"), value, [locale, bag])),
@@ -1153,9 +1075,6 @@ const getTemporalEntries = (literals: Literals) => {
   return entries;
 };
 
-// The entries of Date's toLocaleString, toLocaleDateString, and toLocaleTimeString of the time
-// values that the program's literals make, for each of its locales and option bags, keyed as
-// JS.tla's DateToLocaleString keys them, where the host's time zone is JS.tla's, UTC.
 const DATE_METHODS = ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"];
 const getDateEntries = (literals: Literals, words: ReadonlySet<string>) => {
   const entries = new Map<string, string>();
@@ -1184,7 +1103,6 @@ const getDateEntries = (literals: Literals, words: ReadonlySet<string>) => {
         const read = getRead(service, bag);
         if (read === undefined) continue;
         for (const time of times) {
-          // The table holds no more answers, so none goes computed.
           if (entries.size > MOST_ENTRIES) break;
           const answer = getAnswer(() =>
             getValue(
@@ -1238,13 +1156,8 @@ const LOCALE_INFO = [
   "getTimeZones",
   "getWeekInfo",
 ];
-// The tags of the locales that maximize and minimize make, as far as this many steps.
 const LOCALE_STEPS = 3;
 
-// The entries of the Intl.Locale objects that the program's literals make, keyed by the tag and
-// the options that JS.tla's LocaleConstruct reads, and of the locales that their maximize and
-// minimize make: each one's tag or the error that its constructor throws, and what each accessor
-// and method gives.
 const getLocaleEntries = (literals: Literals) => {
   const entries = new Map<string, string>();
   const service = { name: "Locale", options: LOCALE_OPTIONS, callers: [] } as unknown as Service;
@@ -1318,13 +1231,8 @@ const getLocaleEntries = (literals: Literals) => {
   return entries;
 };
 
-// The services whose constructor JS.tla's NumberFormatConstruct or PluralRulesConstruct runs, which
-// key an object by its resolved options; IntlConstruct's key it by the options it read.
 const RESOLVING = new Set(["NumberFormat", "PluralRules", "DurationFormat"]);
 
-// The program's HostIntl, and the strings of its answers: what the host's Intl gives for the currencies and the Intl objects that
-// the program's literals make, keyed as JS.tla keys them, and for each argument its literals may be
-// of the methods it names. Any other key stops, which the host may hold data of.
 export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: ReadonlySet<string>) => {
   const entries = new Map<string, string>();
   const services = SERVICES.filter((service) =>
@@ -1337,7 +1245,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
     "toLocaleDateString",
     "toLocaleTimeString",
   ].some((word) => words.has(word));
-  // HostLocale reads the literals too, where the program names Intl or a method that reads it.
   const isLocaleRead = ["Intl", "toLocaleString", "localeCompare"].some((word) => words.has(word));
   const literals = getLiterals(
     services.length === 0 && !isNamed && !isLocaleRead ? [] : sourceFiles,
@@ -1394,7 +1301,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
           try {
             return new Constructor(locales, bag);
           } catch (error) {
-            // A DurationFormat whose options JS.tla accepts constructs as HostIntl answers.
             if (service.name === "DurationFormat") {
               entries.set(
                 `<<"${service.name}", <<<<${units}>>, ${service.getConfig(bag, {})}>>, "construct", <<>>>>`,
@@ -1413,8 +1319,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         const config = `<<<<${units}>>, ${read}>>`;
         if (configs.has(config)) continue;
         configs.set(config, object);
-        // A DurationFormat's construct, which JS.tla asks before any of its methods, whatever else
-        // the table holds.
         if (service.name === "DurationFormat") {
           entries.set(
             `<<"${service.name}", ${config}, "construct", <<>>>>`,
@@ -1427,9 +1331,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         );
       }
     }
-    // The answers of each object, in the order of its literals, while the table holds them, which
-    // a full table holds none of. A DateTimeFormat answers none where the host's time zone isn't
-    // JS.tla's local one, UTC, as a format without one reads it.
     const isAnswering =
       service.name !== "DateTimeFormat" ||
       new Intl.DateTimeFormat().resolvedOptions().timeZone === "UTC";
@@ -1460,7 +1361,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       const requested = getCanonical(locales);
       if (requested === undefined || requested.length === 0) continue;
       for (const text of [...literals.strings].filter((string) => string.length <= 200)) {
-        // The table holds no more answers, so none goes computed.
         if (entries.size > MOST_ENTRIES) break;
         const answer = getValue(
           Reflect.apply(Reflect.get(String.prototype, method), text, [locales]),
@@ -1493,9 +1393,6 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
   if (words.has("toLocaleString") && literals.temporals.size > 0) {
     for (const [key, answer] of getTemporalEntries(literals)) entries.set(key, answer);
   }
-  // The parts that the entries repeat, an answer or a long tuple of a key, each a definition of its
-  // own that the entries name, which a check evaluates to the same value, so that the code holds
-  // each part once.
   const counts = new Map<string, number>();
   const count = (part: string) => counts.set(part, (counts.get(part) ?? 0) + 1);
   for (const [key, answer] of entries) {
@@ -1514,12 +1411,10 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
         parts.get(answer) ?? answer,
       ] as const,
   );
-  // Tables of a few entries each, as a check evaluates an expression of fewer parts.
   const tables = Array.from({ length: Math.ceil(shared.length / TABLE_SIZE) }, (_, index) => ({
     name: `IntlTable${index + 1}`,
     entries: shared.slice(index * TABLE_SIZE, (index + 1) * TABLE_SIZE),
   }));
-  // The strings of the host's answers, which a program may pass back as locales.
   const strings = new Set(
     [...entries.values()].flatMap((answer) =>
       [...answer.matchAll(/Str\(<<([\d, ]*)>>\)/g)].map((match) =>

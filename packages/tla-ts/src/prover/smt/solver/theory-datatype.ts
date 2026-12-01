@@ -158,7 +158,6 @@ export class TheoryDatatype extends Theory {
       context.mkThAxiom([eq, negate(antecedent)]);
       return;
     }
-    // The equality goes back to this theory, so the justification belongs to none.
     const justification = new TheoryJustification(NULL_THEORY, [antecedent], []);
     context.pushEq(lhs, rhsNode, { kind: "justification", justification });
   }

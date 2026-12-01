@@ -17,7 +17,6 @@ describe("compiles JSX as the calls that TypeScript emits for it", () => {
     expect(checked.failure).toBeUndefined();
   });
 
-  // A script's check fails with what it throws, as its Init's failure.
   it.each([
     ["classic.tsx", "b()[total |3]|text", "b()[total 3]| text"],
     ["project/factory.tsx", "group()[a(href)[text]]", "jsx:group()"],
@@ -28,8 +27,6 @@ describe("compiles JSX as the calls that TypeScript emits for it", () => {
     expect(checked.failure).toContain(expected);
   });
 
-  // Skipped as Node can't load these: TypeScript writes their imports as ./runtime/jsx-runtime and
-  // ./view, which Node's ES module resolution finds no file for without an extension.
   it.skip.each([
     ["automatic.tsx", "one & two", "one &amp; two"],
     ["automatic.tsx", "jsx:li#1", "jsxs:li#1"],
@@ -45,7 +42,6 @@ describe("compiles JSX as the calls that TypeScript emits for it", () => {
     },
   );
 
-  // Skipped until JS.tla names a spec after its file rather than Program.
   it.skip("checks the actions and invariants of a file that renders JSX", async () => {
     const fixture = getFixture("likes.tsx");
     const checked = await compileAndCheck(fixture.source, fixture.path);

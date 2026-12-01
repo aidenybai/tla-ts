@@ -1,21 +1,6 @@
 import ts from "@typescript/typescript6";
 import { foldNames } from "./library";
 
-// A model's state lowered out of JS.tla's heap: the value of each module-level binding that
-// isn't a function, as a record of the bindings' names. A primitive is JS.tla's own value, and an
-// object that only holds data a TLA+ value of its own:
-//   [type |-> "lobject", keys |-> <<units>>, vals |-> [units -> value]]
-//     an ordinary object of %Object.prototype%, extensible, with keys in OrdinaryOwnPropertyKeys
-//     order, each a writable, enumerable, and configurable data property;
-//   [type |-> "larray", elems |-> <<value>>]
-//     an array of %Array.prototype% with no holes and no properties but its elements and length;
-//   [type |-> "lset", elems |-> <<value>>] and [type |-> "lmap", keys |-> <<value>>, vals |-> <<value>>]
-//     a Set or a Map of its prototype with no properties, whose entries are in insertion order.
-// No object is reached twice. ModelBase is the canonical state after the module's top level, with
-// those bindings undefined: the realm and the functions, which no step changes. A step
-// materializes the record into ModelBase, runs JS.tla, and lowers the bindings back, where each
-// object must be the one that materializing its lowered value makes, and ModelBase unchanged, so
-// that a lowered state and the canonical heap it stands for are one to one.
 export const LOWERED_DEFINITIONS =
   foldNames(String.raw`LowerStop(what) == Assert(FALSE, "tla-ts can't keep " \o what \o " in a model's lowered state yet")
 RECURSIVE KeyedValues(_, _)
@@ -140,15 +125,12 @@ BaseKept(base, e, s, env) ==
        LET page == base.objs.pages[p] IN
        IF Len(s.objs.pages[p]) = Len(page) THEN s.objs.pages[p] = page ELSE SubSeq(s.objs.pages[p], 1, Len(page)) = page`);
 
-// The reserved words of TLA+, which name no field of the lowered state's record.
 const TLA_WORDS = new Set(
   "ASSUME ASSUMPTION AXIOM BOOLEAN CASE CHOOSE CONSTANT CONSTANTS DOMAIN ELSE ENABLED EXCEPT EXTENDS IF IN INSTANCE LET LOCAL MODULE OTHER STRING SUBSET THEN THEOREM UNCHANGED UNION VARIABLE VARIABLES WITH WF_ SF_ LAMBDA TRUE FALSE".split(
     " ",
   ),
 );
 
-// The classes whose objects no lowered value holds: those that hold others weakly, RegExp, whose
-// compiled pattern no lowered value has, and the buffers and their views, whose bytes none has.
 const HEAP_CLASSES = new Set([
   "WeakMap",
   "WeakSet",
@@ -172,10 +154,6 @@ const HEAP_CLASSES = new Set([
   "BigUint64Array",
 ]);
 
-// The module-level bindings a model's state lowers, in the order the module declares them, or
-// undefined where the module's top level does more than declare them and functions, as it must
-// for ModelBase to be the same in every state: no initializer reads a binding that the initial
-// state chooses or calls a function the module declares.
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const functions = new Set<string>();
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
@@ -187,8 +165,6 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
-    // A declare binds nothing when the module runs, so the module's state stays on the heap, where
-    // reading the binding throws as in Node.
     if (
       !ts.isVariableStatement(statement) ||
       (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === 0 ||
@@ -212,9 +188,6 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       }
     }
   }
-  // An error a module keeps holds the calls that made it, and the objects of the classes above what
-  // no lowered value does, so a module that names an error or such a class, writes a RegExp, or
-  // catches an error, keeps its state on the heap.
   const isErring = (node: ts.Node): boolean =>
     ts.isCatchClause(node) ||
     ts.isRegularExpressionLiteral(node) ||

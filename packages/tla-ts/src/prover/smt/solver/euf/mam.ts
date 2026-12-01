@@ -41,7 +41,6 @@ import {
 import { type Egraph, type Enode, getClass } from "./egraph";
 import type { TrailStack } from "./th-solver";
 
-// euf::mam_solver: the solver whose trail undoes the matcher.
 interface MamSolver {
   readonly manager: AstManager;
   readonly egraph: Egraph;
@@ -514,7 +513,6 @@ interface MultiPattern {
   patterns: number[];
 }
 
-// euf::mam::ground_subterms: the maximal ground applications of an expression.
 export const getGroundSubterms = (manager: AstManager, expr: number) => {
   const ground: number[] = [];
   if (!manager.isApp(expr)) return ground;

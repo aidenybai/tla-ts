@@ -307,8 +307,6 @@ export class PatternInference {
     return result;
   }
 
-  // Arithmetic, then looping and non-nested arithmetic patterns, are allowed when no pattern is
-  // found without them. The no-patterns are ignored only when they leave no other pattern.
   infer(numBindings: number, body: number, weight: number, noPatterns: number[]): InferredPatterns {
     this.isArithForbidden = true;
     this.isNestedArithOnly = true;

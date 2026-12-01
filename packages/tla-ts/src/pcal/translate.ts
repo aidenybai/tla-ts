@@ -41,7 +41,6 @@ const PCAL_SYMBOL = {
   parameter: 6,
 } as const;
 
-// PcalSymTab.Disambiguate loops one type past the last, as num_vtypes is 7.
 const PCAL_SYMBOL_TYPE_COUNT = 7;
 
 const PCAL_SYMBOL_TYPE_NAMES = [
@@ -549,8 +548,7 @@ const createPCCheck = (label: string): PcalWhen => ({
   exp: tokensToExpr([createAddedToken("pc"), createBuiltInToken("="), createStringToken(label)], 1),
 });
 
-// HACK: PcalSymTab.ProcedureEntry leaves iPC null for a procedure with no statements, which
-// StringToken keeps and AST.toString prints as "null".
+// HACK: ProcedureEntry leaves iPC null for an empty procedure, which prints as "null".
 const createPCUpdate = (next: string | undefined) =>
   makeAssign("pc", createNormalizedPcalExpr([[createStringToken(next ?? "null")]]));
 

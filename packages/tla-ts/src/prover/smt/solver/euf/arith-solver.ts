@@ -56,7 +56,6 @@ interface TermBound {
   readonly value: Rational;
 }
 
-// lp_api::bound::get_value: the value the bound asserts when its atom has the polarity isTrue.
 const getBoundValue = (bound: ArithBound, isTrue: boolean) => {
   if (isTrue !== ((bound.lit & 1) === 1)) return new Impq(bound.value);
   if (bound.isInt)
@@ -313,7 +312,6 @@ export class ArithSolver extends ArithAxioms {
     return true;
   }
 
-  // has_bound: the dependency of a bound of the column at the value, or undefined if it has none.
   private hasBound(column: number, value: Rational, isLower: boolean): Dependency | undefined {
     const solver = this.solver;
     if (solver.hasTerm(column)) {
@@ -552,7 +550,6 @@ export class ArithSolver extends ArithAxioms {
       : Rational.zero;
   }
 
-  // m_model_eqs: the first variable inserted whose value equals that of thVar, after inserting it.
   private mkModelEqs() {
     const byValue = new Map<string, number>();
     const inserted: number[] = [];

@@ -85,8 +85,6 @@ describe("a quantifier keeps what Z3 5.3.2 keeps", () => {
     ]);
   });
 
-  // Z3's enum2bv rewriter reads the no-patterns from a vector it has already shrunk, so it gets
-  // the ones the quantifier had before the rewrite.
   it("leaves the no-patterns of a quantifier over an enumeration as they were under dt2bv", () => {
     expect(
       run([

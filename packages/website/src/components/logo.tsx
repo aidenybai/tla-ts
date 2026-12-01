@@ -2,9 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { LOGO_PARTS } from "@/lib/logo";
 
-// The mark is a small character. Hovering its `group/logo` ancestor makes it dance: twice its arms
-// seesaw while it hops and taps its toe, then it flips. Clicking makes it crouch, leap into a
-// full flip with its arms up, land, and bounce. Every move is a whole pixel or a quarter turn.
 export const Logo = () => {
   const svgRef = useRef<SVGSVGElement>(null);
   const [isFlipping, setIsFlipping] = useState(false);

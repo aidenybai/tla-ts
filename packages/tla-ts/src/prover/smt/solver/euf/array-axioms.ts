@@ -206,7 +206,6 @@ export abstract class ArrayAxioms extends ArrayInternalize {
     return this.propagateAxiomEq(this.eInternalize(asArraySelect), this.eInternalize(value), []);
   }
 
-  // Owned by the caller's temporaries.
   private applyMap(map: number, args: number[]) {
     const manager = this.manager;
     const decl = manager.funcDecls[manager.decls[map]].parameters[0];

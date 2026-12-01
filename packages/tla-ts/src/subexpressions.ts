@@ -97,7 +97,6 @@ const resolveDefinition = (
 };
 
 const setDeclaredArities = (declarations: Declaration[], definitions: Definition[]) => {
-  // The first recursive definition of each name, which a declaration of the name declares.
   const recursive = new Map(
     definitions
       .filter((definition) => definition.isRecursive)
@@ -1376,7 +1375,6 @@ export const createModuleSubexpressions = (
     },
     resolve: (): Module => {
       resolveDefinitionsBefore(undefined);
-      // A module with nothing to resolve stays itself, so that a check links a prepared module as it is.
       if (
         resolvedDefinitions.size === 0 &&
         module.theorems.length === 0 &&

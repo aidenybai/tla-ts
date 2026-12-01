@@ -15,7 +15,6 @@ import { RandomGen } from "./random-gen";
 
 export interface AccessorDef {
   name: string;
-  // A sort, or -1 - i for the i-th datatype of the declaration until it exists.
   range: number;
 }
 

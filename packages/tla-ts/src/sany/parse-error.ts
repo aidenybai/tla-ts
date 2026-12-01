@@ -671,7 +671,7 @@ const STEP_START = tokens(
   ].map(getKind),
 );
 
-// Each use is a separate lookahead site, as in the generated parser.
+// SANY's generated parser has a separate lookahead site at each use.
 const getPrefixOperators = () =>
   zeroOrMore(
     lookahead({ expansion: [choice(PREFIX_OPERATOR, "<op_77>")], semantic: isAboveCurrent }),

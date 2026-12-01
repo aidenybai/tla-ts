@@ -128,7 +128,6 @@ const DIVREM_I_OPS: ReadonlySet<number> = new Set([
   OP_BSMOD_I,
 ]);
 
-// The divisions that hi_div0 defines through their _i counterparts.
 const INTERP_OPS = new Map<number, number>([
   [OP_BUDIV, OP_BUDIV_I],
   [OP_BSDIV, OP_BSDIV_I],
@@ -414,7 +413,6 @@ export abstract class BvInternalize extends ThSolver {
     this.fixedVarEh(thVar);
   }
 
-  // n = bv2int(k) = ite(bit2bool(k[sz-1]), 2^{sz-1}, 0) + ... + ite(bit2bool(k[0]), 1, 0)
   private assertBv2intAxiom(expr: number) {
     const manager = this.manager;
     const wordBits = this.getBits(this.getVar(this.expr2enode(manager.getArg(expr, 0)) as Enode));
@@ -437,7 +435,6 @@ export abstract class BvInternalize extends ThSolver {
     this.assertInt2bvAxiom(expr);
   }
 
-  // bv2int(n) = e mod 2^bit_width, and bit2bool(i, n) = ((e div 2^i) mod 2 = 1), where n = int2bv(e)
   private assertInt2bvAxiom(expr: number) {
     const manager = this.manager;
     const arg = manager.getArg(expr, 0);

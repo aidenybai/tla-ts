@@ -116,8 +116,6 @@ const BACKTRACE_LINE =
   /^(Raised at|Raised by primitive operation at|Called from|Re-raised at) .*\n/gm;
 const ZENON_COMMAND = /(\(\* BEGIN ZENON INPUT\n);; .*\n/g;
 const MISSING_EXECUTABLE = /(not found in this PATH:\n).*\n/g;
-// tlapm finds a backend with `type <name>` in sh. bash reports a miss on stderr and dash on stdout,
-// and tlapm's next line reports it again.
 const SHELL_NOT_FOUND = /^sh: .*type: \S+: not found\n/gm;
 const CONFIG_DUMP = /^version == ".*"\n((?!@!!).*\S.*\n)*/gm;
 

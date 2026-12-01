@@ -2,8 +2,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkCodeLength } from "../../../website/src/lib/code-length";
 import { TlaError } from "../../src/errors";
 
-// The website shows and checks a program's TLA+ up to the most characters that Chromium's heap
-// held, which it measured on Effect's programs.
 describe("bound a program's TLA+ on the website", () => {
   it("checks a program as large as Effect's TxSubscriptionRef.ts", () => {
     expect(() => checkCodeLength(14_537_201)).not.toThrow();

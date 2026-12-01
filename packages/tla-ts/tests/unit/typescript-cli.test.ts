@@ -25,7 +25,6 @@ const copies: string[] = [];
 
 afterAll(() => copies.forEach((copy) => rmSync(copy, { recursive: true, force: true })));
 
-// Each run works in a copy, so a test can see that the CLI writes nothing beside the file.
 const copyFixtures = (directory: string) => {
   const copy = mkdtempSync(join(tmpdir(), "tla-ts-typescript-"));
   copies.push(copy);
@@ -36,8 +35,6 @@ const copyFixtures = (directory: string) => {
 const runCli = (directory: string, args: string[]) =>
   spawnSync(process.execPath, [DIST_CLI, ...args], { cwd: directory, encoding: "utf8" });
 
-// The code and stderr of a run, without the stack frames that Node prints and tla-ts doesn't, or
-// the version of Node.
 const getExit = (result: ReturnType<typeof runCli>) => [
   result.status,
   result.stderr
@@ -48,9 +45,6 @@ const getExit = (result: ReturnType<typeof runCli>) => [
 const runNode = (directory: string, file: string) =>
   spawnSync(process.execPath, [file], { cwd: directory, encoding: "utf8" });
 
-// Node runs no JSX, so a program of JSX runs as Node runs the JavaScript that TypeScript writes for
-// each file of JSX, by its project's tsconfig.json, or with React's automatic runtime without one,
-// in the format of a .js file: its package's type, or else its syntax.
 const JSX_HOOKS = `import { createRequire, registerHooks } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -81,8 +75,6 @@ const runNodeOnJsx = (directory: string, file: string) =>
   );
 
 describe("the CLI with TypeScript files", () => {
-  // JS.tla parses each character of a JSON string and each element of a JSON array in a loop of its
-  // own, which overflowed the check's stack where its CASE nested a call for each one.
   const getLongInputs = (offset: number) => ({
     "string.ts": `const text = JSON.parse(JSON.stringify("a".repeat(20000)));\nif (text.length !== ${20000 + offset}) throw new Error("length");\n`,
     "array.ts": `const items = JSON.parse("[" + "0,".repeat(7999) + "0]");\nif (items.length !== ${8000 + offset}) throw new Error("length");\n`,
@@ -112,8 +104,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
   });
 
-  // The input stays as long as the one that overflowed the stack, whose throw string.ts checks in
-  // about 24 s.
   it.each(["string.ts", "array.ts"] as const)(
     "exits with Node's code and stderr where %s, which loops over a long input, throws",
     (file) => {
@@ -137,7 +127,6 @@ describe("the CLI with TypeScript files", () => {
     expect(readdirSync(directory)).toEqual(files);
   });
 
-  // Skipped until JS.tla runs JSX: its compile stops at a namespace's declaration.
   it.skip("checks a file of JSX", () => {
     const directory = copyFixtures("passing");
     cpSync(join(FIXTURES, "../jsx/likes.tsx"), join(directory, "likes.tsx"));
@@ -147,8 +136,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("Invariant showsNoNegativeCount is violated.");
   });
 
-  // apply's transform, a callback of a number to a number, is any of 7 ** 7 = 823,543 tables, more
-  // than a call with values in place of a type makes on any rung, as a number's values don't shrink.
   it("prints a line for each exported function that it calls nowhere, and checks the rest", () => {
     const result = runCli(copyFixtures("passing"), ["library.ts"]);
     expect(result.status).toBe(0);
@@ -158,13 +145,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
   });
 
-  // A model whose top level throws stops at the check that its module runs, with the message that
-  // Node throws, before any call of its functions.
-  // A call's argument lists are every combination of its parameters' values, which the model lists
-  // only where they're at most as many as TLC puts in a set, as -maxSetSize sets it. Under a bound
-  // of 100, pair's 10 by 10 values are called, and triple's 5 by 5 by 5 aren't, though each of its
-  // parameters has fewer values than the bound, so a bound on each parameter alone calls triple,
-  // which throws.
   describe("calls an export only where its argument lists fit in a set", () => {
     const getModel = (last: number) =>
       `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;\ntype Small = 0 | 1 | 2 | 3 | 4;\nexport const pair = (a: Digit, b: Digit) => {\n  if (a === 9 && b === ${last}) throw new Error("pair " + a + b);\n  return a + b;\n};\nexport const triple = (a: Small, b: Small, c: Small) => {\n  throw new Error("triple " + a + b + c);\n};\n`;
@@ -197,8 +177,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // An export named as a constant of the runtime's modules, as JS.tla's Empty, None, and Absent,
-  // takes a name of its own in TLA+, as one named as a definition of theirs does.
   describe("names an export that a constant of the runtime's modules takes", () => {
     const getModel = (last: number) =>
       `export const Empty = (code: 0 | 1 | 2) => {\n  if (code === ${last}) throw new Error("Empty " + code);\n  return code + 1;\n};\nexport const None = (flag: boolean) => !flag;\n`;
@@ -227,9 +205,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A model without state checks a boolean export as an ASSUME, which reports what stops its check,
-  // where an INVARIANT that TLC evaluates as it starts would leave the stop unevaluated and a spec
-  // without an initial state to check it in.
   describe("stops where a check of a model without state stops", () => {
     const getModel = (binding: string) =>
       `const g = ${binding};\nexport const isSet = (): boolean => g !== null;\n`;
@@ -255,10 +230,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A record of optional fields is the union of a record for each set of them that it holds: past
-  // the bound of values TLC lists, which their product with one more for each field passes, its
-  // 2^n records aren't written out, and the export is noted rather than its spec running past the
-  // length of a string.
   describe("calls no export whose record of optional fields has more values than TLC lists", () => {
     const getModel = (count: number, throws: string) =>
       `export const pick = (options: { ${Array.from({ length: count }, (_, index) => `f${index}?: boolean`).join("; ")} }) => {\n  if (${throws}) throw new Error("pick " + Object.keys(options).join());\n  return Object.keys(options).length;\n};\n`;
@@ -277,9 +248,6 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
-    // Within the bound, the 2^12 sets of fields of a long literal or undefined, 3^12 records, each
-    // writing most of the fields, are TLA+ past a million characters, which the model writes
-    // beside each check.
     it("notes an export whose records' TLA+ is too long to write", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -304,9 +272,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // Each call that an ASSUME checks gives what it throws as a value, so every export that throws is
-  // printed with its message, rather than the first that throws stopping the checks of the rest,
-  // and the last ASSUME fails with the first one's message, as TLC fails at the first false one.
   describe("reports each export that throws, with its own message", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;
@@ -341,9 +306,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A const whose type has call signatures, as a dual function's overloads and a named function
-  // type give it, runs as one function, which the model calls by one signature: a dual's
-  // data-first one, which dual dispatches to by its arity, and a named type's own.
   describe("calls a dual or a named function type's const by the signature it notes", () => {
     const getModel = (last: number) =>
       `type Bit = 0 | 1;\ninterface Compare<A> {\n  (self: A, that: A): -1 | 0 | 1;\n}\nconst dual = <F>(arity: number, body: (self: Bit, that: Bit) => number): F =>\n  ((...args: Bit[]) => (args.length >= arity ? body(args[0], args[1]) : (self: Bit) => body(self, args[0]))) as F;\nexport const add: {\n  (that: Bit): (self: Bit) => number;\n  (self: Bit, that: Bit): number;\n} = dual(2, (self: Bit, that: Bit) => {\n  if (self === 1 && that === ${last}) throw new Error("add " + self + that);\n  return self + that;\n});\nconst compare = (self: Bit, that: Bit): -1 | 0 | 1 => (self < that ? -1 : self > that ? 1 : 0);\nexport const Order: Compare<Bit> = compare;\n`;
@@ -378,9 +340,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A step's LET binds e1 to the first argument it converts, which TLA+ rejects after an export
-  // named e1, so the compile stops where a name that the spec defines is bound again, rather than
-  // the spec failing to parse. An export named otherwise is checked as Node runs it.
   describe("stops where the spec binds an export's name again after it defines it", () => {
     const getModel = (name: string) =>
       `export const ${name} = (flag: boolean) => {\n  if (flag) throw new Error("${name} " + flag);\n  return 1;\n};\nexport const two = (flag: boolean) => {\n  if (flag) throw new Error("two " + flag);\n  return 2;\n};\n`;
@@ -412,8 +371,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A check shows the message of the first value that throws, so the message of another, which
-  // TLA+ strings can't hold, stops nothing.
   it("shows only the message of the first value that throws", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -426,10 +383,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).not.toContain("can't show a string");
   });
 
-  // A type parameter without a constraint takes 0, 1, and 2, an iterable each array of its
-  // elements up to 3 long, and a callback each table from its first argument's values to its
-  // result's, as the note says. Node, calling count with each of those, finds no throw where the
-  // count never reaches 4, and finds count 3 where it does reach 3.
   describe("calls a generic export with an iterable and a callback by the values its note states", () => {
     const getModel = (limit: number) =>
       `export const count = <A>(self: Iterable<A>, predicate: (a: A) => boolean): number => {\n  let found = 0;\n  for (const a of self) if (predicate(a)) found += 1;\n  if (found === ${limit}) throw new Error("count " + found);\n  return found;\n};\n`;
@@ -476,10 +429,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A callback of no argument is each table of undefined, the argument it's called with: here a
-  // function that returns each of 0, 1, and 2, which orElse returns where its value is undefined,
-  // as the note says. Node, calling orElse with each, finds no throw where it throws on 3, and
-  // finds fallback 2 where it throws on 2.
   describe("calls an export with a callback of no argument by each value it returns", () => {
     const getModel = (limit: number) =>
       `export const orElse = (value: 0 | 1 | undefined, fallback: () => 0 | 1 | 2): number => {\n  const result = value === undefined ? fallback() : value;\n  if (result === ${limit}) throw new Error("fallback " + result);\n  return result;\n};\n`;
@@ -522,11 +471,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // With 0, 1, and 2 and arrays up to 3 long, pair's parameters make 40 * 40 * 27 = 43,200
-  // argument lists, more than the 10,000 that a call with values in place of its types makes, so
-  // it takes 0 and 1 and arrays up to 2 long: 7 * 7 * 4 = 196 lists, as its note says. Node,
-  // calling pair with each of those, finds no throw where the count never reaches 5, and finds
-  // pair 4 where it does reach 4.
   describe("calls a generic export with smaller values where its argument lists are too many", () => {
     const getModel = (limit: number) =>
       `export const pair = <A, B>(xs: Iterable<A>, ys: Iterable<B>, f: (a: A) => B): number => {\n  let found = 0;\n  for (const x of xs) for (const y of ys) if (f(x) === y) found += 1;\n  if (found === ${limit}) throw new Error("pair " + found);\n  return found;\n};\n`;
@@ -573,12 +517,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A parameter of a data type that the module declares and lists no values of takes each value
-  // that the module's constructors of it make, as the note says: make of each number and fromBig of
-  // each BigInt from -3 to 3, but those whose call throws, which make none. TLC compares the two
-  // constructors' values, whose arguments it can't compare, by their names first. Node, calling
-  // half with each of those, finds no throw where half throws above 3, and finds odd 3 where it
-  // throws above 1.
   describe("calls an export with a value that the module's constructor makes", () => {
     const getModel = (limit: number) =>
       `export interface Cents {\n  readonly amount: number;\n  pipe(): unknown;\n}\nexport const make = (amount: number): Cents => {\n  if (amount < 0) throw new RangeError("negative " + amount);\n  return { amount, pipe: () => amount };\n};\nexport const fromBig = (amount: bigint): Cents => make(Number(amount));\nexport const half = (self: Cents): number => {\n  if (self.amount % 2 === 1 && self.amount > ${limit}) throw new Error("odd " + self.amount);\n  return self.amount / 2;\n};\n`;
@@ -619,10 +557,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A state variable whose name TLA+ can't spell, as $ and _, takes a name of its own in TLA+, and
-  // the trace shows it by its binding's name, in the order of TLC's ranks of the names, as TLC
-  // shows a function. Real TLC, on the program's modules under its root, shows $, b, then _.
-  // The model deadlocks where bump changes nothing, after $ reaches 2.
   describe("checks state variables whose names TLA+ can't spell, as $ and _", () => {
     const getModel = (check: string) =>
       `let b = 0;\nlet $ = 0;\nlet _ = 10;\nexport const bump = () => {\n  if ($ >= 2) return;\n  $ += 1;\n  _ -= 1;\n};\nexport const isKept = () => ${check};\n`;
@@ -647,9 +581,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // An exception that a file the entry loads leaves uncaught, which Node says it threw where the
-  // file's throw statement is, in a CommonJS file, or where its error was made, in an ES module,
-  // with the file's path or URL, its line, and a caret.
   describe.each([
     ["main.cjs", "lib.cjs", 'const lib = require("./lib.cjs");\nconsole.log(lib);\n'],
     ["main.mjs", "lib.mjs", 'import { value } from "./lib.mjs";\nconsole.log(value);\n'],
@@ -678,9 +609,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A check runs on a thread whose heap is the one Node gives the process, here 300 MB of old
-  // space, and stops where it runs out of it, though Node runs the script in less, as a script of
-  // 20,000 numbers does, where one of 10 checks.
   describe("stops a check that runs out of the heap that Node gives it", () => {
     const getScript = (count: number) =>
       `const values = [${Array.from({ length: count }, (_, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${count}) throw new RangeError("length " + values.length);\n`;
@@ -709,9 +637,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // Intl's timeZone option reads the zone that a model's string names, as the frame lists strings:
-  // "", "a", and "b", none of which Node has, so Node's Intl rejects each as it does, from the zones
-  // the host's table records, as Effect's DateTime.zoneMakeNamedUnsafe asks.
   describe("rejects the time zones a model's strings name as Node's Intl does", () => {
     const getModel = (rejected: string) =>
       `export const isZone = (name: string) => {\n  if (name === "") return false;\n  try {\n    new Intl.DateTimeFormat("en-US", { timeZone: name });\n    return true;\n  } catch (error) {\n    ${rejected};\n  }\n};\n`;
@@ -772,14 +697,9 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // The frame calls a CommonJS file's functions by the bindings that its exports name, and a
-  // function that it exports without one through module.exports, reading the key in the state
-  // where the call happens, as a program that requires the file calls it.
   describe("checks a CommonJS model's exports as Node calls them", () => {
     const getModel = (limit: number, exported: string) =>
       `let count = 0;\nconst tick = () => {\n  count = count === 3 ? 0 : count + 1;\n};\nconst isBounded = () => count < ${limit};\n${exported}\n`;
-    // What Node gives, ticking the model's module up to three times: whether it finds isBounded
-    // false, or what a call throws.
     const runNodeModel = (directory: string) => {
       const result = spawnSync(
         process.execPath,
@@ -799,11 +719,9 @@ describe("the CLI with TypeScript files", () => {
       ["exports.tick = () => tick();\nexports.isBounded = isBounded;"],
       ["module.exports = { tick() {\n  tick();\n}, isBounded };"],
       ["module.exports = { tick: function () {\n  tick();\n}, isBounded: () => isBounded() };"],
-      // A later assignment replaces the function that an earlier one exported.
       [
         "exports.isBounded = () => true;\nexports.tick = tick;\nexports.isBounded = function () {\n  return isBounded();\n};",
       ],
-      // A step replaces the function that the top level exported.
       [
         "exports.tick = () => {\n  tick();\n  exports.isBounded = isBounded;\n};\nexports.isBounded = () => true;",
       ],
@@ -819,8 +737,6 @@ describe("the CLI with TypeScript files", () => {
       expect(runCli(directory, ["model.cjs"]).stdout).toContain("No error has been found");
     });
 
-    // A check that reads module.exports reads what a step may change, as a check that reads a
-    // state variable does, so the model checks it in every state rather than once.
     it.each([["exports"], ["module.exports"]])(
       "checks in every state a check that reads %s",
       (target) => {
@@ -889,10 +805,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A model's state may live in a module it imports, which a call of an export changes though the
-  // model's own code writes no binding of it: an export that returns nothing is a step, and one
-  // that returns a value is a check, which Node's driver calls whatever it changes, so a call of it
-  // that changes what a later call may read is a step too.
   describe("checks a model whose exports change the state of a module it imports", () => {
     const STORE = [
       "let count: number = 0;",
@@ -908,8 +820,6 @@ describe("the CLI with TypeScript files", () => {
       "exports.get = () => (seen.has(exports.anchor) || held.has(exports.anchor) ? 3 : count);",
       "",
     ].join("\n");
-    // A model of its own state, which a step turns, whose check reads it, so that it runs in every
-    // state rather than once as the model starts.
     const OWN = "let turns: number = 0;\nexport const turn = () => {\n  turns = 1 - turns;\n};\n";
     const getModel = (tick: string, own = "") =>
       `import { anchor, bump, cached, get, hold, remember, restore } from "./store.cts";\n${own}export const tick = ${tick};\nexport const isLow = () => get() < 3;\n`;
@@ -960,8 +870,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A match writes RegExp's legacy static properties, which a model's state leaves out, so a check
-  // that matches changes nothing that the model reads, and a model stops where its code reads them.
   describe("checks a model whose checks match a RegExp", () => {
     // Whether Node, renaming to "bb" after each check, finds isShort false.
     const isViolatedInNode = (directory: string) =>
@@ -1008,8 +916,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A note names the kind of a parameter's type that keeps tla-ts from calling an export, or the
-  // kinds of a union's values that TLC can't compare, beside the check of the exports that it calls.
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
       `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(): unknown;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load();\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value: any) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\n`;
@@ -1030,9 +936,6 @@ describe("the CLI with TypeScript files", () => {
       ].forEach((note) =>
         expect(result.stdout).toContain(`tla-ts calls no ${note}, whose values tla-ts can't list`),
       );
-      // A type parameter takes 0, 1, and 2, a method that takes nothing and returns a number is a
-      // table of undefined, and a callback of a number to a number has more tables than any rung
-      // calls.
       expect(result.stdout).toContain("tla-ts calls identity with T := {0, 1, 2}\n");
       expect(result.stdout).toContain(
         "tla-ts calls measure with methods as tables of no argument\n",
@@ -1053,8 +956,6 @@ describe("the CLI with TypeScript files", () => {
       writeFileSync(join(directory, "kinds.ts"), getModel("count < 2"));
       const result = runCli(directory, ["kinds.ts"]);
       expect(result.status).not.toBe(0);
-      // A model without state checks a boolean export as an ASSUME, as TLC recommends for a
-      // constant-level invariant, rather than as an INVARIANT.
       expect(result.stdout).toMatch(
         /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false/,
       );
@@ -1062,8 +963,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // Skipped until JS.tla prints what Node prints for an error that nothing catches, whose stack V8
-  // writes, as the wrong variant throws one.
   it.skip("checks a script", () => {
     const directory = copyFixtures("passing");
     const result = runCli(directory, ["script.ts"]);
@@ -1109,7 +1008,6 @@ describe("the CLI with TypeScript files", () => {
     expect([settled.status, settled.stderr]).toEqual([0, ""]);
   });
 
-  // Each script has a variant that catches what it throws, which exits as a script that finishes.
   it.each([
     ["a primitive", "throw 42;\n", "try {\n  throw 42;\n} catch {}\n"],
     [
@@ -1167,8 +1065,6 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
   });
 
-  // Skipped until JS.tla prints what Node prints for an error that nothing catches, whose stack V8
-  // writes: the CLI stops instead.
   it.skip.each([
     [
       "an error",
@@ -1216,17 +1112,12 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain('the second argument was:\n"one"');
   });
 
-  // Skipped until JS.tla checks a model that imports files: its compile stops as it compiles the
-  // model as a script.
   it.skip("reads names that a module re-exports", () => {
     const result = runCli(copyFixtures("project"), ["relay.ts"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("4 distinct states found");
   });
 
-  // The project's barrel re-exports from "./limits/maximum", which Node doesn't find without its
-  // extension, so the CLI fails as Node does rather than load the file that TypeScript resolves it
-  // to.
   it("fails as Node does at a module that re-exports from a file that Node doesn't find", () => {
     const directory = copyFixtures("project");
     const node = runNode(directory, "barrel.ts");
@@ -1234,9 +1125,6 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["barrel.ts"]))).toEqual(getExit(node));
   });
 
-  // Each import and require loads the file that Node resolves it to: require's resolution, or
-  // Node's ESM resolution, with a package's exports and their conditions. Where Node finds no
-  // file, or TypeScript would read the types of another, the compile stops.
   describe("loads the file that Node resolves a specifier to", () => {
     const PACKAGES = {
       "node_modules/conditions/package.json":
@@ -1258,8 +1146,6 @@ describe("the CLI with TypeScript files", () => {
       "bundler/other.js": "export const two = 2;\n",
       "bundler/dir/index.js": "export const two = 2;\n",
     };
-    // The files above with a program's, in a copy of the passing fixture, and the directory of the
-    // program's file, where Node and the CLI run it.
     const write = (file: string, source: string) => {
       const directory = copyFixtures("passing");
       Object.entries({ ...PACKAGES, [file]: source }).forEach((entry) => {
@@ -1313,10 +1199,6 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
-    // Each of these ran the file that TypeScript resolves the specifier to, where Node finds none or
-    // another, but for the extensionless import outside a project, which stopped already. A require
-    // that Node finds no module for throws Node's error, whose text the CLI can't write where
-    // nothing catches it.
     it.each([
       [
         "a require of a TypeScript file without its extension",
@@ -1383,10 +1265,6 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout + result.stderr).toContain(stop);
     });
 
-    // Node resolves and loads every module of the graph that the entry imports before it runs any,
-    // each module's imports in order and each new module's before the next, and fails at the first
-    // import whose resolution fails with an error that the files alone decide: the CLI exits with
-    // Node's code and stderr, and none of the program runs.
     describe.each([
       [
         "a file that isn't there",
@@ -1460,9 +1338,6 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
-    // An import() whose resolution fails so rejects with Node's error, of its class, with its code,
-    // its url and its message as its own properties, which a program that catches it reads as
-    // Node's.
     describe.each([
       ["a file that isn't there", "main.mjs", "./missing.mjs", "./absent"],
       ["a directory", "main.mjs", "./dir", "./dir/"],
@@ -1490,9 +1365,6 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
-    // A require that Node finds no module for throws Node's Error, of the code MODULE_NOT_FOUND,
-    // whose message and requireStack name the request and each file that first required the one
-    // before, which a program that catches it reads as Node's, once the code before it ran.
     describe.each([
       ["the entry", "main.cjs", "", "./missing.cjs", "./absent"],
       [
@@ -1551,14 +1423,12 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // Skipped until JS.tla checks a model that imports files, as above.
   it.skip("checks a file of a project with the project's tsconfig.json", () => {
     const result = runCli(copyFixtures("project"), ["counter.ts"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("4 distinct states found");
   });
 
-  // Skipped until JS.tla checks a model that imports files, as above.
   it.skip("checks a project whose declaration files import Node's built-in modules", () => {
     const directory = copyFixtures("project");
     const types = join(directory, "types/host");
@@ -1588,8 +1458,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("4 distinct states found");
   });
 
-  // Skipped until JS.tla stops at a name that only a declaration file gives: it runs the read, whose
-  // ReferenceError's message V8 writes, and stops there.
   it.skip("stops where a model reads a name that only a declaration file gives", () => {
     const directory = copyFixtures("project");
     writeFileSync(join(directory, "host.d.ts"), "declare const hostLimit: number;\n");
@@ -1604,7 +1472,6 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  // Skipped until JS.tla stops at a name that only a declaration file gives, as above.
   it.skip("stops where a model reads a global that the rest of its project declares", () => {
     const directory = copyFixtures("project");
     writeFileSync(join(directory, "environment.d.ts"), "declare const hostLimit: number;\n");
@@ -1619,7 +1486,6 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  // Skipped until JS.tla checks a model that imports files, as above.
   it.skip("checks a file of a project where a file it doesn't import has type errors", () => {
     const directory = copyFixtures("project");
     writeFileSync(join(directory, "broken.ts"), 'export const limit: number = "three";\n');
@@ -1635,8 +1501,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("balances = [alice |-> 6, bob |-> -2]");
   });
 
-  // The frame that -frame prints: its spec, whose Next calls the model's one step, over the values
-  // of its parameters, and the check that its config names.
   const getFrame = (stdout: string) => {
     const found = /^(---- MODULE Frame ----\n[\s\S]*?\n====)\n([\s\S]*?)\nTLC2 Version/m.exec(
       stdout,
@@ -1657,8 +1521,6 @@ describe("the CLI with TypeScript files", () => {
     };
   };
 
-  // Whether Node, calling the frame's step with each of its parameters' values, in each order of at
-  // most depth calls from the module's start, finds a state where the frame's check gives false.
   const isViolatedInNode = (directory: string, file: string, depth: number, stdout: string) => {
     const frame = getFrame(stdout);
     const script = `
@@ -1721,7 +1583,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("Checking overdraft.ts");
   });
 
-  // A check's output but for what differs between runs: its seed, its process, and its times.
   const getStableOutput = (stdout: string) =>
     stdout
       .split("\n")
@@ -1803,8 +1664,6 @@ describe("the CLI with TypeScript files", () => {
     expect(wrong.stderr).toContain("Error: seen 14");
   });
 
-  // Node runs each kind of file: .mts and .mjs as ES modules, .cts and .cjs as CommonJS, and .ts
-  // and .js, in a package that names no type, by their syntax.
   it.each(["ts", "mts", "cts", "js", "mjs", "cjs"])(
     "exits with Node's code and stderr where a .%s file leaves an error uncaught",
     (extension) => {
@@ -1842,8 +1701,6 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
-  // Node compiles a CommonJS file's code as a function's body, where no wrapper's text comes
-  // before its first line, which V8 names alone where it rejects it.
   it("places a syntax error on the first line of a CommonJS file where Node places it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "package.json"), '{ "type": "commonjs" }\n');
@@ -1858,9 +1715,6 @@ describe("the CLI with TypeScript files", () => {
     ]);
   });
 
-  // Where a file that its extension or its package makes CommonJS has an ES module's syntax, Node
-  // warns that it failed to load an ES module, by its process id, before it throws, or where the
-  // program catches the error.
   it.each([
     ["main.js", { "package.json": '{ "type": "commonjs" }\n', "main.js": 'import "./dep.cjs";\n' }],
     ["main.cjs", { "main.cjs": "export const v = 1;\n" }],
@@ -1883,9 +1737,6 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
-  // A require loads its file where it runs, so Node warns that it failed to load the file's ES
-  // module syntax as CommonJS only where the require runs, as where the program catches the
-  // error, and not where the program throws before it.
   describe("loads a CommonJS file of ES module syntax where its require runs", () => {
     const getDirectory = (main: string) => {
       const directory = copyFixtures("passing");
@@ -1912,9 +1763,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // Node runs a file whose package names no type as an ES module where it fails to compile as
-  // CommonJS only for syntax that CommonJS rejects, as a declaration of a name that Node's wrapper
-  // binds.
   it.each(["const require = 1;", "let module = 1;", "class exports {}"])(
     "runs a file of no type as an ES module where %s fails to compile as CommonJS",
     (declaration) => {
@@ -1929,9 +1777,6 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
-  // Node's loader of ES modules warns, by its process id, where it reads a file as an ES module by
-  // its syntax because its package.json names no type, for the entry and for a file that an import
-  // loads, but not for one that a require loads.
   it.each([
     ["main.js", { "package.json": "{}\n", "main.js": "export {};\n" }],
     ["main.js", { "package.json": '{ "type": "other" }\n', "main.js": 'import "./dep.mjs";\n' }],
@@ -1953,8 +1798,6 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  // Node loads a program's ES modules in the order that it links them, and loads none after an
-  // import that it finds no file for, so it doesn't warn at a later one.
   it.each([
     ["dep.js", { "package.json": "{}\n", "dep.js": "export const v = 1;\n" }],
     [
@@ -1985,8 +1828,6 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["main.cjs"]))).toEqual(getExit(node));
   });
 
-  // tla-ts parses a TypeScript file's code as JavaScript, and names the file by its own name where
-  // it stops in the code: the entry as it's given, as Node names it, and an import by its path.
   it("names an entry of TypeScript by its own name where its code has a syntax error", () => {
     const directory = copyFixtures("passing");
     const getCode = (statement: string) => `const total: number = 1;\n${statement} = total;\n`;
@@ -2033,8 +1874,6 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["accepted.js"]))).toEqual([0, ""]);
   });
 
-  // Node runs no JSX, which compiles as TypeScript emits it, by the project's settings, or by
-  // React's automatic runtime without a project, here by the factory its pragma names.
   it("checks a .jsx file as TypeScript emits it", () => {
     const directory = copyFixtures("passing");
     const getScript = (expected: string) =>
@@ -2047,8 +1886,6 @@ describe("the CLI with TypeScript files", () => {
     expect(wrong.stderr).toContain("Error: p(1,b(x))");
   });
 
-  // A require of an ES module gives its namespace, and a file of JSX is one by the syntax of the
-  // code TypeScript writes for it, not by the JSX that its own text holds.
   it("requires a .tsx file as the ES module that TypeScript writes", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -2071,8 +1908,6 @@ describe("the CLI with TypeScript files", () => {
     ]);
   });
 
-  // TypeScript writes a file of JSX as an ES module, with its calls on lines of their own and its
-  // types gone, whose code Node shows where it throws.
   describe("runs a file of JSX as the code that TypeScript writes for it", () => {
     const REACT = join(import.meta.dirname, "../../../website/node_modules/react");
     const getScript = (extension: string, expected: string) =>
@@ -2093,12 +1928,9 @@ describe("the CLI with TypeScript files", () => {
         expect(getExit(wrong)).toEqual(getExit(runNodeOnJsx(directory, file)));
         expect(wrong.status).toBe(1);
       },
-      // Both checks load React's development build, 15 s together at a load of 40, and more above it.
       120_000,
     );
 
-    // TypeScript writes a file of JSX as an ES module under React's runtime, though a pragma names a
-    // factory of the file's own and the file imports nothing.
     it("runs a file of a classic pragma's JSX as the ES module that TypeScript writes", () => {
       const directory = copyFixtures("passing");
       const getPragmaScript = (expected: string) =>
@@ -2112,9 +1944,6 @@ describe("the CLI with TypeScript files", () => {
       expect(wrong.status).toBe(1);
     });
 
-    // Node names a CommonJS file of JavaScript, as TypeScript writes one under a project of CommonJS,
-    // by its path, and an ES module by its URL. Node's ESM loader, which runs the hooks, puts the
-    // caret of a CommonJS file elsewhere than its CommonJS loader, so the lines after it differ.
     it("names a file of JSX that TypeScript writes as CommonJS by its path", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -2174,8 +2003,6 @@ describe("the CLI with TypeScript files", () => {
     expect(getExit(runCli(directory, ["settled.ts"]))).toEqual([0, ""]);
   });
 
-  // A call evaluates the arguments that an operator reads first in place of their thunks, which
-  // leaves the check stack for a JavaScript recursion 1,000 calls deep.
   it("checks a recursion 1,000 calls deep as Node runs it", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -2199,9 +2026,6 @@ describe("the CLI with TypeScript files", () => {
     ]);
   });
 
-  // Node writes a throw's line, a caret under its place, and the error, as UTF-8 of any character
-  // of the file's code: the caret's padding is as long as the line's code units before it, with a
-  // tab where the line's UTF-8 has one.
   describe.each([
     ["script", "cjs"],
     ["module", "mjs"],
@@ -2227,8 +2051,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A TLA+ string holds no surrogate without its pair, which Node writes as U+FFFD, and tla-ts
-  // writes no control character but a tab or a line feed, nor one that the file's code lacks.
   it.each([
     ["a lone surrogate", 'throw new Error("\\ud800");\n'],
     ["a control character", 'throw new Error("a\\u0001b");\n'],
@@ -2254,9 +2076,6 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  // Node parses each file for its early errors, as V8 does, and TypeScript's checker never runs,
-  // whose inference of a long chain of JSDoc types, as a large program's code makes, runs out of
-  // stack.
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
       `${Array.from({ length: 3000 }, (_, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;
@@ -2278,8 +2097,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // Under Bun, which gives itself Node's version, the CLI stops rather than record Bun's globals as
-  // Node's, such as a process that Bun gives as a data property and Node as an accessor.
   it("stops under Bun, whose globals aren't Node's", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -2295,9 +2112,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stderr).toMatch(/tla-ts can't record the host on Bun \d/);
   });
 
-  // The CLI runs an entry as Node loads the path it's given: a .cjs file, or a .js file that no
-  // package types, in Node's CommonJS wrapper, a .js file with module syntax as a module, as Node
-  // 26 detects it, and a .js file in a package of "type": "module" as a module.
   describe.each([
     [
       "a CommonJS entry that requires a file",
@@ -2341,8 +2155,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A file in a folder below its package's, given by a relative path, runs in its package's type,
-  // as Node finds the package from the file's own folder up to the working one.
   it("exits with Node's code and stderr for a module below its package, given by a relative path", () => {
     const directory = copyFixtures("passing");
     mkdirSync(join(directory, "lib"));
@@ -2357,9 +2169,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.status).toBe(1);
   });
 
-  // An ES module imports Node's async_hooks, as Solid's web storage does: a name of it, which is the
-  // property of the one object that process.getBuiltinModule gives, and that object as the default.
-  // An import of a name that tla-ts doesn't model stops, though Node runs it.
   describe("imports Node's async_hooks as Node does", () => {
     const getModule = (operator: string) =>
       `import { AsyncLocalStorage, AsyncResource as Resource } from "node:async_hooks";\nimport hooks from "async_hooks";\nconst isSame = hooks === process.getBuiltinModule("async_hooks") && hooks.AsyncLocalStorage === AsyncLocalStorage && hooks.AsyncResource === Resource;\nif ((isSame && typeof AsyncLocalStorage === "function") ${operator} true) throw new Error("hooks");\n`;
@@ -2394,8 +2203,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A CommonJS module requires Node's async_hooks, as Solid's web storage does, and gets the one
-  // object that process.getBuiltinModule gives too.
   describe("requires Node's async_hooks as Node does", () => {
     const getScript = (operator: string) =>
       `const first = require("node:async_hooks");\nconst second = process.getBuiltinModule("async_hooks");\nif ((first === second && first === require("async_hooks")) ${operator} true) throw new Error("hooks");\n`;
@@ -2416,8 +2223,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A CommonJS module requires Node's util for its TextEncoder, as React's server builds do, the
-  // global's own.
   describe("requires Node's util as Node does", () => {
     const getScript = (length: number) =>
       `const util = require("util");\nif (util !== require("node:util") || util.TextEncoder !== TextEncoder) throw new Error("util");\nif (new util.TextEncoder().encode("ab").length !== ${length}) throw new Error("length");\n`;
@@ -2438,8 +2243,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A CommonJS module requires Node's crypto and stream, as React's server builds do, and gets the
-  // same object of each again.
   describe("requires Node's crypto and stream as Node does", () => {
     const getScript = (type: string) =>
       `const crypto = require("crypto");\nconst stream = require("stream");\nif (crypto !== require("node:crypto") || stream !== require("node:stream")) throw new Error("same");\nif (typeof crypto !== "object" || typeof stream !== "${type}") throw new Error("type");\n`;
@@ -2460,8 +2263,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A CommonJS module makes an AsyncLocalStorage of no arguments as it loads, as React's server
-  // builds do.
   describe("makes an AsyncLocalStorage as Node does", () => {
     const getScript = (type: string) =>
       `const Storage = require("async_hooks").AsyncLocalStorage;\nconst storage = new Storage();\nif (typeof Storage !== "function" || typeof storage !== "${type}") throw new Error("type");\nif (storage === new Storage()) throw new Error("same");\n`;
@@ -2482,8 +2283,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A program makes an AsyncResource and runs a function in its scope, and stops where it uses the
-  // constructor otherwise, as an instanceof that Node answers false, whose throw a catch would see.
   describe("uses AsyncResource as Node does", () => {
     const getScript = (expected: number) =>
       `const { AsyncResource } = require("async_hooks");\nif (new AsyncResource("t").runInAsyncScope(() => 2) !== ${expected}) throw new Error("ran");\n`;
@@ -2516,8 +2315,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // A program reads the source text of a function of the host, which Node gives as its code has
-  // it, where a proxy's would be a native function's.
   it("stops at the source text of a function of the host, which a program may compare", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -2530,8 +2327,6 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("tla-ts can't give the source text of the host's function");
   });
 
-  // A program whose TLA+ code passes the most that a check parses within Node's default heap stops
-  // before the check reads it, as one of 230,000 numbers does.
   describe("checks a program within the TLA+ code that Node's default heap holds", () => {
     const getScript = (count: number, expected: number) =>
       `const values = [${Array.from({ length: count }, (_, index) => `${index}.5`).join(", ")}];\nif (values.length !== ${expected}) throw new RangeError("length " + values.length);\n`;
@@ -2551,25 +2346,18 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
-    it(
-      "stops at a program whose TLA+ code passes the bound",
-      () => {
-        const directory = copyFixtures("passing");
-        writeFileSync(join(directory, "values.mjs"), getScript(230_000, 230_000));
-        expect(runNode(directory, "values.mjs").status).toBe(0);
-        const result = runCli(directory, ["values.mjs"]);
-        expect([0, 1]).not.toContain(result.status);
-        expect(result.stderr).toContain(
-          "tla-ts can't check a program whose TLA+ spec has more than 55000000 characters",
-        );
-      },
-      // The check reaches the bound after about 25 s of CPU, which the default 30 s misses under load.
-      120_000,
-    );
+    it("stops at a program whose TLA+ code passes the bound", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "values.mjs"), getScript(230_000, 230_000));
+      expect(runNode(directory, "values.mjs").status).toBe(0);
+      const result = runCli(directory, ["values.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stderr).toContain(
+        "tla-ts can't check a program whose TLA+ spec has more than 55000000 characters",
+      );
+    }, 120_000);
   });
 
-  // A module reads Node's performance, as React's server builds do, whose now gives the time,
-  // which each run reads anew, so the check stops where a program reads the time it gives.
   describe("reads Node's performance as Node does", () => {
     const getScript = (kind: string) =>
       `const isClock = typeof performance === "object" && typeof performance.now === "${kind}";\nif (!isClock) throw new Error("clock");\nconst start = performance.now();\nif (typeof start !== "number") throw new Error("start");\n`;
@@ -2613,9 +2401,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  // With -shared, the files' modules run once, as an entry that imports them in their order does,
-  // and each file's model starts from the state that leaves, where the second module to bump the
-  // counter both import sees 2, as Node sees it once it imports both.
   describe("checks each file's model from the state that importing the files in order leaves", () => {
     const writeModules = (directory: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');
@@ -2659,9 +2444,6 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(0);
     }, 120_000);
 
-    // A module whose functions the model calls none of checks that the shared program runs, and
-    // where the program throws as it loads, as third.ts does where it bumps the counter third, each
-    // file checks alone, as Node runs it.
     it.each([
       ["runs", "", ["pass", "pass", "pass"]],
       ["throws", 'if (seen === 3) throw new Error("shared");\n', ["pass", "fail", "pass"]],
@@ -2681,7 +2463,6 @@ describe("the CLI with TypeScript files", () => {
       120_000,
     );
 
-    // Each group checks in a worker of its own, whose heap is the one a run of a file alone has.
     it("shows each file's check with the heap of a run of one file", () => {
       const directory = writeModules(copyFixtures("passing"));
       const getHeaps = (output: string) =>
@@ -2694,9 +2475,6 @@ describe("the CLI with TypeScript files", () => {
       ]);
     }, 120_000);
 
-    // A file's check prints with its own runtime, not its group's base's, so the ASSUME of a call
-    // that throws prints what it throws, as a check of the file alone does, here with the count
-    // that thrower.ts sees second.
     it("prints what a file's check prints", () => {
       const directory = writeModules(copyFixtures("passing"));
       writeFileSync(
@@ -2711,7 +2489,6 @@ describe("the CLI with TypeScript files", () => {
       const directory = writeModules(copyFixtures("passing"));
       expect(runNode(directory, "alone.mjs").status).toBe(0);
       const result = runCli(directory, ["first.ts", "second.ts"]);
-      // second.ts has no state, so its check reads isSecond as an ASSUME.
       expect(getChecks(result.stdout)).toEqual([
         "pass",
         expect.stringMatching(
@@ -2721,9 +2498,6 @@ describe("the CLI with TypeScript files", () => {
     }, 120_000);
   });
 
-  // A run's files read their types in one program of their project, but a file whose types a
-  // global that another file of the run augments could change reads them in a program of its own,
-  // as a run of it alone does. a.ts picks a key of Kinds, which holds only a where a.ts runs alone.
   describe("reads each file's types in its run's program", () => {
     const getKinds = (kind: string) =>
       `declare global {\n  interface Kinds {\n    ${kind}: true;\n  }\n}\n`;
@@ -2749,7 +2523,6 @@ describe("the CLI with TypeScript files", () => {
             ? "pass"
             : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
-    // The files that read their types in a program of their own.
     const getAugmented = (output: string) =>
       [
         ...output.matchAll(
@@ -2772,8 +2545,6 @@ describe("the CLI with TypeScript files", () => {
       120_000,
     );
 
-    // A file that imports a.ts reads its augmentation as a run of it alone does, so it reads the
-    // run's program, where a.ts reads its own.
     it("reads the run's program for a file whose imports reach the augmentation", () => {
       const directory = writeModules(copyFixtures("passing"));
       const result = runCli(directory, ["a.ts", "c.ts"]);
@@ -2781,7 +2552,6 @@ describe("the CLI with TypeScript files", () => {
       expect(getAugmented(result.stdout)).toEqual(["a.ts"]);
     }, 120_000);
 
-    // Where a.ts imports b.ts, Kinds holds b too, which a.ts picks, so isA fails.
     it("rejects a file whose own imports augment what it reads", () => {
       const directory = writeModules(copyFixtures("passing"));
       writeFileSync(
@@ -2795,9 +2565,6 @@ describe("the CLI with TypeScript files", () => {
     }, 120_000);
   });
 
-  // A run's program numbers its types in the order that its files read them, and TypeScript orders
-  // a union's members by those numbers, so b.ts, which reads "y" first, would turn a.ts's "x" | "y"
-  // around. a.ts's frame and notes read the same alone and after b.ts.
   describe("frames a file as a run of it alone does, whatever file reads its types first", () => {
     const writeModules = (directory: string, check: string) => {
       writeFileSync(join(directory, "package.json"), '{"type":"module"}');
@@ -2811,7 +2578,6 @@ describe("the CLI with TypeScript files", () => {
       );
       return directory;
     };
-    // a.ts's output, without the process and the times that each run prints anew.
     const getOutput = (stdout: string) =>
       (stdout.split("Checking a.ts\n").at(-1) ?? "")
         .replace(/\[pid: \d+\]/g, "")
@@ -2844,8 +2610,6 @@ describe("the CLI with TypeScript files", () => {
       120_000,
     );
 
-    // A mapped type's fields come in the order of its keys' union, which their ids give, so they
-    // follow the union as a.ts writes it, which here is by their names.
     it("prints the fields of a record of a mapped type by their names", () => {
       const directory = writeModules(copyFixtures("passing"), 'last === "x"');
       writeFileSync(
@@ -2861,9 +2625,6 @@ describe("the CLI with TypeScript files", () => {
       expect(getOutput(after.stdout)).toBe(getOutput(alone.stdout));
     }, 120_000);
 
-    // TLC enumerates a \cup operand by operand and stops at the first state that violates an
-    // invariant, so the frame lists a union's members in the order that a.ts writes them, rather
-    // than by their text, and the check reports the first that a.ts writes.
     it.each([
       ['{ fruit: "pear" } | { fruit: "apple" }', '"pear"', '"apple"'],
       ['{ fruit: "apple" } | { fruit: "pear" }', '"apple"', '"pear"'],
@@ -2888,9 +2649,6 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
-  // A file of thousands of function declarations, as react-dom's client build has, instantiates
-  // them in a loop, in their order, rather than in a chain of states that overflows the stack. A
-  // check of it takes 8 to 11 s on an idle machine, and up to 46 s on a loaded one.
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {

@@ -6,8 +6,6 @@ import type { LineNote } from "@/lib/run-worker";
 
 const NO_STYLE = {};
 const WORDS = /\s+|[A-Za-z_]\w*|\d+|[^\sA-Za-z_\d]+/g;
-// Each word is its own box, and a line may break between two boxes. Words with no space between
-// them stay together up to this length, so that a wrapped line breaks at its spaces.
 const MAX_JOINED_LENGTH = 32;
 
 interface Word {
@@ -54,8 +52,6 @@ const CodeWords = memo((props: CodeWordsProps) => {
     const isHovered = marks.some((mark) => mark.name === props.hoveredName);
     const name = isHovered ? props.hoveredName : props.isHighlighted && marks.at(0)?.name;
     const color = !/^\s/.test(word.text) && name && props.colors?.[name];
-    // A hovered name sets its own strength. Other names take theirs from a rule that their
-    // pane switches, so hovering a name re-renders only the lines that hold it.
     const strength = marks.at(0)?.name === props.hoveredName ? 28 : 12;
     const tint: Record<string, string> = isHovered
       ? { "--tint-fill": `color-mix(in srgb, ${color} ${strength}%, transparent)` }
@@ -64,7 +60,6 @@ const CodeWords = memo((props: CodeWordsProps) => {
   });
   const spans = words.map((word, index) => {
     if (/^\s/.test(word.text)) return word.text;
-    // A tint spills 2px past the word, except toward a tinted neighbor, where two would overlap.
     const edges = [
       words[index + 1]?.tint === undefined && "2px 0 0 var(--tint-fill)",
       words[index - 1]?.tint === undefined && "-2px 0 0 var(--tint-fill)",
@@ -109,7 +104,6 @@ const CodeWords = memo((props: CodeWordsProps) => {
 interface CodeLineProps {
   tokens: Token[];
   number?: number;
-  // A line that hides its number still carries it, for the code around it to find the line by.
   isNumberHidden?: boolean;
   note?: LineNote;
   aside?: ReactNode;
@@ -123,7 +117,6 @@ interface CodeLineProps {
   className?: string;
 }
 
-// Memoized so hovering a state or a name re-renders only the lines whose look changes.
 export const CodeLine = memo((props: CodeLineProps) => (
   <span
     data-line={props.number}

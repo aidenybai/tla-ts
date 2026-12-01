@@ -36,7 +36,6 @@ export interface TestMetadata {
   config?: string;
   args?: string[];
   includes?: string[];
-  // Exact paths, not globs, of files the run writes, relative to its directory.
   files?: string[];
   stack?: string;
   correct?: Record<string, Recording>;

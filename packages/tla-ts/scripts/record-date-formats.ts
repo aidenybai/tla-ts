@@ -1,10 +1,3 @@
-// Records how Temporal's toLocaleString, and an Intl.DateTimeFormat's format of a Date in UTC and
-// of a Temporal object, format each kind of object in English into src/typescript/date-formats.ts:
-// for each option bag of
-// a set it enumerates, the error that Node throws, or the pattern of parts that its output follows,
-// where the pattern gives Node's output for every sample date and time that it checks.
-// Usage: bun scripts/run.ts record-date-formats (with a Node that has Temporal)
-
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -60,8 +53,6 @@ const BAGS: Record<string, Value>[] = [
   ]),
 ];
 
-// The bags that a DateTimeFormat takes beyond those: its flexible day periods, and the minutes and
-// seconds of a time with their fraction.
 const FORMAT_BAGS: Record<string, Value>[] = [
   ...["long", "short", "narrow"].flatMap((dayPeriod) => [
     { dayPeriod },
@@ -84,7 +75,6 @@ const KINDS = [
   "PlainMonthDay",
   "Instant",
   "DateTimeFormat",
-  // An Intl.DateTimeFormat's format of a Temporal object of each kind but an instant.
   ...["PlainDate", "PlainTime", "PlainDateTime", "PlainYearMonth", "PlainMonthDay"].map(
     (kind) => `DateTimeFormat.${kind}`,
   ),
@@ -161,7 +151,6 @@ const MONTHS = [
 ];
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-// The text of a field of a sample in a style.
 const render = (field: string, style: string, sample: Sample) => {
   const pad = (value: number) =>
     style === "2-digit" ? String(value).padStart(2, "0").slice(-2) : String(value);
@@ -229,7 +218,6 @@ const renderAll = (parts: Part[], sample: Sample) =>
     .map((part) => (part.field === "literal" ? part.style : render(part.field, part.style, sample)))
     .join("");
 
-// The patterns that a sample's output may follow: each way to read its fields from the text.
 const FIRST: Sample = {
   year: 2001,
   month: 11,
@@ -287,7 +275,6 @@ const getCandidates = (text: string): Part[][] => {
     );
   }
   const literal = /^[^\dA-Z]+|^[A-Za-z]+/.exec(text)?.[0] ?? text.charAt(0);
-  // A literal ends where a flexible day period starts, which it would otherwise take in.
   const periodStart = ["in the", "noon", "at night", "n"]
     .map((word) => literal.indexOf(` ${word}`))
     .filter((position) => position >= 0)
@@ -300,8 +287,6 @@ const getCandidates = (text: string): Part[][] => {
   );
 };
 
-// A deterministic generator of samples, from 1583, as Node writes an earlier date in the Julian
-// calendar, to 9999.
 const getSamples = () => {
   let seed = 12345;
   const next = (limit: number) => {
@@ -382,8 +367,6 @@ for (const kind of KINDS) {
         }
         continue;
       }
-      // A pattern that the time zone option doesn't change, where the object's own fields, or an
-      // instant's in the time zone, give it.
       const isZoned = SAMPLES.slice(0, 40).every((sample) => {
         const zoned = format(kind, calendar, sample, { ...bag, timeZone: "America/New_York" });
         if (kind !== "Instant") return zoned.text === renderAll(pattern, sample);

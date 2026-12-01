@@ -45,7 +45,6 @@ const getConeOfInfluence = (core: NlaCore) => {
     for (const lpVar of monic.vars) getOccurrences(lpVar).monics.push(monic.variable);
   for (const term of lra.terms)
     for (const entry of term.coeffs) getOccurrences(entry[0]).terms.push(term.column);
-  // The applications of transcendental functions are neither monomials nor terms.
   const todo = [
     ...core.transcendentals.apps.flatMap((app) => [app.arg, app.val]),
     ...core.transcendentals.atan2Apps.flatMap((app) => [app.y, app.x, app.val]),

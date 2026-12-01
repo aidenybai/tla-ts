@@ -19,7 +19,6 @@ const run = (lines: string[]) => {
 
 const NUM_VARS = 54;
 
-// A random 3-SAT instance of 221 clauses over x0 to x53.
 const getClauses = () => {
   let state = 8;
   const getNext = () => {

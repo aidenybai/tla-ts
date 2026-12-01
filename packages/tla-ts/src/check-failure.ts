@@ -126,8 +126,6 @@ export const fingerprintReplayed = (
           runUncounted(coverage, () => getFingerprintReceivers(value)),
         )
       : [];
-    // TLC's call stack keeps no expression for a set past the bound: the WrongInvocationException
-    // isn't one it records, so its stack unwinds before TLC reports it.
     if (callStack && (sources.length > 0 || error instanceof TlaSetBoundError)) {
       callStack.expressions.length = 0;
       callStack.isFrozen = true;

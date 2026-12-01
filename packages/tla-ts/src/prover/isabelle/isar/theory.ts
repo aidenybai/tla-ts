@@ -22,7 +22,6 @@ export interface FactReference {
   readonly attributes: readonly AttributeSource[];
 }
 
-// A proposition with the patterns of its (is ...) term bindings.
 export interface Propp {
   readonly text: string;
   readonly patterns: readonly string[];
@@ -140,7 +139,6 @@ const skipComment = (text: string, start: number) => {
   return position;
 };
 
-// A cartouche nests \<open> and \<close>.
 const skipCartouche = (text: string, start: number) => {
   let depth = 0;
   let position = start;
@@ -169,7 +167,6 @@ const tokenize = (text: string): OuterToken[] => {
       tokens.push({ kind: "string", text: string });
       position = end;
     } else if (text.startsWith("\\<comment>", position)) {
-      // A formal comment is a cartouche after \<comment>, which the outer syntax ignores.
       const start = position + "\\<comment>".length;
       const cartouche = start + (/^\s*/.exec(text.slice(start))?.[0].length ?? 0);
       if (!text.startsWith("\\<open>", cartouche))
@@ -251,7 +248,6 @@ const KEYWORDS = new Set([
   "begin",
 ]);
 
-// Method.parser: a method name takes the arguments up to a separator, Parse.args1.
 const isArgumentSeparator = (token: OuterToken, isBlock: boolean) =>
   token.kind === "symbol" &&
   (token.text === "|" ||
@@ -293,7 +289,6 @@ export const parseTheory = (text: string): TheoryText => {
     position += 1;
     return token.text;
   };
-  // Parse.term and Parse.typ: an inner text is a string, a cartouche or a single name.
   const isInner = () =>
     peek()?.kind === "string" || peek()?.kind === "cartouche" || peek()?.kind === "var" || isName();
   const inner = () => {
@@ -312,7 +307,6 @@ export const parseTheory = (text: string): TheoryText => {
     }
     return items;
   };
-  // A balanced group of tokens, as the arguments of a method or an attribute.
   const args = (isBlock: boolean): OuterToken[] => {
     const found: OuterToken[] = [];
     for (;;) {
@@ -354,7 +348,6 @@ export const parseTheory = (text: string): TheoryText => {
     }
     return found;
   };
-  // Parse_Spec.opt_thm_name ":".
   const thmName = (): { name: string | undefined; attributes: AttributeSource[] } => {
     if (isName() && (isSymbol(":", 1) || isSymbol("[", 1))) {
       const start = position;
@@ -496,7 +489,6 @@ export const parseTheory = (text: string): TheoryText => {
     if (declared !== undefined) expectWord("where");
     return { kind: "definition", name: declared, type, part: statementPart() };
   };
-  // Parse_Spec.opt_thm_name ":", then a case name, alone or with names for its parameters.
   const caseCommand = (): Command => {
     const header = thmName();
     if (header.attributes.length > 0)
@@ -574,7 +566,6 @@ export const parseTheory = (text: string): TheoryText => {
     }
   };
 
-  // Document commands may precede the theory header.
   while (peek()?.kind === "word" && DOCUMENT_COMMANDS.has(peek()?.text ?? "")) command();
   expectWord("theory");
   const theoryName = expectName();

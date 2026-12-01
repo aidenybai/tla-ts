@@ -3,7 +3,6 @@ import type { Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { StateTree } from "./state-tree";
 
-// How long the robot spends on each move of the search it plays back.
 const TRY_MS = 115;
 
 interface MazeReplayProps {
@@ -13,13 +12,11 @@ interface MazeReplayProps {
 export const MazeReplay = (props: MazeReplayProps) => {
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [played, setPlayed] = useState(props.search);
-  // The move of the search the robot is making.
   const [attempt, setAttempt] = useState(0);
   if (played !== props.search) {
     setPlayed(props.search);
     setAttempt(0);
   }
-  // The states the search reached, in the order it reached them, with the heart last.
   const states = useMemo(() => {
     const checked = props.search.checkedStates;
     return [
