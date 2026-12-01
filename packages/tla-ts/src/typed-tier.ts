@@ -49,6 +49,7 @@ import {
   getStartupValue,
   hasReplayedConstant,
   hasReplayedStartupValue,
+  isActionCompositionEnabled,
   isUnassigned,
   isUniformPredicate,
   mapBoundSets,
@@ -5642,25 +5643,31 @@ interface Pending {
   expression: Expression;
   scope: TierScope;
   inlining: Definition[];
+  variables?: string[];
 }
 
 type StepMode = "Next" | "Enabled" | "Init";
 
 const getStepFrame = (
   program: Program,
-  scope: TierScope,
+  item: Pending,
   primed: (string | undefined)[],
   mode: StepMode,
 ): Frame =>
   mode === "Init"
     ? {
-        scope,
+        scope: item.scope,
         primed: primed.map(() => undefined),
         variables: primed.map((code) => code ?? UNASSIGNED_CODE),
         isNext: false,
         isInit: true,
       }
-    : { scope, primed, variables: getVariableCodes(program), isNext: false };
+    : {
+        scope: item.scope,
+        primed,
+        variables: item.variables ?? getVariableCodes(program),
+        isNext: false,
+      };
 
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
 const compileStep = (
@@ -5692,10 +5699,9 @@ const compileStep = (
     primed.every((code) => code !== undefined)
   ) {
     const guards = pending.map((item) => {
+      const frame = getStepFrame(program, item, primed, mode);
       if (item.expression.kind !== "Unchanged") {
-        return expectBool(
-          compileValue(program, item.expression, getStepFrame(program, item.scope, primed, mode)),
-        );
+        return expectBool(compileValue(program, item.expression, frame));
       }
       if (mode === "Init") throw UNSUPPORTED;
       const indexes = getProjectedVariables(program, item.expression.expression, item.scope);
@@ -5703,7 +5709,12 @@ const compileStep = (
         type: createBool(),
         emit: () => {
           const checks = indexes.map((index) =>
-            getSameCode(program, getVariableType(program, index), `${primed[index]}`, `v${index}`),
+            getSameCode(
+              program,
+              getVariableType(program, index),
+              `${primed[index]}`,
+              frame.variables[index],
+            ),
           );
           return checks.length === 0 ? "true" : `(${checks.join(" && ")} || H.deopt())`;
         },
@@ -5714,11 +5725,19 @@ const compileStep = (
   }
   const [first, ...rest] = pending;
   const expression = first.expression;
-  const frame = getStepFrame(program, first.scope, primed, mode);
+  const frame = getStepFrame(program, first, primed, mode);
   const continueWith = (scope: TierScope, expressions: Expression[], inlining = first.inlining) =>
     compileStep(
       program,
-      [...expressions.map((inner) => ({ expression: inner, scope, inlining })), ...rest],
+      [
+        ...expressions.map((inner) => ({
+          expression: inner,
+          scope,
+          inlining,
+          variables: first.variables,
+        })),
+        ...rest,
+      ],
       primed,
       mode,
     );
@@ -5868,6 +5887,30 @@ const compileStep = (
         return continueInto(expansion.definition, expansion.definition.body, expansion.scope);
       }
       const args = expression.args;
+      if (expression.operator === "\\cdot" && args.length === 2) {
+        if (mode !== "Next" || !isActionCompositionEnabled(program.environment.runtime)) {
+          throw UNSUPPORTED;
+        }
+        const steps = compileStep(
+          program,
+          [{ ...first, expression: args[0] }],
+          primed.map((code, index) => (code === undefined ? undefined : frame.variables[index])),
+          mode,
+        );
+        const intermediates = getName(program, "s");
+        const position = getName(program, "i");
+        const intermediate = getName(program, "t");
+        const variables = program.variableTypes.map(() => getName(program, "n"));
+        const composed = compileStep(
+          program,
+          [{ ...first, expression: args[1], variables }, ...rest],
+          primed,
+          mode,
+        );
+        const reads = variables.map((name, index) => `${name} = ${intermediate}[${index}]`);
+        return () =>
+          `{ const ${intermediates} = []; { const emit = (successor) => { ${intermediates}.push(successor); }; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+      }
       // TLC runs the right side of A => B as an action where A holds.
       if (
         expression.operator === "=>" &&
@@ -5904,7 +5947,7 @@ const compileStep = (
         return { index: entry[0], name: getName(program, "n"), value };
       });
       const getCurrent = (index: number) =>
-        values.find((value) => value.index === index)?.name ?? `v${index}`;
+        values.find((value) => value.index === index)?.name ?? frame.variables[index];
       const assigned = primed.map((code, index) =>
         indexes.includes(index) && code === undefined ? getCurrent(index) : code,
       );
@@ -7681,6 +7724,8 @@ interface CompiledSpec {
   liveStep: (state: Plain[], next: Plain[], results: Int8Array) => void;
   liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
   taken: Int32Array;
+  // TLC counts the states that the first action of A \cdot B reaches as generated.
+  composed: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
@@ -8297,6 +8342,7 @@ const compileSpec = (
   const O = new Int32Array(${2 * program.variableTypes.length});
   const N = new Int32Array(${program.variableTypes.length});
   const C = new Int32Array(1);
+  const G = new Int32Array(1);
   let ${smallest.join(", ")}, ${pending.join(", ")};
   const X = new Int32Array(${program.variableTypes.length + 1});
   const T = new Int32Array(Q.length);
@@ -8314,6 +8360,7 @@ const compileSpec = (
     liveStep: ${liveStep},
     liveChanges: [${liveChangeCodes.join(", ")}],
     taken: C,
+    composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
     encode: (state, arena) => {
@@ -8754,7 +8801,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     return true;
   };
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
-  const violations: { state: Plain[]; queued: number }[] = [];
+  const violations: { state: Plain[]; queued: number; composed: number }[] = [];
   const grow = () => {
     const old = table.slots;
     table.slots = new Int32Array(old.length * 2);
@@ -9005,7 +9052,13 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     const isViolated =
       ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
-    if (isViolated) violations.push({ state: successor, queued: distinct - expanding.index - 1 });
+    if (isViolated) {
+      violations.push({
+        state: successor,
+        queued: distinct - expanding.index - 1,
+        composed: compiled.composed[0],
+      });
+    }
     if (live && index !== -1) liveSuccessors.push({ index, state: successor });
   };
   const isPlainState = (plain: Plain[], values: Value[]) =>
@@ -9063,6 +9116,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     expansion.newStates = 0;
     liveSuccessors.length = 0;
     enabled.fill(0);
+    compiled.composed[0] = 0;
     compiled.next(state, onSuccessor);
     const isPeriodic = check.livenessCheck === "default";
     if (violations.length > 0) {
@@ -9072,6 +9126,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       ) {
         throw DEOPT;
       }
+      statistics.generated += violations[0].composed;
       return getResult(violations[0].queued, {
         deadlock: undefined,
         violation: getTypedPath([
@@ -9082,6 +9137,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       });
     }
     const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
+    if (!isDeadlocked) statistics.generated += compiled.composed[0];
     if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
     isTaken = isTakingSteps;
     const isLiveViolated = live?.addState(index, state, liveSuccessors);
