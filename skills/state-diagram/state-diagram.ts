@@ -52,6 +52,9 @@ p { margin: 2px 0 0; color: var(--faint); }
 .world svg .near .arrow { fill: var(--foreground); }
 .world svg .start { fill: var(--foreground); stroke: var(--foreground); }
 .world svg .ring { stroke: var(--foreground); }
+.world svg .failing { stroke: var(--destructive); }
+.world svg .failing .arrow { fill: var(--destructive); }
+.action.failing { box-shadow: 0 0 0 1px var(--destructive); color: var(--destructive); }
 .state { position: absolute; top: 0; left: 0; box-sizing: border-box; padding: 4px; border: 0; border-radius: 12px; background: var(--tray); box-shadow: var(--shadow); font: inherit; text-align: left; cursor: grab; transition: opacity 150ms ease-out; }
 .state:active { cursor: grabbing; }
 .state:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
@@ -137,9 +140,8 @@ for (const line of graph.split("\n")) {
 }
 
 const violation = /^Error: (.+ is violated\.|Deadlock reached\.)$/m.exec(run.stdout)?.[1];
-const failingText = [...run.stdout.matchAll(TRACE_STATE)]
-  .map((match) => getStateText(match[1]))
-  .at(-1);
+const traceTexts = [...run.stdout.matchAll(TRACE_STATE)].map((match) => getStateText(match[1]));
+const failingText = traceTexts.at(-1);
 const reached = [...states.values()];
 const variableNames = Object.keys(reached.at(0)?.variables ?? {});
 const hasOnly = (name: string, pattern: RegExp) =>
@@ -162,9 +164,14 @@ const grouping = (statuses.length > 0 ? statuses : counters).reduce(
 const getAutomaticName = (state: GraphState) =>
   grouping.length === 0
     ? state.text
-    : grouping.length === 1 && state.variables[grouping[0]].startsWith('"')
-      ? state.variables[grouping[0]].slice(1, -1)
-      : grouping.map((name) => `${name} = ${state.variables[name]}`).join(", ");
+    : grouping
+        .flatMap((name) => {
+          const value = state.variables[name];
+          if (value === "FALSE") return grouping.length === 1 ? [`not ${name}`] : [];
+          if (value === "TRUE") return [name];
+          return [value.startsWith('"') ? value.slice(1, -1) : `${name} = ${value}`];
+        })
+        .join(", ") || "start";
 const getName = (state: GraphState) => (view ? view(state.variables) : getAutomaticName(state));
 const summary = `${states.size.toLocaleString("en-US")} states${
   view
@@ -204,6 +211,13 @@ const order = rows.flat().map((node) => node.id);
 
 const sources = new Set([...actions.keys()].map((key): string => JSON.parse(key)[0]));
 
+const traceNames = traceTexts.map(
+  (text) => names.get(reached.find((state) => state.text === text)?.id ?? "") ?? "",
+);
+const traceSteps = new Set(
+  traceNames.slice(1).map((name, index) => JSON.stringify([traceNames[index], name])),
+);
+
 const data: ViewerData = {
   nodes: rows.flatMap((row, rank) => {
     let left =
@@ -217,7 +231,7 @@ const data: ViewerData = {
         top: rank * ROW_GAP_PX,
         width: node.width,
         isStart: members.some((state) => state.isStart),
-        isEnd: !sources.has(node.id),
+        isEnd: violation === undefined && !sources.has(node.id),
         isFailing: members.some((state) => state.text === failingText),
       };
       left += node.width + NODE_GAP_PX;
@@ -229,7 +243,15 @@ const data: ViewerData = {
     const backLabel = getLabel(toId, fromId);
     return backLabel !== "" && order.indexOf(toId) < order.indexOf(fromId)
       ? []
-      : [{ fromId, toId, label: getLabel(fromId, toId), backLabel }];
+      : [
+          {
+            fromId,
+            toId,
+            label: getLabel(fromId, toId),
+            backLabel,
+            isFailing: traceSteps.has(key) || traceSteps.has(JSON.stringify([toId, fromId])),
+          },
+        ];
   }),
 };
 const title = basename(specPath);

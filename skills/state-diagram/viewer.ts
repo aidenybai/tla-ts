@@ -14,6 +14,7 @@ export interface ViewerEdge {
   toId: string;
   label: string;
   backLabel: string;
+  isFailing: boolean;
 }
 
 export interface ViewerData {
@@ -103,7 +104,8 @@ export const startViewer = (data: ViewerData) => {
     group.append(line, arrow);
     lines.append(group);
     const label = document.createElement("span");
-    label.className = "action";
+    label.className = edge.isFailing ? "action failing" : "action";
+    if (edge.isFailing) group.setAttribute("class", "failing");
     world.append(label);
     return { edge, group, line, arrow, label };
   });

@@ -5,7 +5,7 @@ description: Draw every state a TypeScript file or TLA+ spec can reach as one di
 
 # State diagram
 
-`state-diagram.ts` checks a file with tla-ts and writes one HTML page. The page shows each state as a box and each step as a labelled arrow. A broken rule shows in red, on the state that breaks it.
+`state-diagram.ts` checks a file with tla-ts and writes one HTML page. The page shows each state as a box and each step as a labelled arrow. A broken rule shows in red: the state that breaks it and the steps that lead there.
 
 ## Steps
 
@@ -23,7 +23,7 @@ description: Draw every state a TypeScript file or TLA+ spec can reach as one di
 
 The script groups states by a fixed rule, so the same file always gives the same diagram.
 
-- It groups by the variables that only hold strings or booleans, such as `status`. Each box is named by their values.
+- It groups by the variables that only hold strings or booleans, such as `status`. Each box is named by the string values and by the booleans that are true.
 - It drops a variable when the others already decide it.
 - If the file has no such variable, it groups by the number variable with the fewest values.
 - The page says which variables it grouped by.
