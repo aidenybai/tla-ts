@@ -13,10 +13,14 @@ interface StatechartProps {
 
 export const Statechart = (props: StatechartProps) => {
   const chart = useMemo(() => getStatechart(props.search), [props.search]);
+  const statesById = useMemo(
+    () => new Map(props.search.listedStates.map((state) => [state.id, state])),
+    [props.search],
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
-    const start = chart.states.at(0);
+    const start = chart.nodes.at(0);
     if (scroller === null || start === undefined) return;
     scroller.scrollTop = start.top - scroller.clientHeight / 2;
   }, [chart]);
@@ -76,25 +80,28 @@ export const Statechart = (props: StatechartProps) => {
             {edge.label}
           </span>
         ))}
-        {chart.states.map((placed) => (
-          <button
-            key={placed.state.id}
-            type="button"
-            data-state-id={placed.state.id}
-            title={placed.state.text}
-            onClick={() => props.onSelect(placed.state)}
-            style={{ left: placed.left, top: placed.top, width: placed.width }}
-            className={cn(
-              "absolute cursor-pointer truncate rounded-md border px-2 py-0.5 text-left outline-none transition-opacity duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring",
-              placed.state.isFailing
-                ? "border-transparent bg-destructive/15 text-destructive"
-                : "bg-card text-foreground",
-              pathIds.size > 0 && !pathIds.has(placed.state.id) && "opacity-50",
-            )}
-          >
-            {placed.state.change}
-          </button>
-        ))}
+        {chart.nodes.map((placed) => {
+          const state = statesById.get(placed.id);
+          return state === undefined ? null : (
+            <button
+              key={placed.id}
+              type="button"
+              data-state-id={state.id}
+              title={state.text}
+              onClick={() => props.onSelect(state)}
+              style={{ left: placed.left, top: placed.top, width: placed.width }}
+              className={cn(
+                "absolute cursor-pointer truncate rounded-md border px-2 py-0.5 text-left outline-none transition-opacity duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring",
+                state.isFailing
+                  ? "border-transparent bg-destructive/15 text-destructive"
+                  : "bg-card text-foreground",
+                pathIds.size > 0 && !pathIds.has(state.id) && "opacity-50",
+              )}
+            >
+              {state.change}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
