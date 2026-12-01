@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 // eslint-disable-next-line import/extensions
 import { getLayout } from "./layout.ts";
+// eslint-disable-next-line import/extensions
+import { startViewer, type ViewerData } from "./viewer.ts";
 
 type View = (variables: Record<string, string>) => string;
 
@@ -22,29 +24,50 @@ interface GraphStep {
   action: string;
 }
 
+const ROW_GAP_PX = 136;
+const NODE_GAP_PX = 168;
 const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
 const TRACE_STATE = /^State \d+: .*\n((?:.+\n)+)/gm;
+const DARK =
+  "--background: #111110; --foreground: #eeeeec; --tray: #111110; --card: #191918; --line: #3b3a37; --dot: #2a2a28; --faint: #8a8982; --prose: #cdccc8; --pulse: #38bdf8; --destructive: oklch(70.4% 0.191 22.216); --success: #4cc38a; --shadow: 0 0 0 1px rgb(255 255 255 / 0.08); color-scheme: dark;";
 const STYLE = `
-:root { color-scheme: light dark; --background: #fdfdfc; --foreground: #21201c; --tray: #f8f8f6; --card: #fff; --line: #dad9d6; --faint: #74746e; --prose: #42413e; --pulse: #0ea5e9; --destructive: oklch(57.7% 0.245 27.325); --success: #2b8a4a; --shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04); }
-@media (prefers-color-scheme: dark) { :root { --background: #111110; --foreground: #eeeeec; --tray: #111110; --card: #191918; --line: #3b3a37; --faint: #8a8982; --prose: #cdccc8; --pulse: #38bdf8; --destructive: oklch(70.4% 0.191 22.216); --success: #4cc38a; --shadow: 0 0 0 1px rgb(255 255 255 / 0.08); } }
-body { margin: 0; padding: 40px 32px; background: var(--background); color: var(--prose); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
-h1 { margin: 0; color: var(--foreground); font: 400 18px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-p { margin: 4px 0 0; color: var(--faint); }
+:root { --background: #fdfdfc; --foreground: #21201c; --tray: #f8f8f6; --card: #fff; --line: #dad9d6; --dot: #e4e3df; --faint: #74746e; --prose: #42413e; --pulse: #0ea5e9; --destructive: oklch(57.7% 0.245 27.325); --success: #2b8a4a; --shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04); --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${DARK} } }
+:root[data-theme="dark"] { ${DARK} }
+html, body { height: 100%; }
+body { margin: 0; background: var(--background); color: var(--prose); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.canvas { position: relative; height: 100%; min-height: 360px; overflow: hidden; background-image: radial-gradient(var(--dot) 1px, transparent 1px); cursor: grab; touch-action: none; user-select: none; }
+.canvas:active { cursor: grabbing; }
+header { position: absolute; top: 20px; left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 2; pointer-events: none; }
+h1 { margin: 0; color: var(--foreground); font: 400 16px/1.4 var(--mono); }
+p { margin: 2px 0 0; color: var(--faint); }
 .verdict { color: var(--success); }
 .verdict.failed { color: var(--destructive); }
-.scroller { margin: 36px -32px 0; padding: 4px 32px 32px; overflow-x: auto; }
-.chart { position: relative; font: 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.chart svg { position: absolute; inset: 0; overflow: visible; fill: none; stroke: var(--line); stroke-width: 1.5; }
-.chart svg .arrow { fill: var(--line); stroke: none; }
-.chart svg .pulse { stroke: var(--pulse); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 5 95; animation: travel 3.2s linear infinite; }
-.chart svg .pulse.reversed { animation-direction: reverse; }
+.world { position: absolute; top: 0; left: 0; transform-origin: 0 0; font: 13px/20px var(--mono); }
+.world svg { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; fill: none; stroke: var(--line); stroke-width: 1.5; }
+.world svg g { transition: opacity 150ms ease-out; }
+.world svg .arrow { fill: var(--line); stroke: none; }
+.world svg .near { stroke: var(--faint); }
+.world svg .near .arrow { fill: var(--faint); }
+.world svg .start { fill: var(--faint); stroke: var(--faint); }
+.world svg .pulse { display: none; stroke: var(--pulse); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 5 95; animation: travel 2.4s linear infinite; }
+.world svg .near .pulse { display: block; }
+.world svg .pulse.back { animation-direction: reverse; }
 @keyframes travel { from { stroke-dashoffset: 105; } to { stroke-dashoffset: 5; } }
-@media (prefers-reduced-motion: reduce) { .chart svg .pulse { display: none; } }
-.state { position: absolute; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--tray); box-shadow: var(--shadow); }
+@media (prefers-reduced-motion: reduce) { .world svg .pulse { display: none !important; } }
+.state { position: absolute; top: 0; left: 0; box-sizing: border-box; padding: 4px; border: 0; border-radius: 12px; background: var(--tray); box-shadow: var(--shadow); font: inherit; text-align: left; cursor: grab; transition: opacity 150ms ease-out; }
+.state:active { cursor: grabbing; }
+.state:focus-visible { outline: 2px solid var(--pulse); outline-offset: 2px; }
 .state span { display: block; padding: 8px 12px; overflow: hidden; border-radius: 8px; background: var(--card); box-shadow: var(--shadow); color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
 .state.failed span { background: color-mix(in oklab, var(--destructive) 12%, var(--card)); color: var(--destructive); }
-.action { position: absolute; height: 16px; background: var(--background); color: var(--faint); font-size: 11px; line-height: 16px; text-align: center; white-space: nowrap; }
+.action { position: absolute; top: 0; left: 0; padding: 0 4px; background: var(--background); color: var(--faint); font-size: 11px; line-height: 16px; white-space: pre; pointer-events: none; transition: opacity 150ms ease-out; }
+.action.near { color: var(--foreground); }
+.far { opacity: 0.3; }
+.controls { position: absolute; bottom: max(16px, env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); z-index: 2; display: flex; flex-direction: column; border-radius: 8px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+.controls button { width: 32px; height: 32px; border: 0; background: none; color: var(--prose); font: 16px/1 var(--mono); cursor: pointer; }
+.controls button:hover { background: var(--tray); color: var(--foreground); }
+.controls button + button { box-shadow: 0 -1px 0 var(--line); }
 `;
 
 const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
@@ -124,6 +147,8 @@ for (const step of steps) {
   const key = JSON.stringify([fromName, toName]);
   actions.set(key, (actions.get(key) ?? new Set()).add(step.action.replace(/\(.*$/, "")));
 }
+const getLabel = (fromName: string, toName: string) =>
+  [...(actions.get(JSON.stringify([fromName, toName])) ?? [])].join(", ");
 
 const layout = getLayout(
   [...groups].map((group) => ({
@@ -131,12 +156,43 @@ const layout = getLayout(
     label: group[0],
     isStart: group[1].some((state) => state.isStart),
   })),
-  [...actions].map((action) => {
-    const [fromId, toId]: string[] = JSON.parse(action[0]);
-    return { fromId, toId, label: [...action[1]].join(", ") };
+  [...actions.keys()].map((key) => {
+    const [fromId, toId]: string[] = JSON.parse(key);
+    return { fromId, toId, label: getLabel(fromId, toId) };
   }),
 );
+const rows = [...Map.groupBy(layout.nodes, (node) => node.left)]
+  .toSorted((first, second) => first[0] - second[0])
+  .map((column) => column[1].toSorted((first, second) => first.top - second.top));
+const order = rows.flat().map((node) => node.id);
 
+const data: ViewerData = {
+  nodes: rows.flatMap((row, rank) => {
+    let left =
+      -(row.reduce((total, node) => total + node.width, 0) + (row.length - 1) * NODE_GAP_PX) / 2;
+    return row.map((node) => {
+      const members = groups.get(node.id) ?? [];
+      const placed = {
+        id: node.id,
+        title: members.map((state) => state.text).join("\n"),
+        left,
+        top: rank * ROW_GAP_PX,
+        width: node.width,
+        isStart: members.some((state) => state.isStart),
+        isFailing: members.some((state) => state.text === failingText),
+      };
+      left += node.width + NODE_GAP_PX;
+      return placed;
+    });
+  }),
+  edges: [...actions.keys()].flatMap((key) => {
+    const [fromId, toId]: string[] = JSON.parse(key);
+    const backLabel = getLabel(toId, fromId);
+    return backLabel !== "" && order.indexOf(toId) < order.indexOf(fromId)
+      ? []
+      : [{ fromId, toId, label: getLabel(fromId, toId), backLabel }];
+  }),
+};
 const title = basename(specPath);
 const html = `<!doctype html>
 <html lang="en">
@@ -144,34 +200,20 @@ const html = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>${STYLE}</style>
+<div class="canvas">
+<header>
 <h1>${escapeHtml(title)}</h1>
 <p class="verdict${violation ? " failed" : ""}">${escapeHtml(violation ?? "No error found")}</p>
 <p>${states.size.toLocaleString("en-US")} states${view ? ` drawn as ${groups.size.toLocaleString("en-US")}` : ""}</p>
-<div class="scroller">
-<div class="chart" style="width:${layout.width}px;height:${layout.height}px">
-<svg width="${layout.width}" height="${layout.height}" aria-hidden="true">
-${layout.edges
-  .map(
-    (edge, index) =>
-      `<path d="${edge.line}"/><path class="arrow" d="${edge.arrow}"/><path class="pulse${edge.isReversed ? " reversed" : ""}" pathLength="100" style="animation-delay:${-((index * 0.7) % 3.2)}s" d="${edge.line}"/>`,
-  )
-  .join("\n")}
-</svg>
-${layout.edges
-  .map(
-    (edge) =>
-      `<span class="action" style="left:${edge.labelLeft}px;top:${edge.labelTop}px;width:${edge.labelWidth}px">${escapeHtml(edge.label)}</span>`,
-  )
-  .join("\n")}
-${layout.nodes
-  .map((node) => {
-    const members = groups.get(node.id) ?? [];
-    const isFailing = members.some((state) => state.text === failingText);
-    return `<span class="state${isFailing ? " failed" : ""}" title="${escapeHtml(members.map((state) => state.text).join("\n"))}" style="left:${node.left}px;top:${node.top}px;width:${node.width}px"><span>${escapeHtml(node.id)}</span></span>`;
-  })
-  .join("\n")}
+</header>
+<div class="world"><svg aria-hidden="true"></svg></div>
+<div class="controls">
+<button type="button" class="zoom-in" aria-label="Zoom in">+</button>
+<button type="button" class="zoom-out" aria-label="Zoom out">&minus;</button>
+<button type="button" class="fit" aria-label="Fit to view">&#x26F6;</button>
 </div>
 </div>
+<script>(${startViewer.toString()})(${JSON.stringify(data).replaceAll("<", "\\u003c")})</script>
 </html>
 `;
 const outPath = resolve(options.values.out ?? "state-diagram.html");
