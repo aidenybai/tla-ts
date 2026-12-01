@@ -442,7 +442,7 @@ const details: Record<string, StateDetail> = Object.fromEntries(
   }),
 );
 const PAGE_DARK =
-  "--background: #111110; --foreground: #eeeeec; --faint: #8a8982; --panel: #1c1c1b; --ring: rgb(255 255 255 / 0.09); --destructive: #ff6b6b; --success: #85e89d; color-scheme: dark;";
+  "--background: #111110; --foreground: #eeeeec; --faint: #8a8982; --panel: #191918; --ring: rgb(238 238 236 / 0.113); --input: #3b3a37; --destructive: #ff6b6b; --success: #85e89d; color-scheme: dark;";
 const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const page = `<!doctype html>
@@ -452,16 +452,16 @@ const page = `<!doctype html>
 <title>${escapeHtml(title)}</title>
 <style>
 @font-face { font-family: "Allo"; src: url("https://cdn.jsdelivr.net/npm/allo-font@1.1.0/fonts/webfonts/AlloVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
-:root { --background: #fcfcfb; --foreground: #21201c; --faint: #74746e; --panel: #fff; --ring: rgb(0 0 0 / 0.08); --destructive: #dc2f3c; --success: #22863a; }
+:root { --background: #fcfcfb; --foreground: #21201c; --faint: #74746e; --panel: #fff; --ring: rgb(33 32 28 / 0.094); --input: #dad9d6; --destructive: #dc2f3c; --success: #22863a; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${PAGE_DARK} } }
 :root[data-theme="dark"] { ${PAGE_DARK} }
 html, body { height: 100%; }
 body { margin: 0; background: var(--background); color: var(--faint); font: 14px/20px "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 .canvas { position: relative; height: 100%; min-height: 420px; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
 .canvas:active { cursor: grabbing; }
-.canvas svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; background: none; }
+.canvas > svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; background: none; }
 .canvas [data-cell] { cursor: grab; }
-header { position: absolute; top: 16px; left: max(16px, env(safe-area-inset-left, 0px)); z-index: 1; pointer-events: none; }
+.canvas > header { position: absolute; top: 16px; left: max(16px, env(safe-area-inset-left, 0px)); z-index: 1; pointer-events: none; }
 h1 { margin: 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 20px; }
 p { margin: 0; }
 .verdict { color: var(--success); }
@@ -470,34 +470,39 @@ p { margin: 0; }
 .controls button { width: 32px; height: 32px; border: 0; background: none; color: var(--faint); font-size: 16px; line-height: 1; cursor: pointer; }
 .controls button:hover { color: var(--foreground); }
 .controls button + button { box-shadow: 0 -1px 0 var(--ring); }
-.detail { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right, 0px)); z-index: 2; box-sizing: border-box; width: min(340px, calc(100% - 24px)); max-height: calc(100% - 24px); overflow-y: auto; border-radius: 12px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring), 0 12px 32px rgb(0 0 0 / 0.12); font-size: 13px; line-height: 18px; cursor: auto; user-select: text; }
-.detail header { position: static; padding: 14px 44px 12px 16px; pointer-events: auto; }
-.detail h2 { margin: 0; color: var(--foreground); font-size: 15px; font-weight: 500; line-height: 20px; }
-.detail .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-top: 4px; }
-.detail .phase { display: inline-flex; gap: 6px; align-items: center; color: var(--foreground); }
-.detail .dot { width: 7px; height: 7px; border-radius: 50%; }
-.detail section { padding: 12px 16px 14px; box-shadow: 0 -1px 0 var(--ring); }
-.detail h3 { margin: 0 0 6px; color: var(--faint); font-size: 11px; font-weight: 500; letter-spacing: 0.04em; line-height: 16px; text-transform: uppercase; }
-.detail .broken h3, .detail .rule { color: var(--destructive); }
-.detail ol { margin: 6px 0 0; padding-left: 20px; color: var(--foreground); }
-.detail ol li:last-child { color: var(--destructive); }
-.detail ul { margin: 0; padding: 0; list-style: none; }
-.detail .steps { display: grid; gap: 2px; margin: 0 -8px; }
-.detail .steps button { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: baseline; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: var(--faint); font: inherit; text-align: left; cursor: pointer; }
-.detail .steps button:hover { background: color-mix(in oklab, var(--foreground) 6%, transparent); }
-.detail .steps .step-state { color: var(--foreground); }
-.detail .steps .bug, .detail .steps .bug .step-state { color: var(--destructive); }
-.detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.detail dt { color: var(--faint); }
+.detail { position: absolute; top: 0; right: 0; bottom: 0; z-index: 2; display: flex; flex-direction: column; box-sizing: border-box; width: 352px; max-width: 100%; border-left: 1px solid var(--ring); background: var(--background); font-size: 14px; line-height: 20px; cursor: auto; user-select: text; }
+.detail > header { display: flex; flex-shrink: 0; align-items: center; justify-content: space-between; height: 44px; padding: 0 6px 0 16px; border-bottom: 1px solid var(--ring); }
+.detail h2, .detail h3 { margin: 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 20px; }
+.detail-close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; }
+.detail-close:hover { color: var(--foreground); }
+.detail-body { display: flex; flex: 1; flex-direction: column; gap: 24px; min-height: 0; padding: 16px; overflow-y: auto; }
+.detail section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.detail section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.detail .count { font-variant-numeric: tabular-nums; }
+.detail .line { display: flex; gap: 6px; align-items: center; margin: 0; }
+.detail .line.broken { color: var(--destructive); }
+.detail .dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; }
+.detail ul, .detail ol { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; }
+.detail .box { display: block; box-sizing: border-box; max-width: 100%; padding: 2px 8px; overflow: hidden; border: 1px solid var(--ring); border-radius: 6px; background: var(--panel); color: var(--foreground); font: 12px/16px "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.detail button.box { cursor: pointer; }
+.detail button.box:hover { border-color: var(--input); }
+.detail .box.failing { border-color: transparent; background: color-mix(in oklab, var(--destructive) 15%, transparent); color: var(--destructive); }
+.detail .call { display: block; height: 24px; line-height: 24px; white-space: nowrap; }
+.detail .bug > .call { color: var(--destructive); }
+.detail .tree { padding-left: 20px; }
+.detail .tree li { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.detail .tree li::before { content: ""; position: absolute; top: 0; left: -16px; width: 12px; height: 35px; border: solid var(--input); border-width: 0 0 1px 1px; }
+.detail .tree li:last-child::before { border-bottom-left-radius: 6px; }
+.detail .tree li:not(:last-child)::after { content: ""; position: absolute; top: 35px; bottom: 0; left: -16px; border-left: 1px solid var(--input); }
+.detail .chain li { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.detail .chain li + li::before { content: ""; width: 1px; height: 12px; margin: 0 0 0 12px; background: var(--input); }
+.detail .chain li + li .box { position: relative; }
+.detail .chain li + li .box::before { content: ""; position: absolute; top: -6px; left: 8px; border: solid transparent; border-width: 5px 3.5px 0; border-top-color: var(--input); }
+.detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font: 12px/16px "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .detail dd { margin: 0; color: var(--foreground); overflow-wrap: anywhere; }
 .detail dd.varies { color: var(--faint); }
-.detail details { margin-top: 10px; }
-.detail summary { color: var(--faint); cursor: pointer; }
-.detail summary:hover { color: var(--foreground); }
-.detail .raw { display: grid; gap: 6px; margin-top: 8px; }
-.detail .raw li { padding: 8px 10px; border-radius: 8px; box-shadow: 0 0 0 1px var(--ring); color: var(--foreground); font: 12px/18px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
-.detail-close { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); font-size: 18px; line-height: 1; cursor: pointer; }
-.detail-close:hover { color: var(--foreground); }
+.detail .rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.detail .rows .box { width: fit-content; }
 </style>
 <div class="canvas">
 <header>
@@ -513,7 +518,7 @@ ${
 </header>
 ${svg}
 <aside class="detail" hidden>
-<button type="button" class="detail-close" aria-label="Close">&times;</button>
+<header><h2>State</h2><button type="button" class="detail-close" aria-label="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></button></header>
 <div class="detail-body"></div>
 </aside>
 <div class="controls">

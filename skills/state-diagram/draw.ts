@@ -246,7 +246,7 @@ export const startViewer = (
   details: Record<string, StateDetail>,
 ) => {
   const canvas = root.querySelector<HTMLElement>(".canvas");
-  const chart = root.querySelector<SVGSVGElement>(".canvas svg");
+  const chart = root.querySelector<SVGSVGElement>(".canvas > svg");
   const panel = root.querySelector<HTMLElement>(".detail");
   if (canvas === null || chart === null || panel === null) return;
   const cells = [...chart.querySelectorAll<SVGGElement>("[data-cell]")];
@@ -403,65 +403,69 @@ export const startViewer = (
       applyView(true);
       select(target);
     };
-    const getSteps = (title: string, steps: DetailStep[], arrow: string) =>
+    const getSection = (title: string, count: string, children: Node[]) =>
+      make("section", "", "", [
+        make("header", "", "", [make("h3", "", title, []), make("span", "count", count, [])]),
+        ...children,
+      ]);
+    const getSteps = (title: string, steps: DetailStep[]) =>
       steps.length === 0
         ? []
         : [
-            make("section", "", "", [
-              make("h3", "", title, []),
+            getSection(title, String(steps.length), [
               make(
                 "ul",
-                "steps",
+                "tree",
                 "",
                 steps.map((step) => {
-                  const row = make("button", step.isOnBugPath ? "bug" : "", "", [
-                    make("span", "step-label", step.label, []),
-                    make("span", "step-arrow", arrow, []),
-                    make("span", "step-state", step.state, []),
+                  const box = make("button", "box", step.state, []);
+                  box.title = step.state;
+                  box.addEventListener("click", () => reveal(step.stateId));
+                  return make("li", step.isOnBugPath ? "bug" : "", "", [
+                    make("span", "call", step.label, []),
+                    box,
                   ]);
-                  row.addEventListener("click", () => reveal(step.stateId));
-                  return make("li", "", "", [row]);
                 }),
               ),
             ]),
           ];
     const dot = make("span", "dot", "", []);
     dot.style.background = detail.color;
-    const raw = make("details", "", "", [
-      make("summary", "", detail.total === 1 ? "The 1 state" : `All ${detail.total} states`, []),
-      make(
-        "ul",
-        "raw",
-        "",
-        detail.states.map((text) => make("li", "", text, [])),
-      ),
-    ]);
+    const getBox = (text: string, className: string) => {
+      const box = make("span", className, text, []);
+      box.title = text;
+      return box;
+    };
     panel.querySelector(".detail-body")?.replaceChildren(
-      make("header", "", "", [
-        make("h2", "", detail.label, []),
-        make("p", "meta", "", [
-          ...(detail.phase === "" ? [] : [make("span", "phase", "", [dot, detail.phase])]),
-          make("span", "", detail.total === 1 ? "1 state" : `${detail.total} states merged`, []),
-        ]),
+      getSection(detail.label, "", [
+        make("p", "line", "", detail.phase === "" ? [] : [dot, make("span", "", detail.phase, [])]),
       ]),
       ...(detail.rules.length === 0
         ? []
         : [
-            make("section", "broken", "", [
-              make("h3", "", "Breaks", []),
-              ...detail.rules.map((rule) => make("p", "rule", `✕ ${rule}`, [])),
+            getSection(
+              "Issue",
+              "",
+              detail.rules.map((rule) =>
+                make("p", "line broken", `✕ Invariant ${rule} violated`, []),
+              ),
+            ),
+            getSection("Steps to the failing state", String(detail.bugPath.length), [
               make(
                 "ol",
+                "chain",
                 "",
-                "",
-                detail.bugPath.map((name) => make("li", "", name, [])),
+                detail.bugPath.map((name, index) =>
+                  make("li", "", "", [
+                    getBox(name, index === detail.bugPath.length - 1 ? "box failing" : "box"),
+                  ]),
+                ),
               ),
             ]),
           ]),
-      ...getSteps("Leads to", detail.leadsTo, "→"),
-      ...getSteps("Reached from", detail.reachedFrom, "←"),
-      make("section", "", "", [
-        make("h3", "", "Variables", []),
+      ...getSteps("Leads to", detail.leadsTo),
+      ...getSteps("Reached from", detail.reachedFrom),
+      getSection("Variables", String(detail.variables.length), [
         make(
           "dl",
           "",
@@ -476,7 +480,16 @@ export const startViewer = (
             ),
           ]),
         ),
-        raw,
+      ]),
+      getSection("States", String(detail.total), [
+        make(
+          "ul",
+          "rows",
+          "",
+          detail.states.map((text) =>
+            make("li", "", "", [getBox(text.replaceAll("\n", ", "), "box")]),
+          ),
+        ),
       ]),
     );
     panel.scrollTop = 0;
