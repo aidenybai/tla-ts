@@ -4543,6 +4543,22 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("keeps a PROPERTY's call to a scoped override through an instance in the stack, as TLC's processConfigProps doesn't expand it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nCap(a) == a <= 3\nI == INSTANCE Sub WITH v <- x\nInit == x = 0\nNext == x' = x\nInv == I!Ok(x)\n====",
+      config: "INIT Init\nNEXT Next\nCONSTANT Cap(1) = TRUE\nOk <- [Sub] Cap\nPROPERTY Inv",
+      loadModule: (name) =>
+        name === "Sub"
+          ? "---- MODULE Sub ----\nEXTENDS Naturals\nVARIABLE v\nOk(a) == a <= 3\n===="
+          : undefined,
+    });
+    expect(formatCallStackLines(result)?.filter((line) => line !== "")).toEqual([
+      "Line 6, column 9 to line 6, column 13 in M",
+      "Line 8, column 8 to line 8, column 14 in M",
+    ]);
+  });
+
   it("passes a scoped override only the arguments of its own definition through an instance with parameters, where TLC crashes", async () => {
     const moduleResult = await checkScopedOverride(
       "L(w) == INSTANCE Q WITH c <- w",
