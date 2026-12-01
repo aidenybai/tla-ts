@@ -73,7 +73,7 @@ export const getCases = (rule: CasesRule): [CaseInfo, number] => {
     names === undefined
       ? Array.from({ length: Math.max(nprems(rule.rule) - consumes, 0) }, (_value, index) => ({
           name: String(index + 1),
-          concls: [] as string[],
+          concls: new Array<string>(),
         }))
       : explodeArgs(names).map((name) => ({ name, concls: getCaseConcls(rule.tags, name) }));
   const hypNames = lookupTag(rule.tags, "cases_hyp_names");

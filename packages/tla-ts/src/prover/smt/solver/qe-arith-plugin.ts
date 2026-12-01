@@ -28,6 +28,7 @@ import type { ContainsApp, QeSolverContext, QeSolverPlugin } from "./qe";
 import { getEuclideanMod, getGcd, getLcm, Rational } from "./rational";
 import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
 import type { Rewrite } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 const getExpr = (result: number | Rewrite | undefined, fallback: () => number) =>
   result === undefined ? fallback() : typeof result === "number" ? result : result.expr;
@@ -128,20 +129,20 @@ class ArithQeUtil {
   }
 
   mkAnd(args: number[]) {
-    return this.context.pinOwned(this.manager.withTemporaries(() => this.rewriter.mkAnd(args)));
+    return this.context.pinOwned(this.manager.withTemporary(() => this.rewriter.mkAnd(args)));
   }
 
   mkOr(args: number[]) {
-    return this.context.pinOwned(this.manager.withTemporaries(() => this.rewriter.mkOr(args)));
+    return this.context.pinOwned(this.manager.withTemporary(() => this.rewriter.mkOr(args)));
   }
 
   mkNotRewrite(expr: number) {
-    return this.context.pinOwned(this.manager.withTemporaries(() => this.rewriter.mkNot(expr)));
+    return this.context.pinOwned(this.manager.withTemporary(() => this.rewriter.mkNot(expr)));
   }
 
   mkEqRewrite(first: number, second: number) {
     return this.context.pinOwned(
-      this.manager.withTemporaries(() => this.rewriter.mkEq(first, second)),
+      this.manager.withTemporary(() => this.rewriter.mkEq(first, second)),
     );
   }
 
@@ -198,7 +199,7 @@ class ArithQeUtil {
       restList.push(expr);
     }
     if (k === undefined) return undefined;
-    while (todo.length > 0) restList.push(todo.pop() as number);
+    while (todo.length > 0) restList.push(getPresent(todo.pop()));
     const rest = restList.length === 0 ? this.mkZero(manager.sorts[x]) : this.mkAddN(restList);
     return contains.has(rest) ? undefined : { k, rest };
   }
@@ -931,7 +932,7 @@ export class ArithPlugin implements QeSolverPlugin {
   }
 
   private getBounds(x: number, formula: number) {
-    return this.boundsCache.get(`${x}:${formula}`) as BoundsProc;
+    return getPresent(this.boundsCache.get(`${x}:${formula}`));
   }
 
   private mkNot(expr: number) {

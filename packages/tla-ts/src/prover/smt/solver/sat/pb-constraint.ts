@@ -24,7 +24,7 @@ export abstract class Constraint {
     public k: number,
   ) {}
 
-  abstract isCard(): this is Card;
+  abstract isPbc(): this is Pbc;
   abstract negate(): void;
   abstract clearWatch(host: ConstraintHost): void;
   abstract initWatch(host: ConstraintHost): boolean;
@@ -91,8 +91,8 @@ export abstract class Constraint {
 }
 
 export class Card extends Constraint {
-  isCard(): this is Card {
-    return true;
+  isPbc(): this is Pbc {
+    return false;
   }
 
   negate() {
@@ -178,8 +178,8 @@ export class Pbc extends Constraint {
     this.updateMaxSum();
   }
 
-  isCard(): this is Card {
-    return false;
+  isPbc(): this is Pbc {
+    return true;
   }
 
   getCoeff(index: number) {

@@ -22,6 +22,7 @@ import {
 } from "./ast";
 import { getKindString } from "./builtins";
 import {
+  TlaInvariantError,
   isVirtualMachineError,
   TlaConfigError,
   TlaEvaluationError,
@@ -2977,6 +2978,11 @@ const isGeneratedOperator = (closure: Closure, environment: Environment) =>
   !environment.boundSubstitutions.lets.has(closure.body) &&
   !hasEnteredCall(compileTailCalls(closure.name, closure.body, environment));
 
+const isArgumentBinding = (argument: StrictArgument): argument is ArgumentBinding =>
+  typeof argument === "object" &&
+  "kind" in argument &&
+  (argument.kind === "Value" || argument.kind === "Thunk");
+
 export const getOperatorCode = (closure: Closure, environment: Environment): OperatorCode => {
   const known = environment.operatorCodes.get(closure.body);
   if (known !== undefined) return known;
@@ -3018,18 +3024,21 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
       const bindings: ArgumentBinding[] = [];
       for (let position = 0; position < reads.length; position++) {
         const read = reads[position];
-
+        const argument = args[position];
+        if (isArgumentBinding(argument))
+          throw new TlaInvariantError("An operator's strict argument must be a value");
         bindings[read.index] = {
           kind: "Value",
-          value: args[position] as Value,
+          value: argument,
           argument: undefined,
           isSelf: false,
         };
       }
       for (let position = 0; position < lazyIndexes.length; position++) {
-        const index = lazyIndexes[position];
-
-        bindings[index] = args[reads.length + position] as ArgumentBinding;
+        const argument = args[reads.length + position];
+        if (!isArgumentBinding(argument))
+          throw new TlaInvariantError("An operator's lazy argument must be a binding");
+        bindings[lazyIndexes[position]] = argument;
       }
       return code.call(context, ...bindings);
     },

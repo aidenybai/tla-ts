@@ -74,11 +74,11 @@ export class QeLite {
   }
 
   private mkAnd(args: number[]) {
-    return this.manager.withTemporaries(() => this.rewriter.mkAnd(args));
+    return this.manager.withTemporary(() => this.rewriter.mkAnd(args));
   }
 
   private mkOr(args: number[]) {
-    return this.manager.withTemporaries(() => this.rewriter.mkOr(args));
+    return this.manager.withTemporary(() => this.rewriter.mkOr(args));
   }
 
   private reduceQuantifier(expr: number, body: number, patterns: number[]) {

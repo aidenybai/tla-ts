@@ -41,6 +41,7 @@ import { CharFactory, SeqFactory } from "./seq-factory";
 import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
 import { VarSubst } from "./var-subst";
 import { mkBvApp } from "./bv-decl-plugin";
+import { getPresent } from "../../../get-present";
 
 export const getManagerSomeValue = (manager: AstManager, sort: number): number => {
   if (sort === SORT_BOOL) return manager.falseExpr;
@@ -799,7 +800,7 @@ export class ProtoModel {
         isEliminatingIte: false,
       });
       for (const decl of sort.sorted) {
-        const partition = sort.partitions.get(decl) as number;
+        const partition = getPresent(sort.partitions.get(decl));
         const cleanup = (expr: number) =>
           this.compactExpr(rewriter, expr, partition, sort.partitions, occurCounts);
         const value = this.constInterps.get(decl);
@@ -864,7 +865,7 @@ export class ProtoModel {
     const todo = [interp.elseExpr];
     while (todo.length > 0) {
       if (interp.entries.length + subterms.size > 8) return false;
-      const expr = todo.pop() as number;
+      const expr = getPresent(todo.pop());
       if (subterms.has(expr)) continue;
       subterms.add(expr);
       if (this.manager.kinds[expr] === KIND_APP) todo.push(...this.manager.getArgs(expr));
@@ -904,10 +905,10 @@ export class ProtoModel {
       todo.pop();
       const decl = manager.decls[current];
       const funcDecl = manager.funcDecls[decl];
-      const args = manager.mapArgs(current, (arg) => cache.get(arg) as number);
+      const args = manager.mapArgs(current, (arg) => getPresent(cache.get(arg)));
       const arrayDecl = isAsArray(manager, decl) ? funcDecl.parameters[0] : -1;
       const interp = this.funcInterps.get(arrayDecl === -1 ? decl : arrayDecl);
-      const result = manager.withTemporaries(() => {
+      const result = manager.withTemporary(() => {
         if (arrayDecl !== -1 && interp !== undefined && this.canInlineDef(arrayDecl, occurCounts)) {
           const arrayInterp = interp.getArrayInterp(arrayDecl);
           if (arrayInterp !== undefined) return arrayInterp;
@@ -921,7 +922,7 @@ export class ProtoModel {
           partitions.get(decl) !== partition
         ) {
           const subst = new VarSubst(manager, false);
-          const substituted = subst.apply(interp.getInterp() as number, args);
+          const substituted = subst.apply(getPresent(interp.getInterp()), args);
           subst.release();
           manager.releaseLater(substituted);
           return substituted;
@@ -940,7 +941,7 @@ export class ProtoModel {
       else trail.pushOwned(result);
       cache.set(current, result);
     }
-    const result = rewriter.rewrite(cache.get(expr) as number);
+    const result = rewriter.rewrite(getPresent(cache.get(expr)));
     trail.reset();
     return result;
   }
@@ -988,7 +989,7 @@ export class ProtoModel {
       todo.pop();
       const decl = manager.decls[current];
       if (this.auxDecls.has(decl)) foundAuxDecls.add(decl);
-      const rewritten = manager.withTemporaries(() =>
+      const rewritten = manager.withTemporary(() =>
         this.rewriter.mkApp(
           decl,
           manager.mapArgs(current, (arg) => cache.get(arg) ?? arg),
@@ -1012,7 +1013,7 @@ export class ProtoModel {
         interp.setElse(this.cleanupExpr(trail, interp.elseExpr, foundAuxDecls));
     for (let index = 0; index < this.constDecls.length; index++) {
       const decl = this.constDecls[index];
-      const value = this.constInterps.get(decl) as number;
+      const value = getPresent(this.constInterps.get(decl));
       const cleaned = this.cleanupExpr(trail, value, foundAuxDecls);
       if (cleaned !== value) this.registerConst(decl, cleaned);
     }

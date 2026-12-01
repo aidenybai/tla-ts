@@ -31,6 +31,7 @@ import { Scc } from "./scc";
 import { Simplifier } from "./simplifier";
 import { VarQueue } from "./var-queue";
 import { WATCH_BINARY, WATCH_EXT_CONSTRAINT, WatchList, mkClauseWatch } from "./watch-list";
+import { getPresent } from "../../../../get-present";
 
 export const JUSTIFICATION_NONE = 0;
 export const JUSTIFICATION_BINARY = 1;
@@ -42,6 +43,7 @@ export const CR_CONTINUE = 1;
 export const CR_GIVEUP = 2;
 
 export interface SatExtension {
+  internalize(expr: number, isSign: boolean, isRoot: boolean): number;
   propagated(lit: number, index: number): boolean;
   unitPropagate?(): boolean;
   canPropagate?(): boolean;
@@ -786,7 +788,7 @@ export class Solver {
         continue;
       }
       if ((val2 & 3) === WATCH_EXT_CONSTRAINT) {
-        const isKept = (this.ext as SatExtension).propagated(lit, val1);
+        const isKept = getPresent(this.ext).propagated(lit, val1);
         data = wlist.data;
         if (this.isInconsistent) {
           if (!isKept) index++;
@@ -1468,7 +1470,7 @@ export class Solver {
 
   private getExtAntecedents(consequent: number, index: number) {
     const antecedents: number[] = [];
-    (this.ext as SatExtension).getAntecedents(consequent, index, antecedents);
+    getPresent(this.ext).getAntecedents(consequent, index, antecedents);
     return antecedents;
   }
 
@@ -1652,7 +1654,7 @@ export class Solver {
     this.lemmaMinStack = [start];
     const oldSize = this.unmark.length;
     while (this.lemmaMinStack.length > 0) {
-      const boolVar = (this.lemmaMinStack.pop() as number) >> 1;
+      const boolVar = getPresent(this.lemmaMinStack.pop()) >> 1;
       const kind = this.justKind[boolVar];
       const val = this.justVal[boolVar];
       let isImplied = true;

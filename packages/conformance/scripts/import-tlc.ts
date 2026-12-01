@@ -85,9 +85,7 @@ const getFeatures = (feature: string, testName: string) =>
 const skipped: string[] = [];
 
 const getOutcomeForExit = (exit: number) =>
-  (Object.keys(OUTCOME_EXITS) as Outcome[]).find((outcome) =>
-    OUTCOME_EXITS[outcome].includes(exit),
-  );
+  Object.entries(OUTCOME_EXITS).find((entry) => entry[1].includes(exit))?.[0];
 
 const getConstructorArguments = (java: string) => {
   const start = java.search(/\bsuper\s*\(/);

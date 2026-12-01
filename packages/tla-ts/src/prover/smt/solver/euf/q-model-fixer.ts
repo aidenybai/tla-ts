@@ -22,6 +22,7 @@ import { RefVector } from "../ref-vector";
 import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
 import type { EufSolver } from "./euf-solver";
 import type { QSolver } from "./q-solver";
+import { getPresent } from "../../../../get-present";
 
 export const getSubterms = (manager: AstManager, expr: number) => {
   const subterms: number[] = [];
@@ -87,7 +88,7 @@ export class ModelFixer {
 
   fix(model: ProtoModel) {
     const manager = this.manager;
-    const univ = this.qs.universal.map((lit) => this.ctx.boolVar2expr(lit >> 1) as number);
+    const univ = this.qs.universal.map((lit) => getPresent(this.ctx.boolVar2expr(lit >> 1)));
     if (univ.length === 0) return;
     this.resetProjectionData();
     const qs = solveMacros(

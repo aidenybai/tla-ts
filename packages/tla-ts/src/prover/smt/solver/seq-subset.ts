@@ -22,6 +22,7 @@ import {
   isReUnary,
 } from "./seq-re-util";
 import { L_FALSE, L_TRUE } from "./lbool";
+import { getPresent } from "../../../get-present";
 
 const MAX_DEPTH = 3;
 
@@ -90,7 +91,7 @@ const isSubsetRec = (
       manager.getOp(toReA) === OP_STRING_CONST &&
       manager.funcDecls[manager.decls[toReA]].parameters.length === 1
     ) {
-      const chars = manager.getString(toReA)!;
+      const chars = getPresent(manager.getString(toReA));
       if (chars.length === 1 && rangeB[0] <= chars[0] && chars[0] <= rangeB[1]) return true;
     }
     const b1 = getBinary(b, OP_RE_UNION) ? manager.getArg(b, 0) : -1;

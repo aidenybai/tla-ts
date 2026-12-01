@@ -59,7 +59,7 @@ export const simplifyInjAxiom = (manager: AstManager, quantifier: number) => {
       return undefined;
   }
   if (index === -1 || !manager.isGround(quantifier)) return undefined;
-  return manager.withTemporaries(() => {
+  return manager.withTemporary(() => {
     const domain = manager.funcDecls[decl].domain;
     const sorts: number[] = [];
     const names: number[] = [];

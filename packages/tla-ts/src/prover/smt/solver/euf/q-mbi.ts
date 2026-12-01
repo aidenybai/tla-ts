@@ -26,6 +26,7 @@ import { type Enode, getClass } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { getSubterms, isUninterpretedApp, ModelFixer } from "./q-model-fixer";
 import type { QSolver } from "./q-solver";
+import { getPresent } from "../../../../get-present";
 
 const UINT_MAX = 4294967295;
 const MAX_QUICK_CHECK_ROUNDS = 100;
@@ -115,7 +116,7 @@ export class Mbqi {
     this.instantiations = [];
     for (const lit of this.qs.universal) {
       this.initModel();
-      const checked = this.checkForall(ctx.boolVar2expr(lit >> 1) as number);
+      const checked = this.checkForall(getPresent(ctx.boolVar2expr(lit >> 1)));
       this.pinned.reset();
       if (checked === L_FALSE) result = L_FALSE;
       else if (checked === L_UNDEF && result === L_TRUE) result = L_UNDEF;

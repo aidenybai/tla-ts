@@ -97,6 +97,32 @@ const appendToModule = (source: string, text: string) => {
   return `${source.slice(0, end)}${text}\n${source.slice(end)}`;
 };
 
+const isTestMetadata = (metadata: unknown): metadata is TestMetadata =>
+  typeof metadata === "object" &&
+  metadata !== null &&
+  "description" in metadata &&
+  "outcome" in metadata;
+
+const isRecordings = (recordings: unknown): recordings is Record<string, Recording> =>
+  typeof recordings === "object" &&
+  recordings !== null &&
+  Object.values(recordings).every(
+    (recording) => typeof recording === "object" && recording !== null && "exit" in recording,
+  );
+
+const readMetadata = (text: string) => {
+  const metadata = load(text);
+  if (!isTestMetadata(metadata))
+    throw new SuiteFileError("The test's header has no description or outcome");
+  return metadata;
+};
+
+const readRecordings = (text: string) => {
+  const recordings = load(text);
+  if (!isRecordings(recordings)) throw new SuiteFileError("A recording of the test has no exit");
+  return recordings;
+};
+
 export const parseTest = (path: string, text: string): SuiteTest | undefined => {
   const header = HEADER.exec(text);
   if (!header) return undefined;
@@ -110,9 +136,9 @@ export const parseTest = (path: string, text: string): SuiteTest | undefined => 
     path,
     fileName: basename(path),
     moduleName: basename(path, extname(path)),
-    metadata: load(header[1]) as TestMetadata,
+    metadata: readMetadata(header[1]),
     source: `${(recording ? text.slice(0, recording.index) : text).trimEnd()}\n`,
-    recordings: recording ? (load(recording[1]) as Record<string, Recording>) : undefined,
+    recordings: recording ? readRecordings(recording[1]) : undefined,
   };
 };
 

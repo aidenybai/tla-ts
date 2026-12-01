@@ -444,310 +444,296 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const visit = (node: ts.Node | undefined): void => {
     if (node === undefined) return;
     if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
-    switch (node.kind) {
-      case ts.SyntaxKind.VariableDeclaration: {
-        const declaration = node as ts.VariableDeclaration;
-        replaceToken(declaration.exclamationToken);
-        visit(declaration.name);
-        replaceAnnotation(declaration, declaration.type);
-        visit(declaration.initializer);
-        return;
+    if (ts.isVariableDeclaration(node)) {
+      replaceToken(node.exclamationToken);
+      visit(node.name);
+      replaceAnnotation(node, node.type);
+      visit(node.initializer);
+      return;
+    }
+    if (ts.isParameter(node)) {
+      visitDecorators(node);
+      visit(node.name);
+      replaceToken(node.questionToken);
+      replaceAnnotation(node, node.type);
+      visit(node.initializer);
+      return;
+    }
+    if (ts.isArrowFunction(node)) {
+      if (node.typeParameters !== undefined) {
+        const less = getNextLess(node, node.typeParameters);
+        const greater = getChildToken(
+          node,
+          ts.SyntaxKind.GreaterThanToken,
+          node.typeParameters.end,
+        );
+        replace(less, greater.end);
+        if (
+          hasModifier(node, ts.SyntaxKind.AsyncKeyword) &&
+          NEW_LINE.test(text.slice(less, greater.end))
+        ) {
+          const paren = getNextToken(greater.end);
+          if (paren !== undefined) overwrites.set(paren.start, " ");
+          overwrites.set(less, "(");
+        }
       }
-      case ts.SyntaxKind.Parameter: {
-        const parameter = node as ts.ParameterDeclaration;
-        visitDecorators(parameter);
-        visit(parameter.name);
-        replaceToken(parameter.questionToken);
-        replaceAnnotation(parameter, parameter.type);
-        visit(parameter.initializer);
-        return;
+      if (node.type !== undefined) {
+        const colon = getChildToken(node, ts.SyntaxKind.ColonToken, node.parameters.end);
+        replace(colon.getStart(sourceFile), node.type.end);
+        const paren = getChildToken(node, ts.SyntaxKind.CloseParenToken, node.parameters.end);
+        const parenStart = paren.getStart(sourceFile);
+        if (NEW_LINE.test(text.slice(parenStart, node.equalsGreaterThanToken.getStart()))) {
+          replace(parenStart, paren.end);
+          const point = text.codePointAt(node.type.end - 1) ?? 0;
+          const last = point >= 0xdc00 && point < 0xe000 ? node.type.end - 2 : node.type.end - 1;
+          const length = getUtf8Length(text.codePointAt(last) ?? 0);
+          overwrites.set(last, `)${" ".repeat(length - 1)}`);
+          if (last === node.type.end - 2) overwrites.set(node.type.end - 1, "");
+        }
       }
-      case ts.SyntaxKind.ArrowFunction: {
-        const arrow = node as ts.ArrowFunction;
-        if (arrow.typeParameters !== undefined) {
-          const less = getNextLess(arrow, arrow.typeParameters);
-          const greater = getChildToken(
-            arrow,
-            ts.SyntaxKind.GreaterThanToken,
-            arrow.typeParameters.end,
-          );
-          replace(less, greater.end);
-          if (
-            hasModifier(arrow, ts.SyntaxKind.AsyncKeyword) &&
-            NEW_LINE.test(text.slice(less, greater.end))
-          ) {
-            const paren = getNextToken(greater.end);
-            if (paren !== undefined) overwrites.set(paren.start, " ");
-            overwrites.set(less, "(");
-          }
-        }
-        if (arrow.type !== undefined) {
-          const colon = getChildToken(arrow, ts.SyntaxKind.ColonToken, arrow.parameters.end);
-          replace(colon.getStart(sourceFile), arrow.type.end);
-          const paren = getChildToken(arrow, ts.SyntaxKind.CloseParenToken, arrow.parameters.end);
-          const parenStart = paren.getStart(sourceFile);
-          if (NEW_LINE.test(text.slice(parenStart, arrow.equalsGreaterThanToken.getStart()))) {
-            replace(parenStart, paren.end);
-            const point = text.codePointAt(arrow.type.end - 1) ?? 0;
-            const last =
-              point >= 0xdc00 && point < 0xe000 ? arrow.type.end - 2 : arrow.type.end - 1;
-            const length = getUtf8Length(text.codePointAt(last) ?? 0);
-            overwrites.set(last, `)${" ".repeat(length - 1)}`);
-            if (last === arrow.type.end - 2) overwrites.set(arrow.type.end - 1, "");
-          }
-        }
-        for (const item of arrow.parameters) visit(item);
-        visit(arrow.body);
-        return;
-      }
-      case ts.SyntaxKind.ReturnStatement:
-      case ts.SyntaxKind.ThrowStatement:
-      case ts.SyntaxKind.YieldExpression: {
-        const argument = (node as ts.ReturnStatement | ts.ThrowStatement | ts.YieldExpression)
-          .expression;
-        visit(argument);
-        fixArrowAsi(argument);
-        return;
-      }
-      case ts.SyntaxKind.ClassDeclaration:
-      case ts.SyntaxKind.ClassExpression:
-        if (isDeclare(node)) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        visitClass(node as ts.ClassLikeDeclaration);
-        return;
-      case ts.SyntaxKind.FunctionDeclaration:
-      case ts.SyntaxKind.FunctionExpression:
-      case ts.SyntaxKind.MethodDeclaration:
-      case ts.SyntaxKind.GetAccessor:
-      case ts.SyntaxKind.SetAccessor: {
-        if (isDeclare(node)) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        const functionNode = node as ts.FunctionLikeDeclaration;
-        rejectGetterParameters(functionNode);
-        if (ts.isGetAccessor(functionNode) && ts.isObjectLiteralExpression(functionNode.parent)) {
-          const open = getChildToken(functionNode, ts.SyntaxKind.OpenParenToken);
-          const close = getChildToken(functionNode, ts.SyntaxKind.CloseParenToken);
-          replace(open.end, close.getStart(sourceFile));
-          visit(functionNode.name);
-          replaceAnnotation(functionNode, functionNode.type);
-          visit(functionNode.body);
-          return;
-        }
-        if (ts.isSetAccessor(functionNode) && ts.isObjectLiteralExpression(functionNode.parent)) {
-          const first = functionNode.parameters.at(0);
-          if (
-            first !== undefined &&
-            ts.isIdentifier(first.name) &&
-            first.name.text === "this" &&
-            functionNode.parameters.length > 1
-          ) {
-            replaceNode(first);
-            const comma = getNextToken(first.end);
-            if (comma !== undefined) replace(comma.start, comma.end);
-            for (const item of functionNode.parameters.slice(1)) visit(item);
-          } else {
-            for (const item of functionNode.parameters) visit(item);
-          }
-          visit(functionNode.name);
-          replaceAnnotation(functionNode, functionNode.type);
-          visit(functionNode.body);
-          return;
-        }
-        visitDecorators(functionNode);
-        visit(functionNode.name);
-        visitFunction(functionNode);
-        return;
-      }
-      case ts.SyntaxKind.InterfaceDeclaration:
-      case ts.SyntaxKind.TypeAliasDeclaration:
+      for (const item of node.parameters) visit(item);
+      visit(node.body);
+      return;
+    }
+    if (ts.isReturnStatement(node) || ts.isThrowStatement(node) || ts.isYieldExpression(node)) {
+      visit(node.expression);
+      fixArrowAsi(node.expression);
+      return;
+    }
+    if (ts.isClassDeclaration(node) || ts.isClassExpression(node)) {
+      if (isDeclare(node)) {
         replaceNode(node);
         fixAsi(node);
         return;
-      case ts.SyntaxKind.VariableStatement:
-        if (isDeclare(node)) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        visitChildren(node);
-        return;
-      case ts.SyntaxKind.EnumDeclaration:
-        if (isDeclare(node)) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        throw createStrippingError(
-          "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
-          "TypeScript enum is not supported in strip-only mode",
-          node,
-        );
-      case ts.SyntaxKind.ModuleDeclaration:
-        if (isDeclare(node) || isUninstantiated(node)) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        throw new TlaTypeScriptError(
-          "TypeScript namespace declaration is not supported in strip-only mode",
-          node,
-        );
-      case ts.SyntaxKind.ImportDeclaration: {
-        const declaration = node as ts.ImportDeclaration;
-        if (declaration.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        const bindings = declaration.importClause?.namedBindings;
-        if (bindings !== undefined && ts.isNamedImports(bindings)) {
-          for (const item of bindings.elements) replaceTypeSpecifier(item);
-        }
-        return;
       }
-      case ts.SyntaxKind.ExportDeclaration: {
-        const declaration = node as ts.ExportDeclaration;
-        if (declaration.isTypeOnly) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        const clause = declaration.exportClause;
-        if (clause !== undefined && ts.isNamedExports(clause)) {
-          for (const item of clause.elements) replaceTypeSpecifier(item);
-        }
-        return;
-      }
-      case ts.SyntaxKind.ExportAssignment:
-        if ((node as ts.ExportAssignment).isExportEquals === true) {
-          throw new TlaTypeScriptError(
-            "TypeScript export assignment is not supported in strip-only mode",
-            node,
-          );
-        }
-        visitChildren(node);
-        return;
-      case ts.SyntaxKind.ImportEqualsDeclaration:
-        if ((node as ts.ImportEqualsDeclaration).isTypeOnly) {
-          replaceNode(node);
-          fixAsi(node);
-          return;
-        }
-        throw new TlaTypeScriptError(
-          "TypeScript import equals declaration is not supported in strip-only mode",
-          node,
-        );
-      case ts.SyntaxKind.AsExpression:
-      case ts.SyntaxKind.SatisfiesExpression: {
-        const assertion = node as ts.AsExpression | ts.SatisfiesExpression;
-        if (isRegrouping(assertion)) {
-          throw new TlaTypeScriptError(
-            "Type assertions that would change binary expression grouping are not supported in strip-only mode.",
-            node,
-          );
-        }
-        replace(assertion.expression.end, assertion.end);
-        if (!ts.isConstTypeReference(assertion.type) || ts.isSatisfiesExpression(assertion)) {
-          const keyword = getNextToken(assertion.expression.end);
-          fixAsiInExpression(keyword?.start ?? assertion.end, assertion.end);
-        }
-        visit(assertion.expression);
-        return;
-      }
-      case ts.SyntaxKind.NonNullExpression: {
-        const expression = node as ts.NonNullExpression;
-        replace(expression.end - 1, expression.end);
-        visit(expression.expression);
-        return;
-      }
-      case ts.SyntaxKind.TypeAssertionExpression:
-        throw createStrippingError(
-          "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
-          "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
-          node,
-        );
-      case ts.SyntaxKind.ExpressionWithTypeArguments: {
-        const expression = node as ts.ExpressionWithTypeArguments;
-        if (expression.typeArguments !== undefined) {
-          if (ts.isHeritageClause(expression.parent)) {
-            visit(expression.expression);
-            replaceAngles(expression, expression.typeArguments);
-            return;
-          }
-          replace(expression.expression.end, expression.end);
-        }
-        visit(expression.expression);
-        return;
-      }
-      case ts.SyntaxKind.CallExpression:
-      case ts.SyntaxKind.NewExpression: {
-        const call = node as ts.CallExpression | ts.NewExpression;
-        visit(call.expression);
-        replaceAngles(call, call.typeArguments);
-        for (const item of call.arguments ?? []) visit(item);
-        return;
-      }
-      case ts.SyntaxKind.TaggedTemplateExpression: {
-        const tagged = node as ts.TaggedTemplateExpression;
-        visit(tagged.tag);
-        replaceAngles(tagged, tagged.typeArguments);
-        visit(tagged.template);
-        return;
-      }
-      case ts.SyntaxKind.IfStatement: {
-        const statement = node as ts.IfStatement;
-        for (const clause of [statement.thenStatement, statement.elseStatement]) {
-          if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
-            const keyword = getChildToken(clause, ts.SyntaxKind.FunctionKeyword);
-            throw createStrippingError(
-              "ERR_INVALID_TYPESCRIPT_SYNTAX",
-              "Declaration is not allowed",
-              clause,
-              keyword.getStart(sourceFile),
-              keyword.end,
-            );
-          }
-        }
-        visit(statement.expression);
-        visitBody(statement.thenStatement);
-        if (statement.elseStatement !== undefined) visitBody(statement.elseStatement);
-        return;
-      }
-      case ts.SyntaxKind.WithStatement: {
-        const keyword = getChildToken(node, ts.SyntaxKind.WithKeyword);
-        throw createStrippingError(
-          "ERR_INVALID_TYPESCRIPT_SYNTAX",
-          "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
-          node,
-          keyword.getStart(sourceFile),
-          keyword.end,
-        );
-      }
-      case ts.SyntaxKind.ForStatement:
-      case ts.SyntaxKind.ForInStatement:
-      case ts.SyntaxKind.ForOfStatement:
-      case ts.SyntaxKind.WhileStatement:
-      case ts.SyntaxKind.DoStatement: {
-        const loop = node as ts.IterationStatement;
-        ts.forEachChild(loop, (child) => (child === loop.statement ? undefined : visit(child)));
-        visitBody(loop.statement);
-        return;
-      }
-      case ts.SyntaxKind.CatchClause: {
-        const clause = node as ts.CatchClause;
-        visit(clause.variableDeclaration);
-        visit(clause.block);
-        return;
-      }
-      default:
-        visitChildren(node);
+      visitClass(node);
+      return;
     }
+    if (
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isMethodDeclaration(node) ||
+      ts.isGetAccessor(node) ||
+      ts.isSetAccessor(node)
+    ) {
+      if (isDeclare(node)) {
+        replaceNode(node);
+        fixAsi(node);
+        return;
+      }
+      rejectGetterParameters(node);
+      if (ts.isGetAccessor(node) && ts.isObjectLiteralExpression(node.parent)) {
+        const open = getChildToken(node, ts.SyntaxKind.OpenParenToken);
+        const close = getChildToken(node, ts.SyntaxKind.CloseParenToken);
+        replace(open.end, close.getStart(sourceFile));
+        visit(node.name);
+        replaceAnnotation(node, node.type);
+        visit(node.body);
+        return;
+      }
+      if (ts.isSetAccessor(node) && ts.isObjectLiteralExpression(node.parent)) {
+        const first = node.parameters.at(0);
+        if (
+          first !== undefined &&
+          ts.isIdentifier(first.name) &&
+          first.name.text === "this" &&
+          node.parameters.length > 1
+        ) {
+          replaceNode(first);
+          const comma = getNextToken(first.end);
+          if (comma !== undefined) replace(comma.start, comma.end);
+          for (const item of node.parameters.slice(1)) visit(item);
+        } else {
+          for (const item of node.parameters) visit(item);
+        }
+        visit(node.name);
+        replaceAnnotation(node, node.type);
+        visit(node.body);
+        return;
+      }
+      visitDecorators(node);
+      visit(node.name);
+      visitFunction(node);
+      return;
+    }
+    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+      replaceNode(node);
+      fixAsi(node);
+      return;
+    }
+    if (ts.isVariableStatement(node)) {
+      if (isDeclare(node)) {
+        replaceNode(node);
+        fixAsi(node);
+        return;
+      }
+      visitChildren(node);
+      return;
+    }
+    if (ts.isEnumDeclaration(node)) {
+      if (isDeclare(node)) {
+        replaceNode(node);
+        fixAsi(node);
+        return;
+      }
+      throw createStrippingError(
+        "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+        "TypeScript enum is not supported in strip-only mode",
+        node,
+      );
+    }
+    if (ts.isModuleDeclaration(node)) {
+      if (isDeclare(node) || isUninstantiated(node)) {
+        replaceNode(node);
+        fixAsi(node);
+        return;
+      }
+      throw new TlaTypeScriptError(
+        "TypeScript namespace declaration is not supported in strip-only mode",
+        node,
+      );
+    }
+    if (ts.isImportDeclaration(node)) {
+      if (node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) {
+        replaceNode(node);
+        fixAsi(node);
+        return;
+      }
+      const bindings = node.importClause?.namedBindings;
+      if (bindings !== undefined && ts.isNamedImports(bindings)) {
+        for (const item of bindings.elements) replaceTypeSpecifier(item);
+      }
+      return;
+    }
+    if (ts.isExportDeclaration(node)) {
+      if (node.isTypeOnly) {
+        replaceNode(node);
+        fixAsi(node);
+        return;
+      }
+      const clause = node.exportClause;
+      if (clause !== undefined && ts.isNamedExports(clause)) {
+        for (const item of clause.elements) replaceTypeSpecifier(item);
+      }
+      return;
+    }
+    if (ts.isExportAssignment(node)) {
+      if (node.isExportEquals === true) {
+        throw new TlaTypeScriptError(
+          "TypeScript export assignment is not supported in strip-only mode",
+          node,
+        );
+      }
+      visitChildren(node);
+      return;
+    }
+    if (ts.isImportEqualsDeclaration(node)) {
+      if (node.isTypeOnly) {
+        replaceNode(node);
+        fixAsi(node);
+        return;
+      }
+      throw new TlaTypeScriptError(
+        "TypeScript import equals declaration is not supported in strip-only mode",
+        node,
+      );
+    }
+    if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node)) {
+      if (isRegrouping(node)) {
+        throw new TlaTypeScriptError(
+          "Type assertions that would change binary expression grouping are not supported in strip-only mode.",
+          node,
+        );
+      }
+      replace(node.expression.end, node.end);
+      if (!ts.isConstTypeReference(node.type) || ts.isSatisfiesExpression(node)) {
+        const keyword = getNextToken(node.expression.end);
+        fixAsiInExpression(keyword?.start ?? node.end, node.end);
+      }
+      visit(node.expression);
+      return;
+    }
+    if (ts.isNonNullExpression(node)) {
+      replace(node.end - 1, node.end);
+      visit(node.expression);
+      return;
+    }
+    if (ts.isTypeAssertionExpression(node)) {
+      throw createStrippingError(
+        "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
+        "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
+        node,
+      );
+    }
+    if (ts.isExpressionWithTypeArguments(node)) {
+      if (node.typeArguments !== undefined) {
+        if (ts.isHeritageClause(node.parent)) {
+          visit(node.expression);
+          replaceAngles(node, node.typeArguments);
+          return;
+        }
+        replace(node.expression.end, node.end);
+      }
+      visit(node.expression);
+      return;
+    }
+    if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      visit(node.expression);
+      replaceAngles(node, node.typeArguments);
+      for (const item of node.arguments ?? []) visit(item);
+      return;
+    }
+    if (ts.isTaggedTemplateExpression(node)) {
+      visit(node.tag);
+      replaceAngles(node, node.typeArguments);
+      visit(node.template);
+      return;
+    }
+    if (ts.isIfStatement(node)) {
+      for (const clause of [node.thenStatement, node.elseStatement]) {
+        if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
+          const keyword = getChildToken(clause, ts.SyntaxKind.FunctionKeyword);
+          throw createStrippingError(
+            "ERR_INVALID_TYPESCRIPT_SYNTAX",
+            "Declaration is not allowed",
+            clause,
+            keyword.getStart(sourceFile),
+            keyword.end,
+          );
+        }
+      }
+      visit(node.expression);
+      visitBody(node.thenStatement);
+      if (node.elseStatement !== undefined) visitBody(node.elseStatement);
+      return;
+    }
+    if (ts.isWithStatement(node)) {
+      const keyword = getChildToken(node, ts.SyntaxKind.WithKeyword);
+      throw createStrippingError(
+        "ERR_INVALID_TYPESCRIPT_SYNTAX",
+        "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
+        node,
+        keyword.getStart(sourceFile),
+        keyword.end,
+      );
+    }
+    if (
+      ts.isForStatement(node) ||
+      ts.isForInStatement(node) ||
+      ts.isForOfStatement(node) ||
+      ts.isWhileStatement(node) ||
+      ts.isDoStatement(node)
+    ) {
+      ts.forEachChild(node, (child) => (child === node.statement ? undefined : visit(child)));
+      visitBody(node.statement);
+      return;
+    }
+    if (ts.isCatchClause(node)) {
+      visit(node.variableDeclaration);
+      visit(node.block);
+      return;
+    }
+    visitChildren(node);
   };
 
   const replaceTypeSpecifier = (specifier: ts.ImportSpecifier | ts.ExportSpecifier) => {

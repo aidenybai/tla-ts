@@ -21,6 +21,7 @@ import {
   type SatExtension,
   type Solver,
 } from "./solver";
+import { getPresent } from "../../../../get-present";
 
 const INT_MAX = 2147483647;
 const INT_MIN = -2147483648;
@@ -90,7 +91,7 @@ export class PbSolver implements SatExtension, ConstraintHost {
   }
 
   private getConstraint(index: number) {
-    return this.table.get(index) as Constraint;
+    return getPresent(this.table.get(index));
   }
 
   private isInconsistent() {
@@ -439,15 +440,15 @@ export class PbSolver implements SatExtension, ConstraintHost {
           }
           default: {
             const constraint = this.getConstraint(val);
-            if (constraint.isCard()) {
-              this.incBound(offset * constraint.k);
-              this.processCard(constraint, offset);
-            } else {
+            if (constraint.isPbc()) {
               const antecedents: number[] = [];
               this.incBound(offset);
               this.incCoeff(consequent, offset);
-              this.getPbAntecedents(consequent, constraint as Pbc, antecedents);
+              this.getPbAntecedents(consequent, constraint, antecedents);
               for (const lit of antecedents) this.processAntecedent(lit ^ 1, offset);
+            } else {
+              this.incBound(offset * constraint.k);
+              this.processCard(constraint, offset);
             }
           }
         }
@@ -654,9 +655,9 @@ export class PbSolver implements SatExtension, ConstraintHost {
       return true;
     }
     if (constraint.lit !== NULL_LITERAL && this.value(constraint.lit) !== L_TRUE) return true;
-    const result = constraint.isCard()
-      ? this.addAssignCard(constraint, lit ^ 1)
-      : this.addAssignPb(constraint as Pbc, lit ^ 1);
+    const result = constraint.isPbc()
+      ? this.addAssignPb(constraint, lit ^ 1)
+      : this.addAssignCard(constraint, lit ^ 1);
     return result !== L_UNDEF;
   }
 
@@ -722,8 +723,8 @@ export class PbSolver implements SatExtension, ConstraintHost {
 
   getAntecedents(lit: number, index: number, antecedents: number[]) {
     const constraint = this.getConstraint(index);
-    if (constraint.isCard()) this.getCardAntecedents(lit, constraint, antecedents);
-    else this.getPbAntecedents(lit, constraint as Pbc, antecedents);
+    if (constraint.isPbc()) this.getPbAntecedents(lit, constraint, antecedents);
+    else this.getCardAntecedents(lit, constraint, antecedents);
   }
 
   private removeConstraint(constraint: Constraint) {
@@ -916,8 +917,8 @@ export class PbSolver implements SatExtension, ConstraintHost {
   }
 
   private recompile(constraint: Constraint) {
-    if (constraint.isCard()) this.recompileCard(constraint);
-    else this.recompilePb(constraint as Pbc);
+    if (constraint.isPbc()) this.recompilePb(constraint);
+    else this.recompileCard(constraint);
   }
 
   private recompileCard(constraint: Card) {
@@ -1104,8 +1105,8 @@ export class PbSolver implements SatExtension, ConstraintHost {
 
   private subsumption(constraint: Constraint) {
     if (constraint.isRemoved || constraint.k <= 1) return;
-    if (constraint.isCard()) this.cardSubsumption(constraint);
-    else this.pbSubsumption(constraint as Pbc);
+    if (constraint.isPbc()) this.pbSubsumption(constraint);
+    else this.cardSubsumption(constraint);
   }
 
   private cleanupClauses() {
@@ -1198,7 +1199,7 @@ export class PbSolver implements SatExtension, ConstraintHost {
   private cardCardSubsumption(first: Card, lit: number) {
     const complements: number[] = [];
     for (const constraint of this.cnstrUseList[lit]) {
-      if (!constraint.isCard() || constraint === first || constraint.isRemoved) continue;
+      if (constraint.isPbc() || constraint === first || constraint.isRemoved) continue;
       if (!this.isCardSubsumed(first, constraint, complements)) continue;
       if (complements.length === 0) {
         this.removeConstraint(constraint);
@@ -1323,7 +1324,7 @@ export class PbSolver implements SatExtension, ConstraintHost {
     };
     let isChanged = false;
     for (const constraint of this.constraints) {
-      if (!constraint.isCard() || constraint.lit !== NULL_LITERAL) continue;
+      if (constraint.isPbc() || constraint.lit !== NULL_LITERAL) continue;
       if (constraint.size !== constraint.k + 1) continue;
       const mutex = constraint.lits.map((lit) => lit ^ 1).filter((lit) => isMember.has(lit));
       if (mutex.length <= 1) continue;
@@ -1391,7 +1392,7 @@ export class PbSolver implements SatExtension, ConstraintHost {
     if (k === 1) return;
     while (wlits.length > 0) {
       if (wlits[wlits.length - 1].coeff + total0 >= this.bound) break;
-      total0 += (wlits.pop() as { coeff: number }).coeff;
+      total0 += getPresent(wlits.pop()).coeff;
     }
     let slack = 0;
     for (const wlit of wlits) if (this.value(wlit.lit) !== L_FALSE) slack++;

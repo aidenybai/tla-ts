@@ -34,7 +34,7 @@ import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import { createStateEncoder, type EncodedStates } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
-import { spawnWorker, type Port } from "./worker";
+import { spawnWorker } from "./worker";
 
 export interface StartMessage extends Pick<
   CheckOptions,
@@ -54,7 +54,7 @@ export interface StartMessage extends Pick<
   modules: [string, string | undefined][];
   classes: [string, Uint8Array | undefined][];
   index: number;
-  ports: (Port | undefined)[];
+  ports: (MessagePort | undefined)[];
   frontier: EncodedStates;
   fingerprints: SharedFingerprintBuffers;
   requests: Int32Array;
@@ -79,6 +79,11 @@ export type WorkerMessage =
 export type CoordinatorMessage =
   | { type: "level" }
   | { type: "resize"; fingerprints: SharedFingerprintBuffers };
+
+interface LevelStatistics extends SearchStatistics {
+  initialStates: InitialStates | undefined;
+  outDegrees: number[];
+}
 
 interface Attempt {
   onPrint: (text: string) => void;
@@ -221,12 +226,12 @@ const checkWithWorkers = async (
   let sharedFingerprints = createSharedFingerprints();
   const fingerprint = new Int32Array(2);
   const frontiers = Array.from({ length: workerCount }, createStateEncoder);
-  const statistics = {
+  const statistics: LevelStatistics = {
     generatedStates: 0,
     distinctStates: 0,
     queuedStates: 0,
     depth: 0,
-    initialStates: undefined as InitialStates | undefined,
+    initialStates: undefined,
     outDegrees: Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0),
   };
   const tlcFingerprints: BigInt64Array[] = [];
@@ -324,10 +329,8 @@ const checkWithWorkers = async (
   const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * 4 * 8));
   const workers = await Promise.all(
     Array.from({ length: workerCount }, () =>
-      spawnWorker(
-        new URL("./parallel-worker.js", import.meta.url),
-        (message) => onMessage(message as WorkerMessage),
-        () => onMessage({ type: "abort" }),
+      spawnWorker(new URL("./parallel-worker.js", import.meta.url), onMessage, () =>
+        onMessage({ type: "abort" }),
       ),
     ),
   );
@@ -373,7 +376,7 @@ const checkWithWorkers = async (
     const key = from < target ? `${from}:${target}` : `${target}:${from}`;
     const channel = channels.get(key) ?? new MessageChannel();
     channels.set(key, channel);
-    return (from < target ? channel.port1 : channel.port2) as unknown as Port;
+    return from < target ? channel.port1 : channel.port2;
   };
   for (let index = 0; index < workers.length; index++) {
     const worker = workers[index];

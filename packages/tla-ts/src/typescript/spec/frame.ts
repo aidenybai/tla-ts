@@ -295,9 +295,18 @@ const isInfinite = (domain: string | Infinite): domain is Infinite => typeof dom
 
 const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "message" in domain;
 
+const isObjectType = (type: ts.Type): type is ts.ObjectType =>
+  (type.flags & ts.TypeFlags.Object) !== 0;
+
 const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
-  (type.flags & ts.TypeFlags.Object) !== 0 &&
-  ((type as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) !== 0;
+  isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
+
+const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
+  (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
+
+interface NodePrinter {
+  printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
+}
 
 const getTypeName = (type: ts.Type) => type.getSymbol()?.getName() ?? "";
 
@@ -771,10 +780,10 @@ export const frameModel = (
           ),
         };
   };
-  const printer = ts.createPrinter({ removeComments: true });
+  const printer: NodePrinter = ts.createPrinter({ removeComments: true });
   const printNode = (node: ts.Node) =>
     // HACK: printNode's type asks for a source file, but typeToString prints with none.
-    printer.printNode(ts.EmitHint.Unspecified, node, undefined as unknown as ts.SourceFile);
+    printer.printNode(ts.EmitHint.Unspecified, node, undefined);
   const getMemberRank = (node: ts.TypeNode) => {
     const rank = INTRINSICS.findIndex((intrinsic) => intrinsic.keyword === node.kind);
     if (rank !== -1) return rank;
@@ -1149,7 +1158,8 @@ export const frameModel = (
           size: (1 + elements[1].size) ** elements[0].size,
         };
       }
-      const flags = isTypeReference(type) ? (type.target as ts.TupleType).elementFlags : [];
+      const flags =
+        isTypeReference(type) && isTupleTarget(type.target) ? type.target.elementFlags : [];
       const isFixed = flags.every((flag) => (flag & ts.ElementFlags.Required) !== 0);
       const elementTypes = isTypeReference(type) ? checker.getTypeArguments(type) : [];
       const isRest =
@@ -1431,7 +1441,8 @@ export const frameModel = (
       type.getCallSignatures().length > 0 ||
       (checker.isTupleType(type) &&
         isTypeReference(type) &&
-        (type.target as ts.TupleType).elementFlags.includes(ts.ElementFlags.Rest))
+        isTupleTarget(type.target) &&
+        type.target.elementFlags.includes(ts.ElementFlags.Rest))
     ) {
       return false;
     }

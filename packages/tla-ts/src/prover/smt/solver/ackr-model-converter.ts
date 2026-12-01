@@ -5,6 +5,7 @@ import { ObjMap } from "./hashtable";
 import { ModelEvaluator } from "./model-evaluator";
 import { FuncInterp, getManagerSomeValue, ProtoModel } from "./proto-model";
 import { RefVector } from "./ref-vector";
+import { getPresent } from "../../../get-present";
 
 interface Converter {
   manager: AstManager;
@@ -80,7 +81,7 @@ const convert = (info: AckrInfo, source: ProtoModel, target: ProtoModel) => {
   // Model completion registers constants in the source, which Z3's loop bound leaves out.
   for (const decl of source.getConstDecls().slice()) {
     const term = info.findTerm(decl);
-    const value = source.constInterps.get(decl) as number;
+    const value = getPresent(source.constInterps.get(decl));
     if (term === undefined) target.registerConst(decl, value);
     else if (manager.getOp(term) === OP_SELECT)
       addArrayEntry(converter, term, value, arrayInterpretations);

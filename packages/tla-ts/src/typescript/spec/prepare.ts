@@ -1,7 +1,7 @@
 import type { Definition, Module } from "../../ast";
 import { parseConfig } from "../../config";
 import { createEnvironment } from "../../environment";
-import { TlaError } from "../../errors";
+import { TlaGraphError, TlaError } from "../../errors";
 import { evaluateStartupDefinitions, getStartupValue } from "../../evaluate";
 import type { OperatorLevels } from "../../levels";
 import { tokenize } from "../../lexer";
@@ -258,15 +258,15 @@ export const prepareProgram = (
   return { ...prepared, tokens: [], levels: levels.get(prepared.module) };
 };
 
-interface PreparedGraph {
-  modules: (Omit<PreparedModule, "tokens" | "values"> & { values: Map<Definition, unknown> })[];
+interface PreparedGraph<Plain = Value> {
+  modules: (Omit<PreparedModule, "tokens" | "values"> & { values: Map<Definition, Plain> })[];
 }
 
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
   let position = 0;
-  const graph: PreparedGraph = {
+  const graph: PreparedGraph<unknown> = {
     modules: modules.map((prepared, index) => ({
       name: prepared.name,
       text: prepared.text,
@@ -329,9 +329,14 @@ const RUNTIME_STREAM = "tla-ts:js-tla-stream";
 const EXTENSIONS_TABLES = '"tla-ts:js-tla-extensions-tables"';
 const EXTENSIONS_STREAM = "tla-ts:js-tla-extensions-stream";
 
+const isGraphTables = (tables: unknown): tables is EncodedGraph["tables"] => Array.isArray(tables);
+
+const isPreparedGraph = (graph: unknown): graph is PreparedGraph =>
+  typeof graph === "object" && graph !== null && "modules" in graph && Array.isArray(graph.modules);
+
 const readBundledGraph = (text: string, stream: string): EncodedGraph | undefined => {
   const tables: unknown = JSON.parse(text);
-  return Array.isArray(tables) ? { tables: tables as EncodedGraph["tables"], stream } : undefined;
+  return isGraphTables(tables) ? { tables, stream } : undefined;
 };
 
 const readPreparedModules = (
@@ -339,7 +344,8 @@ const readPreparedModules = (
   encoded: EncodedGraph | undefined,
 ): PreparedModule[] | undefined => {
   if (encoded === undefined) return undefined;
-  const graph = decodeGraph(encoded) as PreparedGraph;
+  const graph = decodeGraph(encoded);
+  if (!isPreparedGraph(graph)) throw new TlaGraphError("A bundled graph holds no modules");
   if (
     graph.modules.length !== texts.length ||
     graph.modules.some((prepared, index) => prepared.text !== texts[index])

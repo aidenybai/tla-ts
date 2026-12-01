@@ -135,6 +135,7 @@ import { DEFAULT_PRINT_ENVIRONMENT, printExpr, type SortInfo } from "./smt2-prin
 import { InvVarShifter } from "./rewriter-tpl";
 import { replaceFreeVars, VarSubst } from "./var-subst";
 import { UpolynomialManager } from "./nlsat/upolynomial";
+import { getPresent } from "../../../get-present";
 
 export interface ParserOptions {
   isIgnoringBadPatterns: boolean;
@@ -3282,7 +3283,7 @@ export const createSmtlibReader = (
     const vars = bound.varSorts.map((sort, index) =>
       manager.mkVar(bound.varSorts.length - 1 - index, sort),
     );
-    setRecFunDefinition(manager, manager.recFunDefs.get(decl)!, false, vars, parsedBody);
+    setRecFunDefinition(manager, getPresent(manager.recFunDefs.get(decl)), false, vars, parsedBody);
     shrinkRefs(exprStack, start);
   };
 
@@ -3313,7 +3314,7 @@ export const createSmtlibReader = (
     }
     const decl = manager.mkRecFuncDecl(name, domain, manager.sorts[body]);
     const definition = stdSubst.apply(macroBody, reversedVars);
-    setRecFunDefinition(manager, manager.recFunDefs.get(decl)!, true, vars, definition);
+    setRecFunDefinition(manager, getPresent(manager.recFunDefs.get(decl)), true, vars, definition);
     declareFunc(name, funcs.get(name) ?? [], decl);
     manager.decRef(definition);
     for (const variable of [...reversedVars, ...vars]) manager.decRef(variable);

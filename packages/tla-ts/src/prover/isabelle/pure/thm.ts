@@ -66,7 +66,7 @@ import type { Limits } from "./interrupt";
 import { smashUnifiers, unifiers, type Tpair, type Unifier } from "./unify";
 import { normTermSkip, renameBvars, stripApply, stripAssums2, unifyVarTypes } from "./bicompose";
 
-declare const kernel: unique symbol;
+const kernel: unique symbol = Symbol("kernel");
 
 export interface Thm {
   readonly maxidx: number;
@@ -81,7 +81,7 @@ const makeThm = (
   hyps: readonly Term[],
   tpairs: readonly Tpair[],
   prop: Term,
-): Thm => ({ maxidx, hyps, tpairs, prop }) as Thm;
+): Thm => ({ maxidx, hyps, tpairs, prop, [kernel]: true });
 
 const unionHyps = (left: readonly Term[], right: readonly Term[]) =>
   right.length === 0

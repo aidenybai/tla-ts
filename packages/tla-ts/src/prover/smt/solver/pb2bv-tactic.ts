@@ -32,6 +32,7 @@ import { RefVector } from "./ref-vector";
 import { Rewriter, type RewriterOptions } from "./rewriter";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "./smt2-printer";
+import { getPresent } from "../../../get-present";
 
 const LINEAR_OPS = [OP_LE, OP_GE, OP_LT, OP_GT, OP_ADD, OP_NUM];
 
@@ -401,7 +402,7 @@ class Pb2Bv {
         this.addBoundsDependencies(monomial);
         return { coeff: Rational.one, lit: { variable: monomial, isSigned: false } };
       }
-      const [coeffExpr, variable] = getMulArgs(monomial) as number[];
+      const [coeffExpr, variable] = getPresent(getMulArgs(monomial));
       this.addBoundsDependencies(variable);
       const coeff = manager.getRationalValue(coeffExpr);
       if (!coeff.isNegative()) return { coeff, lit: { variable, isSigned: false } };

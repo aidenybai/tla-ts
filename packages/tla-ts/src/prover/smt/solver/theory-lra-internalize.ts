@@ -32,6 +32,7 @@ import { NlaCore } from "./lp/nla-core";
 import type { Division } from "./lp/nla-divisions";
 import { TRANSCENDENTAL_OPS } from "./nlsat/transcendental-eval";
 import { TheoryLraAxioms } from "./theory-lra-axioms";
+import { getPresent } from "../../../get-present";
 
 export interface ApiBound {
   readonly boolVar: BoolVar;
@@ -367,7 +368,7 @@ export abstract class TheoryLraInternalize extends TheoryLraAxioms {
         addVar(index, this.internalizeMul(term));
         index++;
       } else if (op === OP_POWER && this.getPowerDegree(term) !== undefined) {
-        addVar(index, this.internalizePower(term, this.getPowerDegree(term)!));
+        addVar(index, this.internalizePower(term, getPresent(this.getPowerDegree(term))));
         index++;
       } else if (op === OP_NUM) {
         addVar(index, this.internalizeNumeral(term, manager.getRationalValue(term)));
@@ -443,7 +444,7 @@ export abstract class TheoryLraInternalize extends TheoryLraAxioms {
             this.internalizeTermCore(arg);
             const argVar = this.mkVar(arg);
             nla.transcendentals.add(
-              TRANSCENDENTAL_OPS.get(op)!,
+              getPresent(TRANSCENDENTAL_OPS.get(op)),
               this.registerVar(argVar),
               this.registerVar(thVar),
             );

@@ -24,6 +24,7 @@ import {
 } from "./mam-compiler";
 import { OP_ITE } from "./ast";
 import { shrink } from "./array";
+import { getPresent } from "../../../get-present";
 
 export type OnMatch = (quantifier: number, bindings: Enode[], maxGeneration: number) => void;
 
@@ -145,7 +146,7 @@ export class Interpreter {
 
   private hasParentLabels(instr: Instruction) {
     for (const reg of instr.regs) {
-      const root = (this.registers[reg] as Enode).root;
+      const root = getPresent(this.registers[reg]).root;
       if ((root.plbls & instr.lblLow) === 0 && (root.plblsHigh & instr.lblHigh) === 0) return false;
     }
     return true;
@@ -219,7 +220,7 @@ export class Interpreter {
       const node = this.getNextFApp(
         instr.label,
         instr.numArgs,
-        this.registers[instr.reg] as Enode,
+        getPresent(this.registers[instr.reg]),
         point.curr,
       );
       if (node === null) {
@@ -270,7 +271,7 @@ export class Interpreter {
       pc = null;
       switch (instr.op) {
         case OP_INIT: {
-          const first = registers[0] as Enode;
+          const first = registers[0];
           if (first.numArgs !== instr.numArgs) break;
           this.setArgs(1, first, instr.numArgs);
           pc = instr.next;
@@ -296,7 +297,7 @@ export class Interpreter {
         case OP_CFILTER:
         case OP_FILTER:
         case OP_PFILTER: {
-          const root = (registers[instr.reg] as Enode).root;
+          const root = getPresent(registers[instr.reg]).root;
           const isParent = instr.op === OP_PFILTER;
           const low = isParent ? root.plbls : root.lbls;
           const high = isParent ? root.plblsHigh : root.lblsHigh;
@@ -315,7 +316,7 @@ export class Interpreter {
           const found = this.getNextFApp(
             instr.label,
             instr.numArgs,
-            registers[instr.reg] as Enode,
+            getPresent(registers[instr.reg]),
             null,
           );
           if (found === null) break;
@@ -329,7 +330,7 @@ export class Interpreter {
           const bindings = this.bindings;
           shrink(bindings, 0);
           for (let index = 0; index < numBindings; index++) {
-            const binding = registers[instr.regs[numBindings - index - 1]] as Enode;
+            const binding = getPresent(registers[instr.regs[numBindings - index - 1]]);
             bindings.push(binding);
             this.updateMaxGeneration(binding);
           }
@@ -345,7 +346,7 @@ export class Interpreter {
           if (instr.numArgs <= MAX_FILTERED_GET_CGR_ARGS && !this.hasParentLabels(instr)) break;
           const found = context.findCongruent(
             instr.label,
-            instr.regs.map((reg) => registers[reg] as Enode),
+            instr.regs.map((reg) => getPresent(registers[reg])),
           );
           if (found === undefined || !context.isRelevant(found.owner)) break;
           this.updateMaxGeneration(found);

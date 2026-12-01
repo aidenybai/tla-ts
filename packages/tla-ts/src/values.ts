@@ -2402,7 +2402,7 @@ export const getPlainValues = (values: Value[]): unknown[] => {
   return values.map(copy);
 };
 
-export const readPlainValues = (plain: unknown[]): Value[] => {
+export const readPlainValues = (plain: readonly Value[]): Value[] => {
   const isRead = new Set<object>();
   const read = (value: unknown): unknown => {
     if (typeof value !== "object" || value === null) return value;
@@ -2420,7 +2420,8 @@ export const readPlainValues = (plain: unknown[]): Value[] => {
     if (kind === "Union" || kind === "SetOperation") hasStreamedSet = true;
     return value;
   };
-  return plain.map((value) => read(value) as Value);
+  for (const value of plain) read(value);
+  return [...plain];
 };
 
 export const getIntervalElements = (value: IntervalValue): Value[] => {

@@ -5,6 +5,7 @@ import type { Enode } from "./enode";
 import { type BoolVar, FALSE_LITERAL, type Literal, negate, TRUE_LITERAL } from "./literal";
 import type { ProtoModel } from "./proto-model";
 import { L_UNDEF } from "./lbool";
+import { getPresent } from "../../../get-present";
 
 export const FC_DONE = 0;
 export const FC_CONTINUE = 1;
@@ -79,7 +80,7 @@ export abstract class Theory {
     const context = this.context;
     if (!context.isEInternalized(expr)) context.internalize(expr, false);
     if (!this.manager.isBool(expr)) context.internalizeTerm(expr);
-    const node = context.getEnode(expr)!;
+    const node = getPresent(context.getEnode(expr));
     context.markAsRelevant(expr);
     return node;
   }
