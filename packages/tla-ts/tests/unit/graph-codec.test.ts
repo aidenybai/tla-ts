@@ -2,10 +2,12 @@ import { describe, expect, it } from "vite-plus/test";
 import { parseModule } from "../../src";
 import { decodeGraph, encodeGraph } from "../../src/graph-codec";
 import {
+  createSortedFunction,
   createTuple,
   createWrittenFunction,
   formatValue,
   getDomainInterval,
+  getFunctionDomain,
   getPlainValues,
   readPlainValues,
   toFiniteFunction,
@@ -114,5 +116,21 @@ describe("values in a graph", () => {
     expect(getDomainInterval(toFiniteFunction(read[0]).domain)).toEqual(
       getDomainInterval(tuple.domain),
     );
+  });
+
+  it("keep the interval that a function's domain starts at 0 from", () => {
+    const zeroBased = createSortedFunction(
+      getFunctionDomain({ kind: "Interval", low: 0, high: 2 }),
+      [5, 6, 7],
+    );
+    const [readFunction] = readPlainValues(
+      decodeGraph(
+        JSON.parse(JSON.stringify(encodeGraph(getPlainValues([zeroBased])))),
+      ) as unknown[],
+    );
+    expect([
+      formatValue(readFunction),
+      getDomainInterval(toFiniteFunction(readFunction).domain),
+    ]).toEqual([formatValue(zeroBased), { kind: "Interval", low: 0, high: 2 }]);
   });
 });

@@ -9,7 +9,7 @@ import {
   type FunctionValue,
   getDomain,
   getDomainInterval,
-  getIntervalDomain,
+  getDomainOfInterval,
   isLazyValueExpanded,
   type LazyFunctionValue,
   setFunctionClass,
@@ -203,12 +203,16 @@ export const createStateEncoder = (): StateEncoder => {
     });
   };
   const encodeFunction = (value: FunctionValue) => {
-    const isInterval = getDomainInterval(value.domain) !== undefined;
-    pushWord(isInterval ? INTERVAL_FUNCTION_TAG : FUNCTION_TAG);
+    const interval = getDomainInterval(value.domain);
+    pushWord(interval === undefined ? FUNCTION_TAG : INTERVAL_FUNCTION_TAG);
     pushWord(FUNCTION_CLASSES.indexOf(value.functionClass));
     pushHeader(value.flags, value.hash, value.fingerprint);
     pushWord(value.range.length);
-    if (!isInterval && !encodeValues(value.domain)) return false;
+    if (interval !== undefined) {
+      pushWord(interval.low);
+      pushWord(interval.high);
+    }
+    if (interval === undefined && !encodeValues(value.domain)) return false;
     return encodeValues(value.range) && encodeKeys(value.writtenKeys);
   };
   // The pages made from a page hold its tables as the same objects. Its records are made as they're
@@ -334,7 +338,9 @@ export const createStateDecoder =
       const fingerprint = words[cursor++];
       const length = words[cursor++];
       const domain =
-        tag === INTERVAL_FUNCTION_TAG ? getIntervalDomain(length) : decodeValues(length);
+        tag === INTERVAL_FUNCTION_TAG
+          ? getDomainOfInterval({ kind: "Interval", low: words[cursor++], high: words[cursor++] })
+          : decodeValues(length);
       const value = setFunctionClass(
         createSortedFunction(domain, decodeValues(length)),
         functionClass,
