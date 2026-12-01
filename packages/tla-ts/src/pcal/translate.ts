@@ -367,7 +367,16 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
         fixExprs(statement.args);
         return;
       case "CallGoto":
-        statement.after = useThis(table, PCAL_SYMBOL.procedure, statement.after, context);
+        // Deviation from TLC 1.7.4: its translator resumes a call-goto at a name it never checks or renames.
+        if (
+          findSymbol(table, PCAL_SYMBOL.label, statement.after, context) === undefined &&
+          statement.after !== "Done"
+        ) {
+          throw new PcalError(
+            `goto to non-existent label \`${statement.after}' at line ${statement.line}, column ${statement.col}`,
+          );
+        }
+        statement.after = useThis(table, PCAL_SYMBOL.label, statement.after, context);
         statement.to = useThis(table, PCAL_SYMBOL.procedure, statement.to, context);
         fixExprs(statement.args);
         return;
