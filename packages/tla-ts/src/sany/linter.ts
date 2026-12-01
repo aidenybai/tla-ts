@@ -114,10 +114,10 @@ export const lintSanyModule = (module: ModuleNode): SanyMessage[] => {
     linted.flatMap((item) => (item.warnings.length > 0 ? [item.domain] : [])),
   );
   const exemptDomains = new Set<string>();
-  [
+  for (const record of [
     ...[...getExtendedModules(module)].flatMap((extended) => extended.records),
     ...module.records,
-  ].forEach((record) => {
+  ]) {
     const domain = getDomain(record);
     if (
       warnedDomains.has(domain) &&
@@ -126,7 +126,7 @@ export const lintSanyModule = (module: ModuleNode): SanyMessage[] => {
     ) {
       exemptDomains.add(domain);
     }
-  });
+  }
   return linted.flatMap((item) => (exemptDomains.has(item.domain) ? [] : item.warnings));
 };
 
@@ -164,17 +164,19 @@ const getModuleSyntax = (module: Module) => {
   const definitions: Definition[] = [];
   const names: string[] = [];
   const pending: Expression[] = [];
-  const addInstances = (instances: Instance[]) =>
-    instances.forEach((instance) => {
+  const addInstances = (instances: Instance[]) => {
+    for (const instance of instances) {
       if (instance.name !== undefined) names.push(instance.name);
-      instance.substitutions.forEach((substitution) => pending.push(substitution.expression));
-    });
-  const addDefinitions = (added: Definition[]) =>
-    added.forEach((definition) => {
+      for (const substitution of instance.substitutions) pending.push(substitution.expression);
+    }
+  };
+  const addDefinitions = (added: Definition[]) => {
+    for (const definition of added) {
       definitions.push(definition);
       names.push(definition.name);
       pending.push(...getDefinitionExpressions(definition));
-    });
+    }
+  };
   const proofObjects: unknown[] = [];
   module.units.forEach((unit) => {
     if (unit.kind === "Definition") addDefinitions([unit.definition]);
@@ -260,7 +262,7 @@ export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySe
       ),
     );
     if (warnedDomains.size === 0) return true;
-    syntax.names.forEach((name) => known.add(name));
+    for (const name of syntax.names) known.add(name);
     const declared = new Set(
       getClosure(entry, (current) => current.module.extends).flatMap((current) =>
         [...current.module.constants, ...current.module.variables].map(
@@ -302,10 +304,10 @@ export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySe
           continue;
         }
         if (current.kind === "Let") {
-          current.definitions.forEach((definition) => known.add(definition.name));
-          current.instances?.forEach((instance) => {
+          for (const definition of current.definitions) known.add(definition.name);
+          for (const instance of current.instances ?? []) {
             if (instance.name !== undefined) known.add(instance.name);
-          });
+          }
         }
         if (current.kind === "Identifier" || current.kind === "Apply") {
           const name = current.kind === "Identifier" ? current.name : current.operator;

@@ -520,7 +520,7 @@ const unify = (left: Type, right: Type): void => {
     const mix: MixType =
       leftType.kind === "Mix" ? leftType : rightType.kind === "Mix" ? rightType : createMix();
     if (leftType.kind === "Str" && rightType.kind === "Str") {
-      rightType.modelValueTypes.forEach((type) => leftType.modelValueTypes.add(type));
+      for (const type of rightType.modelValueTypes) leftType.modelValueTypes.add(type);
       leftType.hasString ||= rightType.hasString;
       leftType.isStandIn &&= rightType.isStandIn;
       checkAtoms(leftType);
@@ -532,10 +532,10 @@ const unify = (left: Type, right: Type): void => {
       rightType.target = leftType;
       return;
     }
-    [leftType, rightType].forEach((type) => {
+    for (const type of [leftType, rightType]) {
       if (type.kind === "Str" && (type.hasString || type.modelValueTypes.size > 0)) unsupported();
       if (type !== mix) type.target = mix;
-    });
+    }
     return;
   }
   const isLeftOption =
@@ -553,10 +553,10 @@ const unify = (left: Type, right: Type): void => {
     }
     const option: OptType =
       leftType.kind === "Opt" ? leftType : rightType.kind === "Opt" ? rightType : createOption();
-    [leftType, rightType].forEach((type) => {
+    for (const type of [leftType, rightType]) {
       if (type.kind === "Str" && (type.hasString || type.modelValueTypes.size > 0)) unsupported();
       if (type !== option) type.target = option;
-    });
+    }
     return;
   }
   if (leftType.kind === "Str" && rightType.kind === "Rec") return unify(rightType, leftType);
@@ -625,11 +625,11 @@ const unify = (left: Type, right: Type): void => {
     rightType.shapes.forEach((shape) => {
       if (getShapeIndex(leftType, shape) === -1) leftType.shapes.push(shape);
     });
-    rightType.fields.forEach((field, name) => {
+    for (const [name, field] of rightType.fields) {
       const known = leftType.fields.get(name);
       if (known) unify(known, field);
       if (!known) leftType.fields.set(name, field);
-    });
+    }
   }
 };
 
@@ -700,7 +700,7 @@ const closeType = (type: Type, path: Type[] = []): Type => {
   // V8 compiles the code nested as deep as a type in time quadratic in its depth, and overflows its stack near 1,000 levels.
   if (path.length === MAXIMUM_TYPE_DEPTH) return unsupported();
   path.push(resolved);
-  getInnerTypes(resolved).forEach((inner) => closeType(inner, path));
+  for (const inner of getInnerTypes(resolved)) closeType(inner, path);
   path.pop();
   return resolved;
 };
@@ -725,8 +725,9 @@ const getIntervalBounds = (elements: Value[]) => {
   return isInterval ? { low, high: low + elements.length - 1 } : undefined;
 };
 
-const unifyElements = (elements: Type[], element: Type) =>
-  elements.forEach((inner) => unify(element, inner));
+const unifyElements = (elements: Type[], element: Type) => {
+  for (const inner of elements) unify(element, inner);
+};
 
 const getValueType = (value: Value, plains: Plains): Type => {
   if (typeof value === "number") return createInt();
@@ -740,7 +741,7 @@ const getValueType = (value: Value, plains: Plains): Type => {
   if (value.kind === "Interval") return { kind: "Set", element: createInt() };
   if (value.kind !== "Function") {
     const element: Type = createVar();
-    getElements(value).forEach((inner) => unify(element, getValueType(inner, plains)));
+    for (const inner of getElements(value)) unify(element, getValueType(inner, plains));
     return { kind: "Set", element };
   }
   if (value.domain.length === 0 && plains.isSparse) return { kind: "Empty", target: undefined };
@@ -759,7 +760,7 @@ const getValueType = (value: Value, plains: Plains): Type => {
     );
   }
   const range: Type = createVar();
-  value.range.forEach((inner) => unify(range, getValueType(inner, plains)));
+  for (const inner of value.range) unify(range, getValueType(inner, plains));
   return createFnType(value.domain, range, plains);
 };
 
@@ -800,12 +801,12 @@ const unifyValue = (type: Type, value: Value, plains: Plains): void => {
     value.functionClass !== "record" &&
     isSameDomain(resolved.domain, value.domain);
   if (!isSameFunction) return unify(resolved, getValueType(value, plains));
-  value.range.forEach((inner) => unifyValue(resolved.range, inner, plains));
+  for (const inner of value.range) unifyValue(resolved.range, inner, plains);
 };
 
 const createFnType = (domain: Value[], range: Type, plains: Plains): FnType => {
   const key: Type = createVar();
-  domain.forEach((element) => unify(key, getValueType(element, plains)));
+  for (const element of domain) unify(key, getValueType(element, plains));
   return {
     kind: "Fn",
     key,
@@ -1068,7 +1069,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       longest = Math.max(longest, extensions[index]);
       if (isRun(extensions[index])) runLengths.add(extensions[index]);
     }
-    runLengths.forEach((length) => runs.add(length));
+    for (const length of runLengths) runs.add(length);
     return runLengths;
   };
   let count = 0;
@@ -1198,7 +1199,7 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     "W",
     "H",
     "Z",
-    `${[...functions].map(([functionBody, call]) => `const ${call} = (q) => { let h = W[1], l = W[0], m, g; ${functionBody} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
+    `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
   )(
     tables.H0,
     tables.H1,
@@ -1529,21 +1530,25 @@ const getIndexCode = (program: Program, type: FnType, code: string) => {
   );
   if (!isBoxed || strides[0] * columns[0].size > MAXIMUM_BITMAP) {
     const lookup = new Map<number, { key: Plain; position: number }[]>();
-    keys.forEach((key, position) => {
+    for (let position = 0; position < keys.length; position++) {
+      const key = keys[position];
+
       const hash = hashPlain(key);
       lookup.set(hash, [...(lookup.get(hash) ?? []), { key, position }]);
-    });
+    }
     return `H.position(L[${program.lookups.push(lookup) - 1}], ${code})`;
   }
   const index = new Int32Array(strides[0] * columns[0].size).fill(-1);
-  rows.forEach((row, position) => {
+  for (let position = 0; position < rows.length; position++) {
+    const row = rows[position];
+
     index[
       row.reduce<number>(
         (sum, item, column) => sum + (Number(item) - columns[column].low) * strides[column],
         0,
       )
     ] = position;
-  });
+  }
   const table = `D[${program.indexes.push(index) - 1}]`;
   if (!Array.isArray(keys[0])) return `H.index(${table}, (${code}) - ${columns[0].low})`;
   const key = getBinding(program, "k", code);
@@ -1567,9 +1572,9 @@ const evaluateConstant = (program: Program, expression: Expression, scope: TierS
       undefined,
       undefined,
       [...scope].reduce<Scope | undefined>(
-        (bound, [name, binding]) =>
-          binding.kind === "Code" && binding.constant !== undefined
-            ? bindValue(bound, name, binding.constant)
+        (bound, entry) =>
+          entry[1].kind === "Code" && entry[1].constant !== undefined
+            ? bindValue(bound, entry[0], entry[1].constant)
             : bound,
         undefined,
       ),
@@ -1734,7 +1739,10 @@ const compileRecursion = (
   const getCall = (name: string) =>
     `${name}(${args.map((argument) => argument.emit()).join(", ")})`;
   if (isNested) {
-    args.forEach((argument, index) => unify(known.params[index], argument.type));
+    for (let index = 0; index < args.length; index++) {
+      const argument = args[index];
+      unify(known.params[index], argument.type);
+    }
     return { type: known.result, emit: () => getCall(known.name) };
   }
   const isHoisted =
@@ -2222,7 +2230,7 @@ const getSetElement = (compiled: Compiled) => {
 
 const getConstantBound = (program: Program, elements: Value[], isBounded = true): SetLoop => {
   const element: Type = createVar();
-  elements.forEach((inner) => unify(element, getValueType(inner, program.plains)));
+  for (const inner of elements) unify(element, getValueType(inner, program.plains));
   const getCode = once(() =>
     addConstant(
       program,
@@ -2353,7 +2361,7 @@ const getUnionBound = (program: Program, union: UnionValue): SetLoop | undefined
   }
   const range = toFiniteSet(first.range).elements;
   const element: Type = createVar();
-  range.forEach((inner) => unify(element, getValueType(inner, program.plains)));
+  for (const inner of range) unify(element, getValueType(inner, program.plains));
   const getRange = once(() =>
     addConstant(
       program,
@@ -3424,7 +3432,7 @@ const compileMembership = (
         emit: () => (isInfallible(element) ? "false" : `(${element.emit()}, false)`),
       };
     }
-    elements.forEach((inner) => unify(element.type, getValueType(inner, program.plains)));
+    for (const inner of elements) unify(element.type, getValueType(inner, program.plains));
     const bounds = getIntervalBounds(elements);
     if (bounds) {
       return {
@@ -3458,10 +3466,10 @@ const compileMembership = (
         return (name) => plains.map((plain) => `${name} === ${plain}`).join(" || ");
       }
       const buckets = new Map<number, Plain[]>();
-      plains.forEach((plain) => {
+      for (const plain of plains) {
         const hash = hashPlain(plain);
         buckets.set(hash, [...(buckets.get(hash) ?? []), plain]);
-      });
+      }
       const code = `S[${program.constantSets.push(buckets) - 1}]`;
       return isScalar ? (name) => `${code}.has(${name})` : (name) => `H.isIn(${code}, ${name})`;
     });
@@ -3696,7 +3704,7 @@ const getRecordBitmap = (type: Type, plains: Plain[]) => {
   }, 1);
   if (size > MAXIMUM_BITMAP) return undefined;
   const bits = new Uint8Array(size);
-  rows.forEach((row) => {
+  for (const row of rows) {
     bits[
       row.reduce(
         (index, value, position) =>
@@ -3704,7 +3712,7 @@ const getRecordBitmap = (type: Type, plains: Plain[]) => {
         0,
       )
     ] = 1;
-  });
+  }
   return { fields, bits };
 };
 
@@ -3764,7 +3772,7 @@ const compileField = (program: Program, record: Compiled, field: string): Compil
 };
 
 const getFieldName = (type: Type, args: Expression[]) => {
-  const [argument] = args;
+  const argument = args[0];
   const kind = resolveType(type).kind;
   return args.length === 1 && argument.kind === "String" && (kind === "Rec" || kind === "Empty")
     ? argument.value
@@ -4098,7 +4106,7 @@ const compileBuiltin = (
           isInfallible: () => isInfallible(test),
         };
   }
-  const [domain] = args;
+  const domain = args[0];
   if (
     operator === "Cardinality" &&
     args.length === 1 &&
@@ -4206,7 +4214,7 @@ const compileBuiltin = (
       };
     }
     const type = createMap();
-    [left, right].forEach((side) => unify(side.type, type));
+    for (const side of [left, right]) unify(side.type, type);
     return {
       type,
       emit: () =>
@@ -4315,7 +4323,8 @@ const compileBuiltin = (
       frame,
     );
   }
-  const [set, singleton] = args;
+  const set = args[0];
+  const singleton = args[1];
   if (
     operator === "\\" &&
     singleton?.kind === "SetEnumeration" &&
@@ -4373,7 +4382,9 @@ const compileBuiltin = (
     );
   }
   if (operator === "SubSeq" && values.length === 3) {
-    const [sequence, start, end] = values;
+    const sequence = values[0];
+    const start = values[1];
+    const end = values[2];
     unify(sequence.type, { kind: "Seq", element: createVar() });
     const first = expectInt(start);
     const last = expectInt(end);
@@ -4388,7 +4399,8 @@ const compileBuiltin = (
     };
   }
   if (values.length === 2) {
-    const [left, right] = values;
+    const left = values[0];
+    const right = values[1];
     if (operator === "=" || operator === "#" || operator === "/=") {
       const isEqual = operator === "=";
       const leftKind = resolveType(left.type).kind;
@@ -4547,7 +4559,7 @@ const compileBuiltin = (
     }
   }
   if (values.length === 1) {
-    const [operand] = values;
+    const operand = values[0];
     if (operator === "~" || operator === "\\lnot" || operator === "\\neg") {
       const condition = expectBool(operand);
       return { type: createBool(), emit: () => `!(${condition.emit()})` };
@@ -5688,7 +5700,7 @@ const compileStep = (
     }
     case "Exists": {
       if (program.environment.runtime.version === "1.7.4") {
-        expression.bounds.forEach((bound) => rejectStreamedBound(program, bound.set, frame.scope));
+        for (const bound of expression.bounds) rejectStreamedBound(program, bound.set, frame.scope);
       }
       const bounds = compileBounds(program, expression.bounds, frame, true);
       const body = continueWith(bounds.scope, [expression.body]);
@@ -5818,13 +5830,13 @@ const compileStep = (
       const indexes = getVariables(
         getProjection(program, expression.expression, first.scope, substitutions),
       );
-      const values = [...substitutions].map(([index, substitution]) => {
-        const value = compileValue(program, substitution.expression, {
+      const values = [...substitutions].map((entry) => {
+        const value = compileValue(program, entry[1].expression, {
           ...frame,
-          scope: substitution.scope,
+          scope: entry[1].scope,
         });
-        unify(getVariableType(program, index), value.type);
-        return { index, name: getName(program, "n"), value };
+        unify(getVariableType(program, entry[0]), value.type);
+        return { index: entry[0], name: getName(program, "n"), value };
       });
       const getCurrent = (index: number) =>
         values.find((value) => value.index === index)?.name ?? `v${index}`;
@@ -6145,12 +6157,12 @@ const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
   if (value.kind === "Function" && value.functionClass === "record") {
     const names = getFieldNames(value);
     writeScalar(bytes, names.length + SIZE_BASE);
-    names.forEach((name) => writeScalar(bytes, getAtom(plains, name)));
+    for (const name of names) writeScalar(bytes, getAtom(plains, name));
     return names.forEach((name) => writeValue(bytes, getField(value, name), plains));
   }
   writeScalar(bytes, items.length + SIZE_BASE);
-  if (value.kind === "Function") value.domain.forEach((inner) => writeValue(bytes, inner, plains));
-  items.forEach((inner) => writeValue(bytes, inner, plains));
+  if (value.kind === "Function") for (const inner of value.domain) writeValue(bytes, inner, plains);
+  for (const inner of items) writeValue(bytes, inner, plains);
 };
 
 interface Cursor {
@@ -7187,9 +7199,11 @@ const getKeyWriter = (
       program.indexes.push(
         ...positions.map((table) => {
           const sources = new Int32Array(table.length);
-          table.forEach((position, index) => {
+          for (let index = 0; index < table.length; index++) {
+            const position = table[index];
+
             sources[position] = index;
-          });
+          }
           return sources;
         }),
       );
@@ -7378,7 +7392,10 @@ const getImageCompareCode = (
     program.indexes.push(
       ...positions.map((targets) => {
         const sources = new Int32Array(targets.length);
-        targets.forEach((target, source) => (sources[target] = source));
+        for (let source = 0; source < targets.length; source++) {
+          const target = targets[source];
+          sources[target] = source;
+        }
         return sources;
       }),
     );
@@ -7599,7 +7616,9 @@ const getAtomScope = (
   parameters: Map<number, LiveParameter>,
 ) => {
   const atomScope = new Map<string, Binding>();
-  bound.forEach((item, index) => {
+  for (let index = 0; index < bound.length; index++) {
+    const item = bound[index];
+
     const thunk = item.thunk;
     if (thunk) {
       atomScope.set(item.name, {
@@ -7615,7 +7634,7 @@ const getAtomScope = (
         },
         scope: getCheckScope(program, thunk.scope),
       });
-      return;
+      continue;
     }
     const value = item.value ?? unsupported();
     const parameter = parameters.get(index);
@@ -7625,7 +7644,7 @@ const getAtomScope = (
       source: undefined,
       constant: parameter ? undefined : value,
     });
-  });
+  }
   return atomScope;
 };
 
@@ -7680,7 +7699,9 @@ const getLiveGroups = (
 ) => {
   const groups: number[][] = [];
   const byNode = new Map<Expression, number[][]>();
-  atoms.forEach((atom, position) => {
+  for (let position = 0; position < atoms.length; position++) {
+    const atom = atoms[position];
+
     const nodes = getAtomNodes(atom);
     const bound = boundValues[position];
     const candidates = byNode.get(nodes.node) ?? [];
@@ -7707,12 +7728,12 @@ const getLiveGroups = (
     });
     if (found) {
       found.push(position);
-      return;
+      continue;
     }
     const members = [position];
     groups.push(members);
     byNode.set(nodes.node, [...candidates, members]);
-  });
+  }
   return groups;
 };
 
@@ -7720,14 +7741,14 @@ const bindSubstitutions = (program: Program, frame: Frame) => {
   const names: LazyDefinition[] = [];
   const scope = new Map(frame.scope);
   const substitutions = new Map(frame.substitutions);
-  frame.scope.forEach((binding, name) => {
-    if (binding.kind !== "Operator") return;
+  for (const [name, binding] of frame.scope) {
+    if (binding.kind !== "Operator") continue;
     const body = binding.definition.body;
     if (
       isConstantExpression(program, body, binding.scope) ||
       isAction(program, body, binding.scope)
     ) {
-      return;
+      continue;
     }
     const nextFrame = getNextFrame(frame);
     const [current, next] = [frame, nextFrame].map((inner) => {
@@ -7747,7 +7768,7 @@ const bindSubstitutions = (program: Program, frame: Frame) => {
     };
     scope.set(name, shared);
     substitutions.set(body, shared);
-  });
+  }
   return { ...frame, scope, substitutions, names };
 };
 
@@ -7909,7 +7930,9 @@ const compileSpec = (
   const templates = groups.map((members) => {
     const bound = boundValues[members[0]];
     const parameters = new Map<number, LiveParameter>();
-    bound.forEach((item, index) => {
+    for (let index = 0; index < bound.length; index++) {
+      const item = bound[index];
+
       const value = item.value;
       if (
         value !== undefined &&
@@ -7917,18 +7940,15 @@ const compileSpec = (
       ) {
         parameters.set(index, compileParameter(program, value));
       }
-    });
+    }
     const holds = compileAtom(temporalAtoms[members[0]], getAtomScope(program, bound, parameters));
-    members
-      .slice(1)
-      .forEach((member) =>
-        parameters.forEach((parameter, index) =>
-          unify(
-            parameter.compiled.type,
-            getConstantType(program, boundValues[member][index].value ?? unsupported()),
-          ),
-        ),
-      );
+    for (const member of members.slice(1)) {
+      for (const [index, parameter] of parameters)
+        unify(
+          parameter.compiled.type,
+          getConstantType(program, boundValues[member][index].value ?? unsupported()),
+        );
+    }
     return { holds, parameters };
   });
   const liveChanges = actions
@@ -7943,22 +7963,27 @@ const compileSpec = (
         return () => `!(${unchanged.emit()})`;
       })
     : [];
-  program.variableTypes.forEach((type) => closeType(type));
-  program.enabledTypes.forEach((type) => closeType(type));
+  for (const type of program.variableTypes) closeType(type);
+  for (const type of program.enabledTypes) closeType(type);
   const liveBindings: LiveBinding[] = [];
-  stepPositions.forEach((position, index) => {
+  for (let index = 0; index < stepPositions.length; index++) {
+    const position = stepPositions[index];
+
     liveBindings[position] = { template: templates.length + index, bound: [] };
-  });
-  groups.forEach((members, template) =>
-    members.forEach((member) => {
-      liveBindings[member] = {
-        template,
-        bound: [...templates[template].parameters].map(([index, parameter]) =>
-          parameter.getPlain(boundValues[member][index].value ?? unsupported()),
-        ),
-      };
-    }),
-  );
+  }
+  for (let template = 0; template < groups.length; template++) {
+    const members = groups[template];
+    {
+      for (const member of members) {
+        liveBindings[member] = {
+          template,
+          bound: [...templates[template].parameters].map((entry) =>
+            entry[1].getPlain(boundValues[member][entry[0]].value ?? unsupported()),
+          ),
+        };
+      }
+    }
+  }
   const parameters = program.variableTypes.map((_value, index) => `v${index}`);
   // V8's interpreter destructures an array through its iterator, so unpack only what a body names.
   const getReads = (body: string, names: string[], source: string) => {
@@ -8332,17 +8357,21 @@ const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
   const roots = Int32Array.from({ length: Math.max(0, ...moved) + 1 }, (_value, atom) => atom);
   const findRoot = (atom: number): number =>
     roots[atom] === atom ? atom : (roots[atom] = findRoot(roots[atom]));
-  preimages.forEach((preimage) =>
-    preimage.forEach((atom, position) => {
+  for (const preimage of preimages) {
+    for (let position = 0; position < preimage.length; position++) {
+      const atom = preimage[position];
+
       roots[findRoot(atom)] = findRoot(moved[position]);
-    }),
-  );
+    }
+  }
   const orbits = [...Map.groupBy(moved.keys(), (position) => findRoot(moved[position])).values()];
   const positions = orbits.flat();
   const starts = new Int32Array(orbits.length + 1);
-  orbits.forEach((orbit, index) => {
+  for (let index = 0; index < orbits.length; index++) {
+    const orbit = orbits[index];
+
     starts[index + 1] = starts[index] + orbit.length;
-  });
+  }
   const count = orbits.reduce(
     (product, orbit) =>
       orbit.reduce((factorial, _value, index) => factorial * (index + 1), product),
@@ -8350,10 +8379,12 @@ const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
   );
   if (count !== preimages.length) return undefined;
   const images = new Int32Array(count).fill(-1);
-  preimages.forEach((preimage, image) => {
+  for (let image = 0; image < preimages.length; image++) {
+    const preimage = preimages[image];
+
     const arrangement = Int32Array.from(positions, (position) => preimage[position]);
     images[getArrangementRank(arrangement, starts)] = image;
-  });
+  }
   if (images.includes(-1)) return undefined;
   const atoms = Int32Array.from(positions, (position) => moved[position]);
   return { atoms, starts, order: new Int32Array(atoms.length), images, first: 0 };
@@ -8511,17 +8542,23 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       (state) => {
         if (check.holdsInitialPredicates?.(state) === false) deopt();
         pushWord(initialStarts, initialBytes.size);
-        state.forEach((value, index) => {
+        for (let index = 0; index < state.length; index++) {
+          const value = state[index];
+
           unifyValue(program.variableTypes[index], value, program.plains);
           writeValue(initialBytes, value, program.plains);
-        });
+        }
         return false;
       },
       check.scope,
     );
   }
   const images = check.symmetry ?? [];
-  images.forEach((table) => table.forEach((image) => image && getAtom(program.plains, image)));
+  for (const table of images) {
+    for (const image of table.values()) {
+      if (image) getAtom(program.plains, image);
+    }
+  }
   const atoms = getLiveAtoms(check.liveness ?? []);
   const actions = check.actions ?? [];
   const [takers, enabledTakers] = getStepTakers(atoms, check.actions, environment);
@@ -8744,10 +8781,10 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     };
     const path: Plain[][] = [];
     path.push(first ?? findFirst(forEachInitial, indexes[0]));
-    indexes.slice(1).forEach((target) => {
+    for (const target of indexes.slice(1)) {
       const parent = path[path.length - 1];
       path.push(findFirst((emit) => compiled.next(parent, emit), target, parent));
-    });
+    }
     return path;
   };
   const live =
@@ -8888,7 +8925,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
         reader.data = keys.pages[page];
         addFingerprints(start, keys.ends[page] ?? keys.size);
       }
-      fingerprints.forEach((bucket) => {
+      for (const bucket of fingerprints) {
         const run = new BigInt64Array(bucket.size >> 1);
         const words = new Int32Array(run.buffer);
         bucket.pages.forEach((page, index) => {
@@ -8897,7 +8934,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
         });
         bucket.pages = [];
         innerVisit(run);
-      });
+      }
     },
   });
   for (let index = 0; index < statistics.distinct; index++) {
@@ -8983,8 +9020,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     else parents[child++] = expanded;
   }
   const found = new Map<number, { index: number; parent: number; state: Plain[] }>();
-  [...lasso.prefix, ...lasso.cycle].forEach((target) => {
-    if (found.has(target)) return;
+  for (const target of [...lasso.prefix, ...lasso.cycle]) {
+    if (found.has(target)) continue;
     const indexes = [target];
     let last = target;
     while (last >= initialStates.distinct && !found.has(last)) {
@@ -8993,15 +9030,15 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     }
     indexes.reverse();
     const known = found.get(indexes[0]);
-    getPath(indexes, known?.state).forEach((state, position) => {
-      if (position === 0 && known) return;
+    for (const [position, state] of getPath(indexes, known?.state).entries()) {
+      if (position === 0 && known) continue;
       found.set(indexes[position], {
         index: indexes[position],
         parent: indexes[position - 1] ?? -1,
         state,
       });
-    });
-  });
+    }
+  }
   return getResult(0, {
     deadlock: undefined,
     violation: undefined,
