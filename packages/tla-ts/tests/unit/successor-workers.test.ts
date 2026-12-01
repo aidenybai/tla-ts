@@ -9,10 +9,13 @@ import {
   createModelValue,
   createRecord,
   createSet,
+  createSortedFunction,
   createTuple,
   createWrittenRecord,
   formatValue,
   type FunctionValue,
+  getDomainInterval,
+  getFunctionDomain,
   type LazyFunctionValue,
   type Value,
 } from "../../src/values";
@@ -152,6 +155,18 @@ describe("a worker's states", () => {
       read[2] === parent[2],
       toFunction(read[1]).range[0] === toFunction(parent[1]).range[0],
     ]).toEqual([successor.map(describeValue), true, true, true]);
+  });
+
+  it("read back a function over an interval that starts at 0 over the same interval", () => {
+    const zeroBased = createSortedFunction(
+      getFunctionDomain({ kind: "Interval", low: 0, high: 2 }),
+      [5, 6, 7],
+    );
+    const read = toFunction(getRoundTrip([[zeroBased]]).states[0][0]);
+    expect([describeValue(read), getDomainInterval(read.domain)]).toEqual([
+      describeValue(zeroBased),
+      { kind: "Interval", low: 0, high: 2 },
+    ]);
   });
 
   it("leave to the search a value that the worker can't write as it is", () => {

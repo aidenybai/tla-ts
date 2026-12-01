@@ -2417,20 +2417,26 @@ export const getIntervalDomain = (length: number): Value[] => {
   return domain;
 };
 
-// The kind of the mark that stands for 1..n, the elements of an array of their own class, in a
+export const getDomainOfInterval = (interval: IntervalValue): Value[] =>
+  interval.low === 1 && interval.high >= 0
+    ? getIntervalDomain(interval.high)
+    : new IntervalElements(interval);
+
+// The kind of the mark that stands for an interval's elements, an array of their own class, in a
 // copy of a value that encodeGraph holds.
 const INTERVAL_MARK = "IntervalElements";
 
 interface IntervalMark {
   kind: typeof INTERVAL_MARK;
-  length: number;
+  low: number;
+  high: number;
 }
 
 const isIntervalMark = (value: object): value is IntervalMark =>
   Reflect.get(value, "kind") === INTERVAL_MARK;
 
 // Copies of values of plain objects and arrays, which share what the values share, as encodeGraph
-// holds them, with a mark for each array of 1..n. A value that holds a function, as a lazy one
+// holds them, with a mark for each interval's elements. A value that holds a function, as a lazy one
 // does, keeps it, which encodeGraph rejects.
 export const getPlainValues = (values: Value[]): unknown[] => {
   const copies = new Map<object, unknown>();
@@ -2439,7 +2445,11 @@ export const getPlainValues = (values: Value[]): unknown[] => {
     const known = copies.get(value);
     if (known !== undefined) return known;
     if (value instanceof IntervalElements) {
-      const mark: IntervalMark = { kind: INTERVAL_MARK, length: value.length };
+      const mark: IntervalMark = {
+        kind: INTERVAL_MARK,
+        low: value.interval.low,
+        high: value.interval.high,
+      };
       copies.set(value, mark);
       return mark;
     }
@@ -2458,12 +2468,14 @@ export const getPlainValues = (values: Value[]): unknown[] => {
 };
 
 // The values that getPlainValues copied, as decodeGraph reads them, made values again in place: each
-// mark its array of 1..n, and what made the values noted, as it is where a check makes them.
+// mark its interval's elements, and what made the values noted, as it is where a check makes them.
 export const readPlainValues = (plain: unknown[]): Value[] => {
   const isRead = new Set<object>();
   const read = (value: unknown): unknown => {
     if (typeof value !== "object" || value === null) return value;
-    if (isIntervalMark(value)) return getIntervalDomain(value.length);
+    if (isIntervalMark(value)) {
+      return getDomainOfInterval({ kind: "Interval", low: value.low, high: value.high });
+    }
     if (isRead.has(value)) return value;
     isRead.add(value);
     if (Array.isArray(value)) {
@@ -2999,9 +3011,7 @@ const enumerateSet = (
       return sortLikeTlc(value.elements);
     case "Interval":
       if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
-      return value.low === 1 && value.high >= 1
-        ? getIntervalDomain(value.high)
-        : new IntervalElements(value);
+      return getDomainOfInterval(value);
     case "Subset": {
       const base = getSubsetBase(value);
       if (base.length > MAXIMUM_ENUMERATED_SUBSET_BASE) {
