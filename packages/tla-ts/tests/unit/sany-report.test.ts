@@ -8,17 +8,21 @@ const directories: string[] = [];
 
 afterAll(() => directories.forEach((directory) => rmSync(directory, { recursive: true })));
 
-const getReport = (modules: Record<string, string>, options?: SanyReportOptions) => {
+const getModulesReport = (modules: Record<string, string>, options?: SanyReportOptions) => {
   const directory = mkdtempSync(join(tmpdir(), "sany-report-"));
   directories.push(directory);
-  Object.entries(modules).forEach(([name, source]) =>
-    writeFileSync(join(directory, `${name}.tla`), source),
-  );
-  const report = getSanyReport(
+  for (const [name, source] of Object.entries(modules)) {
+    writeFileSync(join(directory, `${name}.tla`), source);
+  }
+  return getSanyReport(
     join(directory, `${Object.keys(modules)[0]}.tla`),
     (name) => (name in modules ? readFileSync(join(directory, `${name}.tla`), "utf8") : undefined),
     options,
-  ).analyze();
+  );
+};
+
+const getReport = (modules: Record<string, string>, options?: SanyReportOptions) => {
+  const report = getModulesReport(modules, options).analyze();
   return { text: report.text, isFailed: report.isFailed };
 };
 
@@ -1980,6 +1984,28 @@ Spec == Init /\\ [][Next]_x
         name === "IntField" ? modules.IntField : undefined,
       ).isAcceptable,
     ).toBe(true);
+  });
+
+  it("defers its checks for a clashing field whose value calls a definition that a named instance's module also defines, as SANY warns of nothing", () => {
+    const modules = {
+      Outer:
+        "---- MODULE Outer ----\nEXTENDS Naturals\nVARIABLE x\nStep == x' = x + 1\nI == INSTANCE Inner\nr == [Step |-> ENABLED Step]\n====\n",
+      Inner: "---- MODULE Inner ----\nEXTENDS Naturals\nVARIABLE x\nStep == x' = x + 2\n====\n",
+    };
+    expect(getReport(modules)).toEqual({ text: "", isFailed: false });
+    expect(getModulesReport(modules).isAcceptable).toBe(true);
+  });
+
+  it("runs its checks for a clashing field whose value is a definition named like a variable of a named instance's module", () => {
+    const modules = {
+      Outer:
+        "---- MODULE Outer ----\nfoo == 1\nk == 3\nI == INSTANCE Inner WITH k <- 2\nr == [foo |-> k]\n====\n",
+      Inner: "---- MODULE Inner ----\nVARIABLE k\n====\n",
+    };
+    expect(getReport(modules).text).toContain(
+      'line 5, col 7 to line 5, col 9 of module Outer\n\nThe field name "foo" in the record constructor',
+    );
+    expect(getModulesReport(modules).isAcceptable).toBe(false);
   });
 
   it("reports a circular dependency as a fatal error", () => {

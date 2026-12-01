@@ -215,26 +215,43 @@ const getModuleSyntax = (module: Module) => {
 const getRecordDomain = (record: RecordExpression) =>
   JSON.stringify([record.fields.length, ...record.fields.map((field) => field.name).sort()]);
 
+interface LintEntry {
+  module: Module;
+  dependencies: string[];
+  imports: string[];
+  names: string[];
+}
+
 export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySet<string>) => {
-  const entries = sources.map((parsedSource) => ({
+  const entries = sources.map((parsedSource): LintEntry => ({
     module: parsedSource.module,
     dependencies: [...parsedSource.dependencies.extendees, ...parsedSource.dependencies.instancees],
+    imports: [
+      ...parsedSource.module.extends,
+      ...parsedSource.module.instances.flatMap((instance) =>
+        instance.name === undefined ? [instance.module] : [],
+      ),
+    ],
     names: getSymbolNames(parsedSource.module),
   }));
   const entriesByName = new Map(entries.map((entry) => [entry.module.name, entry]));
+  const getClosure = (entry: LintEntry, getNames: (current: LintEntry) => string[]) => {
+    const closure = new Set([entry]);
+    for (const current of closure) {
+      for (const name of getNames(current)) {
+        const dependency = entriesByName.get(name);
+        if (dependency !== undefined) closure.add(dependency);
+      }
+    }
+    return [...closure];
+  };
   const builtinNames = BUILTIN_OPERATORS.map((operator) => operator[0]);
   return entries.every((entry) => {
     if (!lintedNames.has(entry.module.name)) return true;
     const fields = getRecordFields(entry.module);
     if (fields.length === 0) return true;
-    const closure = new Set([entry]);
-    closure.forEach((current) =>
-      current.dependencies.forEach((name) => {
-        const dependency = entriesByName.get(name);
-        if (dependency !== undefined) closure.add(dependency);
-      }),
-    );
-    const known = new Set([...builtinNames, ...[...closure].flatMap((current) => current.names)]);
+    const closure = getClosure(entry, (current) => current.dependencies);
+    const known = new Set([...builtinNames, ...closure.flatMap((current) => current.names)]);
     if (!fields.some((field) => known.has(field))) return true;
     const syntax = getModuleSyntax(entry.module);
     const warnedDomains = new Set(
@@ -245,25 +262,26 @@ export const isLintClean = (sources: ParsedSanySource[], lintedNames: ReadonlySe
     if (warnedDomains.size === 0) return true;
     syntax.names.forEach((name) => known.add(name));
     const declared = new Set(
-      [...closure].flatMap((current) =>
+      getClosure(entry, (current) => current.module.extends).flatMap((current) =>
         [...current.module.constants, ...current.module.variables].map(
           (declaration) => declaration.name,
         ),
       ),
     );
+    const imported = getClosure(entry, (current) => current.imports);
     const definitions = new Map<string, Definition | undefined>();
-    [
-      ...[...closure].flatMap((current) => current.module.definitions),
+    for (const definition of [
+      ...imported.flatMap((current) => current.module.definitions),
       ...syntax.definitions,
-    ].forEach((definition) => {
+    ]) {
       const other = definitions.get(definition.name);
       definitions.set(
         definition.name,
         definitions.has(definition.name) && other !== definition ? undefined : definition,
       );
-    });
+    }
     const setOperators = new Set(
-      [...closure].flatMap((current) =>
+      imported.flatMap((current) =>
         current.module.definitions.filter(
           (definition) => SET_OPERATORS.get(current.module.name) === definition.name,
         ),
