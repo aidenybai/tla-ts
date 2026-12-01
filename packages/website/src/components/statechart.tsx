@@ -1,14 +1,4 @@
-import {
-  Bug,
-  Circle,
-  CornersOut,
-  FlagCheckered,
-  LockSimple,
-  LockSimpleOpen,
-  Minus,
-  Play,
-  Plus,
-} from "@phosphor-icons/react";
+import { Bug, Circle, CornersOut, FlagCheckered, Minus, Play, Plus } from "@phosphor-icons/react";
 import {
   useEffect,
   useEffectEvent,
@@ -95,7 +85,6 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [focus, setFocus] = useState<Focus>(undefined);
   const [marquee, setMarquee] = useState<Marquee | undefined>(undefined);
-  const [isLocked, setIsLocked] = useState(false);
   const [shownChart, setShownChart] = useState(chart);
   if (shownChart !== chart) {
     setShownChart(chart);
@@ -303,12 +292,12 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
     if (event.target instanceof Element && event.target.closest("[data-chrome]")) return;
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     event.currentTarget.setPointerCapture(event.pointerId);
-    const cell = isLocked ? undefined : getTarget(event.target, "cell");
+    const cell = getTarget(event.target, "cell");
     const isAdding = event.shiftKey || event.metaKey || event.ctrlKey;
     gestureRef.current =
       cell !== undefined
         ? { kind: "move", cell, travel: 0, isAdding }
-        : event.shiftKey && !isLocked
+        : event.shiftKey
           ? { kind: "box", startX: event.clientX, startY: event.clientY }
           : { kind: "pan", travel: 0 };
   };
@@ -412,7 +401,7 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.altKey) return;
     if (event.metaKey || event.ctrlKey) {
-      if (event.key !== "a" || isLocked) return;
+      if (event.key !== "a") return;
       event.preventDefault();
       setPicked(new Set(cells.keys()));
       return;
@@ -426,7 +415,7 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
     if (arrow) {
       event.preventDefault();
       const step = event.shiftKey ? LARGE_NUDGE_PX : NUDGE_PX;
-      if (picked.size > 0 && !isLocked) moveCells(picked, arrow[0] * step, arrow[1] * step);
+      if (picked.size > 0) moveCells(picked, arrow[0] * step, arrow[1] * step);
       else panBy(-arrow[0] * PAN_STEP_PX, -arrow[1] * PAN_STEP_PX, true);
     } else if (event.key === "+" || event.key === "=") zoomFromCenter(ZOOM_STEP);
     else if (event.key === "-") zoomFromCenter(1 / ZOOM_STEP);
@@ -443,11 +432,9 @@ const useStatechartState = (search: Search, onHover: (stateId: string | undefine
     lit,
     picked,
     marquee,
-    isLocked,
     rootRef,
     surfaceRef,
     windowRef,
-    setIsLocked,
     zoomFromCenter,
     fitView,
     lookAt,
@@ -605,7 +592,7 @@ const StatechartCanvas = () => {
             className={cn(
               "outline-none transition-opacity duration-150 ease-out",
               state.lit.isFocused && !state.lit.cells.has(index) && "opacity-25",
-              !state.isLocked && "cursor-grab active:cursor-grabbing",
+              "cursor-grab active:cursor-grabbing",
             )}
           >
             <title>{found?.text}</title>
@@ -669,14 +656,6 @@ const StatechartControls = () => {
       </Button>
       <Button size="icon" aria-label="Fit to view" onClick={() => state.fitView(true)}>
         <CornersOut />
-      </Button>
-      <Button
-        size="icon"
-        aria-label={state.isLocked ? "Unlock the states" : "Lock the states"}
-        aria-pressed={state.isLocked}
-        onClick={() => state.setIsLocked(!state.isLocked)}
-      >
-        {state.isLocked ? <LockSimple /> : <LockSimpleOpen />}
       </Button>
     </div>
   );
