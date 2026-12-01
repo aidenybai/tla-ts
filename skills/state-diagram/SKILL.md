@@ -7,7 +7,11 @@ description: Draw how a TypeScript file or TLA+ spec moves between states as a M
 
 You write the chart. tla-ts checks it against the code and marks what breaks.
 
-`state-diagram.ts` runs tla-ts on a file, finds every state the code can reach, and asks your view what to call each one. It writes `chart.mmd`, a Mermaid `stateDiagram-v2`, and `report.md`, with the shortest path to each rule that breaks.
+`state-diagram.ts` runs tla-ts on a file, finds every state the code can reach, and asks your view what to call each one. It writes three files:
+
+- `chart.html` draws the chart the way the tla-ts playground draws states: a tree from the start state, with a dashed box where a step returns to a state already shown.
+- `chart.mmd` holds the same chart as a Mermaid `stateDiagram-v2`.
+- `report.md` gives the shortest path to each rule that breaks.
 
 ## Steps
 
@@ -21,7 +25,7 @@ You write the chart. tla-ts checks it against the code and marks what breaks.
    ```
 
 5. Read `report.md` and `chart.mmd`. Revise the view until the chart has about 20 arrows or fewer and reads without the code.
-6. Show the user `chart.mmd` in a `mermaid` code block. Give one line per broken rule with the numbered path from `report.md`.
+6. Give the user the path of `chart.html`, and `chart.mmd` in a `mermaid` code block. Give one line per broken rule with the numbered path from `report.md`.
 
 ## Write the view
 
@@ -43,7 +47,7 @@ export const colors = { shopping: "blue", payment: "yellow" };
 
 - `state(variables)` returns the state's name. States with the same name merge into one box. Return an array, such as `["Order", "Paid"]`, to draw a state inside a parent state.
 - `step(action, before, after)` returns the arrow's label. Return `null` to hide a step. Without it, the arrow shows the function's name.
-- `group(variables)` returns a phase. `colors` gives each phase one of `blue`, `orange`, `purple`, `yellow`, `teal`, `tan` or `pink`.
+- `group(variables)` returns a phase. `colors` gives each phase one of `blue`, `orange`, `purple`, `yellow`, `teal`, `tan` or `pink`. Only `chart.mmd` shows them.
 - The variables are the file's top-level `let` and `const` values. A string is a string, a number is a number, an array and a `Set` are arrays, and a `Map` and an object are objects.
 
 Follow these rules when you write it:
@@ -56,12 +60,8 @@ Follow these rules when you write it:
 
 ## Read the chart
 
-- A red box breaks a rule. A box with a red outline is on the shortest path to it, and so is a red arrow in `chart.svg`.
-- An orange box holds some states that break a rule and some that pass.
+- A red box breaks a rule. When a rule breaks, `chart.html` dims every step that is not on the shortest path to it.
+- A box with a red border holds some states that break a rule and some that pass.
 - A step that stays inside one box is not drawn.
 - The check goes on past a broken rule, so the chart shows the states after a bug too.
 - A state with no step out is an end state. tla-ts does not report it as a deadlock here.
-
-## Render an image
-
-Install `pele@1.9.0` in the scratch folder you pass as `--out`, or in a folder above it. The script then also writes `chart.svg`, styled for light and dark, with the bug path in red. Show the user the SVG when they ask for an image.

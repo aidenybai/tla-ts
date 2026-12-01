@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -45,33 +44,36 @@ const COLORS: Record<string, string> = {
   pink: "#ffcbe6",
 };
 const DARK =
-  "--pele-bg: #111110; --pele-fg: #eeeeec; --pele-muted: #8a8982; --pele-line: #6f6d66; --pele-surface: #191918; --pele-border: #3b3a37; --red: #ff6463; --tint: 22%; --edge: 25%;";
-const getStyle = (bugEdges: number[]) => `
-.pele { --pele-bg: #fdfdfc; --pele-fg: #21201c; --pele-muted: #74746e; --pele-line: #a3a199; --pele-surface: #fff; --pele-border: #dad9d6; --red: #d92d3a; --tint: 30%; --edge: 70%; --pele-font: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; --pele-title-weight: 400; background: var(--pele-bg); }
-@media (prefers-color-scheme: dark) { .pele { ${DARK} } }
-[data-theme="dark"] .pele { ${DARK} }
-[data-theme="light"] .pele { --pele-bg: #fdfdfc; --pele-fg: #21201c; --pele-muted: #74746e; --pele-line: #a3a199; --pele-surface: #fff; --pele-border: #dad9d6; --red: #d92d3a; --tint: 30%; --edge: 70%; }
-.pele .pele-title { font-size: 15px; }
-.pele .pele-node text { font-size: 12.5px; fill: var(--pele-fg) !important; }
-.pele .pele-node rect { fill: var(--pele-surface) !important; stroke: var(--pele-border) !important; stroke-width: 1px !important; rx: 8px; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.07)); }
-${Object.entries(COLORS)
-  .map(
-    (color) =>
-      `.pele .${color[0]} rect { fill: color-mix(in oklab, ${color[1]} var(--tint), var(--pele-surface)) !important; stroke: color-mix(in oklab, ${color[1]} var(--edge), var(--pele-line)) !important; }`,
-  )
-  .join("\n")}
-.pele .bugPath rect { stroke: var(--red) !important; stroke-width: 1.5px !important; }
-.pele .mayBreak rect { stroke: #e8730c !important; stroke-width: 1.5px !important; }
-.pele .breaks rect { fill: color-mix(in oklab, var(--red) 14%, var(--pele-surface)) !important; stroke: var(--red) !important; stroke-width: 1.5px !important; }
-.pele .breaks text { fill: var(--red) !important; }
-.pele .pele-edge path { stroke-width: 1.25px; }
-.pele .pele-edge-labels { font-size: 11.5px; fill: var(--pele-muted); }
-${bugEdges
-  .map(
-    (edge) =>
-      `.pele .pele-edge[data-id="edge${edge}"] path { stroke: var(--red); } .pele .pele-edge[data-id="edge${edge}"] .pele-marker { fill: var(--red); } .pele .pele-edge-label[data-id="edge${edge}"] { fill: var(--red); }`,
-  )
-  .join("\n")}
+  "--background: #111110; --foreground: #eeeeec; --card: #191918; --border: rgb(238 238 236 / 0.113); --input: #3b3a37; --faint: #8a8982; --destructive: oklch(70.4% 0.191 22.216); --success: #85e89d; color-scheme: dark;";
+const STYLE = `
+:root { --background: #fdfdfc; --foreground: #21201c; --card: #fff; --border: rgb(33 32 28 / 0.094); --input: #dad9d6; --faint: #74746e; --destructive: oklch(57.7% 0.245 27.325); --success: #22863a; --sans: "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; --mono: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${DARK} } }
+:root[data-theme="dark"] { ${DARK} }
+body { margin: 0; padding: 16px; background: var(--background); color: var(--faint); font: 14px/20px var(--sans); }
+main { display: grid; gap: 24px; }
+section { display: grid; gap: 8px; }
+h1, h2 { margin: 0; color: var(--foreground); font: 500 14px/20px var(--sans); }
+header { display: flex; justify-content: space-between; gap: 12px; }
+.verdict { margin: 0; color: var(--success); }
+.verdict.failed { color: var(--destructive); }
+.scroller { overflow-x: auto; padding-bottom: 8px; }
+ol { position: relative; margin: -24px 0 0; padding: 0; list-style: none; font-size: 12px; line-height: 16px; }
+li { position: relative; display: flex; flex-direction: column; align-items: flex-start; height: 46px; }
+li.dim > .link, li.dim > .box { opacity: 0.5; }
+.rail, .elbow, .tail { position: absolute; border: 0 solid var(--input); }
+.rail { top: 0; bottom: 0; border-left-width: 1px; }
+.elbow { top: 0; height: 35px; border-left-width: 1px; border-bottom-width: 1px; }
+.elbow.last { border-bottom-left-radius: 6px; }
+.tail { top: 35px; bottom: 0; border-left-width: 1px; }
+.link { display: flex; flex-shrink: 0; align-items: stretch; gap: 10px; height: 24px; }
+.link .arrow { display: flex; flex-direction: column; align-items: center; margin-left: 12px; }
+.link .arrow::before { content: ""; flex: 1; width: 1px; background: var(--input); }
+.link .arrow::after { content: ""; border: solid transparent; border-width: 5px 3.5px 0; border-top-color: var(--input); }
+.link .label { align-self: center; white-space: nowrap; }
+.box { position: relative; padding: 2px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--foreground); font-family: var(--mono); white-space: nowrap; }
+.box.breaks { border-color: transparent; background: color-mix(in oklab, var(--destructive) 15%, transparent); color: var(--destructive); }
+.box.may-break { border-color: var(--destructive); }
+.box.again { border-style: dashed; background: none; color: var(--faint); }
 `;
 const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
@@ -311,7 +313,6 @@ const report = [
   "",
 ].join("\n");
 
-const startCount = lines.length - 2;
 const bugSteps = new Set(
   bugPaths.flatMap((trace) =>
     trace.texts
@@ -328,22 +329,126 @@ writeFileSync(join(outPath, "chart.mmd"), chart);
 writeFileSync(join(outPath, "report.md"), report);
 console.log(report);
 console.log(join(outPath, "chart.mmd"));
-const pelePath = [outPath, process.cwd()].flatMap((folder) => {
-  try {
-    return [createRequire(join(folder, "state-diagram")).resolve("pele")];
-  } catch {
-    return [];
-  }
-})[0];
-if (pelePath !== undefined) {
-  const pele: typeof import("pele") = await import(pathToFileURL(pelePath).href);
-  const drawn = pele.render(chart, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 });
-  const bugEdges = [...arrows.keys()].flatMap((key, index) =>
-    bugSteps.has(key) ? [startCount + index] : [],
-  );
-  writeFileSync(
-    join(outPath, "chart.svg"),
-    drawn.svg.replace(/(<svg[^>]*>)/, `$1<style>${getStyle(bugEdges)}</style>`),
-  );
-  console.log(join(outPath, "chart.svg"));
+
+interface Row {
+  key: string;
+  label: string;
+  isAgain: boolean;
+  depth: number;
+  link: "root" | "chain" | "branch";
+  rails: number[];
+  hasNextSibling: boolean;
+  isOnBugPath: boolean;
 }
+
+const INDENT_PX = 20;
+const RAIL_PX = 4;
+const outgoing = Map.groupBy(arrows.keys(), (key) => key.split(" --> ")[0]);
+const starts = [...members].flatMap((member) =>
+  member[1].some((state) => state.isStart) ? [chartIds.get(member[0]) ?? ""] : [],
+);
+const finders = new Map(starts.map((id) => [id, ""]));
+const queue = [...starts];
+for (let index = 0; index < queue.length; index++) {
+  for (const key of outgoing.get(queue[index]) ?? []) {
+    const target = key.split(" --> ")[1];
+    if (finders.has(target)) continue;
+    finders.set(target, queue[index]);
+    queue.push(target);
+  }
+}
+const rows: Row[] = [];
+const pending: Row[] = starts
+  .map((id): Row => ({
+    key: ` --> ${id}`,
+    label: "",
+    isAgain: false,
+    depth: 0,
+    link: "root",
+    rails: [],
+    hasNextSibling: false,
+    isOnBugPath: bugPathIds.has(id),
+  }))
+  .toReversed();
+for (let row = pending.pop(); row !== undefined; row = pending.pop()) {
+  rows.push(row);
+  if (row.isAgain) continue;
+  const current = row;
+  const id = current.key.split(" --> ")[1];
+  const children = outgoing.get(id) ?? [];
+  const rails =
+    current.link === "branch" && current.hasNextSibling
+      ? [...current.rails, current.depth - 1]
+      : current.rails;
+  pending.push(
+    ...children
+      .map((key, index): Row => ({
+        key,
+        label: [...(arrows.get(key) ?? [])].join(", "),
+        isAgain: finders.get(key.split(" --> ")[1]) !== id,
+        depth: children.length === 1 ? current.depth : current.depth + 1,
+        link: children.length === 1 ? "chain" : "branch",
+        rails,
+        hasNextSibling: index < children.length - 1,
+        isOnBugPath: bugSteps.has(key),
+      }))
+      .toReversed(),
+  );
+}
+
+const keysById = new Map([...chartIds].map((entry) => [entry[1], entry[0]]));
+const escapeHtml = (text: string) =>
+  text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const html = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono&display=swap">
+<style>${STYLE}</style>
+<main>
+<section>
+<h1>${escapeHtml(title)}</h1>
+${
+  bugPaths.length === 0
+    ? '<p class="verdict">✓ No error found</p>'
+    : bugPaths
+        .map(
+          (trace) => `<p class="verdict failed">✕ Invariant ${escapeHtml(trace.rule)} violated</p>`,
+        )
+        .join("\n")
+}
+</section>
+<section>
+<header><h2>States</h2><span>${members.size}</span></header>
+<div class="scroller">
+<ol>
+${rows
+  .map((row) => {
+    const id = row.key.split(" --> ")[1];
+    const key = keysById.get(id) ?? "";
+    const found = members.get(key) ?? [];
+    const breaking = found.filter((state) => brokenRules.has(state.id)).length;
+    const name: string[] = JSON.parse(key);
+    const left = (row.depth - 1) * INDENT_PX + RAIL_PX;
+    return `<li class="${bugPaths.length > 0 && !row.isOnBugPath ? "dim" : ""}" style="padding-left:${row.depth * INDENT_PX}px">${row.rails
+      .map((depth) => `<span class="rail" style="left:${depth * INDENT_PX + RAIL_PX}px"></span>`)
+      .join("")}${
+      row.link === "branch"
+        ? `<span class="elbow${row.hasNextSibling ? "" : " last"}" style="left:${left}px;width:${INDENT_PX - RAIL_PX}px"></span>${row.hasNextSibling ? `<span class="tail" style="left:${left}px"></span>` : ""}`
+        : ""
+    }<span class="link">${row.link === "chain" ? '<span class="arrow"></span>' : ""}<span class="label">${escapeHtml(row.label)}</span></span><span class="box${row.isAgain ? " again" : breaking === 0 ? "" : breaking === found.length ? " breaks" : " may-break"}" title="${escapeHtml(found.map((state) => state.text).join("\n"))}">${row.isAgain ? "↩ " : ""}${escapeHtml(name.join(" / "))}</span></li>`;
+  })
+  .join("\n")}
+</ol>
+</div>
+</section>
+</main>
+</html>
+`;
+writeFileSync(join(outPath, "chart.html"), html);
+console.log(join(outPath, "chart.html"));
