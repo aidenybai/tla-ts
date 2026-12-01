@@ -20,7 +20,7 @@ const ArticleRoot = (props: PartProps) => (
 const ArticleNavigation = (props: PartProps) => (
   <aside
     aria-label="Page navigation"
-    className="flex flex-col gap-20 max-lg:mb-8 lg:fixed lg:top-28 lg:left-[calc(50%+346px)] lg:w-40"
+    className="flex flex-col gap-20 max-lg:mb-8 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
   >
     {props.children}
   </aside>
