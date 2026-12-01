@@ -55,7 +55,7 @@ import {
   substitutionFrames,
   withBoundFrames,
 } from "./instances";
-import { getArity, getKeyName } from "./resolve";
+import { getArity, getKeyName, untracedExpressions } from "./resolve";
 import { EMPTY_STATE } from "./runtime";
 import {
   ACTION_LEVEL,
@@ -646,10 +646,18 @@ export const expandTemporal = (
     const isOwnArgumentFree =
       operator?.kind === "Closure" &&
       operator.params.every((param) => environment.instanceParams.has(param));
+    // TLC's lookup finds an override on an instanced body through its SubstInNode, so processConfigProps keeps the call.
+    const isOverridden =
+      operator?.kind === "Closure" &&
+      untracedExpressions.has(operator.body) &&
+      operator.body.kind === "Apply" &&
+      resolveApplyOperator(operator.body, getConstantContext(environment, operator.scope))?.kind !==
+        "Closure";
     const isExpandable =
       operator?.kind === "Closure" &&
       operator.params.length === expression.args.length &&
       !isRecursive &&
+      !isOverridden &&
       (!expansion.isSubstituted || isOwnArgumentFree);
     if (isExpandable) {
       const isArgumentFree = expansion.isSubstituted && isOwnArgumentFree;
