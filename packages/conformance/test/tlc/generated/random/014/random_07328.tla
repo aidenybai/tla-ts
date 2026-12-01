@@ -15,7 +15,7 @@ correct:
     transcript: |-
       2105:1 Evaluating assumption line 23, col 8 to line 23, col 11 of module random_07328 failed.
       2283:0 The argument of Head should be a sequence, but instead it is:
-      UNION({{1}, {{}, {1}}}) \ {2147483647}
+      (UNION({{1}, {{}, {1}}})) \ ({2147483647})
 ---*)
 ---- MODULE random_07328 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
