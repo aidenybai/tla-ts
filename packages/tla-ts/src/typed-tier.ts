@@ -1456,6 +1456,28 @@ const getCompareCode = (program: Program, type: Type, left: string, right: strin
   return `${getComparerCode(program, resolved)}(${left}, ${right})`;
 };
 
+const getSameCode = (program: Program, type: Type, left: string, right: string) => {
+  const resolved = closeType(type);
+  if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
+  const element =
+    resolved.kind === "Fn"
+      ? resolved.range
+      : resolved.kind === "Seq" || resolved.kind === "Set"
+        ? resolved.element
+        : undefined;
+  return element !== undefined && isScalarType(closeType(element), program.plains)
+    ? `H.sameScalars(${left}, ${right})`
+    : `H.same(${left}, ${right})`;
+};
+
+const isScalarType = (type: Type, plains: Plains) =>
+  type.kind === "Int" ||
+  type.kind === "Bool" ||
+  type.kind === "Str" ||
+  type.kind === "Mix" ||
+  type.kind === "Opt" ||
+  (type.kind === "Set" && isMask(type, plains));
+
 const getComparerCode = (program: Program, type: Type): string => {
   const resolved = closeType(type);
   if (resolved.kind === "Set" && isMask(resolved, program.plains)) return "H.compareMasks";
@@ -1525,9 +1547,8 @@ const getComparerCode = (program: Program, type: Type): string => {
     program.comparers.functions.push(`const ${name}s = [${shapeOrder.join(", ")}];`);
     return `if (l[0] !== r[0]) return ${name}s[l[0] * ${orders.length} + r[0]]; switch (l[0]) { ${cases.join(" ")} } return 0;`;
   };
-  const isScalar = ["Int", "Bool", "Str", "Mix", "Opt"].includes(resolved.kind);
   program.comparers.functions.push(
-    `const ${name} = (l, r) => { let c; ${isScalar ? "" : "if (l === r) return 0; "}${getBody()} };`,
+    `const ${name} = (l, r) => { let c; ${isScalarType(resolved, program.plains) ? "" : "if (l === r) return 0; "}${getBody()} };`,
   );
   return name;
 };
@@ -4494,17 +4515,6 @@ const compileBuiltin = (
         );
       }
       unify(left.type, right.type);
-      const isScalar = () => {
-        const type = closeType(left.type);
-        return (
-          type.kind === "Int" ||
-          type.kind === "Bool" ||
-          type.kind === "Str" ||
-          type.kind === "Mix" ||
-          type.kind === "Opt" ||
-          (type.kind === "Set" && isMask(type, program.plains))
-        );
-      };
       const empty = [args[0], args[1]].findIndex(
         (arg) =>
           (arg.kind === "Tuple" || arg.kind === "SetEnumeration") && arg.elements.length === 0,
@@ -4552,10 +4562,12 @@ const compileBuiltin = (
           },
         };
       }
-      return binary(left, right, createBool(), (leftCode, rightCode) =>
-        isScalar()
-          ? `(${leftCode}) ${isEqual ? "===" : "!=="} (${rightCode})`
-          : `${isEqual ? "" : "!"}H.same(${leftCode}, ${rightCode})`,
+      return binary(
+        left,
+        right,
+        createBool(),
+        (leftCode, rightCode) =>
+          `${isEqual ? "" : "!"}(${getSameCode(program, left.type, leftCode, rightCode)})`,
       );
     }
     const arithmetic = ARITHMETIC.get(operator);
@@ -5405,7 +5417,10 @@ const compileUnchanged = (program: Program, expression: Expression, frame: Frame
   const current = compileValue(program, expression, frame);
   const next = compileValue(program, expression, getNextFrame(frame));
   unify(current.type, next.type);
-  return { type: createBool(), emit: () => `H.same(${next.emit()}, ${current.emit()})` };
+  return {
+    type: createBool(),
+    emit: () => getSameCode(program, current.type, next.emit(), current.emit()),
+  };
 };
 
 const compileSequenceConstruction = (
@@ -5738,12 +5753,15 @@ const compileStep = (
         );
       }
       if (mode === "Init") return unsupported();
-      const checks = getProjectedVariables(program, item.expression.expression, item.scope).map(
-        (index) => `H.same(${primed[index]}, v${index})`,
-      );
+      const indexes = getProjectedVariables(program, item.expression.expression, item.scope);
       return {
         type: createBool(),
-        emit: () => (checks.length === 0 ? "true" : `(${checks.join(" && ")} || H.deopt())`),
+        emit: () => {
+          const checks = indexes.map((index) =>
+            getSameCode(program, getVariableType(program, index), `${primed[index]}`, `v${index}`),
+          );
+          return checks.length === 0 ? "true" : `(${checks.join(" && ")} || H.deopt())`;
+        },
       };
     });
     return () =>
@@ -5948,13 +5966,23 @@ const compileStep = (
         indexes.includes(index) && code === undefined ? getCurrent(index) : code,
       );
       const tail = compileStep(program, rest, assigned, mode);
-      const checks = indexes
-        .filter((index) => primed[index] !== undefined)
-        .map((index) => `H.same(${primed[index]}, ${getCurrent(index)})`);
-      return () =>
-        `{ ${values.map((value) => `const ${value.name} = ${value.value.emit()};`).join(" ")} ${
+      const checked = indexes.flatMap((index) => {
+        const code = primed[index];
+        return code === undefined ? [] : [{ index, code }];
+      });
+      return () => {
+        const checks = checked.map((check) =>
+          getSameCode(
+            program,
+            getVariableType(program, check.index),
+            check.code,
+            getCurrent(check.index),
+          ),
+        );
+        return `{ ${values.map((value) => `const ${value.name} = ${value.value.emit()};`).join(" ")} ${
           checks.length === 0 ? tail() : `if (${checks.join(" && ")}) { ${tail()} } else H.deopt();`
         } }`;
+      };
     }
     default:
       break;
@@ -6794,6 +6822,14 @@ const HELPERS = {
     return sequences;
   },
   same: isSame,
+  sameScalars: (left: Plain[], right: Plain[]) => {
+    if (left === right) return true;
+    if (left.length !== right.length) return false;
+    for (let index = 0; index < left.length; index++) {
+      if (left[index] !== right[index]) return false;
+    }
+    return true;
+  },
   deopt,
   at: (target: Plain[], position: number) =>
     position >= 0 && position < target.length ? target[position] : deopt(),
