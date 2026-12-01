@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -43,6 +44,35 @@ const COLORS: Record<string, string> = {
   tan: "#e5d9ce",
   pink: "#ffcbe6",
 };
+const DARK =
+  "--pele-bg: #111110; --pele-fg: #eeeeec; --pele-muted: #8a8982; --pele-line: #6f6d66; --pele-surface: #191918; --pele-border: #3b3a37; --red: #ff6463; --tint: 22%; --edge: 25%;";
+const getStyle = (bugEdges: number[]) => `
+.pele { --pele-bg: #fdfdfc; --pele-fg: #21201c; --pele-muted: #74746e; --pele-line: #a3a199; --pele-surface: #fff; --pele-border: #dad9d6; --red: #d92d3a; --tint: 30%; --edge: 70%; --pele-font: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; --pele-title-weight: 400; background: var(--pele-bg); }
+@media (prefers-color-scheme: dark) { .pele { ${DARK} } }
+[data-theme="dark"] .pele { ${DARK} }
+[data-theme="light"] .pele { --pele-bg: #fdfdfc; --pele-fg: #21201c; --pele-muted: #74746e; --pele-line: #a3a199; --pele-surface: #fff; --pele-border: #dad9d6; --red: #d92d3a; --tint: 30%; --edge: 70%; }
+.pele .pele-title { font-size: 15px; }
+.pele .pele-node text { font-size: 12.5px; fill: var(--pele-fg) !important; }
+.pele .pele-node rect { fill: var(--pele-surface) !important; stroke: var(--pele-border) !important; stroke-width: 1px !important; rx: 8px; filter: drop-shadow(0 1px 1.5px rgb(0 0 0 / 0.07)); }
+${Object.entries(COLORS)
+  .map(
+    (color) =>
+      `.pele .${color[0]} rect { fill: color-mix(in oklab, ${color[1]} var(--tint), var(--pele-surface)) !important; stroke: color-mix(in oklab, ${color[1]} var(--edge), var(--pele-line)) !important; }`,
+  )
+  .join("\n")}
+.pele .bugPath rect { stroke: var(--red) !important; stroke-width: 1.5px !important; }
+.pele .mayBreak rect { stroke: #e8730c !important; stroke-width: 1.5px !important; }
+.pele .breaks rect { fill: color-mix(in oklab, var(--red) 14%, var(--pele-surface)) !important; stroke: var(--red) !important; stroke-width: 1.5px !important; }
+.pele .breaks text { fill: var(--red) !important; }
+.pele .pele-edge path { stroke-width: 1.25px; }
+.pele .pele-edge-labels { font-size: 11.5px; fill: var(--pele-muted); }
+${bugEdges
+  .map(
+    (edge) =>
+      `.pele .pele-edge[data-id="edge${edge}"] path { stroke: var(--red); } .pele .pele-edge[data-id="edge${edge}"] .pele-marker { fill: var(--red); } .pele .pele-edge-label[data-id="edge${edge}"] { fill: var(--red); }`,
+  )
+  .join("\n")}
+`;
 const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
 const VIOLATION = /^Error: (?:Invariant (\S+) is violated|Deadlock reached)\.$/;
@@ -180,12 +210,10 @@ const getChartId = (id: string) => chartIds.get(getKey(id)) ?? "";
 
 const arrows = new Map<string, Set<string>>();
 const hidden = new Set<string>();
-const movers = new Set<string>();
 for (const step of steps) {
   const from = states.get(step.fromId);
   const target = states.get(step.toId);
   if (from === undefined || target === undefined) continue;
-  movers.add(step.fromId);
   if (getKey(from.id) === getKey(target.id)) continue;
   const label = view.step ? view.step(step.action, from.variables, target.variables) : step.action;
   if (label === null) {
@@ -217,7 +245,6 @@ for (const [key, found] of members) {
     classes.push(`  class ${id} ${breaking.length === found.length ? "breaks" : "mayBreak"}`);
   } else if (bugPathIds.has(id)) classes.push(`  class ${id} bugPath`);
   if (found.some((state) => state.isStart)) lines.push(`  [*] --> ${id}`);
-  if (found.every((state) => !movers.has(state.id))) lines.push(`  ${id} --> [*]`);
 }
 const declarations: string[] = [];
 for (const [key] of sorted) {
@@ -284,9 +311,39 @@ const report = [
   "",
 ].join("\n");
 
+const startCount = lines.length - 2;
+const bugSteps = new Set(
+  bugPaths.flatMap((trace) =>
+    trace.texts
+      .slice(1)
+      .map(
+        (text, index) =>
+          `${getChartId(idsByText.get(trace.texts[index]) ?? "")} --> ${getChartId(idsByText.get(text) ?? "")}`,
+      ),
+  ),
+);
 const outPath = resolve(options.values.out ?? "state-diagram");
 mkdirSync(outPath, { recursive: true });
 writeFileSync(join(outPath, "chart.mmd"), chart);
 writeFileSync(join(outPath, "report.md"), report);
 console.log(report);
 console.log(join(outPath, "chart.mmd"));
+const pelePath = [outPath, process.cwd()].flatMap((folder) => {
+  try {
+    return [createRequire(join(folder, "state-diagram")).resolve("pele")];
+  } catch {
+    return [];
+  }
+})[0];
+if (pelePath !== undefined) {
+  const pele: typeof import("pele") = await import(pathToFileURL(pelePath).href);
+  const drawn = pele.render(chart, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 });
+  const bugEdges = [...arrows.keys()].flatMap((key, index) =>
+    bugSteps.has(key) ? [startCount + index] : [],
+  );
+  writeFileSync(
+    join(outPath, "chart.svg"),
+    drawn.svg.replace(/(<svg[^>]*>)/, `$1<style>${getStyle(bugEdges)}</style>`),
+  );
+  console.log(join(outPath, "chart.svg"));
+}

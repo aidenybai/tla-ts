@@ -56,12 +56,12 @@ Follow these rules when you write it:
 
 ## Read the chart
 
-- A red box breaks a rule. A box with a red outline is on the shortest path to it.
+- A red box breaks a rule. A box with a red outline is on the shortest path to it, and so is a red arrow in `chart.svg`.
 - An orange box holds some states that break a rule and some that pass.
 - A step that stays inside one box is not drawn.
 - The check goes on past a broken rule, so the chart shows the states after a bug too.
-- A state with no step out is drawn as an end state. tla-ts does not report it as a deadlock here.
+- A state with no step out is an end state. tla-ts does not report it as a deadlock here.
 
 ## Render an image
 
-Mermaid text renders where Markdown does. For an SVG, install `pele@1.9.0` outside the repo and call `render(text, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 })` on `chart.mmd`.
+Install `pele@1.9.0` in the scratch folder you pass as `--out`, or in a folder above it. The script then also writes `chart.svg`, styled for light and dark, with the bug path in red. Show the user the SVG when they ask for an image.
