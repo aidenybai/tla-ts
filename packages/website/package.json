@@ -21,6 +21,7 @@
     "allo-font": "^1.1.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
+    "glimm": "0.5.0",
     "motion": "^14.12.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

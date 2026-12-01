@@ -1,3 +1,4 @@
+import { GlimmScope } from "glimm/react";
 import type { ReactNode } from "react";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
 import { usePlaygroundView } from "@/lib/playground-view";
@@ -17,6 +18,8 @@ import {
 import { PlaygroundResult } from "./playground-result";
 
 const SHARED_SCRIPT = `if (/[#&](file|code)=/.test(location.hash)) document.documentElement.dataset.shared = "";`;
+
+const SCOPE_STYLE = { position: "absolute", inset: 0 } as const;
 
 interface PartProps {
   children: ReactNode;
@@ -43,7 +46,9 @@ const PlaygroundWorkspace = (props: PartProps) => {
       data-hovering-name={isHoveringName ? "" : undefined}
       className="relative min-h-0 flex-1 overflow-hidden"
     >
-      {props.children}
+      <GlimmScope ref={playground.scopeRef} pageEffect={false} curve={0.12} style={SCOPE_STYLE}>
+        {props.children}
+      </GlimmScope>
     </main>
   );
 };

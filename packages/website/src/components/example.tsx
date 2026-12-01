@@ -1,5 +1,5 @@
 import { ArrowsOutSimple, Minus } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
 import { compilations } from "virtual:compilations";
@@ -20,6 +20,8 @@ import { Code } from "./code";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
+import { GlimmScope, type GlimmScopeHandle } from "glimm/react";
+import { useRunSweep } from "@/hooks/use-run-sweep";
 
 const VIEWS = ["typescript", "tla"] as const;
 
@@ -40,6 +42,7 @@ interface ExampleState {
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
   run: () => void;
+  scopeRef: RefObject<GlimmScopeHandle | null>;
 }
 
 const exampleContext = createPartsContext<ExampleState>("Example.Root");
@@ -61,6 +64,7 @@ const ExampleRoot = (props: RootProps) => {
   const result = isRunning ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
   const path = useSearchPath(result?.search, hoveredStateId);
+  const sweep = useRunSweep(!isRunning && runner.result !== undefined);
   useEffect(() => {
     void compilations[example.fileName]?.().then(setCompiled);
   }, [example]);
@@ -80,6 +84,7 @@ const ExampleRoot = (props: RootProps) => {
     setView("tla");
     setIsPreviewHidden(false);
     setIsRunWaiting(true);
+    sweep.play();
   };
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -107,6 +112,7 @@ const ExampleRoot = (props: RootProps) => {
         path,
         hoverState: setHoveredStateId,
         run,
+        scopeRef: sweep.scopeRef,
       }}
     >
       <div
@@ -205,53 +211,55 @@ const ExampleSource = (props: SourceProps) => {
   );
   return (
     <div className="w-full">
-      <Code.Root
-        source={isCompiled ? tla : example.typescript}
-        rows={isCompiled ? rows : undefined}
-        onToggleFold={(name) => setOpenFolds((open) => open.symmetricDifference(new Set([name])))}
-        lineMarks={isCompiled ? lineMarks : sourceLineMarks}
-        colors={colors}
-        activeLine={result?.activeLine}
-        notes={result?.notes}
-        search={result?.search}
-        path={isCompiled ? state.path : undefined}
-        onHoverState={state.hoverState}
-      >
-        <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
-            <ToggleGroup.Root
-              label="View"
-              value={state.view}
-              isDisabled={state.isRunning}
-              onValueChange={(value) =>
-                state.setView(VIEWS.find((view) => view === value) ?? "typescript")
-              }
-              className="mr-1 -ml-1.5 rounded-lg"
-            >
-              <ToggleGroup.Item value="typescript" className={VIEW_ITEM_CLASS_NAME}>
-                TypeScript
-              </ToggleGroup.Item>
-              <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
-                TLA+
-              </ToggleGroup.Item>
-            </ToggleGroup.Root>
-            {state.result && <Verdict result={state.result} />}
-          </output>
-          <Code.Run
-            isRunning={state.isRunning}
-            isDone={state.result !== undefined}
-            isSuggested={state.isBugFound && !state.hasRun}
-            onRun={state.run}
-          />
-        </Code.Header>
-        {props.children}
-        <div
-          ref={scrollRef}
-          className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
+      <GlimmScope ref={state.scopeRef} pageEffect={false} curve={0.06}>
+        <Code.Root
+          source={isCompiled ? tla : example.typescript}
+          rows={isCompiled ? rows : undefined}
+          onToggleFold={(name) => setOpenFolds((open) => open.symmetricDifference(new Set([name])))}
+          lineMarks={isCompiled ? lineMarks : sourceLineMarks}
+          colors={colors}
+          activeLine={result?.activeLine}
+          notes={result?.notes}
+          search={result?.search}
+          path={isCompiled ? state.path : undefined}
+          onHoverState={state.hoverState}
         >
-          <Code.Content />
-        </div>
-      </Code.Root>
+          <Code.Header>
+            <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
+              <ToggleGroup.Root
+                label="View"
+                value={state.view}
+                isDisabled={state.isRunning}
+                onValueChange={(value) =>
+                  state.setView(VIEWS.find((view) => view === value) ?? "typescript")
+                }
+                className="mr-1 -ml-1.5 rounded-lg"
+              >
+                <ToggleGroup.Item value="typescript" className={VIEW_ITEM_CLASS_NAME}>
+                  TypeScript
+                </ToggleGroup.Item>
+                <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
+                  TLA+
+                </ToggleGroup.Item>
+              </ToggleGroup.Root>
+              {state.result && <Verdict result={state.result} />}
+            </output>
+            <Code.Run
+              isRunning={state.isRunning}
+              isDone={state.result !== undefined}
+              isSuggested={state.isBugFound && !state.hasRun}
+              onRun={state.run}
+            />
+          </Code.Header>
+          {props.children}
+          <div
+            ref={scrollRef}
+            className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
+          >
+            <Code.Content />
+          </div>
+        </Code.Root>
+      </GlimmScope>
     </div>
   );
 };

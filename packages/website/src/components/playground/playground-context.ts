@@ -12,6 +12,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { usePlaygroundFile } from "@/hooks/use-playground-file";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useRun } from "@/hooks/use-run";
+import { useRunSweep } from "@/hooks/use-run-sweep";
 import { clearCrashNotes, takeCrashNote } from "@/lib/js-tla-worker";
 import { getErrorResult } from "@/lib/run-error";
 
@@ -21,6 +22,7 @@ export const usePlaygroundState = () => {
   const file = usePlaygroundFile();
   const compiler = useCompile(file.source, file.fileName);
   const runner = useRun(true);
+  const sweep = useRunSweep(!runner.isRunning && runner.result !== undefined);
 
   useEffect(() => {
     addEventListener("pagehide", clearCrashNotes);
@@ -102,6 +104,7 @@ export const usePlaygroundState = () => {
   const run = () => {
     if (!isRunnable) return;
     usePlaygroundView.getState().setIsResultShown(true);
+    sweep.play();
     runner.run({
       source: compilation.tla,
       config: compilation.config,
@@ -152,6 +155,7 @@ export const usePlaygroundState = () => {
     canRun: isRunnable,
     run,
     workspaceRef,
+    scopeRef: sweep.scopeRef,
     runButtonRef,
   };
 };
