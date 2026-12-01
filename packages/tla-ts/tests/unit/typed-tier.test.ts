@@ -1019,6 +1019,23 @@ describe("typed tier matches TLC", () => {
     ).toEqual({ isTierDeclined: true, counts: [2, 1, 1], message: undefined });
   });
 
+  it.each([
+    "x \\in 0 .. (y + 1000000)",
+    "(y - 1) \\notin y .. (y + 1000000)",
+    "(y .. y) \\subseteq (y .. (y + 1000000))",
+    "~((y .. (y + 1)) \\subseteq ((y + 1) .. (y + 1000001)))",
+  ])(
+    "tests %s against an interval past -maxSetSize without listing it, as TLC's IntervalValue does",
+    async (test) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE IntervalTest ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x = 0 /\\ ${test} /\\ x' = 1 /\\ UNCHANGED y\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: false, counts: [2, 2, 2], message: undefined });
+    },
+  );
+
   it("declines a state that holds a SUBSET past -maxSetSize, which TLC stores in a ValueVec of its size", async () => {
     expect(
       await checkOnTier({

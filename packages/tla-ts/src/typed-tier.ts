@@ -3082,6 +3082,20 @@ const compileMembership = (
     };
   }
   if (
+    setExpression.kind === "Apply" &&
+    isBuiltin(program, frame, setExpression.operator, "..") &&
+    !hoisted
+  ) {
+    const value = expectInt(element);
+    const [low, high] = setExpression.args.map((arg) =>
+      expectInt(compileValue(program, arg, frame)),
+    );
+    return {
+      type: createBool(),
+      emit: () => `H.isInInterval(${value.emit()}, ${low.emit()}, ${high.emit()})`,
+    };
+  }
+  if (
     setExpression.kind === "FunctionSet" &&
     !isConstantExpression(program, setExpression.domain, frame.scope)
   ) {
@@ -4399,6 +4413,23 @@ const compileBuiltin = (
         ? `((${leftCode}) & ~H.bit(${rightCode}))`
         : `H.exclude(${getComparerCode(program, element)}, ${leftCode}, ${rightCode})`,
     );
+  }
+  const interval = args[1];
+  if (
+    operator === "\\subseteq" &&
+    interval?.kind === "Apply" &&
+    isBuiltin(program, frame, interval.operator, "..")
+  ) {
+    const left = compileValue(program, set, frame);
+    unify(left.type, { kind: "Set", element: createInt() });
+    const [low, high] = interval.args.map((arg) => expectInt(compileValue(program, arg, frame)));
+    return {
+      type: createBool(),
+      emit: () =>
+        isMask(left.type, program.plains)
+          ? `((${left.emit()}) & ~H.range(${low.emit()}, ${high.emit()})) === 0`
+          : `H.isSubsetOfInterval(${left.emit()}, ${low.emit()}, ${high.emit()})`,
+    };
   }
   const values = args.map((arg) => compileValue(program, arg, frame));
   // TLC evaluates all four arguments of Bitwise's And, Or and Xor, which compute from the first two.
@@ -6794,6 +6825,9 @@ const HELPERS = {
         ? ((2 ** (high - low + 1) - 1) << low) | 0
         : widen(),
   intervalSize: getIntervalSize,
+  isInInterval: (element: number, low: number, high: number) => element >= low && element <= high,
+  isSubsetOfInterval: (elements: number[], low: number, high: number) =>
+    elements.length === 0 || (elements[0] >= low && elements[elements.length - 1] <= high),
   interval: (low: number, high: number) =>
     high - low + 1 > getMaximumSetSize()
       ? deopt()
