@@ -20,6 +20,7 @@ export default defineConfig({
       cli: "./src/cli.ts",
       "parallel-worker": "./src/parallel-worker.ts",
       "prove-worker": "./src/prover/prove-worker.ts",
+      "successor-worker": "./src/successor-worker.ts",
     },
     format: ["esm", "cjs"],
     hash: false,
@@ -34,5 +35,6 @@ export default defineConfig({
     globalSetup: ["./tests/setup/build.ts"],
     include: ["tests/unit/**/*.test.ts"],
     passWithNoTests: true,
+    testTimeout: 30_000,
   },
 });

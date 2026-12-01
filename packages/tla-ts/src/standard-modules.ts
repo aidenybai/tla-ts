@@ -1,3 +1,11 @@
+import { JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
+import {
+  createJsTlaNativeOperators,
+  createJsTlaProgramOperators,
+  createEsBigNatOperators,
+  createEsNumberOperators,
+  createEsRuntimeOperators,
+} from "./js-tla-native";
 import { TlaEvaluationError, TlaModuleError, TlaSetBoundError } from "./errors";
 import {
   checkJavaArity,
@@ -33,10 +41,13 @@ import {
 import { createTlcOperators } from "./tlc/tlc-operators";
 import { TLC_JAVA_METHODS } from "./tlc/jar-data";
 import {
+  appendPageRecord,
   addBoundedElement,
   ANY_SET,
   createUnsortedCopy,
   forEachElement,
+  isCanonicalPage,
+  truncatePage,
   isBeyondSetBound,
   createSet,
   createSortedSet,
@@ -55,6 +66,7 @@ import {
   getSequenceElements,
   isEmptySet,
   isEnumerable,
+  setNormalized,
   isFiniteSet,
   isFunctionValue,
   isOverriddenSet,
@@ -88,6 +100,7 @@ import {
 } from "./values";
 import type { TlcVersion } from "./tlc/version";
 import { getSanyStandardModules } from "./sany/modules";
+import { getCommunityOverrides } from "./community-modules";
 
 const BOOLEAN_SET = createSet([false, true]);
 markNormalized(BOOLEAN_SET);
@@ -228,14 +241,14 @@ export const CORE_OPERATORS: Builtin[] = [
               if (written.length + added.length > getMaximumSetSize()) {
                 throw new TlaSetBoundError(getSetBoundMessage());
               }
-              if (isSorted && !leftSet.isNormalized) return merged;
+              if (isSorted && !isNormalizedSet(leftSet)) return merged;
               const union = merged === leftSet ? createSortedSet(merged.elements) : merged;
               if (!isSorted) union.writtenElements = [...written, ...added];
               return union;
             }
             if (merged === finiteLeft) return merged;
-            merged.isNormalized = isNormalizedReducible(finiteLeft);
-            if (leftSet.writtenElements && !leftSet.isNormalized) {
+            setNormalized(merged, isNormalizedReducible(finiteLeft));
+            if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
               merged.writtenElements = leftSet.writtenElements.filter((element) =>
                 isElementOf(element, merged),
               );
@@ -458,7 +471,7 @@ const createSequencesOperators = (version: TlcVersion) =>
               ? getValue(args, 0, "\\o")
               : undefined;
         if (kept !== undefined && getFunctionClass(kept) === "tuple") return kept;
-        return setCostModel(createTuple([...left, ...right]), getTupleCostModel(kept));
+        return setCostModel(createTuple(left.concat(right)), getTupleCostModel(kept));
       }
       const right = getValue(args, 1, "\\o");
       if (typeof right !== "string") {
@@ -468,16 +481,18 @@ const createSequencesOperators = (version: TlcVersion) =>
       }
       return rankString(left + right);
     }),
-    defineOperator("Append", 2, (args) =>
-      createTuple([
-        ...getSequenceArgument(
-          args,
-          0,
-          getEvaluatingMessage(version === "1.7.4" ? "Append(v, s)" : "Append(s, v)", "sequence"),
-        ),
-        getValue(args, 1, "Append"),
-      ]),
-    ),
+    // A copy by concat, which builds the long sequences of a loop that appends to one several times
+    // faster than a spread.
+    defineOperator("Append", 2, (args) => {
+      const message = getEvaluatingMessage(
+        version === "1.7.4" ? "Append(v, s)" : "Append(s, v)",
+        "sequence",
+      );
+      const sequence = getValue(args, 0, message);
+      return isCanonicalPage(sequence)
+        ? appendPageRecord(sequence, getValue(args, 1, "Append"))
+        : createTuple(getSequenceArgument(args, 0, message).concat([getValue(args, 1, "Append")]));
+    }),
     defineOperator("Head", 1, (args) => {
       const elements = getSequenceArgument(args, 0, getSequenceMessage("", "Head"));
       if (elements.length === 0)
@@ -491,6 +506,12 @@ const createSequencesOperators = (version: TlcVersion) =>
       return sliceSequence(sequence, 1);
     }),
     defineOperator("SubSeq", 3, (args) => {
+      const first = getValue(args, 0, getSequenceMessage("first ", "SubSeq"));
+      if (isCanonicalPage(first)) {
+        const start = getSubSeqIndex(args, 1, "second");
+        const end = getSubSeqIndex(args, 2, "third");
+        if (start === 1 && end >= 1 && end <= first.records.length) return truncatePage(first, end);
+      }
       const sequence = getSequenceOrString(args, 0, getSequenceMessage("first ", "SubSeq"));
       const start = getSubSeqIndex(args, 1, "second");
       const end = getSubSeqIndex(args, 2, "third");
@@ -605,8 +626,17 @@ export const getJavaOverrides = (
   files: FileSystem,
   evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
   getVariableNames: () => string[],
+  overriddenModules: ReadonlySet<string> | undefined,
 ) => {
+  const community = overriddenModules?.has(name) ? getCommunityOverrides(name) : undefined;
+  if (community) return community;
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
+  if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
+  if (name === "ESNative") return createJsTlaNativeOperators(evaluateReplaced);
+  if (name === "ESBigNat") return createEsBigNatOperators(evaluateReplaced);
+  if (name === "ESNumber") return createEsNumberOperators(evaluateReplaced);
+  if (name === "ESRuntime") return createEsRuntimeOperators(evaluateReplaced);
+  if (name === "ProgramCode") return createJsTlaProgramOperators(evaluateReplaced);
   if (name === "AnySet") {
     return [
       overrideWithJava(

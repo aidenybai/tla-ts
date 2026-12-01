@@ -1,3 +1,4 @@
+import type ts from "@typescript/typescript6";
 import type { SourceRange } from "./ast";
 import type { Locus } from "./obligations/expression";
 import { EXIT_STATUS, getExitCode, setExitCode } from "./exit-codes";
@@ -20,8 +21,10 @@ export const WRONG_INVOCATION_EXCEPTION = getUnexpectedException("util.WrongInvo
 
 export const FILE_NOT_FOUND_EXCEPTION = getUnexpectedException("java.io.FileNotFoundException");
 
+// V8 words an overflow of the stack without the period that JavaScriptCore, which Bun runs on,
+// ends it with.
 export const isStackOverflow = (error: unknown) =>
-  (error instanceof RangeError && error.message === "Maximum call stack size exceeded") ||
+  (error instanceof RangeError && /^Maximum call stack size exceeded\.?$/.test(error.message)) ||
   (error instanceof SyntaxError && error.message.endsWith(": Stack overflow"));
 
 export class TlaError extends Error {
@@ -177,6 +180,39 @@ export class TlaStackOverflowError extends TlaEvaluationError {
 
 export const createStackOverflowError = () =>
   setExitCode(new TlaStackOverflowError(), EXIT_STATUS.error);
+
+// A TypeScript program whose check needs more stack than tla-ts gives it, though Node may run it,
+// with the depth of the state graph where the check overflowed, when it got that far. The stack is
+// the CLI's, by its size in MB, or one whose size its host doesn't tell, such as a browser worker's,
+// by its name.
+export class TlaStackLimitError extends TlaError {
+  constructor(stack: number | string, depth?: number) {
+    super(
+      `tla-ts can't check this program within the stack: its check overflowed ${typeof stack === "number" ? `its ${stack} MB stack` : stack}${depth === undefined ? "" : ` at depth ${depth}`}`,
+    );
+    this.name = "TlaStackLimitError";
+  }
+}
+
+// A program whose check needs more heap than Node gives a process by default, though Node may run
+// it, as the check's thread ran out of its heap.
+export class TlaHeapLimitError extends TlaError {
+  constructor(heapMb: number) {
+    super(`tla-ts can't check this program within Node's default heap of ${heapMb} MB`);
+    this.name = "TlaHeapLimitError";
+  }
+}
+
+// A check whose states stored more values than its caller allows, as the website allows its worker,
+// whose heap the page can't bound, and whose running out of heap crashes the tab.
+export class TlaStoreLimitError extends TlaError {
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't check this program within ${limit} stored values: its search passed them at ${states} distinct states`,
+    );
+    this.name = "TlaStoreLimitError";
+  }
+}
 
 export class TlaUncodedError extends TlaEvaluationError {}
 
@@ -509,5 +545,63 @@ export class PcalBugError extends TlaError {
       `You have discovered a bug in pcal.trans.\nSend the following information and the\ninput file to the current maintainer(s).\n\n -- ${message}.`,
     );
     this.name = "PcalBugError";
+  }
+}
+
+// A stop of a TypeScript or JavaScript file's compile, at a node of its code, or at start, a
+// position in the node's file, as a syntax error's.
+export class TlaTypeScriptError extends TlaError {
+  constructor(message: string, node?: ts.Node, start = node?.getStart() ?? 0) {
+    const sourceFile = node?.getSourceFile();
+    const position = sourceFile?.getLineAndCharacterOfPosition(start);
+    super(
+      sourceFile === undefined || position === undefined
+        ? message
+        : `${sourceFile.fileName}:${position.line + 1}:${position.character + 1} ${message}`,
+    );
+    this.name = "TlaTypeScriptError";
+  }
+}
+
+// Syntax that Node's type stripping rejects, as Node's SyntaxError gives it: its code, its
+// message, and the span of the file's text that it points at.
+export class TlaStrippingError extends TlaTypeScriptError {
+  code: string;
+  reason: string;
+  fileName: string;
+  start: number;
+  end: number;
+  constructor(code: string, reason: string, node: ts.Node, start: number, end: number) {
+    super(`SyntaxError [${code}]: ${reason}`, node);
+    this.name = "TlaStrippingError";
+    this.code = code;
+    this.reason = reason;
+    this.fileName = node.getSourceFile().fileName;
+    this.start = start;
+    this.end = end;
+  }
+}
+
+// An ES module graph that Node fails to link, where an import's resolution throws an error that
+// the files alone decide, so that Node runs none of the program, which a compile stops at: what
+// Node writes to stderr, but its stack's frames, which the CLI gives as Node's exit.
+export class TlaLinkError extends TlaTypeScriptError {
+  stderr: string;
+  constructor(message: string, stderr: string) {
+    super(message);
+    this.name = "TlaLinkError";
+    this.stderr = stderr;
+  }
+}
+
+// A group of files that can't share one check of their common modules, or a file that can't start
+// from its group's: the code names the reason, which the output of -shared shows.
+export class TlaSharedBaseError extends TlaError {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "TlaSharedBaseError";
+    this.code = code;
   }
 }

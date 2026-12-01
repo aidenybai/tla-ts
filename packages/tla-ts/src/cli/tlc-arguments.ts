@@ -1,4 +1,4 @@
-import { closeSync, openSync } from "node:fs";
+import { fileSystem } from "../file-system";
 import { availableParallelism } from "node:os";
 import type { ModuleOperator } from "../check";
 import { parseJavaDouble } from "../java-string";
@@ -10,7 +10,8 @@ export interface TlcArguments {
   configPath: string | undefined;
   seed: bigint | undefined;
   aril: bigint;
-  workers: number;
+  // The workers -workers asks for, or undefined, for TLC's one, or several for a large program.
+  workers: number | undefined;
   coverage: number | undefined;
   livenessCheck: string;
   dump: string[] | undefined;
@@ -18,6 +19,9 @@ export interface TlcArguments {
   maxSetSize: number | undefined;
   isLazyValueExpanded: boolean;
   isViewPrinted: boolean;
+  // An extension: whether a TypeScript model's check prints its frame.
+  isFramePrinted: boolean;
+  isShared: boolean;
   metadir: string | undefined;
   recoverDirectory: string | undefined;
   isCheckpointRequested: boolean;
@@ -47,6 +51,7 @@ export interface TlcArguments {
 export interface SeededArguments extends TlcArguments {
   seed: bigint;
   fingerprintIndex: number;
+  workers: number;
 }
 
 export interface RuntimeInvariantTemplate {
@@ -191,7 +196,7 @@ const createDefaults = (): TlcArguments => ({
   configPath: undefined,
   seed: undefined,
   aril: 0n,
-  workers: 1,
+  workers: undefined,
   coverage: undefined,
   livenessCheck: "default",
   dump: undefined,
@@ -199,6 +204,8 @@ const createDefaults = (): TlcArguments => ({
   maxSetSize: undefined,
   isLazyValueExpanded: true,
   isViewPrinted: false,
+  isFramePrinted: false,
+  isShared: false,
   metadir: undefined,
   recoverDirectory: undefined,
   isCheckpointRequested: false,
@@ -234,6 +241,12 @@ const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
     parsed.isDeadlockChecked = false;
   },
   "-cleanup": () => {},
+  "-frame": (parsed) => {
+    parsed.isFramePrinted = true;
+  },
+  "-shared": (parsed) => {
+    parsed.isShared = true;
+  },
   "-nowarning": (parsed) => {
     parsed.isWarningEnabled = false;
   },
@@ -297,7 +310,7 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
     missing: "Error: need to specify the full qualified file.",
     apply: (parsed, path) => {
       try {
-        closeSync(openSync(path, "w"));
+        fileSystem.closeSync(fileSystem.openSync(path, "w"));
       } catch {
         return "Error: Failed to create user output log file.";
       }
@@ -687,8 +700,9 @@ export const parseTlcArguments = (args: string[]): TlcArguments | TlcArgumentsEr
 
 const drawUint32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
 
-export const drawSeeds = (args: TlcArguments): SeededArguments => ({
+export const drawSeeds = (args: TlcArguments, workers: number): SeededArguments => ({
   ...args,
+  workers: args.workers ?? workers,
   fingerprintIndex: args.fingerprintIndex ?? Math.floor(Math.random() * FINGERPRINT_POLYNOMIALS),
   seed: args.seed ?? BigInt.asIntN(64, (drawUint32() << 32n) | drawUint32()),
   // TLC seeds the simulator it draws a seed for without -aril.

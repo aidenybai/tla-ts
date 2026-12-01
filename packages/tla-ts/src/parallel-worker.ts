@@ -85,7 +85,7 @@ const runWorker = (start: StartMessage, parent: Port) => {
     const given = Math.floor((expansion.end - expansion.origin - 1) / 2);
     const encoder = createStateEncoder();
     const states = expansion.states.slice(expansion.end - given, expansion.end);
-    const isEncoded = given > 0 && states.every(encoder.encode);
+    const isEncoded = given > 0 && states.every((state) => encoder.encode(state));
     if (isEncoded) expansion.end -= given;
     const loot = isEncoded ? encoder.finish() : createStateEncoder().finish();
     start.ports[thief]?.postMessage(loot, [loot.words.buffer]);

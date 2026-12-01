@@ -1,4 +1,4 @@
-import type { Expression } from "./ast";
+import type { Expression, Module } from "./ast";
 import { parseConfig, type ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -19,6 +19,7 @@ import {
   TlaModuleError,
   TlaOutOfMemoryError,
   TlaStackOverflowError,
+  TlaStoreLimitError,
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
@@ -26,12 +27,15 @@ import {
 import {
   createViewTracingEnvironment,
   describeRange,
+  findGlobalName,
   getDefinition,
   getRootKey,
+  getStartupValue,
   type Environment,
   type FingerprintFailure,
   type State,
 } from "./evaluate";
+import { isExpressionImpure } from "./dependencies";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -61,8 +65,8 @@ import {
   createLivenessChecker,
   type Lasso,
   type LivenessChecker,
-  type PeriodicGraph,
   type LiveSuccessor,
+  type PeriodicGraph,
 } from "./liveness-checker";
 import {
   addActionCoverage,
@@ -86,6 +90,7 @@ import {
   getActionLabel,
   getActionSignature,
   getSpecDescription,
+  getStepName,
   getSpecificationValue,
   toActionValue,
   type SpecAction,
@@ -129,6 +134,8 @@ import {
   type CounterExampleLoop,
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
+import type { PreparedModule } from "./tlc/order";
+import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
 import { runTypedSearch, type TypedResult } from "./typed-tier";
 import {
   createCanonicalizer,
@@ -140,9 +147,11 @@ import {
 } from "./values";
 
 export interface CheckOptions {
-  source: string;
+  source: string | Module;
   config: string | ModelConfig;
   loadModule?: (name: string) => string | undefined;
+  /** Modules a compiler already read, such as the JavaScript module of a spec compiled from TypeScript. */
+  preparedModules?: readonly PreparedModule[];
   loadClass?: (name: string) => Uint8Array | undefined;
   onPrint?: (text: string) => void;
   onPause?: () => void;
@@ -178,6 +187,12 @@ export interface CheckOptions {
   isWarningEnabled?: boolean;
   /** TLC's -coverage, in minutes. */
   coverage?: number;
+  /**
+   * The most values a check stores before it stops with TlaStoreLimitError: each state's variables
+   * and one more, and each element, domain entry and range entry of the sets and functions that its
+   * states hold and no state before held.
+   */
+  maxStoredValues?: number;
   version?: TlcVersion;
   onProgress?: (progress: CheckProgress) => void;
 }
@@ -446,6 +461,7 @@ export const checkSequentially = (
 };
 
 export const PERIODIC_START = 3000;
+const WORKER_START_STATES = 64;
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const LIVENESS_RATIO = 0.2;
@@ -471,7 +487,29 @@ const searchStates = (
       : options.config;
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
-  const created = createCheckEnvironment(config, options, output.print);
+  // The modules and classes the check loads, which its successor workers load as it did.
+  const loadedModules = new Map<string, string | undefined>();
+  const loadedClasses = new Map<string, Uint8Array | undefined>();
+  const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
+  const created = createCheckEnvironment(
+    config,
+    programPath === undefined
+      ? options
+      : {
+          ...options,
+          loadModule: (name) => {
+            const text = options.loadModule?.(name);
+            loadedModules.set(name, text);
+            return text;
+          },
+          loadClass: (name) => {
+            const bytes = options.loadClass?.(name);
+            loadedClasses.set(name, bytes);
+            return bytes;
+          },
+        },
+    output.print,
+  );
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
   reportStartup(specification, config, options.onProgress);
@@ -582,11 +620,14 @@ const searchStates = (
   );
   const findViolatedAssumption = () =>
     findAssumptionViolation(specification.assumptions, environment);
-  const hasUserPostconditions =
+  const hasPostconditions =
     config.postconditions.length > 0 ||
     config.possible.length > 0 ||
-    (options.moduleOperators ?? []).some((operator) => operator.kind === "postcondition");
-  const hasPostconditions = hasUserPostconditions || options.traceSpec?.traceFile !== undefined;
+    (options.moduleOperators ?? []).some((operator) => operator.kind === "postcondition") ||
+    options.traceSpec?.traceFile !== undefined;
+  // A postcondition reads the statistics and the counterexample once the search ends, which the
+  // tier's search gives as the interpreter's would, but the possible states need every state seen.
+  const isTypedSearchable = config.possible.length === 0;
   const tracedSteps = new WeakMap<TraceStep, TracedStep>();
   const getStepState = (step: TraceStep) => tracedSteps.get(step)?.state ?? step.state;
   // TLC's Worker#doPostCondition and LiveCheck bind CounterExample to the alias of each state, while its initial states and lassos keep the states.
@@ -826,6 +867,12 @@ const searchStates = (
       isConstrained: search.isConstrained,
     });
   }
+  // The steps of Next answer a fair action that Next splits into only where they are the steps
+  // that ENABLED and the action would find again: with no coverage, symmetry or view, and a Next
+  // whose evaluation shows nothing when it runs again. An Assert that would fail there fails in
+  // Next first.
+  const isStepTaken =
+    !coverage && !search.isSymmetric && !search.isViewed && !search.isNextReplayed;
   const liveness = withLivenessExitCode(() =>
     withUnexpectedException(() =>
       createLivenessChecker(
@@ -930,6 +977,7 @@ const searchStates = (
           getGraphState: (index, state) => getGraphState(state, depths[index] ?? 1),
         },
         livenessDump?.createWriter,
+        isStepTaken ? nextActions : undefined,
       ),
     ),
   );
@@ -961,9 +1009,15 @@ const searchStates = (
     return -2 - position;
   };
   // TLC's states keep their own values, and coverage charges the cost model each value carries.
+  const kept = { count: 0 };
   const canonicalizeState = coverage
     ? (state: Value[]) => state
-    : createCanonicalizer(search.isViewed);
+    : createCanonicalizer(search.isViewed, kept);
+  const checkStored = (count: number, distinctStates: number) => {
+    if (options.maxStoredValues !== undefined && count > options.maxStoredValues) {
+      throw new TlaStoreLimitError(options.maxStoredValues, distinctStates);
+    }
+  };
 
   const toRecord = search.toRecord;
   // TLC's TLCGet("level") is 0 in the initial predicate and 1 in an initial state, also as TLC rebuilds one for a trace while it explores another state.
@@ -1175,6 +1229,7 @@ const searchStates = (
     action: string | undefined,
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
+    kept.count += state.length + 1;
     states.push(state);
     fingerprintStates.push(
       fingerprintState === state ? state : canonicalizeState(fingerprintState),
@@ -1387,6 +1442,7 @@ const searchStates = (
     current.candidate = successor.state;
     current.candidateLevel = depths[index] + 1;
     if (isCanonicalizedFirst) canonicalizeState(successor.state);
+    if (action && liveness?.isTakingSteps) liveness.takeStep(state, successor.state, action);
     const found = lookUpSuccessor(state, successor);
     if (source && found.isInModel) {
       stateWriter?.writeSuccessor(
@@ -1415,16 +1471,23 @@ const searchStates = (
       const isStored =
         found.existing !== index &&
         stored.every((value, position) => value === successor.state[position]);
-      liveSuccessors.push({ index: found.existing, state: isStored ? stored : successor.state });
+      liveSuccessors.push({
+        index: found.existing,
+        state: isStored ? stored : successor.state,
+        action,
+      });
     }
     if (found.isSeen && found.existing === -1 && liveness) {
       liveSuccessors.push({
         index: getPendingIndex(found.hash, found.fingerprintState),
         state: successor.state,
+        action,
       });
     }
     const isNew = found.isInModel && !found.isSeen;
-    if (isNew && liveness) liveSuccessors.push({ index: states.length, state: successor.state });
+    if (isNew && liveness) {
+      liveSuccessors.push({ index: states.length, state: successor.state, action });
+    }
     unstoredFingerprint = isNew ? found.fingerprintState : undefined;
     if (isNew) {
       countDistinctState(depths[index] + 1);
@@ -1488,9 +1551,39 @@ const searchStates = (
   if (liveness) {
     options.onProgress?.({ kind: "liveness-prepared", branches: liveness.branches });
   }
+  const checkFinalPostconditions = () => {
+    const missingPostcondition = specification.moduleOperators.find(
+      (operator) => operator.kind === "postcondition" && operator.key === undefined,
+    );
+    if (missingPostcondition) {
+      return createFailureResult(createMissingOperatorError(missingPostcondition), { trace: [] });
+    }
+    const postcondition = search.findPostconditionViolation();
+    return (
+      postcondition &&
+      createResult("postcondition-violation", {
+        name: postcondition.name,
+        message: postcondition.message,
+        counts: postcondition.counts,
+        trace: [],
+        postcondition,
+      })
+    );
+  };
   const assumptionViolation = findViolatedAssumption();
   if (assumptionViolation) return createResult("assumption-violation", assumptionViolation);
   options.onProgress?.({ kind: "initial-states-started" });
+  // A next-state relation that is the constant FALSE leaves every initial state without a successor,
+  // so with deadlock checked the typed tier, which decides only a search that succeeds, would only
+  // search the initial states for the interpreter to search again. A script compiled from
+  // TypeScript runs in its initial state and has no next-state relation.
+  const global =
+    spec.next?.kind === "Identifier" && spec.scope === undefined
+      ? findGlobalName(spec.next.name, environment)
+      : undefined;
+  const isStepless =
+    (global?.kind === "Value" && global.value === false) ||
+    (global?.kind === "Definition" && getStartupValue(global.definition, environment) === false);
   const isPeriodic = liveness !== undefined && (options.livenessCheck ?? "default") === "default";
   const createPeriodicWork = (): PeriodicWork => ({
     at: performance.now() + PERIODIC_START,
@@ -1534,17 +1627,19 @@ const searchStates = (
     updateRuntimeRatio(periodic, performance.now() - checkedAt);
     return undefined;
   };
+  // The typed tier reports its initial states as it has them, and its progress at TLC's intervals,
+  // so that a long search shows them as TLC does; the interpreter then reports none of them again.
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
   const typedChecks =
+    !(config.checkDeadlock && isStepless) &&
     !isTypedTierSkipped &&
     !options.isContinued &&
     options.dump === undefined &&
     // A set of small integers on the tier is a 31-bit mask, which a lower bound could overflow.
     options.maxSetSize === undefined &&
-    // The trace spec's _TLCTraceSilent holds without effect while CounterExample.state = {}, as it is after any run the tier decides.
-    !hasUserPostconditions &&
+    isTypedSearchable &&
     !getDescription().isNextOverlapping
       ? search.getTypedChecks(liveness?.solutions)
       : undefined;
@@ -1552,11 +1647,13 @@ const searchStates = (
     typedChecks &&
     runTypedSearch(environment, {
       ...typedChecks,
+      actions: isStepTaken ? nextActions : undefined,
       isDeadlockChecked: config.checkDeadlock,
       isFingerprinted: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
+        computedInitialStates = initialStates;
         if (isTypedInitialReported) return;
         isTypedInitialReported = true;
         for (let count = 2; count < initialStates.generated; count *= 2) {
@@ -1565,23 +1662,24 @@ const searchStates = (
         options.onProgress?.({ kind: "initial-states-computed", initialStates });
         typedPeriodic = createPeriodicWork();
       },
-      reportProgress:
-        options.onProgress &&
-        ((generatedStates, distinctStates, queuedStates, depth) => {
-          if (typedPeriodic === undefined || performance.now() < typedPeriodic.at) return;
-          if (isPeriodic && typedGraph) findPeriodicViolation(typedPeriodic, typedGraph);
-          options.onProgress?.({
-            kind: "progress",
-            statistics: {
-              generatedStates,
-              distinctStates,
-              queuedStates,
-              depth,
-              coverage: undefined,
-            },
-          });
-          typedPeriodic.at = performance.now() + PROGRESS_INTERVAL;
-        }),
+      // The tier stores less of a state than the interpreter does, so it counts each state as the
+      // least that the interpreter stores of one: its variables and one more.
+      reportProgress: (generatedStates, distinctStates, queuedStates, depth) => {
+        checkStored(distinctStates * (environment.variables.length + 1), distinctStates);
+        if (typedPeriodic === undefined || performance.now() < typedPeriodic.at) return;
+        if (isPeriodic && typedGraph) findPeriodicViolation(typedPeriodic, typedGraph);
+        options.onProgress?.({
+          kind: "progress",
+          statistics: {
+            generatedStates,
+            distinctStates,
+            queuedStates,
+            depth,
+            coverage: undefined,
+          },
+        });
+        typedPeriodic.at = performance.now() + PROGRESS_INTERVAL;
+      },
     });
   const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) return parallel;
@@ -1605,6 +1703,14 @@ const searchStates = (
       });
       options.onProgress?.({ kind: "liveness-finished" });
     }
+    runtime.generatedStates = typed.generatedStates;
+    runtime.distinctStates = typed.distinctStates;
+    runtime.initialStates = typed.initialStates.generated;
+    runtime.queueSize = 0;
+    runtime.diameter = typed.depth;
+    searchDepth = typed.depth;
+    const finalPostcondition = checkFinalPostconditions();
+    if (finalPostcondition) return finalPostcondition;
     return {
       ...statistics,
       outDegrees: typed.outDegrees,
@@ -1745,7 +1851,56 @@ const searchStates = (
     options.dump?.dot && (options.dump.actionLabels || options.dump.colorize),
   );
   // Tool's constructor evaluates the bounds and arguments it splits Next on once, which shows when they draw, print or read a register.
-  const isNextSplit = isNamingEdges || search.isNextReplayed || getDescription().isNextOverlapping;
+  const isNextSplit =
+    isNamingEdges ||
+    search.isNextReplayed ||
+    liveness?.isTakingSteps === true ||
+    getDescription().isNextOverlapping;
+  // A check of a compiled program computes the successors of the states it will expand next on
+  // workers, where nothing that it computes from a successor's evaluation as it expands the state,
+  // which a worker computes all at once, could tell the difference.
+  let isWorkerStartDue =
+    programPath !== undefined &&
+    options.maxStoredValues === undefined &&
+    coverage === undefined &&
+    options.dump === undefined &&
+    !options.isContinued &&
+    !isNextSplit &&
+    !is174 &&
+    !isExpressionImpure([next], environment, "replayed");
+  let successorWorkers: SuccessorWorkers | undefined;
+  const startWorkers = (index: number) => {
+    isWorkerStartDue = false;
+    if (programPath === undefined) return undefined;
+    return startSuccessorWorkers(
+      {
+        programPath,
+        config,
+        settings: {
+          seed: options.seed,
+          fingerprintPolynomial: options.fingerprintPolynomial,
+          isLazyValueExpanded: options.isLazyValueExpanded,
+          isViewPrinted: options.isViewPrinted,
+          maxSetSize: options.maxSetSize,
+          isTool: options.isTool,
+          traceSpec: options.traceSpec,
+          isSanyReported: options.isSanyReported,
+          isWarningEnabled: options.isWarningEnabled,
+          version: options.version,
+          moduleOperators: options.moduleOperators,
+          runtimeInvariants: options.runtimeInvariants,
+          hasUserFile: options.hasUserFile,
+          errorCodes: options.errorCodes,
+        },
+        modules: [...loadedModules],
+        classes: [...loadedClasses],
+      },
+      options.workers ?? 1,
+      states,
+      depths,
+      index,
+    );
+  };
   const forEachActionSuccessor = (
     state: Value[],
     onUnsatisfied:
@@ -1796,6 +1951,8 @@ const searchStates = (
           action.scope,
           undefined,
           onUnsatisfied && ((successor, conjunct) => onUnsatisfied(successor, conjunct, action)),
+          undefined,
+          getStepName(action),
         )
       );
     }, 0);
@@ -1920,13 +2077,21 @@ const searchStates = (
     );
     return replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
   };
+  // A state is expanded once Next has taken every step from it.
   const addLiveState = (
     index: number,
     liveSuccessors: LiveSuccessor[],
     source: GraphState | undefined,
+    isExpanded: boolean,
   ) => {
     if (liveness && source) stateWriter?.writeStuttering(source);
-    const accepted = liveness?.addState(index, states[index], liveSuccessors);
+    const accepted = liveness?.addState(
+      index,
+      states[index],
+      liveSuccessors,
+      undefined,
+      isExpanded,
+    );
     if (!liveness || !accepted) return undefined;
     // Deviation from TLC: under -continue, TLC's LiveCheck throws an InvariantViolatedException after it reports the property, which its Worker reports as unexpected.
     const steps = traces.getPathSteps(accepted);
@@ -1966,12 +2131,13 @@ const searchStates = (
     index: number,
     liveSuccessors: LiveSuccessor[],
     source: GraphState | undefined,
+    isExpanded: boolean,
   ) =>
     captureOutput((): LiveStateReport => {
       try {
         return {
           kind: "added",
-          additional: addLiveState(index, liveSuccessors, source)?.violation,
+          additional: addLiveState(index, liveSuccessors, source, isExpanded)?.violation,
         };
       } catch (error) {
         // Deviation from TLC: under -continue, ModelChecker#modelCheckImpl replays the state for the call stack of the failure, which reports its deadlock again, where tla-ts reports it once.
@@ -1997,7 +2163,8 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const successorCount = forEachActionSuccessor(state, writeUnsatisfied, (successor, action) => {
+    const visitTaken = successorWorkers?.take(index);
+    const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, source, action);
       } catch (error) {
@@ -2042,11 +2209,14 @@ const searchStates = (
         outcome = replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
       }
       return outcome !== undefined;
-    });
+    };
+    const successorCount = visitTaken
+      ? visitTaken((successor) => onSuccessor(successor, undefined))
+      : forEachActionSuccessor(state, writeUnsatisfied, onSuccessor);
     current.isExpanding = false;
     const result = outcome;
     if (result?.violation && !is174) {
-      const live = addReportedLiveState(index, liveSuccessors, source);
+      const live = addReportedLiveState(index, liveSuccessors, source, false);
       const report = live.result;
       return {
         ...result,
@@ -2064,7 +2234,7 @@ const searchStates = (
         name: "deadlock",
         ...traces.getStateTrace(index),
       });
-      const live = addReportedLiveState(index, liveSuccessors, source);
+      const live = addReportedLiveState(index, liveSuccessors, source, true);
       const violation = deadlock.violation && withTrailingOutput(deadlock.violation, live.lines);
       const report = live.result;
       if (report.kind === "continued") {
@@ -2083,7 +2253,7 @@ const searchStates = (
         : counted;
     }
     try {
-      return addLiveState(index, liveSuccessors, source);
+      return addLiveState(index, liveSuccessors, source, true);
     } catch (error) {
       return reportLiveFailure(error, index, liveSuccessors);
     }
@@ -2309,54 +2479,79 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
-  for (
-    let index = typedLasso ? states.length : 0;
-    index < states.length && !runtime.isStopped;
-    index++
-  ) {
-    current.index = index;
-    current.candidate = undefined;
-    runtime.queueSize = states.length - index - 1;
-    current.isExpanding = true;
-    const liveSuccessors: LiveSuccessor[] = [];
-    const generated = runtime.generatedStates;
+  // The workers start once the search has expanded 64 states for each of them and one waits behind
+  // the one it expands. Each worker takes about as long to start as the check did, and reads each
+  // state it expands in full, which costs more than the expansion where a state is large and quick to
+  // expand: Effect's Schema.ts, whose 256 states of 140,000 objects each expand in 0.4 s, checked in
+  // 242 s alone and 793 s with four workers that started at its 17th state.
+  const searchQueue = () => {
+    for (
+      let index = typedLasso ? states.length : 0;
+      index < states.length && !runtime.isStopped;
+      index++
+    ) {
+      if (
+        isWorkerStartDue &&
+        index >= WORKER_START_STATES * (options.workers ?? 1) &&
+        states.length - index > 1
+      ) {
+        successorWorkers = startWorkers(index);
+      }
+      checkStored(kept.count, states.length);
+      current.index = index;
+      current.candidate = undefined;
+      runtime.queueSize = states.length - index - 1;
+      current.isExpanding = true;
+      const liveSuccessors: LiveSuccessor[] = [];
+      const generated = runtime.generatedStates;
+      try {
+        outcome = expandState(index, liveSuccessors);
+      } catch (error) {
+        const failure = getSplitFailure(error, index);
+        outcome =
+          failure instanceof TlaIncompleteSuccessorError
+            ? reportIncompleteSuccessor(index, failure, liveSuccessors)
+            : reportNextStateFailure(failure, index, liveSuccessors, generated);
+      }
+      if (outcome) return outcome;
+      outDegrees[getOutDegreeBucket()]++;
+      newStateCount = 0;
+      if (hasPeriodicWork && performance.now() >= periodic.at) {
+        runtime.setEveryWorkerRegister = setEveryWorkerRegister;
+        const lasso =
+          isPeriodic && liveness ? findPeriodicViolation(periodic, liveness) : undefined;
+        if (liveness && lasso) return reportLasso(liveness, lasso);
+        const periodicResult =
+          config.periodic === undefined ? undefined : findPeriodicResult(config.periodic);
+        if (periodicResult) return periodicResult;
+        const isCoverageDue = options.coverage !== undefined && periodic.coverageCount === 0;
+        periodic.coverageCount = isCoverageDue
+          ? Math.trunc(options.coverage ?? 0)
+          : periodic.coverageCount - 1;
+        const progress = createResult("success");
+        options.onProgress?.({
+          kind: "progress",
+          statistics: {
+            ...progress,
+            // TLC reports progress while its worker expands the next state, which has left the queue.
+            queuedStates: Math.max(progress.queuedStates - 1, 0),
+            coverage: isCoverageDue ? progress.coverage : undefined,
+          },
+        });
+        periodic.at = performance.now() + PROGRESS_INTERVAL;
+        runtime.setEveryWorkerRegister = undefined;
+      }
+    }
+    return undefined;
+  };
+  const searched = (() => {
     try {
-      outcome = expandState(index, liveSuccessors);
-    } catch (error) {
-      const failure = getSplitFailure(error, index);
-      outcome =
-        failure instanceof TlaIncompleteSuccessorError
-          ? reportIncompleteSuccessor(index, failure, liveSuccessors)
-          : reportNextStateFailure(failure, index, liveSuccessors, generated);
+      return searchQueue();
+    } finally {
+      successorWorkers?.stop();
     }
-    if (outcome) return outcome;
-    outDegrees[getOutDegreeBucket()]++;
-    newStateCount = 0;
-    if (hasPeriodicWork && performance.now() >= periodic.at) {
-      runtime.setEveryWorkerRegister = setEveryWorkerRegister;
-      const lasso = isPeriodic && liveness ? findPeriodicViolation(periodic, liveness) : undefined;
-      if (liveness && lasso) return reportLasso(liveness, lasso);
-      const periodicResult =
-        config.periodic === undefined ? undefined : findPeriodicResult(config.periodic);
-      if (periodicResult) return periodicResult;
-      const isCoverageDue = options.coverage !== undefined && periodic.coverageCount === 0;
-      periodic.coverageCount = isCoverageDue
-        ? Math.trunc(options.coverage ?? 0)
-        : periodic.coverageCount - 1;
-      const progress = createResult("success");
-      options.onProgress?.({
-        kind: "progress",
-        statistics: {
-          ...progress,
-          // TLC reports progress while its worker expands the next state, which has left the queue.
-          queuedStates: Math.max(progress.queuedStates - 1, 0),
-          coverage: isCoverageDue ? progress.coverage : undefined,
-        },
-      });
-      periodic.at = performance.now() + PROGRESS_INTERVAL;
-      runtime.setEveryWorkerRegister = undefined;
-    }
-  }
+  })();
+  if (searched) return searched;
 
   current.index = -1;
   current.candidate = undefined;
@@ -2385,21 +2580,8 @@ const searchStates = (
   if (finalLiveness && lasso) return reportLasso(finalLiveness, lasso);
 
   if (finalLiveness) options.onProgress?.({ kind: "liveness-finished" });
-  const missingPostcondition = specification.moduleOperators.find(
-    (operator) => operator.kind === "postcondition" && operator.key === undefined,
+  return (
+    checkFinalPostconditions() ??
+    (continuedStatus ? createResult(continuedStatus) : createSuccess())
   );
-  if (missingPostcondition) {
-    return createFailureResult(createMissingOperatorError(missingPostcondition), { trace: [] });
-  }
-  const postcondition = search.findPostconditionViolation();
-  if (postcondition) {
-    return createResult("postcondition-violation", {
-      name: postcondition.name,
-      message: postcondition.message,
-      counts: postcondition.counts,
-      trace: [],
-      postcondition,
-    });
-  }
-  return continuedStatus ? createResult(continuedStatus) : createSuccess();
 };

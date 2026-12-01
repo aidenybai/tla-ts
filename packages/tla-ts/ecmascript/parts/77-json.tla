@@ -22,7 +22,7 @@ JSONParse(s, text, reviver) ==
   LET str == ToStr(s, text) IN IF IsAbrupt(str) THEN str ELSE
   LET tree == ParseJSON(Val(str).value) IN
   IF tree = None THEN ThrowError(str.s, "SyntaxError")
-  ELSE LET result == JSONEvaluate(str.s, tree) IN
+  ELSE LET result == JSONEvaluate(str.s, tree, IsCallable(str.s, reviver)) IN
        IF ~IsCallable(result.s, reviver) THEN Ok(result.s, result.v)
        ELSE LET root == OrdinaryObjectCreate(result.s, Intrinsic(result.s, "ObjectPrototype")) IN
             LET c == CreateDataPropertyOrThrow(root.s, Val(root), EmptyStr, result.v) IN
@@ -48,10 +48,10 @@ JSONValue(units, i) ==
   IF i > Len(units) THEN JSONFail
   ELSE LET c == units[i] IN
   CASE c = 34 ->
-         LET r == JSONString(units, i + 1, <<>>) IN
+         LET r == JSONString(units, i + 1, NoChunks) IN
          IF r.ok THEN JSONPrimitive(units, Str(r.units), i, r.i) ELSE r
-    [] c = 123 -> JSONObject(units, JSONWhitespace(units, i + 1), <<>>)
-    [] c = 91 -> JSONArray(units, JSONWhitespace(units, i + 1), <<>>)
+    [] c = 123 -> JSONObject(units, JSONWhitespace(units, i + 1), NoChunks)
+    [] c = 91 -> JSONArray(units, JSONWhitespace(units, i + 1), NoChunks)
     [] c = 45 \/ IsDigit(c) ->
          LET end == JSONNumberEnd(units, i) IN
          IF end = 0 THEN JSONFail ELSE JSONPrimitive(units, Num(StrToNum(SubSeq(units, i, end - 1))), i, end)
@@ -60,23 +60,24 @@ JSONValue(units, i) ==
     [] JSONHas(units, i, N("null")) -> JSONPrimitive(units, Null, i, i + 4)
     [] OTHER -> JSONFail
 
-\* A string's code units after its opening quote at i - 1, with the index after its closing quote.
+\* A string's code units after its opening quote at i - 1, with the index after its closing quote,
+\* after those read so far, in chunks.
 JSONString(units, i, acc) ==
   IF i > Len(units) THEN JSONFail
   ELSE LET c == units[i] IN
-  CASE c = 34 -> [ok |-> TRUE, units |-> acc, i |-> i + 1]
+  CASE c = 34 -> [ok |-> TRUE, units |-> ChunkValues(acc), i |-> i + 1]
     [] c < 32 -> JSONFail
     [] c = 92 /\ i < Len(units) ->
          LET e == units[i + 1]
              escaped == CASE e \in {34, 47, 92} -> e [] e = 98 -> 8 [] e = 102 -> 12 [] e = 110 -> 10
                           [] e = 114 -> 13 [] e = 116 -> 9 [] OTHER -> -1
-         IN IF escaped >= 0 THEN JSONString(units, i + 2, Append(acc, escaped))
+         IN IF escaped >= 0 THEN JSONString(units, i + 2, ChunkAppend(acc, escaped))
             ELSE IF e = 117 /\ i + 5 <= Len(units) /\ \A k \in i + 2..i + 5 : IsHexDigit(units[k])
-            THEN JSONString(units, i + 6, Append(acc, ((NumDigitValue(units[i + 2]) * 16 + NumDigitValue(units[i + 3])) * 16 +
+            THEN JSONString(units, i + 6, ChunkAppend(acc, ((NumDigitValue(units[i + 2]) * 16 + NumDigitValue(units[i + 3])) * 16 +
                                                        NumDigitValue(units[i + 4])) * 16 + NumDigitValue(units[i + 5])))
             ELSE JSONFail
     [] c = 92 -> JSONFail
-    [] OTHER -> JSONString(units, i + 1, Append(acc, c))
+    [] OTHER -> JSONString(units, i + 1, ChunkAppend(acc, c))
 IsHexDigit(c) == IsDigit(c) \/ (c >= 65 /\ c <= 70) \/ (c >= 97 /\ c <= 102)
 
 \* The index after the number at i, or 0 when it isn't one.
@@ -90,51 +91,66 @@ JSONNumberEnd(units, i) ==
   IN IF fraction = 0 \/ ~At(fraction, {69, 101}) THEN fraction ELSE Digits(exponentSign)
 JSONDigitsEnd(units, i) == IF i <= Len(units) /\ IsDigit(units[i]) THEN JSONDigitsEnd(units, i + 1) ELSE i
 
-\* The members of an object after its opening brace, from index i.
+\* The members of an object after its opening brace, from index i, after those read so far, in chunks.
 JSONObject(units, i, members) ==
   IF i > Len(units) THEN JSONFail
-  ELSE IF units[i] = 125 THEN JSONNode(units, [type |-> "object", members |-> members], i + 1)
-  ELSE LET j == IF members = <<>> THEN i ELSE IF units[i] = 44 THEN JSONWhitespace(units, i + 1) ELSE 0 IN
+  ELSE IF units[i] = 125 THEN JSONNode(units, [type |-> "object", members |-> ChunkValues(members)], i + 1)
+  ELSE LET j == IF ChunkLen(members) = 0 THEN i ELSE IF units[i] = 44 THEN JSONWhitespace(units, i + 1) ELSE 0 IN
   IF j = 0 \/ j > Len(units) \/ units[j] # 34 THEN JSONFail ELSE
-  LET key == JSONString(units, j + 1, <<>>) IN IF ~key.ok THEN key ELSE
+  LET key == JSONString(units, j + 1, NoChunks) IN IF ~key.ok THEN key ELSE
   LET colon == JSONWhitespace(units, key.i) IN
   IF colon > Len(units) \/ units[colon] # 58 THEN JSONFail ELSE
   LET value == JSONValue(units, JSONWhitespace(units, colon + 1)) IN IF ~value.ok THEN value
-  ELSE JSONObject(units, value.i, Append(members, <<key.units, value.node>>))
+  ELSE JSONObject(units, value.i, ChunkAppend(members, <<key.units, value.node>>))
 
-\* The elements of an array after its opening bracket, from index i.
+\* The elements of an array after its opening bracket, from index i, after those read so far, in chunks.
 JSONArray(units, i, items) ==
   IF i > Len(units) THEN JSONFail
-  ELSE IF units[i] = 93 THEN JSONNode(units, [type |-> "array", items |-> items], i + 1)
-  ELSE LET j == IF items = <<>> THEN i ELSE IF units[i] = 44 THEN JSONWhitespace(units, i + 1) ELSE 0 IN
+  ELSE IF units[i] = 93 THEN JSONNode(units, [type |-> "array", items |-> ChunkValues(items)], i + 1)
+  ELSE LET j == IF ChunkLen(items) = 0 THEN i ELSE IF units[i] = 44 THEN JSONWhitespace(units, i + 1) ELSE 0 IN
   IF j = 0 THEN JSONFail ELSE
-  LET value == JSONValue(units, j) IN IF ~value.ok THEN value ELSE JSONArray(units, value.i, Append(items, value.node))
+  LET value == JSONValue(units, j) IN IF ~value.ok THEN value ELSE JSONArray(units, value.i, ChunkAppend(items, value.node))
 
 \* Evaluates a parse tree to [s, v, record], with the JSON Parse Record (§25.5.1.2) that
-\* CreateJSONParseRecord would make for it: [value, source, elements, entries], where entries maps
-\* each key to the record of its last member.
-JSONEvaluate(s, tree) ==
+\* CreateJSONParseRecord would make for it where a reviver reads it, isRevived, or None:
+\* [value, source, elements, entries], where entries maps each key to the record of its last member.
+JSONEvaluate(s, tree, isRevived) ==
   CASE tree.type = "value" ->
          [s |-> s, v |-> tree.value,
-          record |-> [value |-> tree.value, source |-> tree.source, elements |-> <<>>, entries |-> <<>>]]
+          record |-> IF isRevived THEN [value |-> tree.value, source |-> tree.source, elements |-> <<>>, entries |-> <<>>]
+                     ELSE None]
     [] tree.type = "array" ->
-         LET items == JSONEvaluateItems(s, tree.items, <<>>, <<>>)
+         LET items == JSONEvaluateItems(s, tree.items, isRevived, 1, NoChunks, NoChunks)
              a == CreateArrayFromList(items.s, items.values)
-         IN [s |-> a.s, v |-> Val(a), record |-> [value |-> Val(a), source |-> <<>>, elements |-> items.records, entries |-> <<>>]]
+         IN [s |-> a.s, v |-> Val(a),
+             record |-> IF isRevived THEN [value |-> Val(a), source |-> <<>>, elements |-> items.records, entries |-> <<>>]
+                        ELSE None]
     [] OTHER ->
          LET o == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
-             members == JSONEvaluateMembers(o.s, Val(o), tree.members, <<>>)
-         IN [s |-> members.s, v |-> Val(o), record |-> [value |-> Val(o), source |-> <<>>, elements |-> <<>>, entries |-> members.entries]]
-JSONEvaluateItems(s, items, values, records) ==
-  IF items = <<>> THEN [s |-> s, values |-> values, records |-> records]
-  ELSE LET r == JSONEvaluate(s, Head(items)) IN
-       JSONEvaluateItems(r.s, Tail(items), Append(values, r.v), Append(records, r.record))
-JSONEvaluateMembers(s, o, members, entries) ==
-  IF members = <<>> THEN [s |-> s, entries |-> entries]
-  ELSE LET key == Str(Head(members)[1])
-           r == JSONEvaluate(s, Head(members)[2])
+             members == JSONEvaluateMembers(o.s, Val(o), tree.members, isRevived, 1, NoChunks)
+         IN [s |-> members.s, v |-> Val(o),
+             record |-> IF isRevived THEN [value |-> Val(o), source |-> <<>>, elements |-> <<>>, entries |-> members.entries]
+                        ELSE None]
+\* The items from k, after the values and the records of those evaluated so far, in chunks.
+JSONEvaluateItems(s, items, isRevived, k, values, records) ==
+  IF k > Len(items) THEN [s |-> s, values |-> ChunkValues(values), records |-> ChunkValues(records)]
+  ELSE LET r == JSONEvaluate(s, items[k], isRevived) IN
+       JSONEvaluateItems(r.s, items, isRevived, k + 1, ChunkAppend(values, r.v),
+                         IF isRevived THEN ChunkAppend(records, r.record) ELSE records)
+\* The members from k, after the keys and the records of those evaluated so far, in chunks.
+JSONEvaluateMembers(s, o, members, isRevived, k, pairs) ==
+  IF k > Len(members) THEN [s |-> s, entries |-> JSONEntries(ChunkValues(pairs))]
+  ELSE LET key == Str(members[k][1])
+           r == JSONEvaluate(s, members[k][2], isRevived)
            c == CreateDataProperty(r.s, o, key, r.v)
-       IN JSONEvaluateMembers(c.s, o, Tail(members), (key :> r.record) @@ entries)
+       IN JSONEvaluateMembers(c.s, o, members, isRevived, k + 1,
+                              IF isRevived THEN ChunkAppend(pairs, <<key, r.record>>) ELSE pairs)
+\* The function from each key to the record of its last pair, as joining (key :> record) @@ entries
+\* from the first pair to the last would make it, joined in halves.
+JSONEntries(pairs) ==
+  CASE pairs = <<>> -> <<>>
+    [] Len(pairs) = 1 -> pairs[1][1] :> pairs[1][2]
+    [] OTHER -> JSONEntries(SubSeq(pairs, Len(pairs) \div 2 + 1, Len(pairs))) @@ JSONEntries(SubSeq(pairs, 1, Len(pairs) \div 2))
 
 \* InternalizeJSONProperty (§25.5.1.3), with the parse record of the value or Absent.
 InternalizeJSONProperty(s, holder, name, reviver, record) ==
@@ -204,8 +220,14 @@ JSONStringify(s, value, replacer, space) ==
       state == [replacer |-> IF IsCallable(s, replacer) THEN replacer ELSE Undefined,
                 list |-> Val(list), gap |-> gap, stack |-> <<>>, indent |-> <<>>]
   IN SerializeJSONProperty(c.s, state, EmptyStr, Val(wrapper))
+\* More than 64 of the replacer's elements run in halves, so that thousands of them nest log n deep
+\* rather than n.
 JSONPropertyList(s, replacer, len, k, list) ==
   IF ~NumLess(k, len) THEN Ok(s, list)
+  ELSE IF NumFitsInt(len) /\ NumToInt(len) - NumToInt(k) > 64 THEN
+       LET middle == NumFromInt((NumToInt(k) + NumToInt(len)) \div 2)
+           first == JSONPropertyList(s, replacer, middle, k, list)
+       IN IF IsAbrupt(first) THEN first ELSE JSONPropertyList(first.s, replacer, len, middle, Val(first))
   ELSE LET v == Get(s, replacer, Index(k)) IN IF IsAbrupt(v) THEN v ELSE
        LET x == Val(v)
            item == CASE IsString(x) -> Ok(v.s, x)
@@ -278,8 +300,13 @@ SerializeJSONObject(s, state, stepback, value) ==
   IF IsAbrupt(keys) THEN keys ELSE
   LET partial == SerializeJSONMembers(keys.s, state, value, Val(keys), <<>>) IN
   IF IsAbrupt(partial) THEN partial ELSE Ok(partial.s, Str(JSONJoin(state, stepback, 123, 125, Val(partial))))
+\* More than 64 keys run in halves, so that thousands of them nest log n deep rather than n.
 SerializeJSONMembers(s, state, value, keys, partial) ==
   IF keys = <<>> THEN Ok(s, partial)
+  ELSE IF Len(keys) > 64 THEN
+       LET first == SerializeJSONMembers(s, state, value, SubSeq(keys, 1, Len(keys) \div 2), partial) IN
+       IF IsAbrupt(first) THEN first
+       ELSE SerializeJSONMembers(first.s, state, value, SubSeq(keys, Len(keys) \div 2 + 1, Len(keys)), Val(first))
   ELSE LET str == SerializeJSONProperty(s, state, Head(keys), value) IN IF IsAbrupt(str) THEN str
        ELSE SerializeJSONMembers(str.s, state, value, Tail(keys),
               IF Val(str) = Undefined THEN partial
@@ -291,8 +318,13 @@ SerializeJSONArray(s, state, stepback, value) ==
   LET len == LengthOfArrayLike(s, value) IN IF IsAbrupt(len) THEN len ELSE
   LET partial == SerializeJSONElements(len.s, state, value, Val(len).value, PosZero, <<>>) IN
   IF IsAbrupt(partial) THEN partial ELSE Ok(partial.s, Str(JSONJoin(state, stepback, 91, 93, Val(partial))))
+\* More than 64 elements run in halves, so that thousands of them nest log n deep rather than n.
 SerializeJSONElements(s, state, value, len, i, partial) ==
   IF ~NumLess(i, len) THEN Ok(s, partial)
+  ELSE IF NumFitsInt(len) /\ NumToInt(len) - NumToInt(i) > 64 THEN
+       LET middle == NumFromInt((NumToInt(i) + NumToInt(len)) \div 2)
+           first == SerializeJSONElements(s, state, value, middle, i, partial)
+       IN IF IsAbrupt(first) THEN first ELSE SerializeJSONElements(first.s, state, value, len, middle, Val(first))
   ELSE LET str == SerializeJSONProperty(s, state, Index(i), value) IN IF IsAbrupt(str) THEN str
        ELSE SerializeJSONElements(str.s, state, value, len, NumAdd(i, OneNum),
               Append(partial, IF Val(str) = Undefined THEN N("null") ELSE Val(str).value))

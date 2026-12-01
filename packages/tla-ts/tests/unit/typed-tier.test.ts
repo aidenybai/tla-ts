@@ -136,7 +136,34 @@ describe("typed tier matches TLC", () => {
     ["LetFunctionWays", 235],
     ["RecursiveMessages", 481],
     ["SymmetricMessages", 91],
+    ["StreamedSteps", 37],
     ["ConstantFunctions", 20001],
+    ["MappedInstance", 145],
+    ["PairedFunctions", 1601],
+    ["InfiniteSubsets", 385],
+    ["AssignedPrimes", 13],
+    ["SubstitutedConstants", 13],
+    ["EnabledSubstitution", 14],
+    ["SharedArguments", 41],
+    ["PrimedExpressions", 19],
+    ["Powers", 31],
+    ["PrimedEnabled", 4],
+    ["PrimedEnabledDef", 4],
+    ["EnabledAfterStep", 9],
+    ["UnusedInstance", 12],
+    ["ProductPairs", 7],
+    ["LetRecursion", 23],
+    ["ZeroBasedFunctions", 37],
+    ["BoundedQueues", 55],
+    ["TupleFunctions", 14],
+    ["PendingRequests", 2523],
+    ["SwappedValues", 3],
+    ["QueuedPairs", 353],
+    ["SharedStepAtoms", 14],
+    ["InstancedSpec", 12],
+    ["InitialFunctions", 3456],
+    ["InitialFilters", 288],
+    ["InlineChain", 4],
   ])("counts each successor TLC generates in %s", async (name, generatedStates) => {
     const results = await Promise.all([checkFixture(name, false), checkFixture(name, true)]);
     expect(results.map((result) => result.generatedStates)).toEqual([
@@ -164,6 +191,9 @@ describe("typed tier matches TLC", () => {
     ["SubSeqRanges", "error", undefined],
     ["MissingFields", "error", undefined],
     ["MissingSegmentRead", "error", undefined],
+    ["UnenumerableImages", "error", undefined],
+    ["TupleDomain", "error", undefined],
+    ["EmptyMembership", "error", undefined],
   ])("reports the property %s violates, as TLC does", async (name, status, property) => {
     const result = await checkFixture(name, true);
     expect([result.status, result.violation?.name]).toEqual([status, property]);
@@ -190,6 +220,20 @@ describe("typed tier matches TLC", () => {
     ["SymmetricViolation", "invariant-violation", "Few", [20, 9, 1, 6, 6]],
     ["ViolatedStep", "liveness-violation", "Monotone", [37, 23, 3, 8, 8]],
     ["SubsetUnionViolation", "invariant-violation", "Small", [13, 13, 10, 3, 3]],
+    ["ConjunctChecks", "invariant-violation", "Invariant", [34, 19, 1, 7, 8]],
+    ["BoundedZeroSequences", "invariant-violation", "Short", [15, 15, 7, 4, 4]],
+    ["MappedUnions", "invariant-violation", "Apart", [64, 27, 1, 14, 14]],
+    ["InitialUnions", "invariant-violation", "Apart", [80, 80, 80, 1, 1]],
+    ["ActionConstraints", "liveness-violation", "Reaches", [77, 25, 0, 9, 4]],
+    ["SharedStepAtomsStuck", "liveness-violation", "Grows", [13, 9, 0, 5, 5]],
+    ["ParameterSteps", "liveness-violation", "Both", [4, 3, 0, 3, 3]],
+    ["ParameterProperties", "liveness-violation", "StepLow", [3, 3, 0, 3, 3]],
+    [
+      "RefinedVotes",
+      "liveness-violation",
+      "line 14, col 17 to line 14, col 41 of module VoteRounds",
+      [6, 6, 3, 3, 3],
+    ],
   ])(
     "reports where %s breaks a property as TLC does, as the interpreter does",
     async (name, status, property, counts) => {
@@ -242,12 +286,31 @@ describe("typed tier matches TLC", () => {
     "SymmetricLiveness",
     "SymmetricStarvation",
     "UnchangedInstance",
+    "MappedInstance",
+    "PairedFunctions",
+    "AssignedPrimes",
+    "SubstitutedConstants",
+    "EnabledSubstitution",
+    "EnabledSubstitutionStarved",
+    "EnabledAfterStep",
+    "EnabledAfterStepStarved",
+    "EnabledReadsStep",
+    "UnusedInstance",
+    "ProductPairs",
+    "LetRecursion",
+    "ZeroBasedFunctions",
+    "BoundedQueues",
+    "PrimedExpressions",
+    "PowerOverflow",
     "PrimedAliases",
     "UnchangedFunctions",
     "ActionFails",
     "InitialFails",
     "PrimedShrinks",
     "LateCycle",
+    "PendingRequests",
+    "SharedStepAtoms",
+    "InstancedSpec",
   ])("checks %s as the interpreter does", async (name) => {
     const [typed, interpreted] = await Promise.all([
       checkFixture(name, true),
@@ -494,6 +557,15 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
+    const [typed, interpreted] = await Promise.all([
+      checkFixture("StutteringConstraint", true),
+      checkFixture("StutteringConstraint", true, false),
+    ]);
+    expect(typed.failure?.message).toBe("The second argument of \\div is 0.");
+    expect(typed).toEqual(interpreted);
+  });
+
   it.each([
     ["Torus", 90153, 45076, 2.8e-13],
     ["SymmetricTorus", 98404, 32801, 1e-12],
@@ -501,6 +573,8 @@ describe("typed tier matches TLC", () => {
     ["SymmetricProjection", 98404, 32801, 2.9e-13],
     ["MaskedCounters", 114245, 28561, 2.9e-13],
     ["PagedTorus", 105801, 52900, 1.1e-13],
+    ["GridMarks", 147457, 49152, 1e-13],
+    ["LongNames", 115201, 57600, 2.5e-13],
   ])(
     "finds the fingerprint distance TLC reports in %s, as the interpreter does",
     async (name, generatedStates, distinctStates, probability) => {

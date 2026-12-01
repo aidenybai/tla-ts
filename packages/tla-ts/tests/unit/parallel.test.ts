@@ -258,8 +258,9 @@ describe("check with workers matches TLC", () => {
       [177, 143, 10],
     ],
     [
+      // The typed tier compiles no ToString, so the interpreter checks the spec on its workers.
       "a property of an instance",
-      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 1\nNext == x < 512 /\\ x' \\in {2 * x, 2 * x + 1}\nI == INSTANCE Inner WITH y <- 2 * x\nProp == I!Grows\n====",
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 1\nNext == x < 512 /\\ ToString(x) # "" /\\ x\' \\in {2 * x, 2 * x + 1}\nI == INSTANCE Inner WITH y <- 2 * x\nProp == I!Grows\n====',
       "INIT Init\nNEXT Next\nPROPERTY Prop\nCHECK_DEADLOCK FALSE",
       [1023, 1023, 10],
     ],

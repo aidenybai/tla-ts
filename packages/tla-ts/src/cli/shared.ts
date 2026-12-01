@@ -1,4 +1,4 @@
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { fileSystem } from "../file-system";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../errors";
 import { getMessageExitStatus } from "../exit-codes";
 import { SANY_174_STANDARD_MODULES } from "../sany/modules";
+import { getJarEntryNames } from "../tlc/jar";
 import type { TlcVersion } from "../tlc/version";
 import {
   createMessagePrinter,
@@ -22,6 +23,11 @@ import {
 
 const GLOB_CHARACTERS = /[*?[{]/;
 
+export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
+
+// A glob may match a program.
+export const isProgramArgument = (arg: string) => isProgramPath(arg) || GLOB_CHARACTERS.test(arg);
+
 interface InputPath {
   path: string;
   isGlobbed: boolean;
@@ -30,7 +36,8 @@ interface InputPath {
 export const getInputPaths = (paths: string[]): InputPath[] =>
   paths.flatMap((arg): InputPath[] =>
     GLOB_CHARACTERS.test(arg)
-      ? globSync(arg)
+      ? fileSystem
+          .globSync(arg)
           .sort()
           .map((path) => ({ path, isGlobbed: true }))
       : [{ path: arg, isGlobbed: false }],
@@ -43,11 +50,13 @@ export const resolveModulePath = (directory: string, fileName: string) =>
   getJavaPath(directory === "" ? fileName : `${directory}/${fileName}`);
 
 export const findModuleFile = (directories: string[], name: string) =>
-  directories.map((directory) => resolveModulePath(directory, `${name}.tla`)).find(existsSync);
+  directories
+    .map((directory) => resolveModulePath(directory, `${name}.tla`))
+    .find(fileSystem.existsSync);
 
 export const createModuleLoader = (directories: string[]) => (name: string) => {
   const path = findModuleFile(directories, name);
-  return path === undefined ? undefined : readFileSync(path, "utf8");
+  return path === undefined ? undefined : fileSystem.readFileSync(path, "utf8");
 };
 
 export const printMissingFile = (userDirectory: string, fileName: string, directories: string[]) =>
@@ -114,7 +123,23 @@ export interface JavaProperties {
   classPath?: string;
   temporaryDirectory?: string;
   tlcVersion?: TlcVersion;
+  // The modules TLC overrides in Java, which the classes beside the class path's TLCOverrides name.
+  overriddenModules?: ReadonlySet<string>;
 }
 
 export const getToolsJar = (java: JavaProperties) =>
   java.classPath?.split(delimiter).find((entry) => entry.endsWith(".jar"));
+
+const TLC_OVERRIDES = "tlc2/overrides/TLCOverrides.class";
+
+export const getOverriddenModules = (java: JavaProperties) => {
+  const names = java.classPath
+    ?.split(delimiter)
+    .filter((entry) => entry.endsWith(".jar") && fileSystem.existsSync(entry))
+    .map(getJarEntryNames)
+    .find((entries) => entries.includes(TLC_OVERRIDES));
+  return (
+    names &&
+    new Set(names.flatMap((name) => /^tlc2\/overrides\/(\w+)\.class$/.exec(name)?.[1] ?? []))
+  );
+};

@@ -552,10 +552,11 @@ NumToIntegerOrInfinity(x) ==
 
 \* NumToLength: NumToIntegerOrInfinity clamped to 0..2^53-1.
 NumToLength(x) ==
-  LET length == NumToIntegerOrInfinity(x)
-  IN CASE length.neg \/ NumIsZero(length) -> PosZero
-       [] NumCompare(length, MaxSafeInteger) > 0 -> MaxSafeInteger
-       [] OTHER -> length
+  IF x.k = "int" THEN IF x.i = 0 \/ x.neg THEN PosZero ELSE x
+  ELSE LET length == NumToIntegerOrInfinity(x)
+       IN CASE length.neg \/ NumIsZero(length) -> PosZero
+            [] NumCompare(length, MaxSafeInteger) > 0 -> MaxSafeInteger
+            [] OTHER -> length
 
 \* NumToIntegerOrInfinity(x) clamped to low..high, as in the relative index
 \* arguments of Array.prototype.slice.
@@ -1352,7 +1353,7 @@ NumAnd(x, y) == NumBitwiseAND(x, y)
 NumOr(x, y) == NumBitwiseOR(x, y)
 NumXor(x, y) == NumBitwiseXOR(x, y)
 NumBitNot(x) == NumBitwiseNOT(x)
-StrToNum(string) == StringToNumber(string)
+StrToNum(string) == IF Len(string) = 1 /\ string[1] = 48 THEN PosZero ELSE StringToNumber(string)
 NumClampLength(x) == NumToLength(x)
 
 \* The integer value of an integral Number with |x| < 2^30, which is "int"

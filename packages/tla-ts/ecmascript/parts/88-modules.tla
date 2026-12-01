@@ -272,31 +272,47 @@ GetModuleNamespace(s, m, isDeferred) ==
   LET field == IF isDeferred THEN "deferredNamespace" ELSE "namespace" IN
   IF ModuleAt(s, m)[field] # Empty THEN Ok(s, ModuleAt(s, m)[field]) ELSE
   LET names == SelectSeq(GetExportedNames(s, m, {}).names, LAMBDA name : IsResolvable(s, m, name))
-      object == MakeObject(Null, "namespace", [module |-> m, exports |-> SortCodeUnits(Range(names)), deferred |-> isDeferred])
+      object == MakeObject(Null, "namespace", [module |-> m, exports |-> SortDistinctUnits(names), deferred |-> isDeferred])
       tag == IF isDeferred THEN SV("Deferred Module") ELSE SV("Module")
       ns == Alloc(s, PutProp([object EXCEPT !.ext = FALSE], SymToStringTag, DataDesc(tag, FALSE, FALSE, FALSE)))
   IN Ok(SetModule(ns.s, m, [name \in {field} |-> ns.v]), ns.v)
-SortCodeUnits(names) ==
-  IF names = {} THEN <<>>
-  ELSE LET first == CHOOSE name \in names : \A other \in names : name = other \/ CodeUnitLess(name, other)
-       IN <<first>> \o SortCodeUnits(names \ {first})
+\* The names of a set in the order of their code units.
+SortCodeUnits(names) == SortDistinctUnits(SetToSeqFrom(names, <<>>))
+\* The elements of a set after those of done, in the order CHOOSE takes them.
+SetToSeqFrom(set, done) ==
+  IF set = {} THEN done
+  ELSE LET x == CHOOSE x \in set : TRUE IN SetToSeqFrom(set \ {x}, Append(done, x))
+\* The distinct names of a sequence in the order of their code units, by a merge sort.
+SortDistinctUnits(names) ==
+  IF Len(names) <= 1 THEN names
+  ELSE LET half == Len(names) \div 2
+       IN MergeCodeUnits(SortDistinctUnits(SubSeq(names, 1, half)),
+                         SortDistinctUnits(SubSeq(names, half + 1, Len(names))), <<>>)
+\* The distinct names of two sorted sequences of distinct names, after those of done.
+MergeCodeUnits(a, b, done) ==
+  IF a = <<>> THEN done \o b
+  ELSE IF b = <<>> THEN done \o a
+  ELSE IF Head(a) = Head(b) THEN MergeCodeUnits(a, Tail(b), done)
+  ELSE IF CodeUnitLess(Head(a), Head(b)) THEN MergeCodeUnits(Tail(a), b, Append(done, Head(a)))
+  ELSE MergeCodeUnits(a, Tail(b), Append(done, Head(b)))
 
 \* Module namespace exotic objects (§10.4.6), with slots [module, exports, deferred]. A deferred
 \* namespace evaluates its module before it reads the exports, except for a symbol-like key: a
 \* symbol, or "then" (IsSymbolLikeNamespaceKey and GetModuleExportsList of import-defer).
 IsSymbolLikeNamespaceKey(s, v, k) == IsSymbol(k) \/ (Slots(s, v).deferred /\ k.value = N("then"))
+IsExportName(names, name) == \E i \in DOMAIN names : names[i] = name
 NamespaceExports(s, v) ==
-  IF ~Slots(s, v).deferred THEN Ok(s, Range(Slots(s, v).exports)) ELSE
+  IF ~Slots(s, v).deferred THEN Ok(s, Slots(s, v).exports) ELSE
   LET evaluated == EvaluateModuleSync(s, Slots(s, v).module) IN
-  IF IsAbrupt(evaluated) THEN evaluated ELSE Ok(evaluated.s, Range(Slots(s, v).exports))
+  IF IsAbrupt(evaluated) THEN evaluated ELSE Ok(evaluated.s, Slots(s, v).exports)
 NamespaceHasProperty(s, v, k) ==
-  LET exports == NamespaceExports(s, v) IN IF IsAbrupt(exports) THEN exports ELSE Ok(exports.s, Bool(k.value \in Val(exports)))
+  LET exports == NamespaceExports(s, v) IN IF IsAbrupt(exports) THEN exports ELSE Ok(exports.s, Bool(IsExportName(Val(exports), k.value)))
 NamespaceDelete(s, v, k) ==
-  LET exports == NamespaceExports(s, v) IN IF IsAbrupt(exports) THEN exports ELSE Ok(exports.s, Bool(k.value \notin Val(exports)))
+  LET exports == NamespaceExports(s, v) IN IF IsAbrupt(exports) THEN exports ELSE Ok(exports.s, Bool(~IsExportName(Val(exports), k.value)))
 NamespaceGet(s, v, k) ==
   LET exports == NamespaceExports(s, v) IN
   IF IsAbrupt(exports) THEN exports
-  ELSE IF k.value \notin Val(exports) THEN Ok(exports.s, Undefined) ELSE
+  ELSE IF ~IsExportName(Val(exports), k.value) THEN Ok(exports.s, Undefined) ELSE
   LET binding == ResolveExport(exports.s, Slots(s, v).module, k.value, {}).result IN
   IF binding.namespace THEN GetModuleNamespace(exports.s, binding.module, binding.deferred)
   ELSE IF binding.source THEN GetModuleSource(exports.s, binding.module)
@@ -306,7 +322,7 @@ NamespaceGetOwnProperty(s, v, k) ==
   IF IsSymbolLikeNamespaceKey(s, v, k) THEN Ok(s, OrdinaryGetOwnProperty(O(s, v), k)) ELSE
   LET exports == NamespaceExports(s, v) IN
   IF IsAbrupt(exports) THEN exports
-  ELSE IF k.value \notin Val(exports) THEN Ok(exports.s, Absent)
+  ELSE IF ~IsExportName(Val(exports), k.value) THEN Ok(exports.s, Absent)
   ELSE LET value == NamespaceGet(exports.s, v, k) IN
        IF IsAbrupt(value) THEN value ELSE Ok(value.s, DataDesc(Val(value), TRUE, TRUE, FALSE))
 NamespaceDefineOwnProperty(s, v, k, d) ==

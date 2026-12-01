@@ -19,7 +19,7 @@ import {
   describeNode,
   describeRange,
   bindDefinitions,
-  bindOperatorArguments,
+  getLetSites,
   bindUncachedArguments,
   evaluate,
   forEachBinding,
@@ -61,7 +61,6 @@ import {
   ACTION_LEVEL,
   CONSTANT_LEVEL,
   createBoundScope,
-  createLevelAnalyzer,
   TEMPORAL_LEVEL,
   VARIABLE_LEVEL,
 } from "./levels";
@@ -180,15 +179,6 @@ const createCannotHandleError = (expression: Expression, inner?: string) =>
     `TLC cannot handle the temporal formula ${describeRange(expression)}${inner === undefined ? "" : `:\n${inner}`}`,
   );
 
-export const createSanyAnalyzer = (environment: Environment) =>
-  createLevelAnalyzer({
-    constants: new Map([...environment.constants.keys()].map((key) => [key, 0])),
-    variables: new Set(environment.variables),
-    getDefinition: (name) => environment.definitions.get(name),
-    instances: environment.instances,
-    recursiveSections: environment.recursiveSections,
-  });
-
 // TLC reads the level SANY gives a node, which counts a formal parameter as a constant whatever its argument.
 export const getSanyLevel = (
   expression: Expression,
@@ -199,22 +189,122 @@ export const getSanyLevel = (
   for (let node = scope; node; node = node.parent) {
     bindings.unshift([node.name, letDefinitions.get(node)]);
   }
-  return createSanyAnalyzer(environment).analyze(expression, createBoundScope(bindings)).level;
+  return environment.sanyLevels.analyze(expression, createBoundScope(bindings)).level;
 };
 
+// While a definition's own level bound is read, the definitions that its body reads the bounds of,
+// which the reading takes as constants.
+let calledDefinitions: Set<Definition> | undefined;
+
+// A definition's level bound but for the definitions it calls, and those it calls.
+const readOwnBound = (definition: Definition, environment: Environment) => {
+  const outer = calledDefinitions;
+  const called = new Set<Definition>();
+  calledDefinitions = called;
+  // A read that throws leaves the next read its own definitions.
+  try {
+    const bound = Math.max(
+      ...getDefinitionExpressions(definition).map((item) =>
+        getLevel(item, undefined, environment, new Set(), new Map(), true),
+      ),
+    );
+    return { bound, called: [...called] };
+  } finally {
+    calledDefinitions = outer;
+  }
+};
+
+// Tool.getLevelBound of a definition's body reads the body of each definition it calls, but one that
+// the reading came through, which it takes as a constant, so the bound is the highest level of any
+// definition it reaches. A check reads each definition's bound once: the definitions it reaches, as
+// Tarjan's algorithm orders their cycles of calls without recursion, each cycle after those it
+// calls, as SANY checks the levels of a module's definitions in order. A chain of calls, as a
+// program's nested literals compile to, then takes no deeper stack than one definition does.
+const getDefinitionBound = (definition: Definition, environment: Environment): number => {
+  const known = environment.levelBounds.get(definition);
+  if (known !== undefined) return known;
+  if (calledDefinitions !== undefined) {
+    calledDefinitions.add(definition);
+    return CONSTANT_LEVEL;
+  }
+  const own = new Map<Definition, { bound: number; called: Definition[] }>();
+  const indexes = new Map<Definition, number>();
+  const lowLinks = new Map<Definition, number>();
+  const cycle: Definition[] = [];
+  const onCycle = new Set<Definition>();
+  const pending = [{ definition, next: 0 }];
+  const visit = (entered: Definition) => {
+    indexes.set(entered, indexes.size);
+    lowLinks.set(entered, indexes.get(entered) ?? 0);
+    cycle.push(entered);
+    onCycle.add(entered);
+    own.set(entered, readOwnBound(entered, environment));
+  };
+  visit(definition);
+  while (pending.length > 0) {
+    const frame = pending[pending.length - 1];
+    const called = own.get(frame.definition)?.called ?? [];
+    if (frame.next < called.length) {
+      const callee = called[frame.next++];
+      if (environment.levelBounds.has(callee)) continue;
+      if (!indexes.has(callee)) {
+        visit(callee);
+        pending.push({ definition: callee, next: 0 });
+      } else if (onCycle.has(callee)) {
+        lowLinks.set(
+          frame.definition,
+          Math.min(lowLinks.get(frame.definition) ?? 0, indexes.get(callee) ?? 0),
+        );
+      }
+      continue;
+    }
+    pending.pop();
+    const parent = pending.at(-1);
+    if (parent !== undefined) {
+      lowLinks.set(
+        parent.definition,
+        Math.min(lowLinks.get(parent.definition) ?? 0, lowLinks.get(frame.definition) ?? 0),
+      );
+    }
+    if (lowLinks.get(frame.definition) !== indexes.get(frame.definition)) continue;
+    // A cycle of calls, whose definitions reach each other and so share one bound.
+    const members = cycle.splice(cycle.indexOf(frame.definition));
+    members.forEach((member) => onCycle.delete(member));
+    const bound = Math.max(
+      ...members.flatMap((member) => {
+        const read = own.get(member);
+        return [
+          read?.bound ?? CONSTANT_LEVEL,
+          ...(read?.called ?? []).map(
+            (callee) => environment.levelBounds.get(callee) ?? CONSTANT_LEVEL,
+          ),
+        ];
+      }),
+    );
+    members.forEach((member) => environment.levelBounds.set(member, bound));
+  }
+  return environment.levelBounds.get(definition) ?? CONSTANT_LEVEL;
+};
+
+// The level that SANY gives an expression, with the levels of what its scope binds read in, as
+// Specs.getLevel finds it, or with isLevelBound the bound on it that Tool.getLevelBound finds
+// through the definitions the expression calls.
 export const getLevel = (
   expression: Expression,
   scope: Scope | undefined,
   environment: Environment,
   shadowed = new Set<string>(),
-  visiting = new Set<object>(),
+  bindingLevels = new Map<object, number>(),
   isLevelBound = false,
 ): number => {
+  // Specs.getLevel reads each level parameter of an expression once, however often it occurs, and
+  // Tool.getLevelBound reads each definition once.
   const getBodyLevel = (binding: object, body: Expression, bodyScope: Scope | undefined) => {
-    if (visiting.has(binding)) return CONSTANT_LEVEL;
-    visiting.add(binding);
-    const level = getLevel(body, bodyScope, environment, new Set(), visiting, isLevelBound);
-    if (!isLevelBound) visiting.delete(binding);
+    const known = bindingLevels.get(binding);
+    if (known !== undefined) return isLevelBound ? CONSTANT_LEVEL : known;
+    bindingLevels.set(binding, CONSTANT_LEVEL);
+    const level = getLevel(body, bodyScope, environment, new Set(), bindingLevels, isLevelBound);
+    bindingLevels.set(binding, level);
     return level;
   };
   const getBindingLevel = (name: string, isArgument: boolean) => {
@@ -245,11 +335,7 @@ export const getLevel = (
     ) {
       return CONSTANT_LEVEL;
     }
-    if (definition && isLevelBound) {
-      return Math.max(
-        ...getDefinitionExpressions(definition).map((item) => getBodyLevel(item, item, undefined)),
-      );
-    }
+    if (definition && isLevelBound) return getDefinitionBound(definition, environment);
     if (definition) return getDefinitionLevel(definition, environment);
     const builtin = environment.builtins.get(environment.substitutions.get(name) ?? name);
     if (!builtin) return undefined;
@@ -280,7 +366,7 @@ export const getLevel = (
           scope,
           environment,
           bound.length === 0 ? shadowed : new Set([...shadowed, ...bound]),
-          visiting,
+          bindingLevels,
           isLevelBound,
         ),
       );
@@ -316,7 +402,7 @@ export const getLevel = (
           bindLetDefinitions(expression, scope, environment),
           environment,
           shadowed,
-          visiting,
+          bindingLevels,
           isLevelBound,
         );
       }
@@ -336,7 +422,7 @@ export const getLevel = (
           scope,
           environment,
           new Set([...shadowed, ...aliases.map((alias) => alias.name)]),
-          visiting,
+          bindingLevels,
           isLevelBound,
         ),
         ...aliases
@@ -354,24 +440,22 @@ export const getLevel = (
       if (TEMPORAL_OPERATORS.has(expression.operator)) return TEMPORAL_LEVEL;
       if (expression.operator === "\\cdot") return ACTION_LEVEL;
       const operatorLevel = getNameLevel(expression.operator, expression);
-      const level = Math.max(operatorLevel, getChildrenLevel(expression));
-      const operator = isLocallyResolved(expression)
-        ? undefined
-        : resolveGlobalOperator(expression.operator, environment);
-      if (
-        isLevelBound ||
-        level === operatorLevel ||
-        operator?.kind !== "Closure" ||
-        operator.params.length !== expression.args.length ||
-        getDefinition(expression.operator, environment)?.isRecursive
-      ) {
-        return level;
-      }
-      return getBodyLevel(
-        operator,
-        operator.body,
-        bindOperatorArguments(operator, expression.args, getConstantContext(environment, scope)),
+      const argumentLevels = expression.args.map((argument) =>
+        getLevel(argument, scope, environment, shadowed, bindingLevels, isLevelBound),
       );
+      const level = Math.max(operatorLevel, ...argumentLevels);
+      const operator =
+        isLevelBound || isLocallyResolved(expression)
+          ? undefined
+          : environment.getOperatorLevels(expression.operator);
+      if (operator?.formals.length !== expression.args.length) return level;
+      // SANY levels a call by the operator's own level and the levels of the arguments to the
+      // formals that its level reads.
+      let callLevel = operator.level;
+      for (let index = 0; index < argumentLevels.length; index++) {
+        if (operator.weights[index] === 1) callLevel = Math.max(callLevel, argumentLevels[index]);
+      }
+      return callLevel;
     }
     default:
       return getChildrenLevel(expression);
@@ -382,7 +466,7 @@ export const getLevelBound = (
   expression: Expression,
   scope: Scope | undefined,
   environment: Environment,
-) => getLevel(expression, scope, environment, new Set(), new Set(), true);
+) => getLevel(expression, scope, environment, new Set(), new Map(), true);
 
 const getUnrolledElements = (bounds: Bound[], context: Context) => {
   try {
@@ -649,6 +733,7 @@ export const bindLetDefinitions = (
     expression.definitions,
     getConstantContext(environment, scope),
     getReevaluatedDefinitions(expression.definitions, environment),
+    getLetSites(expression.definitions),
   );
   for (let current = bound; current && current !== scope; current = current.parent) {
     if (current.binding.kind === "Thunk") definitionThunks.add(current.binding);
@@ -1000,6 +1085,28 @@ export interface LiveAtoms<State> {
   holdsAction: (atom: LiveAction, state: State, next: State) => boolean;
 }
 
+// Whether a step leaves the subscript of <<A>>_v unchanged, so that the step doesn't take it.
+export const isUnchangedStep = (
+  atom: LiveAction,
+  state: Value[],
+  next: Value[],
+  environment: Environment,
+) => {
+  const scope = atom.scope;
+  const subscript = atom.subscript;
+  // The tracing replay evaluates the subscript, whose tuple TLC names in the frames.
+  const variables = environment.callStack ? undefined : atom.subscriptVariables;
+  return (
+    subscript !== undefined &&
+    (variables
+      ? isUnchangedState(variables, state, next)
+      : isEqualLikeTlc(
+          evaluate(subscript, { environment, scope, state, next: undefined }),
+          evaluate(subscript, { environment, scope, state: next, next: NULL_STATE }),
+        ))
+  );
+};
+
 export const getInterpretedAtoms = (environment: Environment): LiveAtoms<Value[]> => ({
   holdsState: (atom, state) => {
     const context = { environment, scope: atom.scope, state, next: undefined };
@@ -1011,21 +1118,8 @@ export const getInterpretedAtoms = (environment: Environment): LiveAtoms<Value[]
     return value;
   },
   holdsAction: (atom, state, next) => {
-    const scope = atom.scope;
-    const subscript = atom.subscript;
-    // The tracing replay evaluates the subscript, whose tuple TLC names in the frames.
-    const variables = environment.callStack ? undefined : atom.subscriptVariables;
-    if (
-      subscript &&
-      (variables
-        ? isUnchangedState(variables, state, next)
-        : isEqualLikeTlc(
-            evaluate(subscript, { environment, scope, state, next: undefined }),
-            evaluate(subscript, { environment, scope, state: next, next: NULL_STATE }),
-          ))
-    )
-      return false;
-    const value = evaluate(atom.expression, { environment, scope, state, next });
+    if (isUnchangedStep(atom, state, next, environment)) return false;
+    const value = evaluate(atom.expression, { environment, scope: atom.scope, state, next });
     if (typeof value !== "boolean") {
       throw new TlaEvaluationError("Encountered an action predicate that's not a boolean.");
     }

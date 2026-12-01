@@ -8,6 +8,7 @@ import {
   TlaModuleError,
   TlaOutOfMemoryError,
   UNEXPECTED_EVAL_EXCEPTION,
+  TlaSetBoundError,
 } from "./errors";
 import {
   createTracingEnvironment,
@@ -125,10 +126,12 @@ export const fingerprintReplayed = (
           runUncounted(coverage, () => getFingerprintReceivers(value)),
         )
       : [];
-    if (callStack && sources.length > 0) {
+    // TLC's call stack keeps no expression for a set past the bound: the WrongInvocationException
+    // isn't one it records, so its stack unwinds before TLC reports it.
+    if (callStack && (sources.length > 0 || error instanceof TlaSetBoundError)) {
       callStack.expressions.length = 0;
       callStack.isFrozen = true;
-      callStack.fingerprint = { sources, reason: error.message };
+      if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
     }
     throw error;
   }

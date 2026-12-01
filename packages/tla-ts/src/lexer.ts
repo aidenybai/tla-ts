@@ -22,7 +22,7 @@ export interface Token {
   endColumn: number;
 }
 
-const KEYWORDS = new Set([
+export const KEYWORDS = new Set([
   "ACTION",
   "ACTIONS",
   "ASSUME",
@@ -472,6 +472,91 @@ const matchBasedNumber = (source: string, index: number, isTlapm = false) => {
   return end === index + 2 ? 0 : end - index;
 };
 
+// A call to a method stays optimized across lexers; a call to a per-call closure deopts on the next call.
+class Lexer {
+  readonly tokens: Token[] = [];
+  readonly source: string;
+  index: number;
+  line: number;
+  lineStart: number;
+  scanLineStart = -1;
+  scanPosition = 0;
+  scanWidth = 0;
+  nextTab = -1;
+
+  constructor(source: string, index: number, line: number, lineStart: number) {
+    this.source = source;
+    this.index = index;
+    this.line = line;
+    this.lineStart = lineStart;
+  }
+
+  getColumn() {
+    const source = this.source;
+    const index = this.index;
+    if (this.scanLineStart !== this.lineStart) {
+      this.scanLineStart = this.lineStart;
+      this.scanPosition = this.lineStart;
+      this.scanWidth = 0;
+    }
+    while (this.scanPosition < index) {
+      if (this.nextTab < this.scanPosition) {
+        const tab = source.indexOf("\t", this.scanPosition);
+        this.nextTab = tab === -1 ? source.length : tab;
+      }
+      if (this.nextTab >= index) {
+        this.scanWidth += index - this.scanPosition;
+        this.scanPosition = index;
+      } else {
+        this.scanWidth = getWidthAfter(this.scanWidth + this.nextTab - this.scanPosition, CODE_TAB);
+        this.scanPosition = this.nextTab + 1;
+      }
+    }
+    return getWidthAfter(this.scanWidth, index < source.length ? source.charCodeAt(index) : 0);
+  }
+
+  pushToken(kind: TokenKind, text: string, length: number, spelling?: string) {
+    const column = this.getColumn();
+    this.tokens.push({
+      kind,
+      text,
+      spelling,
+      line: this.line,
+      column,
+      endColumn: column + length - 1,
+    });
+    this.index += length;
+  }
+
+  advanceOver(length: number) {
+    const source = this.source;
+    for (let offset = 0; offset < length; offset++) {
+      const code = source.charCodeAt(this.index);
+      if (
+        code === CODE_NEWLINE ||
+        (code === CODE_RETURN && source.charCodeAt(this.index + 1) !== CODE_NEWLINE)
+      ) {
+        this.line++;
+        this.lineStart = this.index + 1;
+      }
+      this.index++;
+    }
+  }
+
+  createError(message: string) {
+    return new TlaSyntaxError(
+      `${message} at line ${this.line}, column ${this.getColumn()}`,
+      undefined,
+      {
+        reason: message,
+        line: this.line,
+        column: this.getColumn(),
+        isEnd: this.index >= this.source.length,
+      },
+    );
+  }
+}
+
 export const tokenize = (source: string, isTlapm = false): Token[] => {
   const headerMatch = MODULE_HEADER.exec(source);
   if (!headerMatch) {
@@ -485,86 +570,55 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
       isEnd: true,
     });
   }
-  const tokens: Token[] = [];
+  const lineRest = /[^\n\r]*/y;
+  const commentMark = /\(\*|\*\)|\n|\r(?!\n)/g;
   // Each name is one string object, so looking a name up in a scope compares pointers.
   const names = new Map<string, string>();
   const prefixLines = source.slice(0, headerMatch.index).split(/\r\n?|\n/);
-  let index = headerMatch.index;
-  let line = prefixLines.length;
-  let lineStart = headerMatch.index - prefixLines[prefixLines.length - 1].length;
+  const lexer = new Lexer(
+    source,
+    headerMatch.index,
+    prefixLines.length,
+    headerMatch.index - prefixLines[prefixLines.length - 1].length,
+  );
+  const tokens = lexer.tokens;
   let moduleDepth = 0;
 
-  let scanLineStart = -1;
-  let scanPosition = 0;
-  let scanWidth = 0;
-  const getColumn = () => {
-    if (scanLineStart !== lineStart || scanPosition > index) {
-      scanLineStart = lineStart;
-      scanPosition = lineStart;
-      scanWidth = 0;
-    }
-    for (; scanPosition < index; scanPosition++) {
-      scanWidth = getWidthAfter(scanWidth, source.charCodeAt(scanPosition));
-    }
-    return getWidthAfter(scanWidth, source.charCodeAt(index));
-  };
-  const pushToken = (kind: TokenKind, text: string, length: number, spelling?: string) => {
-    const column = getColumn();
-    tokens.push({
-      kind,
-      text,
-      spelling,
-      line,
-      column,
-      endColumn: column + length - 1,
-    });
-    index += length;
-  };
-  const advanceOver = (length: number) => {
-    for (let offset = 0; offset < length; offset++) {
-      const code = source.charCodeAt(index);
-      if (
-        code === CODE_NEWLINE ||
-        (code === CODE_RETURN && source.charCodeAt(index + 1) !== CODE_NEWLINE)
-      ) {
-        line++;
-        lineStart = index + 1;
-      }
-      index++;
-    }
-  };
-  const createError = (message: string) =>
-    new TlaSyntaxError(`${message} at line ${line}, column ${getColumn()}`, undefined, {
-      reason: message,
-      line,
-      column: getColumn(),
-      isEnd: index >= source.length,
-    });
-
-  while (index < source.length) {
+  while (lexer.index < source.length) {
+    const index = lexer.index;
     const code = source.charCodeAt(index);
 
-    if (code === CODE_NEWLINE || code === CODE_SPACE || code === CODE_TAB || code === CODE_RETURN) {
-      advanceOver(1);
+    if (code === CODE_SPACE || code === CODE_TAB) {
+      let end = index + 1;
+      while (source.charCodeAt(end) === CODE_SPACE || source.charCodeAt(end) === CODE_TAB) end++;
+      lexer.index = end;
+      continue;
+    }
+    if (code === CODE_NEWLINE || code === CODE_RETURN) {
+      lexer.advanceOver(1);
       continue;
     }
     if (code === CODE_BACKSLASH && source.charCodeAt(index + 1) === CODE_STAR) {
-      const lineEnd = skipWhile(source, index, (next) => next !== "\n" && next !== "\r");
-      advanceOver(lineEnd - index);
+      lineRest.lastIndex = index;
+      lineRest.test(source);
+      lexer.index = lineRest.lastIndex;
       continue;
     }
     if (code === CODE_OPEN_PAREN && source.charCodeAt(index + 1) === CODE_STAR) {
       let depth = 0;
       do {
-        if (index >= source.length) throw createError("Unterminated comment");
-        if (source.startsWith("(*", index)) {
-          depth++;
-          advanceOver(2);
-        } else if (source.startsWith("*)", index)) {
-          depth--;
-          advanceOver(2);
-        } else {
-          advanceOver(1);
+        commentMark.lastIndex = lexer.index;
+        const mark = commentMark.exec(source)?.[0];
+        if (mark === undefined) {
+          lexer.index = source.length;
+          throw lexer.createError("Unterminated comment");
+        }
+        lexer.index = commentMark.lastIndex;
+        if (mark === "(*") depth++;
+        else if (mark === "*)") depth--;
+        else {
+          lexer.line++;
+          lexer.lineStart = lexer.index;
         }
       } while (depth > 0);
       continue;
@@ -572,56 +626,68 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     if (code === CODE_DASH && source.startsWith("----", index)) {
       const length = skipWhile(source, index, (next) => next === "-") - index;
       const keyword = skipWhile(source, index + length, (next) => next === " ");
-      pushToken("Separator", "----", length);
+      lexer.pushToken("Separator", "----", length);
       if (!source.startsWith("MODULE", keyword)) continue;
       // SANY and tlapm lex a module header through MODULE, so a name may follow it without a space.
       moduleDepth++;
-      advanceOver(keyword - index);
-      pushToken("Keyword", "MODULE", 6);
+      lexer.advanceOver(keyword - lexer.index);
+      lexer.pushToken("Keyword", "MODULE", 6);
       continue;
     }
     if (code === CODE_EQUALS && source.startsWith("====", index)) {
       const length = skipWhile(source, index, (next) => next === "=") - index;
-      pushToken("ModuleEnd", "====", length);
+      lexer.pushToken("ModuleEnd", "====", length);
       moduleDepth--;
       if (moduleDepth <= 0) break;
       continue;
     }
     if (code === CODE_QUOTE) {
-      const startLine = line;
-      const column = getColumn();
+      const startLine = lexer.line;
+      const column = lexer.getColumn();
       const characters: string[] = [];
-      advanceOver(1);
-      while (source.charCodeAt(index) !== CODE_QUOTE) {
-        const next = source.charCodeAt(index);
-        if (index >= source.length || next === CODE_NEWLINE || next === CODE_RETURN) {
-          throw createError("Unterminated string");
+      lexer.advanceOver(1);
+      while (source.charCodeAt(lexer.index) !== CODE_QUOTE) {
+        const next = source.charCodeAt(lexer.index);
+        if (lexer.index >= source.length || next === CODE_NEWLINE || next === CODE_RETURN) {
+          throw lexer.createError("Unterminated string");
         }
         if (next === CODE_BACKSLASH) {
-          const escaped = source[index + 1];
+          const escaped = source[lexer.index + 1];
           if (escaped === undefined || !'ntrf\\"'.includes(escaped)) {
-            throw createError("Invalid escape in string");
+            throw lexer.createError("Invalid escape in string");
           }
           characters.push(STRING_ESCAPES[escaped] ?? escaped);
-          advanceOver(2);
+          lexer.advanceOver(2);
           continue;
         }
-        characters.push(source[index]);
-        advanceOver(1);
+        let end = lexer.index + 1;
+        for (; end < source.length; end++) {
+          const inner = source.charCodeAt(end);
+          if (
+            inner === CODE_QUOTE ||
+            inner === CODE_BACKSLASH ||
+            inner === CODE_NEWLINE ||
+            inner === CODE_RETURN
+          ) {
+            break;
+          }
+        }
+        characters.push(source.slice(lexer.index, end));
+        lexer.index = end;
       }
-      advanceOver(1);
+      lexer.advanceOver(1);
       tokens.push({
         kind: "String",
         text: characters.join(""),
         line: startLine,
         column,
-        endColumn: getColumn() - 1,
+        endColumn: lexer.getColumn() - 1,
       });
       continue;
     }
     const basedLength = matchBasedNumber(source, index, isTlapm);
     if (basedLength > 0) {
-      pushToken("Number", source.slice(index, index + basedLength), basedLength);
+      lexer.pushToken("Number", source.slice(index, index + basedLength), basedLength);
       continue;
     }
     if (isInClass(code, IDENTIFIER)) {
@@ -633,40 +699,41 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
           source.charCodeAt(wordEnd) === CODE_DOT ? skipClass(source, wordEnd + 1, DIGIT) : wordEnd;
         const isDecimal = isTlapm && fractionEnd > wordEnd + 1;
         const number = isDecimal ? source.slice(index, fractionEnd) : word;
-        pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
+        lexer.pushToken(isDecimal ? "Decimal" : "Number", number, number.length);
         continue;
       }
       if (!/[A-Za-z]/.test(word)) {
         const part = code === CODE_UNDERSCORE ? "_" : source.slice(index, digitsEnd);
-        pushToken(part === "_" ? "Operator" : "Number", part, part.length);
+        lexer.pushToken(part === "_" ? "Operator" : "Number", part, part.length);
         continue;
       }
       if (word.startsWith("WF_") || word.startsWith("SF_")) {
-        pushToken("Keyword", word.slice(0, 3), 3);
+        lexer.pushToken("Keyword", word.slice(0, 3), 3);
         continue;
       }
-      const name = names.get(word) ?? word;
-      names.set(name, name);
-      pushToken(KEYWORDS.has(word) ? "Keyword" : "Identifier", name, word.length);
+      const known = names.get(word);
+      const name = known ?? word;
+      if (known === undefined) names.set(word, word);
+      lexer.pushToken(KEYWORDS.has(word) ? "Keyword" : "Identifier", name, word.length);
       continue;
     }
     const character = source[index];
     if (code >= 128 && UNICODE_NAMES.has(character)) {
-      pushToken("Identifier", names.get(character) ?? character, 1);
+      lexer.pushToken("Identifier", names.get(character) ?? character, 1);
       names.set(character, character);
       continue;
     }
     if (code === CODE_LESS_THAN) {
       const stepLength = matchStep(source, index, isTlapm);
       if (stepLength > 0) {
-        pushToken("Step", source.slice(index, index + stepLength), stepLength);
+        lexer.pushToken("Step", source.slice(index, index + stepLength), stepLength);
         continue;
       }
     }
     const operator = matchOperator(source, index);
     if (operator) {
       const spelling = source.slice(index, index + operator.length);
-      pushToken(
+      lexer.pushToken(
         "Operator",
         operator.text,
         operator.length,
@@ -674,10 +741,10 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
       );
       continue;
     }
-    throw createError(`Unexpected character ${JSON.stringify(character)}`);
+    throw lexer.createError(`Unexpected character ${JSON.stringify(character)}`);
   }
 
-  const endColumn = getColumn();
-  tokens.push({ kind: "End", text: "", line, column: endColumn, endColumn });
+  const endColumn = lexer.getColumn();
+  tokens.push({ kind: "End", text: "", line: lexer.line, column: endColumn, endColumn });
   return tokens;
 };

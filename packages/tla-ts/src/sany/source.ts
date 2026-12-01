@@ -8,7 +8,6 @@ export interface SourceFile {
   source: string;
   tokens: Token[];
   lineOffsets: number[];
-  tokenIndexes: Map<string, number>;
 }
 
 const OPENERS = new Map([
@@ -18,27 +17,19 @@ const OPENERS = new Map([
   ["<<", ">>"],
 ]);
 
-const getPositionKey = (line: number, column: number) => `${line}:${column}`;
-
-export const createSourceFile = (name: string, source: string): SourceFile => {
-  const tokens = tokenize(source)
-    .filter((token) => token.kind !== "End")
-    .map(readAtAsIdentifier);
+export const createSourceFile = (
+  name: string,
+  source: string,
+  sourceTokens = tokenize(source),
+): SourceFile => {
+  const tokens = sourceTokens.filter((token) => token.kind !== "End").map(readAtAsIdentifier);
   const lineOffsets = [0, 0];
   for (let index = 0; index < source.length; index++) {
     if (source[index] === "\n" || (source[index] === "\r" && source[index + 1] !== "\n")) {
       lineOffsets.push(index + 1);
     }
   }
-  return {
-    name,
-    source,
-    tokens,
-    lineOffsets,
-    tokenIndexes: new Map(
-      tokens.map((token, index) => [getPositionKey(token.line, token.column), index]),
-    ),
-  };
+  return { name, source, tokens, lineOffsets };
 };
 
 export const isToken = (file: SourceFile, index: number, text: string) =>
@@ -62,8 +53,8 @@ const countTokensBefore = (file: SourceFile, position: SourceLocation, isAtCount
   return low;
 };
 
+// Tokens are in source order at distinct positions, so this finds the token at a position too.
 export const getTokenIndex = (file: SourceFile, position: SourceLocation) =>
-  file.tokenIndexes.get(getPositionKey(position.line, position.column)) ??
   Math.min(countTokensBefore(file, position, false), file.tokens.length - 1);
 
 const getEndTokenIndex = (file: SourceFile, position: SourceLocation) =>

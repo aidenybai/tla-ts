@@ -22,6 +22,7 @@ import {
   type SharedFingerprintBuffers,
 } from "./fingerprints";
 import {
+  type CliSettings,
   createCheckEnvironment,
   createSearch,
   findAssumptionViolation,
@@ -85,7 +86,7 @@ interface Attempt {
 }
 
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
-export const check = async (options: CheckOptions): Promise<CheckResult> => {
+export const check = async (options: CheckOptions & CliSettings): Promise<CheckResult> => {
   const startedAt = performance.now();
   const config =
     typeof options.config === "string"
@@ -151,7 +152,10 @@ export const check = async (options: CheckOptions): Promise<CheckResult> => {
     typeof SharedArrayBuffer !== "function" ||
     options.dump !== undefined ||
     options.coverage !== undefined ||
+    options.maxStoredValues !== undefined ||
     options.isContinued === true ||
+    // A compiled program's search computes successors on workers of its own.
+    options.programPath !== undefined ||
     config.view !== undefined ||
     config.periodic !== undefined ||
     config.postconditions.length > 0 ||

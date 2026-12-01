@@ -191,7 +191,8 @@ const printProgress = (
   statistics: SearchStatistics,
   rates?: [generated: number, distinct: number],
 ) => {
-  const formatCount = (count: number) => count.toLocaleString("en-US");
+  // Node's first toLocaleString loads ICU's number formats, which costs more than a small check.
+  const formatCount = (count: number) => String(count).replace(/\B(?=(?:\d{3})+$)/g, ",");
   const getRate = (rate: number | undefined, unit: string) =>
     rate === undefined ? "" : ` (${formatCount(rate)} ${unit}/min)`;
   printer.print(

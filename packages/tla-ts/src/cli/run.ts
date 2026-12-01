@@ -1,9 +1,7 @@
 import { delimiter } from "node:path";
 import { getTlcVersion } from "../tlc/version";
-import { getToolsJar, reportErrors, type JavaProperties } from "./shared";
-import { runTlapm } from "./tlapm";
+import { getOverriddenModules, getToolsJar, reportErrors, type JavaProperties } from "./shared";
 import { checkSpecs } from "./tlc";
-import { exportXml, exportXml174 } from "./xml-exporter";
 
 const JAVA_MAIN_CLASSES = ["tlc2.TLC", "tla2sany.xml.XMLExporter"];
 
@@ -40,16 +38,24 @@ const getJavaLaunch = (args: string[]) => {
 };
 
 const run = async (args: string[]) => {
-  if (args[0] === "tlapm") return reportErrors(() => runTlapm(args.slice(1)));
+  if (args[0] === "tlapm") {
+    return reportErrors(async () => (await import("./tlapm")).runTlapm(args.slice(1)));
+  }
   const launch = getJavaLaunch(args);
   if (launch === undefined) return checkSpecs(args, { systemProperties: new Map(), libraries: [] });
-  launch.java.tlcVersion ??= await getTlcVersion(getToolsJar(launch.java));
-  if (launch.mainClass === "tlc2.TLC") return checkSpecs(launch.args, launch.java);
+  launch.java.tlcVersion ??= getTlcVersion(getToolsJar(launch.java));
+  if (launch.mainClass === "tlc2.TLC") {
+    return checkSpecs(launch.args, {
+      ...launch.java,
+      overriddenModules: getOverriddenModules(launch.java),
+    });
+  }
   if (launch.mainClass === "tla2sany.xml.XMLExporter") {
+    const exporter = await import("./xml-exporter");
     return reportErrors(() =>
       launch.java.tlcVersion === "1.7.4"
-        ? exportXml174(launch.args, getToolsJar(launch.java))
-        : exportXml(launch.args),
+        ? exporter.exportXml174(launch.args, getToolsJar(launch.java))
+        : exporter.exportXml(launch.args),
     );
   }
   console.error(

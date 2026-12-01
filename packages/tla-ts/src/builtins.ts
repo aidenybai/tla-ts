@@ -264,36 +264,57 @@ export const checkJavaArity = (builtin: Builtin, signature: string): Builtin => 
 });
 
 export const overrideWithJava = (builtin: Builtin, signature: string): Builtin => {
-  const reportAsJavaFailure =
-    <Arguments extends unknown[]>(compute: (...args: Arguments) => Value) =>
-    (...args: Arguments) => {
-      const depth = setTrace.sets?.length ?? 0;
-      try {
-        return compute(...args);
-      } catch (error) {
-        if (
-          !(error instanceof TlaEvaluationError) ||
-          error instanceof TlaEndOfInputError ||
-          error instanceof TlaCorruptTraceError
-        ) {
-          throw error;
-        }
-        const isFingerprinted = isFingerprintedSince(depth);
-        if (setTrace.sets) setTrace.sets.length = depth;
-        const isWrapped =
-          builtin.isLazy === true || !(error instanceof TlaModuleError) || isFingerprinted;
-        if (!isWrapped) throw error;
-        // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
-        if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
-        throw createJavaOverrideError(signature, error.message);
-      }
-    };
+  const getJavaFailure = (error: unknown, depth: number) => {
+    if (
+      !(error instanceof TlaEvaluationError) ||
+      error instanceof TlaEndOfInputError ||
+      error instanceof TlaCorruptTraceError
+    ) {
+      return error;
+    }
+    const isFingerprinted = isFingerprintedSince(depth);
+    if (setTrace.sets) setTrace.sets.length = depth;
+    const isWrapped =
+      builtin.isLazy === true || !(error instanceof TlaModuleError) || isFingerprinted;
+    if (!isWrapped) return error;
+    // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
+    if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
+    return createJavaOverrideError(signature, error.message);
+  };
+  const evaluate = builtin.evaluate;
+  const evaluateUnary = builtin.evaluateUnary;
+  const evaluateBinary = builtin.evaluateBinary;
   return checkJavaArity(
     {
       ...builtin,
-      evaluate: reportAsJavaFailure(builtin.evaluate),
-      evaluateUnary: builtin.evaluateUnary && reportAsJavaFailure(builtin.evaluateUnary),
-      evaluateBinary: builtin.evaluateBinary && reportAsJavaFailure(builtin.evaluateBinary),
+      evaluate: (args, context) => {
+        const depth = setTrace.sets?.length ?? 0;
+        try {
+          return evaluate(args, context);
+        } catch (error) {
+          throw getJavaFailure(error, depth);
+        }
+      },
+      evaluateUnary:
+        evaluateUnary &&
+        ((value) => {
+          const depth = setTrace.sets?.length ?? 0;
+          try {
+            return evaluateUnary(value);
+          } catch (error) {
+            throw getJavaFailure(error, depth);
+          }
+        }),
+      evaluateBinary:
+        evaluateBinary &&
+        ((left, right) => {
+          const depth = setTrace.sets?.length ?? 0;
+          try {
+            return evaluateBinary(left, right);
+          } catch (error) {
+            throw getJavaFailure(error, depth);
+          }
+        }),
     },
     signature,
   );

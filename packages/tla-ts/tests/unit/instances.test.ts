@@ -136,6 +136,26 @@ describe("INSTANCE matches TLC", () => {
     expect([result.status, result.distinctStates]).toEqual(["success", 1]);
   });
 
+  it("reads a definition that an instantiated module of only definitions names", async () => {
+    const getStatus = async (source: string) =>
+      (
+        await check({
+          source,
+          config: "",
+          loadModule: (name) =>
+            name === "Inner" ? "---- MODULE Inner ----\nK == 1\nGet == K\n====" : undefined,
+        })
+      ).status;
+    expect(await getStatus("---- MODULE M ----\nI == INSTANCE Inner\nASSUME I!Get = 1\n====")).toBe(
+      "success",
+    );
+    expect(
+      await getStatus(
+        "---- MODULE M ----\n---- MODULE Nested ----\nK == 1\nGet == K\n====\nI == INSTANCE Nested\nASSUME I!Get = 1\n====",
+      ),
+    ).toBe("success");
+  });
+
   it("evaluates a substitution once each time an instantiated operator is evaluated", async () => {
     const prints: string[] = [];
     const result = await checkFixture("instances", "SubstOnce", "SubstOnce", {
@@ -2060,6 +2080,7 @@ describe("coverage through an instance matches TLC", () => {
 const INNER_MODULES: Record<string, string> = {
   Stateful: "EXTENDS Naturals\nCONSTANT c, Op(_)\nVARIABLE v\nUse == Op(v) + c",
   Pure: "EXTENDS Naturals\nCONSTANT c, Op(_)\nUse == Op(c) + c",
+  Holder: "CONSTANT Op(_)\nUse == Op(1)",
   Primed: "EXTENDS Naturals\nCONSTANT c, Op(_)\nUse == Op(c)' + c",
   Vars: "EXTENDS Naturals\nVARIABLE v, w\nUse == v + w",
   Applied: "CONSTANT c, Op(_)\nUse == Op(c)",
@@ -2088,7 +2109,7 @@ const INNER_MODULES: Record<string, string> = {
   Renewed: "VARIABLE w\nTHEOREM T == ASSUME NEW a PROVE a' = w",
   Ignored: "CONSTANT c, Op(_)\nX == c",
   Wrapper: "P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G",
-  Holder: "CONSTANT Op(_)\nN == INSTANCE Pure WITH c <- 1, Op <- Op",
+  PureHolder: "CONSTANT Op(_)\nN == INSTANCE Pure WITH c <- 1, Op <- Op",
   Outer:
     "EXTENDS Naturals\nCONSTANT c\nN == INSTANCE Twice WITH c <- c, Op <- LAMBDA a, b : a + b\nUse == N!Use",
   Functions:
@@ -2376,6 +2397,32 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
     },
   );
 
+  it.each(["A(J) == LET L == J IN L", "A(K) == LET L == K IN L"])(
+    "accepts an operator argument that a recursive operator cannot name, as TLC does, beside %s",
+    async (definition) => {
+      const body = `RECURSIVE R(_)\n${definition}\nR(n) == IF n = 0 THEN 0 ELSE R(n - 1)\nH(K(_)) == R(1)\nF(a) == H(LAMBDA b : a')\nI == INSTANCE Pure WITH c <- 1, Op <- F`;
+      expect((await checkSubstitution(body)).status).toBe("success");
+    },
+  );
+
+  // The ENABLED of R(1) makes its parameters non-Leibniz in F, among them X's i, which reaches R
+  // from Q, but F's i is another parameter of the same name, so TLC accepts F as Op.
+  it.each(["i", "j"])(
+    "accepts an operator whose formal shares a recursive member's parameter's name, as TLC does, where X's is %s",
+    async (name) => {
+      const body = `RECURSIVE R(_)\nX(${name}) == LET RECURSIVE Q(_)\n            Q(k) == IF k = 0 THEN ${name} ELSE Q(k - 1)\n        IN Q(1)\nR(n) == IF n = 0 THEN 0 ELSE R(n - 1)\nF(i) == ENABLED (x' = R(1))\nI == INSTANCE Holder WITH Op <- F`;
+      expect((await checkSubstitution(body)).status).toBe("success");
+    },
+  );
+
+  it("rejects an operator argument that a recursive operator can name and may apply", async () => {
+    const body =
+      "H(K(_)) == LET RECURSIVE R(_)\n               L == K(1)\n               R(n) == IF n = 0 THEN 0 ELSE R(n - 1)\n           IN R(1)\nF(a) == H(LAMBDA b : a')\nI == INSTANCE Pure WITH c <- 1, Op <- F";
+    await expect(checkSubstitution(body)).rejects.toThrow(
+      getMessagePattern([getLeibnizError("Pure")]),
+    );
+  });
+
   it.each([
     "I(a) == INSTANCE Proved WITH c <- a, w <- x\nF(a) == I(a)!T\nJ == INSTANCE Pure WITH c <- 1, Op <- F",
     "I(a) == INSTANCE Proved WITH c <- a, w <- x\nJ == INSTANCE Pure WITH c <- 1, Op <- I!T",
@@ -2431,7 +2478,7 @@ describe("Leibniz checks where tla-ts deviates from SANY", () => {
       "Twice",
     ],
     ["W == INSTANCE Wrapper\nF(a) == a'\nUse == W!P(F)!Use", "Pure"],
-    ["R(H(_)) == INSTANCE Holder WITH Op <- H\nF(a) == a'\nUse == R(F)!N!Use", "Holder"],
+    ["R(H(_)) == INSTANCE PureHolder WITH Op <- H\nF(a) == a'\nUse == R(F)!N!Use", "PureHolder"],
     ["P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nUse == P(F)!Nat", "Pure"],
     ["P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G\nF(a) == a'\nUse == P(F)!+(1, 2)", "Pure"],
     ["F(a) == a'\nUse == LET P(G(_)) == INSTANCE Pure WITH c <- 1, Op <- G IN P(F)!Nat", "Pure"],

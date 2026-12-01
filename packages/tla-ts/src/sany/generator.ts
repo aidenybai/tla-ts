@@ -13,6 +13,7 @@ import {
   type StepBody,
 } from "../ast";
 import { TlaMissingModuleError, TlaSanyFatalError, TlaSyntaxError } from "../errors";
+import { tokenize, type Token } from "../lexer";
 import { parseSanyModule } from "../parser";
 import { compareLocations, isBefore } from "../resolve";
 import { createBuiltins } from "./builtins";
@@ -72,6 +73,22 @@ export interface SanySpecification {
   messages: SanyMessage[];
 }
 
+export interface ParsedSanySource extends ParsedSource {
+  dependencies: { extendees: string[]; instancees: string[] };
+}
+
+// A spec SANY parsed, whose modules generate analyzes in the order of sources.
+interface ParsedSanySpecification {
+  sources: ParsedSanySource[];
+  generate: () => SanySpecification;
+}
+
+export interface ParsedSource {
+  text: string;
+  module: Module;
+  tokens: Token[];
+}
+
 interface SanyGenerationOptions {
   rootFileName?: string;
   rootFilePath?: string;
@@ -80,6 +97,8 @@ interface SanyGenerationOptions {
   onModule?: (module: ModuleNode, messages: SanyMessage[]) => void;
   version?: TlcVersion;
   rootExtendees?: string[];
+  // Modules a caller already parsed, by name, which the generator reads instead of parsing their text again.
+  parsedSources?: ReadonlyMap<string, ParsedSource>;
 }
 
 interface UnresolvedName {
@@ -246,11 +265,11 @@ const getDependencies = (module: Module) => {
   return { extendees, instancees, importers };
 };
 
-export const generateSanySpecification = (
+export const parseSanySpecification = (
   rootSource: string,
   loadModule: (name: string) => string | undefined,
   options: SanyGenerationOptions = {},
-): SanySpecification => {
+): ParsedSanySpecification => {
   const messages: SanyMessage[] = [];
   const addError = (location: SanyLocation | string | undefined, text: string) =>
     addSanyMessage(messages, { location, text, isWarning: false });
@@ -266,7 +285,10 @@ export const generateSanySpecification = (
   getId();
   const builtinsByName = new Map(builtins.map((builtin) => [builtin.name, builtin]));
   const externalModules = new Map<string, ModuleNode>();
-  const sources = new Map<string, { file: SourceFile; module: Module }>();
+  const sources = new Map<
+    string,
+    ParsedSource & { file: SourceFile; dependencies: ReturnType<typeof getDependencies> }
+  >();
 
   const parseSource = (name: string, text: string) => {
     const file = (name === options.rootFileName && options.rootFilePath) || `${name}.tla`;
@@ -274,10 +296,13 @@ export const generateSanySpecification = (
       new TlaSanyFatalError(`Could not parse module ${name} from file ${file}`, name, parseError);
     const lexicalError = options.version === "1.7.4" ? getSany174LexicalError(text) : undefined;
     if (lexicalError !== undefined) throw getParseFailure(lexicalError);
+    const parsed = options.parsedSources?.get(name);
+    if (parsed?.text === text) return parsed;
     // HACK: the parser's errors are not SANY's, so a module that fails to parse gets the report of
     // SANY's parser, or the parser's own where SANY's parser would accept the module.
     try {
-      return parseSanyModule(text);
+      const tokens = tokenize(text);
+      return { module: parseSanyModule(text, tokens), tokens };
     } catch (error) {
       if (!(error instanceof TlaSyntaxError)) throw error;
       throw getParseFailure(getSanyParseError(text) ?? `***Parse Error***\n${error.message}`);
@@ -291,14 +316,21 @@ export const generateSanySpecification = (
       throw new TlaMissingModuleError(name, importer, options.version !== "1.7.4");
     }
     options.onParse?.(name);
-    const module = parseSource(name, text);
+    const parsed = parseSource(name, text);
+    const module = parsed.module;
     if (module.name !== name) {
       throw new TlaSanyFatalError(
         `File name '${name}' does not match the name '${module.name}' of the top level module it contains.`,
         undefined,
       );
     }
-    const entry = { file: createSourceFile(module.name, text), module };
+    const entry = {
+      file: createSourceFile(module.name, text, parsed.tokens),
+      text,
+      tokens: parsed.tokens,
+      module,
+      dependencies: getModuleDependencies(name, module),
+    };
     sources.set(name, entry);
     return entry;
   };
@@ -317,7 +349,7 @@ export const generateSanySpecification = (
     if (visiting.has(name)) return;
     visiting.add(name);
     path.push(name);
-    const dependencies = getModuleDependencies(name, getSource(name, text, importer).module);
+    const dependencies = getSource(name, text, importer).dependencies;
     [...dependencies.extendees, ...dependencies.instancees].forEach((dependency) =>
       calculateDependencies(dependency, loadModule(dependency), name),
     );
@@ -334,7 +366,7 @@ export const generateSanySpecification = (
     const entry = sources.get(name);
     if (!entry || visited.has(name)) return undefined;
     visited.add(name);
-    const dependencies = getModuleDependencies(name, entry.module);
+    const dependencies = entry.dependencies;
     const unresolved = dependencies[kind].find((dependency) => !isResolved(name, dependency));
     if (unresolved !== undefined) {
       const namingModule = dependencies.importers.get(unresolved) ?? name;
@@ -360,7 +392,7 @@ export const generateSanySpecification = (
       resolutions.add(`${next.importer} ${next.name}`);
     }
   };
-  const rootName = options.rootFileName ?? parseSource("", rootSource).name;
+  const rootName = options.rootFileName ?? parseSource("", rootSource).module.name;
   const getModuleDependencies = (name: string, module: Module) => {
     const dependencies = getDependencies(module);
     if (name !== rootName || options.rootExtendees === undefined) return dependencies;
@@ -389,6 +421,10 @@ export const generateSanySpecification = (
       location: getUnitLocation(file, ast.location),
       extendees: [],
       context: getTopContext(contexts),
+      constantDecls: undefined,
+      variableDecls: undefined,
+      opDefs: undefined,
+      thmOrAssDefs: undefined,
       topLevel: [],
       definitions: [],
       opDefsInRecursiveSection: [],
@@ -518,7 +554,7 @@ export const generateSanySpecification = (
           );
         }
       });
-      currentModule.topLevel.push(...extendee.topLevel);
+      extendee.topLevel.forEach((definition) => currentModule.topLevel.push(definition));
     });
 
     ast.units.forEach((unit) => {
@@ -568,7 +604,9 @@ export const generateSanySpecification = (
             [...contexts, createContext()],
             generation.recursion,
           );
-          currentModule.opDefsInRecursiveSection.push(...inner.opDefsInRecursiveSection);
+          inner.opDefsInRecursiveSection.forEach((definition) =>
+            currentModule.opDefsInRecursiveSection.push(definition),
+          );
           const binding = resolveModule(generation, inner.name);
           if (binding === undefined) addToContext(getTopContext(contexts), inner);
           else if (binding !== inner) {
@@ -587,17 +625,20 @@ export const generateSanySpecification = (
     return currentModule;
   };
 
-  const modules = order.map((name) => {
-    options.onAnalyze?.(name);
-    // Each module's Generator creates its nullODN, nullOAN, nullOpArg and nullLabelNode.
-    nullApplicationId = Array.from({ length: 4 }, getId)[1];
-    const entry = getSource(name, undefined);
-    const context = createContext();
-    builtins.toReversed().forEach((builtin) => addToContext(context, builtin));
-    const module = generateModule(entry.module, entry.file, undefined, [context]);
-    externalModules.set(name, module);
-    options.onModule?.(module, messages);
-    return module;
-  });
-  return { root: modules[modules.length - 1], modules, messages };
+  const generate = () => {
+    const modules = order.map((name) => {
+      options.onAnalyze?.(name);
+      // Each module's Generator creates its nullODN, nullOAN, nullOpArg and nullLabelNode.
+      nullApplicationId = Array.from({ length: 4 }, getId)[1];
+      const entry = getSource(name, undefined);
+      const context = createContext();
+      builtins.toReversed().forEach((builtin) => addToContext(context, builtin));
+      const module = generateModule(entry.module, entry.file, undefined, [context]);
+      externalModules.set(name, module);
+      options.onModule?.(module, messages);
+      return module;
+    });
+    return { root: modules[modules.length - 1], modules, messages };
+  };
+  return { sources: order.map((name) => getSource(name, undefined)), generate };
 };

@@ -300,6 +300,18 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "RecursiveSectionLevel",
+    76,
+    [
+      "Starting... (_)",
+      "Error: The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      "Note that a bug can cause TLC to incorrectly report this error.",
+      "If you believe your TLA+ or PlusCal specification to be correct,",
+      "please check if this bug described in LevelNode.java starting at line 590ff affects you.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "FailedAssert",
     14,
     [
@@ -418,6 +430,46 @@ const TLC_REPORTS = [
       "line 5, col 17 to line 5, col 20 of module Undefined",
       "",
       "Symbol F declared in RECURSIVE statement but not defined.",
+      "",
+      "",
+      "Starting... (_)",
+      "Error: Parsing or semantic analysis failed.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "PrefixProduct",
+    0,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Model checking completed. No error has been found.",
+      "  Estimates of the probability that TLC did not check all reachable states",
+      "  because two distinct states had the same fingerprint:",
+      "  calculated (optimistic):  val = 5.4E-20",
+      "2 states generated, 1 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "The average outdegree of the complete state graph is 0 (minimum is 0, the maximum 0 and the 95th percentile is 0).",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "Redefined",
+    150,
+    [
+      "Semantic errors:",
+      "",
+      "*** Errors: 2",
+      "",
+      "line 7, col 1 to line 7, col 9 of module Redefined",
+      "",
+      "Operator [] already defined or declared.",
+      "",
+      "",
+      "line 7, col 1 to line 7, col 9 of module Redefined",
+      "",
+      "Symbol [] is a built-in operator, and cannot be redefined.",
       "",
       "",
       "Starting... (_)",
@@ -817,6 +869,111 @@ describe("the CLI reports results like TLC", () => {
     expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
   });
 
+  it.each([
+    [
+      "SetBoundRecords",
+      75,
+      [
+        "Starting... (_)",
+        "Computing initial states...",
+        "Error: Attempted to construct a set with too many elements (>100).",
+        "While working on the initial state:",
+        "x = [a: 1..11, b: 1..10]",
+        "",
+        "Error: TLC was unable to fingerprint.",
+        "",
+        "Fingerprint Stack Trace:",
+        "0) line 4, col 13 to line 4, col 34 of module SetBoundRecords",
+        "",
+        "Reason:",
+        "Attempted to construct a set with too many elements (>100).",
+        "1 states generated, 0 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+        "Finished in _ at (_)",
+      ],
+    ],
+    [
+      "SetBoundFilter",
+      75,
+      [
+        "Starting... (_)",
+        "Computing initial states...",
+        "Error: Attempted to construct a set with too many elements (>100).",
+        "While working on the initial state:",
+        "x = {r \\in [a: 1..11, b: 1..10] : <expression line 4, col 45 to line 4, col 48 of module SetBoundFilter> }",
+        "",
+        "Error: The error occurred when TLC was evaluating the nested",
+        "expressions at the following positions:",
+        "    The error call stack is empty.",
+        "",
+        "1 states generated, 0 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+        "Finished in _ at (_)",
+      ],
+    ],
+    [
+      "SetBoundSelection",
+      0,
+      [
+        "Starting... (_)",
+        "Computing initial states...",
+        "Finished computing initial states: 1 distinct state generated at _.",
+        "Model checking completed. No error has been found.",
+        "  Estimates of the probability that TLC did not check all reachable states",
+        "  because two distinct states had the same fingerprint:",
+        "  calculated (optimistic):  val = 5.4E-20",
+        "2 states generated, 1 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+        "The average outdegree of the complete state graph is 0 (minimum is 0, the maximum 0 and the 95th percentile is 0).",
+        "Finished in _ at (_)",
+      ],
+    ],
+    [
+      "SetBoundQuantifier",
+      75,
+      [
+        "Starting... (_)",
+        "Computing initial states...",
+        "Error: Attempted to construct a set with too many elements (>100).",
+        "Error: The error occurred when TLC was evaluating the nested",
+        "expressions at the following positions:",
+        "    The error call stack is empty.",
+        "",
+        "0 states generated, 0 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 0.",
+        "Finished in _ at (_)",
+      ],
+    ],
+    [
+      "SetBoundUnion",
+      75,
+      // Deviation from TLC: UnionValue#toString lets toSetEnum's WrongInvocationException through,
+      // where tla-ts prints the union's lazy form, as for UNION {Nat}.
+      [
+        "Starting... (_)",
+        "Computing initial states...",
+        "Error: Attempted to construct a set with too many elements (>100).",
+        "While working on the initial state:",
+        "x = UNION({1..60, 61..120})",
+        "",
+        "Error: TLC was unable to fingerprint.",
+        "",
+        "Fingerprint Stack Trace:",
+        "0) line 4, col 13 to line 4, col 34 of module SetBoundUnion",
+        "",
+        "Reason:",
+        "Attempted to construct a set with too many elements (>100).",
+        "1 states generated, 0 distinct states found, 0 states left on queue.",
+        "The depth of the complete state graph search is 1.",
+        "Finished in _ at (_)",
+      ],
+    ],
+  ] as const)("stops %s at TLC's set bound as TLC does", (name, code, lines) => {
+    const result = runCli("set-bound", name, ["-maxSetSize", "100"]);
+    expect(result.status).toBe(code);
+    expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
+  });
+
   it("names no temporal property when the counterexample a VIEW merges satisfies them all", () => {
     const result = runCli("cli-output", "ViewLasso");
     expect(result.status).toBe(13);
@@ -1112,6 +1269,21 @@ describe("the CLI reports results like TLC", () => {
     ]);
   });
 
+  it.each([
+    ["Clash", "line 3, col 9 to line 3, col 13"],
+    ["LetClash", "line 3, col 31 to line 3, col 35"],
+    ["Exempt", undefined],
+  ])("lints %s as SANY does", (name, location) => {
+    const output = runCliWith("sany-lint", ["-noTE", `${name}.tla`]).stdout;
+    const warning =
+      location === undefined
+        ? ""
+        : `${location} of module ${name}\n\nThe field name "phase" in the record constructor is identical to the existing definition or declaration\nnamed phase, located at line 2, col 10 to line 2, col 14 of module ${name}.\nThe field in the record will not take the value of the phase definition or declaration.\nIn TLA+, field names in records are strings, regardless of any similarly named declarations or definitions.\nTherefore, DOMAIN [phase |-> ...] = {"phase"} holds true.\n\n\n\n`;
+    expect(output.slice(output.indexOf("Semantic processing"), output.indexOf("Starting..."))).toBe(
+      `Semantic processing of module ${name}\nLinting of module ${name}\n${warning}`,
+    );
+  });
+
   it("reports the JVM's default offheap memory when it simulates or searches depth first", () => {
     expect(
       runCliWith("cli-output", ["-simulate", "num=1", "-seed", "7", "Success"]).stdout.split(
@@ -1286,6 +1458,62 @@ describe("the CLI reports results like TLC", () => {
   });
 });
 
+// TLC prints its banner, the files it parses, and the start of its search before it searches, so
+// a search that never ends, of x' = x + 1, still shows them where the run is stopped, as real TLC
+// shows them before its first progress line. The CLI's thread writes them as it prints them,
+// though the search holds the thread's event loop.
+describe("the CLI prints the start of a search that never ends as TLC does", () => {
+  const getRun = (next: string, variables = "x", init = "x = 0") => {
+    const directory = mkdtempSync(join(tmpdir(), "endless-"));
+    writeFileSync(
+      join(directory, "Endless.tla"),
+      `---- MODULE Endless ----\nEXTENDS Naturals\nVARIABLES ${variables}\nInit == ${init}\nNext == ${next}\n====\n`,
+    );
+    writeFileSync(join(directory, "Endless.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(process.execPath, [DIST_CLI, "-noGenerateSpecTE", "Endless.tla"], {
+      cwd: directory,
+      encoding: "utf8",
+      timeout: 8000,
+    });
+    rmSync(directory, { recursive: true });
+    return result;
+  };
+
+  it("prints the start before the run stops", () => {
+    const result = getRun("x' = x + 1");
+    expect(result.signal).toBe("SIGTERM");
+    expect(result.stdout).toContain("Semantic processing of module Endless\n");
+    expect(result.stdout).toMatch(/\nStarting\.\.\. \(.*\)\nComputing initial states\.\.\.\n/);
+  });
+
+  // The typed tier searches the 27 billion states of three counters faster than the interpreter,
+  // and prints its initial states, and its progress three seconds in, as TLC does.
+  it("prints the initial states and the progress of a long search on the typed tier", () => {
+    const result = getRun(
+      [
+        "\\/ x' = (x + 1) % 3000 /\\ UNCHANGED <<y, z>>",
+        "\\/ y' = (y + 1) % 3000 /\\ UNCHANGED <<x, z>>",
+        "\\/ z' = (z + 1) % 3000 /\\ UNCHANGED <<x, y>>",
+      ].join("\n        "),
+      "x, y, z",
+      "x = 0 /\\ y = 0 /\\ z = 0",
+    );
+    expect(result.signal).toBe("SIGTERM");
+    expect(result.stdout).toMatch(
+      /\nFinished computing initial states: 1 distinct state generated at \S+ \S+\.\n/,
+    );
+    expect(result.stdout).toMatch(
+      /\nProgress\(\d+\) at \S+ \S+: [\d,]+ states generated \([\d,]+ s\/min\), [\d,]+ distinct states found \([\d,]+ ds\/min\), [\d,]+ states left on queue\.\n/,
+    );
+  });
+
+  it("prints the end of a search that ends", () => {
+    const result = getRun("x < 3 /\\ x' = x + 1");
+    expect(result.status).toBe(11);
+    expect(result.stdout).toContain("Error: Deadlock reached.");
+  });
+});
+
 describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   const getPickLines = (output: string) => {
     const lines = output.split("\n");
@@ -1443,6 +1671,8 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
     },
   );
 
+  // The coverage estimates each variable's distinct values from TLC's fingerprints of them, so a
+  // fixed polynomial keeps the estimate from depending on the one the run draws.
   it("counts the successors TLC generates again to find the action of a step in the coverage", () => {
     const result = runCliWith(
       "tlc-ext",
@@ -1468,6 +1698,18 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
       "<Ask line 11, col 1 to line 11, col 3 of module PickAsk>: 7:7",
       "  line 11, col 8 to line 11, col 27 of module PickAsk: 7",
       "  |line 11, col 22 to line 11, col 26 of module PickAsk: 5",
+    ]);
+  });
+
+  it("estimates fewer distinct values of a variable where two of their fingerprints share a register, as TLC does", () => {
+    const result = runCliWith(
+      "tlc-ext",
+      ["PickAsk.tla", "-coverage", "1", "-fp", "39"],
+      "y\n".repeat(7),
+    );
+    expect(getCoverageLines(result.stdout).slice(0, 2)).toEqual([
+      "<x line 4, col 11 to line 4, col 11 of module PickAsk>: 2",
+      "<y line 4, col 14 to line 4, col 14 of module PickAsk>: 1",
     ]);
   });
 
@@ -1714,7 +1956,10 @@ describe("the CLI takes several specs and globs", () => {
       "Checking Lassos.tla with Lassos.cfg",
       "Checking LivenessError.tla with LivenessError.cfg",
       "Checking NoNext.tla with NoNext.cfg",
+      "Checking PrefixProduct.tla with PrefixProduct.cfg",
       "Checking RebuildFailure.tla with RebuildFailure.cfg",
+      "Checking RecursiveSectionLevel.tla with RecursiveSectionLevel.cfg",
+      "Checking Redefined.tla with Redefined.cfg",
       "Checking SafetyProperty.tla with SafetyProperty.cfg",
       "Checking Success.tla with Success.cfg",
       "Checking Undefined.tla with Undefined.cfg",
@@ -2350,6 +2595,28 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
   });
 });
 
+// TLC overflows Sum's recursion of 1,000, which Node's main thread holds, so the CLI checks a spec
+// there.
+describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC does", () => {
+  const runBuiltCli = (args: string[]) =>
+    spawnSync(process.execPath, [join(import.meta.dirname, "../../dist/cli.js"), ...args], {
+      cwd: join(FIXTURES, "cli-stack"),
+      encoding: "utf8",
+    });
+
+  it("checks a recursion that TLC's stack holds", () => {
+    const result = runBuiltCli(["Sum.tla"]);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
+  });
+
+  it("reports a recursion deeper than its own stack holds as TLC reports an overflow", () => {
+    const result = runBuiltCli(["Sum.tla", "-config", "Overflow.cfg"]);
+    expect(result.stdout).toContain("Error: This was a Java StackOverflowError.");
+    expect(result.status).toBe(255);
+  });
+});
+
 describe("the CLI prints a file it parses through a link or an unnormalized path, as TLC's ParseUnit#parseFile does", () => {
   const ODD_DIRECTORY = "dir with space%é\u00a0#";
   const createFiles = () => {
@@ -2726,11 +2993,12 @@ describe("the CLI takes -checkpoint only where it writes no checkpoint", () => {
 });
 
 describe("the CLI reports a stack overflow while it prints a trace and keeps the verdict, as TLC does", () => {
-  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 15,000 tuples deep", () => {
+  // TLC's search holds states nested 3,000 tuples deep, which its printer overflows.
+  it("prints the counts and exits 12 when -difftrace overflows comparing states nested 3,000 tuples deep", () => {
     const directory = mkdtempSync(join(tmpdir(), "deep-difftrace-"));
     writeFileSync(
       join(directory, "M.tla"),
-      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(500)}x${" >>".repeat(500)}\nInv == y < 30\n====\n`,
+      `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == y' = y + 1 /\\ x' = ${"<< ".repeat(100)}x${" >>".repeat(100)}\nInv == y < 30\n====\n`,
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
     const result = spawnSync(

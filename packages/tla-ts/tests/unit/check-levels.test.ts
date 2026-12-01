@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { check } from "../../src";
+import { check, parseModule } from "../../src";
 import { createSanyError, createSemanticError } from "../../src/errors";
 import { SANY_STANDARD_MODULES } from "../../src/sany/modules";
 
@@ -48,6 +48,34 @@ describe("level checking matches SANY", () => {
       );
     },
   );
+
+  // A string's code units as a tuple, as a compiled program writes a long one, has more elements
+  // than a call's arguments can spread.
+  // SANY gives every member of a recursive section the parameters of its RECURSIVE operators, as
+  // nodes: X's own i weighs on X, which applies R, so TLC rejects X(x') in an invariant, but G's i,
+  // another parameter of the same name, doesn't, so TLC checks G(x').
+  const getSectionSpec = (invariant: string) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE R(_)\nX(i) == LET RECURSIVE Q(_)\n            Q(k) == IF k = 0 THEN i ELSE Q(k - 1)\n        IN R(1)\nR(n) == IF n = 0 THEN 0 ELSE R(n - 1)\nG(i) == R(1)\nInv == ${invariant}(x') = 0\nInit == x = 0\nNext == x' = x\n====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+
+  it("weighs a formal that a recursive section's member names on its own definition, as TLC does", async () => {
+    await expect(getSectionSpec("X")).rejects.toThrow(
+      "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+    );
+  });
+
+  it("weighs no formal of the same name that a recursive section's member can't name, as TLC does", async () => {
+    expect((await getSectionSpec("G")).status).toBe("success");
+  });
+
+  it("levels a tuple of half a million elements", async () => {
+    const result = await checkDefinition(
+      `<<${Array.from({ length: 500_000 }, () => "1").join(", ")}>>`,
+    );
+    expect(result.status).toBe("success");
+  });
 
   it("levels an EXCEPT with 60,000 updates in linear time", async () => {
     expect(
@@ -1354,6 +1382,19 @@ describe("level checking matches SANY", () => {
         },
       ]),
     );
+  });
+
+  it("levels an operator that a builtin replaced by its TLA+, as SANY does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, IOUtils\nVARIABLE x\nInv == IF x = 5 THEN Serialize(x\', "f", [format |-> "NDJSON"]) = 0 ELSE TRUE\nInit == x = 0\nNext == x\' = x\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      loadModule: (name) =>
+        name === "IOUtils"
+          ? "---- MODULE IOUtils ----\nLOCAL INSTANCE Integers\nSerialize(value, dest, options) ==\n  CHOOSE r \\in [exitValue : Int, stdout : STRING, stderr : STRING] : TRUE\n===="
+          : undefined,
+    });
+    expect(result.distinctStates).toBe(1);
   });
 
   it("rejects an argument above the level an instantiated operator allows, naming it like SANY", async () => {
@@ -3381,6 +3422,100 @@ describe("level checking matches SANY", () => {
           `In evaluation, the identifier x is either undefined or not an operator.\n${identifier} of module M`,
         ]);
       },
+    );
+  });
+});
+
+// Tool.getLevelBound reads through every definition that a formula calls, which a check reads once
+// each, those it calls first, so that a long chain of calls takes no deeper stack than one does.
+describe("read the level bound of a long chain of calls, as TLC does", () => {
+  const getChain = (length: number, bound: number) =>
+    [
+      "---- MODULE Chain ----",
+      "EXTENDS Naturals",
+      "VARIABLE x",
+      "D1(a) == a",
+      ...Array.from(
+        { length: length - 1 },
+        (_, index) => `D${index + 2}(a) == IF a = 0 THEN 0 ELSE D${index + 1}(a)`,
+      ),
+      `Init == x = D${length}(0)`,
+      "Next == UNCHANGED x",
+      "Spec == Init /\\ [][Next]_x",
+      `Bounded == x = ${bound}`,
+      "====",
+    ].join("\n");
+  const checkChain = (bound: number) =>
+    check({
+      source: getChain(1000, bound),
+      config: "SPECIFICATION Spec\nINVARIANT Bounded",
+      onPrint: () => {},
+    });
+
+  it("agrees with TLC on a chain of 1,000 calls", async () => {
+    expect(await checkChain(0)).toMatchObject({ status: "success", distinctStates: 1 });
+  });
+
+  it("rejects another result", async () => {
+    expect(await checkChain(1)).toMatchObject({
+      status: "invariant-violation",
+      violation: { name: "Bounded" },
+    });
+  });
+});
+
+describe("levels the constant definitions before a prepared module's other units as the full checks do", () => {
+  const checkPrepared = (assumption: string) => {
+    const text = `---- MODULE Tree ----\nEXTENDS Naturals\nInc(a) == a + 1\nTwice(a) == LET b == Inc(a) IN Inc(b)\nVARIABLE x\nInit == x = Twice(0)\nNext == x' = IF x < 6 THEN Twice(x) ELSE x\nASSUME ${assumption}\n====`;
+    return check({
+      source: "---- MODULE M ----\nEXTENDS Tree\n====",
+      config: "INIT Init\nNEXT Next",
+      preparedModules: [
+        { name: "Tree", text, tokens: [], module: parseModule(text), levels: undefined },
+      ],
+    });
+  };
+
+  it("checks the steps that apply them", async () => {
+    const result = await checkPrepared("Twice(1) = 3");
+    expect([result.status, result.distinctStates]).toEqual(["success", 3]);
+  });
+
+  it("gives their applications the levels of their arguments", async () => {
+    await expect(checkPrepared("Twice(x) = 2")).rejects.toThrow(
+      "Level error: assumptions must be level 0 (Constant), \nbut this one has level 1.",
+    );
+  });
+});
+
+describe("levels a prepared module's constant definitions up to one that passes an operator as the full checks do", () => {
+  const checkPrepared = (assumption: string) => {
+    const library = "---- MODULE Library ----\nEXTENDS Naturals\nInc(a) == a + 1\n====";
+    const text = `---- MODULE Tree ----\nEXTENDS Library\nTwice(a) == LET b == Inc(a) IN Inc(b)\nApplyTo(F(_), a) == F(a)\nThrice(a) == Inc(ApplyTo(Twice, a))\nVARIABLE x\nInit == x = Thrice(0)\nNext == x' = IF x < 9 THEN Thrice(x) ELSE x\nASSUME ${assumption}\n====`;
+    return check({
+      source: "---- MODULE M ----\nEXTENDS Tree\n====",
+      config: "INIT Init\nNEXT Next",
+      preparedModules: [
+        {
+          name: "Library",
+          text: library,
+          tokens: [],
+          module: parseModule(library),
+          levels: undefined,
+        },
+        { name: "Tree", text, tokens: [], module: parseModule(text), levels: undefined },
+      ],
+    });
+  };
+
+  it("checks the steps that apply them and those after them", async () => {
+    const result = await checkPrepared("ApplyTo(Twice, 1) = 3");
+    expect([result.status, result.distinctStates]).toEqual(["success", 3]);
+  });
+
+  it("gives the applications of those after them the levels of their arguments", async () => {
+    await expect(checkPrepared("Thrice(x) = 3")).rejects.toThrow(
+      "Level error: assumptions must be level 0 (Constant), \nbut this one has level 1.",
     );
   });
 });

@@ -18,7 +18,7 @@ const getReport = (modules: Record<string, string>, options?: SanyReportOptions)
     join(directory, `${Object.keys(modules)[0]}.tla`),
     (name) => (name in modules ? readFileSync(join(directory, `${name}.tla`), "utf8") : undefined),
     options,
-  );
+  ).analyze();
   return { text: report.text, isFailed: report.isFailed };
 };
 
@@ -1826,6 +1826,21 @@ Spec == Init /\\ [][Next]_x
     expect(report.isFailed).toBe(false);
   });
 
+  // OpDefNode.setParams gives the operator its definition's parameters before SANY generates the
+  // body, so the body's call to the operator knows which argument is an operator. tla-ts reports
+  // the operator parameter that the RECURSIVE declaration doesn't declare, which TLC misses.
+  it("takes an operator that a recursive operator passes to itself", () => {
+    const getRecursive = (argument: string) =>
+      getReport({
+        M: `---- MODULE M ----\nEXTENDS Naturals\nRECURSIVE F(_, _)\nF(Op(_, _), n) == IF n = 0 THEN 0 ELSE F(${argument}, n - 1)\n====\n`,
+      });
+    const arityError = "Definition of F has different arity than its RECURSIVE declaration.";
+    const argumentError = "Argument number 1 to operator 'F' \nshould be a 2-parameter operator.\n";
+    expect(getRecursive("Op").text).toContain(arityError);
+    expect(getRecursive("Op").text).not.toContain(argumentError);
+    expect(getRecursive("Op(n, n)").text).toContain(argumentError);
+  });
+
   it("takes the parentheses of an operator's only argument for the operator's own", () => {
     const report = getReport({
       M: "---- MODULE M ----\nF(y) == y\nOp(G(_)) == G(1)\nA == Op(F)\n====\n",
@@ -1949,6 +1964,22 @@ Spec == Init /\\ [][Next]_x
     expect(
       report.text.match(/line \d+, col \d+ to line \d+, col \d+ of module Fields\n\nThe field/g),
     ).toEqual(["line 6, col 7 to line 6, col 9 of module Fields\n\nThe field"]);
+  });
+
+  it("defers its checks for a clashing field whose domain a field of Int exempts, as SANY warns of nothing", () => {
+    const modules = {
+      IntField:
+        "---- MODULE IntField ----\nEXTENDS Integers\nVARIABLE q\nMsgs == [q : Int]\nInit == q = [q |-> 0]\n====\n",
+    };
+    expect(getReport(modules)).toEqual({ text: "", isFailed: false });
+    const directory = mkdtempSync(join(tmpdir(), "sany-report-"));
+    directories.push(directory);
+    writeFileSync(join(directory, "IntField.tla"), modules.IntField);
+    expect(
+      getSanyReport(join(directory, "IntField.tla"), (name) =>
+        name === "IntField" ? modules.IntField : undefined,
+      ).isAcceptable,
+    ).toBe(true);
   });
 
   it("reports a circular dependency as a fatal error", () => {

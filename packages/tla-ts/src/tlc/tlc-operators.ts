@@ -25,18 +25,15 @@ import {
 import { createActionRecord, createTlcRecord, setTlcValue } from "./tlcext-operators";
 import { getRandomElement } from "./random";
 import {
-  addBoundedElement,
   ANY_SET,
   createFunction,
   createSet,
   createSortedFunction,
   createTuple,
-  createWrittenFunction,
+  combineFunctions,
   formatNormalizedCopies,
   formatValue,
   getSequenceElements,
-  getWrittenPairs,
-  isEqualLikeTlc,
   isFunctionValue,
   normalizeDeeply,
   setCostModel,
@@ -245,15 +242,7 @@ export const createTlcOperators = (
     const right = isFunctionValue(rightValue) ? toFunctionRecord(rightValue) : undefined;
     if (!left) throw createModuleArgumentError("first", "@@", "function", leftValue);
     if (!right) throw createModuleArgumentError("second", "@@", "function", rightValue);
-    const leftPairs = getWrittenPairs(left);
-    const pairs: [Value, Value][] = [];
-    leftPairs.forEach((pair) => addBoundedElement(pairs, pair));
-    getWrittenPairs(right).forEach((pair) => {
-      if (!leftPairs.some((leftPair) => isEqualLikeTlc(pair[0], leftPair[0]))) {
-        addBoundedElement(pairs, pair);
-      }
-    });
-    return createWrittenFunction(pairs);
+    return combineFunctions(left, right);
   }),
   defineOperator("ToString", 1, (args) =>
     rankString(formatValue(getValue(args, 0, "ToString"), true)),

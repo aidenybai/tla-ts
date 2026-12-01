@@ -1,0 +1,322 @@
+import { ArrowsOutSimple, Minus } from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { cn } from "cn";
+import { createPartsContext } from "@/lib/utils";
+import { compilations } from "virtual:compilations";
+import { examples } from "virtual:site-data";
+import type { Precompiled } from "@/lib/compilation";
+import { getHighlightColors } from "@/lib/highlight-colors";
+import { startJsTlaWorker } from "@/lib/js-tla-worker";
+import { getLineMarks } from "@/lib/line-marks";
+import { getOutputRows, getRunLines } from "@/lib/output-rows";
+import type { RunResult } from "@/lib/run-worker";
+import type { SearchState } from "@/lib/search";
+import type { Source } from "@/lib/site-data";
+import { useRun } from "@/hooks/use-run";
+import { useSearchPath } from "@/hooks/use-search-path";
+import { Maze } from "./maze";
+import { MazeReplay } from "./maze-replay";
+import { Code } from "./code";
+import { Button } from "@/components/ui/button";
+import { ToggleGroup } from "@/components/ui/toggle-group";
+import { Verdict } from "./verdict";
+
+const VIEWS = ["typescript", "tla"] as const;
+
+type View = (typeof VIEWS)[number];
+
+interface ExampleState {
+  example: (typeof examples)[number];
+  // The example's TLA+, once its compilation has loaded.
+  tla: Source | undefined;
+  view: View;
+  setView: (view: View) => void;
+  isRunning: boolean;
+  // Whether TLA-ts has run.
+  hasRun: boolean;
+  // Whether the reader has reached the heart, which the run button then asks to be pressed for.
+  isBugFound: boolean;
+  findBug: () => void;
+  isPreviewHidden: boolean;
+  setIsPreviewHidden: (isHidden: boolean) => void;
+  result: RunResult | undefined;
+  path: SearchState[];
+  hoverState: (stateId: string | undefined) => void;
+  run: () => void;
+}
+
+const exampleContext = createPartsContext<ExampleState>("Example.Root");
+
+interface RootProps {
+  children: ReactNode;
+}
+
+const ExampleRoot = (props: RootProps) => {
+  const runner = useRun();
+  const example = examples[0];
+  const [view, setView] = useState<View>("typescript");
+  const [hasRun, setHasRun] = useState(false);
+  const [isBugFound, setIsBugFound] = useState(false);
+  const [isPreviewHidden, setIsPreviewHidden] = useState(false);
+  // The example's TLA+ loads apart from the page, as the playground loads a file's.
+  const [compiled, setCompiled] = useState<Precompiled>();
+  // A run starts once the example's compilation has loaded.
+  const [isRunWaiting, setIsRunWaiting] = useState(false);
+  const isRunning = runner.isRunning || isRunWaiting;
+  const result = isRunning ? undefined : runner.result;
+  const [hoveredStateId, setHoveredStateId] = useState<string>();
+  const path = useSearchPath(result?.search, hoveredStateId);
+  useEffect(() => {
+    void compilations[example.fileName]?.().then(setCompiled);
+  }, [example]);
+  useEffect(() => {
+    if (!isRunWaiting || compiled === undefined) return;
+    setIsRunWaiting(false);
+    runner.run({
+      source: compiled.compilation.tla,
+      config: compiled.compilation.config,
+      modules: compiled.compilation.modules,
+      isSearchShown: true,
+      typescript: { source: example.typescript.code, fileName: example.fileName },
+    });
+  }, [isRunWaiting, compiled, example, runner]);
+  // A run shows where it ended in the TLA+.
+  const run = () => {
+    setHasRun(true);
+    setView("tla");
+    setIsPreviewHidden(false);
+    setIsRunWaiting(true);
+  };
+  useEffect(() => {
+    const handleShortcut = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
+      event.preventDefault();
+      if (!isRunning) run();
+    };
+    addEventListener("keydown", handleShortcut);
+    return () => removeEventListener("keydown", handleShortcut);
+  });
+  return (
+    <exampleContext.PartsContext
+      value={{
+        example,
+        tla: compiled?.tla,
+        view,
+        setView,
+        isRunning,
+        hasRun,
+        isBugFound,
+        findBug: () => setIsBugFound(true),
+        isPreviewHidden,
+        setIsPreviewHidden,
+        result,
+        path,
+        hoverState: setHoveredStateId,
+        run,
+      }}
+    >
+      <div
+        // The checker takes seconds to load, so it starts as a pointer or the focus reaches the
+        // example, ahead of the run. A touch comes with the tap, too late to help.
+        onPointerEnter={(event) => event.pointerType === "mouse" && startJsTlaWorker()}
+        onFocus={startJsTlaWorker}
+        data-example
+        // The card is wider than the column it sits in, for a board large enough to play on.
+        className="relative flex flex-col gap-3 sm:-mx-3"
+      >
+        {props.children}
+      </div>
+    </exampleContext.PartsContext>
+  );
+};
+
+const ExampleHint = () => {
+  const state = exampleContext.useParts();
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "pointer-events-none absolute right-4 bottom-full flex rotate-3 max-sm:hidden items-end gap-1 font-hand text-2xl text-muted-foreground transition-opacity duration-200 ease-out",
+        state.hasRun && "opacity-0",
+      )}
+    >
+      <span className="mb-3">Click me!</span>
+      <svg
+        viewBox="0 0 40 40"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="size-10 -scale-y-100"
+      >
+        <path d="M3 32 C 16 36, 28 28, 30 6" />
+        <path d="M23 13 L30 5 L36 14" />
+      </svg>
+    </span>
+  );
+};
+
+const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
+
+interface SourceProps {
+  children?: ReactNode;
+}
+
+const ExampleSource = (props: SourceProps) => {
+  const state = exampleContext.useParts();
+  const example = state.example;
+  const tla = state.tla;
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const failingLine = state.result?.notes.find((note) => note.tone === "danger")?.line;
+  // A run's verdict is on a line that may be below the fold of the code.
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const line = scroller?.querySelector<HTMLElement>(`[data-line="${failingLine}"]`);
+    if (!scroller || !line || state.view !== "tla") return;
+    scroller.scrollTo({ top: line.offsetTop - scroller.clientHeight / 2 });
+  }, [failingLine, state.view]);
+  // Each declaration is marked on the model's line for it: a function on its action or check, and
+  // any other on Init. The definitions it compiles to fold away with the rest of JS.tla's code.
+  const lineMarks = useMemo(() => {
+    const code = tla?.code ?? "";
+    return getLineMarks(
+      code.split("\n"),
+      example.sourceMarks.flatMap((mark) => {
+        const start = [mark.name, "Init"]
+          .map((name) => code.search(new RegExp(`^${name}(?:\\(.*\\))? ==`, "m")))
+          .find((found) => found !== -1);
+        if (start === undefined) return [];
+        const end = code.indexOf("\n", start);
+        return { name: mark.name, start, end: end === -1 ? code.length : end };
+      }),
+    );
+  }, [example, tla]);
+  const sourceLineMarks = useMemo(
+    () => getLineMarks(example.typescript.code.split("\n"), example.sourceMarks),
+    [example],
+  );
+  const colors = useMemo(
+    () => getHighlightColors(example.sourceMarks.map((mark) => mark.name)),
+    [example],
+  );
+  // The TLA+ shows once it has loaded, and the TypeScript until then.
+  const isCompiled = state.view === "tla" && tla !== undefined;
+  // A run's marks are on the TLA+, so the game and the TypeScript show none of them.
+  const result = isCompiled ? state.result : undefined;
+  const rows = useMemo(
+    () =>
+      getOutputRows({
+        lines: tla?.lines ?? [],
+        lineMarks,
+        source: example.typescript.code,
+        sourceMarks: example.sourceMarks,
+        openFolds,
+        pinnedLines: getRunLines(result),
+      }),
+    [example, tla, lineMarks, openFolds, result],
+  );
+  return (
+    <div className="w-full">
+      <Code.Root
+        source={isCompiled ? tla : example.typescript}
+        rows={isCompiled ? rows : undefined}
+        onToggleFold={(name) => setOpenFolds((open) => open.symmetricDifference(new Set([name])))}
+        lineMarks={isCompiled ? lineMarks : sourceLineMarks}
+        colors={colors}
+        activeLine={result?.activeLine}
+        notes={result?.notes}
+        search={result?.search}
+        path={isCompiled ? state.path : undefined}
+        onHoverState={state.hoverState}
+      >
+        <Code.Header>
+          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
+            <ToggleGroup.Root
+              label="View"
+              value={state.view}
+              isDisabled={state.isRunning}
+              onValueChange={(value) =>
+                state.setView(VIEWS.find((view) => view === value) ?? "typescript")
+              }
+              className="mr-1 -ml-1.5 rounded-lg"
+            >
+              <ToggleGroup.Item value="typescript" className={VIEW_ITEM_CLASS_NAME}>
+                TypeScript
+              </ToggleGroup.Item>
+              <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
+                TLA+
+              </ToggleGroup.Item>
+            </ToggleGroup.Root>
+            {state.result && <Verdict result={state.result} />}
+          </output>
+          <Code.Run
+            isRunning={state.isRunning}
+            isDone={state.result !== undefined}
+            isSuggested={state.isBugFound && !state.hasRun}
+            onRun={state.run}
+          />
+        </Code.Header>
+        {props.children}
+        <div
+          ref={scrollRef}
+          className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
+        >
+          <Code.Content />
+        </div>
+      </Code.Root>
+    </div>
+  );
+};
+
+// The game the reader plays, over the code's corner, which a run takes over to play the check out.
+const ExamplePreview = () => {
+  const state = exampleContext.useParts();
+  const isHidden = state.isPreviewHidden;
+  const search = state.result?.search;
+  return (
+    <div
+      className={cn(
+        "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
+        isHidden ? "sm:w-26" : "sm:w-52",
+      )}
+    >
+      <Button
+        aria-expanded={!isHidden}
+        onClick={() => state.setIsPreviewHidden(!isHidden)}
+        className={cn(
+          "h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs not-disabled:active:scale-none max-sm:hidden",
+          isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
+        )}
+      >
+        Preview
+        {isHidden ? <ArrowsOutSimple /> : <Minus />}
+      </Button>
+      <div
+        className={cn(
+          "grid transition-[grid-template-rows,visibility] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),linear] motion-reduce:transition-none",
+          isHidden ? "sm:invisible sm:grid-rows-[5.95rem_0fr]" : "grid-rows-[5.95rem_1fr]",
+        )}
+      >
+        <div className="row-span-2 min-h-0 overflow-hidden">
+          <div
+            className={cn(
+              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0",
+              isHidden && "sm:scale-50",
+            )}
+          >
+            {search ? <MazeReplay search={search} /> : <Maze onBugFound={state.findBug} />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const Example = {
+  Root: ExampleRoot,
+  Hint: ExampleHint,
+  Source: ExampleSource,
+  Preview: ExamplePreview,
+};
