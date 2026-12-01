@@ -78,6 +78,18 @@ describe("liveness matches TLC", () => {
     expect([result.generatedStates, result.distinctStates]).toEqual([92, 36]);
   });
 
+  it("finds the liveness violation in SccResizeLiveness with the seed and polynomial of TLC's Github1523Test", async () => {
+    const result = await checkFixture("github1523", "SccResizeLiveness", "SccResizeLiveness", {
+      seed: 1n,
+      fingerprintPolynomial: 7,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "liveness-violation",
+      97,
+      96,
+    ]);
+  });
+
   it("evaluates a fairness check that prints on each step, as TLC does", async () => {
     const printed: string[] = [];
     await check({
