@@ -493,4 +493,25 @@ describe("check matches TLC 1.7.4", () => {
       ]);
     },
   );
+
+  it('locates the definition of :> in TLC 1.7.4\'s TLC, which has no note on TLCGet("all"), as SANY 1.7.4 does', async () => {
+    await expect(
+      check({
+        source:
+          "---- MODULE M ----\nEXTENDS TLC\na :> b == a\nVARIABLE x\nInit == x = 0\nNext == x' = x\n====",
+        config: "INIT Init\nNEXT Next",
+        version: "1.7.4",
+      }),
+    ).rejects.toMatchObject({
+      sany: {
+        warnings: [
+          {
+            location: "line 3, col 1 to line 3, col 11 of module M",
+            message:
+              "Multiple declarations or definitions for symbol :>.  \nThis duplicates the one at line 78, col 1 to line 78, col 27 of module TLC.",
+          },
+        ],
+      },
+    });
+  });
 });

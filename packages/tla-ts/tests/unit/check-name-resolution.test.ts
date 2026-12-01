@@ -3400,6 +3400,23 @@ describe("name resolution matches SANY", () => {
       ],
     ],
     [
+      "an operator of TLC below its comment on TLCGet",
+      "EXTENDS TLC\na :> b == a",
+      [
+        {
+          location: "line 3, col 1 to line 3, col 11 of module M",
+          message: "Operator :> already defined or declared.",
+        },
+      ],
+      [
+        {
+          location: "line 3, col 1 to line 3, col 11 of module M",
+          message:
+            "Multiple declarations or definitions for symbol :>.  \nThis duplicates the one at line 83, col 1 to line 83, col 27 of module TLC.",
+        },
+      ],
+    ],
+    [
       "a built-in operator",
       "BOOLEAN == 1",
       [
