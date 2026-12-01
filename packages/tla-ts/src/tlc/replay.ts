@@ -1451,13 +1451,13 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
 ) => {
   if (actions.some((action) => LITERAL_KINDS.has(action.expression.kind))) return;
   const coverage = environment.coverage;
-  actions.forEach((action) => {
+  for (const action of actions) {
     const successors: Value[][] = [];
     const node = action.node ?? -1;
     walkSuccessors(action, node, state, environment, (next) => successors.push(next));
     if (coverage && node !== -1) coverage.primary[node] += successors.length;
     successors.forEach((successor) => onState(successor, action));
-  });
+  }
 };
 
 export const walkSuccessors = (
@@ -1496,7 +1496,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       return;
     }
     if (expression.kind === "Tuple") {
-      expression.elements.forEach((element) => collectUnchanged(element, scope));
+      for (const element of expression.elements) collectUnchanged(element, scope);
       return;
     }
     if (expression.kind !== "Identifier") return;
@@ -1547,12 +1547,12 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
         collect(expression.alternative, scope, visited);
         return;
       case "Case":
-        expression.arms.forEach((arm) => collect(arm.body, scope, visited));
+        for (const arm of expression.arms) collect(arm.body, scope, visited);
         if (expression.other) collect(expression.other, scope, visited);
         return;
       case "And":
       case "Or":
-        expression.operands.forEach((operand) => collect(operand, scope, visited));
+        for (const operand of expression.operands) collect(operand, scope, visited);
         return;
       case "Exists":
       case "Forall":
@@ -1572,7 +1572,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       case "Apply": {
         if (expression.kind === "Apply") {
           if (expression.operator === "=>") {
-            expression.args.forEach((argument) => collect(argument, scope, visited));
+            for (const argument of expression.args) collect(argument, scope, visited);
             return;
           }
           if (expression.operator === "=" || expression.operator === "\\in") {
@@ -1611,6 +1611,6 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       }
     }
   };
-  actions.forEach((action) => collect(action.expression, action.scope, new Set()));
+  for (const action of actions) collect(action.expression, action.scope, new Set());
   return ranges.flatMap((expression) => expression.location.range ?? []);
 };

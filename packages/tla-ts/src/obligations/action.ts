@@ -232,13 +232,15 @@ const getOcamlHash = (text: string) => {
 
 const getHashtblKeys = (names: string[]) => {
   let buckets: string[][] = Array.from({ length: 16 }, () => []);
-  names.forEach((name, index) => {
+  for (let index = 0; index < names.length; index++) {
+    const name = names[index];
+
     buckets[getOcamlHash(name) & (buckets.length - 1)].unshift(name);
-    if (index + 1 <= buckets.length * 2) return;
+    if (index + 1 <= buckets.length * 2) continue;
     const resized: string[][] = Array.from({ length: buckets.length * 2 }, () => []);
-    buckets.flat().forEach((key) => resized[getOcamlHash(key) & (resized.length - 1)].push(key));
+    for (const key of buckets.flat()) resized[getOcamlHash(key) & (resized.length - 1)].push(key);
     buckets = resized;
-  });
+  }
   return buckets.flat();
 };
 

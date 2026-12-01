@@ -157,8 +157,13 @@ export const writeMarshaled = (value: OcamlValue) => {
   };
   write(value);
   const header = new DataView(new ArrayBuffer(HEADER_SIZE));
-  [MAGIC_NUMBER_SMALL, bytes.length, objectCount, words32, words64].forEach((field, index) =>
-    header.setUint32(index * 4, field),
-  );
+  for (const [index, field] of [
+    MAGIC_NUMBER_SMALL,
+    bytes.length,
+    objectCount,
+    words32,
+    words64,
+  ].entries())
+    header.setUint32(index * 4, field);
   return new Uint8Array([...new Uint8Array(header.buffer), ...bytes]);
 };

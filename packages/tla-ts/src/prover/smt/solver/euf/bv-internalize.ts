@@ -379,11 +379,13 @@ export abstract class BvInternalize extends ThSolver {
     const thVar = (this.expr2enode(expr) as Enode).getThVar(this.id);
     const bits = this.bits[thVar];
     if (bits.length > 0) {
-      bitExprs.forEach((bitExpr, index) => {
+      for (let index = 0; index < bitExprs.length; index++) {
+        const bitExpr = bitExprs[index];
+
         const lit = ctx.internalize(bitExpr, false, false);
         this.addClause([lit ^ 1, bits[index]]);
         this.addClause([lit, bits[index] ^ 1]);
-      });
+      }
       return;
     }
     for (const bitExpr of bitExprs) this.addBit(thVar, ctx.internalize(bitExpr, false, false));

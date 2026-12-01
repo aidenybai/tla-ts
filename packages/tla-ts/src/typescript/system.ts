@@ -70,12 +70,14 @@ export const createMemorySystem = (
   const entries = new Map([["/", { files: new Set<string>(), directories: new Set<string>() }]]);
   for (const path of texts.keys()) {
     const segments = path.split("/").slice(1);
-    segments.forEach((segment, index) => {
+    for (let index = 0; index < segments.length; index++) {
+      const segment = segments[index];
+
       const directory = `/${segments.slice(0, index).join("/")}`;
       const parent = entries.get(directory) ?? { files: new Set(), directories: new Set() };
       entries.set(directory, parent);
       (index === segments.length - 1 ? parent.files : parent.directories).add(segment);
-    });
+    }
   }
   const resolveFromRoot = (path: string) => joinPath("/", path);
   return {

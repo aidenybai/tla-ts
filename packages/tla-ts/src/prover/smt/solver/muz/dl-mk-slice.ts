@@ -48,18 +48,18 @@ export class MkSlice implements RuleTransformerPlugin {
   private initVarsOf(atom: number, isOutput: boolean, isNegTail: boolean) {
     const manager = this.context.manager;
     const slice = this.getPredicateSlice(manager.decls[atom]);
-    manager.getArgs(atom).forEach((arg, index) => {
+    for (const [index, arg] of manager.getArgs(atom).entries()) {
       if (isNegTail) slice[index] = false;
       if (manager.kinds[arg] !== KIND_VAR) {
         slice[index] = false;
-        return;
+        continue;
       }
       const varIndex = manager.values[arg];
       this.addVar(varIndex);
       if (isOutput) this.output[varIndex] = true;
       else this.input[varIndex] = true;
       this.isVarSliceable[varIndex] = this.isVarSliceable[varIndex] && slice[index];
-    });
+    }
   }
 
   private initVars(rule: Rule) {
@@ -115,9 +115,13 @@ export class MkSlice implements RuleTransformerPlugin {
 
   private addFreeVars(result: Set<number>, expr: number) {
     const manager = this.context.manager;
-    getFreeVarSorts(manager, expr, manager.freeVarBounds[expr]).forEach((sort, index) => {
+    for (const [index, sort] of getFreeVarSorts(
+      manager,
+      expr,
+      manager.freeVarBounds[expr],
+    ).entries()) {
       if (sort !== undefined) result.add(index);
-    });
+    }
   }
 
   private filterUniqueVars(rule: Rule) {
@@ -159,16 +163,16 @@ export class MkSlice implements RuleTransformerPlugin {
     const manager = this.context.manager;
     let isChanged = false;
     const slice = this.getPredicateSlice(manager.decls[atom]);
-    manager.getArgs(atom).forEach((arg, index) => {
+    for (const [index, arg] of manager.getArgs(atom).entries()) {
       if (
         manager.kinds[arg] !== KIND_VAR ||
         this.isVarSliceable[manager.values[arg]] ||
         !slice[index]
       )
-        return;
+        continue;
       slice[index] = false;
       isChanged = true;
-    });
+    }
     return isChanged;
   }
 
@@ -179,11 +183,11 @@ export class MkSlice implements RuleTransformerPlugin {
     for (let index = 0; index < rule.uninterpretedSize; index++) {
       const atom = rule.tail[index];
       const slice = this.getPredicateSlice(manager.decls[atom]);
-      manager.getArgs(atom).forEach((arg, argIndex) => {
-        if (manager.kinds[arg] === KIND_VAR || !slice[argIndex]) return;
+      for (const [argIndex, arg] of manager.getArgs(atom).entries()) {
+        if (manager.kinds[arg] === KIND_VAR || !slice[argIndex]) continue;
         slice[argIndex] = false;
         isChanged = true;
-      });
+      }
     }
     this.filterUniqueVars(rule);
     const used = new Set<number>();
@@ -324,9 +328,11 @@ export class MkSlice implements RuleTransformerPlugin {
         const result = varSubst.apply(entry.result, subst);
         oldInterp.insertEntry(args, result);
         manager.decRef(result);
-        args.forEach((arg, index) => {
+        for (let index = 0; index < args.length; index++) {
+          const arg = args[index];
+
           if (!slice[index]) manager.decRef(arg);
-        });
+        }
       }
       oldModel.registerFunc(predicate, oldInterp);
     }

@@ -142,12 +142,13 @@ export interface Limits {
   memoryBytes?: number;
 }
 
-const copyIncludes = (test: SuiteTest, directory: string) =>
-  (test.metadata.includes ?? []).forEach((include) => {
+const copyIncludes = (test: SuiteTest, directory: string) => {
+  for (const include of test.metadata.includes ?? []) {
     const target = join(directory, include);
     mkdirSync(dirname(target), { recursive: true });
     cpSync(join(dirname(test.path), include), target, { recursive: true });
-  });
+  }
+};
 
 interface Run {
   command: string[];

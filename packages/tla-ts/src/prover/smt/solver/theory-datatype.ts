@@ -173,10 +173,10 @@ export class TheoryDatatype extends Theory {
 
   private assertAccessorAxioms(node: Enode) {
     const manager = this.manager;
-    getConstructorAccessors(manager, node.decl).forEach((accessor, index) => {
+    for (const [index, accessor] of getConstructorAccessors(manager, node.decl).entries()) {
       const accessorApp = manager.mkApp(accessor, [node.owner], manager.funcDecls[accessor].range);
       this.assertEqAxiom(node.getArg(index), accessorApp, null);
-    });
+    }
   }
 
   private signRecognizerConflict(constructor: Enode, recognizer: Enode) {

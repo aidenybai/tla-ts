@@ -705,9 +705,8 @@ const getDiffTraceOutputs = (definitions: string, isDiffTrace: boolean) => {
         outputs.push(output.message);
       }
       if (output.kind === "behavior") {
-        output.trace.forEach((step, index) =>
-          outputs.push(`${output.levels[index]}: ${formatValue(step.state.y)}`),
-        );
+        for (const [index, step] of output.trace.entries())
+          outputs.push(`${output.levels[index]}: ${formatValue(step.state.y)}`);
       }
     },
   });
@@ -832,7 +831,7 @@ it("prints a state whose function the RL scheduler fails to fingerprint, where T
       if (output.kind === "message" && output.level === MESSAGE_LEVEL.error)
         outputs.push(output.message);
       if (output.kind === "behavior") {
-        output.trace.forEach((step) => outputs.push(formatValue(step.state.x)));
+        for (const step of output.trace) outputs.push(formatValue(step.state.x));
       }
     },
   });

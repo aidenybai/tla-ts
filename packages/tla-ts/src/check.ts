@@ -1442,15 +1442,12 @@ const searchStates = (
     }
     if (source && !found.isInModel && options.dump?.constrained) {
       const excluded = getGraphState(successor.state, depths[index] + 1);
-      search
-        .getExcludingConstraints(state, successor.state)
-        .forEach((constraint) =>
-          stateWriter?.writeConstrained(
-            source,
-            excluded,
-            action && getGraphAction(action),
-            constraint,
-          ),
+      for (const constraint of search.getExcludingConstraints(state, successor.state))
+        stateWriter?.writeConstrained(
+          source,
+          excluded,
+          action && getGraphAction(action),
+          constraint,
         );
     }
     if (found.existing !== -1 && liveness) {
@@ -1886,13 +1883,13 @@ const searchStates = (
     if (coverage) {
       let successorCount = 0;
       try {
-        coverageActions.forEach((action) => {
+        for (const action of coverageActions) {
           coveredNode = action.node;
           walkCoveredSuccessors(coverage, action, state, environment, (successor) => {
             successorCount++;
             if (onSuccessor({ state: successor, action: action.name }, action)) throw STOP_WALK;
           });
-        });
+        }
       } catch (error) {
         if (error !== STOP_WALK) throw error;
       }
@@ -2011,15 +2008,14 @@ const searchStates = (
     }
     return captureOutput(() => {
       try {
-        nextActions.forEach((action) =>
+        for (const action of nextActions)
           forEachSuccessor(
             action.expression,
             states[index],
             environment,
             () => false,
             action.scope,
-          ),
-        );
+          );
         return error;
       } catch (innerError) {
         if (!(innerError instanceof TlaEvaluationError)) throw innerError;

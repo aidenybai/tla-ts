@@ -325,14 +325,16 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
   ) => {
     if (branches.length !== subproofs.length)
       throw new TlaZenonError("Zenon: a rule whose branches don't match its subproofs");
-    branches.forEach((branch, position) => {
+    for (let position = 0; position < branches.length; position++) {
+      const branch = branches[position];
+
       printTree(
         increment(indent),
         printSequent(increment(indent), dict, branch),
         subproofs[position],
       );
       line(indent, position === branches.length - 1 ? "qed\n" : "next\n");
-    });
+    }
   };
 
   const printHaves = (
@@ -1221,7 +1223,7 @@ export const printIsar = (proof: MlProof, context: IsarContext): string | undefi
     }
     tree.subproofs.forEach(collectNaryRules);
   };
-  [theorem, ...lemmas.slice(0, -1)].forEach((lemma) => collectNaryRules(lemma.proof));
+  for (const lemma of [theorem, ...lemmas.slice(0, -1)]) collectNaryRules(lemma.proof);
   for (const key of [...naryRules.keys()].sort()) write(naryRules.get(key) ?? "");
   const indent = increment(0);
   const dict = assumptions.reduce((current, formula) => {

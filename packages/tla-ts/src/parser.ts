@@ -2132,9 +2132,8 @@ const parse = (
 
   const declareRecursive = () => {
     const declarations = parseDeclarations();
-    declarations.forEach((declaration) =>
-      recursiveScopes[recursiveScopes.length - 1].add(declaration.name),
-    );
+    for (const declaration of declarations)
+      recursiveScopes[recursiveScopes.length - 1].add(declaration.name);
     return declarations;
   };
 

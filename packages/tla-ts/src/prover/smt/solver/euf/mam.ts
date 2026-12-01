@@ -838,20 +838,25 @@ export class Mam implements LabelHasher<Enode> {
     const mp: MultiPattern = { quantifier, pattern, patterns };
     const numDecls = manager.getQuantifier(quantifier).sorts.length;
     const varPaths: Path[][] = Array.from({ length: numDecls }, () => []);
-    patterns.forEach((arg, index) => this.updateFilters(arg, null, index, varPaths, mp));
+    for (let index = 0; index < patterns.length; index++) {
+      const arg = patterns[index];
+      this.updateFilters(arg, null, index, varPaths, mp);
+    }
     this.newPatterns.push(mp);
     this.pushTrail(() => this.newPatterns.pop());
-    patterns.forEach((arg, firstIndex) => {
-      if (manager.isGroundApp(arg)) return;
+    for (let firstIndex = 0; firstIndex < patterns.length; firstIndex++) {
+      const arg = patterns[firstIndex];
+
+      if (manager.isGroundApp(arg)) continue;
       const label = manager.decls[arg];
       const tree = this.trees.get(label);
       if (tree !== undefined) {
         this.compiler.insert(tree, quantifier, patterns, firstIndex, false, pattern);
-        return;
+        continue;
       }
       this.trees.set(label, this.compiler.mkTree(quantifier, patterns, firstIndex, false, pattern));
       this.pushTrail(() => this.trees.delete(label));
-    });
+    }
   }
 
   private addCandidateTo(tree: CodeTree<Enode>, node: Enode) {

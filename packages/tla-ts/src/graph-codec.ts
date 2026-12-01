@@ -177,10 +177,10 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
     if (prototype === Map.prototype && value instanceof Map) {
       stream.push(MAP, value.size);
-      value.forEach((item, key) => {
+      for (const [key, item] of value) {
         write(key);
         write(item);
-      });
+      }
       return;
     }
     if (prototype === Set.prototype && value instanceof Set) {

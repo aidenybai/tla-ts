@@ -151,9 +151,8 @@ export class DtSolver extends ThSolver {
   }
 
   private assertAccessorAxioms(node: Enode) {
-    getConstructorAccessors(this.manager, node.decl).forEach((accessor, index) =>
-      this.assertEqAxiom(node.getArg(index), this.mkApp(accessor, [node.owner])),
-    );
+    for (const [index, accessor] of getConstructorAccessors(this.manager, node.decl).entries())
+      this.assertEqAxiom(node.getArg(index), this.mkApp(accessor, [node.owner]));
   }
 
   private signRecognizerConflict(constructor: Enode, recognizer: Enode) {

@@ -426,7 +426,7 @@ const generateExcept = (
   const exceptNode = applyBuiltin(generation, "$Except", operands, location);
   const functionSpan = getExpressionSpan(generation.file, expression.function);
   let cursor = findToken(generation.file, functionSpan.end + 1, span.end, "EXCEPT") + 1;
-  expression.updates.forEach((update) => {
+  for (const update of expression.updates) {
     const bang = findToken(generation.file, cursor, span.end, "!");
     const valueSpan = getOperandSpan(generation.file, update.value);
     const specLocation = getSpanLocation(generation.file, { start: bang, end: valueSpan.end });
@@ -456,7 +456,7 @@ const generateExcept = (
     generation.exceptStack.pop();
     operands.push(pair);
     cursor = valueSpan.end + 1;
-  });
+  }
   return exceptNode;
 };
 
@@ -543,14 +543,14 @@ const generateLet = (
     generation.recursion.unresolvedCount[generation.curLevel] = 0;
     const opDefs: (OpDefNode | ThmOrAssumpDefNode)[] = [];
     const instances: InstanceNode[] = [];
-    getLetUnits(generation.file, expression).forEach((unit) => {
+    for (const unit of getLetUnits(generation.file, expression)) {
       if (unit.kind === "Recursive") processRecursive(generation, unit.declarations);
       else if (unit.kind === "Instance") {
         processModuleDefinition(generation, unit.instance, opDefs, instances);
       } else if (unit.definition.kind === "Function") {
         processFunction(generation, unit.definition, opDefs);
       } else processOperator(generation, unit.definition, opDefs);
-    });
+    }
     checkForUndefinedRecursiveOps(generation);
     generation.curLevel = Math.max(generation.curLevel - 1, 0);
     const body = generateExpression(generation, expression.body);
@@ -1082,7 +1082,7 @@ export const generateLabel = (
     location,
   };
   const named = new Set<FormalParamNode>();
-  params.forEach((param) => {
+  for (const param of params) {
     if (named.has(param)) {
       generation.addError(
         location,
@@ -1090,15 +1090,15 @@ export const generateLabel = (
       );
     }
     named.add(param);
-  });
-  scope.params.flat().forEach((param) => {
+  }
+  for (const param of scope.params.flat()) {
     if (!named.delete(param)) {
       generation.addError(
         location,
         `Label ${label.name} must contain formal parameter \`${param.name}'.`,
       );
     }
-  });
+  }
   if (named.size > 0) {
     const extras = [...named].map((param) => `${param.name}  `).join("");
     generation.addError(location, `Label ${label.name} declares extra parameter(s)  ${extras}`);

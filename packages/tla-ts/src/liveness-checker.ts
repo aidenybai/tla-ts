@@ -370,7 +370,7 @@ const collectAtoms = (expression: LiveExpression, atoms: Set<LiveAtom>) => {
       return;
     case "And":
     case "Or":
-      expression.operands.forEach((operand) => collectAtoms(operand, atoms));
+      for (const operand of expression.operands) collectAtoms(operand, atoms);
       return;
     default:
       collectAtoms(expression.body, atoms);
@@ -381,11 +381,12 @@ const collectAtoms = (expression: LiveExpression, atoms: Set<LiveAtom>) => {
 export const getLiveAtoms = (solutions: Solution[]) => {
   const atoms = new Set<LiveAtom>();
   for (const solution of solutions) {
-    [
+    for (const check of [
       ...solution.stateChecks,
       ...solution.actionChecks,
       ...(solution.tableau?.nodes.flatMap((node) => node.statePredicates) ?? []),
-    ].forEach((check) => collectAtoms(check, atoms));
+    ])
+      collectAtoms(check, atoms);
   }
   return [...atoms];
 };
@@ -492,7 +493,9 @@ export const getStepTakers = (
 ): [SpecAction[][], Map<SpecAction, EnabledTaker[]>] => {
   const takers = liveAtoms.map((): SpecAction[] => []);
   const enabledTakers = new Map<SpecAction, EnabledTaker[]>();
-  liveAtoms.forEach((atom, position) => {
+  for (let position = 0; position < liveAtoms.length; position++) {
+    const atom = liveAtoms[position];
+
     const enabled = atom.kind === "Action" ? atom.enabled : undefined;
     const step = enabled?.step;
     if (
@@ -505,7 +508,7 @@ export const getStepTakers = (
       // TLC evaluates any other subscript in ENABLED and on each step, and reports its error there.
       atom.subscriptVariables === undefined
     ) {
-      return;
+      continue;
     }
     const called = findCallActions(atom.expression, atom.scope, actions, environment);
     const enabledPosition = liveAtoms.indexOf(enabled);
@@ -514,16 +517,15 @@ export const getStepTakers = (
       enabledPosition === -1 ||
       called.some((action) => hasLateBranches(action.expression, environment))
     ) {
-      return;
+      continue;
     }
     takers[enabledPosition] = called;
-    called.forEach((action) =>
+    for (const action of called)
       enabledTakers.set(action, [
         ...(enabledTakers.get(action) ?? []),
         { position: enabledPosition, atom },
-      ]),
-    );
-  });
+      ]);
+  }
   return [takers, enabledTakers];
 };
 
@@ -611,16 +613,15 @@ export const createLivenessChecker = (
         successors.every((successor) => successor.action !== undefined);
       if (expansion.isTaken) {
         const indexSteps = new Map<number, SpecAction[]>();
-        successors.forEach((successor) => {
+        for (const successor of successors) {
           const steps = indexSteps.get(successor.index) ?? [];
           indexSteps.set(successor.index, [
             ...steps,
             ...(successor.action ? [successor.action] : []),
           ]);
-        });
-        successors.forEach((successor) =>
-          expansion.steps.set(successor.state, indexSteps.get(successor.index) ?? []),
-        );
+        }
+        for (const successor of successors)
+          expansion.steps.set(successor.state, indexSteps.get(successor.index) ?? []);
       }
       const result = traceWith(replay, () =>
         graph.addState(index, state, successors, replay !== undefined),
@@ -880,7 +881,7 @@ export const createLiveGraph = <State>(
       return [...(isLate && step === 0 ? [] : [write]), ...(children.get(target) ?? [])];
     });
     if (isLate) lateWrites.push({ node, writes });
-    else writes.forEach((write) => write());
+    else for (const write of writes) write();
   };
   const checkState = (
     behavior: BehaviorGraph<State>,
@@ -1274,7 +1275,9 @@ export const createLiveGraph = <State>(
       const mark = lateWrites.length;
       const successors: number[] = [];
       const actions: number[] = [];
-      set.forEach((successor, position) => {
+      for (let position = 0; position < set.length; position++) {
+        const successor = set[position];
+
         const isDone = behavior.isDone[successor.index] === true;
         for (const next of tableau.nodes[behavior.nodeTableaux[node]].successors) {
           if (consistency[next * set.length + position] === 0) continue;
@@ -1295,7 +1298,7 @@ export const createLiveGraph = <State>(
             );
           }
         }
-      });
+      }
       if (behavior.writer) {
         writeEdges(
           behavior,
@@ -1327,11 +1330,13 @@ export const createLiveGraph = <State>(
     setStateResults(behavior, index);
     const successors: number[] = [];
     const actions: number[] = [];
-    set.forEach((successor, position) => {
-      if (isWritten(behavior, successor.index) && successors.includes(successor.index)) return;
+    for (let position = 0; position < set.length; position++) {
+      const successor = set[position];
+
+      if (isWritten(behavior, successor.index) && successors.includes(successor.index)) continue;
       successors.push(successor.index);
       actions.push(position);
-    });
+    }
     if (!isWritten(behavior, index)) behavior.stateCount++;
     writeNode(behavior, index, successors, actionResults, actions);
   };
@@ -1493,18 +1498,18 @@ export const createLiveGraph = <State>(
       while (remainingCount > 0) {
         const countAtStart = remainingCount;
         while (true) {
-          model.infinitelyOftenStates.forEach((position, slot) => {
+          for (const [slot, position] of model.infinitelyOftenStates.entries()) {
             if (!stateDone[slot] && getStateResult(behavior, currentNode, position)) {
               stateDone[slot] = true;
               remainingCount--;
             }
-          });
-          solution.promises.forEach((_promise, position) => {
+          }
+          for (const [position, _promise] of solution.promises.entries()) {
             if (!promiseDone[position] && isFulfilled(currentNode, position)) {
               promiseDone[position] = true;
               remainingCount--;
             }
-          });
+          }
           if (remainingCount <= 0) break;
           let lastNext = -1;
           let unvisitedNext = -1;
@@ -1513,12 +1518,12 @@ export const createLiveGraph = <State>(
             if (membersByState.has(behavior.nodeStates[next])) {
               if (!members.has(next) || !isAllowed(currentNode, edge)) return false;
               lastNext = next;
-              model.infinitelyOftenActions.forEach((position, slot) => {
+              for (const [slot, position] of model.infinitelyOftenActions.entries()) {
                 if (!actionDone[slot] && getAction(currentNode, edge, position)) {
                   actionDone[slot] = true;
                   remainingCount--;
                 }
-              });
+              }
             }
             if (remainingCount < countBeforeActions) {
               moveTo(next);
@@ -1696,7 +1701,8 @@ export const createLiveGraph = <State>(
       for (const behavior of behaviors) {
         const actionCount = behavior.checks.actions.length;
         const actionResults = new Uint8Array(set.length * actionCount);
-        set.forEach((successor, position) =>
+        for (let position = 0; position < set.length; position++) {
+          const successor = set[position];
           checkAction(
             behavior,
             index,
@@ -1708,8 +1714,8 @@ export const createLiveGraph = <State>(
             position * actionIds.size,
             actionResults,
             position * actionCount,
-          ),
-        );
+          );
+        }
         checkState(behavior, index, state, rows, offset, behavior.stateResults, 0);
         const tableau = behavior.solution.tableau;
         // TLC's rerun for a call stack fails an assertion, without a call stack, on a branch that has every edge of the state.

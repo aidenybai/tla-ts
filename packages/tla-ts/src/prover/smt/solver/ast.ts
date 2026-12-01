@@ -455,11 +455,13 @@ const SORTED_ARITH_DECLS: [string, number, number, number, number][] = [
 
 const INT_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
 const REAL_ARITH_DECLS = new Int32Array(BUILTIN_DECLS.length).fill(-1);
-SORTED_ARITH_DECLS.forEach((entry, index) => {
+for (let index = 0; index < SORTED_ARITH_DECLS.length; index++) {
+  const entry = SORTED_ARITH_DECLS[index];
+
   const decl = BUILTIN_DECLS.length + index;
   INT_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? entry[1] : decl;
   REAL_ARITH_DECLS[entry[1]] = entry[4] === SORT_REAL ? decl : entry[1];
-});
+}
 
 const hasRealArg = (sorts: Int32Array, args: number[], start: number) => {
   for (let index = start; index < args.length; index++)

@@ -47,7 +47,7 @@ const createTable = () => {
         if (normal.value === isAbsorbing) return operand;
         continue;
       }
-      if (normal.kind === kind) normal.children.forEach((child) => children.add(child));
+      if (normal.kind === kind) for (const child of normal.children) children.add(child);
       else children.add(operand);
     }
     const sorted = [...children].sort((left, right) => left - right);
@@ -163,7 +163,7 @@ const getSteps = (
           return getVariable(nexts, normal.body);
         case "And": {
           const variable = createVariable();
-          normal.children.forEach((child) => clauses.push([-variable, encode(child)]));
+          for (const child of normal.children) clauses.push([-variable, encode(child)]);
           return variable;
         }
         case "Or": {
@@ -197,7 +197,7 @@ const getSteps = (
     literals.set(formula, literal);
     return literal;
   };
-  formulas.forEach((formula) => clauses.push([encode(formula)]));
+  for (const formula of formulas) clauses.push([encode(formula)]);
   const choices = [...nexts.values(), ...pendings.values()];
   const solver = createSolver(variableCount, isExpired);
   clauses.forEach(solver.addClause);

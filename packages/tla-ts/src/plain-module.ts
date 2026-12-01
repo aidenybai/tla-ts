@@ -156,19 +156,19 @@ export const checkPlainModule = (
     callee.requiredLeibnizArgs.size === 0 &&
     callee.conditions.size === 0;
   const addArgumentLevels = (callee: OperatorLevels, operands: PlainData[]) => {
-    callee.argConstraints.forEach((value, key) => putArgConstraint(argConstraints, key, value));
-    callee.argParams.forEach((parameter, key) => {
+    for (const [key, value] of callee.argConstraints) putArgConstraint(argConstraints, key, value);
+    for (const [key, parameter] of callee.argParams) {
       const index = callee.formals.findIndex((formal) => formal.name === parameter.param);
       if (index === -1) {
         if (!argParams.has(key)) argParams.set(key, parameter);
-        return;
+        continue;
       }
       putArgConstraint(argConstraints, getArgumentKey(parameter.operator, parameter.index), 0);
       for (let rest = operands[index].params; rest !== 0; rest &= rest - 1) {
         const bit = 31 - Math.clz32(rest & -rest);
         addArgumentParam(argParams, parameter.operator, parameter.index, names[bit]);
       }
-    });
+    }
   };
   const resolveGlobal = (
     name: string,

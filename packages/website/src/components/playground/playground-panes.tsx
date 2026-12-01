@@ -187,9 +187,9 @@ export const PlaygroundArrows = () => {
   const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
   const outputLines = useMemo(() => {
     const lines: Record<string, number> = {};
-    playground.outputLineMarks.forEach((marks, index) => {
+    for (const [index, marks] of playground.outputLineMarks.entries()) {
       for (const mark of marks) lines[mark.name] ??= index + 1;
-    });
+    }
     return lines;
   }, [playground.outputLineMarks]);
   return (

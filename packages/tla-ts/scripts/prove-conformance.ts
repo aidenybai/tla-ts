@@ -226,6 +226,5 @@ const differences = Map.groupBy(
   results.filter((result) => isDifference(result.verdict) && !result.cpuProof),
   (result) => `${result.verdict} ${result.backend ?? "prep"}`,
 );
-[...differences]
-  .toSorted((left, right) => right[1].length - left[1].length)
-  .forEach((group) => console.log(`  ${group[0]}: ${group[1].length}`));
+for (const group of [...differences].toSorted((left, right) => right[1].length - left[1].length))
+  console.log(`  ${group[0]}: ${group[1].length}`);

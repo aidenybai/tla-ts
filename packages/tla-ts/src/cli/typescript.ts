@@ -662,7 +662,7 @@ export const compileSharedFiles = async (
   const { createCheckBase } = await import("../search");
   const { createTlcOrder } = await import("../tlc/order");
   if (program.kind === "alone") {
-    program.shown.forEach((line) => console.log(line));
+    for (const line of program.shown) console.log(line);
     return [];
   }
   const runtime = await getJsTlaRuntime();
@@ -699,16 +699,16 @@ export const compileSharedFiles = async (
   };
   const getRanked = (input: CompiledInput, base: CheckBase) => {
     const ranked = new Map<string, number>();
-    [
+    for (const text of [
       ...createTlcOrder(input.source, input.loadModule, input.preparedModules).getStringOrder(
         parseConfig(input.config),
         [],
         [],
       ),
       ...base.strings,
-    ].forEach((text) => {
+    ]) {
       if (!ranked.has(text)) ranked.set(text, ranked.size);
-    });
+    }
     return ranked;
   };
   const getAloneReason = (
@@ -746,7 +746,7 @@ export const compileSharedFiles = async (
       prepareProgram({ config: program.config, loadModule: loadProgram, preparedModules: shared }),
       ...["ESCanonical"].flatMap((name) => runtime.getExtension(name) ?? []),
     ];
-    program.shown.forEach((line) => console.log(line));
+    for (const line of program.shown) console.log(line);
     const inputs = program.files.map((file): CompiledInput | undefined =>
       file === undefined
         ? undefined

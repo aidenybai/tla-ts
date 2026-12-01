@@ -118,7 +118,7 @@ const generateDefs = (generation: ModuleGeneration, defs: Fact[]) =>
   defs.flatMap((fact): UseOrHideNode["defs"] => {
     if (fact.kind === "ModuleFact") return getFactModules(generation, fact);
     const entryErrors = defEntryErrors.get(fact) ?? [];
-    entryErrors.forEach((error) => generation.addError(error.location, error.message));
+    for (const error of entryErrors) generation.addError(error.location, error.message);
     if (entryErrors.length > 0) return [];
     const location = getLocation(generation.file, fact);
     // Deviation from SANY: Generator#genIdToSelector throws an internal error on the arguments of a name after a prefix, as in DEF A!B(1); tla-ts passes them to the selector, which rejects them.

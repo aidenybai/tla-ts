@@ -65,9 +65,9 @@ describe("TLC's summary of a completed check", () => {
   it("measures the distance across runs of fingerprints as within one", () => {
     const runs = [[-9n, -20n], [], [-2n], [20n, 4n], [0x7fff_ffff_ffff_fff0n]];
     expect(
-      getFingerprintDistance(1e5, 1e5 + 1e5, (visit) =>
-        runs.forEach((run) => visit(BigInt64Array.from(run))),
-      ),
+      getFingerprintDistance(1e5, 1e5 + 1e5, (visit) => {
+        for (const run of runs) visit(BigInt64Array.from(run));
+      }),
     ).toBe(7n);
   });
 

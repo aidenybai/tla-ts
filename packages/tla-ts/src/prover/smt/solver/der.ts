@@ -176,9 +176,11 @@ export class Der {
     if (positions.every((position) => position === -1)) return expr;
     const definitions = map.items.map((definition) => (definition === -1 ? undefined : definition));
     const order = getEliminationOrder(manager, definitions);
-    definitions.forEach((definition, index) => {
+    for (let index = 0; index < definitions.length; index++) {
+      const definition = definitions[index];
+
       if (definition === undefined && map.items[index] !== -1) map.set(index, -1);
-    });
+    }
     if (order.length === 0) return expr;
     const size = map.size;
     const substMap = this.substMap;
@@ -187,10 +189,12 @@ export class Der {
     for (const index of order)
       substMap.setOwned(size - index - 1, this.subst.apply(map.items[index], substMap.items));
     this.newArgs.reset();
-    literals.forEach((literal, position) => {
+    for (let position = 0; position < literals.length; position++) {
+      const literal = literals[position];
+
       const index = positions[position];
       if (index === -1 || map.items[index] === -1) this.newArgs.push(literal);
-    });
+    }
     const kept = this.newArgs.items;
     const empty = data.kind === QUANTIFIER_FORALL ? manager.falseExpr : manager.trueExpr;
     const combined = manager.withoutTemporaries(() =>

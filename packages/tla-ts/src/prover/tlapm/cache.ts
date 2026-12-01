@@ -100,16 +100,16 @@ export const loadFingerprints = (table: FingerprintTable, path: string, isSafe: 
     return !isSafe || index === undefined || getField(getField(result, 0), index) === VERSION;
   };
   table.clear();
-  (buckets !== undefined && isBlock(buckets) ? buckets.fields : [])
-    .flatMap((bucket) => readBucket(bucket).toReversed())
-    .forEach((entry) => {
-      if (typeof entry[0] !== "string" || !isBlock(entry[1]))
-        throw new TlaProofError("corrupted fingerprint file");
-      table.set(
-        entry[0],
-        entry[1].fields.map((result, field) => (isTrusted(result, field) ? result : 0)),
-      );
-    });
+  for (const entry of (buckets !== undefined && isBlock(buckets) ? buckets.fields : []).flatMap(
+    (bucket) => readBucket(bucket).toReversed(),
+  )) {
+    if (typeof entry[0] !== "string" || !isBlock(entry[1]))
+      throw new TlaProofError("corrupted fingerprint file");
+    table.set(
+      entry[0],
+      entry[1].fields.map((result, field) => (isTrusted(result, field) ? result : 0)),
+    );
+  }
 };
 
 const decodeResult = (
@@ -184,10 +184,10 @@ const encodeResult = (prover: StoredProver, attempt: ProofAttempt) => {
 const encodeTable = (table: FingerprintTable) => {
   const length = 2 ** Math.max(9, Math.ceil(Math.log2(table.size / 2)));
   const buckets: OcamlValue[] = Array.from({ length }, () => 0);
-  table.forEach((record, fingerprint) => {
+  for (const [fingerprint, record] of table) {
     const index = hashKey(fingerprint) & (length - 1);
     buckets[index] = createBlock(0, fingerprint, createBlock(0, ...record), buckets[index]);
-  });
+  }
   return createBlock(0, createBlock(0, table.size, createBlock(0, ...buckets), 0, 512));
 };
 
@@ -206,12 +206,12 @@ export const saveHistory = (path: string, sources: string[]) => {
     .forEach((file) =>
       fileSystem.cpSync(file, join(directory, basename(file)), { preserveTimestamps: true }),
     );
-  fileSystem
+  for (const old of fileSystem
     .readdirSync(history)
     .map((name) => join(history, name))
     .sort((left, right) => fileSystem.statSync(right).mtimeMs - fileSystem.statSync(left).mtimeMs)
-    .slice(HISTORY_SIZE)
-    .forEach((old) => fileSystem.rmSync(old, { recursive: true, force: true }));
+    .slice(HISTORY_SIZE))
+    fileSystem.rmSync(old, { recursive: true, force: true });
 };
 
 export const getKnownResults = (table: FingerprintTable) => {
@@ -234,16 +234,16 @@ export const getKnownResults = (table: FingerprintTable) => {
   );
   const save = (path: string) => {
     table.clear();
-    results.forEach((attempts, fingerprint) => {
+    for (const [fingerprint, attempts] of results) {
       const record = [...(storedRecords.get(attempts) ?? Array<OcamlValue>(RECORD_SIZE).fill(0))];
-      STORED_PROVERS.forEach((prover) => {
+      for (const prover of STORED_PROVERS) {
         const attempt = attempts.get(prover);
         if (attempt)
           record[PROVERS[prover].field] =
             storedResults.get(attempt) ?? encodeResult(prover, attempt);
-      });
+      }
       table.set(fingerprint, record);
-    });
+    }
     fileSystem.writeFileSync(
       `${path}.tmp`,
       Buffer.concat([writeMarshaled(MAGIC_NUMBER), writeMarshaled(encodeTable(table))]),

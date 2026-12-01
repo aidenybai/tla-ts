@@ -1300,26 +1300,26 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
     : undefined;
 };
 
-export const evaluateStartupDefinitions = (modules: StartupModule[], environment: Environment) =>
-  modules.forEach((module) => {
-    module.substitutes.forEach((substitute) => {
+export const evaluateStartupDefinitions = (modules: StartupModule[], environment: Environment) => {
+  for (const module of modules) {
+    for (const substitute of module.substitutes) {
       const definitionId = getPendingSubstitute(substitute, environment);
-      if (definitionId === undefined) return;
+      if (definitionId === undefined) continue;
       const definition = substitute.definition;
       try {
         evaluateAtStartup(definition, definitionId, environment);
       } catch (error) {
         if (!(error instanceof TlaEvaluationError)) throw error;
-        if (isEvaluatedAtStartup(definition, environment)) return;
+        if (isEvaluatedAtStartup(definition, environment)) continue;
         const addendum = isEvalException(error) ? "" : ` - specifically: ${error.message}`;
         throw new TlaConfigError(
           `The configuration file substitutes constant ${getKeyName(substitute.key)} with non-constant ${getKeyName(substitute.target)}${addendum}`,
         );
       }
-    });
-    module.definitions.forEach((entry) => {
+    }
+    for (const entry of module.definitions) {
       const definitionId = getPendingDefinition(entry, environment);
-      if (definitionId === undefined) return;
+      if (definitionId === undefined) continue;
       const definition = entry.definition;
       try {
         evaluateAtStartup(definition, definitionId, environment);
@@ -1327,8 +1327,9 @@ export const evaluateStartupDefinitions = (modules: StartupModule[], environment
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       }
-    });
-  });
+    }
+  }
+};
 
 export const getPendingStartup = (modules: readonly StartupModule[], environment: Environment) =>
   modules.flatMap((module) => {
@@ -1913,9 +1914,8 @@ const collectTailOperators = (
     return;
   }
   if (expression.kind === "Case") {
-    expression.arms.forEach((arm) =>
-      collectTailOperators(arm.body, name, operators, collected, visited),
-    );
+    for (const arm of expression.arms)
+      collectTailOperators(arm.body, name, operators, collected, visited);
     if (expression.other) {
       collectTailOperators(expression.other, name, operators, collected, visited);
     }
@@ -2034,12 +2034,11 @@ const compileTailCalls = (name: string, body: Expression, environment: Environme
   const collected = new Map<Definition, ReadonlyMap<string, Definition>>();
   collectTailOperators(body, name, new Map(), collected, new Set());
   const entries = new Map<Definition, TailStep | undefined>();
-  collected.forEach((operators, operator) =>
+  for (const [operator, operators] of collected)
     entries.set(
       operator,
       compileTailStep(operator.body, name, operators, environment, entries, isRuntime),
-    ),
-  );
+    );
   return compileTailStep(body, name, new Map(), environment, entries, isRuntime);
 };
 
@@ -2251,7 +2250,9 @@ export const bindDefinitions = (
   }
   const coverage = context.environment.coverage;
   if (coverage && coverage.current !== -1) {
-    nodes.forEach((node, index) => {
+    for (let index = 0; index < nodes.length; index++) {
+      const node = nodes[index];
+
       // TLC finds the definitions an instanced body calls as OpDefNodes, not as the LazyValues of a LET instance, so it evaluates them in the caller's CostModel.
       if (node.binding.kind === "Thunk" && !isCalledCopy(definitions[index])) {
         coverage.values.set(
@@ -2259,7 +2260,7 @@ export const bindDefinitions = (
           getLazyValueNode(coverage, coverage.current, node.binding.expression),
         );
       }
-    });
+    }
   }
   return scope;
 };
@@ -3012,17 +3013,21 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
       const reads = code.head?.reads ?? [];
       const lazyIndexes = getLazyIndexes({ reads, isTotal: false });
       const bindings: ArgumentBinding[] = [];
-      reads.forEach((read, position) => {
+      for (let position = 0; position < reads.length; position++) {
+        const read = reads[position];
+
         bindings[read.index] = {
           kind: "Value",
           value: args[position] as Value,
           argument: undefined,
           isSelf: false,
         };
-      });
-      lazyIndexes.forEach((index, position) => {
+      }
+      for (let position = 0; position < lazyIndexes.length; position++) {
+        const index = lazyIndexes[position];
+
         bindings[index] = args[reads.length + position] as ArgumentBinding;
-      });
+      }
       return code.call(context, ...bindings);
     },
     head: undefined,

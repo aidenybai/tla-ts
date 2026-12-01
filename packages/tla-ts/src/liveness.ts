@@ -258,7 +258,7 @@ const getDefinitionBound = (definition: Definition, environment: Environment): n
     }
     if (lowLinks.get(frame.definition) !== indexes.get(frame.definition)) continue;
     const members = cycle.splice(cycle.indexOf(frame.definition));
-    members.forEach((member) => onCycle.delete(member));
+    for (const member of members) onCycle.delete(member);
     const bound = Math.max(
       ...members.flatMap((member) => {
         const read = own.get(member);
@@ -270,7 +270,7 @@ const getDefinitionBound = (definition: Definition, environment: Environment): n
         ];
       }),
     );
-    members.forEach((member) => environment.levelBounds.set(member, bound));
+    for (const member of members) environment.levelBounds.set(member, bound);
   }
   return environment.levelBounds.get(definition) ?? CONSTANT_LEVEL;
 };

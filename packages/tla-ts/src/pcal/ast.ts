@@ -346,11 +346,11 @@ export const normalizePcalExpr = (expression: PcalExpr) => {
     999999,
     ...expression.tokens.filter((line) => line.length > 0).map((line) => line[0].column),
   );
-  expression.tokens.forEach((line) =>
-    line.forEach((token) => {
+  expression.tokens.forEach((line) => {
+    for (const token of line) {
       token.column -= minColumn;
-    }),
-  );
+    }
+  });
   const anchorTokens: (PcalToken | undefined)[] = [];
   const anchorTokCol: number[] = [];
   expression.tokens.forEach((line, index) => {
@@ -389,9 +389,9 @@ const renormalizePcalExpr = (expression: PcalExpr) => {
     const shift = anchor.column - anchorTokCol[index];
     anchorTokCol[index] = anchor.column;
     if (shift < 0) throw new PcalError("TLAExpr.renormalize() found anchor has moved to left.");
-    line.forEach((token) => {
+    for (const token of line) {
       token.column += shift;
-    });
+    }
   });
 };
 
@@ -405,9 +405,9 @@ export const prependPcalExpr = (expression: PcalExpr, prefix: PcalExpr, spaces: 
   const exprLine = expression.tokens[prefixLines - 1];
   const last = prefixLine[prefixLine.length - 1];
   const shift = last.column + getPcalTokenWidth(last) + spaces;
-  exprLine.forEach((token) => {
+  for (const token of exprLine) {
     token.column += shift;
-  });
+  }
   exprLine.splice(0, 0, ...prefixLine);
   const anchorTokens = [...(prefix.anchorTokens ?? [])];
   const anchorTokCol = [...(prefix.anchorTokCol ?? [])];
@@ -509,16 +509,16 @@ const substituteAt = (
     }
     const newExpr = clonePcalExpr(replacement);
     newExpr.tokens.forEach((replacementLine, index) => {
-      replacementLine.forEach((nextToken) => {
+      for (const nextToken of replacementLine) {
         nextToken.column += indent;
         if (!isInserting) {
           getLine().push(nextToken);
-          return;
+          continue;
         }
         token.string = nextToken.string;
         token.type = nextToken.type;
         isInserting = false;
-      });
+      }
       if (index + 1 >= newExpr.tokens.length) return;
       indent = 0;
       lineIndex += 1;
@@ -553,10 +553,10 @@ const substituteAt = (
   if (restOfLine.length > 0) {
     const previous = line[line.length - 1];
     const shift = previous.column + getPcalTokenWidth(previous) + spaces - restOfLine[0].column;
-    restOfLine.forEach((oldToken) => {
+    for (const oldToken of restOfLine) {
       oldToken.column += shift;
       line.push(oldToken);
-    });
+    }
   }
   renormalizePcalExpr(expression);
   return stepPcalCoord(expression, result, 1);

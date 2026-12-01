@@ -145,7 +145,7 @@ const loadMule = (
     throw new TlaProofError(parsed[0].reason, { failure: proofFailure.exception });
   }
   if (Array.isArray(parsed)) {
-    parsed.forEach((failure) => {
+    for (const failure of parsed) {
       const text = `File ${JSON.stringify(input.file)}, line ${failure.line}, character ${failure.column}\n${failure.reason}`;
       onWarning({ text, channel: "stderr" });
       onWarning({ text: `${text}\n`, channel: "toolboxOnly" });
@@ -161,7 +161,7 @@ const loadMule = (
           `${failure.reason}\n`,
         ),
       );
-    });
+    }
     const message = `Could not parse ${JSON.stringify(input.file)} successfully.`;
     onWarning({ text: `${errorPrefix}Error: ${message}`, channel: "stderr" });
     throw new TlaProofError(message, { failure: "Module.Parser.parse_file" });
@@ -254,22 +254,22 @@ export const getObligations = (
   const onWarning = options.onWarning ?? (() => {});
   const counter = { value: 0 };
   const modules = new Map<string, Mule>(STANDARD_MODULES);
-  mains.forEach((main) => {
+  for (const main of mains) {
     const module = {
       ...loadMule(main, counter, true, onWarning, 'File "<unknown>":\n'),
       isImportant: true,
     };
     modules.set(module.name, module);
-  });
+  }
   const queue = [...modules.values()].sort((left, right) => compareNames(left.name, right.name));
   const requested = new Map<string, Locus | undefined>();
   const found = new Set<string>();
   for (let index = 0; index < queue.length; index++) {
     const result = getDependencies(queue[index]);
-    result.submodules.forEach((submodule, name) => {
+    for (const [name, submodule] of result.submodules) {
       found.add(name);
       if (!modules.has(name)) modules.set(name, submodule);
-    });
+    }
     for (const name of result.dependencies) {
       if (modules.has(name) && !STANDARD_MODULES.has(name)) continue;
       const input = loadModule(name);
@@ -290,9 +290,8 @@ export const getObligations = (
     }
   }
   const missing = [...requested.keys()].filter((name) => !found.has(name)).sort(compareNames);
-  missing.forEach((name) =>
-    warnError(onWarning, requested.get(name), `Unknown module ${JSON.stringify(name)}`),
-  );
+  for (const name of missing)
+    warnError(onWarning, requested.get(name), `Unknown module ${JSON.stringify(name)}`);
   if (missing.length > 0)
     throw new TlaProofError(`Unknown module ${JSON.stringify(missing[0])}`, {
       failure: "Module.Parser.load_module",

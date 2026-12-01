@@ -49,6 +49,6 @@ await runPool(tests, WORKERS, async (test) => {
   if (doneCount % 200 === 0) console.log(`${doneCount}/${tests.length}`);
 });
 
-refused.sort().forEach((line) => console.error(`REFUSED ${line}\n`));
+for (const line of refused.sort()) console.error(`REFUSED ${line}\n`);
 console.log(`Recorded ${recordedCount} of ${tests.length} tests`);
 process.exit(refused.length === 0 ? 0 : 1);

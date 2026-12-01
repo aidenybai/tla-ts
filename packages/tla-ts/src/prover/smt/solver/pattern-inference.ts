@@ -85,8 +85,8 @@ export class PatternInference {
           let size = 1;
           for (const childInfo of childInfos) {
             if (childInfo === null) continue;
-            childInfo.freeVars.forEach((element) => freeVars.add(element));
-            childInfo.boundVars.forEach((element) => boundVars.add(element));
+            for (const element of childInfo.freeVars) freeVars.add(element);
+            for (const element of childInfo.boundVars) boundVars.add(element);
             size += childInfo.size;
           }
           info = { freeVars, boundVars, size };
@@ -112,9 +112,9 @@ export class PatternInference {
         const bodyInfo = visit(data.body, delta + count);
         if (bodyInfo !== null) {
           const boundVars = new Set<number>();
-          bodyInfo.boundVars.forEach((element) => {
+          for (const element of bodyInfo.boundVars) {
             if (element >= count) boundVars.add(element - count);
-          });
+          }
           info = { freeVars: bodyInfo.freeVars, boundVars, size: bodyInfo.size + 1 };
         }
       }

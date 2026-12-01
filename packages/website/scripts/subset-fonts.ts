@@ -66,9 +66,11 @@ const subsets = await Promise.all(
     }),
   ),
 );
-FONTS.forEach((font, index) => {
+for (let index = 0; index < FONTS.length; index++) {
+  const font = FONTS[index];
+
   if (!font.isInline) writeFileSync(join(GENERATED_DIRECTORY, font.fileName), subsets[index]);
-});
+}
 writeFileSync(
   join(GENERATED_DIRECTORY, "fonts.css"),
   FONTS.map(

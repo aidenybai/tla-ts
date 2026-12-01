@@ -233,7 +233,7 @@ export const createSelectorResolver =
                 walk.name = newName;
                 walk.nameLocation = extendLocation(walk.nameLocation, getItemLocation());
               }
-              getArgs(current).forEach((argument) => collectedArgs.push(argument));
+              for (const argument of getArgs(current)) collectedArgs.push(argument);
               walk.index++;
             }
           }
@@ -267,7 +267,7 @@ export const createSelectorResolver =
           }
           const nodeArity = getSymbolArity(symbol);
           if (expectedArity === 0) {
-            getArgs(items[walk.index]).forEach((argument) => collectedArgs.push(argument));
+            for (const argument of getArgs(items[walk.index])) collectedArgs.push(argument);
             if (walk.definitionArityFound + collectedArgs.length !== nodeArity) {
               return generator.addError(
                 items[walk.index].argsLocation ?? location,
@@ -357,9 +357,8 @@ export const createSelectorResolver =
                 `Label \`${item.name}' used with wrong number of arguments.`,
               );
             }
-            getArgs(item)
-              .map(generator.generateExpression)
-              .forEach((argument) => allArgs.push(argument));
+            for (const argument of getArgs(item).map(generator.generateExpression))
+              allArgs.push(argument);
           }
           params.push(...label.params);
           if (walk.index < items.length - 1 && items[walk.index + 1].op !== "Name")
@@ -473,9 +472,8 @@ export const createSelectorResolver =
                       `Selector with ${getArgs(item).length} argument(s) used for quantifier with ${symbols.length} bound identifier(s).`,
                     );
                   }
-                  getArgs(item)
-                    .map(generator.generateExpression)
-                    .forEach((argument) => allArgs.push(argument));
+                  for (const argument of getArgs(item).map(generator.generateExpression))
+                    allArgs.push(argument);
                 }
                 walk.node = operands[0];
               } else {
@@ -540,9 +538,8 @@ export const createSelectorResolver =
                   `Selector with ${getArgs(item).length} arguments used for LAMBDA expression taking ${lambda.arity} arguments.`,
                 );
               }
-              getArgs(item)
-                .map(generator.generateExpression)
-                .forEach((argument) => allArgs.push(argument));
+              for (const argument of getArgs(item).map(generator.generateExpression))
+                allArgs.push(argument);
             }
             params.push(...(lambda.params ?? []));
             walk.node = lambda.body;

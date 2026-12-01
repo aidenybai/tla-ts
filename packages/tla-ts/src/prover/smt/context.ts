@@ -119,7 +119,7 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
       const letScope = lets.get(position);
       if (letScope !== undefined) {
         const scope: QuantifierScope = { depth: letScope.depth, exits: [] };
-        letScope.names.toReversed().forEach((index) => bindName(index, scope));
+        for (const index of letScope.names.toReversed()) bindName(index, scope);
         scopes.push(scope);
       }
       position++;

@@ -310,9 +310,9 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
     isVisited.set(named.definition.name, true);
     sorted.push(named.definition);
   };
-  definitions.forEach((named) => {
+  for (const named of definitions) {
     if (!isVisited.has(named.definition.name)) visit(named);
-  });
+  }
   return { sorted, recursive };
 };
 
@@ -737,7 +737,7 @@ const loadFiles = (
       const target = getRealPath(resolved);
       const targetText = readFile(target);
       if (getKind(target, targetText) === "commonjs" || target.endsWith(".js")) {
-        preparse(target, targetText).forEach((name) => innerNames.add(name));
+        for (const name of preparse(target, targetText)) innerNames.add(name);
       }
     }
     return innerNames;

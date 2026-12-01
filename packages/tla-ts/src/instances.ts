@@ -374,14 +374,14 @@ export const forEachChild = (
       return;
     case "Let": {
       const names = expression.definitions.map((definition) => definition.name);
-      expression.definitions.forEach((definition) => {
+      for (const definition of expression.definitions) {
         if (definition.kind === "Function") {
           visitBoundSets(definition.bounds, (child) => visit(child, names));
           visit(definition.body, [...names, ...getBoundNames(definition.bounds)]);
         } else {
           visit(definition.body, [...names, ...definition.params.map((param) => param.name)]);
         }
-      });
+      }
       return visit(expression.body, names);
     }
     case "Forall":
@@ -441,9 +441,9 @@ export const forEachChild = (
     case "Label":
       return visit(expression.body, NO_NAMES);
     case "Subexpression":
-      expression.selectors.forEach((selector) => {
+      for (const selector of expression.selectors) {
         if ("args" in selector) visitAll(selector.args, visit);
-      });
+      }
   }
 };
 
@@ -781,7 +781,7 @@ export const getInstanceOperator = (
   ];
   const body: Expression = { kind: "Apply", operator: key, args, location, resolution };
   untracedExpressions.add(body);
-  args.forEach((argument) => untracedExpressions.add(argument));
+  for (const argument of args) untracedExpressions.add(argument);
   const operator: Expression & { kind: "Lambda" } = {
     kind: "Lambda",
     params: names,
@@ -1152,10 +1152,10 @@ export const sortByDependencies = (definitions: Definition[]) => {
   const visit = (definition: Definition) => {
     if (visited.has(definition)) return;
     visited.add(definition);
-    getDefinitionFreeNames(definition).forEach((name) => {
+    for (const name of getDefinitionFreeNames(definition)) {
       const dependency = named.get(name);
       if (dependency) visit(dependency);
-    });
+    }
     sorted.push(definition);
   };
   definitions.forEach(visit);
@@ -1181,13 +1181,13 @@ export const createInstantiation = (instantiation: Instantiation) => {
       const definition = instantiation.getDefinition(next);
       const names = freeNames.get(next) ?? (definition ? getDefinitionFreeNames(definition) : []);
       freeNames.set(next, names);
-      names.forEach((name) => {
+      for (const name of names) {
         if (instantiation.substitutions.has(name)) reached.add(name);
         else if (!visited.has(name) && instantiation.isParameterized(name)) {
           visited.add(name);
           pending.push(name);
         }
-      });
+      }
     }
     return bound.filter((entry) => reached.has(entry[0]));
   };

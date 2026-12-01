@@ -153,14 +153,16 @@ export const search = (
   const makeResult = (searchNode: Node, states: BranchState[]): Proof => {
     let conclusions: Expr[] = [];
     const subproofs: Proof[] = [];
-    states.forEach((state, branchIndex) => {
+    for (let branchIndex = 0; branchIndex < states.length; branchIndex++) {
+      const state = states[branchIndex];
+
       if (state === "open") throw new TlaZenonError("Zenon: an open branch in a closed node");
       subproofs.push(state);
       conclusions = union(
         difference(state.conclusions, searchNode.branches[branchIndex]),
         conclusions,
       );
-    });
+    }
     statistics.proofNodes++;
     const proof: Proof = {
       conclusions: union(searchNode.conclusions, conclusions),

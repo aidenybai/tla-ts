@@ -3103,9 +3103,11 @@ export const createSmtlibReader = (
     const sorts = mkDatatypes(manager, defs);
     if (typeof sorts === "string") throw new SmtParseError(sorts, end);
     for (const def of defs) pushUndo(() => removeDatatype(manager, def.name));
-    defs.forEach((def, index) => {
+    for (let index = 0; index < defs.length; index++) {
+      const def = defs[index];
+
       if (def.parameters.length === 0) insertDatatypeDecls(sorts[index], end);
-    });
+    }
   };
 
   // Z3 registers the builtin sorts and List only when it makes the manager.
@@ -3342,7 +3344,9 @@ export const createSmtlibReader = (
       });
       for (const signature of signatures) insertFunc(signature.decl, list.items[2] ?? list.end);
       const bodies = expectList(list.items[2], message, list.end);
-      signatures.forEach((signature, index) => {
+      for (let index = 0; index < signatures.length; index++) {
+        const signature = signatures[index];
+
         const body = bodies.items[index];
         if (body === undefined)
           throw new SmtParseError(
@@ -3355,7 +3359,7 @@ export const createSmtlibReader = (
           body,
           bodies.items[index + 1] ?? bodies.end,
         );
-      });
+      }
       expectEnd(
         bodies.items[signatures.length],
         "invalid recursive function definition, ')' expected",

@@ -391,13 +391,11 @@ const sortLocated = (located: number[]) => {
   // eslint-disable-next-line unicorn/no-new-array
   const sorted = new Array<number>(located.length);
   let sortedAt = 0;
-  starts
-    .sort((left, right) => compareSteps(located, left, right))
-    .forEach((start) => {
-      for (let index = start; index < start + 2 + located[start + 1]; index++) {
-        sorted[sortedAt++] = located[index];
-      }
-    });
+  for (const start of starts.sort((left, right) => compareSteps(located, left, right))) {
+    for (let index = start; index < start + 2 + located[start + 1]; index++) {
+      sorted[sortedAt++] = located[index];
+    }
+  }
   return sorted;
 };
 
@@ -665,10 +663,10 @@ const bucketRefs = (value: Value, realm: Realm, refs: number[], path: Path) => {
     }
     return;
   }
-  bucket.domain
+  for (const pair of bucket.domain
     .map((key, position) => ({ index: getIndex(key), position }))
-    .sort((left, right) => left.index - right.index)
-    .forEach((pair) => positionRefs(bucket, pair.position, realm, refs, path, descriptorRefs));
+    .sort((left, right) => left.index - right.index))
+    positionRefs(bucket, pair.position, realm, refs, path, descriptorRefs);
 };
 
 const objectRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
@@ -727,12 +725,10 @@ const bindingValueRefs = (binding: Value, realm: Realm, refs: number[], path: Pa
 
 const bindingRefs = (bindings: Value, realm: Realm, refs: number[], path: Path) => {
   const functionValue = toFiniteFunction(bindings);
-  functionValue.domain
+  for (const entry of functionValue.domain
     .map((name, position) => ({ units: getList(name), position }))
-    .sort((left, right) => compareUnits(left.units, right.units))
-    .forEach((entry) =>
-      positionRefs(functionValue, entry.position, realm, refs, path, bindingValueRefs),
-    );
+    .sort((left, right) => compareUnits(left.units, right.units)))
+    positionRefs(functionValue, entry.position, realm, refs, path, bindingValueRefs);
 };
 
 const environmentRefs = (environment: Value, realm: Realm, refs: number[], path: Path) => {
@@ -754,9 +750,8 @@ const environmentRefs = (environment: Value, realm: Realm, refs: number[], path:
 const moduleRefs = (module: Value, realm: Realm, refs: number[], path: Path) => {
   const environment = get(module, "env");
   if (environment !== 0) environmentRef(environment, realm, refs, path);
-  ["namespace", "deferredNamespace", "meta", "value", "moduleSource", "error"].forEach((field) =>
-    maybeRef(get(module, field), realm, refs, path),
-  );
+  for (const field of ["namespace", "deferredNamespace", "meta", "value", "moduleSource", "error"])
+    maybeRef(get(module, field), realm, refs, path);
   const capability = get(module, "capability");
   if (isModelValue(capability, "Empty")) return;
   objectRef(get(capability, "promise"), realm, refs, path);
@@ -814,13 +809,15 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     return page === undefined || isWrittenSlot(page, getSlot(node)) ? undefined : page;
   };
   const changed: number[] = [];
-  initialPages.forEach((page, position) => {
-    if (valuesEqual(pages[position], page)) return;
+  for (let position = 0; position < initialPages.length; position++) {
+    const page = initialPages[position];
+
+    if (valuesEqual(pages[position], page)) continue;
     const high = Math.min((position + 1) * PAGE_SIZE, realm.objects);
     for (let id = position * PAGE_SIZE + 1; id <= high; id++) {
       if (!valuesEqual(getObject(id), getInitialObject(id))) changed.push(id);
     }
-  });
+  }
   const edges: number[] = [];
   const objectEdgeStarts = new Int32Array(getNumber(objs, "size") + 1).fill(-1);
   const environmentEdgeStarts = new Int32Array(getNumber(envs, "size") + 1).fill(-1);
@@ -903,15 +900,15 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   const roots: number[] = [];
   const rootPath: Path = { steps: [], located: [], count: 0 };
   const templates = toFiniteFunction(get(state, "templates"));
-  templates.domain
+  for (const entry of templates.domain
     .map((key, position) => ({ key: Number(key), value: templates.range[position] }))
-    .sort((left, right) => left.key - right.key)
-    .forEach((entry) => objectRef(entry.value, realm, roots, rootPath));
-  getList(get(state, "modules")).forEach((module) => moduleRefs(module, realm, roots, rootPath));
-  required.domain
+    .sort((left, right) => left.key - right.key))
+    objectRef(entry.value, realm, roots, rootPath);
+  for (const module of getList(get(state, "modules"))) moduleRefs(module, realm, roots, rootPath);
+  for (const pair of required.domain
     .map((file, position) => ({ file: Number(file), entry: required.range[position] }))
-    .sort((left, right) => left.file - right.file)
-    .forEach((pair) => objectRef(get(pair.entry, "module"), realm, roots, rootPath));
+    .sort((left, right) => left.file - right.file))
+    objectRef(get(pair.entry, "module"), realm, roots, rootPath);
   maybeRef(get(state, "hostHandler"), realm, roots, rootPath);
   maybeRef(get(state, "hostImport"), realm, roots, rootPath);
   roots.forEach(reach);
@@ -932,13 +929,13 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     const more: number[] = [];
     weakMaps.forEach((node) => {
       const data = toFiniteFunction(get(get(getObject(node), "slots"), "weakMapData"));
-      data.domain
+      for (const entry of data.domain
         .flatMap((key, position) => {
           const number = getWeakKeyNumber(key);
           return number === undefined ? [] : [{ number, value: data.range[position] }];
         })
-        .sort((left, right) => left.number - right.number)
-        .forEach((entry) => maybeRef(entry.value, realm, more, rootPath));
+        .sort((left, right) => left.number - right.number))
+        maybeRef(entry.value, realm, more, rootPath);
     });
     more.forEach(reach);
     if (head === order.length) break;

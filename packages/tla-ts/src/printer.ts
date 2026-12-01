@@ -38,7 +38,7 @@ const concat = (...parts: (string | string[])[]) =>
       const last = lines.pop() ?? "";
       const padding = next.length > 1 ? " ".repeat(last.length) : "";
       lines.push(last + next[0]);
-      next.slice(1).forEach((line) => lines.push(padding + line));
+      for (const line of next.slice(1)) lines.push(padding + line);
       return lines;
     },
     [""],

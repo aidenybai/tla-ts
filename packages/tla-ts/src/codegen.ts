@@ -245,7 +245,7 @@ const getFreeNames = (expression: Expression, names = new Set<string>()) => {
   const name = expression.kind === "ExceptAt" ? "@" : getReferencedName(expression);
   if (name !== undefined) names.add(name);
   if (expression.kind !== "Selection") {
-    getChildren(expression).forEach((child) => getFreeNames(child, names));
+    for (const child of getChildren(expression)) getFreeNames(child, names);
   }
   return names;
 };
@@ -589,13 +589,12 @@ const walkHead = (
     case "Let": {
       if (!isSupportedLet(expression, environment) || expression.instances?.length) return false;
       const scope = new Map(names);
-      expression.definitions.forEach((definition) =>
+      for (const definition of expression.definitions)
         scope.set(definition.name, {
           index: undefined,
           definition: { body: definition.body, names: new Map(scope) },
           isRead: false,
-        }),
-      );
+        });
       return walkHead(expression.body, scope, walk, isInnerKeptLazy);
     }
     case "Apply":
@@ -1213,15 +1212,13 @@ const getFirstDefinitions = (
   const environment = generator.environment;
   if (!isStrictEnvironment(environment) || expression.instances?.length) return [];
   const names = new Map<string, HeadName>();
-  frame.bindings.forEach((_binding, name) =>
-    names.set(name, { index: undefined, definition: undefined, isRead: false }),
-  );
-  frame.locals.forEach((_local, name) =>
-    names.set(name, { index: undefined, definition: undefined, isRead: true }),
-  );
-  frame.substitutions.forEach((_substitution, name) => names.delete(name));
+  for (const name of frame.bindings.keys())
+    names.set(name, { index: undefined, definition: undefined, isRead: false });
+  for (const name of frame.locals.keys())
+    names.set(name, { index: undefined, definition: undefined, isRead: true });
+  for (const name of frame.substitutions.keys()) names.delete(name);
   const definitions = new Map<HeadName, Definition>();
-  expression.definitions.forEach((definition) => {
+  for (const definition of expression.definitions) {
     const name = {
       index: undefined,
       definition: { body: definition.body, names: new Map(names) },
@@ -1229,7 +1226,7 @@ const getFirstDefinitions = (
     };
     names.set(definition.name, name);
     definitions.set(name, definition);
-  });
+  }
   const walk: HeadWalk = { environment, reads: [], depth: 0 };
   walkHead(expression.body, names, walk, false);
   const reads = walk.reads.filter((read) => read.depth === 0);

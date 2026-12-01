@@ -21,13 +21,15 @@ export class VarSubst {
     }
     if (manager.hasQuantifierFlags[expr]) {
       const replace = new ExprSafeReplace(manager);
-      args.forEach((arg, index) => {
+      for (let index = 0; index < args.length; index++) {
+        const arg = args[index];
+
         if (arg !== -1)
           replace.insert(
             manager.mkVar(this.isStdOrder ? count - index - 1 : index, manager.sorts[arg]),
             arg,
           );
-      });
+      }
       const result = replace.apply(expr);
       replace.release();
       return result;
@@ -183,9 +185,13 @@ export class UnusedVarsEliminator {
       }
       const usedSorts: (number | undefined)[] = [];
       for (const term of [data.body, ...data.patterns, ...data.noPatterns])
-        getFreeVarSorts(manager, term, manager.freeVarBounds[term]).forEach((sort, index) => {
+        for (const [index, sort] of getFreeVarSorts(
+          manager,
+          term,
+          manager.freeVarBounds[term],
+        ).entries()) {
           if (sort !== undefined) usedSorts[index] = sort;
-        });
+        }
       const numDecls = data.sorts.length;
       if (usedSorts.slice(0, numDecls).filter((sort) => sort !== undefined).length === numDecls) {
         manager.incRef(expr);
@@ -193,11 +199,11 @@ export class UnusedVarsEliminator {
       }
       const keptSorts: number[] = [];
       const keptNames: SmtSymbol[] = [];
-      data.sorts.forEach((sort, index) => {
-        if (usedSorts[numDecls - index - 1] === undefined) return;
+      for (const [index, sort] of data.sorts.entries()) {
+        if (usedSorts[numDecls - index - 1] === undefined) continue;
         keptSorts.push(sort);
         keptNames.push(data.names[index]);
-      });
+      }
       const mapping: number[] = [];
       let numRemoved = 0;
       for (let index = 0; index < Math.max(numDecls, usedSorts.length); index++) {

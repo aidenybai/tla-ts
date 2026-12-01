@@ -568,9 +568,8 @@ export abstract class ArithInternalize extends ThSolver {
 
   private initLeftSide(state: InternalizeState) {
     const sums = new Map<number, Rational>();
-    state.vars.forEach((thVar, index) =>
-      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(state.coeffs[index])),
-    );
+    for (const [index, thVar] of state.vars.entries())
+      sums.set(thVar, (sums.get(thVar) ?? Rational.zero).add(state.coeffs[index]));
     const leftSide: [number, Rational][] = [];
     for (const thVar of state.vars) {
       const sum = sums.get(thVar);

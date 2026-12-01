@@ -191,9 +191,9 @@ export const getNativeFunctions = (
       ts.isVariableStatement(statement) &&
       (statement.declarationList.flags & ts.NodeFlags.Let) !== 0
     ) {
-      statement.declarationList.declarations.forEach((declaration) => {
+      for (const declaration of statement.declarationList.declarations) {
         if (ts.isIdentifier(declaration.name)) mutable.add(declaration.name.text);
-      });
+      }
     }
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       functions.set(statement.name.text, statement);
@@ -414,9 +414,8 @@ export const getNativeFunctions = (
     }
     const params = [fresh("p"), fresh("p")];
     const locals = new Map(scope.locals);
-    node.parameters.forEach((parameter, index) =>
-      locals.set((parameter.name as ts.Identifier).text, params[index]),
-    );
+    for (const [index, parameter] of node.parameters.entries())
+      locals.set((parameter.name as ts.Identifier).text, params[index]);
     const inner = { ...scope, locals };
     const state = { isPure: true, isFresh: true };
     const body = ts.isBlock(node.body)

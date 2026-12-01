@@ -88,9 +88,13 @@ export class Rule {
 export const getUsedVars = (manager: AstManager, exprs: readonly number[]) => {
   const used: (number | undefined)[] = [];
   for (const expr of exprs)
-    getFreeVarSorts(manager, expr, manager.freeVarBounds[expr]).forEach((sort, index) => {
+    for (const [index, sort] of getFreeVarSorts(
+      manager,
+      expr,
+      manager.freeVarBounds[expr],
+    ).entries()) {
       if (sort !== undefined && used[index] === undefined) used[index] = sort;
-    });
+    }
   return Array.from(used);
 };
 
@@ -570,12 +574,12 @@ export class RuleManager {
     for (let index = reduced.uninterpretedSize; index < reduced.tail.length; index++) {
       const literal = reduced.tail[index];
       let hasUnbound = false;
-      getUsedVars(manager, [literal]).forEach((sort, varIndex) => {
+      for (const [varIndex, sort] of getUsedVars(manager, [literal]).entries()) {
         if (sort !== undefined && counted[varIndex] === undefined) {
           hasUnbound = true;
           unbound.add(varIndex);
         }
-      });
+      }
       if (hasUnbound) withUnbound.push(literal);
       else {
         tail.push(literal);
@@ -588,13 +592,13 @@ export class RuleManager {
     const subst: number[] = [];
     const sorts: number[] = [];
     let quantifiedIndex = 0;
-    getRuleVars(manager, reduced).forEach((sort, index) => {
-      if (sort === undefined) return;
+    for (const [index, sort] of getRuleVars(manager, reduced).entries()) {
+      if (sort === undefined) continue;
       if (unbound.has(index)) sorts.push(sort);
       subst.push(
         manager.mkVar(unbound.has(index) ? quantifiedIndex++ : index + unbound.size, sort),
       );
-    });
+    }
     const varSubst = new VarSubst(manager, false);
     const preQuant = this.pin(varSubst.apply(unboundTail, subst));
     varSubst.release();

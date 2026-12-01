@@ -457,10 +457,10 @@ class PredTransformer {
       randomSeed,
       context.datalogContext.parameters,
     );
-    manager.funcDecls[head].domain.forEach((sort, index) => {
+    for (const [index, sort] of manager.funcDecls[head].domain.entries()) {
       const decl = spacer.mkFuncDecl(`${this.getHeadName()}_${index}`, [], sort);
       this.sig.push(spacer.getOPred(decl, 0));
-    });
+    }
     const ext = spacer.mkFuncDecl(`${this.getHeadName()}_ext0`, [], SORT_BOOL);
     this.extendLit = pin(manager, manager.mkNot(spacer.constOf(spacer.getNPred(ext))));
   }
@@ -834,11 +834,11 @@ class PredTransformer {
     const manager = this.manager;
     const result: number[] = [];
     for (const ptRule of this.ptRules.values())
-      this.getPredecessors(ptRule.rule).forEach((predicate, index) => {
-        if (predicate !== head) return;
+      for (const [index, predicate] of this.getPredecessors(ptRule.rule).entries()) {
+        if (predicate !== head) continue;
         const implication = manager.mkApp(OP_IMPLIES, [ptRule.tag, fml], SORT_BOOL);
         result.push(pin(manager, this.spacer.formulaN2o(pin(manager, implication), index)));
-      });
+      }
     return result;
   }
 
@@ -899,15 +899,19 @@ class PredTransformer {
       this.initAtom(pts, rule.tail[index], varReprs, side, index);
     }
     let trans = mkAndOf(manager, rule.tail.slice(rule.uninterpretedSize));
-    getFreeVarSorts(manager, trans, manager.freeVarBounds[trans]).forEach((sort, index) => {
-      if (sort === undefined || (varReprs[index] ?? -1) !== -1) return;
+    for (const [index, sort] of getFreeVarSorts(
+      manager,
+      trans,
+      manager.freeVarBounds[trans],
+    ).entries()) {
+      if (sort === undefined || (varReprs[index] ?? -1) !== -1) continue;
       const fresh = manager.mkFreshFuncDecl("aux", [], sort);
       manager.incDeclRef(fresh);
       const variable = this.spacer.constOf(this.spacer.getNPred(fresh));
       while (varReprs.length <= index) varReprs.push(-1);
       varReprs[index] = variable;
       auxVars.push(variable);
-    });
+    }
     const subst = new VarSubst(manager, false);
     const substituted = pin(manager, subst.apply(trans, varReprs));
     subst.release();
@@ -931,19 +935,19 @@ class PredTransformer {
     const manager = this.manager;
     const spacer = this.spacer;
     const pt = pts.get(manager.decls[atom]) as PredTransformer;
-    manager.getArgs(atom).forEach((arg, index) => {
+    for (const [index, arg] of manager.getArgs(atom).entries()) {
       const rep = spacer.constOf(
         tailIndex === -1 ? spacer.o2n(pt.sig[index]) : spacer.o2o(pt.sig[index], tailIndex),
       );
       if (manager.kinds[arg] !== KIND_VAR) {
         side.push(pin(manager, manager.mkEq(rep, arg)));
-        return;
+        continue;
       }
       const varIndex = manager.values[arg];
       while (varReprs.length <= varIndex) varReprs.push(-1);
       if (varReprs[varIndex] !== -1) side.push(pin(manager, manager.mkEq(rep, varReprs[varIndex])));
       else varReprs[varIndex] = rep;
-    });
+    }
   }
 
   private extendInitial(expr: number) {
@@ -963,14 +967,14 @@ class PredTransformer {
     const spacer = this.spacer;
     const pathCons = [this.getTransition(rule)];
     const vars: number[] = [];
-    this.getPredecessors(rule).forEach((predicate, index) => {
+    for (const [index, predicate] of this.getPredecessors(rule).entries()) {
       const pt = context.getPredTransformer(predicate);
       const kid = pt.getUsedOriginRf(model, index);
       pathCons.push(spacer.formulaN2o(kid.fact, index));
       for (const decl of pt.sig) vars.push(spacer.constOf(spacer.o2o(decl, index)));
       for (const variable of kid.auxVars)
         vars.push(spacer.constOf(spacer.n2o(manager.decls[variable], index)));
-    });
+    }
     const auxVars = this.getAuxVars(rule);
     const isElimAux = context.params.getBool("spacer.elim_aux", true);
     if (isElimAux) vars.push(...auxVars);

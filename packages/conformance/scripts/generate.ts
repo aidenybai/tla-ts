@@ -442,9 +442,9 @@ const UNARY_TEMPLATES: Template[] = [
   },
 ];
 
-const generateOperatorMatrix = () =>
-  UNARY_TEMPLATES.forEach((template) =>
-    VALUES.forEach((value) =>
+const generateOperatorMatrix = () => {
+  for (const template of UNARY_TEMPLATES) {
+    for (const value of VALUES)
       writeValueTest(
         `operators/${template.name}`,
         `${template.name}_${value.name}`,
@@ -452,35 +452,35 @@ const generateOperatorMatrix = () =>
         template.ref,
         template.render(value.text),
         template.tlcBugValues?.includes(value.name),
-      ),
-    ),
-  );
+      );
+  }
+};
 
-const generateEqualityMatrix = () =>
-  VALUES.forEach((left) =>
-    VALUES.forEach((right) =>
+const generateEqualityMatrix = () => {
+  for (const left of VALUES) {
+    for (const right of VALUES)
       writeValueTest(
         `equality/${left.name}`,
         `equals_${left.name}__${right.name}`,
         `Compares ${left.name}, a ${left.valueClass}, with ${right.name}, a ${right.valueClass}.`,
         `tlc2/value/impl/${left.valueClass}.java#equals`,
         `(${left.text}) = (${right.text})`,
-      ),
-    ),
-  );
+      );
+  }
+};
 
-const generateMembershipMatrix = () =>
-  VALUES.forEach((element) =>
-    SET_VALUES.forEach((set) =>
+const generateMembershipMatrix = () => {
+  for (const element of VALUES) {
+    for (const set of SET_VALUES)
       writeValueTest(
         `membership/${set.name}`,
         `in_${set.name}__${element.name}`,
         `Asks whether ${element.name} is in ${set.name}, a ${set.valueClass}.`,
         `tlc2/value/impl/${set.valueClass}.java#member`,
         `(${element.text}) \\in (${set.text})`,
-      ),
-    ),
-  );
+      );
+  }
+};
 
 const INFIX_OPERATORS = [
   { name: "implies_like", symbol: "-+->" },
@@ -557,9 +557,9 @@ const INFIX_OPERATORS = [
 
 const PRECEDENCE_REF = "tla2sany/parser/Operators.java; Specifying Systems 15.2.1";
 
-const generatePrecedenceMatrix = () =>
-  INFIX_OPERATORS.forEach((first) =>
-    INFIX_OPERATORS.forEach((second) => {
+const generatePrecedenceMatrix = () => {
+  for (const first of INFIX_OPERATORS) {
+    for (const second of INFIX_OPERATORS) {
       const moduleName = `prec_${first.name}__${second.name}`;
       const render = (symbol: string) =>
         `a ${symbol} b == <<"${symbol.replaceAll("\\", "\\\\")}", a, b>>`;
@@ -580,8 +580,9 @@ const generatePrecedenceMatrix = () =>
         moduleName,
         `EXTENDS TLC\n${definitions.join("\n")}\nTest == PrintT(1 ${first.symbol} 2 ${second.symbol} 3)`,
       );
-    }),
-  );
+    }
+  }
+};
 
 const LEVEL_EXPRESSIONS = [
   { name: "constant", text: "c" },
@@ -626,9 +627,9 @@ const LEVEL_CONSUMERS = [
   },
 ];
 
-const generateLevelMatrix = () =>
-  LEVEL_CONSUMERS.forEach((consumer) =>
-    LEVEL_EXPRESSIONS.forEach((level) =>
+const generateLevelMatrix = () => {
+  for (const consumer of LEVEL_CONSUMERS) {
+    for (const level of LEVEL_EXPRESSIONS)
       writeTest(
         "levels",
         {
@@ -639,9 +640,9 @@ const generateLevelMatrix = () =>
         },
         `level_${consumer.name}__${level.name}`,
         `CONSTANT c\nVARIABLE x\n${consumer.render(level.text)}`,
-      ),
-    ),
-  );
+      );
+  }
+};
 
 generateOperatorMatrix();
 generateEqualityMatrix();

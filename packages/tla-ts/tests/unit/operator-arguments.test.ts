@@ -23,7 +23,7 @@ const runSpec = (
 ) => {
   const directory = mkdtempSync(join(tmpdir(), "operator-arguments-"));
   cpSync(join(FIXTURES, DIRECTORY), directory, { recursive: true });
-  files.forEach((file) => writeFileSync(join(directory, file[0]), file[1]));
+  for (const file of files) writeFileSync(join(directory, file[0]), file[1]);
   const result = spawnSync(process.execPath, [DIST_CLI, `${module}.tla`, "-fp", "0", ...args], {
     cwd: directory,
     encoding: "utf8",

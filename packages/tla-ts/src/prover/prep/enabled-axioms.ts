@@ -143,8 +143,8 @@ export const implicationToEnabled = (
   let isPremise = false;
   let isLeftBoolean = false;
   let isRightBoolean = false;
-  sequent.context.forEach((hyp, index) => {
-    if (!rule || hyp.kind !== "Fact" || hyp.visibility !== "Visible") return;
+  for (const [index, hyp] of sequent.context.entries()) {
+    if (!rule || hyp.kind !== "Fact" || hyp.visibility !== "Visible") continue;
     const amount = sequent.context.length - index;
     const fact = hyp.expression;
     const isLeft = (expression: Expr) => isEqualExpr(shiftExpr(amount, expression), rule.left);
@@ -182,7 +182,7 @@ export const implicationToEnabled = (
     } else if (isPair(getOperands(fact, "Implies"), ["implies"])) {
       isPremise = true;
     }
-  });
+  }
   if (!rule || !isPremise || !isLeftBoolean || !isRightBoolean) {
     throw new TlaProverError("ENABLEDaxioms proof directive did not succeed.\n");
   }

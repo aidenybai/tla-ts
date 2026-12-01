@@ -710,13 +710,12 @@ describe("typed tier matches TLC", () => {
         "initial-states-computed",
       ]);
       expect(progress.length).toBeGreaterThan(0);
-      progress.forEach((statistics) =>
+      for (const statistics of progress)
         expect([statistics.distinctStates, statistics.depth, statistics.queuedStates]).toEqual([
           statistics.generatedStates,
           statistics.generatedStates,
           0,
-        ]),
-      );
+        ]);
     },
   );
 
@@ -727,7 +726,7 @@ describe("typed tier matches TLC", () => {
       const progress = checked.reported.filter((entry) => typeof entry !== "string");
       const searched = progress.filter((statistics) => statistics.generatedStates < 1010);
       expect(searched.length).toBeGreaterThan(0);
-      searched.forEach((statistics) => expect(statistics.queuedStates).toBe(9));
+      for (const statistics of searched) expect(statistics.queuedStates).toBe(9);
     },
   );
 
@@ -809,13 +808,15 @@ describe("typed tier matches TLC", () => {
       1001, 1001, 1001,
     ]);
     expect(reported.length).toBeGreaterThan(1);
-    reported.forEach((statistics, index) => {
+    for (let index = 0; index < reported.length; index++) {
+      const statistics = reported[index];
+
       const previous = reported[index - 1] ?? statistics;
       expect([
         statistics.generatedStates >= previous.generatedStates,
         statistics.distinctStates >= previous.distinctStates,
       ]).toEqual([true, true]);
-    });
+    }
   });
 
   it("reports the initial states once when the interpreter checks again what the tier searched", async () => {

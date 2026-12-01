@@ -146,7 +146,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     writeInt(0);
     writeInt(variableNames.indexOf(text));
     writeInt(text.length);
-    text.split("").forEach((unit) => writeByte(unit.charCodeAt(0)));
+    for (const unit of text.split("")) writeByte(unit.charCodeAt(0));
   };
   const writeHandle = (index: number) => {
     writeByte(TAGS.handle);
@@ -193,7 +193,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
       const elements = toFiniteSet(inner).elements;
       writeByte(TAGS.set);
       writeInt(elements.length);
-      elements.forEach((element) => write(element, getInnerDepth(depth, "element")));
+      for (const element of elements) write(element, getInnerDepth(depth, "element"));
       return;
     }
     const functionValue = toFiniteFunction(inner);
@@ -201,7 +201,8 @@ const serializeValue = (value: Value, variableNames: string[]) => {
     if (functionClass === "tuple") {
       writeByte(TAGS.tuple);
       writeNat(functionValue.range.length);
-      functionValue.range.forEach((element, index) => write(element, getInnerDepth(depth, index)));
+      for (const [index, element] of functionValue.range.entries())
+        write(element, getInnerDepth(depth, index));
       return;
     }
     if (functionClass === "record") {
@@ -213,7 +214,7 @@ const serializeValue = (value: Value, variableNames: string[]) => {
       });
       writeByte(TAGS.record);
       writeInt(fields.length);
-      fields.forEach((index) => {
+      for (const index of fields) {
         const fieldName = String(functionValue.domain[index]);
         const nameHandle = nameHandles.get(fieldName);
         if (nameHandle === undefined) {
@@ -223,16 +224,16 @@ const serializeValue = (value: Value, variableNames: string[]) => {
           writeHandle(nameHandle);
         }
         write(functionValue.range[index], getInnerDepth(depth, fieldName));
-      });
+      }
       return;
     }
     writeByte(TAGS.function);
     writeNat(functionValue.domain.length);
     writeByte(1);
-    functionValue.domain.forEach((key, index) => {
+    for (const [index, key] of functionValue.domain.entries()) {
       write(key);
       write(functionValue.range[index]);
-    });
+    }
   };
   write(value, 0);
   return process.getBuiltinModule("node:zlib").gzipSync(Uint8Array.from(bytes));

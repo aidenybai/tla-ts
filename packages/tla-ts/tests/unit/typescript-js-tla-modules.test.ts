@@ -54,7 +54,7 @@ worker.unref();
 
 const directories: string[] = [];
 afterAll(() => {
-  directories.forEach((directory) => rmSync(directory, { recursive: true, force: true }));
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
   return worker.terminate();
 });
 
@@ -69,10 +69,10 @@ beforeAll(() => ready, 60_000);
 const checkModules = (files: Record<string, string>, isModule = true, isCodeReturned = false) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-modules-"));
   directories.push(directory);
-  Object.entries({ "package.json": '{ "type": "module" }', ...files }).forEach((entry) => {
+  for (const entry of Object.entries({ "package.json": '{ "type": "module" }', ...files })) {
     mkdirSync(dirname(join(directory, entry[0])), { recursive: true });
     writeFileSync(join(directory, entry[0]), entry[1]);
-  });
+  }
   return new Promise<ModuleResult>((resolve) => {
     worker.postMessage({
       id: pending.length,
@@ -87,7 +87,7 @@ const checkModules = (files: Record<string, string>, isModule = true, isCodeRetu
 const checkEntry = (files: Record<string, string>, entry: string) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-kinds-"));
   directories.push(directory);
-  Object.entries(files).forEach((file) => writeFileSync(join(directory, file[0]), file[1]));
+  for (const file of Object.entries(files)) writeFileSync(join(directory, file[0]), file[1]);
   const node = spawnSync(process.execPath, [join(directory, entry)], { encoding: "utf8" }).status;
   return new Promise<ModuleResult & { node: number | null }>((resolve) => {
     worker.postMessage({
@@ -102,7 +102,7 @@ const checkEntry = (files: Record<string, string>, entry: string) => {
 const checkCandidates = (files: Record<string, string>, candidates: readonly string[]) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-candidates-"));
   directories.push(directory);
-  Object.entries(files).forEach((file) => writeFileSync(join(directory, file[0]), file[1]));
+  for (const file of Object.entries(files)) writeFileSync(join(directory, file[0]), file[1]);
   const node = spawnSync(process.execPath, [join(directory, "main.js")], {
     encoding: "utf8",
   }).status;
@@ -448,7 +448,7 @@ describe("compiles modules by specializing JS.tla", () => {
     it("takes a CommonJS file's top-level return and rejects an ES module's, as node --check does", () => {
       const directory = mkdtempSync(join(tmpdir(), "js-tla-goals-"));
       directories.push(directory);
-      Object.entries(files).forEach((file) => writeFileSync(join(directory, file[0]), file[1]));
+      for (const file of Object.entries(files)) writeFileSync(join(directory, file[0]), file[1]);
       const getCheck = (file: string) =>
         spawnSync(process.execPath, ["--check", join(directory, file)], { encoding: "utf8" });
       expect(getCheck("returns.cjs").status).toBe(0);
@@ -984,11 +984,12 @@ const log = [load, Box, Object.getOwnPropertyDescriptor(Box.prototype, "value").
   const getNodeLog = () => {
     const directory = mkdtempSync(join(tmpdir(), "js-tla-source-"));
     directories.push(directory);
-    Object.entries({
+    for (const entry of Object.entries({
       "package.json": '{ "type": "module" }',
       "lib.js": LIB,
       "main.js": `${LOG}console.log(JSON.stringify(log));\n`,
-    }).forEach((entry) => writeFileSync(join(directory, entry[0]), entry[1]));
+    }))
+      writeFileSync(join(directory, entry[0]), entry[1]);
     return spawnSync(process.execPath, [join(directory, "main.js")], {
       encoding: "utf8",
     }).stdout.trim();

@@ -314,25 +314,23 @@ const collectLocalFacts = (
     ) {
       const isBound = environment.boundSubstitutions.lets.has(node);
       const innerSubstitutes = new Map(substitutes);
-      node.definitions.forEach((definition) => {
+      for (const definition of node.definitions) {
         if (isBound || isLetSubstitute(definition)) {
           innerSubstitutes.set(definition.name, { body: definition.body, substitutes });
         }
-      });
-      node.definitions.forEach((definition) => {
-        if (isBound || isLetSubstitute(definition)) return;
+      }
+      for (const definition of node.definitions) {
+        if (isBound || isLetSubstitute(definition)) continue;
         // TLC's getLevelBound reads a standard operator's TLA+ definition, not the builtin a LET instance's alias forwards to.
         if ("standardDefinition" in definition) {
           visit(definition.body, isInnerLevelCounted, true, innerSubstitutes);
-          getDefinitionExpressions(definition.standardDefinition).forEach((expression) =>
-            visit(expression, false, isOperatorArgument, undefined),
-          );
-          return;
+          for (const expression of getDefinitionExpressions(definition.standardDefinition))
+            visit(expression, false, isOperatorArgument, undefined);
+          continue;
         }
-        getDefinitionExpressions(definition).forEach((child) =>
-          visit(child, isInnerLevelCounted, isOperatorArgument, innerSubstitutes),
-        );
-      });
+        for (const child of getDefinitionExpressions(definition))
+          visit(child, isInnerLevelCounted, isOperatorArgument, innerSubstitutes);
+      }
       visit(node.body, isInnerLevelCounted, isOperatorArgument, innerSubstitutes);
       return;
     }
@@ -345,18 +343,17 @@ const collectLocalFacts = (
       return;
     }
     const outer = owner;
-    node.definitions.forEach((definition) => {
+    for (const definition of node.definitions) {
       owner = lets.parents.push(outer) - 1;
       lets.effects.push(0);
       lets.numbers.set(definition, owner);
-      getDefinitionExpressions(definition).forEach((child) =>
-        visit(child, isInnerLevelCounted, isOperatorArgument, substitutes),
-      );
+      for (const child of getDefinitionExpressions(definition))
+        visit(child, isInnerLevelCounted, isOperatorArgument, substitutes);
       owner = outer;
-    });
+    }
     visit(node.body, isInnerLevelCounted, isOperatorArgument, substitutes);
   };
-  expressions.forEach((expression) => visit(expression, true, false, undefined));
+  for (const expression of expressions) visit(expression, true, false, undefined);
   return { row, edges, replacedReferences };
 };
 
@@ -443,13 +440,13 @@ const readPreparedFacts = (
   addEdge: (callee: Definition, flags: number, owner: number) => void,
 ) => {
   const base = lets.parents.length;
-  prepared.letParents.forEach((parent, index) => {
+  for (const [index, parent] of prepared.letParents.entries()) {
     lets.parents.push(parent === -1 ? -1 : base + parent);
     lets.effects.push(prepared.letEffects[index]);
-  });
-  prepared.names.forEach((name, index) => {
+  }
+  for (const [index, name] of prepared.names.entries()) {
     const callee = environment.definitions.get(environment.substitutions.get(name) ?? name);
-    if (callee === undefined) return;
+    if (callee === undefined) continue;
     const owner = prepared.owners[index];
     addEdge(
       callee,
@@ -458,7 +455,7 @@ const readPreparedFacts = (
         (environment.substitutions.has(name) ? SUBSTITUTE_EDGE : 0),
       owner === -1 ? -1 : base + owner,
     );
-  });
+  }
   return prepared.row;
 };
 
@@ -559,15 +556,14 @@ const collectEdges = (
     words,
     lets,
   );
-  facts.edges.forEach((edge) =>
+  for (const edge of facts.edges)
     addEdge(
       edge.callee,
       getEdgeFlags(edge) |
         (edge.isOverridden ? OVERRIDDEN_EDGE : 0) |
         (edge.isSubstitute ? SUBSTITUTE_EDGE : 0),
       edge.owner,
-    ),
-  );
+    );
   return facts.row;
 };
 const READ_MASK = NONCONSTANT | READS_IMPURE;
@@ -581,10 +577,10 @@ const letOwners = new WeakMap<Definition, Definition>();
 export const noteLetOwners = (definition: Definition) => {
   const visit = (node: Expression): void => {
     if (node.kind === "Let") {
-      node.definitions.forEach((inner) => {
+      for (const inner of node.definitions) {
         letOwners.set(inner, definition);
         getDefinitionExpressions(inner).forEach(visit);
-      });
+      }
     }
     getChildren(node).forEach(visit);
   };
@@ -599,9 +595,9 @@ const collectLetDefinitions = (
   const lets: LetColumns = { numbers: new Map(), parents: [], effects: [] };
   collectLocalFacts(getFactExpressions(definition, environment), environment, words, lets);
   const numbered: (Definition | undefined)[] = Array.from({ length: lets.parents.length });
-  lets.numbers.forEach((number, inner) => {
+  for (const [inner, number] of lets.numbers) {
     numbered[number] = inner;
-  });
+  }
   return numbered;
 };
 
@@ -662,9 +658,11 @@ export const createDefinitionFacts = (
     );
   }
   const ids = new Map(base.ids);
-  definitions.forEach((definition, id) => {
+  for (let id = 0; id < definitions.length; id++) {
+    const definition = definitions[id];
+
     if (id >= offset) ids.set(definition, id);
-  });
+  }
   const baseRows = getBaseRows(base, words, definitions.length);
   const local = baseRows.reads;
   const localImpurity = baseRows.purity;
@@ -679,9 +677,11 @@ export const createDefinitionFacts = (
     edgeFlags.push(flags);
     owners.push(owner);
   };
-  definitions.forEach((definition, id) => {
+  for (let id = 0; id < definitions.length; id++) {
+    const definition = definitions[id];
+
     edgeStarts[id] = callees.length;
-    if (id < offset) return;
+    if (id < offset) continue;
     const preparedFacts = prepared.get(definition);
     const isPrepared = preparedFacts !== undefined && preparedFacts.row.length === words;
     if (isPrepared) letStarts[id] = lets.parents.length;
@@ -690,7 +690,7 @@ export const createDefinitionFacts = (
       : collectEdges(definition, environment, words, lets, addEdge);
     local.set(row, id * words);
     localImpurity[id * words] = row[0] & PURITY_MASK;
-  });
+  }
   edgeStarts[definitions.length] = callees.length;
   const getEdgeLists = (isIncluded: (edge: number) => boolean): EdgeLists => {
     const starts = new Int32Array(definitions.length + 1);
@@ -845,7 +845,7 @@ const getExpressionsRow = (expressions: Expression[], environment: Environment) 
   const words = environment.facts.words;
   const local = collectLocalFacts(expressions, environment, words);
   const row = local.row;
-  local.edges.forEach((edge) => {
+  for (const edge of local.edges) {
     const callee = getRow(edge.callee, environment);
     if (!edge.isOverridden) {
       row[0] |= callee[0] & READ_MASK;
@@ -854,7 +854,7 @@ const getExpressionsRow = (expressions: Expression[], environment: Environment) 
       for (let word = 1; word < words; word++) row[word] |= callee[word];
     }
     if (isPurityInherited(edge, callee[0])) row[0] |= callee[0] & PURITY_MASK;
-  });
+  }
   return row;
 };
 
@@ -978,7 +978,7 @@ const collectReachedBodies = (
     isEffectful: boolean,
   ) => {
     const sets = bounds.map((bound) => bound.set);
-    sets.forEach((set) => visit(set, scope, isEffectful));
+    for (const set of sets) visit(set, scope, isEffectful);
     const boundReach = reach | getReach(sets, scope, isEffectful);
     visit(body, bindNames(scope, getBoundNames(bounds), boundReach), isEffectful);
   };
@@ -1002,9 +1002,9 @@ const collectReachedBodies = (
     isEffectful: boolean,
   ): void => {
     if (isEffectful && node.kind === "Apply") {
-      node.args.forEach((argument) => {
+      for (const argument of node.args) {
         if (isOperatorName(argument, scope, environment)) addValue([argument], scope, true);
-      });
+      }
     }
     switch (node.kind) {
       case "Lambda":
@@ -1020,7 +1020,7 @@ const collectReachedBodies = (
             )
           : 0;
         let inner: Map<string, number> | undefined;
-        node.definitions.forEach((definition) => {
+        for (const definition of node.definitions) {
           const reach = isRecursive
             ? sharedReach
             : getDefinitionReach(getDefinitionExpressions(definition), inner ?? scope, isEffectful);
@@ -1032,11 +1032,10 @@ const collectReachedBodies = (
             inner ??= new Map(scope);
             inner.set(definition.name, isParameterized(definition) ? reach | OPERATOR_NAME : reach);
           }
-        });
+        }
         const bodyScope = inner ?? scope;
-        node.definitions.forEach((definition) =>
-          visitDefinition(definition, bodyScope, isEffectful),
-        );
+        for (const definition of node.definitions)
+          visitDefinition(definition, bodyScope, isEffectful);
         return visit(node.body, bodyScope, isEffectful);
       }
       case "FunctionConstruction":
@@ -1071,16 +1070,20 @@ const collectReachedBodies = (
     }
   };
   const own = definitions.slice(offset);
-  own.forEach((definition, index) => {
+  for (let index = 0; index < own.length; index++) {
+    const definition = own[index];
+
     if (isEffectfulDefinition(offset + index)) visitBody(definition, true);
-  });
-  assumptions.forEach((assumption) => visit(assumption, new Map(), hasEffect([assumption])));
+  }
+  for (const assumption of assumptions) visit(assumption, new Map(), hasEffect([assumption]));
   const isEveryBodyWalked = hasEffectfulValue || isComplete;
-  own.forEach((definition, index) => {
+  for (let index = 0; index < own.length; index++) {
+    const definition = own[index];
+
     const id = offset + index;
-    if (isEffectfulDefinition(id)) return;
+    if (isEffectfulDefinition(id)) continue;
     if (isEveryBodyWalked || isStreamedDefinition(id)) visitBody(definition, false);
-  });
+  }
   return {
     bodies: varyingBodies,
     parameterBodies: new Set(parameterBodies),

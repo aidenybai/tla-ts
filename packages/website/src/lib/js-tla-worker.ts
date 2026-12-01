@@ -54,13 +54,12 @@ let runListener: ((result: RunResult) => void) | undefined;
 let lastCompile: CompileRequest | undefined;
 
 const fail = (message: string) => {
-  compileListeners.forEach((listener) =>
+  for (const listener of compileListeners)
     listener({
       source: lastCompile?.source ?? "",
       fileName: lastCompile?.fileName ?? "",
       error: message,
-    }),
-  );
+    });
   const listener = runListener;
   runListener = undefined;
   listener?.(getErrorResult(message));
@@ -76,7 +75,7 @@ const getWorker = () => {
     }
     if ("compiled" in event.data) {
       const compiled = event.data.compiled;
-      compileListeners.forEach((listener) => listener(compiled));
+      for (const listener of compileListeners) listener(compiled);
       return;
     }
     const listener = runListener;

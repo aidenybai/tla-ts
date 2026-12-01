@@ -405,12 +405,12 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
     const indices = lines ?? shape.indices;
     const vertexArray = webgl.createVertexArray();
     webgl.bindVertexArray(vertexArray);
-    [shape.positions, shape.normals].forEach((values, location) => {
+    for (const [location, values] of [shape.positions, shape.normals].entries()) {
       webgl.bindBuffer(webgl.ARRAY_BUFFER, webgl.createBuffer());
       webgl.bufferData(webgl.ARRAY_BUFFER, new Float32Array(values), webgl.STATIC_DRAW);
       webgl.enableVertexAttribArray(location);
       webgl.vertexAttribPointer(location, 3, webgl.FLOAT, false, 0, 0);
-    });
+    }
     webgl.bindBuffer(webgl.ELEMENT_ARRAY_BUFFER, webgl.createBuffer());
     webgl.bufferData(webgl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), webgl.STATIC_DRAW);
     return { vertexArray, count: indices.length, mode: lines ? webgl.LINES : webgl.TRIANGLES };

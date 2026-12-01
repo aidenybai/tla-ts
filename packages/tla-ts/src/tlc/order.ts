@@ -350,7 +350,7 @@ const getModuleReferences = (
       if (text === "EXTENDS" && tokens.getText(index - 3) === "MODULE") {
         const names = getDeclarations(tokens, index + 1);
         references.extends.push(...names);
-        names.forEach((name) => allExtends.add(name));
+        for (const name of names) allExtends.add(name);
       } else if (text === "INSTANCE" && tokens.getKind(index + 1) === "Identifier") {
         references.instances.push(tokens.getText(index + 1) ?? "");
       }
@@ -552,8 +552,8 @@ const createModuleSet = (
       texts: preparedModule?.texts,
     };
     files.set(name ?? "", file);
-    moduleText.ranges.forEach((nestedRange, nestedName) => {
-      if (nestedRange.start === range.start || nestedModules.has(nestedName)) return;
+    for (const [nestedName, nestedRange] of moduleText.ranges) {
+      if (nestedRange.start === range.start || nestedModules.has(nestedName)) continue;
       nestedModules.set(nestedName, {
         tokens: moduleText.tokens,
         ...nestedRange,
@@ -561,7 +561,7 @@ const createModuleSet = (
         isTreeOnly: false,
         getModule: () => findModule(file.getModule().modules, nestedName) ?? file.getModule(),
       });
-    });
+    }
     return file;
   };
   getFile(undefined);
@@ -586,20 +586,21 @@ type ModuleSet = ReturnType<typeof createModuleSet>["getParsed"];
 
 const internExpressionStrings = (expression: Expression, intern: (text: string) => void): void => {
   if (expression.kind === "String") intern(expression.value);
-  getChildren(expression).forEach((child) => internExpressionStrings(child, intern));
+  for (const child of getChildren(expression)) internExpressionStrings(child, intern);
 };
 
-const internStrings = (module: Module, intern: (text: string) => void) =>
-  module.units.forEach((unit) => {
+const internStrings = (module: Module, intern: (text: string) => void) => {
+  for (const unit of module.units) {
     if (unit.kind === "Definition") {
       const definition = unit.definition;
       if (definition.kind === "Function") {
-        definition.bounds.forEach((bound) => internExpressionStrings(bound.set, intern));
+        for (const bound of definition.bounds) internExpressionStrings(bound.set, intern);
       }
       internExpressionStrings(definition.body, intern);
     }
     if (unit.kind === "Assumption") internExpressionStrings(unit.assumption.expression, intern);
-  });
+  }
+};
 
 const createContexts = (
   getParsed: ModuleSet,
@@ -614,7 +615,9 @@ const createContexts = (
       const names = getDeclarations(tokens, index + 1);
       units.push({
         location: getLocation(tokens, index),
-        apply: (table) => names.forEach((name) => table.put(createEntry(name, kind, false))),
+        apply: (table) => {
+          for (const name of names) table.put(createEntry(name, kind, false));
+        },
       });
     };
     const recursiveNames = new Set(
@@ -628,13 +631,13 @@ const createContexts = (
       ),
     );
     if (tokens.length === 0) {
-      module.units.forEach((moduleUnit) => {
+      for (const moduleUnit of module.units) {
         if (
           moduleUnit.kind !== "Constants" &&
           moduleUnit.kind !== "Variables" &&
           moduleUnit.kind !== "Recursive"
         ) {
-          return;
+          continue;
         }
         const names = moduleUnit.declarations.map((declaration) => declaration.name);
         const kind =
@@ -643,12 +646,14 @@ const createContexts = (
             : moduleUnit.kind === "Variables"
               ? "variable"
               : "definition";
-        if (kind === "definition" && !names.every((name) => recursiveNames.has(name))) return;
+        if (kind === "definition" && !names.every((name) => recursiveNames.has(name))) continue;
         units.push({
           location: moduleUnit.location,
-          apply: (table) => names.forEach((name) => table.put(createEntry(name, kind, false))),
+          apply: (table) => {
+            for (const name of names) table.put(createEntry(name, kind, false));
+          },
         });
-      });
+      }
     }
     let depth = 0;
     for (let index = unit.start; index < unit.end; index++) {
@@ -691,42 +696,42 @@ const createContexts = (
         });
       }
     }
-    module.assumptions.forEach((assumption) => {
+    for (const assumption of module.assumptions) {
       statementLocations.push(assumption.location);
       const name = assumption.name;
-      if (name === undefined) return;
+      if (name === undefined) continue;
       units.push({
         location: assumption.location,
         apply: (table) => table.put(createEntry(name, "theorem", false)),
       });
-    });
+    }
     const isStatement = (location: SourceLocation) =>
       statementLocations.some(
         (statement) => statement.line === location.line && statement.column === location.column,
       );
-    module.definitions.forEach((definition) => {
-      if (isStatement(definition.location)) return;
+    for (const definition of module.definitions) {
+      if (isStatement(definition.location)) continue;
       const name = getCanonicalName(definition.name);
       units.push({
         location: definition.location,
         apply: (table) => table.put(createEntry(name, "definition", definition.isLocal)),
       });
-    });
-    module.instances.forEach((instance) => {
+    }
+    for (const instance of module.instances) {
       units.push({
         location: instance.location,
         apply: (table) => {
           const prefix = instance.name === undefined ? "" : `${instance.name}!`;
-          getInstancedEntries(getContext(instance.module)).forEach((entry) => {
-            if (entry.isLocal) return;
+          for (const entry of getInstancedEntries(getContext(instance.module))) {
+            if (entry.isLocal) continue;
             table.put(createEntry(`${prefix}${entry.name}`, entry.kind, instance.isLocal));
-          });
+          }
           if (instance.name !== undefined) {
             table.put(createEntry(instance.name, "definition", instance.isLocal));
           }
         },
       });
-    });
+    }
     return units.sort((left, right) =>
       isBefore(left.location, right.location)
         ? -1
@@ -741,15 +746,14 @@ const createContexts = (
   // SANY copies the builtins into a file module's context, but not into an inner module's.
   const putStart = (table: SymbolTable, unit: ParsedModule, extended: readonly string[]) => {
     if (!unit.isNested) {
-      SANY_BUILTINS.toReversed().forEach((builtin) =>
-        table.put(createEntry(builtin, "builtin", false)),
-      );
+      for (const builtin of SANY_BUILTINS.toReversed())
+        table.put(createEntry(builtin, "builtin", false));
     }
-    extended.forEach((name) =>
-      getContext(name).inserted.forEach((entry) => {
+    for (const name of extended) {
+      for (const entry of getContext(name).inserted) {
         if (!entry.isLocal) table.put(entry);
-      }),
-    );
+      }
+    }
   };
   const getContext = (name: string | undefined): SymbolTable => {
     const cached =
@@ -769,7 +773,7 @@ const createContexts = (
       putStart(table, unit, extended.slice(start.extended.length));
     } else putStart(table, unit, extended);
     table.ownStart = table.inserted.length;
-    getUnits(unit).forEach((item) => item.apply(table));
+    for (const item of getUnits(unit)) item.apply(table);
     return table;
   };
   return {
@@ -819,10 +823,10 @@ const getStringOrder = (
     if (value.kind === "String") intern(value.value);
     if (value.kind === "Set") value.elements.forEach(internConfigValue);
   };
-  config.constants.forEach((constant) => {
+  for (const constant of config.constants) {
     constant.args?.forEach(internConfigValue);
     internConfigValue(constant.value);
-  });
+  }
   TLC_STARTUP_STRINGS.forEach(intern);
   const getUnitParsedTexts = (name: string | undefined) =>
     getParsed(name).texts?.parsed ?? getTokenTexts(getUnitTokens(name));
@@ -888,13 +892,13 @@ const getStringOrder = (
   // Without source text, only string literals are interned, unlike TLC reading the text.
   if (typeof source !== "string") SANY_NODE_NAMES.forEach(intern);
   getParsed(undefined).getModule();
-  getTokenTexts(getUnitTokens(undefined)).forEach((text, index) => {
+  for (const [index, text] of getTokenTexts(getUnitTokens(undefined)).entries()) {
     if (index === 3) SANY_NODE_NAMES.forEach(intern);
     intern(text);
-  });
+  }
   const rootReferences = getUnitReferences(undefined);
   rootReferences.extends.push(...rootExtendees);
-  rootExtendees.forEach((name) => rootReferences.allExtends.add(name));
+  for (const name of rootExtendees) rootReferences.allExtends.add(name);
   while (true) {
     const found =
       findExtension(rootReferences, new Set()) ?? findInstantiation(rootReferences, new Set());
@@ -929,17 +933,17 @@ const getStringOrder = (
     getUnitStrings(name).forEach(intern);
   };
   analyze(undefined);
-  runtimeModules.forEach((name) => {
+  for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
     getTokenTexts(tokens).forEach(intern);
     getStrings(tokens).forEach(intern);
-  });
+  }
   return [...order];
 };
 
 export const getHashtableOrder = (names: string[]) => {
   const table = createSymbolTable();
-  names.forEach((name) => table.put(createEntry(name, "definition", false)));
+  for (const name of names) table.put(createEntry(name, "definition", false));
   return table.enumerate().map((entry) => entry.name);
 };
 

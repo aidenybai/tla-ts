@@ -31,10 +31,10 @@ const isUnfolding = (
     if (definition.params.length !== actuals.length) return false;
     const env: Env = new Map();
     const operators: Operators = new Map();
-    definition.params.forEach((param, index) => {
+    for (const [index, param] of definition.params.entries()) {
       env.set(param.symbol, { formula: actuals[index], env: new Map() });
       operators.set(param.symbol, actuals[index]);
-    });
+    }
     return checker.getKey(body, env, 0, operators) === checker.getTopKey(unfolded);
   }
   if (folded.kind !== unfolded.kind || folded.symbol !== unfolded.symbol) return false;

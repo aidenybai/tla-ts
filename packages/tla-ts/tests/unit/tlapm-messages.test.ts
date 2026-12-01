@@ -10,9 +10,9 @@ import { runTlapmIn } from "./cli-harness";
 
 const directories: string[] = [];
 
-afterAll(() =>
-  directories.forEach((directory) => rmSync(directory, { recursive: true, force: true })),
-);
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+});
 
 const writeModule = (name: string, source: string) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-tlapm-messages-"));

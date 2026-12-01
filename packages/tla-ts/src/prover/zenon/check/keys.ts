@@ -20,10 +20,10 @@ export const createKeys = () => {
           : undefined;
     if (formula.kind === "var" || formula.kind === "app") names.add(formula.symbol);
     if (formula.kind !== "meta")
-      formula.args.forEach((inner, index) => {
+      for (const [index, inner] of formula.args.entries()) {
         for (const name of getFreeNames(inner))
           if (name !== bound || (formula.kind === "subst" && index === 1)) names.add(name);
-      });
+      }
     freeNames.set(formula, names);
     return names;
   };

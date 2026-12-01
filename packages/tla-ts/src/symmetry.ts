@@ -40,11 +40,11 @@ const getPermutationKey = (permutation: Images) =>
 const composePermutations = (first: Images, second: Images) => {
   const composed: Images = new Map();
   const names = new Set([...first.keys(), ...second.keys()]);
-  names.forEach((name) => {
+  for (const name of names) {
     const image = first.get(name);
     const result = image ? (second.get(image.name) ?? image) : second.get(name);
     if (result && result.name !== name) composed.set(name, result);
-  });
+  }
   return composed;
 };
 
@@ -54,13 +54,13 @@ const createSymmetryError = (message: string) =>
 const toImages = (value: Value) => {
   const functionValue = toFiniteFunction(value);
   const permutation: Images = new Map();
-  functionValue.domain.forEach((key, index) => {
+  for (const [index, key] of functionValue.domain.entries()) {
     const image = functionValue.range[index];
     if (!isModelValue(key) || !isModelValue(image)) {
       throw createSymmetryError("Symmetry function must have model values as domain and range.");
     }
     if (key.name !== image.name) permutation.set(key.name, image);
-  });
+  }
   return permutation;
 };
 
@@ -168,21 +168,21 @@ export const getSymmetryGroup = (
     return undefined;
   }
   const group = new Map<string, Images>();
-  elements.map(toImages).forEach((permutation) => {
+  for (const permutation of elements.map(toImages)) {
     if (permutation.size > 0) group.set(getPermutationKey(permutation), permutation);
-  });
+  }
   const generators = [...group.values()];
   let frontierStart = 0;
   while (frontierStart < group.size) {
     const members = [...group.values()];
     const end = members.length;
-    generators.forEach((generator) =>
-      members.slice(frontierStart, end).forEach((member) => {
+    for (const generator of generators) {
+      for (const member of members.slice(frontierStart, end)) {
         const composed = composePermutations(generator, member);
         const innerKey = getPermutationKey(composed);
         if (composed.size > 0 && !group.has(innerKey)) group.set(innerKey, composed);
-      }),
-    );
+      }
+    }
     frontierStart = end;
   }
   const movedNames = new Set(

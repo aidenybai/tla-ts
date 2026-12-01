@@ -90,9 +90,8 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
     const start = isCleanStart(line) ? line : Math.max(...unitStartNames.keys());
     unitStartNames.set(start, [...(unitStartNames.get(start) ?? []), ...names]);
   };
-  prepared.module.units.forEach((unit) =>
-    addUnitStart(getUnitLocation(unit).line - 1, getUnitNames(unit)),
-  );
+  for (const unit of prepared.module.units)
+    addUnitStart(getUnitLocation(unit).line - 1, getUnitNames(unit));
   addUnitStart(prepared.tokens[prepared.tokens.length - 1].line - 1, []);
   const unitStarts = [...unitStartNames.keys()].sort((left, right) => left - right);
   const moduleUnits = unitStarts.map((start, position) => {
@@ -104,13 +103,16 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
     };
   });
   const nameIds = new Map<string, number>();
-  moduleUnits.forEach((unit) =>
-    unit.names.forEach((name) => nameIds.set(name, nameIds.get(name) ?? nameIds.size)),
-  );
+  for (const unit of moduleUnits) {
+    for (const name of unit.names) nameIds.set(name, nameIds.get(name) ?? nameIds.size);
+  }
   const nameUnits = Array.from({ length: nameIds.size }, (): number[] => []);
-  moduleUnits.forEach((unit, position) =>
-    unit.names.forEach((name) => nameUnits[nameIds.get(name) ?? 0].push(position)),
-  );
+  for (let position = 0; position < moduleUnits.length; position++) {
+    const unit = moduleUnits[position];
+    {
+      for (const name of unit.names) nameUnits[nameIds.get(name) ?? 0].push(position);
+    }
+  }
   const unitNameIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.names));
   const unitReadIds = moduleUnits.map((unit) => getNameIds(nameIds, unit.reads));
   const rootReadIds = getNameIds(
@@ -118,9 +120,10 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
     moduleUnits.filter((unit) => unit.names.length === 0).flatMap((unit) => unit.reads),
   );
   const lineUnits = new Int32Array(moduleLines.length);
-  unitStarts.forEach((start, position) =>
-    lineUnits.fill(position, start, start + moduleUnits[position].lines.length),
-  );
+  for (let position = 0; position < unitStarts.length; position++) {
+    const start = unitStarts[position];
+    lineUnits.fill(position, start, start + moduleUnits[position].lines.length);
+  }
   const unitTokenStarts = new Int32Array(moduleUnits.length + 1);
   for (let index = 0, unit = 0; index <= prepared.tokens.length; index++) {
     const line =
@@ -157,9 +160,11 @@ export const getViewTables = (prepared: PreparedModule): ViewTables => {
       ? 1
       : 0,
   );
-  isStoodIn.forEach((isUnitStoodIn, unit) => {
+  for (let unit = 0; unit < isStoodIn.length; unit++) {
+    const isUnitStoodIn = isStoodIn[unit];
+
     if (isUnitStoodIn === 1) unitReadIds[unit] = new Int32Array(0);
-  });
+  }
   return {
     nameIds,
     nameUnits,
@@ -235,9 +240,9 @@ export const createModuleView = (prepared: PreparedModule) => {
   const tables = readModule(prepared);
   return (names: readonly string[], leaves: readonly string[] = []): PreparedModule => {
     const isLeaf = new Uint8Array(tables.nameIds.size);
-    getNameIds(tables.nameIds, [...leaves]).forEach((name) => {
+    for (const name of getNameIds(tables.nameIds, [...leaves])) {
       isLeaf[name] = 1;
-    });
+    }
     const keptNames = new Uint8Array(tables.nameIds.size);
     const pending = [...getNameIds(tables.nameIds, [...names]), ...tables.rootReadIds];
     while (pending.length > 0) {
@@ -253,10 +258,12 @@ export const createModuleView = (prepared: PreparedModule) => {
     const isKept = (location: SourceLocation) =>
       keptUnits[tables.lineUnits[location.line - 1]] === 1;
     const tokens: Token[] = [];
-    keptUnits.forEach((isUnitKept, unit) => {
-      if (isUnitKept === 0) return;
+    for (let unit = 0; unit < keptUnits.length; unit++) {
+      const isUnitKept = keptUnits[unit];
+
+      if (isUnitKept === 0) continue;
       for (const token of tables.getUnitTokens(unit)) tokens.push(token);
-    });
+    }
     return {
       name: tables.name,
       text: tables.unitTexts

@@ -285,7 +285,7 @@ export const processRecursive = (generation: ModuleGeneration, declarations: Dec
   if (recursion.unresolvedSum === 0) recursion.sectionCount++;
   recursion.unresolvedCount[generation.curLevel] += declarations.length;
   recursion.unresolvedSum += declarations.length;
-  declarations.forEach((declaration) => {
+  for (const declaration of declarations) {
     const span = getDeclarationSpan(generation.file, declaration);
     // SANY's buildParameter makes an OpDeclNode here, which takes an id.
     generation.getId();
@@ -305,7 +305,7 @@ export const processRecursive = (generation: ModuleGeneration, declarations: Dec
     addSymbol(generation, node);
     generation.recursiveDeclarations.push(node);
     generation.currentModule.opDefsInRecursiveSection.push(node);
-  });
+  }
 };
 
 export const checkForUndefinedRecursiveOps = (generation: ModuleGeneration) => {
@@ -371,7 +371,7 @@ const processSubstitutions = (
   };
   const span = getDefinitionSpan(generation.file, instance);
   let cursor = findToken(generation.file, span.start, span.end, "WITH") + 1;
-  instance.substitutions.forEach((substitution) => {
+  for (const substitution of instance.substitutions) {
     const targetIndex = findToken(generation.file, cursor, span.end, substitution.name);
     if (targetIndex !== -1) {
       cursor = getExpressionSpan(generation.file, substitution.expression).end + 1;
@@ -383,7 +383,7 @@ const processSubstitutions = (
         targetIndex === -1 ? location : getTokenLocation(generation.file, targetIndex),
         `Identifier '${targetIndex === -1 ? substitution.name : getTokenSource(generation.file, targetIndex)}' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)`,
       );
-      return;
+      continue;
     }
     const substitute =
       target.arity === 0
@@ -400,7 +400,7 @@ const processSubstitutions = (
       existing.expr = substitute;
       existing.isImplicit = false;
     } else substs.push({ op: target, expr: substitute, isImplicit: false });
-  });
+  }
   substs
     .filter((subst) => subst.isImplicit && generation.version !== "1.7.4")
     .forEach((subst) => checkArity(subst.op, subst.expr));
@@ -490,9 +490,9 @@ export const processModuleDefinition = (
   const instanceeContext = instanceeModule.context;
   const substs = processSubstitutions(generation, instance, instanceeContext, location);
   if (instance.params.length > 0) generation.contexts.pop();
-  getHashtableValues(instanceeContext.table).forEach((symbol) => {
-    if (symbol.kind !== "OpDef" || symbol.isLocal) return;
-    if (symbol.defKind !== "UserDefined" && symbol.defKind !== "ModuleInstance") return;
+  for (const symbol of getHashtableValues(instanceeContext.table)) {
+    if (symbol.kind !== "OpDef" || symbol.isLocal) continue;
+    if (symbol.defKind !== "UserDefined" && symbol.defKind !== "ModuleInstance") continue;
     const params = [...args, ...(symbol.params ?? [])];
     const qualifiedName = `${name}!${symbol.name}`;
     const node =
@@ -523,9 +523,9 @@ export const processModuleDefinition = (
     addSymbol(generation, node);
     if (symbol.defKind === "UserDefined") setRecursionFields(generation, node);
     (definitions ?? generation.currentModule.definitions).push(node);
-  });
-  getHashtableValues(instanceeContext.table).forEach((symbol) => {
-    if (symbol.kind !== "ThmOrAssumpDef" || symbol.isLocal) return;
+  }
+  for (const symbol of getHashtableValues(instanceeContext.table)) {
+    if (symbol.kind !== "ThmOrAssumpDef" || symbol.isLocal) continue;
     // SANY creates the APSubstInNode before the ThmOrAssumpDefNode that holds it.
     const body =
       substs.length > 0
@@ -552,7 +552,7 @@ export const processModuleDefinition = (
     };
     addThmOrAssumpDef(generation, node, [...args, ...symbol.params]);
     (definitions ?? generation.currentModule.definitions).push(node);
-  });
+  }
   const instanceNode: InstanceNode = {
     ...createLevelFields(generation.getId()),
     kind: "Instance",
@@ -595,8 +595,8 @@ export const generateInstance = (
   const substs = processSubstitutions(generation, instance, instanceeContext, location);
   const isLocal = instance.isLocal;
   const isInstanceeParameterFree = isParameterFree(instanceeModule);
-  getHashtableValues(instanceeContext.table).forEach((symbol) => {
-    if (symbol.kind !== "OpDef" || symbol.defKind !== "UserDefined" || symbol.isLocal) return;
+  for (const symbol of getHashtableValues(instanceeContext.table)) {
+    if (symbol.kind !== "OpDef" || symbol.defKind !== "UserDefined" || symbol.isLocal) continue;
     const copyFrom = (module: ModuleNode | undefined, body: ExprNode | undefined) => {
       const node = createOpDef(generation, {
         name: symbol.name,
@@ -625,9 +625,9 @@ export const generateInstance = (
     generation.currentModule.definitions.push(node);
     // Deviation from SANY: Generator#generateInstance shares a parameter-free module's OpDefNode (newOdn = odn), so an INSTANCE in a recursive section raises its level everywhere.
     if (node !== symbol) setRecursionFields(generation, node);
-  });
-  getHashtableValues(instanceeContext.table).forEach((symbol) => {
-    if (symbol.kind !== "ThmOrAssumpDef" || symbol.isLocal) return;
+  }
+  for (const symbol of getHashtableValues(instanceeContext.table)) {
+    if (symbol.kind !== "ThmOrAssumpDef" || symbol.isLocal) continue;
     const copyFrom = (module: ModuleNode, body: LevelNode) => {
       const node: ThmOrAssumpDefNode = {
         ...symbol,
@@ -655,7 +655,7 @@ export const generateInstance = (
         ? copyFrom(symbol.module, symbol.body)
         : reuseSymbol(generation, symbol);
     if (isTopLevel) generation.currentModule.definitions.push(node);
-  });
+  }
   const instanceNode: InstanceNode = {
     ...createLevelFields(generation.getId()),
     kind: "Instance",

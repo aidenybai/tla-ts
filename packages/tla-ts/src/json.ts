@@ -124,7 +124,7 @@ const writeConverted = (
   write("");
   const texts: string[] = [];
   try {
-    elements.forEach((element) => texts.push(toText(element)));
+    for (const element of elements) texts.push(toText(element));
   } catch (error) {
     write(texts.join(""));
     throw error instanceof TlaEvaluationError ? toConversionError(error) : error;

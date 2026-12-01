@@ -221,16 +221,16 @@ export const createSimplifier = (counter: Counter) => {
   const expandAt = (proof: Proof): Proof => {
     if (proof.kind !== "Steps") return proof;
     const steps: Step[] = [];
-    proof.steps.forEach((step) => {
+    for (const step of proof.steps) {
       const previous = steps.at(-1);
       const right = previous && getRightOperand(previous);
       if (step.kind !== "Assert" || !right) {
         steps.push(step);
-        return;
+        continue;
       }
       const active = replaceAt(step.sequent.active, shiftExpr(2, right));
       steps.push({ ...step, sequent: { ...step.sequent, active } });
-    });
+    }
     return { ...proof, steps };
   };
 

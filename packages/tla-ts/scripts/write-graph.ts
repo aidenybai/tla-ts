@@ -25,11 +25,10 @@ export const writeGraph = (
   const graph = getGraph();
   const tables = JSON.stringify(JSON.stringify(graph.tables));
   const stream = JSON.stringify(graph.stream);
-  bundles.forEach((bundle) =>
+  for (const bundle of bundles)
     writeFileSync(
       bundle.path,
       bundle.text.replaceAll(tablesPattern, () => tables).replaceAll(streamPattern, () => stream),
-    ),
-  );
+    );
   return true;
 };

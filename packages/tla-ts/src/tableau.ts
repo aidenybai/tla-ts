@@ -305,7 +305,7 @@ const toDisjunctiveNormalForm = (expression: LiveExpression): LiveExpression => 
       let repeat = total;
       for (const item of items) {
         if (item.kind !== "Or") {
-          conjunctions.forEach((conjunction) => conjunction.push(item));
+          for (const conjunction of conjunctions) conjunction.push(item);
           continue;
         }
         repeat /= item.operands.length;
@@ -399,7 +399,7 @@ const extractPromises = (expression: LiveExpression, promises: LiveUnary[]) => {
   }
   if ("body" in expression) extractPromises(expression.body, promises);
   if ("operands" in expression) {
-    expression.operands.forEach((operand) => extractPromises(operand, promises));
+    for (const operand of expression.operands) extractPromises(operand, promises);
   }
 };
 
@@ -508,9 +508,9 @@ const getParticleClosure = (
   const alphas = getIds(getTriples(closure, "Always", "And"));
   const betas = getIds(getTriples(closure, "Eventually", "Or"));
   const alphaOf: (typeof alphas)[number][] = [];
-  alphas.forEach((triple) => (alphaOf[triple.wholeId] = triple));
+  for (const triple of alphas) alphaOf[triple.wholeId] = triple;
   const betaOf: (typeof betas)[number][] = [];
-  betas.forEach((triple) => (betaOf[triple.wholeId] = triple));
+  for (const triple of betas) betaOf[triple.wholeId] = triple;
   const isInnerMember = (particle: Particle, term: LiveExpression) =>
     hasBit(particle.bits, getId(term));
   const extend = (particle: Particle, term: LiveExpression): Particle => {
@@ -573,7 +573,7 @@ const getParticleClosure = (
   };
 
   const initial: Particle = { terms, bits: [] };
-  terms.forEach((term) => setBit(initial.bits, getId(term)));
+  for (const term of terms) setBit(initial.bits, getId(term));
   return expand(initial);
 };
 
@@ -590,10 +590,12 @@ const createTableau = (formula: LiveExpression) => {
   const nodes = particles.map((particle) => createTableauNode(particle.terms));
   const initialCount = nodes.length;
   const indices = new Map<string, number>();
-  particles.forEach((particle, index) => {
+  for (let index = 0; index < particles.length; index++) {
+    const particle = particles[index];
+
     const key = getParticleKey(particle);
     if (!indices.has(key)) indices.set(key, index);
-  });
+  }
   for (let index = 0; index < nodes.length; index++) {
     const implied = nodes[index].particle.flatMap((term) =>
       term.kind === "Next" ? [term.body] : [],

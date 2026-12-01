@@ -92,11 +92,13 @@ export class Intervals {
     }
     const coeff = pairs[coeffIndex][0];
     const term = new LarTerm();
-    pairs.forEach((pair, index) => {
+    for (let index = 0; index < pairs.length; index++) {
+      const pair = pairs[index];
+
       if (coeff.equals(Rational.one)) term.addMonomial(pair[0], pair[1]);
       else if (index !== coeffIndex) term.addMonomial(pair[0].div(coeff), pair[1]);
       else term.addMonomial(Rational.one, pair[1]);
-    });
+    }
     return { term, coeff, constant };
   }
 

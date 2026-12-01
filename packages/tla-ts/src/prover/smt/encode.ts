@@ -104,8 +104,8 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
       if (symbols.has(next)) continue;
       const spec = getSymbolSpec(next, state);
       symbols.set(next, spec);
-      spec.deps.forEach((dep) => work.add(dep));
-      spec.axioms.forEach((entry) => axioms.set(getAxiomKey(entry), entry));
+      for (const dep of spec.deps) work.add(dep);
+      for (const entry of spec.axioms) axioms.set(getAxiomKey(entry), entry);
     }
   };
   const visit = (text: string) => {
@@ -129,10 +129,10 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
       return depth;
     }, 0);
   };
-  entries.forEach((entry) => {
+  for (const entry of entries) {
     if (typeof entry === "string") visit(entry);
     else if ("omitted" in entry) visit(entry.omitted);
-  });
+  }
   return { symbols, axioms };
 };
 

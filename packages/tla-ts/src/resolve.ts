@@ -1173,7 +1173,7 @@ const getSymbolArity = (
 };
 
 const resolveBounds = (bounds: Bound[], scope: LocalName | undefined, unit: Unit) => {
-  getBoundSets(bounds).forEach((set) => resolveExpression(set, scope, unit));
+  for (const set of getBoundSets(bounds)) resolveExpression(set, scope, unit);
   return bounds.reduce(
     (current, bound) =>
       bindNames(current, getPatternNames(bound.pattern), bound.pattern.ranges, unit),
@@ -1189,7 +1189,7 @@ const markRecursiveConstructions = (expression: Expression, name: string): void 
   if (expression.kind === "FunctionConstruction" && isReferenced(expression.body, name)) {
     expression.isRecursive = true;
   }
-  getChildren(expression).forEach((child) => markRecursiveConstructions(child, name));
+  for (const child of getChildren(expression)) markRecursiveConstructions(child, name);
 };
 
 const resolveDefinition = (
@@ -1348,7 +1348,7 @@ const resolveDefinitions = (
       : current;
   }, scope);
   const resolvedScope = resolvePending(resolved, () => true);
-  declaredLocals.forEach((local, declaration) => {
+  for (const [declaration, local] of declaredLocals) {
     const range = declaration.location.range;
     if (range && !unit.isGenerated && (!local || local.isPending)) {
       unit.errors.push({
@@ -1356,7 +1356,7 @@ const resolveDefinitions = (
         message: `Symbol ${resolveSynonym(declaration.name)} declared in RECURSIVE statement but not defined.`,
       });
     }
-  });
+  }
   return resolvedScope;
 };
 
@@ -1758,7 +1758,7 @@ const resolveApply = (
       ? callee.params
       : expression.args.map(() => 0));
   if (params === undefined) {
-    expression.args.forEach((argument) => resolveArgument(argument, scope, unit));
+    for (const argument of expression.args) resolveArgument(argument, scope, unit);
     return;
   }
   const matches =
@@ -1787,14 +1787,16 @@ const resolveApply = (
   }
   if (isArgumentCountReported(callee, expression, operator, unit)) return;
   if (callee?.kind === "Theorem") return;
-  matches.forEach((isMatched, index) => {
+  for (let index = 0; index < matches.length; index++) {
+    const isMatched = matches[index];
+
     if (!isMatched && expression.location.range) {
       unit.errors.push({
         location: formatRange(expression.location.range),
         message: `Argument number ${index + 1} to operator '${operator}' \nshould be a ${params[index]}-parameter operator.`,
       });
     }
-  });
+  }
 };
 
 const resolveArgument = (argument: Expression, scope: LocalName | undefined, unit: Unit) => {
@@ -1806,9 +1808,11 @@ const matchApplications = (
   applications: SelectionArguments[],
   scope: LocalName | undefined,
   unit: Unit,
-) =>
-  applications.forEach((application) =>
-    application.args.slice(0, application.params.length).forEach((argument, index) => {
+) => {
+  for (const application of applications) {
+    for (const [index, argument] of application.args
+      .slice(0, application.params.length)
+      .entries()) {
       const source = selectionArguments.get(argument);
       matchArgument(
         argument,
@@ -1819,8 +1823,9 @@ const matchApplications = (
         scope,
         unit,
       );
-    }),
-  );
+    }
+  }
+};
 
 const isSelectionReported = (expression: Expression, scope: LocalName | undefined, unit: Unit) => {
   const failed = selectionErrors.get(expression);
@@ -2283,9 +2288,10 @@ const isSubexpressionReported = (
       return true;
     }
   }
-  expression.selectors
-    .flatMap((selector) => ("args" in selector ? selector.args : []))
-    .forEach((argument) => resolveArgument(argument, scope, unit));
+  for (const argument of expression.selectors.flatMap((selector) =>
+    "args" in selector ? selector.args : [],
+  ))
+    resolveArgument(argument, scope, unit);
   const selected = checkReference(expression, scope, unit, "Expression");
   return selected ? selected.node === undefined : false;
 };
@@ -2537,7 +2543,7 @@ const checkUseOrHide = (
     (fact) => fact.kind !== "ModuleFact" || unit.isModuleKnown(fact.name, fact.location),
   ).length;
   const defCount = statement.defs.filter((def) => isDefinitionEntry(def, scope, unit)).length;
-  hidden.forEach((location) => {
+  for (const location of hidden) {
     if (location && statement.kind === "Hide") {
       unit.errors.push({
         location,
@@ -2545,7 +2551,7 @@ const checkUseOrHide = (
           "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
       });
     }
-  });
+  }
   const range = statement.location.range;
   if (factCount + defCount === 0 && range) {
     const location = formatRange(range);
@@ -2783,7 +2789,7 @@ const resolveStep = (
       return named;
     }
     case "Witness":
-      body.expressions.forEach((expression) => resolveExpression(expression, scope, stepUnit));
+      for (const expression of body.expressions) resolveExpression(expression, scope, stepUnit);
       return bindStep(scope);
     case "Take":
       return bindStep(
@@ -3130,7 +3136,7 @@ const checkSubstitutions = (
       }
     });
   const substitutions = new Map<string, Expression>();
-  instance.substitutions.forEach((substitution) => {
+  for (const substitution of instance.substitutions) {
     const name = substitution.name;
     const declaration = declarations.find((item) => item.name === name);
     if (!declaration) {
@@ -3138,7 +3144,7 @@ const checkSubstitutions = (
         location: formatRange(substitution.nameRange),
         message: `Identifier '${name}' is not a legal target of a substitution. \nA legal target must be a declared CONSTANT or VARIABLE in the module being instantiated. \n(Also, check for warnings about multiple declarations of this same identifier.)`,
       });
-      return;
+      continue;
     }
     const expression = substitution.expression;
     resolveSubstitute(declaration, expression);
@@ -3150,7 +3156,7 @@ const checkSubstitutions = (
         message: `Multiple substitutions for symbol '${name}' in substitution.`,
       });
     }
-  });
+  }
   implicit
     .filter((item) => !substitutions.has(item.declaration.name))
     .forEach((item) => {
@@ -3279,22 +3285,22 @@ export const collectSemanticErrors = (units: SemanticUnit[], warnings: SanyError
   const addUnique = (list: CodedSanyError[], item: CodedSanyError) => {
     if (!list.some((existing) => isSameSanyError(existing, item))) list.push(item);
   };
-  units
-    .toSorted((left, right) => compareLocations(left.location, right.location))
-    .forEach((unit) => {
-      const reported: CodedSanyError[] = [];
-      const warned: SanyError[] = [];
-      try {
-        unit.check(reported, warned);
-      } catch (error) {
-        if (!(error instanceof TlaSyntaxError) || (!error.sany && reported.length === 0)) {
-          throw error;
-        }
-        reported.push(...(error.sany?.errors ?? []));
+  for (const unit of units.toSorted((left, right) =>
+    compareLocations(left.location, right.location),
+  )) {
+    const reported: CodedSanyError[] = [];
+    const warned: SanyError[] = [];
+    try {
+      unit.check(reported, warned);
+    } catch (error) {
+      if (!(error instanceof TlaSyntaxError) || (!error.sany && reported.length === 0)) {
+        throw error;
       }
-      reported.forEach((item) => addUnique(errors, item));
-      warned.forEach((item) => addUnique(warnings, item));
-    });
+      reported.push(...(error.sany?.errors ?? []));
+    }
+    for (const item of reported) addUnique(errors, item);
+    for (const item of warned) addUnique(warnings, item);
+  }
   return errors;
 };
 
@@ -3319,10 +3325,10 @@ export const resolveModule = (
         getRecursiveBinding(declared.declaration, unit.getKey(declared.declaration)),
       ]),
   );
-  outerBindings.forEach((binding, name) => {
+  for (const [name, binding] of outerBindings) {
     bindings.set(name, binding);
     recursive.add(binding);
-  });
+  }
   const nestedDefinitions = unit.nestedRecursion.flatMap((item) => item.definitions);
   const recursiveDeclarations = module.units.flatMap((item) =>
     item.kind === "Recursive" ? item.declarations : [],
@@ -3526,8 +3532,8 @@ export const resolveModule = (
       ),
       {
         location: end,
-        check: (errors: SanyError[]) =>
-          getOpenRecursive(declarations, recursiveDefinitions, end).forEach((item) => {
+        check: (errors: SanyError[]) => {
+          for (const item of getOpenRecursive(declarations, recursiveDefinitions, end)) {
             const range = item.declaration.location.range;
             if (range) {
               errors.push({
@@ -3535,7 +3541,8 @@ export const resolveModule = (
                 message: `Symbol ${resolveSynonym(item.declaration.name)} declared in RECURSIVE statement but not defined.`,
               });
             }
-          }),
+          }
+        },
       },
     ],
     unit.warnings,

@@ -726,11 +726,13 @@ const readEscape = (
 
 export const formatZstring = (chars: readonly number[]) => {
   const parts: string[] = [];
-  chars.forEach((char, index) => {
+  for (let index = 0; index < chars.length; index++) {
+    const char = chars[index];
+
     if (char < 32 || char >= 127 || (char === 92 && chars[index + 1] === 117))
       parts.push(`\\u{${char.toString(16)}}`);
     else parts.push(char === 34 ? '""' : String.fromCharCode(char));
-  });
+  }
   return `"${parts.join("")}"`;
 };
 

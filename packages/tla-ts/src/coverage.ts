@@ -365,18 +365,19 @@ const getStartRange = (location: SourceLocation, last: SourceRange | undefined) 
 
 const getHashtableOrder = (definitions: Definition[]) => {
   let buckets = Array.from({ length: 11 }, (): Definition[] => []);
-  definitions.forEach((definition, count) => {
+  for (let count = 0; count < definitions.length; count++) {
+    const definition = definitions[count];
+
     if (count >= Math.floor(buckets.length * 0.75)) {
       const grown = Array.from({ length: buckets.length * 2 + 1 }, (): Definition[] => []);
       for (let index = buckets.length - 1; index >= 0; index--) {
-        buckets[index].forEach((entry) =>
-          grown[(getJavaHashCode(entry.name) & 0x7fffffff) % grown.length].unshift(entry),
-        );
+        for (const entry of buckets[index])
+          grown[(getJavaHashCode(entry.name) & 0x7fffffff) % grown.length].unshift(entry);
       }
       buckets = grown;
     }
     buckets[(getJavaHashCode(definition.name) & 0x7fffffff) % buckets.length].unshift(definition);
-  });
+  }
   return buckets.toReversed().flat();
 };
 
@@ -443,18 +444,18 @@ const getChildNodes = (coverage: Coverage, node: number) => {
 // CostModelNode#children is keyed by SemanticNode, and the instances of one module share SANY's instanced body, so TLC keeps one node for the copies of each expression in it.
 const pairTwins = (coverage: Coverage, sources: number[], copies: number[]) => {
   const paired = new Set<number>();
-  copies.forEach((copy) => {
+  for (const copy of copies) {
     const range = coverage.ranges[copy];
     const source = sources.find(
       (candidate) =>
         !paired.has(candidate) &&
         (coverage.ranges[candidate] === range || isSameRange(coverage.ranges[candidate], range)),
     );
-    if (source === undefined) return;
+    if (source === undefined) continue;
     paired.add(source);
     coverage.twins[copy] = source;
     pairTwins(coverage, getChildNodes(coverage, source), getChildNodes(coverage, copy));
-  });
+  }
 };
 
 export const getEnteredFrames = (expression: Expression, frames: Expression[]) =>
@@ -544,7 +545,7 @@ export const buildCoverage = (
     if (definition.kind === "Function") {
       enter(getFunctionConstruction(definition), definition.location.range, () => {
         walk(definition.body, bindNames(names, resolved.scope));
-        getBoundSets(definition.bounds).forEach((set) => walk(set, resolved.scope));
+        for (const set of getBoundSets(definition.bounds)) walk(set, resolved.scope);
       });
     } else walk(definition.body, bindNames(names, resolved.scope, operatorBodies));
     walking.pop();
@@ -619,7 +620,7 @@ export const buildCoverage = (
           walk(operands[count - 1], locals);
           return;
         }
-        operands.slice(0, count).forEach((operand) => walk(operand, locals));
+        for (const operand of operands.slice(0, count)) walk(operand, locals);
       },
       count < expression.operands.length,
     );
@@ -627,7 +628,7 @@ export const buildCoverage = (
   const walkSubstitutions = (expression: Expression, locals: Local | undefined) => {
     const entered = getEnteredFrames(expression, frames);
     const parent = stack.at(-1) ?? -1;
-    entered.forEach((frame) => {
+    for (const frame of entered) {
       frameSubstitutions
         .get(frame)?.()
         .forEach((substitution) => {
@@ -639,7 +640,7 @@ export const buildCoverage = (
           coverage.substitutionNodes.set(root, nodes.set(substitution, node));
         });
       frames.push(frame);
-    });
+    }
     return entered.length;
   };
 
@@ -651,8 +652,9 @@ export const buildCoverage = (
 
   const walkExpression = (expression: Expression, locals: Local | undefined): void => {
     const range = expression.location.range;
-    const walkAll = (expressions: Expression[]) =>
-      expressions.forEach((item) => walk(item, locals));
+    const walkAll = (expressions: Expression[]) => {
+      for (const item of expressions) walk(item, locals);
+    };
     const substitution = substitutedExpressions.get(expression);
     if (substitution && substitution.replacement !== expression) {
       enter(expression, getSubstitutedRange(expression), () => undefined);
@@ -683,19 +685,19 @@ export const buildCoverage = (
         return;
       case "Let": {
         const inner = bindLocalDefinitions(expression.definitions, locals);
-        expression.definitions.forEach((definition) => {
+        for (const definition of expression.definitions) {
           if (definition.kind === "Operator" || definition.kind === "Function") {
             letBodies.set(getOpDefBody(definition), expression.body);
           }
-        });
+        }
         if (!environment.boundSubstitutions.lets.has(expression)) {
           const instanced: number[] = [];
-          getHashtableOrder(expression.definitions).forEach((definition) => {
+          for (const definition of getHashtableOrder(expression.definitions)) {
             // SANY's LetInNode holds the definitions a LET instance exports, not the copies they call.
-            if (definition.name === SELECTION_NAME || isCalledCopy(definition)) return;
+            if (definition.name === SELECTION_NAME || isCalledCopy(definition)) continue;
             const start = coverage.expressions.length;
             walkDefinition({ definition, scope: inner });
-            if (!isInstantiated(definition)) return;
+            if (!isInstantiated(definition)) continue;
             const tops: number[] = [];
             for (
               let node = start;
@@ -706,7 +708,7 @@ export const buildCoverage = (
             }
             pairTwins(coverage, instanced, tops);
             instanced.push(...tops.filter((node) => coverage.twins[node] === -1));
-          });
+          }
         }
         walk(expression.body, inner);
         return;
@@ -746,11 +748,11 @@ export const buildCoverage = (
                 : expression.args.map((argument) => getOperatorBody(argument, locals)),
             );
           }
-          expression.args.forEach((argument, index) => {
+          for (const [index, argument] of expression.args.entries()) {
             if (!syntheticIdentifiers.has(argument)) {
               walkArgument(argument, index, resolved?.definition, locals);
             }
-          });
+          }
         };
         if (isGenerated) {
           walkApplication();
@@ -779,30 +781,28 @@ export const buildCoverage = (
         return;
       case "Case":
         enter(expression, range, () => {
-          expression.arms.forEach((arm) =>
+          for (const arm of expression.arms)
             enter(
               undefined,
               spanRanges(arm.condition.location.range, arm.body.location.range),
               () => walkAll([arm.condition, arm.body]),
               true,
-            ),
-          );
+            );
           const other = expression.other;
           if (other) enter(undefined, expression.otherRange, () => walk(other, locals), true);
         });
         return;
       case "Record":
       case "RecordSet":
-        enter(expression, range, () =>
-          expression.fields.forEach((field) =>
+        enter(expression, range, () => {
+          for (const field of expression.fields)
             enter(
               undefined,
               getStartRange(field.location, field.value.location.range),
               () => walk(field.value, locals),
               true,
-            ),
-          ),
-        );
+            );
+        });
         return;
       case "FunctionApplication":
         enter(expression, range, () => {
@@ -849,7 +849,7 @@ export const buildCoverage = (
         enter(expression, range, () => {
           walk(expression.function, locals);
           // SANY locates an update's $Pair and the $Seq of its selectors both at its ExceptSpec.
-          expression.updates.forEach((update) =>
+          for (const update of expression.updates)
             enter(
               undefined,
               update.range,
@@ -857,19 +857,19 @@ export const buildCoverage = (
                 enter(
                   undefined,
                   update.range,
-                  () =>
-                    update.path.forEach((step) => {
-                      if (step.kind !== "Index") return;
+                  () => {
+                    for (const step of update.path) {
+                      if (step.kind !== "Index") continue;
                       if (step.args.length === 1) walkAll(step.args);
                       else enter(undefined, step.tupleRange, () => walkAll(step.args), true);
-                    }),
+                    }
+                  },
                   true,
                 );
                 walk(update.value, locals);
               },
               true,
-            ),
-          );
+            );
         });
         return;
       case "Prime":
@@ -1199,10 +1199,10 @@ const createProductEnumerator = (
       return true;
     },
     reset: () => {
-      enumerators.forEach((enumerator) => {
+      for (const enumerator of enumerators) {
         enumerator.reset();
         enumerator.next();
-      });
+      }
       isDone = false;
     },
   };
@@ -1816,15 +1816,18 @@ export const countCoverageVariables = (
   coverage: Coverage,
   state: Value[],
   countedState: Value[] | undefined,
-) =>
-  state.forEach((value, variable) => {
-    if (value === countedState?.[variable]) return;
+) => {
+  for (let variable = 0; variable < state.length; variable++) {
+    const value = state[variable];
+
+    if (value === countedState?.[variable]) continue;
     const fingerprint = getTlcFingerprint([value]);
     const register = Number(fingerprint >> BigInt(64 - REGISTER_BITS));
     const rest = BigInt.asUintN(64, (fingerprint << BigInt(REGISTER_BITS)) | (1n << 9n));
     const index = variable * REGISTERS + register;
     coverage.registers[index] = Math.max(coverage.registers[index], getLeadingZeros(rest) + 1);
-  });
+  }
+};
 
 export const getDistinctCount = (coverage: Coverage, variable: number) => {
   const registers = coverage.registers.subarray(variable * REGISTERS, (variable + 1) * REGISTERS);
@@ -1877,7 +1880,7 @@ const getChildGroups = (coverage: Coverage, group: number[]) => {
     }
     groups.push([child]);
   };
-  group.forEach((node) => {
+  for (const node of group) {
     const bodies = coverage.appliedBodies[node];
     const addBodiesAfter = (sibling: number) =>
       bodies?.forEach((body) => {
@@ -1888,7 +1891,7 @@ const getChildGroups = (coverage: Coverage, group: number[]) => {
       addChild(child);
       addBodiesAfter(child);
     }
-  });
+  }
   return groups;
 };
 
@@ -1916,9 +1919,9 @@ const getExpressions = (coverage: Coverage, root: number) => {
     if (own.primary > 0 || own.secondary > 0 || isNodePrimed(coverage, group[0])) {
       addPair(pairs, own);
     }
-    getChildGroups(coverage, group).forEach((child) =>
-      collect(child).forEach((pair) => addPair(pairs, pair)),
-    );
+    for (const child of getChildGroups(coverage, group)) {
+      for (const pair of collect(child)) addPair(pairs, pair);
+    }
     subtrees.set(group[0], pairs);
     return pairs;
   };
@@ -1936,12 +1939,14 @@ const getExpressions = (coverage: Coverage, root: number) => {
   const print = (group: number[], depth: number) => {
     const children = getChildGroups(coverage, group);
     const collected: Pair[] = [];
-    children.forEach((child) =>
-      (subtrees.get(child[0]) ?? collect(child)).forEach((pair) => addPair(collected, pair)),
-    );
+    for (const child of children) {
+      for (const pair of subtrees.get(child[0]) ?? collect(child)) addPair(collected, pair);
+    }
     const own = getOwn(group);
     const isPrimed = isNodePrimed(coverage, group[0]);
-    const printChildren = (level: number) => children.forEach((child) => print(child, level));
+    const printChildren = (level: number) => {
+      for (const child of children) print(child, level);
+    };
     if (coverage.isUnchanged[group[0]]) {
       const changed = collected.filter((pair) => pair.primary !== 0 || pair.secondary !== 0);
       if (changed.length === 0) addSelf(group, depth, own);
@@ -1979,10 +1984,10 @@ const getExpressions = (coverage: Coverage, root: number) => {
     if (isPrinted) addSelf(group, depth, own);
     printChildren(isPrinted ? depth + 1 : depth);
   };
-  getChildGroups(coverage, [root]).forEach((child) => {
+  for (const child of getChildGroups(coverage, [root])) {
     collect(child);
     print(child, 0);
-  });
+  }
   return expressions;
 };
 

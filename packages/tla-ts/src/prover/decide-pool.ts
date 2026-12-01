@@ -57,9 +57,9 @@ export const createDecidePool = async (workerCount: number): Promise<DecidePool>
   const terminate = (reason: unknown) => {
     if (failure) return;
     failure = { reason };
-    [...queue.splice(0), ...running.values()].forEach((decision) => decision.reject(reason));
+    for (const decision of [...queue.splice(0), ...running.values()]) decision.reject(reason);
     running.clear();
-    workers.forEach((worker) => worker.terminate());
+    for (const worker of workers) worker.terminate();
   };
   workers.push(
     ...(await Promise.all(

@@ -99,14 +99,16 @@ export const normalizeMacroDef = (
   const args = manager.getArgs(head);
   if (args.every((arg, index) => manager.values[arg] === index)) return assign(manager, -1, expr);
   const mapping = Array.from({ length: numDecls }, () => -1);
-  args.forEach((arg, index) => {
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+
     const varIndex = manager.values[arg];
     mapping[numDecls - varIndex - 1] = assign(
       manager,
       -1,
       varIndex === index ? arg : manager.mkVar(index, manager.sorts[arg]),
     );
-  });
+  }
   const subst = new VarSubst(manager, true);
   const result = subst.apply(expr, mapping);
   subst.release();

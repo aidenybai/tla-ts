@@ -278,11 +278,11 @@ const getNodeScriptsError = async (
       HOST_262,
       global,
     )(() => runInContext("globalThis", createContext(constants.DONT_CONTEXTIFY)));
-    scripts.forEach((script) => runInContext(script, global));
+    for (const script of scripts) runInContext(script, global);
     await new Promise((resolve) => {
       setImmediate(resolve);
     });
-    if (rejections.length === 0) timers.forEach((timer) => timer());
+    if (rejections.length === 0) for (const timer of timers) timer();
     await new Promise((resolve) => {
       setImmediate(resolve);
     });
@@ -822,11 +822,11 @@ const runTest = async (path: string): Promise<TestRun> => {
     return { id, outcome: "skipped", reason: "a test that imports other than from a fixture" };
   }
   if (isLinked) rmSync(TEST_DIRECTORY, { recursive: true, force: true });
-  fixtures.forEach((text, fixture) => {
+  for (const [fixture, text] of fixtures) {
     const modulePath = getModulePath(fixture);
     mkdirSync(dirname(modulePath), { recursive: true });
     writeFileSync(modulePath, fixture.endsWith(".json") ? text : transpileModule(text));
-  });
+  }
   const programPath = isLinked ? getModulePath(path) : PROGRAM_PATH;
   if (isLinked) mkdirSync(dirname(programPath), { recursive: true });
   const isRaw = metadata.flags.includes("raw");
@@ -910,10 +910,12 @@ console.log(
 );
 for (const outcome of ["untranslatable", "skipped"]) {
   console.log(`Most common reasons a test is ${outcome}:`);
-  countBy(runs.filter((run) => run.outcome === outcome).map((run) => getReasonKind(run.reason)))
+  for (const entry of countBy(
+    runs.filter((run) => run.outcome === outcome).map((run) => getReasonKind(run.reason)),
+  )
     .sort((left, right) => right.count - left.count)
-    .slice(0, 10)
-    .forEach((entry) => console.log(`  ${entry.count} ${entry.key}`));
+    .slice(0, 10))
+    console.log(`  ${entry.count} ${entry.key}`);
 }
 process.exit(
   runs.some((run) => run.outcome === "wrong" || run.outcome === "out-of-memory") ? 1 : 0,

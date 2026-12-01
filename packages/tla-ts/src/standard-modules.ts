@@ -282,9 +282,9 @@ export const CORE_OPERATORS: Builtin[] = [
     const added = sets.flatMap(getWrittenElements);
     const getUnionLikeTlc = () => {
       const union: MixedSetValue = { kind: "MixedSet", elements: [] };
-      added.forEach((member) => {
+      for (const member of added) {
         if (!isElementOf(member, union)) addBoundedElement(union.elements, member);
-      });
+      }
       return createEnumeratedSet(union.elements);
     };
     if (isMixedSet(outer) || sets.some(isMixedSet)) return getUnionLikeTlc();
@@ -594,9 +594,9 @@ const TRANSITIVE_CLOSURE_OPERATORS = [
         return [getNodeIndex(ends[0]), getNodeIndex(ends[1])];
       });
       const matrix = nodes.map(() => nodes.map(() => false));
-      edges.forEach((edge) => {
+      for (const edge of edges) {
         matrix[edge[0]][edge[1]] = true;
-      });
+      }
       for (let middle = 0; middle < nodes.length; middle++) {
         for (let from = 0; from < nodes.length; from++) {
           if (!matrix[from][middle]) continue;

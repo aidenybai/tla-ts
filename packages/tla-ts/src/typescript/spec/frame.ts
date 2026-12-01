@@ -413,10 +413,10 @@ export const frameModel = (
   const findChanged = (node: ts.Node): void => {
     const written = getWritten(node);
     if (written !== undefined && ts.findAncestor(node, ts.isFunctionLike) !== undefined) {
-      getWrittenRoots(written).forEach((root) => {
+      for (const root of getWrittenRoots(written)) {
         const symbol = ts.isIdentifier(root) ? getSymbol(root) : undefined;
         if (symbol !== undefined && isLiteralObject(symbol)) changed.add(symbol);
-      });
+      }
     }
     ts.forEachChild(node, findChanged);
   };
@@ -624,11 +624,11 @@ export const frameModel = (
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
   };
-  exported.forEach((definition) => {
+  for (const definition of exported) {
     const name = getExportName(definition.name);
     if (name !== definition.name) bindings.set(name, definition.name);
     definition.name = name;
-  });
+  }
   const getTag = (definition: Exported) =>
     [...definition.tags.keys()].find((candidate) => VALUE_TAGS.has(candidate));
 
@@ -1543,9 +1543,8 @@ export const frameModel = (
   const notes: string[] = [];
   const getAssumed = (definition: Exported) => {
     assumed.clear();
-    getParameters(definition).forEach((parameter) =>
-      findSizedDomain(parameter.type, [], parameter.node.type),
-    );
+    for (const parameter of getParameters(definition))
+      findSizedDomain(parameter.type, [], parameter.node.type);
     return [...assumed].toSorted(
       (left, right) => Number(right.includes(" := ")) - Number(left.includes(" := ")),
     );
@@ -1581,7 +1580,7 @@ export const frameModel = (
       notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
     return reason === undefined;
   });
-  called.forEach((definition) => {
+  for (const definition of called) {
     const findThis = (node: ts.Node): ts.Node | undefined =>
       node.kind === ts.SyntaxKind.ThisKeyword
         ? node
@@ -1598,7 +1597,7 @@ export const frameModel = (
         found,
       );
     }
-  });
+  }
   rung = RUNGS[0];
   const init: string[] = [];
   const next: string[] = [];
@@ -1616,7 +1615,7 @@ export const frameModel = (
     ].map((section) => [section, []]),
   );
   const list = (section: string, name: string) => sections.get(section)?.push(name);
-  variables.forEach((variable) => {
+  for (const variable of variables) {
     const declaration = variable.declared.declaration;
     if (ts.isVariableDeclaration(declaration) && declaration.initializer === undefined) {
       assumed.clear();
@@ -1634,7 +1633,7 @@ export const frameModel = (
         init.push(`${variable.name} \\in ${domain}`);
       }
     }
-  });
+  }
   const quantify = (quantifier: string, bounds: string[], body: string) =>
     bounds.length === 0 ? body : `${quantifier} ${bounds.join(", ")} : ${body}`;
   const declareParameters = (definition: Exported) =>
@@ -2106,7 +2105,7 @@ const getSymmetricSets = (
       visit(child, isTopLevel && !ts.isFunctionLike(child) && !ts.isClassLike(child)),
     );
   };
-  sourceFile.statements.forEach((statement) => visit(statement, true));
+  for (const statement of sourceFile.statements) visit(statement, true);
   return sets;
 };
 

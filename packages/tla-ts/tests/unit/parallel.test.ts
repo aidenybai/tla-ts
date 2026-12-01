@@ -236,7 +236,9 @@ describe("check with workers matches TLC", () => {
         (statistics) => statistics.distinctStates > 500 && statistics.distinctStates < 1000,
       ),
     ).toBe(true);
-    reported.forEach((statistics, index) => {
+    for (let index = 0; index < reported.length; index++) {
+      const statistics = reported[index];
+
       const previous = reported[index - 1] ?? statistics;
       expect(statistics.distinctStates).toBeGreaterThanOrEqual(previous.distinctStates);
       expect(statistics.generatedStates).toBeGreaterThanOrEqual(previous.generatedStates);
@@ -247,7 +249,7 @@ describe("check with workers matches TLC", () => {
         statistics.queuedStates >= 0 && statistics.queuedStates <= 500 - 2,
         statistics.depth >= 1 && statistics.depth <= 2,
       ]).toEqual([true, true, true, true]);
-    });
+    }
   });
 
   it.each([

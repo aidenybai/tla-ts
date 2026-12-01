@@ -310,7 +310,8 @@ export class FuncInterp {
     for (const entry of this.entries) {
       if (entry.result === elseExpr) continue;
       if (vars.length === 0)
-        entry.args.forEach((arg, index) => vars.push(manager.mkVar(index, manager.sorts[arg])));
+        for (const [index, arg] of entry.args.entries())
+          vars.push(manager.mkVar(index, manager.sorts[arg]));
       const condition = manager.mkAnd(
         entry.args.map((arg, index) => manager.mkEq(vars[index], arg)),
       );
@@ -408,9 +409,10 @@ export class ProtoModel {
         continue;
       }
       const subst = new ExprSafeReplace(manager);
-      domain.forEach((sort, index) =>
-        subst.insert(manager.mkVar(domain.length - index - 1, sort), manager.mkVar(index, sort)),
-      );
+      for (let index = 0; index < domain.length; index++) {
+        const sort = domain[index];
+        subst.insert(manager.mkVar(domain.length - index - 1, sort), manager.mkVar(index, sort));
+      }
       const body = subst.apply(def.rhs);
       subst.release();
       const interp = new FuncInterp(manager, domain.length);

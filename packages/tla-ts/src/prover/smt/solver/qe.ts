@@ -1230,9 +1230,10 @@ const mkQuantifierOver = (
   pins: Pins,
 ) => {
   const replace = new ExprSafeReplace(manager);
-  vars.forEach((x, index) =>
-    replace.insert(x, pins.pin(manager.mkVar(vars.length - 1 - index, manager.sorts[x]))),
-  );
+  for (let index = 0; index < vars.length; index++) {
+    const x = vars[index];
+    replace.insert(x, pins.pin(manager.mkVar(vars.length - 1 - index, manager.sorts[x])));
+  }
   const body = pins.pinOwned(replace.apply(formula));
   replace.release();
   return mkQuantifierOfConsts(manager, kind, vars, body, 1);

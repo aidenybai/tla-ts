@@ -242,9 +242,9 @@ const runCli = (args: string[]) => runCliWith("counter", ["Counter.tla", "-fp", 
 
 const directories: string[] = [];
 
-afterAll(() =>
-  directories.forEach((directory) => rmSync(directory, { recursive: true, force: true })),
-);
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true, force: true });
+});
 
 const createDirectory = () => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-dump-"));

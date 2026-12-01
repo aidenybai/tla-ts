@@ -366,7 +366,7 @@ const checkWithWorkers = async (
   let progressTimer = options.onProgress ? setTimeout(reportProgress, PERIODIC_START) : undefined;
   const terminate = () => {
     clearTimeout(progressTimer);
-    workers.forEach((worker) => worker.terminate());
+    for (const worker of workers) worker.terminate();
   };
   const channels = new Map<string, MessageChannel>();
   const getPort = (from: number, target: number) => {
@@ -375,7 +375,9 @@ const checkWithWorkers = async (
     channels.set(key, channel);
     return (from < target ? channel.port1 : channel.port2) as unknown as Port;
   };
-  workers.forEach((worker, index) => {
+  for (let index = 0; index < workers.length; index++) {
+    const worker = workers[index];
+
     const ports = Array.from({ length: workerCount }, (_value, peer) =>
       peer === index ? undefined : getPort(index, peer),
     );
@@ -407,11 +409,12 @@ const checkWithWorkers = async (
       ...ports.filter((port) => port !== undefined),
       frontier.words.buffer,
     ]);
-  });
+  }
   const isAborted = (messages: WorkerMessage[]) =>
     messages.some((message) => message.type === "abort");
-  const send = (message: CoordinatorMessage) =>
-    workers.forEach((worker) => worker.postMessage(message));
+  const send = (message: CoordinatorMessage) => {
+    for (const worker of workers) worker.postMessage(message);
+  };
   const collectLevels = async (messages: WorkerMessage[]): Promise<WorkerMessage[]> => {
     const pausedCount = messages.filter((message) => message.type === "paused").length;
     if (pausedCount === 0 || isAborted(messages)) return messages;
@@ -427,7 +430,9 @@ const checkWithWorkers = async (
   }
   for (;;) {
     const levelReports = waitForReports(workerCount);
-    requests.forEach((_request, index) => Atomics.store(requests, index, 0));
+    for (let index = 0; index < requests.length; index++) {
+      Atomics.store(requests, index, 0);
+    }
     counts.forEach((_count, index) => Atomics.store(counts, index, 0n));
     send({ type: "level" });
     const messages = await collectLevels(await levelReports);
@@ -443,12 +448,11 @@ const checkWithWorkers = async (
     statistics.generatedStates += levels.reduce((sum, message) => sum + message.generated, 0);
     statistics.distinctStates += added;
     statistics.queuedStates = added;
-    levels.forEach((message) => {
-      message.outDegrees.forEach(
-        (degreeCount, degree) => (statistics.outDegrees[degree] += degreeCount),
-      );
+    for (const message of levels) {
+      for (const [degree, degreeCount] of message.outDegrees.entries())
+        statistics.outDegrees[degree] += degreeCount;
       tlcFingerprints.push(message.fingerprints);
-    });
+    }
     if (added === 0) {
       terminate();
       return createSuccess();

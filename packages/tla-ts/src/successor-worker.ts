@@ -50,7 +50,7 @@ interface WorkerData {
 
 const supervise = (data: SupervisorData) => {
   const control = data.start.control;
-  data.ports.forEach((port, worker) => {
+  for (const [worker, port] of data.ports.entries()) {
     const thread = new threads.Worker(new URL(import.meta.url), {
       workerData: { start: data.start, port, worker } satisfies WorkerData,
       transferList: [port],
@@ -66,7 +66,7 @@ const supervise = (data: SupervisorData) => {
     };
     thread.on("error", end);
     thread.on("exit", end);
-  });
+  }
 };
 
 const work = async (data: WorkerData) => {
