@@ -63,6 +63,7 @@ import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
   isBodyVarying,
+  isConstantLevel,
   isDefinitionStreamed,
   isDefinitionVarying,
   isEvaluatedAtStartup,
@@ -2388,6 +2389,24 @@ export const getObservedSubstitutes = (definitions: Definition[], environment: E
 export const isImpure = (environment: Environment) =>
   [...environment.facts.ids.keys()].some((definition) =>
     isImpureDefinition(definition, environment),
+  );
+
+// The interpreter evaluates again what the tier evaluated before it fell back. TLC evaluates a
+// constant definition without parameters once as it starts, so one with a startup value draws again
+// only through a lazy part.
+const isReplayed = (definition: Definition, environment: Environment) =>
+  getStartupValue(definition, environment) === undefined &&
+  isImpureDefinition(definition, environment, "replayed");
+
+export const hasReplayedDefinition = (environment: Environment) =>
+  [...environment.facts.ids.keys()].some((definition) => isReplayed(definition, environment));
+
+export const hasReplayedConstant = (environment: Environment) =>
+  [...environment.facts.ids.keys()].some(
+    (definition) =>
+      !(definition.kind === "Operator" && definition.params.length > 0) &&
+      isConstantLevel(definition, environment) &&
+      isReplayed(definition, environment),
   );
 
 export const hasRepeatedEffects = (environment: Environment) =>

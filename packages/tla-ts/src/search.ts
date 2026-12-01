@@ -32,7 +32,6 @@ import {
 } from "./coverage";
 import {
   getReadVariables,
-  isConstantLevel,
   isExpressionImpure,
   isImpureDefinition,
   isDeserializer,
@@ -62,6 +61,8 @@ import {
   evaluateStartupDefinitions,
   getPendingStartup,
   getStartupValue,
+  hasReplayedConstant,
+  hasReplayedDefinition,
   expectBoolean,
   expectBooleanBody,
   getBuiltin,
@@ -1940,24 +1941,12 @@ export const createSearch = (
       const initialExpressions = properties.initialPredicates.map(
         (predicate) => predicate.expression,
       );
-      const definitions = [...environment.facts.ids.keys()];
-      // The interpreter evaluates again what the tier evaluated before it fell back. TLC evaluates
-      // a constant definition without parameters once as it starts, so one with a startup value
-      // draws again only through a lazy part. An operator a scope binds without its expression
-      // can reach any definition.
-      const isReplayed = (definition: Definition) =>
-        getStartupValue(definition, environment) === undefined &&
-        isImpureDefinition(definition, environment, "replayed");
+      // An operator a scope binds without its expression can reach any definition.
       const hasReplayedEffects =
         hasReplayedStartupValue ||
         (scopeExpressions === undefined
-          ? definitions.some(isReplayed)
-          : definitions.some(
-              (definition) =>
-                !(definition.kind === "Operator" && definition.params.length > 0) &&
-                isConstantLevel(definition, environment) &&
-                isReplayed(definition),
-            ) ||
+          ? hasReplayedDefinition(environment)
+          : hasReplayedConstant(environment) ||
             isExpressionImpure(
               [
                 spec.init,
