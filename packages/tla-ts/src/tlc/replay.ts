@@ -1252,7 +1252,7 @@ export const warnChangedUnchanged = (
     getKeyName([...environment.variableIndex].find((entry) => entry[1] === index)?.[0] ?? "");
   environment.runtime.warn(
     MESSAGE_CODE.unchangedVariableChanged,
-    `The variable ${name} was changed while it is specified as UNCHANGED at\n${describeRange(expression)}`,
+    `The variable ${name} was changed while it is specified as UNCHANGED at\n${describeRange(getSubstitutedOccurrence(expression) ?? expression)}`,
   );
 };
 
@@ -1281,10 +1281,13 @@ const visitUnchanged = (
   scope: Scope | undefined,
   partial: State,
   parent: number,
-): boolean =>
-  withFrame(replay, expression, () => {
+): boolean => {
+  const index = getVariable(replay.environment, expression, scope);
+  // TLC's getVar resolves a substitute to its variable, so only the occurrence it replaced enters the call stack.
+  const framed =
+    index === undefined ? expression : (getSubstitutedOccurrence(expression) ?? expression);
+  return withFrame(replay, framed, () => {
     const node = getNode(replay, parent, expression);
-    const index = getVariable(replay.environment, expression, scope);
     if (index !== undefined) {
       const value = replay.isEnabled
         ? evaluateAt(replay, node, expression, {
@@ -1370,6 +1373,7 @@ const visitUnchanged = (
     }
     return visitUnchanged(replay, application.body, items, application.scope, partial, node);
   });
+};
 
 const createReplay = (
   environment: Environment,
