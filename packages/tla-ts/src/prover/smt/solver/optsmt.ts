@@ -8,7 +8,8 @@ import { ObjectiveValue } from "./opt-value";
 import type { ProtoModel } from "./proto-model";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import type { TacticEnvironment } from "./tactic";
 
 const UNBOUNDED_CHECK_RLIMIT = 100000;

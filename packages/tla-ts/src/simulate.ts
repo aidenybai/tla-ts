@@ -15,7 +15,8 @@ import {
   UNEXPECTED_EXCEPTION,
   WRONG_INVOCATION_EXCEPTION,
 } from "./errors";
-import { describeNode, type State } from "./evaluate";
+import type { State } from "./evaluate";
+import { describeNode } from "./describe-expression";
 import { EXIT_STATUS, getMessageExitStatus, withLivenessChecksExitCode } from "./exit-codes";
 import { getHashMapOrder, getJavaHashCode } from "./java-hash";
 import { createLivenessChecks } from "./liveness-checker";

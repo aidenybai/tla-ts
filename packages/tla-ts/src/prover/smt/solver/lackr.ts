@@ -25,7 +25,8 @@ import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { ModelEvaluator } from "./model-evaluator";
 import { ProtoModel } from "./proto-model";
 import { RefVector } from "./ref-vector";
-import { type RewriterOptions, Rewriter } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { getPresent } from "../../../get-present";
 
 export interface AckrSolver {

@@ -29,7 +29,6 @@ import { formatRange, TlaError, TlaEvaluationError, UNEXPECTED_EXCEPTION } from 
 import {
   bindOperatorArguments,
   bindUncachedArguments,
-  describeNode,
   evaluate,
   evaluateOperatorValue,
   forEachBinding,
@@ -39,7 +38,6 @@ import {
   getDefinition,
   getLookupValue,
   mapBoundSets,
-  getRootKey,
   getStartupValue,
   lookupScope,
   resolveGlobalOperator,
@@ -47,6 +45,8 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode } from "./describe-expression";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { bindLetDefinitions, getLevelBound, getSanyLevel } from "./liveness";
 import { getKeyName, untracedExpressions } from "./resolve";

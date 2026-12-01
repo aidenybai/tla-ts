@@ -10,7 +10,8 @@ import {
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { isEmptySeq, mkEmptySeq } from "./seq-decl-plugin";
 import { LIVE_FAILURE_NONE, LiveStates } from "./seq-regex-live";
 import {

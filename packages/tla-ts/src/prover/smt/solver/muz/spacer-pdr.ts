@@ -1,6 +1,6 @@
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
-import { L_GAVE_UP, type Pob, type SpacerContext } from "./spacer-context";
-import { INFTY_LEVEL } from "./spacer-util";
+import type { Pob, SpacerContext } from "./spacer-context";
+import { L_GAVE_UP, INFTY_LEVEL } from "./spacer-util";
 import { getPresent } from "../../../../get-present";
 
 class ModelNode {

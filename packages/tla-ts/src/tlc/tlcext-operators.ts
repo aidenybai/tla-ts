@@ -18,14 +18,14 @@ import { getTlcFingerprint } from "./fingerprint";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import { formatNestedMessage, MESSAGE_CODE } from "./messages";
 import {
-  describeRange,
   evaluate,
   getDefinition,
-  getRootKey,
   getUnassignedVariables,
   type Builtin,
   type Environment,
 } from "../evaluate";
+import { getRootKey } from "../root-key";
+import { describeRange } from "../describe-expression";
 import { getChildren, isLocallyResolved, type Definition, type Expression } from "../ast";
 import { ACTION_LEVEL, CONSTANT_LEVEL, VARIABLE_LEVEL } from "../levels";
 import {

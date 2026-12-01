@@ -18,13 +18,13 @@ import {
 import { flattenAndVector, flattenOrVector, pushNotOwned } from "./ast-util";
 import { finishSimplifier } from "./dependent-expr-state";
 import { isOccurring } from "./der";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace, collectUsedVars, VarSubst } from "./var-subst";
 import type { Goal } from "./goal";
 import { ObjHashtable } from "./hashtable";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { InvVarShifter, RewriterTpl } from "./rewriter-tpl";
-import { collectUsedVars, VarSubst } from "./var-subst";
 import { assign, assignOwned, release } from "./expr-ref";
 import { EqDer } from "./qe-lite-der";
 import { Fm } from "./qe-lite-fm";

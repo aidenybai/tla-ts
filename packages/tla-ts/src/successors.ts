@@ -16,7 +16,6 @@ import {
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import {
-  describeLocation,
   bindLazyArguments,
   bindDefinitions,
   bindOperatorArguments,
@@ -57,6 +56,7 @@ import {
   type State,
   type UnchangedVariable,
 } from "./evaluate";
+import { describeLocation } from "./describe-expression";
 import { forEachChild } from "./instances";
 import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
 import {
@@ -1522,6 +1522,11 @@ export const isComplete = (partial: State): partial is Value[] => {
   }
   return true;
 };
+
+export const compileEnabled =
+  (action: Expression): Evaluator =>
+  (context) =>
+    isEnabled(action, context);
 
 export const isEnabled = (expression: Expression, context: Context): boolean => {
   const state = context.state;

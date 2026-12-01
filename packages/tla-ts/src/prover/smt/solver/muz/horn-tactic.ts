@@ -11,16 +11,16 @@ import {
   SORT_BOOL,
   QUANTIFIER_FORALL,
 } from "../ast";
-import { flattenOrVector } from "../ast-util";
+import { flattenOrVector, mkForall } from "../ast-util";
 import { assign, assignOwned, release } from "../expr-ref";
 import type { Goal } from "../goal";
 import { L_FALSE, L_TRUE } from "../lbool";
 import { RefVector } from "../ref-vector";
-import type { RewriterOptions } from "../rewriter";
+import type { RewriterOptions } from "../rewriter-options";
 import { getFreeVarSorts } from "../var-subst";
 import { Bmc } from "./dl-bmc-engine";
 import { DatalogContext, ENGINE_BMC, ENGINE_DATALOG } from "./dl-context";
-import { mkForall, mkPp } from "./dl-rule";
+import { mkPp } from "./dl-rule";
 import { SpacerDlInterface } from "./spacer-dl-interface";
 
 export const createDatalogContext = (

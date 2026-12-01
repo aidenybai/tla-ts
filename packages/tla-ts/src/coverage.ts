@@ -20,7 +20,9 @@ import {
   type Substitution,
 } from "./instances";
 import { isInstantiated, SELECTION_NAME, untracedExpressions } from "./resolve";
-import { describeNode, getRootKey, type Environment, type Scope } from "./evaluate";
+import type { Environment, Scope } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode } from "./describe-expression";
 import { getJavaHashCode } from "./java-hash";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import {

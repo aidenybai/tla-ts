@@ -3,13 +3,8 @@ import type { Substitution } from "./config";
 import { TlaConfigError, TlaEvaluationError, UNEXPECTED_EXCEPTION } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import { MESSAGE_CODE, withProcessException } from "./tlc/messages";
-import {
-  evaluate,
-  getBuiltin,
-  getConfigNameDefinition,
-  getRootKey,
-  type Environment,
-} from "./evaluate";
+import { evaluate, getBuiltin, getConfigNameDefinition, type Environment } from "./evaluate";
+import { getRootKey } from "./root-key";
 import { parenthesizedRanges } from "./parser";
 import { getKeyName } from "./resolve";
 import {

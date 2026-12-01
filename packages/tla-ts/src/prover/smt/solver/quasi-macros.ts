@@ -15,7 +15,8 @@ import type { Goal } from "./goal";
 import { MacroManager } from "./macro-finder";
 import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 
 interface QuasiMacro {
   head: number;

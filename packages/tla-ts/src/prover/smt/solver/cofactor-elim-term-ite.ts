@@ -16,7 +16,8 @@ import {
 import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { runSimplifier } from "./dependent-expr-state";
 import { getPresent } from "../../../get-present";

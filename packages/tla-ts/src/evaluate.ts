@@ -33,7 +33,6 @@ import {
   formatRange,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
-import { generateEvaluator, generateOperator } from "./codegen";
 import {
   chargeContexts,
   chargeFunctionConstruction,
@@ -88,7 +87,7 @@ import {
 } from "./instances";
 import { prettyPrint } from "./pretty-print";
 import { getKeyName, untracedExpressions } from "./resolve";
-import { isEnabled, type Runner } from "./successors";
+import type { Runner } from "./successors";
 import type { isElementOf } from "./values";
 import {
   applyFunction,
@@ -161,6 +160,7 @@ import {
 } from "./values";
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
+import { describeRange, describeNode, describeLocation } from "./describe-expression";
 
 export type State = (Value | undefined)[];
 
@@ -265,8 +265,18 @@ export interface Scope {
   parent: Scope | undefined;
 }
 
+interface ExpressionCompiler {
+  generateEvaluator: (expression: Expression, environment: Environment) => Evaluator | undefined;
+  generateOperator: (
+    closure: Closure,
+    environment: Environment,
+  ) => OperatorCode["strict"] | undefined;
+  compileEnabled: (action: Expression) => Evaluator;
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
+  compiler: ExpressionCompiler;
   definitions: Map<string, Definition>;
   theorems: Map<string, SourceRange>;
   rootKeys: Map<string, string>;
@@ -396,14 +406,6 @@ type GlobalName =
 
 const EXCEPT_AT = "@";
 
-export const describeLocation = (expression: Expression) =>
-  `line ${expression.location.line}, column ${expression.location.column}`;
-
-export const describeRange = (expression: Expression) => {
-  const range = expression.location.range;
-  return range ? formatRange(range) : describeLocation(expression);
-};
-
 const TEMPORAL_FORMS = {
   Always: "[]A",
   Eventually: "<>A",
@@ -415,11 +417,6 @@ const createTemporalFormulaError = (form: string, expression: Expression) =>
   new TlaEvaluationError(
     `TLC encountered a temporal formula (${form}) when evaluating a predicate or action.\n${describeRange(expression)}`,
   );
-
-export const describeNode = (expression: Expression) =>
-  expression.kind === "Number"
-    ? (expression.text ?? String(expression.value))
-    : describeRange(expression);
 
 export const createConditionError = (expression: Expression, value: Value) =>
   new TlaEvaluationError(
@@ -729,10 +726,6 @@ export const getBuiltin = (name: string, environment: Environment) =>
 
 export const getBuiltinName = (name: string, environment: Environment) =>
   getBuiltin(name, environment)?.name ?? name;
-
-// Deviation from TLC: SpecProcessor#processModuleOverrides puts a standard module's Java override over a root definition of the same name.
-export const getRootKey = (name: string, environment: Environment) =>
-  environment.rootKeys.get(name) ?? name;
 
 // TLC looks a configuration file's name up in defns, which holds no theorem or assumption.
 export const getConfigNameDefinition = (key: string, environment: Environment) =>
@@ -2769,7 +2762,9 @@ export const getEntryEvaluator = (expression: Expression, environment: Environme
   const evaluator = getBoundEvaluator(
     expression,
     environment,
-    (entry) => generateEvaluator(entry, environment) ?? getEvaluator(entry, environment),
+    (entry) =>
+      environment.compiler.generateEvaluator(entry, environment) ??
+      getEvaluator(entry, environment),
   );
   environment.entryEvaluators.set(expression, evaluator);
   return evaluator;
@@ -2995,7 +2990,7 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
       const interpreted = getInterpretedCall(closure, environment);
       code.call = (laterContext, ...laterBindings) => {
         const generated = isGeneratedOperator(closure, environment)
-          ? generateOperator(closure, environment)
+          ? environment.compiler.generateOperator(closure, environment)
           : undefined;
         code.isInterpreted = generated === undefined;
         const reads = code.head?.reads ?? [];
@@ -4389,10 +4384,8 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
         return isBox ? value || unchanged(context) : value && !unchanged(context);
       };
     }
-    case "Enabled": {
-      const action = expression.expression;
-      return (context) => isEnabled(action, context);
-    }
+    case "Enabled":
+      return environment.compiler.compileEnabled(expression.expression);
     case "Label":
       return getChildEvaluator(expression.body);
     case "Selection":

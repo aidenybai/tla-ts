@@ -20,7 +20,8 @@ import { BoundManager } from "./bound-manager";
 import { type Definition, type Dependency, type Goal, joinDependencies } from "./goal";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { getPresent } from "../../../get-present";
 
 const LINEAR_OPS = [OP_LE, OP_GE, OP_LT, OP_GT, OP_ADD, OP_NUM];

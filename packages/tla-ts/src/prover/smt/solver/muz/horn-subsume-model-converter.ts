@@ -9,11 +9,12 @@ import {
   SORT_BOOL,
 } from "../ast";
 import { L_FALSE, L_TRUE } from "../lbool";
-import { FuncInterp, type ProtoModel } from "../proto-model";
+import type { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { RefVector } from "../ref-vector";
-import { VarSubst } from "../var-subst";
+import { VarSubst, getUsedVars } from "../var-subst";
 import type { DatalogContext } from "./dl-context";
-import { getUsedVars, type Rule } from "./dl-rule";
+import type { Rule } from "./dl-rule";
 
 export class HornSubsumeModelConverter {
   private delayHeads: number[] = [];

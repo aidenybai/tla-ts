@@ -17,9 +17,11 @@ import {
   releaseCondMacros,
   solveMacros,
 } from "../model-macro-solver";
-import { FuncInterp, type ProtoModel } from "../proto-model";
+import type { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { RefVector } from "../ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import type { EufSolver } from "./euf-solver";
 import type { QSolver } from "./q-solver";
 import { getPresent } from "../../../../get-present";

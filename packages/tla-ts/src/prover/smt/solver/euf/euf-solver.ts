@@ -16,8 +16,9 @@ import {
 import { ObjHashtable, ObjMap } from "../hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import type { ProtoModel } from "../proto-model";
-import { FuncInterp } from "../proto-model";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
+import { FuncInterp } from "../func-interp";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import { NULL_LITERAL } from "../sat/clause";
 import {
   CR_CONTINUE,

@@ -3,7 +3,8 @@ import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { L_FALSE } from "./lbool";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { SmtKernel } from "./smt-kernel";
 import type { KernelParams } from "./solver";
 

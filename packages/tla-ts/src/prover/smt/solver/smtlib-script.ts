@@ -86,19 +86,20 @@ import { createDatalogContext } from "./muz/horn-tactic";
 import { printModel } from "./model-printer";
 import { ModelEvaluator } from "./model-evaluator";
 import { validateModel } from "./validate-model";
-import { FuncInterp, getManagerSomeValue, ProtoModel } from "./proto-model";
+import { ProtoModel } from "./proto-model";
+import { getManagerSomeValue } from "./some-value";
+import { FuncInterp } from "./func-interp";
 import {
   applyTactic,
   checkSatUsing,
   compileInternalTactic,
   compileTactic,
   destroyTactics,
-  getRewriterOptions,
-  getSatParams,
   getSmtTacticFailure,
-  type Tactic,
-  type TacticParam,
 } from "./tactic";
+import type { Tactic } from "./tacticals";
+import { getRewriterOptions } from "./rewriter-options";
+import { getSatParams, type TacticParam } from "./tactic-params";
 import { getPresent } from "../../../get-present";
 
 const UNPORTED_COMMANDS = new Set([

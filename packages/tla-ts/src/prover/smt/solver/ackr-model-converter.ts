@@ -3,7 +3,9 @@ import type { AckrInfo } from "./ackr-helper";
 import { mkArrayApp } from "./array-decl-plugin";
 import { ObjMap } from "./hashtable";
 import { ModelEvaluator } from "./model-evaluator";
-import { FuncInterp, getManagerSomeValue, ProtoModel } from "./proto-model";
+import { ProtoModel } from "./proto-model";
+import { getManagerSomeValue } from "./some-value";
+import { FuncInterp } from "./func-interp";
 import { RefVector } from "./ref-vector";
 import { getPresent } from "../../../get-present";
 

@@ -80,7 +80,7 @@ import {
   mkEmptySeq,
   mkSeqApp,
 } from "./seq-decl-plugin";
-import { type BoolRewriter, ReRewriter } from "./seq-re-rewriter";
+import { type BoolRewriter, ReRewriter, type RewriterFactory } from "./seq-re-rewriter";
 import { getPresent } from "../../../get-present";
 
 const BR_REWRITE1 = 1;
@@ -190,10 +190,11 @@ export class SeqRewriter {
 
   constructor(
     private manager: AstManager,
+    mkRewriter: RewriterFactory,
     private isCoalescingChars = true,
     bool?: BoolRewriter,
   ) {
-    this.re = new ReRewriter(manager, this, bool);
+    this.re = new ReRewriter(manager, this, mkRewriter, bool);
   }
 
   release() {

@@ -5,7 +5,8 @@ import { Fpa2BvConverter } from "./fpa2bv-converter";
 import { Fpa2BvRewriter } from "./fpa2bv-rewriter";
 import type { Goal } from "./goal";
 import { ObjHashtable } from "./hashtable";
-import { FuncInterp, ProtoModel } from "./proto-model";
+import { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import { Rewriter } from "./rewriter";
 import { getPresent } from "../../../get-present";
 

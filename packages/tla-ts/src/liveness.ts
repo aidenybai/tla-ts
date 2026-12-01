@@ -16,8 +16,6 @@ import {
   UNEXPECTED_EVAL_EXCEPTION,
 } from "./errors";
 import {
-  describeNode,
-  describeRange,
   bindDefinitions,
   getLetSites,
   bindUncachedArguments,
@@ -29,7 +27,6 @@ import {
   getDefinition,
   getLookupValue,
   getReevaluatedDefinitions,
-  getRootKey,
   getStartupValue,
   getUnchangedVariables,
   isUnchangedState,
@@ -44,6 +41,8 @@ import {
   type Scope,
   type Thunk,
 } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode, describeRange } from "./describe-expression";
 import { getLetDefinition, letDefinitions } from "./coverage";
 import {
   frameSubstitutions,

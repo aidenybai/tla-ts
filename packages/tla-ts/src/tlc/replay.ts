@@ -31,8 +31,6 @@ import {
   bindDefinitions,
   bindLazyArguments,
   bindOperatorArguments,
-  describeNode,
-  describeRange,
   evaluate,
   forEachBoundElement,
   freezeCallStack,
@@ -61,6 +59,7 @@ import {
   toUnspecifiedSubscriptError,
   type UnchangedVariable,
 } from "../evaluate";
+import { describeNode, describeRange } from "../describe-expression";
 import {
   applyFunctionWith,
   createTuple,

@@ -18,7 +18,8 @@ import { type Rewrite, RewriterTpl } from "../rewriter-tpl";
 import type { DatalogContext } from "./dl-context";
 import type { Rule } from "./dl-rule";
 import { RuleSet } from "./dl-rule-set";
-import { removeDuplicateTails, type RuleTransformerPlugin } from "./dl-rule-transformer";
+import type { RuleTransformerPlugin } from "./dl-rule-transformer";
+import { removeDuplicateTails } from "./remove-duplicate-tails";
 import { Substitution } from "./substitution";
 
 const compare = (first: number, second: number) => (first > second ? 1 : first === second ? 0 : -1);

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { SmtTacticError } from "../../src/errors";
 import { AstManager, OP_IMPLIES, SORT_BOOL, SORT_INT } from "../../src/prover/smt/solver/ast";
 import { Goal } from "../../src/prover/smt/solver/goal";
-import { mkForall } from "../../src/prover/smt/solver/muz/dl-rule";
+import { mkForall } from "../../src/prover/smt/solver/ast-util";
 import { runHorn } from "../../src/prover/smt/solver/muz/horn-tactic";
-import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 

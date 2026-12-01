@@ -1097,3 +1097,6 @@ export class BetaReducer extends SubstCore {
     for (const pattern of patterns) manager.decRef(pattern);
   }
 }
+
+export const getResultExpr = (result: number | Rewrite) =>
+  typeof result === "number" ? result : result.expr;

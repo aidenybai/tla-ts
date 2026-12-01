@@ -3,11 +3,12 @@ import { type AstManager, getSymbolName, KIND_VAR, OP_AND, OP_IMPLIES, SORT_BOOL
 import { flattenOrVector, pushNotOwned } from "../ast-util";
 import { ObjMap } from "../hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
-import { ExprSafeReplace } from "../expr-safe-replace";
-import { FuncInterp, ProtoModel } from "../proto-model";
+import { ExprSafeReplace, getFreeVarSorts, VarSubst } from "../var-subst";
+import { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { RefVector } from "../ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
-import { getFreeVarSorts, VarSubst } from "../var-subst";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import type { DatalogContext, FpParams } from "./dl-context";
 import { blastTermIte } from "./dl-mk-elim-term-ite";
 import type { Rule } from "./dl-rule";
@@ -32,11 +33,10 @@ import {
   SpacerNormalizer,
   sortByAstLt,
   ZkConsts,
+  L_GAVE_UP,
 } from "./spacer-util";
 import { getPresent } from "../../../../get-present";
 import type { ModelHolder } from "./spacer-prop-solver";
-
-export const L_GAVE_UP = 2;
 
 class ReachFact {
   tag = -1;

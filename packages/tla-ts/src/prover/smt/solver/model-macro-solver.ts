@@ -17,7 +17,8 @@ import {
   QUANTIFIER_FORALL,
 } from "./ast";
 import { assign, release } from "./expr-ref";
-import { FuncInterp, type ProtoModel } from "./proto-model";
+import type { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import { Rational } from "./rational";
 import type { Rewriter } from "./rewriter";
 import { VarSubst } from "./var-subst";

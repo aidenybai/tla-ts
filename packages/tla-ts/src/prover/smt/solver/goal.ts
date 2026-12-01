@@ -316,3 +316,24 @@ export class Goal {
     negatives.reset();
   }
 }
+
+export const extractClauses = (manager: AstManager, goal: Goal) => {
+  const assumptions: number[] = [];
+  const clauses = new RefVector(manager);
+  for (const [index, form] of goal.forms.items.entries()) {
+    const values = getDependencyValues(goal.getDependency(index));
+    for (const value of values) if (!assumptions.includes(value)) assumptions.push(value);
+    clauses.pushOwned(
+      manager.withTemporary(() =>
+        manager.mkOr([form, ...values.map((value) => manager.mkNot(value))]),
+      ),
+    );
+  }
+  return { clauses, assumptions };
+};
+
+export const mkCoreDependency = (core: readonly number[]) =>
+  core.reduce<Dependency | undefined>(
+    (dependency, value) => joinDependencies(dependency, mkDependencyLeaf(value)),
+    undefined,
+  );

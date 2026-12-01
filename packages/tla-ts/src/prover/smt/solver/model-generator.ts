@@ -2,7 +2,8 @@ import { FAMILY_BASIC, FAMILY_USER, SORT_BOOL } from "./ast";
 import type { Context } from "./context";
 import { Enode } from "./enode";
 import type { ObjMap } from "./hashtable";
-import { FuncInterp, ProtoModel } from "./proto-model";
+import { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import type { DependentValue, ExtraFreshValue } from "./theory";
 
 export interface GeneratedModel {

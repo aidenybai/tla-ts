@@ -11,11 +11,14 @@ import {
 } from "../ast";
 import type { Definition } from "../goal";
 import type { ProtoModel } from "../proto-model";
-import { type RewriterOptions, Rewriter } from "../rewriter";
+import { Rewriter } from "../rewriter";
+import type { RewriterOptions } from "../rewriter-options";
 import { RefVector } from "../ref-vector";
 import { QeLite } from "../qe-lite";
-import { applyDefinitions } from "../tactic";
-import { BindVariables, mkExists, type Rule, RuleManager, getUsedVars } from "./dl-rule";
+import { applyDefinitions } from "../goal-converters";
+import { BindVariables, type Rule, RuleManager } from "./dl-rule";
+import { mkExists } from "../ast-util";
+import { getUsedVars } from "../var-subst";
 import { RuleSet } from "./dl-rule-set";
 import { RuleProperties } from "./rule-properties";
 

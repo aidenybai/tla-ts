@@ -23,7 +23,7 @@ import {
 import { flattenAndVector, hasUninterpreted, isAppOf, mkNot } from "./ast-util";
 import { mkBvApp } from "./bv-decl-plugin";
 import { MBQI_MAX_ITERATIONS } from "./context";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace, VarSubst } from "./var-subst";
 import type { Goal } from "./goal";
 import { ObjHashtable } from "./hashtable";
 import { L_TRUE, L_UNDEF } from "./lbool";
@@ -31,11 +31,11 @@ import type { ProtoModel } from "./proto-model";
 import { ArithPlugin } from "./qe-arith-plugin";
 import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { InvVarShifter, RewriterTpl, VarShifter } from "./rewriter-tpl";
 import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import type { TacticEnvironment } from "./tactic";
-import { VarSubst } from "./var-subst";
 import { getPresent } from "../../../get-present";
 
 export class ContainsApp {

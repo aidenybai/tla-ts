@@ -8,10 +8,9 @@ import { mkArrayApp } from "./array-decl-plugin";
 import { ArrayRewriter } from "./array-rewriter";
 import { mkRecFunApp } from "./recfun-rewriter";
 import { mkDatatypeAppCore, mkDatatypeEqCore } from "./datatype-rewriter";
-import { ArithRewriter, KERNEL_ARITH_OPTIONS, TACTIC_ARITH_OPTIONS } from "./arith-rewriter";
-import { type BvRewriterOptions, BvRewriter, DEFAULT_BV_OPTIONS } from "./bv-rewriter";
+import { ArithRewriter } from "./arith-rewriter";
+import { BvRewriter, DEFAULT_BV_OPTIONS } from "./bv-rewriter";
 import { isAssociativeBvOp } from "./bv-decl-plugin";
-import type { ArithRewriterOptions } from "./poly-rewriter";
 import { isAstLess } from "./ast-lt";
 import { Der } from "./der";
 import { type Dependency, joinDependencies } from "./goal";
@@ -85,36 +84,7 @@ import { getRewriteDepth, type Rewrite, RewriterTpl } from "./rewriter-tpl";
 import { sortByKey } from "./sort";
 import { RefVector } from "./ref-vector";
 import { UnusedVarsEliminator } from "./var-subst";
-
-export interface RewriterOptions {
-  readonly isEliminatingAnd: boolean;
-  readonly arith: ArithRewriterOptions;
-  readonly isRewritingPatterns: boolean;
-  readonly isPullingCheapIte?: boolean;
-  readonly isPushingIteBv?: boolean;
-  readonly isBlastingDistinct?: boolean;
-  readonly blastDistinctThreshold?: number;
-  readonly bv?: BvRewriterOptions;
-  readonly isFlatAndOr?: boolean;
-  readonly isEliminatingIte?: boolean;
-  readonly localCtxLimit?: number;
-  readonly isCoalescingChars?: boolean;
-  readonly isSortingStore?: boolean;
-  readonly isExpandingSelectStores?: boolean;
-  readonly isExpandingSelectItes?: boolean;
-}
-
-export const KERNEL_REWRITER_OPTIONS: RewriterOptions = {
-  isEliminatingAnd: false,
-  arith: KERNEL_ARITH_OPTIONS,
-  isRewritingPatterns: true,
-};
-
-export const TACTIC_REWRITER_OPTIONS: RewriterOptions = {
-  isEliminatingAnd: false,
-  arith: TACTIC_ARITH_OPTIONS,
-  isRewritingPatterns: false,
-};
+import { type RewriterOptions, TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 
 interface ReduceFrame {
   expr: number;
@@ -163,7 +133,12 @@ export class Rewriter extends RewriterTpl {
       options.isExpandingSelectStores,
       options.isExpandingSelectItes,
     );
-    this.seq = new SeqRewriter(manager, options.isCoalescingChars ?? true, this);
+    this.seq = new SeqRewriter(
+      manager,
+      (seqOptions) => new Rewriter(manager, seqOptions),
+      options.isCoalescingChars ?? true,
+      this,
+    );
     this.unusedVarsEliminator = new UnusedVarsEliminator(manager);
     this.der = new Der(manager);
   }

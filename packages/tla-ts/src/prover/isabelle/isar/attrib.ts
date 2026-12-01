@@ -8,7 +8,8 @@ import { fastypeOf, type Var } from "../pure/term";
 import { instantiate, instantiateTypes, type Thm } from "../pure/thm";
 import { emptyTyEnv, matchTypes, substType, type TyEnv } from "../pure/type";
 import { getFact, readTerms, varsOf, type IsarContext } from "./context";
-import { rewriteRule, type ProofContext } from "./method";
+import type { ProofContext } from "./method";
+import { rewriteRule } from "../pure/rewriter";
 import {
   innerText,
   syntaxError,

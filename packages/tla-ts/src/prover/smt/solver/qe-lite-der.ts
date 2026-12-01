@@ -16,7 +16,8 @@ import {
 import { flattenAndVector, mkNot } from "./ast-util";
 import { isOccurring } from "./der";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { BetaReducer } from "./rewriter-tpl";
 import { assign, assignOwned, release } from "./expr-ref";
 
