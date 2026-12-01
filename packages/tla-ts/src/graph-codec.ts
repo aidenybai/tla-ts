@@ -1,3 +1,4 @@
+import { TlaGraphError } from "./errors";
 import { TokenLocation, type PositionTable } from "./source-location";
 
 const UNDEFINED = 0;
@@ -135,7 +136,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
           return;
         }
         if (!Number.isFinite(value) || Object.is(value, -0)) {
-          throw new TypeError(`A graph can't hold the number ${value}`);
+          throw new TlaGraphError(`A graph can't hold the number ${value}`);
         }
         stream.push(NUMBER, numbers.push(value) - 1);
         return;
@@ -148,7 +149,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       case "object":
         break;
       default:
-        throw new TypeError(`A graph can't hold a ${typeof value}`);
+        throw new TlaGraphError(`A graph can't hold a ${typeof value}`);
     }
     if (value === null) {
       stream.push(NULL);
@@ -213,7 +214,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       write(value.endToken + 1);
       return;
     }
-    if (prototype !== Object.prototype) throw new TypeError("A graph holds only plain objects");
+    if (prototype !== Object.prototype) throw new TlaGraphError("A graph holds only plain objects");
     const keys = Object.keys(value);
     const shape = getShapeId(keys);
     stream.push(OBJECT, shape);
@@ -386,7 +387,7 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
         return object;
       }
       default:
-        throw new TypeError(`A graph has no tag ${tag}`);
+        throw new TlaGraphError(`A graph has no tag ${tag}`);
     }
   };
   const defer = (object: Record<string, unknown>, key: string, segment: number) =>

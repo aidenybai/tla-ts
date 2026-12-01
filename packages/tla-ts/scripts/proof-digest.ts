@@ -8,6 +8,7 @@ import type {
   UseOrHide,
 } from "../src/ast";
 import { getChild, getChildren, type XmlElement } from "./xml";
+import { RecordingError } from "./errors";
 
 type ProofDigest =
   | { kind: "omitted" | "obvious"; range: string | undefined }
@@ -60,7 +61,7 @@ export const digestSany = (document: XmlElement, moduleName: string): ModuleDige
   );
   const resolve = (reference: XmlElement) => {
     const node = entries.get(getText(getChild(reference, "UID")));
-    if (!node) throw new Error(`SANY's XML has no entry for ${reference.name}`);
+    if (!node) throw new RecordingError(`SANY's XML has no entry for ${reference.name}`);
     return node;
   };
   const getName = (reference: XmlElement) => getText(getChild(resolve(reference), "uniquename"));
@@ -169,7 +170,7 @@ export const digestSany = (document: XmlElement, moduleName: string): ModuleDige
   const root = [...entries.values()].find(
     (node) => node.name === "ModuleNode" && getText(getChild(node, "uniquename")) === moduleName,
   );
-  if (!root) throw new Error(`SANY's XML has no module ${moduleName}`);
+  if (!root) throw new RecordingError(`SANY's XML has no module ${moduleName}`);
   return digestModule(root);
 };
 

@@ -49,12 +49,11 @@ interface Realm {
   environments: number;
 }
 
-const stop = (what: string): never => {
-  throw new TlaModuleError(
+const createUnkeptError = (what: string) =>
+  new TlaModuleError(
     `The first argument of Assert evaluated to FALSE; the second argument was:\n${prettyPrint(formatValue(`tla-ts can't keep ${what} in a model's state yet`))}`,
     EXIT_STATUS.assertViolation,
   );
-};
 
 const hasSlotBit = (edges: Int32Array, bits: number, slot: number) =>
   ((edges[bits + (slot >> 5)] >>> (slot & 31)) & 1) === 1;
@@ -459,7 +458,7 @@ const elementRefs = (element: Value, realm: Realm, refs: number[], path: Path) =
     getList(get(element, "decorators")).length > 0 ||
     !isModelValue(get(element, "extra"), "Empty")
   ) {
-    stop("a decorated class element");
+    throw createUnkeptError("a decorated class element");
   }
   fieldRefs(element, "init", realm, refs, path, maybeRef);
   fieldRefs(element, "initializers", realm, refs, path, valueRefs);
@@ -595,7 +594,7 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, "target", realm, refs, path, maybeRef);
     fieldRefs(slots, "handler", realm, refs, path, maybeRef);
   } else if (objectClass === "promise") {
-    if (getString(slots, "state") === "pending") stop("a pending promise");
+    if (getString(slots, "state") === "pending") throw createUnkeptError("a pending promise");
     fieldRefs(slots, "result", realm, refs, path, maybeRef);
   } else if (objectClass === "cell" && getDomain(slots).join() === "promise") {
     fieldRefs(slots, "promise", realm, refs, path, maybeRef);
@@ -619,7 +618,7 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
   ) {
     classElementRefs(slots, realm, refs, path);
   } else {
-    stop(`an object of class ${objectClass}`);
+    throw createUnkeptError(`an object of class ${objectClass}`);
   }
   path.steps.pop();
 };
@@ -744,7 +743,7 @@ const environmentRefs = (environment: Value, realm: Realm, refs: number[], path:
   } else if (kind === "object") fieldRefs(environment, "obj", realm, refs, path, objectRef);
   else if (kind === "global") fieldRefs(environment, "this", realm, refs, path, maybeRef);
   else if (kind === "module") fieldRefs(environment, "b", realm, refs, path, bindingRefs);
-  else stop(`an environment of kind ${kind}`);
+  else throw createUnkeptError(`an environment of kind ${kind}`);
 };
 
 const moduleRefs = (module: Value, realm: Realm, refs: number[], path: Path) => {
@@ -771,11 +770,11 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     !isEmptyList("waiters") ||
     !isEmptyList("disposables")
   ) {
-    stop("pending work");
+    throw createUnkeptError("pending work");
   }
   const required = toFiniteFunction(get(state, "required"));
   if (required.range.some((entry) => get(entry, "loaded") !== true)) {
-    stop("a module that require is loading");
+    throw createUnkeptError("a module that require is loading");
   }
   const objs = get(state, "objs");
   const envs = get(state, "envs");
@@ -921,7 +920,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   };
   walk();
   const getWeakKeyNumber = (key: Value) => {
-    if (getString(key, "type") !== "object") stop("a weak collection keyed by a symbol");
+    if (getString(key, "type") !== "object")
+      throw createUnkeptError("a weak collection keyed by a symbol");
     const id = getNumber(key, "id");
     return id <= realm.objects ? id : objectNumbers[id] === 0 ? undefined : objectNumbers[id];
   };
@@ -1029,10 +1029,11 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         });
       case "weakRef":
         return except(slots, {
-          weakRefTarget: (target) =>
-            getWeakKeyNumber(target) === undefined
-              ? stop("a WeakRef whose target nothing else reaches")
-              : renameValue(target),
+          weakRefTarget: (target) => {
+            if (getWeakKeyNumber(target) === undefined)
+              throw createUnkeptError("a WeakRef whose target nothing else reaches");
+            return renameValue(target);
+          },
         });
       case "finalizationRegistry":
         return except(slots, { cleanupCallback: renameValue });

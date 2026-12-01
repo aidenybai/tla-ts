@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseConfig } from "../src/config";
 import { createEnvironment } from "../src/environment";
+import { SpecificationError } from "./errors";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const PARTS_DIRECTORY = join(ECMASCRIPT_DIRECTORY, "parts");
@@ -43,7 +44,9 @@ const duplicates = operators.filter(
   (operator, index) => operators.findIndex((other) => other.name === operator.name) !== index,
 );
 if (duplicates.length > 0) {
-  throw new Error(`Defined twice: ${duplicates.map((operator) => operator.name).join(", ")}`);
+  throw new SpecificationError(
+    `Defined twice: ${duplicates.map((operator) => operator.name).join(", ")}`,
+  );
 }
 
 const names = [
@@ -178,11 +181,8 @@ writeFileSync(
 createEnvironment(parseConfig("CONSTANTS None = None Empty = Empty Absent = Absent"), {
   source: "---- MODULE Check ----\nEXTENDS JS\n====",
   loadModule: (name) => {
-    try {
-      return readFileSync(join(ECMASCRIPT_DIRECTORY, `${name}.tla`), "utf8");
-    } catch {
-      return undefined;
-    }
+    const path = join(ECMASCRIPT_DIRECTORY, `${name}.tla`);
+    return existsSync(path) ? readFileSync(path, "utf8") : undefined;
   },
   print: () => {},
   files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },

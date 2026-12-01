@@ -12,6 +12,7 @@ import {
   TlaIllegalStateError,
   TlaIncompleteSuccessorError,
   TlaUnassignedError,
+  TlaInvariantError,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import {
@@ -1166,7 +1167,7 @@ const compileRandomChoice =
   (choices: Runner[]): Runner =>
   (run, scope, partial, action, isFixed, onComplete) => {
     const generator = run.generator;
-    if (!generator) throw new Error("A random choice needs the run's generator");
+    if (!generator) throw new TlaInvariantError("A random choice needs the run's generator");
     const start = Math.floor(generator.random.nextDouble() * choices.length);
     const prime = nextPrime(generator.random);
     for (let attempt = 0; attempt < choices.length; attempt++) {

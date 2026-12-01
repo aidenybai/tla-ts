@@ -115,9 +115,8 @@ export const parsePcalAlgorithm = (
   let isGotoDoneUsed = false;
   let shouldOmitPC = params.inputVersionNumber >= 1500;
 
-  const throwParsingError = (message: string): never => {
-    throw new PcalError(`${message}\n    line ${lastToken.line}, column ${lastToken.column}`);
-  };
+  const createParsingError = (message: string) =>
+    new PcalError(`${message}\n    line ${lastToken.line}, column ${lastToken.column}`);
 
   const getAlgToken = () => {
     if (lookaheadSize === 0) {
@@ -184,7 +183,7 @@ export const parsePcalAlgorithm = (
   const mustGobbleThis = (expected: string, alternate?: string) => {
     const token = getAlgToken();
     if (token !== expected && token !== alternate) {
-      throwParsingError(`Expected "${expected}" but found "${token}"`);
+      throw createParsingError(`Expected "${expected}" but found "${token}"`);
     }
   };
 
@@ -207,7 +206,7 @@ export const parsePcalAlgorithm = (
     const token = getAlgToken();
     if (token === "=") return true;
     if (token === "\\in" || token === "∈") return false;
-    return throwParsingError(`Expected "=" or "\\in"  but found "${token}"`);
+    throw createParsingError(`Expected "=" or "\\in"  but found "${token}"`);
   };
 
   const gobbleCommaOrSemicolon = () => gobbleThis(peekAtAlgToken(1) === "," ? "," : ";");
@@ -299,9 +298,9 @@ export const parsePcalAlgorithm = (
   const getLabel = () => {
     if (!isLabelNext()) return "";
     const label = getAlgToken();
-    if (session.isInMacro) throwParsingError("A label may not appear in a macro.");
-    if (label === "Done") throwParsingError("Cannot use `Done' as a label.");
-    if (label === "Error") throwParsingError("Cannot use `Error' as a label.");
+    if (session.isInMacro) throw createParsingError("A label may not appear in a macro.");
+    if (label === "Done") throw createParsingError("Cannot use `Done' as a label.");
+    if (label === "Error") throw createParsingError("Cannot use `Error' as a label.");
     gobbleThis(":");
     hasLabel = true;
     allLabels.add(label);
@@ -319,7 +318,7 @@ export const parsePcalAlgorithm = (
       (!isCSyntax && ["end", "else", "elsif", "or"].includes(token)) ||
       (isCSyntax && token === "}");
     while (!isEnd(peekAtAlgToken(1))) result.push(...getCStmt());
-    if (isCSyntax && result.length === 0) throwParsingError("Empty statement list");
+    if (isCSyntax && result.length === 0) throw createParsingError("Empty statement list");
     return result;
   };
 
@@ -362,7 +361,8 @@ export const parsePcalAlgorithm = (
       const col = lastToken.column;
       const line = lastToken.line;
       const exp = getExpr();
-      if (exp.tokens.length === 0) throwParsingError(`Empty expression in ${next} statement at `);
+      if (exp.tokens.length === 0)
+        throw createParsingError(`Empty expression in ${next} statement at `);
       gobbleThis(";");
       return {
         ...createPcalBase(),
@@ -418,7 +418,7 @@ export const parsePcalAlgorithm = (
     if (isCSyntax) gobbleThis("(");
     const test = getExpr();
     if (isCSyntax) gobbleThis(")");
-    if (test.tokens.length === 0) throwParsingError("Empty while test at ");
+    if (test.tokens.length === 0) throw createParsingError("Empty while test at ");
     if (!isCSyntax) gobbleThis("do");
     const unlabDo = isCSyntax ? getCStmt() : getStmtSeq();
     if (!isCSyntax) {
@@ -426,7 +426,7 @@ export const parsePcalAlgorithm = (
       gobbleThis("while");
       gobbleThis(";");
     }
-    if (unlabDo.length === 0) throwParsingError("Missing body of while statement at");
+    if (unlabDo.length === 0) throw createParsingError("Missing body of while statement at");
     return { ...createPcalBase(), kind: "While", col, line, test, unlabDo, labDo: [] };
   };
 
@@ -446,7 +446,7 @@ export const parsePcalAlgorithm = (
     if (isCSyntax) gobbleThis("(");
     result.test = getExpr();
     if (isCSyntax) gobbleThis(")");
-    if (result.test.tokens.length === 0) throwParsingError("Empty if test at ");
+    if (result.test.tokens.length === 0) throw createParsingError("Empty if test at ");
     if (!isCSyntax) gobbleThis("then");
     result.unlabThen = isCSyntax ? getCStmt() : getStmtSeq();
     const next = peekAtAlgToken(1);
@@ -456,7 +456,7 @@ export const parsePcalAlgorithm = (
     }
     if (!isCSyntax && next === "elsif") result.unlabElse = [getIf(depth + 1)];
     if (!isCSyntax && !["else", "elsif", "end"].includes(next)) {
-      throwParsingError('Expecting "else", "elsif", or "end"');
+      throw createParsingError('Expecting "else", "elsif", or "end"');
     }
     if (!isCSyntax && depth === 0) {
       gobbleThis("end");
@@ -519,7 +519,7 @@ export const parsePcalAlgorithm = (
     result.isEq = gobbleEqualOrIf();
     result.exp = getExpr();
     if (!isCSyntax || peekAtAlgToken(1) !== ")") gobbleCommaOrSemicolon();
-    if (result.exp.tokens.length === 0) throwParsingError("Empty with expression at ");
+    if (result.exp.tokens.length === 0) throw createParsingError("Empty with expression at ");
     const isBlockBody = !isCSyntax && peekAtAlgToken(1) === "do";
     const isBraceBody = isCSyntax && peekAtAlgToken(1) === ")";
     if (isBlockBody) gobbleThis("do");
@@ -547,7 +547,8 @@ export const parsePcalAlgorithm = (
     };
     gobbleThis(":=", "≔");
     const rhs = getExpr();
-    if (rhs.tokens.length === 0) throwParsingError("Empty right-hand side of assignment at ");
+    if (rhs.tokens.length === 0)
+      throw createParsingError("Empty right-hand side of assignment at ");
     return { ...createPcalBase(), kind: "SingleAssign", col, line, lhs, rhs };
   };
 
@@ -566,7 +567,7 @@ export const parsePcalAlgorithm = (
         result.ass.push(getSingleAssign());
       } catch (error) {
         if (!(error instanceof PcalError)) throw error;
-        throwParsingError("Bad assignment statement at ");
+        throw createParsingError("Bad assignment statement at ");
       }
     }
     gobbleThis(";");
@@ -580,7 +581,7 @@ export const parsePcalAlgorithm = (
         const innerArgument = getExpr();
         args.push(innerArgument);
         if (innerArgument.tokens.length === 0)
-          throwParsingError("Empty argument in call statement at ");
+          throw createParsingError("Empty argument in call statement at ");
         if (peekAtAlgToken(1) === ")") break;
         gobbleThis(",");
       }
@@ -731,7 +732,7 @@ export const parsePcalAlgorithm = (
     minusLabels = [];
     proceduresCalled = [];
     if (isCSyntax) gobbleThis(")");
-    if (id.tokens.length === 0) throwParsingError("Empty process id at ");
+    if (id.tokens.length === 0) throw createParsingError("Empty process id at ");
     const decls = peekAtAlgToken(1) === "begin" || peekAtAlgToken(1) === "{" ? [] : getVarDecls();
     gobbleBeginOrLeftBrace();
     const body = getStmtSeq();
@@ -1301,7 +1302,7 @@ export const parsePcalAlgorithm = (
 
   const parse = (): PcalAlgorithm => {
     if (isFairAlgorithm && getAlgToken() !== "algorithm") {
-      throwParsingError("`--fair' not followed by `algorithm'");
+      throw createParsingError("`--fair' not followed by `algorithm'");
     }
     const name = getAlgToken();
     isCSyntax = peekAtAlgToken(1) === "{";
@@ -1409,6 +1410,6 @@ export const parsePcalAlgorithm = (
     return { ast, shouldOmitPC, hasDefaultInitialization };
   } catch (error) {
     if (!(error instanceof PcalRuntimeError)) throw error;
-    return throwParsingError("Unknown error at or before");
+    throw createParsingError("Unknown error at or before");
   }
 };

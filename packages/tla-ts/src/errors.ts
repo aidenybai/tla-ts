@@ -26,6 +26,9 @@ export const isStackOverflow = (error: unknown) =>
   (error instanceof RangeError && /^Maximum call stack size exceeded\.?$/.test(error.message)) ||
   (error instanceof SyntaxError && error.message.endsWith(": Stack overflow"));
 
+export const getErrorCode = (error: unknown) =>
+  error instanceof Error && "code" in error ? String(error.code) : undefined;
+
 export class TlaError extends Error {
   constructor(message: string, cause?: unknown) {
     super(message, { cause });
@@ -575,6 +578,20 @@ export class TlaLinkError extends TlaTypeScriptError {
     super(message);
     this.name = "TlaLinkError";
     this.stderr = stderr;
+  }
+}
+
+export class TlaGraphError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaGraphError";
+  }
+}
+
+export class TlaInvariantError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaInvariantError";
   }
 }
 

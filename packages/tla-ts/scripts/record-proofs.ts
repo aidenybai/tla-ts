@@ -29,6 +29,7 @@ import {
   type ObligationRecord,
   type ObligationStatus,
 } from "./proof-records";
+import { RecordingError } from "./errors";
 
 const CONCURRENCY = Math.max(1, Math.floor(availableParallelism() / 2));
 
@@ -53,7 +54,8 @@ const isObligationStatus = (status: string): status is ObligationStatus =>
 const getObligationRecord = (id: number, fields: Map<string, string>): ObligationRecord => {
   const loc = fields.get("loc") ?? "";
   const status = fields.get("status") ?? "";
-  if (!isObligationStatus(status)) throw new Error(`tlapm sent unknown status "${status}"`);
+  if (!isObligationStatus(status))
+    throw new RecordingError(`tlapm sent unknown status "${status}"`);
   if (status !== "proved" && status !== "failed") return { id, loc, status };
   const timeUsed = fields.get("meth")?.match(/time-used: ([\d.]+)/)?.[1];
   const decided = {
@@ -144,7 +146,7 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
   ) =>
     getBackendRecords(extension, getDigest, getVerdict).map((innerRun) => {
       const header = innerRun.text.match(OBLIGATION_HEADER);
-      if (!header) throw new Error(`${innerRun.path} doesn't name its obligation`);
+      if (!header) throw new RecordingError(`${innerRun.path} doesn't name its obligation`);
       saveRun(header[1], extension, innerRun);
       const obligation = obligations.get(Number(header[1]));
       return {

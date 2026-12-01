@@ -1912,26 +1912,34 @@ const getSymmetricSets = (
   tags: ReadonlyMap<ts.Node, Map<string, string>>,
   checker: ts.TypeChecker,
 ) => {
-  const stop = (node: ts.Node, what: string) => {
-    throw new TlaTypeScriptError(`tla-ts can't check a symmetric model ${what}`, node);
-  };
+  const createSymmetryError = (node: ts.Node, what: string) =>
+    new TlaTypeScriptError(`tla-ts can't check a symmetric model ${what}`, node);
   const sets = sourceFile.statements.flatMap((statement) => {
     if (tags.get(statement)?.has("symmetric") !== true) return [];
-    if (!ts.isTypeAliasDeclaration(statement)) return stop(statement, "whose tag isn't on a type");
+    if (!ts.isTypeAliasDeclaration(statement))
+      throw createSymmetryError(statement, "whose tag isn't on a type");
     const members = ts.isUnionTypeNode(statement.type) ? statement.type.types : [statement.type];
-    const values = members.map((member) =>
-      ts.isLiteralTypeNode(member) &&
-      ts.isStringLiteral(member.literal) &&
-      /^[A-Za-z_$][\w$]*$/.test(member.literal.text) &&
-      !(member.literal.text in Object.prototype)
-        ? member.literal.text
-        : stop(member, "whose symmetric type isn't a union of names that no object has"),
-    );
-    return values.length < 2 ? stop(statement, "whose symmetric type has one value") : [values];
+    const values = members.map((member) => {
+      const isName =
+        ts.isLiteralTypeNode(member) &&
+        ts.isStringLiteral(member.literal) &&
+        /^[A-Za-z_$][\w$]*$/.test(member.literal.text) &&
+        !(member.literal.text in Object.prototype);
+      if (!isName)
+        throw createSymmetryError(
+          member,
+          "whose symmetric type isn't a union of names that no object has",
+        );
+      return member.literal.text;
+    });
+    if (values.length < 2)
+      throw createSymmetryError(statement, "whose symmetric type has one value");
+    return [values];
   });
   if (sets.length === 0) return sets;
   const named = new Set(sets.flat());
-  if (named.size !== sets.flat().length) stop(sourceFile, "whose symmetric types share a value");
+  if (named.size !== sets.flat().length)
+    throw createSymmetryError(sourceFile, "whose symmetric types share a value");
   const isWide = (type: ts.Type) =>
     (type.isUnion() ? type.types : [type]).some(
       (inner) =>
@@ -2044,13 +2052,13 @@ const getSymmetricSets = (
       (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
       named.has(node.text)
     ) {
-      stop(node, `that names the value "${node.text}" of a symmetric type`);
+      throw createSymmetryError(node, `that names the value "${node.text}" of a symmetric type`);
     }
     if (ts.isIdentifier(node) && named.has(node.text) && isNameOf(node)) {
-      stop(node, `that names the value "${node.text}" of a symmetric type`);
+      throw createSymmetryError(node, `that names the value "${node.text}" of a symmetric type`);
     }
     if (ts.isExpression(node) && isWide(checker.getTypeAtLocation(node))) {
-      stop(node, "with a value that may be any string");
+      throw createSymmetryError(node, "with a value that may be any string");
     }
     if (
       ts.isForInStatement(node) ||
@@ -2065,21 +2073,24 @@ const getSymmetricSets = (
       ts.isTemplateExpression(node) ||
       ts.isTaggedTemplateExpression(node)
     ) {
-      stop(node, "that iterates, spreads, or formats a value");
+      throw createSymmetryError(node, "that iterates, spreads, or formats a value");
     }
     if (
       ts.isBinaryExpression(node) &&
       !SYMMETRIC_OPERATORS.has(node.operatorToken.kind) &&
       (isStringy(node.left) || isStringy(node.right))
     ) {
-      stop(node, "that compares, converts, or joins a value that may be a string");
+      throw createSymmetryError(
+        node,
+        "that compares, converts, or joins a value that may be a string",
+      );
     }
     if (
       (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
       node.operator !== ts.SyntaxKind.ExclamationToken &&
       isStringy(node.operand)
     ) {
-      stop(node, "that converts a value that may be a string");
+      throw createSymmetryError(node, "that converts a value that may be a string");
     }
     if (
       (ts.isPropertyAccessExpression(node) && isStringy(node.expression)) ||
@@ -2087,7 +2098,10 @@ const getSymmetricSets = (
         isStringy(node.argumentExpression) &&
         isIndexed(node.expression))
     ) {
-      stop(node, "that reads a property of a value by a string that may name it otherwise");
+      throw createSymmetryError(
+        node,
+        "that reads a property of a value by a string that may name it otherwise",
+      );
     }
     if (
       (ts.isCallExpression(node) &&
@@ -2099,7 +2113,7 @@ const getSymmetricSets = (
           (node.expression.text === "Set" || node.expression.text === "Map")
         ))
     ) {
-      stop(node, "that calls a function that may read an order or a text");
+      throw createSymmetryError(node, "that calls a function that may read an order or a text");
     }
     ts.forEachChild(node, (child) =>
       visit(child, isTopLevel && !ts.isFunctionLike(child) && !ts.isClassLike(child)),

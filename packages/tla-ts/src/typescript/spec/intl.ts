@@ -76,10 +76,14 @@ const SHARED_LENGTH = 40;
 
 const getNumberKey = (value: number) => (Object.is(value, -0) ? "-0" : String(value));
 
+const isHostRejection = (error: unknown) =>
+  error instanceof RangeError || error instanceof TypeError || error instanceof SyntaxError;
+
 const attempt = <Result>(run: () => Result) => {
   try {
     return run();
-  } catch {
+  } catch (error) {
+    if (!isHostRejection(error)) throw error;
     return undefined;
   }
 };
@@ -221,7 +225,8 @@ const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
   };
   try {
     return evaluate(node);
-  } catch {
+  } catch (error) {
+    if (!isHostRejection(error)) throw error;
     return undefined;
   }
 };
@@ -500,7 +505,8 @@ const getLocaleCandidates = (service: Service, literals: Literals) => {
 const getCanonical = (locales: string | string[] | undefined) => {
   try {
     return locales === undefined ? [] : Intl.getCanonicalLocales(locales);
-  } catch {
+  } catch (error) {
+    if (!isHostRejection(error)) throw error;
     return undefined;
   }
 };
@@ -905,7 +911,8 @@ const SERVICES: Service[] = [
             String(value),
           ]);
           return getUnitsOf(String(Reflect.get(zoned, "timeZoneId")));
-        } catch {
+        } catch (error) {
+          if (!isHostRejection(error)) throw error;
           return undefined;
         }
       },

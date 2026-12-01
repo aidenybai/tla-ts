@@ -2,9 +2,8 @@ import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
-const reject = (message: string, node: ts.Node): never => {
-  throw new TlaTypeScriptError(`SyntaxError: ${message}`, node);
-};
+const createRejection = (message: string, node: ts.Node) =>
+  new TlaTypeScriptError(`SyntaxError: ${message}`, node);
 
 const rejectLexicalWithBody = (node: ts.Node) => {
   if (
@@ -14,7 +13,7 @@ const rejectLexicalWithBody = (node: ts.Node) => {
   ) {
     return;
   }
-  reject("A declaration can't be the body of a statement", node);
+  throw createRejection("A declaration can't be the body of a statement", node);
 };
 
 const getNodeAt = (node: ts.Node, position: number): ts.Node =>
@@ -165,7 +164,7 @@ export const rejectEarlyErrors = (sourceFile: ts.SourceFile, parse = getNodePars
   if (error !== undefined) {
     // V8 gives some errors line 0, as a rest element's initializer.
     const lineStarts = sourceFile.getLineStarts();
-    reject(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
+    throw createRejection(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
   }
   const visit = (node: ts.Node): void => {
     rejectLexicalWithBody(node);

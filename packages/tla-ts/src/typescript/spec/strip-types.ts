@@ -122,19 +122,14 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const overwrites = new Map<number, string>();
   const scanner = ts.createScanner(ts.ScriptTarget.ESNext, true, ts.LanguageVariant.Standard, text);
 
-  const fail = (message: string, node: ts.Node): never => {
-    throw new TlaTypeScriptError(message, node);
-  };
   // Node's SyntaxError at syntax it rejects, which points at the span from start to end.
-  const reject = (
+  const createStrippingError = (
     code: string,
     message: string,
     node: ts.Node,
     start = node.getStart(sourceFile),
     end = node.end,
-  ): never => {
-    throw new TlaStrippingError(code, message, node, start, end);
-  };
+  ) => new TlaStrippingError(code, message, node, start, end);
 
   const rejectGetterParameters = (node: ts.FunctionLikeDeclaration) => {
     const extra = ts.isGetAccessor(node)
@@ -142,7 +137,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           (parameter) => !ts.isIdentifier(parameter.name) || parameter.name.text !== "this",
         )
       : undefined;
-    if (extra !== undefined) fail("A `get` accessor cannot have parameters", extra);
+    if (extra !== undefined)
+      throw new TlaTypeScriptError("A `get` accessor cannot have parameters", extra);
   };
 
   const getNextToken = (position: number): Token | undefined => {
@@ -163,7 +159,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     const found = node
       .getChildren(sourceFile)
       .find((child) => child.kind === kind && child.getStart(sourceFile) >= after);
-    return found === undefined ? fail(`tla-ts can't find a ${ts.SyntaxKind[kind]}`, node) : found;
+    if (found === undefined)
+      throw new TlaTypeScriptError(`tla-ts can't find a ${ts.SyntaxKind[kind]}`, node);
+    return found;
   };
 
   const getPreviousToken = (node: ts.Node): ts.Node | undefined => {
@@ -245,12 +243,14 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     replace(less, greater.end);
   };
 
-  const getNextLess = (node: ts.Node, list: ts.NodeArray<ts.Node>) =>
-    node
+  const getNextLess = (node: ts.Node, list: ts.NodeArray<ts.Node>) => {
+    const less = node
       .getChildren(sourceFile)
       .filter((child) => child.kind === ts.SyntaxKind.LessThanToken && child.end <= list.pos + 1)
-      .at(-1)
-      ?.getStart(sourceFile) ?? fail("tla-ts can't find a <", node);
+      .at(-1);
+    if (less === undefined) throw new TlaTypeScriptError("tla-ts can't find a <", node);
+    return less.getStart(sourceFile);
+  };
 
   const fixArrowAsi = (node: ts.Expression | undefined) => {
     if (node === undefined || !ts.isArrowFunction(node) || node.typeParameters === undefined) {
@@ -337,7 +337,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       for (const parameter of node.parameters) {
         if (ts.getModifiers(parameter)?.length) {
-          fail("TypeScript parameter property is not supported in strip-only mode", parameter);
+          throw new TlaTypeScriptError(
+            "TypeScript parameter property is not supported in strip-only mode",
+            parameter,
+          );
         }
       }
       visitChildren(node);
@@ -580,20 +583,21 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           fixAsi(node);
           return;
         }
-        reject(
+        throw createStrippingError(
           "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
           "TypeScript enum is not supported in strip-only mode",
           node,
         );
-        return;
       case ts.SyntaxKind.ModuleDeclaration:
         if (isDeclare(node) || isUninstantiated(node)) {
           replaceNode(node);
           fixAsi(node);
           return;
         }
-        fail("TypeScript namespace declaration is not supported in strip-only mode", node);
-        return;
+        throw new TlaTypeScriptError(
+          "TypeScript namespace declaration is not supported in strip-only mode",
+          node,
+        );
       case ts.SyntaxKind.ImportDeclaration: {
         const declaration = node as ts.ImportDeclaration;
         if (declaration.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) {
@@ -622,7 +626,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       case ts.SyntaxKind.ExportAssignment:
         if ((node as ts.ExportAssignment).isExportEquals === true) {
-          fail("TypeScript export assignment is not supported in strip-only mode", node);
+          throw new TlaTypeScriptError(
+            "TypeScript export assignment is not supported in strip-only mode",
+            node,
+          );
         }
         visitChildren(node);
         return;
@@ -632,13 +639,15 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           fixAsi(node);
           return;
         }
-        fail("TypeScript import equals declaration is not supported in strip-only mode", node);
-        return;
+        throw new TlaTypeScriptError(
+          "TypeScript import equals declaration is not supported in strip-only mode",
+          node,
+        );
       case ts.SyntaxKind.AsExpression:
       case ts.SyntaxKind.SatisfiesExpression: {
         const assertion = node as ts.AsExpression | ts.SatisfiesExpression;
         if (isRegrouping(assertion)) {
-          fail(
+          throw new TlaTypeScriptError(
             "Type assertions that would change binary expression grouping are not supported in strip-only mode.",
             node,
           );
@@ -658,12 +667,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         return;
       }
       case ts.SyntaxKind.TypeAssertionExpression:
-        reject(
+        throw createStrippingError(
           "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX",
           "The angle-bracket syntax for type assertions, `<T>expr`, is not supported in type strip mode. Instead, use the 'as' syntax: `expr as T`.",
           node,
         );
-        return;
       case ts.SyntaxKind.ExpressionWithTypeArguments: {
         const expression = node as ts.ExpressionWithTypeArguments;
         if (expression.typeArguments !== undefined) {
@@ -697,7 +705,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         for (const clause of [statement.thenStatement, statement.elseStatement]) {
           if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
             const keyword = getChildToken(clause, ts.SyntaxKind.FunctionKeyword);
-            reject(
+            throw createStrippingError(
               "ERR_INVALID_TYPESCRIPT_SYNTAX",
               "Declaration is not allowed",
               clause,
@@ -713,14 +721,13 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       case ts.SyntaxKind.WithStatement: {
         const keyword = getChildToken(node, ts.SyntaxKind.WithKeyword);
-        reject(
+        throw createStrippingError(
           "ERR_INVALID_TYPESCRIPT_SYNTAX",
           "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
           node,
           keyword.getStart(sourceFile),
           keyword.end,
         );
-        return;
       }
       case ts.SyntaxKind.ForStatement:
       case ts.SyntaxKind.ForInStatement:
@@ -767,7 +774,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
             child.kind === ts.SyntaxKind.NamespaceKeyword,
         );
       if (keyword?.kind === ts.SyntaxKind.ModuleKeyword) {
-        fail("`module` keyword is not supported. Use `namespace` instead.", statement);
+        throw new TlaTypeScriptError(
+          "`module` keyword is not supported. Use `namespace` instead.",
+          statement,
+        );
       }
     }
   };

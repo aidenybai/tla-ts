@@ -2032,12 +2032,11 @@ export const createSmtlibReader = (
     return decls?.[0];
   };
 
-  const throwAmbiguousConstant = (name: string, at: SExpr) => {
-    throw new SmtParseError(
+  const createAmbiguousConstantError = (name: string, at: SExpr) =>
+    new SmtParseError(
       `ambiguous constant reference, more than one constant with the same sort, use a qualified expression (as <symbol> <sort>) to disambiguate ${name}`,
       at,
     );
-  };
 
   const mkDeclaredApp = (
     name: string,
@@ -2047,7 +2046,7 @@ export const createSmtlibReader = (
     at: SExpr,
   ) => {
     if (args.length === 0 && range === undefined) {
-      if (decls.length > 1) throwAmbiguousConstant(name, at);
+      if (decls.length > 1) throw createAmbiguousConstantError(name, at);
       return manager.funcDecls[decls[0]].domain.length > 0
         ? mkAsArray(manager, decls[0])
         : mkApp(decls[0], args, at);
@@ -2065,7 +2064,7 @@ export const createSmtlibReader = (
     const found = candidates.find((decl) => hasSignature(decl, argSorts, -1)) ?? candidates.at(-1);
     if (found !== undefined) return mkApp(found, args, at);
     if (args.length === 0 || range !== undefined) return undefined;
-    if (decls.length > 1) throwAmbiguousConstant(name, at);
+    if (decls.length > 1) throw createAmbiguousConstantError(name, at);
     const array = manager.funcDecls[decls[0]];
     if (array.domain.length > 0 || !manager.isArraySort(array.range)) return undefined;
     const parameters = manager.getSortParameters(array.range);

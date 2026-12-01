@@ -3,7 +3,7 @@ import { fileSystem } from "./file-system";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
-import { getErrorExitCode, TlaHeapLimitError } from "./errors";
+import { getErrorCode, getErrorExitCode, TlaHeapLimitError } from "./errors";
 import { CHECK_STACK_MB } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
@@ -47,7 +47,7 @@ const getWrite =
       try {
         written += fileSystem.writeSync(descriptor, bytes, written);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EAGAIN") throw error;
+        if (getErrorCode(error) !== "EAGAIN") throw error;
       }
     }
     const callback = rest.find((argument) => typeof argument === "function");

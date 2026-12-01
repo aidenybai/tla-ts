@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parseModule } from "../../src";
+import { TlaGraphError } from "../../src/errors";
 import { decodeGraph, encodeGraph } from "../../src/graph-codec";
 import {
   createSortedFunction,
@@ -84,8 +85,8 @@ describe("graphs", () => {
   });
 
   it("reject what JSON can't hold", () => {
-    expect(() => encodeGraph({ value: Number.NaN })).toThrow(TypeError);
-    expect(() => encodeGraph({ value: new Date(0) })).toThrow(TypeError);
+    expect(() => encodeGraph({ value: Number.NaN })).toThrow(TlaGraphError);
+    expect(() => encodeGraph({ value: new Date(0) })).toThrow(TlaGraphError);
   });
 });
 

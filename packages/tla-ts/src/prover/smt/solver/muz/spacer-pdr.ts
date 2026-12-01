@@ -1,4 +1,3 @@
-import { SmtUnsupportedError } from "../../../../errors";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { L_GAVE_UP, type Pob, type SpacerContext } from "./spacer-context";
 import { INFTY_LEVEL } from "./spacer-util";
@@ -210,8 +209,4 @@ export const gpdrSolveCore = (context: SpacerContext) => {
   }
   context.datalogContext.status = "bounded";
   return L_UNDEF;
-};
-
-export const gpdrCreateSplitChildren = () => {
-  throw new SmtUnsupportedError("gpdr on rules with several predecessors");
 };
