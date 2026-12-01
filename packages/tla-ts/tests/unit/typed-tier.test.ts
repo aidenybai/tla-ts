@@ -1036,6 +1036,16 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it("deopts on a sequence over 1 .. 2147483647 that a step only applies, which TLC's FcnLambdaValue never builds", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE LongSequence ----\nEXTENDS Integers, Sequences\nVARIABLES x, y\nInit == x = 0 /\\ y = 2147483647\nNext == x = 0 /\\ [i \\in 1 .. y |-> i][3] = 3 /\\ x' = 1 /\\ UNCHANGED y\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      }),
+    ).toEqual({ isTierDeclined: true, counts: [2, 2, 2], message: undefined });
+  });
+
   it("declines a state that holds a SUBSET past -maxSetSize, which TLC stores in a ValueVec of its size", async () => {
     expect(
       await checkOnTier({

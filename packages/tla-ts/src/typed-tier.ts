@@ -84,6 +84,7 @@ import {
   isSetValue,
   isSettledValue,
   isUnenumeratedSet,
+  MAXIMUM_ARRAY_LENGTH,
   toFiniteFunction,
   toFiniteSet,
   type FunctionValue,
@@ -5433,7 +5434,7 @@ const compileSequenceConstruction = (
       return undefined;
     }
     const end = expectInt(compileValue(program, high, frame));
-    return { type: createInt(), emit: () => `Math.max(0, ${end.emit()})` };
+    return { type: createInt(), emit: () => `H.getSequenceLength(${end.emit()})` };
   };
   const length = getLength();
   if (!length) return compileMapConstruction(program, name, set, bodyExpression, frame);
@@ -6825,6 +6826,7 @@ const HELPERS = {
         ? ((2 ** (high - low + 1) - 1) << low) | 0
         : widen(),
   intervalSize: getIntervalSize,
+  getSequenceLength: (end: number) => (end > MAXIMUM_ARRAY_LENGTH ? deopt() : Math.max(0, end)),
   isInInterval: (element: number, low: number, high: number) => element >= low && element <= high,
   isSubsetOfInterval: (elements: number[], low: number, high: number) =>
     elements.length === 0 || (elements[0] >= low && elements[elements.length - 1] <= high),
