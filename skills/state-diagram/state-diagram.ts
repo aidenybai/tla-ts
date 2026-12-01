@@ -51,6 +51,7 @@ p { margin: 2px 0 0; color: var(--faint); }
 .world svg .near { stroke: var(--foreground); }
 .world svg .near .arrow { fill: var(--foreground); }
 .world svg .start { fill: var(--foreground); stroke: var(--foreground); }
+.world svg .ring { stroke: var(--foreground); }
 .state { position: absolute; top: 0; left: 0; box-sizing: border-box; padding: 4px; border: 0; border-radius: 12px; background: var(--tray); box-shadow: var(--shadow); font: inherit; text-align: left; cursor: grab; transition: opacity 150ms ease-out; }
 .state:active { cursor: grabbing; }
 .state:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
@@ -99,7 +100,15 @@ const view: View | undefined =
 const directory = mkdtempSync(join(tmpdir(), "state-diagram-"));
 const run = spawnSync(
   "npx",
-  ["tla-ts", resolve(specPath), "-noTE", "-dump", "dot,actionlabels", join(directory, "graph.dot")],
+  [
+    "tla-ts",
+    resolve(specPath),
+    "-noTE",
+    "-deadlock",
+    "-dump",
+    "dot,actionlabels",
+    join(directory, "graph.dot"),
+  ],
   { encoding: "utf8" },
 );
 if (run.error) throw run.error;
@@ -161,6 +170,8 @@ const rows = [...Map.groupBy(layout.nodes, (node) => node.left)]
   .map((column) => column[1].toSorted((first, second) => first.top - second.top));
 const order = rows.flat().map((node) => node.id);
 
+const sources = new Set([...actions.keys()].map((key): string => JSON.parse(key)[0]));
+
 const data: ViewerData = {
   nodes: rows.flatMap((row, rank) => {
     let left =
@@ -174,6 +185,7 @@ const data: ViewerData = {
         top: rank * ROW_GAP_PX,
         width: node.width,
         isStart: members.some((state) => state.isStart),
+        isEnd: !sources.has(node.id),
         isFailing: members.some((state) => state.text === failingText),
       };
       left += node.width + NODE_GAP_PX;

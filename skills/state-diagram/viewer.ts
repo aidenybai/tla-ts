@@ -5,6 +5,7 @@ export interface ViewerNode {
   top: number;
   width: number;
   isStart: boolean;
+  isEnd: boolean;
   isFailing: boolean;
 }
 
@@ -26,6 +27,8 @@ export const startViewer = (data: ViewerData) => {
   const START_PX = 30;
   const ARROW_PX = 8;
   const CORNER_PX = 10;
+  const LONG_STEP_PX = 200;
+  const LONG_SWING_PX = 110;
   const FIT_PADDING_PX = 56;
   const SVG = "http://www.w3.org/2000/svg";
   const canvas = document.querySelector<HTMLElement>(".canvas");
@@ -81,6 +84,17 @@ export const startViewer = (data: ViewerData) => {
       lines.append(mark);
       return { node, mark };
     });
+  const ends = data.nodes
+    .filter((node) => node.isEnd)
+    .map((node) => {
+      const mark = document.createElementNS(SVG, "path");
+      const ring = document.createElementNS(SVG, "circle");
+      mark.setAttribute("class", "start");
+      ring.setAttribute("class", "ring");
+      ring.setAttribute("r", "7");
+      lines.append(mark, ring);
+      return { node, mark, ring };
+    });
   const drawn = data.edges.map((edge) => {
     const group = document.createElementNS(SVG, "g");
     const line = document.createElementNS(SVG, "path");
@@ -110,23 +124,36 @@ export const startViewer = (data: ViewerData) => {
         `M${middle - 4},${top}a4,4 0 1 0 8,0a4,4 0 1 0 -8,0ZM${middle},${top + 4}V${start.node.top - ARROW_PX}${getHead(middle, start.node.top, 0, -1)}`,
       );
     }
+    for (const end of ends) {
+      const right = end.node.left + end.node.width;
+      const middle = end.node.top + NODE_HEIGHT_PX / 2;
+      end.mark.setAttribute(
+        "d",
+        `M${right + START_PX - 4},${middle}a4,4 0 1 0 8,0a4,4 0 1 0 -8,0ZM${right},${middle}H${right + START_PX - 7 - ARROW_PX}${getHead(right + START_PX - 7, middle, -1, 0)}`,
+      );
+      end.ring.setAttribute("cx", String(right + START_PX));
+      end.ring.setAttribute("cy", String(middle));
+    }
     for (const item of drawn) {
       const source = nodes.get(item.edge.fromId);
       const target = nodes.get(item.edge.toId);
       if (source === undefined || target === undefined) continue;
       const isBelow = target.top >= source.top + NODE_HEIGHT_PX;
       const isAbove = target.top + NODE_HEIGHT_PX <= source.top;
-      const isRight = target.left > source.left;
-      const stepX = isBelow || isAbove ? 0 : isRight ? 1 : -1;
+      const isRight = target.left + target.width / 2 >= source.left + source.width / 2;
+      const isLong = Math.abs(target.top - source.top) > LONG_STEP_PX;
       const stepY = isBelow ? 1 : isAbove ? -1 : 0;
+      const stepX = stepY === 0 || isLong ? (isRight ? 1 : -1) : 0;
       const hasBack = item.edge.backLabel !== "";
-      const fromTipX = source.left + (source.width * (1 + stepX)) / 2;
-      const fromTipY = source.top + (NODE_HEIGHT_PX * (1 + stepY)) / 2;
-      const toTipX = target.left + (target.width * (1 - stepX)) / 2;
+      const leaveX = isLong ? stepX : stepY === 0 ? stepX : 0;
+      const leaveY = isLong ? 0 : stepY;
+      const fromTipX = source.left + (source.width * (1 + leaveX)) / 2;
+      const fromTipY = source.top + (NODE_HEIGHT_PX * (1 + leaveY)) / 2;
+      const toTipX = target.left + (target.width * (1 - (stepY === 0 ? stepX : 0))) / 2;
       const toTipY = target.top + (NODE_HEIGHT_PX * (1 - stepY)) / 2;
-      const fromX = fromTipX + (hasBack ? stepX * ARROW_PX : 0);
-      const fromY = fromTipY + (hasBack ? stepY * ARROW_PX : 0);
-      const toX = toTipX - stepX * ARROW_PX;
+      const fromX = fromTipX + (hasBack ? leaveX * ARROW_PX : 0);
+      const fromY = fromTipY + (hasBack ? leaveY * ARROW_PX : 0);
+      const toX = toTipX - (stepY === 0 ? stepX * ARROW_PX : 0);
       const toY = toTipY - stepY * ARROW_PX;
       const bendX = (fromX + toX) / 2;
       const bendY = fromY + (toY - fromY) * 0.3;
@@ -141,22 +168,28 @@ export const startViewer = (data: ViewerData) => {
               Math.abs(bendY - fromY),
               Math.abs(toY - bendY),
             );
-      const path =
-        stepY === 0
-          ? `M${fromX},${fromY}H${bendX - turnX * radius}Q${bendX},${fromY} ${bendX},${fromY + turnY * radius}V${toY - turnY * radius}Q${bendX},${toY} ${bendX + turnX * radius},${toY}H${toX}`
-          : `M${fromX},${fromY}V${bendY - turnY * radius}Q${fromX},${bendY} ${fromX + turnX * radius},${bendY}H${toX - turnX * radius}Q${toX},${bendY} ${toX},${bendY + turnY * radius}V${toY}`;
-      item.line.setAttribute("d", path);
+      const swingX = fromX + stepX * LONG_SWING_PX;
+      const swingY = toY - stepY * LONG_SWING_PX;
+      item.line.setAttribute(
+        "d",
+        isLong
+          ? `M${fromX},${fromY}C${swingX},${fromY} ${toX},${swingY} ${toX},${toY}`
+          : stepY === 0
+            ? `M${fromX},${fromY}H${bendX - turnX * radius}Q${bendX},${fromY} ${bendX},${fromY + turnY * radius}V${toY - turnY * radius}Q${bendX},${toY} ${bendX + turnX * radius},${toY}H${toX}`
+            : `M${fromX},${fromY}V${bendY - turnY * radius}Q${fromX},${bendY} ${fromX + turnX * radius},${bendY}H${toX - turnX * radius}Q${toX},${bendY} ${toX},${bendY + turnY * radius}V${toY}`,
+      );
       item.arrow.setAttribute(
         "d",
-        getHead(toTipX, toTipY, -stepX, -stepY) +
-          (hasBack ? getHead(fromTipX, fromTipY, stepX, stepY) : ""),
+        getHead(toTipX, toTipY, stepY === 0 ? -stepX : 0, -stepY) +
+          (hasBack ? getHead(fromTipX, fromTipY, leaveX, leaveY) : ""),
       );
       const glyphs = stepY === 1 ? "↓↑" : stepY === -1 ? "↑↓" : stepX === 1 ? "→←" : "←→";
       item.label.textContent = hasBack
         ? `${glyphs[0]} ${item.edge.label}\n${glyphs[1]} ${item.edge.backLabel}`
         : item.edge.label;
-      item.label.style.translate =
-        stepY === 0
+      item.label.style.translate = isLong
+        ? `calc(${(fromX + 3 * swingX + 4 * toX) / 8}px - 50%) calc(${(4 * fromY + 3 * swingY + toY) / 8}px - 50%)`
+        : stepY === 0
           ? `calc(${bendX}px - 50%) calc(${(fromY + toY) / 2}px - 50%)`
           : `calc(${toX}px - 50%) calc(${(bendY + toY) / 2}px - 50%)`;
     }
