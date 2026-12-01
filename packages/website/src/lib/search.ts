@@ -15,9 +15,10 @@ export interface SearchState {
   isFailing: boolean;
 }
 
-interface SearchEdge {
+export interface SearchEdge {
   fromId: string;
   toId: string;
+  calls: string[];
 }
 
 export interface Search {
@@ -47,7 +48,13 @@ export const getSearch = (
   for (const line of graph.split("\n")) {
     const edge = EDGE.exec(line);
     if (edge && edge[1] !== edge[2]) {
-      edges.set(`${edge[1]} ${edge[2]}`, { fromId: edge[1], toId: edge[2] });
+      const key = `${edge[1]} ${edge[2]}`;
+      const calls = edges.get(key)?.calls ?? [];
+      edges.set(key, {
+        fromId: edge[1],
+        toId: edge[2],
+        calls: calls.includes(getText(edge[3])) ? calls : [...calls, getText(edge[3])],
+      });
     }
     if (edge && !states.has(edge[2]) && !steps.has(edge[2])) {
       steps.set(edge[2], { parentId: edge[1], call: getText(edge[3]) });
