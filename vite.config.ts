@@ -96,6 +96,15 @@ export default defineConfig({
       },
       {
         files: ["packages/tla-ts/src/**/*.ts"],
+        excludeFiles: ["packages/tla-ts/src/prover/**"],
+        rules: {
+          "tla-ts/no-domain-scans": "warn",
+          "tla-ts/prefer-bitsets": "warn",
+          "tla-ts/prefer-typed-arrays": "warn",
+        },
+      },
+      {
+        files: ["packages/tla-ts/src/**/*.ts"],
         rules: { "tla-ts/no-unnamed-errors": "warn" },
       },
       {

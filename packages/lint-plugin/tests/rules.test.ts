@@ -291,3 +291,41 @@ runRule(
     'const view = <a className={"one " + two} />;': ["cn"],
   },
 );
+
+runRule(
+  "no-domain-scans",
+  [
+    "const index = getFieldSlots(field)[getShape(record)];",
+    "const position = names.indexOf(name);",
+    "const isKnown = record.domain.length > 0;",
+  ],
+  {
+    "const index = record.domain.indexOf(field);": ["scan"],
+    "const position = value.domain.findIndex((key) => isEqual(key, element));": ["scan"],
+    "const hasField = this.record.domain.includes(name);": ["scan"],
+  },
+);
+
+runRule(
+  "prefer-bitsets",
+  [
+    "const seen = new Uint8Array(count);",
+    "const names = new Set<string>();",
+    "const ids = new Set();",
+  ],
+  { "const seen = new Set<number>();": ["bitset"] },
+);
+
+runRule(
+  "prefer-typed-arrays",
+  [
+    "const counts = new Int32Array(length);",
+    "const names = Array.from({ length }, () => '');",
+    "const lists = Array.from({ length }, () => []);",
+    "const values = new Array(length).fill(undefined);",
+  ],
+  {
+    "const counts = Array.from({ length }, () => 0);": ["typed"],
+    "const slots = new Array(length).fill(-1);": ["typed"],
+  },
+);
