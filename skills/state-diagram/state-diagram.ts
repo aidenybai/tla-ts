@@ -5,7 +5,7 @@ import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 // eslint-disable-next-line import/extensions
-import { drawChart } from "./draw.ts";
+import { drawChart, getCurve, startViewer } from "./draw.ts";
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
 type Variables = Record<string, Value>;
@@ -322,5 +322,58 @@ const svg = drawChart(
   }),
   view.colors ?? {},
 );
+const PAGE_DARK =
+  "--background: #111110; --foreground: #eeeeec; --faint: #8a8982; --panel: #1c1c1b; --ring: rgb(255 255 255 / 0.09); --destructive: #ff6b6b; --success: #85e89d; color-scheme: dark;";
+const escapeHtml = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+const page = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(title)}</title>
+<style>
+@font-face { font-family: "Allo"; src: url("https://cdn.jsdelivr.net/npm/allo-font@1.1.0/fonts/webfonts/AlloVariable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { --background: #fcfcfb; --foreground: #21201c; --faint: #74746e; --panel: #fff; --ring: rgb(0 0 0 / 0.08); --destructive: #dc2f3c; --success: #22863a; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { ${PAGE_DARK} } }
+:root[data-theme="dark"] { ${PAGE_DARK} }
+html, body { height: 100%; }
+body { margin: 0; background: var(--background); color: var(--faint); font: 14px/20px "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+.canvas { position: relative; height: 100%; min-height: 420px; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+.canvas:active { cursor: grabbing; }
+.canvas svg { position: absolute; top: 0; left: 0; transform-origin: 0 0; background: none; }
+.canvas [data-cell] { cursor: grab; }
+header { position: absolute; top: 16px; left: max(16px, env(safe-area-inset-left, 0px)); z-index: 1; pointer-events: none; }
+h1 { margin: 0; color: var(--foreground); font-size: 14px; font-weight: 500; line-height: 20px; }
+p { margin: 0; }
+.verdict { color: var(--success); }
+.verdict.failed { color: var(--destructive); }
+.controls { position: absolute; bottom: max(16px, env(safe-area-inset-bottom, 0px)); left: max(16px, env(safe-area-inset-left, 0px)); z-index: 1; display: flex; flex-direction: column; overflow: hidden; border-radius: 8px; background: var(--panel); box-shadow: 0 0 0 1px var(--ring); }
+.controls button { width: 32px; height: 32px; border: 0; background: none; color: var(--faint); font-size: 16px; line-height: 1; cursor: pointer; }
+.controls button:hover { color: var(--foreground); }
+.controls button + button { box-shadow: 0 -1px 0 var(--ring); }
+</style>
+<div class="canvas">
+<header>
+<h1>${escapeHtml(title)}</h1>
+${
+  bugPaths.length === 0
+    ? '<p class="verdict">✓ No error found</p>'
+    : bugPaths
+        .map((trace) => `<p class="verdict failed">✕ ${escapeHtml(trace.rule)} breaks</p>`)
+        .join("\n")
+}
+<p>${states.size} states checked, drawn as ${members.size}</p>
+</header>
+${svg}
+<div class="controls">
+<button type="button" class="zoom-in" aria-label="Zoom in">+</button>
+<button type="button" class="zoom-out" aria-label="Zoom out">&minus;</button>
+<button type="button" class="fit" aria-label="Fit to view">&#x26F6;</button>
+</div>
+</div>
+<script>(${startViewer.toString()})(${getCurve.toString()})</script>
+</html>
+`;
 writeFileSync(join(outPath, "chart.svg"), svg);
-console.log(join(outPath, "chart.svg"));
+writeFileSync(join(outPath, "chart.html"), page);
+console.log(join(outPath, "chart.html"));

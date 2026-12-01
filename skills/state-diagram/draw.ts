@@ -41,41 +41,54 @@ const DOTS: Record<string, string> = {
   tan: "#a8a29e",
   pink: "#ec4899",
 };
-const CARD_HEIGHT_PX = 44;
-const MIN_CARD_PX = 132;
+const CARD_HEIGHT_PX = 36;
+const MIN_CARD_PX = 96;
 const CHIP_HEIGHT_PX = 28;
-const CHARACTER_PX = 7.9;
-const SMALL_CHARACTER_PX = 6.7;
+const WIDTHS = [
+  228, 198, 342, 624, 588, 776, 621, 231, 310, 310, 427, 596, 198, 404, 198, 329, 587, 339, 536,
+  573, 591, 551, 549, 490, 556, 549, 198, 200, 596, 596, 596, 499, 966, 626, 618, 703, 670, 579,
+  533, 717, 683, 210, 515, 594, 516, 829, 685, 732, 596, 732, 611, 588, 580, 676, 625, 931, 627,
+  595, 589, 287, 329, 287, 502, 421, 207, 496, 549, 503, 549, 514, 296, 547, 524, 184, 184, 471,
+  184, 807, 524, 530, 549, 549, 305, 450, 321, 524, 475, 715, 487, 475, 454, 275, 242, 275, 596,
+];
+const NAME_PX = 13.5;
+const SMALL_PX = 12;
 const ROW_GAP_PX = 84;
 const CELL_GAP_PX = 28;
 const MARGIN_PX = 28;
 const ARROW_PX = 6;
-const LABEL_GAP_PX = 8;
 const SWEEPS = 6;
 const DARK =
-  "--bg: #111110; --fg: #eeeeec; --muted: #8a8982; --line: #45443f; --tray: #161615; --card: #1c1c1b; --ring: rgb(255 255 255 / 0.09); --shade: transparent; --red: #ff6b6b; --red-fill: #3a1d1d;";
+  "--bg: #111110; --fg: #eeeeec; --muted: #8a8982; --line: #45443f; --card: #1c1c1b; --ring: rgb(255 255 255 / 0.09); --shade: transparent; --red: #ff6b6b; --red-fill: #3a1d1d;";
 const STYLE = `
-.chart { --bg: #fcfcfb; --fg: #21201c; --muted: #74746e; --line: #d4d3ce; --tray: #f2f2f0; --card: #fff; --ring: rgb(0 0 0 / 0.07); --shade: rgb(0 0 0 / 0.07); --red: #dc2f3c; --red-fill: #fdeceb; background: var(--bg); font-family: "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.chart { overflow: visible; --bg: #fcfcfb; --fg: #21201c; --muted: #74746e; --line: #d4d3ce; --card: #fff; --ring: rgb(0 0 0 / 0.07); --shade: rgb(0 0 0 / 0.07); --red: #dc2f3c; --red-fill: #fdeceb; background: var(--bg); font-family: "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 @media (prefers-color-scheme: dark) { .chart { ${DARK} } }
 [data-theme="dark"] .chart { ${DARK} }
-[data-theme="light"] .chart { --bg: #fcfcfb; --fg: #21201c; --muted: #74746e; --line: #d4d3ce; --tray: #f2f2f0; --card: #fff; --ring: rgb(0 0 0 / 0.07); --shade: rgb(0 0 0 / 0.07); --red: #dc2f3c; --red-fill: #fdeceb; }
-.chart .tray { fill: var(--tray); stroke: var(--ring); }
+[data-theme="light"] .chart { --bg: #fcfcfb; --fg: #21201c; --muted: #74746e; --line: #d4d3ce; --card: #fff; --ring: rgb(0 0 0 / 0.07); --shade: rgb(0 0 0 / 0.07); --red: #dc2f3c; --red-fill: #fdeceb; }
 .chart .card { fill: var(--card); stroke: var(--ring); filter: drop-shadow(0 1px 1.5px var(--shade)); }
 .chart .breaks .card { fill: var(--red-fill); stroke: var(--red); }
 .chart .breaks text { fill: var(--red); }
 .chart .mayBreak .card { stroke: var(--red); }
-.chart .name { fill: var(--fg); font-size: 13px; }
+.chart .name { fill: var(--fg); font-size: 13.5px; }
 .chart .chip rect { fill: none; stroke: var(--line); stroke-dasharray: 3 3; }
 .chart .chip text { fill: var(--muted); font-size: 12px; }
 .chart .curve { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linecap: round; }
 .chart .head { fill: var(--line); }
 .chart .step rect { fill: var(--bg); }
-.chart .step text, .chart .legend text { fill: var(--muted); font-size: 11px; }
+.chart .step text, .chart .legend text { fill: var(--muted); font-size: 12px; }
 .chart .start { fill: var(--muted); }
 .chart .bug .curve, .chart .bug.chip rect { stroke: var(--red); }
 .chart .bug .head { fill: var(--red); }
 .chart .bug text { fill: var(--red); }
 `;
+
+const getWidth = (text: string, size: number) =>
+  ([...text].reduce(
+    (total, character) => total + (WIDTHS[character.charCodeAt(0) - 32] ?? 850),
+    0,
+  ) *
+    size) /
+  930;
 
 const escapeXml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -106,6 +119,133 @@ const placeRow = (row: Cell[], targets: number[]) => {
       row[index].x = block.total / block.count + offsets[index];
     }
   }
+};
+
+// HACK: getCurve and startViewer are written into the page with toString, so they can't read anything outside themselves.
+export const getCurve = (
+  fromX: number,
+  fromBottom: number,
+  toX: number,
+  toTop: number,
+  hasBack: boolean,
+  place: string,
+  labelHeight: number,
+) => {
+  const fromY = fromBottom + (hasBack ? 6 : 0);
+  const toY = toTop - 6;
+  const middle = (fromY + toY) / 2;
+  return {
+    line: `M${fromX},${fromY}C${fromX},${middle} ${toX},${middle} ${toX},${toY}`,
+    heads: `M${toX - 4},${toY}h8l-4,6z${hasBack ? `M${fromX - 4},${fromY}h8l-4,-6z` : ""}`,
+    labelX: place === "target" ? toX : place === "source" ? fromX : (fromX + toX) / 2,
+    labelY:
+      place === "target"
+        ? toY - 8 - labelHeight / 2
+        : place === "source"
+          ? fromY + 8 + labelHeight / 2
+          : middle,
+  };
+};
+
+export const startViewer = (curve: typeof getCurve) => {
+  const canvas = document.querySelector<HTMLElement>(".canvas");
+  const chart = document.querySelector<SVGSVGElement>(".canvas svg");
+  if (canvas === null || chart === null) return;
+  const view = { left: 0, top: 0, scale: 1 };
+  const applyView = () => {
+    chart.style.transform = `translate(${view.left}px, ${view.top}px) scale(${view.scale})`;
+  };
+  const fitView = () => {
+    const width = chart.width.baseVal.value;
+    const height = chart.height.baseVal.value;
+    view.scale = Math.min(1, canvas.clientWidth / width, canvas.clientHeight / height);
+    view.left = (canvas.clientWidth - width * view.scale) / 2;
+    view.top = Math.max(0, (canvas.clientHeight - height * view.scale) / 2);
+    applyView();
+  };
+  const zoomAt = (clientX: number, clientY: number, factor: number) => {
+    const bounds = canvas.getBoundingClientRect();
+    const scale = Math.min(2.5, Math.max(0.2, view.scale * factor));
+    view.left = clientX - bounds.left - ((clientX - bounds.left - view.left) * scale) / view.scale;
+    view.top = clientY - bounds.top - ((clientY - bounds.top - view.top) * scale) / view.scale;
+    view.scale = scale;
+    applyView();
+  };
+  const cells = [...chart.querySelectorAll<SVGGElement>("[data-cell]")];
+  const redraw = (cell: SVGGElement) => {
+    const index = cell.dataset.cell;
+    cell.setAttribute(
+      "transform",
+      `translate(${Number(cell.dataset.x) - Number(cell.dataset.width) / 2},${cell.dataset.top})`,
+    );
+    for (const link of chart.querySelectorAll<SVGGElement>(
+      `[data-from="${index}"], [data-to="${index}"]`,
+    )) {
+      const from = cells[Number(link.dataset.from)].dataset;
+      const target = cells[Number(link.dataset.to)].dataset;
+      const shape = curve(
+        Number(from.x),
+        Number(from.top) + Number(from.height),
+        Number(target.x),
+        Number(target.top),
+        link.dataset.back === "true",
+        link.dataset.place ?? "",
+        Number(link.dataset.height),
+      );
+      link.querySelector(".curve")?.setAttribute("d", shape.line);
+      link.querySelector(".head")?.setAttribute("d", shape.heads);
+      link
+        .querySelector(".step")
+        ?.setAttribute("transform", `translate(${shape.labelX},${shape.labelY})`);
+    }
+  };
+  let dragged: SVGGElement | null = null;
+  let isDragging = false;
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!(event.target instanceof Element) || event.target.closest(".controls")) return;
+    dragged = event.target.closest<SVGGElement>("[data-cell]");
+    isDragging = true;
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!isDragging) return;
+    if (dragged === null) {
+      view.left += event.movementX;
+      view.top += event.movementY;
+      applyView();
+      return;
+    }
+    dragged.dataset.x = String(Number(dragged.dataset.x) + event.movementX / view.scale);
+    dragged.dataset.top = String(Number(dragged.dataset.top) + event.movementY / view.scale);
+    redraw(dragged);
+  });
+  const endDrag = () => {
+    isDragging = false;
+    dragged = null;
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+      zoomAt(
+        event.clientX,
+        event.clientY,
+        Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.002)),
+      );
+    },
+    { passive: false },
+  );
+  const zoomFromCenter = (factor: number) => {
+    const bounds = canvas.getBoundingClientRect();
+    zoomAt(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2, factor);
+  };
+  document.querySelector(".zoom-in")?.addEventListener("click", () => zoomFromCenter(1.25));
+  document.querySelector(".zoom-out")?.addEventListener("click", () => zoomFromCenter(0.8));
+  document.querySelector(".fit")?.addEventListener("click", fitView);
+  addEventListener("resize", fitView);
+  fitView();
 };
 
 export const drawChart = (
@@ -155,7 +295,7 @@ export const drawChart = (
         kind: "state",
         id: state.id,
         text: state.label,
-        width: Math.max(MIN_CARD_PX, state.label.length * CHARACTER_PX + (state.color ? 54 : 38)),
+        width: Math.max(MIN_CARD_PX, getWidth(state.label, NAME_PX) + (state.color ? 40 : 24)),
         height: CARD_HEIGHT_PX,
         x: 0,
         above: [],
@@ -198,12 +338,12 @@ export const drawChart = (
       forward.isOnBugPath ||= arrow.isOnBugPath;
       continue;
     }
-    const text = `→ ${labels.get(arrow.toId) ?? ""}`;
+    const text = labels.get(arrow.toId) ?? "";
     const chip: Cell = {
       kind: "chip",
       id: `${arrow.fromId} ${arrow.toId}`,
       text,
-      width: text.length * 7.3 + 20,
+      width: getWidth(text, SMALL_PX) + 24,
       height: CHIP_HEIGHT_PX,
       x: 0,
       above: [],
@@ -273,55 +413,53 @@ export const drawChart = (
 
   const drawnCurves = [...curves.values()].map((curve) => {
     const hasBack = curve.backLabel !== "";
-    const fromY = getTop(curve.from) + curve.from.height + (hasBack ? ARROW_PX : 0);
-    const toY = getTop(curve.target) - ARROW_PX;
-    const middle = (fromY + toY) / 2;
-    const fromX = curve.from.x;
-    const toX = curve.target.x;
     const texts = hasBack ? [`↓ ${curve.label}`, `↑ ${curve.backLabel}`] : [curve.label];
-    const width = Math.max(...texts.map((text) => text.length)) * SMALL_CHARACTER_PX + 12;
+    const width = Math.max(...texts.map((text) => getWidth(text, SMALL_PX))) + 12;
     const height = texts.length * 15 + 4;
-    const isNearTarget = curve.target.above.length === 1;
-    const isNearSource = !isNearTarget && curve.from.below.length === 1;
-    const labelX = isNearTarget ? toX : isNearSource ? fromX : (fromX + toX) / 2;
-    const labelY = isNearTarget
-      ? toY - LABEL_GAP_PX - height / 2
-      : isNearSource
-        ? fromY + LABEL_GAP_PX + height / 2
-        : middle;
-    return `<g class="${curve.isOnBugPath ? "bug" : ""}"><path class="curve" d="M${fromX},${fromY}C${fromX},${middle} ${toX},${middle} ${toX},${toY}"/><path class="head" d="M${toX - 4},${toY}h8l-4,${ARROW_PX}z"/>${
-      hasBack ? `<path class="head" d="M${fromX - 4},${fromY}h8l-4,${-ARROW_PX}z"/>` : ""
-    }<g class="step"><rect x="${labelX - width / 2}" y="${labelY - height / 2}" width="${width}" height="${height}" rx="4"/>${texts
+    const place =
+      curve.target.above.length === 1
+        ? "target"
+        : curve.from.below.length === 1
+          ? "source"
+          : "middle";
+    const shape = getCurve(
+      curve.from.x,
+      getTop(curve.from) + curve.from.height,
+      curve.target.x,
+      getTop(curve.target),
+      hasBack,
+      place,
+      height,
+    );
+    return `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.from)}" data-to="${cells.indexOf(curve.target)}" data-back="${hasBack}" data-place="${place}" data-height="${height}"><path class="curve" d="${shape.line}"/><path class="head" d="${shape.heads}"/><g class="step" transform="translate(${shape.labelX},${shape.labelY})"><rect x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}" rx="4"/>${texts
       .map(
         (text, index) =>
-          `<text x="${labelX}" y="${labelY - height / 2 + 13 + index * 15}" text-anchor="middle">${escapeXml(text)}</text>`,
+          `<text y="${-height / 2 + 13 + index * 15}" text-anchor="middle">${escapeXml(text)}</text>`,
       )
       .join("")}</g></g>`;
   });
 
-  const drawnCells = cells.map((cell) => {
-    const cellTop = getTop(cell);
-    const cellLeft = cell.x - cell.width / 2;
+  const drawnCells = cells.map((cell, index) => {
+    const data = `data-cell="${index}" data-x="${cell.x}" data-top="${getTop(cell)}" data-width="${cell.width}" data-height="${cell.height}" transform="translate(${cell.x - cell.width / 2},${getTop(cell)})"`;
     if (cell.kind === "chip") {
-      return `<g class="chip${curves.get(cell.id)?.isOnBugPath ? " bug" : ""}"><rect x="${cellLeft}" y="${cellTop}" width="${cell.width}" height="${cell.height}" rx="14"/><text x="${cell.x}" y="${cellTop + 18}" text-anchor="middle">${escapeXml(cell.text)}</text></g>`;
+      return `<g class="chip${curves.get(cell.id)?.isOnBugPath ? " bug" : ""}" ${data}><rect width="${cell.width}" height="${cell.height}" rx="8"/><text x="${cell.width / 2}" y="18" text-anchor="middle">${escapeXml(cell.text)}</text></g>`;
     }
     const state = states.find((found) => found.id === cell.id);
     const dot = DOTS[colors[state?.color ?? ""] ?? ""];
-    return `<g class="${state?.mark ?? "none"}">${
+    const middle = cell.width / 2;
+    return `<g class="${state?.mark ?? "none"}" ${data}>${
       state?.isStart
-        ? `<circle class="start" cx="${cell.x}" cy="${cellTop - 22}" r="4"/><path class="curve" d="M${cell.x},${cellTop - 18}V${cellTop - ARROW_PX}"/><path class="head" d="M${cell.x - 4},${cellTop - ARROW_PX}h8l-4,${ARROW_PX}z"/>`
+        ? `<circle class="start" cx="${middle}" cy="-22" r="4"/><path class="curve" d="M${middle},-18V${-ARROW_PX}"/><path class="head" d="M${middle - 4},${-ARROW_PX}h8l-4,${ARROW_PX}z"/>`
         : ""
-    }<rect class="tray" x="${cellLeft}" y="${cellTop}" width="${cell.width}" height="${cell.height}" rx="12"/><rect class="card" x="${cellLeft + 4}" y="${cellTop + 4}" width="${cell.width - 8}" height="${cell.height - 8}" rx="8"/>${
-      dot === undefined
-        ? ""
-        : `<circle cx="${cellLeft + 19}" cy="${cellTop + cell.height / 2}" r="3.5" fill="${dot}"/>`
-    }<text class="name" x="${cellLeft + (dot === undefined ? 16 : 31)}" y="${cellTop + cell.height / 2 + 4.5}">${escapeXml(cell.text)}</text></g>`;
+    }<rect class="card" width="${cell.width}" height="${cell.height}" rx="8"/>${
+      dot === undefined ? "" : `<circle cx="15" cy="${cell.height / 2}" r="3.5" fill="${dot}"/>`
+    }<text class="name" x="${dot === undefined ? 12 : 27}" y="${cell.height / 2 + 4.5}">${escapeXml(cell.text)}</text></g>`;
   });
 
   let legendX = left + MARGIN_PX;
   const drawnLegend = legend.map((name) => {
     const item = `<circle cx="${legendX + 4}" cy="${top + 14}" r="3.5" fill="${DOTS[colors[name] ?? ""] ?? "none"}"/><text x="${legendX + 13}" y="${top + 18}">${escapeXml(name)}</text>`;
-    legendX += name.length * SMALL_CHARACTER_PX + 32;
+    legendX += getWidth(name, SMALL_PX) + 32;
     return item;
   });
 
