@@ -18,6 +18,8 @@ When implementing anything in this project, clone `tlaplus/tlaplus` locally and 
 
 Run `pnpm check`, `pnpm typecheck`, and `pnpm test` before you finish.
 
+Run `pnpm lint:changed` every time before you push, and fix every issue it reports. It lints the lines your branch changes with the rules in `packages/lint-plugin`. Do not disable a rule to pass.
+
 ## Branch names
 
 Use a short branch name of at most three words, separated by hyphens. Do not use slashes or type prefixes such as `feat/` or `fix/`.
