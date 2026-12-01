@@ -109,7 +109,7 @@ const getWidth = (text: string, size: number) =>
     0,
   ) *
     size) /
-  930;
+  890;
 
 const escapeXml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
@@ -175,26 +175,30 @@ export const getCurve = (
     lastY = lanes[index + 2];
   }
   const middle = (lastY + lowY) / 2;
-  const spot = place === "along" && lanes.length > 0 ? "tail" : place;
+  const spot = lanes.length > 0 ? "lane" : place;
   const along = isUp ? 0.34 : 0.66;
   const rest = 1 - along;
   return {
     line: `${line}C${lastX},${middle} ${lowX},${middle} ${lowX},${lowY}`,
     head: isUp ? `M${upX - 4.5},${upY}h9l-4.5,-7z` : `M${lowX - 4.5},${lowY}h9l-4.5,7z`,
     labelX:
-      spot === "along"
-        ? upX * (rest ** 3 + 3 * rest ** 2 * along) +
-          lowX * (3 * rest * along ** 2 + along ** 3) +
-          (isUp ? 8 : -8)
-        : (spot === "head") === isUp
-          ? upX
-          : lowX,
+      spot === "lane"
+        ? lanes[0]
+        : spot === "along"
+          ? upX * (rest ** 3 + 3 * rest ** 2 * along) +
+            lowX * (3 * rest * along ** 2 + along ** 3) +
+            (isUp ? 8 : -8)
+          : (spot === "head") === isUp
+            ? upX
+            : lowX,
     labelY:
-      spot === "along"
-        ? upY * rest ** 3 + middle * 3 * rest * along + lowY * along ** 3
-        : (spot === "head") === isUp
-          ? upY + 8 + labelHeight / 2
-          : lowY - 8 - labelHeight / 2,
+      spot === "lane"
+        ? (lanes[1] + lanes[2]) / 2
+        : spot === "along"
+          ? upY * rest ** 3 + middle * 3 * rest * along + lowY * along ** 3
+          : (spot === "head") === isUp
+            ? upY + 8 + labelHeight / 2
+            : lowY - 8 - labelHeight / 2,
   };
 };
 
@@ -491,7 +495,7 @@ export const drawChart = (
         text: state.label,
         width: Math.max(
           MIN_CARD_PX,
-          getWidth(state.label, NAME_PX) + (state.icon ? 46 : state.color ? 40 : 24),
+          getWidth(state.label, NAME_PX) + (state.icon ? 50 : state.color ? 42 : 26),
         ),
         height: CARD_HEIGHT_PX,
         x: 0,
@@ -554,9 +558,25 @@ export const drawChart = (
   }
   for (const row of filled) orderRow(row, (cell) => cell.above);
   const groupOf = new Map(states.map((state) => [state.id, state.color]));
+  const share = new Map(
+    filled.flatMap((row) =>
+      row.map((cell, index): [Cell, number] => [
+        cell,
+        row.length === 1 ? 0.5 : index / (row.length - 1),
+      ]),
+    ),
+  );
+  const bands = Map.groupBy(
+    filled.flat().filter((cell) => groupOf.get(cell.id) !== undefined),
+    (cell) => groupOf.get(cell.id),
+  );
+  const getBand = (cell: Cell) => {
+    const band = bands.get(groupOf.get(cell.id)) ?? [cell];
+    return band.reduce((total, found) => total + (share.get(found) ?? 0), 0) / band.length;
+  };
   for (const row of filled) {
-    const spots = Map.groupBy(row, (cell) => groupOf.get(cell.id) ?? cell);
-    orderRow(row, (cell) => spots.get(groupOf.get(cell.id) ?? cell) ?? []);
+    row.sort((first, second) => getBand(first) - getBand(second) || first.x - second.x);
+    for (const [index, cell] of row.entries()) cell.x = index;
     placeRow(
       row,
       row.map(() => 0),
@@ -684,7 +704,8 @@ export const drawChart = (
     }<text class="name" x="${state?.icon ? 33 : dot === undefined ? 12 : 27}" y="${cell.height / 2 + 4.5}">${escapeXml(cell.text)}</g>`;
   });
 
-  let legendX = left + MARGIN_PX;
+  let legendX =
+    right - MARGIN_PX - legend.reduce((total, name) => total + getWidth(name, SMALL_PX) + 32, 0);
   const drawnLegend = legend.map((name) => {
     const item = `<circle cx="${legendX + 4}" cy="${top + 14}" r="3.5" fill="${DOTS[colors[name] ?? ""] ?? "none"}"/><text x="${legendX + 13}" y="${top + 18}">${escapeXml(name)}</text>`;
     legendX += getWidth(name, SMALL_PX) + 32;
