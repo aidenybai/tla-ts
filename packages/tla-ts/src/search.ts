@@ -161,6 +161,7 @@ export interface CliSettings {
   runtimeInvariants?: RuntimeInvariant[];
   errorCodes?: number[];
   systemProperties?: ReadonlyMap<string, string>;
+  environmentVariables?: ReadonlyMap<string, string>;
   // Whether SANY's checks accepted the spec, whose levels the check then doesn't check again.
   isSanyAccepted?: boolean;
   onFrontEnd?: (hasWarnings: boolean) => void;
@@ -1166,6 +1167,7 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     systemProperties: options.systemProperties,
+    environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
     base: options.base?.environment,

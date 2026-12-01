@@ -15,11 +15,17 @@ afterAll(() => {
     rmSync(join(FIXTURES, path));
 });
 
-export const runCliWith = (directory: string, args: string[], input?: string) =>
+export const runCliWith = (
+  directory: string,
+  args: string[],
+  input?: string,
+  environment: Record<string, string> = {},
+) =>
   spawnSync(process.execPath, [DIST_CLI, ...args], {
     cwd: resolve(FIXTURES, directory),
     encoding: "utf8",
     input,
+    env: { ...process.env, ...environment },
   });
 
 export const runTlapmIn = (

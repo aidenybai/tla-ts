@@ -174,6 +174,7 @@ interface EnvironmentOptions {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
   systemProperties?: ReadonlyMap<string, string>;
+  environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
   isCovered?: boolean;
   base?: EnvironmentBase;
@@ -902,6 +903,7 @@ export const createEnvironment = (
       evaluateReplaced,
       () => order.getDeclarationOrder("variable"),
       options.overriddenModules,
+      options.environmentVariables ?? new Map(),
     ) ?? []) {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;
