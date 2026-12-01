@@ -2245,16 +2245,14 @@ const getConstantBound = (program: Program, elements: Value[], isBounded = true)
 };
 
 // TLC's SubsetValue#elements enumerates the subsets in normalized order.
+const getSubsetsCode = (program: Program, base: Compiled) =>
+  `H.${isMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`;
+
 const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
   getSetElement(base);
   return {
     element: base.type,
-    header: (name) =>
-      getIndexedLoop(
-        program,
-        name,
-        `H.${isMask(base.type, program.plains) ? "subsetMasks" : "subsets"}(${base.emit()})`,
-      ),
+    header: (name) => getIndexedLoop(program, name, getSubsetsCode(program, base)),
     isBounded: true,
   };
 };
@@ -4614,6 +4612,13 @@ const compileBuiltin = (
             operand.type,
             `H.tail(${readSequence(program, operand.type, operand.emit())})`,
           ),
+      };
+    }
+    if (operator === "SUBSET") {
+      getSetElement(operand);
+      return {
+        type: { kind: "Set", element: operand.type },
+        emit: () => getSubsetsCode(program, operand),
       };
     }
     if (operator === "UNION") {
