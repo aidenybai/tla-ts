@@ -107,9 +107,12 @@ const STYLE = `
 .chart .hit { fill: none; stroke: transparent; stroke-width: 14; }
 .chart [data-cell], .chart [data-from], .chart .step { transition: opacity 150ms ease-out; }
 .chart.focused [data-cell]:not(.lit), .chart.focused [data-from]:not(.lit), .chart.focused .step:not(.lit) { opacity: 0.25; }
+.chart .back .curve { stroke-dasharray: 5 4; }
 .chart .lit:not(.bug) .curve { stroke: var(--muted); }
 .chart .lit:not(.bug) .head { fill: var(--muted); }
-.chart .step.lit:not(.bug) text { fill: var(--fg); }
+.chart .lit.out:not(.bug) .curve { stroke: var(--fg); }
+.chart .lit.out:not(.bug) .head { fill: var(--fg); }
+.chart .step.lit.out:not(.bug) text { fill: var(--fg); }
 .chart .selected .card { stroke: var(--fg); stroke-width: 1.5; }
 .chart.smooth { transition: transform 220ms cubic-bezier(0.25, 1, 0.5, 1); }
 @media (prefers-reduced-motion: reduce) { .chart.smooth { transition: none; } }
@@ -337,21 +340,28 @@ export const startViewer = (
     }
   };
 
-  const light = (lit: Set<Element>) => {
+  const light = (lit: Set<Element>, leaving: Set<Element>) => {
     chart.classList.toggle("focused", lit.size > 0);
     for (const element of [...cells, ...links, ...labels]) {
       element.classList.toggle("lit", lit.has(element));
+      element.classList.toggle("out", leaving.has(element));
     }
   };
   const lightCell = (cell: SVGGElement) => {
     const lit = new Set<Element>([cell]);
+    const leaving = new Set<Element>();
     for (const [position, link] of links.entries()) {
       if (link.dataset.from !== cell.dataset.cell && link.dataset.to !== cell.dataset.cell)
         continue;
       lit.add(link).add(labels[position]);
       lit.add(cells[Number(link.dataset.from)]).add(cells[Number(link.dataset.to)]);
+      const source =
+        link.dataset.up === "true" && link.dataset.side !== "true"
+          ? link.dataset.to
+          : link.dataset.from;
+      if (source === cell.dataset.cell) leaving.add(link).add(labels[position]);
     }
-    light(lit);
+    light(lit, leaving);
   };
   const lightLink = (position: number) => {
     const link = links[position];
@@ -362,6 +372,7 @@ export const startViewer = (
         cells[Number(link.dataset.from)],
         cells[Number(link.dataset.to)],
       ]),
+      new Set<Element>([link, labels[position]]),
     );
   };
 
@@ -505,9 +516,9 @@ export const startViewer = (
     const link = event.target.closest<SVGGElement>("[data-from], .step");
     if (cell) lightCell(cell);
     else if (link) lightLink(Math.max(links.indexOf(link), labels.indexOf(link)));
-    else light(new Set());
+    else light(new Set(), new Set());
   });
-  chart.addEventListener("pointerleave", () => light(new Set()));
+  chart.addEventListener("pointerleave", () => light(new Set(), new Set()));
   canvas.addEventListener(
     "wheel",
     (event) => {
@@ -554,6 +565,9 @@ export const startViewer = (
   root.addEventListener("shown", () => fitView(false));
   fitView(false);
 };
+
+const getStepText = (curve: Curve) =>
+  curve.isUp || curve.isSide ? `↑ ${curve.label}` : curve.label;
 
 export const drawChart = (
   states: ChartState[],
@@ -853,7 +867,7 @@ export const drawChart = (
   for (const route of routes.toSorted(
     (first, second) => Number(second.curve.isOnBugPath) - Number(first.curve.isOnBugPath),
   )) {
-    const width = getWidth(route.curve.label, SMALL_PX) + 10;
+    const width = getWidth(getStepText(route.curve), SMALL_PX) + 10;
     const spots = LABEL_STOPS.flatMap((stop) => {
       const point = route.points[Math.round(stop * (route.points.length - 1))];
       return [
@@ -874,6 +888,7 @@ export const drawChart = (
     const costs = spots.map(
       (spot, index) =>
         index +
+        (index % 7 === 0 ? 0 : 45) +
         1000 * cardBoxes.filter((box) => isOverlapping(spot, box)).length +
         1000 * [...labelBoxes.values()].filter((box) => isOverlapping(spot, box)).length +
         400 * frameBoxes.filter((box) => isOverlapping(spot, box)).length +
@@ -897,8 +912,8 @@ export const drawChart = (
     const curve = route.curve;
     const box = labelBoxes.get(curve) ?? { left: 0, right: 0, top: 0, bottom: 0 };
     return {
-      line: `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.upper)}" data-to="${cells.indexOf(curve.lower)}" data-up="${curve.isUp}" data-side="${curve.isSide}" data-place="${route.place}" data-height="${LABEL_HEIGHT_PX}" data-from-dx="${route.fromDx}" data-to-dx="${route.toDx}" data-lanes="${route.laneSpots.join(" ")}"><path class="hit" d="${route.shape.line}"/><path class="curve" d="${route.shape.line}"/><path class="head" d="${route.shape.head}"/></g>`,
-      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${(box.left + box.right) / 2},${(box.top + box.bottom) / 2})"><text y="4" text-anchor="middle">${escapeXml(curve.label)}</text></g>`,
+      line: `<g class="${curve.isOnBugPath ? "bug" : ""}${curve.isUp || curve.isSide ? " back" : ""}" data-from="${cells.indexOf(curve.upper)}" data-to="${cells.indexOf(curve.lower)}" data-up="${curve.isUp}" data-side="${curve.isSide}" data-place="${route.place}" data-height="${LABEL_HEIGHT_PX}" data-from-dx="${route.fromDx}" data-to-dx="${route.toDx}" data-lanes="${route.laneSpots.join(" ")}"><path class="hit" d="${route.shape.line}"/><path class="curve" d="${route.shape.line}"/><path class="head" d="${route.shape.head}"/></g>`,
+      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${(box.left + box.right) / 2},${(box.top + box.bottom) / 2})"><text y="4" text-anchor="middle">${escapeXml(getStepText(curve))}</text></g>`,
     };
   });
   const labelEdges = [...labelBoxes.values()];
