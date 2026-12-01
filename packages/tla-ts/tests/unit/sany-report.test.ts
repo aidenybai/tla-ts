@@ -6,7 +6,9 @@ import { getSanyModuleName, getSanyReport, type SanyReportOptions } from "../../
 
 const directories: string[] = [];
 
-afterAll(() => directories.forEach((directory) => rmSync(directory, { recursive: true })));
+afterAll(() => {
+  for (const directory of directories) rmSync(directory, { recursive: true });
+});
 
 const getModulesReport = (modules: Record<string, string>, options?: SanyReportOptions) => {
   const directory = mkdtempSync(join(tmpdir(), "sany-report-"));

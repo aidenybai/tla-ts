@@ -317,7 +317,7 @@ export const createSelectorResolver =
               walk.nameLocation = undefined;
               walk.mode =
                 items[walk.index + 1].op === "Name" ? "FollowingLabels" : "FindingSubExpr";
-              walk.definitionArgs.forEach((argument) => allArgs.push(argument));
+              for (const argument of walk.definitionArgs) allArgs.push(argument);
               walk.definitionArityFound = 0;
               walk.definitionArgs = [];
               // Deviation from SANY: Generator#selectorToNode throws NullPointerException on an instance's substitutions around a definition whose body failed; tla-ts fails the selection as SANY does without the instance.
@@ -645,7 +645,7 @@ export const createSelectorResolver =
           "Internal Error: Found unexpected node kind after FindingOpName",
         );
       }
-      walk.definitionArgs.forEach((argument) => allArgs.push(argument));
+      for (const argument of walk.definitionArgs) allArgs.push(argument);
       const operands = (current.params ?? []).map((param) => {
         const copy = generator.createFormalParam(param.name, param.arity, param.location);
         params.push(copy);
