@@ -67,7 +67,7 @@ export default defineConfig({
           "typescript/consistent-generic-constructors": "warn",
           "typescript/consistent-type-assertions": ["warn", { assertionStyle: "never" }],
           "typescript/consistent-type-definitions": ["error", "interface"],
-          "typescript/consistent-type-imports": "warn",
+          "typescript/consistent-type-imports": ["warn", { disallowTypeAnnotations: false }],
           "typescript/no-explicit-any": "error",
           "typescript/no-import-type-side-effects": "warn",
           "typescript/no-inferrable-types": "error",
