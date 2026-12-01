@@ -182,7 +182,7 @@ const ready = Promise.all(
       }),
   ),
 );
-beforeAll(() => ready, 120_000);
+beforeAll(() => ready);
 
 interface Program {
   source: string;

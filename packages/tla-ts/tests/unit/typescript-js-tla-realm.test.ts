@@ -116,7 +116,7 @@ beforeAll(async () => {
     }),
   );
   await Promise.all([live.getOutcome("", "empty.ts"), recorded.getOutcome("", "empty.ts")]);
-}, 300_000);
+});
 afterAll(() =>
   Promise.all([
     live.checker.terminate(),
@@ -390,7 +390,7 @@ describe("reads each body of the recorded graph as the live runtime parsed it", 
     expect(compared.different).toEqual([]);
     expect(compared.isViewAlike).toBe(true);
     expect(compared.count).toBeGreaterThan(2500);
-  }, 600_000);
+  });
 });
 
 describe("numbers the LET definitions of the recorded graph by where they come in their bodies", () => {
@@ -430,5 +430,5 @@ describe("numbers the LET definitions of the recorded graph by where they come i
     await comparer.terminate();
     expect(compared.different).toEqual([]);
     expect(compared.count).toBeGreaterThan(1500);
-  }, 600_000);
+  });
 });

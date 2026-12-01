@@ -10,6 +10,9 @@ const licenseBanner = `/**
  * LICENSE file in the root directory of this source tree.
  */`;
 
+const SLOW_TESTS =
+  "tests/unit/{compile,ecmascript-number,js-tla-native,shared-base,successor-workers,typescript-cli,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-realm,typescript-react}.test.ts";
+
 export default defineConfig({
   pack: {
     banner: licenseBanner,
@@ -33,8 +36,24 @@ export default defineConfig({
   } satisfies PackUserConfig,
   test: {
     globalSetup: ["./tests/setup/build.ts"],
-    include: ["tests/unit/**/*.test.ts"],
     passWithNoTests: true,
-    testTimeout: 30_000,
+    projects: [
+      {
+        test: {
+          name: "unit",
+          include: ["tests/unit/**/*.test.ts"],
+          exclude: [SLOW_TESTS],
+          testTimeout: 30_000,
+        },
+      },
+      {
+        test: {
+          name: "slow",
+          include: [SLOW_TESTS],
+          hookTimeout: 600_000,
+          testTimeout: 900_000,
+        },
+      },
+    ],
   },
 });
