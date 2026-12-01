@@ -1,7 +1,14 @@
+export interface ChartIcon {
+  markup: string;
+  width: number;
+  height: number;
+}
+
 export interface ChartState {
   id: string;
   label: string;
   color: string | undefined;
+  icon: ChartIcon | undefined;
   mark: "none" | "breaks" | "mayBreak";
   isStart: boolean;
 }
@@ -74,12 +81,12 @@ const STYLE = `
 .chart .chip text { fill: var(--muted); font-size: 12px; }
 .chart .curve { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-linecap: round; }
 .chart .head { fill: var(--line); }
-.chart .step rect { fill: var(--bg); }
+.chart .step text { paint-order: stroke; stroke: var(--bg); stroke-width: 6px; stroke-linejoin: round; }
 .chart .step text, .chart .legend text { fill: var(--muted); font-size: 12px; }
 .chart .start { fill: var(--muted); }
 .chart .bug .curve, .chart .bug.chip rect { stroke: var(--red); }
 .chart .bug .head { fill: var(--red); }
-.chart .bug text { fill: var(--red); }
+.chart .bug text, .chart .step.bug text { fill: var(--red); }
 `;
 
 const getWidth = (text: string, size: number) =>
@@ -172,15 +179,16 @@ export const startViewer = (curve: typeof getCurve) => {
     applyView();
   };
   const cells = [...chart.querySelectorAll<SVGGElement>("[data-cell]")];
+  const links = [...chart.querySelectorAll<SVGGElement>("[data-from]")];
+  const labels = [...chart.querySelectorAll<SVGGElement>(".step")];
   const redraw = (cell: SVGGElement) => {
     const index = cell.dataset.cell;
     cell.setAttribute(
       "transform",
       `translate(${Number(cell.dataset.x) - Number(cell.dataset.width) / 2},${cell.dataset.top})`,
     );
-    for (const link of chart.querySelectorAll<SVGGElement>(
-      `[data-from="${index}"], [data-to="${index}"]`,
-    )) {
+    for (const [position, link] of links.entries()) {
+      if (link.dataset.from !== index && link.dataset.to !== index) continue;
       const from = cells[Number(link.dataset.from)].dataset;
       const target = cells[Number(link.dataset.to)].dataset;
       const shape = curve(
@@ -194,9 +202,7 @@ export const startViewer = (curve: typeof getCurve) => {
       );
       link.querySelector(".curve")?.setAttribute("d", shape.line);
       link.querySelector(".head")?.setAttribute("d", shape.heads);
-      link
-        .querySelector(".step")
-        ?.setAttribute("transform", `translate(${shape.labelX},${shape.labelY})`);
+      labels[position]?.setAttribute("transform", `translate(${shape.labelX},${shape.labelY})`);
     }
   };
   let dragged: SVGGElement | null = null;
@@ -295,7 +301,10 @@ export const drawChart = (
         kind: "state",
         id: state.id,
         text: state.label,
-        width: Math.max(MIN_CARD_PX, getWidth(state.label, NAME_PX) + (state.color ? 40 : 24)),
+        width: Math.max(
+          MIN_CARD_PX,
+          getWidth(state.label, NAME_PX) + (state.icon ? 46 : state.color ? 40 : 24),
+        ),
         height: CARD_HEIGHT_PX,
         x: 0,
         above: [],
@@ -414,7 +423,6 @@ export const drawChart = (
   const drawnCurves = [...curves.values()].map((curve) => {
     const hasBack = curve.backLabel !== "";
     const texts = hasBack ? [`↓ ${curve.label}`, `↑ ${curve.backLabel}`] : [curve.label];
-    const width = Math.max(...texts.map((text) => getWidth(text, SMALL_PX))) + 12;
     const height = texts.length * 15 + 4;
     const place =
       curve.target.above.length === 1
@@ -431,12 +439,15 @@ export const drawChart = (
       place,
       height,
     );
-    return `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.from)}" data-to="${cells.indexOf(curve.target)}" data-back="${hasBack}" data-place="${place}" data-height="${height}"><path class="curve" d="${shape.line}"/><path class="head" d="${shape.heads}"/><g class="step" transform="translate(${shape.labelX},${shape.labelY})"><rect x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}" rx="4"/>${texts
-      .map(
-        (text, index) =>
-          `<text y="${-height / 2 + 13 + index * 15}" text-anchor="middle">${escapeXml(text)}</text>`,
-      )
-      .join("")}</g></g>`;
+    return {
+      line: `<g class="${curve.isOnBugPath ? "bug" : ""}" data-from="${cells.indexOf(curve.from)}" data-to="${cells.indexOf(curve.target)}" data-back="${hasBack}" data-place="${place}" data-height="${height}"><path class="curve" d="${shape.line}"/><path class="head" d="${shape.heads}"/></g>`,
+      label: `<g class="step${curve.isOnBugPath ? " bug" : ""}" transform="translate(${shape.labelX},${shape.labelY})">${texts
+        .map(
+          (text, index) =>
+            `<text y="${-height / 2 + 13 + index * 15}" text-anchor="middle">${escapeXml(text)}</text>`,
+        )
+        .join("")}</g>`,
+    };
   });
 
   const drawnCells = cells.map((cell, index) => {
@@ -452,8 +463,12 @@ export const drawChart = (
         ? `<circle class="start" cx="${middle}" cy="-22" r="4"/><path class="curve" d="M${middle},-18V${-ARROW_PX}"/><path class="head" d="M${middle - 4},${-ARROW_PX}h8l-4,${ARROW_PX}z"/>`
         : ""
     }<rect class="card" width="${cell.width}" height="${cell.height}" rx="8"/>${
-      dot === undefined ? "" : `<circle cx="15" cy="${cell.height / 2}" r="3.5" fill="${dot}"/>`
-    }<text class="name" x="${dot === undefined ? 12 : 27}" y="${cell.height / 2 + 4.5}">${escapeXml(cell.text)}</text></g>`;
+      state?.icon
+        ? `<g transform="translate(${10 + (16 - (state.icon.width * 14) / state.icon.height) / 2},${(cell.height - 14) / 2}) scale(${14 / state.icon.height})" style="color:${dot ?? "var(--muted)"}">${state.icon.markup}</g>`
+        : dot === undefined
+          ? ""
+          : `<circle cx="15" cy="${cell.height / 2}" r="3.5" fill="${dot}"/>`
+    }<text class="name" x="${state?.icon ? 33 : dot === undefined ? 12 : 27}" y="${cell.height / 2 + 4.5}">${escapeXml(cell.text)}</g>`;
   });
 
   let legendX = left + MARGIN_PX;
@@ -463,5 +478,5 @@ export const drawChart = (
     return item;
   });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="${left} ${top} ${right - left} ${bottom - top}" width="${right - left}" height="${bottom - top}"><style>${STYLE}</style><g class="legend">${drawnLegend.join("")}</g>${drawnCurves.join("")}${drawnCells.join("")}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="chart" viewBox="${left} ${top} ${right - left} ${bottom - top}" width="${right - left}" height="${bottom - top}"><style>${STYLE}</style><g class="legend">${drawnLegend.join("")}</g><g class="lines">${drawnCurves.map((drawn) => drawn.line).join("")}</g><g class="labels">${drawnCurves.map((drawn) => drawn.label).join("")}</g>${drawnCells.join("")}</svg>\n`;
 };

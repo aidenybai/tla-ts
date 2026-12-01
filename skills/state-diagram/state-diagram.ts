@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -16,6 +16,7 @@ interface View {
   state?: (variables: Variables) => string | string[];
   step?: (action: string, before: Variables, after: Variables) => string | null;
   group?: (variables: Variables) => string;
+  icon?: (variables: Variables) => string;
 }
 
 interface ModelState {
@@ -303,6 +304,28 @@ writeFileSync(join(outPath, "chart.mmd"), chart);
 writeFileSync(join(outPath, "report.md"), report);
 console.log(report);
 console.log(join(outPath, "chart.mmd"));
+const iconFolder = [outPath, process.cwd()]
+  .flatMap((folder) =>
+    folder
+      .split("/")
+      .map((_part, index, parts) => parts.slice(0, parts.length - index).join("/"))
+      .map((parent) => join(parent, "node_modules/@pierre/icons/svg")),
+  )
+  .find((folder) => existsSync(folder));
+const getIcon = (name: string | undefined) => {
+  const path = join(iconFolder ?? "", `Icon${name}.svg`);
+  if (name === undefined || !existsSync(path)) return undefined;
+  const file = readFileSync(path, "utf8");
+  const size = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(file);
+  return {
+    markup: file
+      .replace(/<\/?svg[^>]*>/g, "")
+      .replaceAll('fill="black"', 'fill="currentColor"')
+      .trim(),
+    width: Number(size?.[1] ?? 16),
+    height: Number(size?.[2] ?? 16),
+  };
+};
 const svg = drawChart(
   [...members].map((member) => {
     const breaking = member[1].filter((state) => brokenRules.has(state.id)).length;
@@ -312,6 +335,7 @@ const svg = drawChart(
       id: chartIds.get(member[0]) ?? "",
       label: name.join(" / "),
       color: groups.size === 1 ? [...groups].at(0) : undefined,
+      icon: getIcon(view.icon?.(member[1][0].variables)),
       mark: breaking === 0 ? "none" : breaking === member[1].length ? "breaks" : "mayBreak",
       isStart: member[1].some((state) => state.isStart),
     };

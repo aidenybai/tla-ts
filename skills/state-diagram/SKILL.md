@@ -48,6 +48,7 @@ export const colors = { shopping: "blue", payment: "yellow" };
 - `state(variables)` returns the state's name. States with the same name merge into one box. Return an array, such as `["Order", "Paid"]`, to draw a state inside a parent state.
 - `step(action, before, after)` returns the arrow's label. Return `null` to hide a step. Without it, the arrow shows the function's name.
 - `group(variables)` returns a phase. `colors` gives each phase one of `blue`, `orange`, `purple`, `yellow`, `teal`, `tan` or `pink`. Each state gets a dot in its phase's colour.
+- `icon(variables)` returns the name of a [Pierre icon](https://github.com/pierrecomputer/icons), such as `CreditCard` or `BoxTape`, to show on the state's card in its phase's colour. Install `@pierre/icons` in the project or the `--out` folder first. A state without an icon gets a dot.
 - The variables are the file's top-level `let` and `const` values. A string is a string, a number is a number, an array and a `Set` are arrays, and a `Map` and an object are objects.
 
 Follow these rules when you write it:
