@@ -156,6 +156,7 @@ const DUMPED_TRACES: Record<string, TraceFormat> = {
   tlcTESpec: getDumpedTrace("_TLCTESpec", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
   tlcaction: getDumpedTrace("_TLCActionTrace", "_TLCTrace", "_TLCTraceFile", "IOUtils"),
   dot: getDumpedTrace("_DotTrace", "_DotTrace", "_DotTraceFile", "GraphViz"),
+  cbor: getDumpedTrace("_CBORTrace", "_CBORTrace", "_CBORTraceFile", "CBOR"),
 };
 
 const getLoadedTrace = (module: string, prefix: string): TraceFormat => ({

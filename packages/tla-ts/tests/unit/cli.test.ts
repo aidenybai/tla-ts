@@ -2831,6 +2831,7 @@ describe("the CLI requires the CommunityModules module of a -dumpTrace format be
     [["-dumpTrace", "tla", "t.out"], false, getMessage("tla", "IOUtils")],
     [["-dumpTrace", "TLCTESPEC", "t.out"], false, getMessage("tlcTESpec", "IOUtils")],
     [["-dumpTrace", "dot", "t.out"], false, getMessage("dot", "GraphViz")],
+    [["-dumpTrace", "cbor", "t.out"], false, getMessage("cbor", "CBOR")],
     [["-simulate", "-dumpTrace", "tlcaction", "t.out"], false, getMessage("tlcaction", "IOUtils")],
     [
       ["-dumpTrace", "json", "j.out", "-dumpTrace", "tlcplain", "t.out"],
