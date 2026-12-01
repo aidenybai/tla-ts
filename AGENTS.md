@@ -137,7 +137,10 @@ If a workaround needs a paragraph to justify it, fix the code. If a comment expl
   - Keep `for` loops. Do not turn them into `.map`, `.filter`, `.reduce` or `for...of`.
   - Keep a class's field order and the fields its constructor sets. Initialize a new field in the constructor.
   - Keep monomorphic calls monomorphic. Keep functions that are duplicated or inlined by hand on purpose, such as in `rewriter-tpl.ts`.
+  - Keep closures that capture locals out of throw sites. V8 allocates the captured locals on every call, even when nothing throws. Pass the values to a module-level function instead.
 - Allocate an array at its final size when you know it. `push` and `[...a, b]` leave up to 17 slots of slack in stored values.
+- Index arrays in code built for `new Function` instead of destructuring them. Destructuring runs the iterator protocol, and most generated code runs in V8's interpreter.
+- Read `node:fs` through `fileSystem` from `src/file-system.ts`. An import of it builds its ESM namespace, which loads `fs/promises`, readline and the fs streams on every CLI start.
 - Judge a perf change by instruction counts across the corpus, not a few specs. A V8 flag that saved 3.7% on 6 specs saved 0.7% on all 643 models.
 - Build both sides the same way, since `pnpm build` minifies and the test setup doesn't. Run the baseline against itself first to learn the noise.
 

@@ -8,6 +8,8 @@ import { noComments } from "./no-comments";
 import { noDestructuring } from "./no-destructuring";
 import { noDomainScans } from "./no-domain-scans";
 import { noForwardingModules } from "./no-forwarding-modules";
+import { noFsImport } from "./no-fs-import";
+import { noGeneratedDestructuring } from "./no-generated-destructuring";
 import { noIdentifierAliases } from "./no-identifier-aliases";
 import { noInlineExportedTypes } from "./no-inline-exported-types";
 import { noInlineIntl } from "./no-inline-intl";
@@ -25,6 +27,7 @@ import { noPropertyDeletes } from "./no-property-deletes";
 import { noQueueShifts } from "./no-queue-shifts";
 import { noSingleUseVariables } from "./no-single-use-variables";
 import { noSortForExtremes } from "./no-sort-for-extremes";
+import { noThrowClosures } from "./no-throw-closures";
 import { noThrowHelpers } from "./no-throw-helpers";
 import { noTimeouts } from "./no-timeouts";
 import { noUnnamedErrors } from "./no-unnamed-errors";
@@ -46,6 +49,8 @@ export default definePlugin({
     "no-destructuring": noDestructuring,
     "no-domain-scans": noDomainScans,
     "no-forwarding-modules": noForwardingModules,
+    "no-fs-import": noFsImport,
+    "no-generated-destructuring": noGeneratedDestructuring,
     "no-identifier-aliases": noIdentifierAliases,
     "no-inline-exported-types": noInlineExportedTypes,
     "no-inline-intl": noInlineIntl,
@@ -63,6 +68,7 @@ export default definePlugin({
     "no-queue-shifts": noQueueShifts,
     "no-single-use-variables": noSingleUseVariables,
     "no-sort-for-extremes": noSortForExtremes,
+    "no-throw-closures": noThrowClosures,
     "no-throw-helpers": noThrowHelpers,
     "no-timeouts": noTimeouts,
     "no-unnamed-errors": noUnnamedErrors,

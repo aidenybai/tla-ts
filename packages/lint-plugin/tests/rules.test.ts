@@ -131,6 +131,38 @@ runRule(
 );
 
 runRule(
+  "no-fs-import",
+  [
+    'import type { Stats } from "node:fs";',
+    'import { join } from "node:path";',
+    'const fileSystem = process.getBuiltinModule("node:fs");',
+  ],
+  {
+    'import { readFileSync } from "node:fs";': ["import"],
+    'import * as fs from "fs";': ["import"],
+    'import { readFile } from "node:fs/promises";': ["import"],
+    'const load = () => import("node:fs");': ["import"],
+  },
+);
+
+runRule(
+  "no-generated-destructuring",
+  [
+    'const run = new Function("state", `const v0 = state[0]; return v0;`);',
+    "const text = `const [first] = items;`;",
+    'const run = new Function("state", `const { size } = state; return size;`);',
+  ],
+  {
+    'const run = new Function("state", `const [${names}] = state; return ${body};`);': [
+      "destructuring",
+    ],
+    'const code = "let [first] = state;";\nconst run = new Function("state", code);': [
+      "destructuring",
+    ],
+  },
+);
+
+runRule(
   "no-identifier-aliases",
   [
     "const read = (value: string) => { const copy = value.trim(); return copy; };",
@@ -209,6 +241,25 @@ runRule(
     "const read = () => load();",
   ],
   { "const read = () => { const text = load(); return text; };": ["inline"] },
+);
+
+runRule(
+  "no-throw-closures",
+  [
+    "const read = (index) => { if (index < 0) throw createError(describeIndex, index); return index; };",
+    "const read = () => { throw new ReadError(() => LIMIT); };",
+    "const read = (items) => { throw new ReadError(items.map((item) => item.name)); };",
+    "const read = (index) => { const describe = () => index; return describe; };",
+    "const create = (limit) => (index) => { throw new ReadError(() => limit); };",
+  ],
+  {
+    "const read = (index) => { throw createError(() => describeIndex(index)); };": ["closure"],
+    "const read = (items, limit) => { throw new ReadError(items.filter((item) => item > limit)); };":
+      ["closure"],
+    "function read(index) { throw createError(function () { return index; }); }": ["closure"],
+    "const read = (items) => { for (const item of items) { if (!item) throw new ReadError(() => item); } };":
+      ["closure"],
+  },
 );
 
 runRule(

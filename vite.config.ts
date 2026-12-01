@@ -114,7 +114,12 @@ export default defineConfig({
       },
       {
         files: ["packages/tla-ts/src/**/*.ts"],
-        rules: { "tla-ts/no-unnamed-errors": "warn" },
+        rules: {
+          "tla-ts/no-fs-import": "error",
+          "tla-ts/no-generated-destructuring": "error",
+          "tla-ts/no-throw-closures": "warn",
+          "tla-ts/no-unnamed-errors": "warn",
+        },
       },
       {
         files: ["packages/tla-ts/src/errors.ts"],
