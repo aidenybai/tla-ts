@@ -20,6 +20,10 @@
     {
       "source": "/playground",
       "destination": "/playground.html"
+    },
+    {
+      "source": "/notes",
+      "destination": "/notes.html"
     }
   ],
   "headers": [

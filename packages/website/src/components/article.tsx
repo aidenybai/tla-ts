@@ -1,0 +1,132 @@
+import { CaretLeft } from "@phosphor-icons/react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { cn } from "cn";
+import { getSectionId } from "@/lib/section-id";
+import { createPartsContext } from "@/lib/utils";
+
+const ACTIVE_OFFSET_PX = 96;
+
+const NAVIGATION_LINK_CLASS_NAME =
+  "rounded-xs text-sm text-faint transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
+
+interface PartProps {
+  children: ReactNode;
+}
+
+const ArticleRoot = (props: PartProps) => (
+  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">{props.children}</main>
+);
+
+const ArticleNavigation = (props: PartProps) => (
+  <aside
+    aria-label="Page navigation"
+    className="flex flex-col gap-20 max-lg:mb-8 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
+  >
+    {props.children}
+  </aside>
+);
+
+const ArticleHome = () => (
+  <a
+    href="/"
+    className={cn(
+      NAVIGATION_LINK_CLASS_NAME,
+      "-my-3 flex items-center gap-1 self-start py-3 lg:leading-8",
+    )}
+  >
+    <CaretLeft weight="bold" className="size-3.5 shrink-0" />
+    Home
+  </a>
+);
+
+interface ContentsState {
+  activeId: string | undefined;
+  setActiveId: (sectionId: string) => void;
+}
+
+const contentsContext = createPartsContext<ContentsState>("Article.Contents");
+
+const ArticleContents = (props: PartProps) => {
+  const [activeId, setActiveId] = useState<string>();
+  const listRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    const headings = Array.from(listRef.current?.querySelectorAll("a") ?? []).flatMap((link) => {
+      const heading = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+      return heading ? [heading] : [];
+    });
+    const updateActiveId = () => {
+      const isAtPageEnd =
+        Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight;
+      setActiveId(
+        (isAtPageEnd
+          ? headings.at(-1)
+          : headings.findLast((heading) => heading.getBoundingClientRect().top <= ACTIVE_OFFSET_PX)
+        )?.id,
+      );
+    };
+    window.addEventListener("scroll", updateActiveId, { passive: true });
+    window.addEventListener("resize", updateActiveId);
+    updateActiveId();
+    return () => {
+      window.removeEventListener("scroll", updateActiveId);
+      window.removeEventListener("resize", updateActiveId);
+    };
+  }, []);
+
+  return (
+    <contentsContext.PartsContext value={{ activeId, setActiveId }}>
+      <nav
+        aria-label="Table of contents"
+        className="max-h-[calc(100dvh-18rem)] overflow-y-auto overscroll-contain max-lg:hidden"
+      >
+        <ol ref={listRef} className="flex flex-col">
+          {props.children}
+        </ol>
+      </nav>
+    </contentsContext.PartsContext>
+  );
+};
+
+interface ContentsLinkProps {
+  children: string;
+}
+
+const ArticleContentsLink = (props: ContentsLinkProps) => {
+  const contents = contentsContext.useParts();
+  const sectionId = getSectionId(props.children);
+  const isActive = contents.activeId === sectionId;
+  return (
+    <li>
+      <a
+        href={`#${sectionId}`}
+        aria-current={isActive ? "location" : undefined}
+        onClick={() => contents.setActiveId(sectionId)}
+        className={cn(
+          NAVIGATION_LINK_CLASS_NAME,
+          "flex min-h-7 items-center py-1 font-medium text-balance aria-[current]:text-foreground",
+        )}
+      >
+        {props.children}
+      </a>
+    </li>
+  );
+};
+
+const ArticleTitle = (props: PartProps) => (
+  <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
+);
+
+const ArticleBody = (props: PartProps) => (
+  <div className="mt-4 flex flex-col gap-4">{props.children}</div>
+);
+
+export const Article = {
+  Root: ArticleRoot,
+  Navigation: ArticleNavigation,
+  Home: ArticleHome,
+  Contents: ArticleContents,
+  ContentsLink: ArticleContentsLink,
+  Title: ArticleTitle,
+  Body: ArticleBody,
+};

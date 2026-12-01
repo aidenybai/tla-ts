@@ -1,5 +1,6 @@
 import { LinkSimple } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
+import { getSectionId } from "@/lib/section-id";
 
 interface RootProps {
   children: ReactNode;
@@ -14,7 +15,7 @@ interface TitleProps {
 }
 
 const SectionTitle = (props: TitleProps) => {
-  const id = props.children.toLowerCase().replaceAll(" ", "-");
+  const id = getSectionId(props.children);
   return (
     <h2
       id={id}
