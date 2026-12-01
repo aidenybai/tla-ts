@@ -395,6 +395,10 @@ const widen = (): never => {
   throw WIDE;
 };
 
+const sparsen = (): never => {
+  throw SPARSE;
+};
+
 const createVar = (): VarType => ({ kind: "Var", target: undefined });
 
 const createBool = (): BoolType => ({ kind: "Bool", target: undefined });
@@ -2519,8 +2523,30 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     setExpression.kind === "FunctionSet" &&
     setExpression.domain.kind === "Apply" &&
     isBuiltin(program, frame, setExpression.domain.operator, "..");
+  if (
+    setExpression.kind === "FunctionSet" &&
+    !isInterval &&
+    program.plains.isSparse &&
+    !isConstantExpression(program, setExpression.domain, frame.scope)
+  ) {
+    const keys = compileValue(program, setExpression.domain, frame);
+    const range = compileValue(program, setExpression.range, frame);
+    const map = createMap();
+    unify(map.keys, keys.type);
+    unify(map.values.element, getSetElement(range));
+    return {
+      element: map,
+      header: (name) => {
+        const elements = isMask(range.type, program.plains)
+          ? `H.bits(${range.emit()})`
+          : range.emit();
+        return getIndexedLoop(program, name, `H.functionsOn(${elements}, ${keys.emit()})`);
+      },
+      isBounded: true,
+    };
+  }
   // A domain that isn't constant, such as DOMAIN s, has sequences for functions only where it's an
-  // interval 1..n.
+  // interval 1..n, and a sparse function's keys otherwise.
   if (
     setExpression.kind === "FunctionSet" &&
     (isInterval || !isConstantExpression(program, setExpression.domain, frame.scope))
@@ -6679,7 +6705,7 @@ const HELPERS = {
 
   // TLC enumerates [low..high -> S] varying the last argument fastest.
   intervalEnd: (elements: Plain[]) =>
-    elements.every((element, index) => element === index + 1) ? elements.length : deopt(),
+    elements.every((element, index) => element === index + 1) ? elements.length : sparsen(),
   odometer: (elements: Plain[], low: number, high: number) => {
     const length = Math.max(0, high - low + 1);
     if (length > 0 && low !== 1) deopt();
@@ -6833,6 +6859,10 @@ const HELPERS = {
     const keys = HELPERS.range(low, high);
     return HELPERS.sequences(elements, 1, high - low + 1).map((values) => [keys, values]);
   },
+  functionsOn: (elements: Plain[], keys: number | Plain[]) =>
+    HELPERS.sequences(elements, 1, typeof keys === "number" ? countBits(keys) : keys.length).map(
+      (values) => [keys, values],
+    ),
   lookupScanned: (compare: Comparer, map: Plain[][], key: Plain) => {
     const index = findScannedKey(compare, map[0], key);
     return index === -1 ? deopt() : map[1][index];
