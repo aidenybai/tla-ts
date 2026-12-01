@@ -361,7 +361,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
     );
     if (missing !== undefined) throw createMissingError(missing);
   }
-  for (const module of [...linked.moduleSymbols.keys()]) {
+  for (const module of Array.from(linked.moduleSymbols.keys())) {
     const moduleOverrides = getOverrides(module);
     if (moduleOverrides.size === 0) continue;
     const definitions = linked.order
@@ -503,7 +503,7 @@ export const applyConfig = (config: ModelConfig, linked: LinkedSpecification): A
         }
       }
     });
-  for (const key of [...substitutions.keys()]) constants.delete(key);
+  for (const key of Array.from(substitutions.keys())) constants.delete(key);
   const overriddenOperatorConstants = new Map(
     linked.root.constants
       .filter((constant) => constant.arity > 0 && substitutions.has(constant.key))

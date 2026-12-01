@@ -27,10 +27,10 @@ import {
   substituteHyp,
   type Substitution,
 } from "../../obligations/substitution";
-import type { OldMethod } from "../../obligations/pragma";
 import { implicationToEnabled } from "./enabled-axioms";
 import { checkLevelChange } from "./level-comparison";
 import { findMethods } from "./methods";
+import type { MethodObligation } from "./methods";
 
 const createDefinitionExpander = (isPragmaExpanded: boolean) =>
   createContextMap(shift(0), (current, hyp) => {
@@ -230,13 +230,13 @@ const expandEnabledCdot = (
   return result.sequent;
 };
 
+interface ExpandedObligation extends MethodObligation {
+  locus?: Locus;
+  isEnabledAxiomsSound?: boolean;
+}
+
 export const normalizeExpand = (
-  obligation: {
-    sequent: Sequent;
-    method?: OldMethod;
-    locus?: Locus;
-    isEnabledAxiomsSound?: boolean;
-  },
+  obligation: ExpandedObligation,
   methods = findMethods(obligation),
   onWarning: Warn = () => {},
 ) =>

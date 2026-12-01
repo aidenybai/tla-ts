@@ -272,10 +272,12 @@ const getCitedMethods = (sequent: Sequent) => {
   return methods;
 };
 
-export const findMethods = (
-  obligation: { sequent: Sequent; method?: OldMethod },
-  defaultMethods = DEFAULT_METHODS,
-) => {
+export interface MethodObligation {
+  sequent: Sequent;
+  method?: OldMethod;
+}
+
+export const findMethods = (obligation: MethodObligation, defaultMethods = DEFAULT_METHODS) => {
   const methods =
     obligation.method === undefined
       ? getCitedMethods(obligation.sequent)

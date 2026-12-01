@@ -493,7 +493,7 @@ export const createEnvironment = (
   const useModule = (name: string, used: Iterable<string>) => {
     for (const closure of [usedModules, ...loading]) {
       closure.add(name);
-      for (const dependency of [...used]) closure.add(dependency);
+      for (const dependency of Array.from(used)) closure.add(dependency);
     }
   };
   let copyCount = base?.copyCount ?? 0;

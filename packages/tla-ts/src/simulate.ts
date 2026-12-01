@@ -485,7 +485,6 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const toTraceSteps = (
     trace: TraceNode[],
     positions = trace.map((_node, index) => index),
-    isAliased = true,
   ): TraceStep[] =>
     positions.map((position) => {
       const node = trace[position];
@@ -494,7 +493,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         action: node.action.name,
         label: getActionLabel(node.action, options.version, node.level === 1),
         state:
-          config.alias === undefined || !isAliased
+          config.alias === undefined
             ? toRecord(node.state)
             : search.evaluateAlias(
                 config.alias,

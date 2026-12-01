@@ -171,16 +171,27 @@ export interface Proof<Term = Expr> {
   subproofs: Proof<Term>[];
 }
 
+interface PlainRule<Name extends PlainRuleName> {
+  name: Name;
+  args: PlainRuleArgs<Expr>[Name];
+}
+
+interface RelationRule<Name extends RelationRuleName> {
+  name: Name;
+  relation: string;
+  args: RelationRuleArgs<Expr>[Name];
+}
+
 export const makeRule = <Name extends PlainRuleName>(
   name: Name,
   args: PlainRuleArgs<Expr>[Name],
-): { name: Name; args: PlainRuleArgs<Expr>[Name] } => ({ name, args });
+): PlainRule<Name> => ({ name, args });
 
 export const makeRelationRule = <Name extends RelationRuleName>(
   name: Name,
   relation: string,
   args: RelationRuleArgs<Expr>[Name],
-): { name: Name; relation: string; args: RelationRuleArgs<Expr>[Name] } => ({
+): RelationRule<Name> => ({
   name,
   relation,
   args,

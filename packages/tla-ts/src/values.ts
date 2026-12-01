@@ -2468,8 +2468,7 @@ const setCostModels = (elements: FunctionValue[], cost: SetCost | undefined) => 
 
 export const isTlcEnumerable = (value: Value) => isSetValue(value) && !isOverriddenSet(value);
 
-const formatUnion = (value: UnionValue, isStrict = false) =>
-  `UNION(${formatValue(value.base, isStrict)})`;
+const formatUnion = (value: UnionValue) => `UNION(${formatValue(value.base)})`;
 
 const describeUnenumerableUnion = (value: UnionValue) =>
   `Attempted to enumerate the nonenumerable set:\n${formatUnion(value)}`;

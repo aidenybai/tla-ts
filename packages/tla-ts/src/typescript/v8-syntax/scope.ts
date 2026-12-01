@@ -179,13 +179,19 @@ export const getReceiverScope = (scope: Scope): Scope =>
     ? scope
     : getReceiverScope(scope.outer);
 
+interface DeclaredVariable {
+  variable: Variable;
+  isAdded: boolean;
+  isOk: boolean;
+}
+
 export const declareVariable = (
   scope: Scope,
   name: string,
   position: number,
   mode: number,
   kind: number,
-): { variable: Variable; isAdded: boolean; isOk: boolean } => {
+): DeclaredVariable => {
   if (mode === VARIABLE_MODE.Var && !scope.isDeclarationScope) {
     const result = declareVariableIn(getDeclarationScope(scope), name, mode, kind);
     getDeclarationScope(scope).declarations.push({

@@ -397,11 +397,16 @@ const substituteUnit = (
 export const substituteUnits = (substitution: Substitution, units: ModuleUnit[]) =>
   mapAccumulate(substitution, units, substituteUnit)[1];
 
+interface NamedSequent {
+  hyps: Hyp[];
+  sequent: Sequent;
+}
+
 export const bindTheoremName = (
   name: string | undefined,
   sequent: Sequent,
   location: Locus | undefined,
-): { hyps: Hyp[]; sequent: Sequent } =>
+): NamedSequent =>
   name === undefined
     ? { hyps: [], sequent }
     : {

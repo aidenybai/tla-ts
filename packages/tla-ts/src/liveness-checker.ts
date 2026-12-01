@@ -232,12 +232,10 @@ const writeToPool = <Data extends Int32Array | Uint8Array>(
   pool: Pool<Data>,
   offset: number,
   values: ArrayLike<number>,
-  start = 0,
-  length = values.length - start,
 ) => {
-  reservePool(pool, offset + length);
-  for (let position = 0; position < length; position++) {
-    pool.data[offset + position] = values[start + position];
+  reservePool(pool, offset + values.length);
+  for (let position = 0; position < values.length; position++) {
+    pool.data[offset + position] = values[position];
   }
 };
 

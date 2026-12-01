@@ -141,8 +141,10 @@ export const getSanyReport = (
   const loadedModules = new Map<string, ParsedSource>();
   const validations: Validation[] = [];
   const printValidations = () => {
-    for (const validation of validations.splice(0))
-      validation.isError ? options.onPrintError?.(`${validation.text}\n`) : log(validation.text);
+    for (const validation of validations.splice(0)) {
+      if (validation.isError) options.onPrintError?.(`${validation.text}\n`);
+      else log(validation.text);
+    }
   };
   const validate = (moduleName: string) => {
     const loaded = loadedModules.get(moduleName);

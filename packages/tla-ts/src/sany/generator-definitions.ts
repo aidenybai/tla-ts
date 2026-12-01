@@ -99,10 +99,12 @@ const getParams = (
   });
 };
 
-export const getDefinitionSpan = (
-  file: SourceFile,
-  definition: { location: SourceLocation; isLocal?: boolean },
-) => {
+interface LocatedDefinition {
+  location: SourceLocation;
+  isLocal?: boolean;
+}
+
+export const getDefinitionSpan = (file: SourceFile, definition: LocatedDefinition) => {
   const span = getUnitSpan(file, definition.location);
   return definition.isLocal &&
     !isToken(file, span.start, "LOCAL") &&
