@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06158 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (LET b9475 == 2147483647 IN 1 :> (0 \div 7)) = (DOMAIN [b9476 \in SUBSET {1} |-> 3] \cup {IF FALSE THEN 2147483647 ELSE 3, (-1 + 3)})))
+Test == PrintT(((DOMAIN (LET b9475 == 2147483647 IN 1 :> (0 \div 7))) = ((DOMAIN [b9476 \in (SUBSET {1}) |-> 3]) \cup {IF FALSE THEN 2147483647 ELSE 3, (-1 + 3)})))
 ====
 
 (*--- recorded

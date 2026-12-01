@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08475 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> LET b13115 == Cardinality({1}) IN Len(<<>>), b |-> (UNION {{}, 1..3} = ({2, 1, 3} \cap [a |-> 1]))]).a)
+Test == PrintT(([a |-> LET b13115 == Cardinality({1}) IN Len(<<>>), b |-> ((UNION {{}, 1..3}) = ({2, 1, 3} \cap [a |-> 1]))]).a)
 ====
 
 (*--- recorded

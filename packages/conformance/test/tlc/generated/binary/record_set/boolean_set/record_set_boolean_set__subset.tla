@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_boolean_set__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (BOOLEAN), g : (SUBSET {1, 2})])
+Test == PrintT([f : (BOOLEAN), g : ((SUBSET {1, 2}))])
 ====
 
 (*--- recorded

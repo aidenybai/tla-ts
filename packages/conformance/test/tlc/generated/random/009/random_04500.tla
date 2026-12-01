@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04500 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0), ({(2147483647 % 0), (7 % 7)} \cap UNION {({2, 1, 3} \cup {2, 1, 3}), ({x \in 1..3 : x > 1} \ 2..1)})})
+Test == PrintT((UNION {(DOMAIN SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0)), ({(2147483647 % 0), (7 % 7)} \cap (UNION {({2, 1, 3} \cup {2, 1, 3}), ({x \in 1..3 : x > 1} \ 2..1)}))}))
 ====
 
 (*--- recorded

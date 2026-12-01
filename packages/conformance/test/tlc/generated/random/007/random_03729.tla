@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03729 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({(LET b5888 == 7 IN b5888 \div ([a |-> 1]).a) : b5887 \in (UNION {3, {}} \cup {b5889 : b5889 \in {2, 1, 3}})}))
+Test == PrintT(Cardinality({(LET b5888 == 7 IN b5888 \div ([a |-> 1]).a) : b5887 \in ((UNION {3, {}}) \cup {b5889 : b5889 \in {2, 1, 3}})}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09784 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ([[a |-> 1] EXCEPT !.a = @ + 1] = [[a |-> 1] EXCEPT !.a = 3]) THEN ([b15191 \in SUBSET {1} |-> 2])[CASE TRUE -> 2147483647 [] OTHER -> 3] ELSE Cardinality(UNION {-1, {2, 1, 3}}) .. ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7] EXCEPT !.a = (2147483647 + 2)]).a))
+Test == PrintT((IF ([[a |-> 1] EXCEPT !.a = @ + 1] = [[a |-> 1] EXCEPT !.a = 3]) THEN ([b15191 \in (SUBSET {1}) |-> 2])[CASE TRUE -> 2147483647 [] OTHER -> 3] ELSE Cardinality((UNION {-1, {2, 1, 3}})) .. ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7] EXCEPT !.a = (2147483647 + 2)]).a))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09724 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(Append(Append(Append(<<1, 2>>, 3), (2147483647 % 0)), ([b15090 \in SUBSET {1} |-> 1])[(7 * 7)])))
+Test == PrintT(Len(Append(Append(Append(<<1, 2>>, 3), (2147483647 % 0)), ([b15090 \in (SUBSET {1}) |-> 1])[(7 * 7)])))
 ====
 
 (*--- recorded

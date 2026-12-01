@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_subset__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) :> ([x \in Nat |-> x]))
+Test == PrintT(((SUBSET {1, 2})) :> ([x \in Nat |-> x]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({{}, {1}, {2}, {1, 2}} :> [x \\in Nat |-> <expression line 14, col 51 to line 14, col 51 of module colon_greater_subset__function_lazy>])"
+  transcript: '| ({{}, {1}, {2}, {1, 2}} :> [x \in Nat |-> <expression line 14, col 53 to line 14, col 53 of module colon_greater_subset__function_lazy>])'
 ---*)

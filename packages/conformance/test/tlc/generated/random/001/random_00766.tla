@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00766 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((CASE TRUE -> 2147483647 [] OTHER -> b1257 * ([a |-> 1]).a) + Len([<<1>> EXCEPT ![1] = b1257])) : b1257 \in {b1258 \in (({1, 2} \cup {}) \cup (SUBSET {1} \ {1})) : (UNION {{}, 2..1} \subseteq (Nat \cap 1..3))}})
+Test == PrintT({((CASE TRUE -> 2147483647 [] OTHER -> b1257 * ([a |-> 1]).a) + Len([<<1>> EXCEPT ![1] = b1257])) : b1257 \in {b1258 \in (({1, 2} \cup {}) \cup ((SUBSET {1}) \ {1})) : ((UNION {{}, 2..1}) \subseteq (Nat \cap 1..3))}})
 ====
 
 (*--- recorded

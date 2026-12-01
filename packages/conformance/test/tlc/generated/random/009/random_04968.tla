@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04968 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Len(<<>>) * (2147483647 => TRUE)) \in {b7739 \in DOMAIN (1 :> 2) : (b7739 < -1)}) @@ (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE)))
+Test == PrintT((((Len(<<>>) * (2147483647 => TRUE)) \in {b7739 \in (DOMAIN (1 :> 2)) : (b7739 < -1)}) @@ (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE)))
 ====
 
 (*--- recorded

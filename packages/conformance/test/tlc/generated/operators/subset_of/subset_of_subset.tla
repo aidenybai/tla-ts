@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET SUBSET {1, 2})
+Test == PrintT(SUBSET ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

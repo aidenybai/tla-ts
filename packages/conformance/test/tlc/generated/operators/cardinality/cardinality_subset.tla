@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cardinality_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(SUBSET {1, 2}))
+Test == PrintT(Cardinality((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 4"
+  transcript: '| 4'
 ---*)

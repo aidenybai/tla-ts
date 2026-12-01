@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_08339 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head([<<b12897, -1>> EXCEPT ![1] = (CHOOSE b12898 \in 2..1 : TRUE)]) : b12897 \in DOMAIN (CHOOSE f \in [{} -> 1..2] : TRUE)})
+Test == PrintT({Head([<<b12897, -1>> EXCEPT ![1] = (CHOOSE b12898 \in 2..1 : TRUE)]) : b12897 \in (DOMAIN (CHOOSE f \in [{} -> 1..2] : TRUE))})
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

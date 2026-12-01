@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02776 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<Cardinality(UNION {(CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE), (2 .. 2)}), ([b4385 \in {7, 7} |-> IF TRUE THEN b4385 ELSE b4385])[(IF FALSE THEN 7 ELSE 3 * CASE FALSE -> 1 [] OTHER -> 2)]>>)
+Test == PrintT(<<Cardinality((UNION {(CHOOSE f \in [{1, 2} \cap {2} -> {2, 1, 3}] : TRUE), (2 .. 2)})), ([b4385 \in {7, 7} |-> IF TRUE THEN b4385 ELSE b4385])[(IF FALSE THEN 7 ELSE 3 * CASE FALSE -> 1 [] OTHER -> 2)]>>)
 ====
 
 (*--- recorded

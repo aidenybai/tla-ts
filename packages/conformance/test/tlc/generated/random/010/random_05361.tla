@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05361 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Tail(Append((<<>> \o <<3, 1, 2>>), ([x \in 1..2 |-> x])[1])), ((Cardinality(SUBSET {1}) * (-2147483647)) * Len([<<1>> EXCEPT ![1] = [x \in 1..2 |-> x]]))))
+Test == PrintT(Append(Tail(Append((<<>> \o <<3, 1, 2>>), ([x \in 1..2 |-> x])[1])), ((Cardinality((SUBSET {1})) * (-2147483647)) * Len([<<1>> EXCEPT ![1] = [x \in 1..2 |-> x]]))))
 ====
 
 (*--- recorded

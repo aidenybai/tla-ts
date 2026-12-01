@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07915 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{1, 2} -> {}] : TRUE) EXCEPT ![IF ((FALSE <=> FALSE) <=> (1 = 2147483647)) THEN Cardinality((SUBSET {1} \ {2, 1, 3})) ELSE IF (7 <=> TRUE) THEN IF FALSE THEN 2147483647 ELSE 0 ELSE (<<5, 6>>)[1]] = LET b12213 == ([<<5, 6>> EXCEPT ![2] = 7])[([x \in Nat |-> x + 1])[2147483647]] IN ((2 % b12213) % (CHOOSE b12214 \in {1} : TRUE))])
+Test == PrintT([(CHOOSE f \in [{1, 2} -> {}] : TRUE) EXCEPT ![IF ((FALSE <=> FALSE) <=> (1 = 2147483647)) THEN Cardinality(((SUBSET {1}) \ {2, 1, 3})) ELSE IF (7 <=> TRUE) THEN IF FALSE THEN 2147483647 ELSE 0 ELSE (<<5, 6>>)[1]] = LET b12213 == ([<<5, 6>> EXCEPT ![2] = 7])[([x \in Nat |-> x + 1])[2147483647]] IN ((2 % b12213) % (CHOOSE b12214 \in {1} : TRUE))])
 ====
 
 (*--- recorded

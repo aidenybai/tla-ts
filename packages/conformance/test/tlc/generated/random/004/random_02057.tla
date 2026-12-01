@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02057 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<IF (3 \in {2, 1, 3}) THEN LET b3273 == {1, 2} IN 2 ELSE (2 * 1), IF (FALSE /\ TRUE) THEN (2 * 2) ELSE (2147483647 \div -1)>> \o [a |-> (CHOOSE b3274 \in UNION {SUBSET {1}, {}} : (\A b3275 \in 1..3 : TRUE)), b |-> ((FALSE => FALSE) => (\A b3276 \in {1, 2} : TRUE))]))
+Test == PrintT((<<IF (3 \in {2, 1, 3}) THEN LET b3273 == {1, 2} IN 2 ELSE (2 * 1), IF (FALSE /\ TRUE) THEN (2 * 2) ELSE (2147483647 \div -1)>> \o [a |-> (CHOOSE b3274 \in (UNION {(SUBSET {1}), {}}) : (\A b3275 \in 1..3 : TRUE)), b |-> ((FALSE => FALSE) => (\A b3276 \in {1, 2} : TRUE))]))
 ====
 
 (*--- recorded

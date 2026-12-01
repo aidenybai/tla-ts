@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00648 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(IF {1, 2} THEN 2147483647 ELSE 2147483647 % (2147483647 - -1)), ((1 * 1) % CASE TRUE -> 0 [] OTHER -> 7)} \cap ({b1084 \in {<<5, 6>> : b1085 \in {1, 2}} : ({1, 2} = 1..3)} \cap UNION {{3 : b1086 \in 2..1}, UNION {{1, 2}, {x \in 1..3 : x > 1}}})))
+Test == PrintT(({(IF {1, 2} THEN 2147483647 ELSE 2147483647 % (2147483647 - -1)), ((1 * 1) % CASE TRUE -> 0 [] OTHER -> 7)} \cap ({b1084 \in {<<5, 6>> : b1085 \in {1, 2}} : ({1, 2} = 1..3)} \cap (UNION {{3 : b1086 \in 2..1}, (UNION {{1, 2}, {x \in 1..3 : x > 1}})}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_cross__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \in ({1, 2} \X {3}))
+Test == PrintT(((UNION {{1}, {2}})) \in ({1, 2} \X {3}))
 ====
 
 (*--- recorded

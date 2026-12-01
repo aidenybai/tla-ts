@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07725 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a, b |-> (Len(<<>>) = LET b11913 == 1 IN -1)] EXCEPT !.a = (CHOOSE b11914 \in UNION {(1..3 \cap SUBSET {1}), {b11915 \in {x \in 1..3 : x > 1} : TRUE}} : ((Nat \cup {1}) \subseteq {b11916 \in Nat : FALSE}))])
+Test == PrintT([[a |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a, b |-> (Len(<<>>) = LET b11913 == 1 IN -1)] EXCEPT !.a = (CHOOSE b11914 \in (UNION {(1..3 \cap (SUBSET {1})), {b11915 \in {x \in 1..3 : x > 1} : TRUE}}) : ((Nat \cup {1}) \subseteq {b11916 \in Nat : FALSE}))])
 ====
 
 (*--- recorded

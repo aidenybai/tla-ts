@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03255 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b5180 == Len(<<1, 2>>) IN ([a |-> 1]).a .. Len([<<3, 1, 2>> EXCEPT ![1] = 2147483647])) \ ({LET b5182 == b5181 IN 2147483647 : b5181 \in UNION {3, {x \in 1..3 : x > 1}}} \cup (CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE))))
+Test == PrintT(((LET b5180 == Len(<<1, 2>>) IN ([a |-> 1]).a .. Len([<<3, 1, 2>> EXCEPT ![1] = 2147483647])) \ ({LET b5182 == b5181 IN 2147483647 : b5181 \in (UNION {3, {x \in 1..3 : x > 1}})} \cup (CHOOSE f \in [{1, 2} -> {1, 2} \cap {2}] : TRUE))))
 ====
 
 (*--- recorded

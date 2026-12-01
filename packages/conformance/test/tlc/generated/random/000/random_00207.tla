@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00207 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(LET b339 == IF FALSE THEN b338 ELSE 3 IN ([a |-> 1]).a * LET b340 == Cardinality(2..1) IN ([a |-> 1, b |-> TRUE]).a) : b338 \in ((([a |-> 1] \ 2..1) \cap UNION {{1}, SUBSET {1}}) \cup UNION {(1..3 \ {}), (Nat \ {2, 1, 3})})})
+Test == PrintT({(LET b339 == IF FALSE THEN b338 ELSE 3 IN ([a |-> 1]).a * LET b340 == Cardinality(2..1) IN ([a |-> 1, b |-> TRUE]).a) : b338 \in ((([a |-> 1] \ 2..1) \cap (UNION {{1}, (SUBSET {1})})) \cup (UNION {(1..3 \ {}), (Nat \ {2, 1, 3})}))})
 ====
 
 (*--- recorded

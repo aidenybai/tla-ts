@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_09389 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(((-1 * 3) = IF FALSE THEN 7 ELSE 0) \/ (\A b14568 \in DOMAIN <<5, 6>> : ({2, 1, 3} = SUBSET {1})))))
+Test == PrintT((~(((-1 * 3) = IF FALSE THEN 7 ELSE 0) \/ (\A b14568 \in (DOMAIN <<5, 6>>) : ({2, 1, 3} = (SUBSET {1}))))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

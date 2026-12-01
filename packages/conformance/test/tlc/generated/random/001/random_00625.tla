@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00625 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q) % ((2 :> 2) /\ (7 < 7))) :> IF SubSeq(<<-1, 3>>, CASE TRUE -> 0 [] OTHER -> 7, (3 % 2)) THEN (CHOOSE b1047 \in UNION {{1}, {}} : (b1047 < -1)) ELSE LET b1048 == CASE TRUE -> 1 [] OTHER -> 0 IN Cardinality(SUBSET {1})))
+Test == PrintT(((SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q) % ((2 :> 2) /\ (7 < 7))) :> IF SubSeq(<<-1, 3>>, CASE TRUE -> 0 [] OTHER -> 7, (3 % 2)) THEN (CHOOSE b1047 \in (UNION {{1}, {}}) : (b1047 < -1)) ELSE LET b1048 == CASE TRUE -> 1 [] OTHER -> 0 IN Cardinality((SUBSET {1}))))
 ====
 
 (*--- recorded

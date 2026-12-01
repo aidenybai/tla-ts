@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08831 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((Nat \cup 2..1) \cap {3, 0}) \cap ((CHOOSE b13677 \in {x \in 1..3 : x > 1} : TRUE) .. Head(<<3, 1, 2>>))) \cup DOMAIN [b13678 \in UNION {{}, Nat} |-> ((1 :> 2))[2]]))
+Test == PrintT(((((Nat \cup 2..1) \cap {3, 0}) \cap ((CHOOSE b13677 \in {x \in 1..3 : x > 1} : TRUE) .. Head(<<3, 1, 2>>))) \cup (DOMAIN [b13678 \in (UNION {{}, Nat}) |-> ((1 :> 2))[2]])))
 ====
 
 (*--- recorded

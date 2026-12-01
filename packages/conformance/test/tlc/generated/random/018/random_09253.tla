@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09253 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([(CHOOSE f \in [{} -> {1}] : TRUE) EXCEPT ![(2 - 3)] = Head(<<>>)] @@ (({1, 2} @@ [x \in 1..2 |-> x]) @@ (CHOOSE f \in [{2, 1, 3} -> {}] : TRUE))) @@ [[b14364 \in UNION {{}, Nat} |-> Head(<<3, 1, 2>>)] EXCEPT ![(([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) @@ ([x \in Nat |-> x + 1] @@ <<5, 6>>))] = Head(<<2147483647, FALSE>>)]))
+Test == PrintT((([(CHOOSE f \in [{} -> {1}] : TRUE) EXCEPT ![(2 - 3)] = Head(<<>>)] @@ (({1, 2} @@ [x \in 1..2 |-> x]) @@ (CHOOSE f \in [{2, 1, 3} -> {}] : TRUE))) @@ [[b14364 \in (UNION {{}, Nat}) |-> Head(<<3, 1, 2>>)] EXCEPT ![(([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) @@ ([x \in Nat |-> x + 1] @@ <<5, 6>>))] = Head(<<2147483647, FALSE>>)]))
 ====
 
 (*--- recorded

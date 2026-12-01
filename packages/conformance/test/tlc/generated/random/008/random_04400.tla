@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04400 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (([x \in Nat |-> x + 1])[1] \div CASE FALSE -> 2147483647 [] OTHER -> 2147483647)] EXCEPT !.a = IF (~(0 < 0)) THEN (CASE FALSE -> 1 [] OTHER -> 3 - (CHOOSE b6921 \in SUBSET {1} : TRUE)) ELSE ((3 \div 2) * (2 - -1))])
+Test == PrintT([[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (([x \in Nat |-> x + 1])[1] \div CASE FALSE -> 2147483647 [] OTHER -> 2147483647)] EXCEPT !.a = IF (~(0 < 0)) THEN (CASE FALSE -> 1 [] OTHER -> 3 - (CHOOSE b6921 \in (SUBSET {1}) : TRUE)) ELSE ((3 \div 2) * (2 - -1))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08973 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Tail([SelectSeq(<<>>, LAMBDA e : e > 0) EXCEPT ![1] = Len(<<1, 2>>)]), (Len(Append(<<1, 2>>, 2147483647)) - (Cardinality({1, 2}) - (-0))), ((IF FALSE THEN 3 ELSE 2 * (CHOOSE b13924 \in {2, 1, 3} : FALSE)) \div ((2147483647 + 2147483647) % (CHOOSE b13925 \in SUBSET {1} : TRUE)))))
+Test == PrintT(SubSeq(Tail([SelectSeq(<<>>, LAMBDA e : e > 0) EXCEPT ![1] = Len(<<1, 2>>)]), (Len(Append(<<1, 2>>, 2147483647)) - (Cardinality({1, 2}) - (-0))), ((IF FALSE THEN 3 ELSE 2 * (CHOOSE b13924 \in {2, 1, 3} : FALSE)) \div ((2147483647 + 2147483647) % (CHOOSE b13925 \in (SUBSET {1}) : TRUE)))))
 ====
 
 (*--- recorded

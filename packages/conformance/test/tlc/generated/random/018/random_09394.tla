@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09394 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> LET b14573 == (CHOOSE b14574 \in (Nat \cup {}) : (<<3, 1, 2>> = (1 :> 2))) IN LET b14575 == (7 * 3) IN (b14573 + 0), b |-> (\A b14576 \in {b14577 \in DOMAIN [x \in Nat |-> x + 1] : (FALSE <=> TRUE)} : Cardinality({b14576, b14576}))])
+Test == PrintT([a |-> LET b14573 == (CHOOSE b14574 \in (Nat \cup {}) : (<<3, 1, 2>> = (1 :> 2))) IN LET b14575 == (7 * 3) IN (b14573 + 0), b |-> (\A b14576 \in {b14577 \in (DOMAIN [x \in Nat |-> x + 1]) : (FALSE <=> TRUE)} : Cardinality({b14576, b14576}))])
 ====
 
 (*--- recorded

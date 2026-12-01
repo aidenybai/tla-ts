@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_08455 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-Head(<<Cardinality(SUBSET {1}), (-0)>>)))
+Test == PrintT((-Head(<<Cardinality((SUBSET {1})), (-0)>>)))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| -2"
+  transcript: '| -2'
 ---*)

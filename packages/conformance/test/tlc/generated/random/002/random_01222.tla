@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01222 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((<<1, 2>> * 2) % Head(<<>>)) :> (CHOOSE b1960 \in UNION {{1, 2}, {1, 2}} : (\A b1961 \in Nat : FALSE))) @@ ((CASE FALSE -> 1 [] OTHER -> -1 % (1 % -1)) :> ((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a)))
+Test == PrintT(((((<<1, 2>> * 2) % Head(<<>>)) :> (CHOOSE b1960 \in (UNION {{1, 2}, {1, 2}}) : (\A b1961 \in Nat : FALSE))) @@ ((CASE FALSE -> 1 [] OTHER -> -1 % (1 % -1)) :> ((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a)))
 ====
 
 (*--- recorded

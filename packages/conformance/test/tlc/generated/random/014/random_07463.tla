@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07463 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality(((7 % b11503) .. (b11503 - 1))) : b11503 \in {((2 + 0) + (b11504 % 2147483647)) : b11504 \in UNION {{b11505 \in SUBSET {1} : TRUE}, {7, 1..3}}}})
+Test == PrintT({Cardinality(((7 % b11503) .. (b11503 - 1))) : b11503 \in {((2 + 0) + (b11504 % 2147483647)) : b11504 \in (UNION {{b11505 \in (SUBSET {1}) : TRUE}, {7, 1..3}})}})
 ====
 
 (*--- recorded

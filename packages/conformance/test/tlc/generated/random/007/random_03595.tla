@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03595 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b5669 \in DOMAIN [[a |-> 1, b |-> TRUE] EXCEPT ![1] = 7] : ({b5670 \in {1, 2} : TRUE} = DOMAIN [x \in 1..2 |-> x])}, {(CASE FALSE -> 1 [] OTHER -> 0 * {-1, 0}), (Head(<<1>>) * (CHOOSE b5671 \in Nat : TRUE))}})
+Test == PrintT((UNION {{b5669 \in (DOMAIN [[a |-> 1, b |-> TRUE] EXCEPT ![1] = 7]) : ({b5670 \in {1, 2} : TRUE} = (DOMAIN [x \in 1..2 |-> x]))}, {(CASE FALSE -> 1 [] OTHER -> 0 * {-1, 0}), (Head(<<1>>) * (CHOOSE b5671 \in Nat : TRUE))}}))
 ====
 
 (*--- recorded

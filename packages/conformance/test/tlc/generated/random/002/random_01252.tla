@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01252 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((Len(<<1>>) \div (2147483647 % 7)) - (([x \in 1..2 |-> x] - 2) % LET b2002 == -1 IN b2002)), b |-> ((\A b2003 \in ({2, 1, 3} \ {}) : (SUBSET {1} \subseteq {2, 1, 3})) => (([a |-> 1, b |-> TRUE] = [a |-> 1]) => (TRUE /\ FALSE)))])
+Test == PrintT([a |-> ((Len(<<1>>) \div (2147483647 % 7)) - (([x \in 1..2 |-> x] - 2) % LET b2002 == -1 IN b2002)), b |-> ((\A b2003 \in ({2, 1, 3} \ {}) : ((SUBSET {1}) \subseteq {2, 1, 3})) => (([a |-> 1, b |-> TRUE] = [a |-> 1]) => (TRUE /\ FALSE)))])
 ====
 
 (*--- recorded

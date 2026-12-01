@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02342 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({LET b3714 == IF FALSE THEN 1 ELSE 1 IN Head(<<1>>), Head((1 \div 2147483647))} = DOMAIN (CHOOSE f \in [{0} \cup {1} -> {}] : TRUE)))
+Test == PrintT(({LET b3714 == IF FALSE THEN 1 ELSE 1 IN Head(<<1>>), Head((1 \div 2147483647))} = (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {}] : TRUE))))
 ====
 
 (*--- recorded

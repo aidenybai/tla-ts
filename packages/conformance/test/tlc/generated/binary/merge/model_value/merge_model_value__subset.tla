@@ -14,7 +14,7 @@ config: |
 ---- MODULE merge_model_value__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((mv) @@ (SUBSET {1, 2}))
+Test == PrintT((mv) @@ ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

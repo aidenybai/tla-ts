@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00293 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(SelectSeq(SubSeq(<<1, 2>>, 2, 3), LAMBDA e : e > 0) \o ((<<3, 1, 2>> \o <<3, 1, 2>>) \o SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))) EXCEPT ![1] = DOMAIN [[[x \in 1..2 |-> x] EXCEPT ![[a |-> 1]] = 1] EXCEPT ![(2147483647 + 7)] = (2147483647 - [a |-> 1])]])
+Test == PrintT([(SelectSeq(SubSeq(<<1, 2>>, 2, 3), LAMBDA e : e > 0) \o ((<<3, 1, 2>> \o <<3, 1, 2>>) \o SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))) EXCEPT ![1] = (DOMAIN [[[x \in 1..2 |-> x] EXCEPT ![[a |-> 1]] = 1] EXCEPT ![(2147483647 + 7)] = (2147483647 - [a |-> 1])])])
 ====
 
 (*--- recorded

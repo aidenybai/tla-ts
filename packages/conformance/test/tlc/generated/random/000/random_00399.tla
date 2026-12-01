@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00399 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{(-1 * 0), Cardinality({2, 1, 3})}, (DOMAIN <<5, 6>> \cap (0 .. 2))} \cap ((([a |-> 1, b |-> TRUE]).a \div (-2147483647)) .. CASE (FALSE \/ TRUE) -> (<<1>> % 1) [] OTHER -> (1 \div 2))))
+Test == PrintT(((UNION {{(-1 * 0), Cardinality({2, 1, 3})}, ((DOMAIN <<5, 6>>) \cap (0 .. 2))}) \cap ((([a |-> 1, b |-> TRUE]).a \div (-2147483647)) .. CASE (FALSE \/ TRUE) -> (<<1>> % 1) [] OTHER -> (1 \div 2))))
 ====
 
 (*--- recorded

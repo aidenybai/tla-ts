@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08335 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b12894 \in (UNION {Nat, Nat} .. (-2)) : SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0)) = (((~TRUE) => ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])) \div IF (TRUE <=> TRUE) THEN (2147483647 * 2147483647) ELSE (CHOOSE b12895 \in Nat : FALSE))))
+Test == PrintT(((CHOOSE b12894 \in ((UNION {Nat, Nat}) .. (-2)) : SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0)) = (((~TRUE) => ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])) \div IF (TRUE <=> TRUE) THEN (2147483647 * 2147483647) ELSE (CHOOSE b12895 \in Nat : FALSE))))
 ====
 
 (*--- recorded

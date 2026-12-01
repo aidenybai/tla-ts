@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03678 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({2, 1} \ {TRUE : b5813 \in {}}) \subseteq (DOMAIN (1 :> 2) \ DOMAIN <<5, 6>>)) \/ (DOMAIN (1 :> 0) = DOMAIN (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE))))
+Test == PrintT(((({2, 1} \ {TRUE : b5813 \in {}}) \subseteq ((DOMAIN (1 :> 2)) \ (DOMAIN <<5, 6>>))) \/ ((DOMAIN (1 :> 0)) = (DOMAIN (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)))))
 ====
 
 (*--- recorded

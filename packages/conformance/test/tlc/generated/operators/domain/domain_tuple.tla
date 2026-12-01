@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE domain_tuple ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN <<1, 2>>)
+Test == PrintT(DOMAIN (<<1, 2>>))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 1..2"
+  transcript: '| 1..2'
 ---*)

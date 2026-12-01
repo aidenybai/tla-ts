@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_00287 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(((DOMAIN [x \in 1..2 |-> x] \cap UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}}) \ ((2147483647 * 0) .. ([a |-> 1, b |-> TRUE]).a))))
+Test == PrintT(Cardinality((((DOMAIN [x \in 1..2 |-> x]) \cap (UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}})) \ ((2147483647 * 0) .. ([a |-> 1, b |-> TRUE]).a))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 1"
+  transcript: '| 1'
 ---*)

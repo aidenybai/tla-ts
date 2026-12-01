@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00334 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {(CHOOSE f \in [2..1 -> {1}] : TRUE), (({2, 1, 3} \cup {1}) \ {-1 : b563 \in 1..3})} \subseteq ({Head(<<1, 2>>), (CHOOSE b564 \in {1} : TRUE)} \ (({1} \cup 1..3) \ (TRUE .. 7)))))
+Test == PrintT(((UNION {(CHOOSE f \in [2..1 -> {1}] : TRUE), (({2, 1, 3} \cup {1}) \ {-1 : b563 \in 1..3})}) \subseteq ({Head(<<1, 2>>), (CHOOSE b564 \in {1} : TRUE)} \ (({1} \cup 1..3) \ (TRUE .. 7)))))
 ====
 
 (*--- recorded

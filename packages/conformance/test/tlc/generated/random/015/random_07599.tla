@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07599 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({} \cup 1..3) \cap UNION {2..1, -1}) \cup (DOMAIN <<5, 6>> \cup {b11692 \in {1, 2} : TRUE})) = {CASE (TRUE => TRUE) -> ([x \in Nat |-> x + 1])[b11693] [] OTHER -> ([x \in 1..2 |-> x])[b11693] : b11693 \in UNION {UNION {{1}, {2, 1, 3}}, ({1} \ 1..3)}}))
+Test == PrintT((((({} \cup 1..3) \cap (UNION {2..1, -1})) \cup ((DOMAIN <<5, 6>>) \cup {b11692 \in {1, 2} : TRUE})) = {CASE (TRUE => TRUE) -> ([x \in Nat |-> x + 1])[b11693] [] OTHER -> ([x \in 1..2 |-> x])[b11693] : b11693 \in (UNION {(UNION {{1}, {2, 1, 3}}), ({1} \ 1..3)})}))
 ====
 
 (*--- recorded

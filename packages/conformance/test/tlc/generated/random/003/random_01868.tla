@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01868 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{((SUBSET {1} \cap {1}) = [a |-> 2, b |-> FALSE]), ((0 < 3) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1]))}, {Head((<<1, 2>> \o <<>>)), ((TRUE).a - CASE TRUE -> 1 [] OTHER -> 0)}})
+Test == PrintT((UNION {{(((SUBSET {1}) \cap {1}) = [a |-> 2, b |-> FALSE]), ((0 < 3) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1]))}, {Head((<<1, 2>> \o <<>>)), ((TRUE).a - CASE TRUE -> 1 [] OTHER -> 0)}}))
 ====
 
 (*--- recorded

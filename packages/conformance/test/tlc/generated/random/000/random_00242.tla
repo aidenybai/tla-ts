@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00242 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{2, 1, 3} -> {}] : TRUE) EXCEPT ![((-([a |-> 1]).a) \div (([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]))[((1 :> 2))[3]])] = ((IF FALSE THEN -1 ELSE 2 + CASE TRUE -> 7 [] OTHER -> 1) \div Cardinality(UNION {{1}, 1..3}))])
+Test == PrintT([(CHOOSE f \in [{2, 1, 3} -> {}] : TRUE) EXCEPT ![((-([a |-> 1]).a) \div (([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1]))[((1 :> 2))[3]])] = ((IF FALSE THEN -1 ELSE 2 + CASE TRUE -> 7 [] OTHER -> 1) \div Cardinality((UNION {{1}, 1..3})))])
 ====
 
 (*--- recorded

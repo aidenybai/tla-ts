@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05834 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN ((1 :> 2) @@ <<5, 6>>) \cup (Head(<<3, 1, 2>>) .. Cardinality({}))) = {b8992 \in (({} \cup {2, 1, 3}) \cup (FALSE \ {2, 1, 3})) : (CASE FALSE -> -1 [] OTHER -> 2 = LET b8993 == b8992 IN b8993)}))
+Test == PrintT((((DOMAIN ((1 :> 2) @@ <<5, 6>>)) \cup (Head(<<3, 1, 2>>) .. Cardinality({}))) = {b8992 \in (({} \cup {2, 1, 3}) \cup (FALSE \ {2, 1, 3})) : (CASE FALSE -> -1 [] OTHER -> 2 = LET b8993 == b8992 IN b8993)}))
 ====
 
 (*--- recorded

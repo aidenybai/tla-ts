@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08429 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[a |-> IF TRUE THEN 7 ELSE 1, b |-> (FALSE <=> FALSE)] EXCEPT !.a = (({1} \cup SUBSET {1}) \ ({1, 2} \ Nat))] \ (CHOOSE r \in [a : {2, 1, 3}] : TRUE)))
+Test == PrintT(([[a |-> IF TRUE THEN 7 ELSE 1, b |-> (FALSE <=> FALSE)] EXCEPT !.a = (({1} \cup (SUBSET {1})) \ ({1, 2} \ Nat))] \ (CHOOSE r \in [a : {2, 1, 3}] : TRUE)))
 ====
 
 (*--- recorded

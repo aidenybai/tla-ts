@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02115 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((-1 \div 2) - ((1 :> 2))[2]), b |-> (\E b3358 \in UNION {SUBSET {1}, {x \in 1..3 : x > 1}} : (b3358 < b3358))] EXCEPT !.a = Cardinality((CASE FALSE -> 1 [] OTHER -> -1 .. DOMAIN (1 :> 2)))])
+Test == PrintT([[a |-> ((-1 \div 2) - ((1 :> 2))[2]), b |-> (\E b3358 \in (UNION {(SUBSET {1}), {x \in 1..3 : x > 1}}) : (b3358 < b3358))] EXCEPT !.a = Cardinality((CASE FALSE -> 1 [] OTHER -> -1 .. (DOMAIN (1 :> 2))))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08731 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<[[SelectSeq(<<1, 2>>, LAMBDA e : e > 0) EXCEPT !.a = @ + (1..3 + 2)] EXCEPT !.a = @ + Cardinality(UNION {2..1, 2..1})], ([[a |-> 1, b |-> FALSE] EXCEPT !.a = @ + ([a |-> 1, b |-> TRUE]).a]).a>>)
+Test == PrintT(<<[[SelectSeq(<<1, 2>>, LAMBDA e : e > 0) EXCEPT !.a = @ + (1..3 + 2)] EXCEPT !.a = @ + Cardinality((UNION {2..1, 2..1}))], ([[a |-> 1, b |-> FALSE] EXCEPT !.a = @ + ([a |-> 1, b |-> TRUE]).a]).a>>)
 ====
 
 (*--- recorded

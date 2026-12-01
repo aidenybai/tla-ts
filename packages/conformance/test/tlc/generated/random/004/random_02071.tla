@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02071 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{1} -> 2..1] : TRUE) EXCEPT ![(CHOOSE b3299 \in {b3300 \in ({x \in 1..3 : x > 1} \cap Nat) : (~[a |-> 1, b |-> TRUE])} : ({2 : b3301 \in [x \in Nat |-> x + 1]} = DOMAIN [x \in 1..2 |-> x]))] = Len(Append(<<1, 7>>, ([a |-> 1]).a))])
+Test == PrintT([(CHOOSE f \in [{1} -> 2..1] : TRUE) EXCEPT ![(CHOOSE b3299 \in {b3300 \in ({x \in 1..3 : x > 1} \cap Nat) : (~[a |-> 1, b |-> TRUE])} : ({2 : b3301 \in [x \in Nat |-> x + 1]} = (DOMAIN [x \in 1..2 |-> x])))] = Len(Append(<<1, 7>>, ([a |-> 1]).a))])
 ====
 
 (*--- recorded

@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE funcset_domain_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([UNION {{1}, {2}} -> {9}])
+Test == PrintT([(UNION {{1}, {2}}) -> {9}])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {<<9, 9>>}"
+  transcript: '| {<<9, 9>>}'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05737 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(<<(CHOOSE b8840 \in {2147483647, -1} : (FALSE /\ FALSE)), [b8841 \in ({} \cup SUBSET {1}) |-> LET b8842 == b8841 IN 0]>>, (-(CHOOSE b8843 \in [[a |-> 1] EXCEPT !.a = 2] : (\A b8844 \in 1..3 : FALSE)))))
+Test == PrintT(Append(<<(CHOOSE b8840 \in {2147483647, -1} : (FALSE /\ FALSE)), [b8841 \in ({} \cup (SUBSET {1})) |-> LET b8842 == b8841 IN 0]>>, (-(CHOOSE b8843 \in [[a |-> 1] EXCEPT !.a = 2] : (\A b8844 \in 1..3 : FALSE)))))
 ====
 
 (*--- recorded

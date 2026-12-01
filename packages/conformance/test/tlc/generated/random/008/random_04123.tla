@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04123 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b6477 \in (UNION {[a |-> 1, b |-> TRUE], {1, 2}} \cup {2, -1}) : (<<b6477, b6477>> = (CHOOSE f \in [{1, 2} \cap {2} -> 1..2] : TRUE))}, {b6478 \in {(-[a |-> 1, b |-> TRUE]), (-7)} : (({x \in 1..3 : x > 1} \ {}) \subseteq ({1, 2} \cup b6478))}})
+Test == PrintT((UNION {{b6477 \in ((UNION {[a |-> 1, b |-> TRUE], {1, 2}}) \cup {2, -1}) : (<<b6477, b6477>> = (CHOOSE f \in [{1, 2} \cap {2} -> 1..2] : TRUE))}, {b6478 \in {(-[a |-> 1, b |-> TRUE]), (-7)} : (({x \in 1..3 : x > 1} \ {}) \subseteq ({1, 2} \cup b6478))}}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04390 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b6907 \in {Len(<<3, 1, 2>>) : b6908 \in (2..1 \cap SUBSET {1})} : (((1 :> 2))[[a |-> 1]] \in DOMAIN <<5, 6>>)} \ {b6909 \in (Head(<<1, 2>>) .. (2147483647 % -1)) : ((3 \in {1}) <=> (b6909 < 2))}))
+Test == PrintT(({b6907 \in {Len(<<3, 1, 2>>) : b6908 \in (2..1 \cap (SUBSET {1}))} : (((1 :> 2))[[a |-> 1]] \in (DOMAIN <<5, 6>>))} \ {b6909 \in (Head(<<1, 2>>) .. (2147483647 % -1)) : ((3 \in {1}) <=> (b6909 < 2))}))
 ====
 
 (*--- recorded

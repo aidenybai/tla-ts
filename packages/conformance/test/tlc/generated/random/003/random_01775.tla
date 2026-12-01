@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01775 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b2811 \in [a |-> 3, b |-> FALSE] : (TRUE /\ FALSE)} \subseteq DOMAIN (7 :> {1})) /\ (\A b2812 \in ({3, 3} \ DOMAIN FALSE) : ((SUBSET {1} \ 1..3) \subseteq {b2812, 3}))))
+Test == PrintT((({b2811 \in [a |-> 3, b |-> FALSE] : (TRUE /\ FALSE)} \subseteq (DOMAIN (7 :> {1}))) /\ (\A b2812 \in ({3, 3} \ (DOMAIN FALSE)) : (((SUBSET {1}) \ 1..3) \subseteq {b2812, 3}))))
 ====
 
 (*--- recorded

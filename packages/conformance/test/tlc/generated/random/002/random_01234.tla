@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01234 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = @ + IF (TRUE \/ TRUE) THEN ([a |-> 1] * 2147483647) ELSE ([a |-> 1, b |-> TRUE]).a] = [[a |-> Cardinality(SUBSET {1}), b |-> (2 = <<5, 6>>)] EXCEPT !.a = (Len(<<3, 1, 2>>) % ([x \in 1..2 |-> x])[3])]))
+Test == PrintT(([(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = @ + IF (TRUE \/ TRUE) THEN ([a |-> 1] * 2147483647) ELSE ([a |-> 1, b |-> TRUE]).a] = [[a |-> Cardinality((SUBSET {1})), b |-> (2 = <<5, 6>>)] EXCEPT !.a = (Len(<<3, 1, 2>>) % ([x \in 1..2 |-> x])[3])]))
 ====
 
 (*--- recorded

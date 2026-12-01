@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08944 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> [(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = ((CHOOSE b13875 \in 2..1 : FALSE) + (3 * 2))], b |-> ((-(-1 * 3)) \in {LET b13877 == b13876 IN TRUE : b13876 \in {b13878 : b13878 \in SUBSET {1}}})])
+Test == PrintT([a |-> [(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = ((CHOOSE b13875 \in 2..1 : FALSE) + (3 * 2))], b |-> ((-(-1 * 3)) \in {LET b13877 == b13876 IN TRUE : b13876 \in {b13878 : b13878 \in (SUBSET {1})}})])
 ====
 
 (*--- recorded

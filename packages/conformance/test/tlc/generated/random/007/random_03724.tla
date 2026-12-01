@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03724 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(SubSeq(SelectSeq(<<1>>, LAMBDA e : e > 0), (0 - 2147483647), (1 * 2))) < LET b5878 == Cardinality(DOMAIN (1 :> 2)) IN Head(<<7, b5878>>)))
+Test == PrintT((Len(SubSeq(SelectSeq(<<1>>, LAMBDA e : e > 0), (0 - 2147483647), (1 * 2))) < LET b5878 == Cardinality((DOMAIN (1 :> 2))) IN Head(<<7, b5878>>)))
 ====
 
 (*--- recorded

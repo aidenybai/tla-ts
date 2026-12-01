@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04452 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality((CASE FALSE -> b7009 [] OTHER -> 1 .. CASE TRUE -> 2 [] OTHER -> -1)) : b7009 \in ((\E b7010 \in (SUBSET {1} \ {}) : (FALSE => FALSE)) \cup (({1, 2} \cap {}) \cup {b7011 \in {x \in 1..3 : x > 1} : TRUE}))})
+Test == PrintT({Cardinality((CASE FALSE -> b7009 [] OTHER -> 1 .. CASE TRUE -> 2 [] OTHER -> -1)) : b7009 \in ((\E b7010 \in ((SUBSET {1}) \ {}) : (FALSE => FALSE)) \cup (({1, 2} \cap {}) \cup {b7011 \in {x \in 1..3 : x > 1} : TRUE}))})
 ====
 
 (*--- recorded

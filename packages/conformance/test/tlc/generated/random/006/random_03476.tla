@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03476 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(<<DOMAIN [x \in 1..2 |-> x], IF TRUE THEN 1 ELSE 0>>) = ((CHOOSE f \in [{} -> 1..2] : TRUE) @@ (LET b5491 == 1 IN b5491 :> LET b5492 == 2..1 IN b5492))))
+Test == PrintT((Tail(<<(DOMAIN [x \in 1..2 |-> x]), IF TRUE THEN 1 ELSE 0>>) = ((CHOOSE f \in [{} -> 1..2] : TRUE) @@ (LET b5491 == 1 IN b5491 :> LET b5492 == 2..1 IN b5492))))
 ====
 
 (*--- recorded

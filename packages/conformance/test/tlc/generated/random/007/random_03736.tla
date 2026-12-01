@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03736 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([[a |-> 1, b |-> FALSE] EXCEPT !.a = @ + ((1 :> 2))[0]] \div ((2147483647 \div 2) % IF TRUE THEN 0 ELSE 1)) % <<Cardinality((SUBSET {1} \ {1, 2})), (CHOOSE b5901 \in (0 .. 7) : (~TRUE))>>))
+Test == PrintT((([[a |-> 1, b |-> FALSE] EXCEPT !.a = @ + ((1 :> 2))[0]] \div ((2147483647 \div 2) % IF TRUE THEN 0 ELSE 1)) % <<Cardinality(((SUBSET {1}) \ {1, 2})), (CHOOSE b5901 \in (0 .. 7) : (~TRUE))>>))
 ====
 
 (*--- recorded

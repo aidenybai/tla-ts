@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01016 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((CHOOSE b1634 \in {} : TRUE) + IF TRUE THEN 2 ELSE 2147483647) : b1633 \in DOMAIN (0 @@ 1)} \ ({(CHOOSE b1636 \in {x \in 1..3 : x > 1} : TRUE) : b1635 \in {1, 7}} \cap UNION {UNION {[a |-> 1], Nat}, {b1637 \in {1, 2} : TRUE}})))
+Test == PrintT(({((CHOOSE b1634 \in {} : TRUE) + IF TRUE THEN 2 ELSE 2147483647) : b1633 \in (DOMAIN (0 @@ 1))} \ ({(CHOOSE b1636 \in {x \in 1..3 : x > 1} : TRUE) : b1635 \in {1, 7}} \cap (UNION {(UNION {[a |-> 1], Nat}), {b1637 \in {1, 2} : TRUE}}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_function_lazy__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append([x \in Nat |-> x], UNION {{1}, {2}}))
+Test == PrintT(Append([x \in Nat |-> x], (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

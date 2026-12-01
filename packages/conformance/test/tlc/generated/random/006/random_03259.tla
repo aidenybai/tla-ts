@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03259 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b5188 \in ({b5189 : b5189 \in {2, 1, 3}} \cap (1..3 \ SUBSET {1})) |-> (Len(<<1, 2>>) + (-1))] @@ ((CHOOSE f \in [{1} -> 2..1] : TRUE) @@ [b5190 \in (-1 .. 0) |-> CASE TRUE -> 2147483647 [] OTHER -> 7])))
+Test == PrintT(([b5188 \in ({b5189 : b5189 \in {2, 1, 3}} \cap (1..3 \ (SUBSET {1}))) |-> (Len(<<1, 2>>) + (-1))] @@ ((CHOOSE f \in [{1} -> 2..1] : TRUE) @@ [b5190 \in (-1 .. 0) |-> CASE TRUE -> 2147483647 [] OTHER -> 7])))
 ====
 
 (*--- recorded

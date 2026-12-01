@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01435 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(DOMAIN [b2297 \in SUBSET {1} |-> b2297]) :> Head(SubSeq((<<>> \o <<>>), (0 + -1), (CHOOSE b2298 \in 2..1 : TRUE)))))
+Test == PrintT((Cardinality((DOMAIN [b2297 \in (SUBSET {1}) |-> b2297])) :> Head(SubSeq((<<>> \o <<>>), (0 + -1), (CHOOSE b2298 \in 2..1 : TRUE)))))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_01435 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 112 to line 14, col 139 of module random_01435
+    line 14, col 116 to line 14, col 143 of module random_01435
 ---*)

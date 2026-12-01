@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_set_mixed__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, "a"}) \subseteq (UNION {{1}, {2}}))
+Test == PrintT(({1, "a"}) \subseteq ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

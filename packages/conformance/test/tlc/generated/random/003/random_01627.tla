@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01627 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({([<<5, 6>> EXCEPT ![7] = b2598])[(-2147483647)] : b2598 \in ((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) \ {b2599 \in SUBSET {1} : FALSE})} .. IF (({} <=> FALSE) \/ ([a |-> 1, b |-> TRUE] \/ FALSE)) THEN ((-1 % 2) * (3 - 3)) ELSE (IF <<1, 2>> THEN 2147483647 ELSE 2147483647 % IF FALSE THEN 3 ELSE -1)))
+Test == PrintT(({([<<5, 6>> EXCEPT ![7] = b2598])[(-2147483647)] : b2598 \in ((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) \ {b2599 \in (SUBSET {1}) : FALSE})} .. IF (({} <=> FALSE) \/ ([a |-> 1, b |-> TRUE] \/ FALSE)) THEN ((-1 % 2) * (3 - 3)) ELSE (IF <<1, 2>> THEN 2147483647 ELSE 2147483647 % IF FALSE THEN 3 ELSE -1)))
 ====
 
 (*--- recorded

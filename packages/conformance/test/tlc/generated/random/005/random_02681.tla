@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02681 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE (\E b4238 \in (Nat \ 2..1) : (1 < b4238)) -> ((CHOOSE f \in [{} -> 2..1] : TRUE))[LET b4239 == 7 IN 3] [] OTHER -> ((-[a |-> 1, b |-> TRUE]) - Head(<<>>)) :> ((Cardinality(FALSE) * (1 + [x \in 1..2 |-> x])) \div (CHOOSE b4240 \in (SUBSET {1} \cap SUBSET {1}) : (TRUE \/ (1 :> 2))))))
+Test == PrintT((CASE (\E b4238 \in (Nat \ 2..1) : (1 < b4238)) -> ((CHOOSE f \in [{} -> 2..1] : TRUE))[LET b4239 == 7 IN 3] [] OTHER -> ((-[a |-> 1, b |-> TRUE]) - Head(<<>>)) :> ((Cardinality(FALSE) * (1 + [x \in 1..2 |-> x])) \div (CHOOSE b4240 \in ((SUBSET {1}) \cap (SUBSET {1})) : (TRUE \/ (1 :> 2))))))
 ====
 
 (*--- recorded

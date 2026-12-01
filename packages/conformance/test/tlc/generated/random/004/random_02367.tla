@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02367 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3747 \in {Len(Append(2, 1)), CASE (SUBSET {1} = {1, 2}) -> (1 % 1) [] OTHER -> (3 + 0)} |-> LET b3748 == LET b3749 == (b3747 + b3747) IN Head(<<1, 2>>) IN Len([<<1, 2>> EXCEPT ![1] = b3748])])
+Test == PrintT([b3747 \in {Len(Append(2, 1)), CASE ((SUBSET {1}) = {1, 2}) -> (1 % 1) [] OTHER -> (3 + 0)} |-> LET b3748 == LET b3749 == (b3747 + b3747) IN Head(<<1, 2>>) IN Len([<<1, 2>> EXCEPT ![1] = b3748])])
 ====
 
 (*--- recorded

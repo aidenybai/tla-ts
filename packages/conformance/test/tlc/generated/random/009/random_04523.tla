@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04523 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b7106 \in ({Head(<<3, 1, 2>>) : b7107 \in ({x \in 1..3 : x > 1} \cap Nat)} \ (DOMAIN [x \in 1..2 |-> x] \cap {7, 0})) : (<<(b7106 + -1), (\A b7108 \in 2..1 : TRUE)>> = [b7109 \in (TRUE => FALSE) |-> (-{x \in 1..3 : x > 1})])))
+Test == PrintT((CHOOSE b7106 \in ({Head(<<3, 1, 2>>) : b7107 \in ({x \in 1..3 : x > 1} \cap Nat)} \ ((DOMAIN [x \in 1..2 |-> x]) \cap {7, 0})) : (<<(b7106 + -1), (\A b7108 \in 2..1 : TRUE)>> = [b7109 \in (TRUE => FALSE) |-> (-{x \in 1..3 : x > 1})])))
 ====
 
 (*--- recorded

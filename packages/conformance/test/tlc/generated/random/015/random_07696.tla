@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07696 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Cardinality(({b11854 : b11854 \in [a |-> 1, b |-> TRUE]} \cup UNION {2..1, {}})), b |-> (IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN (3 + -1) ELSE LET b11855 == 2147483647 IN [a |-> 1] \in {b11856 \in {<<>> : b11857 \in {2, 1, 3}} : [2147483647 EXCEPT ![{1, 2}] = b11856]})])
+Test == PrintT([a |-> Cardinality(({b11854 : b11854 \in [a |-> 1, b |-> TRUE]} \cup (UNION {2..1, {}}))), b |-> (IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN (3 + -1) ELSE LET b11855 == 2147483647 IN [a |-> 1] \in {b11856 \in {<<>> : b11857 \in {2, 1, 3}} : [2147483647 EXCEPT ![{1, 2}] = b11856]})])
 ====
 
 (*--- recorded

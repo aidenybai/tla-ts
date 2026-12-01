@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08782 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b13600 \in ([b13601 \in Nat |-> b13601] \cup <<1, 2147483647>>) : ((CHOOSE b13602 \in {x \in 1..3 : x > 1} : TRUE) = (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE))) \in {(CHOOSE b13603 \in UNION {SUBSET {1}, SUBSET {1}} : ([a |-> 1] = [a |-> 1])), ((CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE))[LET b13604 == 0 IN <<1>>]}))
+Test == PrintT(((CHOOSE b13600 \in ([b13601 \in Nat |-> b13601] \cup <<1, 2147483647>>) : ((CHOOSE b13602 \in {x \in 1..3 : x > 1} : TRUE) = (CHOOSE f \in [{1, 2} \cap {2} -> {1, 2} \ {1}] : TRUE))) \in {(CHOOSE b13603 \in (UNION {(SUBSET {1}), (SUBSET {1})}) : ([a |-> 1] = [a |-> 1])), ((CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE))[LET b13604 == 0 IN <<1>>]}))
 ====
 
 (*--- recorded

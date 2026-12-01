@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04620 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (((2 \div 1) \div (2147483647 * 1)) \in DOMAIN ([x \in 1..2 |-> x] @@ {x \in 1..3 : x > 1})) -> (Head(Tail(<<>>)) * SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0)) [] OTHER -> ((LET b7232 == -1 IN [a |-> 1] % (2 % 3)) % (Cardinality(2..1) * (0 \in {x \in 1..3 : x > 1}))))
+Test == PrintT(CASE (((2 \div 1) \div (2147483647 * 1)) \in (DOMAIN ([x \in 1..2 |-> x] @@ {x \in 1..3 : x > 1}))) -> (Head(Tail(<<>>)) * SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0)) [] OTHER -> ((LET b7232 == -1 IN [a |-> 1] % (2 % 3)) % (Cardinality(2..1) * (0 \in {x \in 1..3 : x > 1}))))
 ====
 
 (*--- recorded

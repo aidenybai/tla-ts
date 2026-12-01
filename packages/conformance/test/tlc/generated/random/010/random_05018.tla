@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05018 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (IF FALSE THEN -1 ELSE 3 * ([a |-> 1]).a), b |-> (\E b7807 \in ({1} \cap {1, 2}) : (<<1>> = [x \in 1..2 |-> x]))] EXCEPT !.a = Cardinality(((3 .. 2..1) \cap UNION {{x \in 1..3 : x > 1}, Nat}))])
+Test == PrintT([[a |-> (IF FALSE THEN -1 ELSE 3 * ([a |-> 1]).a), b |-> (\E b7807 \in ({1} \cap {1, 2}) : (<<1>> = [x \in 1..2 |-> x]))] EXCEPT !.a = Cardinality(((3 .. 2..1) \cap (UNION {{x \in 1..3 : x > 1}, Nat})))])
 ====
 
 (*--- recorded

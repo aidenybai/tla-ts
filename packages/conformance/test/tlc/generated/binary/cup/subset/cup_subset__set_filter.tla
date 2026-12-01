@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_subset__set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \cup ({x \in 1..3 : x > 1}))
+Test == PrintT(((SUBSET {1, 2})) \cup ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded

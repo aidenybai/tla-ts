@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__function_strings ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq ([x \in {"a", "b"} |-> x]))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq ([x \in {"a", "b"} |-> x]))
 ====
 
 (*--- recorded

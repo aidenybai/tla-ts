@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08433 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b13053 \in ((CHOOSE r \in [a : 1..2] : TRUE) \cup DOMAIN SelectSeq(<<1, 2>>, LAMBDA e : e > 0)) : ((CHOOSE b13054 \in {b13055 \in SUBSET {1} : TRUE} : ({1} = Nat)) \in [a |-> (b13053 + 2), b |-> (<<3, 1, 2>> = [x \in 1..2 |-> x])])})
+Test == PrintT({b13053 \in ((CHOOSE r \in [a : 1..2] : TRUE) \cup (DOMAIN SelectSeq(<<1, 2>>, LAMBDA e : e > 0))) : ((CHOOSE b13054 \in {b13055 \in (SUBSET {1}) : TRUE} : ({1} = Nat)) \in [a |-> (b13053 + 2), b |-> (<<3, 1, 2>> = [x \in 1..2 |-> x])])})
 ====
 
 (*--- recorded

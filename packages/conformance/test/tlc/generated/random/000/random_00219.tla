@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_00219 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (Cardinality((2..1 \cup {1})) :> Cardinality({-1, 2147483647})))
+Test == PrintT((DOMAIN (Cardinality((2..1 \cup {1})) :> Cardinality({-1, 2147483647}))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1}"
+  transcript: '| {1}'
 ---*)

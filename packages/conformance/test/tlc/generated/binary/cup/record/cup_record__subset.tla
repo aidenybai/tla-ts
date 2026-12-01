@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_record__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> 1, b |-> 2]) \cup (SUBSET {1, 2}))
+Test == PrintT(([a |-> 1, b |-> 2]) \cup ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

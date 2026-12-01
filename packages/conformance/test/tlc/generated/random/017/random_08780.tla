@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08780 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<([a |-> ([x \in Nat |-> x + 1])[2147483647], b |-> (\E b13597 \in {2, 1, 3} : FALSE)]).a, (({1, 0} \ (Nat \cap SUBSET {1})) \cup UNION {({} \ {1}), (SUBSET {1} \cap {})})>>)
+Test == PrintT(<<([a |-> ([x \in Nat |-> x + 1])[2147483647], b |-> (\E b13597 \in {2, 1, 3} : FALSE)]).a, (({1, 0} \ (Nat \cap (SUBSET {1}))) \cup (UNION {({} \ {1}), ((SUBSET {1}) \cap {})}))>>)
 ====
 
 (*--- recorded

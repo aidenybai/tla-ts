@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05383 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head(SubSeq(<<1>>, 7, 7)) .. [a |-> (1 - 2147483647), b |-> (1 = -1)]) \cup ({(-7) : b8320 \in (FALSE \ 2..1)} \cap UNION {[[x \in 1..2 |-> x] EXCEPT ![1] = 0], UNION {{1, 2}, {x \in 1..3 : x > 1}}})))
+Test == PrintT(((Head(SubSeq(<<1>>, 7, 7)) .. [a |-> (1 - 2147483647), b |-> (1 = -1)]) \cup ({(-7) : b8320 \in (FALSE \ 2..1)} \cap (UNION {[[x \in 1..2 |-> x] EXCEPT ![1] = 0], (UNION {{1, 2}, {x \in 1..3 : x > 1}})}))))
 ====
 
 (*--- recorded

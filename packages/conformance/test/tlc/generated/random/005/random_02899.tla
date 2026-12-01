@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02899 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b4589 == LET b4590 == Cardinality(UNION {SUBSET {1}, {1, 2}}) IN (([x \in 1..2 |-> x])[b4590] + (<<5, 6>> * b4590)) IN ((SortSeq(<<>>, LAMBDA p, q : p < q)).a % (CHOOSE b4591 \in {b4592 \in (1 :> 2) : FALSE} : (FALSE <=> TRUE))))
+Test == PrintT(LET b4589 == LET b4590 == Cardinality((UNION {(SUBSET {1}), {1, 2}})) IN (([x \in 1..2 |-> x])[b4590] + (<<5, 6>> * b4590)) IN ((SortSeq(<<>>, LAMBDA p, q : p < q)).a % (CHOOSE b4591 \in {b4592 \in (1 :> 2) : FALSE} : (FALSE <=> TRUE))))
 ====
 
 (*--- recorded

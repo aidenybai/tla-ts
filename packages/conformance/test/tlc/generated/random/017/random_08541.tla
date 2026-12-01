@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08541 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE (\E b13235 \in {b13236 : b13236 \in {1, 2}} : (<<1, 2>> = (1 :> 2))) -> (Head(FALSE) \div (3 + 1)) [] OTHER -> ((0 :> 1))[LET b13237 == 3 IN b13237] \in DOMAIN [b13238 \in DOMAIN <<5, 6>> |-> Cardinality(TRUE)]))
+Test == PrintT((CASE (\E b13235 \in {b13236 : b13236 \in {1, 2}} : (<<1, 2>> = (1 :> 2))) -> (Head(FALSE) \div (3 + 1)) [] OTHER -> ((0 :> 1))[LET b13237 == 3 IN b13237] \in (DOMAIN [b13238 \in (DOMAIN <<5, 6>>) |-> Cardinality(TRUE)])))
 ====
 
 (*--- recorded

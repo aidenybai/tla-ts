@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01219 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1957 \in ((CHOOSE b1958 \in {7, 2} : (FALSE \/ FALSE)) .. ((1..3 \ SUBSET {1}) \cap UNION {Nat, {2, 1, 3}})) |-> ([a |-> IF FALSE THEN b1957 ELSE b1957, b |-> ([x \in Nat |-> x + 1] = (1 :> 2))]).a])
+Test == PrintT([b1957 \in ((CHOOSE b1958 \in {7, 2} : (FALSE \/ FALSE)) .. ((1..3 \ (SUBSET {1})) \cap (UNION {Nat, {2, 1, 3}}))) |-> ([a |-> IF FALSE THEN b1957 ELSE b1957, b |-> ([x \in Nat |-> x + 1] = (1 :> 2))]).a])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08753 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((3 + 2147483647) * (7 * 1)) = ([a |-> 2147483647, b |-> FALSE]).a) \/ ({(TRUE)[7], ([a |-> 1, b |-> TRUE]).a} = (UNION {{1}, 1..3} \ (2147483647 .. 3)))))
+Test == PrintT(((((3 + 2147483647) * (7 * 1)) = ([a |-> 2147483647, b |-> FALSE]).a) \/ ({(TRUE)[7], ([a |-> 1, b |-> TRUE]).a} = ((UNION {{1}, 1..3}) \ (2147483647 .. 3)))))
 ====
 
 (*--- recorded

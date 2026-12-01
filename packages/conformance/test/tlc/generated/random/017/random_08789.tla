@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08789 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b13622 \in {b13623 : b13623 \in 2..1} : (b13622 < b13622)) \in ((7 .. 7) \cup {7, 1})) <=> (Head(Append(<<1, 2>>, 1)) \in ({0, 0} \ UNION {Nat, {}}))))
+Test == PrintT((((CHOOSE b13622 \in {b13623 : b13623 \in 2..1} : (b13622 < b13622)) \in ((7 .. 7) \cup {7, 1})) <=> (Head(Append(<<1, 2>>, 1)) \in ({0, 0} \ (UNION {Nat, {}})))))
 ====
 
 (*--- recorded

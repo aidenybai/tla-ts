@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03298 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~(Append(<<1>>, -1) = [b5244 \in 1..3 |-> 1])) /\ ((DOMAIN [a |-> 1, b |-> TRUE] = (3 .. 2)) \/ ((FALSE \/ FALSE) \/ ({1} = Nat)))))
+Test == PrintT(((~(Append(<<1>>, -1) = [b5244 \in 1..3 |-> 1])) /\ (((DOMAIN [a |-> 1, b |-> TRUE]) = (3 .. 2)) \/ ((FALSE \/ FALSE) \/ ({1} = Nat)))))
 ====
 
 (*--- recorded

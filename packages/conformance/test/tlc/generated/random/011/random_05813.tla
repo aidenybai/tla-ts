@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05813 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{Cardinality(1..3) : b8960 \in {2147483647, 2}}, ({1, 2} \cap ({x \in 1..3 : x > 1} \cap {2, 1, 3}))} \cap [[a |-> (FALSE \/ TRUE), b |-> ((1 :> 2) = 1)] EXCEPT !.a = ((0 - 1) % IF FALSE THEN 7 ELSE 1)]))
+Test == PrintT(((UNION {{Cardinality(1..3) : b8960 \in {2147483647, 2}}, ({1, 2} \cap ({x \in 1..3 : x > 1} \cap {2, 1, 3}))}) \cap [[a |-> (FALSE \/ TRUE), b |-> ((1 :> 2) = 1)] EXCEPT !.a = ((0 - 1) % IF FALSE THEN 7 ELSE 1)]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02779 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a, b |-> ((1..3 \ Nat) = UNION {Nat, {1}})] EXCEPT !.a = @ + (IF ({x \in 1..3 : x > 1} \cup 1..3) THEN Cardinality({2, 1, 3}) ELSE Cardinality({}) % Head(Len(<<1>>)))])
+Test == PrintT([[a |-> ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)).a, b |-> ((1..3 \ Nat) = (UNION {Nat, {1}}))] EXCEPT !.a = @ + (IF ({x \in 1..3 : x > 1} \cup 1..3) THEN Cardinality({2, 1, 3}) ELSE Cardinality({}) % Head(Len(<<1>>)))])
 ====
 
 (*--- recorded

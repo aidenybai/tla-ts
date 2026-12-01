@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09460 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b14695 \in ({(b14696 \div b14696) : b14696 \in (1..3 \ {1, 2})} \ {LET b14697 == 0 IN 1, (--1)}) : ((\A b14698 \in (3 \in SUBSET {1}) : (FALSE /\ TRUE)) <=> (((1 :> 2))[[a |-> 1, b |-> TRUE]] = (3 + 2)))))
+Test == PrintT((CHOOSE b14695 \in ({(b14696 \div b14696) : b14696 \in (1..3 \ {1, 2})} \ {LET b14697 == 0 IN 1, (--1)}) : ((\A b14698 \in (3 \in (SUBSET {1})) : (FALSE /\ TRUE)) <=> (((1 :> 2))[[a |-> 1, b |-> TRUE]] = (3 + 2)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09729 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<((-7) % <<1, 2>>), LET b15099 == Head(<<1>>) IN IF FALSE THEN b15099 ELSE b15099>> \o SubSeq(SelectSeq(Append(<<1>>, 0), LAMBDA e : e > 0), (CHOOSE b15100 \in {b15101 : b15101 \in {1, 2}} : (FALSE \/ FALSE)), (CHOOSE b15102 \in DOMAIN <<5, 6>> : (3 = b15102)))))
+Test == PrintT((<<((-7) % <<1, 2>>), LET b15099 == Head(<<1>>) IN IF FALSE THEN b15099 ELSE b15099>> \o SubSeq(SelectSeq(Append(<<1>>, 0), LAMBDA e : e > 0), (CHOOSE b15100 \in {b15101 : b15101 \in {1, 2}} : (FALSE \/ FALSE)), (CHOOSE b15102 \in (DOMAIN <<5, 6>>) : (3 = b15102)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00980 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1, b |-> TRUE]).a + (-1 \div 0)) .. ((CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE))[(1 + -1)]) \ {Head(SubSeq(<<3, 1, 2>>, b1574, b1574)) : b1574 \in DOMAIN [[x \in 1..2 |-> x] EXCEPT ![1] = 2]}))
+Test == PrintT((((([a |-> 1, b |-> TRUE]).a + (-1 \div 0)) .. ((CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE))[(1 + -1)]) \ {Head(SubSeq(<<3, 1, 2>>, b1574, b1574)) : b1574 \in (DOMAIN [[x \in 1..2 |-> x] EXCEPT ![1] = 2])}))
 ====
 
 (*--- recorded

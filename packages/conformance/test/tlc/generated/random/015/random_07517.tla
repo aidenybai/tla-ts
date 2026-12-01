@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07517 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b11580 \in ({(2147483647 + 1), CASE TRUE -> -1 [] OTHER -> 2147483647} \cup DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2))) |-> (-Cardinality({<<>> : b11581 \in SUBSET {1}}))])
+Test == PrintT([b11580 \in ({(2147483647 + 1), CASE TRUE -> -1 [] OTHER -> 2147483647} \cup (DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2)))) |-> (-Cardinality({<<>> : b11581 \in (SUBSET {1})}))])
 ====
 
 (*--- recorded

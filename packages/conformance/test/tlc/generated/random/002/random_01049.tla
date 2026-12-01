@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01049 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {Head(<<{1, 7}, ((1 :> 2))[2147483647]>>), [Tail(<<2, 1>>) EXCEPT !.a = @ + (Cardinality({2, 1, 3}) % (0 * 2147483647))]})
+Test == PrintT((UNION {Head(<<{1, 7}, ((1 :> 2))[2147483647]>>), [Tail(<<2, 1>>) EXCEPT !.a = @ + (Cardinality({2, 1, 3}) % (0 * 2147483647))]}))
 ====
 
 (*--- recorded

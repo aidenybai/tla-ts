@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07164 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((CHOOSE r \in [a : 2..1] : TRUE) => (<<>> = (1 :> 2))) <=> ((-1 * 1) = (3 * 1))) EXCEPT !.a = @ + CASE Cardinality(UNION {{1}, {2, 1, 3}}) -> Cardinality(DOMAIN <<5, 6>>) [] OTHER -> (-{b11013 : b11013 \in SUBSET {1}})])
+Test == PrintT([(((CHOOSE r \in [a : 2..1] : TRUE) => (<<>> = (1 :> 2))) <=> ((-1 * 1) = (3 * 1))) EXCEPT !.a = @ + CASE Cardinality((UNION {{1}, {2, 1, 3}})) -> Cardinality((DOMAIN <<5, 6>>)) [] OTHER -> (-{b11013 : b11013 \in (SUBSET {1})})])
 ====
 
 (*--- recorded

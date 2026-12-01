@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00257 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {{1, 2147483647}, UNION {7, {1, 2}}} = (\A b435 \in {b436 \in {x \in 1..3 : x > 1} : TRUE} : ({2, 1, 3} = SUBSET {1}))) \/ (LET b437 == CASE TRUE -> 7 [] OTHER -> 1 IN (3 * b437) < Head(Append(<<1, 2>>, 7)))))
+Test == PrintT((((UNION {{1, 2147483647}, (UNION {7, {1, 2}})}) = (\A b435 \in {b436 \in {x \in 1..3 : x > 1} : TRUE} : ({2, 1, 3} = (SUBSET {1})))) \/ (LET b437 == CASE TRUE -> 7 [] OTHER -> 1 IN (3 * b437) < Head(Append(<<1, 2>>, 7)))))
 ====
 
 (*--- recorded

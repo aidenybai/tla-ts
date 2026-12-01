@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE union_of_set_cup ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {1} \cup {2})
+Test == PrintT(UNION ({1} \cup {2}))
 ====
 
 (*--- recorded

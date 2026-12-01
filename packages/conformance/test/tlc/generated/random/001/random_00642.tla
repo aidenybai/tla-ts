@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00642 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (LET b1072 == (7 * -1) IN Cardinality(Nat) :> Cardinality(UNION {{x \in 1..3 : x > 1}, {2, 1, 3}})))
+Test == PrintT((DOMAIN (LET b1072 == (7 * -1) IN Cardinality(Nat) :> Cardinality((UNION {{x \in 1..3 : x > 1}, {2, 1, 3}})))))
 ====
 
 (*--- recorded
@@ -19,13 +19,13 @@ all:
   exit: 150
   transcript: |-
     | ***Parse Error***
-    |   Precedence conflict between ops * in block line 14, col 40 to line 14, col 40 of module random_00642 and -..
+    |   Precedence conflict between ops * in block line 14, col 41 to line 14, col 41 of module random_00642 and -..
     | Residual stack trace follows:
+    | ExtendableExpr starting at line 14, column 39.
+    | Expression starting at line 14, column 39.
     | ExtendableExpr starting at line 14, column 38.
     | Expression starting at line 14, column 38.
-    | ExtendableExpr starting at line 14, column 37.
-    | Expression starting at line 14, column 37.
-    | Definition starting at line 14, column 28.
+    | Definition starting at line 14, column 29.
     | Fatal errors while parsing TLA+ spec in file random_00642
     | In module random_00642
     | Could not parse module random_00642 from file random_00642.tla

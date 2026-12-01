@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08998 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((<<(0 * 7), ([a |-> 1]).a>> = [b13973 \in (SUBSET {1} \cap {2, 1, 3}) |-> Len(<<1, 2>>)]) => ((CHOOSE b13974 \in {b13975 : b13975 \in {}} : ({} = Nat)) = Cardinality({2 : b13976 \in Nat}))))
+Test == PrintT(((<<(0 * 7), ([a |-> 1]).a>> = [b13973 \in ((SUBSET {1}) \cap {2, 1, 3}) |-> Len(<<1, 2>>)]) => ((CHOOSE b13974 \in {b13975 : b13975 \in {}} : ({} = Nat)) = Cardinality({2 : b13976 \in Nat}))))
 ====
 
 (*--- recorded

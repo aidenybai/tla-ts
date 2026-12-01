@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05187 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len((<<3, 1, 2>> \o <<1>>)) * (CASE FALSE -> [a |-> 1] [] OTHER -> [x \in Nat |-> x + 1] - DOMAIN [x \in Nat |-> x + 1])) :> (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0] = [[a |-> 1] EXCEPT !.a = @ + 2147483647]) /\ (SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) = [[x \in 1..2 |-> x] EXCEPT ![7] = 3]))))
+Test == PrintT(((Len((<<3, 1, 2>> \o <<1>>)) * (CASE FALSE -> [a |-> 1] [] OTHER -> [x \in Nat |-> x + 1] - (DOMAIN [x \in Nat |-> x + 1]))) :> (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0] = [[a |-> 1] EXCEPT !.a = @ + 2147483647]) /\ (SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) = [[x \in 1..2 |-> x] EXCEPT ![7] = 3]))))
 ====
 
 (*--- recorded

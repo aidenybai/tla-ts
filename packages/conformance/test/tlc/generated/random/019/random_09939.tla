@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09939 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {[a |-> Len(<<1, 2>>), b |-> (\E b15461 \in {2, 1, 3} : FALSE)], (CHOOSE r \in [a : {1}] : TRUE)} \cap {Head((TRUE \/ TRUE)) : b15462 \in ((SUBSET {1} \ {1}) \cup (<<3, 1, 2>> \o <<3, 1, 2>>))}))
+Test == PrintT(((UNION {[a |-> Len(<<1, 2>>), b |-> (\E b15461 \in {2, 1, 3} : FALSE)], (CHOOSE r \in [a : {1}] : TRUE)}) \cap {Head((TRUE \/ TRUE)) : b15462 \in (((SUBSET {1}) \ {1}) \cup (<<3, 1, 2>> \o <<3, 1, 2>>))}))
 ====
 
 (*--- recorded

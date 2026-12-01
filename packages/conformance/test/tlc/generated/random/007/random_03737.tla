@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03737 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[CASE TRUE -> 2147483647 [] OTHER -> 0 EXCEPT !.a = @ + ((1 :> 2))[2]] EXCEPT !.a = Cardinality((SUBSET {1} \cup Nat))] EXCEPT !.a = @ + (-(Len(<<1>>) \div (3 - 3)))])
+Test == PrintT([[[CASE TRUE -> 2147483647 [] OTHER -> 0 EXCEPT !.a = @ + ((1 :> 2))[2]] EXCEPT !.a = Cardinality(((SUBSET {1}) \cup Nat))] EXCEPT !.a = @ + (-(Len(<<1>>) \div (3 - 3)))])
 ====
 
 (*--- recorded

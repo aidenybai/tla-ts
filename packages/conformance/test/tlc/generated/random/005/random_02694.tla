@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02694 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{} -> {0} \cup {1}] : TRUE) @@ [(CHOOSE f \in [{2, 1, 3} -> {}] : TRUE) EXCEPT ![[a |-> IF TRUE THEN SUBSET {1} ELSE 3, b |-> (TRUE => TRUE)]] = Head(Append(<<3, 1, 2>>, 7))]))
+Test == PrintT(((CHOOSE f \in [{} -> {0} \cup {1}] : TRUE) @@ [(CHOOSE f \in [{2, 1, 3} -> {}] : TRUE) EXCEPT ![[a |-> IF TRUE THEN (SUBSET {1}) ELSE 3, b |-> (TRUE => TRUE)]] = Head(Append(<<3, 1, 2>>, 7))]))
 ====
 
 (*--- recorded

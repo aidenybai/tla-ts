@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05694 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {({2, 1, 3} \cap {1}), ({x \in 1..3 : x > 1} \cup {2, 1, 3})}) < ((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE))[<<Len(<<>>), (7 + {1})>>]))
+Test == PrintT((Cardinality((UNION {({2, 1, 3} \cap {1}), ({x \in 1..3 : x > 1} \cup {2, 1, 3})})) < ((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE))[<<Len(<<>>), (7 + {1})>>]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09017 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality(SUBSET {1}) * (7 + 0)) * (LET b14008 == 1 IN 7 - (1 % 2147483647))) - Len(SortSeq(Append(<<1, 2>>, [x \in 1..2 |-> x]), LAMBDA p, q : p < q))))
+Test == PrintT((((Cardinality((SUBSET {1})) * (7 + 0)) * (LET b14008 == 1 IN 7 - (1 % 2147483647))) - Len(SortSeq(Append(<<1, 2>>, [x \in 1..2 |-> x]), LAMBDA p, q : p < q))))
 ====
 
 (*--- recorded

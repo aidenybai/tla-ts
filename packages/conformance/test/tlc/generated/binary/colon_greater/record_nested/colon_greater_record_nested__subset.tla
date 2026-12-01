@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_record_nested__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> [b |-> <<1>>]]) :> (SUBSET {1, 2}))
+Test == PrintT(([a |-> [b |-> <<1>>]]) :> ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ([a |-> [b |-> <<1>>]] :> {{}, {1}, {2}, {1, 2}})"
+  transcript: '| ([a |-> [b |-> <<1>>]] :> {{}, {1}, {2}, {1, 2}})'
 ---*)

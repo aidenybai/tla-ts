@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03174 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Len((CHOOSE r \in [a : {0} \cup {1}] : TRUE)) : b5056 \in (([a |-> 1] \div 3) .. ((1 :> 2))[2147483647])} \cap UNION {([a |-> 0, b |-> FALSE] \cup {3, -1}), ({{1}, 0} \cap ({x \in 1..3 : x > 1} \cup {1, 2}))}))
+Test == PrintT(({Len((CHOOSE r \in [a : {0} \cup {1}] : TRUE)) : b5056 \in (([a |-> 1] \div 3) .. ((1 :> 2))[2147483647])} \cap (UNION {([a |-> 0, b |-> FALSE] \cup {3, -1}), ({{1}, 0} \cap ({x \in 1..3 : x > 1} \cup {1, 2}))})))
 ====
 
 (*--- recorded

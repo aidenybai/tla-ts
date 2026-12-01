@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07965 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (((1..3 \ {x \in 1..3 : x > 1}) \cap (2..1 \ SUBSET {1})) = UNION {{b12291 : b12291 \in {}}, (FALSE \cap {x \in 1..3 : x > 1})}) -> LET b12292 == CASE (FALSE => TRUE) -> (2 * 2147483647) [] OTHER -> ((1 :> 2))[1] IN ([[a |-> 1] EXCEPT !.a = 7])[(3 * b12292)] [] OTHER -> LET b12293 == ([a |-> -1, b |-> TRUE]).a IN LET b12294 == LET b12295 == {x \in 1..3 : x > 1} IN b12293 IN (2 * b12294))
+Test == PrintT(CASE (((1..3 \ {x \in 1..3 : x > 1}) \cap (2..1 \ (SUBSET {1}))) = (UNION {{b12291 : b12291 \in {}}, (FALSE \cap {x \in 1..3 : x > 1})})) -> LET b12292 == CASE (FALSE => TRUE) -> (2 * 2147483647) [] OTHER -> ((1 :> 2))[1] IN ([[a |-> 1] EXCEPT !.a = 7])[(3 * b12292)] [] OTHER -> LET b12293 == ([a |-> -1, b |-> TRUE]).a IN LET b12294 == LET b12295 == {x \in 1..3 : x > 1} IN b12293 IN (2 * b12294))
 ====
 
 (*--- recorded

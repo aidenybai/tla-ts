@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07000 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(-1 + 2147483647), ([a |-> 1, b |-> TRUE] - 0)} \cup {CASE FALSE -> -1 [] OTHER -> b10725 : b10725 \in {b10726 : b10726 \in SUBSET {1}}}) \cap DOMAIN ((CHOOSE b10727 \in Nat : TRUE) :> ([a |-> 1, b |-> TRUE]).a)))
+Test == PrintT((({(-1 + 2147483647), ([a |-> 1, b |-> TRUE] - 0)} \cup {CASE FALSE -> -1 [] OTHER -> b10725 : b10725 \in {b10726 : b10726 \in (SUBSET {1})}}) \cap (DOMAIN ((CHOOSE b10727 \in Nat : TRUE) :> ([a |-> 1, b |-> TRUE]).a))))
 ====
 
 (*--- recorded

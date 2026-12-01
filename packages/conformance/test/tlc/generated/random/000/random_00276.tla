@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00276 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b467 \in {(Len(<<1, 2>>) \in (1..3 \cap Nat)), LET b468 == ({} \cap 1..3) IN (b468 - TRUE)} |-> (CHOOSE b469 \in (DOMAIN [x \in Nat |-> x + 1] \cup {b467, b467}) : (\A b470 \in (<<5, 6>> \cap Nat) : (FALSE => TRUE)))])
+Test == PrintT([b467 \in {(Len(<<1, 2>>) \in (1..3 \cap Nat)), LET b468 == ({} \cap 1..3) IN (b468 - TRUE)} |-> (CHOOSE b469 \in ((DOMAIN [x \in Nat |-> x + 1]) \cup {b467, b467}) : (\A b470 \in (<<5, 6>> \cap Nat) : (FALSE => TRUE)))])
 ====
 
 (*--- recorded

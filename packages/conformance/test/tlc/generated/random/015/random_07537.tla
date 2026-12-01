@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07537 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SortSeq(SubSeq(Tail(TRUE), DOMAIN [x \in 1..2 |-> x], (0 - 0)), LAMBDA p, q : p < q) EXCEPT ![1] = Cardinality(((2147483647 + 2) .. (7 + 0)))])
+Test == PrintT([SortSeq(SubSeq(Tail(TRUE), (DOMAIN [x \in 1..2 |-> x]), (0 - 0)), LAMBDA p, q : p < q) EXCEPT ![1] = Cardinality(((2147483647 + 2) .. (7 + 0)))])
 ====
 
 (*--- recorded

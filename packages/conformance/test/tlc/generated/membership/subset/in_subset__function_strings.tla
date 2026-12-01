@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_subset__function_strings ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([x \in {"a", "b"} |-> x]) \in (SUBSET {1, 2}))
+Test == PrintT(([x \in {"a", "b"} |-> x]) \in ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

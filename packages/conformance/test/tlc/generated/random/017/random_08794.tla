@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08794 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE f \in [2..1 -> 1..2] : TRUE) EXCEPT ![Len(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))] = Cardinality(({1, 2} \cap Nat))] < DOMAIN [b13628 \in {b13629 \in Nat : TRUE} |-> IF FALSE THEN b13628 ELSE 1]))
+Test == PrintT(([(CHOOSE f \in [2..1 -> 1..2] : TRUE) EXCEPT ![Len(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))] = Cardinality(({1, 2} \cap Nat))] < (DOMAIN [b13628 \in {b13629 \in Nat : TRUE} |-> IF FALSE THEN b13628 ELSE 1])))
 ====
 
 (*--- recorded

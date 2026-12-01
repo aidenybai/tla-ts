@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09429 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 :> -1) @@ ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])) @@ {b14635 \in UNION {{}, {1, 2}} : (Nat \subseteq {x \in 1..3 : x > 1})}) @@ (((7 + 0) - (<<5, 6>> @@ [x \in 1..2 |-> x])) :> (Head(<<5, 6>>) + Cardinality({x \in 1..3 : x > 1})))))
+Test == PrintT(((((0 :> -1) @@ ([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1])) @@ {b14635 \in (UNION {{}, {1, 2}}) : (Nat \subseteq {x \in 1..3 : x > 1})}) @@ (((7 + 0) - (<<5, 6>> @@ [x \in 1..2 |-> x])) :> (Head(<<5, 6>>) + Cardinality({x \in 1..3 : x > 1})))))
 ====
 
 (*--- recorded

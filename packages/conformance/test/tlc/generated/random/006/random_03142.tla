@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03142 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(((FALSE \/ TRUE) <=> (<<>> = <<5, 6>>)) .. (CHOOSE b5019 \in UNION {2..1, -1} : (TRUE => <<>>))), DOMAIN ((1 :> 2) @@ (CHOOSE f \in [2..1 -> {}] : TRUE))})
+Test == PrintT((UNION {(((FALSE \/ TRUE) <=> (<<>> = <<5, 6>>)) .. (CHOOSE b5019 \in (UNION {2..1, -1}) : (TRUE => <<>>))), (DOMAIN ((1 :> 2) @@ (CHOOSE f \in [2..1 -> {}] : TRUE)))}))
 ====
 
 (*--- recorded

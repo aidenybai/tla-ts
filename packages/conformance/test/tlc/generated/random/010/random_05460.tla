@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05460 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {(SortSeq(<<1, 2>>, LAMBDA p, q : p < q) \cap UNION {1..3, {1, 2}}), DOMAIN ((1 :> 2) @@ [a |-> 1])} = {((b8451 - 1) + (b8451 - 0)) : b8451 \in (UNION {{1, 2}, {x \in 1..3 : x > 1}} \cap UNION {{1, 2}, {}})}))
+Test == PrintT(((UNION {(SortSeq(<<1, 2>>, LAMBDA p, q : p < q) \cap (UNION {1..3, {1, 2}})), (DOMAIN ((1 :> 2) @@ [a |-> 1]))}) = {((b8451 - 1) + (b8451 - 0)) : b8451 \in ((UNION {{1, 2}, {x \in 1..3 : x > 1}}) \cap (UNION {{1, 2}, {}}))}))
 ====
 
 (*--- recorded

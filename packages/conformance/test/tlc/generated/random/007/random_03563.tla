@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03563 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b5630 \in (<<-1, 1>> \o (<<1, 2>> \o <<1>>)) |-> ((CHOOSE b5631 \in SUBSET {1} : FALSE) \div (b5630 \div b5630))] EXCEPT ![CASE (Cardinality(2..1) < Head(<<3, 1, 2>>)) -> IF (\E b5632 \in {1, 2} : TRUE) THEN [[a |-> 1] EXCEPT !.a = @ + 1] ELSE (-7) [] OTHER -> ((3 - 0) - (CHOOSE b5633 \in {1} : FALSE))] = ((CHOOSE f \in [1..2 -> {0} \cup {1}] : TRUE))[IF (TRUE <=> TRUE) THEN ([a |-> 1]).a ELSE Head(<<1, 2>>)]])
+Test == PrintT([[b5630 \in (<<-1, 1>> \o (<<1, 2>> \o <<1>>)) |-> ((CHOOSE b5631 \in (SUBSET {1}) : FALSE) \div (b5630 \div b5630))] EXCEPT ![CASE (Cardinality(2..1) < Head(<<3, 1, 2>>)) -> IF (\E b5632 \in {1, 2} : TRUE) THEN [[a |-> 1] EXCEPT !.a = @ + 1] ELSE (-7) [] OTHER -> ((3 - 0) - (CHOOSE b5633 \in {1} : FALSE))] = ((CHOOSE f \in [1..2 -> {0} \cup {1}] : TRUE))[IF (TRUE <=> TRUE) THEN ([a |-> 1]).a ELSE Head(<<1, 2>>)]])
 ====
 
 (*--- recorded

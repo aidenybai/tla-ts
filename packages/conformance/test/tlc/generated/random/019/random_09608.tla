@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09608 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(<<([a |-> 1]).a, CASE TRUE -> -1 [] OTHER -> 0>>) .. IF [[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1] EXCEPT !.a = (1 \div -1)] THEN (({1} \cup SUBSET {1}) = UNION {{x \in 1..3 : x > 1}, SUBSET {1}}) ELSE ((<<1>>).a - Head(<<>>))))
+Test == PrintT((Len(<<([a |-> 1]).a, CASE TRUE -> -1 [] OTHER -> 0>>) .. IF [[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1] EXCEPT !.a = (1 \div -1)] THEN (({1} \cup (SUBSET {1})) = (UNION {{x \in 1..3 : x > 1}, (SUBSET {1})})) ELSE ((<<1>>).a - Head(<<>>))))
 ====
 
 (*--- recorded

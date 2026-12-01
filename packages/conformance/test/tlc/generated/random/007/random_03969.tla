@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03969 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SortSeq(([<<1, 2>> EXCEPT ![1] = 7] \o Tail(<<1>>)), LAMBDA p, q : p < q) \o Append(SelectSeq([b6243 \in SUBSET {1} |-> 3], LAMBDA e : e > 0), [((1 :> 2) :> 1) EXCEPT ![(3 * 1)] = (-0)])))
+Test == PrintT((SortSeq(([<<1, 2>> EXCEPT ![1] = 7] \o Tail(<<1>>)), LAMBDA p, q : p < q) \o Append(SelectSeq([b6243 \in (SUBSET {1}) |-> 3], LAMBDA e : e > 0), [((1 :> 2) :> 1) EXCEPT ![(3 * 1)] = (-0)])))
 ====
 
 (*--- recorded

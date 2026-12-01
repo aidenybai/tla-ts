@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08584 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE) EXCEPT ![(({1, 2} \cup {1}) \cap UNION {{}, {2, 1, 3}})] = (CASE FALSE -> 3 [] OTHER -> 2 % (2147483647 \div 3))] @@ (CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE)))
+Test == PrintT(([(CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE) EXCEPT ![(({1, 2} \cup {1}) \cap (UNION {{}, {2, 1, 3}}))] = (CASE FALSE -> 3 [] OTHER -> 2 % (2147483647 \div 3))] @@ (CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE)))
 ====
 
 (*--- recorded

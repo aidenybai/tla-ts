@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_nat__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Nat) \cup (SUBSET {1, 2}))
+Test == PrintT((Nat) \cup ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

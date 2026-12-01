@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05062 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b7874 \in (\A b7875 \in ({} \ Nat) : (\A b7876 \in {x \in 1..3 : x > 1} : FALSE)) : {([a |-> 1, b |-> TRUE]).a, (-3)}} \cap UNION {({b7877 \in Nat : FALSE} \ UNION {{x \in 1..3 : x > 1}, (1 :> 2)}), {b7878 \in ({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1}) : (1..3 = {})}}))
+Test == PrintT(({b7874 \in (\A b7875 \in ({} \ Nat) : (\A b7876 \in {x \in 1..3 : x > 1} : FALSE)) : {([a |-> 1, b |-> TRUE]).a, (-3)}} \cap (UNION {({b7877 \in Nat : FALSE} \ (UNION {{x \in 1..3 : x > 1}, (1 :> 2)})), {b7878 \in ({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1}) : (1..3 = {})}})))
 ====
 
 (*--- recorded

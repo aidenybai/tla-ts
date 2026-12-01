@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01378 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b2197 \in (({1 : b2198 \in Nat} \cup (1..3 \cup Nat)) \cup ({1 : b2199 \in {2, 1, 3}} \ {b2200 \in SUBSET {1} : TRUE})) : (([a |-> b2197, b |-> TRUE] = [[a |-> 1] EXCEPT !.a = @ + b2197]) /\ ((\E b2201 \in {1} : FALSE) <=> (7 \in {x \in 1..3 : x > 1})))))
+Test == PrintT((\A b2197 \in (({1 : b2198 \in Nat} \cup (1..3 \cup Nat)) \cup ({1 : b2199 \in {2, 1, 3}} \ {b2200 \in (SUBSET {1}) : TRUE})) : (([a |-> b2197, b |-> TRUE] = [[a |-> 1] EXCEPT !.a = @ + b2197]) /\ ((\E b2201 \in {1} : FALSE) <=> (7 \in {x \in 1..3 : x > 1})))))
 ====
 
 (*--- recorded

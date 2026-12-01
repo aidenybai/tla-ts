@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03379 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (((-1 \div 0) % (CHOOSE b5359 \in {} : FALSE)) < LET b5360 == (-1 \div 2) IN (b5360 - <<>>)) -> LET b5361 == ((2147483647 \div 2) + (CHOOSE b5362 \in {} : TRUE)) IN [[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = (3 * b5361)] [] OTHER -> ((CHOOSE b5363 \in DOMAIN [x \in Nat |-> x + 1] : (\A b5364 \in 1..3 : TRUE)) * [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = ((1 :> 2))[2]]))
+Test == PrintT(CASE (((-1 \div 0) % (CHOOSE b5359 \in {} : FALSE)) < LET b5360 == (-1 \div 2) IN (b5360 - <<>>)) -> LET b5361 == ((2147483647 \div 2) + (CHOOSE b5362 \in {} : TRUE)) IN [[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = (3 * b5361)] [] OTHER -> ((CHOOSE b5363 \in (DOMAIN [x \in Nat |-> x + 1]) : (\A b5364 \in 1..3 : TRUE)) * [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = ((1 :> 2))[2]]))
 ====
 
 (*--- recorded

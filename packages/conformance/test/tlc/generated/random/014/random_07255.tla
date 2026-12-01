@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07255 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE f \in [{1} -> 1..2] : TRUE) @@ [(CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE) EXCEPT ![(-1 * 1)] = (7 + 2)]) @@ [b11163 \in ((CHOOSE r \in [a : 1..2] : TRUE) \cup (SUBSET {1} \cup {1})) |-> (((1 :> 2))[0] \div Cardinality(2..1))]))
+Test == PrintT((((CHOOSE f \in [{1} -> 1..2] : TRUE) @@ [(CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE) EXCEPT ![(-1 * 1)] = (7 + 2)]) @@ [b11163 \in ((CHOOSE r \in [a : 1..2] : TRUE) \cup ((SUBSET {1}) \cup {1})) |-> (((1 :> 2))[0] \div Cardinality(2..1))]))
 ====
 
 (*--- recorded

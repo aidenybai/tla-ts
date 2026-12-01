@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_nat__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Nat) @@ (UNION {{1}, {2}}))
+Test == PrintT((Nat) @@ ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

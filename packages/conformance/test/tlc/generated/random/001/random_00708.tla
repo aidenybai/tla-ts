@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00708 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b1175 \in ((({1} \cap {1, 2}) \cap (SUBSET {1} \ {1, 2})) \cup (({2, 1, 3} \cap [a |-> 1, b |-> TRUE]) \subseteq (1..3 \cap {x \in 1..3 : x > 1}))) : (\A b1176 \in (DOMAIN [x \in 1..2 |-> x] \cup ({x \in 1..3 : x > 1} \ TRUE)) : ({2147483647, 2} = ({1, 2} \cap {1})))})
+Test == PrintT({b1175 \in ((({1} \cap {1, 2}) \cap ((SUBSET {1}) \ {1, 2})) \cup (({2, 1, 3} \cap [a |-> 1, b |-> TRUE]) \subseteq (1..3 \cap {x \in 1..3 : x > 1}))) : (\A b1176 \in ((DOMAIN [x \in 1..2 |-> x]) \cup ({x \in 1..3 : x > 1} \ TRUE)) : ({2147483647, 2} = ({1, 2} \cap {1})))})
 ====
 
 (*--- recorded

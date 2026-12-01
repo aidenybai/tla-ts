@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01153 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = (Cardinality(UNION {SUBSET {1}, {}}) % CASE (FALSE \/ TRUE) -> (3 % 1) [] OTHER -> LET b1850 == 1 IN 2147483647)])
+Test == PrintT([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = (Cardinality((UNION {(SUBSET {1}), {}})) % CASE (FALSE \/ TRUE) -> (3 % 1) [] OTHER -> LET b1850 == 1 IN 2147483647)])
 ====
 
 (*--- recorded

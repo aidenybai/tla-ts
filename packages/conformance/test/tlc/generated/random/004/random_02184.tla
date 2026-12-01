@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_02184 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> LET b3446 == (2147483647 \div 7) IN (2 * b3446), b |-> (DOMAIN (1 :> 2) \subseteq ({} \cap {2, 1, 3}))]).a)
+Test == PrintT(([a |-> LET b3446 == (2147483647 \div 7) IN (2 * b3446), b |-> ((DOMAIN (1 :> 2)) \subseteq ({} \cap {2, 1, 3}))]).a)
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 613566756"
+  transcript: '| 613566756'
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09787 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (([b15193 \in [a |-> 1, b |-> TRUE] |-> 0] @@ UNION {1..3, {x \in 1..3 : x > 1}}) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE)))
+Test == PrintT((DOMAIN (([b15193 \in [a |-> 1, b |-> TRUE] |-> 0] @@ (UNION {1..3, {x \in 1..3 : x > 1}})) @@ (CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE))))
 ====
 
 (*--- recorded

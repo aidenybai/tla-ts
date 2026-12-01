@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05610 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (Cardinality((SUBSET {1} \cup {1, 2})) + (IF TRUE THEN -1 ELSE -1 * IF TRUE THEN [a |-> 1] ELSE 3)), b |-> (\E b8683 \in {b8684 \in ({1, 2} = {2, 1, 3}) : (TRUE => TRUE)} : (UNION {{2, 1, 3}, {}} = DOMAIN <<5, 6>>))])
+Test == PrintT([a |-> (Cardinality(((SUBSET {1}) \cup {1, 2})) + (IF TRUE THEN -1 ELSE -1 * IF TRUE THEN [a |-> 1] ELSE 3)), b |-> (\E b8683 \in {b8684 \in ({1, 2} = {2, 1, 3}) : (TRUE => TRUE)} : ((UNION {{2, 1, 3}, {}}) = (DOMAIN <<5, 6>>)))])
 ====
 
 (*--- recorded

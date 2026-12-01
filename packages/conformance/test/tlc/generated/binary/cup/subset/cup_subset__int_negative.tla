@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_subset__int_negative ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \cup (-3))
+Test == PrintT(((SUBSET {1, 2})) \cup (-3))
 ====
 
 (*--- recorded

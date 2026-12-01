@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02397 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(Append(SubSeq(<<>>, 2, 2147483647), CASE FALSE -> 1 [] OTHER -> 1)) \o (Cardinality(UNION {Nat, {2, 1, 3}}) = (CHOOSE b3796 \in ({1} \ {1}) : (TRUE => FALSE)))))
+Test == PrintT((Tail(Append(SubSeq(<<>>, 2, 2147483647), CASE FALSE -> 1 [] OTHER -> 1)) \o (Cardinality((UNION {Nat, {2, 1, 3}})) = (CHOOSE b3796 \in ({1} \ {1}) : (TRUE => FALSE)))))
 ====
 
 (*--- recorded

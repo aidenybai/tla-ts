@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05497 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b8498 \in 1..3 : FALSE) + Head(<<1, 2>>)) .. LET b8499 == (2147483647 \div 2147483647) IN Cardinality(7)) \cup DOMAIN [((1 :> 2) @@ [x \in Nat |-> x + 1]) EXCEPT ![(CHOOSE b8500 \in Nat : FALSE)] = (CHOOSE b8501 \in 2..1 : TRUE)]))
+Test == PrintT(((((CHOOSE b8498 \in 1..3 : FALSE) + Head(<<1, 2>>)) .. LET b8499 == (2147483647 \div 2147483647) IN Cardinality(7)) \cup (DOMAIN [((1 :> 2) @@ [x \in Nat |-> x + 1]) EXCEPT ![(CHOOSE b8500 \in Nat : FALSE)] = (CHOOSE b8501 \in 2..1 : TRUE)])))
 ====
 
 (*--- recorded

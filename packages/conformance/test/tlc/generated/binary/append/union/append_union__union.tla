@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_union__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(UNION {{1}, {2}}, UNION {{1}, {2}}))
+Test == PrintT(Append((UNION {{1}, {2}}), (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

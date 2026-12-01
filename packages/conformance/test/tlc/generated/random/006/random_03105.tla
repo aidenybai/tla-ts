@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03105 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) @@ (0 :> 2147483647)) @@ [(2147483647 :> 0) EXCEPT ![LET b4957 == 0 IN 7] = LET b4958 == 3 IN 1]) @@ [b4959 \in {(2 * b4960) : b4960 \in (SUBSET {1} \ {2, 1, 3})} |-> Len([<<3, 1, 2>> EXCEPT ![1] = 2])]))
+Test == PrintT((((([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) @@ (0 :> 2147483647)) @@ [(2147483647 :> 0) EXCEPT ![LET b4957 == 0 IN 7] = LET b4958 == 3 IN 1]) @@ [b4959 \in {(2 * b4960) : b4960 \in ((SUBSET {1}) \ {2, 1, 3})} |-> Len([<<3, 1, 2>> EXCEPT ![1] = 2])]))
 ====
 
 (*--- recorded

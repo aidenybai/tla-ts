@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE selectseq_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(UNION {{1}, {2}}, LAMBDA e : TRUE))
+Test == PrintT(SelectSeq((UNION {{1}, {2}}), LAMBDA e : TRUE))
 ====
 
 (*--- recorded

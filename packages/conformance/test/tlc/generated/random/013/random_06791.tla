@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06791 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((DOMAIN [x \in 1..2 |-> x] \ {b10417 : b10417 \in 2..1})) :> Head(SubSeq(Append(<<>>, 0), (-1 - 1), (SUBSET {1} \cup 1..3)))))
+Test == PrintT((Cardinality(((DOMAIN [x \in 1..2 |-> x]) \ {b10417 : b10417 \in 2..1})) :> Head(SubSeq(Append(<<>>, 0), (-1 - 1), ((SUBSET {1}) \cup 1..3)))))
 ====
 
 (*--- recorded

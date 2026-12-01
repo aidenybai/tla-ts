@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01130 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((([x \in 1..2 |-> x])[7] :> (-3)) @@ ((2147483647 % 2) :> (-2147483647))))
+Test == PrintT((DOMAIN ((([x \in 1..2 |-> x])[7] :> (-3)) @@ ((2147483647 % 2) :> (-2147483647)))))
 ====
 
 (*--- recorded

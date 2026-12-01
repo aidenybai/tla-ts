@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_union__tuple_mixed ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (UNION {{1}, {2}}), g : (<<1, "a", {TRUE}>>)])
+Test == PrintT([f : ((UNION {{1}, {2}})), g : (<<1, "a", {TRUE}>>)])
 ====
 
 (*--- recorded

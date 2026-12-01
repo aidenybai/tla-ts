@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04651 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b7277 \in ((LET b7278 == (1 :> 2) IN b7278 - [[x \in Nat |-> x + 1] EXCEPT ![3] = 2147483647]) .. (CASE [a |-> 1] -> 3 [] OTHER -> <<1>> + ((1 :> 2))[-1])) : ((-Head(<<3, 1, 2>>)) \in DOMAIN (<<5, 6>> @@ (1 :> 2)))))
+Test == PrintT((CHOOSE b7277 \in ((LET b7278 == (1 :> 2) IN b7278 - [[x \in Nat |-> x + 1] EXCEPT ![3] = 2147483647]) .. (CASE [a |-> 1] -> 3 [] OTHER -> <<1>> + ((1 :> 2))[-1])) : ((-Head(<<3, 1, 2>>)) \in (DOMAIN (<<5, 6>> @@ (1 :> 2))))))
 ====
 
 (*--- recorded

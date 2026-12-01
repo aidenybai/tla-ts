@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01161 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({b1858 \in ({b1859 : b1859 \in <<3, 1, 2>>} \ (Nat \cup 1..3)) : (\A b1860 \in DOMAIN <<5, 6>> : (\A b1861 \in FALSE : TRUE))}))
+Test == PrintT(Cardinality({b1858 \in ({b1859 : b1859 \in <<3, 1, 2>>} \ (Nat \cup 1..3)) : (\A b1860 \in (DOMAIN <<5, 6>>) : (\A b1861 \in FALSE : TRUE))}))
 ====
 
 (*--- recorded

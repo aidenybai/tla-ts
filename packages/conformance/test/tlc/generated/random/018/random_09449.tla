@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09449 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [b14665 \in DOMAIN (1 :> 2) |-> (7 % b14665)] \ UNION {{Head(<<>>), (CHOOSE f \in [1..2 -> 2..1] : TRUE)}, {(-7), ((1 :> 2))[3]}}))
+Test == PrintT(((DOMAIN [b14665 \in (DOMAIN (1 :> 2)) |-> (7 % b14665)]) \ (UNION {{Head(<<>>), (CHOOSE f \in [1..2 -> 2..1] : TRUE)}, {(-7), ((1 :> 2))[3]}})))
 ====
 
 (*--- recorded

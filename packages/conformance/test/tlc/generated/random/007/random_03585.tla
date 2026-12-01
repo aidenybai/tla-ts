@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03585 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b5653 == Cardinality(UNION {Nat, {1}}) IN (-(-<<5, 6>>)), (((CHOOSE f \in [2..1 -> 1..2] : TRUE) @@ ((1 :> 2) @@ [x \in 1..2 |-> x])))[((2 * 2147483647) \div (3 - 0))]})
+Test == PrintT({LET b5653 == Cardinality((UNION {Nat, {1}})) IN (-(-<<5, 6>>)), (((CHOOSE f \in [2..1 -> 1..2] : TRUE) @@ ((1 :> 2) @@ [x \in 1..2 |-> x])))[((2 * 2147483647) \div (3 - 0))]})
 ====
 
 (*--- recorded

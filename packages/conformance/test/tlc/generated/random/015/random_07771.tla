@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07771 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({IF (<<1>> = [x \in Nat |-> x + 1]) THEN Head(<<>>) ELSE (-1 - 7), CASE (\A b11987 \in [x \in Nat |-> x + 1] : FALSE) -> LET b11988 == 0 IN b11988 [] OTHER -> Len(<<>>)} \cup {b11989 \in (DOMAIN [x \in 1..2 |-> x] \cup ({1} \ 1..3)) : ((-b11989) = (TRUE).a)}))
+Test == PrintT(({IF (<<1>> = [x \in Nat |-> x + 1]) THEN Head(<<>>) ELSE (-1 - 7), CASE (\A b11987 \in [x \in Nat |-> x + 1] : FALSE) -> LET b11988 == 0 IN b11988 [] OTHER -> Len(<<>>)} \cup {b11989 \in ((DOMAIN [x \in 1..2 |-> x]) \cup ({1} \ 1..3)) : ((-b11989) = (TRUE).a)}))
 ====
 
 (*--- recorded

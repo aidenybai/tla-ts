@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08206 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Cardinality((DOMAIN [x \in 1..2 |-> x] \ (2 .. -1))), b |-> (\A b12697 \in {Cardinality(2..1) : b12698 \in {b12699 \in Nat : TRUE}} : ({b12700 \in {} : FALSE} = (2..1 \ {1, 2})))])
+Test == PrintT([a |-> Cardinality(((DOMAIN [x \in 1..2 |-> x]) \ (2 .. -1))), b |-> (\A b12697 \in {Cardinality(2..1) : b12698 \in {b12699 \in Nat : TRUE}} : ({b12700 \in {} : FALSE} = (2..1 \ {1, 2})))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06175 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b9499 \in ({b9500 \in 1..3 : FALSE} \cup ({x \in 1..3 : x > 1} \ {2, 1, 3})) : (({1, 2} .. 7) \subseteq (TRUE .. b9499))) < Cardinality(((CHOOSE b9501 \in SUBSET {1} : FALSE) .. (<<>>)[2]))))
+Test == PrintT(((CHOOSE b9499 \in ({b9500 \in 1..3 : FALSE} \cup ({x \in 1..3 : x > 1} \ {2, 1, 3})) : (({1, 2} .. 7) \subseteq (TRUE .. b9499))) < Cardinality(((CHOOSE b9501 \in (SUBSET {1}) : FALSE) .. (<<>>)[2]))))
 ====
 
 (*--- recorded

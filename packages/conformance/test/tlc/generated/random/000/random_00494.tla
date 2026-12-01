@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00494 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ({1 : b816 \in Nat} = [b817 \in Nat |-> 2]) THEN IF ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) THEN Head(<<3, 1, 2>>) ELSE LET b818 == -1 IN 1 ELSE ((CHOOSE b819 \in SUBSET {1} : TRUE) \div (<<1>>).a) \in ({b820 \in (2 .. 3) : ({x \in 1..3 : x > 1} \subseteq {1, 2})} \cup {Head(<<>>) : b821 \in {0, -1}})))
+Test == PrintT((IF ({1 : b816 \in Nat} = [b817 \in Nat |-> 2]) THEN IF ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) THEN Head(<<3, 1, 2>>) ELSE LET b818 == -1 IN 1 ELSE ((CHOOSE b819 \in (SUBSET {1}) : TRUE) \div (<<1>>).a) \in ({b820 \in (2 .. 3) : ({x \in 1..3 : x > 1} \subseteq {1, 2})} \cup {Head(<<>>) : b821 \in {0, -1}})))
 ====
 
 (*--- recorded

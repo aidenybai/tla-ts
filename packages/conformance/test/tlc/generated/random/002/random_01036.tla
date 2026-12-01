@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01036 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Head(Append(Append(SubSeq(<<3, 1, 2>>, 1, 2), (0 - 3)), Cardinality(({1, 2} \ SUBSET {1})))))
+Test == PrintT(Head(Append(Append(SubSeq(<<3, 1, 2>>, 1, 2), (0 - 3)), Cardinality(({1, 2} \ (SUBSET {1}))))))
 ====
 
 (*--- recorded

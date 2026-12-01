@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06048 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((({1, 2} \cup {}) \cap ({1} \ SUBSET {1})) \cup {([x \in Nat |-> x + 1] - b9318) : b9318 \in [[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]}), Len(SelectSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA e : e > 0))})
+Test == PrintT((UNION {((({1, 2} \cup {}) \cap ({1} \ (SUBSET {1}))) \cup {([x \in Nat |-> x + 1] - b9318) : b9318 \in [[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]}), Len(SelectSeq(SelectSeq(<<>>, LAMBDA e : e > 0), LAMBDA e : e > 0))}))
 ====
 
 (*--- recorded

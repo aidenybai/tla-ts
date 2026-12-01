@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02089 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b3327 \in {(1 - 2147483647), IF FALSE THEN 2 ELSE 2} : (\E b3328 \in {b3327 : b3329 \in 2..1} : ([a |-> 1] = [a |-> 1, b |-> TRUE]))} \cap DOMAIN ([b3330 \in 2..1 |-> b3330] @@ [[x \in Nat |-> x + 1] EXCEPT ![0] = 3])))
+Test == PrintT(({b3327 \in {(1 - 2147483647), IF FALSE THEN 2 ELSE 2} : (\E b3328 \in {b3327 : b3329 \in 2..1} : ([a |-> 1] = [a |-> 1, b |-> TRUE]))} \cap (DOMAIN ([b3330 \in 2..1 |-> b3330] @@ [[x \in Nat |-> x + 1] EXCEPT ![0] = 3]))))
 ====
 
 (*--- recorded

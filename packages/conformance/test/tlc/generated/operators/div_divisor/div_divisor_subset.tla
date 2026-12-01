@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE div_divisor_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(7 \div (SUBSET {1, 2}))
+Test == PrintT(7 \div ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

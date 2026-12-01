@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cross_set_of_records__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a : {1, 2}]) \X (UNION {{1}, {2}}))
+Test == PrintT(([a : {1, 2}]) \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {<<[a |-> 1], 1>>, <<[a |-> 1], 2>>, <<[a |-> 2], 1>>, <<[a |-> 2], 2>>}"
+  transcript: '| {<<[a |-> 1], 1>>, <<[a |-> 1], 2>>, <<[a |-> 2], 1>>, <<[a |-> 2], 2>>}'
 ---*)

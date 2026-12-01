@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05052 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b7859 \in UNION {[[a |-> 0, b |-> FALSE] EXCEPT !.a = Tail(<<1, 2>>)], {(1 + [a |-> 1]), (\A b7860 \in SUBSET {1} : FALSE)}} : ((CHOOSE r \in [a : 2..1] : TRUE) = [a |-> IF [a |-> 1, b |-> TRUE] THEN 3 ELSE 1, b |-> ([a |-> 1] = [a |-> 1, b |-> TRUE])])})
+Test == PrintT({b7859 \in (UNION {[[a |-> 0, b |-> FALSE] EXCEPT !.a = Tail(<<1, 2>>)], {(1 + [a |-> 1]), (\A b7860 \in (SUBSET {1}) : FALSE)}}) : ((CHOOSE r \in [a : 2..1] : TRUE) = [a |-> IF [a |-> 1, b |-> TRUE] THEN 3 ELSE 1, b |-> ([a |-> 1] = [a |-> 1, b |-> TRUE])])})
 ====
 
 (*--- recorded

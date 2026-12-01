@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02859 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4529 \in ({IF FALSE THEN b4530 ELSE 3 : b4530 \in UNION {1..3, Nat}} \ {(b4531 = -1) : b4531 \in (Nat \cap 2..1)}) |-> (Len(<<b4529, 7>>) \div Cardinality({b4532 \in SUBSET {1} : TRUE}))])
+Test == PrintT([b4529 \in ({IF FALSE THEN b4530 ELSE 3 : b4530 \in (UNION {1..3, Nat})} \ {(b4531 = -1) : b4531 \in (Nat \cap 2..1)}) |-> (Len(<<b4529, 7>>) \div Cardinality({b4532 \in (SUBSET {1}) : TRUE}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02730 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b4308 == LET b4309 == ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647] \div Len(<<1>>)) IN LET b4310 == LET b4311 == b4309 IN b4309 IN CASE TRUE -> b4310 [] OTHER -> b4310 IN Cardinality(({2, b4308} \cup DOMAIN [x \in Nat |-> x + 1])))
+Test == PrintT(LET b4308 == LET b4309 == ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647] \div Len(<<1>>)) IN LET b4310 == LET b4311 == b4309 IN b4309 IN CASE TRUE -> b4310 [] OTHER -> b4310 IN Cardinality(({2, b4308} \cup (DOMAIN [x \in Nat |-> x + 1]))))
 ====
 
 (*--- recorded

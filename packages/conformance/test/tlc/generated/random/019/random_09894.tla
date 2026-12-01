@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09894 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b15384 == ([b15385 \in 2..1 |-> b15385])[(2147483647 - 1)] IN Cardinality({b15386 \in {1, 2} : FALSE}) % (CHOOSE b15387 \in {LET b15388 == {1, 2} IN b15388, (-[x \in Nat |-> x + 1])} : (\A b15389 \in ({2, 1, 3} \ SUBSET {1}) : UNION {Nat, 1..3}))))
+Test == PrintT((LET b15384 == ([b15385 \in 2..1 |-> b15385])[(2147483647 - 1)] IN Cardinality({b15386 \in {1, 2} : FALSE}) % (CHOOSE b15387 \in {LET b15388 == {1, 2} IN b15388, (-[x \in Nat |-> x + 1])} : (\A b15389 \in ({2, 1, 3} \ (SUBSET {1})) : (UNION {Nat, 1..3})))))
 ====
 
 (*--- recorded

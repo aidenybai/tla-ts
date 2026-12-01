@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_int_negative ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION -3)
+Test == PrintT(UNION (-3))
 ====
 
 (*--- recorded

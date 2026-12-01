@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00643 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ((CHOOSE b1073 \in (TRUE => FALSE) : (FALSE /\ TRUE)) \in {(b1074 = 7) : b1074 \in (SUBSET {1} \ [x \in 1..2 |-> x])}) -> (CHOOSE b1075 \in (DOMAIN 2 \ (1..3 \ SUBSET {1})) : (~(FALSE \/ TRUE))) [] OTHER -> IF [[[a |-> 1] EXCEPT !.a = 7] EXCEPT !.a = @ + IF FALSE THEN 2 ELSE 2147483647] THEN IF (2..1 \subseteq 2..1) THEN Len(<<3, 1, 2>>) ELSE ([a |-> 1]).a ELSE IF (~FALSE) THEN CASE TRUE -> 3 [] OTHER -> 2 ELSE LET b1076 == 1 IN b1076)
+Test == PrintT(CASE ((CHOOSE b1073 \in (TRUE => FALSE) : (FALSE /\ TRUE)) \in {(b1074 = 7) : b1074 \in ((SUBSET {1}) \ [x \in 1..2 |-> x])}) -> (CHOOSE b1075 \in ((DOMAIN 2) \ (1..3 \ (SUBSET {1}))) : (~(FALSE \/ TRUE))) [] OTHER -> IF [[[a |-> 1] EXCEPT !.a = 7] EXCEPT !.a = @ + IF FALSE THEN 2 ELSE 2147483647] THEN IF (2..1 \subseteq 2..1) THEN Len(<<3, 1, 2>>) ELSE ([a |-> 1]).a ELSE IF (~FALSE) THEN CASE TRUE -> 3 [] OTHER -> 2 ELSE LET b1076 == 1 IN b1076)
 ====
 
 (*--- recorded

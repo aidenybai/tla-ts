@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03150 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) @@ (CHOOSE f \in [{1, 2} -> {1}] : TRUE)) \cap {([(1 :> 2) EXCEPT ![1] = 2] - (-7)), CASE (FALSE <=> 1) -> (2147483647 % 2147483647) [] OTHER -> CASE FALSE -> -1 [] OTHER -> 1}))
+Test == PrintT(((DOMAIN (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) @@ (CHOOSE f \in [{1, 2} -> {1}] : TRUE))) \cap {([(1 :> 2) EXCEPT ![1] = 2] - (-7)), CASE (FALSE <=> 1) -> (2147483647 % 2147483647) [] OTHER -> CASE FALSE -> -1 [] OTHER -> 1}))
 ====
 
 (*--- recorded

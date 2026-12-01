@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04764 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7437 \in {b7438 \in DOMAIN [b7439 \in {2, 1, 3} |-> b7439] : (\E b7440 \in DOMAIN [x \in 1..2 |-> x] : [[a |-> 1, b |-> TRUE] EXCEPT !.a = b7440])} |-> (((FALSE /\ TRUE) @@ (2 :> b7437)))[LET b7441 == (0 + -1) IN ([x \in 1..2 |-> x])[2147483647]]])
+Test == PrintT([b7437 \in {b7438 \in (DOMAIN [b7439 \in {2, 1, 3} |-> b7439]) : (\E b7440 \in (DOMAIN [x \in 1..2 |-> x]) : [[a |-> 1, b |-> TRUE] EXCEPT !.a = b7440])} |-> (((FALSE /\ TRUE) @@ (2 :> b7437)))[LET b7441 == (0 + -1) IN ([x \in 1..2 |-> x])[2147483647]]])
 ====
 
 (*--- recorded
@@ -19,5 +19,5 @@ all:
   exit: 10
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_04764 failed.
-    2215:0 TLC expected a boolean value, but did not find one. line 14, col 80 to line 14, col 162 of module random_04764
+    2215:0 TLC expected a boolean value, but did not find one. line 14, col 82 to line 14, col 166 of module random_04764
 ---*)

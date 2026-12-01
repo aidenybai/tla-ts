@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08447 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + Cardinality(SUBSET {1})] EXCEPT !.a = ((7 \div 2147483647) :> (0 - 0))] EXCEPT !.a = ((([x \in 1..2 |-> x] @@ <<5, 6>>))[(7 * 2)] - (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[(0 \div 0)])])
+Test == PrintT([[[[[a |-> 1] EXCEPT !.a = @ + -1] EXCEPT !.a = @ + Cardinality((SUBSET {1}))] EXCEPT !.a = ((7 \div 2147483647) :> (0 - 0))] EXCEPT !.a = ((([x \in 1..2 |-> x] @@ <<5, 6>>))[(7 * 2)] - (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[(0 \div 0)])])
 ====
 
 (*--- recorded

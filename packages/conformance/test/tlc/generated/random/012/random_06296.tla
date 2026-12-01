@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06296 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b9683 \in ({(2 - 3), IF FALSE THEN [a |-> 1, b |-> TRUE] ELSE 3} \ UNION {{(1 :> 2), -1}, ({1} \cap 2..1)}) : ({(7 * 1), ([a |-> 1]).a} \subseteq {(<<5, 6>>)[1], (-1 % b9683)})))
+Test == PrintT((\E b9683 \in ({(2 - 3), IF FALSE THEN [a |-> 1, b |-> TRUE] ELSE 3} \ (UNION {{(1 :> 2), -1}, ({1} \cap 2..1)})) : ({(7 * 1), ([a |-> 1]).a} \subseteq {(<<5, 6>>)[1], (-1 % b9683)})))
 ====
 
 (*--- recorded

@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_record ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION [a |-> 1, b |-> 2])
+Test == PrintT(UNION ([a |-> 1, b |-> 2]))
 ====
 
 (*--- recorded

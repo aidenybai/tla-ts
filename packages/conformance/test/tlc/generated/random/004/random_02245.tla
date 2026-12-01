@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02245 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (((-7) * Head(<<>>)) :> Len(SubSeq(<<3, 1, 2>>, TRUE, 7))))
+Test == PrintT((DOMAIN (((-7) * Head(<<>>)) :> Len(SubSeq(<<3, 1, 2>>, TRUE, 7)))))
 ====
 
 (*--- recorded

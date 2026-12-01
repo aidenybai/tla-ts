@@ -11,26 +11,16 @@ outcome: any
 ---*)
 ---- MODULE random_05735 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> ((1 - <<1, 2>>) + (<<1>> + 1)), b |-> (\E b8833 \in ({2, 1, 3} \ {1}) : (-1 \in 1..3))] EXCEPT !.a = Head(Append((SUBSET {1} \o <<>>), (-0)))])
+Test == PrintT([[a |-> ((1 - <<1, 2>>) + (<<1>> + 1)), b |-> (\E b8833 \in ({2, 1, 3} \ {1}) : (-1 \in 1..3))] EXCEPT !.a = Head(Append(((SUBSET {1}) \o <<>>), (-0)))])
 ====
 
 (*--- recorded
 all:
-  exit: 150
+  exit: 10
   transcript: |-
-    | ***Parse Error***
-    |   Precedence conflict between ops SUBSET in block line 14, col 138 to line 14, col 143 of module random_05735 and \o.
-    | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 145.
-    | Expression starting at line 14, column 138.
-    | ExtendableExpr starting at line 14, column 137.
-    | Expression starting at line 14, column 137.
-    | Optional Arguments starting at line 14, column 136.
-    | Fatal errors while parsing TLA+ spec in file random_05735
-    | In module random_05735
-    | Could not parse module random_05735 from file random_05735.tla
-    | *** Errors: 1
-    | In module random_05735
-    | Could not parse module random_05735 from file random_05735.tla
-    3002:1 Parsing or semantic analysis failed.
+    2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_05735 failed.
+    2154:0 Attempted to apply the operator overridden by the Java method
+    public static tlc2.value.impl.IntValue tlc2.module.Integers.Minus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),
+    but it produced the following error:
+    Cannot cast tlc2.value.impl.TupleValue to tlc2.value.impl.IntValue
 ---*)

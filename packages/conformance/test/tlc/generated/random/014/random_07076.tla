@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07076 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {(DOMAIN [x \in 1..2 |-> x] \ {b10869 : b10869 \in {}}), ({-1, 0} \ (SUBSET {1} \cup {}))} \ ({(b10870 \div 0) : b10870 \in (SUBSET {1} \cup Nat)} \cup {(2 \div 2147483647) : b10871 \in (2 .. 0)})))
+Test == PrintT(((UNION {((DOMAIN [x \in 1..2 |-> x]) \ {b10869 : b10869 \in {}}), ({-1, 0} \ ((SUBSET {1}) \cup {}))}) \ ({(b10870 \div 0) : b10870 \in ((SUBSET {1}) \cup Nat)} \cup {(2 \div 2147483647) : b10871 \in (2 .. 0)})))
 ====
 
 (*--- recorded

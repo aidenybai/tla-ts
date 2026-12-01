@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00436 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1] % -1) * ([a |-> 1, b |-> TRUE]).a) = (CHOOSE b712 \in DOMAIN [x \in 1..2 |-> x] : (TRUE => FALSE))) /\ (((1 + 0) .. (-1 * 2)) = (Cardinality(<<>>) % Cardinality(2..1)))))
+Test == PrintT((((([a |-> 1] % -1) * ([a |-> 1, b |-> TRUE]).a) = (CHOOSE b712 \in (DOMAIN [x \in 1..2 |-> x]) : (TRUE => FALSE))) /\ (((1 + 0) .. (-1 * 2)) = (Cardinality(<<>>) % Cardinality(2..1)))))
 ====
 
 (*--- recorded

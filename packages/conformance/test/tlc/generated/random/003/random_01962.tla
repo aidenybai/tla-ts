@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01962 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN ((CHOOSE f \in [{} -> 2..1] : TRUE) @@ SubSeq(<<>>, 0, -1)), {CASE ([a |-> 1] = [a |-> 1, b |-> TRUE]) -> LET b3100 == b3099 IN 1 [] OTHER -> (CHOOSE b3101 \in {x \in 1..3 : x > 1} : FALSE) : b3099 \in [[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647] EXCEPT !.a = (CHOOSE b3102 \in {x \in 1..3 : x > 1} : TRUE)]}})
+Test == PrintT((UNION {(DOMAIN ((CHOOSE f \in [{} -> 2..1] : TRUE) @@ SubSeq(<<>>, 0, -1))), {CASE ([a |-> 1] = [a |-> 1, b |-> TRUE]) -> LET b3100 == b3099 IN 1 [] OTHER -> (CHOOSE b3101 \in {x \in 1..3 : x > 1} : FALSE) : b3099 \in [[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647] EXCEPT !.a = (CHOOSE b3102 \in {x \in 1..3 : x > 1} : TRUE)]}}))
 ====
 
 (*--- recorded

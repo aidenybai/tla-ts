@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09494 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head((<<1>> \o <<1, 2>>)) % ((0 * [a |-> 1]) % (2 * 1))) = CASE ((1 \in {x \in 1..3 : x > 1}) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1])) -> Cardinality(DOMAIN <<5, 6>>) [] OTHER -> ((<<5, 6>>)[1] + (-1 + 0))))
+Test == PrintT(((Head((<<1>> \o <<1, 2>>)) % ((0 * [a |-> 1]) % (2 * 1))) = CASE ((1 \in {x \in 1..3 : x > 1}) /\ ([a |-> 1, b |-> TRUE] = [a |-> 1])) -> Cardinality((DOMAIN <<5, 6>>)) [] OTHER -> ((<<5, 6>>)[1] + (-1 + 0))))
 ====
 
 (*--- recorded

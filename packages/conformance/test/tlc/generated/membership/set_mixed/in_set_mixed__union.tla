@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_set_mixed__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \in ({1, "a"}))
+Test == PrintT(((UNION {{1}, {2}})) \in ({1, "a"}))
 ====
 
 (*--- recorded

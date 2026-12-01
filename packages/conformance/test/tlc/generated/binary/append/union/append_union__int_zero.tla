@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_union__int_zero ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(UNION {{1}, {2}}, 0))
+Test == PrintT(Append((UNION {{1}, {2}}), 0))
 ====
 
 (*--- recorded

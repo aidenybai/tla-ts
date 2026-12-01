@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06790 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head((Cardinality(1..3) \o SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))) : b10415 \in ((UNION {{1, 2}, 2..1} \cup {-1, 0}) \cup ({2147483647 : b10416 \in {x \in 1..3 : x > 1}} \cap DOMAIN [x \in 1..2 |-> x]))})
+Test == PrintT({Head((Cardinality(1..3) \o SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))) : b10415 \in (((UNION {{1, 2}, 2..1}) \cup {-1, 0}) \cup ({2147483647 : b10416 \in {x \in 1..3 : x > 1}} \cap (DOMAIN [x \in 1..2 |-> x])))})
 ====
 
 (*--- recorded

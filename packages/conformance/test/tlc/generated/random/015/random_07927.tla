@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07927 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b12240 \in (CHOOSE b12241 \in DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1]) : (((1 :> 2))[b12241] = (b12241 .. b12241))) : ((-(b12240 - 2)) < ((-1 % 3) - (3 * b12240)))))
+Test == PrintT((\E b12240 \in (CHOOSE b12241 \in (DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1])) : (((1 :> 2))[b12241] = (b12241 .. b12241))) : ((-(b12240 - 2)) < ((-1 % 3) - (3 * b12240)))))
 ====
 
 (*--- recorded

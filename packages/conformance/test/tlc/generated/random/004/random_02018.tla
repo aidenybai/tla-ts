@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02018 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE) EXCEPT ![((2147483647 * -1) - CASE TRUE -> <<3, 1, 2>> [] OTHER -> [a |-> 1])] = (CHOOSE b3200 \in ({x \in 1..3 : x > 1} \cup {2, 1, 3}) : (SUBSET {1} \subseteq {1, 2}))] @@ (((-{x \in 1..3 : x > 1}) :> Cardinality({1})) @@ [(3 :> 0) EXCEPT ![(CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE)] = LET b3201 == 1 IN b3201])))
+Test == PrintT(([(CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE) EXCEPT ![((2147483647 * -1) - CASE TRUE -> <<3, 1, 2>> [] OTHER -> [a |-> 1])] = (CHOOSE b3200 \in ({x \in 1..3 : x > 1} \cup {2, 1, 3}) : ((SUBSET {1}) \subseteq {1, 2}))] @@ (((-{x \in 1..3 : x > 1}) :> Cardinality({1})) @@ [(3 :> 0) EXCEPT ![(CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE)] = LET b3201 == 1 IN b3201])))
 ====
 
 (*--- recorded

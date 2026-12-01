@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05629 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b8700 \in (([a |-> 2, b |-> TRUE]).a .. (UNION {2..1, 2..1} \subseteq ({2, 1, 3} \ {2, 1, 3}))) : (~((b8700 = b8700) /\ (-1 < b8700)))})
+Test == PrintT({b8700 \in (([a |-> 2, b |-> TRUE]).a .. ((UNION {2..1, 2..1}) \subseteq ({2, 1, 3} \ {2, 1, 3}))) : (~((b8700 = b8700) /\ (-1 < b8700)))})
 ====
 
 (*--- recorded

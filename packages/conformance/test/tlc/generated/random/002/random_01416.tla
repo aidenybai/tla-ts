@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01416 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> LET b2255 == (CHOOSE b2256 \in {7 : b2257 \in 2..1} : (<<1>> = <<5, 6>>)) IN Cardinality({b2258 \in 2..1 : TRUE}), b |-> (Head(({1} \cup SUBSET {1})) = (IF FALSE THEN 2147483647 ELSE 2 \div Cardinality({2, 1, 3})))])
+Test == PrintT([a |-> LET b2255 == (CHOOSE b2256 \in {7 : b2257 \in 2..1} : (<<1>> = <<5, 6>>)) IN Cardinality({b2258 \in 2..1 : TRUE}), b |-> (Head(({1} \cup (SUBSET {1}))) = (IF FALSE THEN 2147483647 ELSE 2 \div Cardinality({2, 1, 3})))])
 ====
 
 (*--- recorded

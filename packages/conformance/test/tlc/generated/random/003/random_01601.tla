@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01601 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 1] \cup {(2147483647 % 7), (TRUE).a}), (Head(SortSeq(FALSE, LAMBDA p, q : p < q)) .. Head(((1 :> 2) @@ (1 :> 2))))})
+Test == PrintT((UNION {((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 1]) \cup {(2147483647 % 7), (TRUE).a}), (Head(SortSeq(FALSE, LAMBDA p, q : p < q)) .. Head(((1 :> 2) @@ (1 :> 2))))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04679 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b7314 == [[a |-> 1] EXCEPT !.a = @ + 2] IN (b7314 % b7314) \div (([a |-> 1, b |-> TRUE] % 2147483647) % (2147483647 + 0))) \in (DOMAIN (<<5, 6>> @@ <<5, 6>>) \cup {b7315 \in [[x \in Nat |-> x + 1] EXCEPT ![3] = [a |-> 1, b |-> TRUE]] : (TRUE /\ FALSE)})))
+Test == PrintT(((LET b7314 == [[a |-> 1] EXCEPT !.a = @ + 2] IN (b7314 % b7314) \div (([a |-> 1, b |-> TRUE] % 2147483647) % (2147483647 + 0))) \in ((DOMAIN (<<5, 6>> @@ <<5, 6>>)) \cup {b7315 \in [[x \in Nat |-> x + 1] EXCEPT ![3] = [a |-> 1, b |-> TRUE]] : (TRUE /\ FALSE)})))
 ====
 
 (*--- recorded

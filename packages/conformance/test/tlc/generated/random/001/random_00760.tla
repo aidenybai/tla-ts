@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00760 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> {Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), Cardinality({2, 1})}, b |-> ((CHOOSE b1245 \in UNION {{1}, -1} : ([a |-> 1, b |-> TRUE] = [a |-> 1])) \in {Len(<<1, 2>>), (CHOOSE b1246 \in {1, 2} : FALSE)})])
+Test == PrintT([a |-> {Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), Cardinality({2, 1})}, b |-> ((CHOOSE b1245 \in (UNION {{1}, -1}) : ([a |-> 1, b |-> TRUE] = [a |-> 1])) \in {Len(<<1, 2>>), (CHOOSE b1246 \in {1, 2} : FALSE)})])
 ====
 
 (*--- recorded

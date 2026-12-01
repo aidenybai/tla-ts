@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06409 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (-[[x \in Nat |-> x + 1] EXCEPT !.a = 2147483647]), b |-> (([a |-> 1, b |-> TRUE] = [a |-> 1]) /\ (TRUE <=> TRUE))] EXCEPT !.a = @ + (CHOOSE b9858 \in {(b9859 % b9859) : b9859 \in (Nat \ SUBSET {1})} : ((CHOOSE b9860 \in SUBSET {1} : TRUE) \in {b9861 \in 1..3 : TRUE}))])
+Test == PrintT([[a |-> (-[[x \in Nat |-> x + 1] EXCEPT !.a = 2147483647]), b |-> (([a |-> 1, b |-> TRUE] = [a |-> 1]) /\ (TRUE <=> TRUE))] EXCEPT !.a = @ + (CHOOSE b9858 \in {(b9859 % b9859) : b9859 \in (Nat \ (SUBSET {1}))} : ((CHOOSE b9860 \in (SUBSET {1}) : TRUE) \in {b9861 \in 1..3 : TRUE}))])
 ====
 
 (*--- recorded

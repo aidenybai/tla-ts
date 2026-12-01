@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04381 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-IF FALSE THEN 1 ELSE 2), ((<<5, 6>>)[0] + Head(<<>>))} \ DOMAIN [b6897 \in [b6898 \in 2147483647 |-> 1] |-> LET b6899 == b6897 IN b6897]))
+Test == PrintT(({(-IF FALSE THEN 1 ELSE 2), ((<<5, 6>>)[0] + Head(<<>>))} \ (DOMAIN [b6897 \in [b6898 \in 2147483647 |-> 1] |-> LET b6899 == b6897 IN b6897])))
 ====
 
 (*--- recorded

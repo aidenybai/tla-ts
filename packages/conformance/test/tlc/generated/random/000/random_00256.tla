@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00256 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Len(SortSeq((<<1, 2>> \o <<1>>), LAMBDA p, q : p < q)), b |-> (\E b433 \in UNION {({x \in 1..3 : x > 1} \cup (1 :> 2)), {b434 \in {2, 1, 3} : TRUE}} : ((b433 % 1) = (3 % 2)))])
+Test == PrintT([a |-> Len(SortSeq((<<1, 2>> \o <<1>>), LAMBDA p, q : p < q)), b |-> (\E b433 \in (UNION {({x \in 1..3 : x > 1} \cup (1 :> 2)), {b434 \in {2, 1, 3} : TRUE}}) : ((b433 % 1) = (3 % 2)))])
 ====
 
 (*--- recorded

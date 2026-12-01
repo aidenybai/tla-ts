@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04962 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(Tail(SubSeq(<<3, 1, 2>>, 3, 0)), IF (Nat \subseteq {}) THEN Cardinality(1) ELSE (CHOOSE b7723 \in 2..1 : FALSE)) = (({[a |-> 1] : b7724 \in 1..3} \cup DOMAIN (1 :> 2)) \cup {(b7725 \div 0) : b7725 \in {b7726 \in {2, 1, 3} : {1, 2}}})))
+Test == PrintT((Append(Tail(SubSeq(<<3, 1, 2>>, 3, 0)), IF (Nat \subseteq {}) THEN Cardinality(1) ELSE (CHOOSE b7723 \in 2..1 : FALSE)) = (({[a |-> 1] : b7724 \in 1..3} \cup (DOMAIN (1 :> 2))) \cup {(b7725 \div 0) : b7725 \in {b7726 \in {2, 1, 3} : {1, 2}}})))
 ====
 
 (*--- recorded

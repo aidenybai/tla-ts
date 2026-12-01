@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE function_set_subset__string_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(SUBSET {1, 2}) -> (STRING)])
+Test == PrintT([((SUBSET {1, 2})) -> (STRING)])
 ====
 
 (*--- recorded

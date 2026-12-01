@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04554 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b7138 \in DOMAIN [x \in 1..2 |-> x] : (b7138 \in Nat)) * Len(SubSeq(<<1>>, 3, 7))) :> Head(SelectSeq(SubSeq(<<3, 1, 2>>, 7, 3), LAMBDA e : e > 0))))
+Test == PrintT((((CHOOSE b7138 \in (DOMAIN [x \in 1..2 |-> x]) : (b7138 \in Nat)) * Len(SubSeq(<<1>>, 3, 7))) :> Head(SelectSeq(SubSeq(<<3, 1, 2>>, 7, 3), LAMBDA e : e > 0))))
 ====
 
 (*--- recorded

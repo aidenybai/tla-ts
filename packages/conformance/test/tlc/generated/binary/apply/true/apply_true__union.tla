@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_true__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((TRUE)[UNION {{1}, {2}}])
+Test == PrintT((TRUE)[(UNION {{1}, {2}})])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_true__union failed.
     A non-function (a Boolean value) was applied as a function.
-    line 14, col 16 to line 14, col 39 of module apply_true__union
+    line 14, col 16 to line 14, col 41 of module apply_true__union
 ---*)

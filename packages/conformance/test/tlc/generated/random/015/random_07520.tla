@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07520 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> IF FALSE THEN 2147483647 ELSE 0, b |-> (FALSE <=> FALSE)] EXCEPT !.a = @ + (-Cardinality(Nat))] EXCEPT !.a = @ + ([[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = (CHOOSE b11588 \in {1, 2} : TRUE)] \div Cardinality(UNION {{1, 2}, {2, 1, 3}}))])
+Test == PrintT([[[a |-> IF FALSE THEN 2147483647 ELSE 0, b |-> (FALSE <=> FALSE)] EXCEPT !.a = @ + (-Cardinality(Nat))] EXCEPT !.a = @ + ([[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = (CHOOSE b11588 \in {1, 2} : TRUE)] \div Cardinality((UNION {{1, 2}, {2, 1, 3}})))])
 ====
 
 (*--- recorded
