@@ -1404,11 +1404,18 @@ export const replayEnabled = (
   state: State | undefined,
   environment: Environment,
 ) => {
-  const found = () => {
-    throw ENABLED_FOUND;
-  };
   const node = environment.coverage?.current ?? -1;
-  const replay = createReplay(environment, "enabled", state, found, found);
+  const replay = createReplay(
+    environment,
+    "enabled",
+    state,
+    () => {
+      throw ENABLED_FOUND;
+    },
+    () => {
+      throw ENABLED_FOUND;
+    },
+  );
   const callStack = replay.callStack;
   const depth = callStack?.expressions.length ?? 0;
   try {

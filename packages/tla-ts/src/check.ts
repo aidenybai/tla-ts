@@ -740,9 +740,10 @@ const searchStates = (
     findSuccessorAction(state, (successor) =>
       successor.state.every((value, index) => isSameValue(value, next[index])),
     );
-  const rejectIncompleteInitialState = (partial: (Value | undefined)[]) => {
-    throw setExitCode(new TlaIllegalStateError([...partial]), EXIT_STATUS.error);
-  };
+  const replayCoveredInitialStates = (onState: (state: Value[]) => void) =>
+    replayInitialStates(coverageInits, environment, onState, (partial) => {
+      throw setExitCode(new TlaIllegalStateError([...partial]), EXIT_STATUS.error);
+    });
   const createReplayedStates = (tracing: Environment) => {
     const replayed = unstoredFingerprint ? [unstoredFingerprint] : [];
     const callStack = tracing.callStack;
@@ -1053,12 +1054,7 @@ const searchStates = (
     };
     rebuildInit(() => {
       if (coverage) {
-        replayInitialStates(
-          coverageInits,
-          environment,
-          onRebuiltState,
-          rejectIncompleteInitialState,
-        );
+        replayCoveredInitialStates(onRebuiltState);
         return;
       }
       if (spec.init === undefined) return;
@@ -1756,14 +1752,9 @@ const searchStates = (
       };
       if (coverage) {
         try {
-          replayInitialStates(
-            coverageInits,
-            environment,
-            (state) => {
-              if (onInitialState(state)) throw STOP_WALK;
-            },
-            rejectIncompleteInitialState,
-          );
+          replayCoveredInitialStates((state) => {
+            if (onInitialState(state)) throw STOP_WALK;
+          });
         } catch (error) {
           if (error !== STOP_WALK) throw error;
         }
