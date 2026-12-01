@@ -20,7 +20,7 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_03381 failed.
     Attempted to enumerate S \cup T when S:
-    3..2147483647 \cup {{}, {1}}
+    (3..2147483647) \cup ({{}, {1}})
     and T:
     TRUE
     are not both enumerable

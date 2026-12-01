@@ -20,7 +20,7 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_09939 failed.
     Attempted to enumerate S \cup T when S:
-    {{}, {1}} \ {1}
+    ({{}, {1}}) \ ({1})
     and T:
     <<3, 1, 2, 3, 1, 2>>
     are not both enumerable

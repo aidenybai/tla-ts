@@ -17,5 +17,5 @@ Test == PrintT([b5224 \in (((DOMAIN [x \in Nat |-> x + 1]) \ (UNION {2..1, {1}})
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b5224 \in Nat \ {1} \ {<<>>} |-> <expression line 14, col 148 to line 14, col 207 of module random_03286>]'
+  transcript: '| [b5224 \in (Nat \ ({1})) \ ({<<>>}) |-> <expression line 14, col 148 to line 14, col 207 of module random_03286>]'
 ---*)

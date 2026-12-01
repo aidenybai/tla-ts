@@ -19,5 +19,5 @@ all:
   exit: 10
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_04058 failed.
-    Attempted to apply EXCEPT construct to the value {1, 2} \ <<{1}, 7>>.
+    Attempted to apply EXCEPT construct to the value ({1, 2}) \ <<{1}, 7>>.
 ---*)

@@ -17,5 +17,5 @@ Test == PrintT([b7093 \in (([[a |-> 1, b |-> TRUE] EXCEPT !.a = -1] \ {2, 1}) \c
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b7093 \in [a |-> -1, b |-> TRUE] \ {1, 2} \cup {b7094 \in {b7095 \in 2 : <expression line 14, col 110 to line 14, col 114 of module random_04515> } : <expression line 14, col 120 to line 14, col 141 of module random_04515> } |-> <expression line 14, col 150 to line 14, col 346 of module random_04515>]'
+  transcript: '| [b7093 \in ([a |-> -1, b |-> TRUE] \ ({1, 2})) \cup ({b7094 \in {b7095 \in 2 : <expression line 14, col 110 to line 14, col 114 of module random_04515> } : <expression line 14, col 120 to line 14, col 141 of module random_04515> }) |-> <expression line 14, col 150 to line 14, col 346 of module random_04515>]'
 ---*)

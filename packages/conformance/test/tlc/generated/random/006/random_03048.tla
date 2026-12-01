@@ -17,5 +17,5 @@ Test == PrintT([b4847 \in ((UNION {(DOMAIN [x \in 1..2 |-> x]), {7, 2}}) \ ({b48
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b4847 \in {1, 2, 7} \ {1, 2} \cup {1} \cup {{}, {1}} |-> <expression line 14, col 138 to line 14, col 191 of module random_03048>]'
+  transcript: '| [b4847 \in ({1, 2, 7}) \ (({1, 2}) \cup (({1}) \cup ({{}, {1}}))) |-> <expression line 14, col 138 to line 14, col 191 of module random_03048>]'
 ---*)

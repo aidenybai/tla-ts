@@ -22,6 +22,6 @@ all:
     Attempted to enumerate S \cup T when S:
     TRUE
     and T:
-    {2, 3} \cup {{}, {1}}
+    ({2, 3}) \cup ({{}, {1}})
     are not both enumerable
 ---*)

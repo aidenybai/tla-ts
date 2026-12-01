@@ -17,5 +17,5 @@ Test == PrintT([b513 \in (({-1, 3} \cup (UNION {(SUBSET {1}), (SUBSET {1})})) \c
 (*--- recorded
 all:
   exit: 0
-  transcript: '| [b513 \in {-1, 3} \cup {{}, {1}} \cap {b514 \in <<>> \cap Nat : <expression line 14, col 113 to line 14, col 123 of module random_00307> } |-> <expression line 14, col 133 to line 14, col 251 of module random_00307>]'
+  transcript: '| [b513 \in (({-1, 3}) \cup ({{}, {1}})) \cap ({b514 \in <<>> \cap Nat : <expression line 14, col 113 to line 14, col 123 of module random_00307> }) |-> <expression line 14, col 133 to line 14, col 251 of module random_00307>]'
 ---*)
