@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { prove, type ProofObligation, type ProveOptions, TlaUnsupportedError } from "../../src";
 import { getObligations } from "../../src/obligations";
-import { encodeForBackend } from "../../src/prover/prove";
+import { encodeForBackend, proveOnHost } from "../../src/prover/prove";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getModuleLoader } from "./check-harness";
 
@@ -36,10 +37,6 @@ const encodeFixture = (name: string, obligationId: number) => {
   if (!obligation) throw new Error(`no obligation ${obligationId}`);
   return encodeForBackend(obligation, "smt", { caseErrors: 0 });
 };
-
-afterEach(() => {
-  vi.unstubAllEnvs();
-});
 
 describe("prove follows tlapm's default method", () => {
   it("proves what tlapm proves, with the prover tlapm used", async () => {
@@ -86,10 +83,12 @@ describe("prove follows tlapm's default method", () => {
   });
 
   it("needs tlapm on the PATH for the tlapm backend", async () => {
-    vi.stubEnv("PATH", "");
-    await expect(proveFixture("HourClock_proof", { backend: "tlapm" })).rejects.toThrow(
-      TlaUnsupportedError,
-    );
+    await expect(
+      proveOnHost(
+        { source: loadModule("HourClock_proof") ?? "", loadModule, backend: "tlapm" },
+        { environment: { PATH: "" }, temporaryDirectory: tmpdir() },
+      ),
+    ).rejects.toThrow(TlaUnsupportedError);
   });
 });
 
