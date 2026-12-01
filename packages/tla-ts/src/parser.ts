@@ -1648,14 +1648,17 @@ const parse = (
           return getOperatorApplication(token.text, parsePrefixOperand(token, 4, 15), location);
         case "SUBSET":
         case "UNION":
-        case "DOMAIN":
+        case "DOMAIN": {
           advance();
+          // Deviation from SANY 1.7.4: it gives SUBSET, UNION and DOMAIN precedence 10-13, not the documented 8-8 and 9-9, so it reads SUBSET 1..2 as (SUBSET 1)..2.
+          const precedence = token.text === "DOMAIN" ? 9 : 8;
           return {
             kind: "Apply",
             operator: token.text,
-            args: [parsePrefixOperand(token, 10, 13)],
+            args: [parsePrefixOperand(token, precedence, precedence)],
             location,
           };
+        }
       }
     }
     return parsePrimary(preceding);
