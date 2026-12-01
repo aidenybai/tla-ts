@@ -21,8 +21,10 @@ import { invertBits, shiftRight } from "./community-modules";
 import {
   getDefinitionLevel,
   isConstantLevel,
+  isEvaluatedAtStartup,
   isExpressionImpure,
   isImpureDefinition,
+  isNonconstant,
 } from "./dependencies";
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getLevel } from "./liveness";
@@ -2176,8 +2178,12 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
     }
     if (definition.params.length > 0) return unsupported();
     if (isConstantLevel(definition, program.environment)) {
-      // TLC evaluates a constant definition once, as it starts, but applies a lazy function, or
-      // tests a filter, as the search reads it, and runs its effects then.
+      // TLC evaluates a constant definition once, as it starts, and one that failed then again where
+      // it's used. It applies a lazy function, or tests a filter, as the search reads it, and runs
+      // its effects then.
+      if (startup === undefined && isEvaluatedAtStartup(definition, program.environment)) {
+        return unsupported();
+      }
       const value = startup ?? evaluateConstant(program, definition.body, new Map());
       if (!isSettledValue(value) && isImpureDefinition(definition, program.environment)) {
         return unsupported();
@@ -8631,6 +8637,7 @@ export const runTypedSearch = (
   runPasses(environment, (plains) => search(environment, check, plains));
 
 export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
+  !isNonconstant(expression, environment) &&
   !isExpressionImpure([expression], environment, "any") &&
   !isExpressionImpure([expression], environment, "replayed") &&
   runPasses(environment, (plains): unknown => {

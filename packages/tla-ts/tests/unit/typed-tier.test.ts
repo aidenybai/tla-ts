@@ -420,6 +420,28 @@ describe("typed tier matches TLC", () => {
     ]);
   });
 
+  it("evaluates a constant definition that failed as it started again where an assumption uses it, as TLC does", async () => {
+    const lines: string[] = [];
+    const result = await check({
+      source: readFileSync(join(FIXTURES, "FailedPrint.tla"), "utf8"),
+      config: readFileSync(join(FIXTURES, "FailedPrint.cfg"), "utf8"),
+      onPrint: (line) => lines.push(String(line)),
+    });
+    expect([lines, result.status, result.violation?.message]).toEqual([
+      ["1", "1", "1"],
+      "assumption-violation",
+      "Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 3, col 26 to line 3, col 47 of module FailedPrint",
+    ]);
+  });
+
+  it("reports TLC's error where an assumption reads a variable through a replaced operator", async () => {
+    const result = await checkFixture("StateAssumption", true);
+    expect([result.status, result.violation?.message]).toEqual([
+      "assumption-violation",
+      "In evaluation, the identifier x is either undefined or not an operator.\nline 7, col 9 to line 7, col 9 of module StateAssumption",
+    ]);
+  });
+
   it("reports TLC's error comparing a function on an interval with one on model values", async () => {
     const result = await checkFixture("MixedKeys", true);
     expect([result.status, result.failure?.message]).toEqual([
