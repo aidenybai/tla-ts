@@ -8412,7 +8412,7 @@ const compileSpec = (
       );
       return names.length === 0
         ? `(state, next) => { ${body} }`
-        : `(state, next, bound) => { const [${names.join(", ")}] = bound; ${body} }`;
+        : `(state, next, bound) => { ${names.map((name, index) => `const ${name} = bound[${index}];`).join(" ")} ${body} }`;
     }),
     ...stepPositions.map(
       (position) =>
