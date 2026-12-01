@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 
 interface ResultRootProps {
   isOpen: boolean;
-  isWide: boolean;
   children: ReactNode;
 }
 
@@ -15,7 +14,6 @@ const ResultRoot = (props: ResultRootProps) => (
     inert={!props.isOpen}
     className={cn(
       "absolute inset-y-0 right-0 z-20 flex w-88 max-w-full flex-col border-l bg-background text-sm transition-[translate,visibility] duration-200 ease-out motion-reduce:transition-none max-sm:w-full max-sm:border-l-0",
-      props.isWide && "sm:w-176",
       !props.isOpen && "invisible translate-x-full",
     )}
   >
@@ -54,16 +52,14 @@ const ResultBody = (props: ResultBodyProps) => (
 interface ResultSectionProps {
   title: string;
   count?: number;
-  action?: ReactNode;
   className?: string;
   children: ReactNode;
 }
 
 const ResultSection = (props: ResultSectionProps) => (
   <section className={cn("grid shrink-0 gap-2", props.className)}>
-    <header className="flex items-center gap-3">
-      <h3 className="mr-auto font-medium text-foreground">{props.title}</h3>
-      {props.action}
+    <header className="flex items-center justify-between gap-3">
+      <h3 className="font-medium text-foreground">{props.title}</h3>
       {props.count !== undefined && (
         <span className="text-muted-foreground tabular-nums">{props.count.toLocaleString()}</span>
       )}

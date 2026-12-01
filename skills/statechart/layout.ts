@@ -60,12 +60,12 @@ interface Cell {
   below: Cell[];
 }
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
 
-interface Box {
+export interface Box {
   left: number;
   right: number;
   top: number;
@@ -206,6 +206,95 @@ export const getCurve = (
 
 const getStepText = (curve: Curve) =>
   curve.isUp || curve.isSide ? `↑ ${curve.label}` : curve.label;
+
+const isOverlapping = (first: Box, second: Box) =>
+  first.left < second.right &&
+  second.left < first.right &&
+  first.top < second.bottom &&
+  second.top < first.bottom;
+
+export const getCurvePoints = (
+  upX: number,
+  upBottom: number,
+  lowX: number,
+  lowTop: number,
+  isUp: boolean,
+  lanes: number[],
+  isSide: boolean,
+) => {
+  if (isSide) return [{ x: (upX + lowX) / 2, y: Math.max(upBottom, lowTop) + 46 }];
+  const points: Point[] = [];
+  let lastX = upX;
+  let lastY = upBottom + (isUp ? 7 : 0);
+  const addCurve = (toX: number, toY: number) => {
+    const bend = (lastY + toY) / 2;
+    for (let step = 0; step <= CURVE_STEPS; step++) {
+      const along = step / CURVE_STEPS;
+      const rest = 1 - along;
+      points.push({
+        x: lastX * (rest ** 3 + 3 * rest ** 2 * along) + toX * (3 * rest * along ** 2 + along ** 3),
+        y: lastY * rest ** 3 + bend * 3 * rest * along + toY * along ** 3,
+      });
+    }
+    lastX = toX;
+    lastY = toY;
+  };
+  for (let index = 0; index < lanes.length; index += 3) {
+    addCurve(lanes[index], lanes[index + 1]);
+    for (let laneY = lanes[index + 1]; laneY < lanes[index + 2]; laneY += 12) {
+      points.push({ x: lanes[index], y: laneY });
+    }
+    lastY = lanes[index + 2];
+  }
+  addCurve(lowX, lowTop - (isUp ? 0 : 7));
+  return points;
+};
+
+export const getLabelBox = (
+  points: Point[],
+  width: number,
+  cards: Box[],
+  labels: Box[],
+  frames: Box[],
+  others: Point[][],
+) => {
+  const spots = LABEL_STOPS.flatMap((stop) => {
+    const point = points[Math.round(stop * (points.length - 1))];
+    return [
+      [0, 0],
+      [width / 2 + 8, 0],
+      [-width / 2 - 8, 0],
+      [0, -LABEL_HEIGHT_PX],
+      [0, LABEL_HEIGHT_PX],
+      [width / 2 + 8, -LABEL_HEIGHT_PX],
+      [-width / 2 - 8, LABEL_HEIGHT_PX],
+    ].map((shift): Box => ({
+      left: point.x + shift[0] - width / 2,
+      right: point.x + shift[0] + width / 2,
+      top: point.y + shift[1] - LABEL_HEIGHT_PX / 2,
+      bottom: point.y + shift[1] + LABEL_HEIGHT_PX / 2,
+    }));
+  });
+  const costs = spots.map(
+    (spot, index) =>
+      index +
+      (index % 7 === 0 ? 0 : 45) +
+      1000 * cards.filter((box) => isOverlapping(spot, box)).length +
+      1000 * labels.filter((box) => isOverlapping(spot, box)).length +
+      400 * frames.filter((box) => isOverlapping(spot, box)).length +
+      60 *
+        others.filter((other) =>
+          other.some(
+            (point) =>
+              point.x > spot.left - 3 &&
+              point.x < spot.right + 3 &&
+              point.y > spot.top - 2 &&
+              point.y < spot.bottom + 2,
+          ),
+        ).length,
+  );
+  return spots[costs.indexOf(Math.min(...costs))];
+};
 
 export const getChartLayout = (
   states: LayoutState[],
@@ -473,41 +562,10 @@ export const getChartLayout = (
       laneSpots,
       curve.isSide,
     );
-    const points: Point[] = [];
-    let lastX = upX;
-    let lastY = upBottom + (curve.isUp ? 7 : 0);
-    const addCurve = (toX: number, toY: number) => {
-      const bend = (lastY + toY) / 2;
-      for (let step = 0; step <= CURVE_STEPS; step++) {
-        const along = step / CURVE_STEPS;
-        const rest = 1 - along;
-        points.push({
-          x:
-            lastX * (rest ** 3 + 3 * rest ** 2 * along) +
-            toX * (3 * rest * along ** 2 + along ** 3),
-          y: lastY * rest ** 3 + bend * 3 * rest * along + toY * along ** 3,
-        });
-      }
-      lastX = toX;
-      lastY = toY;
-    };
-    for (let index = 0; index < laneSpots.length; index += 3) {
-      addCurve(laneSpots[index], laneSpots[index + 1]);
-      for (let laneY = laneSpots[index + 1]; laneY < laneSpots[index + 2]; laneY += 12) {
-        points.push({ x: laneSpots[index], y: laneY });
-      }
-      lastY = laneSpots[index + 2];
-    }
-    if (curve.isSide) points.push({ x: shape.labelX, y: shape.labelY });
-    else addCurve(lowX, lowTop - (curve.isUp ? 0 : 7));
+    const points = getCurvePoints(upX, upBottom, lowX, lowTop, curve.isUp, laneSpots, curve.isSide);
     return { curve, place, fromDx, toDx, laneSpots, shape, points };
   });
 
-  const isOverlapping = (first: Box, second: Box) =>
-    first.left < second.right &&
-    second.left < first.right &&
-    first.top < second.bottom &&
-    second.top < first.bottom;
   const cardBoxes = cells.map((cell): Box => ({
     left: cell.x - cell.width / 2 - 6,
     right: cell.x + cell.width / 2 + 6,
@@ -525,44 +583,17 @@ export const getChartLayout = (
     (first, second) => Number(second.curve.isOnBugPath) - Number(first.curve.isOnBugPath),
   )) {
     const width = getWidth(getStepText(route.curve), SMALL_PX) + 10;
-    const spots = LABEL_STOPS.flatMap((stop) => {
-      const point = route.points[Math.round(stop * (route.points.length - 1))];
-      return [
-        [0, 0],
-        [width / 2 + 8, 0],
-        [-width / 2 - 8, 0],
-        [0, -LABEL_HEIGHT_PX],
-        [0, LABEL_HEIGHT_PX],
-        [width / 2 + 8, -LABEL_HEIGHT_PX],
-        [-width / 2 - 8, LABEL_HEIGHT_PX],
-      ].map((shift): Box => ({
-        left: point.x + shift[0] - width / 2,
-        right: point.x + shift[0] + width / 2,
-        top: point.y + shift[1] - LABEL_HEIGHT_PX / 2,
-        bottom: point.y + shift[1] + LABEL_HEIGHT_PX / 2,
-      }));
-    });
-    const costs = spots.map(
-      (spot, index) =>
-        index +
-        (index % 7 === 0 ? 0 : 45) +
-        1000 * cardBoxes.filter((box) => isOverlapping(spot, box)).length +
-        1000 * [...labelBoxes.values()].filter((box) => isOverlapping(spot, box)).length +
-        400 * frameBoxes.filter((box) => isOverlapping(spot, box)).length +
-        60 *
-          routes.filter(
-            (other) =>
-              other !== route &&
-              other.points.some(
-                (point) =>
-                  point.x > spot.left - 3 &&
-                  point.x < spot.right + 3 &&
-                  point.y > spot.top - 2 &&
-                  point.y < spot.bottom + 2,
-              ),
-          ).length,
+    labelBoxes.set(
+      route.curve,
+      getLabelBox(
+        route.points,
+        width,
+        cardBoxes,
+        [...labelBoxes.values()],
+        frameBoxes,
+        routes.flatMap((other) => (other === route ? [] : [other.points])),
+      ),
     );
-    labelBoxes.set(route.curve, spots[costs.indexOf(Math.min(...costs))]);
   }
 
   const labelEdges = [...labelBoxes.values()];

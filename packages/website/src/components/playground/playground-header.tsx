@@ -11,6 +11,7 @@ import { useTheme } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad/;
 
@@ -57,6 +58,28 @@ export const PlaygroundSettings = () => {
         </DropdownMenu.Group>
       </DropdownMenu.Content>
     </DropdownMenu.Root>
+  );
+};
+
+const MODE_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
+
+export const PlaygroundMode = () => {
+  const mode = usePlaygroundView((view) => view.mode);
+  const setMode = usePlaygroundView((view) => view.setMode);
+  return (
+    <ToggleGroup.Root
+      label="View"
+      value={mode}
+      onValueChange={(value) => setMode(value === "statechart" ? "statechart" : "code")}
+      className="rounded-lg"
+    >
+      <ToggleGroup.Item value="code" className={MODE_ITEM_CLASS_NAME}>
+        Code
+      </ToggleGroup.Item>
+      <ToggleGroup.Item value="statechart" className={MODE_ITEM_CLASS_NAME}>
+        Statechart
+      </ToggleGroup.Item>
+    </ToggleGroup.Root>
   );
 };
 

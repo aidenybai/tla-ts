@@ -5,6 +5,7 @@ import { playgroundContext, usePlayground, usePlaygroundState } from "./playgrou
 import {
   PlaygroundFiles,
   PlaygroundHeader,
+  PlaygroundMode,
   PlaygroundRun,
   PlaygroundSettings,
 } from "./playground-header";
@@ -14,6 +15,7 @@ import {
   PlaygroundPanes,
   PlaygroundSource,
 } from "./playground-panes";
+import { PlaygroundChart, PlaygroundCode } from "./playground-chart";
 import { PlaygroundResult } from "./playground-result";
 
 const SHARED_SCRIPT = `if (/[#&](file|code)=/.test(location.hash)) document.documentElement.dataset.shared = "";`;
@@ -51,11 +53,14 @@ const PlaygroundWorkspace = (props: PartProps) => {
 export const Playground = {
   Root: PlaygroundRoot,
   Header: PlaygroundHeader,
+  Mode: PlaygroundMode,
   Settings: PlaygroundSettings,
   Files: PlaygroundFiles,
   Run: PlaygroundRun,
   Workspace: PlaygroundWorkspace,
   Result: PlaygroundResult,
+  Code: PlaygroundCode,
+  Chart: PlaygroundChart,
   Arrows: PlaygroundArrows,
   Panes: PlaygroundPanes,
   Source: PlaygroundSource,
