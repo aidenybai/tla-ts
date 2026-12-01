@@ -8564,9 +8564,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const [takers, enabledTakers] = getStepTakers(atoms, check.actions, environment);
   const isTakingSteps = takers.some((taken) => taken.length > 0);
   const stepAtoms = getStepAtoms(check.liveness ?? []);
-  const stepPositions = atoms.flatMap((atom, position) =>
-    stepAtoms.has(atom) && takers[position].length === 0 ? [position] : [],
-  );
+  const stepPositions = atoms.flatMap((atom, position) => (stepAtoms.has(atom) ? [position] : []));
   const compiled = compileSpec(
     program,
     check,
@@ -8574,15 +8572,12 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     stepPositions,
     isTakingSteps ? actions : undefined,
   );
-  const takerPositions = takers.map((taken) => taken.map((action) => actions.indexOf(action)));
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
       position: taker.position,
       changes: compiled.liveChanges[atoms.indexOf(taker.atom)],
     })),
   );
-  const takenSteps = new Map<Plain[], number[]>();
-  const liveActions: number[] = [];
   const enabled = new Uint8Array(atoms.length);
   let isTaken = false;
   const readers = new Map<Type, PlainReader>();
@@ -8793,17 +8788,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       check.liveness,
       {
         holds: (position, state, next) => {
-          const taken = takerPositions[position];
-          if (isTaken && state === expanding.state && taken.length > 0) {
-            const kind = atoms[position].kind;
-            if (kind === "Enabled") return enabled[position] === 1;
-            const steps = takenSteps.get(next);
-            if (kind === "Action" && steps) {
-              return (
-                compiled.liveChanges[position](state, next) &&
-                steps.some((action) => taken.includes(action))
-              );
-            }
+          if (isTaken && state === expanding.state && takers[position].length > 0) {
+            return enabled[position] === 1;
           }
           const binding = compiled.liveBindings[position];
           return compiled.liveAtoms[binding.template](state, next, binding.bound);
@@ -8895,10 +8881,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
     if (isViolated) violations.push({ state: successor, queued: distinct - expanding.index - 1 });
-    if (live && index !== -1) {
-      liveSuccessors.push({ index, state: successor });
-      liveActions.push(compiled.taken[0]);
-    }
+    if (live && index !== -1) liveSuccessors.push({ index, state: successor });
   };
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
@@ -8951,7 +8934,6 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     expansion.successors = 0;
     expansion.newStates = 0;
     liveSuccessors.length = 0;
-    liveActions.length = 0;
     enabled.fill(0);
     compiled.next(state, onSuccessor);
     const isPeriodic = check.livenessCheck === "default";
@@ -8973,20 +8955,9 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     }
     const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
     if (isDeadlocked && isPeriodic && live?.findViolation()) deopt();
-    if (isTakingSteps) {
-      const indexSteps = new Map<number, number[]>();
-      for (let position = 0; position < liveSuccessors.length; position++) {
-        const successor = liveSuccessors[position];
-        const steps = indexSteps.get(successor.index) ?? [];
-        steps.push(liveActions[position]);
-        indexSteps.set(successor.index, steps);
-        takenSteps.set(successor.state, steps);
-      }
-    }
     isTaken = isTakingSteps;
     const isLiveViolated = live?.addState(index, state, liveSuccessors);
     isTaken = false;
-    takenSteps.clear();
     if (isLiveViolated) deopt();
     if (isDeadlocked) {
       return getResult(statistics.distinct - index - 1, {

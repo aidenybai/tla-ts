@@ -64,7 +64,6 @@ interface Expansion {
   state: Value[] | undefined;
   isTaken: boolean;
   enabled: Uint8Array;
-  steps: Map<Value[], SpecAction[]>;
 }
 
 export interface EnabledTaker {
@@ -469,9 +468,7 @@ export const getStepTakers = (
 ): [SpecAction[][], Map<SpecAction, EnabledTaker[]>] => {
   const takers = liveAtoms.map((): SpecAction[] => []);
   const enabledTakers = new Map<SpecAction, EnabledTaker[]>();
-  for (let position = 0; position < liveAtoms.length; position++) {
-    const atom = liveAtoms[position];
-
+  for (const atom of liveAtoms) {
     const enabled = atom.kind === "Action" ? atom.enabled : undefined;
     const step = enabled?.step;
     if (
@@ -488,7 +485,6 @@ export const getStepTakers = (
     }
     const called = findCallActions(atom.expression, atom.scope, actions, environment);
     const enabledPosition = liveAtoms.indexOf(enabled);
-    takers[position] = called;
     if (
       enabledPosition === -1 ||
       called.some((action) => hasLateBranches(action.expression, environment))
@@ -524,7 +520,6 @@ export const createLivenessChecker = (
     state: undefined,
     isTaken: false,
     enabled: new Uint8Array(liveAtoms.length),
-    steps: new Map(),
   };
   const startExpansion = (state: Value[]) => {
     if (expansion.state === state) return;
@@ -536,16 +531,8 @@ export const createLivenessChecker = (
     {
       holds: (position, state, next) => {
         const atom = liveAtoms[position];
-        const taken = takers[position];
-        if (expansion.isTaken && state === expansion.state && taken.length > 0) {
-          if (atom.kind === "Enabled") return expansion.enabled[position] === 1;
-          const steps = expansion.steps.get(next);
-          if (atom.kind === "Action" && steps) {
-            return (
-              !isUnchangedStep(atom, state, next, environment) &&
-              steps.some((action) => taken.includes(action))
-            );
-          }
+        if (expansion.isTaken && state === expansion.state && takers[position].length > 0) {
+          return expansion.enabled[position] === 1;
         }
         return atom.kind === "Action"
           ? tracing.atoms.holdsAction(atom, state, next)
@@ -586,23 +573,10 @@ export const createLivenessChecker = (
         isExpanded &&
         replay === undefined &&
         successors.every((successor) => successor.action !== undefined);
-      if (expansion.isTaken) {
-        const indexSteps = new Map<number, SpecAction[]>();
-        for (const successor of successors) {
-          const steps = indexSteps.get(successor.index) ?? [];
-          indexSteps.set(successor.index, [
-            ...steps,
-            ...(successor.action ? [successor.action] : []),
-          ]);
-        }
-        for (const successor of successors)
-          expansion.steps.set(successor.state, indexSteps.get(successor.index) ?? []);
-      }
       const result = traceWith(replay, () =>
         graph.addState(index, state, successors, replay !== undefined),
       );
       expansion.isTaken = false;
-      expansion.steps.clear();
       return result;
     },
     isTakingSteps: takers.some((taken) => taken.length > 0),

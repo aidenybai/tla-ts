@@ -1187,4 +1187,27 @@ describe("a fair action that Next splits into matches TLC", () => {
       ["7.37-7.37", "4.6-4.45", "4.6-4.15", "4.20-4.45"],
     ]);
   });
+
+  it.each([
+    ["A1", "a step another action took", "A1 \\/ A2"],
+    ["Next", "a step it took past a disjunct", "IF TRUE THEN A1 \\/ A2 ELSE FALSE"],
+  ])(
+    "evaluates the fair action %s on %s and fails where TLC's comparison does",
+    async (fair, _step, next) => {
+      const result = await checkFair(
+        `VARIABLES n, b\nvars == <<n, b>>\nA1 == n < 2 /\\ n' = n + 1 /\\ UNCHANGED b\nA2 == n < 2 /\\ n' = n + 1 /\\ b' = <<0, 0>>\nNext == ${next}\nSpec == n = 0 /\\ b = <<0, "a">> /\\ [][Next]_vars /\\ WF_vars(${fair})\nProp == <>(n = 2)`,
+      );
+      expect([
+        result.failure?.message,
+        result.failure?.exitCode,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual([
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of string "a" with non-string:\n0',
+        255,
+        3,
+        3,
+      ]);
+    },
+  );
 });
