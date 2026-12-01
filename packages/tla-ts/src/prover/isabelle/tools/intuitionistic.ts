@@ -92,8 +92,8 @@ const remdupsTac = (limits: Limits): GoalTactic =>
 
 const stepTac = (context: IntuitionisticContext): GoalTactic => {
   const limits = context.limits;
-  const biresTac = (match: boolean, netpair: NetPair<ContextRule>) =>
-    biresolutionFromNetsTac(limits, orderRules, match, netpair);
+  const biresTac = (isMatch: boolean, netpair: NetPair<ContextRule>) =>
+    biresolutionFromNetsTac(limits, orderRules, isMatch, netpair);
   const safeStepTac = thenAllNew(
     orElseGoal(eqAssumeTac, biresTac(true, context.safeRules)),
     remdupsTac(limits),

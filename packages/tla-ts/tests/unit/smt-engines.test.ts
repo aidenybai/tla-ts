@@ -318,7 +318,7 @@ describe("the SAT solver searches as Z3's does", () => {
   it("restarts on Z3's Luby sequence, so the model is the one Z3 finds", () => {
     expect(
       run([
-        ...LUBY_MODEL.map((_, index) => `(declare-const x${index} Bool)`),
+        ...LUBY_MODEL.map((_value, index) => `(declare-const x${index} Bool)`),
         ...LUBY_CLAUSES.map(
           (clause) =>
             `(assert (or ${clause.map((literal) => (literal < 0 ? `(not ${getName(literal)})` : getName(literal))).join(" ")}))`,

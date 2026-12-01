@@ -451,9 +451,9 @@ it.each([
   ["C", "CONSTANT C <- Lit", "A(1) line 9, col 9 to line 9, col 49 of module M"],
 ])(
   "splits Next == A(%s) by the level SANY gives the declaration the model replaces, as TLC's Tool does",
-  async (arg, constants, label) => {
+  async (argument, constants, label) => {
     const result = await check({
-      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT C\nVARIABLE x\nInit == x = 0\nDef == x\nAlt == 1\nLit == IF FALSE THEN x ELSE 1\nA(p) == x < 1 /\\ x' = x + 1 /\\ PrintT(<<"A", p>>)\nNext == A(${arg})\nInv == x < 1\n====`,
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT C\nVARIABLE x\nInit == x = 0\nDef == x\nAlt == 1\nLit == IF FALSE THEN x ELSE 1\nA(p) == x < 1 /\\ x' = x + 1 /\\ PrintT(<<"A", p>>)\nNext == A(${argument})\nInv == x < 1\n====`,
       config: `${constants}\nINIT Init\nNEXT Next\nINVARIANT Inv`,
       onPrint: () => {},
     });

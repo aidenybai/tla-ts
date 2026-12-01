@@ -411,22 +411,22 @@ export const parseTheory = (text: string): TheoryText => {
   const method5 = (): MethodText => {
     if (!isSymbol("(")) return { kind: "source", name: methodName(), args: [] };
     position += 1;
-    const text = method0();
+    const nestedText = method0();
     expectSymbol(")");
-    return text;
+    return nestedText;
   };
   const method4 = (): MethodText => {
-    const text = method5();
+    const nestedText = method5();
     if (isSymbol("?")) {
       position += 1;
-      return { kind: "try", texts: [text] };
+      return { kind: "try", texts: [nestedText] };
     }
     if (isSymbol("+")) {
       position += 1;
-      return { kind: "repeat1", texts: [text] };
+      return { kind: "repeat1", texts: [nestedText] };
     }
     if (isSymbol("[")) throw new TlaIsabelleError("ERROR", "Unsupported method combinator: [");
-    return text;
+    return nestedText;
   };
   const method3 = (): MethodText => {
     if (isSymbol("(")) return method4();
@@ -453,9 +453,9 @@ export const parseTheory = (text: string): TheoryText => {
   };
   const method2 = () => enumeration(",", "then", method3);
   const method1 = () => {
-    const text = method2();
+    const nestedText = method2();
     if (isSymbol(";")) throw new TlaIsabelleError("ERROR", "Unsupported method combinator: ;");
-    return text;
+    return nestedText;
   };
   const method0 = (): MethodText => enumeration("|", "orelse", method1);
   const isMethodStart = () =>

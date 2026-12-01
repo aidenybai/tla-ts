@@ -220,32 +220,41 @@ const getRefBaseHash = (value: Value) => {
   return (getValueHash(renamed) - getEntryContribution(ID_HASH, getValueHash(id))) | 0;
 };
 
-const getCommonSteps = (located: number[], previousAt: number, at: number) => {
+const getCommonSteps = (located: number[], previousAt: number, offset: number) => {
   if (previousAt === -1) return 0;
-  const limit = Math.min(located[previousAt + 1], located[at + 1]) - 1;
+  const limit = Math.min(located[previousAt + 1], located[offset + 1]) - 1;
   let common = 0;
-  while (common < limit && located[previousAt + 2 + common] === located[at + 2 + common]) common++;
+  while (common < limit && located[previousAt + 2 + common] === located[offset + 2 + common])
+    common++;
   return common;
 };
 
 const createHashPlan = (source: Value, hash: number, located: number[]) => {
   let size = 1;
-  for (let at = 0, previousAt = -1; at < located.length; at += 2 + located[at + 1]) {
-    size += 7 + 3 * (located[at + 1] - 1 - getCommonSteps(located, previousAt, at));
-    previousAt = at;
+  for (
+    let offset = 0, previousAt = -1;
+    offset < located.length;
+    offset += 2 + located[offset + 1]
+  ) {
+    size += 7 + 3 * (located[offset + 1] - 1 - getCommonSteps(located, previousAt, offset));
+    previousAt = offset;
   }
   const plan = new Int32Array(size);
   plan[0] = hash;
   let planAt = 1;
-  for (let at = 0, previousAt = -1; at < located.length; at += 2 + located[at + 1]) {
-    const depth = located[at + 1] - 1;
-    const common = getCommonSteps(located, previousAt, at);
-    plan[planAt++] = located[at];
+  for (
+    let offset = 0, previousAt = -1;
+    offset < located.length;
+    offset += 2 + located[offset + 1]
+  ) {
+    const depth = located[offset + 1] - 1;
+    const common = getCommonSteps(located, previousAt, offset);
+    plan[planAt++] = located[offset];
     plan[planAt++] = previousAt === -1 ? 0 : located[previousAt + 1] - 1 - common;
     plan[planAt++] = depth - common;
     let holder = toFiniteFunction(source);
     for (let level = 0; level < depth; level++) {
-      const position = located[at + 2 + level] >> 1;
+      const position = located[offset + 2 + level] >> 1;
       const inner = holder.range[position];
       if (level >= common) {
         const keyHash = getValueHash(holder.domain[position]);
@@ -256,7 +265,7 @@ const createHashPlan = (source: Value, hash: number, located: number[]) => {
       }
       holder = toFiniteFunction(inner);
     }
-    const position = located[at + 2 + depth] >> 1;
+    const position = located[offset + 2 + depth] >> 1;
     const leaf = holder.range[position];
     const keyHash = getValueHash(holder.domain[position]);
     const leafHash = getValueHash(leaf);
@@ -264,7 +273,7 @@ const createHashPlan = (source: Value, hash: number, located: number[]) => {
     plan[planAt++] = leafHash;
     plan[planAt++] = getEntryContribution(keyHash, leafHash);
     plan[planAt++] = typeof leaf === "object" ? getRefBaseHash(leaf) : 0;
-    previousAt = at;
+    previousAt = offset;
   }
   return plan;
 };
@@ -287,24 +296,24 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
       openKinds[level] === 1 ? createTuple(range) : createChangedFunction(inner, range);
   };
   let open = 0;
-  for (let at = 0; at < located.length; at += 2 + located[at + 1]) {
-    const target = page.edges[start + located[at]];
-    const depth = located[at + 1] - 1;
+  for (let offset = 0; offset < located.length; offset += 2 + located[offset + 1]) {
+    const target = page.edges[start + located[offset]];
+    const depth = located[offset + 1] - 1;
     let common = 0;
-    while (common < open && common < depth && openSteps[common] === located[at + 2 + common]) {
+    while (common < open && common < depth && openSteps[common] === located[offset + 2 + common]) {
       common++;
     }
     for (; open > common; open--) closeLevel(open);
     for (; open < depth; open++) {
-      const step = located[at + 2 + open];
+      const step = located[offset + 2 + open];
       const inner = toFiniteFunction(openRanges[open][step >> 1]);
       openSteps[open] = step;
       openSources[open + 1] = inner;
       openRanges[open + 1] = inner.range.slice();
-      openKinds[open + 1] = located[at + 3 + open] & 1;
+      openKinds[open + 1] = located[offset + 3 + open] & 1;
     }
     const range = openRanges[open];
-    const position = located[at + 2 + depth] >> 1;
+    const position = located[offset + 2 + depth] >> 1;
     range[position] = target > 0 ? renameRef(range[position], target) : -target;
   }
   for (; open > 0; open--) closeLevel(open);
@@ -342,12 +351,12 @@ const pushSlot = (
   hash: number,
   isInPlace: boolean,
 ) => {
-  const at = slots.count++;
-  slots.hashes[at] = hash;
-  slots.isInPlace[at] = isInPlace ? 1 : 0;
-  slots.records[at] = record;
-  slots.sources[at] = source;
-  slots.plans[at] = plan;
+  const offset = slots.count++;
+  slots.hashes[offset] = hash;
+  slots.isInPlace[offset] = isInPlace ? 1 : 0;
+  slots.records[offset] = record;
+  slots.sources[offset] = source;
+  slots.plans[offset] = plan;
 };
 
 const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef"]);
@@ -371,13 +380,14 @@ const compareSteps = (located: number[], left: number, right: number) => {
 const sortLocated = (located: number[]) => {
   let isSorted = true;
   let previous = -1;
-  for (let at = 0; isSorted && at < located.length; at += 2 + located[at + 1]) {
-    isSorted = previous === -1 || compareSteps(located, previous, at) <= 0;
-    previous = at;
+  for (let offset = 0; isSorted && offset < located.length; offset += 2 + located[offset + 1]) {
+    isSorted = previous === -1 || compareSteps(located, previous, offset) <= 0;
+    previous = offset;
   }
   if (isSorted) return located.slice();
   const starts: number[] = [];
-  for (let at = 0; at < located.length; at += 2 + located[at + 1]) starts.push(at);
+  for (let offset = 0; offset < located.length; offset += 2 + located[offset + 1])
+    starts.push(offset);
   // eslint-disable-next-line unicorn/no-new-array
   const sorted = new Array<number>(located.length);
   let sortedAt = 0;
@@ -1136,15 +1146,15 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       pageScratch = grown;
     }
     const pushed = pageScratch;
-    let at = pageAt;
+    let offset = pageAt;
     let isEveryUnmoved = true;
     for (let index = first; index < end; index++) {
       const target = array[index];
       const number = getNew(target);
       if (number !== (target > 0 ? target : -target)) isEveryUnmoved = false;
-      pushed[at++] = target > 0 ? number : -number;
+      pushed[offset++] = target > 0 ? number : -number;
     }
-    pageAt = at;
+    pageAt = offset;
     return isEveryUnmoved;
   };
   const getLocated = (node: number, start: number, page: CanonicalPage | undefined) =>
@@ -1174,24 +1184,26 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     }
     levelHashes[0] = plan[0];
     let open = 0;
-    for (let at = 1; at < plan.length; at += 4) {
-      const target = renamedEdges[first + plan[at]];
-      for (let left = plan[at + 1]; left > 0; left--, open--) closeHashLevel(open);
-      const entered = plan[at + 2];
-      at += 3;
-      for (let index = 0; index < entered; index++, at += 3) {
+    for (let offset = 1; offset < plan.length; offset += 4) {
+      const target = renamedEdges[first + plan[offset]];
+      for (let left = plan[offset + 1]; left > 0; left--, open--) closeHashLevel(open);
+      const entered = plan[offset + 2];
+      offset += 3;
+      for (let index = 0; index < entered; index++, offset += 3) {
         open++;
-        levelKeys[open] = plan[at];
-        levelBases[open] = plan[at + 1];
-        levelEntries[open] = plan[at + 2];
-        levelHashes[open] = plan[at + 1];
+        levelKeys[open] = plan[offset];
+        levelBases[open] = plan[offset + 1];
+        levelEntries[open] = plan[offset + 2];
+        levelHashes[open] = plan[offset + 1];
       }
       const numberHash = getNumberHash(target > 0 ? target : -target);
       const next =
-        target > 0 ? (plan[at + 3] + getEntryContribution(ID_HASH, numberHash)) | 0 : numberHash;
-      if (next === plan[at + 1]) continue;
+        target > 0
+          ? (plan[offset + 3] + getEntryContribution(ID_HASH, numberHash)) | 0
+          : numberHash;
+      if (next === plan[offset + 1]) continue;
       levelHashes[open] =
-        (levelHashes[open] - plan[at + 2] + getEntryContribution(plan[at], next)) | 0;
+        (levelHashes[open] - plan[offset + 2] + getEntryContribution(plan[offset], next)) | 0;
     }
     for (; open > 0; open--) closeHashLevel(open);
     return levelHashes[0];
@@ -1362,11 +1374,11 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           if (hasSlotBit(nodePage.edges, bits, nodeSlot)) setSlotBit(pageScratch, bits, slot);
         }
       }
-      const at = pageAt;
+      const offset = pageAt;
       let isKept = isPrevious;
       for (let slot = 0; isKept && slot < count; slot++) isKept = slots.isInPlace[slot] === 1;
       if (isKept) return previous;
-      for (let slot = count; slot <= PAGE_SIZE; slot++) pageScratch[EDGE_STARTS + slot] = at;
+      for (let slot = count; slot <= PAGE_SIZE; slot++) pageScratch[EDGE_STARTS + slot] = offset;
       if (nodes === objectNodes) {
         for (let index = 0; index < weakMaps.length; index++) {
           const slot = objectNumbers[weakMaps[index]] - 1 - first;
@@ -1374,7 +1386,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         }
       }
       const made = new CanonicalPage(
-        pageScratch.slice(0, at),
+        pageScratch.slice(0, offset),
         locations,
         slots.plans,
         slots.sources,
@@ -1434,8 +1446,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           return environment <= realm.environments || isNumbered(-environment);
         })
         .map((pair) => {
-          const elements = getList(pair);
-          return toTuple(pair, [renameEnvironment(elements[0]), elements[1]]);
+          const innerElements = getList(pair);
+          return toTuple(pair, [renameEnvironment(innerElements[0]), innerElements[1]]);
         });
       return set.writtenElements === undefined && isEveryKept(elements, set.elements)
         ? set
@@ -1460,7 +1472,7 @@ const areSamePageEdges = (left: Value, right: Value) =>
         !isCanonicalPage(page) ||
         !isCanonicalPage(rightPage) ||
         (page.edges.length === rightPage.edges.length &&
-          page.edges.every((target, at) => target === rightPage.edges[at]))
+          page.edges.every((target, offset) => target === rightPage.edges[offset]))
       );
     });
   });

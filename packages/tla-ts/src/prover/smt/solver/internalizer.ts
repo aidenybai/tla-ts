@@ -1,6 +1,6 @@
 import { SmtInvariantError, SmtUnsupportedError } from "../../../errors";
+import type { AstManager } from "./ast";
 import {
-  AstManager,
   FAMILY_BASIC,
   FAMILY_USER,
   isDeclared,
@@ -38,9 +38,9 @@ import {
   RelCaseSplitQueue,
   RelGoalCaseSplitQueue,
 } from "./rel-case-split-queue";
+import type { BJustification } from "./clause";
 import {
   BinJustification,
-  BJustification,
   CLS_AUX,
   CLS_LEARNED,
   CLS_TH_AXIOM,
@@ -48,24 +48,22 @@ import {
   type Clause,
   ClauseStore,
 } from "./clause";
+import type { EqJustification, Justification } from "./enode";
 import {
   AXIOM_EQ_JUSTIFICATION,
   Enode,
-  EqJustification,
   EqPropagationJustification,
-  Justification,
   NO_ENODES,
   UnitResolutionJustification,
 } from "./enode";
 import { isCommutativeDecl } from "./euf/egraph";
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
+import type { BoolVar, Literal } from "./literal";
 import {
-  BoolVar,
   FALSE_LITERAL,
   getVar,
   isNegated,
-  Literal,
   mkLiteral,
   negate,
   TRUE_BOOL_VAR,
@@ -558,9 +556,9 @@ export abstract class Internalizer {
     return (this.boolVarData[2 * boolVar] & flag) !== 0;
   }
 
-  protected setBoolVarFlag(boolVar: number, flag: number, value: boolean) {
+  protected setBoolVarFlag(boolVar: number, flag: number, isSet: boolean) {
     const index = 2 * boolVar;
-    this.boolVarData[index] = value
+    this.boolVarData[index] = isSet
       ? this.boolVarData[index] | flag
       : this.boolVarData[index] & ~flag;
   }
@@ -569,8 +567,8 @@ export abstract class Internalizer {
     return this.hasBoolVarFlag(boolVar, BV_MARK);
   }
 
-  setMark(boolVar: number, value: boolean) {
-    this.setBoolVarFlag(boolVar, BV_MARK, value);
+  setMark(boolVar: number, isSet: boolean) {
+    this.setBoolVarFlag(boolVar, BV_MARK, isSet);
   }
 
   private resetWatches(literal: number) {

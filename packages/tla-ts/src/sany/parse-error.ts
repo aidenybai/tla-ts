@@ -2000,20 +2000,20 @@ const consume = (state: ParserState, kinds: Set<number>) => {
 };
 
 const parseProduction = (state: ParserState, name: string) => {
-  const production = PRODUCTIONS[name];
-  if (production.message !== undefined) {
-    state.messages.push({ name: production.message, token: getToken(state, 1) });
+  const innerProduction = PRODUCTIONS[name];
+  if (innerProduction.message !== undefined) {
+    state.messages.push({ name: innerProduction.message, token: getToken(state, 1) });
     state.expecting = "";
   }
   const frame: Frame = { heirs: [], node: undefined };
   state.frames.push(frame);
-  if (!parse(state, production.body)) return false;
+  if (!parse(state, innerProduction.body)) return false;
   state.frames.pop();
-  if (production.message !== undefined) {
+  if (innerProduction.message !== undefined) {
     state.messages.pop();
     state.expecting = "";
   }
-  const message = production.exit?.(frame, state);
+  const message = innerProduction.exit?.(frame, state);
   if (typeof message === "string") return recordParseException(state, message);
   const node = frame.node ?? (frame.heirs.length === 0 ? undefined : createNode(name, frame.heirs));
   if (node !== undefined) state.frames.at(-1)?.heirs.push(node);

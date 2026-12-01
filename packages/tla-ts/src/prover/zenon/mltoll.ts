@@ -358,8 +358,8 @@ export const translateProof = (
     }
   };
 
-  const getLemmaReference = (proof: MlProof): Translated => {
-    const entry = lemmaTable.get(proof);
+  const getLemmaReference = (innerProof: MlProof): Translated => {
+    const entry = lemmaTable.get(innerProof);
     if (entry === undefined) throw new TlaZenonError("Zenon: a lemma that was never made");
     const lemma = entry[0];
     return [
@@ -372,39 +372,39 @@ export const translateProof = (
     ];
   };
 
-  const makeLemma = (translated: LlProof, extras: Expr[], proof: MlProof) => {
+  const makeLemma = (translated: LlProof, extras: Expr[], innerProof: MlProof) => {
     const lemma = {
       name: `${LEMMA_PREFIX}${lemmas.length + 1}_`,
       params: translated.conclusions.reduce(getParams, []),
       proof: translated,
     };
-    lemmaTable.set(proof, [lemma, extras]);
+    lemmaTable.set(innerProof, [lemma, extras]);
     lemmas.push(lemma);
   };
 
-  const translate = (proof: MlProof): Translated => {
-    if (lemmaTable.has(proof)) return getLemmaReference(proof);
-    const result = isDerived(proof.rule)
-      ? translateDerived(proof)
+  const translate = (innerProof: MlProof): Translated => {
+    if (lemmaTable.has(innerProof)) return getLemmaReference(innerProof);
+    const result = isDerived(innerProof.rule)
+      ? translateDerived(innerProof)
       : ((): Translated => {
-          const subproofs = translateAll(proof.subproofs);
-          const extras = difference(subproofs[1], proof.conclusions);
+          const subproofs = translateAll(innerProof.subproofs);
+          const extras = difference(subproofs[1], innerProof.conclusions);
           return [
             {
-              conclusions: [...extras.toReversed(), ...proof.conclusions].map(translateExpr),
-              rule: translateRule(proof.rule),
+              conclusions: [...extras.toReversed(), ...innerProof.conclusions].map(translateExpr),
+              rule: translateRule(innerProof.rule),
               subproofs: subproofs[0],
             },
             extras,
           ];
         })();
-    if (!isSharedProof(proof)) return result;
-    makeLemma(result[0], result[1], proof);
-    return getLemmaReference(proof);
+    if (!isSharedProof(innerProof)) return result;
+    makeLemma(result[0], result[1], innerProof);
+    return getLemmaReference(innerProof);
   };
 
-  const isSharedProof = (proof: MlProof) =>
-    context.sharedProofs.has(proof) && !lemmaTable.has(proof);
+  const isSharedProof = (innerProof: MlProof) =>
+    context.sharedProofs.has(innerProof) && !lemmaTable.has(innerProof);
 
   const translateAll = (proofs: MlProof[]): [LlProof[], Expr[]] => {
     const translated = proofs.map(translate);
@@ -974,8 +974,8 @@ export const translateProof = (
     };
     const first = instantiateNegation(negation);
     if (kind.kind === "reflexive") {
-      const proof = decompose(kind.origin, [first[0]], [first[1]]);
-      return [notAll(negation, first[0], proof), [kind.origin.formula]];
+      const reflexiveProof = decompose(kind.origin, [first[0]], [first[1]]);
+      return [notAll(negation, first[0], reflexiveProof), [kind.origin.formula]];
     }
     const second = instantiateNegation(first[0]);
     if (kind.kind === "symmetric" || kind.kind === "symmetric2") {
@@ -996,7 +996,7 @@ export const translateProof = (
               );
               return makeCut(reflexive, fromTransitive, fromReflexive);
             })();
-      const proof = notAll(
+      const symmetricProof = notAll(
         negation,
         first[0],
         notAll(
@@ -1011,7 +1011,7 @@ export const translateProof = (
         ),
       );
       return [
-        proof,
+        symmetricProof,
         kind.kind === "symmetric"
           ? [kind.origin.formula]
           : [kind.reflexive.formula, kind.transitiveSymmetric.formula],
@@ -1051,7 +1051,7 @@ export const translateProof = (
             const fromReflexive = decompose(kind.reflexive, [negatedReflexive], [first[1]]);
             return makeCut(reflexive, swappedCut, fromReflexive);
           })();
-    const proof = notAll(
+    const innerProof = notAll(
       negation,
       first[0],
       notAll(
@@ -1078,7 +1078,7 @@ export const translateProof = (
       ),
     );
     return [
-      proof,
+      innerProof,
       kind.kind === "transitive"
         ? [kind.origin.formula]
         : [kind.reflexive.formula, kind.transitiveSymmetric.formula],
@@ -1087,7 +1087,7 @@ export const translateProof = (
 
   const relate = (relation: string, left: Expr, right: Expr) => exprs.eapp(relation, [left, right]);
 
-  const makeDirectTrans = (relation: string, a: Expr, b: Expr, c: Expr, proof: MlProof) => {
+  const makeDirectTrans = (relation: string, a: Expr, b: Expr, c: Expr, innerProof: MlProof) => {
     const hypothesis = getRelationHypothesis("transitive", relation);
     const ab = relate(relation, a, b);
     const bc = relate(relation, b, c);
@@ -1095,25 +1095,25 @@ export const translateProof = (
       [ab, bc],
       relate(relation, a, c),
       [makeClose(ab), makeClose(bc)],
-      proof,
+      innerProof,
     );
     return makeAlls(hypothesis, [a, b, c], implied[1]);
   };
-  const makeDirectNotSym = (relation: string, a: Expr, b: Expr, proof: MlProof) => {
+  const makeDirectNotSym = (relation: string, a: Expr, b: Expr, innerProof: MlProof) => {
     const hypothesis = getRelationHypothesis("symmetric", relation);
     const ab = relate(relation, a, b);
     const ba = relate(relation, b, a);
-    return makeAlls(hypothesis, [b, a], makeImply(ba, ab, proof, makeClose(ab)));
+    return makeAlls(hypothesis, [b, a], makeImply(ba, ab, innerProof, makeClose(ab)));
   };
-  const makeSymmetricDisequality = (a: Expr, b: Expr, proof: MlProof) => {
+  const makeSymmetricDisequality = (a: Expr, b: Expr, innerProof: MlProof) => {
     const reflexive = equal(b, b);
     const refuted = makeCloseRefl("=", b);
-    const swapped = makePNotP(reflexive, exprs.enot(equal(a, b)), [proof, refuted]);
+    const swapped = makePNotP(reflexive, exprs.enot(equal(a, b)), [innerProof, refuted]);
     return makeCut(reflexive, swapped, refuted);
   };
-  const makeSymmetricEquality = (a: Expr, b: Expr, proof: MlProof) => {
+  const makeSymmetricEquality = (a: Expr, b: Expr, innerProof: MlProof) => {
     const ab = equal(a, b);
-    return makeCut(equal(b, a), proof, makeSymmetricDisequality(b, a, makeClose(ab)));
+    return makeCut(equal(b, a), innerProof, makeSymmetricDisequality(b, a, makeClose(ab)));
   };
 
   const expandTrans = (
@@ -1219,9 +1219,10 @@ export const translateProof = (
     return atom;
   };
 
-  const getThree = (proof: MlProof): [MlProof, MlProof, MlProof] => {
-    if (proof.subproofs.length !== 3) throw new TlaZenonError("Zenon: expected three subproofs");
-    return [proof.subproofs[0], proof.subproofs[1], proof.subproofs[2]];
+  const getThree = (innerProof: MlProof): [MlProof, MlProof, MlProof] => {
+    if (innerProof.subproofs.length !== 3)
+      throw new TlaZenonError("Zenon: expected three subproofs");
+    return [innerProof.subproofs[0], innerProof.subproofs[1], innerProof.subproofs[2]];
   };
 
   const translateWith = (expanded: MlProof, hypotheses: Expr[]): Translated => {
@@ -1229,14 +1230,14 @@ export const translateProof = (
     return [translated[0], union(hypotheses, translated[1])];
   };
 
-  const translateDerived = (proof: MlProof): Translated => {
-    const rule = proof.rule;
+  const translateDerived = (innerProof: MlProof): Translated => {
+    const rule = innerProof.rule;
     switch (rule.name) {
       case "definition": {
         if (rule.definition.kind !== "pseudo")
           throw new TlaZenonError("Zenon: a real definition in translate_derived");
         const expanded = translatePseudoDefinition(
-          proof,
+          innerProof,
           rule.definition,
           rule.args[0],
           rule.args[1],
@@ -1244,9 +1245,9 @@ export const translateProof = (
         return translateWith(expanded, [rule.definition.origin]);
       }
       case "conj_tree":
-        return recompConj(translate(getSingle(proof)), rule.args[0]);
+        return recompConj(translate(getSingle(innerProof)), rule.args[0]);
       case "disj_tree": {
-        const result = recompDisj(proof.subproofs.map(translate), rule.args[0]);
+        const result = recompDisj(innerProof.subproofs.map(translate), rule.args[0]);
         if (result[2].length > 0)
           throw new TlaZenonError("Zenon: a disjunction tree with extra subproofs");
         return [result[0], result[1]];
@@ -1273,7 +1274,10 @@ export const translateProof = (
         const b = rule.args[1];
         const reflexive = relate(rule.relation, a, a);
         const negated = exprs.enot(relate(rule.relation, a, b));
-        const closed = makePNotP(reflexive, negated, [makeCloseRefl("=", a), getSingle(proof)]);
+        const closed = makePNotP(reflexive, negated, [
+          makeCloseRefl("=", a),
+          getSingle(innerProof),
+        ]);
         return translateWith(makeAll(hypothesis, a, closed), [hypothesis]);
       }
       case "p_not_p_sym": {
@@ -1281,14 +1285,20 @@ export const translateProof = (
         const negative = getRelation(rule.args[1]);
         if (rule.relation === "=") {
           const swapped = exprs.enot(equal(negative.args[1], negative.args[0]));
-          const node = makePNotP(rule.args[0], swapped, [proof.subproofs[1], proof.subproofs[0]]);
+          const node = makePNotP(rule.args[0], swapped, [
+            innerProof.subproofs[1],
+            innerProof.subproofs[0],
+          ]);
           return translate(makeSymmetricDisequality(negative.args[0], negative.args[1], node));
         }
         const hypothesis = getRelationHypothesis("symmetric", rule.relation);
         const a = positive.args[0];
         const b = positive.args[1];
         const ba = relate(rule.relation, b, a);
-        const node = makePNotP(ba, rule.args[1], [proof.subproofs[0], proof.subproofs[1]]);
+        const node = makePNotP(ba, rule.args[1], [
+          innerProof.subproofs[0],
+          innerProof.subproofs[1],
+        ]);
         const implied = makeImply(rule.args[0], ba, makeClose(rule.args[0]), node);
         return translateWith(makeAlls(hypothesis, [a, b], implied), [hypothesis]);
       }
@@ -1301,8 +1311,8 @@ export const translateProof = (
         const negative = getRelation(rule.args[1]);
         const c = negative.args[0];
         const d = negative.args[1];
-        const first = proof.subproofs[0];
-        const second = proof.subproofs[1];
+        const first = innerProof.subproofs[0];
+        const second = innerProof.subproofs[1];
         if (relation === "=")
           return rule.name === "trans"
             ? translate(expandTransEqual(a, b, c, d, first, second))
@@ -1333,7 +1343,7 @@ export const translateProof = (
         const d = negative.args[1];
         const a = rule.args[0];
         const b = rule.args[1];
-        const proofs = getThree(proof);
+        const proofs = getThree(innerProof);
         if (relation === "=" && rule.name === "trans_eq")
           return translate(expandTransEqual(a, b, c, d, proofs[0], proofs[2]));
         if (relation === "=" && rule.name === "trans_eq_sym")
@@ -1357,13 +1367,13 @@ export const translateProof = (
         const body = binder.args[1];
         const existential = exprs.eex(variable, binder.symbol, exprs.enot(body));
         const lambda = exprs.elam(variable, binder.symbol, body);
-        const witnessed = makeExistential(existential, getSingle(proof));
+        const witnessed = makeExistential(existential, getSingle(innerProof));
         return translate(
           makeNode([negation], { name: "notallex", args: [lambda] }, [[existential]], [witnessed]),
         );
       }
       default:
-        return getTlaLlProof(translateExpr, exprs, proof, proof.subproofs.map(translate));
+        return getTlaLlProof(translateExpr, exprs, innerProof, innerProof.subproofs.map(translate));
     }
   };
 
@@ -1416,7 +1426,7 @@ export const translateProof = (
   };
 
   const translatePseudoDefinition = (
-    proof: MlProof,
+    innerProof: MlProof,
     definition: Extract<Definition, { kind: "pseudo" }>,
     folded: Expr,
     unfolded: Expr,
@@ -1448,7 +1458,7 @@ export const translateProof = (
           [sub],
         );
       }
-      const subproof = getSingle(proof);
+      const subproof = getSingle(innerProof);
       if (hypothesis.kind === "equiv") {
         const isCrossed = folded.kind === "not" && unfolded.kind === "not";
         const formula = isCrossed && folded.kind === "not" ? folded.args[0] : folded;

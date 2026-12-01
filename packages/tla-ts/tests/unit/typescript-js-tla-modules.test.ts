@@ -1857,7 +1857,7 @@ describe("loads each kind of file as Node does", () => {
         ? `import { kind as kind${index}, where as where${index} } from "./${library}.${library}";`
         : `const { kind: kind${index}, where: where${index} } = require("./${library}.${library}");`,
     );
-    const values = LIBRARIES.map((_, index) => `kind${index} + where${index}`).join(", ");
+    const values = LIBRARIES.map((_value, index) => `kind${index} + where${index}`).join(", ");
     const self = isModule ? "typeof import.meta.filename" : "typeof __dirname";
     return `${loads.join("\n")}\nconst result = [${values}, ${self}].join();\nif (result !== "${expected}") throw new Error(result);\n`;
   };
@@ -1918,13 +1918,13 @@ describe("loads each kind of file as Node does", () => {
   });
 
   describe("runs a TypeScript file of no module syntax as CommonJS", () => {
-    const getFiles = (expected: string) => ({
+    const getInnerFiles = (expected: string) => ({
       "main.ts": `const kinds: string = [typeof process, typeof performance, typeof crypto, typeof Buffer, typeof require, typeof module, typeof __filename, this === module.exports].join();\nif (kinds !== "${expected}") throw new Error(kinds);\n`,
     });
 
     it("agrees with Node", async () => {
       const result = await checkEntry(
-        getFiles("object,object,object,function,function,object,string,true"),
+        getInnerFiles("object,object,object,function,function,object,string,true"),
         "main.ts",
       );
       expect([result.node, result.message]).toEqual([0, undefined]);
@@ -1932,7 +1932,9 @@ describe("loads each kind of file as Node does", () => {
 
     it("rejects another result", async () => {
       const result = await checkEntry(
-        getFiles("undefined,undefined,undefined,undefined,undefined,undefined,undefined,false"),
+        getInnerFiles(
+          "undefined,undefined,undefined,undefined,undefined,undefined,undefined,false",
+        ),
         "main.ts",
       );
       expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
@@ -1951,7 +1953,7 @@ describe("loads each kind of file as Node does", () => {
       "const x = 1;\nif (x) function f() {}\n",
       "Declaration is not allowed",
     ],
-  ])("rejects %s in TypeScript as Node does", (_, code, message) => {
+  ])("rejects %s in TypeScript as Node does", (_value, code, message) => {
     it("agrees with Node", async () => {
       const result = await checkEntry({ "main.js": code }, "main.js");
       expect([result.node, result.message]).toEqual([0, undefined]);

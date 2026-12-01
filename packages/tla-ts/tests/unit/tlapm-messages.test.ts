@@ -143,7 +143,7 @@ describe("tlapm rejects an argument as OCaml's Arg does", () => {
 });
 
 describe("tlapm reads TLAPM_FLATTEN as params.ml does", () => {
-  const getAssumptions = (env: Record<string, string>) => {
+  const getAssumptions = (environment: Record<string, string>) => {
     const directory = writeModule(
       "Flatten",
       `---- MODULE Flatten ----
@@ -153,7 +153,7 @@ THEOREM ASSUME NEW P, NEW Q, NEW R, (P /\\ Q) /\\ R PROVE (R /\\ Q) /\\ P
 ====
 `,
     );
-    runTlapmIn(directory, ["--toolbox", "0", "0", "--threads", "1", "Flatten.tla"], env);
+    runTlapmIn(directory, ["--toolbox", "0", "0", "--threads", "1", "Flatten.tla"], environment);
     return readFileSync(join(directory, ".tlacache/Flatten.tlaps/Flatten.thy"), "utf8")
       .split("\n")
       .filter((line) => line.startsWith("assumes ")).length;

@@ -78,7 +78,7 @@ const LOCALE_SERVICES = [
   "Segmenter",
 ];
 
-const getBoolean = (value: boolean) => (value ? "TRUE" : "FALSE");
+const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
 const isConstructor = (value: unknown) => {
   if (typeof value !== "function") return false;

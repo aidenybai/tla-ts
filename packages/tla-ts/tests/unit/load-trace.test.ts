@@ -26,14 +26,14 @@ const loadTrace = (
   module: TraceModule = "_TLCTrace",
   onRead = () => {},
 ) => {
-  const constants = { [`${module}InputFile`]: TRACE_PATH };
+  const innerConstants = { [`${module}InputFile`]: TRACE_PATH };
   return check({
     source,
     config,
     loadModule: getModuleLoader("load-trace"),
     moduleOperators: [
-      { kind: "constraint", module, operator: `${module}Constraint`, constants },
-      { kind: "view", module, operator: `${module}View`, constants },
+      { kind: "constraint", module, operator: `${module}Constraint`, constants: innerConstants },
+      { kind: "view", module, operator: `${module}View`, constants: innerConstants },
     ],
     readFile: (path) => {
       onRead();

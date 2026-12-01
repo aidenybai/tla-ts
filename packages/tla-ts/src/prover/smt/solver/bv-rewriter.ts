@@ -1048,11 +1048,11 @@ export class BvRewriter extends PolyRewriter {
     let isFusedNumeral = false;
     let isExpanded = false;
     let isFusedExtract = false;
-    let areEqual = true;
+    let isEqual = true;
     for (let index = 0; index < args.length; index++) {
       const arg = args[index];
       const previous = index > 0 ? newArgs[newArgs.length - 1] : -1;
-      if (index > 0) areEqual &&= previous === arg;
+      if (index > 0) isEqual &&= previous === arg;
       const value = this.getNumeral(arg);
       const previousValue = previous === -1 ? undefined : this.getNumeral(previous);
       if (value !== undefined && previousValue !== undefined) {
@@ -1087,7 +1087,7 @@ export class BvRewriter extends PolyRewriter {
     }
     if (!isFusedNumeral && !isExpanded && !isFusedExtract) {
       const last = newArgs[newArgs.length - 1];
-      if (areEqual && this.isIte(last)) {
+      if (isEqual && this.isIte(last)) {
         const thenArgs = newArgs.map(() => manager.getArg(last, 1));
         const elseArgs = newArgs.map(() => manager.getArg(last, 2));
         const thenConcat = this.mkConcatTerm(thenArgs);

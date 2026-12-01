@@ -4,7 +4,7 @@ import { createAnonymizer } from "../../obligations/anonymize";
 import { isEqualExpr } from "../../obligations/equality";
 import {
   applyBuiltin,
-  at,
+  placeAt,
   createContextMap,
   getChildren,
   mapChildren,
@@ -108,8 +108,8 @@ const normalizeLet = (expression: Expr): Expr => {
 
 const getAccess = (base: Expr, point: ExceptPoint): Expr =>
   point.kind === "Dot"
-    ? at({ kind: "Dot", expression: base, field: point.field }, base)
-    : at({ kind: "FcnApp", function: base, args: [point.expression] }, base);
+    ? placeAt({ kind: "Dot", expression: base, field: point.field }, base)
+    : placeAt({ kind: "FcnApp", function: base, args: [point.expression] }, base);
 
 const isSameHead = (left: ExceptPoint, right: ExceptPoint) =>
   left.kind === "Dot"
@@ -136,11 +136,14 @@ const normalizeExcept = (expression: Expr): Expr => {
   const update = (base: Expr, point: ExceptPoint, value: Expr): Expr => {
     const field = getRecordField(base, point);
     if (base.kind !== "Record" || !field)
-      return at({ kind: "Except", function: base, specs: [{ trail: [point], value }] }, except);
+      return placeAt(
+        { kind: "Except", function: base, specs: [{ trail: [point], value }] },
+        except,
+      );
     const fields = base.fields.map((entry) =>
       entry.name === field.name ? { name: entry.name, value } : entry,
     );
-    return at({ kind: "Record", fields }, base);
+    return placeAt({ kind: "Record", fields }, base);
   };
   const apply = (base: Expr, specs: ExceptSpec[]): Expr => {
     const first = specs[0];
@@ -286,7 +289,10 @@ const extractEqualities = (expression: Expr): [Expr[], Expr | undefined] => {
   ) {
     const extracted = extractEqualities(expression.body);
     const quantify = (inner: Expr, from: Expr) =>
-      at({ kind: "Quant", quantifier: "Forall", bounds: expression.bounds, body: inner }, from);
+      placeAt(
+        { kind: "Quant", quantifier: "Forall", bounds: expression.bounds, body: inner },
+        from,
+      );
     return [
       extracted[0].map((equality) => quantify(equality, equality)),
       extracted[1] && quantify(extracted[1], expression),

@@ -11,14 +11,20 @@ const run = (lines: string[]) => {
   return output;
 };
 
-const mkSwappedPair = (op: number) => {
+const mkSwappedPair = (operator: number) => {
   const manager = new AstManager(new ResourceLimit(Infinity));
   const egraph = new Egraph(manager);
   const sort = manager.mkBvSort(8);
   const consts = [0, 1, 2, 3].map(() => manager.mkFreshConst(null, sort));
-  const nodes = consts.map((expr) => egraph.mk(expr, 0, []));
-  const first = egraph.mk(mkBvApp(manager, op, [consts[0], consts[1]]), 0, [nodes[0], nodes[1]]);
-  const second = egraph.mk(mkBvApp(manager, op, [consts[2], consts[3]]), 0, [nodes[2], nodes[3]]);
+  const nodes = consts.map((expression) => egraph.mk(expression, 0, []));
+  const first = egraph.mk(mkBvApp(manager, operator, [consts[0], consts[1]]), 0, [
+    nodes[0],
+    nodes[1],
+  ]);
+  const second = egraph.mk(mkBvApp(manager, operator, [consts[2], consts[3]]), 0, [
+    nodes[2],
+    nodes[3],
+  ]);
   egraph.merge(nodes[0], nodes[3], 7);
   egraph.merge(nodes[1], nodes[2], 9);
   egraph.propagate();

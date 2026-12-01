@@ -2231,4 +2231,4 @@ export const getHostLocale = (
 };
 
 export const getUnitsOf = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;

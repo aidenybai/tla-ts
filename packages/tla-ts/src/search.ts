@@ -714,20 +714,20 @@ const getProperties = (
         conjunct.kind === "Always" &&
         getLevelBound(conjunct.expression, item.scope, environment) <= VARIABLE_LEVEL
       ) {
-        const body = conjunct.expression;
-        const substituted = getSubstitutedName(body);
+        const innerBody = conjunct.expression;
+        const substituted = getSubstitutedName(innerBody);
         properties.invariants.push({
           name:
             substituted !== undefined
               ? getKeyName(substituted)
-              : body.kind === "Identifier"
-                ? (getReferenceName(body, body.name, environment) ??
-                  (isLocallyResolved(body)
+              : innerBody.kind === "Identifier"
+                ? (getReferenceName(innerBody, innerBody.name, environment) ??
+                  (isLocallyResolved(innerBody)
                     ? undefined
-                    : getDefinition(body.name, environment)?.name) ??
-                  body.name)
+                    : getDefinition(innerBody.name, environment)?.name) ??
+                  innerBody.name)
                 : partName,
-          expression: withFrames(body),
+          expression: withFrames(innerBody),
           scope: item.scope,
         });
         return;
@@ -853,10 +853,10 @@ const getPredicate = (expression: Expression, environment: Environment) => {
 const getStateChecks = (named: NamedExpression[], environment: Environment): StateCheck[] =>
   named.flatMap((item) => {
     const predicate = getPredicate(item.expression, environment);
-    const isImpure =
+    const isInnerImpure =
       item.scope === undefined && getReadVariables(predicate, environment) === undefined;
     // TLC evaluates an invariant whole, so one that prints isn't split into conjuncts.
-    return (isImpure ? [predicate] : getConjuncts(item.expression, environment)).map(
+    return (isInnerImpure ? [predicate] : getConjuncts(item.expression, environment)).map(
       (expression) => {
         const variables =
           item.scope === undefined ? getReadVariables(expression, environment) : undefined;
@@ -999,11 +999,11 @@ export interface Search {
 
 const toAliasRecord = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
-  const fn = toFiniteFunction(value);
+  const finite = toFiniteFunction(value);
   const pairs =
-    fn.functionClass === "record"
-      ? getWrittenPairs(fn)
-      : fn.domain.map((key, index): [Value, Value] => [key, fn.range[index]]);
+    finite.functionClass === "record"
+      ? getWrittenPairs(finite)
+      : finite.domain.map((key, index): [Value, Value] => [key, finite.range[index]]);
   if (!pairs.every((pair) => typeof pair[0] === "string")) return undefined;
   return Object.fromEntries(pairs.map((pair) => [String(pair[0]), pair[1]]));
 };
@@ -1255,12 +1255,12 @@ export const createOutputCapture = (onPrint: (text: string) => void) => {
         else printPrompt(text, code);
       };
     },
-    captureOutput: <Result>(evaluate: () => Result) => {
+    captureOutput: <Result>(innerEvaluate: () => Result) => {
       const outer = capturedLines;
       const lines: OutputLine[] = [];
       capturedLines = lines;
       try {
-        return { result: evaluate(), lines };
+        return { result: innerEvaluate(), lines };
       } finally {
         capturedLines = outer;
       }

@@ -248,8 +248,8 @@ describe("parse a file's syntax as V8 does without a Node to parse it", () => {
       },
       {
         name: "a parameter past V8's limit",
-        source: `function f(\n${Array.from({ length: 65526 }, (_, index) => `a${index}`).join()}\n) {}`,
-        accepted: `function f(\n${Array.from({ length: 65525 }, (_, index) => `a${index}`).join()}\n) {}`,
+        source: `function f(\n${Array.from({ length: 65526 }, (_value, index) => `a${index}`).join()}\n) {}`,
+        accepted: `function f(\n${Array.from({ length: 65525 }, (_value, index) => `a${index}`).join()}\n) {}`,
       },
       {
         name: "an argument past V8's limit",

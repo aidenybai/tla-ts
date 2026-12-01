@@ -379,8 +379,8 @@ const selectSubexpression = (
       if (selector.kind === "Name") {
         names.push(selector.name);
         const name = names.join("!");
-        selector.args.forEach((arg, index) =>
-          selectionArguments.set(arg, {
+        selector.args.forEach((argument, index) =>
+          selectionArguments.set(argument, {
             operator: name,
             index: args.length + index,
             range: reference.selectorRanges?.[selectorIndex],
@@ -630,7 +630,7 @@ const selectSubexpression = (
     }
     const instanceArgumentCount =
       current.kind === "Apply"
-        ? current.args.filter((arg) => records.instanceArguments.has(arg)).length
+        ? current.args.filter((argument) => records.instanceArguments.has(argument)).length
         : 0;
     const operands = binder ? binder.sets : getOperands(current)?.slice(instanceArgumentCount);
     if (!operands && current.kind !== "Identifier") {
@@ -893,9 +893,9 @@ const resolveSubexpressions = (
       : mapped;
   }
   const resolveArguments = (args: Expression[], params: OperatorParam[] | undefined) =>
-    args.map((arg, index) =>
+    args.map((argument, index) =>
       resolveSubexpressions(
-        arg,
+        argument,
         lookup,
         getStandardDefinition,
         records,

@@ -20,7 +20,7 @@ import { type Dependency, mkJoin, mkLeaf } from "./dependency";
 import { Explanation } from "./explanation";
 import { LarTerm } from "./lar-term";
 import { type Nex, type NexMul, type NexSum, isALinearTerm, isElementary } from "./nex";
-import { type NlaCore } from "./nla-core";
+import type { NlaCore } from "./nla-core";
 import { LemmaBuilder } from "./nla-types";
 
 type ReportConflict = (explanation: Explanation) => void;
@@ -59,9 +59,9 @@ export class Intervals {
     return expr.children.some((child) => this.hasInfInterval(child));
   }
 
-  private mulHasInfInterval(mul: NexMul) {
+  private mulHasInfInterval(innerMul: NexMul) {
     let hasInf = false;
-    for (const child of mul.children) {
+    for (const child of innerMul.children) {
       if (!isElementary(child.expr)) return false;
       if (this.hasZeroInterval(child.expr)) return false;
       hasInf ||= this.hasInfInterval(child.expr);

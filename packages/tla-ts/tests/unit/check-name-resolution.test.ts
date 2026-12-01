@@ -2923,7 +2923,7 @@ describe("name resolution matches SANY", () => {
     ],
   ])(
     "rejects a LAMBDA parameter of a substitution named after %s",
-    async (_, body, location, name, existing) => {
+    async (_value, body, location, name, existing) => {
       await expect(
         check({
           source: `---- MODULE M ----\nCONSTANT c\n${body}\n====\n`,

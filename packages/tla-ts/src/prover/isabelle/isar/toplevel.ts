@@ -223,10 +223,10 @@ const startTheorem = (
     );
     const part = command.shows[0];
     const [notedContext, noted] = applyAttributes(outer, part.attributes, normalized);
-    const [namedContext, named] = applyAttributes(notedContext, command.attributes, noted);
+    const [namedContext, innerNamed] = applyAttributes(notedContext, command.attributes, noted);
     store(namedContext.tactics, [
       ...(part.name === undefined ? [] : [{ name: part.name, thms: noted }]),
-      ...(command.name === undefined ? [] : [{ name: command.name, thms: named }]),
+      ...(command.name === undefined ? [] : [{ name: command.name, thms: innerNamed }]),
     ]);
   });
 };

@@ -319,11 +319,11 @@ const addRequiredLeibnizArgs = (
   args: Iterable<RequiredLeibnizArg>,
 ) => {
   let result = target;
-  for (const arg of args) {
-    const key = getArgumentKey(arg.param, arg.position);
+  for (const argument of args) {
+    const key = getArgumentKey(argument.param, argument.position);
     if (result?.has(key)) continue;
     result ??= new Map();
-    result.set(key, arg);
+    result.set(key, argument);
   }
   return result;
 };
@@ -722,7 +722,7 @@ const getRecursiveSections = (
 
   const walkUnits = (
     units: ModuleUnit[],
-    getInstanceSymbols: (instance: Instance) => Definition[],
+    getInnerInstanceSymbols: (instance: Instance) => Definition[],
   ) => {
     const recursiveDefinitions = new Map<string, Definition[]>();
     units.forEach((unit) => {
@@ -744,7 +744,7 @@ const getRecursiveSections = (
       if (unit.kind === "Instance" && pendingCount > 0) {
         // SANY puts the definitions an INSTANCE creates, but not its theorems, in the recursive section open where it is written.
         const isRechecked = (pending[depth] ??= new Set()).size > 0;
-        getInstanceSymbols(unit.instance).forEach((definition) =>
+        getInnerInstanceSymbols(unit.instance).forEach((definition) =>
           sections.at(-1)?.members.push({ definition, scope: getScope(), isRechecked }),
         );
       }
@@ -1469,8 +1469,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           (required, levels) =>
             addRequiredLeibnizArgs(
               required,
-              [...levels.requiredLeibnizArgs.values()].filter((arg) =>
-                levels.formals.every((formal) => formal.name !== arg.param),
+              [...levels.requiredLeibnizArgs.values()].filter((argument) =>
+                levels.formals.every((formal) => formal.name !== argument.param),
               ),
             ),
           addRequiredLeibnizArgs(undefined, body.requiredLeibnizArgs.values()),
@@ -1944,11 +1944,11 @@ export const createLevelAnalyzer = (context: LevelContext) => {
   };
 
   const analyzeInstance = (
-    substitutes: InstanceSubstitutes,
+    innerSubstitutes: InstanceSubstitutes,
     instanced: ModuleLevels,
     scope: Scope,
   ) => {
-    const operands = getSubstitutes(substitutes, scope);
+    const operands = getSubstitutes(innerSubstitutes, scope);
     const substituted = createData();
     addSubstitutedLevels(
       substituted,
@@ -1961,7 +1961,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       instanced,
     );
     operands.forEach((operand) => mergeConstraints(substituted, operand.data));
-    const isParam = (name: string) => substitutes.params.some((param) => param.name === name);
+    const isParam = (name: string) => innerSubstitutes.params.some((param) => param.name === name);
     const data = createData();
     substituted.constraints.forEach((level, name) => {
       if (!isParam(name)) data.constraints.set(name, level);
@@ -2570,21 +2570,21 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         }
         case "FunctionApplication": {
           if (expression.args.length === 0) return undefined;
-          const fn = walk(expression.function, exceptAt);
-          if (fn === undefined) return undefined;
+          const innerApplied = walk(expression.function, exceptAt);
+          if (innerApplied === undefined) return undefined;
           const fnApplied = applied;
           const args =
             expression.args.length === 1
               ? walk(expression.args[0], exceptAt)
               : apply(TUPLE_LEVELS, expression.args, exceptAt);
           if (args === undefined) return undefined;
-          constrain(fn, getMaxLevel(APPLY_LEVELS, 0));
+          constrain(innerApplied, getMaxLevel(APPLY_LEVELS, 0));
           constrain(args, getMaxLevel(APPLY_LEVELS, 1));
           applied =
             fnApplied === undefined && applied === undefined
               ? undefined
-              : (fnApplied ?? fn) | (applied ?? args);
-          return fn | args;
+              : (fnApplied ?? innerApplied) | (applied ?? args);
+          return innerApplied | args;
         }
         case "FieldAccess": {
           const record = walk(expression.record, exceptAt);

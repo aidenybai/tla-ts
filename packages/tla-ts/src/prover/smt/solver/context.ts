@@ -1,7 +1,7 @@
 import { SmtCanceledError, SmtDefaultError, SmtInvariantError } from "../../../errors";
 import type { AssertedFormulas } from "./asserted-formulas";
+import type { AstManager } from "./ast";
 import {
-  AstManager,
   FAMILY_ARITH,
   FAMILY_ARRAY,
   FAMILY_BASIC,
@@ -27,14 +27,14 @@ import {
 } from "./ast";
 import { CS_ACTIVITY_DELAY_NEW } from "./case-split-queue";
 import { getCongruenceJustification, isCongruent } from "./cg-table";
-import { BJustification, type Clause, CLS_LEARNED, CLS_TH_LEMMA, HEADER_SIZE } from "./clause";
+import type { BJustification } from "./clause";
+import { type Clause, CLS_LEARNED, CLS_TH_LEMMA, HEADER_SIZE } from "./clause";
 import { ConflictResolution } from "./conflict-resolution";
 import { DynAckManager } from "./dyn-ack";
 import { FingerprintSet } from "./fingerprints";
+import type { Enode, EqJustification } from "./enode";
 import {
-  Enode,
   EqConflictJustification,
-  EqJustification,
   EqPropagationJustification,
   EqRootPropagationJustification,
   MpIffJustification,
@@ -55,14 +55,16 @@ import {
 } from "./internalizer";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { MaxCliques } from "./max-cliques";
-import { BoolVar, getVar, isNegated, Literal, mkLiteral, negate, toBoolVar } from "./literal";
+import type { BoolVar, Literal } from "./literal";
+import { getVar, isNegated, mkLiteral, negate, toBoolVar } from "./literal";
 import type { MacroManager } from "./macro-finder";
 import { mkModel } from "./model-generator";
 import { TheoryRecfun } from "./theory-recfun";
 import type { GeneratedModel } from "./model-generator";
 import type { ProtoModel } from "./proto-model";
 import { DefaultQuantifierManager } from "./quantifier-manager";
-import { FC_CONTINUE, FC_DONE, FC_GIVEUP, Theory } from "./theory";
+import type { Theory } from "./theory";
+import { FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheoryArray } from "./theory-array";
 import { TheoryArrayFull } from "./theory-array-full";
 import { TheoryBv } from "./theory-bv";
@@ -1311,8 +1313,9 @@ export class Context extends Internalizer {
     }
     const isPhaseAvailable = this.hasBoolVarFlag(boolVar, BV_PHASE_AVAILABLE);
     if (phaseSelection === PS_THEORY) {
-      const phase = this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
-      if (phase !== L_UNDEF) return phase === L_TRUE;
+      const innerPhase =
+        this.getTheory(this.getBoolVarTheory(boolVar))?.getPhase(boolVar) ?? L_UNDEF;
+      if (innerPhase !== L_UNDEF) return innerPhase === L_TRUE;
       return isPhaseAvailable ? this.hasBoolVarFlag(boolVar, BV_PHASE) : this.phaseDefault;
     }
     // Deviation from Z3: it exits at a phase selection it rejected; tla-ts reads the phase cache.
@@ -1790,14 +1793,15 @@ export class Context extends Internalizer {
   }
 
   internalizeAndPush(asserted: AssertedFormulas) {
-    const wasConsistent = !this.isInconsistent();
+    const isInitiallyConsistent = !this.isInconsistent();
     this.internalizeAssertions(asserted);
     const limit = this.manager.limit;
     if (!limit.inc()) throw new SmtDefaultError("push canceled");
     const wasSuspended = limit.isSuspended;
     limit.isSuspended = true;
     if (!this.isInconsistent()) this.propagate();
-    if (wasConsistent && this.isInconsistent() && !asserted.isInconsistent) this.resolveConflict();
+    if (isInitiallyConsistent && this.isInconsistent() && !asserted.isInconsistent)
+      this.resolveConflict();
     limit.isSuspended = wasSuspended;
     this.push();
   }

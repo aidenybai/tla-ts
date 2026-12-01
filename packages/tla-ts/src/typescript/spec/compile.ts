@@ -35,7 +35,7 @@ import {
   forEachTextName,
   getCodeLength,
   layOutModule,
-  num,
+  numeral,
   printCodeExpression,
   ref,
   string,
@@ -109,7 +109,7 @@ const getUnitRuns = (units: readonly number[]) => {
   }
   return starts.length * 16 > units.length
     ? undefined
-    : apply("CodeUnitsOfRuns", [tuple(starts.map(num)), tuple(ends.map(num))]);
+    : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
 };
 
 const getLongUnits = (units: readonly number[], sequence: string) => {
@@ -126,7 +126,7 @@ const getUnitsDefinition = (unitsName: string, sequence: string) => {
     getStringUnits(units) ??
       getUnitRuns(units) ??
       getLongUnits(units, sequence) ??
-      tuple(units.map(num)),
+      tuple(units.map(numeral)),
   );
 };
 
@@ -142,8 +142,8 @@ const foldNode = (expression: Expression): Expression => {
     literal.kind === "String"
   ) {
     const units = tuple(
-      Array.from({ length: literal.value.length }, (_, index) =>
-        num(literal.value.charCodeAt(index)),
+      Array.from({ length: literal.value.length }, (_value, index) =>
+        numeral(literal.value.charCodeAt(index)),
       ),
     );
     return expression.operator === "N" ? units : apply("Str", [units]);
@@ -439,7 +439,7 @@ const parse = (code: string, fileName: string, isModule: boolean): ts.SourceFile
     : ts.createSourceFile(name, `${code}\nexport {};\n`, options, true, ts.ScriptKind.JS);
 };
 
-const getOutcome = <T>(run: () => T): { value: T } | { error: unknown } => {
+const getOutcome = <Result>(run: () => Result): { value: Result } | { error: unknown } => {
   try {
     return { value: run() };
   } catch (error) {
@@ -583,11 +583,11 @@ const isConditional = (node: ts.Node) =>
 // The function that Node wraps a CommonJS module's code in, as its loader writes it.
 const WRAPPER = ["(function (exports, require, module, __filename, __dirname) { ", "\n});"];
 
-const atSourceLocations = <T>(
+const atSourceLocations = <Result>(
   fileName: string,
   system: ProgramSystem,
-  compile: (names: ParsedNames) => T,
-): T => {
+  compile: (names: ParsedNames) => Result,
+): Result => {
   const names: ParsedNames = { paths: new Map(), wrapped: new Set() };
   try {
     return compile(names);
@@ -717,8 +717,8 @@ const loadFiles = (
     const found = preparsed.get(path);
     if (found !== undefined) return found;
     const analysis = parseCommonJs(text);
-    const names = new Set(analysis.exports);
-    preparsed.set(path, names);
+    const innerNames = new Set(analysis.exports);
+    preparsed.set(path, innerNames);
     for (const reexport of analysis.reexports) {
       const call = ts.createSourceFile(
         path,
@@ -737,10 +737,10 @@ const loadFiles = (
       const target = getRealPath(resolved);
       const targetText = readFile(target);
       if (getKind(target, targetText) === "commonjs" || target.endsWith(".js")) {
-        preparse(target, targetText).forEach((name) => names.add(name));
+        preparse(target, targetText).forEach((name) => innerNames.add(name));
       }
     }
-    return names;
+    return innerNames;
   };
   const facades = new Map<string, string>();
   const prepare = (path: string) => {
@@ -764,8 +764,13 @@ const loadFiles = (
               : "module";
     // Node reads a hashbang as a comment.
     const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
-    const isModule = kind !== "script" && kind !== "commonjs";
-    const transpiled = transpile(code, path, isModule, kind === "commonjs" ? WRAPPER : undefined);
+    const isInnerModule = kind !== "script" && kind !== "commonjs";
+    const transpiled = transpile(
+      code,
+      path,
+      isInnerModule,
+      kind === "commonjs" ? WRAPPER : undefined,
+    );
     const written = getSpecifiers(
       kind === "commonjs" && !/\.[cm]?ts$/.test(path)
         ? parseFile(path, text)
@@ -773,7 +778,7 @@ const loadFiles = (
       kind,
     );
     const sourceFile = record(
-      parse(transpiled.code, path, isModule),
+      parse(transpiled.code, path, isInnerModule),
       path,
       names,
       kind === "commonjs",
@@ -1051,7 +1056,7 @@ const getHostParseDate = (text: string, words: ReadonlySet<string>, realm: HostR
     ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
     "[object Object]",
   ]);
-  return `HostParseDate(u) ==\n  CASE ${[...strings].map((string) => `u = ${getUnitsOf(string)} -> [found |-> TRUE, time |-> ${printCodeExpression(getNumber(parseDate(string)))}]`).join("\n    [] ")}\n    [] OTHER -> [found |-> FALSE]`;
+  return `HostParseDate(u) ==\n  CASE ${[...strings].map((innerString) => `u = ${getUnitsOf(innerString)} -> [found |-> TRUE, time |-> ${printCodeExpression(getNumber(parseDate(innerString)))}]`).join("\n    [] ")}\n    [] OTHER -> [found |-> FALSE]`;
 };
 
 const MODULE_GROUPS = new Set(["79-proxy.tla", "86-promise.tla", "88-modules.tla"]);
@@ -1374,7 +1379,7 @@ export const compileToJsTla = (
     ...ordered.sorted.map((definition) => definition.tree ?? definition.text ?? ""),
     ...stubs.map(
       (stub) =>
-        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
+        `Stub${stub.name}(${Array.from({ length: stub.arity }, (_value, index) => `p${index + 1}`).join(", ")}) == Assert(FALSE, "tla-ts can't run ${stub.name}, which this program's spec leaves out of JS.tla")`,
     ),
     steps,
     ...(model.assumptions ?? []),

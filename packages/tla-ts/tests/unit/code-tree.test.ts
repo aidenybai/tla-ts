@@ -17,7 +17,7 @@ import {
   ifThen,
   layOutModule,
   letIn,
-  num,
+  numeral,
   onLine,
   parenthesized,
   pathTo,
@@ -52,7 +52,8 @@ const parseDefinition = (text: string) =>
   parseModule(`---- MODULE M ----\n${text}\n====`).definitions[0];
 
 const getSourceUnits = () => {
-  const getPosition = () => apply("+", [subscript("t", [num(2)]), apply("-", ["i", num(1)])]);
+  const getPosition = () =>
+    apply("+", [subscript("t", [numeral(2)]), apply("-", ["i", numeral(1)])]);
   return defineOperator(
     "SourceUnits",
     ["t"],
@@ -61,7 +62,10 @@ const getSourceUnits = () => {
         letIn(
           [
             defineOperator("u", [], apply("StringUnits", [subscript("Texts", ["t"])])),
-            onLine(defineOperator("p", [], subscript("Patches", [subscript("t", [num(1)])])), 6),
+            onLine(
+              defineOperator("p", [], subscript("Patches", [subscript("t", [numeral(1)])])),
+              6,
+            ),
           ],
           functionOf(
             [boundIn("i", apply("DOMAIN", ["u"]))],
@@ -122,20 +126,28 @@ describe("the syntax trees of a program's code", () => {
     ["a definition on lines", getSourceUnits()],
     [
       "a negative number",
-      defineOperator("Limit", ["file"], tuple([num(-1), string("x"), apply("Val", ["r.s"])])),
+      defineOperator("Limit", ["file"], tuple([numeral(-1), string("x"), apply("Val", ["r.s"])])),
     ],
     [
       "a parenthesized difference",
-      defineOperator("D", [], apply("-", [num(1), parenthesized(apply("-", [num(2), num(3)]))])),
+      defineOperator(
+        "D",
+        [],
+        apply("-", [numeral(1), parenthesized(apply("-", [numeral(2), numeral(3)]))]),
+      ),
     ],
-  ])("parses what it prints of %s as the same tree", (_, definition) => {
+  ])("parses what it prints of %s as the same tree", (_value, definition) => {
     expect(getSyntax(parseDefinition(printCodeDefinition(definition)))).toEqual(
       getSyntax(definition),
     );
   });
 
   it("parses a difference that it prints without its parentheses as another tree", () => {
-    const definition = defineOperator("D", [], apply("-", [num(1), apply("-", [num(2), num(3)])]));
+    const definition = defineOperator(
+      "D",
+      [],
+      apply("-", [numeral(1), apply("-", [numeral(2), numeral(3)])]),
+    );
     expect(printCodeDefinition(definition)).toBe("D == 1 - 2 - 3");
     expect(getSyntax(parseDefinition(printCodeDefinition(definition)))).not.toEqual(
       getSyntax(definition),
@@ -162,13 +174,13 @@ const getModuleParts = () => [
     "Units1",
     ["x"],
     letIn(
-      [defineOperator("r", [], apply("F", ["x.s", num(-1)]))],
+      [defineOperator("r", [], apply("F", ["x.s", numeral(-1)]))],
       ifThen(
         apply("IsAbrupt", ["r"]),
         "r",
         onLine(
           except("x", [
-            [[pathTo("a"), pathTo([num(1)])], apply("\\cup", [exceptAt(), setOf([])])],
+            [[pathTo("a"), pathTo([numeral(1)])], apply("\\cup", [exceptAt(), setOf([])])],
             [[pathTo("b")], recordOf([["c", string('d"e')]])],
           ]),
           2,
@@ -182,7 +194,7 @@ const getModuleParts = () => [
     "Dispatch",
     ["id"],
     parenthesized(
-      withInnerLines(caseOf([[apply("=", ["id", num(1)]), string("one")]], "Empty"), 4),
+      withInnerLines(caseOf([[apply("=", ["id", numeral(1)]), string("one")]], "Empty"), 4),
     ),
   ),
   "====",

@@ -165,9 +165,9 @@ export class MkCoiFilter implements RuleTransformerPlugin {
             source.getPredicateRules(decl).map((rule) => {
               const body = manager.mkAnd(rule.tail.slice(rule.uninterpretedSize));
               manager.incRef(body);
-              const result = horn.mkHorn(rule.head, body);
+              const innerResult = horn.mkHorn(rule.head, body);
               manager.decRef(body);
-              return result;
+              return innerResult;
             }),
           ),
         })),

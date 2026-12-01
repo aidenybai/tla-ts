@@ -387,10 +387,10 @@ export class Bv2RealRewriter extends RewriterTpl {
       over,
       manager.mkBvNumeral(0n, manager.getBvSize(manager.sorts[over])),
     ]);
-    const mkAnd = (first: number, second: number) =>
-      manager.mkApp(OP_AND, [first, second], SORT_BOOL);
-    const mkImplies = (first: number, second: number) =>
-      manager.mkApp(OP_IMPLIES, [first, second], SORT_BOOL);
+    const mkAnd = (innerFirst: number, innerSecond: number) =>
+      manager.mkApp(OP_AND, [innerFirst, innerSecond], SORT_BOOL);
+    const mkImplies = (innerFirst: number, innerSecond: number) =>
+      manager.mkApp(OP_IMPLIES, [innerFirst, innerSecond], SORT_BOOL);
     const isS2Pos = manager.mkApp(OP_NOT, [isS2Nonpos], SORT_BOOL);
     if (isPositive) {
       util.sideConditions.push(mkImplies(mkAnd(leProxy, isS2Nonpos), leUnder));

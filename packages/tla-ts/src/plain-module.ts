@@ -261,13 +261,13 @@ export const checkPlainModule = (
     callee: OperatorLevels,
     expressions: Expression[],
     sets: Expression[],
-    names: (string | undefined)[],
+    innerNames: (string | undefined)[],
     isInExcept: boolean,
   ) => {
     const ranges = walkEach(sets, isInExcept);
     if (ranges === undefined) return undefined;
     const depth = locals.length;
-    const isBound = names.every((name) => name !== undefined && bind(name, EMPTY_DATA));
+    const isBound = innerNames.every((name) => name !== undefined && bind(name, EMPTY_DATA));
     const operands = isBound ? walkEach(expressions, isInExcept) : undefined;
     locals.length = depth;
     return operands && apply(callee, operands, ranges);
@@ -402,9 +402,9 @@ export const checkPlainModule = (
           isInExcept,
         );
       case "Except": {
-        const fn = walk(expression.function, isInExcept);
-        if (fn === undefined) return undefined;
-        const parts = [fn];
+        const applied = walk(expression.function, isInExcept);
+        if (applied === undefined) return undefined;
+        const parts = [applied];
         for (const update of expression.updates) {
           const steps: PlainData[] = [];
           for (const step of update.path) {
@@ -439,12 +439,12 @@ export const checkPlainModule = (
       }
       case "FunctionApplication": {
         if (expression.args.length === 0) return undefined;
-        const fn = walk(expression.function, isInExcept);
+        const applied = walk(expression.function, isInExcept);
         const args =
           expression.args.length === 1
             ? walk(expression.args[0], isInExcept)
             : walkAll(expression.args, TUPLE_LEVELS, isInExcept);
-        return fn && args && apply(APPLY_LEVELS, [fn, args], []);
+        return applied && args && apply(APPLY_LEVELS, [applied, args], []);
       }
       case "FieldAccess": {
         const record = walk(expression.record, isInExcept);

@@ -97,8 +97,8 @@ export class Enode {
       (isCgcEnabled ? IS_CGC_ENABLED : 0);
   }
 
-  private setFlag(flag: number, value: boolean) {
-    this.flags = value ? this.flags | flag : this.flags & ~flag;
+  private setFlag(flag: number, isSet: boolean) {
+    this.flags = isSet ? this.flags | flag : this.flags & ~flag;
   }
 
   get numArgs() {
@@ -133,32 +133,32 @@ export class Enode {
     return (this.flags & IS_MERGE_TF) !== 0;
   }
 
-  set isMergeTf(value: boolean) {
-    this.setFlag(IS_MERGE_TF, value);
+  set isMergeTf(isSet: boolean) {
+    this.setFlag(IS_MERGE_TF, isSet);
   }
 
   get isMarked() {
     return (this.flags & IS_MARKED) !== 0;
   }
 
-  set isMarked(value: boolean) {
-    this.setFlag(IS_MARKED, value);
+  set isMarked(isSet: boolean) {
+    this.setFlag(IS_MARKED, isSet);
   }
 
   get isMarked2() {
     return (this.flags & IS_MARKED2) !== 0;
   }
 
-  set isMarked2(value: boolean) {
-    this.setFlag(IS_MARKED2, value);
+  set isMarked2(isSet: boolean) {
+    this.setFlag(IS_MARKED2, isSet);
   }
 
   get isInterpreted() {
     return (this.flags & IS_INTERPRETED) !== 0;
   }
 
-  set isInterpreted(value: boolean) {
-    this.setFlag(IS_INTERPRETED, value);
+  set isInterpreted(isSet: boolean) {
+    this.setFlag(IS_INTERPRETED, isSet);
   }
 
   getThVar(thId: number) {

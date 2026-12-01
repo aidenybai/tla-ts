@@ -228,13 +228,13 @@ it("sorts the records of the states it fingerprints and prints a successor outsi
   ]);
 });
 
-const dumpDepthFirst = (body: string, config: string, colorize: boolean) => {
+const dumpDepthFirst = (body: string, config: string, shouldColorize: boolean) => {
   const written = new Map<string, string>();
   checkDepthFirst({
     source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\n${body}\n====`,
     config,
     maxDepth: 4,
-    dump: { path: "M.dot", dot: true, colorize, actionLabels: true },
+    dump: { path: "M.dot", dot: true, colorize: shouldColorize, actionLabels: true },
     writeFile: (path, content) => written.set(path, String(content)),
     onOutput: () => {},
   });

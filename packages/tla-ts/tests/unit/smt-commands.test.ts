@@ -554,7 +554,7 @@ describe("runSmtlibScript runs its commands as Z3 does", () => {
     expect(
       run([
         "(set-option :sat.restart luby)",
-        ...RESTART_MODEL.map((_, index) => `(declare-const x${index} Bool)`),
+        ...RESTART_MODEL.map((_value, index) => `(declare-const x${index} Bool)`),
         ...RESTART_CLAUSES.map(
           (clause) =>
             `(assert (or ${clause.map((literal) => (literal < 0 ? `(not ${getName(literal)})` : getName(literal))).join(" ")}))`,

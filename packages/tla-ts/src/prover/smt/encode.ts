@@ -1,6 +1,6 @@
 import {
   applyBuiltin,
-  at,
+  placeAt,
   mapChildren,
   type Expr,
   type Hyp,
@@ -68,7 +68,7 @@ const simplifyRecordEqualities = (expression: Expr): Expr => {
     inner.args[1].kind !== "Record"
   )
     return inner;
-  return at(decompose(inner.args[0], inner.args[1], inner), inner);
+  return placeAt(decompose(inner.args[0], inner.args[1], inner), inner);
 };
 
 // tlapm doesn't visit the field values, so a record inside a record keeps its written order.

@@ -194,10 +194,10 @@ export const setFingerprintPolynomial = (index: number) => {
     const previousHigh = highs[zeros - 1];
     const previousLow = lows[zeros - 1];
     for (let byte = 0; byte < 256; byte++) {
-      const index = previousLow[byte] & 0xff;
+      const innerIndex = previousLow[byte] & 0xff;
       lows[zeros][byte] =
-        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
-      highs[zeros][byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+        ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[innerIndex];
+      highs[zeros][byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[innerIndex];
     }
   }
   initialHigh = Number(BigInt.asIntN(32, polynomial >> 32n));
@@ -298,15 +298,16 @@ export const getZeroRunTables = (runs: ReadonlySet<number>, longest: number) => 
     while (lows.length < length) {
       const previousLow = lows[lows.length - 1];
       const previousHigh = highs[highs.length - 1];
-      const low = new Int32Array(256);
-      const high = new Int32Array(256);
+      const innerLow = new Int32Array(256);
+      const innerHigh = new Int32Array(256);
       for (let byte = 0; byte < 256; byte++) {
         const index = previousLow[byte] & 0xff;
-        low[byte] = ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
-        high[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
+        innerLow[byte] =
+          ((previousLow[byte] >>> 8) | (previousHigh[byte] << 24)) ^ SLICE_LOW_0[index];
+        innerHigh[byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[index];
       }
-      lows.push(low);
-      highs.push(high);
+      lows.push(innerLow);
+      highs.push(innerHigh);
     }
     const table = new Int32Array(4096);
     for (let position = 0; position < 8; position++) {

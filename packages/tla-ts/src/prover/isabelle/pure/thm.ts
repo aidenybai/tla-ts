@@ -713,7 +713,7 @@ export interface BiresRule {
 
 export const biresolution = (
   limits: Limits | undefined,
-  match: boolean,
+  isMatch: boolean,
   rules: readonly BiresRule[],
   index: number,
   state: Thm,
@@ -726,11 +726,18 @@ export const biresolution = (
       const brule = rules[current];
       if (!couldBires(hyps, goal, brule.isElim, brule.rule)) continue;
       return makeSeq(() => [
-        bicomposeAux(limits, { flatten: true, match, incremented: true }, state, parts, true, {
-          isElim: brule.isElim,
-          rule: liftRule(parts.goal, state.maxidx, brule.rule),
-          subgoals: nprems(brule.rule),
-        }),
+        bicomposeAux(
+          limits,
+          { flatten: true, match: isMatch, incremented: true },
+          state,
+          parts,
+          true,
+          {
+            isElim: brule.isElim,
+            rule: liftRule(parts.goal, state.maxidx, brule.rule),
+            subgoals: nprems(brule.rule),
+          },
+        ),
         res(current + 1),
       ]);
     }

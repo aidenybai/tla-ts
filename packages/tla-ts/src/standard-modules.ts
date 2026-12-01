@@ -600,15 +600,15 @@ const TRANSITIVE_CLOSURE_OPERATORS = [
       for (let middle = 0; middle < nodes.length; middle++) {
         for (let from = 0; from < nodes.length; from++) {
           if (!matrix[from][middle]) continue;
-          for (let to = 0; to < nodes.length; to++) {
-            if (matrix[middle][to]) matrix[from][to] = true;
+          for (let target = 0; target < nodes.length; target++) {
+            if (matrix[middle][target]) matrix[from][target] = true;
           }
         }
       }
       return createEnumeratedSet(
         nodes.flatMap((from, fromIndex) =>
-          nodes.flatMap((to, toIndex) =>
-            matrix[fromIndex][toIndex] ? [createTuple([from, to])] : [],
+          nodes.flatMap((target, toIndex) =>
+            matrix[fromIndex][toIndex] ? [createTuple([from, target])] : [],
           ),
         ),
       );

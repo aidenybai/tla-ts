@@ -58,10 +58,10 @@ describe("lia2pb keeps the dependencies Z3 keeps", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const mkConst = (name: string, sort: number) =>
       manager.mkApp(manager.mkFuncDecl(name, [], sort), [], sort);
-    const x = mkConst("x", SORT_INT);
-    const y = mkConst("y", SORT_INT);
-    const mkAtom = (op: number, left: number, value: bigint) =>
-      manager.mkApp(op, [left, manager.mkNumeral(value)], SORT_BOOL);
+    const xConst = mkConst("x", SORT_INT);
+    const yConst = mkConst("y", SORT_INT);
+    const mkAtom = (operator: number, left: number, value: bigint) =>
+      manager.mkApp(operator, [left, manager.mkNumeral(value)], SORT_BOOL);
     const goal = new Goal(manager);
     goal.isCoresEnabled = true;
     const names = new Map<number, string>();
@@ -70,12 +70,12 @@ describe("lia2pb keeps the dependencies Z3 keeps", () => {
       names.set(leaf, name);
       goal.assert(form, mkDependencyLeaf(leaf));
     };
-    assertNamed("lo", mkAtom(OP_GE, x, 0n));
-    assertNamed("hi", mkAtom(OP_LE, x, 5n));
-    assertNamed("hi2", mkAtom(OP_LE, x, 9n));
-    assertNamed("ylo", mkAtom(OP_GE, y, 0n));
-    assertNamed("yhi", mkAtom(OP_LE, y, 3n));
-    assertNamed("sum", mkAtom(OP_GE, manager.mkApp(OP_ADD, [x, y], SORT_INT), 12n));
+    assertNamed("lo", mkAtom(OP_GE, xConst, 0n));
+    assertNamed("hi", mkAtom(OP_LE, xConst, 5n));
+    assertNamed("hi2", mkAtom(OP_LE, xConst, 9n));
+    assertNamed("ylo", mkAtom(OP_GE, yConst, 0n));
+    assertNamed("yhi", mkAtom(OP_LE, yConst, 3n));
+    assertNamed("sum", mkAtom(OP_GE, manager.mkApp(OP_ADD, [xConst, yConst], SORT_INT), 12n));
     lia2pb(manager, goal, {
       isPartial: false,
       maxBits: 32,
@@ -83,7 +83,7 @@ describe("lia2pb keeps the dependencies Z3 keeps", () => {
       rewriter: TACTIC_REWRITER_OPTIONS,
     });
     expect(
-      goal.forms.items.map((_, index) =>
+      goal.forms.items.map((_value, index) =>
         getDependencyValues(goal.getDependency(index))
           .map((leaf) => names.get(leaf))
           .join(" "),
@@ -130,13 +130,17 @@ describe("aig keeps the dependencies Z3 keeps", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
     const mkBool = (name: string) =>
       manager.mkApp(manager.mkFuncDecl(name, [], SORT_BOOL), [], SORT_BOOL);
-    const a = mkBool("a");
-    const b = mkBool("b");
-    const c = mkBool("c");
-    const orAb = manager.mkOr([a, b]);
-    const implies = manager.mkApp(OP_IMPLIES, [a, c], SORT_BOOL);
-    const ite = manager.mkApp(OP_ITE, [a, manager.mkNot(c), manager.mkNot(b)], SORT_BOOL);
-    const eq = manager.mkEq(a, manager.mkAnd([b, c]));
+    const first = mkBool("a");
+    const second = mkBool("b");
+    const third = mkBool("c");
+    const orAb = manager.mkOr([first, second]);
+    const implies = manager.mkApp(OP_IMPLIES, [first, third], SORT_BOOL);
+    const ite = manager.mkApp(
+      OP_ITE,
+      [first, manager.mkNot(third), manager.mkNot(second)],
+      SORT_BOOL,
+    );
+    const equality = manager.mkEq(first, manager.mkAnd([second, third]));
     const goal = new Goal(manager);
     goal.isCoresEnabled = true;
     const names = new Map<number, string>();
@@ -147,10 +151,14 @@ describe("aig keeps the dependencies Z3 keeps", () => {
     };
     goal.assert(manager.mkAnd([orAb, orAb, implies]), mkNamed("n1"));
     goal.assert(ite, mkNamed("n2"));
-    goal.assert(manager.mkOr([a, b, c]));
-    goal.assert(eq, mkNamed("n3"));
+    goal.assert(manager.mkOr([first, second, third]));
+    goal.assert(equality, mkNamed("n3"));
     goal.assert(
-      manager.mkApp(OP_IMPLIES, [c, manager.mkApp(OP_XOR, [a, b], SORT_BOOL)], SORT_BOOL),
+      manager.mkApp(
+        OP_IMPLIES,
+        [third, manager.mkApp(OP_XOR, [first, second], SORT_BOOL)],
+        SORT_BOOL,
+      ),
     );
     createAigTactic(manager)(goal);
     expect(
@@ -165,8 +173,11 @@ describe("aig keeps the dependencies Z3 keeps", () => {
       ["n1", orAb],
       ["n1", implies],
       ["n2", ite],
-      ["n3", eq],
-      ["", manager.mkApp(OP_ITE, [c, manager.mkEq(a, manager.mkNot(b)), orAb], SORT_BOOL)],
+      ["n3", equality],
+      [
+        "",
+        manager.mkApp(OP_ITE, [third, manager.mkEq(first, manager.mkNot(second)), orAb], SORT_BOOL),
+      ],
     ]);
     expect(goal.depth).toBe(1);
   });

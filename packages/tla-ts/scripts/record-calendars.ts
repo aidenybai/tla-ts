@@ -29,7 +29,7 @@ const getYear = (calendar: string, year: number) => {
       { calendar, year, month: 1, day: 1 },
       { overflow: "reject" },
     );
-    const months = Array.from({ length: first.monthsInYear }, (_, index) =>
+    const months = Array.from({ length: first.monthsInYear }, (_value, index) =>
       first.with({ month: index + 1, day: 1 }),
     );
     const last = months[months.length - 1];
@@ -46,9 +46,9 @@ const getYear = (calendar: string, year: number) => {
 };
 
 const getMonthDays = (calendar: string) =>
-  Array.from({ length: 24 }, (_, index) => {
+  Array.from({ length: 24 }, (_value, index) => {
     const monthCode = `M${String((index >> 1) + 1).padStart(2, "0")}${index % 2 === 1 ? "L" : ""}`;
-    return Array.from({ length: 30 }, (_, position) => {
+    return Array.from({ length: 30 }, (innerValue, position) => {
       const day = position + 1;
       const result = Temporal.PlainMonthDay.from({ calendar, monthCode, day });
       const isKept = result.monthCode === monthCode && result.day === day;
@@ -75,7 +75,7 @@ const getMonthDays = (calendar: string) =>
 const entries = CALENDARS.map((calendar) => {
   const named = new Set(getNamedYears(calendar).flatMap((year) => [year - 1, year, year + 1]));
   const years = [
-    ...Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, index) => FIRST_YEAR + index),
+    ...Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_value, index) => FIRST_YEAR + index),
     ...[...named]
       .filter((year) => year < FIRST_YEAR || year > LAST_YEAR)
       .sort((left, right) => left - right),

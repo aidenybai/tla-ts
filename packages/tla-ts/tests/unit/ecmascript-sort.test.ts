@@ -13,7 +13,7 @@ const loadModule = (name: string) => {
 const NAMES = ["b", "ab", "a", "", "\u{1F600}", "é", "B", "ba", "\uffff"];
 
 const getUnits = (name: string) =>
-  `<<${Array.from({ length: name.length }, (_, index) => name.charCodeAt(index)).join(", ")}>>`;
+  `<<${Array.from({ length: name.length }, (_value, index) => name.charCodeAt(index)).join(", ")}>>`;
 
 const getStatus = async (expression: string, names: string[]) =>
   (

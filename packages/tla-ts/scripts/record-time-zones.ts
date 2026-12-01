@@ -110,7 +110,7 @@ const getRule = (id: string, times: number[]) => {
     );
   };
   const years = [
-    ...Array.from({ length: 371 }, (_, position) => 2030 + position),
+    ...Array.from({ length: 371 }, (_value, position) => 2030 + position),
     10000,
     100000,
     275000,
@@ -152,7 +152,7 @@ const entries = sorted.map((key) => {
 
 const numbered = [...new Set(sorted.flatMap((key) => /^(.*[+-])\d+$/.exec(key)?.[1] ?? []))];
 const rejected = numbered.flatMap((prefix) =>
-  Array.from({ length: 1110 }, (_, index) =>
+  Array.from({ length: 1110 }, (_value, index) =>
     index < 10
       ? String(index)
       : index < 110

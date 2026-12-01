@@ -46,9 +46,9 @@ export class FpParams {
     this.parameters = new Map(parameters);
   }
 
-  getBool(name: string, defaultValue: boolean) {
+  getBool(name: string, isDefaultTrue: boolean) {
     const value = this.parameters.get(`fp.${name}`);
-    return value === undefined ? defaultValue : value === "true";
+    return value === undefined ? isDefaultTrue : value === "true";
   }
 
   getUint(name: string, defaultValue: number) {

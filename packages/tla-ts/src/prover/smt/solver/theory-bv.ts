@@ -60,7 +60,8 @@ import {
 import { BitBlaster } from "./bit-blaster";
 import { mkBvApp } from "./bv-decl-plugin";
 import type { Context } from "./context";
-import { type Antecedents, Enode, Justification, TheoryJustification } from "./enode";
+import type { Enode } from "./enode";
+import { type Antecedents, Justification, TheoryJustification } from "./enode";
 import { combineHash, hashU } from "./hash";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import {

@@ -12,9 +12,10 @@ const args = process.argv.slice(2);
 const isMissingOnly = args.includes("--missing");
 const shardIndex = args.indexOf("--shard");
 const shard = shardIndex === -1 ? undefined : args.splice(shardIndex, 2)[1];
-const tests = getShard(findTests(args.filter((arg) => arg !== "--missing")), shard).filter(
-  (test) => !isMissingOnly || !test.recordings,
-);
+const tests = getShard(
+  findTests(args.filter((argument) => argument !== "--missing")),
+  shard,
+).filter((test) => !isMissingOnly || !test.recordings);
 const refused: string[] = [];
 let doneCount = 0;
 let recordedCount = 0;

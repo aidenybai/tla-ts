@@ -26,7 +26,7 @@ import {
   type SymbolNode,
   VARIABLE_DECL_KIND,
 } from "./nodes";
-import { createSelectorResolver } from "./selectors";
+import type { createSelectorResolver } from "./selectors";
 import {
   getExpressionSpan,
   getRangeSpan,

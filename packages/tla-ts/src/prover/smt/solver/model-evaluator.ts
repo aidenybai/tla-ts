@@ -261,21 +261,21 @@ export class ModelEvaluator extends RewriterTpl {
     const manager = this.manager;
     const stores: number[][] = [];
     let array = inputArray;
-    let areUnique = true;
+    let isUnique = true;
     while (manager.getFamily(array) === FAMILY_ARRAY && manager.getOp(array) === OP_STORE) {
       const store = manager.getArgs(array).slice(1);
-      areUnique &&= hasUniqueIndices(manager, store);
+      isUnique &&= hasUniqueIndices(manager, store);
       stores.push(store);
       array = manager.getArg(array, 0);
     }
     if (manager.getFamily(array) === FAMILY_ARRAY && manager.getOp(array) === OP_CONST_ARRAY)
-      return { stores, elseExpr: manager.getArg(array, 0), areUnique };
+      return { stores, elseExpr: manager.getArg(array, 0), areUnique: isUnique };
     if (manager.isLambda(array)) {
       const elseExpr = hasIndexSet(manager, array, stores, this.model);
       if (elseExpr === undefined) return undefined;
       for (let store = 0; store < stores.length; store++)
-        areUnique &&= hasUniqueIndices(manager, stores[store]);
-      return { stores, elseExpr, areUnique };
+        isUnique &&= hasUniqueIndices(manager, stores[store]);
+      return { stores, elseExpr, areUnique: isUnique };
     }
     if (manager.getFamily(array) !== FAMILY_ARRAY || manager.getOp(array) !== OP_AS_ARRAY)
       return undefined;
@@ -291,7 +291,7 @@ export class ModelEvaluator extends RewriterTpl {
       isGround &&= store.every((arg) => manager.isGroundApp(arg));
       stores.push(store);
     }
-    return isGround ? { stores, elseExpr, areUnique } : undefined;
+    return isGround ? { stores, elseExpr, areUnique: isUnique } : undefined;
   }
 
   private mkArrayEq(first: number, second: number): number | Rewrite | undefined {

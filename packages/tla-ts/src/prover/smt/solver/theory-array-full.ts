@@ -203,18 +203,18 @@ export class TheoryArrayFull extends TheoryArray {
   }
 
   private instantiateAxiomMapFor(thVar: number) {
-    let result = false;
+    let isResult = false;
     for (const map of this.parentMaps[thVar])
       for (const select of this.parentSelects[thVar])
-        if (this.instantiateSelectMapAxiom(select, map)) result = true;
-    return result;
+        if (this.instantiateSelectMapAxiom(select, map)) isResult = true;
+    return isResult;
   }
 
   private instantiateParentStoresDefault(inputVar: number) {
-    let result = false;
+    let isResult = false;
     for (const store of this.parentStores[this.unionFind.find(inputVar)])
-      if (this.instantiateDefaultStoreAxiom(store)) result = true;
-    return result;
+      if (this.instantiateDefaultStoreAxiom(store)) isResult = true;
+    return isResult;
   }
 
   protected assertDelayedAxioms() {

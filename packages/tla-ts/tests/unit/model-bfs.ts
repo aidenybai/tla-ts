@@ -92,7 +92,7 @@ const getValues = (domain: Expression): unknown[] => {
       if (domain.operator === "..") {
         const low = Number(getScalar(args[0]));
         const high = Number(getScalar(args[1]));
-        return Array.from({ length: high - low + 1 }, (_, offset) => low + offset);
+        return Array.from({ length: high - low + 1 }, (_value, offset) => low + offset);
       }
       if (domain.operator === "\\cup") return args.flatMap(getValues);
       if (domain.operator === "SUBSET") {
@@ -102,7 +102,10 @@ const getValues = (domain: Expression): unknown[] => {
           : listed;
         return elements
           .reduce<number[][]>(
-            (subsets, _, index) => [...subsets, ...subsets.map((subset) => [...subset, index])],
+            (subsets, _index, index) => [
+              ...subsets,
+              ...subsets.map((subset) => [...subset, index]),
+            ],
             [[]],
           )
           .sort((left, right) => {
@@ -127,7 +130,7 @@ const getValues = (domain: Expression): unknown[] => {
           );
         if (set.domain.kind === "Apply" && set.domain.operator === "..") {
           return getValues(bound).flatMap((length) =>
-            getFunctions(Array.from({ length: Number(length) }, (_, index) => index)).map(
+            getFunctions(Array.from({ length: Number(length) }, (_value, index) => index)).map(
               (entries) => entries.map((entry) => entry[1]),
             ),
           );
@@ -184,8 +187,9 @@ const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
       return [
         {
           name: expression.operator,
-          domains: expression.args.map((arg, index) => {
-            const set = arg.kind === "Identifier" ? bounds.get(arg.name) : undefined;
+          domains: expression.args.map((innerArgument, index) => {
+            const set =
+              innerArgument.kind === "Identifier" ? bounds.get(innerArgument.name) : undefined;
             if (set === undefined)
               throw new Error(`The search can't bind ${expression.operator}'s argument`);
             const guard = guards.get(`${expression.operator} ${index}`);
@@ -360,7 +364,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   const guards = new Map<string, string>();
   const appended: string[] = [];
   file.statements.forEach((statement) => {
-    const fn = ts.isVariableStatement(statement)
+    const functionNode = ts.isVariableStatement(statement)
       ? statement.declarationList.declarations[0]?.initializer
       : ts.isFunctionDeclaration(statement)
         ? statement
@@ -371,13 +375,17 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         ? statement.name?.text
         : undefined;
     if (
-      fn === undefined ||
+      functionNode === undefined ||
       name === undefined ||
-      !(ts.isArrowFunction(fn) || ts.isFunctionExpression(fn) || ts.isFunctionDeclaration(fn))
+      !(
+        ts.isArrowFunction(functionNode) ||
+        ts.isFunctionExpression(functionNode) ||
+        ts.isFunctionDeclaration(functionNode)
+      )
     )
       return;
-    const parameters = fn.parameters.map((parameter) => parameter.name.getText());
-    const body = fn.body;
+    const parameters = functionNode.parameters.map((parameter) => parameter.name.getText());
+    const body = functionNode.body;
     if (body === undefined || !ts.isBlock(body)) return;
     for (const inner of body.statements) {
       if (!ts.isIfStatement(inner) || !ts.isPrefixUnaryExpression(inner.expression)) break;
@@ -430,9 +438,9 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       ? []
       : ts.getJSDocTags(statement).map((tag) => [name, tag.tagName.text] as const);
   });
-  let wrote = false;
+  let didWrite = false;
   Reflect.set(globalThis, "__tlaTsWrote", () => {
-    wrote = true;
+    didWrite = true;
   });
   const targets = new WeakMap<object, object>();
   const proxies = new WeakMap<object, object>();
@@ -447,7 +455,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         if (typeof found !== "function") return watch(found);
         if (typeof key === "string" && mutators.has(key)) {
           return (...args: unknown[]) => {
-            wrote = true;
+            didWrite = true;
             return found.apply(target, args);
           };
         }
@@ -458,8 +466,10 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
           return (...args: unknown[]) => {
             const result = found.apply(
               target,
-              args.map((arg) =>
-                typeof arg === "function" ? (...inner: unknown[]) => arg(...inner.map(watch)) : arg,
+              args.map((argument) =>
+                typeof argument === "function"
+                  ? (...inner: unknown[]) => argument(...inner.map(watch))
+                  : argument,
               ),
             );
             return isIterator(result) ? Iterator.from(result).map(watch) : result;
@@ -467,16 +477,16 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         }
         return found.bind(target);
       },
-      set: (target, key, value) => {
-        wrote = true;
-        return Reflect.set(target, key, value, target);
+      set: (target, key, innerValue) => {
+        didWrite = true;
+        return Reflect.set(target, key, innerValue, target);
       },
       defineProperty: (target, key, descriptor) => {
-        wrote = true;
+        didWrite = true;
         return Reflect.defineProperty(target, key, descriptor);
       },
       deleteProperty: (target, key) => {
-        wrote = true;
+        didWrite = true;
         return Reflect.deleteProperty(target, key);
       },
     });
@@ -582,7 +592,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       };
       for (const args of getArguments(0, [])) {
         restore(entry.module, entry.state);
-        wrote = false;
+        didWrite = false;
         try {
           entry.module[step.name](...args);
         } catch {
@@ -593,7 +603,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
             depth,
           };
         }
-        if (!wrote) continue;
+        if (!didWrite) continue;
         generated += 1;
         successors += 1;
         const next = copy(entry.module.__tlaTsGet(), targets);

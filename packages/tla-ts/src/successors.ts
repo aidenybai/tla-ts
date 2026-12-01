@@ -726,7 +726,7 @@ const compileFunctionAction = (
     const argument =
       expression.args.length === 1
         ? evaluate(expression.args[0], context)
-        : createTuple(expression.args.map((arg) => evaluate(arg, context)));
+        : createTuple(expression.args.map((innerArgument) => evaluate(innerArgument, context)));
     if (lambda !== undefined) {
       getRunner(lambda.body, environment, isInit)(
         run,
@@ -1656,17 +1656,17 @@ export const forEachSuccessor = (
     getEmptyState(environment),
     action,
     false,
-    (partial, action) => {
+    (partial, innerAction) => {
       if (run.isStopped) return;
       if (!isComplete(partial)) {
         if (onIncomplete) {
-          onIncomplete(partial, action);
+          onIncomplete(partial, innerAction);
           return;
         }
-        throw createIncompleteSuccessorError(partial, action, environment);
+        throw createIncompleteSuccessorError(partial, innerAction, environment);
       }
       run.successors++;
-      run.isStopped = onSuccessor({ state: partial, action });
+      run.isStopped = onSuccessor({ state: partial, action: innerAction });
     },
   );
   return run.successors;

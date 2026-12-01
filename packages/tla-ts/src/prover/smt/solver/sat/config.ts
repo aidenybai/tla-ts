@@ -71,9 +71,9 @@ export const getNumber = (params: SatParams, name: string, defaultValue: number)
   return typeof value === "number" ? value : defaultValue;
 };
 
-export const getBool = (params: SatParams, name: string, defaultValue: boolean) => {
+export const getBool = (params: SatParams, name: string, isDefaultTrue: boolean) => {
   const value = params.get(name);
-  return typeof value === "boolean" ? value : defaultValue;
+  return typeof value === "boolean" ? value : isDefaultTrue;
 };
 
 const getSymbol = (params: SatParams, name: string, defaultValue: string) =>

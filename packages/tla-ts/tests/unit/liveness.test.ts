@@ -560,7 +560,7 @@ describe("liveness matches TLC", () => {
   it("finds the level of a call from the levels SANY gives its operator, not by expanding it", async () => {
     const operators = Array.from(
       { length: 14 },
-      (_, index) => `Op${index + 1}(n) == Op${index}(IF n = 0 THEN n ELSE n)`,
+      (_value, index) => `Op${index + 1}(n) == Op${index}(IF n = 0 THEN n ELSE n)`,
     );
     const getStatus = async (fairness: string) =>
       (
@@ -598,7 +598,7 @@ describe("liveness matches TLC", () => {
       const error = await check({
         source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\n${definitions}\n====`,
         config: `SPECIFICATION ${specification}\nPROPERTY Prop`,
-      }).catch((caught: unknown) => caught);
+      }).catch((innerError: unknown) => innerError);
       expect(error instanceof TlaError && [error.message, getErrorExitCode(error)]).toEqual([
         STACK_OVERFLOW_MESSAGE,
         255,

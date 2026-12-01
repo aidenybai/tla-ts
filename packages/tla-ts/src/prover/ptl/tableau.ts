@@ -36,7 +36,8 @@ const createTable = () => {
     normals.push(normal);
     return normals.length - 1;
   };
-  const getConstant = (value: boolean) => intern(String(value), { kind: "Constant", value });
+  const getConstant = (isTrue: boolean) =>
+    intern(String(isTrue), { kind: "Constant", value: isTrue });
   const getJunction = (kind: "And" | "Or", operands: number[]): number => {
     const isAbsorbing = kind === "Or";
     const children = new Set<number>();

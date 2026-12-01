@@ -204,9 +204,9 @@ export class QSolver extends ThSolver {
     expanded.reset();
     const isUpdated = quantifier !== rewritten;
     let q = quantifier;
-    const finish = (result: boolean) => {
+    const finish = (isResult: boolean) => {
       manager.decRef(rewritten);
-      return result;
+      return isResult;
     };
     if (isUpdated) {
       const again = this.rewrite(rewritten);

@@ -207,7 +207,7 @@ describe("parseModule reads operators like SANY", () => {
   it.each([
     ["the root module", "---- MODULE M ----\nA == 1\n"],
     ["a nested module", `---- MODULE M ----\n---- MODULE Inner ----\nA == 1\n`],
-  ])("rejects %s without ====", (_, source) => {
+  ])("rejects %s without ====", (_value, source) => {
     expect(() => parseModule(source)).toThrow(TlaSyntaxError);
   });
 
@@ -386,7 +386,7 @@ describe("parseModule reads proofs like SANY", () => {
     ["a step number outside a proof", "THEOREM <1>1"],
     ["a proof without a QED step", "THEOREM TRUE\n<1>1. TRUE"],
     ["a bounded NEW operator", "THEOREM ASSUME NEW P(_) \\in {} PROVE TRUE"],
-  ])("rejects %s", (_, proof) => {
+  ])("rejects %s", (_value, proof) => {
     expect(() => parseProof(proof)).toThrow(TlaSyntaxError);
   });
 });

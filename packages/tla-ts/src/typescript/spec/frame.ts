@@ -823,7 +823,7 @@ export const frameModel = (
       text: `UNION {[1..${length} -> (${element.text})] : ${length} \\in ${shortest}..${rung.length}}`,
       size: Array.from(
         { length: rung.length + 1 - shortest },
-        (_, count) => element.size ** (shortest + count),
+        (_value, count) => element.size ** (shortest + count),
       ).reduce((sum, count) => sum + count, 0),
     };
   };
@@ -896,7 +896,7 @@ export const frameModel = (
         : (type.aliasTypeArguments ?? []).map((argument) => findWrittenNode(argument, undefined));
     const constraint = type.getSymbol()?.declarations?.find(ts.isMappedTypeNode)
       ?.typeParameter.constraint;
-    const names = type.getProperties().map((property) => property.name);
+    const innerNames = type.getProperties().map((property) => property.name);
     return [constraint, ...argumentNodes]
       .flatMap((candidate) =>
         candidate === undefined
@@ -911,7 +911,7 @@ export const frameModel = (
               ),
             ],
       )
-      .find((keys) => names.every((name) => keys.some((place) => place.includes(name))));
+      .find((keys) => innerNames.every((name) => keys.some((place) => place.includes(name))));
   };
   const isData = (type: ts.Type, outer: readonly ts.Type[]): boolean => {
     if (outer.includes(type)) return true;
@@ -1086,13 +1086,13 @@ export const frameModel = (
       const otherTypes = members
         .filter((member) => !literalTypes.includes(member))
         .map((member) => {
-          const node = written.flat().find((inner) => inner.type === member)?.node;
+          const innerNode = written.flat().find((inner) => inner.type === member)?.node;
           const rank = INTRINSICS.findIndex((intrinsic) => member.flags === intrinsic.flag);
           return {
             member,
-            node,
+            node: innerNode,
             place: rank === -1 ? INTRINSICS.length + getPlace(written, member) : rank,
-            text: node === undefined ? printType(member) : "",
+            text: innerNode === undefined ? printType(member) : "",
           };
         })
         .toSorted((left, right) => left.place - right.place || compareNames(left.text, right.text));
@@ -1249,10 +1249,10 @@ export const frameModel = (
       fieldTypes,
       path,
       properties.map((property) => {
-        const declaration = property.valueDeclaration;
-        return declaration !== undefined &&
-          (ts.isPropertySignature(declaration) || ts.isPropertyDeclaration(declaration))
-          ? declaration.type
+        const innerDeclaration = property.valueDeclaration;
+        return innerDeclaration !== undefined &&
+          (ts.isPropertySignature(innerDeclaration) || ts.isPropertyDeclaration(innerDeclaration))
+          ? innerDeclaration.type
           : undefined;
       }),
       (position) => (properties[position].flags & ts.SymbolFlags.Optional) !== 0,
@@ -1290,8 +1290,8 @@ export const frameModel = (
           `its ${2 ** optional.length} records' TLA+ would run past ${MOST_DOMAIN_CHARACTERS.toLocaleString("en-US")} characters`,
         );
       }
-      const parts = Array.from({ length: 2 ** optional.length }, (_, mask) => {
-        const held = keys.flatMap((_, position) => {
+      const parts = Array.from({ length: 2 ** optional.length }, (_value, mask) => {
+        const held = keys.flatMap((_innerValue, position) => {
           const bit = optional.indexOf(position);
           return bit === -1 || mask & (1 << bit) ? [position] : [];
         });
@@ -1570,11 +1570,15 @@ export const frameModel = (
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined);
-    const by = definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
-    const taking = isInstantiated(taken) ? `${by === "" ? "" : ","} with ${taken.join("; ")}` : "";
-    if (reason !== undefined) notes.push(`tla-ts calls no ${definition.name}${by}: ${reason}`);
-    else if (by !== "" || taking !== "")
-      notes.push(`tla-ts calls ${definition.name}${by}${taking}`);
+    const signatureText =
+      definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
+    const taking = isInstantiated(taken)
+      ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
+      : "";
+    if (reason !== undefined)
+      notes.push(`tla-ts calls no ${definition.name}${signatureText}: ${reason}`);
+    else if (signatureText !== "" || taking !== "")
+      notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
     return reason === undefined;
   });
   called.forEach((definition) => {
@@ -1817,7 +1821,7 @@ export const frameModel = (
       Number.isSafeInteger(Number(start.text))
     );
   });
-  const isChecking = [...sections.values()].some((names) => names.length > 0);
+  const isChecking = [...sections.values()].some((innerNames) => innerNames.length > 0);
   if (endless !== undefined && !isChecking) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a model whose states never end: an action counts ${endless.getText()} on at each step, and the model checks nothing that could stop it`,

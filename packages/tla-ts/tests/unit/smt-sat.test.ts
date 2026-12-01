@@ -39,7 +39,7 @@ const getClauses = () => {
 };
 
 const getScript = (command: string) => [
-  ...Array.from({ length: NUM_VARS }, (_, index) => `(declare-const x${index} Bool)`),
+  ...Array.from({ length: NUM_VARS }, (_value, index) => `(declare-const x${index} Bool)`),
   ...getClauses().map(
     (clause) =>
       `(assert (or ${clause
@@ -193,18 +193,20 @@ describe("sat2goal", () => {
 
   it("frees the terms of its conversions once the incremental solver is released", () => {
     const manager = new AstManager(new ResourceLimit(Infinity));
-    const [p, q, r] = [0, 1, 2].map(() => manager.mkFreshConst(null, SORT_BOOL));
-    for (const atom of [p, q, r]) manager.incRef(atom);
-    const negations = [p, q, r].map((atom) => manager.mkNot(atom));
+    const [first, second, third] = [0, 1, 2].map(() => manager.mkFreshConst(null, SORT_BOOL));
+    for (const atom of [first, second, third]) manager.incRef(atom);
+    const negations = [first, second, third].map((atom) => manager.mkNot(atom));
     const solver = new IncSatSolver(manager, new Map(), new Map());
-    solver.assertExpr(manager.mkOr([p, q]));
+    solver.assertExpr(manager.mkOr([first, second]));
     solver.check();
-    solver.assertExpr(manager.mkOr([negations[0], r]));
+    solver.assertExpr(manager.mkOr([negations[0], third]));
     solver.check();
     const converted = [...solver.getAssertions()];
     expect(converted.length).toBe(2);
     solver.release();
-    expect([...converted, ...negations].filter((expr) => manager.ids[expr] !== -1)).toEqual([]);
+    expect(
+      [...converted, ...negations].filter((expression) => manager.ids[expression] !== -1),
+    ).toEqual([]);
   });
 
   it("adds the equalities of the egraph in sat.euf mode", () => {
@@ -492,7 +494,7 @@ describe("sat solver", () => {
   });
 
   it("keeps the cardinality constraints of a user scope to that scope", () => {
-    const getScript = (constraint: string) => [
+    const getInnerScript = (constraint: string) => [
       "(set-option :tactic.default_tactic sat)",
       "(declare-const a Bool)",
       "(declare-const b Bool)",
@@ -508,8 +510,8 @@ describe("sat solver", () => {
       "(assert b)",
       "(check-sat)",
     ];
-    expect(run(getScript("((_ at-most 1) a b c d)"))).toBe("sat\nsat\nsat");
-    expect(run(getScript("((_ pbeq 1 1 1 1 1) a b c d)"))).toBe("sat\nsat\nsat");
+    expect(run(getInnerScript("((_ at-most 1) a b c d)"))).toBe("sat\nsat\nsat");
+    expect(run(getInnerScript("((_ pbeq 1 1 1 1 1) a b c d)"))).toBe("sat\nsat\nsat");
   });
 
   it("drops a pseudo-Boolean equality of nine literals with its user scope, where Z3 keeps it", () => {
@@ -704,30 +706,30 @@ describe("psort_nw, as Z3 5.3.2's card2bv encodes cardinality constraints", () =
   const getEncoding = (
     encoding: CardinalityEncoding,
     numVars: number,
-    encode: (psort: PsortNw, xs: number[], manager: AstManager) => number,
+    encode: (psort: PsortNw, literals: number[], manager: AstManager) => number,
   ) => {
     const manager = new AstManager(new ResourceLimit(Infinity));
-    const xs = Array.from({ length: numVars }, (_value, index) =>
+    const literals = Array.from({ length: numVars }, (_value, index) =>
       manager.mkApp(manager.mkFuncDecl(`x${index}`, [], SORT_BOOL), [], SORT_BOOL),
     );
-    for (const literal of xs) manager.incRef(literal);
+    for (const literal of literals) manager.incRef(literal);
     const rewriter = new CardPbRewriter(manager, getCardinalityOptions(new Map(), new Map()));
-    const result = encode(new PsortNw(rewriter, encoding), xs, manager);
+    const result = encode(new PsortNw(rewriter, encoding), literals, manager);
     const lemmas = new RefVector(manager);
     rewriter.flushSideConstraints(lemmas);
-    const printed = [result, ...lemmas.items].map((expr) => mkPp(manager, expr));
+    const printed = [result, ...lemmas.items].map((expression) => mkPp(manager, expression));
     lemmas.reset();
     rewriter.release();
     return printed;
   };
 
-  const getNegations = (manager: AstManager, xs: number[]) =>
-    xs.map((innerX) => manager.mkNot(innerX));
+  const getNegations = (manager: AstManager, literals: number[]) =>
+    literals.map((innerX) => manager.mkNot(innerX));
 
   it("encodes an at-most-1 as pairwise clauses under a fresh literal", () => {
     expect(
-      getEncoding("grouped", 3, (psort, xs, manager) =>
-        psort.ge(false, 2, getNegations(manager, xs)),
+      getEncoding("grouped", 3, (psort, literals, manager) =>
+        psort.ge(false, 2, getNegations(manager, literals)),
       ),
     ).toEqual([
       "at-most-1!0",
@@ -738,7 +740,7 @@ describe("psort_nw, as Z3 5.3.2's card2bv encodes cardinality constraints", () =
   });
 
   it("sorts a small at-least directly", () => {
-    expect(getEncoding("grouped", 5, (psort, xs) => psort.ge(false, 2, xs))).toEqual([
+    expect(getEncoding("grouped", 5, (psort, literals) => psort.ge(false, 2, literals))).toEqual([
       "dsort!1",
       "(or (not dsort!0) x0 x1 x2 x3 x4)",
       "(or (not dsort!1) x0 x1 x2 x3)",
@@ -751,8 +753,8 @@ describe("psort_nw, as Z3 5.3.2's card2bv encodes cardinality constraints", () =
 
   it("dualizes an at-least of more than half into an at-most", () => {
     expect(
-      getEncoding("grouped", 5, (psort, xs, manager) =>
-        psort.ge(false, 3, getNegations(manager, xs)),
+      getEncoding("grouped", 5, (psort, literals, manager) =>
+        psort.ge(false, 3, getNegations(manager, literals)),
       ),
     ).toEqual([
       "(not dsort!2)",
@@ -785,7 +787,7 @@ describe("psort_nw, as Z3 5.3.2's card2bv encodes cardinality constraints", () =
   });
 
   it("encodes an exactly-1 as an at-most-1 and a clause for at least one", () => {
-    expect(getEncoding("grouped", 3, (psort, xs) => psort.eq(false, 1, xs))).toEqual([
+    expect(getEncoding("grouped", 3, (psort, literals) => psort.eq(false, 1, literals))).toEqual([
       "at-most-1!0",
       "(or (not at-most-1!0) (not x0) (not x1))",
       "(or (not at-most-1!0) (not x0) (not x2))",
@@ -796,8 +798,8 @@ describe("psort_nw, as Z3 5.3.2's card2bv encodes cardinality constraints", () =
 
   it("encodes an at-most-1 with the bimander encoding", () => {
     expect(
-      getEncoding("bimander", 3, (psort, xs, manager) =>
-        psort.ge(false, 2, getNegations(manager, xs)),
+      getEncoding("bimander", 3, (psort, literals, manager) =>
+        psort.ge(false, 2, getNegations(manager, literals)),
       ),
     ).toEqual([
       "bimander!0",
@@ -808,7 +810,7 @@ describe("psort_nw, as Z3 5.3.2's card2bv encodes cardinality constraints", () =
   });
 
   it("encodes an exactly-1 with the ordered encoding", () => {
-    expect(getEncoding("ordered", 3, (psort, xs) => psort.eq(false, 1, xs))).toEqual([
+    expect(getEncoding("ordered", 3, (psort, literals) => psort.eq(false, 1, literals))).toEqual([
       "ordered!0",
       "(or (not y!1) y!2)",
       "(or (not x0) y!1)",
@@ -822,7 +824,7 @@ describe("psort_nw, as Z3 5.3.2's card2bv encodes cardinality constraints", () =
   });
 
   it("adds up an at-least with the unate encoding, without fresh literals", () => {
-    expect(getEncoding("unate", 5, (psort, xs) => psort.ge(false, 2, xs))).toEqual([
+    expect(getEncoding("unate", 5, (psort, literals) => psort.ge(false, 2, literals))).toEqual([
       [
         "(let ((a!1 (and x4 (or x3 (or x2 (or x1 x0))))))",
         "  (or a!1 (and x3 (or x2 (or x1 x0))) (and x2 (or x1 x0)) (and x1 x0)))",

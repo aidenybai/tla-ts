@@ -177,11 +177,11 @@ const printLemma = (sequent: Sequent) => {
     );
   };
 
-  const printNestedSequent = (sequent: Sequent): string => {
-    if (sequent.context.length === 0) return printExpr(sequent.active);
-    const hyp = sequent.context[0];
+  const printNestedSequent = (innerSequent: Sequent): string => {
+    if (innerSequent.context.length === 0) return printExpr(innerSequent.active);
+    const hyp = innerSequent.context[0];
     const printRest = () =>
-      printNestedSequent({ context: sequent.context.slice(1), active: sequent.active });
+      printNestedSequent({ context: innerSequent.context.slice(1), active: innerSequent.active });
     switch (hyp.kind) {
       case "Flex":
         return withBound(hyp.name, (name) => `(\\<And> ${name} ${name}'.${printRest()})`);
@@ -339,8 +339,8 @@ const printLemma = (sequent: Sequent) => {
   };
 
   const lines: string[] = [];
-  const printSequent = (sequent: Sequent) => {
-    for (const hyp of sequent.context) {
+  const printSequent = (innerSequent: Sequent) => {
+    for (const hyp of innerSequent.context) {
       switch (hyp.kind) {
         case "Flex": {
           const name = adjoin(hyp.name);
@@ -381,7 +381,7 @@ const printLemma = (sequent: Sequent) => {
           break;
       }
     }
-    lines.push(`shows "${printExpr(sequent.active)}"`);
+    lines.push(`shows "${printExpr(innerSequent.active)}"`);
   };
 
   const failure = (() => {

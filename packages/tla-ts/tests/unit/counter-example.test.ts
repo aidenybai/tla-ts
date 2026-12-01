@@ -134,8 +134,8 @@ describe("POSTCONDITION with a dumped trace matches TLC", () => {
         written = typeof content === "string" ? content : new TextDecoder().decode(content);
       },
     });
-    const action = (from: number, to: number) =>
-      `[[${from},{"location":${from - 1}}],{"name":"Move","location":{"beginLine":5,"beginColumn":15,"endLine":5,"endColumn":54,"module":"M"},"context":{"r":0,"d":1},"parameters":["r","d"]},[${to},{"location":${to - 1}}]]`;
+    const action = (from: number, target: number) =>
+      `[[${from},{"location":${from - 1}}],{"name":"Move","location":{"beginLine":5,"beginColumn":15,"endLine":5,"endColumn":54,"module":"M"},"context":{"r":0,"d":1},"parameters":["r","d"]},[${target},{"location":${target - 1}}]]`;
     expect(written).toBe(
       `{"counterexample":{"action":[${action(1, 2)},${action(2, 3)},${action(3, 3)}],"state":[[1,{"location":0}],[2,{"location":1}],[3,{"location":2}]]},"vars":["location"]}`,
     );

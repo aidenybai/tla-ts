@@ -524,40 +524,40 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
           fixAsi(node);
           return;
         }
-        const fn = node as ts.FunctionLikeDeclaration;
-        rejectGetterParameters(fn);
-        if (ts.isGetAccessor(fn) && ts.isObjectLiteralExpression(fn.parent)) {
-          const open = getChildToken(fn, ts.SyntaxKind.OpenParenToken);
-          const close = getChildToken(fn, ts.SyntaxKind.CloseParenToken);
+        const functionNode = node as ts.FunctionLikeDeclaration;
+        rejectGetterParameters(functionNode);
+        if (ts.isGetAccessor(functionNode) && ts.isObjectLiteralExpression(functionNode.parent)) {
+          const open = getChildToken(functionNode, ts.SyntaxKind.OpenParenToken);
+          const close = getChildToken(functionNode, ts.SyntaxKind.CloseParenToken);
           replace(open.end, close.getStart(sourceFile));
-          visit(fn.name);
-          replaceAnnotation(fn, fn.type);
-          visit(fn.body);
+          visit(functionNode.name);
+          replaceAnnotation(functionNode, functionNode.type);
+          visit(functionNode.body);
           return;
         }
-        if (ts.isSetAccessor(fn) && ts.isObjectLiteralExpression(fn.parent)) {
-          const first = fn.parameters.at(0);
+        if (ts.isSetAccessor(functionNode) && ts.isObjectLiteralExpression(functionNode.parent)) {
+          const first = functionNode.parameters.at(0);
           if (
             first !== undefined &&
             ts.isIdentifier(first.name) &&
             first.name.text === "this" &&
-            fn.parameters.length > 1
+            functionNode.parameters.length > 1
           ) {
             replaceNode(first);
             const comma = getNextToken(first.end);
             if (comma !== undefined) replace(comma.start, comma.end);
-            fn.parameters.slice(1).forEach(visit);
+            functionNode.parameters.slice(1).forEach(visit);
           } else {
-            fn.parameters.forEach(visit);
+            functionNode.parameters.forEach(visit);
           }
-          visit(fn.name);
-          replaceAnnotation(fn, fn.type);
-          visit(fn.body);
+          visit(functionNode.name);
+          replaceAnnotation(functionNode, functionNode.type);
+          visit(functionNode.body);
           return;
         }
-        visitDecorators(fn);
-        visit(fn.name);
-        visitFunction(fn);
+        visitDecorators(functionNode);
+        visit(functionNode.name);
+        visitFunction(functionNode);
         return;
       }
       case ts.SyntaxKind.InterfaceDeclaration:

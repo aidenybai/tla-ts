@@ -254,7 +254,7 @@ describe("nested module scoping matches SANY", () => {
       "a nested module named after a module loaded from the same file",
       "I == INSTANCE Inner\n---- MODULE Inner ----\nA == 1\n====",
     ],
-  ])("rejects %s", async (_, body) => {
+  ])("rejects %s", async (_value, body) => {
     await expect(checkSource(body)).rejects.toThrow(TlaSyntaxError);
   });
 
@@ -334,7 +334,7 @@ describe("nested module scoping matches SANY", () => {
       "the LET of an unnamed theorem",
       "---- MODULE Inner ----\nA == TRUE\n====\nTHEOREM LET M == INSTANCE Inner IN M!A",
     ],
-  ])("instantiates a nested module inside %s", async (_, body) => {
+  ])("instantiates a nested module inside %s", async (_value, body) => {
     expect((await checkSource(body)).status).toBe("success");
   });
 

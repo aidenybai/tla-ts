@@ -1,6 +1,6 @@
 import { SmtInvariantError } from "../../../errors";
+import type { AstManager } from "./ast";
 import {
-  AstManager,
   KIND_APP,
   KIND_QUANTIFIER,
   OP_AND,

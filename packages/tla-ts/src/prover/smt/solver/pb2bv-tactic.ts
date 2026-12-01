@@ -415,12 +415,12 @@ class Pb2Bv {
           second.monomial.coeff.compare(first.monomial.coeff) || first.index - second.index,
       )
       .map((entry) => entry.monomial);
-    const negate = (monomials: Monomial[], total: Rational) => ({
-      polynomial: monomials.map((monomial) => ({
+    const negate = (innerMonomials: Monomial[], total: Rational) => ({
+      polynomial: innerMonomials.map((monomial) => ({
         coeff: monomial.coeff,
         lit: { variable: monomial.lit.variable, isSigned: !monomial.lit.isSigned },
       })),
-      bound: monomials.reduce((sum, monomial) => sum.add(monomial.coeff), total.neg()),
+      bound: innerMonomials.reduce((sum, monomial) => sum.add(monomial.coeff), total.neg()),
     });
     if (kind === GE) return this.mkPbc(sorted, bound, isRoot);
     if (kind === LE) {

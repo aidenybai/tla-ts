@@ -162,7 +162,7 @@ const hasConstantArguments = (
   args: Expression[],
   scope: Scope | undefined,
   environment: Environment,
-) => args.every((arg) => getSanyLevel(arg, scope, environment) === CONSTANT_LEVEL);
+) => args.every((argument) => getSanyLevel(argument, scope, environment) === CONSTANT_LEVEL);
 
 const getOperatorName = (expression: Expression) =>
   expression.kind === "Identifier"
@@ -296,15 +296,20 @@ const bindSplitArguments = (
   scope: Scope | undefined,
   environment: Environment,
 ) =>
-  args.reduce<Scope | undefined>((current, arg, index) => {
+  args.reduce<Scope | undefined>((current, argument, index) => {
     const param = called.params[index];
     const context = getSplitContext(environment, scope);
     return {
       name: param.name,
       binding:
         param.arity > 0
-          ? { kind: "Operator", operator: evaluateOperatorValue(arg, context) }
-          : { kind: "Value", value: evaluate(arg, context), argument: undefined, isSelf: false },
+          ? { kind: "Operator", operator: evaluateOperatorValue(argument, context) }
+          : {
+              kind: "Value",
+              value: evaluate(argument, context),
+              argument: undefined,
+              isSelf: false,
+            },
       parent: current,
     };
   }, called.scope);
@@ -515,7 +520,7 @@ const getActions = (
   // Deviation from TLC: Tool#getActionsAppl casts a theorem to an OpDefNode, and the ClassCastException crashes TLC unless an enclosing \E or operator catches it.
   if (theorem) throw createRelationError(theorem);
   const args = getArguments(expression);
-  if (called && args.some((arg) => arg.kind === "Number" || arg.kind === "String")) {
+  if (called && args.some((argument) => argument.kind === "Number" || argument.kind === "String")) {
     description.hasLiteralArgument = true;
   }
   if (instanceAction && !(called && untracedExpressions.has(called.body))) {
@@ -668,7 +673,9 @@ export const findCallActions = (
   }
   return tryCollect(
     () => {
-      const values = args.map((arg) => evaluate(arg, getSplitContext(environment, scope)));
+      const values = args.map((argument) =>
+        evaluate(argument, getSplitContext(environment, scope)),
+      );
       const isCalled = (action: SpecAction) => {
         let bound = action.scope;
         for (let index = values.length - 1; index >= 0; index--) {

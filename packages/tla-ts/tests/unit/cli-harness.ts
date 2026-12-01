@@ -21,11 +21,15 @@ export const runCliWith = (directory: string, args: string[], input?: string) =>
     input,
   });
 
-export const runTlapmIn = (directory: string, args: string[], env: Record<string, string> = {}) =>
+export const runTlapmIn = (
+  directory: string,
+  args: string[],
+  environment: Record<string, string> = {},
+) =>
   spawnSync(process.execPath, [DIST_CLI, "tlapm", ...args], {
     cwd: directory,
     encoding: "utf8",
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...environment },
   });
 
 export const getToolSequence = (output: string) =>

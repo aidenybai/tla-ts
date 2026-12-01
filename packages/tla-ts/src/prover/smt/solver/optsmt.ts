@@ -37,8 +37,8 @@ class GeometricStep {
   private stepIncs = 0;
   value = Rational.one;
 
-  update(canIncrease: boolean) {
-    if (!canIncrease) {
+  update(isIncreasable: boolean) {
+    if (!isIncreasable) {
       this.value = Rational.one;
       return;
     }

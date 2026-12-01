@@ -4,7 +4,7 @@ import { Rational } from "../rational";
 import { KIND_EQ, KIND_GE, KIND_GT, KIND_LE, KIND_LT, KIND_NE } from "./constraints";
 import { NULL_LPVAR } from "./lar-solver";
 import { LarTerm } from "./lar-term";
-import { type NlaCore } from "./nla-core";
+import type { NlaCore } from "./nla-core";
 import { LemmaBuilder, mkIneq } from "./nla-types";
 
 const THREE = Rational.of(3n);

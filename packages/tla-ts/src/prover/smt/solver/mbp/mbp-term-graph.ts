@@ -42,8 +42,8 @@ class Term {
     return this.root.isGrClass;
   }
 
-  set isClassGr(value: boolean) {
-    this.root.isGrClass = value;
+  set isClassGr(isSet: boolean) {
+    this.root.isGrClass = isSet;
   }
 
   get isRepr() {

@@ -5,7 +5,7 @@ import { getHostIntl } from "../../src/typescript/spec/intl";
 const getTable = (count: number, prefix = "l") => {
   const tags = Array.from(
     { length: count },
-    (_, index) =>
+    (_value, index) =>
       `"${prefix}${[0, 1, 2, 3].map((digit) => String.fromCharCode(97 + (Math.floor(index / 26 ** digit) % 26))).join("")}"`,
   );
   const source = `const tags = [${tags.join(", ")}];\nnew Intl.NumberFormat(tags[0]).format(1);\n`;

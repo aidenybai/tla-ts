@@ -25,7 +25,8 @@ const GLOB_CHARACTERS = /[*?[{]/;
 
 export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
 
-export const isProgramArgument = (arg: string) => isProgramPath(arg) || GLOB_CHARACTERS.test(arg);
+export const isProgramArgument = (argument: string) =>
+  isProgramPath(argument) || GLOB_CHARACTERS.test(argument);
 
 interface InputPath {
   path: string;
@@ -33,13 +34,13 @@ interface InputPath {
 }
 
 export const getInputPaths = (paths: string[]): InputPath[] =>
-  paths.flatMap((arg): InputPath[] =>
-    GLOB_CHARACTERS.test(arg)
+  paths.flatMap((argument): InputPath[] =>
+    GLOB_CHARACTERS.test(argument)
       ? fileSystem
-          .globSync(arg)
+          .globSync(argument)
           .sort()
           .map((path) => ({ path, isGlobbed: true }))
-      : [{ path: arg, isGlobbed: false }],
+      : [{ path: argument, isGlobbed: false }],
   );
 
 export const getJavaPath = (path: string) => path.replace(/\/+/g, "/").replace(/(.)\/$/, "$1");

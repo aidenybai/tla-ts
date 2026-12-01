@@ -1,5 +1,11 @@
 import { defineConfig } from "vite-plus";
 
+const ID_LENGTH_OPTIONS = {
+  exceptions: ["fs", "id", "it", "ts", "v8", "vm", "z3"],
+  min: 3,
+  properties: "never",
+};
+
 const PORTED_FILES = [
   "packages/tla-ts/tests/conformance/**",
   "packages/tla-ts/tests/fixtures/**",
@@ -42,14 +48,13 @@ export default defineConfig({
         files: ["**/*.{ts,tsx}"],
         excludeFiles: PORTED_FILES,
         rules: {
-          "id-length": ["warn", { min: 3, properties: "never" }],
+          "id-length": ["warn", ID_LENGTH_OPTIONS],
           "no-else-return": "error",
           "no-empty": "warn",
           "no-implicit-coercion": "error",
           "no-lonely-if": "error",
           "no-param-reassign": "warn",
           "no-shadow": "warn",
-          "no-useless-return": "warn",
           "object-shorthand": "error",
           "prefer-const": "warn",
           "prefer-template": "warn",
@@ -61,7 +66,7 @@ export default defineConfig({
           "typescript/consistent-generic-constructors": "warn",
           "typescript/consistent-type-assertions": ["warn", { assertionStyle: "never" }],
           "typescript/consistent-type-definitions": ["error", "interface"],
-          "typescript/consistent-type-imports": "warn",
+          "typescript/consistent-type-imports": ["warn", { disallowTypeAnnotations: false }],
           "typescript/no-explicit-any": "error",
           "typescript/no-import-type-side-effects": "warn",
           "typescript/no-inferrable-types": "error",
@@ -69,7 +74,6 @@ export default defineConfig({
           "unicorn/catch-error-name": "warn",
           "unicorn/filename-case": ["error", { case: "kebabCase" }],
           "unicorn/no-array-for-each": "warn",
-          "unicorn/prefer-set-has": "warn",
           "unicorn/prefer-ternary": "warn",
           "tla-ts/boolean-prefix": "warn",
           "tla-ts/no-abbreviations": "warn",
@@ -126,7 +130,22 @@ export default defineConfig({
         rules: { "no-restricted-imports": ["error", { patterns: ["node:*"] }] },
       },
       {
-        files: ["packages/tla-ts/src/prover/**/*.ts"],
+        files: ["packages/website/**/*.{ts,tsx}"],
+        excludeFiles: PORTED_FILES,
+        rules: {
+          "id-length": [
+            "warn",
+            { ...ID_LENGTH_OPTIONS, exceptions: [...ID_LENGTH_OPTIONS.exceptions, "x", "y", "z"] },
+          ],
+        },
+      },
+      {
+        files: [
+          "packages/tla-ts/src/java-string.ts",
+          "packages/tla-ts/src/prover/**/*.ts",
+          "packages/tla-ts/src/typescript/spec/cjs-lexer.ts",
+          "packages/tla-ts/src/typescript/v8-syntax/**/*.ts",
+        ],
         rules: {
           "id-length": "off",
           "tla-ts/no-abbreviations": "off",

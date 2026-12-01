@@ -628,13 +628,13 @@ const checkSpec = async (
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
       return result.failure?.exitCode ?? EXIT_CODES[result.status];
-    } catch (caught) {
+    } catch (innerError) {
       if (!isSanyPrinted) return checkParsedSpec(undefined);
-      const error = isStackOverflow(caught)
+      const error = isStackOverflow(innerError)
         ? createStackOverflowError()
-        : caught instanceof TlaOutOfMemoryError
+        : innerError instanceof TlaOutOfMemoryError
           ? setExitCode(new TlaEvaluationError(OUT_OF_MEMORY_MESSAGE), EXIT_STATUS.error)
-          : caught;
+          : innerError;
       if (!(error instanceof TlaError)) throw error;
       const nodeExit = getScriptExit(error.message);
       if (nodeExit !== undefined) return nodeExit;
@@ -748,7 +748,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   if (paths.some(isProgramPath)) setFlagsFromString("--no-lazy-feedback-allocation");
   const exitCodes: number[] = [];
   const userFile = parsed.userFile;
-  const shareFiles = async <T>(programPaths: readonly string[], run: () => Promise<T>) =>
+  const shareFiles = async <Result>(programPaths: readonly string[], run: () => Promise<Result>) =>
     programPaths.length > 1
       ? (await import("../typescript/program")).shareParsedFiles(programPaths, run)
       : run();
@@ -779,7 +779,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const programPaths = groupPaths.filter(isProgramPath);
   const checkGroup = async () => {
     const program = group?.program;
-    const inputs =
+    const innerInputs =
       program === undefined
         ? []
         : await (
@@ -818,7 +818,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             }
             try {
               const compiled = isTypeScript
-                ? (inputs[programPaths.indexOf(path)] ??
+                ? (innerInputs[programPaths.indexOf(path)] ??
                   (await (
                     await import("./typescript")
                   ).compileTypeScriptFile(path, parsed.maxSetSize)))

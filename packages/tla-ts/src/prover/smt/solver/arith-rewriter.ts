@@ -1319,8 +1319,8 @@ export class ArithRewriter extends PolyRewriter {
     }
     if (manager.getOp(left) === OP_ITE && this.manager.isNumeral(right)) {
       const condition = manager.getArg(left, 0);
-      const rightValue = this.getValue(right);
-      const holds = (value: Rational) => this.isHolding(value, rightValue, kind);
+      const innerRightValue = this.getValue(right);
+      const holds = (value: Rational) => this.isHolding(value, innerRightValue, kind);
       // Z3 makes the negated condition even when unused, and only its conjunctions use arith_util::mk_eq.
       const mkConjunct = (other: number) =>
         kind === KIND_EQ ? this.mkArithEq(other, right) : this.mkAtom(other, right, kind);

@@ -211,7 +211,7 @@ const isRecursiveDef = (manager: AstManager, start: DatatypeDef) => {
     const def = manager.datatypeDefs.get(name);
     if (def === undefined) return true;
     isBlack.set(name, false);
-    let canProcess = true;
+    let shouldProcess = true;
     for (const constructor of def.constructors)
       for (const accessor of constructor.accessors)
         for (const subsort of getSubsorts(manager, accessor.range, [])) {
@@ -220,9 +220,9 @@ const isRecursiveDef = (manager: AstManager, start: DatatypeDef) => {
           if (status === false && manager.sortNames[subsort] === start.name) return true;
           if (status !== undefined) continue;
           todo.push(subsort);
-          canProcess = false;
+          shouldProcess = false;
         }
-    if (!canProcess) continue;
+    if (!shouldProcess) continue;
     isBlack.set(name, true);
     todo.pop();
   }
@@ -288,7 +288,7 @@ const computeSizeFunctions = (manager: AstManager, names: string[]) => {
     }
     isBlack.set(name, false);
     let isInfinite = false;
-    let canProcess = true;
+    let shouldProcess = true;
     const def = manager.datatypeDefs.get(name);
     if (def === undefined) return;
     for (const constructor of def.constructors)
@@ -299,10 +299,10 @@ const computeSizeFunctions = (manager: AstManager, names: string[]) => {
         if (status === false) isInfinite = true;
         else if (status === undefined && names.includes(rangeName)) {
           todo.push(rangeName);
-          canProcess = false;
+          shouldProcess = false;
         }
       }
-    if (!canProcess) continue;
+    if (!shouldProcess) continue;
     todo.pop();
     isBlack.set(name, true);
     if (isInfinite) {

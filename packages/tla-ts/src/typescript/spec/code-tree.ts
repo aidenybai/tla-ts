@@ -57,7 +57,7 @@ const getPlacementId = (
 
 const PLACEMENTS = Array.from(
   { length: INDENTS ** 3 * 2 },
-  (_, id) =>
+  (_value, id) =>
     new Placement(
       id,
       Math.floor(id / (2 * INDENTS * INDENTS)) - 1,
@@ -130,9 +130,9 @@ export const toExpression = (operand: Operand): Expression => {
   return fields.slice(1).reduce<Expression>((record, field) => dot(record, field), ref(fields[0]));
 };
 
-export const num = (value: number): Expression =>
+export const numeral = (value: number): Expression =>
   value < 0
-    ? apply("-.", [num(-value)])
+    ? apply("-.", [numeral(-value)])
     : { kind: "Number", value, text: String(value), location: INLINE };
 
 export const string = (value: string): Expression => ({
@@ -718,9 +718,9 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
     }
     case "FieldAccess": {
       expression.record = writeExpression(expression.record, gap, layout);
-      const dot = layout.write(".", NO_GAP);
+      const innerDot = layout.write(".", NO_GAP);
       layout.write(expression.field, NO_GAP);
-      layout.locate(expression, dot, start);
+      layout.locate(expression, innerDot, start);
       return;
     }
     case "FunctionConstruction": {

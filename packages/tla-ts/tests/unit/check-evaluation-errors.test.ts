@@ -1633,16 +1633,19 @@ describe("evaluation errors match TLC", () => {
   it.each([
     ["INVARIANT", "P == x < 2 \\/ 1 \\div 0 = 0"],
     ["PROPERTY", "P == [][x' < 2 \\/ 1 \\div 0 = 0]_x"],
-  ])("prints only the replay after the trace when %s P fails to evaluate", async (kind, check) => {
-    const result = await checkSteps(
-      `Step == Next /\\ PrintT(<<"s", x>>)\nSpec == Init /\\ [][Step]_x\n${check}`,
-      `SPECIFICATION Spec\n${kind} P`,
-    );
-    expect([result.failure?.traceOutput, result.failure?.trailingOutput]).toEqual([
-      [],
-      ['<<"s", 1>>'],
-    ]);
-  });
+  ])(
+    "prints only the replay after the trace when %s P fails to evaluate",
+    async (kind, innerCheck) => {
+      const result = await checkSteps(
+        `Step == Next /\\ PrintT(<<"s", x>>)\nSpec == Init /\\ [][Step]_x\n${innerCheck}`,
+        `SPECIFICATION Spec\n${kind} P`,
+      );
+      expect([result.failure?.traceOutput, result.failure?.trailingOutput]).toEqual([
+        [],
+        ['<<"s", 1>>'],
+      ]);
+    },
+  );
 
   it.each([
     ["Fail \\/ Shown", "", [['<<"s", 0>>'], []]],
@@ -2038,9 +2041,9 @@ describe("evaluation errors match TLC", () => {
       getJavaError(signature, `handle's method type (IValue[])${result} but found ()Value`);
     const none = "CONSTANT N\nASSUME PrintT(N)";
     const value = "tlc2.value.impl.Value";
-    const len = `value.impl.IntValue tlc2.module.Sequences.Len(${value})`;
+    const lengthCall = `value.impl.IntValue tlc2.module.Sequences.Len(${value})`;
     const cases = [
-      [ALL_MODULES, none, "N <- Len", getError(len, "IntValue")],
+      [ALL_MODULES, none, "N <- Len", getError(lengthCall, "IntValue")],
       [
         ALL_MODULES,
         none,
@@ -2090,7 +2093,7 @@ describe("evaluation errors match TLC", () => {
         "Integers, Sequences, FiniteSets, TLC",
         "Op == 1\nASSUME PrintT(Op)",
         "Op <- Len",
-        getError(len, "IntValue"),
+        getError(lengthCall, "IntValue"),
       ],
     ];
     expect(await getOverrideMessages(cases)).toEqual(cases.map((item) => item[3]));
@@ -2099,7 +2102,7 @@ describe("evaluation errors match TLC", () => {
       config: "INIT Init\nNEXT Next\nCONSTANT N <- Len",
     });
     expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
-      getError(len, "IntValue"),
+      getError(lengthCall, "IntValue"),
       ["Line 5, column 9 to line 5, column 13 in M", "Line 5, column 13 to line 5, column 13 in M"],
     ]);
     expect((await checkModule("CONSTANT N\nASSUME TRUE", "CONSTANT N <- Len")).status).toBe(
@@ -3481,7 +3484,7 @@ describe("evaluation errors match TLC", () => {
     const getResult = (limit: number, depth: number) => {
       const joins = Array.from(
         { length: depth },
-        (_, index) => `J${index + 1}(m) == IF m % 2 = 0 THEN J${index}(m) ELSE J${index}(m)`,
+        (_value, index) => `J${index + 1}(m) == IF m % 2 = 0 THEN J${index}(m) ELSE J${index}(m)`,
       ).join("\n      ");
       return check({
         source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nRECURSIVE Count(_)\nCount(n) ==\n  LET J0(m) == IF m = ${limit} THEN m ELSE Count(m + 1)\n      ${joins}\n  IN  J${depth}(n)\nInit == x = Count(0)\nNext == UNCHANGED x\nInv == x = ${limit}\n====`,
@@ -4666,7 +4669,7 @@ describe("evaluation errors match TLC", () => {
       `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 2.\nline 5, col 19 to line 5, col 23 of module M`,
       75,
     ]);
-    const error = await getFailure("x = 0", "3").catch((caught: unknown) => caught);
+    const error = await getFailure("x = 0", "3").catch((innerError: unknown) => innerError);
     expect(error).toEqual(
       new TlaEvaluationError(
         `${UNEXPECTED_EXCEPTION}The next state relation is not a boolean expression.\n3`,

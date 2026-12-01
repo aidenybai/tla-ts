@@ -380,7 +380,7 @@ EXTENDS Naturals, Sequences, FiniteSets , TLC
       "(* \n(* \n *) abc\n\n",
       "Lexical {error: EOF reached, possibly open comment starting around line 4",
     ],
-  ])("reports the lexical error of %s", (_, body, message) => {
+  ])("reports the lexical error of %s", (_value, body, message) => {
     expect(getSanyParseError(`---- MODULE M ----\n${body}`)).toBe(message);
   });
 

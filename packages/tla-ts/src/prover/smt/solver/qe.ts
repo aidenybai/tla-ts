@@ -759,13 +759,13 @@ class QuantElimPlugin implements QeSolverContext {
       isSat = true;
     }
     const finish = (output: number) => {
-      const result =
+      const innerResult =
         this.formula !== this.subFormula
           ? applySubstitution(this, this.subFormula, output, this.formula)
           : output;
       this.reset();
       this.solver.pop(1);
-      return result;
+      return innerResult;
     };
     if (result === L_UNDEF) {
       freeVars.push(...vars);

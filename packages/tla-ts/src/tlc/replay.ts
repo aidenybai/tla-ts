@@ -971,7 +971,7 @@ const evaluateArgument = (
   expression: Expression & { kind: "FunctionApplication" },
   context: Context,
 ) => {
-  const args = expression.args.map((arg) => evaluate(arg, context));
+  const args = expression.args.map((argument) => evaluate(argument, context));
   return args.length === 1 ? args[0] : createTuple(args);
 };
 
@@ -1101,9 +1101,9 @@ const visitApplication = (
         return isProduced;
       }
       const bound = getBindings(replay, expression, context, node);
-      return bound.bindings.reduce((isProduced, scope) => {
+      return bound.bindings.reduce((isProduced, innerScope) => {
         bound.charge?.();
-        return visit(replay, expression.body, items, scope, partial, node) || isProduced;
+        return visit(replay, expression.body, items, innerScope, partial, node) || isProduced;
       }, false);
     }
     case "Forall": {
@@ -1114,7 +1114,8 @@ const visitApplication = (
       const rest = bounds
         .slice(1)
         .reduce<ActionItem | undefined>(
-          (tail, bound) => createItem(replay, "Predicate", expression.body, bound, node, tail),
+          (tail, innerBound) =>
+            createItem(replay, "Predicate", expression.body, innerBound, node, tail),
           items,
         );
       return visit(replay, expression.body, rest, bounds[0], partial, node);
@@ -1571,7 +1572,7 @@ export const getPrimedRanges = (actions: ReplayAction[], environment: Environmen
       case "Apply": {
         if (expression.kind === "Apply") {
           if (expression.operator === "=>") {
-            expression.args.forEach((arg) => collect(arg, scope, visited));
+            expression.args.forEach((argument) => collect(argument, scope, visited));
             return;
           }
           if (expression.operator === "=" || expression.operator === "\\in") {

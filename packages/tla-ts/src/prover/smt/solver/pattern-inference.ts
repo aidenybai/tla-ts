@@ -1,5 +1,5 @@
+import type { AstManager } from "./ast";
 import {
-  AstManager,
   FAMILY_ARITH,
   FAMILY_BASIC,
   KIND_APP,

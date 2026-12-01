@@ -4,7 +4,7 @@ import {
   AT_NOWHERE,
   adjoinAll,
   applyBuiltin,
-  at,
+  placeAt,
   getDefinitionHyp,
   getFact,
   getTrue,
@@ -110,9 +110,9 @@ const getWitnessProof = (step: Step, sideFacts: Expr[]): Proof => {
     };
   });
   const facts = [
-    at({ kind: "Ix", index: 2 * sideFacts.length + 2 }, step),
+    placeAt({ kind: "Ix", index: 2 * sideFacts.length + 2 }, step),
     ...sideFacts.map((_item, index) =>
-      at({ kind: "Ix", index: 2 * (sideFacts.length - index) }, step),
+      placeAt({ kind: "Ix", index: 2 * (sideFacts.length - index) }, step),
     ),
   ];
   const qedProof: Proof = {
@@ -132,7 +132,7 @@ const getWitnessProof = (step: Step, sideFacts: Expr[]): Proof => {
 
 const replaceAt = (expression: Expr, replacement: Expr): Expr =>
   expression.kind === "At" && !expression.isExcept
-    ? at(stripProps(replacement), expression)
+    ? placeAt(stripProps(replacement), expression)
     : mapChildren(expression, (inner) => replaceAt(inner, replacement));
 
 interface SimplifiedSteps {
@@ -180,13 +180,13 @@ export const createSimplifier = (counter: Counter) => {
       const body = shiftExpr(head.index, hyp.definition.body);
       if (goal.kind !== "Apply") return exposeConnective(context, body);
       const operator: Expr = { ...body, location: goal.location };
-      return exposeConnective(context, at(normalizeApply(operator, goal.args), operator));
+      return exposeConnective(context, placeAt(normalizeApply(operator, goal.args), operator));
     }
     if (isBuiltinApply(goal, "Prime")) {
       const inner = exposeConnective(context, goal.args[0]);
       const prime = (expression: Expr) => applyBuiltin("Prime", [expression], expression);
       if (inner.kind === "Quant") {
-        return at(
+        return placeAt(
           {
             kind: "Quant",
             quantifier: inner.quantifier,
@@ -197,7 +197,7 @@ export const createSimplifier = (counter: Counter) => {
         );
       }
       if (isBinary(inner, "Implies") || isBinary(inner, "Mem")) {
-        return at(
+        return placeAt(
           {
             kind: "Apply",
             operator: inner.operator,
@@ -385,7 +385,7 @@ export const createSimplifier = (counter: Counter) => {
         const proof: Proof = isImplication
           ? {
               kind: "By",
-              usable: { facts: [at({ kind: "Ix", index: 2 }, step)], defs: [] },
+              usable: { facts: [placeAt({ kind: "Ix", index: 2 }, step)], defs: [] },
               isOnly: true,
               ...getProps(step),
             }
@@ -435,7 +435,7 @@ export const createSimplifier = (counter: Counter) => {
         return simplifyStep(context, goal, renumberStep(level, assertion), time);
       }
       case "Pick": {
-        const existential: Expr = at(
+        const existential: Expr = placeAt(
           { kind: "Quant", quantifier: "Exists", bounds: step.bounds, body: step.expression },
           step,
         );
@@ -552,7 +552,7 @@ export const createSimplifier = (counter: Counter) => {
       return stripBounds(
         amount + 1,
         nextSideFacts,
-        at(
+        placeAt(
           { kind: "Quant", quantifier: "Forall", bounds: shiftedBounds, body: exposed.body },
           exposed,
         ),
@@ -574,7 +574,10 @@ export const createSimplifier = (counter: Counter) => {
     const unique = stripped.sideFacts.filter(
       (item, index) => stripped.sideFacts.findIndex((other) => isEqualExpr(item, other)) === index,
     );
-    const facts = [at({ kind: "Ix", index: 2 }, step), ...unique.map((item) => shiftExpr(2, item))];
+    const facts = [
+      placeAt({ kind: "Ix", index: 2 }, step),
+      ...unique.map((item) => shiftExpr(2, item)),
+    ];
     return {
       kind: "Suffices",
       sequent: { context: getBoundHyps(bounds), active: stripped.goal },
@@ -611,7 +614,7 @@ export const createSimplifier = (counter: Counter) => {
       const next =
         rest.length === 0
           ? exposed.body
-          : at(
+          : placeAt(
               {
                 kind: "Quant",
                 quantifier: "Exists",

@@ -158,11 +158,11 @@ describe("the reference counts of declarations", () => {
     const numAsts = manager.getNumAsts();
     const toReal = mkFpaApp(manager, OP_FPA_TO_REAL, [float]);
     manager.incRef(toReal);
-    const decl = manager.decls[toReal];
-    manager.incDeclRef(decl);
-    manager.decDeclRef(decl);
+    const declaration = manager.decls[toReal];
+    manager.incDeclRef(declaration);
+    manager.decDeclRef(declaration);
     const fresh = manager.mkFuncDecl("y", [], SORT_INT);
-    expect(manager.funcDecls[fresh].smallId).not.toBe(manager.funcDecls[decl].smallId);
+    expect(manager.funcDecls[fresh].smallId).not.toBe(manager.funcDecls[declaration].smallId);
     manager.decDeclRef(fresh);
     manager.decRef(toReal);
     expect(manager.getNumAsts()).toBe(numAsts);

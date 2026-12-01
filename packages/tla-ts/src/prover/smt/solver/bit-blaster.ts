@@ -332,7 +332,7 @@ export class BitBlaster {
   }
 
   private mkConstCaseMultiplierCore(
-    inputIsFirst: boolean,
+    isInputFirst: boolean,
     start: number,
     first: number[],
     second: number[],
@@ -340,7 +340,7 @@ export class BitBlaster {
   ) {
     const manager = this.manager;
     const size = first.length;
-    let isFirst = inputIsFirst;
+    let isFirst = isInputFirst;
     let index = start;
     while (isFirst && index < size && this.isBoolConst(first[index])) index++;
     if (isFirst && index === size) {

@@ -22,12 +22,12 @@ process.on("exit", () => {
 export const runStepsInNode = (
   path: string,
   steps: string[],
-  env: Record<string, string> = {},
+  environment: Record<string, string> = {},
 ): Record<string, boolean>[] =>
   JSON.parse(
     spawnSync(
       process.execPath,
       ["--input-type=module", "-e", DRIVER, pathToFileURL(path).href, ...steps],
-      { encoding: "utf8", env: { ...process.env, ...env } },
+      { encoding: "utf8", env: { ...process.env, ...environment } },
     ).stdout,
   );

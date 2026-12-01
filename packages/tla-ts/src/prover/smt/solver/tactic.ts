@@ -307,9 +307,9 @@ const BOOL_REWRITER_PARAMS = [
   "blast_distinct_threshold",
 ];
 
-const getBool = (params: TacticParams, name: string, defaultValue: boolean) => {
+const getBool = (params: TacticParams, name: string, isDefaultTrue: boolean) => {
   const value = params.get(name);
-  return typeof value === "boolean" ? value : defaultValue;
+  return typeof value === "boolean" ? value : isDefaultTrue;
 };
 
 const getUint = (params: TacticParams, name: string, defaultValue: number) => {

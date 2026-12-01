@@ -1135,11 +1135,11 @@ export class ReRewriter {
       return rewrite(this.mkEqEmpty(loop.body), BR_REWRITE1);
     const inter = this.getSplit(regex, OP_RE_INTERSECT);
     if (inter === undefined) return undefined;
-    for (const [union, other] of [
+    for (const [innerUnion, other] of [
       [inter.head, inter.tail],
       [inter.tail, inter.head],
     ]) {
-      const split = this.getSplit(union, OP_RE_UNION);
+      const split = this.getSplit(innerUnion, OP_RE_UNION);
       if (split === undefined) continue;
       const first = this.mkRe(OP_RE_INTERSECT, [split.head, other]);
       const second = this.mkRe(OP_RE_INTERSECT, [split.tail, other]);

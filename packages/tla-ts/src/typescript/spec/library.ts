@@ -234,10 +234,10 @@ export const createLibrary = (files: JsTlaFiles): Library => {
 };
 
 const getUnits = (text: string) =>
-  `<<${Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)).join(", ")}>>`;
+  `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
 
 export const foldNames = (text: string) =>
-  text.replace(/\b(N|SV)\("((?:[^"\\]|\\.)*)"\)/g, (_, operator: string, literal: string) => {
+  text.replace(/\b(N|SV)\("((?:[^"\\]|\\.)*)"\)/g, (_value, operator: string, literal: string) => {
     const units = getUnits(JSON.parse(`"${literal}"`));
     return operator === "N" ? units : `Str(${units})`;
   });
@@ -245,7 +245,7 @@ export const foldNames = (text: string) =>
 const UNUSED = new Set(["SV", "HarnessResult", "RunFrom", "RunModuleFrom"]);
 
 const getParameters = (arity: number) =>
-  Array.from({ length: arity }, (_, index) => `p${index + 1}`).join(", ");
+  Array.from({ length: arity }, (_value, index) => `p${index + 1}`).join(", ");
 
 const getStub = (definition: Definition) =>
   `${definition.name}(${getParameters(definition.arity)}) ==\n  Assert(FALSE, "tla-ts can't run ${definition.name}, which a compiled spec leaves out of JS.tla")`;

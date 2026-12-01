@@ -212,12 +212,14 @@ export const suspendDefinitions = (
     if (
       expression.kind === "Apply" &&
       resumable.has(expression.operator) &&
-      expression.args.slice(0, -1).every((arg) => !isSuspending(arg))
+      expression.args.slice(0, -1).every((argument) => !isSuspending(argument))
     ) {
       const last = expression.args.length - 1;
       return {
         ...expression,
-        args: expression.args.map((arg, index) => (index === last ? transform(arg, scope) : arg)),
+        args: expression.args.map((argument, index) =>
+          index === last ? transform(argument, scope) : argument,
+        ),
       };
     }
     if (!STRICT_KINDS.has(expression.kind)) {
@@ -270,7 +272,7 @@ export const suspendDefinitions = (
         "ResumeCode(args, r) ==",
         steps.length === 0
           ? `  Assert(FALSE, "tla-ts can't resume a program without a step")`
-          : `  ${getDispatch(steps.length, (id) => `${steps[id - 1].name}(${[...steps[id - 1].captures.map((_, index) => `args[${index + 2}]`), "r"].join(", ")})`)}`,
+          : `  ${getDispatch(steps.length, (id) => `${steps[id - 1].name}(${[...steps[id - 1].captures.map((_value, index) => `args[${index + 2}]`), "r"].join(", ")})`)}`,
       ].join("\n"),
     },
   ];

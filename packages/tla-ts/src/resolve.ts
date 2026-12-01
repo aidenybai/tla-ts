@@ -968,7 +968,9 @@ const checkReference = (
       const node = checkSelection(expression, selectors, nameLength, goal, unit, use, formals);
       if (!node) emptyExpressions.add(expression);
       if (node && node.kind !== "NewSymbol" && node.kind !== "AssumeProve") {
-        const args = selectors.flatMap((selector) => ("args" in selector ? selector.args : []));
+        const args = selectors.flatMap((innerSelector) =>
+          "args" in innerSelector ? innerSelector.args : [],
+        );
         // SANY applies a LAMBDA to a selection's arguments, or wraps a selection without them in $Nop.
         unit.goalOperands.set(expression, args.length > 0 ? args : [node]);
         unit.goalSelections.set(
@@ -1394,9 +1396,9 @@ const matchInstanceArguments = (
     const selector = selectors[position];
     if (!instance || selector.kind !== "Name") return [];
     const offset = instances[position - 1]?.arity ?? 0;
-    return selector.args.map((arg, index) =>
+    return selector.args.map((argument, index) =>
       matchArgument(
-        arg,
+        argument,
         instance.params?.[offset + index] ?? 0,
         offset + index,
         instance.name,
@@ -1431,7 +1433,7 @@ const isInstanceArityReported = (
     .slice(0, nameCount === -1 ? selectors.length : nameCount)
     .flatMap((selector) => (selector.kind === "Name" ? [selector] : []));
   const instances = getInstances(
-    names.map((name) => name.name),
+    names.map((innerName) => innerName.name),
     scope,
     unit,
     nameCount === -1 ? names.length - 1 : names.length,
@@ -1487,33 +1489,41 @@ const reportAt = (unit: Unit, range: SourceRange | undefined, message: string) =
   if (range) unit.errors.push({ location: formatRange(range), message });
 };
 
-const resolveExpressionArgument = (arg: Expression, scope: LocalName | undefined, unit: Unit) => {
-  const selectionError = operatorSelectionErrors.get(arg);
+const resolveExpressionArgument = (
+  argument: Expression,
+  scope: LocalName | undefined,
+  unit: Unit,
+) => {
+  const selectionError = operatorSelectionErrors.get(argument);
   // Deviation from SANY: SANY names its internal node kind here, where tla-ts words it as for a name.
-  if (arg.kind === "Lambda" && arg.operator !== undefined) {
-    unresolvedExpressions.add(arg);
+  if (argument.kind === "Lambda" && argument.operator !== undefined) {
+    unresolvedExpressions.add(argument);
     reportAt(
       unit,
-      arg.location.range,
-      `The operator ${resolveSynonym(arg.operator)} requires 1 arguments.`,
+      argument.location.range,
+      `The operator ${resolveSynonym(argument.operator)} requires 1 arguments.`,
     );
   } else if (selectionError) {
     unit.errors.push(selectionError);
-  } else if (arg.kind === "Lambda" && arg.location.range) {
-    unresolvedExpressions.add(arg);
-    reportAt(unit, arg.location.range, "LAMBDA expression used where an expression is required.");
-  } else if (arg.kind === "OperatorReference") {
-    unresolvedExpressions.add(arg);
-    const operator = arg.operator;
-    const argArity = getSymbolArity(arg, operator, scope, unit);
+  } else if (argument.kind === "Lambda" && argument.location.range) {
+    unresolvedExpressions.add(argument);
+    reportAt(
+      unit,
+      argument.location.range,
+      "LAMBDA expression used where an expression is required.",
+    );
+  } else if (argument.kind === "OperatorReference") {
+    unresolvedExpressions.add(argument);
+    const operator = argument.operator;
+    const argArity = getSymbolArity(argument, operator, scope, unit);
     if (argArity !== undefined) {
       reportAt(
         unit,
-        arg.location.range,
+        argument.location.range,
         `The operator ${resolveSynonym(operator)} requires ${argArity} arguments.`,
       );
     }
-  } else resolveExpression(arg, scope, unit);
+  } else resolveExpression(argument, scope, unit);
 };
 
 const getSelectorArgumentError = (reference: Expression, isDefEntry = false) => {
@@ -1562,7 +1572,7 @@ const isSelectorArgumentReported = (reference: Expression, unit: Unit) => {
 };
 
 const matchArgument = (
-  arg: Expression,
+  innerArgument: Expression,
   expected: number,
   index: number,
   operator: string,
@@ -1571,10 +1581,10 @@ const matchArgument = (
   unit: Unit,
 ) => {
   if (expected === 0) {
-    resolveExpressionArgument(arg, scope, unit);
+    resolveExpressionArgument(innerArgument, scope, unit);
     return true;
   }
-  const parenthesized = parenthesizedRanges.get(arg);
+  const parenthesized = parenthesizedRanges.get(innerArgument);
   if (parenthesized) {
     reportAt(
       unit,
@@ -1583,29 +1593,29 @@ const matchArgument = (
     );
     return false;
   }
-  const reference = selections.get(arg) ?? arg;
+  const reference = selections.get(innerArgument) ?? innerArgument;
   if (isSelectorArgumentReported(reference, unit)) return false;
-  if (arg.kind === "Lambda") {
-    if (selections.has(arg)) resolveExpression(arg, scope, unit);
-    else resolveLambda(arg, scope, unit);
-    if (findNullError(nullSelections.get(arg))) return false;
-    const isMatched = arg.params.length === expected;
-    if (!isMatched && selections.has(arg)) {
+  if (innerArgument.kind === "Lambda") {
+    if (selections.has(innerArgument)) resolveExpression(innerArgument, scope, unit);
+    else resolveLambda(innerArgument, scope, unit);
+    if (findNullError(nullSelections.get(innerArgument))) return false;
+    const isMatched = innerArgument.params.length === expected;
+    if (!isMatched && selections.has(innerArgument)) {
       reportAt(
         unit,
-        arg.location.range,
-        `Expected arity ${expected} but found operator of arity ${arg.params.length}.`,
+        innerArgument.location.range,
+        `Expected arity ${expected} but found operator of arity ${innerArgument.params.length}.`,
       );
-    } else if (!isMatched && arg.location.range && arg.operator === undefined) {
+    } else if (!isMatched && innerArgument.location.range && innerArgument.operator === undefined) {
       reportAt(
         unit,
         operatorRange,
-        `Lambda expression with arity ${arg.params.length} used as argument ${index + 1} of operator \`${operator}', \nbut an operator of arity ${expected} is required.`,
+        `Lambda expression with arity ${innerArgument.params.length} used as argument ${index + 1} of operator \`${operator}', \nbut an operator of arity ${expected} is required.`,
       );
-    } else if (!isMatched && arg.operator !== undefined) {
+    } else if (!isMatched && innerArgument.operator !== undefined) {
       reportOperatorArity(
-        arg.operator,
-        arg.params.length,
+        innerArgument.operator,
+        innerArgument.params.length,
         expected,
         index,
         operator,
@@ -1614,10 +1624,10 @@ const matchArgument = (
         unit,
       );
     }
-    return isMatched && !operatorParamSelections.has(arg);
+    return isMatched && !operatorParamSelections.has(innerArgument);
   }
-  if (reference !== arg) {
-    const failed = findNullError(nullSelections.get(arg));
+  if (reference !== innerArgument) {
+    const failed = findNullError(nullSelections.get(innerArgument));
     if (failed) unit.errors.push(failed);
     if (!failed) {
       reportAt(
@@ -1628,34 +1638,42 @@ const matchArgument = (
     }
     return false;
   }
-  if (arg.kind === "Subexpression") {
-    resolveExpression(arg, scope, unit);
+  if (innerArgument.kind === "Subexpression") {
+    resolveExpression(innerArgument, scope, unit);
     return false;
   }
-  if (arg.kind !== "Identifier" && arg.kind !== "OperatorReference") {
+  if (innerArgument.kind !== "Identifier" && innerArgument.kind !== "OperatorReference") {
     reportAt(
       unit,
-      arg.location.range,
+      innerArgument.location.range,
       `An expression appears as argument number ${index + 1} (counting from 1) to operator '${operator}', in a position an operator is required.`,
     );
     return false;
   }
-  const name = arg.kind === "Identifier" ? arg.name : arg.operator;
+  const name = innerArgument.kind === "Identifier" ? innerArgument.name : innerArgument.operator;
   const binding = findBinding(name, scope, unit);
   const argParams = binding?.kind === "Theorem" ? [] : (binding?.params ?? []);
-  const argArity = getSymbolArity(arg, name, scope, unit, true);
-  if (arg.kind === "Identifier" && argArity !== undefined && argArity !== expected) {
+  const argArity = getSymbolArity(innerArgument, name, scope, unit, true);
+  if (innerArgument.kind === "Identifier" && argArity !== undefined && argArity !== expected) {
     reportAt(
       unit,
-      getSpelledNameRange(arg, name),
+      getSpelledNameRange(innerArgument, name),
       `Expected arity ${expected} but found operator of arity ${argArity}.`,
     );
   }
-  if (arg.kind === "OperatorReference" && argArity !== undefined && argArity !== expected) {
+  if (
+    innerArgument.kind === "OperatorReference" &&
+    argArity !== undefined &&
+    argArity !== expected
+  ) {
     reportOperatorArity(name, argArity, expected, index, operator, operatorRange, scope, unit);
   }
   if (argArity === expected && isAssumeProveTheorem(name, scope, unit)) {
-    reportAt(unit, arg.location.range, "ASSUME/PROVE used where an expression is required.");
+    reportAt(
+      unit,
+      innerArgument.location.range,
+      "ASSUME/PROVE used where an expression is required.",
+    );
     return false;
   }
   // Deviation from SANY: OpDefNode#matchingOpArgOperand reads as many parameters as a RECURSIVE declaration gives and crashes when the definition has fewer.
@@ -1703,9 +1721,9 @@ const matchOperatorArguments = (
     ...prefixMatches,
     ...expression.args
       .slice(prefixMatches.length, params.length)
-      .map((arg, index) =>
+      .map((argument, index) =>
         matchArgument(
-          arg,
+          argument,
           params[prefixMatches.length + index],
           prefixMatches.length + index,
           operator,
@@ -1740,15 +1758,15 @@ const resolveApply = (
       ? callee.params
       : expression.args.map(() => 0));
   if (params === undefined) {
-    expression.args.forEach((arg) => resolveArgument(arg, scope, unit));
+    expression.args.forEach((argument) => resolveArgument(argument, scope, unit));
     return;
   }
   const matches =
     operator === SELECTION_NAME
-      ? expression.args.slice(0, params.length).map((arg, index) => {
-          const source = selectionArguments.get(arg);
+      ? expression.args.slice(0, params.length).map((argument, index) => {
+          const source = selectionArguments.get(argument);
           return matchArgument(
-            arg,
+            argument,
             params[index],
             source?.index ?? index,
             source?.operator ?? operator,
@@ -1779,9 +1797,9 @@ const resolveApply = (
   });
 };
 
-const resolveArgument = (arg: Expression, scope: LocalName | undefined, unit: Unit) => {
-  if (arg.kind === "Identifier") getSymbolArity(arg, arg.name, scope, unit);
-  else resolveExpression(arg, scope, unit);
+const resolveArgument = (argument: Expression, scope: LocalName | undefined, unit: Unit) => {
+  if (argument.kind === "Identifier") getSymbolArity(argument, argument.name, scope, unit);
+  else resolveExpression(argument, scope, unit);
 };
 
 const matchApplications = (
@@ -1790,10 +1808,10 @@ const matchApplications = (
   unit: Unit,
 ) =>
   applications.forEach((application) =>
-    application.args.slice(0, application.params.length).forEach((arg, index) => {
-      const source = selectionArguments.get(arg);
+    application.args.slice(0, application.params.length).forEach((argument, index) => {
+      const source = selectionArguments.get(argument);
       matchArgument(
-        arg,
+        argument,
         application.params[index],
         source?.index ?? index,
         source?.operator ?? application.operator,
@@ -2127,7 +2145,7 @@ const isPendingSelectionReported = (
     });
     return true;
   }
-  args?.forEach((arg) => resolveExpression(arg, scope, unit));
+  args?.forEach((argument) => resolveExpression(argument, scope, unit));
   unit.errors.push({
     location: formatRange(selectorRange),
     message: `Subexpression of  \`${name}' used inside the operator's definition.`,
@@ -2267,7 +2285,7 @@ const isSubexpressionReported = (
   }
   expression.selectors
     .flatMap((selector) => ("args" in selector ? selector.args : []))
-    .forEach((arg) => resolveArgument(arg, scope, unit));
+    .forEach((argument) => resolveArgument(argument, scope, unit));
   const selected = checkReference(expression, scope, unit, "Expression");
   return selected ? selected.node === undefined : false;
 };
@@ -3351,8 +3369,8 @@ export const resolveModule = (
   });
   const isDefinitionBody = (statement: Expression | AssumeProve) =>
     module.definitions.some((definition) => definition.body === statement);
-  const bindDeclarations = (declarations: Declaration[], kind: "Constant" | "Variable") =>
-    declarations.map((declaration) =>
+  const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
+    innerDeclarations.map((declaration) =>
       createCheck(declaration.location, undefined, false, (inner) => {
         const range = declaration.location.range;
         if (kind === "Variable" && declaration.name === "@" && range) {

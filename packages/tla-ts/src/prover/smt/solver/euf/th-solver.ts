@@ -277,10 +277,10 @@ export abstract class ThSolver {
   }
 
   addClause(lits: number[], isRedundant = false) {
-    let wasTrue = false;
-    for (const lit of lits) wasTrue ||= this.isTrue(lit);
+    let didHold = false;
+    for (const lit of lits) didHold ||= this.isTrue(lit);
     this.ctx.addClause(lits, isRedundant);
-    return !wasTrue;
+    return !didHold;
   }
 
   addEquiv(first: number, second: number) {

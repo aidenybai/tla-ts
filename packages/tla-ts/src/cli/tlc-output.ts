@@ -133,8 +133,8 @@ const printTrace = (
   }
 };
 
-const getTemporalHeadline = (names: string[], version: TlcVersion) =>
-  version === "1.7.4" || names.length === 0
+const getTemporalHeadline = (names: string[], innerVersion: TlcVersion) =>
+  innerVersion === "1.7.4" || names.length === 0
     ? "Temporal properties were violated.\n"
     : names.length === 1
       ? `Temporal property ${names[0]} was violated.\n`
@@ -634,8 +634,12 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
 export const printWelcome = (printer: MessagePrinter) =>
   printer.print(MESSAGE_CODE.version, MESSAGE_LEVEL.none, `TLC2 Version ${version} (rev: tla-ts)`);
 
-export const printCommandLineError = (isTool: boolean, version: TlcVersion, message: string) => {
-  const printer = createMessagePrinter({ isTool, version });
+export const printCommandLineError = (
+  isTool: boolean,
+  innerVersion: TlcVersion,
+  message: string,
+) => {
+  const printer = createMessagePrinter({ isTool, version: innerVersion });
   printWelcome(printer);
   printer.print(
     MESSAGE_CODE.commandLineError,

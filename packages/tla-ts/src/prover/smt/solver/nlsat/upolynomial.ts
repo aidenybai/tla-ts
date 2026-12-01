@@ -1,5 +1,6 @@
 import { SmtCanceledError, SmtInvariantError } from "../../../../errors";
-import { getGcd, Rational } from "../rational";
+import type { Rational } from "../rational";
+import { getGcd } from "../rational";
 import type { ResourceLimit } from "../rlimit";
 import { getLog2, Mpbq, refineLower, refineUpper } from "./mpbq";
 
@@ -797,7 +798,7 @@ export class UpolynomialManager {
     const signUpper = this.evalSignAtBq(coeffs, upper);
     if (signLower !== 0 && signUpper !== 0) return { isInterval: true, lower, upper };
     if (signLower === 0 && signUpper !== 0) {
-      let a = lower;
+      const a = lower;
       let b = upper;
       let newA = a.add(b).div2();
       while (true) {
@@ -810,7 +811,7 @@ export class UpolynomialManager {
     }
     if (signLower !== 0 && signUpper === 0) {
       let a = lower;
-      let b = upper;
+      const b = upper;
       let newB = a.add(b).div2();
       while (true) {
         this.limit.checkpoint();

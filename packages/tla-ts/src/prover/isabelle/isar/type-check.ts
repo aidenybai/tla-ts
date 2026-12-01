@@ -182,10 +182,13 @@ const elaborate = (
     case "var": {
       const key = `${ast.name}.${ast.index}`;
       const known = inference.varTypes.get(key);
-      const bound = known === undefined ? inference.getVarType(ast.name, ast.index) : undefined;
+      const innerBound =
+        known === undefined ? inference.getVarType(ast.name, ast.index) : undefined;
       const type =
         known ??
-        (bound === undefined ? createParam(inference) : instantiateTVars(inference, bound));
+        (innerBound === undefined
+          ? createParam(inference)
+          : instantiateTVars(inference, innerBound));
       inference.varTypes.set(key, type);
       return [mkVar(ast.name, ast.index, type), type];
     }

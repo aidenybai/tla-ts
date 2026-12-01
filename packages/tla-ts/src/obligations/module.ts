@@ -1,6 +1,6 @@
 import { TlaProofError, TlapmBugError } from "../errors";
 import {
-  at,
+  placeAt,
   exprifySequent,
   getDefinitionHyp,
   getFact,
@@ -197,7 +197,7 @@ export const getUnitHyps = (unit: ModuleUnit): Hyp[] => {
       const expression =
         unit.kind === "Axiom"
           ? unit.expression
-          : at(
+          : placeAt(
               exprifySequent(
                 substituteSequent(shift(-unit.axiomCount), {
                   ...unit.sequent,
@@ -407,7 +407,12 @@ export const bindTheoremName = (
     : {
         hyps: [
           getDefinitionHyp(
-            { kind: "Operator", name, body: at(exprifySequent(sequent), { location }), location },
+            {
+              kind: "Operator",
+              name,
+              body: placeAt(exprifySequent(sequent), { location }),
+              location,
+            },
             { kind: "Proof", time: "Always" },
             "Visible",
             false,

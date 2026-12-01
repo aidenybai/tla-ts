@@ -21,7 +21,8 @@ import {
 } from "./ast";
 import { getExtendedNumeral } from "./ast-util";
 import type { Enode } from "./enode";
-import { FALSE_LITERAL, getVar, isNegated, Literal, negate, TRUE_LITERAL } from "./literal";
+import type { Literal } from "./literal";
+import { FALSE_LITERAL, getVar, isNegated, negate, TRUE_LITERAL } from "./literal";
 import { Rational } from "./rational";
 import { TheoryLraState } from "./theory-lra-state";
 

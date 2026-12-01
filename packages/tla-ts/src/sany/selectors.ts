@@ -233,7 +233,7 @@ export const createSelectorResolver =
                 walk.name = newName;
                 walk.nameLocation = extendLocation(walk.nameLocation, getItemLocation());
               }
-              getArgs(current).forEach((arg) => collectedArgs.push(arg));
+              getArgs(current).forEach((argument) => collectedArgs.push(argument));
               walk.index++;
             }
           }
@@ -267,7 +267,7 @@ export const createSelectorResolver =
           }
           const nodeArity = getSymbolArity(symbol);
           if (expectedArity === 0) {
-            getArgs(items[walk.index]).forEach((arg) => collectedArgs.push(arg));
+            getArgs(items[walk.index]).forEach((argument) => collectedArgs.push(argument));
             if (walk.definitionArityFound + collectedArgs.length !== nodeArity) {
               return generator.addError(
                 items[walk.index].argsLocation ?? location,
@@ -316,7 +316,7 @@ export const createSelectorResolver =
               walk.nameLocation = undefined;
               walk.mode =
                 items[walk.index + 1].op === "Name" ? "FollowingLabels" : "FindingSubExpr";
-              walk.definitionArgs.forEach((arg) => allArgs.push(arg));
+              walk.definitionArgs.forEach((argument) => allArgs.push(argument));
               walk.definitionArityFound = 0;
               walk.definitionArgs = [];
               // Deviation from SANY: Generator#selectorToNode throws NullPointerException on an instance's substitutions around a definition whose body failed; tla-ts fails the selection as SANY does without the instance.
@@ -359,7 +359,7 @@ export const createSelectorResolver =
             }
             getArgs(item)
               .map(generator.generateExpression)
-              .forEach((arg) => allArgs.push(arg));
+              .forEach((argument) => allArgs.push(argument));
           }
           params.push(...label.params);
           if (walk.index < items.length - 1 && items[walk.index + 1].op !== "Name")
@@ -475,7 +475,7 @@ export const createSelectorResolver =
                   }
                   getArgs(item)
                     .map(generator.generateExpression)
-                    .forEach((arg) => allArgs.push(arg));
+                    .forEach((argument) => allArgs.push(argument));
                 }
                 walk.node = operands[0];
               } else {
@@ -542,7 +542,7 @@ export const createSelectorResolver =
               }
               getArgs(item)
                 .map(generator.generateExpression)
-                .forEach((arg) => allArgs.push(arg));
+                .forEach((argument) => allArgs.push(argument));
             }
             params.push(...(lambda.params ?? []));
             walk.node = lambda.body;
@@ -647,7 +647,7 @@ export const createSelectorResolver =
           "Internal Error: Found unexpected node kind after FindingOpName",
         );
       }
-      walk.definitionArgs.forEach((arg) => allArgs.push(arg));
+      walk.definitionArgs.forEach((argument) => allArgs.push(argument));
       const operands = (current.params ?? []).map((param) => {
         const copy = generator.createFormalParam(param.name, param.arity, param.location);
         params.push(copy);

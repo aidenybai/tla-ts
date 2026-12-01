@@ -2275,7 +2275,7 @@ const mergeCombined = (left: FunctionValue, right: FunctionValue, dropped: Set<V
   const addedRange =
     dropped.size === 0
       ? right.range
-      : right.range.filter((_, index) => !dropped.has(right.domain[index]));
+      : right.range.filter((_value, index) => !dropped.has(right.domain[index]));
   if (
     !hasOrderlessKeys(left) ||
     !(dropped.size === 0 ? hasOrderlessKeys(right) : addedDomain.every(isOrderless))
@@ -4822,7 +4822,7 @@ export const computeLikeTlcOnFailure = <Left, Right, Result>(
   computeLikeTlc: (left: Left, right: Right) => Result,
   left: Left,
   right: Right,
-  isFailingLikeTlc?: (left: Left, right: Right) => boolean,
+  isInnerFailingLikeTlc?: (left: Left, right: Right) => boolean,
 ): Result => {
   const mark = markTrace();
   const outerAttempt = attempt;
@@ -4835,7 +4835,7 @@ export const computeLikeTlcOnFailure = <Left, Right, Result>(
     attempt = outerAttempt;
     if (!(error instanceof TlaStoppedAttemptError)) {
       if (!(error instanceof TlaEvaluationError)) throw error;
-      if (isFailingLikeTlc?.(left, right)) throw formatUnlessAttempt(error);
+      if (isInnerFailingLikeTlc?.(left, right)) throw formatUnlessAttempt(error);
     }
     resetTrace(mark);
     return computeLikeTlc(left, right);
@@ -5857,15 +5857,15 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
     createSortedFunction(source.domain, range),
     source.functionClass,
   );
-  let isHashed = source.hash !== 0 && source.hash !== UNFINGERPRINTABLE_HASH;
+  let isInnerHashed = source.hash !== 0 && source.hash !== UNFINGERPRINTABLE_HASH;
   let hash = source.hash;
-  for (let index = 0; index < range.length && isHashed; index++) {
+  for (let index = 0; index < range.length && isInnerHashed; index++) {
     const previous = source.range[index];
     const next = range[index];
     if (next === previous) continue;
     const nextHash = getReadyHash(next);
     if (nextHash === UNREADY_HASH || nextHash === UNFINGERPRINTABLE_HASH) {
-      isHashed = false;
+      isInnerHashed = false;
       continue;
     }
     const keyHash = getValueHash(source.domain[index]);
@@ -5875,7 +5875,7 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
         getEntryContribution(keyHash, nextHash)) |
       0;
   }
-  if (isHashed) changed.hash = hash;
+  if (isInnerHashed) changed.hash = hash;
   return changed;
 };
 
@@ -5888,11 +5888,11 @@ const setFunctionValue = (finite: FunctionValue, position: number, next: Value) 
     finite.functionClass,
   );
   updated.writtenKeys = finite.writtenKeys;
-  const isHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
-  if (!isHashed && finite.fingerprint === 0) return updated;
+  const isInnerHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
+  if (!isInnerHashed && finite.fingerprint === 0) return updated;
   const nextHash = getReadyHash(next);
   if (nextHash === UNREADY_HASH || nextHash === UNFINGERPRINTABLE_HASH) return updated;
-  if (isHashed) {
+  if (isInnerHashed) {
     const keyHash = getValueHash(finite.domain[position]);
     updated.hash =
       previous === next
@@ -6717,20 +6717,24 @@ const formatJava = (format: string, args: string[]) => {
           ? nextIndex++
           : Number(explicit.slice(0, -1)) - 1;
       lastIndex = index;
-      const arg = args[index];
+      const argument = args[index];
       if (
         !"sSbBhH".includes(conversion) ||
         conversion === "" ||
         !/^-?$/.test(otherFlags) ||
         (otherFlags === "-" && width === undefined) ||
-        arg === undefined
+        argument === undefined
       ) {
         isFitting = false;
         return match;
       }
       const lower = conversion.toLowerCase();
       const value =
-        lower === "s" ? arg : lower === "b" ? "true" : (getJavaHashCode(arg) >>> 0).toString(16);
+        lower === "s"
+          ? argument
+          : lower === "b"
+            ? "true"
+            : (getJavaHashCode(argument) >>> 0).toString(16);
       const shown = pad(
         precision === undefined ? value : value.slice(0, Number(precision.slice(1))),
       );

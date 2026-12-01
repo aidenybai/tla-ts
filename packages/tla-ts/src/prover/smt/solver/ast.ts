@@ -2636,11 +2636,14 @@ export class AstManager {
       return this.am.compare(firstValue, secondValue) !== 0;
     const isOffsetOf = (sum: number, term: number) => {
       if (this.getOp(sum) !== OP_ADD || this.getNumArgs(sum) !== 2) return false;
-      const first = this.getArg(sum, 0);
-      const second = this.getArg(sum, 1);
+      const innerFirst = this.getArg(sum, 0);
+      const innerSecond = this.getArg(sum, 1);
       const isNonZero = (expr: number) =>
         this.isNumeral(expr) && !this.getRationalValue(expr).isZero();
-      return (first === term && isNonZero(second)) || (second === term && isNonZero(first));
+      return (
+        (innerFirst === term && isNonZero(innerSecond)) ||
+        (innerSecond === term && isNonZero(innerFirst))
+      );
     };
     return isOffsetOf(first, second) || isOffsetOf(second, first);
   }

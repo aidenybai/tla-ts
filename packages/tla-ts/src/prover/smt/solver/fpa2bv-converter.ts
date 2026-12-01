@@ -604,12 +604,12 @@ export class Fpa2BvConverter {
     const ebits = manager.getEbits(sort);
     const sbits = manager.getSbits(sort);
     const lzModulus = 1n << BigInt(ebits);
-    const needsWideLz = lzModulus < BigInt(sbits);
-    const expBits = needsWideLz ? getBigLog2(lzModulus + BigInt(sbits) - 4n) + 2 : ebits + 2;
-    const lzBits = needsWideLz ? getLog2(sbits - 1) + 1 : ebits;
-    const a = this.unpack(x, !needsWideLz);
-    const b = this.unpack(y, !needsWideLz);
-    if (needsWideLz) {
+    const shouldWidenLz = lzModulus < BigInt(sbits);
+    const expBits = shouldWidenLz ? getBigLog2(lzModulus + BigInt(sbits) - 4n) + 2 : ebits + 2;
+    const lzBits = shouldWidenLz ? getLog2(sbits - 1) + 1 : ebits;
+    const a = this.unpack(x, !shouldWidenLz);
+    const b = this.unpack(y, !shouldWidenLz);
+    if (shouldWidenLz) {
       const zeroSig = this.num(0, sbits);
       const aSigIsZero = this.simpEq(zeroSig, a.sig);
       const bSigIsZero = this.simpEq(zeroSig, b.sig);
@@ -1287,15 +1287,15 @@ export class Fpa2BvConverter {
   }
 
   mkIsNegative(x: number) {
-    const isNan = this.mkIsNan(x);
+    const isInnerNan = this.mkIsNan(x);
     const isNeg = this.mkIsNeg(x);
-    return this.mkAnd(this.manager.mkNot(isNan), isNeg);
+    return this.mkAnd(this.manager.mkNot(isInnerNan), isNeg);
   }
 
   mkIsPositive(x: number) {
-    const isNan = this.mkIsNan(x);
+    const isInnerNan = this.mkIsNan(x);
     const isPos = this.mkIsPos(x);
-    return this.mkAnd(this.manager.mkNot(isNan), isPos);
+    return this.mkAnd(this.manager.mkNot(isInnerNan), isPos);
   }
 
   mkToFp(sort: number, args: number[]) {
@@ -1875,16 +1875,16 @@ export class Fpa2BvConverter {
   private mkIsPinf(expr: number) {
     return this.withLocals(() => {
       const isPos = this.mkIsPos(expr);
-      const isInf = this.mkIsInf(expr);
-      return this.simpAnd(isPos, isInf);
+      const isInnerInf = this.mkIsInf(expr);
+      return this.simpAnd(isPos, isInnerInf);
     });
   }
 
   private mkIsNinf(expr: number) {
     return this.withLocals(() => {
       const isNeg = this.mkIsNeg(expr);
-      const isInf = this.mkIsInf(expr);
-      return this.simpAnd(isNeg, isInf);
+      const isInnerInf = this.mkIsInf(expr);
+      return this.simpAnd(isNeg, isInnerInf);
     });
   }
 

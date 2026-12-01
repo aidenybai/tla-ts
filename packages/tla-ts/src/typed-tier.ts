@@ -2724,7 +2724,7 @@ const compileKeys = (target: Compiled): Compiled | undefined => {
 const isCollectedSet = (
   expression: Expression,
   environment: Environment,
-  seen: Set<Definition> = new Set(),
+  seen = new Set<Definition>(),
 ): boolean => {
   switch (expression.kind) {
     case "SetMap":
@@ -2766,7 +2766,7 @@ const isCollectedSet = (
 const isStreamedFirst = (
   expression: Expression,
   environment: Environment,
-  seen: Set<Definition> = new Set(),
+  seen = new Set<Definition>(),
 ): boolean => {
   switch (expression.kind) {
     case "And":
