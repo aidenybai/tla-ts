@@ -329,3 +329,96 @@ runRule(
     "const slots = new Array(length).fill(-1);": ["typed"],
   },
 );
+
+runRule(
+  "no-joined-keys",
+  [
+    "const value = table.get(`${module}.${name}`);",
+    "seen.add(`file ${index}`);",
+    "const value = table.get(key);",
+    "const value = table.get(`${name}`);",
+  ],
+  {
+    "const value = table.get(`${left},${right}`);": ["joined"],
+    "pairs.set(`${from}|${to}|${depth}`, edge);": ["joined"],
+    "if (seen.has(`${row}:${column}`)) return;": ["joined"],
+  },
+);
+
+runRule(
+  "no-json-clones",
+  ["const value = JSON.parse(text);", "const text = JSON.stringify(value);"],
+  { "const copy = JSON.parse(JSON.stringify(value));": ["clone"] },
+);
+
+runRule("no-property-deletes", ["table.delete(key);", "record.field = undefined;"], {
+  "delete record.field;": ["delete"],
+  "delete table[key];": ["delete"],
+});
+
+runRule("no-queue-shifts", ["const first = queue[head++];", "const shifted = bits.shift(2);"], {
+  "const first = queue.shift();": ["shift"],
+});
+
+runRule(
+  "no-inline-intl",
+  [
+    'const FORMAT = new Intl.NumberFormat("en-US", { style: "percent" });',
+    "const format = (locale: string) => new Intl.NumberFormat(locale).format(1);",
+  ],
+  {
+    'const format = (value: number) => new Intl.NumberFormat("en-US").format(value);': ["intl"],
+    'const format = () => new Intl.DateTimeFormat("en", { year: "numeric" });': ["intl"],
+  },
+);
+
+runRule(
+  "no-loop-finds",
+  [
+    "const index = ids.findIndex((id) => id === target);",
+    "for (const row of rows) { const cells = row.cells; cells.find((cell) => cell.id === row.id); }",
+    "for (const row of rows) { users.find((user) => user.age > row.age); }",
+  ],
+  {
+    "for (const row of rows) { users.find((user) => user.id === row.userId); }": ["find"],
+    "rows.forEach((row) => users.findIndex((user) => { return user.id === row.userId; }));": [
+      "find",
+    ],
+  },
+);
+
+runRule(
+  "no-loop-regexps",
+  [
+    'const PATTERN = new RegExp("a+b");',
+    'const match = (text: string) => new RegExp("a+").test(text);',
+  ],
+  {
+    "for (const name of names) { new RegExp(name).test(text); }": ["regexp"],
+    "names.map((name) => RegExp(`^${name}`));": ["regexp"],
+    "while (isRunning) { const pattern = new RegExp(source); }": ["regexp"],
+  },
+);
+
+runRule(
+  "no-map-filter-passes",
+  [
+    "const names = users.flatMap((user) => (user.name ? [user.name] : []));",
+    "const names = [first, second].map(getName).filter(Boolean);",
+    "const adults = users.map(getAge).filter((age) => age > 18);",
+  ],
+  {
+    "const names = users.map((user) => user.name).filter(Boolean);": ["passes"],
+    "const names = users.map(getName).filter((name) => name);": ["passes"],
+  },
+);
+
+runRule(
+  "no-sort-for-extremes",
+  ["const sorted = values.toSorted(compare);", "const first = values[0];"],
+  {
+    "const smallest = values.sort(compare)[0];": ["extreme"],
+    "const largest = values.toSorted(compare).at(-1);": ["extreme"],
+    "const largest = values.sort()[values.length - 1];": ["extreme"],
+  },
+);
