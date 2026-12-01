@@ -1416,7 +1416,9 @@ const getComparerCode = (program: Program, type: Type): string => {
     }
     // TLC orders tuples of one length by their elements.
     if (resolved.kind === "Tup" && isFixedTuple(resolved)) {
-      return getChain(resolved.elements.map((type, position) => ({ type, position })));
+      return getChain(
+        resolved.elements.map((innerType, position) => ({ type: innerType, position })),
+      );
     }
     // TLC orders untyped model values before tuples, and tuples by their lengths first.
     if (resolved.kind === "Tup") {
@@ -1424,8 +1426,8 @@ const getComparerCode = (program: Program, type: Type): string => {
         ? `if (typeof l === "number") return typeof r === "number" ? R[l] - R[r] : -1; if (typeof r === "number") return 1; `
         : "";
       const elements = resolved.elements.map(
-        (type, position) =>
-          `${position < resolved.minimum ? "" : `if (l.length === ${position}) return 0; `}c = ${getCompareCode(program, type, `l[${position}]`, `r[${position}]`)}; if (c !== 0) return c;`,
+        (innerType, position) =>
+          `${position < resolved.minimum ? "" : `if (l.length === ${position}) return 0; `}c = ${getCompareCode(program, innerType, `l[${position}]`, `r[${position}]`)}; if (c !== 0) return c;`,
       );
       return `${atoms}if (l.length !== r.length) return l.length - r.length; ${elements.join(" ")} return 0;`;
     }
@@ -1729,9 +1731,10 @@ const compileRecursion = (
           compileValue(program, binding.definition.body, { ...frame, scope: binding.scope }))
       : unsupported();
   });
-  const getCall = (name: string) => `${name}(${args.map((arg) => arg.emit()).join(", ")})`;
+  const getCall = (name: string) =>
+    `${name}(${args.map((argument) => argument.emit()).join(", ")})`;
   if (isNested) {
-    args.forEach((arg, index) => unify(known.params[index], arg.type));
+    args.forEach((argument, index) => unify(known.params[index], argument.type));
     return { type: known.result, emit: () => getCall(known.name) };
   }
   const isHoisted =
@@ -1762,7 +1765,7 @@ const compileRecursion = (
   }
   const recursion = {
     name: getName(program, "r"),
-    params: args.map((arg) => arg.type),
+    params: args.map((argument) => argument.type),
     result: createVar(),
     isPassed,
     isHoisted,
@@ -1843,7 +1846,7 @@ const isPassedOn = (program: Program, definition: OperatorDefinition, index: num
       return (
         passed?.kind === "Identifier" &&
         passed.name === name &&
-        inner.args.every((arg, position) => position === index || visit(arg))
+        inner.args.every((argument, position) => position === index || visit(argument))
       );
     }
     return getChildren(inner).every(visit);
@@ -1852,9 +1855,9 @@ const isPassedOn = (program: Program, definition: OperatorDefinition, index: num
 };
 
 const inline = <Result>(program: Program, definition: Definition, compile: () => Result) => {
-  const isRecursive =
+  const isInnerRecursive =
     definition.isRecursive || (definition.kind === "Function" && definition.isSelfReferential);
-  if (isRecursive && program.inlining.includes(definition)) return unsupported();
+  if (isInnerRecursive && program.inlining.includes(definition)) return unsupported();
   program.inlineCount++;
   if (program.inlineCount > MAXIMUM_INLINES) return unsupported();
   program.inlining.push(definition);
@@ -1958,30 +1961,38 @@ const bindArguments = (
   names?: LazyDefinition[],
 ): TierScope =>
   definition.params.reduce<TierScope>((scope, param, index) => {
-    const arg = args[index];
+    const innerArgument = args[index];
     if (param.arity > 0)
-      return withBinding(scope, param.name, getOperatorArgument(program, arg, frame, param.arity));
+      return withBinding(
+        scope,
+        param.name,
+        getOperatorArgument(program, innerArgument, frame, param.arity),
+      );
     const source: OperatorBinding = {
       kind: "Operator",
       definition: {
         kind: "Operator",
         name: param.name,
         params: [],
-        body: arg,
+        body: innerArgument,
         isLocal: true,
         isRecursive: false,
-        location: arg.location,
+        location: innerArgument.location,
       },
       scope: frame.scope,
     };
     const isByName =
-      isBranching(program, arg, frame.scope) || hasUnassignedPrime(program, arg, frame);
-    if (isByName && (!names || frame.isNext || isAction(program, arg, frame.scope))) {
+      isBranching(program, innerArgument, frame.scope) ||
+      hasUnassignedPrime(program, innerArgument, frame);
+    if (isByName && (!names || frame.isNext || isAction(program, innerArgument, frame.scope))) {
       return withBinding(scope, param.name, source);
     }
-    const value = compileValue(program, arg, frame);
+    const value = compileValue(program, innerArgument, frame);
     const current = frame.isNext ? undefined : source;
-    const isName = arg.kind === "Identifier" || arg.kind === "Number" || arg.kind === "String";
+    const isName =
+      innerArgument.kind === "Identifier" ||
+      innerArgument.kind === "Number" ||
+      innerArgument.kind === "String";
     if (!names || (!isByName && isName)) {
       return withBinding(scope, param.name, { kind: "Code", compiled: value, source: current });
     }
@@ -1999,50 +2010,50 @@ const bindArguments = (
 // TLC applies an operator argument by name, in the scope of the caller.
 const getOperatorArgument = (
   program: Program,
-  arg: Expression,
+  argument: Expression,
   frame: Frame,
   arity: number,
 ): OperatorBinding => {
-  if (arg.kind === "OperatorReference") {
+  if (argument.kind === "OperatorReference") {
     const names = Array.from({ length: arity }, (_value, index) => getArgumentName(index));
     return {
       kind: "Operator",
       definition: {
         kind: "Operator",
-        name: arg.operator,
+        name: argument.operator,
         params: names.map((name) => ({ name, arity: 0 })),
         body: {
           kind: "Apply",
-          operator: arg.operator,
-          args: names.map((name) => ({ kind: "Identifier", name, location: arg.location })),
-          location: arg.location,
+          operator: argument.operator,
+          args: names.map((name) => ({ kind: "Identifier", name, location: argument.location })),
+          location: argument.location,
         },
         isLocal: true,
         isRecursive: false,
-        location: arg.location,
+        location: argument.location,
       },
       scope: new Map(),
     };
   }
-  if (arg.kind === "Lambda") {
+  if (argument.kind === "Lambda") {
     return {
       kind: "Operator",
       definition: {
         kind: "Operator",
         name: "LAMBDA",
-        params: arg.params.map((name) => ({ name, arity: 0 })),
-        body: arg.body,
+        params: argument.params.map((name) => ({ name, arity: 0 })),
+        body: argument.body,
         isLocal: true,
         isRecursive: false,
-        location: arg.location,
+        location: argument.location,
       },
       scope: frame.scope,
     };
   }
-  if (arg.kind !== "Identifier") return unsupported();
-  const binding = frame.scope.get(arg.name);
+  if (argument.kind !== "Identifier") return unsupported();
+  const binding = frame.scope.get(argument.name);
   if (binding?.kind === "Operator") return binding;
-  const definition = binding ? undefined : resolveDefinition(program, arg.name);
+  const definition = binding ? undefined : resolveDefinition(program, argument.name);
   return definition ? { kind: "Operator", definition, scope: new Map() } : unsupported();
 };
 
@@ -2159,9 +2170,9 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
       const value = inline(program, definition, () =>
         compileValue(program, definition.body, { ...frame, scope: new Map() }),
       );
-      const name = getName(program, "l");
-      shared.names.push({ name, value });
-      const compiled = { type: value.type, emit: () => getLazyCode(name) };
+      const innerName = getName(program, "l");
+      shared.names.push({ name: innerName, value });
+      const compiled = { type: value.type, emit: () => getLazyCode(innerName) };
       shared.bindings.set(definition, compiled);
       return compiled;
     }
@@ -2441,15 +2452,15 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         const shape = getShapeIndex(resolved, names);
         const values = resolved.shapes[shape].map((field) => loops[names.indexOf(field)].name);
         const record = resolved.shapes.length === 1 ? values : [shape, ...values];
-        const once = getName(program, "o");
-        return `${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${once} = true; ${once}; ${once} = false)`;
+        const innerOnce = getName(program, "o");
+        return `${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${innerOnce} = true; ${innerOnce}; ${innerOnce} = false)`;
       },
       isBounded: false,
     };
   }
   if (setExpression.kind === "Apply" && isBuiltin(program, frame, setExpression.operator, "..")) {
-    const [low, high] = setExpression.args.map((arg) =>
-      expectInt(compileValue(program, arg, frame)),
+    const [low, high] = setExpression.args.map((argument) =>
+      expectInt(compileValue(program, argument, frame)),
     );
     return {
       element: createInt(),
@@ -2499,7 +2510,9 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     const domain = setExpression.domain;
     const getLimits = (): (() => string) => {
       if (isInterval && domain.kind === "Apply") {
-        const [low, high] = domain.args.map((arg) => expectInt(compileValue(program, arg, frame)));
+        const [low, high] = domain.args.map((argument) =>
+          expectInt(compileValue(program, argument, frame)),
+        );
         return () => `${low.emit()}, ${high.emit()}`;
       }
       const set = compileValue(program, domain, frame);
@@ -2894,7 +2907,9 @@ const isStructural = (program: Program, expression: Expression, frame: Frame): b
     );
   }
   if (expression.kind === "Let") {
-    const operators = expression.definitions.filter((definition) => definition.kind === "Operator");
+    const operators = expression.definitions.filter(
+      (innerDefinition) => innerDefinition.kind === "Operator",
+    );
     return (
       expression.instances === undefined &&
       operators.length === expression.definitions.length &&
@@ -3015,8 +3030,8 @@ const compileMembership = (
     !hoisted
   ) {
     const value = expectInt(element);
-    const [low, high] = setExpression.args.map((arg) =>
-      expectInt(compileValue(program, arg, frame)),
+    const [low, high] = setExpression.args.map((argument) =>
+      expectInt(compileValue(program, argument, frame)),
     );
     return {
       type: createBool(),
@@ -3031,8 +3046,10 @@ const compileMembership = (
     if (domain.kind !== "Apply" || !isBuiltin(program, frame, domain.operator, "..")) {
       return unsupported();
     }
-    const [low, high] = domain.args.map((arg) =>
-      expectInt(hoistValue(program, compileValue(program, arg, frame), arg, frame, hoisted)),
+    const [low, high] = domain.args.map((argument) =>
+      expectInt(
+        hoistValue(program, compileValue(program, argument, frame), argument, frame, hoisted),
+      ),
     );
     const range: Type = createVar();
     unify(element.type, { kind: "Seq", element: range });
@@ -3249,9 +3266,9 @@ const compileMembership = (
   }
   if (setExpression.kind === "Apply" && setExpression.args.length === 1) {
     const operator = setExpression.operator;
-    const isBuiltin = resolveDefinition(program, operator) === undefined;
+    const isInnerBuiltin = resolveDefinition(program, operator) === undefined;
     if (
-      isBuiltin &&
+      isInnerBuiltin &&
       getBuiltinName(operator, program.environment) === "Seq" &&
       !frame.isEnumerated
     ) {
@@ -3273,7 +3290,7 @@ const compileMembership = (
         };
       });
     }
-    if (isBuiltin && operator === "DOMAIN") {
+    if (isInnerBuiltin && operator === "DOMAIN") {
       const target = compileValue(program, setExpression.args[0], frame);
       const keys = compileKeys(target);
       if (keys)
@@ -3331,7 +3348,7 @@ const compileMembership = (
     }
     // TLC tests membership in SUBSET S as membership in S of each element.
     if (
-      isBuiltin &&
+      isInnerBuiltin &&
       operator === "SUBSET" &&
       !frame.isEnumerated &&
       isStructural(program, setExpression.args[0], frame)
@@ -3356,7 +3373,7 @@ const compileMembership = (
         };
       });
     }
-    if (isBuiltin && operator === "SUBSET" && !frame.isEnumerated) {
+    if (isInnerBuiltin && operator === "SUBSET" && !frame.isEnumerated) {
       const base = hoistValue(
         program,
         compileValue(program, setExpression.args[0], frame),
@@ -3478,7 +3495,7 @@ const compileMembership = (
           `(() => { let ${found} = false; ${bounds.getHeaders()} { if (${test.emit()}) ${found} = true; } return ${found}; })()`,
       };
     }
-    const sets = hoistValue(
+    const innerSets = hoistValue(
       program,
       compileValue(program, setExpression.args[0], frame),
       setExpression.args[0],
@@ -3487,12 +3504,12 @@ const compileMembership = (
     );
     const name = getName(program, "u");
     const test = compileSetMembership(program, element, {
-      type: getSetElement(sets),
+      type: getSetElement(innerSets),
       emit: () => name,
     });
     return {
       type: createBool(),
-      emit: () => `(${sets.emit()}).some((${name}) => ${test.emit()})`,
+      emit: () => `(${innerSets.emit()}).some((${name}) => ${test.emit()})`,
     };
   }
   if (hoisted || frame.isCompiledTwice || !isFilter(program, setExpression, frame)) {
@@ -3904,16 +3921,16 @@ const expandFunction = (
     };
   });
   const names = parameters.map((parameter) => parameter.name).join(", ");
-  const getDomainCode = () =>
+  const getInnerDomainCode = () =>
     parameters.map((parameter) => `(${parameter.getDomainCode()})`).join(" && ");
   return {
     definition,
     body: construction.body,
     scope: parameters.reduce<TierScope>((scope, parameter) => parameter.bind(scope), new Map()),
     apply: (body: () => string) =>
-      `((${names}) => (${getDomainCode()} ? ${body()} : H.deopt()))(${parameters.map((parameter) => parameter.argument.emit()).join(", ")})`,
+      `((${names}) => (${getInnerDomainCode()} ? ${body()} : H.deopt()))(${parameters.map((parameter) => parameter.argument.emit()).join(", ")})`,
     declare: () =>
-      `${parameters.map((parameter) => `const ${parameter.name} = ${parameter.argument.emit()};`).join(" ")} if (!(${getDomainCode()})) H.deopt();`,
+      `${parameters.map((parameter) => `const ${parameter.name} = ${parameter.argument.emit()};`).join(" ")} if (!(${getInnerDomainCode()})) H.deopt();`,
   };
 };
 
@@ -4128,8 +4145,8 @@ const compileBuiltin = (
         const current = resolveType(target.type);
         if (current.kind === "Map") return `(${target.emit()})[0]`;
         if (current.kind === "Fn") {
-          const domain = toPlain(createSet(current.domain), type, program.plains);
-          return `(${target.emit()}, ${getPlainCode(program, domain)})`;
+          const innerDomain = toPlain(createSet(current.domain), type, program.plains);
+          return `(${target.emit()}, ${getPlainCode(program, innerDomain)})`;
         }
         return `H.${isMask(type, program.plains) ? "range" : "interval"}(1, (${target.emit()}).length)`;
       },
@@ -4149,7 +4166,7 @@ const compileBuiltin = (
   }
   // TLC's f @@ g takes the value of f where both are defined.
   if (operator === "@@" && args.length === 2) {
-    const [left, right] = args.map((arg) => compileValue(program, arg, frame));
+    const [left, right] = args.map((argument) => compileValue(program, argument, frame));
     const getRecords = () =>
       [left, right]
         .map((side) => resolveType(side.type))
@@ -4252,14 +4269,16 @@ const compileBuiltin = (
         ),
     };
   }
-  const isSubSeq = (arg: Expression): arg is ApplyExpression =>
-    arg.kind === "Apply" &&
-    arg.args.length === 3 &&
-    isBuiltin(program, frame, arg.operator, "SubSeq");
+  const isSubSeq = (argument: Expression): argument is ApplyExpression =>
+    argument.kind === "Apply" &&
+    argument.args.length === 3 &&
+    isBuiltin(program, frame, argument.operator, "SubSeq");
   if ((operator === "=" || operator === "#" || operator === "/=") && args.every(isSubSeq)) {
     const element = createVar();
-    const ranges = args.map((arg) => {
-      const [sequence, start, end] = arg.args.map((inner) => compileValue(program, inner, frame));
+    const ranges = args.map((argument) => {
+      const [sequence, start, end] = argument.args.map((inner) =>
+        compileValue(program, inner, frame),
+      );
       unify(sequence.type, { kind: "Seq", element });
       const first = expectInt(start);
       const last = expectInt(end);
@@ -4319,7 +4338,9 @@ const compileBuiltin = (
   ) {
     const left = compileValue(program, set, frame);
     unify(left.type, { kind: "Set", element: createInt() });
-    const [low, high] = interval.args.map((arg) => expectInt(compileValue(program, arg, frame)));
+    const [low, high] = interval.args.map((argument) =>
+      expectInt(compileValue(program, argument, frame)),
+    );
     return {
       type: createBool(),
       emit: () =>
@@ -4328,7 +4349,7 @@ const compileBuiltin = (
           : `H.isSubsetOfInterval(${left.emit()}, ${low.emit()}, ${high.emit()})`,
     };
   }
-  const values = args.map((arg) => compileValue(program, arg, frame));
+  const values = args.map((argument) => compileValue(program, argument, frame));
   // TLC evaluates all four arguments of Bitwise's And, Or and Xor, which compute from the first two.
   const bitwise = BITWISE_OPERATIONS.get(operator);
   if (bitwise && values.length === 4) {
@@ -4390,8 +4411,9 @@ const compileBuiltin = (
       }
       unify(left.type, right.type);
       const empty = [args[0], args[1]].findIndex(
-        (arg) =>
-          (arg.kind === "Tuple" || arg.kind === "SetEnumeration") && arg.elements.length === 0,
+        (argument) =>
+          (argument.kind === "Tuple" || argument.kind === "SetEnumeration") &&
+          argument.elements.length === 0,
       );
       if (empty !== -1) {
         const other = values[1 - empty];
@@ -4410,7 +4432,8 @@ const compileBuiltin = (
         };
       }
       const constant = [args[0], args[1]].findIndex(
-        (arg) => arg.kind === "Tuple" && isConstantExpression(program, arg, frame.scope),
+        (argument) =>
+          argument.kind === "Tuple" && isConstantExpression(program, argument, frame.scope),
       );
       if (constant !== -1) {
         const other = values[1 - constant];
@@ -4561,13 +4584,13 @@ const compileBuiltin = (
       };
     }
     if (operator === "UNION") {
-      const set = getSetElement(operand);
+      const innerSet = getSetElement(operand);
       const element: Type = createVar();
-      unify(set, { kind: "Set", element });
+      unify(innerSet, { kind: "Set", element });
       return {
-        type: set,
+        type: innerSet,
         emit: () =>
-          isMask(set, program.plains)
+          isMask(innerSet, program.plains)
             ? `(${operand.emit()}).reduce((union, mask) => union | mask, 0)`
             : `H.normalize(${getComparerCode(program, element)}, (${operand.emit()}).flat())`,
       };
@@ -5147,14 +5170,14 @@ const bindFunction = (
 ) => {
   const name = getName(program, "l");
   const type = createLambda();
-  const getBinding = (isSelf: boolean): CodeBinding => ({
+  const getInnerBinding = (isSelf: boolean): CodeBinding => ({
     kind: "Code",
     compiled: { type, emit: () => getLazyCode(name) },
     source: undefined,
     function: { definition, type, getScope: () => body, isNext: frame.isNext },
     isSelf,
   });
-  const body = withBinding(frame.scope, definition.name, getBinding(true));
+  const body = withBinding(frame.scope, definition.name, getInnerBinding(true));
   names.push({
     name,
     value: compileLambda(program, type, definition.bounds, definition.body, {
@@ -5162,7 +5185,7 @@ const bindFunction = (
       scope: body,
     }),
   });
-  return withBinding(frame.scope, definition.name, getBinding(false));
+  return withBinding(frame.scope, definition.name, getInnerBinding(false));
 };
 
 // A LET of an INSTANCE binds each definition of the module, which TLC evaluates only once used.
@@ -6086,9 +6109,9 @@ const addPage = (arena: Arena) => {
   arena.size = length;
 };
 
-const writeVarint = (data: Uint8Array, at: number, value: number) => {
+const writeVarint = (data: Uint8Array, offset: number, value: number) => {
   let zigzag = ((value << 1) ^ (value >> 31)) >>> 0;
-  let cursor = at;
+  let cursor = offset;
   data[cursor++] = 128 | (zigzag & 127);
   zigzag >>>= 7;
   while (zigzag >= 128) {
@@ -7987,8 +8010,8 @@ const compileSpec = (
       const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
       if (isSmall || isMaskType(codec, resolveType(type))) return writers[index];
       const from = `X[${index}]`;
-      const to = `X[${index + 1}]`;
-      return `if (v${index} === E[${index}]) { t = ${to} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${to}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
+      const target = `X[${index + 1}]`;
+      return `if (v${index} === E[${index}]) { t = ${target} - ${from}; if (n + t + ${RESERVED_BYTES} > d.length) { W.size = n; H.addPage(W); d = W.data; n = W.size; } for (let k = ${from}; k < ${target}; k++) d[n++] = Y[k]; } else { ${writers[index]} }`;
     })
     .join(" ");
   const hashWriterCode = writers
@@ -8010,9 +8033,16 @@ const compileSpec = (
     : program.variableTypes
         .map((_value, index) => index)
         .sort((left, right) => getKeyCost(left) - getKeyCost(right));
-  const getKeyWriters = (isPermuted: boolean) =>
+  const getKeyWriters = (isInnerPermuted: boolean) =>
     keyOrder.map((index) =>
-      getKeyWriter(program, codec, images, program.variableTypes[index], `v${index}`, isPermuted),
+      getKeyWriter(
+        program,
+        codec,
+        images,
+        program.variableTypes[index],
+        `v${index}`,
+        isInnerPermuted,
+      ),
     );
   const keyWriters = isSymmetricKey
     ? getKeyWriters(false)
@@ -8754,8 +8784,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
           compiled.next(state, (successor) => {
             if (!isInModel(successor, state)) return;
             hashState(successor);
-            const index = findState(false);
-            successors.push({ index: index === -1 ? deopt() : index, state: successor });
+            const innerIndex = findState(false);
+            successors.push({ index: innerIndex === -1 ? deopt() : innerIndex, state: successor });
           });
           onSuccessors(successors);
         },
@@ -8852,7 +8882,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     initialStates,
     outDegrees,
     ...paths,
-    forEachFingerprintRun: (visit) => {
+    forEachFingerprintRun: (innerVisit) => {
       for (let page = reader.page; page < keys.pages.length; page++) {
         const start = page === reader.page && isFingerprintedOnRead ? reader.position : 0;
         reader.data = keys.pages[page];
@@ -8866,7 +8896,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
           words.set(page.subarray(0, Math.min(FINGERPRINT_PAGE_SIZE, bucket.size - start)), start);
         });
         bucket.pages = [];
-        visit(run);
+        innerVisit(run);
       });
     },
   });
