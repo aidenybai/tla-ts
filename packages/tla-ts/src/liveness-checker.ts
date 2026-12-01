@@ -128,8 +128,7 @@ export interface LiveEvaluation<State> {
   // Whether a check's result for a state holds for every step from it.
   isShared: boolean;
   isSame: (left: State, right: State) => boolean;
-  // Evaluates the checks of a state the search found from the state at source.
-  evaluateFrom: <Result>(source: number | undefined, evaluate: () => Result) => Result;
+  setSource: (source: number | undefined) => void;
 }
 
 interface Pool<Data extends Int32Array | Uint8Array> {
@@ -575,14 +574,7 @@ export const createLivenessChecker = (
       },
       isShared,
       isSame: isSameState,
-      evaluateFrom: (source, evaluate) => {
-        environment.runtime.setLivenessSource(source);
-        try {
-          return evaluate();
-        } finally {
-          environment.runtime.setLivenessSource(undefined);
-        }
-      },
+      setSource: (source) => environment.runtime.setLivenessSource(source),
     },
     {
       getFingerprint: search.getFingerprint,
@@ -664,7 +656,7 @@ export const createLiveGraph = <State>(
   let capacityMultiplier = 1;
   const isShared = evaluation.isShared;
   const holds = evaluation.holds;
-  const evaluateFrom = evaluation.evaluateFrom;
+  const setSource = evaluation.setSource;
   const positions = new Map(getLiveAtoms(solutions).map((atom, position) => [atom, position]));
   const getPosition = (atom: LiveAtom) => positions.get(atom) ?? -1;
   const holdsStep = evaluation.holdsStep;
@@ -897,8 +889,9 @@ export const createLiveGraph = <State>(
     offset: number,
     results: Int32Array,
     resultOffset: number,
-  ) =>
-    evaluateFrom(source, () => {
+  ) => {
+    setSource(source);
+    try {
       const checks = behavior.checks.states;
       results.fill(0, resultOffset, resultOffset + behavior.stateResults.length);
       for (let position = 0; position < checks.length; position++) {
@@ -906,7 +899,10 @@ export const createLiveGraph = <State>(
           results[resultOffset + (position >> 5)] |= 1 << (position & 31);
         }
       }
-    });
+    } finally {
+      setSource(undefined);
+    }
+  };
   // Writes the result of each action check of the step to successor at resultOffset in results.
   const checkAction = (
     behavior: BehaviorGraph<State>,
@@ -919,8 +915,9 @@ export const createLiveGraph = <State>(
     edgeOffset: number,
     results: Uint8Array,
     resultOffset: number,
-  ) =>
-    evaluateFrom(source, () => {
+  ) => {
+    setSource(source);
+    try {
       const actions = behavior.checks.actions;
       isStepEvaluated = false;
       for (let position = 0; position < actions.length; position++) {
@@ -941,7 +938,10 @@ export const createLiveGraph = <State>(
           edges[edge] = actions[position](state, row, offset, successor) ? 1 : 0;
         results[resultOffset + position] = edges[edge];
       }
-    });
+    } finally {
+      setSource(undefined);
+    }
+  };
   const holdsNode = (
     behavior: BehaviorGraph<State>,
     node: number,
@@ -968,7 +968,14 @@ export const createLiveGraph = <State>(
     state: State,
     row: Int8Array,
     offset: number,
-  ) => evaluateFrom(source, () => holdsNode(behavior, node, state, row, offset));
+  ) => {
+    setSource(source);
+    try {
+      return holdsNode(behavior, node, state, row, offset);
+    } finally {
+      setSource(undefined);
+    }
+  };
 
   const isAccepting = (tableau: Tableau, node: number) => {
     if (!isAcceptingFound) return false;
@@ -1246,7 +1253,8 @@ export const createLiveGraph = <State>(
     const atomCount = stateAtoms.size;
     // Whether each successor is consistent with each tableau node, node by node.
     const consistency = new Uint8Array(tableau.nodes.length * set.length);
-    evaluateFrom(index, () => {
+    setSource(index);
+    try {
       for (let node = 0; node < tableau.nodes.length; node++) {
         for (let position = 0; position < set.length; position++) {
           if (holdsNode(behavior, node, set[position].state, rows, position * atomCount)) {
@@ -1254,7 +1262,9 @@ export const createLiveGraph = <State>(
           }
         }
       }
-    });
+    } finally {
+      setSource(undefined);
+    }
     if (!hasState(behavior, index)) behavior.stateCount++;
     behavior.isDone[index] = true;
     // TLC expands the nodes recorded before the loop, not the ones the loop records.
