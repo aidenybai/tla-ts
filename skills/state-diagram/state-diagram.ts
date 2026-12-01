@@ -22,26 +22,29 @@ interface GraphStep {
   action: string;
 }
 
-const STATE_HEIGHT_PX = 22;
-const LABEL_HEIGHT_PX = 16;
 const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
 const TRACE_STATE = /^State \d+: .*\n((?:.+\n)+)/gm;
 const STYLE = `
-:root { color-scheme: light dark; --background: #fdfdfc; --foreground: #21201c; --card: #fff; --border: rgb(33 32 28 / 0.094); --input: #dad9d6; --faint: #74746e; --prose: #42413e; --destructive: oklch(57.7% 0.245 27.325); --success: #2b8a4a; }
-@media (prefers-color-scheme: dark) { :root { --background: #111110; --foreground: #eeeeec; --card: #191918; --border: rgb(238 238 236 / 0.113); --input: #3b3a37; --faint: #8a8982; --prose: #cdccc8; --destructive: oklch(70.4% 0.191 22.216); --success: #4cc38a; } }
-body { margin: 0; padding: 32px 24px; background: var(--background); color: var(--prose); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+:root { color-scheme: light dark; --background: #fdfdfc; --foreground: #21201c; --tray: #f8f8f6; --card: #fff; --line: #dad9d6; --faint: #74746e; --prose: #42413e; --pulse: #0ea5e9; --destructive: oklch(57.7% 0.245 27.325); --success: #2b8a4a; --shadow: 0 0 0 1px rgb(0 0 0 / 0.06), 0 1px 2px -1px rgb(0 0 0 / 0.06), 0 2px 4px rgb(0 0 0 / 0.04); }
+@media (prefers-color-scheme: dark) { :root { --background: #111110; --foreground: #eeeeec; --tray: #111110; --card: #191918; --line: #3b3a37; --faint: #8a8982; --prose: #cdccc8; --pulse: #38bdf8; --destructive: oklch(70.4% 0.191 22.216); --success: #4cc38a; --shadow: 0 0 0 1px rgb(255 255 255 / 0.08); } }
+body { margin: 0; padding: 40px 32px; background: var(--background); color: var(--prose); font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
 h1 { margin: 0; color: var(--foreground); font: 400 18px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 p { margin: 4px 0 0; color: var(--faint); }
 .verdict { color: var(--success); }
 .verdict.failed { color: var(--destructive); }
-.scroller { margin: 28px -24px 0; padding: 0 24px 24px; overflow-x: auto; }
-.chart { position: relative; font: 12px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.chart svg { position: absolute; inset: 0; fill: none; stroke: var(--input); }
-.chart svg .arrow { fill: var(--input); stroke: none; }
-.state { position: absolute; box-sizing: border-box; height: ${STATE_HEIGHT_PX}px; padding: 2px 8px; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--card); color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
-.state.failed { border-color: transparent; background: color-mix(in oklab, var(--destructive) 15%, transparent); color: var(--destructive); }
-.action { position: absolute; height: ${LABEL_HEIGHT_PX}px; background: var(--background); color: var(--faint); font-size: 11px; text-align: center; white-space: nowrap; }
+.scroller { margin: 36px -32px 0; padding: 4px 32px 32px; overflow-x: auto; }
+.chart { position: relative; font: 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.chart svg { position: absolute; inset: 0; overflow: visible; fill: none; stroke: var(--line); stroke-width: 1.5; }
+.chart svg .arrow { fill: var(--line); stroke: none; }
+.chart svg .pulse { stroke: var(--pulse); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 5 95; animation: travel 3.2s linear infinite; }
+.chart svg .pulse.reversed { animation-direction: reverse; }
+@keyframes travel { from { stroke-dashoffset: 105; } to { stroke-dashoffset: 5; } }
+@media (prefers-reduced-motion: reduce) { .chart svg .pulse { display: none; } }
+.state { position: absolute; box-sizing: border-box; padding: 4px; border-radius: 12px; background: var(--tray); box-shadow: var(--shadow); }
+.state span { display: block; padding: 8px 12px; overflow: hidden; border-radius: 8px; background: var(--card); box-shadow: var(--shadow); color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
+.state.failed span { background: color-mix(in oklab, var(--destructive) 12%, var(--card)); color: var(--destructive); }
+.action { position: absolute; height: 16px; background: var(--background); color: var(--faint); font-size: 11px; line-height: 16px; text-align: center; white-space: nowrap; }
 `;
 
 const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
@@ -147,7 +150,12 @@ const html = `<!doctype html>
 <div class="scroller">
 <div class="chart" style="width:${layout.width}px;height:${layout.height}px">
 <svg width="${layout.width}" height="${layout.height}" aria-hidden="true">
-${layout.edges.map((edge) => `<path d="${edge.line}"/><path class="arrow" d="${edge.arrow}"/>`).join("\n")}
+${layout.edges
+  .map(
+    (edge, index) =>
+      `<path d="${edge.line}"/><path class="arrow" d="${edge.arrow}"/><path class="pulse${edge.isReversed ? " reversed" : ""}" pathLength="100" style="animation-delay:${-((index * 0.7) % 3.2)}s" d="${edge.line}"/>`,
+  )
+  .join("\n")}
 </svg>
 ${layout.edges
   .map(
@@ -159,7 +167,7 @@ ${layout.nodes
   .map((node) => {
     const members = groups.get(node.id) ?? [];
     const isFailing = members.some((state) => state.text === failingText);
-    return `<span class="state${isFailing ? " failed" : ""}" title="${escapeHtml(members.map((state) => state.text).join("\n"))}" style="left:${node.left}px;top:${node.top}px;width:${node.width}px">${escapeHtml(node.id)}</span>`;
+    return `<span class="state${isFailing ? " failed" : ""}" title="${escapeHtml(members.map((state) => state.text).join("\n"))}" style="left:${node.left}px;top:${node.top}px;width:${node.width}px"><span>${escapeHtml(node.id)}</span></span>`;
   })
   .join("\n")}
 </div>

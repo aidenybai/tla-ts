@@ -1,12 +1,12 @@
-const STATE_HEIGHT_PX = 22;
-const STATE_CHARACTER_PX = 7.4;
-const STATE_PADDING_PX = 18;
+const STATE_HEIGHT_PX = 44;
+const STATE_CHARACTER_PX = 8;
+const STATE_PADDING_PX = 32;
 const MOST_STATE_CHARACTERS = 28;
 const LABEL_HEIGHT_PX = 16;
 const LABEL_CHARACTER_PX = 6.8;
 const LABEL_PADDING_PX = 8;
-const COLUMN_GAP_PX = 20;
-const CELL_GAP_PX = 8;
+const COLUMN_GAP_PX = 28;
+const CELL_GAP_PX = 12;
 const ARROW_PX = 5;
 const ARROW_HALF_WIDTH_PX = 3.5;
 const ORDER_SWEEPS = 4;
@@ -52,6 +52,7 @@ export interface PlacedEdge {
   fromId: string;
   toId: string;
   line: string;
+  isReversed: boolean;
   arrow: string;
   label: string;
   labelLeft: number;
@@ -242,6 +243,7 @@ export const getLayout = (nodes: LayoutNode[], links: LayoutEdge[]) => {
       const label = {
         fromId: route.edge.fromId,
         toId: route.edge.toId,
+        isReversed: route.direction === "up",
         label: route.edge.label,
         labelLeft: (lefts[route.labelColumn] + getRight(route.labelColumn) - route.label.width) / 2,
         labelTop: route.label.y - LABEL_HEIGHT_PX / 2,

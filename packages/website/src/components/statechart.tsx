@@ -47,7 +47,7 @@ export const Statechart = (props: StatechartProps) => {
           aria-hidden
           width={chart.width}
           height={chart.height}
-          className="absolute inset-0 fill-none"
+          className="absolute inset-0 fill-none stroke-[1.5]"
         >
           {chart.edges.map((edge) => {
             const isOnPath = pathSteps.has(`${edge.fromId} ${edge.toId}`);
@@ -91,14 +91,20 @@ export const Statechart = (props: StatechartProps) => {
               onClick={() => props.onSelect(state)}
               style={{ left: placed.left, top: placed.top, width: placed.width }}
               className={cn(
-                "absolute cursor-pointer truncate rounded-md border px-2 py-0.5 text-left outline-none transition-opacity duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring",
-                state.isFailing
-                  ? "border-transparent bg-destructive/15 text-destructive"
-                  : "bg-card text-foreground",
+                "absolute cursor-pointer rounded-xl bg-muted p-1 text-left text-[13px]/5 ring-1 ring-border outline-none transition-opacity duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring",
                 pathIds.size > 0 && !pathIds.has(state.id) && "opacity-50",
               )}
             >
-              {state.change}
+              <span
+                className={cn(
+                  "block truncate rounded-lg px-3 py-2 ring-1 ring-border",
+                  state.isFailing
+                    ? "bg-destructive/15 text-destructive"
+                    : "bg-card text-foreground",
+                )}
+              >
+                {state.change}
+              </span>
             </button>
           );
         })}
