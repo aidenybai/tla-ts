@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+// eslint-disable-next-line import/extensions
+import { drawChart } from "./draw.ts";
 
 type Value = string | number | boolean | Value[] | { [key: string]: Value };
 type Variables = Record<string, Value>;
@@ -44,31 +45,6 @@ const COLORS: Record<string, string> = {
   tan: "#e5d9ce",
   pink: "#ffcbe6",
 };
-const LIGHT =
-  "--pele-bg: #fdfdfc; --pele-fg: #21201c; --pele-muted: #74746e; --pele-line: #c9c8c3; --pele-surface: #fff; --pele-border: rgb(33 32 28 / 0.14); --red: oklch(57.7% 0.245 27.325);";
-const DARK =
-  "--pele-bg: #111110; --pele-fg: #eeeeec; --pele-muted: #8a8982; --pele-line: #4a4945; --pele-surface: #191918; --pele-border: rgb(238 238 236 / 0.16); --red: oklch(70.4% 0.191 22.216);";
-const getStyle = (bugEdges: number[]) => `
-.pele { ${LIGHT} --pele-font: "Allo", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--pele-bg); }
-@media (prefers-color-scheme: dark) { .pele { ${DARK} } }
-[data-theme="dark"] .pele { ${DARK} }
-[data-theme="light"] .pele { ${LIGHT} }
-.pele .pele-title { display: none; }
-.pele .pele-node text { font: 12px "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; fill: var(--pele-fg) !important; }
-.pele .pele-node rect { fill: var(--pele-surface) !important; stroke: var(--pele-border) !important; stroke-width: 1px !important; rx: 6px; }
-.pele .pele-state-start circle { r: 4px; fill: var(--pele-muted); }
-.pele .mayBreak rect { stroke: var(--red) !important; }
-.pele .breaks rect { fill: color-mix(in oklab, var(--red) 15%, var(--pele-surface)) !important; stroke: transparent !important; }
-.pele .breaks text { fill: var(--red) !important; }
-.pele .pele-edge path { stroke-width: 1px; }
-.pele .pele-edge-labels { font-size: 12px; fill: var(--pele-muted); }
-${bugEdges
-  .map(
-    (edge) =>
-      `.pele .pele-edge[data-id="edge${edge}"] path { stroke: var(--red); } .pele .pele-edge[data-id="edge${edge}"] .pele-marker { fill: var(--red); } .pele .pele-edge-label[data-id="edge${edge}"] { fill: var(--red); }`,
-  )
-  .join("\n")}
-`;
 const STEP = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const STATE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"(.*)$/;
 const VIOLATION = /^Error: (?:Invariant (\S+) is violated|Deadlock reached)\.$/;
@@ -327,22 +303,24 @@ writeFileSync(join(outPath, "chart.mmd"), chart);
 writeFileSync(join(outPath, "report.md"), report);
 console.log(report);
 console.log(join(outPath, "chart.mmd"));
-const pelePath = [outPath, process.cwd()].flatMap((folder) => {
-  try {
-    return [createRequire(join(folder, "state-diagram")).resolve("pele")];
-  } catch {
-    return [];
-  }
-})[0];
-if (pelePath !== undefined) {
-  const pele: typeof import("pele") = await import(pathToFileURL(pelePath).href);
-  const drawn = pele.render(chart, { limit: 1_000_000, outputLimit: 8_000_000, maxEdges: 10_000 });
-  const bugEdges = [...arrows.keys()].flatMap((key, index) =>
-    bugSteps.has(key) ? [lines.length - 2 + index] : [],
-  );
-  writeFileSync(
-    join(outPath, "chart.svg"),
-    drawn.svg.replace(/(<svg[^>]*>)/, `$1<style>${getStyle(bugEdges)}</style>`),
-  );
-  console.log(join(outPath, "chart.svg"));
-}
+const svg = drawChart(
+  [...members].map((member) => {
+    const breaking = member[1].filter((state) => brokenRules.has(state.id)).length;
+    const groups = new Set(member[1].map((state) => view.group?.(state.variables)));
+    const name: string[] = JSON.parse(member[0]);
+    return {
+      id: chartIds.get(member[0]) ?? "",
+      label: name.join(" / "),
+      color: groups.size === 1 ? [...groups].at(0) : undefined,
+      mark: breaking === 0 ? "none" : breaking === member[1].length ? "breaks" : "mayBreak",
+      isStart: member[1].some((state) => state.isStart),
+    };
+  }),
+  [...arrows].map((arrow) => {
+    const [fromId, toId] = arrow[0].split(" --> ");
+    return { fromId, toId, label: [...arrow[1]].join(", "), isOnBugPath: bugSteps.has(arrow[0]) };
+  }),
+  view.colors ?? {},
+);
+writeFileSync(join(outPath, "chart.svg"), svg);
+console.log(join(outPath, "chart.svg"));
