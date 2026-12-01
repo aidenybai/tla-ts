@@ -15,7 +15,7 @@ correct:
     transcript: |-
       2105:1 Evaluating assumption line 23, col 8 to line 23, col 11 of module random_06743 failed.
       Attempted to compare integer 0 with non-integer:
-      UNION({{{}, {1}}, 1..3}) \ {1, 2}
+      (UNION({{{}, {1}}, 1..3})) \ ({1, 2})
 ---*)
 ---- MODULE random_06743 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC

@@ -13,7 +13,7 @@ correct:
   all:
     exit: 0
     transcript: |-
-      | [b221 \in 1..3 \cup UNION({{{}, {1}}, 1..3}) |-> <expression line 20, col 114 to line 20, col 231 of module random_00141>]
+      | [b221 \in (1..3) \cup (UNION({{{}, {1}}, 1..3})) |-> <expression line 20, col 114 to line 20, col 231 of module random_00141>]
 ---*)
 ---- MODULE random_00141 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
