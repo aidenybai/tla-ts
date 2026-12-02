@@ -1,5 +1,13 @@
 import { ArrowsOutSimple, Minus } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
 import { compilations } from "virtual:compilations";
@@ -12,6 +20,7 @@ import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
 import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
@@ -28,7 +37,22 @@ const VIEWS = ["typescript", "tla", "statechart"] as const;
 
 type View = (typeof VIEWS)[number];
 
-const TOUR_VIEWS: View[] = ["typescript", "typescript", "tla", "statechart", "statechart"];
+const FLIGHT_MS = 520;
+
+const TOUR_VIEWS: View[] = [
+  "typescript",
+  "typescript",
+  "typescript",
+  "typescript",
+  "tla",
+  "statechart",
+  "statechart",
+];
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 6]);
+const TOUR_PLAY_STEP = 1;
+const TOUR_KEYS = ["ArrowRight", "ArrowRight", "ArrowUp"];
+const KEY_MS = 420;
+const GROW_MS = 115;
 
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
   [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
@@ -54,6 +78,7 @@ interface ExampleState {
   /** Runs the check. The first press plays the tour instead, which runs it on the way. */
   press: () => void;
   tourStep: number | undefined;
+  isFull: boolean;
   setTourStep: (step: number | undefined) => void;
 }
 
@@ -76,6 +101,10 @@ const ExampleRoot = (props: RootProps) => {
   const [hasToured, setHasToured] = useState(false);
   const [heldHeight, setHeldHeight] = useState<number>();
   const rootRef = useRef<HTMLDivElement>(null);
+  const [isFull, setIsFull] = useState(false);
+  const fromRectRef = useRef<DOMRect>(undefined);
+  const flightRef = useRef<Animation>(undefined);
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const isRunning = runner.isRunning || isRunWaiting;
   const result = isRunning ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
@@ -100,25 +129,76 @@ const ExampleRoot = (props: RootProps) => {
     setIsPreviewHidden(false);
     setIsRunWaiting(true);
   };
+  const setFull = (isNextFull: boolean) => {
+    fromRectRef.current = rootRef.current?.getBoundingClientRect();
+    if (isNextFull) setHeldHeight(rootRef.current?.offsetHeight);
+    setIsFull(isNextFull);
+  };
   const showTourStep = (step: number | undefined) => {
     setTourStep(step);
-    if (step === undefined) return setIsPreviewHidden(false);
+    if (step === undefined) {
+      setFull(false);
+      return setIsPreviewHidden(false);
+    }
     const nextView = TOUR_VIEWS[step];
     if (nextView === "tla" && runner.result === undefined && !isRunning) run();
     else if (nextView === "statechart" && runner.result === undefined && !isRunning) {
       setView("statechart");
       run();
     } else setView(nextView);
-    setIsPreviewHidden(step < TOUR_VIEWS.length - 1);
+    setIsPreviewHidden(!TOUR_PREVIEW_STEPS.has(step));
   };
   const press = () => {
     if (isRunning) return;
     if (hasToured) return run();
     setHasToured(true);
     setHasRun(true);
-    setHeldHeight(rootRef.current?.offsetHeight);
-    showTourStep(0);
+    setView("typescript");
+    setIsPreviewHidden(false);
+    setFull(true);
   };
+  const handleFull = useEffectEvent(() => {
+    const root = rootRef.current;
+    const from = fromRectRef.current;
+    if (!root || !from) return;
+    fromRectRef.current = undefined;
+    flightRef.current?.cancel();
+    if (isReduced) {
+      if (isFull) showTourStep(0);
+      return;
+    }
+    const target = root.getBoundingClientRect();
+    const flight = root.animate(
+      [
+        {
+          zIndex: 50,
+          transformOrigin: "top left",
+          transform: `translate(${from.left - target.left}px, ${from.top - target.top}px) scale(${from.width / target.width}, ${from.height / target.height})`,
+          clipPath: "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
+        },
+        {
+          zIndex: 50,
+          transformOrigin: "top left",
+          clipPath: isFull
+            ? "polygon(0 0, 100% 0, 88% 100%, 12% 100%)"
+            : "polygon(12% 0, 88% 0, 100% 100%, 0 100%)",
+          offset: 0.45,
+        },
+        {
+          zIndex: 50,
+          transformOrigin: "top left",
+          transform: "none",
+          clipPath: "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
+        },
+      ],
+      { duration: FLIGHT_MS, easing: "cubic-bezier(0.3, 1, 0.4, 1)" },
+    );
+    flightRef.current = flight;
+    flight.onfinish = () => isFull && showTourStep(0);
+  });
+  useLayoutEffect(() => {
+    handleFull();
+  }, [isFull]);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
@@ -150,11 +230,12 @@ const ExampleRoot = (props: RootProps) => {
         run,
         tourStep,
         setTourStep: showTourStep,
+        isFull,
         press,
       }}
     >
-      <div style={{ minHeight: tourStep === undefined ? undefined : heldHeight }}>
-        {tourStep !== undefined && (
+      <div style={{ minHeight: isFull ? heldHeight : undefined }}>
+        {isFull && (
           <div
             aria-hidden
             onClick={() => showTourStep(undefined)}
@@ -168,9 +249,9 @@ const ExampleRoot = (props: RootProps) => {
           data-example
           className={cn(
             "flex flex-col gap-3",
-            tourStep === undefined
-              ? "relative sm:-mx-3"
-              : "fixed inset-x-4 top-6 z-50 sm:inset-x-[max(2rem,calc(50vw-34rem))]",
+            isFull
+              ? "fixed inset-x-4 top-6 z-50 sm:inset-x-[max(2rem,calc(50vw-34rem))]"
+              : "relative sm:-mx-3",
           )}
         >
           {props.children}
@@ -263,8 +344,21 @@ const ExampleSource = (props: SourceProps) => {
     [search],
   );
   const mazeCard = useMazeCard(search);
-  const heightClassName =
-    state.tourStep === undefined ? "h-80 sm:h-[27.5rem]" : "h-[calc(100dvh-10rem)]";
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const [growth, setGrowth] = useState({ explored, count: 0 });
+  if (growth.explored !== explored) setGrowth({ explored, count: 0 });
+  const stateCount = explored?.listedStates.length ?? 0;
+  const isGrowing = state.view === "statechart" && growth.count < stateCount;
+  useEffect(() => {
+    if (!isGrowing) return;
+    if (isReduced) return setGrowth((current) => ({ ...current, count: Infinity }));
+    const growing = setInterval(
+      () => setGrowth((current) => ({ ...current, count: current.count + 1 })),
+      GROW_MS,
+    );
+    return () => clearInterval(growing);
+  }, [isGrowing, isReduced]);
+  const heightClassName = state.isFull ? "h-[calc(100dvh-10rem)]" : "h-80 sm:h-[27.5rem]";
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled ? state.result : undefined;
   const rows = useMemo(
@@ -333,7 +427,7 @@ const ExampleSource = (props: SourceProps) => {
                 onHover={state.hoverState}
                 card={mazeCard}
               >
-                <Statechart.Canvas />
+                <Statechart.Canvas shownCount={growth.count} />
                 <Statechart.Controls />
               </Statechart.Root>
             ) : (
@@ -416,41 +510,57 @@ const ExampleTour = () => {
     const ruleLine = lines.findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
+    const getPreview = (root: HTMLElement) => [...root.querySelectorAll("[data-tour-preview]")];
+    const getVoice = (step: number) => `${import.meta.env.BASE_URL}tour-${step}.mp3`;
     return [
       {
-        note: "every exported function is a move the checker can make",
-        voice: `${import.meta.env.BASE_URL}tour-1.mp3`,
+        note: "a little maze game",
+        voice: getVoice(1),
+        place: "before",
+        isZoomed: false,
+        getTargets: getPreview,
+      },
+      {
+        note: "I could play it myself...",
+        voice: getVoice(2),
+        place: "before",
+        isZoomed: false,
+        getTargets: getPreview,
+      },
+      {
+        note: "...or TLA-ts can try every move",
+        voice: getVoice(3),
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLine, moveEnd),
       },
       {
-        note: "and this is the rule. it has to stay true, always",
-        voice: `${import.meta.env.BASE_URL}tour-2.mp3`,
+        note: "my rule: never reach the heart",
+        voice: getVoice(4),
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
-        note: "Run turns your code into TLA+, a language built for checking",
-        voice: `${import.meta.env.BASE_URL}tour-3.mp3`,
+        note: "my TypeScript, compiled into TLA+",
+        voice: getVoice(5),
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
-        note: "then it tries every move from every state it can reach",
-        voice: `${import.meta.env.BASE_URL}tour-4.mp3`,
+        note: "every state the game can reach",
+        voice: getVoice(6),
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll('[role="application"]')],
       },
       {
-        note: "and replays the one that breaks your rule",
-        voice: `${import.meta.env.BASE_URL}tour-5.mp3`,
+        note: "a real bug! this path breaks my rule",
+        voice: getVoice(7),
         place: "before",
         isZoomed: false,
-        getTargets: (root) => [...root.querySelectorAll("[data-tour-preview]")],
+        getTargets: getPreview,
       },
     ];
   }, [code, tla]);
@@ -458,6 +568,17 @@ const ExampleTour = () => {
     () => [state.view, state.result, tla, state.isPreviewHidden],
     [state.view, state.result, tla, state.isPreviewHidden],
   );
+  const isPlaying = state.tourStep === TOUR_PLAY_STEP;
+  useEffect(() => {
+    if (!isPlaying) return;
+    let pressed = 0;
+    const pressing = setInterval(() => {
+      const key = TOUR_KEYS.at(pressed);
+      pressed += 1;
+      if (key) dispatchEvent(new KeyboardEvent("keydown", { key }));
+    }, KEY_MS);
+    return () => clearInterval(pressing);
+  }, [isPlaying]);
   if (state.tourStep === undefined) return null;
   return (
     <Tour

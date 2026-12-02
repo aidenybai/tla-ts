@@ -197,6 +197,7 @@ interface BaseProps {
   links: PlacedLink[];
   linkBoxes: Box[];
   shownArea: Box | undefined;
+  shownCount: number;
   states: SearchState[];
   roles: ChartRole[];
   picked: ReadonlySet<number>;
@@ -206,6 +207,7 @@ interface BaseProps {
 const ChartBase = memo((props: BaseProps) => (
   <>
     {props.links.map((link, index) =>
+      Math.max(link.fromIndex, link.toIndex) < props.shownCount &&
       isTouching(props.linkBoxes[index], props.shownArea) ? (
         <ChartLink
           key={`${link.fromIndex} ${link.toIndex}`}
@@ -216,6 +218,7 @@ const ChartBase = memo((props: BaseProps) => (
       ) : null,
     )}
     {props.links.map((link, index) =>
+      Math.max(link.fromIndex, link.toIndex) < props.shownCount &&
       isTouching(props.linkBoxes[index], props.shownArea) ? (
         <ChartLabel
           key={`${link.fromIndex} ${link.toIndex}`}
@@ -226,6 +229,7 @@ const ChartBase = memo((props: BaseProps) => (
       ) : null,
     )}
     {props.cells.map((cell, index) => {
+      if (index >= props.shownCount) return null;
       const box = getCardBox(cell);
       return isTouching({ ...box, top: box.top - START_MARK_PX }, props.shownArea) ? (
         <ChartCell
@@ -242,7 +246,12 @@ const ChartBase = memo((props: BaseProps) => (
   </>
 ));
 
-const StatechartCanvas = () => {
+interface CanvasProps {
+  /** Draws only the first states, in the order the search found them. */
+  shownCount?: number;
+}
+
+const StatechartCanvas = (props: CanvasProps) => {
   const state = statechartContext.useParts();
   const layout = state.layout;
   const width = layout.right - layout.left;
@@ -270,6 +279,7 @@ const StatechartCanvas = () => {
             links={state.links}
             linkBoxes={state.linkBoxes}
             shownArea={state.shownArea}
+            shownCount={props.shownCount ?? Infinity}
             states={state.states}
             roles={state.roles}
             picked={state.picked}
