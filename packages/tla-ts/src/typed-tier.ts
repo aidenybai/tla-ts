@@ -6918,6 +6918,11 @@ const HELPERS = {
   normalize: (compare: Comparer, items: Plain[]) => {
     if (items.length > getMaximumSetSize()) throw DEOPT;
     if (items.length > MAXIMUM_INSERTION_SORT) {
+      let ascending = 1;
+      while (ascending < items.length && compare(items[ascending - 1], items[ascending]) < 0) {
+        ascending++;
+      }
+      if (ascending === items.length) return items;
       items.sort(compare);
       let kept = 1;
       for (let index = 1; index < items.length; index++) {
