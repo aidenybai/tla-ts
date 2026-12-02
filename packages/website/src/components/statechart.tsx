@@ -657,7 +657,6 @@ const ChartCell = memo((props: CellProps) => {
       transform={`translate(${props.cell.x - props.cell.width / 2},${props.cell.top})`}
       className="cursor-grab outline-none active:cursor-grabbing"
     >
-      <title>{props.text}</title>
       {props.role === "start" && (
         <g className="fill-faint stroke-faint">
           <circle cx={props.cell.width / 2} cy={-24} r={4} className="stroke-none" />
