@@ -33,6 +33,7 @@ import {
   combineFunctions,
   formatNormalizedCopies,
   formatValue,
+  getFunctionClass,
   getSequenceElements,
   isFunctionValue,
   normalizeDeeply,
@@ -274,6 +275,8 @@ export const createTlcOperators = (
     const elements = getSequenceElements(sequence);
     if (!elements) throw createModuleArgumentError("first", "SortSeq", "natural number", sequence);
     const operator = getOperator(args, 1, "SortSeq");
+    // TLC's SortSeq returns an empty TupleValue itself, which keeps the source the call stack replay gave it.
+    if (elements.length === 0 && getFunctionClass(sequence) === "tuple") return sequence;
     const precedes = (left: Value, right: Value) => {
       const result = operator.call([left, right]);
       if (typeof result === "boolean") return result;
