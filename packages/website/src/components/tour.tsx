@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -316,6 +317,8 @@ interface TourProps {
   step: number;
   /** Changes when the page under the tour changes, so the tour finds its targets again. */
   watch: unknown;
+  /** Plays each step's narration. A phone only plays an element that a tap started. */
+  voiceRef: RefObject<HTMLAudioElement | null>;
   isPaused: boolean;
   onPausedChange: (isPaused: boolean) => void;
   onStepChange: (step: number) => void;
@@ -326,7 +329,7 @@ interface TourProps {
 export const Tour = (props: TourProps) => {
   const overlayRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
-  const voiceRef = useRef<HTMLAudioElement>(null);
+  const voiceRef = props.voiceRef;
   const measuredRef = useRef(0);
   const [shown, setShown] = useState<Shown>();
   const isPaused = props.isPaused;
@@ -430,8 +433,23 @@ export const Tour = (props: TourProps) => {
     nextRef.current?.focus({ preventScroll: true });
   }, []);
   useEffect(() => {
-    if (!isPaused) void voiceRef.current?.play().catch(() => undefined);
-  }, [props.step, isPaused]);
+    const voice = voiceRef.current;
+    if (!voice) return;
+    if (!voice.src.endsWith(step.voice)) voice.src = step.voice;
+    if (!isPaused) void voice.play().catch(() => undefined);
+  }, [voiceRef, step.voice, isPaused]);
+  const handleEnded = useEffectEvent(() => {
+    if (!isLast) props.onStepChange(props.step + 1);
+  });
+  useEffect(() => {
+    const voice = voiceRef.current;
+    if (!voice) return;
+    voice.addEventListener("ended", handleEnded);
+    return () => {
+      voice.removeEventListener("ended", handleEnded);
+      voice.pause();
+    };
+  }, [voiceRef]);
 
   return (
     <div
@@ -455,11 +473,6 @@ export const Tour = (props: TourProps) => {
           />
         </div>
       )}
-      <audio
-        ref={voiceRef}
-        src={step.voice}
-        onEnded={() => !isLast && props.onStepChange(props.step + 1)}
-      />
       <div
         role="group"
         aria-label="Tour"

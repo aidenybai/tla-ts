@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
@@ -85,6 +86,8 @@ const KEY_MS = 420;
 const FIRST_RESULT_STEP = 4;
 const GROW_MS = 115;
 
+const getTourVoice = (step: number) => `${import.meta.env.BASE_URL}tour-${step}.mp3`;
+
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
   [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
     const number = Number(line.dataset.line);
@@ -113,6 +116,7 @@ interface ExampleState {
   tourStep: number | undefined;
   isFull: boolean;
   setTourStep: (step: number | undefined) => void;
+  voiceRef: RefObject<HTMLAudioElement | null>;
   isTourPaused: boolean;
   setIsTourPaused: (isPaused: boolean) => void;
 }
@@ -142,6 +146,7 @@ const ExampleRoot = (props: RootProps) => {
   const [isTourPaused, setIsTourPaused] = useState(false);
   const [heldHeight, setHeldHeight] = useState<number>();
   const rootRef = useRef<HTMLDivElement>(null);
+  const voiceRef = useRef<HTMLAudioElement>(null);
   const [isFull, setIsFull] = useState(false);
   const fromRectRef = useRef<DOMRect>(undefined);
   const flightRef = useRef<Animation>(undefined);
@@ -202,6 +207,10 @@ const ExampleRoot = (props: RootProps) => {
     setStart({ ...start });
     setIsRunWaiting(true);
     setFull(true);
+    const voice = voiceRef.current;
+    if (!voice) return;
+    voice.src = getTourVoice(1);
+    void voice.play().catch(() => undefined);
   };
   const handleFull = useEffectEvent(() => {
     const root = rootRef.current;
@@ -272,6 +281,7 @@ const ExampleRoot = (props: RootProps) => {
         tourStep,
         setTourStep: showTourStep,
         isFull,
+        voiceRef,
         isTourPaused,
         setIsTourPaused,
         press,
@@ -298,6 +308,7 @@ const ExampleRoot = (props: RootProps) => {
           )}
         >
           {props.children}
+          <audio ref={voiceRef} preload="none" />
         </div>
       </div>
     </exampleContext.PartsContext>
@@ -596,53 +607,52 @@ const ExampleTour = () => {
           : "[data-tour-preview] canvas",
       ),
     ];
-    const getVoice = (step: number) => `${import.meta.env.BASE_URL}tour-${step}.mp3`;
     return [
       {
         note: "a little maze game",
-        voice: getVoice(1),
+        voice: getTourVoice(1),
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
       },
       {
         note: "I could play it myself...",
-        voice: getVoice(2),
+        voice: getTourVoice(2),
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
       },
       {
         note: "...or TLA-ts can try every move",
-        voice: getVoice(3),
+        voice: getTourVoice(3),
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLine, moveEnd),
       },
       {
         note: "my rule: never reach the heart",
-        voice: getVoice(4),
+        voice: getTourVoice(4),
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
         note: "TLA+: a formal language for describing every state a program can be in",
-        voice: getVoice(5),
+        voice: getTourVoice(5),
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "every state the game can reach",
-        voice: getVoice(6),
+        voice: getTourVoice(6),
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a real bug! this path breaks my rule",
-        voice: getVoice(7),
+        voice: getTourVoice(7),
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
@@ -656,7 +666,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        voice: getVoice(8),
+        voice: getTourVoice(8),
         place: "center",
         action: "Get started",
         isZoomed: false,
@@ -690,6 +700,7 @@ const ExampleTour = () => {
       steps={steps}
       step={state.tourStep}
       watch={watch}
+      voiceRef={state.voiceRef}
       isPaused={state.isTourPaused}
       onPausedChange={state.setIsTourPaused}
       onStepChange={state.setTourStep}
