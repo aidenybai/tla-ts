@@ -108,6 +108,7 @@ const getHeartKeys = (start: Square) => {
   return [];
 };
 const KEY_MS = 420;
+const FIRST_RESULT_STEP = 4;
 const GROW_MS = 115;
 
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
@@ -167,8 +168,10 @@ const ExampleRoot = (props: RootProps) => {
   const fromRectRef = useRef<DOMRect>(undefined);
   const flightRef = useRef<Animation>(undefined);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const isRunning = runner.isRunning || isRunWaiting;
-  const result = isRunning ? undefined : runner.result;
+  const isBusy = runner.isRunning || isRunWaiting;
+  const isResultHeld = isFull && (tourStep ?? 0) < FIRST_RESULT_STEP;
+  const isRunning = isBusy && !isResultHeld;
+  const result = isBusy || isResultHeld ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
   const path = useSearchPath(result?.search, hoveredStateId);
   useEffect(() => {
@@ -203,8 +206,8 @@ const ExampleRoot = (props: RootProps) => {
       return setIsPreviewHidden(false);
     }
     const nextView = TOUR_VIEWS[step];
-    if (nextView === "tla" && runner.result === undefined && !isRunning) run();
-    else if (nextView === "statechart" && runner.result === undefined && !isRunning) {
+    if (nextView === "tla" && runner.result === undefined && !isBusy) run();
+    else if (nextView === "statechart" && runner.result === undefined && !isBusy) {
       setView("statechart");
       run();
     } else setView(nextView);
@@ -218,6 +221,7 @@ const ExampleRoot = (props: RootProps) => {
     setView("typescript");
     setIsPreviewHidden(false);
     setStart({ ...start });
+    setIsRunWaiting(true);
     setFull(true);
   };
   const handleFull = useEffectEvent(() => {
@@ -308,7 +312,7 @@ const ExampleRoot = (props: RootProps) => {
           className={cn(
             "flex flex-col gap-3",
             isFull
-              ? "fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-29rem))]"
+              ? "fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-36rem))]"
               : "relative sm:-mx-3",
           )}
         >
@@ -495,6 +499,7 @@ const ExampleSource = (props: SourceProps) => {
         {props.children}
         {state.view === "statechart" ? (
           <div
+            data-tour-chart
             className={cn(
               "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
               heightClassName,
@@ -521,6 +526,7 @@ const ExampleSource = (props: SourceProps) => {
             className={cn(
               "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6",
               heightClassName,
+              state.isFull && "sm:w-[calc(100%-19rem)]",
             )}
           >
             <div
@@ -670,7 +676,7 @@ const ExampleTour = () => {
         voice: getVoice(6),
         place: "inside",
         isZoomed: false,
-        getTargets: (root) => [...root.querySelectorAll('[role="application"]')],
+        getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a real bug! this path breaks my rule",

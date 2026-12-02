@@ -15,15 +15,15 @@ import { Button } from "@/components/ui/button";
 
 const ZOOM = 1.5;
 const BRACE_PX = 18;
-const NOTE_PX = 250;
+const NOTE_PX = 300;
+const NOTE_ROOM_EM = 3.8;
 const SIDE_ROOM_PX = 210;
 const NARROW_PX = 560;
 const EDGE_PX = 12;
-const WRITE_DELAY_MS = 650;
+const WRITE_DELAY_MS = 150;
 const INK_POINTS = 48;
 const DRAW_MS = 560;
-const DRAW_DELAY_MS = 250;
-const ARROW = "M2,4C16,2 30,8 40,22L30,19L40,22L42,11";
+const ARROW = "M42,30C28,33 13,25 10,4L3,14L10,4L19,11";
 const LETTER_MS = 26;
 
 export interface TourStep {
@@ -84,7 +84,7 @@ const TourNote = (props: NoteProps) => {
   return (
     <p
       className={cn(
-        "rounded-lg bg-card font-hand text-2xl/[1.15] text-foreground shadow-[0_0_12px_10px_var(--card)]",
+        "rounded-lg bg-card font-hand text-2xl/[1.15] text-foreground sm:text-3xl/[1.15] shadow-[0_0_12px_10px_var(--card)]",
         props.className,
       )}
     >
@@ -135,15 +135,20 @@ const TourInk = (props: InkProps) => {
       return [point.x + Math.sin(index * 1.7) * 0.7, point.y + Math.cos(index * 2.3) * 0.7];
     });
   }, [props.path]);
-  const [drawnCount, setDrawnCount] = useState(0);
+  const pathRef = useRef<SVGPathElement>(null);
   useEffect(() => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setDrawnCount(points.length);
+    const draw = (progress: number) =>
+      pathRef.current?.setAttribute(
+        "d",
+        getInk(points.slice(0, Math.round(progress * points.length))),
+      );
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return draw(1);
     let startedAt: number | undefined = undefined;
-    let frame = requestAnimationFrame(function draw(now) {
+    let frame = requestAnimationFrame(function step(now) {
       startedAt ??= now;
-      const progress = Math.min(1, Math.max(0, (now - startedAt - DRAW_DELAY_MS) / DRAW_MS));
-      setDrawnCount(Math.round(progress * points.length));
-      if (progress < 1) frame = requestAnimationFrame(draw);
+      const progress = Math.min(1, (now - startedAt) / DRAW_MS);
+      draw(progress);
+      if (progress < 1) frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
   }, [points]);
@@ -153,7 +158,7 @@ const TourInk = (props: InkProps) => {
       style={{ left: props.left, top: props.top }}
       className="absolute size-px overflow-visible fill-muted-foreground"
     >
-      <path d={getInk(points.slice(0, drawnCount))} />
+      <path ref={pathRef} />
     </svg>
   );
 };
@@ -245,10 +250,10 @@ const TourCallout = (props: CalloutProps) => {
       )}
       {place === "before" && (
         <>
-          <TourInk path={ARROW} left={bounds.left - 52} top={bounds.top + 44} />
+          <TourInk path={ARROW} left={bounds.left + 8} top={bounds.bottom + 8} />
           <div
-            style={{ right: bounds.rootWidth - bounds.left + 56, top: bounds.top + 16 }}
-            className="absolute w-48 -rotate-2 text-right"
+            style={{ left: bounds.left + 60, top: bounds.bottom + 18, width: width - 64 }}
+            className="absolute -rotate-2"
           >
             <TourNote text={step.note} />
           </div>
@@ -274,7 +279,7 @@ const TourCallout = (props: CalloutProps) => {
       {place === "inside" && (
         <div
           style={{ left: bounds.left + 24, top: bounds.top + 20 }}
-          className="absolute w-56 -rotate-2"
+          className="absolute w-64 -rotate-2"
         >
           <TourNote text={step.note} />
         </div>
@@ -297,77 +302,112 @@ export const Tour = (props: TourProps) => {
   const overlayRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const voiceRef = useRef<HTMLAudioElement>(null);
+  const measuredRef = useRef(0);
   const [bounds, setBounds] = useState<Bounds | undefined>(undefined);
   const [isPaused, setIsPaused] = useState(false);
   const step = props.steps[props.step];
   const isLast = props.step === props.steps.length - 1;
 
-  const measure = useEffectEvent(() => {
-    const root = overlayRef.current?.parentElement;
-    if (!root) return;
-    const zoom = root.querySelector<HTMLElement>("[data-tour-zoom]");
+  const clearMarks = (root: HTMLElement) => {
     for (const lit of root.querySelectorAll("[data-tour-target]"))
       lit.removeAttribute("data-tour-target");
+    for (const pushed of root.querySelectorAll<HTMLElement>("[data-tour-pushed]")) {
+      pushed.removeAttribute("data-tour-pushed");
+      pushed.style.removeProperty("translate");
+    }
+  };
+  const measure = useEffectEvent(async () => {
+    const overlay = overlayRef.current;
+    const root = overlay?.parentElement;
+    if (!overlay || !root) return;
+    const zoom = root.querySelector<HTMLElement>("[data-tour-zoom]");
+    clearMarks(root);
     const targets = step.getTargets(root);
     for (const target of targets) target.setAttribute("data-tour-target", "");
-    zoom?.toggleAttribute("data-tour-dim", step.isZoomed && targets.length > 0);
+    const isZoomed = step.isZoomed && targets.length > 0;
+    zoom?.toggleAttribute("data-tour-dim", isZoomed);
     const scroller = zoom?.parentElement;
-    const shown = zoom?.style.transform ?? "";
     if (zoom && scroller) {
+      const shown = zoom.style.transform;
       zoom.style.transition = "none";
       zoom.style.transform = "";
-      if (step.isZoomed && targets.length > 0) {
-        const plain = getBounds(targets);
-        const base = zoom.getBoundingClientRect();
-        const view = scroller.getBoundingClientRect();
-        const pointX = plain.left - base.left;
-        const pointY = (plain.top + plain.bottom) / 2 - base.top;
-        const zoomBy = Math.max(
-          1,
-          Math.min(ZOOM, (view.width - 2 * pointX) / (plain.right - plain.left)),
-        );
-        zoom.style.transform = `translate(${pointX * (1 - zoomBy)}px, ${view.top + view.height * 0.42 - base.top - zoomBy * pointY}px) scale(${zoomBy})`;
-      }
-    }
-    const found = targets.length > 0 ? getBounds(targets) : undefined;
-    if (zoom) {
-      const next = zoom.style.transform;
+      const plain = getBounds(targets);
+      const base = zoom.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      const pointX = plain.left - base.left;
+      const pointY = (plain.top + plain.bottom) / 2 - base.top;
+      const zoomBy = Math.max(
+        1,
+        Math.min(ZOOM, (view.width - 2 * pointX) / (plain.right - plain.left)),
+      );
       zoom.style.transform = shown;
       zoom.getBoundingClientRect();
       zoom.style.transition = "";
-      zoom.style.transform = next;
+      zoom.style.transform = isZoomed
+        ? `translate(${pointX * (1 - zoomBy)}px, ${view.top + view.height * 0.4 - base.top - zoomBy * pointY}px) scale(${zoomBy})`
+        : "";
+      const isNoteBelow =
+        step.place === "below" ||
+        (step.place === "beside" &&
+          root.getBoundingClientRect().right - base.left - zoomBy * (plain.right - base.left) <
+            SIDE_ROOM_PX);
+      if (isZoomed && isNoteBelow)
+        for (
+          let pushed = targets.at(-1)?.nextElementSibling;
+          pushed instanceof HTMLElement;
+          pushed = pushed.nextElementSibling
+        ) {
+          pushed.setAttribute("data-tour-pushed", "");
+          pushed.style.translate = `0 ${(NOTE_ROOM_EM * ZOOM) / zoomBy}em`;
+        }
     }
+    const measured = ++measuredRef.current;
+    for (;;) {
+      await new Promise(requestAnimationFrame);
+      const moving = root
+        .getAnimations({ subtree: true })
+        .filter(
+          (animation) =>
+            !(animation instanceof CSSAnimation) &&
+            animation.playState === "running" &&
+            animation.effect instanceof KeyframeEffect &&
+            animation.effect.getComputedTiming().endTime !== Infinity &&
+            !overlay.contains(animation.effect.target),
+        );
+      if (moving.length === 0) break;
+      await Promise.allSettled(moving.map((animation) => animation.finished));
+      if (measured !== measuredRef.current) return;
+    }
+    if (measured !== measuredRef.current) return;
+    const found = targets.length > 0 ? getBounds(targets) : undefined;
     const frame = root.getBoundingClientRect();
-    setBounds(
-      found && {
-        left: found.left - frame.left,
-        top: found.top - frame.top,
-        right: Math.min(found.right - frame.left, frame.width - EDGE_PX),
-        bottom: found.bottom - frame.top,
-        rootWidth: frame.width,
-      },
-    );
+    const next = found && {
+      left: Math.round(found.left - frame.left),
+      top: Math.round(found.top - frame.top),
+      right: Math.round(Math.min(found.right - frame.left, frame.width - EDGE_PX)),
+      bottom: Math.round(found.bottom - frame.top),
+      rootWidth: Math.round(frame.width),
+    };
+    setBounds((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
   });
   useLayoutEffect(() => {
-    measure();
+    setBounds(undefined);
+  }, [props.step]);
+  useLayoutEffect(() => {
+    void measure();
   }, [props.step, props.watch]);
   useEffect(() => {
     const root = overlayRef.current?.parentElement;
     if (!root) return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => void measure());
     observer.observe(root);
-    const measureResized = (event: TransitionEvent) => {
-      if (event.propertyName === "width") measure();
-    };
-    root.addEventListener("transitionend", measureResized);
     return () => {
       observer.disconnect();
-      root.removeEventListener("transitionend", measureResized);
+      measuredRef.current += 1;
       const zoom = root.querySelector<HTMLElement>("[data-tour-zoom]");
       zoom?.style.removeProperty("transform");
       zoom?.removeAttribute("data-tour-dim");
-      for (const lit of root.querySelectorAll("[data-tour-target]"))
-        lit.removeAttribute("data-tour-target");
+      clearMarks(root);
     };
   }, []);
   useEffect(() => {
@@ -386,7 +426,7 @@ export const Tour = (props: TourProps) => {
       <AnimatePresence mode="wait">
         {bounds && (
           <motion.div
-            key={props.step}
+            key={`${props.step} ${bounds.left} ${bounds.top}`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
