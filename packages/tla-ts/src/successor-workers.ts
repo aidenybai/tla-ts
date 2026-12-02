@@ -16,7 +16,8 @@ export const LIMIT = 2;
 export const SIGNAL = 3;
 export const RESULTS = 4;
 export const STOPPED = 5;
-const FIRST_WORKER = 6;
+export const SPREAD = 6;
+const FIRST_WORKER = 7;
 
 export const getStatusWord = (worker: number) => FIRST_WORKER + 2 * worker;
 export const getClaimWord = (worker: number) => FIRST_WORKER + 2 * worker + 1;
@@ -43,13 +44,8 @@ export const addOverheadCost = (costs: Float64Array, time: number) => {
   costs[OVERHEAD_STATES]++;
 };
 
-export const getClaimLimit = (
-  costs: Float64Array,
-  index: number,
-  count: number,
-  window: number,
-) => {
-  if (costs[OVERHEAD_STATES] === 0) return index + count;
+export const getClaimLimit = (costs: Float64Array, index: number, window: number) => {
+  if (costs[OVERHEAD_STATES] === 0) return index + 1;
   const overhead = costs[OVERHEAD_TIME] / costs[OVERHEAD_STATES];
   return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index;
 };
@@ -291,7 +287,11 @@ export const startSuccessorWorkers = (
     take: (index, isSeen) => {
       if (isStopped) return undefined;
       if (isTakenLocally) addLocalCost(costs, getThreadTime() - takenAt);
-      const limit = getClaimLimit(costs, index, count, window);
+      const limit = getClaimLimit(costs, index, window);
+      if (limit > index + 1 && Atomics.load(control, SPREAD) === 0) {
+        Atomics.store(control, SPREAD, 1);
+        Atomics.notify(control, SPREAD);
+      }
       publish(index, limit);
       Atomics.store(control, LIMIT, limit);
       notify(control, SIGNAL);
