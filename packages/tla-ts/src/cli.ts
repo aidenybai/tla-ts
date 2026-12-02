@@ -64,6 +64,8 @@ void import("./cli/shared").then((shared) => {
   }
   process.stdout.write = getWrite(1);
   process.stderr.write = getWrite(2);
+  // V8's Sparkplug compiles warm functions to baseline code that a CLI run's mostly cold front end never repays.
+  setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules compile whole.
   if (isCompileCached) setFlagsFromString("--no-lazy");
   return import("./cli/run").then((module) => {
