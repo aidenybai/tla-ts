@@ -1,5 +1,6 @@
 import { Bug, CornersOut, FlagCheckered, Minus, Play, Plus } from "@phosphor-icons/react";
 import {
+  memo,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -18,14 +19,16 @@ import {
   LABEL_HEIGHT_PX,
   type Box,
   type PlacedCell,
+  type PlacedLink,
 } from "../../../../skills/statechart/layout";
 import { Button } from "@/components/ui/button";
-import { getSearchChart } from "@/lib/search-chart";
-import type { Search } from "@/lib/search";
+import { getSearchChart, type ChartRole } from "@/lib/search-chart";
+import type { Search, SearchState } from "@/lib/search";
 import { createPartsContext } from "@/lib/utils";
 
 const MOST_ZOOM = 2.5;
 const LEAST_ZOOM = 0.2;
+const LEAST_OPENING_ZOOM = 0.7;
 const ZOOM_STEP = 1.25;
 const DOUBLE_CLICK_ZOOM = 1.6;
 const KEY_ZOOM = 0.002;
@@ -41,6 +44,9 @@ const CARD_MARGIN_PX = 6;
 const MINIMAP_WIDTH_PX = 160;
 const MINIMAP_HEIGHT_PX = 100;
 const ICON_PX = 14;
+const START_MARK_PX = 28;
+const OVERSCAN = 0.5;
+const MOST_OVERSCAN_AREA = 20;
 
 interface Spot {
   x: number;
@@ -62,9 +68,6 @@ type Gesture =
   | { kind: "move"; cell: number; travel: number; isAdding: boolean }
   | { kind: "box"; startX: number; startY: number };
 
-const getSource = (link: { fromIndex: number; toIndex: number; isUp: boolean; isSide: boolean }) =>
-  link.isUp && !link.isSide ? link.toIndex : link.fromIndex;
-
 const getStepName = (text: string) => text.replace(/^↑ /, "").replace(/\(.*$/, "");
 
 const getCardBox = (cell: PlacedCell): Box => ({
@@ -74,6 +77,28 @@ const getCardBox = (cell: PlacedCell): Box => ({
   bottom: cell.top + cell.height + CARD_MARGIN_PX,
 });
 
+const getLinkBox = (link: PlacedLink): Box => {
+  const points = [...link.line.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
+  const pointXs = points.map((point) => Number(point[1]));
+  const pointYs = [
+    ...points.map((point) => Number(point[2])),
+    ...[...link.line.matchAll(/V(-?[\d.]+)/g)].map((point) => Number(point[1])),
+  ];
+  return {
+    left: Math.min(link.labelX - link.labelWidth / 2, ...pointXs) - CARD_MARGIN_PX,
+    right: Math.max(link.labelX + link.labelWidth / 2, ...pointXs) + CARD_MARGIN_PX,
+    top: Math.min(link.labelY - LABEL_HEIGHT_PX, ...pointYs) - CARD_MARGIN_PX,
+    bottom: Math.max(link.labelY + LABEL_HEIGHT_PX, ...pointYs) + CARD_MARGIN_PX,
+  };
+};
+
+const isTouching = (box: Box, area: Box | undefined) =>
+  area === undefined ||
+  (box.left < area.right &&
+    area.left < box.right &&
+    box.top < area.bottom &&
+    area.top < box.bottom);
+
 const useStatechartState = (
   search: Search,
   colors: Record<string, string>,
@@ -82,7 +107,8 @@ const useStatechartState = (
   const chart = useMemo(() => getSearchChart(search), [search]);
   const layout = chart.layout;
   const rootRef = useRef<HTMLDivElement>(null);
-  const surfaceRef = useRef<SVGSVGElement>(null);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<HTMLDivElement>(null);
   const windowRef = useRef<SVGRectElement>(null);
   const viewRef = useRef({ left: 0, top: 0, scale: 1 });
   const gestureRef = useRef<Gesture>({ kind: "none" });
@@ -90,6 +116,7 @@ const useStatechartState = (
   const [moved, setMoved] = useState<ReadonlyMap<number, Spot>>(new Map());
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [focus, setFocus] = useState<Focus>(undefined);
+  const [shownArea, setShownArea] = useState<Box | undefined>(undefined);
   const [marquee, setMarquee] = useState<Marquee | undefined>(undefined);
   const [shownChart, setShownChart] = useState(chart);
   if (shownChart !== chart) {
@@ -97,6 +124,7 @@ const useStatechartState = (
     setMoved(new Map());
     setPicked(new Set());
     setFocus(undefined);
+    setShownArea(undefined);
   }
 
   const cells = useMemo(
@@ -159,35 +187,43 @@ const useStatechartState = (
     });
   }, [layout, cells, moved]);
 
-  const lit = useMemo(() => {
-    const litCells = new Set<number>();
-    const litLinks = new Set<number>();
-    const leaving = new Set<number>();
-    if (focus?.kind === "cell") {
-      litCells.add(focus.index);
-      for (const [index, link] of layout.links.entries()) {
-        if (link.fromIndex !== focus.index && link.toIndex !== focus.index) continue;
-        litLinks.add(index);
-        litCells.add(link.fromIndex).add(link.toIndex);
-        if (getSource(link) === focus.index) leaving.add(index);
-      }
-    }
-    if (focus?.kind === "link") {
-      const link = layout.links[focus.index];
-      litLinks.add(focus.index);
-      leaving.add(focus.index);
-      litCells.add(link.fromIndex).add(link.toIndex);
-    }
-    return { cells: litCells, links: litLinks, leaving, isFocused: focus !== undefined };
-  }, [focus, layout]);
+  const linkBoxes = useMemo(() => links.map(getLinkBox), [links]);
 
   const applyView = (isSmooth: boolean) => {
     const surface = surfaceRef.current;
+    const zoom = zoomRef.current;
     const root = rootRef.current;
     const view = viewRef.current;
-    if (surface === null || root === null) return;
-    surface.style.transition = isSmooth ? "transform 220ms cubic-bezier(0.25, 1, 0.5, 1)" : "";
-    surface.style.transform = `translate(${view.left}px, ${view.top}px) scale(${view.scale})`;
+    if (surface === null || zoom === null || root === null) return;
+    const transition = isSmooth ? "transform 220ms cubic-bezier(0.25, 1, 0.5, 1)" : "";
+    surface.style.transition = transition;
+    zoom.style.transition = transition;
+    surface.style.transform = `translate(${view.left}px, ${view.top}px)`;
+    zoom.style.transform = `scale(${view.scale})`;
+    const seen = {
+      left: layout.left - view.left / view.scale,
+      top: layout.top - view.top / view.scale,
+      right: layout.left + (root.clientWidth - view.left) / view.scale,
+      bottom: layout.top + (root.clientHeight - view.top) / view.scale,
+    };
+    const width = seen.right - seen.left;
+    const height = seen.bottom - seen.top;
+    setShownArea((current) =>
+      current !== undefined &&
+      current.left <= seen.left &&
+      seen.right <= current.right &&
+      current.top <= seen.top &&
+      seen.bottom <= current.bottom &&
+      (current.right - current.left) * (current.bottom - current.top) <
+        MOST_OVERSCAN_AREA * width * height
+        ? current
+        : {
+            left: seen.left - width * OVERSCAN,
+            right: seen.right + width * OVERSCAN,
+            top: seen.top - height * OVERSCAN,
+            bottom: seen.bottom + height * OVERSCAN,
+          },
+    );
     const shown = windowRef.current;
     if (shown === null) return;
     shown.setAttribute("x", String(layout.left - view.left / view.scale));
@@ -248,7 +284,50 @@ const useStatechartState = (
     });
   };
 
-  const handleLayout = useEffectEvent(() => fitView(false));
+  const lit = useMemo(() => {
+    const cellIndexes = new Set<number>();
+    const linkIndexes = new Set<number>();
+    if (focus?.kind === "cell") {
+      cellIndexes.add(focus.index);
+      for (const [index, link] of layout.links.entries()) {
+        if (link.fromIndex !== focus.index && link.toIndex !== focus.index) continue;
+        linkIndexes.add(index);
+        cellIndexes.add(link.fromIndex).add(link.toIndex);
+      }
+    }
+    if (focus?.kind === "link") {
+      const link = layout.links[focus.index];
+      linkIndexes.add(focus.index);
+      cellIndexes.add(link.fromIndex).add(link.toIndex);
+    }
+    return { cells: [...cellIndexes], links: [...linkIndexes] };
+  }, [focus, layout]);
+  const hover = (next: Focus) => {
+    if (next?.kind === focus?.kind && next?.index === focus?.index) return;
+    setFocus(next);
+    onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
+  };
+
+  const handleLayout = useEffectEvent(() => {
+    const root = rootRef.current;
+    if (root === null) return;
+    const width = layout.right - layout.left;
+    const height = layout.bottom - layout.top;
+    const scale = Math.min(
+      1,
+      Math.max(LEAST_OPENING_ZOOM, Math.min(root.clientWidth / width, root.clientHeight / height)),
+    );
+    const start = layout.cells.at(Math.max(0, chart.roles.indexOf("start")));
+    viewRef.current = {
+      scale,
+      left:
+        width * scale <= root.clientWidth || start === undefined
+          ? (root.clientWidth - width * scale) / 2
+          : root.clientWidth / 2 - (start.x - layout.left) * scale,
+      top: Math.max(0, (root.clientHeight - height * scale) / 2),
+    };
+    applyView(false);
+  });
   const handleResize = useEffectEvent(() => applyView(false));
   const handleWheel = useEffectEvent((event: WheelEvent) => {
     event.preventDefault();
@@ -285,11 +364,6 @@ const useStatechartState = (
     const found = target instanceof Element ? target.closest(`[data-${name}]`) : null;
     return found instanceof SVGElement ? Number(found.dataset[name]) : undefined;
   };
-  const hover = (next: Focus) => {
-    setFocus(next);
-    onHover(next?.kind === "cell" ? chart.states.at(next.index)?.id : undefined);
-  };
-
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.target instanceof Element && event.target.closest("[data-chrome]")) return;
     pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -302,6 +376,8 @@ const useStatechartState = (
         : event.shiftKey
           ? { kind: "box", startX: event.clientX, startY: event.clientY }
           : { kind: "pan", travel: 0 };
+    if (gestureRef.current.kind === "pan")
+      surfaceRef.current?.style.setProperty("will-change", "transform");
   };
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const pointers = pointersRef.current;
@@ -363,6 +439,7 @@ const useStatechartState = (
     pointersRef.current.delete(event.pointerId);
     const gesture = gestureRef.current;
     gestureRef.current = { kind: "none" };
+    surfaceRef.current?.style.removeProperty("will-change");
     if (gesture.kind === "box" && marquee) {
       const root = event.currentTarget.getBoundingClientRect();
       const view = viewRef.current;
@@ -430,6 +507,8 @@ const useStatechartState = (
     states: chart.states,
     cells,
     links,
+    linkBoxes,
+    shownArea,
     roles: chart.roles,
     colors,
     lit,
@@ -437,6 +516,7 @@ const useStatechartState = (
     marquee,
     rootRef,
     surfaceRef,
+    zoomRef,
     windowRef,
     zoomFromCenter,
     fitView,
@@ -507,135 +587,229 @@ const StatechartRoot = (props: RootProps) => {
   );
 };
 
+interface LinkProps {
+  link: PlacedLink;
+  index: number;
+  color: string | undefined;
+}
+
+const ChartLink = memo((props: LinkProps) => (
+  <g
+    data-link={props.index}
+    style={{ color: props.color }}
+    className={cn(
+      "cursor-pointer",
+      props.link.isOnBugPath
+        ? "fill-destructive stroke-destructive"
+        : props.color
+          ? "fill-current stroke-current"
+          : "fill-input stroke-input",
+    )}
+  >
+    <path d={props.link.line} className="fill-none stroke-transparent stroke-[14]" />
+    <path
+      d={props.link.line}
+      strokeLinecap="round"
+      className={cn(
+        "fill-none stroke-[1.5]",
+        (props.link.isUp || props.link.isSide) && "[stroke-dasharray:5_4]",
+      )}
+    />
+    <path d={props.link.head} className="stroke-none" />
+  </g>
+));
+
+const ChartLabel = memo((props: LinkProps) => (
+  <text
+    data-link={props.index}
+    x={props.link.labelX}
+    y={props.link.labelY + 4}
+    textAnchor="middle"
+    strokeLinejoin="round"
+    style={{ color: props.color }}
+    className={cn(
+      "cursor-pointer stroke-background stroke-[6px] text-xs [paint-order:stroke]",
+      props.link.isOnBugPath ? "fill-destructive" : props.color ? "fill-current" : "fill-faint",
+    )}
+  >
+    {props.link.text}
+  </text>
+));
+
+interface CellProps {
+  cell: PlacedCell;
+  index: number;
+  text: string | undefined;
+  role: ChartRole;
+  isPicked: boolean;
+}
+
+const ChartCell = memo((props: CellProps) => {
+  const Icon = { failing: Bug, start: Play, end: FlagCheckered, plain: undefined }[props.role];
+  const isFailing = props.role === "failing";
+  return (
+    <g
+      data-cell={props.index}
+      role="button"
+      tabIndex={-1}
+      aria-label={props.text ?? props.cell.text}
+      aria-pressed={props.isPicked}
+      transform={`translate(${props.cell.x - props.cell.width / 2},${props.cell.top})`}
+      className="cursor-grab outline-none active:cursor-grabbing"
+    >
+      <title>{props.text}</title>
+      {props.role === "start" && (
+        <g className="fill-faint stroke-faint">
+          <circle cx={props.cell.width / 2} cy={-24} r={4} className="stroke-none" />
+          <path d={`M${props.cell.width / 2},-20V-7`} className="fill-none stroke-[1.5]" />
+          <path d={`M${props.cell.width / 2 - 4.5},-7h9l-4.5,7z`} className="stroke-none" />
+        </g>
+      )}
+      <rect
+        width={props.cell.width}
+        height={props.cell.height}
+        rx={8}
+        className={cn(
+          isFailing ? "fill-destructive/15 stroke-destructive" : "fill-card stroke-border",
+          props.isPicked && "stroke-foreground stroke-[1.5]",
+        )}
+      />
+      {Icon && (
+        <Icon
+          aria-hidden
+          x={10}
+          y={(props.cell.height - ICON_PX) / 2}
+          size={ICON_PX}
+          className={isFailing ? "text-destructive" : "text-faint"}
+        />
+      )}
+      <text
+        x={Icon ? 33 : 12}
+        y={props.cell.height / 2 + 4.5}
+        className={cn("text-[13.5px]", isFailing ? "fill-destructive" : "fill-foreground")}
+      >
+        {props.cell.text}
+      </text>
+    </g>
+  );
+});
+
+interface BaseProps {
+  cells: PlacedCell[];
+  links: PlacedLink[];
+  linkBoxes: Box[];
+  shownArea: Box | undefined;
+  states: SearchState[];
+  roles: ChartRole[];
+  picked: ReadonlySet<number>;
+}
+
+const ChartBase = memo((props: BaseProps) => (
+  <>
+    {props.links.map((link, index) =>
+      isTouching(props.linkBoxes[index], props.shownArea) ? (
+        <ChartLink
+          key={`${link.fromIndex} ${link.toIndex}`}
+          link={link}
+          index={index}
+          color={undefined}
+        />
+      ) : null,
+    )}
+    {props.links.map((link, index) =>
+      isTouching(props.linkBoxes[index], props.shownArea) ? (
+        <ChartLabel
+          key={`${link.fromIndex} ${link.toIndex}`}
+          link={link}
+          index={index}
+          color={undefined}
+        />
+      ) : null,
+    )}
+    {props.cells.map((cell, index) => {
+      const box = getCardBox(cell);
+      return isTouching({ ...box, top: box.top - START_MARK_PX }, props.shownArea) ? (
+        <ChartCell
+          key={cell.id}
+          cell={cell}
+          index={index}
+          text={props.states.at(index)?.text}
+          role={props.roles[index]}
+          isPicked={props.picked.has(index)}
+        />
+      ) : null;
+    })}
+  </>
+));
+
 const StatechartCanvas = () => {
   const state = statechartContext.useParts();
   const layout = state.layout;
+  const width = layout.right - layout.left;
+  const height = layout.bottom - layout.top;
+  const viewBox = `${layout.left} ${layout.top} ${width} ${height}`;
+  const isFocused = state.lit.cells.length > 0;
+  const getColor = (index: number) => state.colors[getStepName(state.links[index].text)];
   return (
-    <svg
-      ref={state.surfaceRef}
-      width={layout.right - layout.left}
-      height={layout.bottom - layout.top}
-      viewBox={`${layout.left} ${layout.top} ${layout.right - layout.left} ${layout.bottom - layout.top}`}
-      className="absolute top-0 left-0 origin-top-left overflow-visible font-sans"
-    >
-      <g>
-        {state.links.map((link, index) => {
-          const isLit = state.lit.links.has(index);
-          const color = link.isOnBugPath ? undefined : state.colors[getStepName(link.text)];
-          return (
-            <g
-              key={index}
-              data-link={index}
-              style={{ color }}
-              className={cn(
-                "cursor-pointer transition-opacity duration-150 ease-out",
-                state.lit.isFocused && !isLit && "opacity-25",
-                link.isOnBugPath
-                  ? "fill-destructive stroke-destructive"
-                  : color
-                    ? "fill-current stroke-current"
-                    : "fill-input stroke-input",
-              )}
-            >
-              <path d={link.line} className="fill-none stroke-transparent stroke-[14]" />
-              <path
-                d={link.line}
-                strokeLinecap="round"
-                className={cn(
-                  "fill-none stroke-[1.5]",
-                  (link.isUp || link.isSide) && "[stroke-dasharray:5_4]",
-                )}
-              />
-              <path d={link.head} className="stroke-none" />
-            </g>
-          );
-        })}
-      </g>
-      <g>
-        {state.links.map((link, index) => (
-          <text
-            key={index}
-            data-link={index}
-            x={link.labelX}
-            y={link.labelY + 4}
-            textAnchor="middle"
-            strokeLinejoin="round"
-            style={{ color: link.isOnBugPath ? undefined : state.colors[getStepName(link.text)] }}
-            className={cn(
-              "cursor-pointer stroke-background stroke-[6px] text-xs transition-opacity duration-150 ease-out [paint-order:stroke]",
-              state.lit.isFocused && !state.lit.links.has(index) && "opacity-25",
-              link.isOnBugPath
-                ? "fill-destructive"
-                : state.colors[getStepName(link.text)]
-                  ? "fill-current"
-                  : "fill-faint",
-            )}
+    <div ref={state.surfaceRef} className="absolute top-0 left-0 origin-top-left">
+      <div ref={state.zoomRef} className="relative origin-top-left">
+        <svg
+          width={width}
+          height={height}
+          viewBox={viewBox}
+          className={cn(
+            "block overflow-visible font-sans transition-opacity duration-150 ease-out",
+            isFocused && "opacity-25",
+          )}
+        >
+          <ChartBase
+            cells={state.cells}
+            links={state.links}
+            linkBoxes={state.linkBoxes}
+            shownArea={state.shownArea}
+            states={state.states}
+            roles={state.roles}
+            picked={state.picked}
+          />
+        </svg>
+        {isFocused && (
+          <svg
+            aria-hidden
+            width={width}
+            height={height}
+            viewBox={viewBox}
+            className="pointer-events-none absolute top-0 left-0 overflow-visible font-sans"
           >
-            {link.text}
-          </text>
-        ))}
-      </g>
-      {state.cells.map((cell, index) => {
-        const found = state.states.find((other) => other.id === cell.id);
-        const role = state.roles[index];
-        const Icon = { failing: Bug, start: Play, end: FlagCheckered, plain: undefined }[role];
-        return (
-          <g
-            key={cell.id}
-            data-cell={index}
-            role="button"
-            tabIndex={-1}
-            aria-label={found?.text ?? cell.text}
-            aria-pressed={state.picked.has(index)}
-            transform={`translate(${cell.x - cell.width / 2},${cell.top})`}
-            className={cn(
-              "outline-none transition-opacity duration-150 ease-out",
-              state.lit.isFocused && !state.lit.cells.has(index) && "opacity-25",
-              "cursor-grab active:cursor-grabbing",
-            )}
-          >
-            <title>{found?.text}</title>
-            {role === "start" && (
-              <g className="fill-faint stroke-faint">
-                <circle cx={cell.width / 2} cy={-24} r={4} className="stroke-none" />
-                <path d={`M${cell.width / 2},-20V-7`} className="fill-none stroke-[1.5]" />
-                <path d={`M${cell.width / 2 - 4.5},-7h9l-4.5,7z`} className="stroke-none" />
-              </g>
-            )}
-            <rect
-              width={cell.width}
-              height={cell.height}
-              rx={8}
-              className={cn(
-                found?.isFailing
-                  ? "fill-destructive/15 stroke-destructive"
-                  : "fill-card stroke-border",
-                state.picked.has(index) && "stroke-foreground stroke-[1.5]",
-              )}
-            />
-            {Icon && (
-              <Icon
-                aria-hidden
-                x={10}
-                y={(cell.height - ICON_PX) / 2}
-                size={ICON_PX}
-                className={role === "failing" ? "text-destructive" : "text-faint"}
+            {state.lit.links.map((index) => (
+              <ChartLink
+                key={index}
+                link={state.links[index]}
+                index={index}
+                color={getColor(index)}
               />
-            )}
-            <text
-              x={Icon ? 33 : 12}
-              y={cell.height / 2 + 4.5}
-              className={cn(
-                "text-[13.5px]",
-                found?.isFailing ? "fill-destructive" : "fill-foreground",
-              )}
-            >
-              {cell.text}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+            ))}
+            {state.lit.links.map((index) => (
+              <ChartLabel
+                key={index}
+                link={state.links[index]}
+                index={index}
+                color={getColor(index)}
+              />
+            ))}
+            {state.lit.cells.map((index) => (
+              <ChartCell
+                key={index}
+                cell={state.cells[index]}
+                index={index}
+                text={state.states.at(index)?.text}
+                role={state.roles[index]}
+                isPicked={state.picked.has(index)}
+              />
+            ))}
+          </svg>
+        )}
+      </div>
+    </div>
   );
 };
 
@@ -681,7 +855,7 @@ const StatechartMinimap = () => {
       onPointerMove={lookAtPointer}
       className="absolute right-3 bottom-3 cursor-pointer overflow-hidden rounded-lg border bg-card max-sm:hidden"
     >
-      {state.cells.map((cell) => (
+      {state.cells.map((cell, index) => (
         <rect
           key={cell.id}
           x={cell.x - cell.width / 2}
@@ -689,11 +863,7 @@ const StatechartMinimap = () => {
           width={cell.width}
           height={cell.height}
           rx={6}
-          className={
-            state.states.find((other) => other.id === cell.id)?.isFailing
-              ? "fill-destructive"
-              : "fill-input"
-          }
+          className={state.states.at(index)?.isFailing ? "fill-destructive" : "fill-input"}
         />
       ))}
       <rect
