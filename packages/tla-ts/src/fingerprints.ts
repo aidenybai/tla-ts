@@ -102,6 +102,27 @@ export const findStateIndex = (table: StateTable, hash: number, state: Value[]) 
   }
 };
 
+export const findFingerprintIndex = (
+  table: StateTable,
+  hash: number,
+  fingerprints: Int32Array,
+  first: number,
+  second: number,
+) => {
+  const mask = table.slots.length - 1;
+  for (let slot = getSlot(table, hash); ; slot = (slot + 2) & mask) {
+    const entry = table.slots[slot + 1];
+    if (entry === 0) return -1;
+    if (
+      table.slots[slot] === hash &&
+      fingerprints[2 * entry - 2] === first &&
+      fingerprints[2 * entry - 1] === second
+    ) {
+      return entry - 1;
+    }
+  }
+};
+
 const insertSeenState = (table: StateTable, hash: number, entry: number) => {
   const mask = table.slots.length - 1;
   let slot = getSlot(table, hash);

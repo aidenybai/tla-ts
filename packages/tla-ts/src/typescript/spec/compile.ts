@@ -12,7 +12,7 @@ import {
   type ResolutionFailure,
 } from "./resolve";
 import { getHostSystem, type ProgramSystem } from "../system";
-import type { ModuleTexts, PreparedModule } from "../../tlc/order";
+import type { PreparedModule } from "../../tlc/order";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
 import type { HostRealm } from "./realm";
@@ -25,7 +25,7 @@ import {
   getUnitsOf,
   LOCALE_METHODS,
 } from "./runtime";
-import type { Expression, Module, SourceRange } from "../../ast";
+import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
   type CodeDefinition,
@@ -33,7 +33,6 @@ import {
   forEachBodyName,
   forEachTextName,
   layOutModule,
-  layOutStoredModule,
   getStoredCodeLength,
   materializeCode,
   materializeDefinition,
@@ -62,6 +61,7 @@ import {
   walkStoredCode,
   withInnerLines,
 } from "./code-store";
+import { layOutProgramCode } from "./program-code";
 import { getPatchedUnits, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
 import { NODE_IMPORT } from "./node-import";
@@ -1398,30 +1398,6 @@ const checkReferenceLayout = (
   }
 };
 
-// A scope of its own, so that V8's closure context for getText doesn't hold compileToJsTla's files.
-const getProgramCode = (
-  module: Module,
-  texts: ModuleTexts,
-  getText: () => string,
-  facts: Pick<PreparedModule, "hasLetInstances" | "checkedLiterals">,
-) => {
-  const programCode: PreparedModule = {
-    name: "ProgramCode",
-    get text() {
-      return getText();
-    },
-    tokens: [],
-    module,
-    levels: undefined,
-    texts,
-    ...facts,
-  };
-  return {
-    programCode,
-    loadModule: (name: string) => (name === "ProgramCode" ? getText() : undefined),
-  };
-};
-
 export const compileToJsTla = (
   source: string,
   fileName: string,
@@ -1742,7 +1718,8 @@ export const compileToJsTla = (
     "",
   ];
   const parts = getParts(sortDefinitions(named), (definition) => definition.code);
-  const laidOut = layOutStoredModule("ProgramCode", parts);
+  const code = layOutProgramCode(parts);
+  const laidOut = code.laidOut;
   if (referenceTrees !== undefined) {
     const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
     checkReferenceLayout(
@@ -1755,12 +1732,7 @@ export const compileToJsTla = (
       reference,
     );
   }
-  const facts = {
-    hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
-    checkedLiterals: store.isEveryNumberTlc() ? new Set(laidOut.trees) : undefined,
-  };
   installCodeStore();
-  const code = getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, facts);
   return {
     name: "Program",
     source: ROOT,

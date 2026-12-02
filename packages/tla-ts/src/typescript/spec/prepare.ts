@@ -535,9 +535,10 @@ const readPrepared = (prepared: PreparedHost): RuntimeParts => ({
 
 const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
   let extensions: ReadonlyMap<string, PreparedModule> | undefined;
+  const getView = createModuleView(parts.modules[parts.modules.length - 1]);
   return {
     modules: parts.modules.slice(0, -1),
-    getView: createModuleView(parts.modules[parts.modules.length - 1]),
+    getView: (names, leaves) => ({ ...getView(names, leaves), view: { names, leaves } }),
     names: new Set(
       parts.modules.flatMap((prepared) =>
         [

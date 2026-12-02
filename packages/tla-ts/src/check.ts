@@ -54,11 +54,13 @@ import {
 } from "./check-trace";
 import {
   createStateTable,
+  findFingerprintIndex,
   findStateIndex,
   getStateHash,
   isSameState,
   markSeenState,
   type StateTable,
+  writeStateFingerprint,
 } from "./fingerprints";
 import { getInstanceFrame } from "./instances";
 import type { JavaOverride } from "./java-overrides";
@@ -137,6 +139,7 @@ import {
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
 import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
+import { createWorkerProgram, encodeWorkerModules } from "./typescript/spec/worker-program";
 import { holdsTypedAssumption, runTypedSearch, type TypedResult } from "./typed-tier";
 import {
   createCanonicalizer,
@@ -494,6 +497,8 @@ const searchStates = (
   const loadedModules = new Map<string, string | undefined>();
   const loadedClasses = new Map<string, Uint8Array | undefined>();
   const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
+  const workerModules =
+    programPath === undefined ? undefined : encodeWorkerModules(options.preparedModules ?? []);
   const created = createCheckEnvironment(
     config,
     programPath === undefined
@@ -998,6 +1003,12 @@ const searchStates = (
   if (liveness?.branches === 0) throw createTautologyError();
   runtime.isStarted = true;
   const isCanonicalizedFirst = search.isSymmetric || liveness !== undefined;
+  const isLookupByFingerprint =
+    search.isLookupPure &&
+    liveness === undefined &&
+    stateWriter === undefined &&
+    coverage === undefined &&
+    !isCanonicalizedFirst;
 
   const states: Value[][] = [];
   const fingerprintStates: Value[][] = [];
@@ -1230,11 +1241,27 @@ const searchStates = (
     searchDepth = Math.max(searchDepth, depth);
     runtime.diameter = Math.max(runtime.diameter, depth);
   };
+  let storedFingerprints: Int32Array | undefined;
+  const writeStoredFingerprint = (position: number, fingerprint?: Int32Array) => {
+    if (storedFingerprints === undefined) return;
+    if (2 * position + 2 > storedFingerprints.length) {
+      const grown = new Int32Array(Math.max(1024, 4 * position + 4));
+      grown.set(storedFingerprints);
+      storedFingerprints = grown;
+    }
+    const fingerprintState = fingerprintStates[position];
+    if (fingerprint !== undefined && fingerprintState === states[position]) {
+      storedFingerprints.set(fingerprint, 2 * position);
+    } else {
+      writeStateFingerprint(fingerprintState, storedFingerprints.subarray(2 * position));
+    }
+  };
   const addState = (
     state: Value[],
     fingerprintState: Value[],
     parent: number,
     action: string | undefined,
+    fingerprint?: Int32Array,
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
@@ -1245,6 +1272,7 @@ const searchStates = (
     parents.push(parent);
     actions.push(action);
     depths.push(depth);
+    writeStoredFingerprint(states.length - 1, fingerprint);
   };
 
   const current: SearchPosition = {
@@ -1541,7 +1569,13 @@ const searchStates = (
       const pending = findStateIndex(pendingStates, found.hash, found.fingerprintState);
       if (pending !== -1) liveness?.storeState(-2 - pending, states.length);
     }
-    addState(successor.state, found.fingerprintState, index, successor.action);
+    addState(
+      successor.state,
+      found.fingerprintState,
+      index,
+      successor.action,
+      successor.fingerprint,
+    );
     current.candidate = undefined;
     runtime.queueSize++;
     return undefined;
@@ -1854,10 +1888,12 @@ const searchStates = (
   let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
-    if (programPath === undefined) return undefined;
+    const source = options.source;
+    if (workerModules === undefined || typeof source !== "string") return undefined;
     return startSuccessorWorkers(
       {
-        programPath,
+        source,
+        program: createWorkerProgram(workerModules, options.preparedModules ?? [], environment),
         config,
         settings: {
           seed: options.seed,
@@ -2190,8 +2226,23 @@ const searchStates = (
       }
       return outcome !== undefined;
     };
+    const isSeenTaken = (hash: number, first: number, second: number) => {
+      if (
+        exploredTable !== undefined ||
+        storedFingerprints === undefined ||
+        findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) === -1
+      ) {
+        return false;
+      }
+      runtime.generatedStates++;
+      current.candidateLevel = depths[index] + 1;
+      return true;
+    };
     const successorCount = visitTaken
-      ? visitTaken((successor) => onSuccessor(successor, undefined))
+      ? visitTaken(
+          (successor) => onSuccessor(successor, undefined),
+          isLookupByFingerprint ? isSeenTaken : undefined,
+        )
       : forEachActionSuccessor(state, writeUnsatisfied, onSuccessor);
     current.isExpanding = false;
     const result = outcome;
@@ -2464,6 +2515,12 @@ const searchStates = (
         states.length - index > 1
       ) {
         successorWorkers = startWorkers(index);
+        if (successorWorkers !== undefined && isLookupByFingerprint) {
+          storedFingerprints = new Int32Array(2 * states.length + 2);
+          for (let position = 0; position < states.length; position++) {
+            writeStoredFingerprint(position);
+          }
+        }
       }
       checkStored(kept.count, states.length);
       current.index = index;

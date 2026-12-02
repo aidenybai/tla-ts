@@ -95,6 +95,7 @@ import {
 export interface Successor {
   state: Value[];
   action: string | undefined;
+  fingerprint?: Int32Array;
 }
 
 export interface SuccessorGenerator {

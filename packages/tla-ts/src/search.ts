@@ -946,6 +946,7 @@ export interface Search {
   isSymmetric: boolean;
   isViewed: boolean;
   isConstrained: boolean;
+  isLookupPure: boolean;
   isNextReplayed: boolean;
   isTraceRebuildShown: boolean;
   isImpure: () => boolean;
@@ -1834,6 +1835,14 @@ export const createSearch = (
     isSymmetric: symmetryGroup !== undefined,
     isViewed: view !== undefined,
     isConstrained: constraints.length > 0 || actionConstraints.length > 0,
+    isLookupPure:
+      constraints.length === 0 &&
+      actionConstraints.length === 0 &&
+      possible.length === 0 &&
+      properties.actionProperties.length === 0 &&
+      view === undefined &&
+      symmetryGroup === undefined &&
+      !isFingerprintedLikeTlc,
     isNextReplayed:
       spec.next !== undefined &&
       (scopeExpressions === undefined ||

@@ -49,6 +49,15 @@ const grow = <Items extends Uint8Array | Uint16Array | Int32Array>(
 
 const createInts = (size: number) => new Int32Array(size);
 
+export interface CodeRows {
+  kinds: Uint8Array<ArrayBuffer>;
+  placements: Uint16Array<ArrayBuffer>;
+  names: Int32Array<ArrayBuffer>;
+  firsts: Int32Array<ArrayBuffer>;
+  counts: Int32Array<ArrayBuffer>;
+  operands: Int32Array<ArrayBuffer>;
+  texts: readonly string[];
+}
 export class CodeStore {
   kinds = new Uint8Array(1 << 16);
   placements = new Uint16Array(1 << 16);
@@ -103,6 +112,18 @@ export class CodeStore {
     this.operands = this.operands.slice(0, this.operandSize);
   }
 
+  getRows(): CodeRows {
+    return {
+      kinds: this.kinds.slice(0, this.size),
+      placements: this.placements.slice(0, this.size),
+      names: this.names.slice(0, this.size),
+      firsts: this.firsts.slice(0, this.size),
+      counts: this.counts.slice(0, this.size),
+      operands: this.operands.slice(0, this.operandSize),
+      texts: [...this.texts],
+    };
+  }
+
   place(node: CodeNode, placement: number) {
     const copy = this.size;
     this.add(this.kinds[node], placement, this.names[node], []);
@@ -136,8 +157,19 @@ let store = new CodeStore();
 
 export const getCodeStore = () => store;
 
-export const installCodeStore = () => {
+export const installCodeStore = (rows?: CodeRows) => {
   store = new CodeStore();
+  if (rows !== undefined) {
+    store.kinds = rows.kinds;
+    store.placements = rows.placements;
+    store.names = rows.names;
+    store.firsts = rows.firsts;
+    store.counts = rows.counts;
+    store.operands = rows.operands;
+    store.size = rows.kinds.length;
+    store.operandSize = rows.operands.length;
+    for (const text of rows.texts) store.getTextId(text);
+  }
   return store;
 };
 
