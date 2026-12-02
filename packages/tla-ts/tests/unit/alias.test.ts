@@ -260,6 +260,21 @@ describe("ALIAS matches TLC", () => {
     },
   );
 
+  it("reseeds from the violating state after rebuilding a one-step trace for the postcondition, as TLC's TLCTrace#getTrace leaves the state printTrace made current", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES x\nvars == <<x>>\nPow2[k \\in 0..4] == IF k = 0 THEN 1 ELSE 2 * Pow2[k - 1]\nInit == x = 0\nInc == x < 3 /\\ x' = x + 1\nDone == x = 3 /\\ UNCHANGED vars\nNext == Inc \\/ Done\nSpec == Init /\\ [][Next]_vars\nProp == [][x' # 1]_vars\nView == <<x, IF x = 3 THEN Pow2[8] ELSE 0, TLCSet(1, x), PrintT(<<"view", x, TLCGet(1)>>)>>\nAlias == [x |-> x, p |-> PrintT(<<"alias", x, x'>>)]\n====`,
+      config: "SPECIFICATION Spec\nPROPERTY Prop\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+      onPrint: () => {},
+    });
+    expect(result.violation?.traceOutput).toEqual([
+      '<<"view", 1, 1>>',
+      '<<"view", 0, 0>>',
+      '<<"view", 1, 1>>',
+      '<<"alias", 0, 1>>',
+      '<<"alias", 1, 1>>',
+    ]);
+  });
+
   it("prints each alias of a trace that the VIEW fails on, where TLC fingerprints the alias and stops the trace", async () => {
     const result = await checkModule(
       'Next == x\' = x + 1\nInv == x < 3\nView == IF x < 11 THEN x ELSE x = "s"\nAlias == [x |-> x + 10]',
