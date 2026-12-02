@@ -78,6 +78,7 @@ export const getFailureExitCode = (
     case "behavior-graph":
       return getCodeExitCode(error);
     case "liveness":
+      if (failureOptions.fingerprint) return EXIT_STATUS.specEvaluationFailure;
       return error instanceof TlaModuleError ? error.exitCode : getErrorExitCode(error);
     default:
       if (!isReplayed && failureOptions.phase === "next" && !is174) return getCodeExitCode(error);
