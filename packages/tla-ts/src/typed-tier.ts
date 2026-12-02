@@ -6539,10 +6539,13 @@ const getSelections = (count: number) => {
   return selections;
 };
 
-const getBits = (mask: number) =>
-  Array.from({ length: MASK_BITS }, (_value, bit) => bit).filter(
-    (bit) => (mask & (1 << bit)) !== 0,
-  );
+const getBits = (mask: number) => {
+  const bits: number[] = [];
+  for (let bit = 0; bit < MASK_BITS; bit++) {
+    if ((mask & (1 << bit)) !== 0) bits.push(bit);
+  }
+  return bits;
+};
 
 const advanceOdometer = (positions: number[], base: number) => {
   for (let index = positions.length - 1; index >= 0; index--) {
