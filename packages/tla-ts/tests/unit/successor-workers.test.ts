@@ -307,11 +307,11 @@ describe("the states a search lets its workers claim", () => {
 
 const WORKERS = join(import.meta.dirname, "../fixtures/typescript/workers");
 
-const checkGrid = (args: string[]) =>
+const checkGrid = (args: string[], variables?: NodeJS.ProcessEnv) =>
   spawnSync(
     process.execPath,
     [DIST_CLI, "grid.ts", "-fp", "1", "-seed", "1", "-noGenerateSpecTE", ...args],
-    { cwd: WORKERS, encoding: "utf8" },
+    { cwd: WORKERS, encoding: "utf8", env: { ...process.env, ...variables } },
   );
 
 const getShown = (stdout: string) =>
@@ -383,6 +383,16 @@ describe("a check on several workers", () => {
         "1322 states generated, 361 distinct states found, 5 states left on queue.",
       ]),
     );
+  });
+
+  it("start once a state waits behind the one the search expands, however many there are", () => {
+    const one = checkGrid(["-workers", "1"]);
+    const several = checkGrid(["-workers", "8"], { NODE_DEBUG: "worker" });
+    expect([
+      several.status,
+      getShown(several.stdout),
+      several.stderr.match(/created Worker/g)?.length ?? 0,
+    ]).toEqual([one.status, getShown(one.stdout), 2]);
   });
 
   it("is the default only for a large program, whose workers start before its search ends", () => {
