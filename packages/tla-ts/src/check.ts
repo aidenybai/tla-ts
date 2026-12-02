@@ -138,7 +138,12 @@ import {
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
 import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
-import { holdsTypedAssumption, runTypedSearch, type TypedResult } from "./typed-tier";
+import {
+  enumerateTypedFilter,
+  holdsTypedAssumption,
+  runTypedSearch,
+  type TypedResult,
+} from "./typed-tier";
 import {
   createCanonicalizer,
   createModelValue,
@@ -516,7 +521,15 @@ const searchStates = (
   );
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
-  reportStartup(specification, config, options.onProgress);
+  const isTierBounded = options.maxSetSize === undefined;
+  reportStartup(
+    specification,
+    config,
+    options.onProgress,
+    isTierBounded && options.coverage === undefined
+      ? (definition) => enumerateTypedFilter(specification.environment, definition)
+      : undefined,
+  );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
   const coverage =
     options.coverage === undefined
@@ -622,7 +635,6 @@ const searchStates = (
     specification.runtimeInvariants,
     specification.instanceActions,
   );
-  const isTierBounded = options.maxSetSize === undefined;
   const findViolatedAssumption = () =>
     findAssumptionViolation(
       specification.assumptions,

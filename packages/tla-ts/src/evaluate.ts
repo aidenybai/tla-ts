@@ -151,6 +151,7 @@ import {
   type LazyFunctionValue,
   type ObjectValue,
   type OperatorValue,
+  type SetValue,
   type Value,
   markNormalized,
   markStreamedSet,
@@ -1271,6 +1272,7 @@ const evaluateAtStartup = (
   definition: Definition,
   definitionId: number,
   environment: Environment,
+  enumerateCompiled?: StartupEnumerator,
 ) => {
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
@@ -1281,6 +1283,14 @@ const evaluateAtStartup = (
     normalizeDeeply(startup);
     return startup;
   });
+  if (
+    enumerateCompiled &&
+    typeof value === "object" &&
+    value.kind === "FilteredSet" &&
+    value.isPassObserved === undefined
+  ) {
+    value.enumerateCompiled = () => enumerateCompiled(definition);
+  }
   markNormalized(value);
   environment.startupValues[definitionId] = value;
 };
@@ -1306,7 +1316,13 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
     : undefined;
 };
 
-export const evaluateStartupDefinitions = (modules: StartupModule[], environment: Environment) => {
+export type StartupEnumerator = (definition: Definition) => SetValue | undefined;
+
+export const evaluateStartupDefinitions = (
+  modules: StartupModule[],
+  environment: Environment,
+  enumerateCompiled?: StartupEnumerator,
+) => {
   for (const module of modules) {
     for (const substitute of module.substitutes) {
       const definitionId = getPendingSubstitute(substitute, environment);
@@ -1328,7 +1344,7 @@ export const evaluateStartupDefinitions = (modules: StartupModule[], environment
       if (definitionId === undefined) continue;
       const definition = entry.definition;
       try {
-        evaluateAtStartup(definition, definitionId, environment);
+        evaluateAtStartup(definition, definitionId, environment, enumerateCompiled);
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;

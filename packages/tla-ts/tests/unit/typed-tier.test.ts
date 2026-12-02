@@ -969,6 +969,38 @@ describe("typed tier matches TLC", () => {
     expect(await getLines(false)).toEqual(['"x"  TRUE']);
   });
 
+  it("prints the set filters CarTalkPuzzle defines, as TLC does", async () => {
+    const getLines = async (isTyped: boolean) => {
+      const lines: string[] = [];
+      await check({
+        ...readFixture(join(FIXTURES, "car-talk"), "MCCarTalk"),
+        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+        onPrint: (line) => lines.push(String(line)),
+      });
+      return lines;
+    };
+    const expected = [
+      "{<<1, 3, 9>>}",
+      [
+        "{ << <<1, {}, {1}>>,",
+        "     <<2, {1}, {3}>>,",
+        "     <<3, {}, {3}>>,",
+        "     <<4, {}, {1, 3}>>,",
+        "     <<5, {1, 3}, {9}>>,",
+        "     <<6, {3}, {9}>>,",
+        "     <<7, {3}, {1, 9}>>,",
+        "     <<8, {1}, {9}>>,",
+        "     <<9, {}, {9}>>,",
+        "     <<10, {}, {1, 9}>>,",
+        "     <<11, {1}, {3, 9}>>,",
+        "     <<12, {}, {3, 9}>>,",
+        "     <<13, {}, {1, 3, 9}>> >> }",
+      ].join("\n"),
+    ];
+    expect(await getLines(true)).toEqual(expected);
+    expect(await getLines(false)).toEqual(expected);
+  });
+
   it.each([
     ["CardinalitySteps", [6, 5, 5]],
     ["SequenceSteps", [9, 8, 8]],
