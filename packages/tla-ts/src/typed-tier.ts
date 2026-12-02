@@ -4844,10 +4844,12 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
               ? "0"
               : `(${elements.map((inner) => `H.bit(${inner.emit()})`).join(" | ")})`;
           }
-          const items = `[${elements.map((inner) => inner.emit()).join(", ")}]`;
-          return elements.length < 2
-            ? items
-            : `H.normalize(${getComparerCode(program, element)}, ${items})`;
+          const items = elements.map((inner) => inner.emit()).join(", ");
+          if (elements.length < 2) return `[${items}]`;
+          const comparer = getComparerCode(program, element);
+          return elements.length === 2
+            ? `H.pair(${comparer}, ${items})`
+            : `H.normalize(${comparer}, [${items}])`;
         },
       };
     }
@@ -6908,6 +6910,10 @@ const HELPERS = {
   divide: (left: number, right: number) => {
     if (right !== 0) return checkInteger(Math.floor(left / right));
     throw DEOPT;
+  },
+  pair: (compare: Comparer, left: Plain, right: Plain) => {
+    const comparison = compare(right, left);
+    return comparison === 0 ? [left] : comparison > 0 ? [left, right] : [right, left];
   },
   normalize: (compare: Comparer, items: Plain[]) => {
     if (items.length > getMaximumSetSize()) throw DEOPT;
