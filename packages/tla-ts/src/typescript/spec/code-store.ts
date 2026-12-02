@@ -31,6 +31,7 @@ export const CODE_KINDS = {
   FieldStep: 20,
   IndexStep: 21,
   Bound: 22,
+  Units: 23,
 } as const;
 
 export const INLINE_PLACEMENT = 0;
@@ -171,7 +172,25 @@ export const string = (value: string) => add(CODE_KINDS.String, value, []);
 export const apply = (operator: string, args: readonly Operand[]) =>
   add(CODE_KINDS.Apply, operator, toCodes(args));
 
-export const tuple = (elements: readonly Operand[]) => add(CODE_KINDS.Tuple, 0, toCodes(elements));
+export const isCodeUnitText = (text: string) => {
+  const value = Number(text);
+  return Number.isInteger(value) && value >= 0 && value <= 0xffff && String(value) === text;
+};
+
+const isCodeUnit = (node: CodeNode) =>
+  store.kinds[node] === CODE_KINDS.Number &&
+  store.placements[node] === INLINE_PLACEMENT &&
+  isCodeUnitText(store.getName(node));
+
+export const codeUnits = (text: string) =>
+  text.length === 0 ? add(CODE_KINDS.Tuple, 0, []) : add(CODE_KINDS.Units, text, []);
+
+export const tuple = (elements: readonly Operand[]) => {
+  const codes = toCodes(elements);
+  return codes.length > 0 && codes.every(isCodeUnit)
+    ? codeUnits(codes.map((code) => String.fromCharCode(Number(store.getName(code)))).join(""))
+    : add(CODE_KINDS.Tuple, 0, codes);
+};
 
 export const subscript = (value: Operand, args: readonly Operand[]) =>
   add(CODE_KINDS.FunctionApplication, 0, [toCode(value), ...toCodes(args)]);
@@ -293,13 +312,13 @@ export const walkStoredCode = (
   codeStore: CodeStore,
   root: CodeNode,
   replace: (node: CodeNode) => CodeNode,
-  visit?: (name: string, isInString: boolean) => void,
+  visit?: (name: string, isInString: boolean, node?: CodeNode) => void,
 ) => {
   const texts = codeStore.texts;
-  const visitWords = (text: string) => {
+  const visitWords = (text: string, node?: CodeNode) => {
     if (visit === undefined) return;
     const first = text.charCodeAt(0);
-    if (first >= 65 && first <= 90 && NAME.test(text)) visit(text, false);
+    if (first >= 65 && first <= 90 && NAME.test(text)) visit(text, false, node);
     else if (first === 34 || first === 92 || (first >= 65 && first <= 90)) {
       for (const match of text.matchAll(CAPITALIZED)) visit(match[0], first === 34);
     }
@@ -325,16 +344,16 @@ export const walkStoredCode = (
         if (visit !== undefined) visitWords(formatString(name));
         break;
       case CODE_KINDS.Identifier:
-        visitWords(name);
+        visitWords(name, node);
         break;
       case CODE_KINDS.Apply:
         if (count === 2 && INFIX_OPERATORS.has(name)) {
           walkAt(first);
-          visitWords(name);
+          visitWords(name, node);
           walkAt(first + 1);
         } else if (count === 1 && (name === "-." || name === "~")) walkAt(first);
         else {
-          visitWords(name);
+          visitWords(name, node);
           walkRun(first, first + count);
         }
         break;
@@ -452,6 +471,7 @@ export class StoredShapes {
       case CODE_KINDS.String:
       case CODE_KINDS.Identifier:
       case CODE_KINDS.FieldAccess:
+      case CODE_KINDS.Units:
         this.add(codeStore.names[node]);
         return;
       case CODE_KINDS.Apply:

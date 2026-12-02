@@ -7,7 +7,6 @@ import type {
   SourceLocation,
   SourceRange,
 } from "../../ast";
-import { getChildren } from "../../ast";
 import { TlaUnsupportedError } from "../../errors";
 import { tokenize, type Token } from "../../lexer";
 import { INFIX_OPERATORS, parenthesizedRanges, parseModuleTokens } from "../../parser";
@@ -278,6 +277,15 @@ export const materializeCode = (store: CodeStore, node: CodeNode): Expression =>
         );
       case CODE_KINDS.Tuple:
         return tuple(getAll(0, count));
+      case CODE_KINDS.Units: {
+        const text = store.getName(node);
+        return tuple(
+          Array.from({ length: text.length }, (_value, position): Expression => {
+            const unit = String(text.charCodeAt(position));
+            return { kind: "Number", value: Number(unit), text: unit, location: INLINE };
+          }),
+        );
+      }
       case CODE_KINDS.SetEnumeration:
         return setOf(getAll(0, count));
       case CODE_KINDS.Record:
@@ -369,6 +377,7 @@ class Layout {
   placements: Int32Array;
   readonly stringTokens: number[] = [];
   readonly stringValues: string[] = [];
+  readonly recordFields: string[] = [];
   readonly blankLines: number[] = [];
   readonly blankIndents: number[] = [];
   line = 1;
@@ -724,6 +733,7 @@ const writeTokens = (expression: Expression, gap: number, layout: Layout): void 
       for (const [position, field] of expression.fields.entries()) {
         if (position > 0) layout.write(",", NO_GAP);
         const name = layout.write(field.name, position === 0 ? NO_GAP : SPACE);
+        layout.recordFields.push(field.name);
         layout.locate(field, name, name);
         layout.write("|->", SPACE);
         field.value = writeExpression(field.value, SPACE, layout);
@@ -1012,6 +1022,26 @@ const writeStoredTokens = (
       const body = writeStoredExpression(store, store.getOperand(node, count - 1), SPACE, layout);
       return located(letIn(definitions, body), keyword, keyword);
     }
+    case CODE_KINDS.Units: {
+      const text = store.getName(node);
+      const open = layout.write("<<", gap);
+      const elements: Expression[] = [];
+      for (let position = 0; position < text.length; position++) {
+        if (position > 0) layout.write(",", NO_GAP);
+        const unit = String(text.charCodeAt(position));
+        const token = layout.write(unit, position === 0 ? NO_GAP : SPACE);
+        const element: Expression = {
+          kind: "Number",
+          value: Number(unit),
+          text: unit,
+          location: INLINE,
+        };
+        locateStored(element, INLINE.id, token, token, layout);
+        elements.push(element);
+      }
+      layout.write(">>", NO_GAP);
+      return located(tuple(elements), open, open);
+    }
     case CODE_KINDS.Tuple:
     case CODE_KINDS.SetEnumeration: {
       const isTuple = store.kinds[node] === CODE_KINDS.Tuple;
@@ -1028,6 +1058,7 @@ const writeStoredTokens = (
         if (slot > first) layout.write(",", NO_GAP);
         const field = store.operands[slot];
         names.push(layout.write(store.getName(field), slot === first ? NO_GAP : SPACE));
+        layout.recordFields.push(store.getName(field));
         layout.write("|->", SPACE);
         fields.push([
           store.getName(field),
@@ -1267,6 +1298,13 @@ const getStoredTokensLength = (store: CodeStore, node: CodeNode, gap: number): n
     }
     case CODE_KINDS.Tuple:
       return getGapLength(gap) + 4 + getStoredListLength(store, first, first + count);
+    case CODE_KINDS.Units: {
+      let length = getGapLength(gap) + 4 + 2 * (name.length - 1);
+      for (let position = 0; position < name.length; position++) {
+        length += String(name.charCodeAt(position)).length;
+      }
+      return length;
+    }
     case CODE_KINDS.SetEnumeration:
       return getGapLength(gap) + 2 + getStoredListLength(store, first, first + count);
     case CODE_KINDS.Record: {
@@ -1735,18 +1773,6 @@ const getModuleTexts = (tokens: Token[], trees: readonly LaidOutTree[], layout: 
   return { parsed: [...parsed], strings: [...strings] };
 };
 
-const getRecordFieldNames = (definitions: readonly OperatorDefinition[]) => {
-  const names: string[] = [];
-  const pending = definitions.map((definition) => definition.body);
-  for (let current = pending.pop(); current !== undefined; current = pending.pop()) {
-    if (current.kind === "Record" || current.kind === "RecordSet") {
-      for (const field of current.fields) names.push(field.name);
-    }
-    pending.push(...getChildren(current));
-  }
-  return names;
-};
-
 export const layOutModule = (name: string, parts: readonly (string | OperatorDefinition)[]) =>
   layOutParts(name, parts, (definition, layout) => {
     writeDefinition(definition, NO_GAP, layout);
@@ -1806,9 +1832,7 @@ const layOutParts = <Tree>(
         definitions.map((definition): ModuleUnit => ({ kind: "Definition", definition })),
         getUnitLine,
       ),
-      recordFields: [
-        ...new Set([...module.recordFields, ...getRecordFieldNames(definitions)]),
-      ].sort(),
+      recordFields: [...new Set([...module.recordFields, ...layout.recordFields])].sort(),
     },
     texts,
     trees: definitions,

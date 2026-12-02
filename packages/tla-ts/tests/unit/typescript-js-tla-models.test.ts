@@ -258,6 +258,19 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("takes an export that writes state through a helper as a step", () => {
+    const getSource = (most: number) =>
+      `let count = 0;\nconst add = () => {\n  count = Math.min(count + 1, 3);\n};\nexport const bump = () => {\n  add();\n};\nexport const isSmall = () => count <= ${most};\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource(3)))).toEqual(["success", 4, 5]);
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModel(getSource(2))).status).toBe("invariant-violation");
+    });
+  });
+
   describe("calls no function whose parameter has more values than TLC lists", () => {
     const getSource = (thrown: number) =>
       `export const isCode = (codes: [number, number, number, number, number, number, number, number]) => codes.length === 8;\nexport const twice = (n: 0 | 1) => {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n * 2;\n};\n`;

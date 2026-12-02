@@ -11,6 +11,7 @@ import {
   CODE_KINDS,
   type CodeNode,
   CodeStore,
+  codeUnits,
   defineOperator,
   except,
   exceptAt,
@@ -18,6 +19,7 @@ import {
   getCodeStore,
   getDefinitionName,
   ifThen,
+  installCodeStore,
   letIn,
   numeral,
   onLine,
@@ -212,6 +214,16 @@ const getModuleParts = () => [
     ),
   ),
   "Text == <<1, 2>>",
+  defineOperator("Name", [], apply("Str", [codeUnits("\u00e9\ud800a")])),
+  defineOperator(
+    "Numbers",
+    [],
+    tuple([
+      tuple([numeral(1), onLine(numeral(2), 4)]),
+      tuple([numeral(70000), numeral(1)]),
+      codeUnits(""),
+    ]),
+  ),
   defineOperator("Declarations", ["s"], onLine(afterBlankLine("s", 2), 2)),
   defineOperator(
     "Dispatch",
@@ -319,6 +331,20 @@ describe("the layout of a program's code", () => {
     expect(getShape(defineOperator("D", ["x"], apply("F", ["x"])))).not.toEqual(
       getShape(defineOperator("D", ["x"], apply("F", [string("x")]))),
     );
+  });
+
+  it("keeps a tuple of code units in one row", () => {
+    const store = installCodeStore();
+    const units = codeUnits("\u00e9\ud800a");
+    expect(store.size).toBe(1);
+    const numbers = tuple([numeral(233), numeral(0xd800), numeral(97)]);
+    expect([store.kinds[numbers], store.getName(numbers)]).toEqual([
+      CODE_KINDS.Units,
+      store.getName(units),
+    ]);
+    expect(printCode(units)).toBe("<<233, 55296, 97>>");
+    expect(store.kinds[tuple([numeral(1), onLine(numeral(2), 4)])]).toBe(CODE_KINDS.Tuple);
+    expect(store.kinds[tuple([numeral(70000)])]).toBe(CODE_KINDS.Tuple);
   });
 
   it("places a node of a tree at another line than its text puts it", () => {

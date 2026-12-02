@@ -134,6 +134,82 @@ describe("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("reads the code units of strings and keys", () => {
+    const getSource = (expected: string) => `
+      const words = ["", "a", "\u00e9", "\\ud800", "\\u{1F600}", "h\u00e9\\u{1F600}\\udc00", "constructor"];
+      const object = { "\u00e9": 1, "\\ud800x": 2, constructor: 3 };
+      let text = words
+        .map((word) => \`\${word.length}:\${[...word].length}:\${word.split("").map((unit) => unit.charCodeAt(0)).join(".")}\`)
+        .join(";");
+      text += \`;\${Object.keys(object).map((key) => key.length).join(",")};\${[1, 2, 70000].join(",")}\`;
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "0:0:;1:1:97;1:1:233;1:1:55296;2:1:55357.56832;5:4:104.233.55357.56832.56320;11:11:99.111.110.115.116.114.117.99.116.111.114;1,2,11;1,2,70000";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("1:1:233", "1:1:234");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("resolves the locale tags that the program writes as the host does", () => {
+    const getSource = (expected: string) => `
+      const tags = ["en-us", "EN", "x", "en-\u00df", "fr-FR"].map((tag) => {
+        try {
+          return new Intl.Collator(tag).resolvedOptions().locale;
+        } catch (error) {
+          return error.name;
+        }
+      });
+      const text = \`\${tags.join(",")};\${Intl.Collator.supportedLocalesOf(["en-US", "fr", "zz"]).join("|")}\`;
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "en-US,en,RangeError,RangeError,fr;en-US|fr";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("en-US,en,", "en-US,EN,");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
+  describe("resolves the time zones that the program writes as the host does", () => {
+    const getSource = (expected: string) => `
+      const zones = ["America/New_York", "asia/tokyo", "Mars/Base", "UTC"].map((zone) => {
+        try {
+          return new Intl.DateTimeFormat("en-US", { timeZone: zone }).resolvedOptions().timeZone;
+        } catch (error) {
+          return error.name;
+        }
+      });
+      if (zones.join(",") !== "${expected}") throw new Error(zones.join(","));
+    `;
+    const expected = "America/New_York,Asia/Tokyo,RangeError,UTC";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("Asia/Tokyo", "asia/tokyo");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("reads own and inherited properties", () => {
     const getSource = (expected: string) => `
       const base: Record<string, number> = { a: 1 };

@@ -42,18 +42,25 @@ import {
 } from "./code-tree";
 import {
   apply,
+  caseOf,
   CODE_KINDS,
   type CodeNode,
   type CodeStore,
+  codeUnits,
   defineOperator,
   getCodeStore,
+  INLINE_PLACEMENT,
   installCodeStore,
+  isCodeUnitText,
   numeral,
+  onLine,
+  recordOf,
   ref,
   StoredShapes,
   string,
   tuple,
   walkStoredCode,
+  withInnerLines,
 } from "./code-store";
 import { getPatchedUnits, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
@@ -125,22 +132,62 @@ const getUnitRuns = (units: readonly number[]) => {
     : apply("CodeUnitsOfRuns", [tuple(starts.map(numeral)), tuple(ends.map(numeral))]);
 };
 
-const getLongUnits = (units: readonly number[], sequence: string) => {
+const getLongUnits = (units: readonly number[], sequence: string | undefined) => {
   if (units.length < 4096) return undefined;
   const patched = getPatchedUnits(units.map((unit) => String.fromCharCode(unit)).join(""));
-  return printCode(patched).length < sequence.length ? patched : undefined;
+  return printCode(patched).length < (sequence ?? `<<${units.join(", ")}>>`).length
+    ? patched
+    : undefined;
 };
 
-const getStoredUnitsDefinition = (unitsName: string, sequence: string) => {
-  const units = (sequence.match(/\d+/g) ?? []).map(Number);
+interface UnitsSequence {
+  key: string;
+  isUnits: boolean;
+}
+
+const getSequenceNumbers = (sequence: UnitsSequence) =>
+  sequence.isUnits
+    ? Array.from({ length: sequence.key.length }, (_value, index) => sequence.key.charCodeAt(index))
+    : (sequence.key.match(/\d+/g) ?? []).map(Number);
+
+const getUnitsSequence = (texts: readonly string[]): UnitsSequence =>
+  texts.every(isCodeUnitText)
+    ? { key: texts.map((text) => String.fromCharCode(Number(text))).join(""), isUnits: true }
+    : { key: `<<${texts.join(", ")}>>`, isUnits: false };
+
+const getStoredUnitsDefinition = (unitsName: string, sequence: UnitsSequence) => {
+  const units = getSequenceNumbers(sequence);
   return defineOperator(
     unitsName,
     [],
     getStringUnits(units) ??
       getUnitRuns(units) ??
-      getLongUnits(units, sequence) ??
+      getLongUnits(units, sequence.isUnits ? undefined : sequence.key) ??
       tuple(units.map(numeral)),
   );
+};
+
+const createUnitsNames = () => {
+  const byUnits = new Map<string, string>();
+  const byText = new Map<string, string>();
+  const sequences: { name: string; sequence: UnitsSequence }[] = [];
+  const getName = (sequence: UnitsSequence) => {
+    const names = sequence.isUnits ? byUnits : byText;
+    const known = names.get(sequence.key);
+    if (known !== undefined) return known;
+    const name = `Units${sequences.length + 1}`;
+    names.set(sequence.key, name);
+    sequences.push({ name, sequence });
+    return name;
+  };
+  const renameText = (text: string) =>
+    text.replace(/<<[\d, ]+>>/g, (sequence) => {
+      const parts = sequence.slice(2, -2).split(", ");
+      return parts.every((part) => /^\d+$/.test(part))
+        ? getName(getUnitsSequence(parts))
+        : sequence;
+    });
+  return { sequences, getName, renameText };
 };
 
 const foldNode = (expression: Expression): Expression => {
@@ -154,11 +201,7 @@ const foldNode = (expression: Expression): Expression => {
     expression.args.length === 1 &&
     literal.kind === "String"
   ) {
-    const units = tuple(
-      Array.from({ length: literal.value.length }, (_value, index) =>
-        numeral(literal.value.charCodeAt(index)),
-      ),
-    );
+    const units = codeUnits(literal.value);
     return materializeCode(
       getCodeStore(),
       expression.operator === "N" ? units : apply("Str", [units]),
@@ -262,19 +305,18 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
     }
     return { name, arity: definition.arity, tree };
   });
-  const sequences = new Map<string, string>();
-  const getUnitsName = (sequence: string) => {
-    const name = sequences.get(sequence) ?? `Units${sequences.size + 1}`;
-    sequences.set(sequence, name);
-    return name;
-  };
+  const unitsNames = createUnitsNames();
   const renameUnits = (expression: Expression) =>
     isUnits(expression) && expression.kind === "Tuple"
       ? materializeCode(
           getCodeStore(),
           ref(
-            getUnitsName(
-              `<<${expression.elements.map((element) => (element.kind === "Number" ? (element.text ?? String(element.value)) : "")).join(", ")}>>`,
+            unitsNames.getName(
+              getUnitsSequence(
+                expression.elements.map((element) =>
+                  element.kind === "Number" ? (element.text ?? String(element.value)) : "",
+                ),
+              ),
             ),
           ),
         )
@@ -290,23 +332,16 @@ const compact = (definitions: readonly CodeDefinition[]): NamedDefinition[] => {
       }
       return getTextWords({
         ...definition,
-        text: rename(definition.text ?? "").replace(/<<[\d, ]+>>/g, (sequence) =>
-          sequence
-            .slice(2, -2)
-            .split(", ")
-            .every((part) => /^\d+$/.test(part))
-            ? getUnitsName(sequence)
-            : sequence,
-        ),
+        text: unitsNames.renameText(rename(definition.text ?? "")),
       });
     });
   return [
-    ...[...sequences].map((entry) => {
+    ...unitsNames.sequences.map((entry) => {
       const tree = materializeDefinition(
         getCodeStore(),
-        getStoredUnitsDefinition(entry[1], entry[0]),
+        getStoredUnitsDefinition(entry.name, entry.sequence),
       );
-      const named = getTreeWords({ name: entry[1], arity: 0, tree });
+      const named = getTreeWords({ name: entry.name, arity: 0, tree });
       walkCode(tree.body, keepNode, visitWord(named));
       return named;
     }),
@@ -327,10 +362,7 @@ const foldStoredNode = (store: CodeStore, node: CodeNode): CodeNode => {
     store.counts[node] === 1 &&
     store.kinds[literal] === CODE_KINDS.String
   ) {
-    const value = store.getName(literal);
-    const units = tuple(
-      Array.from({ length: value.length }, (_value, index) => numeral(value.charCodeAt(index))),
-    );
+    const units = codeUnits(store.getName(literal));
     return operator === "N" ? units : apply("Str", [units]);
   }
   if (HOOKS.has(operator)) store.names[node] = store.getTextId(`Program${operator}`);
@@ -367,6 +399,11 @@ const walkStoredBody = (
 
 const keepStoredNode = (node: CodeNode) => node;
 
+const WORD = 0;
+const STRING_WORD = 1;
+const NAME_WORD = 2;
+const SEQUENCE = 3;
+
 const compactCode = (
   definitions: readonly CodeDefinition[],
   isRowsMoved: boolean,
@@ -387,12 +424,41 @@ const compactCode = (
     }
     return node;
   };
+  const isStoredNumbers = (node: CodeNode) => {
+    const count = store.counts[node];
+    if (store.kinds[node] !== CODE_KINDS.Tuple || count === 0) return false;
+    for (let position = 0; position < count; position++) {
+      if (store.kinds[store.getOperand(node, position)] !== CODE_KINDS.Number) return false;
+    }
+    return true;
+  };
+  const eventKinds: number[] = [];
+  const eventWords: string[] = [];
+  const eventNodes: CodeNode[] = [];
+  const named: CodeNode[] = [];
+  const eventEnds: number[] = [];
+  const namedEnds: number[] = [];
+  const addEvent = (kind: number, word: string, node: CodeNode) => {
+    eventKinds.push(kind);
+    eventWords.push(word);
+    eventNodes.push(node);
+  };
+  const record = (node: CodeNode) => {
+    const kind = store.kinds[node];
+    if (kind === CODE_KINDS.Identifier || kind === CODE_KINDS.Apply) named.push(node);
+    else if (kind === CODE_KINDS.Units || isStoredNumbers(node)) addEvent(SEQUENCE, "", node);
+    return node;
+  };
+  const recordWord = (word: string, isInString: boolean, node?: CodeNode) =>
+    node === undefined
+      ? addEvent(isInString ? STRING_WORD : WORD, word, -1)
+      : addEvent(NAME_WORD, "", node);
   const foldAndShape = (node: CodeNode) => {
     const folded = renameNode(foldStoredNode(store, node));
     shapes.addNode(store, folded);
-    return folded;
+    return record(folded);
   };
-  const folded = definitions.map((definition): CodeDefinition => {
+  const foldDefinition = (definition: CodeDefinition): CodeDefinition => {
     const name = HOOKS.has(definition.name) ? `Program${definition.name}` : definition.name;
     const code = definition.code;
     if (code === undefined) {
@@ -409,12 +475,12 @@ const compactCode = (
     }
     store.names[code] = store.getTextId(name);
     if (HOOKS.has(name.replace(/^Program/, ""))) {
-      walkStoredBody(store, code, (node) => foldStoredNode(store, node));
+      walkStoredBody(store, code, (node) => record(foldStoredNode(store, node)), recordWord);
       return { name, arity: definition.arity, code };
     }
     const start = shapes.length;
     shapes.addHead(store, code);
-    walkStoredBody(store, code, foldAndShape);
+    walkStoredBody(store, code, foldAndShape, recordWord);
     const hash = shapes.getHash(start);
     const candidates = firstShapes.get(hash);
     const first = candidates?.find((candidate) =>
@@ -429,57 +495,62 @@ const compactCode = (
       else candidates.push(shape);
     }
     return { name, arity: definition.arity, code };
+  };
+  const folded = definitions.map((definition) => {
+    const result = foldDefinition(definition);
+    eventEnds.push(eventKinds.length);
+    namedEnds.push(named.length);
+    return result;
   });
-  const sequences = new Map<string, string>();
-  const getUnitsName = (sequence: string) => {
-    const name = sequences.get(sequence) ?? `Units${sequences.size + 1}`;
-    sequences.set(sequence, name);
+  const unitsNames = createUnitsNames();
+  const nameSequence = (node: CodeNode) => {
+    if (store.kinds[node] === CODE_KINDS.Identifier) return store.getName(node);
+    const name = unitsNames.getName(
+      store.kinds[node] === CODE_KINDS.Units
+        ? { key: store.getName(node), isUnits: true }
+        : getUnitsSequence(
+            Array.from({ length: store.counts[node] }, (_value, position) =>
+              store.getName(store.getOperand(node, position)),
+            ),
+          ),
+    );
+    store.kinds[node] = CODE_KINDS.Identifier;
+    store.placements[node] = INLINE_PLACEMENT;
+    store.names[node] = store.getTextId(name);
+    store.counts[node] = 0;
     return name;
   };
-  const isStoredUnits = (node: CodeNode) => {
-    const count = store.counts[node];
-    if (store.kinds[node] !== CODE_KINDS.Tuple || count === 0) return false;
-    for (let position = 0; position < count; position++) {
-      if (store.kinds[store.getOperand(node, position)] !== CODE_KINDS.Number) return false;
-    }
-    return true;
-  };
-  const renameUnits = (node: CodeNode) =>
-    isStoredUnits(node)
-      ? ref(
-          getUnitsName(
-            `<<${Array.from({ length: store.counts[node] }, (_value, position) => store.getName(store.getOperand(node, position))).join(", ")}>>`,
-          ),
-        )
-      : renameNode(node);
   if (isRowsMoved) store.moveRows();
-  const kept = folded
-    .filter((definition) => !merged.has(definition.name))
-    .map((definition) => {
-      const code = definition.code;
-      if (code !== undefined) {
-        const named = getStoredWords(store, definition);
-        walkStoredBody(store, code, renameUnits, visitWord(named));
-        return named;
-      }
-      return getTextWords({
-        ...definition,
-        text: rename(definition.text ?? "").replace(/<<[\d, ]+>>/g, (sequence) =>
-          sequence
-            .slice(2, -2)
-            .split(", ")
-            .every((part) => /^\d+$/.test(part))
-            ? getUnitsName(sequence)
-            : sequence,
-        ),
-      });
-    });
+  const kept = folded.flatMap((definition, index) => {
+    if (merged.has(definition.name)) return [];
+    if (definition.code === undefined) {
+      return [
+        getTextWords({ ...definition, text: unitsNames.renameText(rename(definition.text ?? "")) }),
+      ];
+    }
+    const words = getStoredWords(store, definition);
+    for (
+      let position = index === 0 ? 0 : namedEnds[index - 1];
+      position < namedEnds[index];
+      position++
+    ) {
+      renameNode(named[position]);
+    }
+    const visit = visitWord(words);
+    for (let event = index === 0 ? 0 : eventEnds[index - 1]; event < eventEnds[index]; event++) {
+      const kind = eventKinds[event];
+      if (kind === WORD || kind === STRING_WORD) visit(eventWords[event], kind === STRING_WORD);
+      else if (kind === NAME_WORD) visit(store.getName(eventNodes[event]), false);
+      else visit(nameSequence(eventNodes[event]), false);
+    }
+    return [words];
+  });
   return [
-    ...[...sequences].map((entry) => {
-      const code = getStoredUnitsDefinition(entry[1], entry[0]);
-      const named = getStoredWords(store, { name: entry[1], arity: 0, code });
-      walkStoredBody(store, code, keepStoredNode, visitWord(named));
-      return named;
+    ...unitsNames.sequences.map((entry) => {
+      const code = getStoredUnitsDefinition(entry.name, entry.sequence);
+      const words = getStoredWords(store, { name: entry.name, arity: 0, code });
+      walkStoredBody(store, code, keepStoredNode, visitWord(words));
+      return words;
     }),
     ...kept,
   ];
@@ -1246,14 +1317,44 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
-const getHostParseDate = (text: string, words: ReadonlySet<string>, realm: HostRealm) => {
+const getHostParseDate = (
+  text: string,
+  words: ReadonlySet<string>,
+  realm: HostRealm,
+): Pick<CodeDefinition, "code" | "text"> => {
   const parseDate = realm.parseDate;
-  if (!words.has("Date") || parseDate === undefined) return "HostParseDate(u) == [found |-> FALSE]";
+  if (!words.has("Date") || parseDate === undefined) {
+    return { text: "HostParseDate(u) == [found |-> FALSE]" };
+  }
   const strings = new Set([
     ...[...text.matchAll(/(["'`])((?:(?!\1)[^\\\n]){1,100})\1/g)].map((match) => match[2]),
     "[object Object]",
   ]);
-  return `HostParseDate(u) ==\n  CASE ${[...strings].map((innerString) => `u = ${getUnitsOf(innerString)} -> [found |-> TRUE, time |-> ${printCode(getNumber(parseDate(innerString)))}]`).join("\n    [] ")}\n    [] OTHER -> [found |-> FALSE]`;
+  return {
+    code: defineOperator(
+      "HostParseDate",
+      ["u"],
+      onLine(
+        withInnerLines(
+          caseOf(
+            [...strings].map(
+              (innerString) =>
+                [
+                  apply("=", ["u", codeUnits(innerString)]),
+                  recordOf([
+                    ["found", "TRUE"],
+                    ["time", getNumber(parseDate(innerString))],
+                  ]),
+                ] as const,
+            ),
+            recordOf([["found", "FALSE"]]),
+          ),
+          4,
+        ),
+        2,
+      ),
+    ),
+  };
 };
 
 const MODULE_GROUPS = new Set(["79-proxy.tla", "86-promise.tla", "88-modules.tla"]);
@@ -1454,21 +1555,20 @@ export const compileToJsTla = (
     {
       name: "HostTimeZone",
       arity: 1,
-      text:
-        program.words.has("Temporal") ||
-        files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
-          ? getHostTimeZone(
-              [
-                ...files.map((file) => file.sourceFile.text),
-                ...(typeof model.steps === "string"
-                  ? [...model.steps.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((found) =>
-                      JSON.stringify(found[1]),
-                    )
-                  : []),
-              ].join("\n"),
-              runtime.realm,
-            )
-          : `HostTimeZone(key) == [found |-> "unknown"]`,
+      ...(program.words.has("Temporal") ||
+      files.some((file) => /\btimeZone\b/.test(file.sourceFile.text))
+        ? getHostTimeZone(
+            [
+              ...files.map((file) => file.sourceFile.text),
+              ...(typeof model.steps === "string"
+                ? [...model.steps.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)].map((found) =>
+                    JSON.stringify(found[1]),
+                  )
+                : []),
+            ].join("\n"),
+            runtime.realm,
+          )
+        : { text: `HostTimeZone(key) == [found |-> "unknown"]` }),
     },
     {
       name: "HostDateFormat",
@@ -1483,7 +1583,7 @@ export const compileToJsTla = (
     {
       name: "HostParseDate",
       arity: 1,
-      text: getHostParseDate(
+      ...getHostParseDate(
         files.map((file) => file.sourceFile.text).join("\n"),
         program.words,
         runtime.realm,
@@ -1494,7 +1594,7 @@ export const compileToJsTla = (
     {
       name: "HostLocale",
       arity: 1,
-      text: getHostLocale(
+      ...getHostLocale(
         files.map((file) => file.sourceFile.text).join("\n"),
         program.words,
         intl.strings,
@@ -1549,7 +1649,7 @@ export const compileToJsTla = (
   const referenceTrees =
     globalThis.process?.env.TLA_TS_CODE_TREES === undefined
       ? undefined
-      : program.definitions.map((definition): CodeDefinition =>
+      : [...program.definitions, ...hostDefinitions].map((definition): CodeDefinition =>
           definition.code === undefined
             ? definition
             : {
@@ -1644,9 +1744,7 @@ export const compileToJsTla = (
   const parts = getParts(sortDefinitions(named), (definition) => definition.code);
   const laidOut = layOutStoredModule("ProgramCode", parts);
   if (referenceTrees !== undefined) {
-    const reference = compact(
-      suspendDefinitions([...referenceTrees, ...hostDefinitions], runtime.resumableSteps),
-    );
+    const reference = compact(suspendDefinitions(referenceTrees, runtime.resumableSteps));
     checkReferenceLayout(
       laidOut,
       layOutModule(

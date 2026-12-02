@@ -57,6 +57,7 @@ class Point {
 const first = () => [...count(3)].map((value) => value + 1);
 const second = () => [...count(3)].map((value) => value + 1);
 twice(new Point(first().length + second().length).x).then((value) => console.log(\`total \${value}\`));
+console.log(Date.parse("1970/01/01 00:00:01"));
 `;
 
 const MOVING_PROGRAM = [

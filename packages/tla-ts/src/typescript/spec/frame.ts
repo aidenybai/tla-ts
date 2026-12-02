@@ -1509,9 +1509,9 @@ export const frameModel = (
     );
     return VALUE_KINDS.filter((kind) => kinds.has(kind));
   };
-  const getListCount = (definition: Exported) => {
+  const getListCount = (definition: Exported, isStep: boolean) => {
     const parameters = getParameters(definition);
-    const guarded = isStepExport(definition) ? readGuards(definition, parameters) : new Map();
+    const guarded = isStep ? readGuards(definition, parameters) : new Map();
     return parameters
       .filter((parameter) => !guarded.has(parameter))
       .reduce((product, parameter) => {
@@ -1519,15 +1519,15 @@ export const frameModel = (
         return isUnlisted(domain) ? product : product * BigInt(domain.size);
       }, 1n);
   };
-  const getUncalledReason = (definition: Exported) => {
+  const getUncalledReason = (definition: Exported, isStep: boolean) => {
     if (getTag(definition) !== undefined) return undefined;
     const parameters = getParameters(definition);
-    const guarded = isStepExport(definition) ? readGuards(definition, parameters) : new Map();
+    const guarded = isStep ? readGuards(definition, parameters) : new Map();
     const unlisted = parameters.find((parameter) => {
       const domain = findDomain(parameter.type, parameter.node.type);
       return !guarded.has(parameter) && isInfinite(domain);
     });
-    const count = getListCount(definition);
+    const count = getListCount(definition, isStep);
     if (unlisted === undefined && count > BigInt(setBound)) {
       return `its parameters make ${count.toLocaleString("en-US")} argument lists, more than the ${setBound.toLocaleString("en-US")} it lists`;
     }
@@ -1563,20 +1563,22 @@ export const frameModel = (
   const isInstantiated = (taken: readonly string[]) =>
     taken.some((entry) => !entry.startsWith("arrays up to length"));
   const rungs = new Map<Exported, Rung>();
+  const steps: Exported[] = [];
   const called = exported.filter((definition) => {
+    const isStep = isStepExport(definition);
     const fitting = RUNGS.find((candidate) => {
       rung = candidate;
       return (
         !isInstantiated(getAssumed(definition)) ||
-        getListCount(definition) <= BigInt(INSTANTIATED_LISTS)
+        getListCount(definition, isStep) <= BigInt(INSTANTIATED_LISTS)
       );
     });
     rung = fitting ?? RUNGS[RUNGS.length - 1];
     rungs.set(definition, rung);
     const taken = getAssumed(definition);
-    const count = getListCount(definition);
+    const count = getListCount(definition, isStep);
     const reason =
-      getUncalledReason(definition) ??
+      getUncalledReason(definition, isStep) ??
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined);
@@ -1589,6 +1591,7 @@ export const frameModel = (
       notes.push(`tla-ts calls no ${definition.name}${signatureText}: ${reason}`);
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
+    if (reason === undefined && isStep) steps.push(definition);
     return reason === undefined;
   });
   for (const definition of called) {
@@ -1787,7 +1790,7 @@ export const frameModel = (
       translateProperty(definition, tag);
       continue;
     }
-    if (isStepExport(definition)) {
+    if (steps.includes(definition)) {
       translateStep(definition);
       continue;
     }
@@ -1817,7 +1820,7 @@ export const frameModel = (
   if ((sections.get("VIEW") ?? []).length > 1) {
     throw new TlaTypeScriptError("Tag only one function @view");
   }
-  const endless = findEndlessCount(sourceFile, checker, called.filter(isStepExport), (target) => {
+  const endless = findEndlessCount(sourceFile, checker, steps, (target) => {
     const symbol = ts.isIdentifier(target) ? getSymbol(target) : undefined;
     const declaration = symbol?.valueDeclaration;
     const initializer =
