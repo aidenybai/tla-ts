@@ -245,7 +245,22 @@ describe("ALIAS matches TLC", () => {
     expect(result.violation?.trace.map((step) => step.state)).toEqual([{ x: 0 }, { x: 1 }]);
   });
 
-  it("prints each alias of a trace that the VIEW fails on, where TLC fingerprints the alias and crashes", async () => {
+  it.each([
+    ["[x |-> x + 10]", [[], ['<<"view", 11>>'], ['<<"view", 12>>']]],
+    ["[y |-> x]", [[], [], []]],
+  ])(
+    "evaluates the VIEW on the variables the alias %s binds as TLC's StatePrinter prints each state",
+    async (alias, printed) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == x < 2\nView == <<PrintT(<<"view", x>>), x>>\nAlias == ${alias}\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View\nALIAS Alias",
+        onPrint: () => {},
+      });
+      expect(result.violation?.trace.map((step) => step.aliasOutput ?? [])).toEqual(printed);
+    },
+  );
+
+  it("prints each alias of a trace that the VIEW fails on, where TLC fingerprints the alias and stops the trace", async () => {
     const result = await checkModule(
       'Next == x\' = x + 1\nInv == x < 3\nView == IF x < 11 THEN x ELSE x = "s"\nAlias == [x |-> x + 10]',
       "INVARIANT Inv\nVIEW View\nALIAS Alias",

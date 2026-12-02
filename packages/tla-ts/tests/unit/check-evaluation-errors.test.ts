@@ -1580,6 +1580,40 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("prints a successor whose VIEW fails when the alias binds no variable, as TLC's StatePrinter then skips its fingerprint", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nView == <<PrintT(<<"view", x>>), x, IF x = 2 THEN Pow2[8] ELSE 0>>\nAlias == [next |-> x', p |-> PrintT(<<"alias", x, x'>>)]\n====`,
+      config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+      onPrint: () => {},
+    });
+    expect([
+      result.failure?.trace.map((step) => [formatValue(step.state.next), step.aliasOutput]),
+      result.failure?.traceFailure,
+    ]).toEqual([
+      [
+        ["1", ['<<"alias", 0, 1>>']],
+        ["2", ['<<"alias", 1, 2>>']],
+        ["2", ['<<"alias", 2, 2>>']],
+      ],
+      undefined,
+    ]);
+  });
+
+  it("stops the trace at a successor whose VIEW fails on the equal values its alias rebuilds, as TLC's StatePrinter fingerprints them", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE s\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == s = {0}\nNext == Cardinality(s) < 3 /\\ s' = s \\cup {Cardinality(s)}\nView == <<PrintT(<<"view", s>>), s, IF Cardinality(s) = 3 THEN Pow2[8] ELSE 0>>\nAlias == [s |-> {e : e \\in s}]\n====`,
+      config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+      onPrint: () => {},
+    });
+    expect([
+      result.failure?.trace.map((step) => formatValue(step.state.s)),
+      result.failure?.traceFailure?.message,
+    ]).toEqual([
+      ["{0}", "{0, 1}"],
+      expect.stringContaining("to argument 8, which is not in the domain of the function."),
+    ]);
+  });
+
   it.each([
     ["VIEW", 'View == <<PrintT(<<"view", x>>), Fails(x)>>', "", ['<<"view", 0>>', '<<"view", 1>>']],
     [
