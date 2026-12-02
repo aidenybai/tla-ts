@@ -54,7 +54,7 @@ export const useMazeReplay = (search: Search | undefined): MazeReplay | undefine
       cameFrom,
       yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
       trail: tried.isFailing ? [] : trail,
-      echoes: replay.paths.slice(0, triedCount - 1),
+      echoes: replay.paths.slice(0, triedCount - 1).map((path) => path.slice(-2)),
       reached: states
         .slice(0, triedCount)
         .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),

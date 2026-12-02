@@ -512,7 +512,7 @@ export const Tour = (props: TourProps) => {
         >
           {isMuted ? <SpeakerSlash weight="fill" /> : <SpeakerHigh weight="fill" />}
         </Button>
-        <span className="px-1.5 text-xs text-muted-foreground tabular-nums">
+        <span className="px-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
           {props.step + 1} / {props.steps.length}
         </span>
         <Button

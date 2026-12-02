@@ -84,6 +84,7 @@ const getHeartKeys = (start: Square) => {
 };
 const KEY_MS = 420;
 const FIRST_RESULT_STEP = 4;
+const BUG_STEP = 6;
 const GROW_MS = 115;
 
 const getMoveLines = (code: string) => {
@@ -395,6 +396,7 @@ const ExampleChart = (props: ChartProps) => {
       colors={props.colors}
       onHover={state.hoverState}
       card={mazeCard}
+      isBugFramed={(state.tourStep ?? 0) >= BUG_STEP}
     >
       <Statechart.Canvas shownCount={props.shownCount} />
       <Statechart.Controls />
