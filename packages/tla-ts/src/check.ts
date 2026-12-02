@@ -472,7 +472,6 @@ export const checkSequentially = (
 };
 
 export const PERIODIC_START = 3000;
-const WORKER_START_STATES = 64;
 const LONG_SEARCH_STATES = 50_000;
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
@@ -2519,11 +2518,7 @@ const searchStates = (
       index < states.length && !runtime.isStopped;
       index++
     ) {
-      if (
-        isWorkerStartDue &&
-        index >= WORKER_START_STATES * (options.workers ?? 1) &&
-        states.length - index > 1
-      ) {
+      if (isWorkerStartDue && states.length - index > 1) {
         successorWorkers = startWorkers(index);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           storedFingerprints = new Int32Array(2 * states.length + 2);
