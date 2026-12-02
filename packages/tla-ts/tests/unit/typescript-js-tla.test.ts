@@ -262,6 +262,34 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("finds keys and names among many of an object's and a scope's", () => {
+    const getSource = (expected: string) => `
+      const object: Record<string, number> = {};
+      for (let index = 0; index < 40; index++) object["k" + index] = index;
+      for (let index = 0; index < 300; index += 7) object[index] = index * 2;
+      const read = (key: string | number) => (key in object ? object[key] : "-");
+      const scope = () => {
+        const v0 = 0, v1 = 1, v2 = 2, v3 = 3, v4 = 4, v5 = 5, v6 = 6, v7 = 7, v8 = 8, v9 = 9, v10 = 10, v11 = 11;
+        return () => [v11, v0, v7, typeof v12].join(":");
+      };
+      const v12 = 12;
+      const text = [read("k0"), read("k39"), read("k40"), read("k17"), read(7), read(294), read(150), read(299), scope()()].join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected = "0,39,-,17,14,588,-,-,11:0:7:number";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("17,14", "17,-");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+  });
+
   describe("keeps a typed array's keys that aren't canonical numeric strings", () => {
     const getSource = (expected: string) => `
       const array = new Uint8Array(3);
