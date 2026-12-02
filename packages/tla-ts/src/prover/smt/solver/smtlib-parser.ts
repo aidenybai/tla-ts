@@ -3656,7 +3656,7 @@ export const parseSmtlib = (
   text: string,
   manager: AstManager,
   assertExpr: (assertion: number) => void,
-  report: (error: SmtParseError) => void,
+  report: ((error: SmtParseError) => void) | undefined,
 ): SmtProblem => {
   const commands = createCommandReader(text);
   const createReader = (logic?: string) =>
@@ -3724,7 +3724,7 @@ export const parseSmtlib = (
         return { assertions, hasCheckSat: true, rlimit: state.rlimit };
       runCommand(list);
     } catch (error) {
-      if (!(error instanceof SmtParseError)) throw error;
+      if (!(error instanceof SmtParseError) || report === undefined) throw error;
       report(error);
       state.reader.reset();
       commands.skip(report);
