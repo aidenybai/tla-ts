@@ -3,8 +3,9 @@ import { getJsTlaRuntime } from "./compile";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
-  EXPANDING,
+  LIMIT,
   getClaimWord,
+  getThreadTime,
   getStatusWord,
   notify,
   PUBLISHED,
@@ -156,10 +157,7 @@ const work = async (data: WorkerData) => {
       if (Atomics.load(control, STOPPED) === 1) return -1;
       const signal = Atomics.load(control, SIGNAL);
       const index = Atomics.load(control, CLAIM);
-      const bound = Math.min(
-        Atomics.load(control, PUBLISHED),
-        Atomics.load(control, EXPANDING) + start.window,
-      );
+      const bound = Math.min(Atomics.load(control, PUBLISHED), Atomics.load(control, LIMIT));
       if (index < bound) {
         Atomics.store(control, claimWord, index);
         if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return index;
@@ -182,6 +180,7 @@ const work = async (data: WorkerData) => {
       return send({
         index,
         epoch: entry.table.epoch,
+        overhead: 0,
         successors: undefined,
         hashes: undefined,
         fingerprints: undefined,
@@ -216,6 +215,7 @@ const work = async (data: WorkerData) => {
         return true;
       }
     })();
+    const expandedAt = getThreadTime();
     const strings = getRankedStrings(rankedCount);
     const isOrdered = getUnorderedString() === undefined;
     truncateStringOrder(rankedCount);
@@ -259,6 +259,7 @@ const work = async (data: WorkerData) => {
     const result: WorkerResult = {
       index,
       epoch: entry.table.epoch,
+      overhead: getThreadTime() - expandedAt,
       successors: isEncoded ? encoded : undefined,
       hashes: isEncoded ? hashes : undefined,
       fingerprints: isEncoded ? fingerprints : undefined,

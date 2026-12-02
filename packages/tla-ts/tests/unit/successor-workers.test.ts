@@ -19,7 +19,14 @@ import {
   installWorkerValues,
   readWorkerProgram,
 } from "../../src/typescript/spec/worker-program";
-import { addTableObjects, createObjectTable } from "../../src/successor-workers";
+import {
+  addLocalCost,
+  addOverheadCost,
+  addTableObjects,
+  createExpansionCosts,
+  createObjectTable,
+  getClaimLimit,
+} from "../../src/successor-workers";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import type { PreparedModule } from "../../src/tlc/order";
 import { DIST_CLI } from "./cli-harness";
@@ -274,6 +281,27 @@ describe("the fingerprints a search shares with its workers", () => {
       hasSeenFingerprint(firstSlots, ...keys[grownAt]),
       hasSeenFingerprint(seen.slots, ...keys[grownAt]),
     ]).toEqual([true, true, false, true]);
+  });
+});
+
+const getCosts = (local: number[], overhead: number[]) => {
+  const costs = createExpansionCosts();
+  for (const time of local) addLocalCost(costs, time);
+  for (const time of overhead) addOverheadCost(costs, time);
+  return costs;
+};
+
+describe("the states a search lets its workers claim", () => {
+  it("are one for each worker until a worker has expanded a state", () => {
+    expect(getClaimLimit(getCosts([900, 1100], []), 10, 4, 64)).toBe(14);
+  });
+
+  it("are a window while a worker's state costs it less than the search's own expansions", () => {
+    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 4, 64)).toBe(74);
+  });
+
+  it("are none while a worker's state costs it more than the search's own expansions", () => {
+    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 4, 64)).toBe(10);
   });
 });
 

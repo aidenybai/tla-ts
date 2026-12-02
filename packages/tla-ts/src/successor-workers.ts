@@ -12,7 +12,7 @@ import { CHECK_STACK_MB } from "./worker";
 
 export const CLAIM = 0;
 export const PUBLISHED = 1;
-export const EXPANDING = 2;
+export const LIMIT = 2;
 export const SIGNAL = 3;
 export const RESULTS = 4;
 export const STOPPED = 5;
@@ -25,6 +25,39 @@ export const WORKER_READY = 1;
 export const WORKER_GONE = 2;
 
 const WINDOW_PER_WORKER = 16;
+
+const LOCAL_TIME = 0;
+const LOCAL_STATES = 1;
+const OVERHEAD_TIME = 2;
+const OVERHEAD_STATES = 3;
+
+export const createExpansionCosts = () => new Float64Array(4);
+
+export const addLocalCost = (costs: Float64Array, time: number) => {
+  costs[LOCAL_TIME] += time;
+  costs[LOCAL_STATES]++;
+};
+
+export const addOverheadCost = (costs: Float64Array, time: number) => {
+  costs[OVERHEAD_TIME] += time;
+  costs[OVERHEAD_STATES]++;
+};
+
+export const getClaimLimit = (
+  costs: Float64Array,
+  index: number,
+  count: number,
+  window: number,
+) => {
+  if (costs[OVERHEAD_STATES] === 0) return index + count;
+  const overhead = costs[OVERHEAD_TIME] / costs[OVERHEAD_STATES];
+  return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index;
+};
+
+export const getThreadTime = () => {
+  const usage = process.threadCpuUsage();
+  return usage.user + usage.system;
+};
 
 interface WorkerSettings extends Pick<
   CheckOptions & CliSettings,
@@ -92,6 +125,7 @@ export interface WorkerUpdate {
 export interface WorkerResult {
   index: number;
   epoch: number;
+  overhead: number;
   successors: (EncodedStates | undefined)[] | undefined;
   hashes: Int32Array | undefined;
   fingerprints: Int32Array | undefined;
@@ -147,7 +181,7 @@ export const startSuccessorWorkers = (
   for (let worker = 0; worker < count; worker++) control[getClaimWord(worker)] = -1;
   control[CLAIM] = first;
   control[PUBLISHED] = first;
-  control[EXPANDING] = first;
+  control[LIMIT] = first;
   const seen = createSeenFingerprints();
   let sentSeen = seen.slots;
   const channels = Array.from({ length: count }, () => new threads.MessageChannel());
@@ -178,12 +212,16 @@ export const startSuccessorWorkers = (
   let rankedCount = getRankedCount();
   let flags = getValueFlags();
   let isStopped = false;
-  const publish = (index: number) => {
-    const end = Math.min(states.length, index + 1 + window);
+  const costs = createExpansionCosts();
+  let takenAt = 0;
+  let isTakenLocally = false;
+  const publish = (index: number, limit: number) => {
+    const from = Math.max(published, index);
+    const end = Math.min(states.length, limit);
     const strings = getRankedStrings(rankedCount);
     const isFlagged = getValueFlags() !== flags;
     const isSeenGrown = seen.slots !== sentSeen;
-    if (end <= published && strings.length === 0 && !isFlagged && !isSeenGrown) return;
+    if (end <= from && strings.length === 0 && !isFlagged && !isSeenGrown) return;
     sentSeen = seen.slots;
     rankedCount += strings.length;
     flags = getValueFlags();
@@ -192,7 +230,7 @@ export const startSuccessorWorkers = (
       table = createObjectTable(table.epoch + 1);
     }
     const update: WorkerUpdate = {
-      first: published,
+      first: from,
       epoch: table.epoch,
       states: [],
       levels: [],
@@ -200,7 +238,7 @@ export const startSuccessorWorkers = (
       flags,
       seen: isSeenGrown ? seen.slots.buffer : undefined,
     };
-    for (let position = published; position < end; position++) {
+    for (let position = from; position < end; position++) {
       const encoder = createStateEncoder();
       if (encoder.encode(states[position], table.numbers)) {
         addTableObjects(table, encoder.getObjects());
@@ -252,10 +290,15 @@ export const startSuccessorWorkers = (
   return {
     take: (index, isSeen) => {
       if (isStopped) return undefined;
-      publish(index);
-      Atomics.store(control, EXPANDING, index);
+      if (isTakenLocally) addLocalCost(costs, getThreadTime() - takenAt);
+      const limit = getClaimLimit(costs, index, count, window);
+      publish(index, limit);
+      Atomics.store(control, LIMIT, limit);
       notify(control, SIGNAL);
       const result = getResult(index);
+      if (result?.successors !== undefined) addOverheadCost(costs, result.overhead);
+      takenAt = getThreadTime();
+      isTakenLocally = result === undefined;
       for (const resultIndex of results.keys()) {
         if (resultIndex < index) results.delete(resultIndex);
       }
