@@ -1553,6 +1553,61 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ["x = 1", [["0", "1"]], ['<<"alias", 1, 1>>', '<<"view", 1>>']],
+    [
+      "x = 2",
+      [
+        ["0", "1"],
+        ["1", "2"],
+      ],
+      ['<<"alias", 2, 2>>', '<<"view", 2>>'],
+    ],
+  ])(
+    "evaluates the ALIAS of each step against the successor whose VIEW fails at %s, as TLC's TLCTrace prints the trace to it",
+    async (failing, states, output) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nView == <<PrintT(<<"view", x>>), x, IF ${failing} THEN Pow2[8] ELSE 0>>\nAlias == [x |-> x, next |-> x', p |-> PrintT(<<"alias", x, x'>>)]\n====`,
+        config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {},
+      });
+      expect([
+        result.failure?.trace.map((step) => [
+          formatValue(step.state.x),
+          formatValue(step.state.next),
+        ]),
+        result.failure?.traceFailure?.output,
+      ]).toEqual([states, output]);
+    },
+  );
+
+  it.each([
+    ["VIEW", 'View == <<PrintT(<<"view", x>>), Fails(x)>>', "", ['<<"view", 0>>', '<<"view", 1>>']],
+    [
+      "PROPERTY",
+      'View == <<PrintT(<<"view", x>>), x>>\nProp == [][Fails(x\')]_x',
+      "\nPROPERTY Prop",
+      ['<<"view", 0>>', '<<"view", 1>>'],
+    ],
+    [
+      "CONSTRAINT",
+      'View == <<PrintT(<<"view", x>>), x>>\nConstr == Fails(x)',
+      "\nCONSTRAINT Constr",
+      ['<<"view", 0>>'],
+    ],
+  ])(
+    "evaluates the VIEW of a successor that fails its %s only as TLC fingerprints it before the error",
+    async (_kind, definitions, config, printed) => {
+      const lines: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nFails(v) == IF v = 1 THEN Pow2[8] > 0 ELSE TRUE\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\nVIEW View${config}`,
+        onPrint: (line) => lines.push(line),
+      });
+      expect(lines).toEqual(printed);
+    },
+  );
+
+  it.each([
     ["master" as const, "tlc2.tool.EvalException\n: The second argument"],
     ["1.7.4" as const, "java.lang.RuntimeException\n: tlc2.tool.EvalException: The second"],
   ])("fails to fingerprint a function whose body fails in TLC %s", async (version, wrapped) => {
