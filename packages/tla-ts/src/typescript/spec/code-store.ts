@@ -188,6 +188,7 @@ export const dot = (record: Operand, field: string) =>
 
 export const toCode = (operand: Operand): CodeNode => {
   if (typeof operand !== "string") return operand;
+  if (!operand.includes(".")) return ref(operand);
   const fields = operand.split(".");
   let node = ref(fields[0]);
   for (let position = 1; position < fields.length; position++) node = dot(node, fields[position]);
