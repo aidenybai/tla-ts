@@ -1,5 +1,4 @@
 import { CaretLeft, CaretRight, Pause, Play, X } from "@phosphor-icons/react";
-import { AnimatePresence, motion } from "motion/react";
 import { getStroke } from "perfect-freehand";
 import {
   useEffect,
@@ -288,11 +287,37 @@ const TourCallout = (props: CalloutProps) => {
   );
 };
 
+interface Shown {
+  step: number;
+  bounds: Bounds;
+}
+
+const BOUNDS_KEYS = ["left", "top", "right", "bottom", "rootWidth"] as const;
+
+const waitForRest = async (root: HTMLElement, overlay: HTMLElement) => {
+  await new Promise(requestAnimationFrame);
+  const moving = root
+    .getAnimations({ subtree: true })
+    .filter(
+      (animation) =>
+        !(animation instanceof CSSAnimation) &&
+        animation.playState === "running" &&
+        animation.effect instanceof KeyframeEffect &&
+        animation.effect.getComputedTiming().endTime !== Infinity &&
+        !overlay.contains(animation.effect.target),
+    );
+  if (moving.length === 0) return;
+  await Promise.allSettled(moving.map((animation) => animation.finished));
+  await waitForRest(root, overlay);
+};
+
 interface TourProps {
   steps: TourStep[];
   step: number;
   /** Changes when the page under the tour changes, so the tour finds its targets again. */
   watch: unknown;
+  isPaused: boolean;
+  onPausedChange: (isPaused: boolean) => void;
   onStepChange: (step: number) => void;
   onClose: () => void;
   onAction: () => void;
@@ -303,8 +328,8 @@ export const Tour = (props: TourProps) => {
   const nextRef = useRef<HTMLButtonElement>(null);
   const voiceRef = useRef<HTMLAudioElement>(null);
   const measuredRef = useRef(0);
-  const [bounds, setBounds] = useState<Bounds | undefined>(undefined);
-  const [isPaused, setIsPaused] = useState(false);
+  const [shown, setShown] = useState<Shown>();
+  const isPaused = props.isPaused;
   const step = props.steps[props.step];
   const isLast = props.step === props.steps.length - 1;
 
@@ -328,7 +353,7 @@ export const Tour = (props: TourProps) => {
     zoom?.toggleAttribute("data-tour-dim", isZoomed);
     const scroller = zoom?.parentElement;
     if (zoom && scroller) {
-      const shown = zoom.style.transform;
+      const applied = zoom.style.transform;
       zoom.style.transition = "none";
       zoom.style.transform = "";
       const plain = getBounds(targets);
@@ -340,7 +365,7 @@ export const Tour = (props: TourProps) => {
         1,
         Math.min(ZOOM, (view.width - 2 * (plain.left - view.left)) / (plain.right - plain.left)),
       );
-      zoom.style.transform = shown;
+      zoom.style.transform = applied;
       zoom.getBoundingClientRect();
       zoom.style.transition = "";
       zoom.style.transform = isZoomed
@@ -365,37 +390,25 @@ export const Tour = (props: TourProps) => {
         }
     }
     const measured = ++measuredRef.current;
-    for (;;) {
-      await new Promise(requestAnimationFrame);
-      const moving = root
-        .getAnimations({ subtree: true })
-        .filter(
-          (animation) =>
-            !(animation instanceof CSSAnimation) &&
-            animation.playState === "running" &&
-            animation.effect instanceof KeyframeEffect &&
-            animation.effect.getComputedTiming().endTime !== Infinity &&
-            !overlay.contains(animation.effect.target),
-        );
-      if (moving.length === 0) break;
-      await Promise.allSettled(moving.map((animation) => animation.finished));
-      if (measured !== measuredRef.current) return;
-    }
+    await waitForRest(root, overlay);
     if (measured !== measuredRef.current) return;
-    const found = targets.length > 0 ? getBounds(targets) : undefined;
+    if (targets.length === 0) return setShown(undefined);
+    const found = getBounds(targets);
     const frame = root.getBoundingClientRect();
-    const next = found && {
+    const bounds = {
       left: Math.round(found.left - frame.left),
       top: Math.round(found.top - frame.top),
       right: Math.round(Math.min(found.right - frame.left, frame.width - EDGE_PX)),
       bottom: Math.round(found.bottom - frame.top),
       rootWidth: Math.round(frame.width),
     };
-    setBounds((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+    setShown((current) =>
+      current?.step === props.step &&
+      BOUNDS_KEYS.every((key) => current.bounds[key] === bounds[key])
+        ? current
+        : { step: props.step, bounds },
+    );
   });
-  useLayoutEffect(() => {
-    setBounds(undefined);
-  }, [props.step]);
   useLayoutEffect(() => {
     void measure();
   }, [props.step, props.watch]);
@@ -426,19 +439,22 @@ export const Tour = (props: TourProps) => {
       onKeyDown={(event) => event.key === "Escape" && props.onClose()}
       className="pointer-events-none absolute inset-0 z-20"
     >
-      <AnimatePresence mode="wait">
-        {bounds && (
-          <motion.div
-            key={`${props.step} ${bounds.left} ${bounds.top}`}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-          >
-            <TourCallout step={step} bounds={bounds} onAction={props.onAction} />
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {shown && (
+        <div
+          key={`${shown.step} ${shown.bounds.left} ${shown.bounds.top}`}
+          inert={shown.step !== props.step}
+          className={cn(
+            "transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0",
+            shown.step !== props.step && "opacity-0",
+          )}
+        >
+          <TourCallout
+            step={props.steps[shown.step]}
+            bounds={shown.bounds}
+            onAction={props.onAction}
+          />
+        </div>
+      )}
       <audio
         ref={voiceRef}
         src={step.voice}
@@ -462,7 +478,7 @@ export const Tour = (props: TourProps) => {
           aria-label={isPaused ? "Play" : "Pause"}
           onClick={() => {
             if (!isPaused) voiceRef.current?.pause();
-            setIsPaused(!isPaused);
+            props.onPausedChange(!isPaused);
           }}
         >
           {isPaused ? <Play weight="fill" /> : <Pause weight="fill" />}

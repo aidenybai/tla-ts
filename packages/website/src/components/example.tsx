@@ -19,10 +19,12 @@ import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
 import type { SearchState } from "@/lib/search";
+import type { Search } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
+import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { Maze } from "./maze";
 import { useMazeCard } from "./maze-card";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
@@ -40,34 +42,6 @@ type View = (typeof VIEWS)[number];
 
 const FLIGHT_MS = 520;
 const MAZE_START: Square = { x: 0, y: 6 };
-const START_NAMES = ["x", "y"] as const;
-const MOST_START = 6;
-const SCRUB_PX = 14;
-const SCRUB_KEYS = new Map([
-  ["ArrowUp", 1],
-  ["ArrowRight", 1],
-  ["ArrowDown", -1],
-  ["ArrowLeft", -1],
-]);
-
-const getStartLine = (code: string, name: string) =>
-  code.split("\n").findIndex((line) => line.startsWith(`let ${name} = `));
-
-const placeStart = (source: Source, start: Square): Source => {
-  const texts = source.code.split("\n");
-  const lines = [...source.lines];
-  for (const name of START_NAMES) {
-    const index = getStartLine(source.code, name);
-    if (index === -1) continue;
-    texts[index] = `let ${name} = ${start[name]};`;
-    lines[index] = lines[index].map((token) => ({
-      ...token,
-      content: token.content.replace(/\d+/, String(start[name])),
-    }));
-  }
-  return { code: texts.join("\n"), lines };
-};
-
 const TOUR_VIEWS: View[] = [
   "typescript",
   "typescript",
@@ -139,6 +113,8 @@ interface ExampleState {
   tourStep: number | undefined;
   isFull: boolean;
   setTourStep: (step: number | undefined) => void;
+  isTourPaused: boolean;
+  setIsTourPaused: (isPaused: boolean) => void;
 }
 
 const exampleContext = createPartsContext<ExampleState>("Example.Root");
@@ -162,6 +138,7 @@ const ExampleRoot = (props: RootProps) => {
   const [isRunWaiting, setIsRunWaiting] = useState(false);
   const [tourStep, setTourStep] = useState<number>();
   const [hasToured, setHasToured] = useState(false);
+  const [isTourPaused, setIsTourPaused] = useState(false);
   const [heldHeight, setHeldHeight] = useState<number>();
   const rootRef = useRef<HTMLDivElement>(null);
   const [isFull, setIsFull] = useState(false);
@@ -202,6 +179,7 @@ const ExampleRoot = (props: RootProps) => {
   const showTourStep = (step: number | undefined) => {
     setTourStep(step);
     if (step === undefined) {
+      setIsTourPaused(false);
       setFull(false);
       return setIsPreviewHidden(false);
     }
@@ -293,6 +271,8 @@ const ExampleRoot = (props: RootProps) => {
         tourStep,
         setTourStep: showTourStep,
         isFull,
+        isTourPaused,
+        setIsTourPaused,
         press,
       }}
     >
@@ -352,6 +332,41 @@ const ExampleHint = () => {
 
 const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
 
+interface ChartProps {
+  search: Search;
+  colors: Record<string, string>;
+  shownCount: number;
+}
+
+const ExampleChart = (props: ChartProps) => {
+  const state = exampleContext.useParts();
+  const search = props.search;
+  const explored = useMemo(
+    () => ({
+      ...search,
+      listedStates: search.checkedStates,
+      edges: search.edges.filter((edge) =>
+        search.checkedStates.some(
+          (found) => found.id === edge.toId && found.parentId === edge.fromId,
+        ),
+      ),
+    }),
+    [search],
+  );
+  const mazeCard = useMazeCard(search);
+  return (
+    <Statechart.Root
+      search={explored}
+      colors={props.colors}
+      onHover={state.hoverState}
+      card={mazeCard}
+    >
+      <Statechart.Canvas shownCount={props.shownCount} />
+      <Statechart.Controls />
+    </Statechart.Root>
+  );
+};
+
 interface SourceProps {
   children?: ReactNode;
 }
@@ -392,39 +407,14 @@ const ExampleSource = (props: SourceProps) => {
     [example],
   );
   const search = state.result?.search;
-  const explored = useMemo(
-    () =>
-      search && {
-        ...search,
-        listedStates: search.checkedStates,
-        edges: search.edges.filter((edge) =>
-          search.checkedStates.some(
-            (found) => found.id === edge.toId && found.parentId === edge.fromId,
-          ),
-        ),
-      },
-    [search],
-  );
-  const mazeCard = useMazeCard(search);
-  const scrubRef = useRef<{ name: "x" | "y"; fromX: number; fromValue: number }>(undefined);
-  const scrubLines = useMemo(
-    () => START_NAMES.map((name) => getStartLine(example.typescript.code, name) + 1),
-    [example],
-  );
-  const getScrubName = (target: EventTarget) => {
-    const token = target instanceof Element ? target.closest("[data-scrub]") : null;
-    const line = Number(token?.closest<HTMLElement>("[data-line]")?.dataset.line);
-    return START_NAMES.find((_name, index) => scrubLines[index] === line);
-  };
-  const scrubTo = (name: "x" | "y", value: number) => {
-    const next = Math.min(MOST_START, Math.max(0, value));
-    if (next !== state.start[name]) state.setStart({ ...state.start, [name]: next });
-  };
+  const scrub = useStartScrub(example.typescript.code, state.start, state.setStart);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const [growth, setGrowth] = useState({ explored, count: 0 });
-  if (growth.explored !== explored) setGrowth({ explored, count: 0 });
-  const stateCount = explored?.listedStates.length ?? 0;
-  const isGrowing = state.view === "statechart" && growth.count < stateCount;
+  const [growth, setGrowth] = useState({ search, count: 0 });
+  if (growth.search !== search) setGrowth({ search, count: 0 });
+  const isGrowing =
+    state.view === "statechart" &&
+    !state.isTourPaused &&
+    growth.count < (search?.checkedStates.length ?? 0);
   useEffect(() => {
     if (!isGrowing) return;
     if (isReduced) return setGrowth((current) => ({ ...current, count: Infinity }));
@@ -464,7 +454,7 @@ const ExampleSource = (props: SourceProps) => {
         search={result?.search}
         path={isCompiled ? state.path : undefined}
         onHoverState={state.hoverState}
-        scrubLines={isCompiled ? undefined : scrubLines}
+        scrubLines={isCompiled ? undefined : scrub.lines}
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
@@ -506,16 +496,8 @@ const ExampleSource = (props: SourceProps) => {
               state.isFull && "sm:pr-80",
             )}
           >
-            {explored ? (
-              <Statechart.Root
-                search={explored}
-                colors={colors}
-                onHover={state.hoverState}
-                card={mazeCard}
-              >
-                <Statechart.Canvas shownCount={growth.count} />
-                <Statechart.Controls />
-              </Statechart.Root>
+            {search ? (
+              <ExampleChart search={search} colors={colors} shownCount={growth.count} />
             ) : (
               <Statechart.Skeleton />
             )}
@@ -531,34 +513,7 @@ const ExampleSource = (props: SourceProps) => {
           >
             <div
               data-tour-zoom
-              onPointerDown={(event) => {
-                const name = getScrubName(event.target);
-                if (!name) return;
-                event.currentTarget.setPointerCapture(event.pointerId);
-                scrubRef.current = { name, fromX: event.clientX, fromValue: state.start[name] };
-              }}
-              onPointerMove={(event) => {
-                const scrub = scrubRef.current;
-                if (scrub)
-                  scrubTo(
-                    scrub.name,
-                    scrub.fromValue + Math.round((event.clientX - scrub.fromX) / SCRUB_PX),
-                  );
-              }}
-              onPointerUp={() => {
-                scrubRef.current = undefined;
-              }}
-              onPointerCancel={() => {
-                scrubRef.current = undefined;
-              }}
-              onKeyDown={(event) => {
-                const name = getScrubName(event.target);
-                const step = SCRUB_KEYS.get(event.key);
-                if (!name || step === undefined) return;
-                event.preventDefault();
-                event.stopPropagation();
-                scrubTo(name, state.start[name] + step);
-              }}
+              {...scrub.handlers}
               className="origin-top-left transition-transform duration-500 ease-[cubic-bezier(0.3,1,0.4,1)] motion-reduce:transition-none"
             >
               <div className={cn(state.isFull && "sm:[zoom:1.25]")}>
@@ -714,12 +669,14 @@ const ExampleTour = () => {
   );
   const start = state.start;
   const tourStep = state.tourStep;
+  const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
     const span = TOUR_KEY_SPANS.get(tourStep ?? -1);
     if (!span) return;
     const keys = getHeartKeys(start).slice(span[0], span[1]);
     let pressed = 0;
     const pressing = setInterval(() => {
+      if (getIsPaused()) return;
       const key = keys.at(pressed);
       pressed += 1;
       if (key) dispatchEvent(new KeyboardEvent("keydown", { key }));
@@ -732,6 +689,8 @@ const ExampleTour = () => {
       steps={steps}
       step={state.tourStep}
       watch={watch}
+      isPaused={state.isTourPaused}
+      onPausedChange={state.setIsTourPaused}
       onStepChange={state.setTourStep}
       onClose={() => state.setTourStep(undefined)}
       onAction={() => {
