@@ -15,7 +15,7 @@ import type { Source } from "@/lib/site-data";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
-import { MAZE_CARD_PX, MazeCard } from "./maze-card";
+import { useMazeCard } from "./maze-card";
 import { MazeReplay } from "./maze-replay";
 import { Code } from "./code";
 import { Statechart } from "./statechart";
@@ -155,12 +155,6 @@ const ExampleHint = () => {
 
 const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
 
-const MAZE_CARD = {
-  width: MAZE_CARD_PX,
-  height: MAZE_CARD_PX,
-  render: (state: SearchState) => <MazeCard state={state} />,
-};
-
 interface SourceProps {
   children?: ReactNode;
 }
@@ -214,6 +208,7 @@ const ExampleSource = (props: SourceProps) => {
       },
     [search],
   );
+  const mazeCard = useMazeCard(search);
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled ? state.result : undefined;
   const rows = useMemo(
@@ -280,7 +275,7 @@ const ExampleSource = (props: SourceProps) => {
                 search={explored}
                 colors={colors}
                 onHover={state.hoverState}
-                card={MAZE_CARD}
+                card={mazeCard}
               >
                 <Statechart.Canvas />
                 <Statechart.Controls />
