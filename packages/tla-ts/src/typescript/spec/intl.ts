@@ -780,15 +780,20 @@ const SERVICES: Service[] = [
       if (!words.has("compare") && !words.has("localeCompare")) return methods;
       const strings = [...literals.arguments].filter((text) => text.length <= 40);
       if (strings.length > most || strings.length ** 2 > MOST_COMPARES) return undefined;
-      const ranks = strings.map(
-        (text) => strings.filter((other) => collator.compare(text, other) > 0).length,
-      );
-      const isConsistent = strings.every((left, leftIndex) =>
-        strings.every(
-          (right, rightIndex) =>
-            Math.sign(collator.compare(left, right)) ===
-            Math.sign(ranks[leftIndex] - ranks[rightIndex]),
-        ),
+      const count = strings.length;
+      const signs = new Int8Array(count * count);
+      const ranks = strings.map((left, leftIndex) => {
+        let rank = 0;
+        for (let rightIndex = 0; rightIndex < count; rightIndex++) {
+          const sign = Math.sign(collator.compare(left, strings[rightIndex]));
+          signs[leftIndex * count + rightIndex] = sign;
+          if (sign > 0) rank += 1;
+        }
+        return rank;
+      });
+      const isConsistent = signs.every(
+        (sign, index) =>
+          sign === Math.sign(ranks[Math.floor(index / count)] - ranks[index % count]),
       );
       if (!isConsistent) return undefined;
       for (const [index, text] of strings.entries()) {
