@@ -56,7 +56,7 @@ import {
   getSortedDifference,
   formatValue,
   getCardinality,
-  getDomain,
+  getDomainLikeTlc,
   getFunctionClass,
   getSortedIntersection,
   hasTypedModelValues,
@@ -306,7 +306,7 @@ export const CORE_OPERATORS: Builtin[] = [
     if (!isFunctionValue(value)) {
       throw new TlaEvaluationError(`DOMAIN expects a function but received ${formatValue(value)}`);
     }
-    return getDomain(value);
+    return getDomainLikeTlc(value);
   }),
 ];
 
