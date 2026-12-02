@@ -2551,12 +2551,22 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   const table =
     setExpression.kind === "Apply" ? compileTable(program, setExpression, frame) : undefined;
   if (table) return getSetBound(program, table, true);
+  const names: LazyDefinition[] = [];
   const expansion =
-    setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame) : undefined;
+    setExpression.kind === "Apply"
+      ? getExpansion(program, setExpression, frame, names)
+      : undefined;
   if (expansion) {
-    return inline(program, expansion.definition, () =>
+    const loop = inline(program, expansion.definition, () =>
       compileBound(program, expansion.definition.body, { ...frame, scope: expansion.scope }),
     );
+    if (names.length === 0) return loop;
+    const pass = getName(program, "o");
+    return {
+      ...loop,
+      header: (name) =>
+        `for (let ${names.map((item) => `${item.name}, ${item.name}f = () => ${item.value.emit()}`).join(", ")}, ${pass} = true; ${pass}; ${pass} = false) ${loop.header(name)}`,
+    };
   }
   // TLC enumerates a set of records with its fields in TLC's order of names, the last one varying fastest.
   if (setExpression.kind === "RecordSet") {
