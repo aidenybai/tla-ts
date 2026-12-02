@@ -4,14 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "vp run @tla-ts/website#dev",
-    "build": "vp run tla-ts#build",
-    "test": "pnpm --filter tla-ts --filter @tla-ts/conformance --filter @tla-ts/lint-plugin test",
-    "publint": "vp run tla-ts#publint",
+    "build": "vp run tla#build",
+    "test": "pnpm --filter tla --filter @tla-ts/conformance --filter @tla-ts/lint-plugin test",
+    "publint": "vp run tla#publint",
     "fmt": "vp fmt",
     "lint": "vp run @tla-ts/lint-plugin#build && vp lint",
     "lint:changed": "vp run @tla-ts/lint-plugin#build && bun packages/lint-plugin/scripts/lint-changed.ts",
     "check": "vp run @tla-ts/lint-plugin#build && vp check --quiet",
-    "typecheck": "pnpm run build && pnpm --filter tla-ts --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
+    "typecheck": "pnpm run build && pnpm --filter tla --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
     "changeset": "nr build && changeset",
     "version": "changeset version",
     "release": "changeset publish"

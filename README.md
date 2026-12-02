@@ -6,8 +6,8 @@
   TLA-ts
 </h1>
 
-[![version](https://img.shields.io/npm/v/tla-ts?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
-[![downloads](https://img.shields.io/npm/dt/tla-ts.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla-ts)
+[![version](https://img.shields.io/npm/v/tla?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
+[![downloads](https://img.shields.io/npm/dt/tla.svg?style=flat&colorA=000000&colorB=000000)](https://npmjs.com/package/tla)
 
 Formally verify TypeScript code with [TLA+](https://github.com/tlaplus/tlaplus).
 
@@ -17,7 +17,7 @@ Under the hood, TLA-ts is a transpiler that turns TypeScript/JavaScript into TLA
 
 ## How it works
 
-1. Run `npx tla-ts [file].ts`.
+1. Run `npx tla [file].ts`.
 2. TLA-ts transpiles TypeScript into TLA+.
 3. TLA-ts model checks TypeScript code and finds violations.
 
@@ -61,10 +61,10 @@ Read https://tla-ts.com/llms.txt, then use TLA-ts to formally verify the TypeScr
 Or install it yourself:
 
 ```shell
-npm install tla-ts
+npm install tla
 ```
 
-You can also skip the install and run `npx tla-ts [file].ts`.
+You can also skip the install and run `npx tla [file].ts`.
 
 ## CLI
 
@@ -72,13 +72,13 @@ Pass a TypeScript file, a TLA+ spec, or a TLA+ module with proofs:
 
 ```shell
 # transpile TypeScript to TLA+ and check it
-npx tla-ts counter.ts
+npx tla counter.ts
 
 # check a TLA+ spec
-npx tla-ts Counter.tla
+npx tla Counter.tla
 
 # prove a TLA+ module with TLAPM
-npx tla-ts tlapm Module.tla
+npx tla tlapm Module.tla
 ```
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
@@ -197,8 +197,8 @@ pnpm dev
 Run the conformance suite against TLC's recorded results:
 
 ```shell
-pnpm --filter tla-ts conformance:fetch
-pnpm --filter tla-ts conformance
+pnpm --filter tla conformance:fetch
+pnpm --filter tla conformance
 ```
 
 Run the TLC and tlapm conformance suites in `packages/conformance` against the built CLI:
@@ -213,8 +213,8 @@ pnpm --filter @tla-ts/conformance conformance
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 
 ```shell
-pnpm --filter tla-ts bench
-pnpm --filter tla-ts bench:corpus
+pnpm --filter tla bench
+pnpm --filter tla bench:corpus
 ```
 
 ## License
