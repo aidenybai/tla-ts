@@ -18,7 +18,8 @@ import { L_TRUE, L_UNDEF } from "./lbool";
 import { FALSE_LITERAL, type Literal, mkLiteral, negate, TRUE_LITERAL } from "./literal";
 import { type Dependency, linearize, mkJoin, mkLeaf } from "./lp/dependency";
 import { Rational } from "./rational";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { SeqAxioms } from "./seq-axioms";
 import { getConcatUnits, isEmptySeq, mkConcatOf, mkEmptySeq, mkSeqApp } from "./seq-decl-plugin";
 import { SeqEqSolver } from "./seq-eq-solver";
@@ -366,7 +367,7 @@ export abstract class TheorySeqState extends Theory {
     this.exclude = new ExclusionTable(manager);
     this.rewriter = new Rewriter(manager, { ...TACTIC_REWRITER_OPTIONS, isCoalescingChars: false });
     this.strRewriter = new Rewriter(manager, TACTIC_REWRITER_OPTIONS);
-    this.seqRewriter = new SeqRewriter(manager);
+    this.seqRewriter = new SeqRewriter(manager, (options) => new Rewriter(manager, options));
     this.ax = new SeqAxioms(manager, {
       rewrite: (expr) => this.rewrite(expr),
       mkEqLiteral: (first, second) => this.mkEqLiteral(first, second, false),

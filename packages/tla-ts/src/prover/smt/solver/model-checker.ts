@@ -2,7 +2,7 @@ import { SmtInvariantError } from "../../../errors";
 import { KIND_APP, OP_NOT, OP_OR, SORT_BOOL } from "./ast";
 import { AssertedFormulas } from "./asserted-formulas";
 import { CS_ACTIVITY } from "./case-split-queue";
-import { Context } from "./context";
+import type { Context } from "./context";
 import type { Enode } from "./enode";
 import { getIdentityHash, ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE } from "./lbool";
@@ -29,14 +29,12 @@ class AuxContext {
       true,
       parent.params.isProofsEnabled,
     );
-    this.context = new Context(parent.manager, {
+    this.context = parent.mkFresh({
       ...parent.params,
       relevancyLevel: 0,
       caseSplitStrategy: CS_ACTIVITY,
       isArrayFakeSupport: true,
     });
-    this.context.config = { ...parent.config, relevancyLevel: 0 };
-    for (const theory of parent.theories) this.context.registerFamily(theory.id);
     // Z3 gives the aux context no logic, so its setup adds every theory.
     this.context.setupContext(
       parent.setup === undefined ? undefined : { ...parent.setup, logic: undefined },

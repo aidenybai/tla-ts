@@ -60,7 +60,8 @@ import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { ProtoModel } from "./proto-model";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { type Rewrite, RewriterTpl, VarShifter } from "./rewriter-tpl";
 import { getPresent } from "../../../get-present";
 

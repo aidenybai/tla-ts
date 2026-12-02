@@ -29,7 +29,8 @@ import { type Definition, type Dependency, type Goal, joinDependencies } from ".
 import { ObjMap } from "./hashtable";
 import { getGcd, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "./smt2-printer";
 import { getPresent } from "../../../get-present";

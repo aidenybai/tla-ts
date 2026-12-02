@@ -8,7 +8,7 @@ import {
   type RecFunDef,
   SORT_BOOL,
 } from "./ast";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import { ObjMap } from "./hashtable";
 import { getPresent } from "../../../get-present";
 

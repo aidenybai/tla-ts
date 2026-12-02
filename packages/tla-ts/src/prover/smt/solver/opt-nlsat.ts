@@ -25,7 +25,8 @@ import { NlsatSolver } from "./nlsat/solver";
 import { ProtoModel } from "./proto-model";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { compileInternalTactic, convertModel, type TacticEnvironment } from "./tactic";
+import { compileInternalTactic, type TacticEnvironment } from "./tactic";
+import { convertModel } from "./goal-converters";
 
 const PREPROCESSOR =
   "(and-then (using-params simplify :elim_and true :blast_distinct true) " +

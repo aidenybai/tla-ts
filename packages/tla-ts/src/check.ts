@@ -26,15 +26,15 @@ import {
 } from "./errors";
 import {
   createViewTracingEnvironment,
-  describeRange,
   findGlobalName,
   getDefinition,
-  getRootKey,
   getStartupValue,
   type Environment,
   type FingerprintFailure,
   type State,
 } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeRange } from "./describe-expression";
 import { isExpressionImpure } from "./dependencies";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {

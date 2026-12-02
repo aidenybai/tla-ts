@@ -36,7 +36,7 @@ import { QuantifierHoister } from "./quant-hoist";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
-import type { Tactic } from "./tactic";
+import type { Tactic } from "./tacticals";
 import { getPresent } from "../../../get-present";
 
 interface Div {

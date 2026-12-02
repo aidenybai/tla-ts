@@ -22,7 +22,7 @@ import {
   SORT_REAL,
 } from "../ast";
 import { getExtendedNumeral, mkNot } from "../ast-util";
-import { ExprSafeReplace } from "../expr-safe-replace";
+import { ExprSafeReplace } from "../var-subst";
 import { ObjMap } from "../hashtable";
 import {
   DEF_ADD,

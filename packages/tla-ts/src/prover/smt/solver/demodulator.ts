@@ -27,7 +27,8 @@ import {
 import type { Goal } from "./goal";
 import { ObjHashtable, ObjMap } from "./hashtable";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { VarShifter } from "./rewriter-tpl";
 import { UnusedVarsEliminator } from "./var-subst";
 import { getPresent } from "../../../get-present";

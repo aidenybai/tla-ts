@@ -48,7 +48,7 @@ import {
   getDatatypeConstructors,
 } from "./datatype-decl-plugin";
 import type { Definition, Goal } from "./goal";
-import { getManagerSomeValue } from "./proto-model";
+import { getManagerSomeValue } from "./some-value";
 import { getMultInverse, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";

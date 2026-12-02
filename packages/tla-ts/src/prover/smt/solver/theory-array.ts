@@ -19,7 +19,8 @@ import { getCompositeHash } from "./hash";
 import { KeyedHashtable } from "./hashtable";
 import { FALSE_LITERAL, getVar, isNegated, type Literal, negate, TRUE_LITERAL } from "./literal";
 import { UnionFind } from "./lp/union-find";
-import { FuncInterp, type ProtoModel } from "./proto-model";
+import type { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import {
   type DependentValue,
   type ExtraFreshValue,

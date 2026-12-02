@@ -55,8 +55,6 @@ import {
   formatRange,
 } from "./errors";
 import {
-  describeNode,
-  describeRange,
   evaluate,
   evaluateStartupDefinitions,
   getPendingStartup,
@@ -71,7 +69,6 @@ import {
   getConfigNameDefinition,
   getDefinition,
   getLookupValue,
-  getRootKey,
   isImpure,
   type Builtin,
   type Context,
@@ -80,6 +77,8 @@ import {
   type StartupModule,
   type State,
 } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode, describeRange } from "./describe-expression";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import type { JavaOverride } from "./java-overrides";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";

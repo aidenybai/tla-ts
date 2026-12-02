@@ -65,6 +65,7 @@ import {
   processRecursive,
 } from "./generator-definitions";
 import { generateArgument, generateExpression } from "./generator-expressions";
+import { generateLet } from "./generator-let";
 import { generateUseOrHide, processAssumption, processTheorem } from "./generator-proofs";
 
 export interface SanySpecification {
@@ -460,6 +461,7 @@ export const parseSanySpecification = (
       assumeProveScopes,
       labelGoals,
       recursiveDeclarations: [],
+      generateLet: (expression) => generateLet(generation, expression),
       selectorToNode: createSelectorResolver({
         version: options.version,
         resolveSymbol: (name) => resolveSymbol(contexts, name),

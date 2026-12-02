@@ -17,6 +17,7 @@ import {
   getDeclarations,
   getSymbolArity,
   type LabelNode,
+  type LetInNode,
   type LevelNode,
   type ModuleNode,
   type OpApplNode,
@@ -130,6 +131,7 @@ export interface ModuleGeneration {
   labelGoals: WeakMap<LabelNode, LabelGoal>;
   recursiveDeclarations: OpDefNode[];
   selectorToNode: ReturnType<typeof createSelectorResolver>;
+  generateLet: (expression: Expression & { kind: "Let" }) => LetInNode;
 }
 
 export const addSymbol = (generation: ModuleGeneration, symbol: SymbolNode) => {

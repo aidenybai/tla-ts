@@ -22,7 +22,8 @@ import { MaxBvSharing } from "./maximize-ac-sharing";
 import { PullQuant } from "./pull-quant";
 import { NgPushAppIteRw } from "./push-app-ite";
 import { RefVector } from "./ref-vector";
-import { KERNEL_REWRITER_OPTIONS, Rewriter } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { KERNEL_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DEFAULT_CONFIG, type SmtConfig } from "./smt-setup";
 

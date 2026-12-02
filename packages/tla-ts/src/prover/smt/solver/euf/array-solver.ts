@@ -10,7 +10,8 @@ import {
 import { L_FALSE, L_UNDEF } from "../lbool";
 import { getCompositeHash } from "../hash";
 import { KeyedHashtable } from "../hashtable";
-import { FuncInterp, type ProtoModel } from "../proto-model";
+import type { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { CR_CONTINUE, CR_DONE, CR_GIVEUP } from "../sat/solver";
 import { hasLargeDomain } from "../theory-array";
 import { ArrayAxioms } from "./array-axioms";

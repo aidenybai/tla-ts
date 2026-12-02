@@ -22,7 +22,7 @@ import { VarSubst } from "../var-subst";
 import type { Enode } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { Ematch } from "./q-ematch";
-import { Mbqi } from "./q-mbi";
+import { Mbqi, type SatSolverFactory } from "./q-mbi";
 import { ThSolver } from "./th-solver";
 import { getPresent } from "../../../../get-present";
 import type { ConstraintData } from "./th-solver";
@@ -39,10 +39,14 @@ export class QSolver extends ThSolver {
   private der: DerRewriter;
   private isMbqi: boolean;
 
-  constructor(ctx: EufSolver, parameters: ReadonlyMap<string, string>) {
+  constructor(
+    ctx: EufSolver,
+    parameters: ReadonlyMap<string, string>,
+    mkSatSolver: SatSolverFactory,
+  ) {
     super(ctx, "quant", FAMILY_QUANT);
     this.isMbqi = parameters.get("smt.mbqi") !== "false";
-    this.mbqi = new Mbqi(ctx, this, parameters);
+    this.mbqi = new Mbqi(ctx, this, parameters, mkSatSolver);
     this.ematch = new Ematch(ctx, this, parameters);
     this.expanded = new RefVector(ctx.manager);
     this.der = new DerRewriter(ctx.manager);

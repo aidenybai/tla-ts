@@ -23,10 +23,11 @@ import {
 import { isAppOf } from "./ast-util";
 import { ArithRewriter, TACTIC_ARITH_OPTIONS } from "./arith-rewriter";
 import { mkBvApp } from "./bv-decl-plugin";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import type { ContainsApp, QeSolverContext, QeSolverPlugin } from "./qe";
 import { getEuclideanMod, getGcd, getLcm, Rational } from "./rational";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import type { Rewrite } from "./rewriter-tpl";
 import { getPresent } from "../../../get-present";
 

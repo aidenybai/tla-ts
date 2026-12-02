@@ -16,7 +16,8 @@ import {
 } from "./ast";
 import type { Dependency, Goal } from "./goal";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { getPresent } from "../../../get-present";
 
 const NO = 0;

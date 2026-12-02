@@ -17,6 +17,7 @@ import {
 } from "./ast";
 import type { ModuleOperator } from "./check";
 import type { ModelConfig } from "./config";
+import { generateEvaluator, generateOperator } from "./codegen";
 import { applyConfig, createScopedOverrides, type CopySource } from "./environment-config";
 import type { FileSystem } from "./json";
 import {
@@ -109,6 +110,7 @@ import {
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
+import { compileEnabled } from "./successors";
 import { getStandardModule, getStandardRange, STANDARD_LEVELS } from "./standard-definitions";
 import {
   createModuleSubexpressions,
@@ -2527,6 +2529,7 @@ export const createEnvironment = (
   });
   const environment: Environment = {
     runtime,
+    compiler: { generateEvaluator, generateOperator, compileEnabled },
     definitions,
     theorems,
     rootKeys,

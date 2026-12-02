@@ -5,7 +5,7 @@ import { getHeapStatistics } from "node:v8";
 import { version } from "../../package.json";
 import type { Expression } from "../ast";
 import type { CoverageReport } from "../coverage";
-import { describeRange } from "../evaluate";
+import { describeRange } from "../describe-expression";
 import type {
   CheckProgress,
   InitialStateViolation,

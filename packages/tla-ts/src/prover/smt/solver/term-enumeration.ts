@@ -1,5 +1,6 @@
 import type { AstManager } from "./ast";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 
 const STATE_LEAVES = 0;
 const STATE_OPERATORS = 1;

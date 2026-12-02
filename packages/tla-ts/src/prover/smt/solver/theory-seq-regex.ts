@@ -15,7 +15,7 @@ import {
 import type { Context } from "./context";
 import type { Enode } from "./enode";
 import { assign } from "./expr-ref";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { FALSE_LITERAL, getVar, isNegated, type Literal, negate } from "./literal";

@@ -62,7 +62,12 @@ import { mkModel } from "./model-generator";
 import { TheoryRecfun } from "./theory-recfun";
 import type { GeneratedModel } from "./model-generator";
 import type { ProtoModel } from "./proto-model";
-import { DefaultQuantifierManager } from "./quantifier-manager";
+import {
+  CHECK_MODEL_UNKNOWN,
+  CHECK_MODEL_SAT,
+  CHECK_MODEL_RESTART,
+  DefaultQuantifierManager,
+} from "./quantifier-manager";
 import type { Theory } from "./theory";
 import { FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheoryArray } from "./theory-array";
@@ -114,10 +119,6 @@ const OLD_CLAUSE_RELEVANCY = 6;
 const RESTART_AGILITY_THRESHOLD = 0.18;
 
 export const MBQI_MAX_ITERATIONS = 1000;
-
-export const CHECK_MODEL_SAT = 0;
-export const CHECK_MODEL_UNKNOWN = 1;
-export const CHECK_MODEL_RESTART = 2;
 
 const FAILURE_OK = 0;
 const FAILURE_THEORY = 1;
@@ -292,6 +293,13 @@ export class Context extends Internalizer {
       mbqiForceTemplate: params.mbqiForceTemplate ?? DEFAULT_CONFIG.mbqiForceTemplate,
       mbqiId: params.mbqiId ?? DEFAULT_CONFIG.mbqiId,
     };
+  }
+
+  mkFresh(params: SmtParams) {
+    const fresh = new Context(this.manager, params);
+    fresh.config = { ...this.config, relevancyLevel: params.relevancyLevel };
+    for (const theory of this.theories) fresh.registerFamily(theory.id);
+    return fresh;
   }
 
   release(asserted: AssertedFormulas) {

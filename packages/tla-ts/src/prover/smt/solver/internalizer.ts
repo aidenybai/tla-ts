@@ -72,7 +72,8 @@ import {
 } from "./literal";
 import type { DefaultQuantifierManager } from "./quantifier-manager";
 import { RelevancyPropagator } from "./relevancy";
-import { KERNEL_REWRITER_OPTIONS, Rewriter } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { KERNEL_REWRITER_OPTIONS } from "./rewriter-options";
 import { sortNumbers } from "./sort";
 import type { Theory } from "./theory";
 import { setAt, shrink } from "./array";

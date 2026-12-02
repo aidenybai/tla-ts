@@ -13,10 +13,10 @@ import {
 } from "./ast";
 import { isAppOf } from "./ast-util";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
+import { ExprSafeReplace, VarSubst } from "./var-subst";
 import { InvVarShifter } from "./rewriter-tpl";
-import { VarSubst } from "./var-subst";
 
 const Q_FORALL_POS = 0x10;
 const Q_EXISTS_POS = 0x20;

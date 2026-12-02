@@ -20,7 +20,8 @@ import { pickEquality, MbpContext } from "../mbp/mbp-plugin";
 import type { ProtoModel } from "../proto-model";
 import { Mbproj } from "../qe-mbp";
 import { RefVector } from "../ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 
 export const INFTY_LEVEL = 0xffffffff;
 
@@ -301,3 +302,5 @@ export class ZkConsts {
     return false;
   }
 }
+
+export const L_GAVE_UP = 2;

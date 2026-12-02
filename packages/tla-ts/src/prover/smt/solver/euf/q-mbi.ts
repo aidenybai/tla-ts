@@ -11,22 +11,24 @@ import {
   SORT_BOOL,
 } from "../ast";
 import { flattenAndVector, flattenOrVector, mkNot } from "../ast-util";
-import { ExprSafeReplace } from "../expr-safe-replace";
+import { ExprSafeReplace, VarSubst } from "../var-subst";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { ArithProjectPlugin } from "../mbp/mbp-arith";
 import { MbpContext, ProjectPlugin } from "../mbp/mbp-plugin";
 import { ProtoModel } from "../proto-model";
 import { RefVector } from "../ref-vector";
-import { IncSatSolver } from "../sat/inc-sat-solver";
+import type { SatParams } from "../sat/config";
+import type { IncSatSolver } from "../sat/inc-sat-solver";
 import { MBQI_MAX_ITERATIONS } from "../context";
 import { getGlobalSmtParams, SmtKernel } from "../smt-kernel";
-import { getSatParams } from "../tactic";
-import { VarSubst } from "../var-subst";
+import { getSatParams } from "../tactic-params";
 import { type Enode, getClass } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { getSubterms, isUninterpretedApp, ModelFixer } from "./q-model-fixer";
 import type { QSolver } from "./q-solver";
 import { getPresent } from "../../../../get-present";
+
+export type SatSolverFactory = (params: SatParams) => IncSatSolver;
 
 const UINT_MAX = 4294967295;
 const MAX_QUICK_CHECK_ROUNDS = 100;
@@ -67,6 +69,7 @@ export class Mbqi {
     private readonly ctx: EufSolver,
     private readonly qs: QSolver,
     private readonly parameters: ReadonlyMap<string, string>,
+    private readonly mkSatSolver: SatSolverFactory,
   ) {
     this.manager = ctx.manager;
     this.modelFixer = new ModelFixer(
@@ -585,10 +588,8 @@ export class Mbqi {
     const ctx = this.ctx;
     const parameters = this.parameters;
     const satParams = getSatParams(parameters);
-    if (satParams.get("smt") === true)
-      return new IncSatSolver(ctx.manager, ctx.s.params, parameters, true);
-    if (satParams.get("euf") === true)
-      return new IncSatSolver(ctx.manager, satParams, parameters, true);
+    if (satParams.get("smt") === true) return this.mkSatSolver(ctx.s.params);
+    if (satParams.get("euf") === true) return this.mkSatSolver(satParams);
     return new SmtKernel(ctx.manager, {
       isMbqi: true,
       mbqiMaxIterations: MBQI_MAX_ITERATIONS,
