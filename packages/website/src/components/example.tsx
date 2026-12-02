@@ -624,6 +624,7 @@ const ExamplePreview = () => {
             <Maze
               start={state.start}
               search={search}
+              isPaused={state.isTourPaused}
               isIntroHidden={state.isFull}
               onCall={(player, isMoved) => state.setCall({ player, isMoved })}
               onBugFound={state.findBug}
