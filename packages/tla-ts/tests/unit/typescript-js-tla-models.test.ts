@@ -169,7 +169,7 @@ const ready = new Promise((resolve) => {
     result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
 });
-beforeAll(() => ready, 60_000);
+beforeAll(() => ready);
 
 const checkModel = (
   source: string,
@@ -2138,7 +2138,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         'm = "union" -> LSet(SelectSeq(b, LAMBDA e : ~LHas(a, e)) \\o a)',
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
-    }, 120_000);
+    });
 
     it("tells a subset test that leaves out a Set of the same size", async () => {
       const result = await checkModel(source, "spec.ts", "native", [
@@ -2146,7 +2146,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         '[] m = "isSubsetOf" -> Bool(Len(a) < Len(b)',
       ]);
       expect(result.message).toContain("the native call differs from JS.tla's");
-    }, 120_000);
+    });
   });
 
   describe("takes a parameter's computed domain from its guard, natively, as JS.tla does", () => {

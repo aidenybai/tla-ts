@@ -160,14 +160,12 @@ const getCliStackOutcome = createApi(8);
 
 const getBrowserOutcome = createApi(256, true);
 
-beforeAll(
-  () =>
-    Promise.all([
-      getOutcome("", "empty.ts"),
-      getOutcome("", "empty.ts", true),
-      getBrowserOutcome("", "empty.ts", true),
-    ]),
-  120_000,
+beforeAll(() =>
+  Promise.all([
+    getOutcome("", "empty.ts"),
+    getOutcome("", "empty.ts", true),
+    getBrowserOutcome("", "empty.ts", true),
+  ]),
 );
 
 const getFailure = (outcome: Outcome) => outcome.message ?? outcome.error?.message;
@@ -477,7 +475,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
       });
       expect(outcome.trace?.at(-1)).toMatchObject({ query: '"tl"', results: '"t"' });
       expect(replay(SOURCE, outcome.actions ?? [])).toEqual([true, true, true, true, false]);
-    }, 300_000);
+    });
 
     it("rejects another result", async () => {
       const source = SOURCE.replace("  results = text;", "  if (text === query) results = text;");
@@ -486,7 +484,7 @@ describe("run a program on the files that a host passes, as Node runs it on them
         await getBrowserOutcome(source, "search-box.tsx", true, true, getHostFiles(REACT)),
       ).toMatchObject({ status: "success" });
       expect(replay(source, RACE)).toEqual([true, true, true, true, true]);
-    }, 300_000);
+    });
   });
 
   describe("load the file that a package's exports name for Node's conditions", () => {
@@ -988,7 +986,7 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       expect(await getCliStackOutcome(source, "kinds.js", true)).toMatchObject({
         status: "success",
       });
-    }, 120_000);
+    });
   });
 
   describe("resolve an import under Bun, without Node's resolution, as Node would or stop", () => {
@@ -1050,7 +1048,7 @@ console.log(JSON.stringify(outcomes));
       for (const entry of Object.entries(read)) {
         outcomes[entry[0].slice(directory.length + 1)] = entry[1];
       }
-    }, 300_000);
+    });
     const runFile = (name: string) =>
       spawnSync(process.execPath, [join(directory, name)], { encoding: "utf8" });
 
