@@ -129,7 +129,7 @@ export interface FilteredSetValue extends LazySet {
   source?: FilteredSetSource;
 }
 
-export interface FilterPass {
+interface FilterPass {
   test: (element: Value) => boolean;
   end: () => void;
 }
@@ -544,8 +544,7 @@ const isRecordDomain = (domain: Value[]) => {
   return true;
 };
 
-export const isScalarValue = (value: Value) =>
-  typeof value !== "object" || value.kind === "ModelValue";
+const isScalarValue = (value: Value) => typeof value !== "object" || value.kind === "ModelValue";
 
 const hasCompoundKeys = (domain: Value[]) => {
   if (domain.length === 0) return false;
@@ -2352,7 +2351,7 @@ class IntervalElements extends Array<Value> {
 const MAX_SHARED_INTERVAL_LENGTH = 1024;
 const intervalDomains: IntervalElements[] = [];
 
-export const getIntervalDomain = (length: number): Value[] => {
+const getIntervalDomain = (length: number): Value[] => {
   const shared = intervalDomains[length];
   if (shared) return shared;
   const domain = new IntervalElements({ kind: "Interval", low: 1, high: length });
@@ -6008,16 +6007,6 @@ const fingerprintValue = (value: Value): void => {
       fingerprintValue(functionValue.range[index]);
     }
   });
-};
-
-export const getStreamError = (value: Value) => {
-  try {
-    someStreamedElement(value, () => false);
-    return undefined;
-  } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
-    return error;
-  }
 };
 
 export const getFingerprintError = (value: Value) => {

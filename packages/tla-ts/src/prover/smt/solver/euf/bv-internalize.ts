@@ -90,7 +90,7 @@ export interface EqOccurs {
   prev: EqOccurs | null;
 }
 
-export interface VarPosOcc {
+interface VarPosOcc {
   readonly thVar: number;
   readonly index: number;
   readonly next: VarPosOcc | null;

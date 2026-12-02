@@ -1,4 +1,4 @@
-import type { Bound, BoundPattern, Definition, ExceptPathStep, Expression, Module } from "./ast";
+import type { Bound, BoundPattern, Definition, ExceptPathStep, Expression } from "./ast";
 import { TlaUnsupportedError } from "./errors";
 import { INFIX_OPERATORS } from "./parser";
 
@@ -354,31 +354,3 @@ const formatParameter = (parameter: { name: string; arity: number }) =>
   parameter.arity === 0
     ? parameter.name
     : `${parameter.name}(${Array.from({ length: parameter.arity }, () => "_").join(", ")})`;
-
-export const printModule = (module: Module) =>
-  [
-    `---- MODULE ${module.name} ----`,
-    ...(module.extends.length > 0 ? [`EXTENDS ${module.extends.join(", ")}`] : []),
-    ...module.units.flatMap((unit) => {
-      switch (unit.kind) {
-        case "Constants":
-          return [`CONSTANTS ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Variables":
-          return [`VARIABLES ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Recursive":
-          return [`RECURSIVE ${unit.declarations.map(formatParameter).join(", ")}`];
-        case "Definition":
-          return printDefinition(unit.definition);
-        case "Assumption": {
-          const name = unit.assumption.name;
-          return concat(
-            name === undefined ? "ASSUME " : `ASSUME ${name} == `,
-            print(unit.assumption.expression),
-          );
-        }
-        default:
-          throw new TlaUnsupportedError(`tla-ts can't print a module's ${unit.kind}`);
-      }
-    }),
-    "====",
-  ].join("\n");

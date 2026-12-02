@@ -50,7 +50,7 @@ const getGcd = (first: number, second: number): number => {
   return a;
 };
 
-export interface LenAbs {
+interface LenAbs {
   lo: number;
   hi: number;
   period: number;

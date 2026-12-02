@@ -435,7 +435,7 @@ export const withHeadline = (error: unknown, code: number, headline: string) => 
   return setExitCode(new TlaHeadedError(code, headline, error), getErrorExitCode(error));
 };
 
-export const getUnexpectedPrefix = (error: TlaEvaluationError) =>
+const getUnexpectedPrefix = (error: TlaEvaluationError) =>
   error instanceof TlaSetBoundError ? WRONG_INVOCATION_EXCEPTION : UNEXPECTED_EXCEPTION;
 
 const UNEXPECTED_HEADLINE = UNEXPECTED_EXCEPTION.slice(0, UNEXPECTED_EXCEPTION.indexOf("\n"));

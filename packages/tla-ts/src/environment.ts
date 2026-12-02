@@ -180,7 +180,7 @@ interface EnvironmentOptions {
   ownModule?: string;
 }
 
-export interface LinkedBase {
+interface LinkedBase {
   definitions: ReadonlyMap<string, Definition>;
   preparedLevels: ReadonlyMap<string, OperatorLevels>;
   preparedTexts: readonly string[];
@@ -208,7 +208,7 @@ export interface EnvironmentBase {
   startup: BaseStartup;
 }
 
-export interface BaseStartup {
+interface BaseStartup {
   modules: readonly StartupModule[];
   origins: ReadonlyMap<string, LinkedModule>;
   starts: ReadonlyMap<string, readonly StartupDefinition[]>;

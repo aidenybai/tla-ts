@@ -42,7 +42,7 @@ export interface Solver {
   readonly tactic: (context: SimpContext) => GoalTactic;
 }
 
-export interface MkRews {
+interface MkRews {
   readonly mk: (thm: Thm, context: SimpContext) => Thm[];
   readonly mkEqTrue: (thm: Thm) => Thm | undefined;
 }

@@ -76,7 +76,7 @@ export const setExitCode = <Thrown>(error: Thrown, code: number) => {
 
 export const getExitCode = (error: Error) => exitCodes.get(error);
 
-export const withErrorExitCode = <Result>(run: () => Result) => {
+const withErrorExitCode = <Result>(run: () => Result) => {
   try {
     return run();
   } catch (error) {
