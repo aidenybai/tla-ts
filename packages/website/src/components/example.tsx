@@ -633,7 +633,13 @@ const ExampleTour = () => {
     const ruleLine = lines.findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
-    const getPreview = (root: HTMLElement) => [...root.querySelectorAll("[data-tour-preview]")];
+    const getPreview = (root: HTMLElement) => [
+      ...root.querySelectorAll(
+        matchMedia("(min-width: 40rem)").matches
+          ? "[data-tour-preview]"
+          : "[data-tour-preview] canvas",
+      ),
+    ];
     const getVoice = (step: number) => `${import.meta.env.BASE_URL}tour-${step}.mp3`;
     return [
       {

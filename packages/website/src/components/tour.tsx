@@ -16,9 +16,10 @@ import { Button } from "@/components/ui/button";
 const ZOOM = 1.5;
 const BRACE_PX = 18;
 const NOTE_PX = 300;
-const NOTE_ROOM_EM = 3.8;
+const NOTE_LETTER_PX = 11;
+const NOTE_LINE_PX = 32;
 const SIDE_ROOM_PX = 210;
-const NARROW_PX = 560;
+const BOARD_ROOM_PX = 150;
 const EDGE_PX = 12;
 const WRITE_DELAY_MS = 150;
 const INK_POINTS = 48;
@@ -195,14 +196,13 @@ interface CalloutProps {
 const TourCallout = (props: CalloutProps) => {
   const bounds = props.bounds;
   const step = props.step;
-  const isNarrow = bounds.rootWidth < NARROW_PX;
   const place =
     step.place === "beside"
       ? bounds.rootWidth - bounds.right >= SIDE_ROOM_PX
         ? "beside"
         : "below"
-      : step.place === "before" && isNarrow
-        ? "below"
+      : step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
+        ? "beside"
         : step.place;
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
@@ -338,7 +338,7 @@ export const Tour = (props: TourProps) => {
       const pointY = (plain.top + plain.bottom) / 2 - base.top;
       const zoomBy = Math.max(
         1,
-        Math.min(ZOOM, (view.width - 2 * pointX) / (plain.right - plain.left)),
+        Math.min(ZOOM, (view.width - 2 * (plain.left - view.left)) / (plain.right - plain.left)),
       );
       zoom.style.transform = shown;
       zoom.getBoundingClientRect();
@@ -351,6 +351,9 @@ export const Tour = (props: TourProps) => {
         (step.place === "beside" &&
           root.getBoundingClientRect().right - base.left - zoomBy * (plain.right - base.left) <
             SIDE_ROOM_PX);
+      const room =
+        (BRACE_PX + 22 + Math.ceil((step.note.length * NOTE_LETTER_PX) / NOTE_PX) * NOTE_LINE_PX) /
+        (zoomBy * (targets.at(0)?.currentCSSZoom ?? 1));
       if (isZoomed && isNoteBelow)
         for (
           let pushed = targets.at(-1)?.nextElementSibling;
@@ -358,7 +361,7 @@ export const Tour = (props: TourProps) => {
           pushed = pushed.nextElementSibling
         ) {
           pushed.setAttribute("data-tour-pushed", "");
-          pushed.style.translate = `0 ${(NOTE_ROOM_EM * ZOOM) / zoomBy}em`;
+          pushed.style.translate = `0 ${room}px`;
         }
     }
     const measured = ++measuredRef.current;
