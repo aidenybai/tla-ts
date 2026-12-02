@@ -1655,7 +1655,14 @@ const isConstantExpression = (
 
 const FOLDED_OPERATORS = ["\\cup", "\\cap", "\\"];
 
-const SIZED_SET_KINDS = new Set(["Set", "Interval", "Subset", "FunctionSet", "RecordSet", "ProductSet"]);
+const SIZED_SET_KINDS = new Set([
+  "Set",
+  "Interval",
+  "Subset",
+  "FunctionSet",
+  "RecordSet",
+  "ProductSet",
+]);
 
 const hasOperatorCall = (program: Program, expression: Expression): boolean =>
   (expression.kind === "Apply" &&
@@ -1693,7 +1700,9 @@ const isCheapFold = (program: Program, expression: Expression, frame: Frame) => 
     return expression.elements.every((element) => isCheapConstant(program, element, frame));
   }
   if (expression.kind === "Apply") {
-    return expression.args.every((operand) => getCheapSize(program, operand, frame) <= MAXIMUM_TABLE);
+    return expression.args.every(
+      (operand) => getCheapSize(program, operand, frame) <= MAXIMUM_TABLE,
+    );
   }
   if (
     expression.kind !== "FunctionConstruction" &&
