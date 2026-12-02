@@ -2173,6 +2173,8 @@ const searchStates = (
           captureOutput(() => {
             try {
               traces.findStepAction(index, state, successor.state, true);
+              // TLC's StatePrinter fingerprints the step it found, which evaluates the VIEW again.
+              getFingerprintState(successor.state);
               return traceError;
             } catch (innerError) {
               if (!(innerError instanceof TlaEvaluationError)) throw innerError;

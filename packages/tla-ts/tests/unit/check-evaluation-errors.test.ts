@@ -1509,6 +1509,23 @@ describe("evaluation errors match TLC", () => {
     expect(getFailureSummary(result)).toEqual(["error", ["0", "1"], [3, 2, 0, 2], 75]);
   });
 
+  it("evaluates a failing VIEW again as it prints the successor, after the first error enumerated a recursive function, like TLC", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nBad == IF x = 1 THEN Pow2[8] ELSE 0\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\nView == <<PrintT(<<\"view\", x>>), x, Bad>>\n====",
+      config: "INIT Init\nNEXT Next\nVIEW View",
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.traceFailure?.message,
+      result.failure?.traceFailure?.output,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In applying the function\n(0 :> 1 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 8 @@ 4 :> 16),\nthe first argument is:\n8\nwhich is not in its domain.\n`,
+      `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n(0 :> 1 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 8 @@ 4 :> 16)\nto argument 8, which is not in the domain of the function.`,
+      ['<<"view", 1>>'],
+    ]);
+  });
+
   it.each([
     ["master" as const, "tlc2.tool.EvalException\n: The second argument"],
     ["1.7.4" as const, "java.lang.RuntimeException\n: tlc2.tool.EvalException: The second"],
