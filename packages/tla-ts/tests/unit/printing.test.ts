@@ -549,6 +549,27 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts a function that a set literal holding a lazy function compares as it prints, as TLC's compareTo normalizes both sides", async () => {
+    const body = [
+      'ASSUME LET G == ("b" :> 1 @@ "a" :> 2) IN PrintT(ToString({[k \\in {} |-> 0], G})) /\\ PrintT(ToString(G))',
+      'ASSUME LET G == ("b" :> 1 @@ "a" :> 2) IN PrintT(ToString({G, [k \\in {} |-> 0]})) /\\ PrintT(ToString(G))',
+      'ASSUME LET G == ("b" :> 1 @@ "a" :> 2) IN PrintT(ToString({G, ("d" :> 1 @@ "c" :> 2)})) /\\ PrintT(ToString(G))',
+      'ASSUME <<{[k \\in {} |-> 0], ("b" :> 1 @@ "a" :> 2)}>>[3] = 0',
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [
+        '"{<<>>, [a |-> 2, b |-> 1]}"',
+        '"[a |-> 2, b |-> 1]"',
+        '"{<<>>, [a |-> 2, b |-> 1]}"',
+        '"[a |-> 2, b |-> 1]"',
+        '"{[a |-> 2, b |-> 1], [d |-> 1, c |-> 2]}"',
+        '"[a |-> 2, b |-> 1]"',
+      ],
+      "Attempted to access index 3 of tuple\n<<{<<>>, [a |-> 2, b |-> 1]}>>\nwhich is out of bounds.",
+    ]);
+  });
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],

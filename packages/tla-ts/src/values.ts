@@ -530,7 +530,7 @@ export const createWrittenRecord = (
   return setWrittenOrder(createSortedRecord(names, range), writtenNames);
 };
 
-// TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place.
+// TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place, and compareTo and equals normalize both sides once they convert the other.
 const forgetOwnWrittenOrder = (value: Value) => {
   if (typeof value === "object" && value.kind === "Function") {
     value.writtenKeys = undefined;
@@ -1557,6 +1557,8 @@ const compareTlcFunctions = (
     if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
     throw createAttemptError(describeFunctionComparison, isEquality, left, right);
   }
+  forgetOwnWrittenOrder(left);
+  forgetOwnWrittenOrder(right);
   if (functionValue.range.length !== other.range.length)
     return functionValue.range.length - other.range.length;
   const compareRanges = () => compareElementsLikeTlc(functionValue.range, other.range, isEquality);
@@ -1621,6 +1623,7 @@ const compareFunctionLikeTlc = (
       if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
       throw createAttemptError(describeRecordComparison, isEquality, left, right);
     }
+    forgetOwnWrittenOrder(left);
     return (
       functionValue.domain.length - record.domain.length ||
       compareElementsLikeTlc(functionValue.domain, record.domain, isEquality) ||
