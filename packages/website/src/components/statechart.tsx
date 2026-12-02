@@ -705,29 +705,57 @@ const StatechartMinimap = () => {
   );
 };
 
-const SKELETON_ROWS = [["w-36"], ["w-32", "w-40"], ["w-36", "w-28", "w-36"]];
+const SKELETON_WIDTHS = [132, 156, 116];
 
 const StatechartSkeleton = () => (
-  <div role="status" className="grid size-full place-items-center">
+  <div role="status" className="relative grid size-full place-items-center">
     <span className="sr-only">Checking…</span>
-    <div
+    <svg
       aria-hidden
-      className="flex animate-pulse flex-col items-center gap-16 transition-opacity delay-150 duration-150 ease-out motion-reduce:animate-none starting:opacity-0"
+      width={156}
+      height={276}
+      className="animate-pulse overflow-visible transition-opacity delay-150 duration-150 ease-out motion-reduce:animate-none starting:opacity-0"
     >
-      {SKELETON_ROWS.map((row, rowIndex) => (
-        <div key={rowIndex} className="flex gap-11">
-          {row.map((width, index) => (
-            <span
-              key={index}
-              className={cn("relative flex h-9 items-center rounded-lg border bg-card px-3", width)}
-            >
-              {rowIndex > 0 && <span className="absolute -top-16 left-1/2 h-16 w-px bg-input" />}
-              <span className="h-2 w-2/3 rounded-sm bg-border" />
-            </span>
-          ))}
-        </div>
+      <g className="fill-input stroke-input">
+        <circle cx={78} cy={0} r={4} className="stroke-none" />
+        <path d="M78,4V17" className="fill-none stroke-[1.5]" />
+        <path d="M73.5,17h9l-4.5,7z" className="stroke-none" />
+      </g>
+      {SKELETON_WIDTHS.map((width, index) => (
+        <g key={index} transform={`translate(0,${24 + index * 108})`}>
+          {index > 0 && (
+            <g className="fill-input stroke-input">
+              <path d="M78,-72V-7" strokeLinecap="round" className="fill-none stroke-[1.5]" />
+              <path d="M73.5,-7h9l-4.5,7z" className="stroke-none" />
+              <rect x={50} y={-48} width={56} height={16} className="fill-background stroke-none" />
+              <rect
+                x={56}
+                y={-44}
+                width={44}
+                height={8}
+                rx={2}
+                className="fill-border stroke-none"
+              />
+            </g>
+          )}
+          <rect
+            x={78 - width / 2}
+            width={width}
+            height={36}
+            rx={8}
+            className="fill-card stroke-border"
+          />
+          <rect
+            x={90 - width / 2}
+            y={14}
+            width={width * 0.6}
+            height={8}
+            rx={2}
+            className="fill-border"
+          />
+        </g>
       ))}
-    </div>
+    </svg>
   </div>
 );
 
