@@ -586,8 +586,6 @@ const TLC_REPORTS = [
       "Trace exploration spec path: ./UnfingerprintedImpliedAction_TTrace__.tla",
     ],
   ],
-  ["UnfingerprintedFairness", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
-  ["UnfingerprintedLiveAction", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
   [
     "UnfingerprintedProduct",
     75,
@@ -867,6 +865,96 @@ describe("the CLI reports results like TLC", () => {
     const result = runCli("cli-output", name);
     expect(result.status).toBe(code);
     expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
+  });
+
+  it.each([
+    ["UnfingerprintedFairness", "0", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
+    ["UnfingerprintedLiveAction", "0", 255, UNFINGERPRINTED_LIVE_SUBSCRIPT],
+    [
+      "UnfingerprintedLiveAction",
+      "5",
+      75,
+      [
+        ...UNFINGERPRINTED_LIVE_SUBSCRIPT.slice(0, 15),
+        "Error: TLC was unable to fingerprint.",
+        "",
+        "Fingerprint Stack Trace:",
+        "0) line 7, col 20 to line 7, col 22 of module UnfingerprintedLiveAction",
+        "",
+        "Reason:",
+        "Attempted to check equality of the set {1} with the value:",
+        "0",
+        "3 states generated, 3 distinct states found, 2 states left on queue.",
+        "The depth of the complete state graph search is 2.",
+        "Finished in _ at (_)",
+      ],
+    ],
+  ])(
+    "reports %s at fingerprint index %s, which orders the successors the replay of its failed liveness check compares",
+    (name, index, code, lines) => {
+      const result = runCli("cli-output", name, ["-fp", index]);
+      expect(result.status).toBe(code);
+      expect(getSteadyLines(result.stdout)).toEqual([...lines, ""]);
+    },
+  );
+
+  it("reports the FingerprintException of the replay after a failed liveness check prints its call stack and trace", () => {
+    const result = runCli("cli-output", "UnfingerprintedLiveReplay", [
+      "-fp",
+      "0",
+      "-noGenerateSpecTE",
+    ]);
+    expect(result.status).toBe(75);
+    expect(getSteadyLines(result.stdout)).toEqual([
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 2 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: The error occurred when TLC was evaluating the nested",
+      "expressions at the following positions:",
+      "0. Line 10, column 39 to line 10, column 42 in UnfingerprintedLiveReplay",
+      "1. Line 9, column 9 to line 9, column 22 in UnfingerprintedLiveReplay",
+      "2. Line 9, column 9 to line 9, column 16 in UnfingerprintedLiveReplay",
+      "3. Line 9, column 15 to line 9, column 16 in UnfingerprintedLiveReplay",
+      "4. Line 7, column 7 to line 7, column 209 in UnfingerprintedLiveReplay",
+      "5. Line 7, column 37 to line 7, column 209 in UnfingerprintedLiveReplay",
+      "6. Line 7, column 37 to line 7, column 190 in UnfingerprintedLiveReplay",
+      "7. Line 7, column 37 to line 7, column 151 in UnfingerprintedLiveReplay",
+      "8. Line 7, column 60 to line 7, column 151 in UnfingerprintedLiveReplay",
+      "",
+      "",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ": Attempted to check equality of the function <<>> with the value:",
+      "{1}",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "/\\ a = [q |-> {1}, p |-> 2]",
+      "/\\ b = {1, 2}",
+      '/\\ c = "a"',
+      "/\\ n = 0",
+      "",
+      "State 2: <A1 line 6, col 37 to line 6, col 99 of module UnfingerprintedLiveReplay>",
+      "/\\ a = [q |-> {1}, p |-> 2]",
+      "/\\ b = {1}",
+      '/\\ c = "a"',
+      "/\\ n = 1",
+      "",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "0) line 8, col 96 to line 8, col 99 of module UnfingerprintedLiveReplay",
+      "",
+      "Reason:",
+      "Attempted to check equality of the function <<>> with the value:",
+      "{1}",
+      "37 states generated, 7 distinct states found, 5 states left on queue.",
+      "The depth of the complete state graph search is 3.",
+      "Finished in _ at (_)",
+      "",
+    ]);
   });
 
   it.each([
@@ -1962,6 +2050,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedFairness.tla with UnfingerprintedFairness.cfg",
       "Checking UnfingerprintedImpliedAction.tla with UnfingerprintedImpliedAction.cfg",
       "Checking UnfingerprintedLiveAction.tla with UnfingerprintedLiveAction.cfg",
+      "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",

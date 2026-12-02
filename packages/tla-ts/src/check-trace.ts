@@ -173,7 +173,7 @@ export const createTraceBuilder = (context: TraceContext) => {
           isSeeding ? runtime.getRandom() : getFingerprintState(state),
         ).lines;
   // TLC's ModelChecker#printTraceAndStop reports the error StatePrinter throws as it fingerprints the step it prints.
-  const getPrintedFingerprint = (state: Value[], level: number) =>
+  const getStateFingerprint = (state: Value[], level: number) =>
     captureAtState(state, level, () => {
       try {
         fingerprintModelState(getFingerprintState(state));
@@ -310,41 +310,57 @@ export const createTraceBuilder = (context: TraceContext) => {
       };
     });
     const lastAliases = isAliasedInTurn && isLasso ? [getAlias(alias, last)] : [];
+    const inTurnAliases = isAliasedInTurn
+      ? [
+          ...prefixAliases,
+          ...knownActions.flatMap((step) => (step.aliased ? [step.aliased] : [])),
+          ...lastAliases,
+        ]
+      : undefined;
     const stepActions = [...prefixActions, ...knownActions];
     const outputs = stepActions.map((step) => step.lines);
     const failed = stepActions[last].result.error;
-    const getViewOutputs = (step: Successor, position: number) => ({
-      rebuilt:
+    // TLC's StatePrinter fingerprints the state it prints. With an ALIAS, that state binds each variable to the alias's field of its name, and StatePrinter skips it unless the fields name every variable.
+    const getPrintedFingerprint = (position: number) => {
+      if (!isPrintFingerprinted || (position === 0 && rebuilt > 0)) {
+        return { error: undefined, lines: [] };
+      }
+      const state = steps[position].state;
+      const aliased = inTurnAliases?.[position].result;
+      if (
+        aliased !== undefined &&
+        !environment.variables.every((name) => Object.hasOwn(aliased, name))
+      ) {
+        return { error: undefined, lines: [] };
+      }
+      const printedState =
+        aliased === undefined ? state : environment.variables.map((name) => aliased[name]);
+      const fingerprinted = getStateFingerprint(printedState, position + 1);
+      return {
+        // Deviation from TLC: a VIEW that fails on the alias's values stops TLC's trace, where tla-ts prints the rest.
+        error: isSameState(printedState, state) ? fingerprinted.result : undefined,
+        lines: fingerprinted.lines,
+      };
+    };
+    const viewOutputs = (failed ? steps.slice(0, last) : steps).map((_step, position) => {
+      const rebuiltOutput =
         isPrintFingerprinted && position === rebuilt && rebuilt > 0
-          ? getViewOutput(step.state, position + 1)
-          : [],
-      printed:
-        isPrintFingerprinted && (position > 0 || rebuilt === 0)
-          ? getViewOutput(step.state, position + 1)
-          : [],
+          ? getViewOutput(steps[position].state, position + 1)
+          : [];
+      const fingerprinted = getPrintedFingerprint(position);
+      return { rebuilt: rebuiltOutput, printed: fingerprinted.lines, error: fingerprinted.error };
     });
-    const prefixViewOutputs = steps.slice(0, last).map(getViewOutputs);
-    const fingerprinted =
-      !failed && known === 2 && traceOptions.isRebuildFailureKept
-        ? getPrintedFingerprint(steps[last].state, last + 1)
-        : undefined;
+    const printFailure =
+      known === 2 && traceOptions.isRebuildFailureKept ? viewOutputs[last]?.error : undefined;
     const traceFailure = failed
       ? getTraceFailure(failed, outputs[last])
-      : fingerprinted?.result &&
-        getTraceFailure(fingerprinted.result, [
+      : printFailure &&
+        getTraceFailure(printFailure, [
           ...outputs[last],
           ...(knownActions[knownActions.length - 1].aliased?.lines ?? []),
-          ...fingerprinted.lines,
+          ...viewOutputs[last].printed,
         ]);
     const printed = traceFailure ? steps.slice(0, last) : steps;
-    const viewOutputs = traceFailure
-      ? prefixViewOutputs
-      : [
-          ...prefixViewOutputs,
-          fingerprinted
-            ? { rebuilt: [], printed: fingerprinted.lines }
-            : getViewOutputs(steps[last], last),
-        ];
     // Deviation from TLC: Worker#doPostCondition rebuilds the states it doesn't read from the trace file with no worker id, so Trace in their alias fails with an ArrayIndexOutOfBoundsException.
     const writtenEnd = known === 2 && !traceOptions.isSuccessorWritten ? last - 1 : last;
     const getAliases = (isPostcondition = false) =>
@@ -357,16 +373,12 @@ export const createTraceBuilder = (context: TraceContext) => {
               isPostcondition && context.isTraceRebuilt && position > 0 && position < writtenEnd,
             ),
           );
-    const aliases = isAliasedInTurn
-      ? [
-          ...prefixAliases,
-          ...knownActions.flatMap((step) => (step.aliased ? [step.aliased] : [])),
-          ...lastAliases,
-        ]
-      : getAliases();
+    const aliases = inTurnAliases ?? getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
     // Deviation from TLC: it misses a random initial state here and skips the postcondition.
     const seedPosition = alias === undefined ? last - 1 : last;
+    // TLCTrace#getTrace reseeds from the state its loop leaves current, which is the one printTrace left when the trace has one step.
+    const reseedPosition = last > 1 ? last - 2 : seedPosition;
     const rebuiltOutput = isRebuiltAgain
       ? [
           getViewOutput(steps[seedPosition].state, seedPosition + 1, true),
@@ -375,7 +387,7 @@ export const createTraceBuilder = (context: TraceContext) => {
             ...steps
               .slice(1, last)
               .map((_step, position) => findPositionAction(position + 1).lines),
-            getViewOutput(steps[Math.max(last - 2, 0)].state, Math.max(last - 1, 1), true),
+            getViewOutput(steps[reseedPosition].state, reseedPosition + 1, true),
           ]),
           findPositionAction(last, known === 2, true).lines,
         ].flat()

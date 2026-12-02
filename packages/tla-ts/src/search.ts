@@ -942,6 +942,7 @@ export interface Search {
   getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
   getViewState: (state: Value[]) => Value[];
   getViewFingerprint: (viewState: Value[]) => bigint;
+  toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
   isSymmetric: boolean;
@@ -1789,7 +1790,6 @@ export const createSearch = (
       : setViewText(record, () => getViewText(view.expression, state));
   };
   runtime.toRecord = toRecord;
-  // Deviation from TLC: StatePrinter fingerprints the alias it prints, so a VIEW that fails on the alias's values crashes TLC.
   const getStateRecord = (state: State) =>
     toRecord(state.map((value) => value ?? createModelValue("null")));
   const getAliasRecord = (
@@ -1978,6 +1978,10 @@ export const createSearch = (
         : getViewState(state, viewEnvironment),
     getViewState,
     getViewFingerprint,
+    toTlcFingerprint: (fingerprintState) =>
+      isFingerprintedLikeTlc
+        ? BigInt(String(fingerprintState[0]))
+        : getViewFingerprint(fingerprintState),
     findViolatedInvariant: (state, parent) => {
       const violated =
         coverage === undefined

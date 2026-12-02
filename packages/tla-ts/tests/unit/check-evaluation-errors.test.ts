@@ -248,6 +248,32 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    [
+      "the value of a variable",
+      'VARIABLES n, a, b, c\nvars == <<n, a, b, c>>\nInit == n = 0 /\\ a = 0 /\\ b = {1, 2} /\\ c = <<0, "a">>\nA1 == n < 2 /\\ n\' = n + 1 /\\ a\' = (IF (CASE 2 = 0 -> a [] 2 = 1 -> 1 [] OTHER -> 0) > (n * c[1]) THEN (CASE 2 = 0 -> a [] 2 = 1 -> 1 [] OTHER -> 0) ELSE (n * c[1])) /\\ b\' = {k \\in b : k > 1} /\\ c\' = <<c[1], (IF c[2] = "a" THEN "b" ELSE "a")>>\nA2 == \\E i \\in 0..2 : n < 2 /\\ n\' = n + 1 /\\ a\' = ((1 + 0) - (IF i > n THEN i ELSE n)) /\\ b\' = (b \\cup {n}) /\\ c\' = <<c[1], (IF c[2] = "a" THEN "b" ELSE "a")>>\nA3 == n < 2 /\\ n\' = n + 1 /\\ a\' = (a - c[1]) /\\ c\' = (IF n = 1 THEN <<c[1], c[1]>> ELSE c) /\\ UNCHANGED <<b>>\nNext == A1 \\/ A2 \\/ A3\nSpec == Init /\\ [][Next]_vars /\\ SF_vars(Next) /\\ WF_<<n, a>>(A3)\nProp1 == [][((0 + a) < (Cardinality(b) * 2)) => ((0 + a) < (Cardinality(b) * 2))\']_n\nProp2 == ((c[1] < Cardinality(b)) ~> ((CHOOSE k1 \\in 0..3 : k1 >= (Cardinality(b)) % 4) = (Cardinality(b) - 3)))',
+      'Attempted to check equality of integer 0 with non-integer:\n"a"',
+    ],
+    [
+      "a field of a variable",
+      "VARIABLES n, a, b, c\nvars == <<n, a, b, c>>\nInit == n = 0 /\\ a = [q |-> {1}, p |-> 2] /\\ b = {1, 2} /\\ c = \"a\"\nA1 == \\E i \\in 0..2, j \\in {0, 2} : n < 4 /\\ n' = n + 1 /\\ b' = (b \\cap 0..1) /\\ UNCHANGED <<a, c>>\nA2 == \\E i \\in 0..2, j \\in {0, 2} : n < 4 /\\ n' = n + 1 /\\ a' = [a EXCEPT !.q = (IF Cardinality(a.q) > 1 THEN {} ELSE a.q \\cup {(Cardinality(b)) % 3})] /\\ c' = (IF c = \"a\" THEN \"b\" ELSE \"a\") /\\ UNCHANGED <<b>>\nA3 == \\E i \\in 0..2, j \\in {0, 2} : n < 4 /\\ n' = n + 1 /\\ a' = (IF n = 1 THEN [a EXCEPT !.q = <<>>] ELSE [a EXCEPT !.p = (Cardinality(b)) % 4]) /\\ b' = {(k + 1) % 6 : k \\in b} /\\ UNCHANGED <<c>>\nNext == A1 \\/ A2 \\/ A3\nSpec == Init /\\ [][Next]_vars /\\ SF_n(Next)\nProp1 == ((n = 0) ~> (n > 0))\nProp2 == []<>(n > 2)",
+      "Attempted to check equality of the function <<>> with the value:\n{1}",
+    ],
+  ])(
+    "reports the FingerprintException of comparing %s as TLC replays a step that fails its liveness check into a new SetOfStates",
+    async (_kind, definitions, reason) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences, FiniteSets, TLC\n${definitions}\n====`,
+        config: "SPECIFICATION Spec\nPROPERTY Prop1 Prop2\nCHECK_DEADLOCK FALSE",
+      });
+      expect([
+        result.failure?.exitCode,
+        result.failure?.fingerprint?.reason,
+        result.failure?.fingerprint?.sources.map((source) => source.kind),
+      ]).toEqual([75, reason, ["Tuple"]]);
+    },
+  );
+
+  it.each([
     ["\\E n \\in ({1} \\cup 2) : x' = n", ["Apply"]],
     ["x' = x /\\ \\A n \\in ({1} \\cup 2) : TRUE", ["Apply"]],
     ["x' = CHOOSE n \\in ({1} \\cup 2) : TRUE", ["Apply"]],
@@ -1579,6 +1605,40 @@ describe("evaluation errors match TLC", () => {
       ]).toEqual([states, output]);
     },
   );
+
+  it("prints a successor whose VIEW fails when the alias binds no variable, as TLC's StatePrinter then skips its fingerprint", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nView == <<PrintT(<<"view", x>>), x, IF x = 2 THEN Pow2[8] ELSE 0>>\nAlias == [next |-> x', p |-> PrintT(<<"alias", x, x'>>)]\n====`,
+      config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+      onPrint: () => {},
+    });
+    expect([
+      result.failure?.trace.map((step) => [formatValue(step.state.next), step.aliasOutput]),
+      result.failure?.traceFailure,
+    ]).toEqual([
+      [
+        ["1", ['<<"alias", 0, 1>>']],
+        ["2", ['<<"alias", 1, 2>>']],
+        ["2", ['<<"alias", 2, 2>>']],
+      ],
+      undefined,
+    ]);
+  });
+
+  it("stops the trace at a successor whose VIEW fails on the equal values its alias rebuilds, as TLC's StatePrinter fingerprints them", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE s\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == s = {0}\nNext == Cardinality(s) < 3 /\\ s' = s \\cup {Cardinality(s)}\nView == <<PrintT(<<"view", s>>), s, IF Cardinality(s) = 3 THEN Pow2[8] ELSE 0>>\nAlias == [s |-> {e : e \\in s}]\n====`,
+      config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+      onPrint: () => {},
+    });
+    expect([
+      result.failure?.trace.map((step) => formatValue(step.state.s)),
+      result.failure?.traceFailure?.message,
+    ]).toEqual([
+      ["{0}", "{0, 1}"],
+      expect.stringContaining("to argument 8, which is not in the domain of the function."),
+    ]);
+  });
 
   it.each([
     ["VIEW", 'View == <<PrintT(<<"view", x>>), Fails(x)>>', "", ['<<"view", 0>>', '<<"view", 1>>']],

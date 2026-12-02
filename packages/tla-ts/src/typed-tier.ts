@@ -1754,6 +1754,13 @@ interface Frame {
   substitutions?: ReadonlyMap<Expression, Binding>;
   stateFunctions?: StateFunctionBindings[];
   isInit?: boolean;
+  loop?: Loop;
+}
+
+interface Loop {
+  outer: ReadonlySet<Binding>;
+  names: LazyDefinition[];
+  parent: Loop | undefined;
 }
 
 interface SetLoop {
@@ -1805,6 +1812,12 @@ const getDeclarations = (definitions: LazyDefinition[]) =>
   definitions
     .map((item) => `let ${item.name}; const ${item.name}f = () => ${item.value.emit()};`)
     .join(" ");
+
+const getDeclarationHeader = (program: Program, definitions: LazyDefinition[]) => {
+  if (definitions.length === 0) return "";
+  const pass = getName(program, "o");
+  return `for (let ${definitions.map((item) => `${item.name}, ${item.name}f = () => ${item.value.emit()}`).join(", ")}, ${pass} = true; ${pass}; ${pass} = false) `;
+};
 
 const isBuiltin = (program: Program, frame: Frame, operator: string, name: string) =>
   getBuiltinName(operator, program.environment) === name && !frame.scope.has(operator);
@@ -1909,7 +1922,11 @@ const compileRecursion = (
   );
   const body = inline(program, definition, () =>
     expectType(
-      compileValue(program, definition.body, { ...frame, scope: bodyScope }),
+      compileValue(program, definition.body, {
+        ...frame,
+        scope: bodyScope,
+        loop: isHoisted ? undefined : frame.loop,
+      }),
       recursion.result,
     ),
   );
@@ -2301,7 +2318,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
       const bound = shared.bindings.get(definition);
       if (bound) return bound;
       const value = inline(program, definition, () =>
-        compileValue(program, definition.body, { ...frame, scope: new Map() }),
+        compileValue(program, definition.body, { ...frame, scope: new Map(), loop: undefined }),
       );
       const innerName = getName(program, "l");
       shared.names.push({ name: innerName, value });
@@ -2551,12 +2568,19 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   const table =
     setExpression.kind === "Apply" ? compileTable(program, setExpression, frame) : undefined;
   if (table) return getSetBound(program, table, true);
+  const names: LazyDefinition[] = [];
   const expansion =
-    setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame) : undefined;
+    setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame, names) : undefined;
   if (expansion) {
-    return inline(program, expansion.definition, () =>
+    const loop = inline(program, expansion.definition, () =>
       compileBound(program, expansion.definition.body, { ...frame, scope: expansion.scope }),
     );
+    return names.length === 0
+      ? loop
+      : {
+          ...loop,
+          header: (name) => `${getDeclarationHeader(program, names)}${loop.header(name)}`,
+        };
   }
   // TLC enumerates a set of records with its fields in TLC's order of names, the last one varying fastest.
   if (setExpression.kind === "RecordSet") {
@@ -2694,7 +2718,101 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       isBounded: false,
     };
   }
-  return getSetBound(program, compileValue(program, setExpression, frame), true);
+  const target = getInvariantLoop(program, setExpression, frame);
+  if (!target) return getSetBound(program, compileValue(program, setExpression, frame), true);
+  const value = compileValue(program, setExpression, {
+    ...frame,
+    scope: getByNameScope(frame.scope, target.outer, new Map()),
+    loop: target.parent,
+  });
+  const name = getName(program, "l");
+  target.names.push({ name, value });
+  return getSetBound(program, { type: value.type, emit: () => getLazyCode(name) }, true);
+};
+
+const getInvariantLoop = (program: Program, expression: Expression, frame: Frame) => {
+  if (
+    expression.kind === "FunctionApplication" ||
+    expression.kind === "FieldAccess" ||
+    (expression.kind === "Identifier" && frame.scope.get(expression.name)?.kind !== "Operator") ||
+    frame.isEnumerated ||
+    frame.isInit ||
+    frame.isNext ||
+    frame.isCompiledTwice ||
+    (frame.substitutions?.size ?? 0) > 0
+  ) {
+    return undefined;
+  }
+  let target: Loop | undefined;
+  for (
+    let loop = frame.loop;
+    loop && isLoopInvariant(program, expression, frame.scope, loop.outer, new Set());
+    loop = loop.parent
+  ) {
+    target = loop;
+  }
+  return target;
+};
+
+const isLoopInvariant = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  outer: ReadonlySet<Binding>,
+  visited: Set<Binding>,
+): boolean => {
+  const visit = (inner: Expression): boolean => {
+    if (inner.kind === "ExceptAt" || inner.kind === "Subexpression" || inner.kind === "Selection") {
+      return false;
+    }
+    const name = getReferencedName(inner);
+    const binding = name === undefined ? undefined : scope.get(name);
+    if (
+      binding &&
+      !visited.has(binding) &&
+      (binding.kind === "Operator" || (!outer.has(binding) && binding.constant === undefined))
+    ) {
+      visited.add(binding);
+      const source = binding.kind === "Operator" ? binding : binding.source;
+      if (
+        !source ||
+        !isLoopInvariant(program, source.definition.body, source.scope, outer, visited)
+      ) {
+        return false;
+      }
+    }
+    return getChildren(inner).every(visit);
+  };
+  return (
+    visit(expression) &&
+    !isExpressionImpure([expression], program.environment, "reevaluated") &&
+    !isAction(program, expression, scope)
+  );
+};
+
+const getByNameScope = (
+  scope: TierScope,
+  outer: ReadonlySet<Binding>,
+  converted: Map<TierScope, TierScope>,
+): TierScope => {
+  const known = converted.get(scope);
+  if (known) return known;
+  const result = new Map<string, Binding>();
+  converted.set(scope, result);
+  for (const [name, binding] of scope) {
+    const source = binding.kind === "Operator" ? binding : binding.source;
+    result.set(
+      name,
+      outer.has(binding) || !source || (binding.kind === "Code" && binding.constant !== undefined)
+        ? binding
+        : {
+            kind: "Operator",
+            definition: source.definition,
+            scope: getByNameScope(source.scope, outer, converted),
+          },
+    );
+  }
+  return result;
 };
 
 const getIndexedLoop = (program: Program, name: string, array: string) => {
@@ -2868,9 +2986,10 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     });
     return bindPattern(program, current, pattern.names, element, loop.element, name);
   }, frame.scope);
+  const loop: Loop = { outer: new Set(frame.scope.values()), names: [], parent: frame.loop };
   const getHeaders = () =>
-    (isFirstFastest ? loops.toReversed() : loops).map((loop) => loop.header(loop.name)).join(" ");
-  return { scope, loops, getHeaders };
+    `${getDeclarationHeader(program, loop.names)}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
+  return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
 const bindPattern = (
@@ -2900,9 +3019,7 @@ const compileQuantifier = (
   frame: Frame,
 ): Compiled => {
   const bounds = compileBounds(program, expression.bounds, frame);
-  const body = expectBool(
-    compileValue(program, expression.body, { ...frame, scope: bounds.scope }),
-  );
+  const body = expectBool(compileValue(program, expression.body, bounds.frame));
   const isForall = expression.kind === "Forall";
   return {
     type: createBool(),
@@ -4928,9 +5045,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         [{ pattern: expression.pattern, set: expression.set }],
         frame,
       );
-      const predicate = expectBool(
-        compileValue(program, expression.body, { ...frame, scope: bounds.scope }),
-      );
+      const predicate = expectBool(compileValue(program, expression.body, bounds.frame));
       const stop = isUniformPredicate(expression.pattern, expression.body, program.environment)
         ? " else return H.deopt();"
         : "";
@@ -4967,9 +5082,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     case "SetFilter": {
       const bounds = compileBounds(program, [expression.bound], frame);
       const loop = bounds.loops[0];
-      const predicate = expectBool(
-        compileValue(program, expression.predicate, { ...frame, scope: bounds.scope }),
-      );
+      const predicate = expectBool(compileValue(program, expression.predicate, bounds.frame));
       const result = getName(program, "r");
       const stop = isUniformPredicate(
         expression.bound.pattern,
@@ -4989,10 +5102,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     case "SetMap": {
       const bounds = compileBounds(program, expression.bounds, frame);
-      const element = compileValue(program, expression.expression, {
-        ...frame,
-        scope: bounds.scope,
-      });
+      const element = compileValue(program, expression.expression, bounds.frame);
       const result = getName(program, "r");
       const isBounded = bounds.loops.length === 1 && bounds.loops[0].isBounded;
       const type: SetType = { kind: "Set", element: element.type };
@@ -5760,6 +5870,7 @@ interface Pending {
   scope: TierScope;
   inlining: Definition[];
   variables?: string[];
+  stateFunctions?: StateFunctionBindings[];
 }
 
 type StepMode = "Next" | "Enabled" | "Init";
@@ -5783,6 +5894,7 @@ const getStepFrame = (
         primed,
         variables: item.variables ?? getVariableCodes(program),
         isNext: false,
+        stateFunctions: item.stateFunctions,
       };
 
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
@@ -5851,6 +5963,7 @@ const compileStep = (
           scope,
           inlining,
           variables: first.variables,
+          stateFunctions: first.stateFunctions,
         })),
         ...rest,
       ],
@@ -8068,6 +8181,11 @@ const compileSpec = (
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
   const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
+  const nextFunctions: StateFunctionBindings = {
+    variables: getVariableCodes(program),
+    names: [],
+    bindings: new Map(),
+  };
   const next = (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
     compileStep(
       program,
@@ -8076,6 +8194,7 @@ const compileSpec = (
           expression: action.expression,
           scope: getCheckScope(program, action.scope),
           inlining: [],
+          stateFunctions: [nextFunctions],
         },
       ],
       unprimed,
@@ -8419,7 +8538,8 @@ const compileSpec = (
       }
       n = W.start + m;`;
   const initCode = init?.();
-  const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveStep = getName(program, "s");
