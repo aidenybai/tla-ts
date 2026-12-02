@@ -34,7 +34,7 @@ import { Statechart } from "./statechart";
 import { Tour, type TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Verdict } from "./verdict";
 
 const VIEWS = ["typescript", "tla", "statechart"] as const;
@@ -366,8 +366,6 @@ const ExampleHint = () => {
   );
 };
 
-const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
-
 interface ChartProps {
   search: Search;
   colors: Record<string, string>;
@@ -515,25 +513,24 @@ const ExampleSource = (props: SourceProps) => {
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
-            <ToggleGroup.Root
+            <TabsList
               label="View"
               value={state.view}
-              isDisabled={state.isRunning}
               onValueChange={(value) =>
                 state.setView(VIEWS.find((view) => view === value) ?? "typescript")
               }
-              className="mr-1 -ml-1.5 rounded-lg"
+              className="mr-1 -ml-1.5"
             >
-              <ToggleGroup.Item value="typescript" className={VIEW_ITEM_CLASS_NAME}>
+              <TabsTrigger value="typescript" isDisabled={state.isRunning}>
                 TypeScript
-              </ToggleGroup.Item>
-              <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
+              </TabsTrigger>
+              <TabsTrigger value="tla" isDisabled={state.isRunning}>
                 TLA+
-              </ToggleGroup.Item>
-              <ToggleGroup.Item value="statechart" className={VIEW_ITEM_CLASS_NAME}>
+              </TabsTrigger>
+              <TabsTrigger value="statechart" isDisabled={state.isRunning}>
                 Statechart
-              </ToggleGroup.Item>
-            </ToggleGroup.Root>
+              </TabsTrigger>
+            </TabsList>
             {state.result && <Verdict result={state.result} />}
           </output>
           <Code.Run
@@ -598,10 +595,11 @@ const ExamplePreview = () => {
       )}
     >
       <Button
+        variant="ghost"
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs not-disabled:active:scale-none max-sm:hidden",
+          "w-full justify-between gap-3 rounded-none text-xs not-disabled:active:before:scale-100 max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >

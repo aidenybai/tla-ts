@@ -1,7 +1,7 @@
 import { ArrowCounterClockwise, Play } from "@phosphor-icons/react";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
-import { Spinner } from "./spinner";
+import { Spinner } from "@/components/ui/spinner";
 
 const HIDDEN = { opacity: 0, scale: 0.5, filter: "blur(4px)" };
 
@@ -23,6 +23,7 @@ export const RunIcon = (props: RunIconProps) => {
         animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
         exit={HIDDEN}
         transition={{ type: "spring", duration: 0.3, bounce: 0 }}
+        data-icon="inline-start"
         className="flex size-4 items-center justify-center"
       >
         {props.isRunning ? (

@@ -11,31 +11,24 @@ import { useTheme } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad/;
 
 const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) document.currentScript.previousElementSibling.querySelector("kbd").textContent = "Ctrl ↵";`;
 
-const MODE_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
-
 const PlaygroundMode = () => {
   const mode = usePlaygroundView((view) => view.mode);
   const setMode = usePlaygroundView((view) => view.setMode);
   return (
-    <ToggleGroup.Root
+    <TabsList
       label="View"
       value={mode}
       onValueChange={(value) => setMode(value === "statechart" ? "statechart" : "code")}
-      className="rounded-lg"
     >
-      <ToggleGroup.Item value="code" className={MODE_ITEM_CLASS_NAME}>
-        Code
-      </ToggleGroup.Item>
-      <ToggleGroup.Item value="statechart" className={MODE_ITEM_CLASS_NAME}>
-        Statechart
-      </ToggleGroup.Item>
-    </ToggleGroup.Root>
+      <TabsTrigger value="code">Code</TabsTrigger>
+      <TabsTrigger value="statechart">Statechart</TabsTrigger>
+    </TabsList>
   );
 };
 
@@ -91,7 +84,7 @@ export const PlaygroundFiles = () => {
   const isHydrated = useIsHydrated();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className={cn(buttonVariants(), "min-w-0 shrink pr-2 text-foreground")}>
+      <DropdownMenu.Trigger className={cn(buttonVariants(), "min-w-0 shrink pe-2")}>
         <span suppressHydrationWarning className="truncate">
           {playground.fileName}
         </span>
@@ -125,7 +118,6 @@ export const PlaygroundRun = () => {
         aria-disabled={playground.isRunning}
         variant={playground.isRunning ? "outline" : "success"}
         onClick={playground.run}
-        className="pl-2"
       >
         <RunIcon isRunning={playground.isRunning} isDone={false} />
         Run
