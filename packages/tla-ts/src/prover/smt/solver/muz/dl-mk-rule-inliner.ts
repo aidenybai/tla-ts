@@ -46,15 +46,15 @@ export class RuleUnifier {
     const head = assign(manager, -1, this.subst.apply(target.head, 0, this.deltas));
     const tail = new RefVector(manager);
     const isNegated: boolean[] = [];
-    target.tail.forEach((literal, index) => {
-      if (index === tailIndex) return;
-      tail.push(this.subst.apply(literal, 0, this.deltas));
+    for (let index = 0; index < target.tail.length; index++) {
+      if (index === tailIndex) continue;
+      tail.push(this.subst.apply(target.tail[index], 0, this.deltas));
       isNegated.push(target.isNegated[index]);
-    });
-    source.tail.forEach((literal, index) => {
-      tail.push(this.subst.apply(literal, 1, this.deltas));
+    }
+    for (let index = 0; index < source.tail.length; index++) {
+      tail.push(this.subst.apply(source.tail[index], 1, this.deltas));
       isNegated.push(source.isNegated[index]);
-    });
+    }
     removeDuplicateTails(tail, isNegated);
     const ruleManager = this.context.ruleManager;
     const combined = ruleManager.assignRule(

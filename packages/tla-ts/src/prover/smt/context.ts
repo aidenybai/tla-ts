@@ -107,10 +107,7 @@ export const createPrinter = (declared: Map<string, Identifier>) => {
       if (token === "(") depth++;
       if (token === ")") {
         if (scopes.at(-1)?.depth === depth)
-          scopes
-            .pop()
-            ?.exits.toReversed()
-            .forEach((exit) => exit());
+          for (const exit of scopes.pop()?.exits.toReversed() ?? []) exit();
         depth--;
       }
       const name = renames.get(token)?.at(-1);

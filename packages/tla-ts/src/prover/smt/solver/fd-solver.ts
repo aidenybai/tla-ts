@@ -649,9 +649,8 @@ export class FdSolver {
       this.replay(qhead, flushed);
       this.state.qhead = fmls.forms.size;
     }
-    flushed.items.forEach((assumption, index) =>
-      this.coreReplace.insert(assumption, assumptions[index]),
-    );
+    for (let index = 0; index < flushed.items.length; index++)
+      this.coreReplace.insert(flushed.items[index], assumptions[index]);
     const converter = retainDefinitions(manager, this.trail.entries);
     releaseDefinitions(manager, this.converter);
     this.converter = converter;

@@ -521,9 +521,10 @@ export const buildCoverage = (
     }
     const body = expression && letBodies.get(expression);
     if (body) {
-      stack.forEach((outer) => {
+      for (let index = 0; index < stack.length; index++) {
+        const outer = stack[index];
         if (coverage.expressions[outer] === body) (coverage.lets[outer] ??= []).push(node);
-      });
+      }
     }
     if (definition?.kind === "Operator" && definition.isRecursive) {
       const outer = stack.findLast((item) => definitions[item] === definition);
@@ -631,16 +632,14 @@ export const buildCoverage = (
     const entered = getEnteredFrames(expression, frames);
     const parent = stack.at(-1) ?? -1;
     for (const frame of entered) {
-      frameSubstitutions
-        .get(frame)?.()
-        .forEach((substitution) => {
-          walk(substitution.replacement, locals);
-          const node = parent === -1 ? -1 : coverage.lastChild[parent];
-          if (node === -1 || coverage.expressions[node] !== substitution.replacement) return;
-          const root = coverage.roots[node];
-          const nodes = coverage.substitutionNodes.get(root) ?? new Map<Substitution, number>();
-          coverage.substitutionNodes.set(root, nodes.set(substitution, node));
-        });
+      for (const substitution of frameSubstitutions.get(frame)?.() ?? []) {
+        walk(substitution.replacement, locals);
+        const node = parent === -1 ? -1 : coverage.lastChild[parent];
+        if (node === -1 || coverage.expressions[node] !== substitution.replacement) continue;
+        const root = coverage.roots[node];
+        const nodes = coverage.substitutionNodes.get(root) ?? new Map<Substitution, number>();
+        coverage.substitutionNodes.set(root, nodes.set(substitution, node));
+      }
       frames.push(frame);
     }
     return entered.length;
@@ -918,12 +917,13 @@ export const buildCoverage = (
     return bindLocalDefinitions(scoped, undefined);
   };
 
-  coverage.relations.forEach((relation) => {
+  for (let index = 0; index < coverage.relations.length; index++) {
+    const relation = coverage.relations[index];
     applications.clear();
     stack.push(relation.node);
     walk(relation.expression, getScopeLocals(relation.scope));
     stack.pop();
-  });
+  }
 };
 
 const findChild = (coverage: Coverage, node: number, expression: Expression) =>

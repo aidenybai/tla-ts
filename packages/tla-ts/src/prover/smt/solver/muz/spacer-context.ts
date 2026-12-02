@@ -1333,12 +1333,13 @@ export class SpacerContext {
         return fixed;
       });
       const replace = new ExprSafeReplace(manager);
-      pt.sig.forEach((decl, index) =>
+      for (let index = 0; index < pt.sig.length; index++) {
+        const decl = pt.sig[index];
         replace.insert(
           this.spacerManager.constOf(decl),
           pin(manager, manager.mkVar(index, manager.funcDecls[decl].range)),
-        ),
-      );
+        );
+      }
       const property = replace.apply(pin(manager, rewriter.mkAnd(clauses)));
       replace.release();
       if (pt.sig.length === 0) model.registerConst(pt.head, property);

@@ -461,7 +461,8 @@ const unify = (left: Type, right: Type): void => {
       if (!other.isOpen && open.elements.length > other.elements.length) throw UNSUPPORTED;
       openTuple(other, open.elements.length);
       open.target = other;
-      open.elements.forEach((element, index) => unify(other.elements[index], element));
+      for (let index = 0; index < open.elements.length; index++)
+        unify(other.elements[index], open.elements[index]);
       return;
     }
     if (
@@ -476,7 +477,8 @@ const unify = (left: Type, right: Type): void => {
       shorter.target = longer;
       longer.minimum = Math.min(longer.minimum, shorter.minimum);
       longer.isNullable ||= shorter.isNullable;
-      shorter.elements.forEach((element, index) => unify(longer.elements[index], element));
+      for (let index = 0; index < shorter.elements.length; index++)
+        unify(longer.elements[index], shorter.elements[index]);
       return;
     }
     return unify(toSequence(leftType), toSequence(rightType));
@@ -614,9 +616,10 @@ const unify = (left: Type, right: Type): void => {
   }
   if (leftType.kind === "Rec" && rightType.kind === "Rec") {
     rightType.target = leftType;
-    rightType.shapes.forEach((shape) => {
+    for (let index = 0; index < rightType.shapes.length; index++) {
+      const shape = rightType.shapes[index];
       if (getShapeIndex(leftType, shape) === -1) leftType.shapes.push(shape);
-    });
+    }
     for (const [name, field] of rightType.fields) {
       const known = leftType.fields.get(name);
       if (known) unify(known, field);
@@ -630,7 +633,8 @@ const toSequence = (type: Type): Type => {
   if (type.isNullable) throw UNSUPPORTED;
   const sequence: SeqType = { kind: "Seq", element: createVar() };
   type.target = sequence;
-  type.elements.forEach((element) => unify(sequence.element, element));
+  for (let index = 0; index < type.elements.length; index++)
+    unify(sequence.element, type.elements[index]);
   return sequence;
 };
 
@@ -772,20 +776,27 @@ const unifyValue = (type: Type, value: Value, plains: Plains): void => {
     (resolved.kind === "Mix" && typeof value === "number");
   if (isMatch) return;
   if (resolved.kind === "Set" && typeof value === "object" && value.kind !== "Function") {
-    return getElements(value).forEach((inner) => unifyValue(resolved.element, inner, plains));
+    const elements = getElements(value);
+    for (let index = 0; index < elements.length; index++)
+      unifyValue(resolved.element, elements[index], plains);
+    return;
   }
   if (typeof value !== "object" || value.kind !== "Function" || value.domain.length === 0) {
     return unify(resolved, getValueType(value, plains));
   }
   if (resolved.kind === "Seq" && value.functionClass === "tuple") {
-    return value.range.forEach((inner) => unifyValue(resolved.element, inner, plains));
+    for (let index = 0; index < value.range.length; index++)
+      unifyValue(resolved.element, value.range[index], plains);
+    return;
   }
   if (resolved.kind === "Rec" && value.functionClass === "record") {
     const names = getFieldNames(value);
     if (getShapeIndex(resolved, names) === -1) return unify(resolved, getValueType(value, plains));
-    return names.forEach((name) =>
-      unifyValue(getFieldType(resolved, name), getField(value, name), plains),
-    );
+    for (let index = 0; index < names.length; index++) {
+      const name = names[index];
+      unifyValue(getFieldType(resolved, name), getField(value, name), plains);
+    }
+    return;
   }
   const isSameFunction =
     resolved.kind === "Fn" &&
@@ -6211,7 +6222,9 @@ const writeValue = (bytes: Bytes, value: Value, plains: Plains): void => {
     const names = getFieldNames(value);
     writeScalar(bytes, names.length + SIZE_BASE);
     for (const name of names) writeScalar(bytes, getAtom(plains, name));
-    return names.forEach((name) => writeValue(bytes, getField(value, name), plains));
+    for (let index = 0; index < names.length; index++)
+      writeValue(bytes, getField(value, names[index]), plains);
+    return;
   }
   writeScalar(bytes, items.length + SIZE_BASE);
   if (value.kind === "Function") for (const inner of value.domain) writeValue(bytes, inner, plains);
@@ -8530,12 +8543,10 @@ const createProgram = (
 
 const getRanks = (values: (string | ModelValue)[]) => {
   const ranks = new Int32Array(values.length);
-  values
+  const ids = values
     .map((_value, id) => id)
-    .sort((left, right) => compareAtoms(values[left], values[right]))
-    .forEach((id, rank) => {
-      ranks[id] = rank;
-    });
+    .sort((left, right) => compareAtoms(values[left], values[right]));
+  for (let rank = 0; rank < ids.length; rank++) ranks[ids[rank]] = rank;
   return ranks;
 };
 
@@ -9025,10 +9036,13 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       for (const bucket of fingerprints) {
         const run = new BigInt64Array(bucket.size >> 1);
         const words = new Int32Array(run.buffer);
-        bucket.pages.forEach((page, index) => {
+        for (let index = 0; index < bucket.pages.length; index++) {
           const start = index * FINGERPRINT_PAGE_SIZE;
-          words.set(page.subarray(0, Math.min(FINGERPRINT_PAGE_SIZE, bucket.size - start)), start);
-        });
+          words.set(
+            bucket.pages[index].subarray(0, Math.min(FINGERPRINT_PAGE_SIZE, bucket.size - start)),
+            start,
+          );
+        }
         bucket.pages = [];
         innerVisit(run);
       }

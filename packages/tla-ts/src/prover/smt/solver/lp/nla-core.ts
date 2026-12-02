@@ -354,7 +354,8 @@ export class NlaCore {
     const getBinary = (): Factorization => {
       const kVars = [vars[vars.length - 1]];
       const jVars: number[] = [];
-      mask.forEach((isSet, index) => (isSet ? kVars : jVars).push(vars[index]));
+      for (let index = 0; index < mask.length; index++)
+        (mask[index] ? kVars : jVars).push(vars[index]);
       kVars.sort((first, second) => first - second);
       jVars.sort((first, second) => first - second);
       if (numFailures > 1000) {

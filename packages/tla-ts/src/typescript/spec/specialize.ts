@@ -5407,9 +5407,9 @@ export const specialize = (
     (number) => bodies[number - 1]("s", "ctx"),
     "tla-ts can't run a generator the program doesn't define",
   );
-  codes.forEach((code) => {
+  for (const code of codes) {
     if (code.definition !== undefined) addDefinition(code.definition);
-  });
+  }
   defineDispatch(
     "LoopIteration",
     ["s", "ctx", "loop", "v"],
@@ -5418,13 +5418,13 @@ export const specialize = (
     (id) => apply(`Loop${id}`, ["s", "ctx", "loop", "v"]),
     "tla-ts can't run a loop the program doesn't have",
   );
-  loops.forEach((current) => {
+  for (const current of loops) {
     if (current.body !== undefined) {
       addDefinition(
         defineOperator(`Loop${current.id}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
       );
     }
-  });
+  }
   defineDispatch(
     "ModuleNode",
     ["id"],

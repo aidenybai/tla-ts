@@ -98,10 +98,10 @@ export const writeTest = (
   writeFileSync(target, renderTest(kept, module));
 };
 
-export const removeStaleTests = () =>
-  listFiles(GENERATED_DIRECTORY)
-    .filter((path) => !written.has(path))
-    .forEach((path) => rmSync(path));
+export const removeStaleTests = () => {
+  for (const path of listFiles(GENERATED_DIRECTORY).filter((innerPath) => !written.has(innerPath)))
+    rmSync(path);
+};
 
 export const writeValueTest = (
   path: string,

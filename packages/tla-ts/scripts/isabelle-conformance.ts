@@ -145,14 +145,12 @@ const summarize = (view: "wall" | "cpu") => {
 };
 const unsound = summarize("wall") + summarize("cpu");
 console.log("\nslowest proofs:");
-results
-  .filter((result) => result.expected === "unsat")
+for (const result of results
+  .filter((innerResult) => innerResult.expected === "unsat")
   .toSorted((left, right) => right.cpuMilliseconds - left.cpuMilliseconds)
-  .slice(0, 10)
-  .forEach((result) =>
-    console.log(
-      `  ${result.name} (${result.cpuMilliseconds} ms cpu, ${result.wallMilliseconds} ms wall)`,
-    ),
+  .slice(0, 10))
+  console.log(
+    `  ${result.name} (${result.cpuMilliseconds} ms cpu, ${result.wallMilliseconds} ms wall)`,
   );
 console.log(`obligations: ${results.length}`);
 if (unsound > 0) process.exitCode = 1;

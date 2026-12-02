@@ -443,7 +443,10 @@ export const forEachElement = (
   elements: IntervalValue | Value[],
   visit: (element: Value) => void,
 ) => {
-  if (Array.isArray(elements)) return elements.forEach(visit);
+  if (Array.isArray(elements)) {
+    for (let index = 0; index < elements.length; index++) visit(elements[index]);
+    return;
+  }
   for (let element = elements.low; element <= elements.high; element++) visit(element);
 };
 export const MINIMUM_INTEGER = -2147483648;

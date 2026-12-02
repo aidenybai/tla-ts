@@ -8,11 +8,12 @@ export const DIST_CLI = join(import.meta.dirname, "../../dist/cli.js");
 
 export const JAR_174 = join(FIXTURES, "xml-export", "tla2tools-1.7.4.jar");
 
-afterAll(() =>
-  readdirSync(FIXTURES, { recursive: true, encoding: "utf8" })
-    .filter((path) => /_TTrace_\d+\.(tla|bin)$/.test(path))
-    .forEach((path) => rmSync(join(FIXTURES, path))),
-);
+afterAll(() => {
+  for (const path of readdirSync(FIXTURES, { recursive: true, encoding: "utf8" }).filter(
+    (innerPath) => /_TTrace_\d+\.(tla|bin)$/.test(innerPath),
+  ))
+    rmSync(join(FIXTURES, path));
+});
 
 export const runCliWith = (directory: string, args: string[], input?: string) =>
   spawnSync(process.execPath, [DIST_CLI, ...args], {

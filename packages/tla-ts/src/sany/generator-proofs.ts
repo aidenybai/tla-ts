@@ -163,13 +163,12 @@ export const generateUseOrHide = (generation: ModuleGeneration, use: UseOrHide):
     generation.addError(location, "Empty USE or HIDE statement.");
   if (use.kind === "Hide") {
     // Deviation from SANY: UseOrHideNode#factCheck crashes on a fact whose operator Generator#generateExpression could not resolve, where tla-ts reports it like a null node.
-    facts
-      .filter((fact) => fact.kind === "OpAppl" && fact.operator.kind !== "ThmOrAssumpDef")
-      .forEach((fact) =>
-        generation.addError(
-          fact.location,
-          "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
-        ),
+    for (const fact of facts.filter(
+      (innerFact) => innerFact.kind === "OpAppl" && innerFact.operator.kind !== "ThmOrAssumpDef",
+    ))
+      generation.addError(
+        fact.location,
+        "The only expression allowed as a fact in a HIDE is \nthe name of a theorem, assumption, or step.",
       );
   }
   return {
@@ -564,10 +563,9 @@ const generateProof = (
       location: getSpanLocation(generation.file, stepSpan),
     };
   });
-  sufficesContexts.forEach(() => {
+  for (const _context of sufficesContexts)
     for (const symbol of generation.contexts.pop()?.symbols ?? [])
       addToContext(proofContext, symbol);
-  });
   generation.contexts.pop();
   return {
     ...createLevelFields(generation.getId()),

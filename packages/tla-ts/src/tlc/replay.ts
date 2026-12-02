@@ -1108,7 +1108,7 @@ const visitApplication = (
     case "Forall": {
       const bound = getBindings(replay, expression, context, node);
       const bounds = bound.bindings;
-      bounds.forEach(() => bound.charge?.());
+      for (let index = 0; index < bounds.length; index++) bound.charge?.();
       if (bounds.length === 0) return proceed(replay, items, partial, node);
       const rest = bounds
         .slice(1)
@@ -1466,7 +1466,7 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
     const node = action.node ?? -1;
     walkSuccessors(action, node, state, environment, (next) => successors.push(next));
     if (coverage && node !== -1) coverage.primary[node] += successors.length;
-    successors.forEach((successor) => onState(successor, action));
+    for (let index = 0; index < successors.length; index++) onState(successors[index], action);
   }
 };
 

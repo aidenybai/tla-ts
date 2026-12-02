@@ -234,14 +234,13 @@ export const parseToolboxMessages = (output: string) =>
     .slice(1)
     .map((block) => {
       const fields = new Map<string, string>();
-      block
+      for (const field of block
         .slice(0, block.indexOf("@!!END"))
         .split("\n@!!")
-        .map((field, index) => (index === 0 ? field.replace(/^@!!/, "") : field))
-        .forEach((field) => {
-          const separator = field.indexOf(":");
-          fields.set(field.slice(0, separator), field.slice(separator + 1));
-        });
+        .map((innerField, index) => (index === 0 ? innerField.replace(/^@!!/, "") : innerField))) {
+        const separator = field.indexOf(":");
+        fields.set(field.slice(0, separator), field.slice(separator + 1));
+      }
       return fields;
     });
 

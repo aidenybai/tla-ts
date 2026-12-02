@@ -291,9 +291,8 @@ export class QeLite {
       }
     }
     const payload = new RefVector(manager);
-    conjs.items.forEach((conj, position) => {
-      if (!isBoundConj[position]) payload.push(conj);
-    });
+    for (let position = 0; position < conjs.items.length; position++)
+      if (!isBoundConj[position]) payload.push(conjs.items[position]);
     const substMap = new RefVector(manager);
     substMap.resize(numDecls);
     // Like Z3, an unused variable keeps the sort of the declaration at its index.

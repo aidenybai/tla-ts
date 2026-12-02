@@ -475,11 +475,11 @@ const proveModule = async (
     "reason" in report.obligation ? [{ report, obligation: module.obligations[index] }] : [],
   );
   if (settings.isToolbox) {
-    unproved
-      .filter(
-        (entry) => entry.report.attempts.length === 0 && entry.obligation.kind.kind !== "Error",
-      )
-      .forEach((entry) => printFailedObligation(entry.obligation, "unexpected error"));
+    for (const entry of unproved.filter(
+      (innerEntry) =>
+        innerEntry.report.attempts.length === 0 && innerEntry.obligation.kind.kind !== "Error",
+    ))
+      printFailedObligation(entry.obligation, "unexpected error");
   }
   for (const entry of unproved.toReversed())
     console.error(
