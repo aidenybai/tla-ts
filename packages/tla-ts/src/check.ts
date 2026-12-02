@@ -1258,6 +1258,11 @@ const searchStates = (
     } else {
       writeStateFingerprint(fingerprintState, storedFingerprints.subarray(2 * position));
     }
+    successorWorkers?.addSeen(
+      getStateHash(fingerprintState),
+      storedFingerprints[2 * position],
+      storedFingerprints[2 * position + 1],
+    );
   };
   const addState = (
     state: Value[],
@@ -2189,6 +2194,10 @@ const searchStates = (
         return { kind: "failed", callStack: getLiveCallStack(index, liveSuccessors) };
       }
     });
+  const isSeenFingerprint = (hash: number, first: number, second: number) =>
+    exploredTable === undefined &&
+    storedFingerprints !== undefined &&
+    findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) !== -1;
   const expandState = (index: number, liveSuccessors: LiveSuccessor[]) => {
     const state = states[index];
     const source = stateWriter && getGraphState(state, depths[index]);
@@ -2202,7 +2211,10 @@ const searchStates = (
               describeRange(conjunct),
             )
         : undefined;
-    const visitTaken = successorWorkers?.take(index);
+    const visitTaken = successorWorkers?.take(
+      index,
+      isLookupByFingerprint ? isSeenFingerprint : undefined,
+    );
     const onSuccessor = (successor: Successor, action: SpecAction | undefined) => {
       try {
         outcome = visitSuccessor(index, successor, liveSuccessors, source, action);
@@ -2233,22 +2245,13 @@ const searchStates = (
       }
       return outcome !== undefined;
     };
-    const isSeenTaken = (hash: number, first: number, second: number) => {
-      if (
-        exploredTable !== undefined ||
-        storedFingerprints === undefined ||
-        findFingerprintIndex(seenStates, hash, storedFingerprints, first, second) === -1
-      ) {
-        return false;
-      }
-      runtime.generatedStates++;
-      current.candidateLevel = depths[index] + 1;
-      return true;
-    };
     const successorCount = visitTaken
       ? visitTaken(
           (successor) => onSuccessor(successor, undefined),
-          isLookupByFingerprint ? isSeenTaken : undefined,
+          () => {
+            runtime.generatedStates++;
+            current.candidateLevel = depths[index] + 1;
+          },
         )
       : forEachActionSuccessor(state, writeUnsatisfied, onSuccessor);
     current.isExpanding = false;

@@ -158,6 +158,71 @@ export const markSeenState = (table: StateTable, hash: number, index: number) =>
   insertSeenState(table, hash, index + 1);
 };
 
+export interface SeenFingerprints {
+  slots: Int32Array<SharedArrayBuffer>;
+  size: number;
+}
+
+const SEEN_WORDS = 3;
+
+const createSeenSlots = (capacity: number) =>
+  new Int32Array(new SharedArrayBuffer(capacity * SEEN_WORDS * 4));
+
+export const createSeenFingerprints = (): SeenFingerprints => ({
+  slots: createSeenSlots(INITIAL_CAPACITY),
+  size: 0,
+});
+
+const findSeenSlot = (slots: Int32Array, hash: number, first: number, second: number) => {
+  const mask = slots.length / SEEN_WORDS - 1;
+  for (let slot = first & mask; ; slot = (slot + 1) & mask) {
+    const stored = Atomics.load(slots, slot * SEEN_WORDS);
+    if (stored === EMPTY) return -1 - slot;
+    if (
+      stored === first &&
+      slots[slot * SEEN_WORDS + 1] === second &&
+      slots[slot * SEEN_WORDS + 2] === hash
+    ) {
+      return slot;
+    }
+  }
+};
+
+const writeSeenSlot = (slots: Int32Array, hash: number, first: number, second: number) => {
+  const found = findSeenSlot(slots, hash, first, second);
+  if (found >= 0) return false;
+  const index = (-1 - found) * SEEN_WORDS;
+  slots[index + 1] = second;
+  slots[index + 2] = hash;
+  Atomics.store(slots, index, first);
+  return true;
+};
+
+export const addSeenFingerprint = (
+  seen: SeenFingerprints,
+  hash: number,
+  first: number,
+  second: number,
+) => {
+  if (seen.size * 2 >= seen.slots.length / SEEN_WORDS) {
+    const previous = seen.slots;
+    seen.slots = createSeenSlots((2 * previous.length) / SEEN_WORDS);
+    for (let index = 0; index < previous.length; index += SEEN_WORDS) {
+      if (previous[index] !== EMPTY) {
+        writeSeenSlot(seen.slots, previous[index + 2], previous[index], previous[index + 1]);
+      }
+    }
+  }
+  if (writeSeenSlot(seen.slots, hash, first, second)) seen.size++;
+};
+
+export const hasSeenFingerprint = (
+  slots: Int32Array,
+  hash: number,
+  first: number,
+  second: number,
+) => findSeenSlot(slots, hash, first, second) >= 0;
+
 export interface SharedFingerprints {
   slots: BigInt64Array<SharedArrayBuffer>;
   used: Int32Array<SharedArrayBuffer>;
