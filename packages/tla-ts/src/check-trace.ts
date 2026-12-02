@@ -377,6 +377,8 @@ export const createTraceBuilder = (context: TraceContext) => {
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
     // Deviation from TLC: it misses a random initial state here and skips the postcondition.
     const seedPosition = alias === undefined ? last - 1 : last;
+    // TLCTrace#getTrace reseeds from the state its loop leaves current, which is the one printTrace left when the trace has one step.
+    const reseedPosition = last > 1 ? last - 2 : seedPosition;
     const rebuiltOutput = isRebuiltAgain
       ? [
           getViewOutput(steps[seedPosition].state, seedPosition + 1, true),
@@ -385,7 +387,7 @@ export const createTraceBuilder = (context: TraceContext) => {
             ...steps
               .slice(1, last)
               .map((_step, position) => findPositionAction(position + 1).lines),
-            getViewOutput(steps[Math.max(last - 2, 0)].state, Math.max(last - 1, 1), true),
+            getViewOutput(steps[reseedPosition].state, reseedPosition + 1, true),
           ]),
           findPositionAction(last, known === 2, true).lines,
         ].flat()
