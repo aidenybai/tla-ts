@@ -25,12 +25,12 @@ import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
 import { useMazeCard } from "./maze-card";
-import { MazeReplay } from "./maze-replay";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
 import { Code } from "./code";
 import { Statechart } from "./statechart";
 import { Tour, type TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
+import { Link } from "@/components/ui/link";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
 
@@ -308,7 +308,7 @@ const ExampleRoot = (props: RootProps) => {
           className={cn(
             "flex flex-col gap-3",
             isFull
-              ? "fixed inset-x-4 top-6 z-50 sm:inset-x-[max(2rem,calc(50vw-34rem))]"
+              ? "fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-29rem))]"
               : "relative sm:-mx-3",
           )}
         >
@@ -431,7 +431,7 @@ const ExampleSource = (props: SourceProps) => {
     return () => clearInterval(growing);
   }, [isGrowing, isReduced]);
   const heightClassName = state.isFull
-    ? "h-[calc(100dvh-22rem)] sm:h-[calc(100dvh-10rem)]"
+    ? "h-[calc(100dvh-22rem)] sm:h-[min(calc(100dvh-10rem),36rem)]"
     : "h-80 sm:h-[27.5rem]";
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled ? state.result : undefined;
@@ -494,7 +494,13 @@ const ExampleSource = (props: SourceProps) => {
         </Code.Header>
         {props.children}
         {state.view === "statechart" ? (
-          <div className={cn("-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]", heightClassName)}>
+          <div
+            className={cn(
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
+              heightClassName,
+              state.isFull && "sm:pr-80",
+            )}
+          >
             {explored ? (
               <Statechart.Root
                 search={explored}
@@ -549,7 +555,9 @@ const ExampleSource = (props: SourceProps) => {
               }}
               className="origin-top-left transition-transform duration-500 ease-[cubic-bezier(0.3,1,0.4,1)] motion-reduce:transition-none"
             >
-              <Code.Content />
+              <div className={cn(state.isFull && "sm:[zoom:1.25]")}>
+                <Code.Content />
+              </div>
             </div>
           </div>
         )}
@@ -568,7 +576,7 @@ const ExamplePreview = () => {
       className={cn(
         "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
-        state.isFull && "sm:[zoom:1.7]",
+        state.isFull && "sm:[zoom:1.5]",
       )}
     >
       <Button
@@ -595,11 +603,12 @@ const ExamplePreview = () => {
               isHidden && "sm:scale-50",
             )}
           >
-            {search ? (
-              <MazeReplay search={search} />
-            ) : (
-              <Maze start={state.start} onBugFound={state.findBug} />
-            )}
+            <Maze
+              start={state.start}
+              search={search}
+              isIntroHidden={state.isFull}
+              onBugFound={state.findBug}
+            />
           </div>
         </div>
       </div>
@@ -656,7 +665,7 @@ const ExampleTour = () => {
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
-        note: "TLA+: a language for describing every state a program can be in",
+        note: "TLA+: a formal language for describing every state a program can be in",
         voice: getVoice(5),
         place: "beside",
         isZoomed: true,
@@ -681,7 +690,13 @@ const ExampleTour = () => {
       },
       {
         title: "TLA-ts",
-        note: "A way to formally verify your TypeScript.",
+        note: "Formally verify your TypeScript with TLA+.",
+        summary: (
+          <>
+            Formally verify your TypeScript with{" "}
+            <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
+          </>
+        ),
         voice: getVoice(8),
         place: "center",
         action: "Get started",

@@ -1,7 +1,15 @@
-import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, Pause, Play, X } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { getStroke } from "perfect-freehand";
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 
@@ -26,6 +34,8 @@ export interface TourStep {
   place: "beside" | "below" | "before" | "inside" | "center";
   /** A heading over the note, on a step placed in the centre. */
   title?: string;
+  /** The note with its links, on a step placed in the centre. */
+  summary?: ReactNode;
   /** The label of a button that ends the tour. */
   action?: string;
   isZoomed: boolean;
@@ -258,7 +268,9 @@ const TourCallout = (props: CalloutProps) => {
           <div className="flex max-w-md flex-col items-center gap-6 text-center">
             <div className="flex flex-col items-center gap-3">
               <p className="font-pixel text-4xl text-foreground">{step.title}</p>
-              <p className="text-lg text-pretty text-muted-foreground">{step.note}</p>
+              <p className="text-lg text-pretty text-muted-foreground">
+                {step.summary ?? step.note}
+              </p>
             </div>
             {step.action && (
               <Button variant="primary" onClick={props.onAction} className="h-10 px-4 text-base">
@@ -296,6 +308,7 @@ export const Tour = (props: TourProps) => {
   const voiceRef = useRef<HTMLAudioElement>(null);
   const cursorRef = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState<Bounds | undefined>(undefined);
+  const [isPaused, setIsPaused] = useState(false);
   const step = props.steps[props.step];
   const isLast = props.step === props.steps.length - 1;
 
@@ -393,8 +406,8 @@ export const Tour = (props: TourProps) => {
     };
   };
   useEffect(() => {
-    void voiceRef.current?.play().catch(() => undefined);
-  }, [props.step]);
+    if (!isPaused) void voiceRef.current?.play().catch(() => undefined);
+  }, [props.step, isPaused]);
 
   return (
     <div
@@ -415,7 +428,14 @@ export const Tour = (props: TourProps) => {
           </motion.div>
         )}
       </AnimatePresence>
-      <div ref={cursorRef} aria-hidden className="absolute top-0 left-0 z-10 motion-reduce:hidden">
+      <div
+        ref={cursorRef}
+        aria-hidden
+        className={cn(
+          "absolute top-0 left-0 z-10 transition-opacity duration-200 ease-out motion-reduce:hidden",
+          step.place === "center" && "opacity-0",
+        )}
+      >
         <svg
           viewBox="0 0 24 24"
           className="size-6 -translate-x-[5px] -translate-y-[3px] drop-shadow-[0_1px_2px_rgb(0_0_0/0.45)]"
@@ -441,6 +461,16 @@ export const Tour = (props: TourProps) => {
           onClick={() => props.onStepChange(props.step - 1)}
         >
           <CaretLeft />
+        </Button>
+        <Button
+          size="icon"
+          aria-label={isPaused ? "Play" : "Pause"}
+          onClick={() => {
+            if (!isPaused) voiceRef.current?.pause();
+            setIsPaused(!isPaused);
+          }}
+        >
+          {isPaused ? <Play weight="fill" /> : <Pause weight="fill" />}
         </Button>
         <span className="px-1.5 text-xs text-muted-foreground tabular-nums">
           {props.step + 1} / {props.steps.length}
