@@ -6256,10 +6256,8 @@ const getSubSeqLength = (target: Plain[], start: number, end: number) => {
   return end - start + 1;
 };
 
-const checkInteger = (value: number) => {
-  if (value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER) throw DEOPT;
-  return value;
-};
+const checkInteger = (value: number) =>
+  value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER ? HELPERS.deopt() : value;
 
 interface Words {
   data: Int32Array;
@@ -6894,17 +6892,13 @@ const HELPERS = {
     }
     return true;
   },
+  // V8 runs the code it inlines a small helper into slower when the helper throws than when it calls deopt.
   deopt: (): never => {
     throw DEOPT;
   },
-  at: (target: Plain[], position: number) => {
-    if (position >= 0 && position < target.length) return target[position];
-    throw DEOPT;
-  },
-  tail: (target: Plain[]) => {
-    if (target.length === 0) throw DEOPT;
-    return target.slice(1);
-  },
+  at: (target: Plain[], position: number) =>
+    position >= 0 && position < target.length ? target[position] : HELPERS.deopt(),
+  tail: (target: Plain[]) => (target.length === 0 ? HELPERS.deopt() : target.slice(1)),
   subSeq: (target: Plain[], start: number, end: number) =>
     target.slice(start - 1, start - 1 + getSubSeqLength(target, start, end)),
   sameSubSeqs: (
@@ -6953,14 +6947,8 @@ const HELPERS = {
   has: (mask: number, element: number) =>
     element >= 0 && element < MASK_BITS && ((mask >>> element) & 1) !== 0,
   count: countBits,
-  int: (value: number) => {
-    if (value < ATOM_BASE) return value;
-    throw DEOPT;
-  },
-  bool: (value: Plain) => {
-    if (typeof value === "boolean") return value;
-    throw DEOPT;
-  },
+  int: (value: number) => (value < ATOM_BASE ? value : HELPERS.deopt()),
+  bool: (value: Plain) => (typeof value === "boolean" ? value : HELPERS.deopt()),
   // TLC orders a model value before any other value.
   compareMixed: (ranks: Int32Array, left: number, right: number) => {
     const isLeftAtom = left >= ATOM_BASE;
