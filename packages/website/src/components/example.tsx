@@ -26,7 +26,7 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
 import { useMazeCard } from "./maze-card";
 import { MazeReplay } from "./maze-replay";
-import type { Square } from "./maze-scene";
+import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
 import { Code } from "./code";
 import { Statechart } from "./statechart";
 import { Tour, type TourStep } from "./tour";
@@ -76,10 +76,37 @@ const TOUR_VIEWS: View[] = [
   "tla",
   "statechart",
   "statechart",
+  "statechart",
 ];
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 6]);
-const TOUR_PLAY_STEP = 1;
-const TOUR_KEYS = ["ArrowRight", "ArrowRight", "ArrowUp"];
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 6, 7]);
+const TOUR_KEY_SPANS = new Map([
+  [1, [0, 3]],
+  [2, [3, 6]],
+  [3, [6, Infinity]],
+]);
+const ARROW_KEYS = [
+  { key: "ArrowUp", move: [0, -1] },
+  { key: "ArrowLeft", move: [-1, 0] },
+  { key: "ArrowDown", move: [0, 1] },
+  { key: "ArrowRight", move: [1, 0] },
+];
+
+const getHeartKeys = (start: Square) => {
+  const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
+  const waiting = [start];
+  for (const from of waiting) {
+    const keys = keysTo.get(`${from.x} ${from.y}`) ?? [];
+    if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return keys;
+    for (const arrow of ARROW_KEYS) {
+      const next = { x: from.x + arrow.move[0], y: from.y + arrow.move[1] };
+      const square = MAZE_MAP[next.y]?.[next.x];
+      if (square === undefined || square === "#" || keysTo.has(`${next.x} ${next.y}`)) continue;
+      keysTo.set(`${next.x} ${next.y}`, [...keys, arrow.key]);
+      waiting.push(next);
+    }
+  }
+  return [];
+};
 const KEY_MS = 420;
 const GROW_MS = 115;
 
@@ -190,6 +217,7 @@ const ExampleRoot = (props: RootProps) => {
     setHasRun(true);
     setView("typescript");
     setIsPreviewHidden(false);
+    setStart({ ...start });
     setFull(true);
   };
   const handleFull = useEffectEvent(() => {
@@ -209,21 +237,11 @@ const ExampleRoot = (props: RootProps) => {
           zIndex: 50,
           transformOrigin: "top left",
           transform: `translate(${from.left - target.left}px, ${from.top - target.top}px) scale(${from.width / target.width}, ${from.height / target.height})`,
-          clipPath: "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
-        },
-        {
-          zIndex: 50,
-          transformOrigin: "top left",
-          clipPath: isFull
-            ? "polygon(0 0, 100% 0, 88% 100%, 12% 100%)"
-            : "polygon(12% 0, 88% 0, 100% 100%, 0 100%)",
-          offset: 0.45,
         },
         {
           zIndex: 50,
           transformOrigin: "top left",
           transform: "none",
-          clipPath: "polygon(0 0, 100% 0, 100% 100%, 0 100%)",
         },
       ],
       { duration: FLIGHT_MS, easing: "cubic-bezier(0.3, 1, 0.4, 1)" },
@@ -412,7 +430,9 @@ const ExampleSource = (props: SourceProps) => {
     );
     return () => clearInterval(growing);
   }, [isGrowing, isReduced]);
-  const heightClassName = state.isFull ? "h-[calc(100dvh-10rem)]" : "h-80 sm:h-[27.5rem]";
+  const heightClassName = state.isFull
+    ? "h-[calc(100dvh-22rem)] sm:h-[calc(100dvh-10rem)]"
+    : "h-80 sm:h-[27.5rem]";
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled ? state.result : undefined;
   const rows = useMemo(
@@ -599,6 +619,12 @@ const ExampleTour = () => {
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
     const getPreview = (root: HTMLElement) => [...root.querySelectorAll("[data-tour-preview]")];
+    const getPreviewToggle = (root: HTMLElement) =>
+      root.querySelector("[data-tour-preview] button");
+    const getButton = (root: HTMLElement, label: string) =>
+      [...root.querySelectorAll("button")].find(
+        (button) => (button.ariaLabel ?? button.textContent) === label,
+      );
     const getVoice = (step: number) => `${import.meta.env.BASE_URL}tour-${step}.mp3`;
     return [
       {
@@ -618,14 +644,14 @@ const ExampleTour = () => {
       {
         note: "...or TLA-ts can try every move",
         voice: getVoice(3),
-        place: "beside",
+        place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLine, moveEnd),
       },
       {
         note: "my rule: never reach the heart",
         voice: getVoice(4),
-        place: "beside",
+        place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
@@ -635,6 +661,7 @@ const ExampleTour = () => {
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
+        getClick: (root) => getButton(root, "Run"),
       },
       {
         note: "every state the game can reach",
@@ -642,6 +669,7 @@ const ExampleTour = () => {
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll('[role="application"]')],
+        getClick: (root) => getButton(root, "Statechart"),
       },
       {
         note: "a real bug! this path breaks my rule",
@@ -649,6 +677,15 @@ const ExampleTour = () => {
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
+        getClick: getPreviewToggle,
+      },
+      {
+        note: "TLA-ts: a way to formally verify your TypeScript",
+        voice: getVoice(8),
+        place: "center",
+        action: "Get started",
+        isZoomed: false,
+        getTargets: (root) => [root],
       },
     ];
   }, [code, tla]);
@@ -656,17 +693,20 @@ const ExampleTour = () => {
     () => [state.view, state.result, tla, state.isPreviewHidden],
     [state.view, state.result, tla, state.isPreviewHidden],
   );
-  const isPlaying = state.tourStep === TOUR_PLAY_STEP;
+  const start = state.start;
+  const tourStep = state.tourStep;
   useEffect(() => {
-    if (!isPlaying) return;
+    const span = TOUR_KEY_SPANS.get(tourStep ?? -1);
+    if (!span) return;
+    const keys = getHeartKeys(start).slice(span[0], span[1]);
     let pressed = 0;
     const pressing = setInterval(() => {
-      const key = TOUR_KEYS.at(pressed);
+      const key = keys.at(pressed);
       pressed += 1;
       if (key) dispatchEvent(new KeyboardEvent("keydown", { key }));
     }, KEY_MS);
     return () => clearInterval(pressing);
-  }, [isPlaying]);
+  }, [tourStep, start]);
   if (state.tourStep === undefined) return null;
   return (
     <Tour
@@ -675,6 +715,10 @@ const ExampleTour = () => {
       watch={watch}
       onStepChange={state.setTourStep}
       onClose={() => state.setTourStep(undefined)}
+      onAction={() => {
+        state.setTourStep(undefined);
+        document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
+      }}
     />
   );
 };
