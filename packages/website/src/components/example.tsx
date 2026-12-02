@@ -656,7 +656,7 @@ const ExampleTour = () => {
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
-        note: "my TypeScript, compiled into TLA+",
+        note: "TLA+: a language for describing every state a program can be in",
         voice: getVoice(5),
         place: "beside",
         isZoomed: true,
@@ -680,7 +680,8 @@ const ExampleTour = () => {
         getClick: getPreviewToggle,
       },
       {
-        note: "TLA-ts: a way to formally verify your TypeScript",
+        title: "TLA-ts",
+        note: "A way to formally verify your TypeScript.",
         voice: getVoice(8),
         place: "center",
         action: "Get started",

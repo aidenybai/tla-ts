@@ -31,6 +31,8 @@ export interface TourStep {
   note: string;
   voice: string;
   place: "beside" | "below" | "before" | "inside" | "center";
+  /** A heading over the note, on a step placed in the centre. */
+  title?: string;
   /** The label of a button that ends the tour. */
   action?: string;
   isZoomed: boolean;
@@ -283,10 +285,10 @@ const TourCallout = (props: CalloutProps) => {
       {place === "center" && (
         <div className="pointer-events-auto absolute inset-0 grid place-items-center rounded-[18px] bg-card/90 px-6">
           <div className="flex max-w-md flex-col items-center gap-6 text-center">
-            <TourNote
-              text={step.note}
-              className="text-4xl/[1.15] shadow-none max-sm:text-3xl/[1.15]"
-            />
+            <div className="flex flex-col items-center gap-3">
+              <p className="font-pixel text-4xl text-foreground">{step.title}</p>
+              <p className="text-lg text-pretty text-muted-foreground">{step.note}</p>
+            </div>
             {step.action && (
               <Button variant="primary" onClick={props.onAction} className="h-10 px-4 text-base">
                 {step.action}
