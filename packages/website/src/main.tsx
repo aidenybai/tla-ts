@@ -10,7 +10,7 @@ const route = location.pathname.replace(/(?:\.html|\/)$/, "") || "/";
 if (route === "/playground") startJsTlaWorker();
 const [Page] = await Promise.all([
   (pages[getPageFile(route)] ?? pages[getPageFile("/")])(),
-  document.fonts.load('400 16px "Geist Mono Variable"'),
+  document.fonts.load('400 16px "OpenMono"'),
 ]);
 
 const root = document.getElementById("root");
