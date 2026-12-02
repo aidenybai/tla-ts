@@ -430,6 +430,69 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("renumbers the objects after one a step adds ahead of them", () => {
+    const getSource = (operator: string) =>
+      `const front: object[] = [];\nconst items = Array.from({ length: 300 }, (_, index) => ({ index }));\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    front.unshift({ count });\n    count += 1;\n  }\n};\nexport const isKept = () =>\n  count ${operator} 2 && front.length === count && items.every((item, index) => item.index === index);\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+  });
+
+  describe("renumbers the environments after a closure a step adds ahead of them", () => {
+    const getSource = (operator: string) =>
+      `const handlers: (() => number)[] = [];\nconst items = [{ index: 0 }, { index: 1 }];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    const seen = count;\n    handlers.unshift(() => seen);\n    count += 1;\n  }\n};\nexport const isKept = () =>\n  count ${operator} 2 &&\n  handlers.every((handler, index) => handler() === count - 1 - index) &&\n  items.every((item, index) => item.index === index);\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+
+    it("rejects another result", async () => {
+      expect(getCounts(await checkModel(getSource("<"), "spec.ts", "compared"))).toEqual([
+        "invariant-violation",
+        3,
+        3,
+      ]);
+    });
+  });
+
+  describe("keeps a WeakMap that no step writes until a step drops a key", () => {
+    const getSource = (operator: string) =>
+      `const keys = [{ id: 0 }, { id: 1 }];\nconst cache = new WeakMap<object, number>();\nkeys.forEach((key, index) => cache.set(key, index));\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    count += 1;\n    if (count === 2) keys.pop();\n  }\n};\nexport const isCached = () =>\n  count ${operator} 2 && keys.every((key, index) => cache.get(key) === index);\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+  });
+
   describe("checks a function named as one of the runtime's operators", () => {
     const getSource = (thrown: number) =>
       `export function BigInt(n: 0 | 1) {\n  if ((n as number) === ${thrown}) throw new Error("thrown");\n  return n;\n}\n`;
