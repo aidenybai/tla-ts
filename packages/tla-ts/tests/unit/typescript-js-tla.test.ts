@@ -2782,6 +2782,20 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("formats the duration strings that a program writes, of either case and sign", () => {
+    const getSource = (expected: string) => `
+      const format = new Intl.DurationFormat("en", { style: "long" });
+      const result = ["p1dt2h", "+PT1H30M", "-P2D"].map((text) => format.format(text)).join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "1 day, 2 hours|1 hour, 30 minutes|-2 days";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+  });
+
   describe("reads the locales that a template or a sum writes of a literal prefix", () => {
     const getSource = (expected: string) => `
       const result = [

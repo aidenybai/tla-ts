@@ -288,10 +288,13 @@ const DURATION_FIELDS = [
   "microseconds",
   "nanoseconds",
 ];
+const DURATION_START = /^[+-]?[Pp]/;
+
 const getDurationKey = (value: unknown) => {
   const temporal: unknown = Reflect.get(globalThis, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return undefined;
   if (typeof value !== "string" && (typeof value !== "object" || value === null)) return undefined;
+  if (typeof value === "string" && !DURATION_START.test(value)) return undefined;
   const duration = attempt((): object =>
     Reflect.apply(Reflect.get(Reflect.get(temporal, "Duration"), "from"), undefined, [value]),
   );
