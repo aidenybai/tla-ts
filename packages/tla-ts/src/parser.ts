@@ -480,8 +480,6 @@ const getOperatorApplication = (
 
 export const parenthesizedRanges = new WeakMap<Expression, SourceRange>();
 
-export const defEntryErrors = new WeakMap<Expression, DefEntryError[]>();
-
 export const getDefEntryBinder = (expression: Expression): Expression | undefined => {
   if (parenthesizedRanges.has(expression)) return undefined;
   const binder =
@@ -2308,9 +2306,11 @@ const parse = (
     );
   };
 
-  const parseDefs = () =>
-    parseSeparated(() => {
-      if (isTlapm) return parseDefinable();
+  const parseDefs = (): Pick<UseOrHide, "defs" | "defErrors"> => {
+    if (isTlapm) return { defs: parseSeparated(parseDefinable) };
+    const defErrors = new Map<number, DefEntryError[]>();
+    let count = 0;
+    const defs = parseSeparated(() => {
       const fact = parseFact();
       const isName =
         (fact.kind === "Identifier" ||
@@ -2318,13 +2318,14 @@ const parse = (
           fact.kind === "OperatorReference") &&
         !parenthesizedRanges.has(fact);
       if (fact.kind !== "ModuleFact" && !isName) {
-        defEntryErrors.set(
-          fact,
-          getDefEntryErrors(createSourceFile(openModules[0].name, source), fact),
-        );
+        const errors = getDefEntryErrors(createSourceFile(openModules[0].name, source), fact);
+        if (errors.length > 0) defErrors.set(count, errors);
       }
+      count++;
       return fact;
     });
+    return defErrors.size > 0 ? { defs, defErrors } : { defs };
+  };
 
   // tlapm's usebody reads facts while an expression starts after the comma.
   const parseTlapmFacts = (): Fact[] => {
@@ -2348,7 +2349,7 @@ const parse = (
     const facts = isTlapm ? parseTlapmFacts() : isFactAhead() ? parseSeparated(parseFact) : [];
     const isDef = accept("DEF") || accept("DEFS");
     if (isTlapm && facts.length === 0 && !isDef) throw createUnexpected("Expected a fact");
-    return { facts, defs: isDef ? parseDefs() : [] };
+    return isDef ? { facts, ...parseDefs() } : { facts, defs: [] };
   };
 
   const parseUseOrHide = (): UseOrHide => {

@@ -313,6 +313,11 @@ export interface Environment {
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
   runtimeModules: ReadonlySet<string>;
+  definitionThunks: WeakSet<Thunk>;
+  recursiveLetBodies: WeakSet<Expression>;
+  keptLazyExpressions: WeakSet<Expression>;
+  unchangedWrappers: WeakMap<Expression, Expression>;
+  isCodeGenerationAllowed: boolean;
   callStack?: CallStack;
   coverage?: Coverage;
 }
@@ -3479,11 +3484,9 @@ const getBoundValue = (pattern: BoundPattern, scope: Scope | undefined) => {
   return binding?.kind === "Value" ? binding.value : undefined;
 };
 
-const keptLazyExpressions = new WeakSet<Expression>();
-
-export const keepLazy = (expression: Expression) => {
+export const keepLazy = (expression: Expression, environment: Environment) => {
   if (expression.kind === "FunctionConstruction" || expression.kind === "Except") {
-    keptLazyExpressions.add(expression);
+    environment.keptLazyExpressions.add(expression);
   }
 };
 
@@ -3514,13 +3517,14 @@ const trimScope = (scope: Scope | undefined, names: string[] | undefined) =>
         },
       );
 
-export const isKeptLazy = (expression: Expression) => keptLazyExpressions.has(expression);
+export const isKeptLazy = (expression: Expression, environment: Environment) =>
+  environment.keptLazyExpressions.has(expression);
 
 export const getFunctionBuilder = (
   expression: Expression & { kind: "FunctionConstruction" },
   environment: Environment,
 ) => {
-  const isLazy = isKeptLazy(expression) || isRecursiveConstruction(expression);
+  const isLazy = isKeptLazy(expression, environment) || isRecursiveConstruction(expression);
   const isVaryingBody = isBodyVarying([expression.body], expression.body, environment);
   const body = getEvaluator(expression.body, environment);
   const bounds = expression.bounds;
@@ -3659,7 +3663,7 @@ const compileExcept = (
   expression: Expression & { kind: "Except" },
   environment: Environment,
 ): Evaluator => {
-  if (keptLazyExpressions.has(expression)) keepLazy(expression.function);
+  if (isKeptLazy(expression, environment)) keepLazy(expression.function, environment);
   const evaluateFunction = getEvaluator(expression.function, environment);
   const updates = expression.updates.map((update, position) => ({
     path: update.path.map((step): CompiledStep =>
@@ -4296,7 +4300,7 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       };
     }
     case "FunctionApplication": {
-      keepLazy(expression.function);
+      keepLazy(expression.function, environment);
       const evaluated = getChildEvaluator(expression.function);
       const evaluateFunction = (context: Context) =>
         expectFunction(evaluated(toKeepLazyContext(context)), expression);

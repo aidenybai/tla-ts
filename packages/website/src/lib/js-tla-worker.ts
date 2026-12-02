@@ -1,6 +1,7 @@
 import type { Compilation } from "./compilation";
 import { getErrorResult } from "./run-error";
 import type { RunRequest, RunResult } from "./run-worker";
+import { createPartsContext } from "./utils";
 
 export interface CompileRequest {
   source: string;
@@ -50,75 +51,81 @@ export const takeCrashNote = () => {
   return `The tab crashed as tla-ts ${found.phase === "run" ? "checked" : "compiled"} ${note.fileName}, of ${note.characters.toLocaleString()} characters, most likely out of memory`;
 };
 
-let worker: Worker | undefined;
-const compileListeners = new Set<(response: CompileResponse) => void>();
-let runListener: ((result: RunResult) => void) | undefined;
-let lastCompile: CompileRequest | undefined;
+export const createJsTlaWorker = () => {
+  let worker: Worker | undefined;
+  const compileListeners = new Set<(response: CompileResponse) => void>();
+  let runListener: ((result: RunResult) => void) | undefined;
+  let lastCompile: CompileRequest | undefined;
 
-const fail = (message: string) => {
-  for (const listener of compileListeners)
-    listener({
-      source: lastCompile?.source ?? "",
-      fileName: lastCompile?.fileName ?? "",
-      error: message,
-    });
-  const listener = runListener;
-  runListener = undefined;
-  listener?.(getErrorResult(message));
-};
-
-const getWorker = () => {
-  if (worker !== undefined) return worker;
-  const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
-  started.onmessage = (event: MessageEvent<JsTlaResponse>) => {
-    if ("failed" in event.data) {
-      fail(event.data.failed);
-      return;
-    }
-    if ("compiled" in event.data) {
-      const compiled = event.data.compiled;
-      for (const listener of compileListeners) listener(compiled);
-      return;
-    }
+  const fail = (message: string) => {
+    for (const listener of compileListeners)
+      listener({
+        source: lastCompile?.source ?? "",
+        fileName: lastCompile?.fileName ?? "",
+        error: message,
+      });
     const listener = runListener;
     runListener = undefined;
-    listener?.(event.data);
+    listener?.(getErrorResult(message));
   };
-  started.onerror = (event) => fail(event.message);
-  worker = started;
-  return started;
-};
 
-export const startJsTlaWorker = () => {
-  getWorker();
-};
+  const getWorker = () => {
+    if (worker !== undefined) return worker;
+    const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
+    started.onmessage = (event: MessageEvent<JsTlaResponse>) => {
+      if ("failed" in event.data) {
+        fail(event.data.failed);
+        return;
+      }
+      if ("compiled" in event.data) {
+        const compiled = event.data.compiled;
+        for (const listener of compileListeners) listener(compiled);
+        return;
+      }
+      const listener = runListener;
+      runListener = undefined;
+      listener?.(event.data);
+    };
+    started.onerror = (event) => fail(event.message);
+    worker = started;
+    return started;
+  };
 
-export const listenToCompiles = (listener: (response: CompileResponse) => void) => {
-  compileListeners.add(listener);
-  return () => {
-    compileListeners.delete(listener);
+  return {
+    start: () => {
+      getWorker();
+    },
+    listenToCompiles: (listener: (response: CompileResponse) => void) => {
+      compileListeners.add(listener);
+      return () => {
+        compileListeners.delete(listener);
+      };
+    },
+    compile: (request: CompileRequest) => {
+      lastCompile = request;
+      leaveCrashNote("compile", {
+        fileName: request.fileName,
+        characters: request.source.length,
+      });
+      getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
+    },
+    run: (request: RunRequest, onResult: (result: RunResult) => void) => {
+      runListener = onResult;
+      leaveCrashNote("run", {
+        fileName: request.typescript?.fileName ?? "the spec",
+        characters: (request.typescript?.source ?? request.source).length,
+      });
+      getWorker().postMessage(request satisfies JsTlaRequest);
+    },
+    stopRun: () => {
+      if (runListener === undefined) return;
+      runListener = undefined;
+      clearCrashNote("run");
+      worker?.terminate();
+      worker = undefined;
+    },
   };
 };
 
-export const compileOnJsTla = (request: CompileRequest) => {
-  lastCompile = request;
-  leaveCrashNote("compile", { fileName: request.fileName, characters: request.source.length });
-  getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
-};
-
-export const runOnJsTla = (request: RunRequest, onResult: (result: RunResult) => void) => {
-  runListener = onResult;
-  leaveCrashNote("run", {
-    fileName: request.typescript?.fileName ?? "the spec",
-    characters: (request.typescript?.source ?? request.source).length,
-  });
-  getWorker().postMessage(request satisfies JsTlaRequest);
-};
-
-export const stopJsTlaRun = () => {
-  if (runListener === undefined) return;
-  runListener = undefined;
-  clearCrashNote("run");
-  worker?.terminate();
-  worker = undefined;
-};
+export const jsTlaWorkerContext =
+  createPartsContext<ReturnType<typeof createJsTlaWorker>>("JsTlaWorkerContext");

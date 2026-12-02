@@ -228,6 +228,7 @@ const readModule = (prepared: PreparedModule) => {
     module,
     values: viewValues,
     facts: prepared.facts,
+    letOwners: prepared.letOwners,
     allTexts,
     hasValues: values.size > 0,
     name: prepared.name,
@@ -286,6 +287,7 @@ export const createModuleView = (prepared: PreparedModule) => {
       ),
       values: tables.values,
       facts: tables.facts,
+      letOwners: tables.letOwners,
       hasLetInstances: tables.hasLetInstances,
     };
   };

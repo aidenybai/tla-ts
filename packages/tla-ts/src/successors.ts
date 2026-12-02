@@ -670,20 +670,18 @@ const compileMembership = (
   };
 };
 
-const unchangedWrappers = new WeakMap<Expression, Expression>();
-
-const getUnchangedWrapper = (expression: Expression): Expression => {
-  const cached = unchangedWrappers.get(expression);
+const getUnchangedWrapper = (expression: Expression, environment: Environment): Expression => {
+  const cached = environment.unchangedWrappers.get(expression);
   if (cached) return cached;
   const wrapper: Expression =
     expression.kind === "Tuple"
       ? {
           kind: "And",
-          operands: expression.elements.map(getUnchangedWrapper),
+          operands: expression.elements.map((element) => getUnchangedWrapper(element, environment)),
           location: expression.location,
         }
       : { kind: "Unchanged", expression, location: expression.location };
-  unchangedWrappers.set(expression, wrapper);
+  environment.unchangedWrappers.set(expression, wrapper);
   return wrapper;
 };
 
@@ -759,7 +757,7 @@ const compileEnabledUnchanged = (
   return (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index === undefined && definition) {
-      getRunner(getUnchangedWrapper(definition.body), environment, false)(
+      getRunner(getUnchangedWrapper(definition.body, environment), environment, false)(
         run,
         undefined,
         partial,
@@ -788,7 +786,7 @@ const compileEnabledUnchanged = (
 };
 
 const compileUnchanged = (expression: Expression, environment: Environment): Runner => {
-  const unchanged = getUnchangedWrapper(expression);
+  const unchanged = getUnchangedWrapper(expression, environment);
   if (getUnchangedVariables(expression, environment))
     return compileConjunction([unchanged], environment, false);
   if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
@@ -813,7 +811,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     const binding =
       expression.kind === "Identifier" ? lookupScope(scope, expression.name) : undefined;
     if (binding?.kind === "Thunk" && !binding.isReleased) {
-      getRunner(getUnchangedWrapper(binding.expression), environment, false)(
+      getRunner(getUnchangedWrapper(binding.expression, environment), environment, false)(
         run,
         binding.scope,
         partial,
@@ -825,7 +823,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     }
     const local = binding?.kind === "Operator" ? binding.operator : undefined;
     if (local?.kind === "Closure" && local.params.length === 0) {
-      getRunner(getUnchangedWrapper(local.body), environment, false)(
+      getRunner(getUnchangedWrapper(local.body, environment), environment, false)(
         run,
         local.scope,
         partial,
@@ -839,7 +837,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
       const substitute = getSubstituteClosure(expression, scope);
       if (substitute) {
-        getRunner(getUnchangedWrapper(substitute.body), environment, false)(
+        getRunner(getUnchangedWrapper(substitute.body, environment), environment, false)(
           run,
           bindOperatorArguments(substitute, expression.args, context),
           partial,
@@ -858,7 +856,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const application = bindUnchangedApplication(expression, context, isHeld);
-    getRunner(getUnchangedWrapper(application.body), environment, false)(
+    getRunner(getUnchangedWrapper(application.body, environment), environment, false)(
       run,
       application.scope,
       partial,
@@ -1463,7 +1461,7 @@ const compileAction = (
     }
     case "BoxAction":
       return compileDisjunction(
-        [expression.action, getUnchangedWrapper(expression.subscript)],
+        [expression.action, getUnchangedWrapper(expression.subscript, environment)],
         environment,
         isInit,
       );

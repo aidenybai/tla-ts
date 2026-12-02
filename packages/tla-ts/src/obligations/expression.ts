@@ -301,16 +301,24 @@ export const applyBuiltin = (builtin: Builtin, args: Expr[], from: ExprProps): E
 export const exprifySequent = (sequent: Sequent): ExprCore =>
   sequent.context.length === 0 ? sequent.active : { kind: "Sequent", sequent };
 
+export interface LevelInfo {
+  level: number;
+  weights: boolean[];
+  params: Set<string>;
+}
+
 export interface Scope {
   hyp: Hyp;
   rest: Scope | undefined;
   size: number;
+  hypLevel: LevelInfo | undefined;
 }
 
 export const adjoin = (scope: Scope | undefined, hyp: Hyp): Scope => ({
   hyp,
   rest: scope,
   size: (scope?.size ?? 0) + 1,
+  hypLevel: undefined,
 });
 
 export const adjoinAll = (scope: Scope | undefined, hyps: Hyp[]) =>

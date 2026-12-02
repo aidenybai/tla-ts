@@ -39,7 +39,6 @@ import {
   type Context,
   type Environment,
   type Scope,
-  type Thunk,
 } from "./evaluate";
 import { getRootKey } from "./root-key";
 import { describeNode, describeRange } from "./describe-expression";
@@ -146,8 +145,6 @@ export const createTautologyError = () =>
 
 const TEMPORAL_OPERATORS = new Set(["~>", "-+->"]);
 
-const definitionThunks = new WeakSet<Thunk>();
-
 export const getReferenceName = (
   reference: Expression & { kind: "Identifier" | "Apply" },
   key: string,
@@ -158,8 +155,6 @@ export const getReferenceName = (
     ? environment.instanceNames.get(key)
     : (environment.instanceNames.get(written) ?? getDefinition(written, environment)?.name);
 };
-
-const recursiveLetBodies = new WeakSet<Expression>();
 
 const JUNCTIONS = new Map<string, "And" | "Or">([
   ["/\\", "And"],
@@ -191,25 +186,21 @@ export const getSanyLevel = (
   return environment.sanyLevels.analyze(expression, createBoundScope(bindings)).level;
 };
 
-let calledDefinitions: Set<Definition> | undefined;
-
 const readOwnBound = (definition: Definition, environment: Environment) => {
-  const outer = calledDefinitions;
   const called = new Set<Definition>();
-  calledDefinitions = called;
-  try {
-    const bound = Math.max(
-      ...getDefinitionExpressions(definition).map((item) =>
-        getLevel(item, undefined, environment, new Set(), new Map(), true),
-      ),
-    );
-    return { bound, called: [...called] };
-  } finally {
-    calledDefinitions = outer;
-  }
+  const bound = Math.max(
+    ...getDefinitionExpressions(definition).map((item) =>
+      getLevel(item, undefined, environment, new Set(), new Map(), true, called),
+    ),
+  );
+  return { bound, called: [...called] };
 };
 
-const getDefinitionBound = (definition: Definition, environment: Environment): number => {
+const getDefinitionBound = (
+  definition: Definition,
+  environment: Environment,
+  calledDefinitions: Set<Definition> | undefined,
+): number => {
   const known = environment.levelBounds.get(definition);
   if (known !== undefined) return known;
   if (calledDefinitions !== undefined) {
@@ -281,12 +272,21 @@ export const getLevel = (
   shadowed = new Set<string>(),
   bindingLevels = new Map<object, number>(),
   isLevelBound = false,
+  calledDefinitions?: Set<Definition>,
 ): number => {
   const getBodyLevel = (binding: object, body: Expression, bodyScope: Scope | undefined) => {
     const known = bindingLevels.get(binding);
     if (known !== undefined) return isLevelBound ? CONSTANT_LEVEL : known;
     bindingLevels.set(binding, CONSTANT_LEVEL);
-    const level = getLevel(body, bodyScope, environment, new Set(), bindingLevels, isLevelBound);
+    const level = getLevel(
+      body,
+      bodyScope,
+      environment,
+      new Set(),
+      bindingLevels,
+      isLevelBound,
+      calledDefinitions,
+    );
     bindingLevels.set(binding, level);
     return level;
   };
@@ -318,7 +318,9 @@ export const getLevel = (
     ) {
       return CONSTANT_LEVEL;
     }
-    if (definition && isLevelBound) return getDefinitionBound(definition, environment);
+    if (definition && isLevelBound) {
+      return getDefinitionBound(definition, environment, calledDefinitions);
+    }
     if (definition) return getDefinitionLevel(definition, environment);
     const builtin = environment.builtins.get(environment.substitutions.get(name) ?? name);
     if (!builtin) return undefined;
@@ -351,6 +353,7 @@ export const getLevel = (
           bound.length === 0 ? shadowed : new Set([...shadowed, ...bound]),
           bindingLevels,
           isLevelBound,
+          calledDefinitions,
         ),
       );
       return child;
@@ -407,6 +410,7 @@ export const getLevel = (
           new Set([...shadowed, ...aliases.map((alias) => alias.name)]),
           bindingLevels,
           isLevelBound,
+          calledDefinitions,
         ),
         ...aliases
           .flatMap((alias) => getDefinitionExpressions(alias.standardDefinition))
@@ -424,7 +428,15 @@ export const getLevel = (
       if (expression.operator === "\\cdot") return ACTION_LEVEL;
       const operatorLevel = getNameLevel(expression.operator, expression);
       const argumentLevels = expression.args.map((argument) =>
-        getLevel(argument, scope, environment, shadowed, bindingLevels, isLevelBound),
+        getLevel(
+          argument,
+          scope,
+          environment,
+          shadowed,
+          bindingLevels,
+          isLevelBound,
+          calledDefinitions,
+        ),
       );
       const level = Math.max(operatorLevel, ...argumentLevels);
       const operator =
@@ -576,7 +588,7 @@ export const expandTemporal = (
     if (theorem) return getLeaf(theorem);
     if (binding?.kind === "Thunk" && !binding.isReleased) {
       if (
-        definitionThunks.has(binding) &&
+        environment.definitionThunks.has(binding) &&
         getBodyLiteral(binding.expression, environment) !== undefined
       ) {
         return getLeaf();
@@ -584,7 +596,7 @@ export const expandTemporal = (
       return expand(
         binding.expression,
         binding.scope,
-        definitionThunks.has(binding) && !isSubstitute
+        environment.definitionThunks.has(binding) && !isSubstitute
           ? (getReferenceName(expression, expression.name, environment) ?? expression.name)
           : expansion.name,
       );
@@ -721,17 +733,17 @@ export const bindLetDefinitions = (
     getLetSites(expression.definitions),
   );
   for (let current = bound; current && current !== scope; current = current.parent) {
-    if (current.binding.kind === "Thunk") definitionThunks.add(current.binding);
+    if (current.binding.kind === "Thunk") environment.definitionThunks.add(current.binding);
     const name = current.name;
     const definition = expression.definitions.find((item) => item.name === name);
     if (definition) letDefinitions.set(current, definition);
-    if (definition?.isRecursive) recursiveLetBodies.add(definition.body);
+    if (definition?.isRecursive) environment.recursiveLetBodies.add(definition.body);
   }
   return bound;
 };
 
 const isRecursiveClosure = (operator: Closure, environment: Environment) => {
-  if (recursiveLetBodies.has(operator.body)) return true;
+  if (environment.recursiveLetBodies.has(operator.body)) return true;
   const definition = getDefinition(getRootKey(operator.name, environment), environment);
   return definition?.body === operator.body && definition.isRecursive;
 };
@@ -810,7 +822,11 @@ export const toLiveExpression = (
       isLocallyResolved(expression) || getDefinition(name, environment) === undefined
         ? lookupScope(scope, name)
         : undefined;
-    if (binding?.kind === "Thunk" && !binding.isReleased && definitionThunks.has(binding)) {
+    if (
+      binding?.kind === "Thunk" &&
+      !binding.isReleased &&
+      environment.definitionThunks.has(binding)
+    ) {
       return expandCall(expression, scope, () =>
         expand(binding.expression, binding.scope, expression, scope),
       );

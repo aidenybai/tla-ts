@@ -128,27 +128,60 @@ const GENERATED_KINDS = new Set([
   "FunctionConstruction",
 ]);
 
+const expectCondition = (value: Value, expression: Expression) => {
+  if (typeof value !== "boolean") throw createConditionError(expression, value);
+  return value;
+};
+
+const expectJunct = (
+  value: Value,
+  expression: Expression & { kind: "And" | "Or" },
+  index: number,
+) => {
+  if (typeof value !== "boolean") throw createJunctionError(expression, index, value);
+  return value;
+};
+
+const isInStrings = (value: Value, strings: string[], isNegated: boolean) =>
+  (typeof value === "string"
+    ? strings.includes(value)
+    : isElementOf(value, createEnumeratedSet([...strings]))) !== isNegated;
+
+const getFiniteElements = (set: Value) => toFiniteSet(set).elements;
+
+const createValueBinding = (value: Value): ArgumentBinding => ({
+  kind: "Value",
+  value,
+  argument: undefined,
+  isSelf: false,
+});
+
+const expectCaseCondition = (value: Value, condition: Expression) => {
+  if (typeof value !== "boolean") throw createCaseConditionError(condition, value);
+  return value;
+};
+
+const extendContext = (context: Context, names: string[], values: Value[]): Context => ({
+  environment: context.environment,
+  scope: names.reduce((scope, name, index) => bindValue(scope, name, values[index]), context.scope),
+  state: context.state,
+  next: context.next,
+  isKeepLazy: context.isKeepLazy,
+  isPrimed: context.isPrimed,
+});
+
 const createGeneratedHelpers = () => ({
   implication: expectImplication,
   negate,
   equivalent: isEquivalent,
   body: expectBooleanBody,
-  condition: (value: Value, expression: Expression) => {
-    if (typeof value !== "boolean") throw createConditionError(expression, value);
-    return value;
-  },
-  junct: (value: Value, expression: Expression & { kind: "And" | "Or" }, index: number) => {
-    if (typeof value !== "boolean") throw createJunctionError(expression, index, value);
-    return value;
-  },
+  condition: expectCondition,
+  junct: expectJunct,
   apply: applyFunction,
   expectFunction,
   tuple: createTuple,
   set: createEnumeratedSet,
-  inStrings: (value: Value, strings: string[], isNegated: boolean) =>
-    (typeof value === "string"
-      ? strings.includes(value)
-      : isElementOf(value, createEnumeratedSet([...strings]))) !== isNegated,
+  inStrings: isInStrings,
   record: createSortedRecord,
   writtenRecord: createWrittenRecord,
   equal: isEqualLikeTlc,
@@ -159,7 +192,7 @@ const createGeneratedHelpers = () => ({
   },
   filterPredicate: expectFilterPredicate,
   isReducible: isReducibleSet,
-  finiteElements: (set: Value) => toFiniteSet(set).elements,
+  finiteElements: getFiniteElements,
   addBounded: addBoundedElement,
   normalizedSet: createNormalizedSet,
   isBeyondBound: isBeyondSetBound,
@@ -175,12 +208,7 @@ const createGeneratedHelpers = () => ({
   lazyArgument: getLazyArgument,
   thunk: createCompiledThunk,
   detached: getDetachedContext,
-  valueBinding: (value: Value): ArgumentBinding => ({
-    kind: "Value",
-    value,
-    argument: undefined,
-    isSelf: false,
-  }),
+  valueBinding: createValueBinding,
   fieldBinding: (value: Value, field: string): ArgumentBinding | undefined => {
     if (
       typeof value !== "object" ||
@@ -194,10 +222,7 @@ const createGeneratedHelpers = () => ({
       ? undefined
       : { kind: "Value", value: value.range[index], argument: undefined, isSelf: false };
   },
-  caseCondition: (value: Value, condition: Expression) => {
-    if (typeof value !== "boolean") throw createCaseConditionError(condition, value);
-    return value;
-  },
+  caseCondition: expectCaseCondition,
   caseExhausted: (expression: Expression): never => {
     throw createCaseExhaustedError(expression);
   },
@@ -206,26 +231,12 @@ const createGeneratedHelpers = () => ({
   overflow: (): never => {
     throw createTailCallOverflow();
   },
-  extend: (context: Context, names: string[], values: Value[]): Context => ({
-    environment: context.environment,
-    scope: names.reduce(
-      (scope, name, index) => bindValue(scope, name, values[index]),
-      context.scope,
-    ),
-    state: context.state,
-    next: context.next,
-    isKeepLazy: context.isKeepLazy,
-    isPrimed: context.isPrimed,
-  }),
+  extend: extendContext,
 });
-
-let generatedHelpers: ReturnType<typeof createGeneratedHelpers> | undefined;
-
-let isCodeGenerationAllowed: boolean | undefined;
 
 const MAX_PARAMETERS = 10_000;
 
-const getIsCodeGenerationAllowed = () => {
+export const getIsCodeGenerationAllowed = () => {
   try {
     return Boolean(new Function(""));
   } catch (error) {
@@ -998,7 +1009,9 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
       );
     case "Except":
       if (!frame.isDetached) return generateDelegate(generator, expression, frame);
-      if (isKeptLazy(expression)) keepLazy(expression.function);
+      if (isKeptLazy(expression, generator.environment)) {
+        keepLazy(expression.function, generator.environment);
+      }
       return generateHelper(generator, frame, (bodyFrame) => {
         const current = createLocal(generator);
         const node = addReference(generator, expression);
@@ -1024,7 +1037,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
     case "ExceptAt":
       return frame.locals.get("@") ?? generateDelegate(generator, expression, frame);
     case "FunctionApplication": {
-      keepLazy(expression.function);
+      keepLazy(expression.function, generator.environment);
       const evaluatedFunction = generateKeptLazy(generator, expression.function, frame);
       const functionCode = `(applied = ${evaluatedFunction}, typeof applied === "object" && (applied.kind === "Function" || applied.kind === "LazyFunction") ? applied : expectFunction(applied, ${addReference(generator, expression)}))`;
       const describeMissing = getMissingArgumentDescriber(generator.environment.runtime.version);
@@ -1133,7 +1146,7 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
         expression.bounds.length === 1 &&
         bound.pattern.kind === "Name" &&
         !isRecursiveConstruction(expression) &&
-        !isKeptLazy(expression)
+        !isKeptLazy(expression, generator.environment)
       ) {
         return generateFunctionConstruction(generator, expression, bound.pattern.name, frame);
       }
@@ -1156,8 +1169,7 @@ export const generateEvaluator = (
   if (!GENERATED_KINDS.has(expression.kind) || environment.bodyValues.has(expression)) {
     return undefined;
   }
-  isCodeGenerationAllowed ??= getIsCodeGenerationAllowed();
-  if (!isCodeGenerationAllowed) return undefined;
+  if (!environment.isCodeGenerationAllowed) return undefined;
   const generator: Generator = {
     environment,
     references: [],
@@ -1179,7 +1191,7 @@ export const generateEvaluator = (
   };
   const body = generateExpression(generator, expression, frame);
   if (body === "reference0(context)") return getEvaluator(expression, environment);
-  generatedHelpers ??= createGeneratedHelpers();
+  const generatedHelpers = createGeneratedHelpers();
   if (Object.keys(generatedHelpers).length + generator.references.length > MAX_PARAMETERS) {
     return undefined;
   }
@@ -1354,8 +1366,7 @@ export const generateOperator = (
   environment: Environment,
 ): ((context: Context, ...args: (Value | ArgumentBinding)[]) => Value) | undefined => {
   if (!OPERATOR_KINDS.has(closure.body.kind)) return undefined;
-  isCodeGenerationAllowed ??= getIsCodeGenerationAllowed();
-  if (!isCodeGenerationAllowed) return undefined;
+  if (!environment.isCodeGenerationAllowed) return undefined;
   const generator: Generator = {
     environment,
     references: [],
@@ -1408,7 +1419,7 @@ export const generateOperator = (
     ...values,
     ...lazyIndexes.map((index) => (isLooped ? loop.parameters : parameters)[index]),
   ];
-  generatedHelpers ??= createGeneratedHelpers();
+  const generatedHelpers = createGeneratedHelpers();
   if (
     generator.isUnsupported ||
     Object.keys(generatedHelpers).length + generator.references.length > MAX_PARAMETERS

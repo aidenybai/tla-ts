@@ -9,7 +9,7 @@ import { parseModuleTokens } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
 import { getPlainValues, getRankedStrings, readPlainValues, type Value } from "../../values";
-import { getPreparedFacts, noteLetOwners } from "../../dependencies";
+import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
@@ -212,7 +212,10 @@ const prepareModules = (
         getPreparedFacts(definition, started.environment, started.environment.facts.words),
       ]),
     );
-  for (const prepared of accepted) prepared.module.definitions.forEach(noteLetOwners);
+  const letOwners: LetOwners = new WeakMap();
+  for (const prepared of accepted) {
+    for (const definition of prepared.module.definitions) noteLetOwners(definition, letOwners);
+  }
   return accepted.map((prepared) => {
     const isRuntime = prepared.name === "ESRuntime";
     const valued = {
@@ -232,6 +235,7 @@ const prepareModules = (
     return {
       ...valued,
       facts: getFacts(definitions),
+      letOwners,
       hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
       viewTables: isRuntime ? getViewTables(valued) : undefined,
     };
@@ -259,7 +263,9 @@ export const prepareProgram = (
 };
 
 interface PreparedGraph<Plain = Value> {
-  modules: (Omit<PreparedModule, "tokens" | "values"> & { values: Map<Definition, Plain> })[];
+  modules: (Omit<PreparedModule, "tokens" | "values" | "letOwners"> & {
+    values: Map<Definition, Plain>;
+  })[];
 }
 
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
@@ -352,11 +358,12 @@ const readPreparedModules = (
   ) {
     return undefined;
   }
+  const letOwners: LetOwners = new WeakMap();
   for (const prepared of graph.modules) {
     for (const definition of prepared.module.definitions) {
       const read = Object.getOwnPropertyDescriptor(definition, "body")?.get;
       if (read === undefined) {
-        noteLetOwners(definition);
+        noteLetOwners(definition, letOwners);
         continue;
       }
       Object.defineProperty(definition, "body", {
@@ -369,7 +376,7 @@ const readPreparedModules = (
             writable: true,
             value: read.call(definition),
           });
-          noteLetOwners(definition);
+          noteLetOwners(definition, letOwners);
           return definition.body;
         },
         set: (body: Definition["body"]) => {
@@ -388,6 +395,7 @@ const readPreparedModules = (
   let position = 0;
   return graph.modules.map((prepared, index) => ({
     ...prepared,
+    letOwners,
     tokens: prepared.viewTables === undefined ? tokenize(prepared.text) : [],
     values: new Map(entries[index].map((entry) => [entry[0], values[position++]])),
   }));

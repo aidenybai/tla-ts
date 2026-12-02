@@ -5,6 +5,7 @@ import {
   getTracePrintFailure,
   isStackOverflow,
   TlaEvaluationError,
+  TlaHeadedError,
   TlaFileError,
   TlaIncompleteSuccessorError,
   TlaModuleError,
@@ -42,7 +43,6 @@ import {
   getCodedMessage,
   getFailureMessage,
   isEvalException,
-  isHeadedError,
   MESSAGE_CODE,
   MESSAGE_LEVEL,
   withUnexpectedException,
@@ -510,13 +510,14 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     loop?: CounterExampleLoop,
   ) =>
     createCounterExample(
+      runtime,
       steps.map((step) => step.state),
       trace.slice(1).map((node) => toActionValue(node.action)),
       loop,
     );
   // TLC's Simulator binds CounterExample to an initial state that violates an invariant, not to its alias.
   const getInitialCounterExample = (node: TraceNode) =>
-    createCounterExample([toRecord(node.state)], [], undefined);
+    createCounterExample(runtime, [toRecord(node.state)], [], undefined);
 
   const initialStates: TraceNode[] = [];
   const isComplete = (state: (Value | undefined)[]): state is Value[] =>
@@ -764,7 +765,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           return true;
         }
       } catch (error) {
-        if (!(error instanceof TlaEvaluationError) || !isHeadedError(error)) throw error;
+        if (!(error instanceof TlaHeadedError)) throw error;
         const text = getFailureMessage(error, true);
         failure = {
           ...toWorkerError(text.code, text.message, node),

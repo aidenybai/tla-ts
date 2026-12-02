@@ -24,7 +24,8 @@ import {
   type UseOrHide,
 } from "./ast";
 import { formatRange, TlaSyntaxError, type CodedSanyError, type SanyError } from "./errors";
-import { defEntryErrors, getAtSteps, getDefEntryBinder, parenthesizedRanges } from "./parser";
+import { getAtSteps, getDefEntryBinder, parenthesizedRanges } from "./parser";
+import type { DefEntryError } from "./sany/generator-def-entries";
 import { formatSanyLocation } from "./sany/nodes";
 import { resolveSynonym } from "./tlc/jar-data";
 
@@ -168,6 +169,7 @@ export interface SubexpressionRecords {
   instanceReferences: WeakMap<Instance, Instance>;
   instanceArguments: WeakSet<Expression>;
   instanceOperators: WeakSet<Expression>;
+  declaredArities: WeakMap<Definition, number>;
 }
 
 export const selections = new WeakMap<Expression, Expression>();
@@ -2379,12 +2381,16 @@ const checkFact = (fact: Fact, reference: Fact, scope: LocalName | undefined, un
   return hidden;
 };
 
-const isDefinitionEntry = (def: Fact, scope: LocalName | undefined, unit: Unit) => {
+const isDefinitionEntry = (
+  def: Fact,
+  entryErrors: DefEntryError[],
+  scope: LocalName | undefined,
+  unit: Unit,
+) => {
   if (def.kind === "ModuleFact") {
     reportUnknownModule(def, unit);
     return unit.isModuleKnown(def.name, def.location);
   }
-  const entryErrors = defEntryErrors.get(def) ?? [];
   unit.errors.push(
     ...entryErrors.map((error) => ({
       location: formatSanyLocation(error.location),
@@ -2542,7 +2548,9 @@ const checkUseOrHide = (
   const factCount = statement.facts.filter(
     (fact) => fact.kind !== "ModuleFact" || unit.isModuleKnown(fact.name, fact.location),
   ).length;
-  const defCount = statement.defs.filter((def) => isDefinitionEntry(def, scope, unit)).length;
+  const defCount = statement.defs.filter((def, index) =>
+    isDefinitionEntry(def, statement.defErrors?.get(index) ?? [], scope, unit),
+  ).length;
   for (const location of hidden) {
     if (location && statement.kind === "Hide") {
       unit.errors.push({

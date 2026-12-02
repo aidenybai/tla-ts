@@ -3,37 +3,41 @@ import { SANY_OPERATOR_SYNONYMS } from "../tlc/jar-data";
 
 type Predicate = (state: ParserState) => boolean;
 
-interface TokensUnit {
+interface AnalyzedUnit {
+  analysis?: Analysis;
+}
+
+interface TokensUnit extends AnalyzedUnit {
   type: "tokens";
   kinds: Set<number>;
 }
 
-interface CallUnit {
+interface CallUnit extends AnalyzedUnit {
   type: "call";
   name: string;
 }
 
-interface SequenceUnit {
+interface SequenceUnit extends AnalyzedUnit {
   type: "sequence";
   units: Unit[];
 }
 
-interface ChoiceUnit {
+interface ChoiceUnit extends AnalyzedUnit {
   type: "choice";
   alternatives: SequenceUnit[];
 }
 
-interface RepeatUnit {
+interface RepeatUnit extends AnalyzedUnit {
   type: "zeroOrMore" | "oneOrMore" | "optional";
   body: SequenceUnit;
 }
 
-interface ActionUnit {
+interface ActionUnit extends AnalyzedUnit {
   type: "action";
   run: (state: ParserState) => string | undefined;
 }
 
-interface LookaheadUnit {
+interface LookaheadUnit extends AnalyzedUnit {
   type: "lookahead";
   amount: number;
   expansion: SequenceUnit | undefined;
@@ -1823,11 +1827,8 @@ const PRODUCTIONS: Record<string, Production> = {
   ]),
 };
 
-const analyses = new Map<Unit, Analysis>();
-
 const analyze = (unit: Unit): Analysis => {
-  const cached = analyses.get(unit);
-  if (cached) return cached;
+  if (unit.analysis) return unit.analysis;
   const analysis = { first: new Set<number>(), isNullable: true, hasSemanticStart: false };
   const add = (inner: Unit) => {
     const innerAnalysis = analyze(inner);
@@ -1853,7 +1854,7 @@ const analyze = (unit: Unit): Analysis => {
   } else if (unit.type !== "action") {
     analysis.isNullable = add(unit.body) || unit.type !== "oneOrMore";
   }
-  analyses.set(unit, analysis);
+  unit.analysis = analysis;
   return analysis;
 };
 
