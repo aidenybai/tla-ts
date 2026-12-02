@@ -19,7 +19,7 @@ const NOTE_PX = 250;
 const SIDE_ROOM_PX = 210;
 const NARROW_PX = 560;
 const EDGE_PX = 12;
-const WRITE_DELAY_MS = 900;
+const WRITE_DELAY_MS = 650;
 const INK_POINTS = 48;
 const TRAVEL_MS = 520;
 const DRAW_MS = 560;
@@ -178,6 +178,29 @@ const TourInk = (props: InkProps) => {
   );
 };
 
+interface BraceProps {
+  path: string;
+  left: number;
+  top: number;
+}
+
+const TourBrace = (props: BraceProps) => (
+  <svg
+    aria-hidden
+    style={{ left: props.left, top: props.top }}
+    className="absolute size-px overflow-visible fill-none stroke-muted-foreground stroke-2"
+  >
+    <path
+      d={props.path}
+      pathLength={1}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeDasharray={1}
+      className="motion-safe:animate-draw-in"
+    />
+  </svg>
+);
+
 interface CalloutProps {
   step: TourStep;
   bounds: Bounds;
@@ -203,11 +226,10 @@ const TourCallout = (props: CalloutProps) => {
     <div aria-live="polite">
       {place === "beside" && (
         <>
-          <TourInk
+          <TourBrace
             path={getUprightBrace(height + 8)}
             left={bounds.right + 8}
             top={bounds.top - 4}
-            cursorRef={props.cursorRef}
           />
           <div
             style={{
@@ -223,12 +245,7 @@ const TourCallout = (props: CalloutProps) => {
       )}
       {place === "below" && (
         <>
-          <TourInk
-            path={getFlatBrace(width)}
-            left={bounds.left}
-            top={bounds.bottom + 6}
-            cursorRef={props.cursorRef}
-          />
+          <TourBrace path={getFlatBrace(width)} left={bounds.left} top={bounds.bottom + 6} />
           <div
             style={{
               left: Math.max(
