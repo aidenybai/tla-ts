@@ -3,7 +3,7 @@ import { getTraceFailure } from "./check-failure";
 import type { ModelConfig } from "./config";
 import { TlaEvaluationError } from "./errors";
 import { isImpure, type Environment, type State } from "./evaluate";
-import { getStateHash, isSameState } from "./fingerprints";
+import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
 import { findMatchingSuccessor, type Successor } from "./successors";
@@ -156,18 +156,33 @@ export const createTraceBuilder = (context: TraceContext) => {
     current.rebuilt = { state, level };
     runtime.reseedRandom();
   };
-  // TLC fingerprints a state, which evaluates the VIEW, as StatePrinter prints it and as TLCTrace's random generator seeds itself for it.
-  const getViewOutput = (state: Value[], level: number, isSeeding = false) => {
-    if (config.view === undefined) return [];
+  const captureAtState = <Result>(state: Value[], level: number, evaluate: () => Result) => {
     const rebuilt = current.rebuilt;
     current.rebuilt = { state, level };
     try {
-      return captureOutput(() => (isSeeding ? runtime.getRandom() : getFingerprintState(state)))
-        .lines;
+      return captureOutput(evaluate);
     } finally {
       current.rebuilt = rebuilt;
     }
   };
+  // TLC fingerprints a state, which evaluates the VIEW, as StatePrinter prints it and as TLCTrace's random generator seeds itself for it.
+  const getViewOutput = (state: Value[], level: number, isSeeding = false) =>
+    config.view === undefined
+      ? []
+      : captureAtState(state, level, () =>
+          isSeeding ? runtime.getRandom() : getFingerprintState(state),
+        ).lines;
+  // TLC's ModelChecker#printTraceAndStop reports the error StatePrinter throws as it fingerprints the step it prints.
+  const getPrintedFingerprint = (state: Value[], level: number) =>
+    captureAtState(state, level, () => {
+      try {
+        fingerprintModelState(getFingerprintState(state));
+        return undefined;
+      } catch (error) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        return error;
+      }
+    });
   const isEqualState = (state: Value[], successor: Value[]) =>
     state.every((value, position) => {
       const error = getFingerprintError(value);
@@ -298,8 +313,38 @@ export const createTraceBuilder = (context: TraceContext) => {
     const stepActions = [...prefixActions, ...knownActions];
     const outputs = stepActions.map((step) => step.lines);
     const failed = stepActions[last].result.error;
-    const traceFailure = failed && getTraceFailure(failed, outputs[last]);
+    const getViewOutputs = (step: Successor, position: number) => ({
+      rebuilt:
+        isPrintFingerprinted && position === rebuilt && rebuilt > 0
+          ? getViewOutput(step.state, position + 1)
+          : [],
+      printed:
+        isPrintFingerprinted && (position > 0 || rebuilt === 0)
+          ? getViewOutput(step.state, position + 1)
+          : [],
+    });
+    const prefixViewOutputs = steps.slice(0, last).map(getViewOutputs);
+    const fingerprinted =
+      !failed && known === 2 && traceOptions.isRebuildFailureKept
+        ? getPrintedFingerprint(steps[last].state, last + 1)
+        : undefined;
+    const traceFailure = failed
+      ? getTraceFailure(failed, outputs[last])
+      : fingerprinted?.result &&
+        getTraceFailure(fingerprinted.result, [
+          ...outputs[last],
+          ...(knownActions[knownActions.length - 1].aliased?.lines ?? []),
+          ...fingerprinted.lines,
+        ]);
     const printed = traceFailure ? steps.slice(0, last) : steps;
+    const viewOutputs = traceFailure
+      ? prefixViewOutputs
+      : [
+          ...prefixViewOutputs,
+          fingerprinted
+            ? { rebuilt: [], printed: fingerprinted.lines }
+            : getViewOutputs(steps[last], last),
+        ];
     // Deviation from TLC: Worker#doPostCondition rebuilds the states it doesn't read from the trace file with no worker id, so Trace in their alias fails with an ArrayIndexOutOfBoundsException.
     const writtenEnd = known === 2 && !traceOptions.isSuccessorWritten ? last - 1 : last;
     const getAliases = (isPostcondition = false) =>
@@ -320,16 +365,6 @@ export const createTraceBuilder = (context: TraceContext) => {
         ]
       : getAliases();
     const getAliasOutput = (position: number) => aliases[position]?.lines ?? [];
-    const viewOutputs = printed.map((step, position) => ({
-      rebuilt:
-        isPrintFingerprinted && position === rebuilt && rebuilt > 0
-          ? getViewOutput(step.state, position + 1)
-          : [],
-      printed:
-        isPrintFingerprinted && (position > 0 || rebuilt === 0)
-          ? getViewOutput(step.state, position + 1)
-          : [],
-    }));
     // Deviation from TLC: it misses a random initial state here and skips the postcondition.
     const seedPosition = alias === undefined ? last - 1 : last;
     const rebuiltOutput = isRebuiltAgain
