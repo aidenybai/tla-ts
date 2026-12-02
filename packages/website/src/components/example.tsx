@@ -26,6 +26,7 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
 import { useMazeCard } from "./maze-card";
 import { MazeReplay } from "./maze-replay";
+import type { Square } from "./maze-scene";
 import { Code } from "./code";
 import { Statechart } from "./statechart";
 import { Tour, type TourStep } from "./tour";
@@ -38,6 +39,34 @@ const VIEWS = ["typescript", "tla", "statechart"] as const;
 type View = (typeof VIEWS)[number];
 
 const FLIGHT_MS = 520;
+const MAZE_START: Square = { x: 0, y: 6 };
+const START_NAMES = ["x", "y"] as const;
+const MOST_START = 6;
+const SCRUB_PX = 14;
+const SCRUB_KEYS = new Map([
+  ["ArrowUp", 1],
+  ["ArrowRight", 1],
+  ["ArrowDown", -1],
+  ["ArrowLeft", -1],
+]);
+
+const getStartLine = (code: string, name: string) =>
+  code.split("\n").findIndex((line) => line.startsWith(`let ${name} = `));
+
+const placeStart = (source: Source, start: Square): Source => {
+  const texts = source.code.split("\n");
+  const lines = [...source.lines];
+  for (const name of START_NAMES) {
+    const index = getStartLine(source.code, name);
+    if (index === -1) continue;
+    texts[index] = `let ${name} = ${start[name]};`;
+    lines[index] = lines[index].map((token) => ({
+      ...token,
+      content: token.content.replace(/\d+/, String(start[name])),
+    }));
+  }
+  return { code: texts.join("\n"), lines };
+};
 
 const TOUR_VIEWS: View[] = [
   "typescript",
@@ -62,6 +91,8 @@ const getTourLines = (root: HTMLElement, first: number, last: number) =>
 
 interface ExampleState {
   example: (typeof examples)[number];
+  start: Square;
+  setStart: (start: Square) => void;
   tla: Source | undefined;
   view: View;
   setView: (view: View) => void;
@@ -90,7 +121,11 @@ interface RootProps {
 
 const ExampleRoot = (props: RootProps) => {
   const runner = useRun();
-  const example = examples[0];
+  const [start, setStart] = useState<Square>(MAZE_START);
+  const example = useMemo(
+    () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
+    [start],
+  );
   const [view, setView] = useState<View>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
@@ -111,7 +146,7 @@ const ExampleRoot = (props: RootProps) => {
   const path = useSearchPath(result?.search, hoveredStateId);
   useEffect(() => {
     void compilations[example.fileName]?.().then(setCompiled);
-  }, [example]);
+  }, [example.fileName]);
   useEffect(() => {
     if (!isRunWaiting || compiled === undefined) return;
     setIsRunWaiting(false);
@@ -212,6 +247,11 @@ const ExampleRoot = (props: RootProps) => {
     <exampleContext.PartsContext
       value={{
         example,
+        start,
+        setStart: (next) => {
+          setStart(next);
+          runner.reset();
+        },
         tla: compiled?.tla,
         view,
         setView: (next) => {
@@ -344,6 +384,20 @@ const ExampleSource = (props: SourceProps) => {
     [search],
   );
   const mazeCard = useMazeCard(search);
+  const scrubRef = useRef<{ name: "x" | "y"; fromX: number; fromValue: number }>(undefined);
+  const scrubLines = useMemo(
+    () => START_NAMES.map((name) => getStartLine(example.typescript.code, name) + 1),
+    [example],
+  );
+  const getScrubName = (target: EventTarget) => {
+    const token = target instanceof Element ? target.closest("[data-scrub]") : null;
+    const line = Number(token?.closest<HTMLElement>("[data-line]")?.dataset.line);
+    return START_NAMES.find((_name, index) => scrubLines[index] === line);
+  };
+  const scrubTo = (name: "x" | "y", value: number) => {
+    const next = Math.min(MOST_START, Math.max(0, value));
+    if (next !== state.start[name]) state.setStart({ ...state.start, [name]: next });
+  };
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [growth, setGrowth] = useState({ explored, count: 0 });
   if (growth.explored !== explored) setGrowth({ explored, count: 0 });
@@ -386,6 +440,7 @@ const ExampleSource = (props: SourceProps) => {
         search={result?.search}
         path={isCompiled ? state.path : undefined}
         onHoverState={state.hoverState}
+        scrubLines={isCompiled ? undefined : scrubLines}
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
@@ -444,6 +499,34 @@ const ExampleSource = (props: SourceProps) => {
           >
             <div
               data-tour-zoom
+              onPointerDown={(event) => {
+                const name = getScrubName(event.target);
+                if (!name) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                scrubRef.current = { name, fromX: event.clientX, fromValue: state.start[name] };
+              }}
+              onPointerMove={(event) => {
+                const scrub = scrubRef.current;
+                if (scrub)
+                  scrubTo(
+                    scrub.name,
+                    scrub.fromValue + Math.round((event.clientX - scrub.fromX) / SCRUB_PX),
+                  );
+              }}
+              onPointerUp={() => {
+                scrubRef.current = undefined;
+              }}
+              onPointerCancel={() => {
+                scrubRef.current = undefined;
+              }}
+              onKeyDown={(event) => {
+                const name = getScrubName(event.target);
+                const step = SCRUB_KEYS.get(event.key);
+                if (!name || step === undefined) return;
+                event.preventDefault();
+                event.stopPropagation();
+                scrubTo(name, state.start[name] + step);
+              }}
               className="origin-top-left transition-transform duration-500 ease-[cubic-bezier(0.3,1,0.4,1)] motion-reduce:transition-none"
             >
               <Code.Content />
@@ -465,6 +548,7 @@ const ExamplePreview = () => {
       className={cn(
         "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
+        state.isFull && "sm:[zoom:1.7]",
       )}
     >
       <Button
@@ -491,7 +575,11 @@ const ExamplePreview = () => {
               isHidden && "sm:scale-50",
             )}
           >
-            {search ? <MazeReplay search={search} /> : <Maze onBugFound={state.findBug} />}
+            {search ? (
+              <MazeReplay search={search} />
+            ) : (
+              <Maze start={state.start} onBugFound={state.findBug} />
+            )}
           </div>
         </div>
       </div>

@@ -134,6 +134,7 @@ interface CellProps {
   found: SearchState | undefined;
   role: ChartRole;
   isPicked: boolean;
+  isPoured: boolean;
   renderCard: ChartCard["render"] | undefined;
 }
 
@@ -150,44 +151,50 @@ const ChartCell = memo((props: CellProps) => {
       transform={`translate(${props.cell.x - props.cell.width / 2},${props.cell.top})`}
       className="cursor-grab outline-none active:cursor-grabbing"
     >
-      {props.role === "start" && (
-        <g className="fill-faint stroke-faint">
-          <circle cx={props.cell.width / 2} cy={-24} r={4} className="stroke-none" />
-          <path d={`M${props.cell.width / 2},-20V-7`} className="fill-none stroke-[1.5]" />
-          <path d={`M${props.cell.width / 2 - 4.5},-7h9l-4.5,7z`} className="stroke-none" />
-        </g>
-      )}
-      <rect
-        width={props.cell.width}
-        height={props.cell.height}
-        rx={8}
+      <g
         className={cn(
-          isFailing ? "fill-destructive/15 stroke-destructive" : "fill-card stroke-border",
-          props.isPicked && "stroke-foreground stroke-[1.5]",
+          props.isPoured && "origin-top [transform-box:fill-box] motion-safe:animate-pour-in",
         )}
-      />
-      {props.renderCard && props.found ? (
-        props.renderCard(props.found)
-      ) : (
-        <>
-          {Icon && (
-            <Icon
-              aria-hidden
-              x={10}
-              y={(props.cell.height - ICON_PX) / 2}
-              size={ICON_PX}
-              className={isFailing ? "text-destructive" : "text-faint"}
-            />
+      >
+        {props.role === "start" && (
+          <g className="fill-faint stroke-faint">
+            <circle cx={props.cell.width / 2} cy={-24} r={4} className="stroke-none" />
+            <path d={`M${props.cell.width / 2},-20V-7`} className="fill-none stroke-[1.5]" />
+            <path d={`M${props.cell.width / 2 - 4.5},-7h9l-4.5,7z`} className="stroke-none" />
+          </g>
+        )}
+        <rect
+          width={props.cell.width}
+          height={props.cell.height}
+          rx={8}
+          className={cn(
+            isFailing ? "fill-destructive/15 stroke-destructive" : "fill-card stroke-border",
+            props.isPicked && "stroke-foreground stroke-[1.5]",
           )}
-          <text
-            x={Icon ? 33 : 12}
-            y={props.cell.height / 2 + 4.5}
-            className={cn("text-[13.5px]", isFailing ? "fill-destructive" : "fill-foreground")}
-          >
-            {props.cell.text}
-          </text>
-        </>
-      )}
+        />
+        {props.renderCard && props.found ? (
+          props.renderCard(props.found)
+        ) : (
+          <>
+            {Icon && (
+              <Icon
+                aria-hidden
+                x={10}
+                y={(props.cell.height - ICON_PX) / 2}
+                size={ICON_PX}
+                className={isFailing ? "text-destructive" : "text-faint"}
+              />
+            )}
+            <text
+              x={Icon ? 33 : 12}
+              y={props.cell.height / 2 + 4.5}
+              className={cn("text-[13.5px]", isFailing ? "fill-destructive" : "fill-foreground")}
+            >
+              {props.cell.text}
+            </text>
+          </>
+        )}
+      </g>
     </g>
   );
 });
@@ -240,6 +247,7 @@ const ChartBase = memo((props: BaseProps) => (
           renderCard={props.renderCard}
           role={props.roles[index]}
           isPicked={props.picked.has(index)}
+          isPoured={Number.isFinite(props.shownCount)}
         />
       ) : null;
     })}
@@ -319,6 +327,7 @@ const StatechartCanvas = (props: CanvasProps) => {
                 renderCard={state.renderCard}
                 role={state.roles[index]}
                 isPicked={state.picked.has(index)}
+                isPoured={false}
               />
             ))}
           </svg>

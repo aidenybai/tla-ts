@@ -8,8 +8,6 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { MazeBoard } from "./maze-board";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
 
-const START = { x: 0, y: 6 };
-
 const DIRECTIONS = [
   { name: "up", move: [0, -1], key: "ArrowUp", glyph: "↑" },
   { name: "left", move: [-1, 0], key: "ArrowLeft", glyph: "←" },
@@ -28,11 +26,18 @@ const getNextSquare = (from: Square, direction: Direction): Square => {
 const isSame = (first: Square, second: Square) => first.x === second.x && first.y === second.y;
 
 interface MazeProps {
+  start: Square;
   onBugFound: () => void;
 }
 
 export const Maze = (props: MazeProps) => {
-  const [trail, setTrail] = useState<Square[]>([START]);
+  const start = props.start;
+  const [trail, setTrail] = useState<Square[]>([start]);
+  const [placed, setPlaced] = useState(start);
+  if (placed !== start) {
+    setPlaced(start);
+    setTrail([start]);
+  }
   const [hasPlayed, setHasPlayed] = useState(false);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const player = trail[trail.length - 1];
@@ -43,9 +48,9 @@ export const Maze = (props: MazeProps) => {
 
   const call = (direction: Direction) => {
     setHasPlayed(true);
-    const from = hasBug ? START : player;
+    const from = hasBug ? start : player;
     const next = getNextSquare(from, direction);
-    setTrail(hasBug ? [START, next] : isSame(next, from) ? trail : [...trail, next]);
+    setTrail(hasBug ? [start, next] : isSame(next, from) ? trail : [...trail, next]);
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };
   useEffect(() => {

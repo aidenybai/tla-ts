@@ -294,7 +294,7 @@ export const Tour = (props: TourProps) => {
       <audio
         ref={voiceRef}
         src={step.voice}
-        onEnded={() => (isLast ? props.onClose() : props.onStepChange(props.step + 1))}
+        onEnded={() => !isLast && props.onStepChange(props.step + 1)}
       />
       <div
         role="group"

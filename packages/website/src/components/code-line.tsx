@@ -41,6 +41,7 @@ interface CodeWordsProps {
   hoveredName?: string;
   isHighlighted?: boolean;
   isJoined?: boolean;
+  isScrubbable?: boolean;
   colors?: Record<string, string>;
 }
 
@@ -64,10 +65,15 @@ const CodeWords = memo((props: CodeWordsProps) => {
       words[index + 1]?.tint === undefined && "2px 0 0 var(--tint-fill)",
       words[index - 1]?.tint === undefined && "-2px 0 0 var(--tint-fill)",
     ].filter(Boolean);
+    const isScrub = props.isScrubbable && /^\d+$/.test(word.text);
     return (
       <span
-        key={`${word.column}:${word.text}`}
+        key={isScrub ? word.column : `${word.column}:${word.text}`}
         data-token
+        data-scrub={isScrub ? word.column : undefined}
+        role={isScrub ? "spinbutton" : undefined}
+        tabIndex={isScrub ? 0 : undefined}
+        aria-valuenow={isScrub ? Number(word.text) : undefined}
         data-region={word.region}
         data-tint={word.tint && ""}
         style={{
@@ -75,7 +81,11 @@ const CodeWords = memo((props: CodeWordsProps) => {
           ...word.tint,
           boxShadow: word.tint && edges.length > 0 ? edges.join(", ") : undefined,
         }}
-        className="inline-block rounded-xs leading-[1.35] text-(--token-light) dark:text-(--token-dark)"
+        className={cn(
+          "inline-block rounded-xs leading-[1.35] text-(--token-light) dark:text-(--token-dark)",
+          isScrub &&
+            "cursor-ew-resize touch-none underline decoration-faint decoration-dotted underline-offset-[3px] outline-none select-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+        )}
       >
         {word.text}
       </span>
@@ -113,6 +123,7 @@ interface CodeLineProps {
   marks?: Mark[];
   hoveredName?: string;
   isHighlighted?: boolean;
+  isScrubbable?: boolean;
   colors?: Record<string, string>;
   className?: string;
 }
@@ -144,6 +155,7 @@ export const CodeLine = memo((props: CodeLineProps) => (
         hoveredName={props.hoveredName}
         isHighlighted={props.isHighlighted}
         isJoined={props.isWrapped !== false}
+        isScrubbable={props.isScrubbable}
         colors={props.colors}
       />
     </span>
