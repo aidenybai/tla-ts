@@ -19,6 +19,12 @@ export type { Café };
 function sum(values: readonly number[]): number { return values.reduce((left, right) => left + right, total) }
 `;
 
+const TYPED_ARROWS = `const f = (x: number)
+  : "é" => x;
+const g = (x: number)
+  : "\u{1F600}" => x;
+`;
+
 describe("the stripping of a file's types", () => {
   it("writes what Node's stripTypeScriptTypes writes", () => {
     expect(strip(SOURCE)).toBe(stripTypeScriptTypes(SOURCE));
@@ -28,5 +34,10 @@ describe("the stripping of a file's types", () => {
     const stripped = strip(SOURCE);
     expect(stripped.length).toBe(SOURCE.length);
     expect(stripped.split("\n").length).toBe(SOURCE.split("\n").length);
+  });
+
+  it("writes what Node writes where it overwrites characters across a long file", () => {
+    const source = Array.from({ length: 40 }, () => `${SOURCE}${TYPED_ARROWS}`).join("");
+    expect(strip(source)).toBe(stripTypeScriptTypes(source));
   });
 });

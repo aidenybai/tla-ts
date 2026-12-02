@@ -25,8 +25,27 @@ const isKept = (unit: number) =>
 
 const NEW_LINE = /[\n\r\u2028\u2029]/;
 
+const SPACE_UNIT = 0x20;
+const BOM_UNIT = 0xfeff;
+
 // Node's swc writes white space of the same UTF-8 length as the character that it replaces.
-const getBlank = (point: number) => (point < 0x80 ? " " : point < 0x800 ? "\u00A0" : "\u2002");
+const getBlank = (point: number) => (point < 0x80 ? SPACE_UNIT : point < 0x800 ? 0xa0 : 0x2002);
+
+const UNITS_CHUNK = 16_384;
+
+const getUnitsText = (units: Uint16Array, start: number, end: number) => {
+  const parts: string[] = [];
+  for (let position = start; position < end; position += UNITS_CHUNK) {
+    parts.push(
+      Reflect.apply(
+        String.fromCharCode,
+        undefined,
+        units.subarray(position, Math.min(position + UNITS_CHUNK, end)),
+      ),
+    );
+  }
+  return parts.join("");
+};
 
 const getUtf8Length = (point: number) =>
   point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
@@ -777,21 +796,26 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   checkModules(sourceFile.statements);
   for (const item of sourceFile.statements) visit(item);
   if (replacements.length === 0 && overwrites.size === 0) return text;
-  const units = text.split("");
+  const units = new Uint16Array(text.length);
+  for (let index = 0; index < text.length; index++) units[index] = text.charCodeAt(index);
   for (const entry of replacements) {
     for (let index = entry[0]; index < entry[1]; index += 1) {
       const point = text.codePointAt(index) ?? 0;
       if (point > 0xffff) {
-        units[index] = " ";
-        units[index + 1] = "\uFEFF";
+        units[index] = SPACE_UNIT;
+        units[index + 1] = BOM_UNIT;
         index += 1;
       } else if (!isKept(point)) {
         units[index] = getBlank(point);
       }
     }
   }
-  for (const [index, value] of overwrites) {
-    units[index] = value;
+  const parts: string[] = [];
+  let start = 0;
+  for (const index of [...overwrites.keys()].sort((left, right) => left - right)) {
+    parts.push(getUnitsText(units, start, index), overwrites.get(index) ?? "");
+    start = index + 1;
   }
-  return units.join("");
+  parts.push(getUnitsText(units, start, units.length));
+  return parts.join("");
 };
