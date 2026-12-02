@@ -172,6 +172,8 @@ export interface CliSettings {
   base?: CheckBase;
   rankedStrings?: readonly string[];
   programPath?: string;
+  // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
+  onLongSearch?: () => void;
 }
 
 export interface CheckBase {

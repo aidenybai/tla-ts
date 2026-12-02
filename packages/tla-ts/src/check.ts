@@ -465,6 +465,7 @@ export const checkSequentially = (
 
 export const PERIODIC_START = 3000;
 const WORKER_START_STATES = 64;
+const LONG_SEARCH_STATES = 50_000;
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const LIVENESS_RATIO = 0.2;
@@ -1614,6 +1615,12 @@ const searchStates = (
     updateRuntimeRatio(periodic, clock.now() - checkedAt);
     return undefined;
   };
+  let isSearchLong = false;
+  const checkSearchLength = (generatedStates: number) => {
+    if (isSearchLong || generatedStates < LONG_SEARCH_STATES) return;
+    isSearchLong = true;
+    options.onLongSearch?.();
+  };
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
@@ -1648,6 +1655,7 @@ const searchStates = (
       },
       reportProgress: (generatedStates, distinctStates, queuedStates, depth) => {
         checkStored(distinctStates * (environment.variables.length + 1), distinctStates);
+        checkSearchLength(generatedStates);
         if (typedPeriodic === undefined || clock.now() < typedPeriodic.at) return;
         if (isPeriodic && typedGraph) findPeriodicViolation(typedPeriodic, typedGraph);
         options.onProgress?.({
@@ -1664,7 +1672,10 @@ const searchStates = (
       },
     });
   const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
-  if (parallel) return parallel;
+  if (parallel) {
+    options.onLongSearch?.();
+    return parallel;
+  }
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
   if (typed && !typed.deadlock && !typed.violation && !typed.lasso) {
     const statistics = {
@@ -2467,6 +2478,7 @@ const searchStates = (
       if (outcome) return outcome;
       outDegrees[getOutDegreeBucket()]++;
       newStateCount = 0;
+      checkSearchLength(runtime.generatedStates);
       if (hasPeriodicWork && clock.now() >= periodic.at) {
         runtime.setEveryWorkerRegister = setEveryWorkerRegister;
         const lasso =
