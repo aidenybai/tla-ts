@@ -772,8 +772,8 @@ const searchStates = (
       }
     };
     return (state: Value[]) => {
-      fingerprintReplayed(getReplayedFingerprintState(state), callStack, coverage);
-      const fingerprintState = getFingerprintState(state);
+      const fingerprintState = getReplayedFingerprintState(state);
+      fingerprintReplayed(fingerprintState, callStack, coverage);
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||

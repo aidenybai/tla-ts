@@ -1650,6 +1650,19 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("evaluates the VIEW once for each successor as TLC's ModelChecker replays the next state", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\nView == <<PrintT(<<\"view\", x>>), x>>\nInv == IF x = 1 THEN 1 \\in 2 ELSE TRUE\n====",
+      config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+      onPrint: () => {},
+    });
+    expect([result.failure?.trailingOutput, result.failure?.exitCode]).toEqual([
+      ['<<"view", 1>>', '<<"view", 2>>'],
+      76,
+    ]);
+  });
+
   it("keeps the initial state of a failed step as it is, as TLC's TLCTrace prints it without generating the initial states again", async () => {
     const result = await check({
       source:
