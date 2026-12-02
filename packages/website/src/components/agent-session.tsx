@@ -1,6 +1,7 @@
 import { cn } from "cn";
 
-const LINE_GAP_MS = 450;
+const OPEN_MS = 350;
+const LINE_GAP_MS = 400;
 const MASCOT = [" ▐▛███▜▌", "▝▜█████▛▘", "  ▘▘ ▝▝"];
 const LINES = [
   { kind: "prompt", text: "fix the bug tla-ts found" },
@@ -31,7 +32,7 @@ export const AgentSession = () => (
       {LINES.map((line, index) => (
         <li
           key={index}
-          style={{ transitionDelay: `${index * LINE_GAP_MS}ms` }}
+          style={{ transitionDelay: `${OPEN_MS + index * LINE_GAP_MS}ms` }}
           className={cn(
             "flex gap-2 transition-opacity duration-200 ease-out motion-reduce:transition-none starting:opacity-0",
             line.kind === "prompt" && "-mx-2 mb-2 rounded-sm bg-muted px-2 text-foreground",

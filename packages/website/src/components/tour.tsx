@@ -43,7 +43,7 @@ export interface TourStep {
   title?: string;
   /** The note with its links, on a step placed in the centre. */
   summary?: ReactNode;
-  /** What a step placed in the centre shows in place of its heading and note. */
+  /** A panel that a step placed in the centre opens in place of its heading and note. */
   panel?: ReactNode;
   /** The label of a button that ends the tour. */
   action?: string;
@@ -265,22 +265,15 @@ const TourCallout = (props: CalloutProps) => {
           </div>
         </>
       )}
-      {place === "center" && (
+      {place === "center" && !step.panel && (
         <div className="pointer-events-auto absolute inset-0 grid place-items-center px-6">
-          <div
-            className={cn(
-              "flex flex-col items-center gap-6 text-center",
-              step.panel ? "w-full" : "max-w-md",
-            )}
-          >
-            {step.panel ?? (
-              <div className="flex flex-col items-center gap-3">
-                <p className="font-pixel text-4xl text-foreground">{step.title}</p>
-                <p className="text-lg text-pretty text-muted-foreground">
-                  {step.summary ?? step.note}
-                </p>
-              </div>
-            )}
+          <div className="flex max-w-md flex-col items-center gap-6 text-center">
+            <div className="flex flex-col items-center gap-3">
+              <p className="font-pixel text-4xl text-foreground">{step.title}</p>
+              <p className="text-lg text-pretty text-muted-foreground">
+                {step.summary ?? step.note}
+              </p>
+            </div>
             {step.action && (
               <Button variant="primary" onClick={props.onAction} className="h-10 px-4 text-base">
                 {step.action}
@@ -297,6 +290,30 @@ const TourCallout = (props: CalloutProps) => {
           <TourNote text={step.note} />
         </div>
       )}
+    </div>
+  );
+};
+
+interface PanelProps {
+  isOpen: boolean;
+  children: ReactNode;
+}
+
+const TourPanel = (props: PanelProps) => {
+  const [hasOpened, setHasOpened] = useState(false);
+  if (props.isOpen && !hasOpened) setHasOpened(true);
+  if (!hasOpened) return null;
+  return (
+    <div
+      inert={!props.isOpen}
+      className={cn(
+        "absolute inset-0 grid origin-bottom place-items-center px-6",
+        props.isOpen
+          ? "pointer-events-auto motion-safe:animate-genie-in"
+          : "opacity-0 motion-safe:animate-genie-out",
+      )}
+    >
+      {props.children}
     </div>
   );
 };
@@ -477,6 +494,14 @@ export const Tour = (props: TourProps) => {
           props.steps[props.step].place !== "center" && "opacity-0",
         )}
       />
+      {props.steps.map(
+        (innerStep, index) =>
+          innerStep.panel && (
+            <TourPanel key={index} isOpen={props.step === index}>
+              {innerStep.panel}
+            </TourPanel>
+          ),
+      )}
       {shown && (
         <div
           key={`${shown.step} ${shown.bounds.left} ${shown.bounds.top}`}
@@ -484,6 +509,7 @@ export const Tour = (props: TourProps) => {
           className={cn(
             "transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0",
             shown.step !== props.step && "opacity-0",
+            shown.step === props.step && props.steps[shown.step].place === "center" && "delay-300",
           )}
         >
           <TourCallout
