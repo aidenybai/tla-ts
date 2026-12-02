@@ -21,10 +21,8 @@ const NARROW_PX = 560;
 const EDGE_PX = 12;
 const WRITE_DELAY_MS = 650;
 const INK_POINTS = 48;
-const TRAVEL_MS = 520;
 const DRAW_MS = 560;
 const DRAW_DELAY_MS = 250;
-const TRAVEL_EASE = "cubic-bezier(0.3, 1, 0.4, 1)";
 const ARROW = "M2,4C16,2 30,8 40,22L30,19L40,22L42,11";
 const LETTER_MS = 26;
 
@@ -40,8 +38,6 @@ export interface TourStep {
   action?: string;
   isZoomed: boolean;
   getTargets: (root: HTMLElement) => Element[];
-  /** What the cursor clicks to reach this step. */
-  getClick?: (root: HTMLElement) => Element | null | undefined;
 }
 
 interface Bounds {
@@ -121,11 +117,6 @@ const getInk = (points: number[][]) => {
     const next = outline[(index + 1) % outline.length];
     return `${path}${point[0]},${point[1]} ${(point[0] + next[0]) / 2},${(point[1] + next[1]) / 2} `;
   }, `M${outline[0][0]},${outline[0][1]} Q`)}Z`;
-};
-
-const moveCursor = (cursor: HTMLElement, x: number, y: number, isGliding: boolean) => {
-  cursor.style.transition = isGliding ? `transform ${TRAVEL_MS}ms ${TRAVEL_EASE}` : "none";
-  cursor.style.transform = `translate(${x}px, ${y}px)`;
 };
 
 interface InkProps {
@@ -306,7 +297,6 @@ export const Tour = (props: TourProps) => {
   const overlayRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
   const voiceRef = useRef<HTMLAudioElement>(null);
-  const cursorRef = useRef<HTMLDivElement>(null);
   const [bounds, setBounds] = useState<Bounds | undefined>(undefined);
   const [isPaused, setIsPaused] = useState(false);
   const step = props.steps[props.step];
@@ -382,29 +372,7 @@ export const Tour = (props: TourProps) => {
   }, []);
   useEffect(() => {
     nextRef.current?.focus({ preventScroll: true });
-    const root = overlayRef.current?.parentElement;
-    if (root && cursorRef.current) moveCursor(cursorRef.current, root.clientWidth - 42, 24, false);
   }, []);
-  const advance = (next: number) => {
-    const root = overlayRef.current?.parentElement;
-    const cursor = cursorRef.current;
-    const target = root && props.steps[next].getClick?.(root);
-    if (!root || !cursor || !target || matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return props.onStepChange(next);
-    const frame = root.getBoundingClientRect();
-    const box = target.getBoundingClientRect();
-    const landing = `translate(${box.left + box.width / 2 - frame.left}px, ${box.top + box.height / 2 - frame.top}px)`;
-    const flight = cursor.animate(
-      [{ transform: getComputedStyle(cursor).transform }, { transform: landing }],
-      { duration: TRAVEL_MS, easing: TRAVEL_EASE, fill: "forwards" },
-    );
-    flight.onfinish = () => {
-      cursor.style.transform = landing;
-      flight.cancel();
-      cursor.firstElementChild?.animate([{ scale: 1 }, { scale: 0.8 }, { scale: 1 }], 180);
-      props.onStepChange(next);
-    };
-  };
   useEffect(() => {
     if (!isPaused) void voiceRef.current?.play().catch(() => undefined);
   }, [props.step, isPaused]);
@@ -428,27 +396,11 @@ export const Tour = (props: TourProps) => {
           </motion.div>
         )}
       </AnimatePresence>
-      <div
-        ref={cursorRef}
-        aria-hidden
-        className={cn(
-          "absolute top-0 left-0 z-10 transition-opacity duration-200 ease-out motion-reduce:hidden",
-          step.place === "center" && "opacity-0",
-        )}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          className="size-6 -translate-x-[5px] -translate-y-[3px] drop-shadow-[0_1px_2px_rgb(0_0_0/0.45)]"
-        >
-          <path
-            d="M5.2 2.6v17.9l4.5-4.3 3.2 7.3 2.9-1.3-3.2-7.2h6.2z"
-            strokeWidth={1.3}
-            strokeLinejoin="round"
-            className="fill-black stroke-white"
-          />
-        </svg>
-      </div>
-      <audio ref={voiceRef} src={step.voice} onEnded={() => !isLast && advance(props.step + 1)} />
+      <audio
+        ref={voiceRef}
+        src={step.voice}
+        onEnded={() => !isLast && props.onStepChange(props.step + 1)}
+      />
       <div
         role="group"
         aria-label="Tour"
@@ -479,7 +431,7 @@ export const Tour = (props: TourProps) => {
           ref={nextRef}
           size="icon"
           aria-label={isLast ? "Finish the tour" : "Next step"}
-          onClick={() => (isLast ? props.onClose() : advance(props.step + 1))}
+          onClick={() => (isLast ? props.onClose() : props.onStepChange(props.step + 1))}
           className={cn(isLast && "text-foreground")}
         >
           {isLast ? <X /> : <CaretRight />}

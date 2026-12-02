@@ -628,12 +628,6 @@ const ExampleTour = () => {
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
     const getPreview = (root: HTMLElement) => [...root.querySelectorAll("[data-tour-preview]")];
-    const getPreviewToggle = (root: HTMLElement) =>
-      root.querySelector("[data-tour-preview] button");
-    const getButton = (root: HTMLElement, label: string) =>
-      [...root.querySelectorAll("button")].find(
-        (button) => (button.ariaLabel ?? button.textContent) === label,
-      );
     const getVoice = (step: number) => `${import.meta.env.BASE_URL}tour-${step}.mp3`;
     return [
       {
@@ -670,7 +664,6 @@ const ExampleTour = () => {
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
-        getClick: (root) => getButton(root, "Run"),
       },
       {
         note: "every state the game can reach",
@@ -678,7 +671,6 @@ const ExampleTour = () => {
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll('[role="application"]')],
-        getClick: (root) => getButton(root, "Statechart"),
       },
       {
         note: "a real bug! this path breaks my rule",
@@ -686,7 +678,6 @@ const ExampleTour = () => {
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
-        getClick: getPreviewToggle,
       },
       {
         title: "TLA-ts",
