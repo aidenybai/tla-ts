@@ -27,6 +27,7 @@ import {
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getLevel } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
+import { getBoundNames } from "./resolve";
 import {
   createLiveGraph,
   getLiveAtoms,
@@ -44,6 +45,7 @@ import {
   bindValue,
   evaluate,
   findGlobalName,
+  getBuiltin,
   getBuiltinName,
   getDefinition,
   getStartupValue,
@@ -1604,11 +1606,18 @@ const evaluateConstant = (program: Program, expression: Expression, scope: TierS
     ),
   );
 
-const isConstantExpression = (program: Program, expression: Expression, scope: TierScope) => {
+const isConstantExpression = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  bound: ReadonlySet<string> = new Set(),
+) => {
   const visit = (inner: Expression): boolean => {
     if (inner.kind === "Prime" || inner.kind === "Unchanged" || inner.kind === "ExceptAt") {
       return false;
     }
+    if (inner.kind === "Identifier" && bound.has(inner.name)) return true;
+    if (inner.kind === "Apply" && bound.has(inner.operator)) return false;
     if (inner.kind === "Identifier" || inner.kind === "Apply") {
       const name = inner.kind === "Identifier" ? inner.name : inner.operator;
       const binding = scope.get(name);
@@ -1642,6 +1651,86 @@ const isConstantExpression = (program: Program, expression: Expression, scope: T
     return getChildren(inner).every(visit);
   };
   return visit(expression);
+};
+
+const FOLDED_OPERATORS = ["\\cup", "\\cap", "\\"];
+
+const SIZED_SET_KINDS = new Set(["Set", "Interval", "Subset", "FunctionSet", "RecordSet", "ProductSet"]);
+
+const hasOperatorCall = (program: Program, expression: Expression): boolean =>
+  (expression.kind === "Apply" &&
+    expression.args.length > 0 &&
+    getBuiltin(expression.operator, program.environment) === undefined) ||
+  getChildren(expression).some((child) => hasOperatorCall(program, child));
+
+const isCheapConstant = (
+  program: Program,
+  expression: Expression,
+  frame: Frame,
+  bound?: ReadonlySet<string>,
+) =>
+  isConstantExpression(program, expression, frame.scope, bound) &&
+  !hasOperatorCall(program, expression);
+
+const getCheapSize = (program: Program, set: Expression, frame: Frame) => {
+  if (!isCheapConstant(program, set, frame)) return Infinity;
+  const value = evaluateConstant(program, set, frame.scope);
+  return typeof value === "object" && SIZED_SET_KINDS.has(value.kind) ? getSize(value) : Infinity;
+};
+
+const isFoldedKind = (program: Program, expression: Expression, frame: Frame) =>
+  expression.kind === "FunctionConstruction" ||
+  expression.kind === "SetMap" ||
+  expression.kind === "SetFilter" ||
+  (expression.kind === "SetEnumeration" && expression.elements.length > 1) ||
+  (expression.kind === "Apply" &&
+    expression.args.length === 2 &&
+    FOLDED_OPERATORS.some((operator) => isBuiltin(program, frame, expression.operator, operator)));
+
+// Folding evaluates at compile time what TLC evaluates only when a state reaches it, so it takes only work bounded by small constant sets.
+const isCheapFold = (program: Program, expression: Expression, frame: Frame) => {
+  if (expression.kind === "SetEnumeration") {
+    return expression.elements.every((element) => isCheapConstant(program, element, frame));
+  }
+  if (expression.kind === "Apply") {
+    return expression.args.every((operand) => getCheapSize(program, operand, frame) <= MAXIMUM_TABLE);
+  }
+  if (
+    expression.kind !== "FunctionConstruction" &&
+    expression.kind !== "SetMap" &&
+    expression.kind !== "SetFilter"
+  ) {
+    return false;
+  }
+  const bounds = expression.kind === "SetFilter" ? [expression.bound] : expression.bounds;
+  let size = 1;
+  for (const bound of bounds) size *= getCheapSize(program, bound.set, frame);
+  const body =
+    expression.kind === "SetFilter"
+      ? expression.predicate
+      : expression.kind === "SetMap"
+        ? expression.expression
+        : expression.body;
+  return (
+    size <= MAXIMUM_TABLE && isCheapConstant(program, body, frame, new Set(getBoundNames(bounds)))
+  );
+};
+
+const foldConstant = (program: Program, expression: Expression, frame: Frame) => {
+  if (
+    isExpressionImpure([expression], program.environment, "reevaluated") ||
+    isExpressionImpure([expression], program.environment, "replayed")
+  ) {
+    return undefined;
+  }
+  try {
+    if (!isCheapFold(program, expression, frame)) return undefined;
+    const value = evaluateConstant(program, expression, frame.scope);
+    return isTableValue(value) ? compileConstant(program, value) : undefined;
+  } catch (error) {
+    if (error instanceof TlaError) return undefined;
+    throw error;
+  }
 };
 
 interface Frame {
@@ -4685,6 +4774,10 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
   }
   const bodyValue = program.environment.bodyValues.get(expression);
   if (bodyValue !== undefined) return compileConstant(program, bodyValue);
+  const folded = isFoldedKind(program, expression, frame)
+    ? foldConstant(program, expression, frame)
+    : undefined;
+  if (folded) return folded;
   switch (expression.kind) {
     case "Selection":
       return compileValue(program, expression.expression, frame);
