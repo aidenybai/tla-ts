@@ -291,6 +291,8 @@ interface Shown {
 
 const BOUNDS_KEYS = ["left", "top", "right", "bottom", "rootWidth"] as const;
 
+const MOVING_PROPERTIES = new Set(["transform", "translate", "scale", "width", "height"]);
+
 const waitForRest = async (root: HTMLElement, overlay: HTMLElement) => {
   await new Promise(requestAnimationFrame);
   const moving = root
@@ -301,6 +303,9 @@ const waitForRest = async (root: HTMLElement, overlay: HTMLElement) => {
         animation.playState === "running" &&
         animation.effect instanceof KeyframeEffect &&
         animation.effect.getComputedTiming().endTime !== Infinity &&
+        animation.effect
+          .getKeyframes()
+          .some((frame) => Object.keys(frame).some((key) => MOVING_PROPERTIES.has(key))) &&
         !overlay.contains(animation.effect.target),
     );
   if (moving.length === 0) return;

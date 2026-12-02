@@ -86,6 +86,22 @@ const KEY_MS = 420;
 const FIRST_RESULT_STEP = 4;
 const GROW_MS = 115;
 
+const getMoveLines = (code: string) => {
+  const lines = code.split("\n");
+  const first = lines.findIndex((line) => line.startsWith("export const move")) + 1;
+  const isAfter = (index: number) => index >= first;
+  return {
+    first,
+    blocked: lines.findIndex((line, index) => isAfter(index) && line.endsWith("return;")) + 1,
+    last: lines.findIndex((line, index) => isAfter(index) && line === "};") + 1,
+  };
+};
+
+interface Call {
+  player: Square;
+  isMoved: boolean;
+}
+
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
   [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
     const number = Number(line.dataset.line);
@@ -96,6 +112,9 @@ interface ExampleState {
   example: (typeof examples)[number];
   start: Square;
   setStart: (start: Square) => void;
+  /** The reader's last move, until the start changes. */
+  call: Call | undefined;
+  setCall: (call: Call) => void;
   tla: Source | undefined;
   view: View;
   setView: (view: View) => void;
@@ -135,6 +154,7 @@ const ExampleRoot = (props: RootProps) => {
     () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
     [start],
   );
+  const [call, setCall] = useState<Call>();
   const [view, setView] = useState<View>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
@@ -206,6 +226,7 @@ const ExampleRoot = (props: RootProps) => {
     setView("typescript");
     setIsPreviewHidden(false);
     setStart({ ...start });
+    setCall(undefined);
     setIsRunWaiting(true);
     setFull(true);
     void voiceRef.current?.play().catch(() => undefined);
@@ -258,8 +279,11 @@ const ExampleRoot = (props: RootProps) => {
         start,
         setStart: (next) => {
           setStart(next);
+          setCall(undefined);
           runner.reset();
         },
+        call,
+        setCall,
         tla: compiled?.tla,
         view,
         setView: (next) => {
@@ -418,7 +442,26 @@ const ExampleSource = (props: SourceProps) => {
     [example],
   );
   const search = state.result?.search;
-  const scrub = useStartScrub(example.typescript.code, state.start, state.setStart);
+  const call = state.result ? undefined : state.call;
+  const player = call?.player ?? state.start;
+  const played = useMemo(() => placeStart(example.typescript, player), [example, player]);
+  const scrub = useStartScrub(example.typescript.code, player, state.setStart);
+  const moveLines = useMemo(() => getMoveLines(example.typescript.code), [example]);
+  useEffect(() => {
+    if (!call || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const lastLine = call.isMoved ? moveLines.last : moveLines.blocked;
+    for (const line of scrollRef.current?.querySelectorAll<HTMLElement>("[data-line]") ?? []) {
+      const number = Number(line.dataset.line);
+      if (number >= moveLines.first && number <= lastLine)
+        line.animate(
+          [
+            { backgroundColor: "var(--muted)", boxShadow: "inset 2px 0 0 var(--foreground)" },
+            { backgroundColor: "transparent", boxShadow: "inset 2px 0 0 transparent" },
+          ],
+          { duration: 600, easing: "ease-out" },
+        );
+    }
+  }, [call, moveLines]);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [growth, setGrowth] = useState({ search, count: 0 });
   if (growth.search !== search) setGrowth({ search, count: 0 });
@@ -455,7 +498,7 @@ const ExampleSource = (props: SourceProps) => {
   return (
     <div className="w-full">
       <Code.Root
-        source={isCompiled ? tla : example.typescript}
+        source={isCompiled ? tla : played}
         rows={isCompiled ? rows : undefined}
         onToggleFold={(name) => setOpenFolds((open) => open.symmetricDifference(new Set([name])))}
         lineMarks={isCompiled ? lineMarks : sourceLineMarks}
@@ -466,6 +509,7 @@ const ExampleSource = (props: SourceProps) => {
         path={isCompiled ? state.path : undefined}
         onHoverState={state.hoverState}
         scrubLines={isCompiled ? undefined : scrub.lines}
+        morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
@@ -579,6 +623,7 @@ const ExamplePreview = () => {
               start={state.start}
               search={search}
               isIntroHidden={state.isFull}
+              onCall={(player, isMoved) => state.setCall({ player, isMoved })}
               onBugFound={state.findBug}
             />
           </div>
@@ -593,10 +638,9 @@ const ExampleTour = () => {
   const code = state.example.typescript.code;
   const tla = state.tla?.code;
   const steps = useMemo((): TourStep[] => {
-    const lines = code.split("\n");
-    const moveLine = lines.findIndex((line) => line.startsWith("export const move")) + 1;
-    const moveEnd = lines.findIndex((line, index) => index >= moveLine && line === "};") + 1;
-    const ruleLine = lines.findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
+    const moveLines = getMoveLines(code);
+    const ruleLine =
+      code.split("\n").findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
     const getPreview = (root: HTMLElement) => [
@@ -626,7 +670,7 @@ const ExampleTour = () => {
         startsAt: 4.01,
         place: "below",
         isZoomed: true,
-        getTargets: (root) => getTourLines(root, moveLine, moveEnd),
+        getTargets: (root) => getTourLines(root, moveLines.first, moveLines.last),
       },
       {
         note: "my rule: never reach the heart",

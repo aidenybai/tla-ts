@@ -42,6 +42,7 @@ interface CodeState {
   search: Search | undefined;
   path: SearchState[];
   onHoverState: (stateId: string | undefined) => void;
+  morphKey: string;
   scrubLines: number[];
 }
 
@@ -60,6 +61,8 @@ interface RootProps {
   path?: SearchState[];
   onHoverState?: (stateId: string | undefined) => void;
   /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
+  /** Morphs the old tokens into the new ones when it changes. Defaults to the code. */
+  morphKey?: string;
   scrubLines?: number[];
   children: ReactNode;
 }
@@ -106,6 +109,7 @@ const CodeRoot = (props: RootProps) => {
         search: props.search,
         path: props.path ?? NO_PATH,
         onHoverState: props.onHoverState ?? (() => {}),
+        morphKey: props.morphKey ?? props.source.code,
         scrubLines: props.scrubLines ?? NO_LINES,
       }}
     >
@@ -125,7 +129,7 @@ const CodeContent = () => {
   const code = codeContext.useParts();
   const contentRef = useRef<HTMLElement>(null);
   const [hoveredName, setHoveredName] = useState<string>();
-  useTokenMorph(contentRef, code.source.code, code.colors);
+  useTokenMorph(contentRef, code.morphKey, code.colors);
   if (!code.isMultiline)
     return (
       <code className="min-w-0 flex-1 truncate font-mono text-[13px]/[1.7] text-foreground">
