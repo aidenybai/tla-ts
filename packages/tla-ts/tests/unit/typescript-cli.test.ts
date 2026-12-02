@@ -2659,6 +2659,19 @@ describe("the CLI with TypeScript files", () => {
     );
   });
 
+  it("parses a large JSON array within a small heap", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "large.js"),
+      'var body = "0,";\nfor (var i = 0; i < 18; i++) body = body + body;\nvar parsed = JSON.parse("[" + body + "0]");\nif (parsed.length !== Math.pow(2, 18) + 1) throw new Error("length " + parsed.length);\n',
+    );
+    const run = spawnSync(process.execPath, ["--max-old-space-size=448", DIST_CLI, "large.js"], {
+      cwd: directory,
+      encoding: "utf8",
+    });
+    expect(getExit(run)).toEqual([0, ""]);
+  });
+
   describe.each(["cjs", "mjs"])(
     "runs a .%s file of thousands of function declarations as Node does",
     (extension) => {

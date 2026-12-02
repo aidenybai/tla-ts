@@ -7,7 +7,7 @@ import {
   type Expression,
   type OperatorDefinition,
 } from "./ast";
-import { isNonconstant } from "./dependencies";
+import { isNonconstantOperator } from "./dependencies";
 import { isStackOverflow, TlaError, TlaEvaluationError, TlaNativeDifferenceError } from "./errors";
 import {
   createCaseConditionError,
@@ -28,6 +28,7 @@ import {
   getMissingArgumentDescriber,
   getQuantifierElements,
   getSortedFields,
+  getStartupValue,
   getSubsetOperator,
   hasDuplicateFields,
   isArgumentBinding,
@@ -151,7 +152,7 @@ const isRuntimeOperator = (closure: Closure, environment: Environment) =>
   environment.runtimeModules.has(closure.body.location.range?.module ?? "") &&
   !environment.bodyValues.has(closure.body) &&
   !environment.boundSubstitutions.lets.has(closure.body) &&
-  !isNonconstant(closure.body, environment);
+  !isNonconstantOperator(closure, environment);
 
 interface Strictness {
   registry: Registry;
@@ -302,7 +303,10 @@ const getReads = (strictness: Strictness, expression: Expression): Set<string> =
     case "Case": {
       const bodies = expression.arms.map((arm) => reads(arm.body));
       if (expression.other !== undefined) bodies.push(reads(expression.other));
-      return union([reads(expression.arms[0].condition), intersect(bodies)]);
+      const first = expression.arms[0];
+      return first === undefined
+        ? intersect(bodies)
+        : union([reads(first.condition), intersect(bodies)]);
     }
     case "Let":
       return getReads(getLetNames(strictness, expression.definitions), expression.body);
@@ -863,9 +867,12 @@ const compileExpression = (
         body: definition.body,
         scope: undefined,
         site: undefined,
+        definition,
       });
       const call = `${addReference(unit, callee.slot)}.call()`;
-      return id === undefined ? call : `(startup[${id}] ?? ${call})`;
+      return id === undefined
+        ? call
+        : `(startup[${id}] ?? deferred(R, ${addReference(unit, definition)}) ?? ${call})`;
     }
     case "Apply":
       return compileApply(unit, block, scope, expression);
@@ -1134,13 +1141,25 @@ const compileTail = (
 
 const lazy = (evaluate: Thunk): Thunk => {
   let value: Value | undefined;
-  return () => (value === undefined ? (value = evaluate()) : value);
+  let compute: Thunk | undefined = evaluate;
+  return () => {
+    if (value === undefined) {
+      if (compute === undefined) throw BAIL;
+      value = compute();
+      compute = undefined;
+    }
+    return value;
+  };
 };
 
 const BAIL = new TlaEvaluationError("tla-ts evaluates this call in the interpreter");
 
 const createHelpers = () => ({
   lazy,
+  deferred: (registry: Registry, definition: Definition) =>
+    registry.environment.deferredStartup.size === 0
+      ? undefined
+      : getStartupValue(definition, registry.environment),
   inStrings: (value: Value, strings: string[], isNegated: boolean) =>
     (typeof value === "string"
       ? strings.includes(value)
@@ -1400,6 +1419,7 @@ const createNativeOperatorCode = (
                 `tla-ts's native evaluation of ${closure.name} failed: ${String(error)}`,
               );
         }
+        if (registry.context !== undefined && isStackOverflow(error)) throw error;
         return evaluateInterpreted(context, bindings);
       }
     },
@@ -1454,7 +1474,8 @@ export const createNativeCompiler = () => {
       return createNativeOperatorCode(registry, closure, interpreted, generated);
     },
     getNativeOperatorCount: () =>
-      [...(registry?.operators.values() ?? [])].filter((operator) => operator.native !== undefined)
-        .length,
+      [...(registry?.operators.values() ?? [])].filter(
+        (operator) => typeof operator.native === "function",
+      ).length,
   };
 };

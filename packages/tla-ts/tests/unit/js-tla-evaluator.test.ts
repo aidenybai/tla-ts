@@ -2,8 +2,12 @@ import { beforeAll, describe, expect, it } from "vite-plus/test";
 
 process.env.TLA_TS_NATIVE = "differential";
 let source: typeof import("../../src");
+let config: typeof import("../../src/config");
+let search: typeof import("../../src/search");
 beforeAll(async () => {
   source = await import("../../src");
+  config = await import("../../src/config");
+  search = await import("../../src/search");
 });
 
 const RUNTIME = `---- MODULE Runtime ----
@@ -47,7 +51,20 @@ Records == {[a |-> 1, b |-> "x"], [a |-> 2, b |-> "y"], [a |-> 3, b |-> "z"]}
 Named(n) == (CHOOSE r \\in Records : r.a = n).b
 Fields == {r.b : r \\in Records}
 Large == {r \\in Records : r.a > 1}
+\\* Constants that each read the one before twice, which evaluate once each where a read
+\\* evaluates them as the interpreter does, and 2^40 times where each read evaluates them again.
+D0 == 1
+${Array.from({ length: 40 }, (_value, index) => `D${index + 1} == IF D${index} = D${index} THEN 1 ELSE 0`).join("\n")}
+Deep(x) == x + D40
+OnlyOther(n) == CASE OTHER -> n + 1
 ====`;
+
+const PREPARED_RUNTIME = {
+  name: "Runtime",
+  text: RUNTIME,
+  tokens: [],
+  levels: undefined,
+};
 
 const checkCall = async (expression: string) => {
   const prints: string[] = [];
@@ -59,15 +76,7 @@ Init == v = 0 /\\ PrintT(${expression})
 Next == UNCHANGED v
 ====`,
     config: "INIT Init\nNEXT Next\nCONSTANT Empty = Empty",
-    preparedModules: [
-      {
-        name: "Runtime",
-        text: RUNTIME,
-        tokens: [],
-        module: source.parseModule(RUNTIME),
-        levels: undefined,
-      },
-    ],
+    preparedModules: [{ ...PREPARED_RUNTIME, module: source.parseModule(RUNTIME) }],
     onPrint: (text) => prints.push(text),
   });
   return [result.status, result.failure?.message, ...prints];
@@ -106,6 +115,8 @@ describe("JS.tla's operators evaluated natively", () => {
     ["Named(2)", '"y"'],
     ["Fields", '{"x", "y", "z"}'],
     ["Large", '{[a |-> 2, b |-> "y"], [a |-> 3, b |-> "z"]}'],
+    ["Deep(1)", "2"],
+    ["OnlyOther(2)", "3"],
   ])("gives %s as TLC does", async (expression, printed) => {
     expect(await checkCall(expression)).toEqual(["success", undefined, printed]);
   });
@@ -114,5 +125,24 @@ describe("JS.tla's operators evaluated natively", () => {
     const outcome = await checkCall("Pick(0, 1 \\div 0)");
     expect(outcome[0]).toBe("error");
     expect(outcome[1]).toContain("The second argument of \\div is 0.");
+  });
+
+  it("evaluates the runtime's constant operators natively as the check starts", () => {
+    const started = search.createCheckEnvironment(
+      config.parseConfig("INIT Init\nNEXT Next\nCONSTANT Empty = Empty"),
+      {
+        source: `---- MODULE Spec ----
+EXTENDS Runtime
+VARIABLE v
+Counted == Count(10, 0)
+Init == v = Counted
+Next == UNCHANGED v
+====`,
+        preparedModules: [{ ...PREPARED_RUNTIME, module: source.parseModule(RUNTIME) }],
+      },
+      () => {},
+    ).specification;
+    search.reportStartup(started, config.parseConfig("INIT Init\nNEXT Next"), undefined);
+    expect(started.environment.compiler.getNativeOperatorCount()).toBeGreaterThan(0);
   });
 });
