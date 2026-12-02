@@ -266,7 +266,7 @@ const TourCallout = (props: CalloutProps) => {
         </>
       )}
       {place === "center" && (
-        <div className="pointer-events-auto absolute inset-0 grid place-items-center rounded-[18px] bg-card/90 px-6">
+        <div className="pointer-events-auto absolute inset-0 grid place-items-center px-6">
           <div
             className={cn(
               "flex flex-col items-center gap-6 text-center",
@@ -470,6 +470,13 @@ export const Tour = (props: TourProps) => {
       onKeyDown={(event) => event.key === "Escape" && props.onClose()}
       className="pointer-events-none absolute inset-0 z-20"
     >
+      <div
+        aria-hidden
+        className={cn(
+          "absolute inset-0 rounded-[18px] bg-card/90 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          props.steps[props.step].place !== "center" && "opacity-0",
+        )}
+      />
       {shown && (
         <div
           key={`${shown.step} ${shown.bounds.left} ${shown.bounds.top}`}

@@ -66,6 +66,7 @@
   --faint: #74746e;
   --raised: #fff;
   --success: #22863a;
+  --agent: #c15f3c;
   --syntax-number: #005cc5;
   --syntax-keyword: #6f42c1;
   --shadow-edge: #0000000f;
@@ -96,6 +97,7 @@
   --faint: #8a8982;
   --raised: #3b3a37;
   --success: #85e89d;
+  --agent: #d97757;
   --syntax-number: #79b8ff;
   --syntax-keyword: #b392f0;
   --shadow-edge: #ffffff17;
@@ -136,6 +138,7 @@
   --color-faint: var(--faint);
   --color-raised: var(--raised);
   --color-success: var(--success);
+  --color-agent: var(--agent);
   --color-syntax-number: var(--syntax-number);
   --color-syntax-keyword: var(--syntax-keyword);
   --radius-sm: calc(var(--radius) * 0.5);
