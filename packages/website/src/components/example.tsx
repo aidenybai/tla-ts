@@ -1,4 +1,4 @@
-import { ArrowsOutSimple, Minus } from "@phosphor-icons/react";
+import { ArrowsOutSimple, Minus, Signpost } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
@@ -19,6 +19,7 @@ import { useMazeCard } from "./maze-card";
 import { MazeReplay } from "./maze-replay";
 import { Code } from "./code";
 import { Statechart } from "./statechart";
+import { Tour, type TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
@@ -26,6 +27,14 @@ import { Verdict } from "./verdict";
 const VIEWS = ["typescript", "tla", "statechart"] as const;
 
 type View = (typeof VIEWS)[number];
+
+const TOUR_VIEWS: View[] = ["typescript", "typescript", "tla", "statechart", "statechart"];
+
+const getTourLines = (root: HTMLElement, first: number, last: number) =>
+  [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
+    const number = Number(line.dataset.line);
+    return number >= first && number <= last;
+  });
 
 interface ExampleState {
   example: (typeof examples)[number];
@@ -42,6 +51,8 @@ interface ExampleState {
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
   run: () => void;
+  tourStep: number | undefined;
+  setTourStep: (step: number | undefined) => void;
 }
 
 const exampleContext = createPartsContext<ExampleState>("Example.Root");
@@ -59,6 +70,7 @@ const ExampleRoot = (props: RootProps) => {
   const [isPreviewHidden, setIsPreviewHidden] = useState(false);
   const [compiled, setCompiled] = useState<Precompiled>();
   const [isRunWaiting, setIsRunWaiting] = useState(false);
+  const [tourStep, setTourStep] = useState<number>();
   const isRunning = runner.isRunning || isRunWaiting;
   const result = isRunning ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
@@ -112,6 +124,18 @@ const ExampleRoot = (props: RootProps) => {
         path,
         hoverState: setHoveredStateId,
         run,
+        tourStep,
+        setTourStep: (step) => {
+          setTourStep(step);
+          if (step === undefined) return setIsPreviewHidden(false);
+          const nextView = TOUR_VIEWS[step];
+          if (nextView === "tla" && runner.result === undefined && !isRunning) run();
+          else if (nextView === "statechart" && runner.result === undefined && !isRunning) {
+            setView("statechart");
+            run();
+          } else setView(nextView);
+          setIsPreviewHidden(step < TOUR_VIEWS.length - 1);
+        },
       }}
     >
       <div
@@ -260,6 +284,14 @@ const ExampleSource = (props: SourceProps) => {
             </ToggleGroup.Root>
             {state.result && <Verdict result={state.result} />}
           </output>
+          <Button
+            aria-pressed={state.tourStep !== undefined}
+            onClick={() => state.setTourStep(state.tourStep === undefined ? 0 : undefined)}
+            className="max-sm:size-8 max-sm:px-0"
+          >
+            <Signpost />
+            <span className="max-sm:sr-only">Tour</span>
+          </Button>
           <Code.Run
             isRunning={state.isRunning}
             isDone={state.result !== undefined}
@@ -289,7 +321,12 @@ const ExampleSource = (props: SourceProps) => {
             ref={scrollRef}
             className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
           >
-            <Code.Content />
+            <div
+              data-tour-zoom
+              className="origin-top-left transition-transform duration-500 ease-[cubic-bezier(0.3,1,0.4,1)] motion-reduce:transition-none"
+            >
+              <Code.Content />
+            </div>
           </div>
         )}
       </Code.Root>
@@ -303,6 +340,7 @@ const ExamplePreview = () => {
   const search = state.result?.search;
   return (
     <div
+      data-tour-preview
       className={cn(
         "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
@@ -340,8 +378,69 @@ const ExamplePreview = () => {
   );
 };
 
+const ExampleTour = () => {
+  const state = exampleContext.useParts();
+  const code = state.example.typescript.code;
+  const tla = state.tla?.code;
+  const steps = useMemo((): TourStep[] => {
+    const lines = code.split("\n");
+    const moveLine = lines.findIndex((line) => line.startsWith("export const move")) + 1;
+    const moveEnd = lines.findIndex((line, index) => index >= moveLine && line === "};") + 1;
+    const ruleLine = lines.findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
+    const stepLine =
+      (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
+    return [
+      {
+        note: "every exported function is a move the checker can make",
+        place: "beside",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, moveLine, moveEnd),
+      },
+      {
+        note: "and this is the rule. it has to stay true, always",
+        place: "beside",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
+      },
+      {
+        note: "Run turns your code into TLA+, a language built for checking",
+        place: "beside",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, stepLine, stepLine),
+      },
+      {
+        note: "then it tries every move from every state it can reach",
+        place: "inside",
+        isZoomed: false,
+        getTargets: (root) => [...root.querySelectorAll('[role="application"]')],
+      },
+      {
+        note: "and replays the one that breaks your rule",
+        place: "before",
+        isZoomed: false,
+        getTargets: (root) => [...root.querySelectorAll("[data-tour-preview]")],
+      },
+    ];
+  }, [code, tla]);
+  const watch = useMemo(
+    () => [state.view, state.result, tla, state.isPreviewHidden],
+    [state.view, state.result, tla, state.isPreviewHidden],
+  );
+  if (state.tourStep === undefined) return null;
+  return (
+    <Tour
+      steps={steps}
+      step={state.tourStep}
+      watch={watch}
+      onStepChange={state.setTourStep}
+      onClose={() => state.setTourStep(undefined)}
+    />
+  );
+};
+
 export const Example = {
   Root: ExampleRoot,
+  Tour: ExampleTour,
   Hint: ExampleHint,
   Source: ExampleSource,
   Preview: ExamplePreview,

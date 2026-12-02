@@ -56,6 +56,7 @@ const Page = () => (
             <Example.Preview />
           </Example.Source>
           <Example.Hint />
+          <Example.Tour />
         </Example.Root>
       </Section.Root>
       <Section.Root>
