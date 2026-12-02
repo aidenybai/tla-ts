@@ -641,6 +641,17 @@ describe("typed tier matches TLC", () => {
     expect(typed).toEqual(interpreted);
   });
 
+  it("falls back without enumerating a recursive function that an initial state applies outside its domain, as TLC evaluates Init once", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nTab[n \\in 0..3] == IF n = 0 THEN 0 ELSE Tab[n - 1] + 2\nInit == x = 0 /\\ Tab[x + 5] >= 0\nNext == x' = (x + 1) % 3 /\\ Tab[x] >= 0\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(
+      "In applying the function\n(0 :> 0 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 6),\nthe first argument is:\n5\nwhich is not in its domain.\n",
+    );
+  });
+
   it.each([
     ["Torus", 90153, 45076, 2.8e-13],
     ["SymmetricTorus", 98404, 32801, 1e-12],

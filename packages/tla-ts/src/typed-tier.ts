@@ -8517,8 +8517,16 @@ const runPasses = <Result>(
 export const runTypedSearch = (
   environment: Environment,
   check: TypedCheck,
-): TypedResult | undefined =>
-  runPasses(environment, (plains) => search(environment, check, plains));
+): TypedResult | undefined => {
+  const lazyFunctions = environment.startupValues.flatMap((value) =>
+    typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
+  );
+  const result = runPasses(environment, (plains) => search(environment, check, plains));
+  if (result !== undefined) return result;
+  // The interpreter searches again from the start, where TLC hasn't enumerated a lazy function yet.
+  for (const value of lazyFunctions) value.enumerated = undefined;
+  return undefined;
+};
 
 export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
   !isNonconstant(expression, environment) &&
