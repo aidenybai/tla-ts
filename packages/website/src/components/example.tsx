@@ -1,4 +1,4 @@
-import { ArrowsOutSimple, Minus, Signpost } from "@phosphor-icons/react";
+import { ArrowsOutSimple, Minus } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
@@ -51,6 +51,8 @@ interface ExampleState {
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
   run: () => void;
+  /** Runs the check. The first press plays the tour instead, which runs it on the way. */
+  press: () => void;
   tourStep: number | undefined;
   setTourStep: (step: number | undefined) => void;
 }
@@ -71,6 +73,9 @@ const ExampleRoot = (props: RootProps) => {
   const [compiled, setCompiled] = useState<Precompiled>();
   const [isRunWaiting, setIsRunWaiting] = useState(false);
   const [tourStep, setTourStep] = useState<number>();
+  const [hasToured, setHasToured] = useState(false);
+  const [heldHeight, setHeldHeight] = useState<number>();
+  const rootRef = useRef<HTMLDivElement>(null);
   const isRunning = runner.isRunning || isRunWaiting;
   const result = isRunning ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
@@ -95,11 +100,30 @@ const ExampleRoot = (props: RootProps) => {
     setIsPreviewHidden(false);
     setIsRunWaiting(true);
   };
+  const showTourStep = (step: number | undefined) => {
+    setTourStep(step);
+    if (step === undefined) return setIsPreviewHidden(false);
+    const nextView = TOUR_VIEWS[step];
+    if (nextView === "tla" && runner.result === undefined && !isRunning) run();
+    else if (nextView === "statechart" && runner.result === undefined && !isRunning) {
+      setView("statechart");
+      run();
+    } else setView(nextView);
+    setIsPreviewHidden(step < TOUR_VIEWS.length - 1);
+  };
+  const press = () => {
+    if (isRunning) return;
+    if (hasToured) return run();
+    setHasToured(true);
+    setHasRun(true);
+    setHeldHeight(rootRef.current?.offsetHeight);
+    showTourStep(0);
+  };
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
       event.preventDefault();
-      if (!isRunning) run();
+      press();
     };
     addEventListener("keydown", handleShortcut);
     return () => removeEventListener("keydown", handleShortcut);
@@ -125,26 +149,32 @@ const ExampleRoot = (props: RootProps) => {
         hoverState: setHoveredStateId,
         run,
         tourStep,
-        setTourStep: (step) => {
-          setTourStep(step);
-          if (step === undefined) return setIsPreviewHidden(false);
-          const nextView = TOUR_VIEWS[step];
-          if (nextView === "tla" && runner.result === undefined && !isRunning) run();
-          else if (nextView === "statechart" && runner.result === undefined && !isRunning) {
-            setView("statechart");
-            run();
-          } else setView(nextView);
-          setIsPreviewHidden(step < TOUR_VIEWS.length - 1);
-        },
+        setTourStep: showTourStep,
+        press,
       }}
     >
-      <div
-        onPointerEnter={(event) => event.pointerType === "mouse" && startJsTlaWorker()}
-        onFocus={startJsTlaWorker}
-        data-example
-        className="relative flex flex-col gap-3 sm:-mx-3"
-      >
-        {props.children}
+      <div style={{ minHeight: tourStep === undefined ? undefined : heldHeight }}>
+        {tourStep !== undefined && (
+          <div
+            aria-hidden
+            onClick={() => showTourStep(undefined)}
+            className="fixed inset-0 z-40 bg-background/90 transition-opacity duration-200 ease-out starting:opacity-0"
+          />
+        )}
+        <div
+          ref={rootRef}
+          onPointerEnter={(event) => event.pointerType === "mouse" && startJsTlaWorker()}
+          onFocus={startJsTlaWorker}
+          data-example
+          className={cn(
+            "flex flex-col gap-3",
+            tourStep === undefined
+              ? "relative sm:-mx-3"
+              : "fixed inset-x-4 top-6 z-50 sm:inset-x-[max(2rem,calc(50vw-34rem))]",
+          )}
+        >
+          {props.children}
+        </div>
       </div>
     </exampleContext.PartsContext>
   );
@@ -233,6 +263,8 @@ const ExampleSource = (props: SourceProps) => {
     [search],
   );
   const mazeCard = useMazeCard(search);
+  const heightClassName =
+    state.tourStep === undefined ? "h-80 sm:h-[27.5rem]" : "h-[calc(100dvh-10rem)]";
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled ? state.result : undefined;
   const rows = useMemo(
@@ -284,24 +316,16 @@ const ExampleSource = (props: SourceProps) => {
             </ToggleGroup.Root>
             {state.result && <Verdict result={state.result} />}
           </output>
-          <Button
-            aria-pressed={state.tourStep !== undefined}
-            onClick={() => state.setTourStep(state.tourStep === undefined ? 0 : undefined)}
-            className="max-sm:size-8 max-sm:px-0"
-          >
-            <Signpost />
-            <span className="max-sm:sr-only">Tour</span>
-          </Button>
           <Code.Run
             isRunning={state.isRunning}
             isDone={state.result !== undefined}
             isSuggested={state.isBugFound && !state.hasRun}
-            onRun={state.run}
+            onRun={state.press}
           />
         </Code.Header>
         {props.children}
         {state.view === "statechart" ? (
-          <div className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] sm:h-[27.5rem]">
+          <div className={cn("-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]", heightClassName)}>
             {explored ? (
               <Statechart.Root
                 search={explored}
@@ -319,7 +343,10 @@ const ExampleSource = (props: SourceProps) => {
         ) : (
           <div
             ref={scrollRef}
-            className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
+            className={cn(
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6",
+              heightClassName,
+            )}
           >
             <div
               data-tour-zoom
@@ -392,30 +419,35 @@ const ExampleTour = () => {
     return [
       {
         note: "every exported function is a move the checker can make",
+        voice: `${import.meta.env.BASE_URL}tour-1.mp3`,
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLine, moveEnd),
       },
       {
         note: "and this is the rule. it has to stay true, always",
+        voice: `${import.meta.env.BASE_URL}tour-2.mp3`,
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
         note: "Run turns your code into TLA+, a language built for checking",
+        voice: `${import.meta.env.BASE_URL}tour-3.mp3`,
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "then it tries every move from every state it can reach",
+        voice: `${import.meta.env.BASE_URL}tour-4.mp3`,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll('[role="application"]')],
       },
       {
         note: "and replays the one that breaks your rule",
+        voice: `${import.meta.env.BASE_URL}tour-5.mp3`,
         place: "before",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-preview]")],

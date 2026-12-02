@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 
-const ZOOM = 1.3;
+const ZOOM = 1.5;
 const BRACE_PX = 18;
 const NOTE_PX = 250;
 const SIDE_ROOM_PX = 210;
@@ -13,6 +13,7 @@ const LETTER_MS = 26;
 
 export interface TourStep {
   note: string;
+  voice: string;
   place: "beside" | "before" | "inside";
   isZoomed: boolean;
   getTargets: (root: HTMLElement) => Element[];
@@ -210,6 +211,7 @@ interface TourProps {
 export const Tour = (props: TourProps) => {
   const overlayRef = useRef<HTMLDivElement>(null);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const voiceRef = useRef<HTMLAudioElement>(null);
   const [bounds, setBounds] = useState<Bounds | undefined>(undefined);
   const step = props.steps[props.step];
   const isLast = props.step === props.steps.length - 1;
@@ -278,6 +280,9 @@ export const Tour = (props: TourProps) => {
   useEffect(() => {
     nextRef.current?.focus({ preventScroll: true });
   }, []);
+  useEffect(() => {
+    void voiceRef.current?.play().catch(() => undefined);
+  }, [props.step]);
 
   return (
     <div
@@ -286,6 +291,11 @@ export const Tour = (props: TourProps) => {
       className="pointer-events-none absolute inset-0 z-20"
     >
       {bounds && <TourCallout key={props.step} step={step} bounds={bounds} />}
+      <audio
+        ref={voiceRef}
+        src={step.voice}
+        onEnded={() => (isLast ? props.onClose() : props.onStepChange(props.step + 1))}
+      />
       <div
         role="group"
         aria-label="Tour"
