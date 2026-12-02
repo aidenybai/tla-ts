@@ -942,6 +942,7 @@ export interface Search {
   getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
   getViewState: (state: Value[]) => Value[];
   getViewFingerprint: (viewState: Value[]) => bigint;
+  toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
   isSymmetric: boolean;
@@ -1968,6 +1969,10 @@ export const createSearch = (
         : getViewState(state, viewEnvironment),
     getViewState,
     getViewFingerprint,
+    toTlcFingerprint: (fingerprintState) =>
+      isFingerprintedLikeTlc
+        ? BigInt(String(fingerprintState[0]))
+        : getViewFingerprint(fingerprintState),
     findViolatedInvariant: (state, parent) => {
       const violated =
         coverage === undefined

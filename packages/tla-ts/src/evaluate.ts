@@ -2508,7 +2508,9 @@ const traceEvaluator =
   };
 
 // TLC's value methods turn a RuntimeException or an OutOfMemoryError into a FingerprintException.
-const isFingerprintedError = (error: unknown): error is TlaEvaluationError | TlaOutOfMemoryError =>
+export const isFingerprintedError = (
+  error: unknown,
+): error is TlaEvaluationError | TlaOutOfMemoryError =>
   error instanceof TlaEvaluationError || error instanceof TlaOutOfMemoryError;
 
 export const freezeCallStack = (

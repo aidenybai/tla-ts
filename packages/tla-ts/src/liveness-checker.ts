@@ -1,6 +1,12 @@
 import { isVirtualMachineError, TlaEvaluationError, TlaStackOverflowError } from "./errors";
 import { isExpressionImpure } from "./dependencies";
-import { hasRepeatedEffects, type Environment } from "./evaluate";
+import {
+  getValueSources,
+  hasRepeatedEffects,
+  isFingerprintedError,
+  type CallStack,
+  type Environment,
+} from "./evaluate";
 import {
   evaluateOnLasso,
   getInterpretedAtoms,
@@ -26,7 +32,7 @@ import { hasLateBranches } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
 import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
-import { isSameValue, type Value } from "./values";
+import { isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
 
 export interface LiveSuccessor<State = Value[]> {
   index: number;
@@ -196,19 +202,18 @@ const isCycleConstrained = (solution: Solution) =>
   solution.promises.some((promise) => containsAlways(promise.body)) ||
   solution.models.some((model) => !isEmptyModel(model));
 
+// TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
+const isSkippedComparison = (error: unknown) =>
+  error instanceof TlaEvaluationError &&
+  !(error instanceof TlaStackOverflowError) &&
+  !isVirtualMachineError(error) &&
+  !isEvalException(error);
+
 const isSameState = (left: Value[], right: Value[]) => {
   try {
     return left.every((value, position) => isSameValue(value, right[position]));
   } catch (error) {
-    // TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
-    if (
-      !(error instanceof TlaEvaluationError) ||
-      error instanceof TlaStackOverflowError ||
-      isVirtualMachineError(error) ||
-      isEvalException(error)
-    ) {
-      throw error;
-    }
+    if (!isSkippedComparison(error)) throw error;
     return false;
   }
 };
@@ -320,6 +325,59 @@ const getStateNodes = <State>(behavior: BehaviorGraph<State>, state: number) => 
 };
 
 const SUCCESSOR_CAPACITY = 16;
+
+// TLC's ModelChecker replays a failed step into a new SetOfStates. Its CallStackTool gives values their source, so a comparison that fails on a sourced value escapes SetOfStates#put0 as a FingerprintException.
+export const createReplayedSuccessorSet = (callStack: CallStack | undefined, order: number[]) => {
+  const states: Value[][] = [];
+  const keys: number[] = [];
+  let slots = new Int32Array(SUCCESSOR_CAPACITY);
+  let count = 0;
+  const isSameReplayed = (state: Value[], stored: Value[]) => {
+    const outerSets = setTrace.sets;
+    for (const index of order) {
+      const receivers = [state[index]];
+      setTrace.sets = receivers;
+      try {
+        if (!isEqualLikeTlc(state[index], stored[index])) return false;
+      } catch (error) {
+        const sources = callStack ? getValueSources(callStack, receivers) : [];
+        if (callStack && sources.length > 0 && isFingerprintedError(error)) {
+          callStack.expressions.length = 0;
+          callStack.isFrozen = true;
+          callStack.fingerprint = { sources, reason: error.message };
+          throw error;
+        }
+        if (!isSkippedComparison(error)) throw error;
+        return false;
+      } finally {
+        setTrace.sets = outerSets;
+      }
+    }
+    return true;
+  };
+  const insert = (position: number) => {
+    for (let slot = keys[position] % slots.length; ; slot = (slot + 1) % slots.length) {
+      const entry = slots[slot];
+      if (entry === 0) {
+        slots[slot] = position + 1;
+        count++;
+        return;
+      }
+      if (isSameReplayed(states[position], states[entry - 1])) return;
+    }
+  };
+  return (state: Value[], fingerprint: bigint) => {
+    if (count >= slots.length >> 1) {
+      const old = slots;
+      slots = new Int32Array(2 * old.length + 1);
+      count = 0;
+      for (const entry of old) if (entry !== 0) insert(entry - 1);
+    }
+    states.push(state);
+    keys.push(Number(BigInt.asIntN(32, fingerprint)) & 0x7fffffff);
+    insert(states.length - 1);
+  };
+};
 
 const SCC_MARKER = -42;
 
