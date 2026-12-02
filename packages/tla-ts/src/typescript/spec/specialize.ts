@@ -1,5 +1,4 @@
 import ts from "@typescript/typescript6";
-import { type Expression, getChildren, type OperatorDefinition } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import { getLocals, type Locals } from "./locals";
@@ -8,38 +7,43 @@ import {
   afterBlankLine,
   apply,
   boundIn,
-  type CodeDefinition,
+  CODE_KINDS,
+  type CodeNode,
   defineOperator,
   dot,
   except,
   exceptAt,
   exists,
   functionOf,
+  getCodeStore,
+  getDefinitionArity,
+  getDefinitionName,
   ifThen,
+  installCodeStore,
   letIn,
   numeral,
   onLine,
   type Operand,
   parenthesized,
   pathTo,
-  printCodeExpression,
   recordOf,
   ref,
   setOf,
   string,
   subscript,
-  toExpression,
+  toCode,
   tuple,
   withInnerLines,
-} from "./code-tree";
+} from "./code-store";
+import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
 
 interface Code {
-  (state: Operand, context: Operand): Expression;
+  (state: Operand, context: Operand): CodeNode;
 }
 
 interface ElementsCode {
-  (state: Operand, array: Operand, index: Operand): Expression;
+  (state: Operand, array: Operand, index: Operand): CodeNode;
 }
 
 interface Scope {
@@ -50,19 +54,19 @@ interface Scope {
 }
 
 interface NamedCode {
-  (state: Operand, context: Operand, name: Operand): Expression;
+  (state: Operand, context: Operand, name: Operand): CodeNode;
 }
 
 interface BindingCode {
-  (state: Operand, context: Operand, value: Operand, env: Operand): Expression;
+  (state: Operand, context: Operand, value: Operand, env: Operand): CodeNode;
 }
 
 interface PatternCode {
-  (state: Operand, context: Operand, value: Operand): Expression;
+  (state: Operand, context: Operand, value: Operand): CodeNode;
 }
 
 interface Step {
-  (rest: Expression): Expression;
+  (rest: CodeNode): CodeNode;
 }
 
 interface FunctionLike {
@@ -117,24 +121,37 @@ const getStr = (text: string) => apply("Str", [getUnits(text)]);
 
 const NO_STATE = "NoState";
 
-const isNaming = (expression: Expression, names: ReadonlySet<string>): boolean =>
-  (expression.kind === "Identifier" && names.has(expression.name)) ||
-  (expression.kind === "Apply" && names.has(expression.operator)) ||
-  (expression.kind === "FieldAccess" && names.has(expression.field)) ||
-  ((expression.kind === "Record" || expression.kind === "RecordSet") &&
-    expression.fields.some((field) => names.has(field.name))) ||
-  getChildren(expression).some((child) => isNaming(child, names));
+const isNaming = (node: CodeNode, names: ReadonlySet<string>): boolean => {
+  const store = getCodeStore();
+  const kind = store.kinds[node];
+  if (
+    (kind === CODE_KINDS.Identifier ||
+      kind === CODE_KINDS.Apply ||
+      kind === CODE_KINDS.FieldAccess ||
+      kind === CODE_KINDS.Field) &&
+    names.has(store.getName(node))
+  ) {
+    return true;
+  }
+  const count = store.counts[node];
+  for (let position = 0; position < count; position++) {
+    if (isNaming(store.getOperand(node, position), names)) return true;
+  }
+  return false;
+};
 
 const CONTEXT_NAMES = new Set([NO_STATE, "ctx"]);
 
 const getConstant = (code: Code) => {
   const result = code(NO_STATE, "ctx");
-  return result.kind === "Apply" &&
-    result.operator === "Ok" &&
-    result.args[0].kind === "Identifier" &&
-    result.args[0].name === NO_STATE &&
-    !isNaming(result.args[1], CONTEXT_NAMES)
-    ? result.args[1]
+  const store = getCodeStore();
+  if (store.kinds[result] !== CODE_KINDS.Apply || store.getName(result) !== "Ok") return undefined;
+  const state = store.getOperand(result, 0);
+  const value = store.getOperand(result, 1);
+  return store.kinds[state] === CODE_KINDS.Identifier &&
+    store.getName(state) === NO_STATE &&
+    !isNaming(value, CONTEXT_NAMES)
+    ? value
     : undefined;
 };
 
@@ -204,7 +221,7 @@ const letStep =
     );
 
 const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
-  steps.reduceRight((rest, step) => step(onLine(rest, indent)), toExpression(last));
+  steps.reduceRight((rest, step) => step(onLine(rest, indent)), toCode(last));
 
 const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
 
@@ -254,9 +271,9 @@ const EQUALITY_OPERATORS = new Map([
   [ts.SyntaxKind.ExclamationEqualsToken, "!="],
 ]);
 
-const isTruthy = (value: Expression) => apply("ToBooleanValue", [value]);
-const isFalsy = (value: Expression) => apply("~", [apply("ToBooleanValue", [value])]);
-const isPresent = (value: Expression) => apply("~", [apply("IsNullish", [value])]);
+const isTruthy = (value: CodeNode) => apply("ToBooleanValue", [value]);
+const isFalsy = (value: CodeNode) => apply("~", [apply("ToBooleanValue", [value])]);
+const isPresent = (value: CodeNode) => apply("~", [apply("IsNullish", [value])]);
 
 const LOGICAL_TESTS = new Map([
   [ts.SyntaxKind.AmpersandAmpersandToken, isFalsy],
@@ -589,7 +606,7 @@ const getMayUseArguments = (node: ts.Node): boolean => {
 const getLex = (context: Operand) => {
   const expression = typeof context === "string" ? ref(context) : context;
   return dot(
-    typeof context === "string" || /^[\w.]+(?:\(.*\))?$/s.test(printCodeExpression(expression))
+    typeof context === "string" || /^[\w.]+(?:\(.*\))?$/s.test(printCode(expression))
       ? context
       : parenthesized(expression),
     "lex",
@@ -929,6 +946,7 @@ export const specialize = (
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
 ): SpecializedProgram => {
+  installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
   const occurrences = new Map<string, number>();
   const countNames = (node: ts.Node): void => {
@@ -975,14 +993,14 @@ export const specialize = (
       return throws.map((node, index) => [node, index + 1] as const);
     }),
   );
-  const definitions: CodeDefinition[] = [];
+  const definitions: CodeNode[] = [];
   const words = new Set<string>();
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
-  const codes: { id: number; definition?: OperatorDefinition }[] = [];
+  const codes: { id: number; definition?: CodeNode }[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
-  const loops: { id: number; body?: Expression }[] = [];
+  const loops: { id: number; body?: CodeNode }[] = [];
   let count = 0;
   let templateSites = 0;
   const regions: ProgramRegion[] = [];
@@ -999,7 +1017,7 @@ export const specialize = (
     const compiled = compile();
     isInRegion = false;
     const added = [
-      ...definitions.slice(first.definition).map((definition) => definition.name),
+      ...definitions.slice(first.definition).map(getDefinitionName),
       ...codes.slice(first.code).map((code) => `Code${code.id}`),
       ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
     ];
@@ -1064,8 +1082,8 @@ export const specialize = (
     id: number,
     isStrict: boolean,
     length: number,
-    sourceText: Expression,
-    naming: Expression,
+    sourceText: CodeNode,
+    naming: CodeNode,
     flavor: Flavor = "normal",
     isBare = false,
   ) => {
@@ -1148,13 +1166,13 @@ export const specialize = (
     );
   };
 
-  const addDefinition = (definition: OperatorDefinition) => {
-    definitions.push({ name: definition.name, arity: definition.params.length, tree: definition });
+  const addDefinition = (definition: CodeNode) => {
+    definitions.push(definition);
   };
   const define = (prefix: string, parameters: string[], body: Operand) => {
     count += 1;
     const name = `${prefix}${count}`;
-    addDefinition(defineOperator(name, parameters, onLine(toExpression(body), 2)));
+    addDefinition(defineOperator(name, parameters, onLine(toCode(body), 2)));
     return name;
   };
   const defineCode = (prefix: string, body: Operand): Code => {
@@ -1389,8 +1407,8 @@ export const specialize = (
     if (args.length === 0) return (state) => apply("Ok", [state, tuple([])]);
     const steps: Step[] = [];
     let state = "s";
-    const parts: (Expression[] | string)[] = [];
-    const addValue = (item: Expression) => {
+    const parts: (CodeNode[] | string)[] = [];
+    const addValue = (item: CodeNode) => {
       const last = parts.at(-1);
       if (last === undefined || typeof last === "string") parts.push([item]);
       else last.push(item);
@@ -1504,7 +1522,7 @@ export const specialize = (
     if (ts.isIdentifier(callee) && callee.text === "eval") {
       throw new TlaTypeScriptError("tla-ts can't run eval", node);
     }
-    const getShortCircuit = (calleeValue: Expression, rest: Expression) =>
+    const getShortCircuit = (calleeValue: CodeNode, rest: CodeNode) =>
       node.questionDotToken === undefined
         ? rest
         : ifThen(
@@ -1604,7 +1622,7 @@ export const specialize = (
     if (ts.isObjectBindingPattern(name)) {
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
-      const keys: Expression[] = [];
+      const keys: CodeNode[] = [];
       for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
@@ -1700,7 +1718,7 @@ export const specialize = (
       for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
-        const step = ((): Expression => {
+        const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
               `n${id}`,
@@ -1709,7 +1727,7 @@ export const specialize = (
             );
           }
           if (element.dotDotDotToken !== undefined) {
-            const collect = (current: string, rest: Expression) =>
+            const collect = (current: string, rest: CodeNode) =>
               letIn(
                 [
                   defineOperator(
@@ -1854,7 +1872,7 @@ export const specialize = (
     if (ts.isObjectLiteralExpression(node)) {
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
-      const keys: Expression[] = [];
+      const keys: CodeNode[] = [];
       for (const [index, property] of node.properties.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
@@ -1935,7 +1953,7 @@ export const specialize = (
       for (const [index, element] of node.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
-        const step = ((): Expression => {
+        const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
               `n${id}`,
@@ -2326,7 +2344,7 @@ export const specialize = (
         ? named(node.right, scope, getStr(target.text))
         : value(node.right, scope);
     const evaluated = left("s", "ctx");
-    const head = (rest: Expression) =>
+    const head = (rest: CodeNode) =>
       checked(
         "t",
         evaluated,
@@ -2343,7 +2361,7 @@ export const specialize = (
       );
     }
     // GetValue and PutValue each convert the key, as V8 does (§13.15.2).
-    const old = (rest: Expression) =>
+    const old = (rest: CodeNode) =>
       checked("old", apply("GetValue", ["t.s", apply("Val", ["t"])]), rest);
     const test = LOGICAL_TESTS.get(operator);
     if (test !== undefined) {
@@ -2576,7 +2594,7 @@ export const specialize = (
     let state = "o.s";
     for (const [position, property] of node.properties.entries()) {
       const name = `p${position + 1}`;
-      const push = (result: Expression) => {
+      const push = (result: CodeNode) => {
         steps.push((rest) => checked(name, result, rest));
         state = `${name}.s`;
       };
@@ -3345,7 +3363,7 @@ export const specialize = (
       bodies.push(statementList(statements, scope));
     }
     const bodyNumber = bodies.length;
-    const getEvaluation = (state: string, context: string): Expression =>
+    const getEvaluation = (state: string, context: string): CodeNode =>
       isGenerator
         ? checked(
             "g",
@@ -3892,8 +3910,8 @@ export const specialize = (
   };
 
   const classElements = (
-    elements: ((state: string) => Expression)[],
-  ): ((state: string) => Expression) => {
+    elements: ((state: string) => CodeNode)[],
+  ): ((state: string) => CodeNode) => {
     if (elements.length > 64) {
       const middle = Math.ceil(elements.length / 2);
       const first = classElements(elements.slice(0, middle));
@@ -3916,7 +3934,7 @@ export const specialize = (
     return (initial) => {
       const steps = elements.map((getCode, index) => {
         const evaluated = getCode(index === 0 ? initial : `c${index}.s`);
-        return (rest: Expression) => checked(`c${index + 1}`, evaluated, rest);
+        return (rest: CodeNode) => checked(`c${index + 1}`, evaluated, rest);
       });
       const state = elements.length === 0 ? initial : `c${elements.length}.s`;
       return chain(
@@ -4177,7 +4195,7 @@ export const specialize = (
       chain(
         results
           .slice(0, -1)
-          .map((result, index) => (rest: Expression) => checked(`q${index + 1}`, result, rest)),
+          .map((result, index) => (rest: CodeNode) => checked(`q${index + 1}`, result, rest)),
         results[results.length - 1],
       ),
     );
@@ -4300,7 +4318,7 @@ export const specialize = (
         ["lets", lets],
       ]);
     const body = statement(node.statement, scope, []);
-    const getIterationEnd = (rest: Expression) =>
+    const getIterationEnd = (rest: CodeNode) =>
       ifThen(
         apply("#", [apply("IterationEnd", ["b", "loop.labels", "v"]), "Empty"]),
         apply("IterationEnd", ["b", "loop.labels", "v"]),
@@ -4471,7 +4489,7 @@ export const specialize = (
     loops.push({ id });
     const initializer = node.initializer;
     const body = statement(node.statement, scope, []);
-    let bind: Expression;
+    let bind: CodeNode;
     let tdz: string[] = [];
     let tdzSlots: number[] = [];
     if (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0) {
@@ -4681,7 +4699,7 @@ export const specialize = (
       );
     }
     const order = clauses.map((_value, index) => index).filter((index) => index !== defaultIndex);
-    let search: Expression =
+    let search: CodeNode =
       defaultIndex === -1
         ? apply("Ok", ["s", "Undefined"])
         : apply(runs[defaultIndex], ["s", "ctx", "Undefined"]);
@@ -4985,12 +5003,12 @@ export const specialize = (
                 .reduce((left, right) => apply("@@", [left, right])),
         ],
       ]);
-      return { request, text: printCodeExpression(request) };
+      return { request, text: printCode(request) };
     };
-    const imports: Expression[] = [];
+    const imports: CodeNode[] = [];
     const importedNames: string[] = [];
-    const exports: Expression[] = [];
-    const requests: { request: Expression; text: string }[] = [];
+    const exports: CodeNode[] = [];
+    const requests: { request: CodeNode; text: string }[] = [];
     for (const innerStatement of statements) {
       if (
         ts.isImportEqualsDeclaration(innerStatement) ||
@@ -5014,7 +5032,7 @@ export const specialize = (
             innerStatement,
           );
         }
-        const getEntry = (importName: Expression, localName: string) => {
+        const getEntry = (importName: CodeNode, localName: string) => {
           importedNames.push(localName);
           return recordOf([
             ["request", request.request],
@@ -5052,7 +5070,7 @@ export const specialize = (
         const request = getRequest(innerStatement);
         if (request !== undefined) requests.push(request);
         const innerClause = innerStatement.exportClause;
-        const getExportEntry = (exportName: Expression, kind: string, importName: Expression) =>
+        const getExportEntry = (exportName: CodeNode, kind: string, importName: CodeNode) =>
           apply("ExportEntry", [
             exportName,
             request?.request ?? "Empty",
@@ -5376,7 +5394,7 @@ export const specialize = (
         name,
         params,
         onLine(
-          toExpression(
+          toCode(
             innerCount === 0 ? getUnreachable(message) : getDispatch(id, 1, innerCount, getArm),
           ),
           2,
@@ -5503,10 +5521,11 @@ export const specialize = (
     ),
   ];
   return {
-    definitions: [
-      ...sourceDefinitions.map((tree) => ({ name: tree.name, arity: tree.params.length, tree })),
-      ...definitions,
-    ],
+    definitions: [...sourceDefinitions, ...definitions].map((definition): CodeDefinition => ({
+      name: getDefinitionName(definition),
+      arity: getDefinitionArity(definition),
+      code: definition,
+    })),
     regions,
     words,
     identifiers,

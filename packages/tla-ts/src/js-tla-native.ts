@@ -12,18 +12,20 @@ import {
   combineFunctions,
   compareValues,
   createFunction,
-  createSortedFunction,
+  createSortedRecord,
   createTuple,
   getDomain,
+  getFieldSlots,
   getPageRecord,
+  getRecordShape,
   getSequenceElements,
+  getShape,
   isCanonicalPage,
   isElementOf,
   isEqualLikeTlc,
   isModelValue,
   isNormalizedSet,
   PROMISE_BITS,
-  setFunctionClass,
   type FunctionValue,
   type OperatorValue,
   updateFunction,
@@ -38,6 +40,10 @@ const isFunction = (value: Value | undefined): value is FunctionValue =>
 
 const getField = (value: Value | undefined, field: string) => {
   if (!isFunction(value)) return undefined;
+  if (getShape(value) > 0) {
+    const slot = getFieldSlots(field)[value.shape];
+    return slot >= 0 ? value.range[slot] : undefined;
+  }
   const domain = value.domain;
   for (let index = 0; index < domain.length; index++) {
     if (domain[index] === field) return value.range[index];
@@ -59,17 +65,17 @@ const getTuple = (value: Value | undefined) =>
 const createShape = (written: string[]) => {
   let names: string[] | undefined;
   let order: number[] | undefined;
+  let shape: number | undefined;
   return (values: Value[]) => {
     order ??= written
       .map((_value, index) => index)
       .sort((left, right) => compareValues(written[left], written[right]));
     names ??= order.map((index) => written[index]);
-    const record = setFunctionClass(
-      createSortedFunction(
-        names,
-        order.map((index) => values[index]),
-      ),
-      "record",
+    shape ??= getRecordShape(names);
+    const record = createSortedRecord(
+      names,
+      order.map((index) => values[index]),
+      shape,
     );
     if (names.some((name, index) => name !== written[index])) record.writtenKeys = written;
     return record;
@@ -1281,6 +1287,7 @@ const createLazyOperator = (
   name: string,
   arity: number,
   evaluateLazy: (args: Expression[], context: Context) => Value,
+  evaluateValues: (args: Value[], context: Context) => Value | undefined,
 ): Builtin => ({
   kind: "Builtin",
   name,
@@ -1300,6 +1307,7 @@ const createLazyOperator = (
       : evaluateLazy(expressions, context);
   },
   evaluateLazy,
+  evaluateValues,
   evaluateUnary: undefined,
   evaluateBinary: undefined,
 });
@@ -1314,33 +1322,45 @@ const createBindingOperator = (
   arity: number,
   getBinding: typeof getHasBinding,
 ) =>
-  createLazyOperator(callReplaced, name, arity, (args, context) => {
-    const keepLazyContext = toKeepLazyContext(context);
-    const state = evaluate(args[0], keepLazyContext);
-    const pages = getField(getField(state, "envs"), "pages");
-    if (pages === undefined) {
-      return callReplaced(name, [state, ...getLazyArguments(args, 1, context)], context);
-    }
-    const index = evaluate(args[1], keepLazyContext);
-    const environment = getHeapEntry(pages, index);
-    if (environment === undefined) {
-      return callReplaced(name, [state, index, ...getLazyArguments(args, 2, context)], context);
-    }
-    const bindingName = evaluate(args[2], context);
-    const constants = getBindingConstants(context);
-    const result =
-      constants === undefined
+  createLazyOperator(
+    callReplaced,
+    name,
+    arity,
+    (args, context) => {
+      const keepLazyContext = toKeepLazyContext(context);
+      const state = evaluate(args[0], keepLazyContext);
+      const pages = getField(getField(state, "envs"), "pages");
+      if (pages === undefined) {
+        return callReplaced(name, [state, ...getLazyArguments(args, 1, context)], context);
+      }
+      const index = evaluate(args[1], keepLazyContext);
+      const environment = getHeapEntry(pages, index);
+      if (environment === undefined) {
+        return callReplaced(name, [state, index, ...getLazyArguments(args, 2, context)], context);
+      }
+      const bindingName = evaluate(args[2], context);
+      const constants = getBindingConstants(context);
+      const result =
+        constants === undefined
+          ? undefined
+          : getBinding(shapes, state, environment, bindingName, constants);
+      return (
+        result ??
+        callReplaced(
+          name,
+          [state, index, bindingName, ...getLazyArguments(args, 3, context)],
+          context,
+        )
+      );
+    },
+    (args, context) => {
+      const environment = getHeapEntry(getField(getField(args[0], "envs"), "pages"), args[1]);
+      const constants = getBindingConstants(context);
+      return environment === undefined || constants === undefined
         ? undefined
-        : getBinding(shapes, state, environment, bindingName, constants);
-    return (
-      result ??
-      callReplaced(
-        name,
-        [state, index, bindingName, ...getLazyArguments(args, 3, context)],
-        context,
-      )
-    );
-  });
+        : getBinding(shapes, args[0], environment, args[2], constants);
+    },
+  );
 
 const isSameUnits = (name: Value | undefined, units: number[]) => {
   const elements = getTuple(name);
@@ -1400,39 +1420,67 @@ const getExportValue = (
 };
 
 const createNamespaceGet = (callReplaced: CallReplaced, shapes: Shapes) =>
-  createLazyOperator(callReplaced, "NamespaceGet", 3, (args, context) => {
-    const keepLazyContext = toKeepLazyContext(context);
-    const state = evaluate(args[0], keepLazyContext);
-    const namespace = evaluate(args[1], keepLazyContext);
-    const object = getHeapEntry(
-      getField(getField(state, "objs"), "pages"),
-      getField(namespace, "id") ?? 0,
-    );
-    const slots = getField(object, "slots");
-    const exports = getTuple(getField(slots, "exports"));
-    const constants = getBindingConstants(context);
-    if (
-      slots === undefined ||
-      getField(slots, "deferred") !== false ||
-      exports === undefined ||
-      constants === undefined
-    ) {
-      return callReplaced(
-        "NamespaceGet",
-        [state, namespace, getLazyArgument(args[2], context)],
-        context,
+  createLazyOperator(
+    callReplaced,
+    "NamespaceGet",
+    3,
+    (args, context) => {
+      const keepLazyContext = toKeepLazyContext(context);
+      const state = evaluate(args[0], keepLazyContext);
+      const namespace = evaluate(args[1], keepLazyContext);
+      const object = getHeapEntry(
+        getField(getField(state, "objs"), "pages"),
+        getField(namespace, "id") ?? 0,
       );
-    }
-    if (exports.length === 0)
-      return createOk(shapes, state, shapes.type(["undefined"]), constants.empty);
-    const key = evaluate(args[2], context);
-    const units = getTuple(getField(key, "value"));
-    const result =
-      units === undefined || !isIntegers(units)
+      const slots = getField(object, "slots");
+      const exports = getTuple(getField(slots, "exports"));
+      const constants = getBindingConstants(context);
+      if (
+        slots === undefined ||
+        getField(slots, "deferred") !== false ||
+        exports === undefined ||
+        constants === undefined
+      ) {
+        return callReplaced(
+          "NamespaceGet",
+          [state, namespace, getLazyArgument(args[2], context)],
+          context,
+        );
+      }
+      if (exports.length === 0)
+        return createOk(shapes, state, shapes.type(["undefined"]), constants.empty);
+      const key = evaluate(args[2], context);
+      const units = getTuple(getField(key, "value"));
+      const result =
+        units === undefined || !isIntegers(units)
+          ? undefined
+          : getExportValue(shapes, state, slots, exports, units, constants);
+      return result ?? callReplaced("NamespaceGet", [state, namespace, key], context);
+    },
+    (args, context) => {
+      const object = getHeapEntry(
+        getField(getField(args[0], "objs"), "pages"),
+        getField(args[1], "id") ?? 0,
+      );
+      const slots = getField(object, "slots");
+      const exports = getTuple(getField(slots, "exports"));
+      const constants = getBindingConstants(context);
+      if (
+        slots === undefined ||
+        getField(slots, "deferred") !== false ||
+        exports === undefined ||
+        constants === undefined
+      ) {
+        return undefined;
+      }
+      if (exports.length === 0)
+        return createOk(shapes, args[0], shapes.type(["undefined"]), constants.empty);
+      const units = getTuple(getField(args[2], "value"));
+      return units === undefined || !isIntegers(units)
         ? undefined
-        : getExportValue(shapes, state, slots, exports, units, constants);
-    return result ?? callReplaced("NamespaceGet", [state, namespace, key], context);
-  });
+        : getExportValue(shapes, args[0], slots, exports, units, constants);
+    },
+  );
 
 const getIdentifierValue = (
   shapes: Shapes,
@@ -1469,49 +1517,69 @@ const isBooleanLiteral = (expression: Expression) =>
   expression.kind === "Identifier" && (expression.name === "TRUE" || expression.name === "FALSE");
 
 const createIdentifierValue = (callReplaced: CallReplaced, shapes: Shapes) =>
-  createLazyOperator(callReplaced, "IdentifierValue", 4, (args, context) => {
-    if (!isBooleanLiteral(args[3])) {
-      return callReplaced("IdentifierValue", getLazyArguments(args, 0, context), context);
-    }
-    const keepLazyContext = toKeepLazyContext(context);
-    const index = evaluate(args[1], keepLazyContext);
-    if (typeof index !== "number" || index === 0) {
-      return callReplaced(
-        "IdentifierValue",
-        [getLazyArgument(args[0], context), index, ...getLazyArguments(args, 2, context)],
-        context,
+  createLazyOperator(
+    callReplaced,
+    "IdentifierValue",
+    4,
+    (args, context) => {
+      if (!isBooleanLiteral(args[3])) {
+        return callReplaced("IdentifierValue", getLazyArguments(args, 0, context), context);
+      }
+      const keepLazyContext = toKeepLazyContext(context);
+      const index = evaluate(args[1], keepLazyContext);
+      if (typeof index !== "number" || index === 0) {
+        return callReplaced(
+          "IdentifierValue",
+          [getLazyArgument(args[0], context), index, ...getLazyArguments(args, 2, context)],
+          context,
+        );
+      }
+      const state = evaluate(args[0], keepLazyContext);
+      const environment = getEnvironment(state, index);
+      const size = getField(getField(state, "envs"), "size");
+      const constants = getBindingConstants(context);
+      if (
+        environment === undefined ||
+        typeof getField(environment, "kind") !== "string" ||
+        typeof size !== "number" ||
+        constants === undefined
+      ) {
+        return callReplaced(
+          "IdentifierValue",
+          [state, index, ...getLazyArguments(args, 2, context)],
+          context,
+        );
+      }
+      const name = evaluate(args[2], context);
+      const result =
+        getUnitsValue(name) === undefined
+          ? undefined
+          : getIdentifierValue(shapes, state, environment, name, size, constants);
+      return (
+        result ??
+        callReplaced(
+          "IdentifierValue",
+          [state, index, name, getLazyArgument(args[3], context)],
+          context,
+        )
       );
-    }
-    const state = evaluate(args[0], keepLazyContext);
-    const environment = getEnvironment(state, index);
-    const size = getField(getField(state, "envs"), "size");
-    const constants = getBindingConstants(context);
-    if (
-      environment === undefined ||
-      typeof getField(environment, "kind") !== "string" ||
-      typeof size !== "number" ||
-      constants === undefined
-    ) {
-      return callReplaced(
-        "IdentifierValue",
-        [state, index, ...getLazyArguments(args, 2, context)],
-        context,
-      );
-    }
-    const name = evaluate(args[2], context);
-    const result =
-      getUnitsValue(name) === undefined
+    },
+    (args, context) => {
+      const state = args[0];
+      const index = args[1];
+      if (typeof index !== "number" || index === 0) return undefined;
+      const environment = getEnvironment(state, index);
+      const size = getField(getField(state, "envs"), "size");
+      const constants = getBindingConstants(context);
+      return environment === undefined ||
+        typeof getField(environment, "kind") !== "string" ||
+        typeof size !== "number" ||
+        constants === undefined ||
+        getUnitsValue(args[2]) === undefined
         ? undefined
-        : getIdentifierValue(shapes, state, environment, name, size, constants);
-    return (
-      result ??
-      callReplaced(
-        "IdentifierValue",
-        [state, index, name, getLazyArgument(args[3], context)],
-        context,
-      )
-    );
-  });
+        : getIdentifierValue(shapes, state, environment, args[2], size, constants);
+    },
+  );
 
 export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);

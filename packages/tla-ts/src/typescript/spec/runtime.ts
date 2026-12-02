@@ -1,7 +1,7 @@
 import { TlaError } from "../../errors";
 import { CHARACTERS, joinInHalves } from "./units";
 import type { GeneratedDefinition, Library } from "./library";
-import type { HostRealm } from "./realm";
+import type { HostRealm, RuntimeRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
 import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
@@ -1845,7 +1845,7 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: HostRealm,
+  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const patched = new Map(overrides.map((definition) => [definition.name, definition]));
   const changed = new Map<string, GeneratedDefinition>();
@@ -2008,7 +2008,10 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (library: Library, realm: HostRealm): GeneratedDefinition[] => {
+export const getRealmDefinitions = (
+  library: Library,
+  realm: RuntimeRealm,
+): GeneratedDefinition[] => {
   const all = library.definitions.get("RealmProperties")?.text ?? "";
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")

@@ -72,6 +72,7 @@ import {
   isExpressionImpure,
   isImpureDefinition,
   isNonconstant,
+  isNonconstantOperator,
   isReevaluationShown,
   isTlcEvalReached,
   type DefinitionFacts,
@@ -116,6 +117,9 @@ import {
   drainChargedSet,
   formatValue,
   getCardinality,
+  getFieldSlots,
+  getRecordShape,
+  getShape,
   getDomain,
   getFunctionDomain,
   getIntervalElements,
@@ -177,6 +181,7 @@ export interface Builtin {
   isLazy?: boolean;
   evaluateLazy?: (args: Expression[], context: Context) => Value;
   kept?: KeptEvaluation;
+  evaluateValues?: (args: Value[], context: Context) => Value | undefined;
   signature?: string;
 }
 
@@ -192,6 +197,7 @@ export interface Closure {
   body: Expression;
   scope: Scope | undefined;
   site: CodeSite | undefined;
+  definition?: Definition;
 }
 
 type Operator = Closure | Builtin | OperatorValue;
@@ -250,7 +256,7 @@ export interface HeadRead {
   isKeptLazy: boolean;
 }
 
-type StrictArgument = Value | ArgumentBinding;
+export type StrictArgument = Value | ArgumentBinding;
 
 export interface OperatorCode {
   call: (context: Context, ...bindings: ArgumentBinding[]) => Value;
@@ -266,12 +272,19 @@ export interface Scope {
 }
 
 interface ExpressionCompiler {
-  generateEvaluator: (expression: Expression, environment: Environment) => Evaluator | undefined;
+  getEntryCode: (expression: Expression, environment: Environment) => Evaluator;
   generateOperator: (
     closure: Closure,
     environment: Environment,
   ) => OperatorCode["strict"] | undefined;
   compileEnabled: (action: Expression) => Evaluator;
+  getNativeOperatorCode: (
+    closure: Closure,
+    environment: Environment,
+    interpreted: (context: Context, ...bindings: ArgumentBinding[]) => Value,
+    generated: OperatorCode,
+  ) => OperatorCode | undefined;
+  getNativeOperatorCount: () => number;
 }
 
 export interface Environment {
@@ -295,6 +308,7 @@ export interface Environment {
   facts: DefinitionFacts;
   narrowDefinitions: ReadonlySet<Definition>;
   startupValues: (Value | undefined)[];
+  deferredStartup: Set<Definition>;
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
   enabledSubstitutions: WeakSet<Expression>;
@@ -450,6 +464,7 @@ export const createJunctionError = (
 
 export const getFieldSelector = (expression: Expression & { kind: "FieldAccess" }) => {
   const field = expression.field;
+  const slots = getFieldSlots(field);
   const describeMissing = (record: Value) =>
     `Attempted to select nonexistent field "${field}" from the record\n${prettyPrint(formatValue(record))}\n${describeRange(expression)}`;
   const describeNotInDomain = (functionValue: Value) =>
@@ -460,6 +475,8 @@ export const getFieldSelector = (expression: Expression & { kind: "FieldAccess" 
       value.kind === "Function" &&
       value.functionClass === "record"
     ) {
+      const slot = slots[getShape(value)];
+      if (slot >= 0) return value.range[slot];
       const domain = value.domain;
       for (let index = 0; index < domain.length; index++) {
         if (domain[index] === field) return value.range[index];
@@ -1215,7 +1232,7 @@ const getDefinitionEvaluator = (definition: Definition, environment: Environment
     isTlcEvalReached(definition.body, environment);
   const evaluator: Evaluator = isInCallerContext
     ? (context) =>
-        (definitionId === undefined ? undefined : startupValues[definitionId]) ??
+        (definitionId === undefined ? undefined : getStartupValue(definition, environment)) ??
         (body ??= compileDefinitionBody(definition, environment))(
           withScope(context, isTlcContextEmpty(context.scope) ? undefined : CALLER_SCOPE),
         )
@@ -1224,6 +1241,9 @@ const getDefinitionEvaluator = (definition: Definition, environment: Environment
           (body ??= compileDefinitionBody(definition, environment))(withScope(context, undefined))
       : (context) =>
           startupValues[definitionId] ??
+          (environment.deferredStartup.size === 0
+            ? undefined
+            : getStartupValue(definition, environment)) ??
           (body ??= compileDefinitionBody(definition, environment))(withScope(context, undefined));
   environment.definitionEvaluators.set(definition, evaluator);
   return evaluator;
@@ -1231,7 +1251,15 @@ const getDefinitionEvaluator = (definition: Definition, environment: Environment
 
 export const getStartupValue = (definition: Definition, environment: Environment) => {
   const definitionId = environment.facts.ids.get(definition);
-  return definitionId === undefined ? undefined : environment.startupValues[definitionId];
+  if (definitionId === undefined) return undefined;
+  const value = environment.startupValues[definitionId];
+  if (value !== undefined || !environment.deferredStartup.delete(definition)) return value;
+  try {
+    evaluateAtStartup(definition, definitionId, environment);
+  } catch (error) {
+    if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
+  }
+  return environment.startupValues[definitionId];
 };
 
 export const getBodyLiteral = (body: Expression, environment: Environment): Value | undefined => {
@@ -1302,7 +1330,51 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
     : undefined;
 };
 
-export const evaluateStartupDefinitions = (modules: StartupModule[], environment: Environment) => {
+const createStartupShown = (environment: Environment) => {
+  const decided = new Map<Definition, boolean>();
+  const walking = new Set<Definition>();
+  let isCut = false;
+  const isShown = (definition: Definition): boolean => {
+    const known = decided.get(definition);
+    if (known !== undefined) return known;
+    if (walking.has(definition)) {
+      isCut = true;
+      return false;
+    }
+    walking.add(definition);
+    const wasCut = isCut;
+    isCut = false;
+    const isReached = (expression: Expression): boolean => {
+      if (expression.kind === "Except") return true;
+      const name = getReferencedName(expression);
+      if (name !== undefined && !isLocallyResolved(expression)) {
+        const target = environment.substitutions.get(name) ?? name;
+        const callee =
+          environment.definitions.get(target) ?? environment.replacedDefinitions.get(target);
+        if (callee !== undefined && isShown(callee)) return true;
+      }
+      return getChildren(expression).some(isReached);
+    };
+    const result =
+      isImpureDefinition(definition, environment, "varying") || isReached(definition.body);
+    walking.delete(definition);
+    if (result || !isCut) decided.set(definition, result);
+    isCut ||= wasCut;
+    return result;
+  };
+  return isShown;
+};
+
+export const evaluateStartupDefinitions = (
+  modules: StartupModule[],
+  environment: Environment,
+  isDeferring = true,
+) => {
+  const isShown = createStartupShown(environment);
+  const isDeferred = (definition: Definition) =>
+    isDeferring &&
+    environment.runtimeModules.has(definition.body.location.range?.module ?? "") &&
+    !isShown(definition);
   for (const module of modules) {
     for (const substitute of module.substitutes) {
       const definitionId = getPendingSubstitute(substitute, environment);
@@ -1323,6 +1395,10 @@ export const evaluateStartupDefinitions = (modules: StartupModule[], environment
       const definitionId = getPendingDefinition(entry, environment);
       if (definitionId === undefined) continue;
       const definition = entry.definition;
+      if (!entry.isOverride && isDeferred(definition)) {
+        environment.deferredStartup.add(definition);
+        continue;
+      }
       try {
         evaluateAtStartup(definition, definitionId, environment);
       } catch (error) {
@@ -1511,6 +1587,7 @@ export const getDefinitionClosure = (definition: Definition & { kind: "Operator"
   body: definition.body,
   scope: undefined,
   site: undefined,
+  definition,
 });
 
 export const resolveGlobalOperator = (
@@ -2332,8 +2409,8 @@ export const isImpure = (environment: Environment) =>
   );
 
 const isReplayed = (definition: Definition, environment: Environment) =>
-  getStartupValue(definition, environment) === undefined &&
-  isImpureDefinition(definition, environment, "replayed");
+  isImpureDefinition(definition, environment, "replayed") &&
+  getStartupValue(definition, environment) === undefined;
 
 export const hasReplayedDefinition = (environment: Environment) =>
   [...environment.facts.ids.keys()].some((definition) => isReplayed(definition, environment));
@@ -2764,13 +2841,7 @@ export const getEntryEvaluator = (expression: Expression, environment: Environme
   if (environment.callStack || environment.coverage) return getEvaluator(expression, environment);
   const compiled = environment.entryEvaluators.get(expression);
   if (compiled) return compiled;
-  const evaluator = getBoundEvaluator(
-    expression,
-    environment,
-    (entry) =>
-      environment.compiler.generateEvaluator(entry, environment) ??
-      getEvaluator(entry, environment),
-  );
+  const evaluator = getBoundEvaluator(expression, environment, environment.compiler.getEntryCode);
   environment.entryEvaluators.set(expression, evaluator);
   return evaluator;
 };
@@ -2812,13 +2883,11 @@ const compileIdentifier = (
       (compiled ??= getDefinitionEvaluator(definition, environment))(context);
     const called = getCalledBody(expression, definition.body, environment);
     if (called === undefined) return evaluateDefinition;
-    const definitionId = environment.facts.ids.get(definition);
-    const startupValues = environment.startupValues;
     let calledBody: Evaluator | undefined;
     return (context) =>
       context.scope === undefined
         ? evaluateDefinition(context)
-        : ((definitionId === undefined ? undefined : startupValues[definitionId]) ??
+        : (getStartupValue(definition, environment) ??
           (calledBody ??= getEntryEvaluator(called, environment))(context));
   }
   if (expression.resolution?.isSelf) {
@@ -2973,12 +3042,12 @@ const hasEnteredCall = (step: TailStep | undefined): boolean => {
 };
 
 const isGeneratedOperator = (closure: Closure, environment: Environment) =>
-  !isNonconstant(closure.body, environment) &&
+  !isNonconstantOperator(closure, environment) &&
   !environment.bodyValues.has(closure.body) &&
   !environment.boundSubstitutions.lets.has(closure.body) &&
   !hasEnteredCall(compileTailCalls(closure.name, closure.body, environment));
 
-const isArgumentBinding = (argument: StrictArgument): argument is ArgumentBinding =>
+export const isArgumentBinding = (argument: StrictArgument): argument is ArgumentBinding =>
   typeof argument === "object" &&
   "kind" in argument &&
   (argument.kind === "Value" || argument.kind === "Thunk");
@@ -3045,8 +3114,16 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
     head: undefined,
     isInterpreted: false,
   };
-  environment.operatorCodes.set(closure.body, code);
-  return code;
+  let interpretedCall: ReturnType<typeof getInterpretedCall> | undefined;
+  const native = environment.compiler.getNativeOperatorCode(
+    closure,
+    environment,
+    (context, ...bindings) =>
+      (interpretedCall ??= getInterpretedCall(closure, environment))(context, ...bindings),
+    code,
+  );
+  environment.operatorCodes.set(closure.body, native ?? code);
+  return native ?? code;
 };
 
 const isGeneratedCall = (
@@ -3980,6 +4057,7 @@ const compileRecord = (recordFields: RecordField[], environment: Environment): E
       );
   }
   const names = fields.map((field) => field.name);
+  const shape = getRecordShape(names);
   const writtenNames = recordFields.map((field) => field.name);
   if (writtenNames.some((name, index) => name !== names[index])) {
     const writtenIndexes = fields.map((field) => recordFields.indexOf(field));
@@ -3989,12 +4067,14 @@ const compileRecord = (recordFields: RecordField[], environment: Environment): E
         writtenIndexes,
         values.map((value) => value(context)),
         writtenNames,
+        shape,
       );
   }
   return (context) =>
     createSortedRecord(
       names,
       values.map((value) => value(context)),
+      shape,
     );
 };
 

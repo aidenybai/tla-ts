@@ -3,7 +3,8 @@ import { TlaTypeScriptError } from "../../errors";
 import { mapChildren } from "../../instances";
 import { parseModule } from "../../parser";
 import { printDefinition } from "../../printer";
-import { type CodeDefinition, forEachBodyName, walkCode } from "./code-tree";
+import { CODE_KINDS, getCodeStore, walkStoredCode } from "./code-store";
+import { type CodeDefinition, forEachBodyName, materializeDefinition, walkCode } from "./code-tree";
 
 const printText = (definition: OperatorDefinition) => printDefinition(definition).join("\n");
 
@@ -33,7 +34,7 @@ const apply = (operator: string, args: Expression[]): Expression => ({
 
 const getReferencedNames = (definition: CodeDefinition) => {
   const names = new Set<string>();
-  if (definition.tree === undefined) {
+  if (definition.tree === undefined && definition.code === undefined) {
     forEachBodyName(definition, (name) => names.add(name));
     const text = definition.text ?? "";
     for (const match of text.slice(text.indexOf("==")).matchAll(/\bid \|-> (\d+), labels \|->/g)) {
@@ -41,8 +42,36 @@ const getReferencedNames = (definition: CodeDefinition) => {
     }
     return names;
   }
+  const code = definition.code;
+  if (code !== undefined) {
+    const store = getCodeStore();
+    walkStoredCode(
+      store,
+      store.getOperand(code, store.counts[code] - 1),
+      (node) => {
+        if (store.kinds[node] !== CODE_KINDS.Record) return node;
+        const count = store.counts[node];
+        for (let position = 0; position < count - 1; position++) {
+          const field = store.getOperand(node, position);
+          const value = store.getOperand(field, 0);
+          if (
+            store.getName(field) === "id" &&
+            store.kinds[value] === CODE_KINDS.Number &&
+            store.getName(store.getOperand(node, position + 1)) === "labels"
+          ) {
+            names.add(`Loop${store.getName(value)}`);
+          }
+        }
+        return node;
+      },
+      (name) => names.add(name),
+    );
+    return names;
+  }
+  const tree = definition.tree;
+  if (tree === undefined) return names;
   walkCode(
-    definition.tree.body,
+    tree.body,
     (expression) => {
       if (expression.kind === "Record") {
         for (const [position, field] of expression.fields.entries()) {
@@ -244,7 +273,9 @@ export const suspendDefinitions = (
     if (!suspending.has(definition.name)) return definition;
     const parsed =
       definition.tree ??
-      parseModule(`---- MODULE Suspended ----\n${definition.text ?? ""}\n====`).definitions[0];
+      (definition.code === undefined
+        ? parseModule(`---- MODULE Suspended ----\n${definition.text ?? ""}\n====`).definitions[0]
+        : materializeDefinition(getCodeStore(), definition.code));
     if (parsed.kind !== "Operator") return definition;
     return {
       name: definition.name,

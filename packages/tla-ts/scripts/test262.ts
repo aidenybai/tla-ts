@@ -17,7 +17,11 @@ import { check } from "../src/parallel";
 import type { CheckResult } from "../src/check";
 import { setFirstReadPassed } from "../src/codegen";
 import { compileToJsTla } from "../src/typescript/spec/compile";
-import { prepareRuntime, SCRIPT_STEPS } from "../src/typescript/spec/prepare";
+import {
+  prepareDifferentialRuntime,
+  prepareRuntime,
+  SCRIPT_STEPS,
+} from "../src/typescript/spec/prepare";
 import { CONFORMANCE_DIRECTORY, listTest262Files, TEST262_DIRECTORY } from "./corpora";
 
 type Outcome = "pass" | "wrong" | "untranslatable" | "skipped" | "out-of-memory";
@@ -655,6 +659,10 @@ const getScriptError = (source: string, path: string, isSloppy: boolean) => {
 };
 
 const RUNTIME = prepareRuntime(join(import.meta.dirname, "../ecmascript"));
+const LIVE_RUNTIME =
+  process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
+    ? undefined
+    : prepareDifferentialRuntime(join(import.meta.dirname, "../ecmascript"));
 
 const getEmitted = (program: string, isModule: boolean) => {
   const transpiled = ts.transpileModule(program, {
@@ -689,10 +697,11 @@ const compileProgram = (
   path: string,
   isModule: boolean,
   candidates: readonly string[],
+  runtime = RUNTIME,
 ) => {
   const emitted = getEmitted(program, isModule);
   if (existsSync(path)) writeFileSync(path, emitted);
-  return compileToJsTla(emitted, path, RUNTIME, isModule, {
+  return compileToJsTla(emitted, path, runtime, isModule, {
     steps: SCRIPT_STEPS,
     entries: [],
     isTest262Host: true,
@@ -740,22 +749,43 @@ const checkProgram = async (
         prints.push(text);
       },
     });
+    const getOutcome = (run: CheckResult, runPrints: string[]) =>
+      JSON.stringify([
+        run.status,
+        run.failure?.message,
+        run.generatedStates,
+        run.distinctStates,
+        runPrints,
+      ]);
     if (process.env.TLA_TS_DIFFERENTIAL !== undefined) {
       const lazyPrints: string[] = [];
       setFirstReadPassed(false);
       const lazy = await check({ ...spec, onPrint: (text) => lazyPrints.push(text) }).finally(() =>
         setFirstReadPassed(true),
       );
-      const getOutcome = (run: CheckResult, runPrints: string[]) =>
-        JSON.stringify([
-          run.status,
-          run.failure?.message,
-          run.generatedStates,
-          run.distinctStates,
-          runPrints,
-        ]);
       if (getOutcome(result, prints) !== getOutcome(lazy, lazyPrints)) {
         return getFailedRun(id, "the check with first reads differs from the one with thunks");
+      }
+    }
+    if (LIVE_RUNTIME !== undefined) {
+      const live = compileProgram(program, path, isModule, candidates, LIVE_RUNTIME);
+      const getTexts = (checked: typeof spec) =>
+        JSON.stringify([
+          checked.source,
+          checked.config,
+          checked.loadModule("ProgramCode"),
+          checked.preparedModules.map((prepared) => [prepared.name, prepared.text]),
+        ]);
+      const livePrints: string[] = [];
+      const liveResult = await check({ ...live, onPrint: (text) => livePrints.push(text) });
+      if (
+        getTexts(spec) !== getTexts(live) ||
+        getOutcome(result, prints) !== getOutcome(liveResult, livePrints)
+      ) {
+        return getFailedRun(
+          id,
+          "the check with the build's runtime differs from the one with the runtime prepared at run time",
+        );
       }
     }
     if (process.env.TLA_TS_STATS !== undefined) {

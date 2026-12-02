@@ -1190,7 +1190,7 @@ export const createCheckBase = (
   const specification = created.specification;
   const environment = specification.environment;
   environment.runtime.warn = (_code, text) => shown.push(text);
-  evaluateStartupDefinitions(specification.startupModules, environment);
+  evaluateStartupDefinitions(specification.startupModules, environment, false);
   const link = specification.linkedBase;
   const facts = environment.facts.base;
   const startup = specification.baseStartup;

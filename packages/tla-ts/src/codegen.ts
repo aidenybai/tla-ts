@@ -7,7 +7,7 @@ import {
   type Definition,
   type Expression,
 } from "./ast";
-import { isNonconstant, isTlcEvalReached } from "./dependencies";
+import { isNonconstantOperator, isTlcEvalReached } from "./dependencies";
 import { getKeyName } from "./resolve";
 import {
   bindValue,
@@ -73,6 +73,7 @@ import {
   createWrittenRecord,
   getCardinality,
   getFunctionDomain,
+  getRecordShape,
   isElementOf,
   isBeyondSetBound,
   isEqualLikeTlc,
@@ -476,7 +477,7 @@ const isInlinedCall = (generator: Generator, closure: Closure, frame: Frame) =>
   !generator.environment.bodyValues.has(closure.body) &&
   getInlinedSize(closure.body, new Set(closure.params.map((param) => param.name)), new Set()) <=
     MAX_INLINED_SIZE &&
-  !isNonconstant(closure.body, generator.environment);
+  !isNonconstantOperator(closure, generator.environment);
 
 const isDirectCall = (
   environment: Environment,
@@ -525,7 +526,7 @@ const isHeadCalled = (closure: Closure, environment: Environment) =>
   isStrictEnvironment(environment) &&
   closure.scope === undefined &&
   closure.params.every((param) => param.arity === 0) &&
-  !isNonconstant(closure.body, environment);
+  !isNonconstantOperator(closure, environment);
 
 const walkHead = (
   expression: Expression,
@@ -1051,20 +1052,19 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
     case "Record": {
       const fields = getSortedFields(expression.fields);
       if (hasDuplicateFields(fields)) return generateDelegate(generator, expression, frame);
-      const names = addReference(
-        generator,
-        fields.map((field) => field.name),
-      );
+      const sortedNames = fields.map((field) => field.name);
+      const shape = getRecordShape(sortedNames);
+      const names = addReference(generator, sortedNames);
       const values = `[${expression.fields.map((field) => generate(field.value)).join(", ")}]`;
       const writtenNames = expression.fields.map((field) => field.name);
       if (writtenNames.every((name, index) => name === fields[index].name)) {
-        return `record(${names}, ${values})`;
+        return `record(${names}, ${values}, ${shape})`;
       }
       const writtenIndexes = addReference(
         generator,
         fields.map((field) => expression.fields.indexOf(field)),
       );
-      return `writtenRecord(${names}, ${writtenIndexes}, ${values}, ${addReference(generator, writtenNames)})`;
+      return `writtenRecord(${names}, ${writtenIndexes}, ${values}, ${addReference(generator, writtenNames)}, ${shape})`;
     }
     case "Tuple":
       return `tuple([${expression.elements.map((element) => generate(element)).join(", ")}])`;
@@ -1162,14 +1162,10 @@ const generateExpression = (generator: Generator, expression: Expression, frame:
   }
 };
 
-export const generateEvaluator = (
+const generateEvaluator = (
   expression: Expression,
   environment: Environment,
 ): Evaluator | undefined => {
-  if (!GENERATED_KINDS.has(expression.kind) || environment.bodyValues.has(expression)) {
-    return undefined;
-  }
-  if (!environment.isCodeGenerationAllowed) return undefined;
   const generator: Generator = {
     environment,
     references: [],
@@ -1199,6 +1195,30 @@ export const generateEvaluator = (
   const source = `${generator.helpers.join("\n")}\nreturn (context) => { const state = context.state; const next = context.next; let primed;${generator.hasEmptied ? " let emptied;" : ""} let applied; return ${body}; };`;
   const factory = new Function(...Object.keys(generatedHelpers), ...referenceNames, source);
   return factory(...Object.values(generatedHelpers), ...generator.references);
+};
+
+const isEagerCodegen = globalThis.process?.env.TLA_TS_EAGER_CODEGEN !== undefined;
+
+export const getEntryCode = (expression: Expression, environment: Environment): Evaluator => {
+  if (
+    !environment.isCodeGenerationAllowed ||
+    !GENERATED_KINDS.has(expression.kind) ||
+    environment.bodyValues.has(expression)
+  ) {
+    return getEvaluator(expression, environment);
+  }
+  if (isEagerCodegen) {
+    return generateEvaluator(expression, environment) ?? getEvaluator(expression, environment);
+  }
+  const interpreted = getEvaluator(expression, environment);
+  let tier: Evaluator = (context) => {
+    tier = (laterContext) => {
+      tier = generateEvaluator(expression, environment) ?? interpreted;
+      return tier(laterContext);
+    };
+    return interpreted(context);
+  };
+  return (context) => tier(context);
 };
 
 const OPERATOR_KINDS = new Set([...GENERATED_KINDS, "Case", "Let", "Except"]);

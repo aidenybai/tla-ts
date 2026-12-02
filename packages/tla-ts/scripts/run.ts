@@ -20,7 +20,7 @@ const build = spawnSync(
     "build",
     `scripts/${name}.ts`,
     ...WORKER_ENTRIES,
-    "scripts/js-tla-graph.ts",
+    "scripts/js-tla-runtime.ts",
     "--target=node",
     "--packages=external",
     "--outdir",
@@ -33,7 +33,7 @@ const build = spawnSync(
 if (build.status !== 0) process.exit(build.status ?? 1);
 const runtimeGraph = spawnSync(
   "node",
-  ["--stack-size=4000", join(OUT_DIRECTORY, "js-tla-graph.js"), OUT_DIRECTORY],
+  ["--stack-size=4000", join(OUT_DIRECTORY, "js-tla-runtime.js"), OUT_DIRECTORY],
   { stdio: ["ignore", "ignore", "inherit"] },
 );
 if (runtimeGraph.status !== 0) process.exit(runtimeGraph.status ?? 1);

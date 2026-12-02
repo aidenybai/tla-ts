@@ -261,6 +261,13 @@ export class TlaModuleError extends TlaEvaluationError {
   }
 }
 
+export class TlaNativeDifferenceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaNativeDifferenceError";
+  }
+}
+
 export class TlaFeatureUnsupportedError extends TlaEvaluationError {
   constructor(message: string) {
     super(message);

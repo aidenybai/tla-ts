@@ -28,7 +28,7 @@ import { KEY_SEPARATOR } from "../resolve";
 import type { CheckBase } from "../search";
 import type { TlcVersion } from "../tlc/version";
 import { foldNames } from "../typescript/spec/library";
-import { printCodeExpression } from "../typescript/spec/code-tree";
+import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 
@@ -218,7 +218,7 @@ const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string |
     `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
   const getLineUnits = (line: string) => {
     const units = getUnits(line);
-    const patched = printCodeExpression(getPatchedUnits(line));
+    const patched = printCode(getPatchedUnits(line));
     return patched.length < units.length ? patched : units;
   };
   const getFunction = (pairs: string[]) =>
@@ -484,13 +484,15 @@ export const getProgramWorkers = (compiled: CompiledInput) => {
 };
 
 export const compileTypeScriptFile = (path: string, setBound?: number): Promise<CompiledInput> =>
-  compileJsTlaEntry(path, setBound).catch((error: unknown) =>
-    error instanceof TlaStrippingError
-      ? compileRejection(path, error)
-      : error instanceof TlaLinkError && isNodeText(error.stderr)
-        ? compileNodeExit(path, error.stderr)
-        : Promise.reject(error),
-  );
+  import("../typescript/program")
+    .then((program) => program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound)))
+    .catch((error: unknown) =>
+      error instanceof TlaStrippingError
+        ? compileRejection(path, error)
+        : error instanceof TlaLinkError && isNodeText(error.stderr)
+          ? compileNodeExit(path, error.stderr)
+          : Promise.reject(error),
+    );
 
 const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)
 SharedThrew == SharedRun.c.type = "throw"`;

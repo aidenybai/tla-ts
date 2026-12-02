@@ -15,7 +15,7 @@ import { Worker } from "node:worker_threads";
 import ts from "@typescript/typescript6";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { createLibrary, readJsTlaFiles } from "../../src/typescript/spec/library";
-import { recordHostRealm } from "../../src/typescript/spec/realm";
+import { getRealmQuery, recordHostRealm } from "../../src/typescript/spec/realm";
 
 interface Outcome {
   status?: string;
@@ -61,7 +61,7 @@ const createApi = (stackSizeMb: number, isBrowser = false) => {
     const [, , , , , library, prepare, realm] = modules;
     if (recorded === undefined) {
       const files = library.readJsTlaFiles(workerData.directory);
-      const host = { files, realm: realm.recordHostRealm(library.createLibrary(files)) };
+      const host = { files, realm: realm.recordHostRealm(realm.getRealmQuery(library.createLibrary(files))) };
       recorded = prepare.prepareHostRuntime(JSON.parse(JSON.stringify(host)));
     }
     return recorded;
@@ -1012,7 +1012,10 @@ describe("compile on JS.tla from a recorded realm as from Node's", () => {
       const jsTlaFiles = readJsTlaFiles(join(import.meta.dirname, "../../ecmascript"));
       writeFileSync(
         join(directory, "host.json"),
-        JSON.stringify({ files: jsTlaFiles, realm: recordHostRealm(createLibrary(jsTlaFiles)) }),
+        JSON.stringify({
+          files: jsTlaFiles,
+          realm: recordHostRealm(getRealmQuery(createLibrary(jsTlaFiles))),
+        }),
       );
       writeFileSync(
         join(directory, "run.ts"),

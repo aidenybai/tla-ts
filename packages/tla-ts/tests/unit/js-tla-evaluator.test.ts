@@ -1,0 +1,118 @@
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+
+process.env.TLA_TS_NATIVE = "differential";
+let source: typeof import("../../src");
+beforeAll(async () => {
+  source = await import("../../src");
+});
+
+const RUNTIME = `---- MODULE Runtime ----
+EXTENDS Naturals, Sequences, FiniteSets, TLC
+CONSTANTS Empty
+Ok(s, v) == [s |-> s, c |-> [type |-> "normal", value |-> v, target |-> Empty]]
+IsAbrupt(r) == r.c.type # "normal"
+Val(r) == r.c.value
+Pick(a, b) == IF a > 0 THEN a ELSE b
+Sign(n) == <<IF n > 0 THEN "positive" ELSE "other", n>>
+Cases(n) == CASE n = 0 -> "zero" [] n < 0 -> "negative" [] OTHER -> "positive"
+Late(a, b) == LET c == a + 1 d == b * 2 IN IF a > 10 THEN c ELSE d
+Lazy(a, b) == IF a THEN 1 ELSE b
+RECURSIVE Count(_, _)
+Count(n, acc) == IF n = 0 THEN acc ELSE Count(n - 1, acc + 1)
+RECURSIVE Sum(_)
+Sum(s) == IF s = <<>> THEN 0 ELSE Head(s) + Sum(Tail(s))
+Squares(n) == [i \\in 1..n |-> i * i]
+Evens(S) == {x \\in S : x % 2 = 0}
+Doubled(S) == {2 * x : x \\in S}
+Least(S) == CHOOSE x \\in S : \\A y \\in S : x <= y
+Has(S, n) == \\E x \\in S : x = n
+All(S) == \\A x \\in S : x > 0
+Bump(r) == [r EXCEPT !.a = @ + 1, !.b[2] = "two"]
+Field(r) == r.b[1]
+Twice(F(_), x) == F(F(x))
+Applied(x) == Twice(LAMBDA y : y + 3, x)
+Ignore(F(_), x) == F(1)
+Pass(a) == Ignore(LAMBDA y : y + 1, a)
+\\* An operator too large for the analysis to read, which then claims none of its parameters.
+Huge(n, x) == CASE n = 0 -> x ${Array.from({ length: 6000 }, (_value, index) => `[] n = ${index + 1} -> n`).join(" ")} [] OTHER -> 0
+Selected(s) == SelectSeq(s, LAMBDA x : x > 2)
+Local(n) == LET Inc(m) == m + n IN Inc(Inc(1))
+RECURSIVE Fact(_)
+Fact(n) == IF n <= 1 THEN 1 ELSE n * Fact(n - 1)
+Kinds(v) == v \\in {"a", "b"}
+Result(n) == LET r == Ok(n, n + 1) IN IF IsAbrupt(r) THEN 0 ELSE Val(r)
+Domain(f) == DOMAIN f
+Pairs(n) == {<<x, y>> : x \\in 1..n, y \\in 1..n}
+Records == {[a |-> 1, b |-> "x"], [a |-> 2, b |-> "y"], [a |-> 3, b |-> "z"]}
+Named(n) == (CHOOSE r \\in Records : r.a = n).b
+Fields == {r.b : r \\in Records}
+Large == {r \\in Records : r.a > 1}
+====`;
+
+const checkCall = async (expression: string) => {
+  const prints: string[] = [];
+  const result = await source.check({
+    source: `---- MODULE Spec ----
+EXTENDS Runtime
+VARIABLE v
+Init == v = 0 /\\ PrintT(${expression})
+Next == UNCHANGED v
+====`,
+    config: "INIT Init\nNEXT Next\nCONSTANT Empty = Empty",
+    preparedModules: [
+      {
+        name: "Runtime",
+        text: RUNTIME,
+        tokens: [],
+        module: source.parseModule(RUNTIME),
+        levels: undefined,
+      },
+    ],
+    onPrint: (text) => prints.push(text),
+  });
+  return [result.status, result.failure?.message, ...prints];
+};
+
+describe("JS.tla's operators evaluated natively", () => {
+  it.each([
+    ["Pick(0, 7)", "7"],
+    ["Pick(2, 7)", "2"],
+    ["<<Sign(1), Sign(0)>>", '<<<<"positive", 1>>, <<"other", 0>>>>'],
+    ["<<Cases(0), Cases(0 - 3), Cases(4)>>", '<<"zero", "negative", "positive">>'],
+    ["<<Late(11, 1), Late(1, 4)>>", "<<12, 8>>"],
+    ["Lazy(TRUE, 1 \\div 0)", "1"],
+    ["Count(100000, 0)", "100000"],
+    ["Sum(<<1, 2, 3, 4>>)", "10"],
+    ["Squares(4)", "<<1, 4, 9, 16>>"],
+    ["Evens(1..9)", "{2, 4, 6, 8}"],
+    ["Doubled({1, 2, 3})", "{2, 4, 6}"],
+    ["Least({5, 3, 9})", "3"],
+    [
+      "<<Has({1, 2}, 2), Has({1, 2}, 3), All({1, 2}), All({0, 1})>>",
+      "<<TRUE, FALSE, TRUE, FALSE>>",
+    ],
+    ['Bump([a |-> 1, b |-> <<"one", "2">>])', '[a |-> 2, b |-> <<"one", "two">>]'],
+    ['Field([a |-> 1, b |-> <<"one">>])', '"one"'],
+    ["Applied(1)", "7"],
+    ["Pass(1 \\div 0)", "2"],
+    ["Huge(7, Ignore(LAMBDA y : y \\div 0, 0))", "7"],
+    ["Selected(<<1, 3, 2, 4>>)", "<<3, 4>>"],
+    ["Local(5)", "11"],
+    ["Fact(10)", "3628800"],
+    ['<<Kinds("a"), Kinds("c")>>', "<<TRUE, FALSE>>"],
+    ["Result(4)", "5"],
+    ["Domain([a |-> 1, b |-> 2])", '{"a", "b"}'],
+    ["Cardinality(Pairs(3))", "9"],
+    ["Named(2)", '"y"'],
+    ["Fields", '{"x", "y", "z"}'],
+    ["Large", '{[a |-> 2, b |-> "y"], [a |-> 3, b |-> "z"]}'],
+  ])("gives %s as TLC does", async (expression, printed) => {
+    expect(await checkCall(expression)).toEqual(["success", undefined, printed]);
+  });
+
+  it("fails as TLC does where the TLA+ fails", async () => {
+    const outcome = await checkCall("Pick(0, 1 \\div 0)");
+    expect(outcome[0]).toBe("error");
+    expect(outcome[1]).toContain("The second argument of \\div is 0.");
+  });
+});

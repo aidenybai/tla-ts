@@ -8,7 +8,7 @@ import {
   type Expression,
 } from "./ast";
 import { TlaSharedBaseError } from "./errors";
-import type { Environment } from "./evaluate";
+import type { Closure, Environment } from "./evaluate";
 import { hasSubstitutedName } from "./instances";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getBoundNames } from "./resolve";
@@ -1187,3 +1187,8 @@ export const isNonconstant = (expression: Expression, environment: Environment) 
 
 export const isActionLevel = (expression: Expression, environment: Environment) =>
   (getExpressionsRow([expression], environment)[0] & ACTION_LEVEL_FLAGS) === ACTION_LEVEL_FLAGS;
+
+export const isNonconstantOperator = (closure: Closure, environment: Environment) =>
+  closure.definition === undefined || environment.bodyValues.has(closure.body)
+    ? isNonconstant(closure.body, environment)
+    : (getRow(closure.definition, environment)[0] & NONCONSTANT) !== 0;

@@ -1,4 +1,3 @@
-import type { Expression } from "../../ast";
 import {
   apply,
   boundIn,
@@ -11,7 +10,8 @@ import {
   string,
   subscript,
   tuple,
-} from "./code-tree";
+  type CodeNode,
+} from "./code-store";
 
 export const CHARACTERS = new Map([
   [9, "\\t"],
@@ -48,7 +48,7 @@ export const joinInHalves = <Item>(items: Item[], join: (left: Item, right: Item
         joinInHalves(items.slice(items.length >> 1), join),
       );
 
-export const getPatches = (patches: number[][]): Expression =>
+export const getPatches = (patches: number[][]): CodeNode =>
   patches.length === 0
     ? tuple([])
     : joinInHalves(

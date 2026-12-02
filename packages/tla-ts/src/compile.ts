@@ -25,7 +25,11 @@ export const getJsTlaRuntime = async () => {
     throw new TlaTypeScriptError("tla-ts can't compile TypeScript outside Node yet");
   }
   const prepare = await import("./typescript/spec/prepare");
-  jsTlaRuntime ??= prepare.prepareRuntime(path.join(import.meta.dirname, "../ecmascript"));
+  const directory = path.join(import.meta.dirname, "../ecmascript");
+  jsTlaRuntime ??=
+    globalThis.process.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined
+      ? prepare.prepareRuntime(directory)
+      : prepare.prepareDifferentialRuntime(directory);
   return jsTlaRuntime;
 };
 

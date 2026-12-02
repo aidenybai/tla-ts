@@ -1,0 +1,52 @@
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { check } from "../../src";
+
+// TLC's default set bound, given explicitly, keeps the search on the interpreter.
+const INTERPRETED_SET_SIZE = 1_000_000;
+
+const OriginalFunction = globalThis.Function;
+
+afterEach(() => {
+  globalThis.Function = OriginalFunction;
+});
+
+const getGeneratedBodies = async (source: string) => {
+  const bodies: string[] = [];
+  globalThis.Function = new Proxy(OriginalFunction, {
+    construct: (target, args: string[]) => {
+      if (args[0] === "implication") bodies.push(args[args.length - 1]);
+      return Reflect.construct(target, args);
+    },
+  });
+  const result = await check({
+    source,
+    config: "INIT Init\nNEXT Next",
+    maxSetSize: INTERPRETED_SET_SIZE,
+  });
+  globalThis.Function = OriginalFunction;
+  return { status: result.status, distinctStates: result.distinctStates, bodies };
+};
+
+describe("code generation", () => {
+  it("interprets an expression that the check evaluates once", async () => {
+    const outcome = await getGeneratedBodies(`---- MODULE M ----
+EXTENDS Naturals
+VARIABLE x
+Init == x \\in {n \\in 0..3 : n > 2}
+Next == UNCHANGED x
+====`);
+    expect([outcome.status, outcome.distinctStates]).toEqual(["success", 1]);
+    expect(outcome.bodies.filter((body) => body.includes("filterPredicate"))).toEqual([]);
+  });
+
+  it("generates the code of an expression that the check evaluates again", async () => {
+    const outcome = await getGeneratedBodies(`---- MODULE M ----
+EXTENDS Naturals, FiniteSets
+VARIABLE x
+Init == x = 0
+Next == x' = IF x < 5 THEN x + Cardinality({n \\in 0..3 : n > 2}) ELSE x
+====`);
+    expect([outcome.status, outcome.distinctStates]).toEqual(["success", 6]);
+    expect(outcome.bodies.filter((body) => body.includes("filterPredicate"))).toHaveLength(1);
+  });
+});

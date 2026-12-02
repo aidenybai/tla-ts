@@ -9,6 +9,7 @@ import {
   TlaSetBoundError,
   TlaStoppedAttemptError,
 } from "./errors";
+import type { GraphReviver } from "./graph-codec";
 import { getJavaHashCode } from "./java-hash";
 import { prettyPrint } from "./pretty-print";
 import { isEvalException, withProcessException } from "./tlc/messages";
@@ -52,6 +53,7 @@ export interface FunctionValue {
   fingerprint: number;
   writtenKeys: Value[] | undefined;
   functionClass: "tuple" | "record" | undefined;
+  shape: number;
   flags: number;
   costModel?: ValueCostModel;
 }
@@ -279,6 +281,7 @@ export class CanonicalPage implements FunctionValue {
   fingerprint = 0;
   writtenKeys: Value[] | undefined = undefined;
   functionClass: FunctionValue["functionClass"] = "tuple";
+  shape = 0;
   flags = VALUE_CANONICAL | VALUE_PAGE;
   edges: Int32Array;
   locations: (number[] | undefined)[];
@@ -521,13 +524,14 @@ export const createWrittenRecord = (
   writtenIndexes: number[],
   writtenRange: Value[],
   writtenNames: Value[],
+  shape = 0,
 ) => {
   // eslint-disable-next-line unicorn/no-new-array
   const range = new Array<Value>(writtenIndexes.length);
   for (let index = 0; index < writtenIndexes.length; index++) {
     range[index] = writtenRange[writtenIndexes[index]];
   }
-  return setWrittenOrder(createSortedRecord(names, range), writtenNames);
+  return setWrittenOrder(createSortedRecord(names, range, shape), writtenNames);
 };
 
 // TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place.
@@ -572,7 +576,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
       ? compareLikeTlc(left, right)
       : leftDomain.length - rightDomain.length;
   }
-  if (leftDomain !== rightDomain) {
+  if (leftDomain !== rightDomain && !(getShape(left) > 0 && getShape(left) === getShape(right))) {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
       const rightKey = rightDomain[index];
@@ -1075,6 +1079,7 @@ class SortedFunction implements FunctionValue {
   fingerprint = 0;
   writtenKeys: Value[] | undefined = undefined;
   functionClass: FunctionValue["functionClass"] = undefined;
+  shape = 0;
   flags = 0;
 
   constructor(domain: Value[], range: Value[]) {
@@ -1085,6 +1090,84 @@ class SortedFunction implements FunctionValue {
 
 export const createSortedFunction = (domain: Value[], range: Value[]): FunctionValue =>
   new SortedFunction(domain, range);
+
+const shapeNames: string[][] = [[]];
+const shapeIds = new Map<string, number>();
+const fieldSlots = new Map<string, number[]>();
+
+export const getRecordShape = (names: Value[]) => {
+  if (!names.every((name) => typeof name === "string") || new Set(names).size !== names.length) {
+    return 0;
+  }
+  const fields = names.filter((name) => typeof name === "string");
+  const key = fields.join("\u0000");
+  const known = shapeIds.get(key);
+  if (known !== undefined) return known;
+  const shape = shapeNames.length;
+  shapeNames.push(fields);
+  shapeIds.set(key, shape);
+  for (const [field, slots] of fieldSlots) slots[shape] = fields.indexOf(field);
+  return shape;
+};
+
+export const getShape = (value: FunctionValue) => {
+  if (value.shape > 0 || value.functionClass !== "record") return value.shape;
+  value.shape = getRecordShape(value.domain);
+  return value.shape;
+};
+
+const getHeldValues = (value: ObjectValue): Value[] => {
+  switch (value.kind) {
+    case "Set":
+    case "MixedSet":
+      return value.elements;
+    case "Function":
+      return [...value.domain, ...value.range];
+    case "Subset":
+    case "SequenceSet":
+    case "FilteredSet":
+    case "Union":
+      return [value.base];
+    case "FunctionSet":
+      return [value.domain, value.range];
+    case "RecordSet":
+      return value.sets;
+    case "ProductSet":
+      return value.factors;
+    case "SetOperation":
+      return [value.left, value.right];
+    case "LazyFunction":
+      return [value.domain];
+    default:
+      return [];
+  }
+};
+
+export const hasShapedNames = (value: Value, checked: WeakSet<object>): boolean => {
+  if (typeof value !== "object" || checked.has(value)) return true;
+  checked.add(value);
+  if (value.kind !== "Function") {
+    return getHeldValues(value).every((inner) => hasShapedNames(inner, checked));
+  }
+  const names = shapeNames[value.shape];
+  if (
+    value.shape > 0 &&
+    (names.length !== value.domain.length ||
+      names.some((name, index) => name !== value.domain[index]))
+  ) {
+    return false;
+  }
+  const range = value instanceof CanonicalPage ? value.records : value.range;
+  return range.every((inner) => inner === undefined || hasShapedNames(inner, checked));
+};
+
+export const getFieldSlots = (field: string) => {
+  const known = fieldSlots.get(field);
+  if (known !== undefined) return known;
+  const slots = shapeNames.map((fields) => fields.indexOf(field));
+  fieldSlots.set(field, slots);
+  return slots;
+};
 
 export type FunctionClass = "lambda" | "tuple" | "record";
 
@@ -1348,7 +1431,7 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
 
 export const isSameValue = createSameValueCheck(false);
 
-const isInterchangeableValue = createSameValueCheck(true);
+export const isInterchangeableValue = createSameValueCheck(true);
 
 const canonicalizeElements = (elements: Value[], canonicalize: (value: Value) => Value) => {
   for (let index = 0; index < elements.length; index++) {
@@ -2399,32 +2482,18 @@ export const getPlainValues = (values: Value[]): unknown[] => {
     }
     const object: Record<string, unknown> = {};
     copies.set(value, object);
-    for (const [key, item] of Object.entries(value)) object[key] = copy(item);
+    for (const [key, item] of Object.entries(value)) object[key] = key === "shape" ? 0 : copy(item);
     return object;
   };
   return values.map(copy);
 };
 
-export const readPlainValues = (plain: readonly Value[]): Value[] => {
-  const isRead = new Set<object>();
-  const read = (value: unknown): unknown => {
-    if (typeof value !== "object" || value === null) return value;
-    if (isIntervalMark(value)) {
-      return getDomainOfInterval({ kind: "Interval", low: value.low, high: value.high });
-    }
-    if (isRead.has(value)) return value;
-    isRead.add(value);
-    if (Array.isArray(value)) {
-      for (let index = 0; index < value.length; index++) value[index] = read(value[index]);
-      return value;
-    }
-    for (const key of Object.keys(value)) Reflect.set(value, key, read(Reflect.get(value, key)));
-    const kind: unknown = Reflect.get(value, "kind");
-    if (kind === "Union" || kind === "SetOperation") hasStreamedSet = true;
-    return value;
-  };
-  for (const value of plain) read(value);
-  return [...plain];
+export const PLAIN_VALUE_REVIVER: GraphReviver = {
+  keys: ["kind", "low", "high"],
+  revive: (object) =>
+    isIntervalMark(object)
+      ? getDomainOfInterval({ kind: "Interval", low: object.low, high: object.high })
+      : object,
 };
 
 export const getIntervalElements = (value: IntervalValue): Value[] => {
@@ -2450,8 +2519,11 @@ export const createTuple = (elements: Value[]): FunctionValue =>
 export const createRecord = (fields: [string, Value][]): FunctionValue =>
   setFunctionClass(createFunction(fields), "record");
 
-export const createSortedRecord = (names: Value[], range: Value[]) =>
-  setFunctionClass(createSortedFunction(names, range), "record");
+export const createSortedRecord = (names: Value[], range: Value[], shape = 0) => {
+  const record = setFunctionClass(createSortedFunction(names, range), "record");
+  record.shape = shape;
+  return record;
+};
 
 export const setCostModel = (value: FunctionValue, costModel: ValueCostModel | undefined) => {
   if (costModel !== undefined) value.costModel = costModel;
@@ -5808,7 +5880,11 @@ export const updateFunction = (
       : copyLazyFunction(functionValue, path, depth, getNewValue(selected));
   }
   const finite = getExceptTarget(functionValue);
-  const position = findKeyIndexLikeTlc(finite, path[depth], describeExceptKey);
+  const key = path[depth];
+  const position =
+    typeof key === "string" && getShape(finite) > 0
+      ? getFieldSlots(key)[finite.shape]
+      : findKeyIndexLikeTlc(finite, key, describeExceptKey);
   if (position === -1) return finite;
   if (!(finite instanceof CanonicalPage)) {
     return setFunctionValue(
@@ -5866,6 +5942,7 @@ export const createChangedFunction = (source: FunctionValue, range: Value[]) => 
     createSortedFunction(source.domain, range),
     source.functionClass,
   );
+  changed.shape = source.shape;
   let isInnerHashed = source.hash !== 0 && source.hash !== UNFINGERPRINTABLE_HASH;
   let hash = source.hash;
   for (let index = 0; index < range.length && isInnerHashed; index++) {
@@ -5897,6 +5974,7 @@ const setFunctionValue = (finite: FunctionValue, position: number, next: Value) 
     finite.functionClass,
   );
   updated.writtenKeys = finite.writtenKeys;
+  updated.shape = getShape(finite);
   const isInnerHashed = finite.hash !== 0 && finite.hash !== UNFINGERPRINTABLE_HASH;
   if (!isInnerHashed && finite.fingerprint === 0) return updated;
   const nextHash = getReadyHash(next);
