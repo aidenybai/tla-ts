@@ -18,7 +18,6 @@ const BRACE_PX = 18;
 const NOTE_PX = 300;
 const NOTE_LETTER_PX = 11;
 const NOTE_LINE_PX = 32;
-const SIDE_ROOM_PX = 210;
 const BOARD_ROOM_PX = 150;
 const EDGE_PX = 12;
 const WRITE_DELAY_MS = 150;
@@ -31,7 +30,7 @@ export interface TourStep {
   note: string;
   /** The second of the narration at which the step starts. */
   startsAt: number;
-  place: "beside" | "below" | "before" | "inside" | "center";
+  place: "below" | "before" | "inside" | "center";
   /** A heading over the note, on a step placed in the centre. */
   title?: string;
   /** The note with its links, on a step placed in the centre. */
@@ -198,13 +197,9 @@ const TourCallout = (props: CalloutProps) => {
   const bounds = props.bounds;
   const step = props.step;
   const place =
-    step.place === "beside"
-      ? bounds.rootWidth - bounds.right >= SIDE_ROOM_PX
-        ? "beside"
-        : "below"
-      : step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
-        ? "beside"
-        : step.place;
+    step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
+      ? "beside"
+      : step.place;
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
   return (
@@ -375,15 +370,10 @@ export const Tour = (props: TourProps) => {
       zoom.style.transform = isZoomed
         ? `translate(${pointX * (1 - zoomBy)}px, ${view.top + view.height * 0.4 - base.top - zoomBy * pointY}px) scale(${zoomBy})`
         : "";
-      const isNoteBelow =
-        step.place === "below" ||
-        (step.place === "beside" &&
-          root.getBoundingClientRect().right - base.left - zoomBy * (plain.right - base.left) <
-            SIDE_ROOM_PX);
       const room =
         (BRACE_PX + 22 + Math.ceil((step.note.length * NOTE_LETTER_PX) / NOTE_PX) * NOTE_LINE_PX) /
         (zoomBy * (targets.at(0)?.currentCSSZoom ?? 1));
-      if (isZoomed && isNoteBelow)
+      if (isZoomed && step.place === "below")
         for (
           let pushed = targets.at(-1)?.nextElementSibling;
           pushed instanceof HTMLElement;

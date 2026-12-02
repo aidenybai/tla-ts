@@ -43,6 +43,8 @@ export interface MazeView {
   player: Square;
   yaw: number;
   trail: Square[];
+  /** The paths tried before the trail, oldest first, which fade like after-images. */
+  echoes: Square[][];
   cameFrom: Square | undefined;
   reached: (Square & { isFailing: boolean })[];
   route: Square[] | undefined;
@@ -57,6 +59,8 @@ const WALL_HEIGHT = 0.7;
 const BOT = { size: 0.4, lift: 0.5 };
 const BOT_VISOR = [0.05, 0.62, 0.36, 0.22];
 const MOVE_MS = 190;
+const ECHO_ALPHA = 0.16;
+const ECHO_FADE = 0.22;
 const RED = [0.92, 0.12, 0.2];
 
 const LIGHT = {
@@ -271,9 +275,11 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
           },
         );
       const drawWay = (way: Square[], tone: number[], alpha: number) => {
+        const last = way.at(-1);
+        const isLed = last?.x === view.player.x && last.y === view.player.y;
         for (const [index, square] of way.slice(1).entries()) {
           const from = getGround(way[index]);
-          const innerTarget = getGround(square);
+          const innerTarget = isLed && index === way.length - 2 ? innerPlace : getGround(square);
           renderer.draw(
             meshes.cube,
             place(
@@ -289,6 +295,12 @@ export const createMazeScene = (canvas: HTMLCanvasElement, map: string[]) => {
           );
         }
       };
+      for (const [index, echo] of view.echoes.entries())
+        drawWay(
+          echo,
+          colours.way,
+          Math.max(ECHO_ALPHA, 1 - (view.echoes.length - index) * ECHO_FADE),
+        );
       drawWay(view.trail, colours.way, 1);
       if (view.route) drawWay(view.route, view.isHeartTaken ? RED : colours.way, 1);
       const isOverWall = isWall({

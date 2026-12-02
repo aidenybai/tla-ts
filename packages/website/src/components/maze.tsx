@@ -86,6 +86,7 @@ export const Maze = (props: MazeProps) => {
             cameFrom: undefined,
             yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
             trail,
+            echoes: [],
             reached: [],
             route: undefined,
             isHeartTaken: hasBug,

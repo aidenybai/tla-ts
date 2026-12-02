@@ -53,7 +53,7 @@ const TOUR_VIEWS: View[] = [
   "statechart",
   "statechart",
 ];
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 6, 7]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 4, 6, 7]);
 const TOUR_KEY_SPANS = new Map([
   [1, [0, 3]],
   [2, [3, 6]],
@@ -100,6 +100,8 @@ interface ExampleState {
   view: View;
   setView: (view: View) => void;
   isRunning: boolean;
+  /** The check's own state, which the tour holds back from the result until its TLA+ step. */
+  runState: "idle" | "running" | "done";
   hasRun: boolean;
   isBugFound: boolean;
   findBug: () => void;
@@ -265,6 +267,7 @@ const ExampleRoot = (props: RootProps) => {
           if (next === "statechart" && runner.result === undefined && !isRunning) run();
         },
         isRunning,
+        runState: isBusy ? "running" : runner.result === undefined ? "idle" : "done",
         hasRun,
         isBugFound,
         findBug: () => setIsBugFound(true),
@@ -488,8 +491,8 @@ const ExampleSource = (props: SourceProps) => {
             {state.result && <Verdict result={state.result} />}
           </output>
           <Code.Run
-            isRunning={state.isRunning}
-            isDone={state.result !== undefined}
+            isRunning={state.runState === "running"}
+            isDone={state.runState === "done"}
             isSuggested={state.isBugFound && !state.hasRun}
             onRun={state.press}
           />
@@ -635,7 +638,7 @@ const ExampleTour = () => {
       {
         note: "TLA+: a formal language for describing every state a program can be in",
         startsAt: 12.93,
-        place: "beside",
+        place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
