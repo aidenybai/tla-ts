@@ -219,7 +219,7 @@ const getArgumentError = (args: string[]) => {
 
 const getLibraryDirectories = (parsed: ParsedArgs) => [
   ".",
-  ...getTlapmPaths()
+  ...getTlapmPaths(process.env)
     .map((path) => join(dirname(dirname(fileSystem.realpathSync(path))), "lib/tlapm/stdlib"))
     .filter(fileSystem.existsSync)
     .slice(0, 1),
