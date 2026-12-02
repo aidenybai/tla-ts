@@ -6,6 +6,11 @@ export interface LayoutState {
   isStart: boolean;
 }
 
+export interface CardSize {
+  width: number;
+  height: number;
+}
+
 export interface ChartArrow {
   fromId: string;
   toId: string;
@@ -310,7 +315,9 @@ export const getChartLayout = (
   states: LayoutState[],
   arrows: ChartArrow[],
   colors: Record<string, string>,
+  cardSize: CardSize | undefined,
 ) => {
+  const cardHeight = cardSize?.height ?? CARD_HEIGHT_PX;
   const outgoing = Map.groupBy(arrows, (arrow) => arrow.fromId);
   const loops = new Set<ChartArrow>();
   const finished: string[] = [];
@@ -368,11 +375,13 @@ export const getChartLayout = (
         kind: "state",
         id: state.id,
         text: state.label,
-        width: Math.max(
-          MIN_CARD_PX,
-          getWidth(state.label, NAME_PX) + (state.hasIcon ? 50 : state.color ? 42 : 26),
-        ),
-        height: CARD_HEIGHT_PX,
+        width:
+          cardSize?.width ??
+          Math.max(
+            MIN_CARD_PX,
+            getWidth(state.label, NAME_PX) + (state.hasIcon ? 50 : state.color ? 42 : 26),
+          ),
+        height: cardHeight,
         x: 0,
         above: [],
         below: [],
@@ -487,17 +496,14 @@ export const getChartLayout = (
       index === 0
         ? 0
         : rowTops[index - 1] +
-            CARD_HEIGHT_PX +
+            cardHeight +
             ROW_GAP_PX +
             ROW_GAP_PER_STEP_PX * Math.min(crossing, MOST_COUNTED_STEPS),
     );
   }
   const tops = new Map(
     filled.flatMap((row, index) =>
-      row.map((cell): [Cell, number] => [
-        cell,
-        rowTops[index] + (CARD_HEIGHT_PX - cell.height) / 2,
-      ]),
+      row.map((cell): [Cell, number] => [cell, rowTops[index] + (cardHeight - cell.height) / 2]),
     ),
   );
   const getTop = (cell: Cell) => tops.get(cell) ?? 0;

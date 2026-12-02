@@ -1,11 +1,11 @@
-import { getChartLayout } from "../../../../skills/statechart/layout";
+import { getChartLayout, type CardSize } from "../../../../skills/statechart/layout";
 import { getPath, type Search } from "./search";
 
 const MOST_LABEL_CHARACTERS = 32;
 
 export type ChartRole = "start" | "failing" | "end" | "plain";
 
-export const getSearchChart = (search: Search) => {
+export const getSearchChart = (search: Search, cardSize: CardSize | undefined) => {
   const states = search.listedStates;
   const statesById = new Map(states.map((state) => [state.id, state]));
   const failingPath = getPath(statesById, states.find((state) => state.isFailing)?.id);
@@ -46,6 +46,7 @@ export const getSearchChart = (search: Search) => {
         isOnBugPath: failingSteps.has(`${edge.fromId} ${edge.toId}`),
       })),
       {},
+      cardSize,
     ),
   };
 };

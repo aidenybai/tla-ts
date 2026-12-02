@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import {
   getCurve,
@@ -18,7 +19,7 @@ import {
   type PlacedLink,
 } from "../../../../skills/statechart/layout";
 import { getSearchChart } from "@/lib/search-chart";
-import type { Search } from "@/lib/search";
+import type { Search, SearchState } from "@/lib/search";
 
 const MOST_ZOOM = 2.5;
 const LEAST_ZOOM = 0.2;
@@ -90,12 +91,30 @@ export const isTouching = (box: Box, area: Box | undefined) =>
     box.top < area.bottom &&
     area.top < box.bottom);
 
+export interface ChartCard {
+  width: number;
+  height: number;
+  render: (state: SearchState) => ReactNode;
+}
+
 export const useStatechartState = (
   search: Search,
   colors: Record<string, string>,
   onHover: (stateId: string | undefined) => void,
+  card: ChartCard | undefined,
 ) => {
-  const chart = useMemo(() => getSearchChart(search), [search]);
+  const cardWidth = card?.width;
+  const cardHeight = card?.height;
+  const chart = useMemo(
+    () =>
+      getSearchChart(
+        search,
+        cardWidth === undefined || cardHeight === undefined
+          ? undefined
+          : { width: cardWidth, height: cardHeight },
+      ),
+    [search, cardWidth, cardHeight],
+  );
   const layout = chart.layout;
   const rootRef = useRef<HTMLDivElement>(null);
   const surfaceRef = useRef<HTMLDivElement>(null);
@@ -488,6 +507,7 @@ export const useStatechartState = (
     shownArea,
     roles: chart.roles,
     colors,
+    renderCard: card?.render,
     lit,
     picked,
     marquee,

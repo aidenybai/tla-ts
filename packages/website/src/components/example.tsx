@@ -15,6 +15,7 @@ import type { Source } from "@/lib/site-data";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
+import { MAZE_CARD_PX, MazeCard } from "./maze-card";
 import { MazeReplay } from "./maze-replay";
 import { Code } from "./code";
 import { Statechart } from "./statechart";
@@ -154,6 +155,12 @@ const ExampleHint = () => {
 
 const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
 
+const MAZE_CARD = {
+  width: MAZE_CARD_PX,
+  height: MAZE_CARD_PX,
+  render: (state: SearchState) => <MazeCard state={state} />,
+};
+
 interface SourceProps {
   children?: ReactNode;
 }
@@ -192,6 +199,20 @@ const ExampleSource = (props: SourceProps) => {
   const colors = useMemo(
     () => getHighlightColors(example.sourceMarks.map((mark) => mark.name)),
     [example],
+  );
+  const search = state.result?.search;
+  const explored = useMemo(
+    () =>
+      search && {
+        ...search,
+        listedStates: search.checkedStates,
+        edges: search.edges.filter((edge) =>
+          search.checkedStates.some(
+            (found) => found.id === edge.toId && found.parentId === edge.fromId,
+          ),
+        ),
+      },
+    [search],
   );
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled ? state.result : undefined;
@@ -254,11 +275,12 @@ const ExampleSource = (props: SourceProps) => {
         {props.children}
         {state.view === "statechart" ? (
           <div className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] sm:h-[27.5rem]">
-            {state.result?.search ? (
+            {explored ? (
               <Statechart.Root
-                search={state.result.search}
+                search={explored}
                 colors={colors}
                 onHover={state.hoverState}
+                card={MAZE_CARD}
               >
                 <Statechart.Canvas />
                 <Statechart.Controls />

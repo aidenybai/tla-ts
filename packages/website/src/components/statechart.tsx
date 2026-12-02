@@ -10,6 +10,7 @@ import {
   isTouching,
   START_MARK_PX,
   useStatechartState,
+  type ChartCard,
   ZOOM_STEP,
 } from "@/hooks/use-statechart-state";
 import type { ChartRole } from "@/lib/search-chart";
@@ -27,11 +28,13 @@ interface RootProps {
   search: Search;
   colors: Record<string, string>;
   onHover: (stateId: string | undefined) => void;
+  /** Draws each state as a card of this size instead of its text. */
+  card?: ChartCard;
   children: ReactNode;
 }
 
 const StatechartRoot = (props: RootProps) => {
-  const state = useStatechartState(props.search, props.colors, props.onHover);
+  const state = useStatechartState(props.search, props.colors, props.onHover, props.card);
   return (
     <statechartContext.PartsContext value={state}>
       <div
@@ -128,9 +131,10 @@ const ChartLabel = memo((props: LinkProps) => (
 interface CellProps {
   cell: PlacedCell;
   index: number;
-  text: string | undefined;
+  found: SearchState | undefined;
   role: ChartRole;
   isPicked: boolean;
+  renderCard: ChartCard["render"] | undefined;
 }
 
 const ChartCell = memo((props: CellProps) => {
@@ -141,7 +145,7 @@ const ChartCell = memo((props: CellProps) => {
       data-cell={props.index}
       role="button"
       tabIndex={-1}
-      aria-label={props.text ?? props.cell.text}
+      aria-label={props.found?.text ?? props.cell.text}
       aria-pressed={props.isPicked}
       transform={`translate(${props.cell.x - props.cell.width / 2},${props.cell.top})`}
       className="cursor-grab outline-none active:cursor-grabbing"
@@ -162,22 +166,28 @@ const ChartCell = memo((props: CellProps) => {
           props.isPicked && "stroke-foreground stroke-[1.5]",
         )}
       />
-      {Icon && (
-        <Icon
-          aria-hidden
-          x={10}
-          y={(props.cell.height - ICON_PX) / 2}
-          size={ICON_PX}
-          className={isFailing ? "text-destructive" : "text-faint"}
-        />
+      {props.renderCard && props.found ? (
+        props.renderCard(props.found)
+      ) : (
+        <>
+          {Icon && (
+            <Icon
+              aria-hidden
+              x={10}
+              y={(props.cell.height - ICON_PX) / 2}
+              size={ICON_PX}
+              className={isFailing ? "text-destructive" : "text-faint"}
+            />
+          )}
+          <text
+            x={Icon ? 33 : 12}
+            y={props.cell.height / 2 + 4.5}
+            className={cn("text-[13.5px]", isFailing ? "fill-destructive" : "fill-foreground")}
+          >
+            {props.cell.text}
+          </text>
+        </>
       )}
-      <text
-        x={Icon ? 33 : 12}
-        y={props.cell.height / 2 + 4.5}
-        className={cn("text-[13.5px]", isFailing ? "fill-destructive" : "fill-foreground")}
-      >
-        {props.cell.text}
-      </text>
     </g>
   );
 });
@@ -190,6 +200,7 @@ interface BaseProps {
   states: SearchState[];
   roles: ChartRole[];
   picked: ReadonlySet<number>;
+  renderCard: ChartCard["render"] | undefined;
 }
 
 const ChartBase = memo((props: BaseProps) => (
@@ -221,7 +232,8 @@ const ChartBase = memo((props: BaseProps) => (
           key={cell.id}
           cell={cell}
           index={index}
-          text={props.states.at(index)?.text}
+          found={props.states.at(index)}
+          renderCard={props.renderCard}
           role={props.roles[index]}
           isPicked={props.picked.has(index)}
         />
@@ -258,6 +270,7 @@ const StatechartCanvas = () => {
             states={state.states}
             roles={state.roles}
             picked={state.picked}
+            renderCard={state.renderCard}
           />
         </svg>
         {isFocused && (
@@ -289,7 +302,8 @@ const StatechartCanvas = () => {
                 key={index}
                 cell={state.cells[index]}
                 index={index}
-                text={state.states.at(index)?.text}
+                found={state.states.at(index)}
+                renderCard={state.renderCard}
                 role={state.roles[index]}
                 isPicked={state.picked.has(index)}
               />

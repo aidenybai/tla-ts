@@ -700,6 +700,7 @@ export const drawChart = (
     })),
     arrows,
     colors,
+    undefined,
   );
   const drawnLinks = layout.links.map(
     (link) =>
