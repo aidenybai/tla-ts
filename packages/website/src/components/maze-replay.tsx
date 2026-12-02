@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import type { Search } from "@/lib/search";
+import { cn } from "cn";
+import { getPath, type Search } from "@/lib/search";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { StateTree } from "./state-tree";
+import { MazeBoard } from "./maze-board";
+import { getStateSquare } from "./maze-scene";
 
 const TRY_MS = 115;
 
@@ -17,13 +19,17 @@ export const MazeReplay = (props: MazeReplayProps) => {
     setPlayed(props.search);
     setAttempt(0);
   }
-  const states = useMemo(() => {
+  const replay = useMemo(() => {
     const checked = props.search.checkedStates;
-    return [
-      ...checked.filter((state) => !state.isFailing),
-      ...checked.filter((state) => state.isFailing),
-    ];
+    return {
+      states: [
+        ...checked.filter((state) => !state.isFailing),
+        ...checked.filter((state) => state.isFailing),
+      ],
+      statesById: new Map(checked.map((state) => [state.id, state])),
+    };
   }, [props.search]);
+  const states = replay.states;
   const isDone = isReduced || attempt >= states.length;
   useEffect(() => {
     if (isDone) return;
@@ -31,9 +37,28 @@ export const MazeReplay = (props: MazeReplayProps) => {
     return () => clearInterval(moves);
   }, [isDone]);
   const triedCount = isDone ? states.length : attempt + 1;
+  const tried = states[triedCount - 1];
+  const player = getStateSquare(tried);
+  const cameFrom = getStateSquare(replay.statesById.get(tried.parentId ?? "") ?? tried);
+  const trail = getPath(replay.statesById, tried.id).map(getStateSquare).toReversed();
   return (
     <div className="flex flex-col gap-2 max-sm:grid max-sm:grid-cols-[minmax(0,9rem)_minmax(8.75rem,1fr)] max-sm:items-center max-sm:gap-x-3">
-      <StateTree states={states} triedCount={triedCount} stepMs={TRY_MS} isStill={isReduced} />
+      <MazeBoard
+        label={`A maze where the checker tries every move. ${triedCount} of ${states.length} tried.`}
+        view={{
+          player,
+          cameFrom,
+          yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
+          trail: tried.isFailing ? [] : trail,
+          reached: states
+            .slice(0, triedCount)
+            .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),
+          route: tried.isFailing ? trail : undefined,
+          isHeartTaken: tried.isFailing,
+          isStill: isReduced,
+        }}
+        className={cn(isDone && tried.isFailing && "motion-safe:animate-shake")}
+      />
       {!isDone && (
         <p
           aria-live="polite"
