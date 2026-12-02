@@ -345,10 +345,10 @@ export const getChartLayout = (
     }
   }
   const ranks = new Map(states.map((state) => [state.id, 0]));
-  for (const id of finished.toReversed()) {
-    for (const arrow of outgoing.get(id) ?? []) {
+  for (const stateId of finished.toReversed()) {
+    for (const arrow of outgoing.get(stateId) ?? []) {
       if (loops.has(arrow)) continue;
-      ranks.set(arrow.toId, Math.max(ranks.get(arrow.toId) ?? 0, (ranks.get(id) ?? 0) + 1));
+      ranks.set(arrow.toId, Math.max(ranks.get(arrow.toId) ?? 0, (ranks.get(stateId) ?? 0) + 1));
     }
   }
   const depths = new Map(states.filter((state) => state.isStart).map((state) => [state.id, 0]));
@@ -366,7 +366,7 @@ export const getChartLayout = (
       return total + (drop === 0 ? 1 : drop - 1);
     }, 0);
   const levels = getStretch(depths) * 2 < getStretch(ranks) ? depths : ranks;
-  const getRank = (id: string) => levels.get(id) ?? 0;
+  const getRank = (stateId: string) => levels.get(stateId) ?? 0;
 
   const rows = Array.from({ length: Math.max(...levels.values()) + 2 }, (): Cell[] => []);
   const cards = new Map(

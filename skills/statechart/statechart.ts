@@ -68,7 +68,6 @@ const getAssignments = (lines: string) =>
     .split(/\n(?=\/\\ )/)
     .map((part) => part.replace(/^\/\\ /, "").replaceAll(/\s+/g, " "));
 
-// Reads a TLA+ value as TLC prints it: a tuple and a set become arrays, a record and a function become objects.
 const readValue = (text: string): Value => {
   const tokens = [...text.matchAll(new RegExp(TOKEN.source, "g"))].map((match) => match[1]);
   let position = 0;
@@ -179,17 +178,17 @@ for (const block of blocks) {
 const idsByText = new Map([...states.values()].map((state) => [state.text, state.id]));
 const brokenRules = new Map<string, Set<string>>();
 for (const trace of traces) {
-  const id = idsByText.get(trace.texts.at(-1) ?? "") ?? "";
-  brokenRules.set(id, (brokenRules.get(id) ?? new Set()).add(trace.rule));
+  const endId = idsByText.get(trace.texts.at(-1) ?? "") ?? "";
+  brokenRules.set(endId, (brokenRules.get(endId) ?? new Set()).add(trace.rule));
 }
 const bugPaths = [...Map.groupBy(traces, (trace) => trace.rule).values()].map((found) => found[0]);
 
 const getPath = (state: ModelState) => [view.state?.(state.variables) ?? state.text].flat();
 const paths = new Map([...states.values()].map((state) => [state.id, getPath(state)]));
-const getKey = (id: string) => JSON.stringify(paths.get(id));
+const getKey = (stateId: string) => JSON.stringify(paths.get(stateId));
 const members = Map.groupBy(states.values(), (state) => getKey(state.id));
 const chartIds = new Map([...members.keys()].map((key, index) => [key, `s${index}`]));
-const getChartId = (id: string) => chartIds.get(getKey(id)) ?? "";
+const getChartId = (stateId: string) => chartIds.get(getKey(stateId)) ?? "";
 
 const arrows = new Map<string, Set<string>>();
 const merged = new Map<string, { from: ModelState; target: ModelState; action: string }[]>();
@@ -218,18 +217,18 @@ const usedColors = new Set<string>();
 const openParents: string[] = [];
 const sorted = [...members].toSorted((first, second) => first[0].localeCompare(second[0]));
 for (const [key, found] of members) {
-  const id = chartIds.get(key) ?? "";
+  const chartId = chartIds.get(key) ?? "";
   const breaking = found.filter((state) => brokenRules.has(state.id));
   const groups = new Set(found.map((state) => view.group?.(state.variables)));
   const color = view.colors?.[[...groups].at(0) ?? ""];
   if (groups.size === 1 && color !== undefined && COLORS[color] !== undefined) {
     usedColors.add(color);
-    classes.push(`  class ${id} ${color}`);
+    classes.push(`  class ${chartId} ${color}`);
   }
   if (breaking.length > 0) {
-    classes.push(`  class ${id} ${breaking.length === found.length ? "breaks" : "mayBreak"}`);
-  } else if (bugPathIds.has(id)) classes.push(`  class ${id} bugPath`);
-  if (found.some((state) => state.isStart)) lines.push(`  [*] --> ${id}`);
+    classes.push(`  class ${chartId} ${breaking.length === found.length ? "breaks" : "mayBreak"}`);
+  } else if (bugPathIds.has(chartId)) classes.push(`  class ${chartId} bugPath`);
+  if (found.some((state) => state.isStart)) lines.push(`  [*] --> ${chartId}`);
 }
 const declarations: string[] = [];
 for (const [key] of sorted) {
@@ -380,7 +379,7 @@ const labelsById = new Map(
 );
 const details: Record<string, StateDetail> = Object.fromEntries(
   [...members].map((member) => {
-    const id = chartIds.get(member[0]) ?? "";
+    const chartId = chartIds.get(member[0]) ?? "";
     const rules = [
       ...new Set(member[1].flatMap((state) => [...(brokenRules.get(state.id) ?? [])])),
     ];
@@ -392,7 +391,7 @@ const details: Record<string, StateDetail> = Object.fromEntries(
     const getSteps = (isOutgoing: boolean) =>
       [...arrows].flatMap((arrow) => {
         const ends = arrow[0].split(" --> ");
-        if (ends[isOutgoing ? 0 : 1] !== id) return [];
+        if (ends[isOutgoing ? 0 : 1] !== chartId) return [];
         const stateId = ends[isOutgoing ? 1 : 0];
         return [
           {
@@ -404,9 +403,9 @@ const details: Record<string, StateDetail> = Object.fromEntries(
         ];
       });
     return [
-      id,
+      chartId,
       {
-        label: labelsById.get(id) ?? "",
+        label: labelsById.get(chartId) ?? "",
         phase,
         color: DOTS[view.colors?.[phase] ?? ""] ?? "currentColor",
         rules,
