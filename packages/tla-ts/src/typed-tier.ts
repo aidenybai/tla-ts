@@ -5770,6 +5770,7 @@ interface Pending {
   scope: TierScope;
   inlining: Definition[];
   variables?: string[];
+  stateFunctions?: StateFunctionBindings[];
 }
 
 type StepMode = "Next" | "Enabled" | "Init";
@@ -5793,6 +5794,7 @@ const getStepFrame = (
         primed,
         variables: item.variables ?? getVariableCodes(program),
         isNext: false,
+        stateFunctions: item.stateFunctions,
       };
 
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
@@ -5861,6 +5863,7 @@ const compileStep = (
           scope,
           inlining,
           variables: first.variables,
+          stateFunctions: first.stateFunctions,
         })),
         ...rest,
       ],
@@ -8078,6 +8081,11 @@ const compileSpec = (
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
   const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
+  const nextFunctions: StateFunctionBindings = {
+    variables: getVariableCodes(program),
+    names: [],
+    bindings: new Map(),
+  };
   const next = (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
     compileStep(
       program,
@@ -8086,6 +8094,7 @@ const compileSpec = (
           expression: action.expression,
           scope: getCheckScope(program, action.scope),
           inlining: [],
+          stateFunctions: [nextFunctions],
         },
       ],
       unprimed,
@@ -8429,7 +8438,8 @@ const compileSpec = (
       }
       n = W.start + m;`;
   const initCode = init?.();
-  const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveStep = getName(program, "s");
