@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05465 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> (-1 \div <<5, 6>>), b |-> ({1} \cup {1})] EXCEPT !.a = CASE ({x \in 1..3 : x > 1} = 2147483647) -> (2147483647 + -1) [] OTHER -> (<<5, 6>>)[2147483647]] EXCEPT !.a = (CHOOSE b8456 \in UNION {DOMAIN <<5, 6>>, ({1, 2} \ Nat)} : (\A b8457 \in ({x \in 1..3 : x > 1} \cup {}) : ([a |-> 1, b |-> TRUE] = [a |-> 1])))])
+Test == PrintT([[[a |-> (-1 \div <<5, 6>>), b |-> ({1} \cup {1})] EXCEPT !.a = CASE ({x \in 1..3 : x > 1} = 2147483647) -> (2147483647 + -1) [] OTHER -> (<<5, 6>>)[2147483647]] EXCEPT !.a = (CHOOSE b8456 \in (UNION {(DOMAIN <<5, 6>>), ({1, 2} \ Nat)}) : (\A b8457 \in ({x \in 1..3 : x > 1} \cup {}) : ([a |-> 1, b |-> TRUE] = [a |-> 1])))])
 ====
 
 (*--- recorded

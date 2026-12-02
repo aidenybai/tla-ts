@@ -12,9 +12,7 @@ const getResponse = (request: DecideRequest): DecideResponse => {
   }
 };
 
-void getParentPort().then((parent) => {
-  parent.addEventListener("message", (event) =>
-    parent.postMessage(getResponse(event.data as DecideRequest)),
-  );
+void getParentPort<DecideRequest>().then((parent) => {
+  parent.addEventListener("message", (event) => parent.postMessage(getResponse(event.data)));
   parent.start?.();
 });

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09391 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SubSeq(SubSeq(SortSeq(<<1>>, LAMBDA p, q : p < q), (Nat - 2147483647), CASE TRUE -> 2 [] OTHER -> -1), (IF {1, 2} THEN 2 ELSE 1 - Head(<<1, 2>>)), Cardinality(UNION {{1}, [a |-> 1, b |-> TRUE]})) EXCEPT !.a = @ + (CHOOSE b14570 \in (({1, 2} \cup SUBSET {1}) \cup ([x \in Nat |-> x + 1])[-1]) : ((~TRUE) => (FALSE => TRUE)))])
+Test == PrintT([SubSeq(SubSeq(SortSeq(<<1>>, LAMBDA p, q : p < q), (Nat - 2147483647), CASE TRUE -> 2 [] OTHER -> -1), (IF {1, 2} THEN 2 ELSE 1 - Head(<<1, 2>>)), Cardinality((UNION {{1}, [a |-> 1, b |-> TRUE]}))) EXCEPT !.a = @ + (CHOOSE b14570 \in (({1, 2} \cup (SUBSET {1})) \cup ([x \in Nat |-> x + 1])[-1]) : ((~TRUE) => (FALSE => TRUE)))])
 ====
 
 (*--- recorded

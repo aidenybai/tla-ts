@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06783 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b10404 \in ({Cardinality(Nat), (2147483647 % -1)} \cap DOMAIN (2147483647 :> 2)) : ({b10405 \in DOMAIN [x \in Nat |-> x + 1] : (~FALSE)} \subseteq UNION {SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), {b10404, b10404}})))
+Test == PrintT((\E b10404 \in ({Cardinality(Nat), (2147483647 % -1)} \cap (DOMAIN (2147483647 :> 2))) : ({b10405 \in (DOMAIN [x \in Nat |-> x + 1]) : (~FALSE)} \subseteq (UNION {SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), {b10404, b10404}}))))
 ====
 
 (*--- recorded

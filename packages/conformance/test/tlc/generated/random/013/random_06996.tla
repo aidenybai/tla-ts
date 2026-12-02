@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06996 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq((((FALSE <=> FALSE) /\ (TRUE <=> TRUE)) /\ ((SUBSET {1} \subseteq SUBSET {1}) <=> (<<3, 1, 2>> = (1 :> 2)))), LAMBDA e : e > 0))
+Test == PrintT(SelectSeq((((FALSE <=> FALSE) /\ (TRUE <=> TRUE)) /\ (((SUBSET {1}) \subseteq (SUBSET {1})) <=> (<<3, 1, 2>> = (1 :> 2)))), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

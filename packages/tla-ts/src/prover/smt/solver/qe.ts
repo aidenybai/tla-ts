@@ -23,7 +23,7 @@ import {
 import { flattenAndVector, hasUninterpreted, isAppOf, mkNot } from "./ast-util";
 import { mkBvApp } from "./bv-decl-plugin";
 import { MBQI_MAX_ITERATIONS } from "./context";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace, VarSubst } from "./var-subst";
 import type { Goal } from "./goal";
 import { ObjHashtable } from "./hashtable";
 import { L_TRUE, L_UNDEF } from "./lbool";
@@ -31,11 +31,12 @@ import type { ProtoModel } from "./proto-model";
 import { ArithPlugin } from "./qe-arith-plugin";
 import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { InvVarShifter, RewriterTpl, VarShifter } from "./rewriter-tpl";
 import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import type { TacticEnvironment } from "./tactic";
-import { VarSubst } from "./var-subst";
+import { getPresent } from "../../../get-present";
 
 export class ContainsApp {
   private visited = new Set<number>();
@@ -345,7 +346,7 @@ class SearchTree {
   }
 
   getChild(branch: bigint) {
-    return this.children[this.branchIndex.get(branch) as number];
+    return this.children[getPresent(this.branchIndex.get(branch))];
   }
 }
 
@@ -409,7 +410,7 @@ const getPartition = (
     } else if (containsVar.has(conj)) open.push(conj);
     else closed.push(conj);
   }
-  const mkAnd = (args: number[]) => manager.withTemporaries(() => rewriter.mkAnd(args));
+  const mkAnd = (args: number[]) => manager.withTemporary(() => rewriter.mkAnd(args));
   return { closed: mkAnd(closed), mixed: mkAnd(mixed), open: mkAnd(open) };
 };
 
@@ -469,7 +470,7 @@ class Nnf {
 
   apply(formula: number) {
     this.reset();
-    return this.getNnf(formula, true) as number;
+    return getPresent(this.getNnf(formula, true));
   }
 
   reset() {
@@ -498,12 +499,12 @@ class Nnf {
 
   private mkAnd(args: number[]) {
     const manager = this.context.manager;
-    return this.context.pinOwned(manager.withTemporaries(() => this.rewriter.mkAnd(args)));
+    return this.context.pinOwned(manager.withTemporary(() => this.rewriter.mkAnd(args)));
   }
 
   private mkOr(args: number[]) {
     const manager = this.context.manager;
-    return this.context.pinOwned(manager.withTemporaries(() => this.rewriter.mkOr(args)));
+    return this.context.pinOwned(manager.withTemporary(() => this.rewriter.mkOr(args)));
   }
 
   private nnfIff(app: number, isPositive: boolean) {
@@ -777,7 +778,7 @@ class QuantElimPlugin implements QeSolverContext {
     const leaves = this.root.getLeaves();
     const output = isGetFirst
       ? inputFormula
-      : this.pinOwned(manager.withTemporaries(() => this.quantElim.rewriter.mkOr(leaves)));
+      : this.pinOwned(manager.withTemporary(() => this.quantElim.rewriter.mkOr(leaves)));
     freeVars.push(...this.freeVars);
     return finish(output);
   }
@@ -826,11 +827,11 @@ class QuantElimPlugin implements QeSolverContext {
   }
 
   contains(index: number) {
-    return this.var2Contains.get(this.getVar(index)) as ContainsApp;
+    return getPresent(this.var2Contains.get(this.getVar(index)));
   }
 
   private containsOf(x: number) {
-    return this.var2Contains.get(x) as ContainsApp;
+    return getPresent(this.var2Contains.get(x));
   }
 
   elimVar(index: number, formula: number) {
@@ -902,7 +903,7 @@ class QuantElimPlugin implements QeSolverContext {
       }
       if (this.current.variable === -1) return CHOOSE_VAR;
       const x = this.current.variable;
-      const branchVar = this.var2Branch.get(x) as number;
+      const branchVar = getPresent(this.var2Branch.get(x));
       const numBranches = this.current.numBranches;
       const formula = this.current.formula;
       const evaluated = this.eval(branchVar);
@@ -910,7 +911,7 @@ class QuantElimPlugin implements QeSolverContext {
       if (!this.current.branchIndex.has(branch)) {
         if (isApplying) {
           this.current = this.current.addBranch(branch, this.mkEqValue(branchVar, branch));
-          (this.getPlugin(x) as QeSolverPlugin).assign(this.containsOf(x), formula, branch);
+          getPresent(this.getPlugin(x)).assign(this.containsOf(x), formula, branch);
           this.current.consumeVars(this.newVars);
         }
         return NEED_PROPAGATION;
@@ -918,7 +919,7 @@ class QuantElimPlugin implements QeSolverContext {
       this.current = this.current.getChild(branch);
       if (this.current.formula === -1) {
         if (isApplying) {
-          const substituted = (this.getPlugin(x) as QeSolverPlugin).subst(
+          const substituted = getPresent(this.getPlugin(x)).subst(
             this.containsOf(x),
             branch,
             formula,
@@ -1022,12 +1023,12 @@ class QuantElimPlugin implements QeSolverContext {
         manager.isNot(expr) ? this.mkAtom(manager.getArg(expr, 0), false) : this.mkAtom(expr, true),
       );
     }
-    return cache.get(formula) as number;
+    return getPresent(cache.get(formula));
   }
 
   private eval(branchVar: number) {
     const manager = this.manager;
-    const model = this.model as ProtoModel;
+    const model = getPresent(this.model);
     const value = model.eval(branchVar, false);
     const result = manager.isTrue(value)
       ? 1n
@@ -1054,7 +1055,7 @@ class QuantElimPlugin implements QeSolverContext {
     if (chosen === undefined) return;
     this.current.setVar(chosen.x, chosen.numBranches);
     if (manager.isBvSort(manager.sorts[chosen.x])) return;
-    const branchVar = this.var2Branch.get(chosen.x) as number;
+    const branchVar = getPresent(this.var2Branch.get(chosen.x));
     if (manager.sorts[branchVar] === SORT_BOOL) return;
     const maxValue = manager.mkBvNumeral(
       chosen.numBranches - 1n,
@@ -1295,7 +1296,7 @@ const eliminateQuantifiers = (quantElim: QuantElim, formula: number) => {
       vars.reset();
       todo.pop();
     }
-    return visited.get(root) as number;
+    return getPresent(visited.get(root));
   };
   return elim(formula);
 };

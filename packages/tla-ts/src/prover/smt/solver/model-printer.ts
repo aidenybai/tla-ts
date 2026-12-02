@@ -37,6 +37,7 @@ import {
   type PrintEnvironment,
   renderFormat,
 } from "./smt2-printer";
+import { getPresent } from "../../../get-present";
 
 const TAB_SIZE = 2;
 
@@ -156,7 +157,7 @@ export const printModel = (
       formatSort(manager, environment, manager.funcDecls[decl].range),
       indent + name.length + 16,
     );
-    const value = render(formatValue(model.constInterps.get(decl) as number));
+    const value = render(formatValue(getPresent(model.constInterps.get(decl))));
     output.push(`${pad}(define-fun ${name} () ${range}\n${pad}${" ".repeat(TAB_SIZE)}${value})\n`);
   }
 

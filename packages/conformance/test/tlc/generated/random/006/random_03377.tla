@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03377 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Cardinality({Head(<<1>>) : b5356 \in UNION {{}, {x \in 1..3 : x > 1}}}), b |-> (\E b5357 \in (IF TRUE THEN 7 ELSE [x \in Nat |-> x + 1] .. ([a |-> 1]).a) : ((\A b5358 \in 1..3 : TRUE) <=> (FALSE => FALSE)))])
+Test == PrintT([a |-> Cardinality({Head(<<1>>) : b5356 \in (UNION {{}, {x \in 1..3 : x > 1}})}), b |-> (\E b5357 \in (IF TRUE THEN 7 ELSE [x \in Nat |-> x + 1] .. ([a |-> 1]).a) : ((\A b5358 \in 1..3 : TRUE) <=> (FALSE => FALSE)))])
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_03377 failed.
     TLC encountered a non-enumerable quantifier bound
     7.
-    line 14, col 117 to line 14, col 174 of module random_03377
+    line 14, col 119 to line 14, col 176 of module random_03377
 ---*)

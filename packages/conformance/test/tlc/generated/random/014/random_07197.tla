@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07197 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality({b11061 \in {([x \in 1..2 |-> x])[b11062] : b11062 \in (0 .. TRUE)} : (UNION {{}, 2..1} \subseteq DOMAIN <<5, 6>>)}))
+Test == PrintT(Cardinality({b11061 \in {([x \in 1..2 |-> x])[b11062] : b11062 \in (0 .. TRUE)} : ((UNION {{}, 2..1}) \subseteq (DOMAIN <<5, 6>>))}))
 ====
 
 (*--- recorded

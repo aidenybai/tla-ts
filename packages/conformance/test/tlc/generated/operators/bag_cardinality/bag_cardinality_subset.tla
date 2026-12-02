@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE bag_cardinality_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(BagCardinality(SUBSET {1, 2}))
+Test == PrintT(BagCardinality((SUBSET {1, 2})))
 ====
 
 (*--- recorded

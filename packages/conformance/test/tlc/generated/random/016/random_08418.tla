@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08418 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b13024 \in {(2147483647 % 7), (CHOOSE b13025 \in {1, 2} : FALSE)} |-> LET b13026 == LET b13027 == 7 IN 7 IN Len(<<>>)] EXCEPT ![(Head(Tail(<<1, 2>>)) + LET b13028 == Len(<<3, 1, 2>>) IN (CHOOSE b13029 \in SUBSET {1} : TRUE))] = [[[a |-> 0, b |-> TRUE] EXCEPT !.a = LET b13030 == 0 IN b13030] EXCEPT !.a = @ + Head((<<>> \o <<3, 1, 2>>))]])
+Test == PrintT([[b13024 \in {(2147483647 % 7), (CHOOSE b13025 \in {1, 2} : FALSE)} |-> LET b13026 == LET b13027 == 7 IN 7 IN Len(<<>>)] EXCEPT ![(Head(Tail(<<1, 2>>)) + LET b13028 == Len(<<3, 1, 2>>) IN (CHOOSE b13029 \in (SUBSET {1}) : TRUE))] = [[[a |-> 0, b |-> TRUE] EXCEPT !.a = LET b13030 == 0 IN b13030] EXCEPT !.a = @ + Head((<<>> \o <<3, 1, 2>>))]])
 ====
 
 (*--- recorded

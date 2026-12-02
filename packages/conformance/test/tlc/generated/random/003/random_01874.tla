@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01874 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (TRUE <=> FALSE) -> (<<5, 6>>)[2147483647] [] OTHER -> LET b2950 == 7 IN 3 :> ([a |-> 3, b |-> FALSE]).a) @@ [[b2951 \in DOMAIN [x \in Nat |-> x + 1] |-> (-2147483647)] EXCEPT ![(CHOOSE b2952 \in {TRUE : b2953 \in {}} : (FALSE <=> TRUE))] = ((1 - 0) \div (2 * -1))]))
+Test == PrintT(((CASE (TRUE <=> FALSE) -> (<<5, 6>>)[2147483647] [] OTHER -> LET b2950 == 7 IN 3 :> ([a |-> 3, b |-> FALSE]).a) @@ [[b2951 \in (DOMAIN [x \in Nat |-> x + 1]) |-> (-2147483647)] EXCEPT ![(CHOOSE b2952 \in {TRUE : b2953 \in {}} : (FALSE <=> TRUE))] = ((1 - 0) \div (2 * -1))]))
 ====
 
 (*--- recorded
@@ -19,13 +19,13 @@ all:
   exit: 150
   transcript: |-
     | ***Parse Error***
-    |   Precedence conflict between ops * in block line 14, col 281 to line 14, col 281 of module random_01874 and -..
+    |   Precedence conflict between ops * in block line 14, col 283 to line 14, col 283 of module random_01874 and -..
     | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 279.
-    | Expression starting at line 14, column 279.
-    | ExtendableExpr starting at line 14, column 278.
-    | ExtendableExpr starting at line 14, column 265.
-    | Expression starting at line 14, column 265.
+    | ExtendableExpr starting at line 14, column 281.
+    | Expression starting at line 14, column 281.
+    | ExtendableExpr starting at line 14, column 280.
+    | ExtendableExpr starting at line 14, column 267.
+    | Expression starting at line 14, column 267.
     | Fatal errors while parsing TLA+ spec in file random_01874
     | In module random_01874
     | Could not parse module random_01874 from file random_01874.tla

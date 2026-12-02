@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05267 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {{Head(<<>>), (CHOOSE b8151 \in [x \in 1..2 |-> x] : TRUE)}, {b8152 \in {2 : b8153 \in Nat} : (\A b8154 \in 2..1 : FALSE)}}, (LET b8155 == ([a |-> 1]).a IN IF {1, 2} THEN b8155 ELSE (1 :> 2) .. (([a |-> 1]).a \div LET b8156 == 0 IN b8156))})
+Test == PrintT((UNION {(UNION {{Head(<<>>), (CHOOSE b8151 \in [x \in 1..2 |-> x] : TRUE)}, {b8152 \in {2 : b8153 \in Nat} : (\A b8154 \in 2..1 : FALSE)}}), (LET b8155 == ([a |-> 1]).a IN IF {1, 2} THEN b8155 ELSE (1 :> 2) .. (([a |-> 1]).a \div LET b8156 == 0 IN b8156))}))
 ====
 
 (*--- recorded

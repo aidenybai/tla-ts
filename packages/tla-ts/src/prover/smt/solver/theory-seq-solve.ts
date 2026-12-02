@@ -29,6 +29,7 @@ import { getMinLengthOf } from "./seq-axioms";
 import { getConcat, mkSeqApp } from "./seq-decl-plugin";
 import type { EqPair } from "./seq-rewriter";
 import { type DecomposedEq, type DepEq, type Ne, TheorySeqState } from "./theory-seq-state";
+import { getPresent } from "../../../get-present";
 
 interface DepState {
   dep: Dependency;
@@ -550,7 +551,7 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     const newLiterals = [...ne.literals];
     for (let eqIndex = 0; eqIndex < ne.eqs.length; eqIndex++) {
       const eq = ne.eqs[eqIndex];
-      const pair = { left: [] as number[], right: [] as number[] };
+      const pair = { left: new Array<number>(), right: new Array<number>() };
       const state: DepState = { dep: null, isChanged: false };
       if (!this.canonizeList(eq.ls, pair.left, state)) return false;
       if (!this.canonizeList(eq.rs, pair.right, state)) return false;
@@ -816,8 +817,8 @@ export abstract class TheorySeqSolve extends TheorySeqState {
       lastLength = rightLengths[index];
       prefixLength = prefixLength.add(lastLength);
     }
-    const last = bs.pop()!;
-    if (!this.isVar(last) && !this.isUnit(last)) return false;
+    const last = bs.pop();
+    if (last === undefined || (!this.isVar(last) && !this.isUnit(last))) return false;
     if (variable === last) return false;
     if (lastLength.isZero()) return this.setEmpty(last);
     const prefix = this.mkConcat(bs, this.manager.sorts[variable]);
@@ -1270,8 +1271,8 @@ export abstract class TheorySeqSolve extends TheorySeqState {
     this.propagateLit(null, [literal], this.mkEqLiteral(expr, conc, false));
     this.newEqEhOf(
       this.mkLiteralLeaf(literal),
-      this.context.getEnode(expr)!,
-      this.context.getEnode(conc)!,
+      getPresent(this.context.getEnode(expr)),
+      getPresent(this.context.getEnode(conc)),
     );
     return true;
   }

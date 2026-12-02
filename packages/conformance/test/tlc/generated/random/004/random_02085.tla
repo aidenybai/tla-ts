@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02085 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [b3322 \in (2..1 \cup {}) |-> ({x \in 1..3 : x > 1} \cap {})] \cup (((0 .. 0) \cap (SUBSET {1} \cup 2..1)) \cup (IF FALSE THEN 7 ELSE 1 .. (2 * 2)))))
+Test == PrintT(((DOMAIN [b3322 \in (2..1 \cup {}) |-> ({x \in 1..3 : x > 1} \cap {})]) \cup (((0 .. 0) \cap ((SUBSET {1}) \cup 2..1)) \cup (IF FALSE THEN 7 ELSE 1 .. (2 * 2)))))
 ====
 
 (*--- recorded

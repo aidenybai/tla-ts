@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_subset__set_mixed ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) @@ ({1, "a"}))
+Test == PrintT(((SUBSET {1, 2})) @@ ({1, "a"}))
 ====
 
 (*--- recorded

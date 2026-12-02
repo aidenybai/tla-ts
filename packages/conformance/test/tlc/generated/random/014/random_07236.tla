@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07236 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([<<5, 6>> EXCEPT ![7] = 2] @@ [b11117 \in SUBSET {1} |-> b11117]))[(SelectSeq(<<>>, LAMBDA e : e > 0) + CASE FALSE -> -1 [] OTHER -> 2147483647)] :> (CASE [[a |-> 1] EXCEPT !.a = @ + 3] -> LET b11118 == 7 IN 7 [] OTHER -> (2 - 2) \div (CHOOSE b11119 \in {b11120 \in {1, 2} : {2, 1, 3}} : ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
+Test == PrintT(((([<<5, 6>> EXCEPT ![7] = 2] @@ [b11117 \in (SUBSET {1}) |-> b11117]))[(SelectSeq(<<>>, LAMBDA e : e > 0) + CASE FALSE -> -1 [] OTHER -> 2147483647)] :> (CASE [[a |-> 1] EXCEPT !.a = @ + 3] -> LET b11118 == 7 IN 7 [] OTHER -> (2 - 2) \div (CHOOSE b11119 \in {b11120 \in {1, 2} : {2, 1, 3}} : ([a |-> 1] = [a |-> 1, b |-> TRUE])))))
 ====
 
 (*--- recorded

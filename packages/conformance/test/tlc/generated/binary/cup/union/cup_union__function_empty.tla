@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_union__function_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cup ([x \in {} |-> x]))
+Test == PrintT(((UNION {{1}, {2}})) \cup ([x \in {} |-> x]))
 ====
 
 (*--- recorded

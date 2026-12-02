@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03213 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Cardinality(({1, 2} \cap {2, 1, 3})), b |-> (CASE FALSE -> 1 [] OTHER -> 2 \in UNION {Nat, 2..1})] EXCEPT !.a = @ + ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE) - (LET b5103 == 7 IN 2147483647 % Head(<<>>)))])
+Test == PrintT([[a |-> Cardinality(({1, 2} \cap {2, 1, 3})), b |-> (CASE FALSE -> 1 [] OTHER -> 2 \in (UNION {Nat, 2..1}))] EXCEPT !.a = @ + ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE) - (LET b5103 == 7 IN 2147483647 % Head(<<>>)))])
 ====
 
 (*--- recorded

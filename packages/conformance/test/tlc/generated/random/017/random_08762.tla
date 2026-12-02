@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08762 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b13568 \in ({3, -1} \ DOMAIN (1 :> 2)) |-> Cardinality({b13569 \in 2..1 : TRUE})] @@ (CHOOSE f \in [{1, 2} \ {1} -> {}] : TRUE)))
+Test == PrintT(([b13568 \in ({3, -1} \ (DOMAIN (1 :> 2))) |-> Cardinality({b13569 \in 2..1 : TRUE})] @@ (CHOOSE f \in [{1, 2} \ {1} -> {}] : TRUE)))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_08762 failed.
     Attempted to compute the value of an expression of form
     CHOOSE x \in S: P, but no element of S satisfied P.
-    line 14, col 104 to line 14, col 143 of module random_08762
+    line 14, col 106 to line 14, col 145 of module random_08762
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01818 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(DOMAIN [b2882 \in (SUBSET {1} \ {x \in 1..3 : x > 1}) |-> ([a |-> 1]).a]))
+Test == PrintT(Cardinality((DOMAIN [b2882 \in ((SUBSET {1}) \ {x \in 1..3 : x > 1}) |-> ([a |-> 1]).a])))
 ====
 
 (*--- recorded

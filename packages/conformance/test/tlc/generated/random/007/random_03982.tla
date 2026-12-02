@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03982 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b6259 \in {[SubSeq(<<1, 2>>, 1, 2147483647) EXCEPT ![Cardinality(SUBSET {1})] = (3 % 0)] : b6260 \in {b6261 \in {-1, [a |-> 1, b |-> TRUE]} : (~TRUE)}} : [[[a |-> 1, b |-> {}] EXCEPT !.a = @ + CASE FALSE -> 0 [] OTHER -> 7] EXCEPT !.a = SubSeq({0 : b6262 \in SUBSET {1}}, Append(<<3, 1, 2>>, 2), LET b6263 == <<1, 2>> IN b6263)]))
+Test == PrintT((\A b6259 \in {[SubSeq(<<1, 2>>, 1, 2147483647) EXCEPT ![Cardinality((SUBSET {1}))] = (3 % 0)] : b6260 \in {b6261 \in {-1, [a |-> 1, b |-> TRUE]} : (~TRUE)}} : [[[a |-> 1, b |-> {}] EXCEPT !.a = @ + CASE FALSE -> 0 [] OTHER -> 7] EXCEPT !.a = SubSeq({0 : b6262 \in (SUBSET {1})}, Append(<<3, 1, 2>>, 2), LET b6263 == <<1, 2>> IN b6263)]))
 ====
 
 (*--- recorded

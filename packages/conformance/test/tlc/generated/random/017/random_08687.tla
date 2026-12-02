@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08687 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b13453 \in ({b13454 \in 1..3 : TRUE} \cap {1, 2147483647}) : (~(TRUE <=> (1 :> 2)))} \ DOMAIN [(2147483647 :> 7) EXCEPT ![([a |-> 1]).a] = LET b13455 == 2 IN b13455]))
+Test == PrintT(({b13453 \in ({b13454 \in 1..3 : TRUE} \cap {1, 2147483647}) : (~(TRUE <=> (1 :> 2)))} \ (DOMAIN [(2147483647 :> 7) EXCEPT ![([a |-> 1]).a] = LET b13455 == 2 IN b13455])))
 ====
 
 (*--- recorded

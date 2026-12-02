@@ -153,7 +153,7 @@ export const writeMarshaled = (value: OcamlValue) => {
       bytes.push(CODE.block32);
       pushInteger(size * 1024 + inner.tag, 4);
     }
-    inner.fields.forEach(write);
+    for (let index = 0; index < inner.fields.length; index++) write(inner.fields[index]);
   };
   write(value);
   const header = new DataView(new ArrayBuffer(HEADER_SIZE));

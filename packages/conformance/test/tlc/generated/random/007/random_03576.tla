@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03576 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({-1 : b5642 \in {}} \cup (2..1 \cap SUBSET {1})) \cup UNION {UNION {Nat, {1}}, (7 .. 1)}) = UNION {Append(<<7, -1>>, (1 + 0)), {Head(<<>>), Len(<<>>)}}))
+Test == PrintT(((({-1 : b5642 \in {}} \cup (2..1 \cap (SUBSET {1}))) \cup (UNION {(UNION {Nat, {1}}), (7 .. 1)})) = (UNION {Append(<<7, -1>>, (1 + 0)), {Head(<<>>), Len(<<>>)}})))
 ====
 
 (*--- recorded

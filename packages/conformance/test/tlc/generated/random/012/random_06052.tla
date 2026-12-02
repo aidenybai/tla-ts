@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06052 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CASE [[a |-> 1] EXCEPT !.a = @ + -1] -> (7 + 1) [] OTHER -> Head(<<1, 2>>) \div ([b9322 \in Nat |-> b9322])[(1 + 3)]), b |-> (\E b9323 \in UNION {({1, 2} \cap {2, 1, 3}), ([a |-> 1]).a} : ((FALSE /\ TRUE) \/ (<<>> = [x \in Nat |-> x + 1])))])
+Test == PrintT([a |-> (CASE [[a |-> 1] EXCEPT !.a = @ + -1] -> (7 + 1) [] OTHER -> Head(<<1, 2>>) \div ([b9322 \in Nat |-> b9322])[(1 + 3)]), b |-> (\E b9323 \in (UNION {({1, 2} \cap {2, 1, 3}), ([a |-> 1]).a}) : ((FALSE /\ TRUE) \/ (<<>> = [x \in Nat |-> x + 1])))])
 ====
 
 (*--- recorded

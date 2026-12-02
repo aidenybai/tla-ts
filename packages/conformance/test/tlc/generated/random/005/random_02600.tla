@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02600 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> CASE (<<1>> = TRUE) -> IF TRUE THEN 1 ELSE 2147483647 [] OTHER -> (CHOOSE b4095 \in SUBSET {1} : FALSE), b |-> ({3, 2} = {b4096 : b4096 \in Nat})]).a)
+Test == PrintT(([a |-> CASE (<<1>> = TRUE) -> IF TRUE THEN 1 ELSE 2147483647 [] OTHER -> (CHOOSE b4095 \in (SUBSET {1}) : FALSE), b |-> ({3, 2} = {b4096 : b4096 \in Nat})]).a)
 ====
 
 (*--- recorded

@@ -4,41 +4,50 @@ const V8_MODULE = "node:v8";
 export const CHECK_STACK_MB = 8;
 const BUN_JSC_MODULE = "bun:jsc";
 
-interface PortEvent {
-  data: unknown;
+interface PortEvent<Message> {
+  data: Message;
 }
 
-export interface Port {
-  postMessage: (message: unknown, transfer?: unknown[]) => void;
-  addEventListener: (type: "message", listener: (event: PortEvent) => void) => void;
-  removeEventListener?: (type: "message", listener: (event: PortEvent) => void) => void;
+export interface Port<Message> {
+  postMessage(message: unknown, transfer?: readonly unknown[]): void;
+  addEventListener(type: "message", listener: (event: PortEvent<Message>) => void): void;
+  removeEventListener?(type: "message", listener: (event: PortEvent<Message>) => void): void;
   start?: () => void;
 }
 
 export interface WorkerHandle {
-  postMessage: (message: unknown, transfer?: unknown[]) => void;
-  terminate: () => void;
+  postMessage(message: unknown, transfer?: readonly unknown[]): void;
+  terminate(): void;
 }
 
-interface WebWorker {
-  postMessage: (message: unknown, transfer?: unknown[]) => void;
-  addEventListener: (type: string, listener: (event: PortEvent) => void) => void;
-  terminate: () => void;
+interface WebWorker<Message> {
+  postMessage(message: unknown, transfer?: readonly unknown[]): void;
+  addEventListener: {
+    (type: "message", listener: (event: PortEvent<Message>) => void): void;
+    (type: "error", listener: (error: unknown) => void): void;
+  };
+  terminate(): void;
 }
 
-declare const Worker: new (url: URL, options: { type: "module" }) => WebWorker;
+declare const Worker: new <Message>(url: URL, options: { type: "module" }) => WebWorker<Message>;
+
+interface ParentThreads<Message> {
+  parentPort: Port<Message>;
+}
+
+declare const self: Port<never>;
 
 export const isWorkerSupported = () =>
   typeof Worker === "function" ||
   (typeof process !== "undefined" && process.versions?.node !== undefined);
 
-export const spawnWorker = async (
+export const spawnWorker = async <Message>(
   url: URL,
-  onMessage: (message: unknown) => void,
+  onMessage: (message: Message) => void,
   onError: (error: unknown) => void,
 ): Promise<WorkerHandle> => {
   if (typeof Worker === "function") {
-    const worker = new Worker(url, { type: "module" });
+    const worker = new Worker<Message>(url, { type: "module" });
     worker.addEventListener("message", (event) => onMessage(event.data));
     worker.addEventListener("error", onError);
     return worker;
@@ -57,21 +66,15 @@ export const spawnWorker = async (
   });
   worker.on("message", onMessage);
   worker.on("error", onError);
-  return {
-    postMessage: (message, transfer) =>
-      worker.postMessage(message, transfer as Parameters<typeof worker.postMessage>[1]),
-    terminate: () => void worker.terminate(),
-  };
+  return worker;
 };
 
-export const getParentPort = async () => {
-  if (typeof (globalThis as { postMessage?: unknown }).postMessage === "function") {
-    return globalThis as unknown as Port;
-  }
-  const threads: typeof import("node:worker_threads") = await import(
+export const getParentPort = async <Message>(): Promise<Port<Message>> => {
+  if (typeof globalThis.postMessage === "function") return self;
+  const threads: ParentThreads<Message> = await import(
     /* @vite-ignore */ /* webpackIgnore: true */ WORKER_THREADS_MODULE
   );
-  return threads.parentPort as unknown as Port;
+  return threads.parentPort;
 };
 
 export const createBreak = () => {
@@ -81,8 +84,17 @@ export const createBreak = () => {
       : undefined;
   return async () => {
     (await jsc)?.edenGC();
-    await new Promise((resolve) =>
-      typeof setImmediate === "function" ? setImmediate(resolve) : setTimeout(resolve, 0),
-    );
+    await new Promise<void>((resolve) => {
+      if (typeof setImmediate === "function") {
+        setImmediate(resolve);
+        return;
+      }
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        resolve();
+      };
+      channel.port2.postMessage(undefined);
+    });
   };
 };

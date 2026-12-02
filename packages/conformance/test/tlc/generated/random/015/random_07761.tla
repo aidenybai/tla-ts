@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07761 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1]) \ (IF TRUE THEN -1 ELSE -1 .. ([x \in Nat |-> x + 1] % 2))), DOMAIN ((2147483647 \div 1..3) :> (0 - 0))})
+Test == PrintT((UNION {((DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1])) \ (IF TRUE THEN -1 ELSE -1 .. ([x \in Nat |-> x + 1] % 2))), (DOMAIN ((2147483647 \div 1..3) :> (0 - 0)))}))
 ====
 
 (*--- recorded

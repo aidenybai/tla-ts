@@ -32,6 +32,7 @@ import { type Enode, NULL_THEORY_VAR, type ThEq } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { UnionFind } from "../lp/union-find";
 import { addDependency, type Dependencies, ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 const ENTER = 0;
 const EXIT = 1;
@@ -405,7 +406,7 @@ export class DtSolver extends ThSolver {
   }
 
   private explainIsChild(parent: Enode, child: Enode) {
-    const parentConstructor = this.ocGetConstructor(parent) as Enode;
+    const parentConstructor = getPresent(this.ocGetConstructor(parent));
     if (parent !== parentConstructor) this.usedEqs.push([parent, parentConstructor]);
     const add = (arg: Enode) => {
       if (arg.root !== child.root) return;
@@ -425,7 +426,7 @@ export class DtSolver extends ThSolver {
     this.explainIsChild(inputApp, root);
     let app = inputApp;
     while (app.root !== root.root) {
-      const parentApp = this.parents.get(app.root) as Enode;
+      const parentApp = getPresent(this.parents.get(app.root));
       this.explainIsChild(parentApp, app);
       app = parentApp;
     }
@@ -473,7 +474,7 @@ export class DtSolver extends ThSolver {
     let isCyclic = false;
     this.ocPushStack(node);
     while (!isCyclic && this.dfs.length > 0) {
-      const [op, app] = this.dfs.pop() as [number, Enode];
+      const [op, app] = getPresent(this.dfs.pop());
       if (app.root.isMarked2) continue;
       if (op === ENTER) isCyclic = this.occursCheckEnter(app);
       else this.ocMarkCycleFree(app);
@@ -527,10 +528,10 @@ export class DtSolver extends ThSolver {
       values[node.root.owner] = model.getFreshValue(this.manager.sorts[node.owner]) ?? undefined;
       return;
     }
-    const constructor = this.varData[this.find.find(thVar)].constructorNode as Enode;
+    const constructor = getPresent(this.varData[this.find.find(thVar)].constructorNode);
     values[node.root.owner] = this.mkApp(
       constructor.decl,
-      constructor.args.map((arg) => values[arg.root.owner] as number),
+      constructor.args.map((arg) => getPresent(values[arg.root.owner])),
     );
   }
 
@@ -538,7 +539,7 @@ export class DtSolver extends ThSolver {
     if (!this.isDatatype(node.owner)) return false;
     const thVar = node.getThVar(this.id);
     if (thVar === NULL_THEORY_VAR) return false;
-    const constructor = this.varData[this.find.find(thVar)].constructorNode as Enode;
+    const constructor = getPresent(this.varData[this.find.find(thVar)].constructorNode);
     if (constructor.numArgs === 0) deps.set(node, null);
     for (const arg of constructor.args) addDependency(deps, node, arg.root);
     return true;
@@ -575,7 +576,7 @@ export class DtSolver extends ThSolver {
     const manager = this.manager;
     if (!manager.isApp(expr) || manager.getFamily(expr) !== this.id) {
       this.ctx.internalizeTerm(expr);
-      if (this.isDatatype(expr)) this.mkVar(this.expr2enode(expr) as Enode);
+      if (this.isDatatype(expr)) this.mkVar(getPresent(this.expr2enode(expr)));
       return true;
     }
     this.stack.push({ expr, index: 0 });

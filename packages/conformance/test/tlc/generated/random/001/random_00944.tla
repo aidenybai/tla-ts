@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00944 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([{1 : b1519 \in {2, 1, 3}} EXCEPT ![(2 \div 0)] = (7 \div 1)])[((3 - 0) * ((1 :> 2))[0])] = LET b1520 == Cardinality(DOMAIN 2) IN (([x \in Nat |-> x + 1])[b1520] - (-1 \div b1520))))
+Test == PrintT((([{1 : b1519 \in {2, 1, 3}} EXCEPT ![(2 \div 0)] = (7 \div 1)])[((3 - 0) * ((1 :> 2))[0])] = LET b1520 == Cardinality((DOMAIN 2)) IN (([x \in Nat |-> x + 1])[b1520] - (-1 \div b1520))))
 ====
 
 (*--- recorded

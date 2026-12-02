@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07010 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b10743 \in Head(Append((<<>> \o <<1>>), (0 + 3))) : (({2147483647, 2147483647} \ (2147483647 .. b10743)) \subseteq ({b10744 \in 2..1 : FALSE} \ DOMAIN [x \in 1..2 |-> x]))))
+Test == PrintT((\E b10743 \in Head(Append((<<>> \o <<1>>), (0 + 3))) : (({2147483647, 2147483647} \ (2147483647 .. b10743)) \subseteq ({b10744 \in 2..1 : FALSE} \ (DOMAIN [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

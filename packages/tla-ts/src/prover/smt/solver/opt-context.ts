@@ -39,13 +39,9 @@ import { InfEps } from "./inf-eps";
 import { getModelValueBound, OptParetoSolver, OptSolver } from "./opt-solver";
 import { ObjectiveValue } from "./opt-value";
 import { Optsmt, type OptsmtParams } from "./optsmt";
-import {
-  compileInternalTactic,
-  convertModel,
-  destroyTactics,
-  getSatParams,
-  type TacticEnvironment,
-} from "./tactic";
+import { compileInternalTactic, destroyTactics, type TacticEnvironment } from "./tactic";
+import { convertModel } from "./goal-converters";
+import { getSatParams } from "./tactic-params";
 
 const NORMALIZER =
   "(and-then (using-params simplify :som true) propagate-values solve-eqs simplify)";

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03673 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE ({2, 1, 3} = {1, 2}) -> ([x \in Nat |-> x + 1]).a [] OTHER -> Len(<<>>) + ((CHOOSE r \in [a : 2..1] : TRUE)).a) \div (CHOOSE b5804 \in UNION {{b5805 : b5805 \in 1..3}, {b5806 \in {2, 1, 3} : TRUE}} : ((TRUE => TRUE) => (TRUE \/ FALSE)))))
+Test == PrintT(((CASE ({2, 1, 3} = {1, 2}) -> ([x \in Nat |-> x + 1]).a [] OTHER -> Len(<<>>) + ((CHOOSE r \in [a : 2..1] : TRUE)).a) \div (CHOOSE b5804 \in (UNION {{b5805 : b5805 \in 1..3}, {b5806 \in {2, 1, 3} : TRUE}}) : ((TRUE => TRUE) => (TRUE \/ FALSE)))))
 ====
 
 (*--- recorded

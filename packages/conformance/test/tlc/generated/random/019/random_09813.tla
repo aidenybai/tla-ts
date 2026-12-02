@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09813 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ((\E b15233 \in {x \in 1..3 : x > 1} : FALSE) <=> (\A b15234 \in {1, 2} : TRUE)) -> LET b15235 == LET b15236 == Nat IN 1 IN Head(<<>>) [] OTHER -> (CHOOSE b15237 \in {b15238 \in {x \in 1..3 : x > 1} : [a |-> 1, b |-> TRUE]} : (TRUE \/ <<5, 6>>)) :> CASE ((SUBSET {1} \cup {1}) = {b15239 \in Nat : FALSE}) -> Cardinality({3, 0}) [] OTHER -> Cardinality(({} \ {1}))))
+Test == PrintT((CASE ((\E b15233 \in {x \in 1..3 : x > 1} : FALSE) <=> (\A b15234 \in {1, 2} : TRUE)) -> LET b15235 == LET b15236 == Nat IN 1 IN Head(<<>>) [] OTHER -> (CHOOSE b15237 \in {b15238 \in {x \in 1..3 : x > 1} : [a |-> 1, b |-> TRUE]} : (TRUE \/ <<5, 6>>)) :> CASE (((SUBSET {1}) \cup {1}) = {b15239 \in Nat : FALSE}) -> Cardinality({3, 0}) [] OTHER -> Cardinality(({} \ {1}))))
 ====
 
 (*--- recorded

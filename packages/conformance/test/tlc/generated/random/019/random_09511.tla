@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09511 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ([b14770 \in {x \in 1..3 : x > 1} |-> 7] @@ (-1 :> 0)) \subseteq ((CASE FALSE -> 2 [] OTHER -> 0 .. Cardinality(Nat)) \cup ([[x \in 1..2 |-> x] EXCEPT ![-1] = -1] .. ([x \in 1..2 |-> x])[0]))))
+Test == PrintT(((DOMAIN ([b14770 \in {x \in 1..3 : x > 1} |-> 7] @@ (-1 :> 0))) \subseteq ((CASE FALSE -> 2 [] OTHER -> 0 .. Cardinality(Nat)) \cup ([[x \in 1..2 |-> x] EXCEPT ![-1] = -1] .. ([x \in 1..2 |-> x])[0]))))
 ====
 
 (*--- recorded

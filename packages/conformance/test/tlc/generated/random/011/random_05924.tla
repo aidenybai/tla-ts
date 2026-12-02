@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05924 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> CASE (2..1 \subseteq Nat) -> ([x \in Nat |-> x + 1])[2147483647] [] OTHER -> IF TRUE THEN 3 ELSE 3, b |-> [b9132 \in {3 : b9133 \in SUBSET {1}} |-> (-b9132)]]).a)
+Test == PrintT(([a |-> CASE (2..1 \subseteq Nat) -> ([x \in Nat |-> x + 1])[2147483647] [] OTHER -> IF TRUE THEN 3 ELSE 3, b |-> [b9132 \in {3 : b9133 \in (SUBSET {1})} |-> (-b9132)]]).a)
 ====
 
 (*--- recorded

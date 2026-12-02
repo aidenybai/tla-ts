@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07362 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b11323 == ((1 :> 2))[3] IN (CHOOSE b11324 \in 1..3 : FALSE) .. (Tail(<<3, 1, 2>>) * (2 * 2))) \subseteq {b11325 \in (UNION {{}, 2..1} \cup ((1 :> 2) @@ {x \in 1..3 : x > 1})) : ((~TRUE) /\ (<<>> = <<5, 6>>))}))
+Test == PrintT(((LET b11323 == ((1 :> 2))[3] IN (CHOOSE b11324 \in 1..3 : FALSE) .. (Tail(<<3, 1, 2>>) * (2 * 2))) \subseteq {b11325 \in ((UNION {{}, 2..1}) \cup ((1 :> 2) @@ {x \in 1..3 : x > 1})) : ((~TRUE) /\ (<<>> = <<5, 6>>))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02180 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (SelectSeq((<<1>> \o <<1>>), LAMBDA e : e > 0) = ([b3438 \in {2, 1, 3} |-> -1] @@ [[a |-> 1] EXCEPT !.a = @ + 3])) THEN IF (UNION {{1, 2}, {x \in 1..3 : x > 1}} \subseteq (1..3 \cap {2, 1, 3})) THEN Head(Append([a |-> 1], 2147483647)) ELSE ((CHOOSE b3439 \in {1, 2} : <<1, 2>>) - IF FALSE THEN -1 ELSE 0) ELSE Len(SelectSeq(SubSeq(<<1>>, 2, TRUE), LAMBDA e : e > 0)))
+Test == PrintT(IF (SelectSeq((<<1>> \o <<1>>), LAMBDA e : e > 0) = ([b3438 \in {2, 1, 3} |-> -1] @@ [[a |-> 1] EXCEPT !.a = @ + 3])) THEN IF ((UNION {{1, 2}, {x \in 1..3 : x > 1}}) \subseteq (1..3 \cap {2, 1, 3})) THEN Head(Append([a |-> 1], 2147483647)) ELSE ((CHOOSE b3439 \in {1, 2} : <<1, 2>>) - IF FALSE THEN -1 ELSE 0) ELSE Len(SelectSeq(SubSeq(<<1>>, 2, TRUE), LAMBDA e : e > 0)))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04717 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((3 + [x \in Nat |-> x + 1]) :> (0 * 2147483647)) \cup ((<<5, 6>> \cap 1..3) \cap UNION {{2, 1, 3}, 2..1})) \subseteq ({([a |-> 1, b |-> TRUE]).a, LET b7378 == 2147483647 IN b7378} \cap ((2147483647 - 2147483647) .. (1 - 7)))))
+Test == PrintT(((((3 + [x \in Nat |-> x + 1]) :> (0 * 2147483647)) \cup ((<<5, 6>> \cap 1..3) \cap (UNION {{2, 1, 3}, 2..1}))) \subseteq ({([a |-> 1, b |-> TRUE]).a, LET b7378 == 2147483647 IN b7378} \cap ((2147483647 - 2147483647) .. (1 - 7)))))
 ====
 
 (*--- recorded

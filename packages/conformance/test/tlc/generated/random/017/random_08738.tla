@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08738 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b13533 \in {Head(<<>>), Cardinality({x \in 1..3 : x > 1})} : ((--1) < ([a |-> 1]).a)) : b13532 \in ((CASE TRUE -> 2147483647 [] OTHER -> 0 .. (-1 % 1)) \cup UNION {(SUBSET {1} \ 2..1), UNION {Nat, SUBSET {1}}})})
+Test == PrintT({(CHOOSE b13533 \in {Head(<<>>), Cardinality({x \in 1..3 : x > 1})} : ((--1) < ([a |-> 1]).a)) : b13532 \in ((CASE TRUE -> 2147483647 [] OTHER -> 0 .. (-1 % 1)) \cup (UNION {((SUBSET {1}) \ 2..1), (UNION {Nat, (SUBSET {1})})}))})
 ====
 
 (*--- recorded

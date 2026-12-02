@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03893 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b6130 \in {(1 \div <<3, 1, 2>>) : b6131 \in ([a |-> 1, b |-> TRUE] \cup 2..1)} : ({b6130, 3} \subseteq (2..1 \ FALSE))} \cup ({([a |-> 1, b |-> TRUE]).a : b6132 \in UNION {FALSE, 2..1}} \cap ({b6133 \in 2..1 : TRUE} \cup (2..1 \cup [x \in Nat |-> x + 1])))))
+Test == PrintT(({b6130 \in {(1 \div <<3, 1, 2>>) : b6131 \in ([a |-> 1, b |-> TRUE] \cup 2..1)} : ({b6130, 3} \subseteq (2..1 \ FALSE))} \cup ({([a |-> 1, b |-> TRUE]).a : b6132 \in (UNION {FALSE, 2..1})} \cap ({b6133 \in 2..1 : TRUE} \cup (2..1 \cup [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_record__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> 1, b |-> 2]) @@ (SUBSET {1, 2}))
+Test == PrintT(([a |-> 1, b |-> 2]) @@ ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

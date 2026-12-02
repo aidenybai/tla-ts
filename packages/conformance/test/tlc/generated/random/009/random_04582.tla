@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04582 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF [[(3 :> -1) EXCEPT ![([x \in Nat |-> x + 1])[-1]] = (7 \div 3)] EXCEPT !.a = @ + Len(<<3, 3>>)] THEN Head(Append((<<>> \o <<1>>), (SUBSET {1} \cup {1, 2}))) ELSE Len((SubSeq(<<>>, 2, 1) \o [<<1, 2>> EXCEPT ![1] = 2])))
+Test == PrintT(IF [[(3 :> -1) EXCEPT ![([x \in Nat |-> x + 1])[-1]] = (7 \div 3)] EXCEPT !.a = @ + Len(<<3, 3>>)] THEN Head(Append((<<>> \o <<1>>), ((SUBSET {1}) \cup {1, 2}))) ELSE Len((SubSeq(<<>>, 2, 1) \o [<<1, 2>> EXCEPT ![1] = 2])))
 ====
 
 (*--- recorded

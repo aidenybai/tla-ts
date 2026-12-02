@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00280 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [((2147483647 :> 2) @@ [[x \in Nat |-> x + 1] EXCEPT ![1] = 1]) EXCEPT ![LET b474 == ((1 :> 2))[0] IN Cardinality({2, 1, 3})] = ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]).a])
+Test == PrintT((DOMAIN [((2147483647 :> 2) @@ [[x \in Nat |-> x + 1] EXCEPT ![1] = 1]) EXCEPT ![LET b474 == ((1 :> 2))[0] IN Cardinality({2, 1, 3})] = ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]).a]))
 ====
 
 (*--- recorded

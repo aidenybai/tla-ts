@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07785 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append((SubSeq(Tail(<<1>>), Head(<<>>), (CHOOSE b12013 \in {x \in 1..3 : x > 1} : TRUE)) \o Append(Tail(<<1, 2>>), (1 :> -1))), (([2..1 EXCEPT !.a = 7]).a % CASE (FALSE \/ TRUE) -> DOMAIN <<5, 6>> [] OTHER -> (2147483647 - 2))))
+Test == PrintT(Append((SubSeq(Tail(<<1>>), Head(<<>>), (CHOOSE b12013 \in {x \in 1..3 : x > 1} : TRUE)) \o Append(Tail(<<1, 2>>), (1 :> -1))), (([2..1 EXCEPT !.a = 7]).a % CASE (FALSE \/ TRUE) -> (DOMAIN <<5, 6>>) [] OTHER -> (2147483647 - 2))))
 ====
 
 (*--- recorded

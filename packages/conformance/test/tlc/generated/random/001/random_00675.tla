@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00675 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE) EXCEPT ![CASE (FALSE \/ TRUE) -> CASE TRUE -> 7 [] OTHER -> 2147483647 [] OTHER -> Head(<<1, 2>>)] = ([b1129 \in SUBSET {1} |-> b1129])[(CHOOSE b1130 \in {1, 2} : FALSE)]] @@ ([b1131 \in DOMAIN [x \in 1..2 |-> x] |-> Head(<<1, 2>>)] @@ (CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE))))
+Test == PrintT(([(CHOOSE f \in [{1, 2} \ {1} -> {0} \cup {1}] : TRUE) EXCEPT ![CASE (FALSE \/ TRUE) -> CASE TRUE -> 7 [] OTHER -> 2147483647 [] OTHER -> Head(<<1, 2>>)] = ([b1129 \in (SUBSET {1}) |-> b1129])[(CHOOSE b1130 \in {1, 2} : FALSE)]] @@ ([b1131 \in (DOMAIN [x \in 1..2 |-> x]) |-> Head(<<1, 2>>)] @@ (CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE))))
 ====
 
 (*--- recorded

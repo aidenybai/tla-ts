@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05956 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SubSeq(SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0), CASE [[a |-> 1] EXCEPT !.a = @ + 0] -> (CHOOSE b9188 \in SUBSET {1} : FALSE) [] OTHER -> (CHOOSE b9189 \in {2, 1, 3} : -1), ({7 : b9190 \in {1, 2}} - (-0))) = [b9191 \in (([a |-> 1]).a .. CASE TRUE -> [x \in 1..2 |-> x] [] OTHER -> FALSE) |-> Len((<<1, 2>> \o <<1, 2>>))]))
+Test == PrintT((SubSeq(SelectSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA e : e > 0), CASE [[a |-> 1] EXCEPT !.a = @ + 0] -> (CHOOSE b9188 \in (SUBSET {1}) : FALSE) [] OTHER -> (CHOOSE b9189 \in {2, 1, 3} : -1), ({7 : b9190 \in {1, 2}} - (-0))) = [b9191 \in (([a |-> 1]).a .. CASE TRUE -> [x \in 1..2 |-> x] [] OTHER -> FALSE) |-> Len((<<1, 2>> \o <<1, 2>>))]))
 ====
 
 (*--- recorded

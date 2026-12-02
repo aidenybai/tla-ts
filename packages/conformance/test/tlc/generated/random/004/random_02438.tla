@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02438 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b3847 \in {x \in 1..3 : x > 1} : TRUE) % (--1)) % IF (FALSE /\ FALSE) THEN (3 * 2) ELSE (CHOOSE b3848 \in SUBSET {1} : FALSE)) .. {(([x \in Nat |-> x + 1])[2] \div Head(<<1, 2>>)), ([a |-> 1, b |-> [a |-> 1]]).a}))
+Test == PrintT(((((CHOOSE b3847 \in {x \in 1..3 : x > 1} : TRUE) % (--1)) % IF (FALSE /\ FALSE) THEN (3 * 2) ELSE (CHOOSE b3848 \in (SUBSET {1}) : FALSE)) .. {(([x \in Nat |-> x + 1])[2] \div Head(<<1, 2>>)), ([a |-> 1, b |-> [a |-> 1]]).a}))
 ====
 
 (*--- recorded

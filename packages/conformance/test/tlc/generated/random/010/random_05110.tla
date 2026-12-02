@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05110 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b7948 \in ({SortSeq(<<>>, LAMBDA p, q : p < q), (3 * 2147483647)} \ (UNION {1..3, [x \in 1..2 |-> x]} \cap (3 .. 2))) : ({(b7948 % -1), Head(<<3, 1, 2>>)} = (Head(<<1>>) .. IF FALSE THEN b7948 ELSE b7948))})
+Test == PrintT({b7948 \in ({SortSeq(<<>>, LAMBDA p, q : p < q), (3 * 2147483647)} \ ((UNION {1..3, [x \in 1..2 |-> x]}) \cap (3 .. 2))) : ({(b7948 % -1), Head(<<3, 1, 2>>)} = (Head(<<1>>) .. IF FALSE THEN b7948 ELSE b7948))})
 ====
 
 (*--- recorded

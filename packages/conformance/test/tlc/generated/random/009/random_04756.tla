@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04756 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 - 7) % IF TRUE THEN 1 ELSE [a |-> 1]) - (-Cardinality({x \in 1..3 : x > 1}))) - IF ((2..1 \ SUBSET {1}) \subseteq DOMAIN [x \in Nat |-> x + 1]) THEN IF (<<1>> = [x \in 1..2 |-> x]) THEN Len(<<1>>) ELSE (-1 * 2147483647) ELSE (CHOOSE b7427 \in UNION {{1, 2}, {}} : (7 \in {1}))))
+Test == PrintT(((((0 - 7) % IF TRUE THEN 1 ELSE [a |-> 1]) - (-Cardinality({x \in 1..3 : x > 1}))) - IF ((2..1 \ (SUBSET {1})) \subseteq (DOMAIN [x \in Nat |-> x + 1])) THEN IF (<<1>> = [x \in 1..2 |-> x]) THEN Len(<<1>>) ELSE (-1 * 2147483647) ELSE (CHOOSE b7427 \in (UNION {{1, 2}, {}}) : (7 \in {1}))))
 ====
 
 (*--- recorded

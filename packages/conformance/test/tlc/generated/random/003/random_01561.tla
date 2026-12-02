@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01561 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(Tail(<<(\E b2493 \in {2, 1, 3} : <<>>), (CHOOSE b2494 \in SUBSET {1} : FALSE)>>)))
+Test == PrintT(Tail(Tail(<<(\E b2493 \in {2, 1, 3} : <<>>), (CHOOSE b2494 \in (SUBSET {1}) : FALSE)>>)))
 ====
 
 (*--- recorded

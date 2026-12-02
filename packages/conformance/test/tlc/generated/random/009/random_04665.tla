@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04665 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7289 \in ((({2, 1, 3} \cap SUBSET {1}) \cap DOMAIN [x \in 1..2 |-> x]) \cup DOMAIN [<<3, 1, 2>> EXCEPT ![1] = 2147483647]) |-> (LET b7290 == Len(<<>>) IN CASE TRUE -> b7289 [] OTHER -> b7290 * (([x \in Nat |-> x + 1])[3] + (b7289 - b7289)))])
+Test == PrintT([b7289 \in ((({2, 1, 3} \cap (SUBSET {1})) \cap (DOMAIN [x \in 1..2 |-> x])) \cup (DOMAIN [<<3, 1, 2>> EXCEPT ![1] = 2147483647])) |-> (LET b7290 == Len(<<>>) IN CASE TRUE -> b7289 [] OTHER -> b7290 * (([x \in Nat |-> x + 1])[3] + (b7289 - b7289)))])
 ====
 
 (*--- recorded

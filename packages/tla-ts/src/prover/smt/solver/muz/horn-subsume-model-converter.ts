@@ -9,11 +9,12 @@ import {
   SORT_BOOL,
 } from "../ast";
 import { L_FALSE, L_TRUE } from "../lbool";
-import { FuncInterp, type ProtoModel } from "../proto-model";
+import type { ProtoModel } from "../proto-model";
+import { FuncInterp } from "../func-interp";
 import { RefVector } from "../ref-vector";
-import { VarSubst } from "../var-subst";
+import { VarSubst, getUsedVars } from "../var-subst";
 import type { DatalogContext } from "./dl-context";
-import { getUsedVars, type Rule } from "./dl-rule";
+import type { Rule } from "./dl-rule";
 
 export class HornSubsumeModelConverter {
   private delayHeads: number[] = [];
@@ -135,10 +136,11 @@ export class HornSubsumeModelConverter {
 
   apply(model: ProtoModel) {
     const manager = this.context.manager;
-    this.delayHeads.forEach((head, index) => {
+    for (let index = 0; index < this.delayHeads.length; index++) {
+      const head = this.delayHeads[index];
       this.funcs.push(manager.decls[head]);
       this.bodies.push(this.mkHorn(head, this.delayBodies[index]));
-    });
+    }
     this.delayHeads = [];
     this.delayBodies = [];
     for (let index = this.funcs.length - 1; index >= 0; index--) {

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00631 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-1 \cap {x \in 1..3 : x > 1}) \cap (1..3 \cap {x \in 1..3 : x > 1})) \cup (UNION {{1}, {x \in 1..3 : x > 1}} \ ({2, 1, 3} \ {2, 1, 3}))) = (CHOOSE r \in [a : {1}] : TRUE)))
+Test == PrintT(((((-1 \cap {x \in 1..3 : x > 1}) \cap (1..3 \cap {x \in 1..3 : x > 1})) \cup ((UNION {{1}, {x \in 1..3 : x > 1}}) \ ({2, 1, 3} \ {2, 1, 3}))) = (CHOOSE r \in [a : {1}] : TRUE)))
 ====
 
 (*--- recorded

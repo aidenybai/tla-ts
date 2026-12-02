@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_union__set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) @@ ({x \in 1..3 : x > 1}))
+Test == PrintT(((UNION {{1}, {2}})) @@ ({x \in 1..3 : x > 1}))
 ====
 
 (*--- recorded

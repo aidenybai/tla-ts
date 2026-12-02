@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00990 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(SubSeq(((TRUE <=> TRUE) => (<<>> = FALSE)), (CHOOSE b1592 \in (-1 .. 1) : (FALSE \/ TRUE)), (CHOOSE b1593 \in DOMAIN (1 :> 2) : (b1593 \in SUBSET {1})))))
+Test == PrintT(Tail(SubSeq(((TRUE <=> TRUE) => (<<>> = FALSE)), (CHOOSE b1592 \in (-1 .. 1) : (FALSE \/ TRUE)), (CHOOSE b1593 \in (DOMAIN (1 :> 2)) : (b1593 \in (SUBSET {1}))))))
 ====
 
 (*--- recorded

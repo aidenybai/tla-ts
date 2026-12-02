@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE power_base_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET {1, 2} ^ 2)
+Test == PrintT((SUBSET {1, 2}) ^ 2)
 ====
 
 (*--- recorded
@@ -22,5 +22,5 @@ all:
     2154:0 Attempted to apply the operator overridden by the Java method
     public static tlc2.value.impl.IntValue tlc2.module.Integers.Expt(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),
     but it produced the following error:
-    Cannot cast tlc2.value.impl.SetEnumValue to tlc2.value.impl.IntValue
+    Cannot cast tlc2.value.impl.SubsetValue to tlc2.value.impl.IntValue
 ---*)

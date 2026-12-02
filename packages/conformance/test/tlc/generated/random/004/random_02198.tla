@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02198 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = @ + ([b3455 \in {b3456 \in SUBSET {1} : FALSE} |-> (b3455 * b3455)] + CASE ({} = TRUE) -> (1 - 3) [] OTHER -> (-1 % 7))])
+Test == PrintT([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = @ + ([b3455 \in {b3456 \in (SUBSET {1}) : FALSE} |-> (b3455 * b3455)] + CASE ({} = TRUE) -> (1 - 3) [] OTHER -> (-1 % 7))])
 ====
 
 (*--- recorded

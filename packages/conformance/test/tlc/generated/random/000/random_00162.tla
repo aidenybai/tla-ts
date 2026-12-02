@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00162 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE (IF FALSE THEN 2 ELSE 0 \in {3, 3}) -> IF (\E b252 \in {2, 1, 3} : TRUE) THEN (7 + 1) ELSE Head(<<3, 1, 2>>) [] OTHER -> (-LET b253 == 2 IN 2147483647) :> ((LET b254 == SUBSET {1} IN b254 \div (-2147483647)) - (Head((1 :> 2)) - (-1 + 3)))))
+Test == PrintT((CASE (IF FALSE THEN 2 ELSE 0 \in {3, 3}) -> IF (\E b252 \in {2, 1, 3} : TRUE) THEN (7 + 1) ELSE Head(<<3, 1, 2>>) [] OTHER -> (-LET b253 == 2 IN 2147483647) :> ((LET b254 == (SUBSET {1}) IN b254 \div (-2147483647)) - (Head((1 :> 2)) - (-1 + 3)))))
 ====
 
 (*--- recorded

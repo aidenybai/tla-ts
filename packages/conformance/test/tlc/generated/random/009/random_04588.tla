@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04588 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Tail((CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE)), ((([a |-> 1])[1] - Len(<<>>)) * (Len(<<3, 1, 2>>) % LET b7190 == [x \in Nat |-> x + 1] IN 1)), (((3 % 1) % Head(TRUE)) * (CHOOSE b7191 \in UNION {2..1, {2, 1, 3}} : ({} \subseteq 1..3)))))
+Test == PrintT(SubSeq(Tail((CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE)), ((([a |-> 1])[1] - Len(<<>>)) * (Len(<<3, 1, 2>>) % LET b7190 == [x \in Nat |-> x + 1] IN 1)), (((3 % 1) % Head(TRUE)) * (CHOOSE b7191 \in (UNION {2..1, {2, 1, 3}}) : ({} \subseteq 1..3)))))
 ====
 
 (*--- recorded

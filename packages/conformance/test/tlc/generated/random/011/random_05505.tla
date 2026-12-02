@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05505 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b8506 \in {IF (<<1>> = <<5, 6>>) THEN (b8507 - 7) ELSE Cardinality(2..1) : b8507 \in ([a |-> -1, b |-> TRUE] \cap ({x \in 1..3 : x > 1} \ SUBSET {1}))} : ((Head(<<>>) < CASE FALSE -> 3 [] OTHER -> b8506) /\ (\A b8508 \in ([x \in Nat |-> x + 1] @@ <<3, 1, 2>>) : (b8506 \in SUBSET {1})))))
+Test == PrintT((\E b8506 \in {IF (<<1>> = <<5, 6>>) THEN (b8507 - 7) ELSE Cardinality(2..1) : b8507 \in ([a |-> -1, b |-> TRUE] \cap ({x \in 1..3 : x > 1} \ (SUBSET {1})))} : ((Head(<<>>) < CASE FALSE -> 3 [] OTHER -> b8506) /\ (\A b8508 \in ([x \in Nat |-> x + 1] @@ <<3, 1, 2>>) : (b8506 \in (SUBSET {1}))))))
 ====
 
 (*--- recorded

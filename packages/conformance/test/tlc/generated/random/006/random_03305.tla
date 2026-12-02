@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03305 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b5256 \in ([<<>> EXCEPT ![1] = 3] \ UNION {SUBSET {1}, {x \in 1..3 : x > 1}}) : (~(<<1, 2>> = (1 :> 2)))} \cup {Head(<<1, 2>>), Head(SelectSeq(<<1, 2>>, LAMBDA e : e > 0))}))
+Test == PrintT(({b5256 \in ([<<>> EXCEPT ![1] = 3] \ (UNION {(SUBSET {1}), {x \in 1..3 : x > 1}})) : (~(<<1, 2>> = (1 :> 2)))} \cup {Head(<<1, 2>>), Head(SelectSeq(<<1, 2>>, LAMBDA e : e > 0))}))
 ====
 
 (*--- recorded

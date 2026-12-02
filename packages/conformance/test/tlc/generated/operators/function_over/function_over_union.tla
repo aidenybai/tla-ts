@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE function_over_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([e \in UNION {{1}, {2}} |-> e])
+Test == PrintT([e \in (UNION {{1}, {2}}) |-> e])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<1, 2>>"
+  transcript: '| <<1, 2>>'
 ---*)

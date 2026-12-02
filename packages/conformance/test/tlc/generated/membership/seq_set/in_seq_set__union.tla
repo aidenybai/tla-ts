@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_seq_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \in (Seq({1})))
+Test == PrintT(((UNION {{1}, {2}})) \in (Seq({1})))
 ====
 
 (*--- recorded

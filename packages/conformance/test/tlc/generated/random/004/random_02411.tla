@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02411 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ((-1 \div 2) :> [Nat EXCEPT ![<<3, 1, 2>>] = 7]) @@ [b3811 \in UNION {UNION {{1}, 1..3}, ({1, 2} \cap {x \in 1..3 : x > 1})} |-> Len(Append(<<1>>, 0))]))
+Test == PrintT(((DOMAIN ((-1 \div 2) :> [Nat EXCEPT ![<<3, 1, 2>>] = 7])) @@ [b3811 \in (UNION {(UNION {{1}, 1..3}), ({1, 2} \cap {x \in 1..3 : x > 1})}) |-> Len(Append(<<1>>, 0))]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00068 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(<<LET b97 == (CHOOSE b98 \in SUBSET {1} : 7) IN (CHOOSE b99 \in SUBSET {1} : TRUE), ((CHOOSE f \in [{1} -> {1}] : TRUE) + (7 + 3))>>, LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(<<LET b97 == (CHOOSE b98 \in (SUBSET {1}) : 7) IN (CHOOSE b99 \in (SUBSET {1}) : TRUE), ((CHOOSE f \in [{1} -> {1}] : TRUE) + (7 + 3))>>, LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

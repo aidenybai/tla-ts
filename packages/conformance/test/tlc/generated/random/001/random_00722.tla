@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00722 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))[(Cardinality(UNION {{1, 2}, SUBSET {1}}) * (CHOOSE b1189 \in {{}, 2147483647} : (TRUE => FALSE)))])
+Test == PrintT(((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))[(Cardinality((UNION {{1, 2}, (SUBSET {1})})) * (CHOOSE b1189 \in {{}, 2147483647} : (TRUE => FALSE)))])
 ====
 
 (*--- recorded

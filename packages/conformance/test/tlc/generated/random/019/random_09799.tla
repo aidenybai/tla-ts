@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09799 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([(CHOOSE f \in [2..1 -> {1}] : TRUE) EXCEPT ![Cardinality(2..1)] = (1 % 0)])[Head((<<1>> \o <<1>>))] :> (-((CHOOSE b15205 \in SUBSET {1} : FALSE) * IF FALSE THEN 1 ELSE 1))))
+Test == PrintT((([(CHOOSE f \in [2..1 -> {1}] : TRUE) EXCEPT ![Cardinality(2..1)] = (1 % 0)])[Head((<<1>> \o <<1>>))] :> (-((CHOOSE b15205 \in (SUBSET {1}) : FALSE) * IF FALSE THEN 1 ELSE 1))))
 ====
 
 (*--- recorded

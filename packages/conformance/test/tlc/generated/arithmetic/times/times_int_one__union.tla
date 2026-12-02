@@ -1,5 +1,5 @@
 (*---
-description: "* of int_one and union, including overflow and type errors."
+description: '* of int_one and union, including overflow and type errors.'
 ref: tlc2/module/Naturals.java; tlc2/module/Integers.java
 features:
   - value-matrix
@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE times_int_one__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1) * (UNION {{1}, {2}}))
+Test == PrintT((1) * ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

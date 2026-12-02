@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08972 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b13921 \in ({b13922 \in (Nat \ 2..1) : (SUBSET {1} \subseteq Nat)} \cap (([a |-> 1, b |-> TRUE] - 2) .. Head(<<>>))) : (\E b13923 \in DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>) : (~(<<3, 1, 2>> = [x \in 1..2 |-> x])))))
+Test == PrintT((\A b13921 \in ({b13922 \in (Nat \ 2..1) : ((SUBSET {1}) \subseteq Nat)} \cap (([a |-> 1, b |-> TRUE] - 2) .. Head(<<>>))) : (\E b13923 \in (DOMAIN ([x \in Nat |-> x + 1] @@ <<5, 6>>)) : (~(<<3, 1, 2>> = [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

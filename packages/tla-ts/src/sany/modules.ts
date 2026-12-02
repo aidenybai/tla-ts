@@ -156,6 +156,14 @@ CopiesIn(e, B) ==
  5 Dec 98 : Initial version.
 `;
 
+// TLC 1.7.4's TLC.tla lacks this note, which moves the definitions below it.
+export const TLC_GET_ALL = `(*                                                                         *)
+(* TLCGet("all") collects the values of every worker thread, indexed by i  *)
+(* and then by worker.  The other workers keep running while it does so,   *)
+(* so the result is not an atomic snapshot: it may combine values that     *)
+(* were never current at the same time.                                    *)
+`;
+
 // Verbatim from tla2tools.jar 2026.10.28, since SANY's XML locates every node and keeps comments.
 export const SANY_STANDARD_MODULES = new Map([
   ["Bags", BAGS],
@@ -582,7 +590,7 @@ JavaTime == CHOOSE n : n \\in Nat
 (* maintained by all threads.  Thus, the lists of all the worker threads   *)
 (* can be initialized by putting the appropriate TLCSet expression in an   *)
 (* ASSUME expression or in the initial predicate.                          *)
-(***************************************************************************)
+${TLC_GET_ALL}(***************************************************************************)
 TLCGet(i) == CHOOSE n : TRUE
 TLCSet(i, v) == TRUE
 -----------------------------------------------------------------------------
@@ -854,6 +862,26 @@ TLCEvalDefinition(definitionName) ==
 `,
   ],
   ["Toolbox", `${TOOLBOX}\n`],
+  [
+    "_CBORTrace",
+    `------------------------------- MODULE _CBORTrace -------------------------------
+LOCAL INSTANCE TLC
+LOCAL INSTANCE TLCExt
+LOCAL INSTANCE CBOR
+LOCAL INSTANCE Sequences
+
+CONSTANT _CBORTraceFile
+
+_CBORTrace ==
+    IF CounterExample.state = {} \\/ ("console" \\in DOMAIN CounterExample /\\ CounterExample["console"] = FALSE) THEN TRUE ELSE
+        /\\ LET trace == ToTrace(CounterExample)
+               vars  == UNION { DOMAIN trace[i] : i \\in DOMAIN trace }
+           IN CBORSerialize(_CBORTraceFile, [counterexample |-> CounterExample, vars |-> vars])
+        /\\ PrintT("CounterExample written: " \\o _CBORTraceFile)
+
+=============================================================================
+`,
+  ],
   [
     "_DotTrace",
     `------------------------------- MODULE _DotTrace -------------------------------
@@ -1289,11 +1317,13 @@ _TLCTrace ==
 ]);
 
 export const SANY_174_STANDARD_MODULES = new Map([
-  ...[...SANY_STANDARD_MODULES].filter((entry) =>
-    ["FiniteSets", "Integers", "Naturals", "RealTime", "Reals", "Sequences", "TLC"].includes(
-      entry[0],
-    ),
-  ),
+  ...[...SANY_STANDARD_MODULES]
+    .filter((entry) =>
+      ["FiniteSets", "Integers", "Naturals", "RealTime", "Reals", "Sequences", "TLC"].includes(
+        entry[0],
+      ),
+    )
+    .map((entry): [string, string] => [entry[0], entry[1].replace(TLC_GET_ALL, "")]),
   ["Bags", BAGS.replace("\nLOCAL INSTANCE Naturals\n", "\nEXTENDS TLC\nLOCAL INSTANCE Naturals\n")],
   [
     "Randomization",

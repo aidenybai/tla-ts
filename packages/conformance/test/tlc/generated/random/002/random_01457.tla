@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01457 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {((-0) \cap UNION {{2, 1, 3}, SUBSET {1}}), (UNION {Nat, {}} \cap (SUBSET {1} \cup Nat))} = DOMAIN [b2329 \in UNION {2..1, SUBSET {1}} |-> ([a |-> 1]).a]))
+Test == PrintT(((UNION {((-0) \cap (UNION {{2, 1, 3}, (SUBSET {1})})), ((UNION {Nat, {}}) \cap ((SUBSET {1}) \cup Nat))}) = (DOMAIN [b2329 \in (UNION {2..1, (SUBSET {1})}) |-> ([a |-> 1]).a])))
 ====
 
 (*--- recorded

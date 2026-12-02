@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04675 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7308 \in (((2147483647 % SUBSET {1}) + CASE TRUE -> 7 [] OTHER -> 0) .. ([b7309 \in 2..1 |-> b7309])[Head(<<1, 2>>)]) |-> LET b7310 == ([a |-> b7308, b |-> FALSE]).a IN (CHOOSE b7311 \in ({2, 1, 3} \cup {1, 2}) : (TRUE \/ TRUE))])
+Test == PrintT([b7308 \in (((2147483647 % (SUBSET {1})) + CASE TRUE -> 7 [] OTHER -> 0) .. ([b7309 \in 2..1 |-> b7309])[Head(<<1, 2>>)]) |-> LET b7310 == ([a |-> b7308, b |-> FALSE]).a IN (CHOOSE b7311 \in ({2, 1, 3} \cup {1, 2}) : (TRUE \/ TRUE))])
 ====
 
 (*--- recorded

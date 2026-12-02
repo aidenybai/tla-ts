@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09299 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b14430 \in {IF (1..3 \cap SUBSET {1}) THEN LET b14431 == 0 IN b14431 ELSE (7 % 1), <<(<<5, 6>>)[0], SelectSeq(<<>>, LAMBDA e : e > 0)>>} : (\A b14432 \in (LET b14433 == b14430 IN b14433 + IF FALSE THEN 2 ELSE b14430) : ((FALSE <=> FALSE) \/ LET b14434 == 2147483647 IN b14432))))
+Test == PrintT((\E b14430 \in {IF (1..3 \cap (SUBSET {1})) THEN LET b14431 == 0 IN b14431 ELSE (7 % 1), <<(<<5, 6>>)[0], SelectSeq(<<>>, LAMBDA e : e > 0)>>} : (\A b14432 \in (LET b14433 == b14430 IN b14433 + IF FALSE THEN 2 ELSE b14430) : ((FALSE <=> FALSE) \/ LET b14434 == 2147483647 IN b14432))))
 ====
 
 (*--- recorded

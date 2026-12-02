@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03966 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Append(SubSeq((<<1, 2>> \o <<3, 1, 2>>), (3 * -1), ([a |-> 1, b |-> TRUE]).a), ((0 * -1) % ([a |-> 1]).a)) EXCEPT ![1] = (\A b6241 \in DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2)) : ((\A b6242 \in 2..1 : TRUE) => (b6241 = b6241)))])
+Test == PrintT([Append(SubSeq((<<1, 2>> \o <<3, 1, 2>>), (3 * -1), ([a |-> 1, b |-> TRUE]).a), ((0 * -1) % ([a |-> 1]).a)) EXCEPT ![1] = (\A b6241 \in (DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2))) : ((\A b6242 \in 2..1 : TRUE) => (b6241 = b6241)))])
 ====
 
 (*--- recorded

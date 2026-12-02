@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08177 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE r \in [a : {}] : TRUE))[[a |-> ([b12647 \in {1} |-> TRUE])[(1 + -1)], b |-> [a |-> LET b12648 == 0 IN 2147483647, b |-> (SUBSET {1} = {1})]]])
+Test == PrintT(((CHOOSE r \in [a : {}] : TRUE))[[a |-> ([b12647 \in {1} |-> TRUE])[(1 + -1)], b |-> [a |-> LET b12648 == 0 IN 2147483647, b |-> ((SUBSET {1}) = {1})]]])
 ====
 
 (*--- recorded

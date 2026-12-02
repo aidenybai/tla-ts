@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08109 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SelectSeq(DOMAIN ((1 :> 2) @@ (1 :> 2)), LAMBDA e : e > 0) = [b12532 \in (Head(<<1>>) .. Cardinality(Nat)) |-> IF (TRUE <=> TRUE) THEN (CHOOSE b12533 \in {x \in 1..3 : x > 1} : TRUE) ELSE (b12532 - b12532)]))
+Test == PrintT((SelectSeq((DOMAIN ((1 :> 2) @@ (1 :> 2))), LAMBDA e : e > 0) = [b12532 \in (Head(<<1>>) .. Cardinality(Nat)) |-> IF (TRUE <=> TRUE) THEN (CHOOSE b12533 \in {x \in 1..3 : x > 1} : TRUE) ELSE (b12532 - b12532)]))
 ====
 
 (*--- recorded

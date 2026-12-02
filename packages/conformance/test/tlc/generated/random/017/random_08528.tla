@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08528 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (-((1 \div 3) \div {b13215 \in {} : TRUE})), b |-> ((CASE TRUE -> 3 [] OTHER -> 1 \in {b13216 \in {1} : <<>>}) \/ ((2147483647 - [x \in 1..2 |-> x]) = Cardinality(SUBSET {1})))])
+Test == PrintT([a |-> (-((1 \div 3) \div {b13215 \in {} : TRUE})), b |-> ((CASE TRUE -> 3 [] OTHER -> 1 \in {b13216 \in {1} : <<>>}) \/ ((2147483647 - [x \in 1..2 |-> x]) = Cardinality((SUBSET {1}))))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00185 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(<<Head(<<1, 2>>), Len(<<3, 1, 2>>)>>) + ((CHOOSE b296 \in (SUBSET {1} \cap 3) : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])) \div LET b297 == Len(<<5, 6>>) IN CASE TRUE -> 3 [] OTHER -> b297)))
+Test == PrintT((Len(<<Head(<<1, 2>>), Len(<<3, 1, 2>>)>>) + ((CHOOSE b296 \in ((SUBSET {1}) \cap 3) : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])) \div LET b297 == Len(<<5, 6>>) IN CASE TRUE -> 3 [] OTHER -> b297)))
 ====
 
 (*--- recorded

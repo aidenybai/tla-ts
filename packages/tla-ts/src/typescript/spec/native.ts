@@ -1,6 +1,13 @@
 import ts from "@typescript/typescript6";
 import { printCodeExpression } from "./code-tree";
 import { getNumber } from "./specialize";
+import { getPresent } from "../../get-present";
+import { TlaInvariantError } from "../../errors";
+
+const getIdentifierText = (node: ts.Node) => {
+  if (!ts.isIdentifier(node)) throw new TlaInvariantError("A name must be an identifier");
+  return node.text;
+};
 
 const METHODS = new Set(["push", "pop", "shift", "includes", "has", "add", "delete", "get", "set"]);
 const MUTATORS = new Set(["push", "pop", "shift", "add", "delete", "set"]);
@@ -415,7 +422,7 @@ export const getNativeFunctions = (
     const params = [fresh("p"), fresh("p")];
     const locals = new Map(scope.locals);
     for (const [index, parameter] of node.parameters.entries())
-      locals.set((parameter.name as ts.Identifier).text, params[index]);
+      locals.set(getIdentifierText(parameter.name), params[index]);
     const inner = { ...scope, locals };
     const state = { isPure: true, isFresh: true };
     const body = ts.isBlock(node.body)
@@ -475,7 +482,7 @@ export const getNativeFunctions = (
     padded: string[],
     scope: Scope,
   ): Value | undefined => {
-    const twin = getTwin((node.expression as ts.Identifier).text);
+    const twin = getTwin(getIdentifierText(node.expression));
     if (twin === undefined) return undefined;
     const lets: string[] = [];
     const bails: string[] = [];
@@ -527,7 +534,7 @@ export const getNativeFunctions = (
   const compileCall = (node: ts.CallExpression, scope: Scope): Value | undefined => {
     const callee = getCallee(node.expression, scope);
     if (callee !== undefined) {
-      const functionNode = functions.get((node.expression as ts.Identifier).text);
+      const functionNode = functions.get(getIdentifierText(node.expression));
       const values = node.arguments.map((argument, index) =>
         ts.isObjectLiteralExpression(argument) &&
         functionNode !== undefined &&
@@ -1067,12 +1074,12 @@ export const getNativeFunctions = (
       const held = new Set(scope.fresh);
       const lines: string[] = [];
       for (const declaration of declarations) {
-        const initializer = declaration.initializer as ts.Expression;
+        const initializer = getPresent(declaration.initializer);
         const inner = { ...scope, locals };
         const value = compileExpression(initializer, inner);
         if (value === undefined) return undefined;
         const name = fresh("l");
-        const text = (declaration.name as ts.Identifier).text;
+        const text = getIdentifierText(declaration.name);
         const path = value.isFresh ? undefined : getPath(initializer, inner);
         const isHeld =
           value.isFresh ||
@@ -1140,8 +1147,9 @@ export const getNativeFunctions = (
       const local = ts.isIdentifier(node.right) ? scope.locals.get(node.right.text) : undefined;
       const isGiven =
         local !== undefined &&
+        ts.isIdentifier(node.right) &&
         scope.fresh.has(local) &&
-        !isReadAfter(scope.body, node.getEnd(), (node.right as ts.Identifier).text);
+        !isReadAfter(scope.body, node.getEnd(), node.right.text);
       const owned = value.isFresh || isGiven ? value.text : `LOwn(${value.text})`;
       if (ts.isIdentifier(target)) {
         if (!isBinding(target.text, scope) || !mutable.has(target.text)) return undefined;
@@ -1405,7 +1413,7 @@ export const getNativeFunctions = (
     const params = functionNode.parameters.map(() => fresh("pp"));
     const locals = new Map(
       functionNode.parameters.map((parameter, index) => [
-        (parameter.name as ts.Identifier).text,
+        getIdentifierText(parameter.name),
         params[index],
       ]),
     );
@@ -1517,9 +1525,7 @@ export const getNativeFunctions = (
     const formals = functionNode.parameters.map((_parameter, index) =>
       (fields[index] ?? [undefined]).map(() => fresh("p")),
     );
-    const names = functionNode.parameters.map(
-      (parameter) => (parameter.name as ts.Identifier).text,
-    );
+    const names = functionNode.parameters.map((parameter) => getIdentifierText(parameter.name));
     const scope: Scope = {
       m: "m",
       w: "w",
@@ -1601,7 +1607,7 @@ export const getNativeFunctions = (
       fresh: new Set(),
       locals: new Map(
         functionNode.parameters.map((parameter, index) => [
-          (parameter.name as ts.Identifier).text,
+          getIdentifierText(parameter.name),
           params[index],
         ]),
       ),

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09880 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + ((CHOOSE b15356 \in {b15357 : b15357 \in SUBSET {1}} : ({1} = {1, 2})) * (LET b15358 == 2 IN 7 * (3 \div [a |-> 1, b |-> TRUE])))])
+Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + ((CHOOSE b15356 \in {b15357 : b15357 \in (SUBSET {1})} : ({1} = {1, 2})) * (LET b15358 == 2 IN 7 * (3 \div [a |-> 1, b |-> TRUE])))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04027 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SortSeq(SubSeq([<<1, 2>> EXCEPT ![1] = 2147483647], (7 \div -1), (CHOOSE b6326 \in {} : FALSE)), LAMBDA p, q : p < q), (CHOOSE b6327 \in [b6328 \in UNION {SUBSET {1}, Nat} |-> Len(<<1>>)] : ({b6329 : b6329 \in {2, 1, 3}} \subseteq DOMAIN <<5, 6>>))))
+Test == PrintT(Append(SortSeq(SubSeq([<<1, 2>> EXCEPT ![1] = 2147483647], (7 \div -1), (CHOOSE b6326 \in {} : FALSE)), LAMBDA p, q : p < q), (CHOOSE b6327 \in [b6328 \in (UNION {(SUBSET {1}), Nat}) |-> Len(<<1>>)] : ({b6329 : b6329 \in {2, 1, 3}} \subseteq (DOMAIN <<5, 6>>)))))
 ====
 
 (*--- recorded

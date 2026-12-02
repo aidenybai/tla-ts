@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_union__record_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) :> ([a |-> [b |-> <<1>>]]))
+Test == PrintT(((UNION {{1}, {2}})) :> ([a |-> [b |-> <<1>>]]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({1, 2} :> [a |-> [b |-> <<1>>]])"
+  transcript: '| ({1, 2} :> [a |-> [b |-> <<1>>]])'
 ---*)

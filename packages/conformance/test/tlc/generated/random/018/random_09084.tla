@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09084 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Head(Tail(Append(<<3, 1, 2>>, 2147483647))), b |-> ((CASE TRUE -> 7 [] OTHER -> 1..3 \div (FALSE /\ FALSE)) \in DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2)))])
+Test == PrintT([a |-> Head(Tail(Append(<<3, 1, 2>>, 2147483647))), b |-> ((CASE TRUE -> 7 [] OTHER -> 1..3 \div (FALSE /\ FALSE)) \in (DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2))))])
 ====
 
 (*--- recorded

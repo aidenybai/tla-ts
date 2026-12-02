@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE if_condition_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF SUBSET {1, 2} THEN 1 ELSE 2)
+Test == PrintT(IF (SUBSET {1, 2}) THEN 1 ELSE 2)
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module if_condition_subset failed.
     A non-boolean expression (a set of the form SUBSET S) was used as the condition of an IF.
-    line 14, col 16 to line 14, col 45 of module if_condition_subset
+    line 14, col 16 to line 14, col 47 of module if_condition_subset
 ---*)

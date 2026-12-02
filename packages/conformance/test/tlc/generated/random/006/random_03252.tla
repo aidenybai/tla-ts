@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03252 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ((~(\A b5172 \in {2, 1, 3} : TRUE)) <=> (({1} \ 2..1) = ({} \ 1))) -> (IF ({1, 2} = 0) THEN Cardinality({1, 2}) ELSE (3 * -1) - ((--1) + (7 \div 3))) [] OTHER -> (Cardinality(DOMAIN <<5, 6>>) % (-(3 + 7))))
+Test == PrintT(CASE ((~(\A b5172 \in {2, 1, 3} : TRUE)) <=> (({1} \ 2..1) = ({} \ 1))) -> (IF ({1, 2} = 0) THEN Cardinality({1, 2}) ELSE (3 * -1) - ((--1) + (7 \div 3))) [] OTHER -> (Cardinality((DOMAIN <<5, 6>>)) % (-(3 + 7))))
 ====
 
 (*--- recorded

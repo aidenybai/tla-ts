@@ -44,6 +44,7 @@ import { ObjMap } from "./hashtable";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { RewriterTpl } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 interface BinDef {
   x: number;
@@ -255,7 +256,7 @@ class PurifyRewriter extends RewriterTpl {
     const processed = this.state.appToFresh.get(expr);
     if (processed !== undefined) return processed;
     this.processIdiv(decl, args);
-    return this.state.appToFresh.get(expr) as number;
+    return getPresent(this.state.appToFresh.get(expr));
   }
 
   private processToInt(decl: number, args: number[]) {

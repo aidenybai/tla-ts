@@ -27,7 +27,8 @@ import {
 } from "./lp/dep-intervals";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DependentExprState, finishSimplifier } from "./dependent-expr-state";
 

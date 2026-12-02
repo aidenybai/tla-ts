@@ -372,9 +372,15 @@ export const putArgConstraint = (constraints: Map<string, number>, key: string, 
   constraints.set(key, Math.max(level, constraints.get(key) ?? 0));
 
 const mergeConstraints = (data: LevelData, part: LevelData) => {
-  for (const [key, value] of part.constraints) putConstraint(data.constraints, key, value);
-  for (const [key, value] of part.argConstraints) putArgConstraint(data.argConstraints, key, value);
-  for (const [key, parameter] of part.argParams) data.argParams.set(key, parameter);
+  for (const entry of part.constraints) {
+    putConstraint(data.constraints, entry[0], entry[1]);
+  }
+  for (const entry of part.argConstraints) {
+    putArgConstraint(data.argConstraints, entry[0], entry[1]);
+  }
+  for (const entry of part.argParams) {
+    data.argParams.set(entry[0], entry[1]);
+  }
 };
 
 const createSignature = (
@@ -581,15 +587,19 @@ const toOperatorLevels = (name: string, formals: OperatorParam[], data: LevelDat
   for (const param of data.params) {
     if (!hasFormal(formals, param)) levels.params.add(param);
   }
-  for (const [key, value] of data.constraints) {
-    if (!hasFormal(formals, key)) levels.constraints.set(key, value);
+  for (const entry of data.constraints) {
+    const key = entry[0];
+    if (!hasFormal(formals, key)) levels.constraints.set(key, entry[1]);
   }
-  for (const [key, value] of data.argConstraints) {
-    if (!hasFormal(formals, parseArgumentKey(key).operator)) levels.argConstraints.set(key, value);
+  for (const entry of data.argConstraints) {
+    const key = entry[0];
+    if (!hasFormal(formals, parseArgumentKey(key).operator))
+      levels.argConstraints.set(key, entry[1]);
   }
-  for (const [key, parameter] of data.argParams) {
+  for (const entry of data.argParams) {
+    const parameter = entry[1];
     if (!hasFormal(formals, parameter.operator) || !hasFormal(formals, parameter.param)) {
-      levels.argParams.set(key, parameter);
+      levels.argParams.set(entry[0], parameter);
     }
   }
   return levels;
@@ -835,15 +845,15 @@ export const createLevelAnalyzer = (context: LevelContext) => {
 
   const localizeParams = <Params extends ReadonlySet<string>>(params: Params, scope: Scope) => {
     let local: Set<string> | undefined;
-    params.forEach((param) => {
+    for (const param of params) {
       const foreign = foreignParams.get(param);
-      if (foreign === undefined) return;
+      if (foreign === undefined) continue;
       const entry = scope.get(foreign.name);
-      if (entry?.kind !== "Formal" || entry.binder !== foreign.binder) return;
+      if (entry?.kind !== "Formal" || entry.binder !== foreign.binder) continue;
       local ??= new Set(params);
       local.delete(param);
       local.add(foreign.name);
-    });
+    }
     return local ?? params;
   };
 
@@ -1096,14 +1106,19 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     }
     data.requiredLeibnizArgs = requiredLeibnizArgs ?? NO_REQUIRED_LEIBNIZ_ARGS;
 
-    for (const [key, value] of operator.constraints) putConstraint(data.constraints, key, value);
+    for (const entry of operator.constraints) {
+      putConstraint(data.constraints, entry[0], entry[1]);
+    }
     for (const operand of operands) {
-      for (const [key, value] of operand.data.constraints) {
-        if (!isBound(key)) putConstraint(data.constraints, key, value);
+      for (const entry of operand.data.constraints) {
+        const key = entry[0];
+        if (!isBound(key)) putConstraint(data.constraints, key, entry[1]);
       }
     }
     for (const range of ranges) {
-      for (const [key, value] of range.constraints) putConstraint(data.constraints, key, value);
+      for (const entry of range.constraints) {
+        putConstraint(data.constraints, entry[0], entry[1]);
+      }
     }
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index];
@@ -1121,7 +1136,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       for (let otherIndex = 0; otherIndex < operands.length; otherIndex++) {
         const other = operands[otherIndex];
         {
-          for (const [argumentIndex, _formal] of argument.formals.entries()) {
+          for (let argumentIndex = 0; argumentIndex < argument.formals.length; argumentIndex++) {
             if (!hasCondition(operandIndex, otherIndex, argumentIndex)) continue;
             for (const param of other.data.params)
               putConstraint(data.constraints, param, getMaxLevel(argument, argumentIndex));
@@ -1146,7 +1161,9 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       ...ranges.map((range) => range.argConstraints),
     ];
     for (const constraints of argConstraints) {
-      for (const [key, value] of constraints) putArgConstraint(data.argConstraints, key, value);
+      for (const entry of constraints) {
+        putArgConstraint(data.argConstraints, entry[0], entry[1]);
+      }
     }
     for (let operandIndex = 0; operandIndex < operands.length; operandIndex++) {
       const operand = operands[operandIndex];
@@ -1186,19 +1203,23 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     }
 
     for (const operand of operands) {
-      for (const [key, parameter] of operand.data.argParams) {
-        if (!isBound(parameter.param)) data.argParams.set(key, parameter);
+      for (const entry of operand.data.argParams) {
+        const parameter = entry[1];
+        if (!isBound(parameter.param)) data.argParams.set(entry[0], parameter);
       }
     }
     for (const range of ranges) {
-      for (const [key, parameter] of range.argParams) data.argParams.set(key, parameter);
+      for (const entry of range.argParams) {
+        data.argParams.set(entry[0], entry[1]);
+      }
     }
-    for (const [key, parameter] of operator.argParams) {
+    for (const entry of operator.argParams) {
+      const parameter = entry[1];
       const argument = getOperand(parameter.operator);
       if (!argument) {
         const value = getOperand(parameter.param);
         if (!value) {
-          data.argParams.set(key, parameter);
+          data.argParams.set(entry[0], parameter);
           continue;
         }
         for (const param of value.data.params)
@@ -1586,7 +1607,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         const operands: Operand[] = [];
         let prefixLevel = CONSTANT_LEVEL;
         let isPrefixMixed = false;
-        for (const [index, operand] of expression.operands.entries()) {
+        for (let index = 0; index < expression.operands.length; index++) {
+          const operand = expression.operands[index];
           const analyzed = toOperand(operand, scope);
           operands.push(analyzed);
           const levels = [prefixLevel, analyzed.data.level];
@@ -1916,8 +1938,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       for (const param of body.appliedParams ?? body.params) {
         if (!operands.has(param)) applied.add(param);
       }
-      for (const [param, operand] of operands) {
-        if (isBodyApplied(param)) addOperandAppliedParams(applied, operand);
+      for (const entry of operands) {
+        if (isBodyApplied(entry[0])) addOperandAppliedParams(applied, entry[1]);
       }
       data.appliedParams = applied;
     }
@@ -1944,14 +1966,15 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       undefined,
       [...body.requiredLeibnizArgs].filter((required) => !operands.has(required.param)),
     );
-    for (const [constant, operand] of operands) {
+    for (const entry of operands) {
+      const operand = entry[1];
       requiredLeibnizArgs = addRequiredLeibnizArgs(
         requiredLeibnizArgs,
         operand.data.requiredLeibnizArgs.values(),
       );
       requiredLeibnizArgs = addRequiredLeibnizArgs(
         requiredLeibnizArgs,
-        getSubstitutedLeibnizArgs(module, getKeyName(constant), operand),
+        getSubstitutedLeibnizArgs(module, getKeyName(entry[0]), operand),
       );
     }
     data.requiredLeibnizArgs = requiredLeibnizArgs ?? NO_REQUIRED_LEIBNIZ_ARGS;
@@ -1979,15 +2002,18 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     for (const operand of operands.values()) mergeConstraints(substituted, operand.data);
     const isParam = (name: string) => innerSubstitutes.params.some((param) => param.name === name);
     const data = createData();
-    for (const [name, level] of substituted.constraints) {
-      if (!isParam(name)) data.constraints.set(name, level);
+    for (const entry of substituted.constraints) {
+      const name = entry[0];
+      if (!isParam(name)) data.constraints.set(name, entry[1]);
     }
-    for (const [key, level] of substituted.argConstraints) {
-      if (!isParam(parseArgumentKey(key).operator)) data.argConstraints.set(key, level);
+    for (const entry of substituted.argConstraints) {
+      const key = entry[0];
+      if (!isParam(parseArgumentKey(key).operator)) data.argConstraints.set(key, entry[1]);
     }
-    for (const [key, parameter] of substituted.argParams) {
+    for (const entry of substituted.argParams) {
+      const parameter = entry[1];
       if (!isParam(parameter.operator) && !isParam(parameter.param)) {
-        data.argParams.set(key, parameter);
+        data.argParams.set(entry[0], parameter);
       }
     }
     return data;
@@ -2306,16 +2332,18 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       const calleeApplied =
         callee.appliedParams === undefined ? params : getBits(callee.appliedParams, callee.formals);
       if (params === undefined || calleeApplied === undefined) return undefined;
-      for (const [name, level] of callee.constraints) {
+      for (const entry of callee.constraints) {
+        const name = entry[0];
         const bit = isShadowed(name) ? undefined : getBit(name);
         if (bit === undefined) return undefined;
-        constrain(1 << bit, level);
+        constrain(1 << bit, entry[1]);
       }
       if (!addAllParams(callee.allParams) || !addNonLeibnizParams(callee.nonLeibnizParams)) {
         return undefined;
       }
-      for (const [key, level] of callee.argConstraints)
-        putArgConstraint(argConstraints, key, level);
+      for (const entry of callee.argConstraints) {
+        putArgConstraint(argConstraints, entry[0], entry[1]);
+      }
       let isApplying = callee.appliedParams !== undefined || rangeApplied !== undefined;
       let appliedParams = calleeApplied | (rangeApplied ?? rangeParams);
       const operands: number[] | undefined = callee.argParams.size > 0 ? [] : undefined;
@@ -2331,7 +2359,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         operands?.push(operand);
       }
       if (operands !== undefined) {
-        for (const [key, parameter] of callee.argParams) {
+        for (const entry of callee.argParams) {
+          const parameter = entry[1];
           let position = -1;
           for (let index = 0; index < callee.formals.length && position === -1; index++) {
             if (callee.formals[index].name === parameter.param) position = index;
@@ -2346,7 +2375,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
           if (hasFormal(callee.formals, parameter.operator)) continue;
           if (position === -1) {
             if (isShadowed(parameter.param)) return undefined;
-            argParams.set(key, parameter);
+            argParams.set(entry[0], parameter);
             continue;
           }
           for (let rest = operands[position]; rest !== 0; rest &= rest - 1) {
@@ -2619,9 +2648,9 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     const body = walk(definition.body, undefined);
     if (body === undefined) return undefined;
     const constraints = new Map<string, number>();
-    names.forEach((name, bit) => {
+    for (const [bit, name] of names.entries()) {
       if ((constrained & (1 << bit)) !== 0) constraints.set(name, maxima[bit]);
-    });
+    }
     const getNames = (bitset: number) => {
       const named = new Set<string>();
       for (let bit = 0; bit < names.length; bit++) {
@@ -2787,8 +2816,9 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         continue;
       }
       const appliedParams = new Set(stored.formals.map((formal) => formal.name));
-      for (const [name, entries] of bindings) {
-        if (entries.includes(member.scope.get(name))) appliedParams.add(name);
+      for (const entry of bindings) {
+        const name = entry[0];
+        if (entry[1].includes(member.scope.get(name))) appliedParams.add(name);
       }
       definitionLevels.set(member.definition, { ...stored, appliedParams });
     }
@@ -2871,7 +2901,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
         staleDefinitions.add(member.definition);
       }
     }
-    members.forEach(recheck);
+    for (const member of members) recheck(member);
     setSectionAppliedParams(members);
   };
 
@@ -3144,7 +3174,7 @@ export const addRecursiveSections = (
     getInstanceSymbols,
   );
   for (const section of sections)
-    section.members.forEach((member) => recursiveSections.set(member.definition, section.members));
+    for (const member of section.members) recursiveSections.set(member.definition, section.members);
   return sections;
 };
 

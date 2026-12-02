@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03777 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((DOMAIN (1 :> 2) \cup {2, 2147483647}) \ (Cardinality({x \in 1..3 : x > 1}) .. IF FALSE THEN 2147483647 ELSE 1)), [[[[a |-> 1] EXCEPT !.a = 2] EXCEPT !.a = Cardinality(TRUE)] EXCEPT !.a = @ + Len(<<1, 0>>)]})
+Test == PrintT((UNION {(((DOMAIN (1 :> 2)) \cup {2, 2147483647}) \ (Cardinality({x \in 1..3 : x > 1}) .. IF FALSE THEN 2147483647 ELSE 1)), [[[[a |-> 1] EXCEPT !.a = 2] EXCEPT !.a = Cardinality(TRUE)] EXCEPT !.a = @ + Len(<<1, 0>>)]}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02879 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4564 \in UNION {((Nat \cup 2..1) \cap ({1} \ {2, 1, 3})), (CHOOSE r \in [a : {1}] : TRUE)} |-> (CHOOSE b4565 \in UNION {(2147483647 .. b4564), ({1} \ 2..1)} : ({1, b4565} = (1..3 \cup {1, 2})))])
+Test == PrintT([b4564 \in (UNION {((Nat \cup 2..1) \cap ({1} \ {2, 1, 3})), (CHOOSE r \in [a : {1}] : TRUE)}) |-> (CHOOSE b4565 \in (UNION {(2147483647 .. b4564), ({1} \ 2..1)}) : ({1, b4565} = (1..3 \cup {1, 2})))])
 ====
 
 (*--- recorded

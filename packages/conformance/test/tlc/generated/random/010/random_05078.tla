@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05078 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b7903 \in UNION {{(b7904 \div b7904) : b7904 \in DOMAIN <<5, 6>>}, ({1 : b7905 \in 2..1} \cup (Nat \cup 2..1))} |-> (((<<5, 6>> @@ [x \in 1..2 |-> x]) % (CHOOSE b7906 \in Nat : TRUE)) \div ((1 - 2147483647) - (b7903 \div [a |-> 1])))])
+Test == PrintT([b7903 \in (UNION {{(b7904 \div b7904) : b7904 \in (DOMAIN <<5, 6>>)}, ({1 : b7905 \in 2..1} \cup (Nat \cup 2..1))}) |-> (((<<5, 6>> @@ [x \in 1..2 |-> x]) % (CHOOSE b7906 \in Nat : TRUE)) \div ((1 - 2147483647) - (b7903 \div [a |-> 1])))])
 ====
 
 (*--- recorded

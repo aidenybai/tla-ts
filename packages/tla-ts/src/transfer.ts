@@ -14,6 +14,7 @@ import {
   type LazyFunctionValue,
   setFunctionClass,
   type Value,
+  type ObjectValue,
 } from "./values";
 
 const FALSE_TAG = 0;
@@ -242,6 +243,11 @@ export const createStateEncoder = (): StateEncoder => {
   };
 };
 
+const isInt32Array = (object: object) => object instanceof Int32Array;
+
+const isObjectValue = (object: object): object is ObjectValue =>
+  !Array.isArray(object) && !isInt32Array(object);
+
 export const createStateDecoder =
   (width: number) =>
   (
@@ -254,6 +260,7 @@ export const createStateDecoder =
     let cursor = 0;
     let objects: object[] = [];
     const readObject = <Read extends object>(
+      isRead: (object: object) => object is Read,
       read: (keep: <Made extends Read>(made: Made) => Made) => Read,
     ): Read => {
       const tag = words[cursor];
@@ -263,8 +270,9 @@ export const createStateDecoder =
         if (object === undefined) {
           throw new TlaError("A state written against a base was read without it.");
         }
-        // HACK: the writer numbered an object of the kind it writes in this place.
-        return object as Read;
+        if (!isRead(object))
+          throw new TlaError("A state refers to an object of another kind than it holds there.");
+        return object;
       }
       const slot = objects.push(PENDING) - 1;
       return read((made) => {
@@ -273,7 +281,7 @@ export const createStateDecoder =
       });
     };
     const readList = <Item>(readItem: () => Item): Item[] =>
-      readObject<Item[]>((keep) => {
+      readObject<Item[]>(Array.isArray, (keep) => {
         const length = words[cursor + 1];
         cursor += 2;
         const list: Item[] = keep([]);
@@ -285,7 +293,7 @@ export const createStateDecoder =
         cursor++;
         return undefined;
       }
-      return readObject<Int32Array>((keep) => {
+      return readObject<Int32Array>(isInt32Array, (keep) => {
         const length = words[cursor + 1];
         cursor += 2 + length;
         return keep(words.slice(cursor - length, cursor));
@@ -296,7 +304,7 @@ export const createStateDecoder =
         cursor++;
         return undefined;
       }
-      return readObject<number[]>((keep) => {
+      return readObject<number[]>(Array.isArray, (keep) => {
         const length = words[cursor + 1];
         cursor += 2 + length;
         return keep(Array.from(words.subarray(cursor - length, cursor)));
@@ -367,7 +375,7 @@ export const createStateDecoder =
       return page;
     };
     const decodeObject = (tag: number) =>
-      readObject<Exclude<Value, boolean | number | string>>((keep) => {
+      readObject<ObjectValue>(isObjectValue, (keep) => {
         cursor++;
         if (tag === SET_TAG) {
           const set = keep(createSortedSet([]));

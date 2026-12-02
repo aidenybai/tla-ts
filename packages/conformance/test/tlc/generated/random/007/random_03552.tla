@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03552 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2] % LET b5618 == 2 IN <<1, 2>>) \in UNION {(Nat \ 2..1), (2..1 \subseteq {})})))
+Test == PrintT((~(([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2] % LET b5618 == 2 IN <<1, 2>>) \in (UNION {(Nat \ 2..1), (2..1 \subseteq {})}))))
 ====
 
 (*--- recorded

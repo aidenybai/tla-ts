@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06210 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {DOMAIN (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE), {(0 + 7) : b9563 \in {2 : b9564 \in 1..3}}}, ((({1, 2} \ {}) \cap {b9565 : b9565 \in {1, 2}}) \cap (~(TRUE /\ TRUE)))})
+Test == PrintT((UNION {(UNION {(DOMAIN (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE)), {(0 + 7) : b9563 \in {2 : b9564 \in 1..3}}}), ((({1, 2} \ {}) \cap {b9565 : b9565 \in {1, 2}}) \cap (~(TRUE /\ TRUE)))}))
 ====
 
 (*--- recorded

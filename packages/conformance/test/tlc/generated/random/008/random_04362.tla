@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04362 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b6876 \in (Head(<<3, 1, 2>>) .. Cardinality(Nat)) |-> ((7 \div 7) % CASE FALSE -> b6876 [] OTHER -> b6876)])
+Test == PrintT((DOMAIN [b6876 \in (Head(<<3, 1, 2>>) .. Cardinality(Nat)) |-> ((7 \div 7) % CASE FALSE -> b6876 [] OTHER -> b6876)]))
 ====
 
 (*--- recorded

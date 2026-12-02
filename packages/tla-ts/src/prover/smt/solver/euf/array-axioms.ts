@@ -23,6 +23,7 @@ import {
   STATE_NEW,
 } from "./array-internalize";
 import type { Enode } from "./egraph";
+import { getPresent } from "../../../../get-present";
 
 interface Reach {
   readonly root: Enode;
@@ -69,7 +70,7 @@ export abstract class ArrayAxioms extends ArrayInternalize {
       case KIND_DEFAULT:
         return this.assertDefault(record);
       case KIND_EXTENSIONALITY:
-        return this.assertExtensionality(record.node.owner, (record.select as Enode).owner);
+        return this.assertExtensionality(record.node.owner, getPresent(record.select).owner);
       case KIND_CONGRUENCE:
         throw new SmtUnsupportedError("sat.euf array lambdas");
     }
@@ -86,9 +87,9 @@ export abstract class ArrayAxioms extends ArrayInternalize {
 
   private assertSelect(index: number, record: AxiomRecord) {
     const child = record.node.owner;
-    const select = (record.select as Enode).owner;
+    const select = getPresent(record.select).owner;
     const isDelaying =
-      (record.select as Enode).getArg(0).root !== record.node.root &&
+      getPresent(record.select).getArg(0).root !== record.node.root &&
       record.state !== STATE_DELAYED &&
       this.isDelayEnabled;
     if (isDelaying) {
@@ -115,7 +116,7 @@ export abstract class ArrayAxioms extends ArrayInternalize {
     const select = this.mkSelect([store, ...args.slice(1, -1)]);
     return this.propagateAxiomEq(
       this.eInternalize(select),
-      this.expr2enode(args[args.length - 1]) as Enode,
+      getPresent(this.expr2enode(args[args.length - 1])),
       [],
     );
   }
@@ -128,8 +129,8 @@ export abstract class ArrayAxioms extends ArrayInternalize {
     let hasDiff = false;
     for (let index = 1; index < numArgs; index++)
       hasDiff ||=
-        (this.expr2enode(selectArgs[index]) as Enode).root !==
-        (this.expr2enode(storeArgs[index]) as Enode).root;
+        getPresent(this.expr2enode(selectArgs[index])).root !==
+        getPresent(this.expr2enode(storeArgs[index])).root;
     if (!hasDiff) return false;
     const indices = selectArgs.slice(1);
     const firstSelect = this.mkSelect([store, ...indices]);
@@ -168,7 +169,7 @@ export abstract class ArrayAxioms extends ArrayInternalize {
     const constSelect = this.mkSelect([constArray, ...this.getAppArgs(select).slice(1)]);
     return this.propagateAxiomEq(
       this.eInternalize(constSelect),
-      this.expr2enode(value) as Enode,
+      getPresent(this.expr2enode(value)),
       [],
     );
   }
@@ -224,7 +225,7 @@ export abstract class ArrayAxioms extends ArrayInternalize {
   private assertDefaultConstAxiom(constArray: number) {
     const value = this.manager.getArg(constArray, 0);
     return this.propagateAxiomEq(
-      this.expr2enode(value) as Enode,
+      getPresent(this.expr2enode(value)),
       this.eInternalize(this.mkDefault(constArray)),
       [],
     );
@@ -439,7 +440,7 @@ export abstract class ArrayAxioms extends ArrayInternalize {
       if (first !== second) eqs.push([first, second]);
     };
     const addIndices = (inputPath: Reach, indices: Enode[], eqs: [Enode, Enode][]) => {
-      for (let path = inputPath; path.store !== null; path = path.parent as Reach) {
+      for (let path = inputPath; path.store !== null; path = getPresent(path.parent)) {
         const store = path.store;
         const old = indices.find((index) => isSameIndex(store, index));
         if (old === undefined) {
@@ -454,8 +455,8 @@ export abstract class ArrayAxioms extends ArrayInternalize {
       let initial = inputPath;
       while (initial.parent !== null) initial = initial.parent;
       addEq(constArray, initial.root, eqs);
-      for (let path = inputPath; path.store !== null; path = path.parent as Reach) {
-        addEq(path.store.getArg(0), (path.parent as Reach).root, eqs);
+      for (let path = inputPath; path.store !== null; path = getPresent(path.parent)) {
+        addEq(path.store.getArg(0), getPresent(path.parent).root, eqs);
         addEq(path.store, path.root, eqs);
       }
     };

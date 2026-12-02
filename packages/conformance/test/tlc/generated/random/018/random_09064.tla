@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09064 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({{b14090 \in {IF FALSE THEN b14089 ELSE -1, CASE FALSE -> -1 [] OTHER -> <<>>} : ((\A b14091 \in {x \in 1..3 : x > 1} : FALSE) /\ (SUBSET {1} \cap Nat))} : b14089 \in CASE ((2 .. FALSE) \subseteq (7 .. 0)) -> (-(1 * 2147483647)) [] OTHER -> (Len(<<3, 1, 2>>) + LET b14092 == 2147483647 IN b14092)})
+Test == PrintT({{b14090 \in {IF FALSE THEN b14089 ELSE -1, CASE FALSE -> -1 [] OTHER -> <<>>} : ((\A b14091 \in {x \in 1..3 : x > 1} : FALSE) /\ ((SUBSET {1}) \cap Nat))} : b14089 \in CASE ((2 .. FALSE) \subseteq (7 .. 0)) -> (-(1 * 2147483647)) [] OTHER -> (Len(<<3, 1, 2>>) + LET b14092 == 2147483647 IN b14092)})
 ====
 
 (*--- recorded

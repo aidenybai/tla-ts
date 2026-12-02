@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01096 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-1 .. 0) = UNION {Nat, 1..3}) \/ (<<-1, 2>> = [[x \in Nat |-> x + 1] EXCEPT ![2] = 2147483647])) <=> (DOMAIN (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE) \subseteq ({b1746 \in {} : FALSE} \cap ({1, 2} \cap 2..1)))))
+Test == PrintT(((((-1 .. 0) = (UNION {Nat, 1..3})) \/ (<<-1, 2>> = [[x \in Nat |-> x + 1] EXCEPT ![2] = 2147483647])) <=> ((DOMAIN (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE)) \subseteq ({b1746 \in {} : FALSE} \cap ({1, 2} \cap 2..1)))))
 ====
 
 (*--- recorded

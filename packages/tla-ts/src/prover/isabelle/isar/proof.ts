@@ -1,5 +1,5 @@
 import { TlaIsabelleError } from "../../../errors";
-import { compIncr, forallIntrVars, protectD, protectI, revcutRl } from "../pure/drule";
+import { protectD, protectI } from "../pure/drule";
 import { conclude } from "../pure/goal";
 import type { Limits } from "../pure/interrupt";
 import { isProtected, stripAssumsConcl, stripParams } from "../pure/logic";
@@ -15,7 +15,7 @@ import {
 } from "../pure/seq";
 import { normHhf } from "../pure/simplifier";
 import { eresolveTac, resolveTac } from "../pure/tactic";
-import { every, subgoal, thenGoal, type GoalTactic, type Tactic } from "../pure/tactical";
+import { subgoal, thenGoal, type GoalTactic, type Tactic } from "../pure/tactical";
 import { aconv, existsSubterm, mkAbs, mkFree, mkVar, propT, type Term } from "../pure/term";
 import { bicompose, incrIndexesThm, instantiate, nprems, type Thm } from "../pure/thm";
 import {
@@ -42,9 +42,6 @@ import type { AttributeSource, FixedVariable, MethodText, StatementPart } from "
 
 const initGoal = (prop: Term) =>
   instantiate([{ variable: mkVar("A", 0, propT), term: prop }], protectI);
-
-export const insertTac = (limits: Limits, facts: readonly Thm[], index: number): Tactic =>
-  every(facts.map((fact) => resolveTac(limits, [compIncr(forallIntrVars(fact), revcutRl)])(index)));
 
 type Mode = "forward" | "chain" | "backward";
 

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03353 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b5324 \in (((Nat \cap Nat) \cap {b5325 \in {x \in 1..3 : x > 1} : TRUE}) \cup UNION {UNION {{2, 1, 3}, <<>>}, {2147483647 : b5326 \in {x \in 1..3 : x > 1}}}) : (\E b5327 \in ((b5324 < 3) \cup {b5324, b5324}) : ((SUBSET {1} \cup {2, 1, 3}) = ({x \in 1..3 : x > 1} \ 1..3)))))
+Test == PrintT((CHOOSE b5324 \in (((Nat \cap Nat) \cap {b5325 \in {x \in 1..3 : x > 1} : TRUE}) \cup (UNION {(UNION {{2, 1, 3}, <<>>}), {2147483647 : b5326 \in {x \in 1..3 : x > 1}}})) : (\E b5327 \in ((b5324 < 3) \cup {b5324, b5324}) : (((SUBSET {1}) \cup {2, 1, 3}) = ({x \in 1..3 : x > 1} \ 1..3)))))
 ====
 
 (*--- recorded

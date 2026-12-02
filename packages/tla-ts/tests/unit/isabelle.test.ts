@@ -36,7 +36,7 @@ describe("decideIsabelle gives Isabelle's verdict on tlapm's theories", () => {
   // tlapm's isabelle/examples/Allocator.thy.
   it("checks the definitions and structured proofs of Allocator", () => {
     expect(decide(readTheory("Allocator"))).toBe("unsat");
-  }, 30_000);
+  });
 
   it("answers unknown for a theory tlapm stopped writing partway", () => {
     expect(decide(readTheory("Level_test-1"))).toBe("unknown");
@@ -44,7 +44,7 @@ describe("decideIsabelle gives Isabelle's verdict on tlapm's theories", () => {
 
   it("answers unknown when the simplifier runs out of stack", () => {
     expect(decide(readTheory("Paxos-109"))).toBe("unknown");
-  }, 30_000);
+  });
 });
 
 describe("the simplifier", () => {
@@ -99,7 +99,7 @@ describe("decideIsabelle doesn't prove what doesn't follow", () => {
       .replace(simpleCase, simpleCase.replace("False", "True"))
       .replace(otherCase, otherCase.replace("True", "False"));
     expect(decide(swapped)).toBe("unknown");
-  }, 30_000);
+  });
 
   const falseGoal = readTheory("function_except_tuple_soundness_gh201_test-1").replace(
     /^assumes .*\n/m,

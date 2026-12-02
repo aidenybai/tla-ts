@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_union__int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) @@ ((-2147483647 - 1)))
+Test == PrintT(((UNION {{1}, {2}})) @@ ((-2147483647 - 1)))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02374 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head(<<7, -1>>) < (-Cardinality(Nat))) \/ (~(\E b3760 \in UNION {Nat, {1, 2}} : [[a |-> 1] EXCEPT !.a = @ + [a |-> 1, b |-> TRUE]]))))
+Test == PrintT(((Head(<<7, -1>>) < (-Cardinality(Nat))) \/ (~(\E b3760 \in (UNION {Nat, {1, 2}}) : [[a |-> 1] EXCEPT !.a = @ + [a |-> 1, b |-> TRUE]]))))
 ====
 
 (*--- recorded

@@ -10,7 +10,8 @@ import {
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { isEmptySeq, mkEmptySeq } from "./seq-decl-plugin";
 import { LIVE_FAILURE_NONE, LiveStates } from "./seq-regex-live";
 import {
@@ -34,6 +35,7 @@ import {
   VIEW_FAILURE_STATE_EXPANSION,
   ViewWitness,
 } from "./seq-view-witness";
+import { getPresent } from "../../../get-present";
 
 const ORIENTATION_FORWARD = 0;
 const ORIENTATION_REVERSED = 1;
@@ -649,8 +651,8 @@ export class Monadic {
     memberships.regexes.push(regex);
     memberships.deps.push(dep);
     this.pushTrail(() => {
-      manager.decRef(memberships.terms.pop()!);
-      manager.decRef(memberships.regexes.pop()!);
+      manager.decRef(getPresent(memberships.terms.pop()));
+      manager.decRef(getPresent(memberships.regexes.pop()));
       memberships.deps.pop();
     });
   }

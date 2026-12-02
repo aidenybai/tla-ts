@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06333 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b9732 \in {b9733 \in UNION {{b9734 \in Nat : FALSE}, (0 .. <<5, 6>>)} : (({1, 2} = {1}) <=> (<<>> = [x \in Nat |-> x + 1]))} |-> ((LET b9735 == b9732 IN 2147483647 - (7 - b9732)) - (Cardinality([x \in Nat |-> x + 1]) - ([a |-> 1, b |-> TRUE]).a))])
+Test == PrintT([b9732 \in {b9733 \in (UNION {{b9734 \in Nat : FALSE}, (0 .. <<5, 6>>)}) : (({1, 2} = {1}) <=> (<<>> = [x \in Nat |-> x + 1]))} |-> ((LET b9735 == b9732 IN 2147483647 - (7 - b9732)) - (Cardinality([x \in Nat |-> x + 1]) - ([a |-> 1, b |-> TRUE]).a))])
 ====
 
 (*--- recorded

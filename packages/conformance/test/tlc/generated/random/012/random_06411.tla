@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06411 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {UNION {({2, 1, 3} \cap {1}), UNION {TRUE, {2, 1, 3}}}, {Len(<<>>) : b9862 \in {SUBSET {1}, 1}}} \ (Cardinality({3 : b9863 \in {2, 1, 3}}) .. Len(<<2..1, 3>>))))
+Test == PrintT(((UNION {(UNION {({2, 1, 3} \cap {1}), (UNION {TRUE, {2, 1, 3}})}), {Len(<<>>) : b9862 \in {(SUBSET {1}), 1}}}) \ (Cardinality({3 : b9863 \in {2, 1, 3}}) .. Len(<<2..1, 3>>))))
 ====
 
 (*--- recorded

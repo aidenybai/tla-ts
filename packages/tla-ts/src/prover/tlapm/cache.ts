@@ -201,11 +201,8 @@ export const saveHistory = (path: string, sources: string[]) => {
     `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}_${pad(now.getMinutes())}_${pad(now.getSeconds())}`,
   );
   fileSystem.mkdirSync(directory, { recursive: true });
-  [path, ...sources]
-    .filter((file) => fileSystem.existsSync(file))
-    .forEach((file) =>
-      fileSystem.cpSync(file, join(directory, basename(file)), { preserveTimestamps: true }),
-    );
+  for (const file of [path, ...sources].filter((innerFile) => fileSystem.existsSync(innerFile)))
+    fileSystem.cpSync(file, join(directory, basename(file)), { preserveTimestamps: true });
   for (const old of fileSystem
     .readdirSync(history)
     .map((name) => join(history, name))

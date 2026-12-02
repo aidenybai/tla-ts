@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_08667 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(DOMAIN ((CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE) @@ (CHOOSE f \in [{} -> {1}] : TRUE))))
+Test == PrintT(Cardinality((DOMAIN ((CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE) @@ (CHOOSE f \in [{} -> {1}] : TRUE)))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 2"
+  transcript: '| 2'
 ---*)

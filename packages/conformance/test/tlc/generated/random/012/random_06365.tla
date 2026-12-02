@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06365 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(SortSeq(SelectSeq(<<1>>, LAMBDA e : e > 0), LAMBDA p, q : p < q)) = {((1 % 0) % (1 + 7)) : b9786 \in {b9787 \in ({} \cap SUBSET {1}) : [[a |-> 1] EXCEPT !.a = 1]}}))
+Test == PrintT((Tail(SortSeq(SelectSeq(<<1>>, LAMBDA e : e > 0), LAMBDA p, q : p < q)) = {((1 % 0) % (1 + 7)) : b9786 \in {b9787 \in ({} \cap (SUBSET {1})) : [[a |-> 1] EXCEPT !.a = 1]}}))
 ====
 
 (*--- recorded

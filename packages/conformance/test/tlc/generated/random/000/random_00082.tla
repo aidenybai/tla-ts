@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00082 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b126 \in DOMAIN ((-1 :> 2147483647) @@ (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE)) |-> ([b127 \in UNION {{1, 2}, {1, 2}} |-> (<<5, 6>> @@ [x \in Nat |-> x + 1])])[(-Len(<<3, 1, 2>>))]])
+Test == PrintT([b126 \in (DOMAIN ((-1 :> 2147483647) @@ (CHOOSE f \in [{} -> {1, 2} \ {1}] : TRUE))) |-> ([b127 \in (UNION {{1, 2}, {1, 2}}) |-> (<<5, 6>> @@ [x \in Nat |-> x + 1])])[(-Len(<<3, 1, 2>>))]])
 ====
 
 (*--- recorded
@@ -20,7 +20,7 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_00082 failed.
     In applying the function
-    [b127 \in {1, 2} |-> <expression line 14, col 143 to line 14, col 175 of module random_00082>],
+    [b127 \in {1, 2} |-> <expression line 14, col 147 to line 14, col 179 of module random_00082>],
     the first argument is:
     -3
     which is not in its domain.

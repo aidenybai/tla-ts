@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01613 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ([((1 :> 2) @@ [x \in Nat |-> x + 1]) EXCEPT ![(0 \div 3)] = ([a |-> 1]).a] @@ (CHOOSE f \in [{} -> {0} \cup {1}] : TRUE)))
+Test == PrintT((DOMAIN ([((1 :> 2) @@ [x \in Nat |-> x + 1]) EXCEPT ![(0 \div 3)] = ([a |-> 1]).a] @@ (CHOOSE f \in [{} -> {0} \cup {1}] : TRUE))))
 ====
 
 (*--- recorded

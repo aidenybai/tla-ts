@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03493 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({7, 1} \ ({x \in 1..3 : x > 1} \ 1..3)) \cup ({b5519 \in Nat : TRUE} \ (1..3 \cup {2, 1, 3}))) \cup (UNION {{3, -1}, (<<3, 1, 2>> \o <<1, 2>>)} \cup UNION {({2, 1, 3} \cap 1..3), (0 .. 1)})))
+Test == PrintT(((({7, 1} \ ({x \in 1..3 : x > 1} \ 1..3)) \cup ({b5519 \in Nat : TRUE} \ (1..3 \cup {2, 1, 3}))) \cup ((UNION {{3, -1}, (<<3, 1, 2>> \o <<1, 2>>)}) \cup (UNION {({2, 1, 3} \cap 1..3), (0 .. 1)}))))
 ====
 
 (*--- recorded

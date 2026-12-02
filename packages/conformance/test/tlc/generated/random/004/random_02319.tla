@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02319 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((3 \div 0) + Head(<<>>)) + Cardinality((Nat \cap b3672))) : b3672 \in (([(1 :> 2) EXCEPT ![3] = 2147483647])[([a |-> 1, b |-> TRUE]).a] \cap UNION {(FALSE \cap {x \in 1..3 : x > 1}), (2..1 \cup 2..1)})})
+Test == PrintT({(((3 \div 0) + Head(<<>>)) + Cardinality((Nat \cap b3672))) : b3672 \in (([(1 :> 2) EXCEPT ![3] = 2147483647])[([a |-> 1, b |-> TRUE]).a] \cap (UNION {(FALSE \cap {x \in 1..3 : x > 1}), (2..1 \cup 2..1)}))})
 ====
 
 (*--- recorded

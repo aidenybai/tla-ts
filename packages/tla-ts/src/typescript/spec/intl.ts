@@ -24,14 +24,31 @@ interface Service {
   name: string;
   options: Record<string, Validator>;
   getConfig: (bag: Record<string, unknown>, resolved: Record<string, unknown>) => string;
-  getMethods: (
-    object: never,
+  getMethods(
+    object: object,
     literals: Literals,
     words: ReadonlySet<string>,
     most: number,
-  ) => Map<string, string> | undefined;
+  ): Map<string, string | undefined> | undefined;
   callers: string[];
   encoders?: Record<string, (value: unknown) => string | undefined>;
+}
+
+interface PartsFormat {
+  formatToParts(...values: unknown[]): object[];
+}
+
+interface RangeFormat extends PartsFormat {
+  formatRangeToParts(start: unknown, end: unknown): object[];
+}
+
+interface LocaleInformation {
+  resolvedOptions: () => Record<string, unknown>;
+}
+
+interface LocaleConstructor {
+  new (locales: unknown, options: unknown): LocaleInformation;
+  supportedLocalesOf: (locales: unknown, options: unknown) => string[];
 }
 
 const isOneOf =
@@ -131,9 +148,8 @@ const getLiteralValue = (node: ts.Expression): { value: unknown } | undefined =>
       node.operatorToken.kind === ts.SyntaxKind.PlusToken &&
       (typeof left === "string" || typeof left === "number") &&
       (typeof right === "string" || typeof right === "number");
-    return isNumbers || isJoin
-      ? { value: OPERATORS[node.operatorToken.kind](left as never, right as never) }
-      : undefined;
+    if (isNumbers) return { value: OPERATORS[node.operatorToken.kind](left, right) };
+    return isJoin ? { value: `${left}${right}` } : undefined;
   }
   if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.expression)) {
     return node.expression.text === "Number" && NUMBER_CONSTANTS.has(node.name.text)
@@ -159,7 +175,7 @@ const getStringList = (node: ts.Expression) => {
   const values = node.elements.map((element) =>
     ts.isExpression(element) ? getLiteralValue(element)?.value : undefined,
   );
-  return values.every((value) => typeof value === "string") ? (values as string[]) : undefined;
+  return values.every((value) => typeof value === "string") ? values : undefined;
 };
 
 const getCalleeName = (node: ts.NewExpression | ts.CallExpression) =>
@@ -212,11 +228,12 @@ const getTemporal = (node: ts.Expression): { value: unknown } | undefined => {
       const target = evaluate(inner.expression.expression);
       if (
         target === undefined ||
+        target.value === null ||
         (typeof target.value !== "object" && typeof target.value !== "function")
       ) {
         return undefined;
       }
-      const method: unknown = Reflect.get(target.value as object, inner.expression.name.text);
+      const method: unknown = Reflect.get(target.value, inner.expression.name.text);
       return typeof method === "function"
         ? { value: Reflect.apply(method, target.value, values) }
         : undefined;
@@ -247,7 +264,7 @@ const getTemporalKey = (value: unknown) => {
     return `<<"${kind}", ${getIso().join(", ")}, ${calendar()}>>`;
   }
   if (kind === "PlainDateTime") {
-    const iso = Reflect.apply(get("withCalendar"), value, ["iso8601"]) as object;
+    const iso: object = Reflect.apply(get("withCalendar"), value, ["iso8601"]);
     return `<<"${kind}", ${["year", "month", "day", ...time].map((key) => String(Reflect.get(iso, key))).join(", ")}, ${calendar()}>>`;
   }
   if (kind === "PlainTime")
@@ -275,11 +292,8 @@ const getDurationKey = (value: unknown) => {
   const temporal: unknown = Reflect.get(globalThis, "Temporal");
   if (typeof temporal !== "object" || temporal === null) return undefined;
   if (typeof value !== "string" && (typeof value !== "object" || value === null)) return undefined;
-  const duration = attempt(
-    () =>
-      Reflect.apply(Reflect.get(Reflect.get(temporal, "Duration"), "from"), undefined, [
-        value,
-      ]) as object,
+  const duration = attempt((): object =>
+    Reflect.apply(Reflect.get(Reflect.get(temporal, "Duration"), "from"), undefined, [value]),
   );
   return duration === undefined
     ? undefined
@@ -365,9 +379,11 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
         values.length > 0 &&
         values.every((value) => value !== undefined && value.value !== undefined)
       ) {
-        const args = values.map((value) => value?.value) as [number];
-        const time = attempt(() =>
-          ts.isNewExpression(node) ? new Date(...args).getTime() : Date.UTC(...args),
+        const args = values.map((value) => value?.value);
+        const time = attempt((): number =>
+          ts.isNewExpression(node)
+            ? Reflect.construct(Date, args).getTime()
+            : Reflect.apply(Date.UTC, Date, args),
         );
         if (time !== undefined) literals.times.add(time);
       }
@@ -378,15 +394,15 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       const duration = temporal === undefined ? undefined : getDurationKey(temporal.value);
       if (duration !== undefined) literals.durations.set(duration, temporal?.value);
       const key = temporal === undefined ? undefined : getTemporalKey(temporal.value);
-      if (key !== undefined && temporal !== undefined)
-        literals.temporals.set(key, temporal.value as object);
+      if (key !== undefined && typeof temporal?.value === "object" && temporal.value !== null)
+        literals.temporals.set(key, temporal.value);
       const literal = locales === undefined ? { value: undefined } : getLiteralValue(locales);
       const list = locales === undefined ? undefined : getStringList(locales);
       if (
         literal !== undefined &&
         (literal.value === undefined || typeof literal.value === "string")
       ) {
-        named.push(literal.value as string | undefined);
+        named.push(literal.value);
       } else if (list !== undefined) named.push(list);
       else literals.openLocales.add(name);
     }
@@ -430,7 +446,10 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
       "unit",
     ]) {
       if (!literals.strings.has(key)) continue;
-      for (const value of Reflect.apply(Intl.supportedValuesOf, Intl, [key]) as string[]) {
+      const supported: string[] = Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [
+        key,
+      ]);
+      for (const value of supported) {
         literals.values.add(value);
       }
     }
@@ -445,7 +464,7 @@ const getLiterals = (sourceFiles: readonly ts.SourceFile[]) => {
   return literals;
 };
 
-const getBags = (service: Service, literals: Literals) => {
+const getBags = (service: Pick<Service, "name" | "options" | "callers">, literals: Literals) => {
   const candidates = [
     ...literals.strings,
     ...literals.values,
@@ -489,7 +508,7 @@ const getBags = (service: Service, literals: Literals) => {
   return [...new Map(bags.map((bag) => [JSON.stringify(bag), bag])).values()];
 };
 
-const getLocaleCandidates = (service: Service, literals: Literals) => {
+const getLocaleCandidates = (service: Pick<Service, "name" | "callers">, literals: Literals) => {
   const names = [service.name, ...service.callers];
   const named = names.flatMap((name) => literals.locales.get(name) ?? []);
   const isTag = (text: string) => /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$/.test(text);
@@ -665,7 +684,7 @@ const SERVICES: Service[] = [
             resolved.style === "currency" ? String(bag.currencySign ?? "standard") : undefined,
         },
       )}`,
-    getMethods: (format: Intl.NumberFormat, literals, words, most) => {
+    getMethods: (format: RangeFormat, literals, words, most) => {
       const strings = [...literals.strings].filter(
         (text) => text.length <= 40 && /\d|Infinity/.test(text),
       );
@@ -688,7 +707,7 @@ const SERVICES: Service[] = [
         for (const value of values) {
           methods.set(
             `"formatToParts", <<${value.key}>>`,
-            getParts(format.formatToParts(value.value as number)),
+            getParts(format.formatToParts(value.value)),
           );
         }
       }
@@ -697,14 +716,12 @@ const SERVICES: Service[] = [
           for (const end of values) {
             methods.set(
               `"formatRangeToParts", <<${start.key}, ${end.key}>>`,
-              getAnswer(() =>
-                getParts(format.formatRangeToParts(start.value as number, end.value as number)),
-              ),
+              getAnswer(() => getParts(format.formatRangeToParts(start.value, end.value))),
             );
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: ["toLocaleString"],
   },
@@ -742,7 +759,7 @@ const SERVICES: Service[] = [
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -807,7 +824,7 @@ const SERVICES: Service[] = [
           );
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -820,7 +837,7 @@ const SERVICES: Service[] = [
       numeric: isOneOf("always", "auto"),
     },
     getConfig: () => "",
-    getMethods: (format: Intl.RelativeTimeFormat, literals, words, most) => {
+    getMethods: (format: PartsFormat, literals, words, most) => {
       const methods = new Map<string, string | undefined>();
       if (words.has("format") || words.has("formatToParts")) {
         const units = [...literals.strings].filter((text) => /^[a-z]{3,12}$/.test(text));
@@ -830,14 +847,12 @@ const SERVICES: Service[] = [
           for (const unit of units) {
             methods.set(
               `"formatToParts", <<${getNumberArgument(value)}, ${getUnitsOf(unit)}>>`,
-              getAnswer(() =>
-                getParts(format.formatToParts(value, unit as Intl.RelativeTimeFormatUnit)),
-              ),
+              getAnswer(() => getParts(format.formatToParts(value, unit))),
             );
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -863,7 +878,7 @@ const SERVICES: Service[] = [
           );
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -919,7 +934,7 @@ const SERVICES: Service[] = [
       fractionalSecondDigits: (value) => String(Math.floor(Number(value))),
     },
     getConfig: () => "",
-    getMethods: (format: Intl.DateTimeFormat, literals, words, most) => {
+    getMethods: (format: RangeFormat, literals, words, most) => {
       const methods = new Map<string, string | undefined>();
       const times = [...new Set([...getNumbers(literals), ...literals.times].map(getTimeClip))];
       const isFormat = words.has("format") || words.has("formatToParts");
@@ -927,14 +942,14 @@ const SERVICES: Service[] = [
       const count = times.length + literals.temporals.size;
       if (getEntryCount(count, isFormat, isRange) > most) return undefined;
       const values = [
-        ...times.map((time) => ({ key: getNumberArgument(time), value: time as unknown })),
-        ...[...literals.temporals].map((entry) => ({ key: entry[0], value: entry[1] as unknown })),
+        ...times.map((time) => ({ key: getNumberArgument(time), value: time })),
+        ...[...literals.temporals].map((entry) => ({ key: entry[0], value: entry[1] })),
       ];
       if (isFormat) {
         for (const value of values) {
           methods.set(
             `"formatToParts", <<${value.key}>>`,
-            getAnswer(() => getParts(format.formatToParts(value.value as number))),
+            getAnswer(() => getParts(format.formatToParts(value.value))),
           );
         }
       }
@@ -943,14 +958,12 @@ const SERVICES: Service[] = [
           for (const end of values) {
             methods.set(
               `"formatRangeToParts", <<${start.key}, ${end.key}>>`,
-              getAnswer(() =>
-                getParts(format.formatRangeToParts(start.value as number, end.value as number)),
-              ),
+              getAnswer(() => getParts(format.formatRangeToParts(start.value, end.value))),
             );
           }
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: [],
   },
@@ -977,22 +990,18 @@ const SERVICES: Service[] = [
       ).join(
         ", ",
       )}>>, ${bag.fractionalDigits === undefined ? "Empty" : String(Math.floor(Number(bag.fractionalDigits)))}`,
-    getMethods: (format: object, literals, words, most) => {
+    getMethods: (format: PartsFormat, literals, words, most) => {
       const methods = new Map<string, string | undefined>();
       if (["format", "formatToParts", "toLocaleString"].some((word) => words.has(word))) {
         if (literals.durations.size > most) return undefined;
         for (const [key, value] of literals.durations) {
           methods.set(
             `"formatToParts", <<${key}>>`,
-            getAnswer(() =>
-              getParts(
-                Reflect.apply(Reflect.get(format, "formatToParts"), format, [value]) as object[],
-              ),
-            ),
+            getAnswer(() => getParts(format.formatToParts(value))),
           );
         }
       }
-      return methods as Map<string, string>;
+      return methods;
     },
     callers: ["toLocaleString"],
   },
@@ -1167,7 +1176,7 @@ const LOCALE_STEPS = 3;
 
 const getLocaleEntries = (literals: Literals) => {
   const entries = new Map<string, string>();
-  const service = { name: "Locale", options: LOCALE_OPTIONS, callers: [] } as unknown as Service;
+  const service = { name: "Locale", options: LOCALE_OPTIONS, callers: [] };
   const bags = getBags(service, literals);
   const getConfig = (tag: string, bag: Record<string, unknown>) =>
     `<<${getUnitsOf(tag)}, <<${Object.keys(LOCALE_OPTIONS)
@@ -1272,10 +1281,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       }
     }
     const configs = new Map<string, object>();
-    const Constructor = Reflect.get(Intl, service.name) as {
-      new (locales: unknown, options: unknown): { resolvedOptions: () => Record<string, unknown> };
-      supportedLocalesOf: (locales: unknown, options: unknown) => string[];
-    };
+    const Constructor: LocaleConstructor = Reflect.get(Intl, service.name);
     const bags = getBags(service, literals);
     const isResolving = RESOLVING.has(service.name);
     const reads = bags.map((bag) => (isResolving ? undefined : getRead(service, bag)));
@@ -1343,12 +1349,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       new Intl.DateTimeFormat().resolvedOptions().timeZone === "UTC";
     for (const [config, object] of isAnswering ? configs : []) {
       if (entries.size >= MOST_ENTRIES) break;
-      const answers = service.getMethods(
-        object as never,
-        literals,
-        words,
-        MOST_ENTRIES - entries.size,
-      );
+      const answers = service.getMethods(object, literals, words, MOST_ENTRIES - entries.size);
       if (answers === undefined || entries.size + answers.size > MOST_ENTRIES) continue;
       for (const [key, answer] of answers) {
         if (answer !== undefined) entries.set(`<<"${service.name}", ${config}, ${key}>>`, answer);
@@ -1360,10 +1361,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
   }
   for (const method of ["toLocaleLowerCase", "toLocaleUpperCase"]) {
     if (!words.has(method)) continue;
-    const named = getLocaleCandidates(
-      { name: method, callers: [] } as unknown as Service,
-      literals,
-    );
+    const named = getLocaleCandidates({ name: method, callers: [] }, literals);
     for (const locales of named) {
       const requested = getCanonical(locales);
       if (requested === undefined || requested.length === 0) continue;
@@ -1391,7 +1389,7 @@ export const getHostIntl = (sourceFiles: readonly ts.SourceFile[], words: Readon
       "timeZone",
       "unit",
     ]) {
-      const answer = getArray(Reflect.apply(Intl.supportedValuesOf, Intl, [key]) as unknown[]);
+      const answer = getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [key]));
       if (answer !== undefined) {
         entries.set(`<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(key)}>>>>`, answer);
       }

@@ -18,13 +18,13 @@ import {
 import { flattenAndVector, flattenOrVector, pushNotOwned } from "./ast-util";
 import { finishSimplifier } from "./dependent-expr-state";
 import { isOccurring } from "./der";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace, collectUsedVars, VarSubst } from "./var-subst";
 import type { Goal } from "./goal";
 import { ObjHashtable } from "./hashtable";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { InvVarShifter, RewriterTpl } from "./rewriter-tpl";
-import { collectUsedVars, VarSubst } from "./var-subst";
 import { assign, assignOwned, release } from "./expr-ref";
 import { EqDer } from "./qe-lite-der";
 import { Fm } from "./qe-lite-fm";
@@ -74,11 +74,11 @@ export class QeLite {
   }
 
   private mkAnd(args: number[]) {
-    return this.manager.withTemporaries(() => this.rewriter.mkAnd(args));
+    return this.manager.withTemporary(() => this.rewriter.mkAnd(args));
   }
 
   private mkOr(args: number[]) {
-    return this.manager.withTemporaries(() => this.rewriter.mkOr(args));
+    return this.manager.withTemporary(() => this.rewriter.mkOr(args));
   }
 
   private reduceQuantifier(expr: number, body: number, patterns: number[]) {
@@ -291,9 +291,8 @@ export class QeLite {
       }
     }
     const payload = new RefVector(manager);
-    conjs.items.forEach((conj, position) => {
-      if (!isBoundConj[position]) payload.push(conj);
-    });
+    for (let position = 0; position < conjs.items.length; position++)
+      if (!isBoundConj[position]) payload.push(conjs.items[position]);
     const substMap = new RefVector(manager);
     substMap.resize(numDecls);
     // Like Z3, an unused variable keeps the sort of the declaration at its index.

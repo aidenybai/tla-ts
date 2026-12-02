@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01294 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-IF ((<<1>> = [x \in 1..2 |-> x]) \/ ({} <=> TRUE)) THEN (SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) - (CHOOSE b2061 \in SUBSET {1} : FALSE)) ELSE Cardinality(({1} \subseteq SUBSET {1}))))
+Test == PrintT((-IF ((<<1>> = [x \in 1..2 |-> x]) \/ ({} <=> TRUE)) THEN (SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) - (CHOOSE b2061 \in (SUBSET {1}) : FALSE)) ELSE Cardinality(({1} \subseteq (SUBSET {1})))))
 ====
 
 (*--- recorded

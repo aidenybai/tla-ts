@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00822 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b1346 \in DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE) : ([[a |-> 2, b |-> TRUE] EXCEPT !.a = (1..3 \subseteq {1})] = [[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + Cardinality({1, 2})])))
+Test == PrintT((CHOOSE b1346 \in (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE)) : ([[a |-> 2, b |-> TRUE] EXCEPT !.a = (1..3 \subseteq {1})] = [[[a |-> 1] EXCEPT !.a = 2147483647] EXCEPT !.a = @ + Cardinality({1, 2})])))
 ====
 
 (*--- recorded

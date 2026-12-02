@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08776 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b13588 \in (((0 + -1) + (CHOOSE b13589 \in {1, 2} : FALSE)) .. ([[x \in 1..2 |-> x] EXCEPT ![<<1, 2>>] = 1])[(1 - 1)]) : (Cardinality(DOMAIN (1 :> 2)) \in {b13590 \in ([a |-> 1, b |-> TRUE] .. 0) : ({1, 2} \subseteq SUBSET {1})})})
+Test == PrintT({b13588 \in (((0 + -1) + (CHOOSE b13589 \in {1, 2} : FALSE)) .. ([[x \in 1..2 |-> x] EXCEPT ![<<1, 2>>] = 1])[(1 - 1)]) : (Cardinality((DOMAIN (1 :> 2))) \in {b13590 \in ([a |-> 1, b |-> TRUE] .. 0) : ({1, 2} \subseteq (SUBSET {1}))})})
 ====
 
 (*--- recorded

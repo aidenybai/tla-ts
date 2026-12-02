@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue } from "../../src";
+import type { TlcVersion } from "../../src/tlc/version";
 
 const checkPrinting = async (body: string, config = "") => {
   const printed: string[] = [];
@@ -56,6 +57,32 @@ describe("printing matches TLC", () => {
   ])("converts %s to the string %s", async (expression, text) => {
     expect((await checkPrinting(`ASSUME PrintT(ToString(${expression}))`)).printed).toEqual([text]);
   });
+
+  it.each([
+    ["{1} \\cup [{1} -> {2}]", "({1}) \\cup ([{1} -> {2}])", "master"],
+    ["{1} \\cup ({1} \\X {2})", "({1}) \\cup (({1} \\X {2}))", "master"],
+    ["{1} \\cup ({2} \\cup SUBSET {1})", "({1}) \\cup (({2}) \\cup (SUBSET {1}))", "master"],
+    ["[{1} -> {2}] \\cup Nat", "([{1} -> {2}]) \\cup Nat", "master"],
+    ["{1} \\cup Seq({1})", "({1}) \\cup Seq({1})", "master"],
+    ["SUBSET ({1} \\cup [{1} -> {2}])", "SUBSET (({1}) \\cup ([{1} -> {2}]))", "master"],
+    ["SUBSET ((SUBSET {1}) \\ {{}})", "SUBSET ((SUBSET {1}) \\ ({{}}))", "master"],
+    ["{1} \\cup ({2} \\cup SUBSET {1})", "{1} \\cup {2} \\cup SUBSET {1}", "1.7.4"],
+    // Deviation from TLC 1.7.4, which prints SUBSET {1} \cup [{1} -> {2}].
+    ["SUBSET ({1} \\cup [{1} -> {2}])", "SUBSET ({1} \\cup [{1} -> {2}])", "1.7.4"],
+  ] satisfies [string, string, TlcVersion][])(
+    "prints %s with -terse as %s on TLC %s",
+    async (expression, text, version) => {
+      const printed: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC\nASSUME PrintT(${expression})\n====`,
+        config: "",
+        isLazyValueExpanded: false,
+        version,
+        onPrint: (line) => printed.push(line),
+      });
+      expect(printed).toEqual([text]);
+    },
+  );
 
   it.each(["PrintT(SUBSET Nat)", "Print([Nat -> {1}], TRUE)", 'ToString(Nat \\X {1}) = ""'])(
     "fails to print a set that it can't enumerate in %s",
@@ -278,7 +305,7 @@ describe("printing matches TLC", () => {
       undefined,
     ],
     [
-      "(SUBSET (1..5) \\ {s \\in SUBSET (1..5) : Cardinality(s) <= 1 /\\ PrintT(s)}) = {}",
+      "((SUBSET (1..5)) \\ {s \\in SUBSET (1..5) : Cardinality(s) <= 1 /\\ PrintT(s)}) = {}",
       ["{}", "{1}", "{2}", "{3}", "{4}", "{5}"],
       "Attempted to construct a set with too many elements (>10).",
       10,
@@ -301,22 +328,22 @@ describe("printing matches TLC", () => {
     [
       "Len(G \\cup Nat) = 1",
       ["{}", "{1}", "{}", "{1}"],
-      "The argument of Len should be a sequence, but instead it is:\n{{}, {1}} \\cup Nat",
+      "The argument of Len should be a sequence, but instead it is:\n({{}, {1}}) \\cup Nat",
     ],
     [
       "Len({t \\in G \\cup Nat : TRUE}) = 1",
       ["{}", "{1}", "{}", "{1}", "{}", "{1}"],
-      "The argument of Len should be a sequence, but instead it is:\n{t \\in {{}, {1}} \\cup Nat : <expression line 4, col 32 to line 4, col 35 of module M> }",
+      "The argument of Len should be a sequence, but instead it is:\n{t \\in ({{}, {1}}) \\cup Nat : <expression line 4, col 32 to line 4, col 35 of module M> }",
     ],
     [
       "Len([a : G \\cup Nat]) = 1",
       ["{}", "{1}", "{}", "{1}", "{}", "{1}"],
-      "The argument of Len should be a sequence, but instead it is:\n[a: {{}, {1}} \\cup Nat]",
+      "The argument of Len should be a sequence, but instead it is:\n[a: ({{}, {1}}) \\cup Nat]",
     ],
     [
       "Len(SUBSET (G \\cup Nat)) = 1",
       ["{}", "{1}", "{}", "{1}", "{}", "{1}"],
-      "The argument of Len should be a sequence, but instead it is:\nSUBSET {{}, {1}} \\cup Nat",
+      "The argument of Len should be a sequence, but instead it is:\nSUBSET (({{}, {1}}) \\cup Nat)",
     ],
     [
       "Len([G -> Nat]) = 1",
@@ -326,12 +353,12 @@ describe("printing matches TLC", () => {
     [
       "<<[y \\in {1} |-> Len(G \\cup Nat)]>> = <<[y \\in {1} |-> 1]>>",
       ["{}", "{1}", "{}", "{1}"],
-      "The argument of Len should be a sequence, but instead it is:\n{{}, {1}} \\cup Nat",
+      "The argument of Len should be a sequence, but instead it is:\n({{}, {1}}) \\cup Nat",
     ],
     [
       "<<[y \\in {1} |-> <<G \\cup Nat>> \\in 1]>> = <<[y \\in {1} |-> TRUE]>>",
       ["{}", "{1}", "{}", "{1}"],
-      "Attempted to check if the value:\n<<{{}, {1}} \\cup Nat>>\nis an element of the integer 1",
+      "Attempted to check if the value:\n<<({{}, {1}}) \\cup Nat>>\nis an element of the integer 1",
     ],
   ])(
     "runs a filter's predicate as TLC tries to enumerate a set it formats in %s",
@@ -451,7 +478,7 @@ describe("printing matches TLC", () => {
     const lines: string[] = [];
     const result = await check({
       source:
-        "---- MODULE M ----\nEXTENDS Naturals, TLC\nASSUME (SUBSET (1..5) \\cup {s \\in SUBSET (1..2) : PrintT(s)}) = {}\n====",
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nASSUME ((SUBSET (1..5)) \\cup {s \\in SUBSET (1..2) : PrintT(s)}) = {}\n====",
       config: "",
       maxSetSize: 33,
       onPrint: (text) => lines.push(text),
@@ -740,7 +767,7 @@ describe("functions over infinite domains print like TLC", () => {
     ["ASSUME PrintT([n \\in Nat |-> \\h1F])", "[n \\in Nat |-> <expression \\h1F>]"],
     [
       "ASSUME PrintT(ToString([n \\in Nat \\ {1} |-> n]))",
-      '"[n \\\\in Nat \\\\ {1} |-> <expression line 3, col 45 to line 3, col 45 of module M>]"',
+      '"[n \\\\in Nat \\\\ ({1}) |-> <expression line 3, col 45 to line 3, col 45 of module M>]"',
     ],
   ])("prints %s with its parameters and body location", async (body, text) => {
     expect((await checkPrinting(body)).printed).toEqual([text]);

@@ -6,7 +6,7 @@ import {
 } from "../../../../errors";
 import { type AstManager, OP_AND, OP_EQ, OP_IMPLIES, OP_NOT, OP_OR, SORT_BOOL } from "../ast";
 import { mkNot } from "../ast-util";
-import { BitBlasterRewriter } from "../bit-blast-tactic";
+import { BitBlasterRewriter, runBitBlast } from "../bit-blast-tactic";
 import { decConverterRefs, Goal, incConverterRefs, mkDependencyLeaf } from "../goal";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import { ModelEvaluator } from "../model-evaluator";
@@ -24,22 +24,20 @@ import {
   renderFormat,
 } from "../smt2-printer";
 import { mkThSolver } from "../euf/th-solvers";
-import {
-  applyDefinitions,
-  convertModel,
-  getSatParams,
-  mkIncSatEufPreprocess,
-  mkIncSatPreprocess,
-  type TacticParam,
-  type TacticParams,
-} from "../tactic";
-import { getCardinalityOptions } from "../card2bv";
+import { applyDefinitions, convertModel } from "../goal-converters";
+import { getSatParams, type TacticParam, type TacticParams } from "../tactic-params";
+import { card2bv, getCardinalityOptions, type CardinalityOptions } from "../card2bv";
 import type { SatParams } from "./config";
 import { Goal2Sat } from "./goal2sat";
 import { getConsequences } from "./consequences";
 import { getLitValue } from "./model-converter";
 import { isLiteral, Sat2GoalConverter, sat2goal } from "./sat2goal";
 import { Solver } from "./solver";
+import { runMaxBvSharing } from "../max-bv-sharing-tactic";
+import { simplifyGoal } from "../quant-tactics";
+import { getRewriterOptions } from "../rewriter-options";
+import { runAndThen, inPlace } from "../tacticals";
+import { getPresent } from "../../../../get-present";
 
 const BIT_BLAST_PARAMS = {
   isBlastingMul: true,
@@ -61,6 +59,52 @@ interface Scope {
   readonly namesSize: number;
   readonly hasUninterpreted: boolean;
 }
+
+const mkIncSatEufPreprocess = (manager: AstManager, propagator: PropagateValuesTactic) =>
+  runAndThen(
+    inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
+    inPlace((goal) => propagator.run(goal)),
+  );
+
+const mkIncSatPreprocess = (
+  manager: AstManager,
+  bitBlaster: BitBlasterRewriter,
+  propagator: PropagateValuesTactic,
+  cardinality: CardinalityOptions,
+) =>
+  [
+    inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
+    inPlace((goal) => propagator.run(goal)),
+    inPlace((goal) => card2bv(manager, goal, getRewriterOptions(manager, new Map()), cardinality)),
+    inPlace((goal) =>
+      simplifyGoal(
+        manager,
+        goal,
+        getRewriterOptions(
+          manager,
+          new Map<string, TacticParam>([
+            ["som", true],
+            ["pull_cheap_ite", true],
+            ["push_ite_bv", false],
+            ["local_ctx", true],
+            ["local_ctx_limit", 10000000],
+            ["flat", true],
+            ["hoist_mul", false],
+            ["elim_and", true],
+            ["blast_distinct", true],
+          ]),
+        ),
+      ),
+    ),
+    runMaxBvSharing(manager),
+    runBitBlast(manager, BIT_BLAST_PARAMS, bitBlaster),
+    inPlace((goal) =>
+      simplifyGoal(manager, goal, getRewriterOptions(manager, new Map([["flat", false]]))),
+    ),
+  ].reduceRight((second, first) => runAndThen(first, second));
+
+export const mkSatThSolver = (manager: AstManager, parameters: ReadonlyMap<string, string>) =>
+  mkThSolver(parameters, (params) => new IncSatSolver(manager, params, parameters, true));
 
 export class IncSatSolver {
   private readonly solver: Solver;
@@ -117,7 +161,7 @@ export class IncSatSolver {
   }
 
   private ensureEuf() {
-    const factory = mkThSolver(this.parameters);
+    const factory = mkSatThSolver(this.manager, this.parameters);
     if (!this.goal2sat.isInitialized) this.goal2sat.initEuf(factory);
     this.goal2sat.ensureEuf(factory);
   }
@@ -184,7 +228,7 @@ export class IncSatSolver {
     this.goal2sat.pop(count);
     this.solver.userPop(count);
     for (let index = 0; index < count; index++) {
-      const scope = this.scopes.pop() as Scope;
+      const scope = getPresent(this.scopes.pop());
       this.converters.releaseConverters();
       this.converters.converters = scope.converters;
       this.fmlsHead = scope.fmlsHead;
@@ -421,7 +465,7 @@ export class IncSatSolver {
         for (const lit of consequence.slice(1)) premises.add(lit);
       }
       // Z3 pops the premises, the last inserted first.
-      const conjuncts = [...premises].reverse().map((lit) => asm2dep.get(lit) as number);
+      const conjuncts = [...premises].reverse().map((lit) => getPresent(asm2dep.get(lit)));
       consequences.push(
         manager.mkApp(
           OP_IMPLIES,
@@ -437,7 +481,7 @@ export class IncSatSolver {
     const asm2dep = new Map<number, number>();
     for (const [dep, lit] of this.dep2asm) asm2dep.set(lit, dep);
     const core = this.solver.core.map((lit) => {
-      const dep = asm2dep.get(lit) as number;
+      const dep = getPresent(asm2dep.get(lit));
       return asm2fml.get(dep) ?? dep;
     });
     this.core.reset();
@@ -507,7 +551,7 @@ export class IncSatSolver {
     }
     return this.solver
       .findMutexes(lits)
-      .map((mutex) => mutex.map((lit) => lit2expr.get(lit) as number));
+      .map((mutex) => mutex.map((lit) => getPresent(lit2expr.get(lit))));
   }
 
   getAssertions() {

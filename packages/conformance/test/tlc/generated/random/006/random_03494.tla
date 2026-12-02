@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03494 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[a |-> Cardinality(SUBSET {1}), b |-> (FALSE => FALSE)] EXCEPT !.a = @ + ([b5520 \in 2..1 |-> b5520])[IF TRUE THEN 3 ELSE 0]]).a)
+Test == PrintT(([[a |-> Cardinality((SUBSET {1})), b |-> (FALSE => FALSE)] EXCEPT !.a = @ + ([b5520 \in 2..1 |-> b5520])[IF TRUE THEN 3 ELSE 0]]).a)
 ====
 
 (*--- recorded

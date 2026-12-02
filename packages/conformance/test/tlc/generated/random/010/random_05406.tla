@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05406 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b8375 == ([b8376 \in 1..3 |-> 0])[([x \in 1..2 |-> x])[7]] IN ([[a |-> 1] EXCEPT !.a = b8375]).a :> CASE (SelectSeq(<<1, 2>>, LAMBDA e : e > 0) = [[x \in 1..2 |-> x] EXCEPT ![2147483647] = 7]) -> (CHOOSE b8377 \in DOMAIN (1 :> 2) : (2 \in 2..1)) [] OTHER -> Cardinality([b8378 \in {} |-> 7])))
+Test == PrintT((LET b8375 == ([b8376 \in 1..3 |-> 0])[([x \in 1..2 |-> x])[7]] IN ([[a |-> 1] EXCEPT !.a = b8375]).a :> CASE (SelectSeq(<<1, 2>>, LAMBDA e : e > 0) = [[x \in 1..2 |-> x] EXCEPT ![2147483647] = 7]) -> (CHOOSE b8377 \in (DOMAIN (1 :> 2)) : (2 \in 2..1)) [] OTHER -> Cardinality([b8378 \in {} |-> 7])))
 ====
 
 (*--- recorded

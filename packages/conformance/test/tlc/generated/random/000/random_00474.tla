@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00474 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> IF ((3 \in SUBSET {1}) <=> (TRUE => FALSE)) THEN [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = Len(<<1, 2>>)] ELSE ([a |-> 0, b |-> FALSE]).a, b |-> (~((\A b786 \in Nat : TRUE) => (\E b787 \in {1, 2} : TRUE)))])
+Test == PrintT([a |-> IF ((3 \in (SUBSET {1})) <=> (TRUE => FALSE)) THEN [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = Len(<<1, 2>>)] ELSE ([a |-> 0, b |-> FALSE]).a, b |-> (~((\A b786 \in Nat : TRUE) => (\E b787 \in {1, 2} : TRUE)))])
 ====
 
 (*--- recorded

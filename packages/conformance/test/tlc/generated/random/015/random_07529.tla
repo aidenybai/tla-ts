@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07529 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b11602 == ([x \in 1..2 |-> x])[2] IN Head(<<1>>) \in {(CHOOSE b11603 \in {} : TRUE), (CHOOSE b11604 \in Nat : FALSE)}) \/ (\A b11605 \in (Cardinality({1}) \ DOMAIN (1 :> 2)) : ((<<3, 1, 2>> < b11605) \/ (3 \in {1, 2})))))
+Test == PrintT(((LET b11602 == ([x \in 1..2 |-> x])[2] IN Head(<<1>>) \in {(CHOOSE b11603 \in {} : TRUE), (CHOOSE b11604 \in Nat : FALSE)}) \/ (\A b11605 \in (Cardinality({1}) \ (DOMAIN (1 :> 2))) : ((<<3, 1, 2>> < b11605) \/ (3 \in {1, 2})))))
 ====
 
 (*--- recorded

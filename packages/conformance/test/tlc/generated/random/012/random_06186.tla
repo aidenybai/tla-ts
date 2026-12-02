@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06186 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Len(SelectSeq(Append(<<>>, [x \in Nat |-> x + 1]), LAMBDA e : e > 0)) : b9522 \in (({2, 2} \cap UNION {Nat, 1..3}) \cup {(3 * b9523) : b9523 \in (2..1 \ {x \in 1..3 : x > 1})})})
+Test == PrintT({Len(SelectSeq(Append(<<>>, [x \in Nat |-> x + 1]), LAMBDA e : e > 0)) : b9522 \in (({2, 2} \cap (UNION {Nat, 1..3})) \cup {(3 * b9523) : b9523 \in (2..1 \ {x \in 1..3 : x > 1})})})
 ====
 
 (*--- recorded

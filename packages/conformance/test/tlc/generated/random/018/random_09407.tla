@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09407 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (-(Head(<<>>) \div (2 = <<>>))), b |-> (\E b14592 \in (DOMAIN [x \in 1..2 |-> x] \cup (Nat \cup <<5, 6>>)) : (\A b14593 \in {{2, 1, 3}, 7} : (TRUE /\ TRUE)))])
+Test == PrintT([a |-> (-(Head(<<>>) \div (2 = <<>>))), b |-> (\E b14592 \in ((DOMAIN [x \in 1..2 |-> x]) \cup (Nat \cup <<5, 6>>)) : (\A b14593 \in {{2, 1, 3}, 7} : (TRUE /\ TRUE)))])
 ====
 
 (*--- recorded

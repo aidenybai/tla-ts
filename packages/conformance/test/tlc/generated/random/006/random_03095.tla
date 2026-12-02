@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03095 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Cardinality({0 : b4936 \in {2, 1, 3}}), b |-> (\A b4937 \in {2147483647, 2147483647} : (b4937 < 0))] EXCEPT !.a = CASE (([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]) /\ (1 = 2)) -> (Head(<<1, 2>>) % ([a |-> 1]).a) [] OTHER -> ((<<1, 2>> + 2) + (CHOOSE b4938 \in SUBSET {1} : FALSE))])
+Test == PrintT([[a |-> Cardinality({0 : b4936 \in {2, 1, 3}}), b |-> (\A b4937 \in {2147483647, 2147483647} : (b4937 < 0))] EXCEPT !.a = CASE (([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE]) /\ (1 = 2)) -> (Head(<<1, 2>>) % ([a |-> 1]).a) [] OTHER -> ((<<1, 2>> + 2) + (CHOOSE b4938 \in (SUBSET {1}) : FALSE))])
 ====
 
 (*--- recorded

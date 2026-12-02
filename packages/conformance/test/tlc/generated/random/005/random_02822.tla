@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02822 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b4483 \in [[a |-> 1] EXCEPT !.a = 2147483647] : (~TRUE)} \cap {b4484 \in ({2, 1, 3} \cap SUBSET {1}) : ({2, 1, 3} \subseteq 1..3)}) \subseteq {b4485 \in (({1, 2} \cup SUBSET {1}) \cap UNION {{2, 1, 3}, {}}) : (({2, 1, 3} \cup {1, 2}) \subseteq {b4486 \in Nat : FALSE})}))
+Test == PrintT((({b4483 \in [[a |-> 1] EXCEPT !.a = 2147483647] : (~TRUE)} \cap {b4484 \in ({2, 1, 3} \cap (SUBSET {1})) : ({2, 1, 3} \subseteq 1..3)}) \subseteq {b4485 \in (({1, 2} \cup (SUBSET {1})) \cap (UNION {{2, 1, 3}, {}})) : (({2, 1, 3} \cup {1, 2}) \subseteq {b4486 \in Nat : FALSE})}))
 ====
 
 (*--- recorded

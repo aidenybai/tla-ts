@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09658 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((-(CHOOSE b14996 \in {1, 2} : TRUE)) .. (Head(<<1, 2>>) \div (1 % 7))), (DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2)) \cap (Head(<<1, 2>>) .. (CHOOSE b14997 \in 1..3 : FALSE)))})
+Test == PrintT((UNION {((-(CHOOSE b14996 \in {1, 2} : TRUE)) .. (Head(<<1, 2>>) \div (1 % 7))), ((DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2))) \cap (Head(<<1, 2>>) .. (CHOOSE b14997 \in 1..3 : FALSE)))}))
 ====
 
 (*--- recorded

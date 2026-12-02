@@ -19,7 +19,7 @@ correct:
 ---*)
 ---- MODULE random_00384 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = Len(UNION {Nat, Nat})]).a)
+Test == PrintT(([(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = Len((UNION {Nat, Nat}))]).a)
 ====
 
 (*--- recorded

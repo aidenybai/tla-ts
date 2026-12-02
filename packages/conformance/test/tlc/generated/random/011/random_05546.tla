@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05546 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b8579 \in ({(2147483647 \div -1), (-7)} \ (DOMAIN <<5, 6>> \ ({x \in 1..3 : x > 1} \cup 1..3))) |-> CASE (Len(<<1, 2>>) \in ({} \ Nat)) -> (Len(<<3, 1, 2>>) % Cardinality({1})) [] OTHER -> (CHOOSE b8580 \in ({} \cup Nat) : ([a |-> 1, b |-> TRUE] = [a |-> 1]))])
+Test == PrintT([b8579 \in ({(2147483647 \div -1), (-7)} \ ((DOMAIN <<5, 6>>) \ ({x \in 1..3 : x > 1} \cup 1..3))) |-> CASE (Len(<<1, 2>>) \in ({} \ Nat)) -> (Len(<<3, 1, 2>>) % Cardinality({1})) [] OTHER -> (CHOOSE b8580 \in ({} \cup Nat) : ([a |-> 1, b |-> TRUE] = [a |-> 1]))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03061 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Append(Append(<<1, 7>>, (2147483647 % 0)), (-IF FALSE THEN 0 ELSE 1)), (Cardinality({0 : b4861 \in {x \in 1..3 : x > 1}}) * CASE (TRUE \/ FALSE) -> Cardinality(SUBSET {1}) [] OTHER -> Append(<<3, 1, 2>>, -1)), Len((IF TRUE THEN 7 ELSE 1 + (-1 * 2)))))
+Test == PrintT(SubSeq(Append(Append(<<1, 7>>, (2147483647 % 0)), (-IF FALSE THEN 0 ELSE 1)), (Cardinality({0 : b4861 \in {x \in 1..3 : x > 1}}) * CASE (TRUE \/ FALSE) -> Cardinality((SUBSET {1})) [] OTHER -> Append(<<3, 1, 2>>, -1)), Len((IF TRUE THEN 7 ELSE 1 + (-1 * 2)))))
 ====
 
 (*--- recorded

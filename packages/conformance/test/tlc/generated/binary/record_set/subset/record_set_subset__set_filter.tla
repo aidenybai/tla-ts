@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_subset__set_filter ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (SUBSET {1, 2}), g : ({x \in 1..3 : x > 1})])
+Test == PrintT([f : ((SUBSET {1, 2})), g : ({x \in 1..3 : x > 1})])
 ====
 
 (*--- recorded

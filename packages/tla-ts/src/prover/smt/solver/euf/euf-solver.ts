@@ -16,8 +16,9 @@ import {
 import { ObjHashtable, ObjMap } from "../hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
 import type { ProtoModel } from "../proto-model";
-import { FuncInterp } from "../proto-model";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../rewriter";
+import { FuncInterp } from "../func-interp";
+import { Rewriter } from "../rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../rewriter-options";
 import { NULL_LITERAL } from "../sat/clause";
 import {
   CR_CONTINUE,
@@ -31,10 +32,12 @@ import { Egraph, type Enode, getClass, mkExternal, NULL_BOOL_VAR, type ThEq } fr
 import {
   addDependency,
   type Dependencies,
+  type ConstraintData,
   type ThExplain,
   type ThSolver,
   TrailStack,
 } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 export interface EufInternalizer {
   internalize(expr: number): number;
@@ -65,7 +68,7 @@ interface Constraint {
   readonly owner: ThSolver | null;
   readonly kind: number;
   readonly node: Enode | null;
-  readonly data: unknown;
+  readonly data: ConstraintData | null;
 }
 
 const literalPayload = (lit: number) => lit * 2;
@@ -130,7 +133,7 @@ export class EufSolver implements SatExtension {
   }
 
   expr2literal(expr: number) {
-    return 2 * (this.egraph.find(expr) as Enode).boolVar;
+    return 2 * getPresent(this.egraph.find(expr)).boolVar;
   }
 
   rewrite(expr: number) {
@@ -293,7 +296,7 @@ export class EufSolver implements SatExtension {
   private postVisit(expr: number, isSign: boolean, isRoot: boolean) {
     const manager = this.manager;
     const args = manager.isApp(expr)
-      ? manager.getArgs(expr).map((arg) => this.egraph.find(arg) as Enode)
+      ? manager.getArgs(expr).map((arg) => getPresent(this.egraph.find(arg)))
       : [];
     if (isRoot && this.internalizeRoot(expr, isSign, args)) return false;
     const solver = this.expr2solver(expr);
@@ -504,7 +507,7 @@ export class EufSolver implements SatExtension {
     const existing = this.egraph.find(expr);
     if (existing !== undefined) return existing;
     this.internalizeTerm(expr);
-    return this.egraph.find(expr) as Enode;
+    return getPresent(this.egraph.find(expr));
   }
 
   mkEnode(expr: number, args: readonly Enode[]) {
@@ -523,7 +526,7 @@ export class EufSolver implements SatExtension {
     this.s.mkClause(lits, isRedundant, true);
   }
 
-  mkConstraint(owner: ThSolver, data: unknown) {
+  mkConstraint(owner: ThSolver, data: ConstraintData) {
     return this.pushConstraint({ owner, kind: K_LIT, node: null, data });
   }
 
@@ -590,7 +593,7 @@ export class EufSolver implements SatExtension {
       if (isLiteralPayload(payload)) antecedents.push(payload >> 1);
       else {
         const constraint = this.constraints[payload >> 1];
-        (constraint.owner as ThSolver).getAntecedents(NULL_LITERAL, constraint.data, antecedents);
+        getPresent(constraint.owner).getAntecedents(NULL_LITERAL, constraint.data, antecedents);
       }
     }
   }
@@ -617,12 +620,12 @@ export class EufSolver implements SatExtension {
       egraph.explain(this.explanation);
       return;
     }
-    const node = egraph.find(this.boolVar2exprs[lit >> 1] as number) as Enode;
+    const node = getPresent(egraph.find(getPresent(this.boolVar2exprs[lit >> 1])));
     if (constraint.kind === K_EQ) {
       egraph.explainEq(this.explanation, node.getArg(0), node.getArg(1));
       return;
     }
-    const ante = constraint.node as Enode;
+    const ante = getPresent(constraint.node);
     egraph.explainEq(this.explanation, node, ante);
     const manager = this.manager;
     if (!manager.isTrue(ante.owner) && !manager.isFalse(ante.owner))
@@ -659,7 +662,7 @@ export class EufSolver implements SatExtension {
         this.propagate(otherLit, this.litConstraint(node));
         if (this.s.value(otherLit) === L_FALSE) return;
       }
-    for (const thVar of node.thVars) (this.id2solver.get(thVar.id) as ThSolver).asserted(lit);
+    for (const thVar of node.thVars) getPresent(this.id2solver.get(thVar.id)).asserted(lit);
     if (node.mergeTf)
       egraph.merge(node, isSign ? this.mkFalse() : this.mkTrue(), literalPayload(lit));
     if (node.isEquality) {
@@ -741,7 +744,7 @@ export class EufSolver implements SatExtension {
       egraph.nextThEq()
     ) {
       const eq = egraph.getThEq();
-      const solver = this.id2solver.get(eq.id) as ThSolver;
+      const solver = getPresent(this.id2solver.get(eq.id));
       if (eq.root === null) solver.newDiseqEh(eq);
       else if (!this.isSelfPropagated(eq)) solver.newEqEh(eq);
     }
@@ -749,12 +752,12 @@ export class EufSolver implements SatExtension {
 
   mkTrue() {
     this.visit(this.manager.trueExpr);
-    return this.egraph.find(this.manager.trueExpr) as Enode;
+    return getPresent(this.egraph.find(this.manager.trueExpr));
   }
 
   mkFalse() {
     this.visit(this.manager.falseExpr);
-    return this.egraph.find(this.manager.falseExpr) as Enode;
+    return getPresent(this.egraph.find(this.manager.falseExpr));
   }
 
   check() {
@@ -884,7 +887,7 @@ export class EufSolver implements SatExtension {
         const expr = reinit.expr;
         const oldGeneration = this.generation;
         this.generation = reinit.generation;
-        const lit = si.isBoolOp(expr) ? 2 * (replay.get(expr) as number) : si.internalize(expr);
+        const lit = si.isBoolOp(expr) ? 2 * getPresent(replay.get(expr)) : si.internalize(expr);
         const isConnective =
           manager.getFamily(expr) === FAMILY_BASIC &&
           (si.isBoolOp(expr) ||
@@ -1117,7 +1120,7 @@ export class EufSolver implements SatExtension {
       }
       const args = manager
         .getArgs(expr)
-        .map((arg) => values[(this.getEnode(arg) as Enode).root.owner] as number);
+        .map((arg) => getPresent(values[getPresent(this.getEnode(arg)).root.owner]));
       if (interp.getEntry(args) === undefined) interp.insertNewEntry(args, value);
     }
   }
@@ -1244,5 +1247,5 @@ const sortByExprId = (manager: AstManager, nodes: readonly Enode[]) => {
     table.add(node.owner);
     byId.set(node.owner, node);
   }
-  return [...table].map((id) => byId.get(id) as Enode);
+  return [...table].map((id) => getPresent(byId.get(id)));
 };

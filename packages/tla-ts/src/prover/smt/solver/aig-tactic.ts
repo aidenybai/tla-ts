@@ -4,7 +4,7 @@ import { AigManager } from "./aig";
 import { getNumExprs } from "./ast-util";
 import type { Goal } from "./goal";
 import { RefVector } from "./ref-vector";
-import type { Tactic } from "./tactic";
+import type { Tactic } from "./tacticals";
 
 export const createAigTactic =
   (manager: AstManager): Tactic =>

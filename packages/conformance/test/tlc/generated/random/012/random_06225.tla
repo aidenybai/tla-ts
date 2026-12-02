@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06225 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9578 \in (((7 - <<3, 1, 2>>)).a .. (([a |-> 1]).a - [[x \in 1..2 |-> x] EXCEPT ![-1] = 1])) : (IF [[a |-> 1] EXCEPT !.a = @ + b9578] THEN (0 - b9578) ELSE (3 * b9578) \in (({1} \cap {2, 1, 3}) \ DOMAIN <<5, 6>>))))
+Test == PrintT((CHOOSE b9578 \in (((7 - <<3, 1, 2>>)).a .. (([a |-> 1]).a - [[x \in 1..2 |-> x] EXCEPT ![-1] = 1])) : (IF [[a |-> 1] EXCEPT !.a = @ + b9578] THEN (0 - b9578) ELSE (3 * b9578) \in (({1} \cap {2, 1, 3}) \ (DOMAIN <<5, 6>>)))))
 ====
 
 (*--- recorded

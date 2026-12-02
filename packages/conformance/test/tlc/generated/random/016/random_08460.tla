@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08460 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {[(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = ([x \in 1..2 |-> x])[-1]], UNION {({2, 1, 3} \ {x \in 1..3 : x > 1}), ({} \cap {x \in 1..3 : x > 1})}}, DOMAIN [b13090 \in {0 : b13091 \in {}} |-> (-3)]})
+Test == PrintT((UNION {(UNION {[(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = ([x \in 1..2 |-> x])[-1]], (UNION {({2, 1, 3} \ {x \in 1..3 : x > 1}), ({} \cap {x \in 1..3 : x > 1})})}), (DOMAIN [b13090 \in {0 : b13091 \in {}} |-> (-3)])}))
 ====
 
 (*--- recorded

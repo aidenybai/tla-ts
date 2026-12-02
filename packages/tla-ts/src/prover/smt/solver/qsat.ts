@@ -25,6 +25,7 @@ import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
 import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import type { TacticEnvironment } from "./tactic";
+import { getPresent } from "../../../get-present";
 
 export const NO_LEVEL = -1;
 
@@ -134,7 +135,7 @@ class PredAbs {
         todo.pop();
       }
     }
-    return this.elevel.get(expr) as MaxLevel;
+    return getPresent(this.elevel.get(expr));
   }
 
   addPred(pred: number, lit: number) {
@@ -188,7 +189,7 @@ class PredAbs {
       for (let index = level + 1; index < this.preds.length; index += 2)
         for (const pred of this.preds[index]) {
           if (!manager.limit.inc()) return;
-          const predLevel = this.elevel.get(pred) as MaxLevel;
+          const predLevel = getPresent(this.elevel.get(pred));
           const isUsed =
             (predLevel.fa === index && (predLevel.ex === NO_LEVEL || predLevel.ex < level)) ||
             (predLevel.ex === index && (predLevel.fa === NO_LEVEL || predLevel.fa < level));
@@ -221,11 +222,11 @@ class PredAbs {
       marked.add(current);
       const pred = this.lit2Pred.get(current);
       if (pred !== undefined) {
-        mergeLevel(level, this.elevel.get(pred) as MaxLevel);
+        mergeLevel(level, getPresent(this.elevel.get(pred)));
         continue;
       }
       if (manager.isUninterpretedConst(current) && manager.sorts[current] === SORT_BOOL) {
-        const constLevel = this.elevel.get(current) as MaxLevel;
+        const constLevel = getPresent(this.elevel.get(current));
         mergeLevel(level, constLevel);
         if (!this.pred2Lit.has(current)) {
           this.addPred(current, current);
@@ -300,7 +301,7 @@ class PredAbs {
       );
       todo.pop();
     }
-    return fmls.map((formula) => cache.get(formula) as number);
+    return fmls.map((formula) => getPresent(cache.get(formula)));
   }
 
   pred2LitVector(fmls: RefVector) {
@@ -337,7 +338,7 @@ class Kernel {
   }
 
   get solver() {
-    return this.kernel as SmtKernel;
+    return getPresent(this.kernel);
   }
 
   assertExpr(expr: number) {
@@ -587,7 +588,7 @@ class Qsat {
   }
 
   private projectQe(core: RefVector) {
-    const model = this.model as ProtoModel;
+    const model = getPresent(this.model);
     this.getCore(core, this.level);
     this.getVars(this.level);
     this.mbp.apply(this.mode !== QSAT_QE_REC, this.avars, model, core);
@@ -600,7 +601,7 @@ class Qsat {
 
   private project(core: RefVector) {
     const manager = this.manager;
-    const model = this.model as ProtoModel;
+    const model = getPresent(this.model);
     this.getCore(core, this.level);
     this.getVars(this.level - 1);
     this.mbp.apply(this.mode !== QSAT_QE_REC, this.avars, model, core);
@@ -691,7 +692,7 @@ class Qsat {
           : eliminated,
       );
     }
-    return visited.get(formula) as number;
+    return getPresent(visited.get(formula));
   }
 
   private elim(vars: RefVector, formula: number) {
@@ -734,9 +735,10 @@ class Qsat {
   private abstractVars(vars: RefVector, formula: number) {
     const manager = this.manager;
     const subst = new Map<number, number>();
-    vars.items.forEach((innerVar, index) =>
-      subst.set(innerVar, this.pin(manager.mkVar(vars.size - 1 - index, manager.sorts[innerVar]))),
-    );
+    for (let index = 0; index < vars.items.length; index++) {
+      const innerVar = vars.items[index];
+      subst.set(innerVar, this.pin(manager.mkVar(vars.size - 1 - index, manager.sorts[innerVar])));
+    }
     const cache = new Map<number, number>();
     const visit = (expr: number): number => {
       const cached = cache.get(expr);
@@ -804,7 +806,7 @@ class Qsat {
       if (result === L_TRUE) {
         goal.reset();
         goal.depth++;
-        const model = this.modelSave as ProtoModel;
+        const model = getPresent(this.modelSave);
         model.incRef();
         goal.model = model;
         for (const decl of this.predAbs.hidden) goal.addConverter(decl);

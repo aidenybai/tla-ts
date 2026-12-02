@@ -16,13 +16,13 @@ import {
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import {
-  describeLocation,
   bindLazyArguments,
   bindDefinitions,
   bindOperatorArguments,
   bindValue,
   compileArgumentScope,
   evaluate,
+  expectBooleanBody,
   forEachBinding,
   forEachBoundElement,
   getBodyLiteral,
@@ -43,6 +43,7 @@ import {
   getUnassignedVariables,
   getUnchangedVariables,
   getZeroArityBody,
+  isActionCompositionEnabled,
   isUnchangedState,
   lookupScope,
   mapBoundSets,
@@ -57,6 +58,7 @@ import {
   type State,
   type UnchangedVariable,
 } from "./evaluate";
+import { describeLocation } from "./describe-expression";
 import { forEachChild } from "./instances";
 import { createRandomInterval, getRandomSubset, nextPrime, type JavaRandom } from "./tlc/random";
 import {
@@ -111,6 +113,7 @@ interface Run {
   generator: SuccessorGenerator | undefined;
   successors: number;
   onUnsatisfied?: (state: Value[], conjunct: Expression) => void;
+  onGenerated?: (count: number) => void;
   initPredicates: ReadonlyMap<Expression, Expression> | undefined;
 }
 
@@ -670,20 +673,18 @@ const compileMembership = (
   };
 };
 
-const unchangedWrappers = new WeakMap<Expression, Expression>();
-
-const getUnchangedWrapper = (expression: Expression): Expression => {
-  const cached = unchangedWrappers.get(expression);
+const getUnchangedWrapper = (expression: Expression, environment: Environment): Expression => {
+  const cached = environment.unchangedWrappers.get(expression);
   if (cached) return cached;
   const wrapper: Expression =
     expression.kind === "Tuple"
       ? {
           kind: "And",
-          operands: expression.elements.map(getUnchangedWrapper),
+          operands: expression.elements.map((element) => getUnchangedWrapper(element, environment)),
           location: expression.location,
         }
       : { kind: "Unchanged", expression, location: expression.location };
-  unchangedWrappers.set(expression, wrapper);
+  environment.unchangedWrappers.set(expression, wrapper);
   return wrapper;
 };
 
@@ -759,7 +760,7 @@ const compileEnabledUnchanged = (
   return (run, scope, partial, action, isFixed, onComplete) => {
     const index = getRuntimeVariableIndex(expression, scope, partial, run, false);
     if (index === undefined && definition) {
-      getRunner(getUnchangedWrapper(definition.body), environment, false)(
+      getRunner(getUnchangedWrapper(definition.body, environment), environment, false)(
         run,
         undefined,
         partial,
@@ -788,7 +789,7 @@ const compileEnabledUnchanged = (
 };
 
 const compileUnchanged = (expression: Expression, environment: Environment): Runner => {
-  const unchanged = getUnchangedWrapper(expression);
+  const unchanged = getUnchangedWrapper(expression, environment);
   if (getUnchangedVariables(expression, environment))
     return compileConjunction([unchanged], environment, false);
   if (expression.kind === "Tuple") return getRunner(unchanged, environment, false);
@@ -813,7 +814,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     const binding =
       expression.kind === "Identifier" ? lookupScope(scope, expression.name) : undefined;
     if (binding?.kind === "Thunk" && !binding.isReleased) {
-      getRunner(getUnchangedWrapper(binding.expression), environment, false)(
+      getRunner(getUnchangedWrapper(binding.expression, environment), environment, false)(
         run,
         binding.scope,
         partial,
@@ -825,7 +826,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     }
     const local = binding?.kind === "Operator" ? binding.operator : undefined;
     if (local?.kind === "Closure" && local.params.length === 0) {
-      getRunner(getUnchangedWrapper(local.body), environment, false)(
+      getRunner(getUnchangedWrapper(local.body, environment), environment, false)(
         run,
         local.scope,
         partial,
@@ -839,7 +840,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
     if (expression.kind === "Apply" && expression.resolution?.isSubstitute) {
       const substitute = getSubstituteClosure(expression, scope);
       if (substitute) {
-        getRunner(getUnchangedWrapper(substitute.body), environment, false)(
+        getRunner(getUnchangedWrapper(substitute.body, environment), environment, false)(
           run,
           bindOperatorArguments(substitute, expression.args, context),
           partial,
@@ -858,7 +859,7 @@ const compileUnchanged = (expression: Expression, environment: Environment): Run
       return;
     }
     const application = bindUnchangedApplication(expression, context, isHeld);
-    getRunner(getUnchangedWrapper(application.body), environment, false)(
+    getRunner(getUnchangedWrapper(application.body, environment), environment, false)(
       run,
       application.scope,
       partial,
@@ -1463,7 +1464,7 @@ const compileAction = (
     }
     case "BoxAction":
       return compileDisjunction(
-        [expression.action, getUnchangedWrapper(expression.subscript)],
+        [expression.action, getUnchangedWrapper(expression.subscript, environment)],
         environment,
         isInit,
       );
@@ -1492,6 +1493,9 @@ const compileAction = (
           return compileDynamicAssignment(expression, isInit);
         }
       }
+      if (!isInit && expression.operator === "\\cdot" && args.length === 2) {
+        return compileComposition(expression, environment);
+      }
       if (expression.operator === "=>") {
         const right = getChildRunner(args[1]);
         return (run, scope, partial, action, isFixed, onComplete) => {
@@ -1516,12 +1520,94 @@ const compileAction = (
 const getEmptyState = (environment: Environment): State =>
   environment.variables.map((): Value | undefined => undefined);
 
+const getComposedStates = (
+  first: Runner,
+  scope: Scope | undefined,
+  state: State | undefined,
+  partial: State,
+  environment: Environment,
+) => {
+  const run: Run = {
+    environment,
+    isInit: false,
+    isEnabled: false,
+    current: state,
+    isStopped: false,
+    generator: undefined,
+    successors: 0,
+    initPredicates: undefined,
+  };
+  const states: State[] = [];
+  environment.runtime.runWithEvalControl("Clear", () =>
+    first(run, scope, partial, undefined, false, (next) => {
+      states.push(next);
+    }),
+  );
+  return states;
+};
+
+const compileComposition = (
+  expression: Expression & { kind: "Apply" },
+  environment: Environment,
+): Runner => {
+  const guard = compileGuard(expression);
+  const first = getRunner(expression.args[0], environment, false);
+  const second = getRunner(expression.args[1], environment, false);
+  return (run, scope, partial, action, isFixed, onComplete) => {
+    if (!isActionCompositionEnabled(environment.runtime)) {
+      guard(run, scope, partial, action, isFixed, onComplete);
+      return;
+    }
+    const state = run.current;
+    const intermediates = getComposedStates(
+      first,
+      scope,
+      state,
+      partial.map((value, index) => (value === undefined ? undefined : state?.[index])),
+      environment,
+    );
+    // Deviation from TLC: Worker finds no deadlock where only A takes a step, since it counts the intermediate states as generated.
+    if (!run.isEnabled) run.onGenerated?.(intermediates.length);
+    for (let index = 0; index < intermediates.length && !run.isStopped; index++) {
+      const intermediate = intermediates[index];
+      run.current = intermediate;
+      second(run, scope, partial, action, isFixed, (next) => {
+        // Deviation from TLC: Tool#getNextStates checks the action items after A \cdot B in both s -A-> t and t -B-> u, where tla-ts checks them in s -> u.
+        run.current = state;
+        onComplete(next, action);
+        run.current = intermediate;
+      });
+    }
+    run.current = state;
+  };
+};
+
+export const holdsComposition = (first: Expression, second: Expression, context: Context) => {
+  const environment = context.environment;
+  const intermediates = getComposedStates(
+    getRunner(first, environment, false),
+    context.scope,
+    context.state,
+    getEmptyState(environment),
+    environment,
+  );
+  // Deviation from TLC: Tool#eval casts the value of B to a BoolValue, and the ClassCastException crashes TLC.
+  return intermediates.some((intermediate) =>
+    expectBooleanBody(evaluate(second, { ...context, state: intermediate }), second),
+  );
+};
+
 export const isComplete = (partial: State): partial is Value[] => {
   for (let index = 0; index < partial.length; index++) {
     if (partial[index] === undefined) return false;
   }
   return true;
 };
+
+export const compileEnabled =
+  (action: Expression): Evaluator =>
+  (context) =>
+    isEnabled(action, context);
 
 export const isEnabled = (expression: Expression, context: Context): boolean => {
   const state = context.state;
@@ -1639,6 +1725,7 @@ export const forEachSuccessor = (
   onUnsatisfied?: Run["onUnsatisfied"],
   onIncomplete?: (state: State, action: string | undefined) => void,
   action?: string,
+  onGenerated?: Run["onGenerated"],
 ) => {
   const run: Run = {
     environment,
@@ -1649,6 +1736,7 @@ export const forEachSuccessor = (
     generator,
     successors: 0,
     onUnsatisfied,
+    onGenerated,
     initPredicates: undefined,
   };
   getRunner(expression, environment, false)(

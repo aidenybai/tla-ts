@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04326 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<IF (7 \in SUBSET {1}) THEN Head(<<>>) ELSE ((1 :> 2))[1], (([a |-> 1]).a - IF 3 THEN 7 ELSE 0)>> = ((<<-1, 0>> = [b6818 \in Nat |-> b6818]))[IF ({1} \subseteq 1..3) THEN CASE FALSE -> 0 [] OTHER -> 2147483647 ELSE ([a |-> 1, b |-> TRUE] \div 2)]))
+Test == PrintT((<<IF (7 \in (SUBSET {1})) THEN Head(<<>>) ELSE ((1 :> 2))[1], (([a |-> 1]).a - IF 3 THEN 7 ELSE 0)>> = ((<<-1, 0>> = [b6818 \in Nat |-> b6818]))[IF ({1} \subseteq 1..3) THEN CASE FALSE -> 0 [] OTHER -> 2147483647 ELSE ([a |-> 1, b |-> TRUE] \div 2)]))
 ====
 
 (*--- recorded

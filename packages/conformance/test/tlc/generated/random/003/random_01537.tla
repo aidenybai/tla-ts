@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01537 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN (CHOOSE f \in [2..1 -> {}] : TRUE), {([[a |-> 1] EXCEPT !.a = @ + b2443]).a : b2443 \in (UNION {1..3, {2, 1, 3}} \cup ({1, 2} \ SUBSET {1}))}})
+Test == PrintT((UNION {(DOMAIN (CHOOSE f \in [2..1 -> {}] : TRUE)), {([[a |-> 1] EXCEPT !.a = @ + b2443]).a : b2443 \in ((UNION {1..3, {2, 1, 3}}) \cup ({1, 2} \ (SUBSET {1})))}}))
 ====
 
 (*--- recorded

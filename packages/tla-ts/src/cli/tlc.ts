@@ -304,18 +304,6 @@ const checkSpec = async (
   if (args.isCheckpointRequested) {
     throw new TlaFeatureUnsupportedError("tla-ts doesn't write checkpoints.");
   }
-  printStartupBanner(printer, args);
-  const configPath = args.configPath ?? specPath.replace(/\.tla$/, ".cfg");
-  const compiledConfig = args.configPath === undefined ? compiled?.config : undefined;
-  if (compiledConfig === undefined && !fileSystem.existsSync(configPath)) {
-    printer.print(
-      MESSAGE_CODE.configFileError,
-      MESSAGE_LEVEL.error,
-      `TLC encountered the following error when trying to read the configuration file ${configPath}:\nFile not found.`,
-    );
-    return EXIT_STATUS.configParseError;
-  }
-  const fileName = basename(specPath, ".tla");
   const timing: Timing = {
     startTime: Date.now(),
     livenessStartTime: undefined,
@@ -330,6 +318,43 @@ const checkSpec = async (
       `Finished in ${printer.isTool ? `${runtime}ms` : formatTlcDuration(runtime)} at (${formatTlcDate(new Date())})`,
     );
   };
+  const directory = dirname(specPath);
+  const isAbsoluteSpec = isAbsolute(specPath);
+  // TLC searches the working directory before the directory of a relative spec path.
+  const userDirectory = isAbsoluteSpec ? directory : process.cwd();
+  // Deviation from TLC: TLC drops -DTLA-Library for a relative spec path with a directory part, and tla-ts searches it after that directory.
+  const libraries = [
+    ...(isAbsoluteSpec || directory === "." ? [] : [directory]),
+    ...java.libraries,
+  ];
+  const directories = [userDirectory, ...libraries];
+  const loadFile = createModuleLoader(directories);
+  const loadModule = (name: string) => compiled?.loadModule(name) ?? loadFile(name);
+  const missingTrace =
+    version === "1.7.4"
+      ? undefined
+      : args.communityTraceModules.find((trace) => loadModule(trace.module) === undefined);
+  if (missingTrace !== undefined) {
+    printer.print(
+      MESSAGE_CODE.parsingFailedWithDetail,
+      MESSAGE_LEVEL.error,
+      `Parsing or semantic analysis failed.\n-dumpTrace ${missingTrace.format} requires the CommunityModules (https://github.com/tlaplus/CommunityModules) on the classpath, but TLC cannot find its module ${missingTrace.module}.`,
+    );
+    printFinished();
+    return EXIT_STATUS.specParseError;
+  }
+  printStartupBanner(printer, args);
+  const configPath = args.configPath ?? specPath.replace(/\.tla$/, ".cfg");
+  const compiledConfig = args.configPath === undefined ? compiled?.config : undefined;
+  if (compiledConfig === undefined && !fileSystem.existsSync(configPath)) {
+    printer.print(
+      MESSAGE_CODE.configFileError,
+      MESSAGE_LEVEL.error,
+      `TLC encountered the following error when trying to read the configuration file ${configPath}:\nFile not found.`,
+    );
+    return EXIT_STATUS.configParseError;
+  }
+  const fileName = basename(specPath, ".tla");
   const printParsingFailed = () =>
     printer.print(
       MESSAGE_CODE.parsingFailed,
@@ -388,18 +413,6 @@ const checkSpec = async (
   if (config instanceof TlaConfigError) return printFailure(config);
   // A script ends where Node's process would exit, rather than where it deadlocks.
   if (!args.isDeadlockChecked || compiled?.isScript) config.checkDeadlock = false;
-  const directory = dirname(specPath);
-  const isAbsoluteSpec = isAbsolute(specPath);
-  // TLC searches the working directory before the directory of a relative spec path.
-  const userDirectory = isAbsoluteSpec ? directory : process.cwd();
-  // Deviation from TLC: TLC drops -DTLA-Library for a relative spec path with a directory part, and tla-ts searches it after that directory.
-  const libraries = [
-    ...(isAbsoluteSpec || directory === "." ? [] : [directory]),
-    ...java.libraries,
-  ];
-  const directories = [userDirectory, ...libraries];
-  const loadFile = createModuleLoader(directories);
-  const loadModule = (name: string) => compiled?.loadModule(name) ?? loadFile(name);
   const traceSpec = getTraceSpecLocation(
     args,
     version,
@@ -545,6 +558,11 @@ const checkSpec = async (
           code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
         hasUserFile: args.userFile !== undefined,
         systemProperties: java.systemProperties,
+        environmentVariables: new Map(
+          Object.entries(process.env).flatMap((entry): [string, string][] =>
+            entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+          ),
+        ),
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,

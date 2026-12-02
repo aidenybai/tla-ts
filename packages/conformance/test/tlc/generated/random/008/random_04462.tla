@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04462 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([SortSeq(<<1, 2>>, LAMBDA p, q : p < q) EXCEPT ![1] = (-3)] = (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE)) + (([a |-> 2, b |-> TRUE]).a % (Len(<<3, 1, 2>>) * Cardinality(SUBSET {1})))))
+Test == PrintT((([SortSeq(<<1, 2>>, LAMBDA p, q : p < q) EXCEPT ![1] = (-3)] = (CHOOSE f \in [{0} \cup {1} -> {1}] : TRUE)) + (([a |-> 2, b |-> TRUE]).a % (Len(<<3, 1, 2>>) * Cardinality((SUBSET {1}))))))
 ====
 
 (*--- recorded

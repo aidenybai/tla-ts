@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07936 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b12250 \in {((0 % 2147483647) * (2147483647 + -1)), (Head(<<1>>) * ([x \in 1..2 |-> x])[<<5, 6>>])} : (((FALSE <=> FALSE) <=> (<<>> = (1 :> 2))) \/ ({2147483647 : b12251 \in SUBSET {1}} = DOMAIN (1 :> 2)))))
+Test == PrintT((\E b12250 \in {((0 % 2147483647) * (2147483647 + -1)), (Head(<<1>>) * ([x \in 1..2 |-> x])[<<5, 6>>])} : (((FALSE <=> FALSE) <=> (<<>> = (1 :> 2))) \/ ({2147483647 : b12251 \in (SUBSET {1})} = (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded

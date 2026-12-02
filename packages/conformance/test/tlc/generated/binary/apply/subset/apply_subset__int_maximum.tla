@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE apply_subset__int_maximum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2})[2147483647])
+Test == PrintT(((SUBSET {1, 2}))[2147483647])
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module apply_subset__int_maximum failed.
     A non-function (a set of the form SUBSET S) was applied as a function.
-    line 14, col 16 to line 14, col 42 of module apply_subset__int_maximum
+    line 14, col 16 to line 14, col 44 of module apply_subset__int_maximum
 ---*)

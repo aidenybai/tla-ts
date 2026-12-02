@@ -2,6 +2,7 @@ import { type AstManager, KIND_APP, OP_AND, OP_DISTINCT, OP_EQ, SORT_BOOL } from
 import { getNumExprs, isAppOf } from "../ast-util";
 import { RefVector } from "../ref-vector";
 import { mkArithSolvePlugin, mkBasicSolvePlugin, type SolvePlugin } from "./mbp-solve-plugin";
+import { getPresent } from "../../../../get-present";
 
 class Term {
   root: Term = this;
@@ -28,7 +29,7 @@ class Term {
     this.isDistinct = isAppOf(manager, expr, OP_DISTINCT);
     if (manager.kinds[expr] !== KIND_APP) return;
     for (const arg of manager.getArgs(expr)) {
-      const child = app2Term.get(arg) as Term;
+      const child = getPresent(app2Term.get(arg));
       child.root.parents.push(this);
       this.children.push(child);
     }
@@ -295,7 +296,7 @@ export class TermGraph {
       if (old.root !== result.root) this.merges.push([result, old]);
     }
     this.mergeFlush();
-    return result as Term;
+    return getPresent(result);
   }
 
   private internalizeEq(first: number, second: number) {
@@ -392,7 +393,7 @@ export class TermGraph {
 
   private mkAppOfExpr(expr: number): number {
     const term = this.app2Term.get(expr);
-    return term === undefined ? expr : this.mkAppOfTerm(term.repr as Term);
+    return term === undefined ? expr : this.mkAppOfTerm(getPresent(term.repr));
   }
 
   private mkQeLiteEqualities(term: Term, out: number[], containsNc: (expr: number) => boolean) {
@@ -466,10 +467,10 @@ export class TermGraph {
 
   private makesCycle(term: Term) {
     const root = term.root;
-    const todo = term.children.map((child) => child.repr as Term);
+    const todo = term.children.map((child) => getPresent(child.repr));
     for (let current = todo.pop(); current !== undefined; current = todo.pop()) {
       if (current.root === root) return true;
-      for (const child of current.children) todo.push(child.repr as Term);
+      for (const child of current.children) todo.push(getPresent(child.repr));
     }
     return false;
   }
@@ -477,7 +478,7 @@ export class TermGraph {
   private refineRepr() {
     this.term2App.clear();
     for (const term of this.terms) {
-      const repr = term.repr as Term;
+      const repr = getPresent(term.repr);
       if (!repr.isCgr) this.refineReprClass(repr);
     }
   }
@@ -524,15 +525,15 @@ export class TermGraph {
     for (const term of this.terms)
       if (!term.isEqOrNeq && term.isRepr) this.mkQeLiteEqualities(term, lits, containsNc);
     for (const [first, second] of this.deqPairs) {
-      const expr1 = this.mkAppOfTerm(first.repr as Term);
-      const expr2 = this.mkAppOfTerm(second.repr as Term);
+      const expr1 = this.mkAppOfTerm(getPresent(first.repr));
+      const expr2 = this.mkAppOfTerm(getPresent(second.repr));
       if (nonCore === undefined || (!containsNc(expr1) && !containsNc(expr2)))
         lits.push(this.mkNeq(expr1, expr2));
     }
     for (const terms of this.deqDistinct) {
       const args: number[] = [];
       for (const term of terms) {
-        const arg = this.mkAppOfTerm(term.repr as Term);
+        const arg = this.mkAppOfTerm(getPresent(term.repr));
         if (nonCore === undefined || !containsNc(arg)) args.push(arg);
       }
       if (args.length < 2) continue;

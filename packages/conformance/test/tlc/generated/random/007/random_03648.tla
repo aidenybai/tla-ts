@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03648 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b5770 \in {1} : FALSE) .. CASE FALSE -> 1 [] OTHER -> 0) \cap UNION {UNION {2..1, [a |-> 1, b |-> TRUE]}, DOMAIN [x \in Nat |-> x + 1]}) \ {(IF b5771 THEN 0 ELSE <<3, 1, 2>> \div LET b5772 == 2147483647 IN 1) : b5771 \in ({2147483647 : b5773 \in 2..1} = {2147483647, 0})}))
+Test == PrintT(((((CHOOSE b5770 \in {1} : FALSE) .. CASE FALSE -> 1 [] OTHER -> 0) \cap (UNION {(UNION {2..1, [a |-> 1, b |-> TRUE]}), (DOMAIN [x \in Nat |-> x + 1])})) \ {(IF b5771 THEN 0 ELSE <<3, 1, 2>> \div LET b5772 == 2147483647 IN 1) : b5771 \in ({2147483647 : b5773 \in 2..1} = {2147483647, 0})}))
 ====
 
 (*--- recorded

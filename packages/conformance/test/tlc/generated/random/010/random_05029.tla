@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05029 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<([b7819 \in SubSeq(<<1>>, 3, 3) |-> (b7819 \div 2147483647)])[Cardinality(DOMAIN [x \in 1..2 |-> x])], (([[x \in 1..2 |-> x] EXCEPT ![3] = 3])[(7 \div 2147483647)] + (CHOOSE b7820 \in (1 * [a |-> 1, b |-> TRUE]) : ({} = {x \in 1..3 : x > 1})))>>)
+Test == PrintT(<<([b7819 \in SubSeq(<<1>>, 3, 3) |-> (b7819 \div 2147483647)])[Cardinality((DOMAIN [x \in 1..2 |-> x]))], (([[x \in 1..2 |-> x] EXCEPT ![3] = 3])[(7 \div 2147483647)] + (CHOOSE b7820 \in (1 * [a |-> 1, b |-> TRUE]) : ({} = {x \in 1..3 : x > 1})))>>)
 ====
 
 (*--- recorded

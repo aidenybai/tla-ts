@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00075 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN (\E b111 \in ({x \in 1..3 : x > 1} \ <<1, 2>>) : (TRUE /\ FALSE)), ((CHOOSE r \in [a : 2..1] : TRUE) .. LET b112 == LET b113 == 1 IN b113 IN Cardinality(1..3))})
+Test == PrintT((UNION {(DOMAIN (\E b111 \in ({x \in 1..3 : x > 1} \ <<1, 2>>) : (TRUE /\ FALSE))), ((CHOOSE r \in [a : 2..1] : TRUE) .. LET b112 == LET b113 == 1 IN b113 IN Cardinality(1..3))}))
 ====
 
 (*--- recorded

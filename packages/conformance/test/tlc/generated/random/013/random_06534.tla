@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06534 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Tail(<<CASE TRUE -> 2 [] OTHER -> 2147483647, (-[a |-> 1])>>), Head([Append(<<1, 2>>, 3) EXCEPT ![1] = ((1 :> 2))[0]]), (Cardinality((SUBSET {1} \ {1, 2})) - Cardinality(({2, 1, 3} \cap {x \in 1..3 : x > 1})))))
+Test == PrintT(SubSeq(Tail(<<CASE TRUE -> 2 [] OTHER -> 2147483647, (-[a |-> 1])>>), Head([Append(<<1, 2>>, 3) EXCEPT ![1] = ((1 :> 2))[0]]), (Cardinality(((SUBSET {1}) \ {1, 2})) - Cardinality(({2, 1, 3} \cap {x \in 1..3 : x > 1})))))
 ====
 
 (*--- recorded

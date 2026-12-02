@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01773 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((([x \in 1..2 |-> x])[-1] \div Head(<<1, 2>>)) :> Cardinality(({1} \cup Nat))))
+Test == PrintT((DOMAIN ((([x \in 1..2 |-> x])[-1] \div Head(<<1, 2>>)) :> Cardinality(({1} \cup Nat)))))
 ====
 
 (*--- recorded

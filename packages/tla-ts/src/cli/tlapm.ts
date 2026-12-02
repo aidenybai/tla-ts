@@ -174,7 +174,7 @@ const getArgumentUsage = () => {
       (argument) => argument.name.length + getMetavariableLength(argument.doc),
     ),
   );
-  return `Usage: tla-ts tlapm <options> FILE ...\noptions are:\n${TLAPM_ARGUMENTS.filter(
+  return `Usage: tla tlapm <options> FILE ...\noptions are:\n${TLAPM_ARGUMENTS.filter(
     (argument) => argument.doc !== "",
   )
     .map((argument) => {
@@ -219,7 +219,7 @@ const getArgumentError = (args: string[]) => {
 
 const getLibraryDirectories = (parsed: ParsedArgs) => [
   ".",
-  ...getTlapmPaths()
+  ...getTlapmPaths(process.env)
     .map((path) => join(dirname(dirname(fileSystem.realpathSync(path))), "lib/tlapm/stdlib"))
     .filter(fileSystem.existsSync)
     .slice(0, 1),
@@ -475,11 +475,11 @@ const proveModule = async (
     "reason" in report.obligation ? [{ report, obligation: module.obligations[index] }] : [],
   );
   if (settings.isToolbox) {
-    unproved
-      .filter(
-        (entry) => entry.report.attempts.length === 0 && entry.obligation.kind.kind !== "Error",
-      )
-      .forEach((entry) => printFailedObligation(entry.obligation, "unexpected error"));
+    for (const entry of unproved.filter(
+      (innerEntry) =>
+        innerEntry.report.attempts.length === 0 && innerEntry.obligation.kind.kind !== "Error",
+    ))
+      printFailedObligation(entry.obligation, "unexpected error");
   }
   for (const entry of unproved.toReversed())
     console.error(
@@ -535,7 +535,7 @@ export const runTlapm = async (args: string[]) => {
       : [...debugFlags].find((flag) => !DEBUG_FLAGS.has(flag));
   const argumentError = getArgumentError(args);
   if (argumentError !== undefined) {
-    console.error(`tla-ts tlapm: ${argumentError}.\n${getArgumentUsage()}`);
+    console.error(`tla tlapm: ${argumentError}.\n${getArgumentUsage()}`);
     return TLAPM_USAGE_STATUS;
   }
   if (parsed.has("--version")) {
@@ -547,7 +547,7 @@ export const runTlapm = async (args: string[]) => {
     (isProcessing && parsed.has("--printallobs") ? "--printallobs" : undefined) ??
     (unsupportedFlag === undefined ? undefined : `--debug ${unsupportedFlag}`);
   if (unsupported !== undefined) {
-    console.error(`Error: tla-ts tlapm does not support the tlapm option ${unsupported}.`);
+    console.error(`Error: tla tlapm does not support the tlapm option ${unsupported}.`);
     return 1;
   }
   const files = getInputPaths(parsed.positionals).map((input) => input.path);
@@ -559,7 +559,7 @@ export const runTlapm = async (args: string[]) => {
   const isToolbox = parsed.has("--toolbox") || parsed.has("--line");
   if (isToolbox) {
     console.log(
-      `\n\\* TLAPM version ${TLAPM_VERSION}\n\\* launched at ${formatTlcDate(new Date())} with command line:\n\\* ${["tla-ts", "tlapm", ...args].map(quoteShellArgument).join(" ")}\n`,
+      `\n\\* TLAPM version ${TLAPM_VERSION}\n\\* launched at ${formatTlcDate(new Date())} with command line:\n\\* ${["tla", "tlapm", ...args].map(quoteShellArgument).join(" ")}\n`,
     );
   }
   const lines = parsed.options.reduce<LineRange>((range, option) => {

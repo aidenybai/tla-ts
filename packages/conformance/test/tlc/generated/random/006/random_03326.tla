@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03326 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b5288 \in (((-0) .. (<<5, 6>>)[{2, 1, 3}]) \ ({b5289 \in SUBSET {1} : FALSE} \cup ({1, 2} \ {}))) : (((b5288 :> b5288))[(-b5288)] < IF ({1, 2} = {1}) THEN (3 - b5288) ELSE IF TRUE THEN 1 ELSE 2147483647)))
+Test == PrintT((CHOOSE b5288 \in (((-0) .. (<<5, 6>>)[{2, 1, 3}]) \ ({b5289 \in (SUBSET {1}) : FALSE} \cup ({1, 2} \ {}))) : (((b5288 :> b5288))[(-b5288)] < IF ({1, 2} = {1}) THEN (3 - b5288) ELSE IF TRUE THEN 1 ELSE 2147483647)))
 ====
 
 (*--- recorded

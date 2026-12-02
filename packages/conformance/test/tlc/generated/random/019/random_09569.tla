@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09569 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (Head((<<3, 1, 2>> \o <<1, 2>>)) :> LET b14857 == Cardinality(1..3) IN Head(<<>>)))
+Test == PrintT((DOMAIN (Head((<<3, 1, 2>> \o <<1, 2>>)) :> LET b14857 == Cardinality(1..3) IN Head(<<>>))))
 ====
 
 (*--- recorded

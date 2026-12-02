@@ -29,8 +29,10 @@ import {
 } from "./fpa-decl-plugin";
 import { type ObjHashtable, ObjMap } from "./hashtable";
 import { mkZero } from "./mpf";
-import { FuncInterp, type ProtoModel } from "./proto-model";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import type { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 
 const UNSPECIFIED_ELSE_OPS = new Map([
   [OP_FPA_TO_SBV, OP_FPA_TO_SBV_I],

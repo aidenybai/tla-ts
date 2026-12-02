@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_union__int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (UNION {{1}, {2}}), g : ((-2147483647 - 1))])
+Test == PrintT([f : ((UNION {{1}, {2}})), g : ((-2147483647 - 1))])
 ====
 
 (*--- recorded

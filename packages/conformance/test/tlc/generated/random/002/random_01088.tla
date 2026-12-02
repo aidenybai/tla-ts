@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01088 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b1733 \in {((CHOOSE f \in [{} -> {}] : TRUE))[(3 + 2147483647)], (-Cardinality(1..3))} : (DOMAIN (b1733 :> b1733) \subseteq DOMAIN [b1734 \in {2, 1, 3} |-> 7])))
+Test == PrintT((CHOOSE b1733 \in {((CHOOSE f \in [{} -> {}] : TRUE))[(3 + 2147483647)], (-Cardinality(1..3))} : ((DOMAIN (b1733 :> b1733)) \subseteq (DOMAIN [b1734 \in {2, 1, 3} |-> 7]))))
 ====
 
 (*--- recorded

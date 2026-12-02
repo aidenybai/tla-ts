@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE union_of_set_ints ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {2, 1})
+Test == PrintT(UNION ({2, 1}))
 ====
 
 (*--- recorded

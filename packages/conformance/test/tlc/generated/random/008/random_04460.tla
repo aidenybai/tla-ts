@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04460 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(Append([[<<>> EXCEPT ![1] = 1] EXCEPT ![1] = (1..3 \cap {1})], Cardinality(UNION {{1, 2}, {1}})), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(Append([[<<>> EXCEPT ![1] = 1] EXCEPT ![1] = (1..3 \cap {1})], Cardinality((UNION {{1, 2}, {1}}))), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

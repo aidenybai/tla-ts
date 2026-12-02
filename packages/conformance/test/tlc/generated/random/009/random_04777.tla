@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04777 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE SelectSeq(<<>>, LAMBDA e : e > 0) -> [[a |-> 1] EXCEPT !.a = @ + 1] [] OTHER -> ((1 :> 2))[-1] % (CHOOSE b7457 \in DOMAIN (1 :> 2) : (<<1, 2>> = <<1, 2>>))) - [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = @ + (CHOOSE b7458 \in (2..1 \ 2..1) : (b7458 < b7458))]))
+Test == PrintT(((CASE SelectSeq(<<>>, LAMBDA e : e > 0) -> [[a |-> 1] EXCEPT !.a = @ + 1] [] OTHER -> ((1 :> 2))[-1] % (CHOOSE b7457 \in (DOMAIN (1 :> 2)) : (<<1, 2>> = <<1, 2>>))) - [(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = @ + (CHOOSE b7458 \in (2..1 \ 2..1) : (b7458 < b7458))]))
 ====
 
 (*--- recorded

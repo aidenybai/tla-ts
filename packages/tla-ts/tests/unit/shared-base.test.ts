@@ -107,5 +107,5 @@ describe("checks of the files of a group from its base", () => {
     }
     expect(results).toEqual(["success", "success", "assumption-violation", "success"]);
     expect(getBaseState(base)).toEqual(before);
-  }, 300_000);
+  });
 });

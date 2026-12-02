@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07086 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((CHOOSE r \in [a : {}] : TRUE)).a % Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))) : b10881 \in (Head(Tail(<<>>)) \ DOMAIN (CHOOSE b10882 \in 1..3 : FALSE))})
+Test == PrintT({(((CHOOSE r \in [a : {}] : TRUE)).a % Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q))) : b10881 \in (Head(Tail(<<>>)) \ (DOMAIN (CHOOSE b10882 \in 1..3 : FALSE)))})
 ====
 
 (*--- recorded

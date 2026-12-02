@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04639 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Cardinality(({} \cup 1..3)), b |-> ((SUBSET {1} \cup 2..1) = {[a |-> 1, b |-> TRUE], 3})] EXCEPT !.a = @ + Cardinality({b7269 \in (2..1 \ {1, 2}) : (TRUE < b7269)})])
+Test == PrintT([[a |-> Cardinality(({} \cup 1..3)), b |-> (((SUBSET {1}) \cup 2..1) = {[a |-> 1, b |-> TRUE], 3})] EXCEPT !.a = @ + Cardinality({b7269 \in (2..1 \ {1, 2}) : (TRUE < b7269)})])
 ====
 
 (*--- recorded

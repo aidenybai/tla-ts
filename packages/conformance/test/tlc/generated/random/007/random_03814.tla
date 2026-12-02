@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03814 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{LET b6012 == 2147483647 IN b6012, (CHOOSE b6013 \in {1} : TRUE)}, {(2 % 2), Cardinality(2..1)}} = ((-IF FALSE THEN 7 ELSE 3) .. ((7 % 3) * [a |-> 2147483647, b |-> TRUE]))))
+Test == PrintT(((UNION {{LET b6012 == 2147483647 IN b6012, (CHOOSE b6013 \in {1} : TRUE)}, {(2 % 2), Cardinality(2..1)}}) = ((-IF FALSE THEN 7 ELSE 3) .. ((7 % 3) * [a |-> 2147483647, b |-> TRUE]))))
 ====
 
 (*--- recorded

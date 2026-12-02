@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09667 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((1..3 \cap {1}) \ (2 :> 2)) \cap {(-1 + 2147483647), (-2147483647)}) \ DOMAIN ([a |-> 3, b |-> TRUE] = [FALSE EXCEPT !.a = TRUE])))
+Test == PrintT(((((1..3 \cap {1}) \ (2 :> 2)) \cap {(-1 + 2147483647), (-2147483647)}) \ (DOMAIN ([a |-> 3, b |-> TRUE] = [FALSE EXCEPT !.a = TRUE]))))
 ====
 
 (*--- recorded

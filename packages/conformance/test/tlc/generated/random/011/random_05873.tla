@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05873 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({3, 2} \ (SUBSET {1} \ {})) \ ({b9056 \in {} : TRUE} \ (SUBSET {1} \cup {1}))) \ UNION {(Len(<<1, 2>>) \in ([x \in Nat |-> x + 1] \ Nat)), ({b9057 \in {1} : FALSE} \cup (SUBSET {1} \cup {1, 2}))}))
+Test == PrintT(((({3, 2} \ ((SUBSET {1}) \ {})) \ ({b9056 \in {} : TRUE} \ ((SUBSET {1}) \cup {1}))) \ (UNION {(Len(<<1, 2>>) \in ([x \in Nat |-> x + 1] \ Nat)), ({b9057 \in {1} : FALSE} \cup ((SUBSET {1}) \cup {1, 2}))})))
 ====
 
 (*--- recorded

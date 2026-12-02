@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03337 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b5304 \in (([b5305 \in 2..1 |-> b5305] \cap (3 .. TRUE)) \cap (Cardinality({1, 2}) .. Head(<<1>>))) : (CASE ([a |-> 1] = [a |-> 1, b |-> TRUE]) -> (b5304 \div b5304) [] OTHER -> ([a |-> 1] % b5304) \in (DOMAIN (1 :> 2) \cap {3 : b5306 \in 1..3}))))
+Test == PrintT((\A b5304 \in (([b5305 \in 2..1 |-> b5305] \cap (3 .. TRUE)) \cap (Cardinality({1, 2}) .. Head(<<1>>))) : (CASE ([a |-> 1] = [a |-> 1, b |-> TRUE]) -> (b5304 \div b5304) [] OTHER -> ([a |-> 1] % b5304) \in ((DOMAIN (1 :> 2)) \cap {3 : b5306 \in 1..3}))))
 ====
 
 (*--- recorded

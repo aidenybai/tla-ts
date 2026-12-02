@@ -23,7 +23,7 @@ all:
     | *** Warnings: 1
     | line 15, col 1 to line 15, col 24 of module prec_question__colon_greater
     | Multiple declarations or definitions for symbol :>.  
-    | This duplicates the one at line 78, col 1 to line 78, col 27 of module TLC.
+    | This duplicates the one at line 83, col 1 to line 83, col 27 of module TLC.
     | Semantic errors:
     | *** Errors: 1
     | line 15, col 1 to line 15, col 24 of module prec_question__colon_greater

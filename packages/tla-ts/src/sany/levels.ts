@@ -902,14 +902,14 @@ export const checkModuleLevels = (module: ModuleNode, check: LevelCheck) => {
       if (definition.inRecursive) definition.levelChecked = 0;
       checkDefinition(definition, 1, check);
       if (!definition.inRecursive) continue;
-      definition.maxLevels.forEach((level, index) => {
-        if (level >= ACTION_LEVEL) return;
+      for (const [index, level] of definition.maxLevels.entries()) {
+        if (level >= ACTION_LEVEL) continue;
         addError(
           check,
           definition.location,
           `Argument ${index + 1} of recursive operator ${definition.name} is primed`,
         );
-      });
+      }
       maxLevel = Math.max(maxLevel, definition.level);
       addAll(levelParams, definition.levelParams);
       addAll(allParams, definition.allParams);

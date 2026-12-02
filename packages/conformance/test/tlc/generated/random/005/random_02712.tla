@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02712 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4287 \in ({b4288 \in {0, 7} : (TRUE /\ FALSE)} \cap {(CHOOSE b4290 \in {} : TRUE) : b4289 \in UNION {{x \in 1..3 : x > 1}, {1, 2}}}) |-> IF (({x \in 1..3 : x > 1} \ {2, 1, 3}) = (<<5, 6>> @@ [a |-> 1])) THEN (CASE TRUE -> b4287 [] OTHER -> 2147483647 \div Head(<<1>>)) ELSE IF ({1, 2} \subseteq 1..3) THEN (-1 \div 0) ELSE (-3)])
+Test == PrintT([b4287 \in ({b4288 \in {0, 7} : (TRUE /\ FALSE)} \cap {(CHOOSE b4290 \in {} : TRUE) : b4289 \in (UNION {{x \in 1..3 : x > 1}, {1, 2}})}) |-> IF (({x \in 1..3 : x > 1} \ {2, 1, 3}) = (<<5, 6>> @@ [a |-> 1])) THEN (CASE TRUE -> b4287 [] OTHER -> 2147483647 \div Head(<<1>>)) ELSE IF ({1, 2} \subseteq 1..3) THEN (-1 \div 0) ELSE (-3)])
 ====
 
 (*--- recorded

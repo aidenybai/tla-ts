@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00272 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b461 \in (((2..1 \cap 2..1) \cup UNION {SUBSET {1}, Nat}) \ ([b462 \in <<1, 2>> |-> -1] @@ (<<5, 6>> @@ <<5, 6>>))) : (((1 \div 2147483647) < Cardinality({2, 1, 3})) <=> ((<<1, 2>> = SUBSET {1}) <=> (0 < b461)))))
+Test == PrintT((CHOOSE b461 \in (((2..1 \cap 2..1) \cup (UNION {(SUBSET {1}), Nat})) \ ([b462 \in <<1, 2>> |-> -1] @@ (<<5, 6>> @@ <<5, 6>>))) : (((1 \div 2147483647) < Cardinality({2, 1, 3})) <=> ((<<1, 2>> = (SUBSET {1})) <=> (0 < b461)))))
 ====
 
 (*--- recorded

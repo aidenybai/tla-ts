@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_subset__set_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \o ({{1}, {}}))
+Test == PrintT(((SUBSET {1, 2})) \o ({{1}, {}}))
 ====
 
 (*--- recorded

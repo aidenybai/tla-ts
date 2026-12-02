@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02808 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + (CHOOSE b4457 \in 2..1 : FALSE)] EXCEPT !.a = ((0 * 1) % ([x \in 1..2 |-> x])[[a |-> 1, b |-> TRUE]])] EXCEPT !.a = (Len(SortSeq(<<>>, LAMBDA p, q : p < q)) % (CHOOSE b4458 \in DOMAIN <<5, 6>> : (\A b4459 \in [a |-> 1] : <<>>)))])
+Test == PrintT([[[(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = @ + (CHOOSE b4457 \in 2..1 : FALSE)] EXCEPT !.a = ((0 * 1) % ([x \in 1..2 |-> x])[[a |-> 1, b |-> TRUE]])] EXCEPT !.a = (Len(SortSeq(<<>>, LAMBDA p, q : p < q)) % (CHOOSE b4458 \in (DOMAIN <<5, 6>>) : (\A b4459 \in [a |-> 1] : <<>>)))])
 ====
 
 (*--- recorded

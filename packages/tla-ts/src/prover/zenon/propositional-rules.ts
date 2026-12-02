@@ -1,9 +1,8 @@
-import { getStringValue } from "./equality-rules";
-import { isApp, type Expr, type Expressions } from "./expr";
-import { insertNode, type Queue } from "./node";
+import { getStringValue, isApp, type Expr, type Expressions } from "./expr";
+import { insertNode, type Queue, makeNode } from "./node";
 import type { Definition } from "./parse";
 import { makeRelationRule, makeRule, type Rule } from "./proof";
-import { makeNode, type RuleResult, type SearchRule } from "./rules";
+import type { RuleResult, SearchRule } from "./rules";
 
 const countConjuncts = (formula: Expr, needed: number): number => {
   if (needed <= 0) return 0;

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01402 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((UNION {2..1, {1, 2}} \cup ({1, 2} \cap {})) \cup (([a |-> 1, b |-> TRUE] \ SUBSET {1}) \ (2..1 \ SUBSET {1}))), ((UNION {{2, 1, 3}, {}} \ (0 .. -1)) \cap [[a |-> -1, b |-> [a |-> 1, b |-> TRUE]] EXCEPT !.a = (7 % 2147483647)])})
+Test == PrintT((UNION {(((UNION {2..1, {1, 2}}) \cup ({1, 2} \cap {})) \cup (([a |-> 1, b |-> TRUE] \ (SUBSET {1})) \ (2..1 \ (SUBSET {1})))), (((UNION {{2, 1, 3}, {}}) \ (0 .. -1)) \cap [[a |-> -1, b |-> [a |-> 1, b |-> TRUE]] EXCEPT !.a = (7 % 2147483647)])}))
 ====
 
 (*--- recorded

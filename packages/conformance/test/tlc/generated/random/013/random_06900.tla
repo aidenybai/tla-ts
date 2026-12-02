@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06900 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> Head([a |-> 1]), b |-> (<<1, 2>> = [x \in Nat |-> x + 1])] EXCEPT !.a = @ + [b10568 \in (SUBSET {1} \cup {}) |-> CASE TRUE -> b10568 [] OTHER -> 2]] EXCEPT !.a = (Len(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) \div ((2147483647 - 2147483647) \div Head(<<1>>)))])
+Test == PrintT([[[a |-> Head([a |-> 1]), b |-> (<<1, 2>> = [x \in Nat |-> x + 1])] EXCEPT !.a = @ + [b10568 \in ((SUBSET {1}) \cup {}) |-> CASE TRUE -> b10568 [] OTHER -> 2]] EXCEPT !.a = (Len(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) \div ((2147483647 - 2147483647) \div Head(<<1>>)))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01306 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[[a |-> 1] EXCEPT !.a = 2] EXCEPT !.a = IF TRUE THEN 3 ELSE TRUE] EXCEPT !.a = @ + Len(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))] EXCEPT !.a = @ + (CHOOSE b2071 \in {b2072 \in (2147483647 .. [a |-> 1]) : (<<1, 2>> = <<5, 6>>)} : (\E b2073 \in {b2074 : b2074 \in FALSE} : (Nat = SUBSET {1})))])
+Test == PrintT([[[[[a |-> 1] EXCEPT !.a = 2] EXCEPT !.a = IF TRUE THEN 3 ELSE TRUE] EXCEPT !.a = @ + Len(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0))] EXCEPT !.a = @ + (CHOOSE b2071 \in {b2072 \in (2147483647 .. [a |-> 1]) : (<<1, 2>> = <<5, 6>>)} : (\E b2073 \in {b2074 : b2074 \in FALSE} : (Nat = (SUBSET {1}))))])
 ====
 
 (*--- recorded

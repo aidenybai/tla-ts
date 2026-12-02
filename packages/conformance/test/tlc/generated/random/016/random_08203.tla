@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08203 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + (CHOOSE r \in [a : {1, 2}] : TRUE)] EXCEPT !.a = (Cardinality(SUBSET {1}) \div IF FALSE THEN 1 ELSE 0)] EXCEPT !.a = @ + (Len(SubSeq(<<3, 1, 2>>, -1, -1)) + Len(Tail((1 :> 2))))])
+Test == PrintT([[[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + (CHOOSE r \in [a : {1, 2}] : TRUE)] EXCEPT !.a = (Cardinality((SUBSET {1})) \div IF FALSE THEN 1 ELSE 0)] EXCEPT !.a = @ + (Len(SubSeq(<<3, 1, 2>>, -1, -1)) + Len(Tail((1 :> 2))))])
 ====
 
 (*--- recorded

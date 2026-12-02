@@ -139,7 +139,8 @@ export const search = (
   statistics: SearchStatistics,
 ): Proof | SearchFailure => {
   const index = context.index;
-  definitions.forEach(index.addDefinition);
+  for (let position = 0; position < definitions.length; position++)
+    index.addDefinition(definitions[position]);
   const initial: [Expr, number][] = [];
   for (const hypothesis of hypotheses)
     if (!initial.some((entry) => entry[0] === hypothesis.formula))

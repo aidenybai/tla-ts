@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09340 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((CHOOSE b14492 \in (2147483647 .. 2147483647) : ([a |-> 1] = [a |-> 1])) :> ((1 \div 0) * ([x \in 1..2 |-> x])[2])))
+Test == PrintT((DOMAIN ((CHOOSE b14492 \in (2147483647 .. 2147483647) : ([a |-> 1] = [a |-> 1])) :> ((1 \div 0) * ([x \in 1..2 |-> x])[2]))))
 ====
 
 (*--- recorded

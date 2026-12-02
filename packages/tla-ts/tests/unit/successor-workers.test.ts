@@ -201,9 +201,9 @@ describe("a check on several workers", () => {
         "1322 states generated, 361 distinct states found, 5 states left on queue.",
       ]),
     );
-  }, 300_000);
+  });
 
   it("is the default only for a large program, whose workers start before its search ends", () => {
     expect(checkGrid([]).stdout).toContain(" with 1 worker on ");
-  }, 120_000);
+  });
 });

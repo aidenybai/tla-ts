@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00547 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [a |-> Cardinality(2..1), b |-> (2..1 = 1..3)] \subseteq (((0 .. 1) \ (SUBSET {1} \ {})) \ {b932 \in UNION {{1, 2}, {1, 2}} : (2147483647 < b932)})))
+Test == PrintT(((DOMAIN [a |-> Cardinality(2..1), b |-> (2..1 = 1..3)]) \subseteq (((0 .. 1) \ ((SUBSET {1}) \ {})) \ {b932 \in (UNION {{1, 2}, {1, 2}}) : (2147483647 < b932)})))
 ====
 
 (*--- recorded

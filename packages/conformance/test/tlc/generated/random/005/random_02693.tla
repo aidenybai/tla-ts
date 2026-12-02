@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02693 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Append(SortSeq((<<1>> \o <<>>), LAMBDA p, q : p < q), IF (2 < 3) THEN Tail(<<3, 1, 2>>) ELSE (7 % -1)), IF ((2 - 2147483647) = (-1 * 2147483647)) THEN (-([x \in Nat |-> x + 1])[3]) ELSE Cardinality(UNION {Nat, {1}}), Len(Tail(SubSeq(<<>>, -1, 0)))))
+Test == PrintT(SubSeq(Append(SortSeq((<<1>> \o <<>>), LAMBDA p, q : p < q), IF (2 < 3) THEN Tail(<<3, 1, 2>>) ELSE (7 % -1)), IF ((2 - 2147483647) = (-1 * 2147483647)) THEN (-([x \in Nat |-> x + 1])[3]) ELSE Cardinality((UNION {Nat, {1}})), Len(Tail(SubSeq(<<>>, -1, 0)))))
 ====
 
 (*--- recorded

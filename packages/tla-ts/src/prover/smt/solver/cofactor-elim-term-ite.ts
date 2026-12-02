@@ -16,9 +16,11 @@ import {
 import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { runSimplifier } from "./dependent-expr-state";
+import { getPresent } from "../../../get-present";
 
 const SIMPLIFIED_FAMILIES = [
   FAMILY_BASIC,
@@ -239,7 +241,7 @@ class CofactorElimTermIte {
           }
         if (!isVisited) continue;
       }
-      const newArgs = args.map((arg) => this.cache.get(arg) as number);
+      const newArgs = args.map((arg) => getPresent(this.cache.get(arg)));
       const hasNewArgs = newArgs.some((newArg, index) => newArg !== args[index]);
       let hasTermIte =
         newArgs.some((newArg) => this.hasTermIte.has(newArg)) || this.isTermIte(expr);
@@ -260,7 +262,7 @@ class CofactorElimTermIte {
       this.cacheDomain.pushOwned(newExpr);
       frames.pop();
     }
-    const result = this.cache.get(root) as number;
+    const result = getPresent(this.cache.get(root));
     manager.incRef(result);
     return result;
   }

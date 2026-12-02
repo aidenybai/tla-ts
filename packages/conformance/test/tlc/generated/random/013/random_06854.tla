@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06854 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(SubSeq([Tail(<<1, 2>>) EXCEPT ![1] = Len(<<>>)], ([[a |-> 1] EXCEPT !.a = @ + 1]).a, (~({x \in 1..3 : x > 1} = SUBSET {1})))))
+Test == PrintT(Len(SubSeq([Tail(<<1, 2>>) EXCEPT ![1] = Len(<<>>)], ([[a |-> 1] EXCEPT !.a = @ + 1]).a, (~({x \in 1..3 : x > 1} = (SUBSET {1}))))))
 ====
 
 (*--- recorded

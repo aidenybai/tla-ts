@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07714 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(2 - b11899) : b11899 \in (1..3 \cup 1..3)} \cup (LET b11900 == 1 IN 2147483647 .. ([x \in 1..2 |-> x])[2147483647])) \subseteq {((SUBSET {1} \subseteq 2..1) - CASE FALSE -> 7 [] OTHER -> 7) : b11901 \in ((2 * 2147483647) .. (-1 % 1))}))
+Test == PrintT((({(2 - b11899) : b11899 \in (1..3 \cup 1..3)} \cup (LET b11900 == 1 IN 2147483647 .. ([x \in 1..2 |-> x])[2147483647])) \subseteq {(((SUBSET {1}) \subseteq 2..1) - CASE FALSE -> 7 [] OTHER -> 7) : b11901 \in ((2 * 2147483647) .. (-1 % 1))}))
 ====
 
 (*--- recorded

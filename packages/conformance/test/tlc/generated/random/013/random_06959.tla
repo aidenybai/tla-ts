@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06959 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(<<Cardinality(UNION {{}, 3}), IF (<<3, 1, 2>> = 2) THEN (-1 \div 7) ELSE ([x \in Nat |-> x + 1] % 1)>>, (((2 - {1}) + (<<5, 6>>)[2]) - Cardinality((1..3 \cup {2, 1, 3}))), (((<<5, 6>> @@ <<5, 6>>) @@ (2147483647 :> 2)) - (CHOOSE b10648 \in ({1, 2} \cap {1, 2}) : (<<3, 1, 2>> = <<5, 6>>)))))
+Test == PrintT(SubSeq(<<Cardinality((UNION {{}, 3})), IF (<<3, 1, 2>> = 2) THEN (-1 \div 7) ELSE ([x \in Nat |-> x + 1] % 1)>>, (((2 - {1}) + (<<5, 6>>)[2]) - Cardinality((1..3 \cup {2, 1, 3}))), (((<<5, 6>> @@ <<5, 6>>) @@ (2147483647 :> 2)) - (CHOOSE b10648 \in ({1, 2} \cap {1, 2}) : (<<3, 1, 2>> = <<5, 6>>)))))
 ====
 
 (*--- recorded

@@ -70,7 +70,7 @@ const ready = new Promise((resolve) => {
     result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
 });
-beforeAll(() => ready, 60_000);
+beforeAll(() => ready);
 
 const checkScript = (
   source: string,
@@ -667,13 +667,13 @@ describe("compiles scripts by specializing JS.tla", () => {
       expect(
         (await checkScript(getSource("11002,24967,55356,56320,129975,56319,true,5000"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource("11002,24967,55356,56320,129975,56320,true,5000"))).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("repeats a character class and searches a long string as RepeatMatcher does", () => {
@@ -705,7 +705,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
@@ -715,7 +715,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("repeats a class of strings over a long string as RepeatMatcher does", () => {
@@ -745,7 +745,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
@@ -755,7 +755,7 @@ describe("compiles scripts by specializing JS.tla", () => {
           )
         ).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
 
     it("rejects another result over a shorter string in a check's time", async () => {
       expect(
@@ -802,17 +802,17 @@ describe("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("196610,a[bbac]c"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("196610,a[bbac]"))).message).toContain(THREW);
-    }, 600_000);
+    });
 
     it("stops at a replacement of millions of code units", async () => {
       expect(
         (await checkScript('"ab".repeat(1 << 15).replace(/(.+)/, "$1".repeat(65));')).message,
       ).toContain("tla-ts can't");
-    }, 600_000);
+    });
   });
 
   describe("reads RegExp's legacy static properties after a match, and stops where V8 differs", () => {
@@ -900,11 +900,11 @@ describe("compiles scripts by specializing JS.tla", () => {
 
     it("agrees with Node where TimSort merges runs", async () => {
       expect((await checkScript(getMerged("889:821657304:0,0,1,2,2"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result where TimSort merges runs", async () => {
       expect((await checkScript(getMerged("888:821657304:0,0,1,2,2"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("calls a typed array's sort comparator on the pairs that V8's merge sort compares, in its order", () => {
@@ -940,13 +940,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:769:469886", "129:769:469887");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("parses JSON arrays, strings and objects across chunks, reviving in order", () => {
@@ -983,13 +983,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("281:4386", "281:4387");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("joins arrays across chunks of parts, converting the elements in order", () => {
@@ -1015,13 +1015,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("300:1190:686128", "300:1190:686129");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("reads and writes an array's elements across chunks", () => {
@@ -1049,13 +1049,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:129:130:130:134:539989", "129:129:130:130:134:539988");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("splits a string into substrings across chunks", () => {
@@ -1086,7 +1086,7 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace(
@@ -1095,7 +1095,7 @@ describe("compiles scripts by specializing JS.tla", () => {
       );
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("reads an array-like's elements into a list across chunks", () => {
@@ -1137,13 +1137,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:390:367503", "129:390:367504");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("joins a typed array's elements across chunks", () => {
@@ -1185,13 +1185,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:692:512630", "129:692:512631");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("makes a string from thousands of code units and code points across chunks", () => {
@@ -1232,13 +1232,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("RangeError:71", "RangeError:72");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("parses a JSON object's members across chunks, reviving each key's last member", () => {
@@ -1268,13 +1268,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("129:50:816072:67:412439", "129:50:816072:67:412438");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("gives a new array and an arguments object their elements across buckets", () => {
@@ -1315,13 +1315,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("250:489248:420040", "250:489248:420041");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("parses JSON with and without a callable reviver", () => {
@@ -1351,13 +1351,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("267604:143:567419", "267604:143:567418");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("stores a typed array's elements across byte pages", () => {
@@ -1401,13 +1401,13 @@ describe("compiles scripts by specializing JS.tla", () => {
     it("agrees with Node", async () => {
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
       expect((await checkScript(getSource(expected))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       const wrong = expected.replace("150:655352", "150:655353");
       expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("compares values of different types as unequal", () => {
@@ -2982,18 +2982,19 @@ describe("compiles scripts by specializing JS.tla", () => {
         .join("|");
       if (result !== "${expected}") throw new Error(result);
     `;
+      const bags: Intl.DateTimeFormatOptions[] = [
+        {},
+        { hour: "numeric" },
+        { timeZone: "UTC" },
+        { hour12: false, timeZone: "UTC" },
+      ];
       const getExpected = () =>
         ["en-US", "en-GB", "de", "fr", "ja"]
           .flatMap((locale) =>
-            [{}, { hour: "numeric" }, { timeZone: "UTC" }, { hour12: false, timeZone: "UTC" }].map(
-              (option) => {
-                const resolved = new Intl.DateTimeFormat(
-                  locale,
-                  option as Intl.DateTimeFormatOptions,
-                ).resolvedOptions();
-                return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
-              },
-            ),
+            bags.map((option) => {
+              const resolved = new Intl.DateTimeFormat(locale, option).resolvedOptions();
+              return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
+            }),
           )
           .join("|");
 
@@ -4331,11 +4332,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("5001,9,false,x,y,1,8"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("5001,9,false,x,y,2,8"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("joins an array of thousands of elements", () => {
@@ -4347,11 +4348,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("9999,4,5,6,0,1"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("9999,4,5,6,0,2"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("defines a class of thousands of elements", () => {
@@ -4377,13 +4378,13 @@ if (view !== "${expected}") throw new Error(view);
       expect(
         (await checkScript(getSource("7,0,999,1000,2997,2997,1000,1002"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("7,0,999,1000,2997,2997,1000,1001"))).message).toContain(
         THREW,
       );
-    }, 600_000);
+    });
   });
 
   describe("serializes thousands of keys, elements, and replacer names to JSON", () => {
@@ -4410,14 +4411,14 @@ if (view !== "${expected}") throw new Error(view);
         (await checkScript(getSource('{"4093":17},14263,20264,36781,k2999":2999},[null,1,2,nu')))
           .message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource('{"4093":17},14263,20264,36782,k2999":2999},[null,1,2,nu')))
           .message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("fills an array of thousands of elements", () => {
@@ -4430,11 +4431,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource("5000,3,1,1,3,5000,3333"))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("5000,3,1,1,1,5000,3333"))).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("visits the present elements of an array of thousands", () => {
@@ -4459,13 +4460,13 @@ if (view !== "${expected}") throw new Error(view);
       expect(
         (await checkScript(getSource("9996,9996,11,3999,4998,10000,true,true"))).message,
       ).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect(
         (await checkScript(getSource("9996,9996,11,4000,4998,10000,true,true"))).message,
       ).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("gives a static method's source text from the token after static", () => {
@@ -4519,11 +4520,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource(3000), false)).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource(2999), false)).message).toContain(THREW);
-    }, 600_000);
+    });
   });
 
   describe("compiles a program whose strings run to a million characters", () => {
@@ -4535,11 +4536,11 @@ if (view !== "${expected}") throw new Error(view);
 
     it("agrees with Node", async () => {
       expect((await checkScript(getSource(300_000, 20_000, 1_220_000))).message).toBeUndefined();
-    }, 600_000);
+    });
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource(300_000, 20_000, 1_220_001))).message).toContain(THREW);
-    }, 600_000);
+    });
 
     it("compiles it on the stack that test262's runner gives Node", async () => {
       const compiler = new Worker(
@@ -4571,7 +4572,7 @@ if (view !== "${expected}") throw new Error(view);
       const message = await new Promise((resolve) => compiler.once("message", resolve));
       await compiler.terminate();
       expect(message).toBe("compiled");
-    }, 600_000);
+    });
   });
 
   describe("checks the names and levels of a program's code", () => {
@@ -4861,7 +4862,7 @@ if (view !== "${expected}") throw new Error(view);
     );
     await shallow.terminate();
     expect(thrown).toEqual({ name: undefined, message: undefined });
-  }, 300_000);
+  });
 });
 
 describe("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
@@ -5028,14 +5029,14 @@ describe("ports test262's harness includes", () => {
     it("runs a test on each service constructor and tells canonical language tags", async () => {
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects a tag that isn't canonical", async () => {
       const wrong =
         'if (!isCanonicalizedStructurallyValidLanguageTag("de-de")) throw new Error("de-de");';
       expect(getNodeError(port + wrong)).toContain("de-de");
       expect((await checkScript(port + wrong)).message).toContain(THREW);
-    }, 120_000);
+    });
   });
 
   describe("propertyHelper.js", () => {
@@ -5088,7 +5089,7 @@ describe("ports test262's harness includes", () => {
     it("gets each intrinsic that code can reach", async () => {
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects a name that names no intrinsic and tells intrinsics apart", async () => {
       const unknown = 'getWellKnownIntrinsicObject("%NotSoWellKnownIntrinsicObject%");';
@@ -5098,7 +5099,7 @@ describe("ports test262's harness includes", () => {
         'if (getWellKnownIntrinsicObject("%GeneratorFunction%") === (async function () {}).constructor) throw new Error("same");';
       expect(getNodeError(port + other)).toBeUndefined();
       expect((await checkScript(port + other)).message).toBeUndefined();
-    }, 120_000);
+    });
   });
 
   describe("testIntlNumberFormat.js", () => {
@@ -5113,14 +5114,14 @@ describe("ports test262's harness includes", () => {
     it("reads the separators around a unit", async () => {
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects a separator that the format leaves out", async () => {
       const wrong =
         'if (getUnitSeparators("ja-JP", "short").suffix !== "") throw new Error("short");';
       expect(getNodeError(port + wrong)).toContain("short");
       expect((await checkScript(port + wrong)).message).toContain(THREW);
-    }, 120_000);
+    });
   });
 
   describe("SpiderMonkey's Date shell", () => {
@@ -5130,13 +5131,13 @@ describe("ports test262's harness includes", () => {
       const uses = "runDSTOffsetCachingTestsFraction(1, 40);";
       expect(getNodeError(port + uses)).toBeUndefined();
       expect((await checkScript(port + uses)).message).toBeUndefined();
-    }, 120_000);
+    });
 
     it("rejects the offset of a timestamp past the last", async () => {
       const past = "runDSTOffsetCachingTestsFraction(9, 8);";
       expect(getNodeError(port + past)).toContain("NaN !== undefined");
       expect((await checkScript(port + past)).message).toContain(THREW);
-    }, 120_000);
+    });
   });
 
   describe("SpiderMonkey's Math shell", () => {

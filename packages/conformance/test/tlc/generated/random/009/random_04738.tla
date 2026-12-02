@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04738 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b7405 \in ({b7406 \in {1, 0} : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])} \cap UNION {DOMAIN [x \in Nat |-> x + 1], {0, 1}}) : (Head(<<b7405, b7405>>) = ((b7405 * b7405) - ((1 :> 2))[1]))))
+Test == PrintT((CHOOSE b7405 \in ({b7406 \in {1, 0} : ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])} \cap (UNION {(DOMAIN [x \in Nat |-> x + 1]), {0, 1}})) : (Head(<<b7405, b7405>>) = ((b7405 * b7405) - ((1 :> 2))[1]))))
 ====
 
 (*--- recorded

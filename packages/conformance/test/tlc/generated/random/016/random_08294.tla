@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08294 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(SubSeq(Append(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), (2 - 2147483647)), (Cardinality(SUBSET {1}) \div CASE FALSE -> 7 [] OTHER -> 3), Cardinality({1, 1}))))
+Test == PrintT(Len(SubSeq(Append(SelectSeq(<<1, 2>>, LAMBDA e : e > 0), (2 - 2147483647)), (Cardinality((SUBSET {1})) \div CASE FALSE -> 7 [] OTHER -> 3), Cardinality({1, 1}))))
 ====
 
 (*--- recorded

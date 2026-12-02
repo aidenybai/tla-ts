@@ -1,6 +1,6 @@
 (*---
-description: "The @ check in a CONSTANT declaration reads the name from the declaration node, which holds no name, so the declaration passes and only the later use of @ is rejected."
-ref: "tla2sany/semantic/Generator.java#processParameters"
+description: "SANY rejects @ as the name of a CONSTANT while it parses."
+ref: "tla2sany/parser/TLAplusParser.java#Identifier"
 features: [identifiers]
 outcome: parse-error
 ---*)
@@ -13,9 +13,19 @@ ASSUME @ = 1
 all:
   exit: 150
   transcript: |-
-    | Semantic errors:
+    | ***Parse Error***
+    | Was expecting "Identifier, _ or prefix op"
+    | The @ symbol has special syntactic meaning and cannot be used as an ordinary declared identifier at line 8, column 10.
+    | Residual stack trace follows:
+    | Constant declaration items starting at line 8, column 10.
+    | Parameter declaration starting at line 8, column 1.
+    | Module body starting at line 8, column 1.
+    | Module definition starting at line 7, column 1.
+    | Fatal errors while parsing TLA+ spec in file at_as_constant
+    | In module at_as_constant
+    | Could not parse module at_as_constant from file at_as_constant.tla
     | *** Errors: 1
-    | line 9, col 8 to line 9, col 8 of module at_as_constant
-    | @ used where its meaning is not defined.
+    | In module at_as_constant
+    | Could not parse module at_as_constant from file at_as_constant.tla
     3002:1 Parsing or semantic analysis failed.
 ---*)

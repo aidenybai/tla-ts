@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_union__nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Nat) \in (UNION {{1}, {2}}))
+Test == PrintT((Nat) \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

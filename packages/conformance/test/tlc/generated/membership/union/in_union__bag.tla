@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_union__bag ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SetToBag({1})) \in (UNION {{1}, {2}}))
+Test == PrintT((SetToBag({1})) \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00456 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b754 \in (({-1, -1} = {b755 \in Nat : FALSE}) \ DOMAIN (CHOOSE f \in [{1, 2} -> {2, 1, 3}] : TRUE)) |-> (((<<5, 6>>)[<<1>>] + (<<5, 6>>)[0]) % (IF FALSE THEN -1 ELSE b754 \div (1 % 2)))])
+Test == PrintT([b754 \in (({-1, -1} = {b755 \in Nat : FALSE}) \ (DOMAIN (CHOOSE f \in [{1, 2} -> {2, 1, 3}] : TRUE))) |-> (((<<5, 6>>)[<<1>>] + (<<5, 6>>)[0]) % (IF FALSE THEN -1 ELSE b754 \div (1 % 2)))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00060 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (LET b86 == IF FALSE THEN 2 ELSE -1 IN (CHOOSE b87 \in Nat : FALSE) * ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) = (CHOOSE r \in [a : 2..1] : TRUE))), b |-> (((CHOOSE f \in [{} -> 1..2] : TRUE))[(2147483647 \div 0)] \in DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![1] = FALSE])])
+Test == PrintT([a |-> (LET b86 == IF FALSE THEN 2 ELSE -1 IN (CHOOSE b87 \in Nat : FALSE) * ((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) = (CHOOSE r \in [a : 2..1] : TRUE))), b |-> (((CHOOSE f \in [{} -> 1..2] : TRUE))[(2147483647 \div 0)] \in (DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![1] = FALSE]))])
 ====
 
 (*--- recorded

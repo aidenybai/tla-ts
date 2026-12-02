@@ -4,8 +4,7 @@ import {
   type CompileRequest,
   type CompileResponse,
   clearCrashNote,
-  compileOnJsTla,
-  listenToCompiles,
+  jsTlaWorkerContext,
 } from "@/lib/js-tla-worker";
 import { getSourceLanguage } from "@/lib/compilation";
 import type { createHighlighter } from "@/lib/highlighter";
@@ -18,6 +17,7 @@ interface CompileState {
 const SLOW_LOAD_MS = 4000;
 
 export const useCompile = (source: string, fileName: string) => {
+  const worker = jsTlaWorkerContext.useParts();
   const [state, setState] = useState<CompileState>({ response: undefined, compiled: undefined });
   const [precompiled, setPrecompiled] = useState(() => new Map([[initial.fileName, initial]]));
   const [isStarted, setIsStarted] = useState(false);
@@ -34,12 +34,12 @@ export const useCompile = (source: string, fileName: string) => {
         response,
         compiled: response.compilation ? response : previous.compiled,
       }));
-    workerRef.current = { postMessage: compileOnJsTla };
+    workerRef.current = { postMessage: worker.compile };
     void import("@/lib/highlighter")
       .then((loaded) => loaded.createHighlighter())
       .then((nextHighlight) => setHighlight(() => nextHighlight));
-    return listenToCompiles(receive);
-  }, [isStarted]);
+    return worker.listenToCompiles(receive);
+  }, [isStarted, worker]);
 
   useEffect(() => {
     if (state.response !== undefined) clearCrashNote("compile");

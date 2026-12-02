@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08756 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((Len(<<>>) :> ([a |-> 1])[b13552]) % ((CHOOSE r \in [a : 1..2] : TRUE) * (b13552 + 2147483647))) : b13552 \in UNION {DOMAIN (CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE), {b13553 \in {2, 3} : (b13553 = b13553)}}})
+Test == PrintT({((Len(<<>>) :> ([a |-> 1])[b13552]) % ((CHOOSE r \in [a : 1..2] : TRUE) * (b13552 + 2147483647))) : b13552 \in (UNION {(DOMAIN (CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE)), {b13553 \in {2, 3} : (b13553 = b13553)}})})
 ====
 
 (*--- recorded

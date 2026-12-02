@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00107 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({b164 \in {b165 : b165 \in {}} : (<<1, 2>> = [x \in 1..2 |-> x])} \cap {Len(<<>>) : b166 \in ({1, 2} \ {1})}), ((((1 :> 2))[0] + Len(<<1>>)) .. (LET b167 == 1 IN -1 + (1 + 2)))})
+Test == PrintT((UNION {({b164 \in {b165 : b165 \in {}} : (<<1, 2>> = [x \in 1..2 |-> x])} \cap {Len(<<>>) : b166 \in ({1, 2} \ {1})}), ((((1 :> 2))[0] + Len(<<1>>)) .. (LET b167 == 1 IN -1 + (1 + 2)))}))
 ====
 
 (*--- recorded

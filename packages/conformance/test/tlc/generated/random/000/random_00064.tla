@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00064 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(((<<2, -1>> \o (<<1>> - 2)) \o SubSeq((<<1>> \o <<3, 1, 2>>), Cardinality(SUBSET {1}), (--1))), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(((<<2, -1>> \o (<<1>> - 2)) \o SubSeq((<<1>> \o <<3, 1, 2>>), Cardinality((SUBSET {1})), (--1))), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded
@@ -19,10 +19,10 @@ all:
   exit: 150
   transcript: |-
     | ***Parse Error***
-    | Encountered "1" at line 14, column 114 and token "--" 
+    | Encountered "1" at line 14, column 116 and token "--" 
     | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 111.
-    | Expression starting at line 14, column 111.
+    | ExtendableExpr starting at line 14, column 113.
+    | Expression starting at line 14, column 113.
     | Optional Arguments starting at line 14, column 61.
     | Primitive expression starting at line 14, column 55.
     | ExtendableExpr starting at line 14, column 55.

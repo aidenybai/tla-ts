@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04413 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<Cardinality((Len(<<1, 2>>) .. (CHOOSE b6946 \in 1..3 : FALSE))), (CHOOSE b6947 \in ({2147483647, 1} \ UNION {{}, {2, 1, 3}}) : ((b6947 = 0) <=> ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))>>)
+Test == PrintT(<<Cardinality((Len(<<1, 2>>) .. (CHOOSE b6946 \in 1..3 : FALSE))), (CHOOSE b6947 \in ({2147483647, 1} \ (UNION {{}, {2, 1, 3}})) : ((b6947 = 0) <=> ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))>>)
 ====
 
 (*--- recorded

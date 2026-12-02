@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE choose_from_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CHOOSE e \in SUBSET {1, 2} : TRUE)
+Test == PrintT(CHOOSE e \in (SUBSET {1, 2}) : TRUE)
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

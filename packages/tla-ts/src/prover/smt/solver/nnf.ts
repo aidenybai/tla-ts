@@ -81,7 +81,7 @@ export class DefinedNames {
     this.names.set(expr, name);
     this.exprs.push(expr);
     this.nameRefs.push(name);
-    const definition = manager.withTemporaries(() => {
+    const definition = manager.withTemporary(() => {
       const boundVars = (conjunct: number) =>
         varSorts.length === 0
           ? conjunct

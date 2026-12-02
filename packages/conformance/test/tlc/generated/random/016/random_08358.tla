@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08358 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b12930 \in DOMAIN [FALSE EXCEPT ![-1] = 2] : (~(b12930 = 7))) - (Cardinality(UNION {SUBSET {1}, {1, 2}}) * ((CHOOSE b12931 \in 2..1 : FALSE) + ([a |-> 1]).a))))
+Test == PrintT(((CHOOSE b12930 \in (DOMAIN [FALSE EXCEPT ![-1] = 2]) : (~(b12930 = 7))) - (Cardinality((UNION {(SUBSET {1}), {1, 2}})) * ((CHOOSE b12931 \in 2..1 : FALSE) + ([a |-> 1]).a))))
 ====
 
 (*--- recorded

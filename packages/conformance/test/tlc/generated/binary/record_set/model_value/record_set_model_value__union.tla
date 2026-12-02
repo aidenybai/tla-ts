@@ -14,7 +14,7 @@ config: |
 ---- MODULE record_set_model_value__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT([f : (mv), g : (UNION {{1}, {2}})])
+Test == PrintT([f : (mv), g : ((UNION {{1}, {2}}))])
 ====
 
 (*--- recorded

@@ -2365,7 +2365,7 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stderr).toContain(
         "tla-ts can't check a program whose TLA+ spec has more than 55000000 characters",
       );
-    }, 120_000);
+    });
   });
 
   describe("reads Node's performance as Node does", () => {
@@ -2452,7 +2452,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["-shared", "first.ts", "second.ts"]);
       expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
       expect(result.status).toBe(0);
-    }, 120_000);
+    });
 
     it.each([
       ["runs", "", ["pass", "pass", "pass"]],
@@ -2483,7 +2483,7 @@ describe("the CLI with TypeScript files", () => {
         heap,
         heap,
       ]);
-    }, 120_000);
+    });
 
     it("prints what a file's check prints", () => {
       const directory = writeModules(copyFixtures("passing"));
@@ -2493,7 +2493,7 @@ describe("the CLI with TypeScript files", () => {
       );
       const result = runCli(directory, ["-shared", "first.ts", "thrower.ts"]);
       expect(result.stdout).toContain('"check throws: seen 2"');
-    }, 120_000);
+    });
 
     it("checks each file alone without it, as Node runs it alone", () => {
       const directory = writeModules(copyFixtures("passing"));
@@ -2505,7 +2505,7 @@ describe("the CLI with TypeScript files", () => {
           /^Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false\.$/,
         ),
       ]);
-    }, 120_000);
+    });
   });
 
   describe("reads each file's types in its run's program", () => {
@@ -2560,7 +2560,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["a.ts", "c.ts"]);
       expect(getChecks(result.stdout)).toEqual(["pass", "pass"]);
       expect(getAugmented(result.stdout)).toEqual(["a.ts"]);
-    }, 120_000);
+    });
 
     it("rejects a file whose own imports augment what it reads", () => {
       const directory = writeModules(copyFixtures("passing"));
@@ -2572,7 +2572,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["a.ts", "b.ts"]);
       expect(getChecks(result.stdout)).toEqual(["Error: Invariant isA is violated.", "pass"]);
       expect(getAugmented(result.stdout)).toEqual(["b.ts"]);
-    }, 120_000);
+    });
   });
 
   describe("frames a file as a run of it alone does, whatever file reads its types first", () => {
@@ -2633,7 +2633,7 @@ describe("the CLI with TypeScript files", () => {
       expect(alone.stdout).toContain("Model checking completed. No error has been found.");
       const after = runCli(directory, [...options, "b.ts", "a.ts"]);
       expect(getOutput(after.stdout)).toBe(getOutput(alone.stdout));
-    }, 120_000);
+    });
 
     it.each([
       ['{ fruit: "pear" } | { fruit: "apple" }', '"pear"', '"apple"'],
@@ -2670,7 +2670,7 @@ describe("the CLI with TypeScript files", () => {
         writeFileSync(join(directory, `many.${extension}`), getScript(4498));
         expect(runNode(directory, `many.${extension}`).status).toBe(0);
         expect(getExit(runCli(directory, [`many.${extension}`]))).toEqual([0, ""]);
-      }, 120_000);
+      });
 
       it("rejects another result", () => {
         const directory = copyFixtures("passing");
@@ -2678,7 +2678,7 @@ describe("the CLI with TypeScript files", () => {
         const result = runCli(directory, [`many.${extension}`]);
         expect(getExit(result)).toEqual(getExit(runNode(directory, `many.${extension}`)));
         expect(result.status).toBe(1);
-      }, 120_000);
+      });
     },
   );
 });

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05954 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((0 * 3) + (0 \div 1)), CASE (<<3, 1, 2>> = [x \in Nat |-> x + 1]) -> (2 + 7) [] OTHER -> (2 + 0)} \cap {b9183 \in UNION {{2 : b9184 \in {x \in 1..3 : x > 1}}, {-1, 0}} : ((-7) \in UNION {Nat, {1, 2}})}))
+Test == PrintT(({((0 * 3) + (0 \div 1)), CASE (<<3, 1, 2>> = [x \in Nat |-> x + 1]) -> (2 + 7) [] OTHER -> (2 + 0)} \cap {b9183 \in (UNION {{2 : b9184 \in {x \in 1..3 : x > 1}}, {-1, 0}}) : ((-7) \in (UNION {Nat, {1, 2}}))}))
 ====
 
 (*--- recorded

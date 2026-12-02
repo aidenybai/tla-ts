@@ -10,10 +10,10 @@ import {
   SORT_BOOL,
   QUANTIFIER_FORALL,
 } from "../ast";
-import { flattenAndVector, mkNot } from "../ast-util";
+import { flattenAndVector, mkNot, mkForall } from "../ast-util";
 import { QuantifierHoister } from "../quant-hoist";
 import { RefVector } from "../ref-vector";
-import { mkForall, getUsedVars } from "./dl-rule";
+import { getUsedVars } from "../var-subst";
 
 export class Hnf {
   private name = "P";

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06879 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ((3 \div 2147483647) :> (2 % 3)) \ {Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), ({b10546 \in TRUE : TRUE} \cup (3 .. 2147483647))}))
+Test == PrintT(((DOMAIN ((3 \div 2147483647) :> (2 % 3))) \ {Len(SelectSeq(<<1, 2>>, LAMBDA e : e > 0)), ({b10546 \in TRUE : TRUE} \cup (3 .. 2147483647))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07877 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<([a |-> (0 % 2), b |-> (~FALSE)]).a, (-((CHOOSE b12163 \in SUBSET {1} : TRUE) % (-1)))>>)
+Test == PrintT(<<([a |-> (0 % 2), b |-> (~FALSE)]).a, (-((CHOOSE b12163 \in (SUBSET {1}) : TRUE) % (-1)))>>)
 ====
 
 (*--- recorded

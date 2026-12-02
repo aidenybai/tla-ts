@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03171 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b5051 \in {IF (\A b5052 \in 2 : TRUE) THEN CASE FALSE -> 2147483647 [] OTHER -> 1 ELSE Head(<<>>), (-(-1 - 0))} : (~([<<>> EXCEPT ![1] = b5051] = DOMAIN (1 :> 2)))})
+Test == PrintT({b5051 \in {IF (\A b5052 \in 2 : TRUE) THEN CASE FALSE -> 2147483647 [] OTHER -> 1 ELSE Head(<<>>), (-(-1 - 0))} : (~([<<>> EXCEPT ![1] = b5051] = (DOMAIN (1 :> 2))))})
 ====
 
 (*--- recorded

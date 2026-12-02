@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08536 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality({([a |-> 1]).a : b13228 \in DOMAIN [x \in 1..2 |-> x]}) % Cardinality((({1, 2} \ {1, 2}) \cap (1..3 \ 1..3)))))
+Test == PrintT((Cardinality({([a |-> 1]).a : b13228 \in (DOMAIN [x \in 1..2 |-> x])}) % Cardinality((({1, 2} \ {1, 2}) \cap (1..3 \ 1..3)))))
 ====
 
 (*--- recorded

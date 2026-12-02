@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_08822 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE) @@ (CHOOSE f \in [{1, 2} -> 1..2] : TRUE)))
+Test == PrintT((DOMAIN ((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE) @@ (CHOOSE f \in [{1, 2} -> 1..2] : TRUE))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {1, 2, 3}"
+  transcript: '| {1, 2, 3}'
 ---*)

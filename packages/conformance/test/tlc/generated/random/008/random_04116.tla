@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04116 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 .. -1) \subseteq UNION {SUBSET {1}, {x \in 1..3 : x > 1}}) => ((0 = FALSE) => (7 = 0))) => (((<<5, 6>>)[3] \in (1 .. 1)) => ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] = (CHOOSE r \in [a : 1..2] : TRUE)))))
+Test == PrintT(((((0 .. -1) \subseteq (UNION {(SUBSET {1}), {x \in 1..3 : x > 1}})) => ((0 = FALSE) => (7 = 0))) => (((<<5, 6>>)[3] \in (1 .. 1)) => ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] = (CHOOSE r \in [a : 1..2] : TRUE)))))
 ====
 
 (*--- recorded

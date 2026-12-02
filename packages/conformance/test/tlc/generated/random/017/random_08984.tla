@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08984 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b13946 \in {b13947 : b13947 \in Nat} : (2 < 1)} = ((2 .. 7) \ (SUBSET {1} \cap {1, 2}))) \/ ((CASE [a |-> 1, b |-> TRUE] -> 2 [] OTHER -> 2 % ([a |-> 1, b |-> TRUE]).a) \in {b13948 \in DOMAIN (1 :> 2) : (b13948 = b13948)})))
+Test == PrintT((({b13946 \in {b13947 : b13947 \in Nat} : (2 < 1)} = ((2 .. 7) \ ((SUBSET {1}) \cap {1, 2}))) \/ ((CASE [a |-> 1, b |-> TRUE] -> 2 [] OTHER -> 2 % ([a |-> 1, b |-> TRUE]).a) \in {b13948 \in (DOMAIN (1 :> 2)) : (b13948 = b13948)})))
 ====
 
 (*--- recorded

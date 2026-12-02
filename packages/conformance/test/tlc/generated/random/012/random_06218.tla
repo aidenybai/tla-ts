@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06218 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b9569 \in (((-1 .. 0) \o Tail(<<>>)) \cup {b9570 \in {7, 0} : (~TRUE)}) |-> (CHOOSE b9571 \in {b9572 \in (Nat \cup {1}) : (2 .. 1)} : (~(\E b9573 \in SUBSET {1} : FALSE)))])
+Test == PrintT([b9569 \in (((-1 .. 0) \o Tail(<<>>)) \cup {b9570 \in {7, 0} : (~TRUE)}) |-> (CHOOSE b9571 \in {b9572 \in (Nat \cup {1}) : (2 .. 1)} : (~(\E b9573 \in (SUBSET {1}) : FALSE)))])
 ====
 
 (*--- recorded

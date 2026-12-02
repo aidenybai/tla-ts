@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09839 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b15277 \in UNION {([a |-> 1, b |-> TRUE] .. 7), {b15278 \in 2..1 : FALSE}} |-> IF (\E b15279 \in {2, 1, 3} : TRUE) THEN (b15277 % 3) ELSE Cardinality(Nat)])[(LET b15280 == (TRUE - 1) IN (2 \in Nat) - Cardinality({2, 7}))])
+Test == PrintT(([b15277 \in (UNION {([a |-> 1, b |-> TRUE] .. 7), {b15278 \in 2..1 : FALSE}}) |-> IF (\E b15279 \in {2, 1, 3} : TRUE) THEN (b15277 % 3) ELSE Cardinality(Nat)])[(LET b15280 == (TRUE - 1) IN (2 \in Nat) - Cardinality({2, 7}))])
 ====
 
 (*--- recorded

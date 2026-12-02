@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00896 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1446 \in (UNION {IF FALSE THEN 2147483647 ELSE 3, (Nat \cup 2..1)} \cup (IF FALSE THEN 3 ELSE 1 .. <<3, -1>>)) |-> (Cardinality(UNION {1..3, Nat}) % Cardinality((Nat \cap Nat)))])
+Test == PrintT([b1446 \in ((UNION {IF FALSE THEN 2147483647 ELSE 3, (Nat \cup 2..1)}) \cup (IF FALSE THEN 3 ELSE 1 .. <<3, -1>>)) |-> (Cardinality((UNION {1..3, Nat})) % Cardinality((Nat \cap Nat)))])
 ====
 
 (*--- recorded

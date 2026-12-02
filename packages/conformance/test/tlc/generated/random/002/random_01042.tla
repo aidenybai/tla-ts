@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01042 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1670 \in {b1671 \in Cardinality(DOMAIN [x \in Nat |-> x + 1]) : ((TRUE <=> 7) <=> (<<1>> = (1 :> 2)))} |-> (CHOOSE b1672 \in {(b1670 * b1670), IF TRUE THEN b1670 ELSE -1} : (([a |-> 1, b |-> TRUE] = [a |-> 1]) \/ (\A b1673 \in Nat : FALSE)))])
+Test == PrintT([b1670 \in {b1671 \in Cardinality((DOMAIN [x \in Nat |-> x + 1])) : ((TRUE <=> 7) <=> (<<1>> = (1 :> 2)))} |-> (CHOOSE b1672 \in {(b1670 * b1670), IF TRUE THEN b1670 ELSE -1} : (([a |-> 1, b |-> TRUE] = [a |-> 1]) \/ (\A b1673 \in Nat : FALSE)))])
 ====
 
 (*--- recorded

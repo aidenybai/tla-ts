@@ -27,7 +27,7 @@ export class NgPushAppIteRw extends RewriterTpl {
     let index = 0;
     while (manager.getOp(args[index]) !== OP_ITE) index++;
     const ite = args[index];
-    const expr = manager.withTemporaries(() => {
+    const expr = manager.withTemporary(() => {
       const thenApp = manager.mkApp(decl, args.with(index, manager.getArg(ite, 1)), sort);
       const elseApp = manager.mkApp(decl, args.with(index, manager.getArg(ite, 2)), sort);
       return manager.mkApp(OP_ITE, [manager.getArg(ite, 0), thenApp, elseApp], sort);

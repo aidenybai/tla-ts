@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09199 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((1 .. {x \in 1..3 : x > 1}) \ UNION {{x \in 1..3 : x > 1}, {2, 1, 3}}) \cup (SortSeq(<<1, 2>>, LAMBDA p, q : p < q) .. (-1 - 2147483647))) \cup {b14275 \in ((-1 * 3) .. LET b14276 == 0 IN 7) : ((Nat = SUBSET {1}) /\ ([a |-> 1] = [a |-> 1]))}))
+Test == PrintT(((((1 .. {x \in 1..3 : x > 1}) \ (UNION {{x \in 1..3 : x > 1}, {2, 1, 3}})) \cup (SortSeq(<<1, 2>>, LAMBDA p, q : p < q) .. (-1 - 2147483647))) \cup {b14275 \in ((-1 * 3) .. LET b14276 == 0 IN 7) : ((Nat = (SUBSET {1})) /\ ([a |-> 1] = [a |-> 1]))}))
 ====
 
 (*--- recorded

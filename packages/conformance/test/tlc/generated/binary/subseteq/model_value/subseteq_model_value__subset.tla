@@ -14,7 +14,7 @@ config: |
 ---- MODULE subseteq_model_value__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((mv) \subseteq (SUBSET {1, 2}))
+Test == PrintT((mv) \subseteq ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
@@ -23,5 +23,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 18, col 8 to line 18, col 11 of module subseteq_model_value__subset failed.
     Attempted to evaluate an expression of form S \subseteq T, but S was not enumerable.
-    line 17, col 16 to line 17, col 45 of module subseteq_model_value__subset
+    line 17, col 16 to line 17, col 47 of module subseteq_model_value__subset
 ---*)

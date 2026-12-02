@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02651 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b4184 == Head({b4185 \in (0 - 0) : (7 \in 2..1)}) IN Cardinality(UNION {(b4184 .. b4184), {b4186 \in SUBSET {1} : FALSE}}))
+Test == PrintT(LET b4184 == Head({b4185 \in (0 - 0) : (7 \in 2..1)}) IN Cardinality((UNION {(b4184 .. b4184), {b4186 \in (SUBSET {1}) : FALSE}})))
 ====
 
 (*--- recorded

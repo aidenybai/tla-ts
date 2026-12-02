@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_boolean_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((BOOLEAN) \cup (UNION {{1}, {2}}))
+Test == PrintT((BOOLEAN) \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

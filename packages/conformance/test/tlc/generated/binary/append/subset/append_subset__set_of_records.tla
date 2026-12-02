@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__set_of_records ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, [a : {1, 2}]))
+Test == PrintT(Append((SUBSET {1, 2}), [a : {1, 2}]))
 ====
 
 (*--- recorded

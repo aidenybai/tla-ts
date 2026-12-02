@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02083 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (((2 \div 7) .. {b3315 \in 2..1 : [a |-> 1]}) \subseteq {LET b3316 == 1 IN 2, CASE FALSE -> 7 [] OTHER -> 0}) THEN (-([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3]).a) ELSE IF (\A b3317 \in {b3318 \in SUBSET {1} : FALSE} : ([a |-> 1] = [a |-> 1])) THEN (IF TRUE THEN 3 ELSE 2147483647 :> ((1 :> 2))[7]) ELSE Len(Append(<<1, 2>>, 2147483647)))
+Test == PrintT(IF (((2 \div 7) .. {b3315 \in 2..1 : [a |-> 1]}) \subseteq {LET b3316 == 1 IN 2, CASE FALSE -> 7 [] OTHER -> 0}) THEN (-([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3]).a) ELSE IF (\A b3317 \in {b3318 \in (SUBSET {1}) : FALSE} : ([a |-> 1] = [a |-> 1])) THEN (IF TRUE THEN 3 ELSE 2147483647 :> ((1 :> 2))[7]) ELSE Len(Append(<<1, 2>>, 2147483647)))
 ====
 
 (*--- recorded

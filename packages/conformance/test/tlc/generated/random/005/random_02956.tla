@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02956 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b4683 \in {Head(TRUE) : b4684 \in {b4685 \in SUBSET {1} : TRUE}} |-> Head(<<0, 2147483647>>)] @@ [b4686 \in {([a |-> 1]).a : b4687 \in UNION {1..3, FALSE}} |-> ([[a |-> 1] EXCEPT !.a = <<5, 6>>]).a]))
+Test == PrintT(([b4683 \in {Head(TRUE) : b4684 \in {b4685 \in (SUBSET {1}) : TRUE}} |-> Head(<<0, 2147483647>>)] @@ [b4686 \in {([a |-> 1]).a : b4687 \in (UNION {1..3, FALSE})} |-> ([[a |-> 1] EXCEPT !.a = <<5, 6>>]).a]))
 ====
 
 (*--- recorded

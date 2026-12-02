@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04686 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SelectSeq(SortSeq(SubSeq(<<1, 2>>, 2, 2147483647), LAMBDA p, q : p < q), LAMBDA e : e > 0), ((CHOOSE r \in [a : 1..2] : TRUE)).a, IF (UNION {Nat, [a |-> 1]} = {b7325 : b7325 \in SUBSET {1}}) THEN ((<<5, 6>>)[7] + (2147483647 + [a |-> 1])) ELSE ((2 @@ <<5, 6>>))[CASE TRUE -> -1 [] OTHER -> 2147483647]))
+Test == PrintT(SubSeq(SelectSeq(SortSeq(SubSeq(<<1, 2>>, 2, 2147483647), LAMBDA p, q : p < q), LAMBDA e : e > 0), ((CHOOSE r \in [a : 1..2] : TRUE)).a, IF ((UNION {Nat, [a |-> 1]}) = {b7325 : b7325 \in (SUBSET {1})}) THEN ((<<5, 6>>)[7] + (2147483647 + [a |-> 1])) ELSE ((2 @@ <<5, 6>>))[CASE TRUE -> -1 [] OTHER -> 2147483647]))
 ====
 
 (*--- recorded

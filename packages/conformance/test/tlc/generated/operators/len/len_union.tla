@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE len_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(UNION {{1}, {2}}))
+Test == PrintT(Len((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

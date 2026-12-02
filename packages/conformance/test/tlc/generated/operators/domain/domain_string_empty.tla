@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_string_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN "")
+Test == PrintT(DOMAIN (""))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_string_empty failed.
     Attempted to apply the operator DOMAIN to a non-function
     (a string)
-    line 14, col 16 to line 14, col 24 of module domain_string_empty
+    line 14, col 16 to line 14, col 26 of module domain_string_empty
 ---*)

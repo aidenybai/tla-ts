@@ -1,4 +1,6 @@
+import { MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
 import { useEffect, useMemo, useRef } from "react";
+import { Button } from "@/components/ui/button";
 import type { SearchState } from "@/lib/search";
 import { vec } from "@/lib/sandbox-figure";
 import { createMazeScene, getStateSquare, MAZE_MAP, type PlainBoard } from "./maze-scene";
@@ -9,6 +11,9 @@ const MOUTH = 3.5;
 const NARROW = 0.08;
 const BRANCH = "oklch(52% 0.01 260)";
 const FAILING_BRANCH = "oklch(66% 0.24 25)";
+const MOST_ZOOM = 8;
+const ZOOM_STEP = 1.5;
+const WHEEL_ZOOM = 0.01;
 
 const getTree = (parents: number[]) => {
   const getChildren = (index: number) =>
@@ -77,10 +82,51 @@ export const StateTree = (props: StateTreeProps) => {
       })),
     [props.states],
   );
+  const rootRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef({ scale: 1, x: 0, z: 0, far: 0 });
+  const repaintRef = useRef(() => {});
+  const zoom = (factor: number, sideways: number, downward: number) => {
+    const view = viewRef.current;
+    const scale = Math.min(MOST_ZOOM, Math.max(1, view.scale * factor));
+    const shrink = view.far * CAMERA.halfAngle * (1 / view.scale - 1 / scale);
+    view.x = scale === 1 ? 0 : view.x + sideways * shrink;
+    view.z = scale === 1 ? 0 : view.z + (downward * shrink) / CAMERA.lean.y;
+    view.scale = scale;
+    repaintRef.current();
+  };
   const triedCountRef = useRef(props.triedCount);
   useEffect(() => {
     triedCountRef.current = props.triedCount;
   });
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const bounds = root.getBoundingClientRect();
+      zoom(
+        Math.exp(-event.deltaY * WHEEL_ZOOM),
+        ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+        ((event.clientY - bounds.top) / bounds.height) * 2 - 1,
+      );
+    };
+    const handleMove = (event: PointerEvent) => {
+      const view = viewRef.current;
+      if (event.buttons !== 1 || view.scale === 1) return;
+      const reach = (view.far * CAMERA.halfAngle) / view.scale;
+      view.x -= (event.movementX / (root.clientWidth / 2)) * reach;
+      view.z -= ((event.movementY / (root.clientHeight / 2)) * reach) / CAMERA.lean.y;
+      repaintRef.current();
+    };
+    root.addEventListener("wheel", handleWheel, { passive: false });
+    root.addEventListener("pointermove", handleMove);
+    return () => {
+      root.removeEventListener("wheel", handleWheel);
+      root.removeEventListener("pointermove", handleMove);
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -115,21 +161,24 @@ export const StateTree = (props: StateTreeProps) => {
         along,
       };
     };
+    viewRef.current = { scale: 1, x: 0, z: 0, far };
     let shown = props.isStill ? tried.length : 0;
     let paintedAt = performance.now();
-    let frame = requestAnimationFrame(function paint(now) {
+    const paint = (now: number) => {
       const count = triedCountRef.current;
       shown = Math.min(count, shown + Math.max(0, now - paintedAt) / props.stepMs);
       paintedAt = now;
       const poured = shown / tried.length;
       const held = (1 - poured) ** 2;
       const bent = 1 - poured ** 2;
-      const distance = CAMERA.near * (far / CAMERA.near) ** poured;
-      const drawn = (distance - CAMERA.near) / (far - CAMERA.near);
+      const view = viewRef.current;
+      const settled = CAMERA.near * (far / CAMERA.near) ** poured;
+      const distance = settled / view.scale;
+      const drawn = (settled - CAMERA.near) / (far - CAMERA.near);
       const target = vec(
-        0.5 + drawn * (tree.columns * PITCH) * 0.5,
+        0.5 + drawn * (tree.columns * PITCH) * 0.5 + view.x,
         0,
-        (1 - drawn) * (root.row * PITCH + 0.62) + drawn * 0.5,
+        (1 - drawn) * (root.row * PITCH + 0.62) + drawn * 0.5 + view.z,
       );
       const playing = shown < tried.length ? Math.floor(shown) : 0;
       scene.drawPlain(
@@ -179,12 +228,22 @@ export const StateTree = (props: StateTreeProps) => {
         branch.style.stroke = failing.has(index) && shown >= tried.length ? FAILING_BRANCH : BRANCH;
       }
       if (shown < tried.length) frame = requestAnimationFrame(paint);
-    });
+    };
+    let frame = requestAnimationFrame(paint);
+    repaintRef.current = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(paint);
+    };
     return () => cancelAnimationFrame(frame);
   }, [tried, props.states, props.stepMs, props.isStill]);
 
   return (
-    <div className="relative">
+    <div
+      ref={rootRef}
+      onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
+      onDoubleClick={() => zoom(0, 0, 0)}
+      className="group/tree relative"
+    >
       <canvas
         ref={canvasRef}
         role="img"
@@ -202,6 +261,24 @@ export const StateTree = (props: StateTreeProps) => {
           <path key={state.id} strokeWidth={1.25} vectorEffect="non-scaling-stroke" opacity={0} />
         ))}
       </svg>
+      <div className="absolute right-1 bottom-1 flex gap-1 opacity-0 transition-opacity duration-150 ease-out group-hover/tree:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+        <Button
+          size="icon"
+          aria-label="Zoom out"
+          onClick={() => zoom(1 / ZOOM_STEP, 0, 0)}
+          className="size-6 rounded-md"
+        >
+          <MagnifyingGlassMinus />
+        </Button>
+        <Button
+          size="icon"
+          aria-label="Zoom in"
+          onClick={() => zoom(ZOOM_STEP, 0, 0)}
+          className="size-6 rounded-md"
+        >
+          <MagnifyingGlassPlus />
+        </Button>
+      </div>
     </div>
   );
 };

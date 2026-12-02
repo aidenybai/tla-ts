@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06858 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE TRUE -> -1 [] OTHER -> 1 * ([x \in 1..2 |-> x])[0]) \div Len(SubSeq(<<>>, 0, 2))) + CASE (DOMAIN (1 :> 2) \/ ([a |-> 1, b |-> TRUE] <=> TRUE)) -> CASE (\E b10514 \in 1..3 : FALSE) -> (-2147483647) [] OTHER -> ([a |-> 1]).a [] OTHER -> ((\E b10515 \in 1..3 : TRUE) <=> (Nat \subseteq 1..3))))
+Test == PrintT((((CASE TRUE -> -1 [] OTHER -> 1 * ([x \in 1..2 |-> x])[0]) \div Len(SubSeq(<<>>, 0, 2))) + CASE ((DOMAIN (1 :> 2)) \/ ([a |-> 1, b |-> TRUE] <=> TRUE)) -> CASE (\E b10514 \in 1..3 : FALSE) -> (-2147483647) [] OTHER -> ([a |-> 1]).a [] OTHER -> ((\E b10515 \in 1..3 : TRUE) <=> (Nat \subseteq 1..3))))
 ====
 
 (*--- recorded

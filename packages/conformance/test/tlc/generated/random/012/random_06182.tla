@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06182 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9513 \in ({(CHOOSE b9515 \in SUBSET {1} : FALSE) : b9514 \in {2147483647, (1 :> 2)}} \cup {b9516 \in ({2, 1, 3} \ {}) : (b9516 = 0)}) : ((UNION {b9513, {2, 1, 3}} = {b9513, b9513}) \/ ((CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE) = ([a |-> 1]).a))))
+Test == PrintT((CHOOSE b9513 \in ({(CHOOSE b9515 \in (SUBSET {1}) : FALSE) : b9514 \in {2147483647, (1 :> 2)}} \cup {b9516 \in ({2, 1, 3} \ {}) : (b9516 = 0)}) : (((UNION {b9513, {2, 1, 3}}) = {b9513, b9513}) \/ ((CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE) = ([a |-> 1]).a))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05348 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b8265 \in (UNION {({1} \ SUBSET {1}), ({1, 2} \cap {1})} \ DOMAIN [(1 :> 2) EXCEPT ![2147483647] = 1]) : (~(\E b8266 \in [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647] : ([a |-> 1] = [a |-> 1])))))
+Test == PrintT((CHOOSE b8265 \in ((UNION {({1} \ (SUBSET {1})), ({1, 2} \cap {1})}) \ (DOMAIN [(1 :> 2) EXCEPT ![2147483647] = 1])) : (~(\E b8266 \in [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647] : ([a |-> 1] = [a |-> 1])))))
 ====
 
 (*--- recorded
