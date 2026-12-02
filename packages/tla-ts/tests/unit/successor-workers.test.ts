@@ -221,6 +221,30 @@ describe("a worker's states", () => {
     ]);
   });
 
+  it("written one by one keep the values that can be written, and what they share", () => {
+    const shared = createTuple([1, 2]);
+    const later = createTuple([5, 6]);
+    const broken = createTuple([shared, createTuple([3]), 2.5]);
+    const values: Value[] = [
+      createTuple([shared]),
+      broken,
+      createSet([shared, later]),
+      createTuple([later, 7]),
+    ];
+    const encoder = createStateEncoder();
+    const kept = encoder.encodeEach(values);
+    const read = createStateDecoder(kept.length)(encoder.finish())[0];
+    const set = read[1];
+    const isShared = (value: Value) =>
+      typeof set === "object" && set.kind === "Set" && set.elements.includes(value);
+    expect([
+      kept,
+      read.map(describeValue),
+      isShared(toFunction(read[0]).range[0]),
+      isShared(toFunction(read[2]).range[0]),
+    ]).toEqual([[0, 2, 3], [values[0], values[2], values[3]].map(describeValue), true, true]);
+  });
+
   it("leave to the search a value that the worker can't write as it is", () => {
     const observed: LazyFunctionValue = {
       kind: "LazyFunction",
