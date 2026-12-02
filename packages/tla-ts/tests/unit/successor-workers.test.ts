@@ -2,6 +2,13 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
+import {
+  addSeenFingerprint,
+  createSeenFingerprints,
+  getStateHash,
+  hasSeenFingerprint,
+  writeStateFingerprint,
+} from "../../src/fingerprints";
 import { getJsTlaRuntime } from "../../src/compile";
 import { parseConfig } from "../../src/config";
 import { makeRecord } from "../../src/js-tla-canonical";
@@ -216,6 +223,57 @@ describe("a worker's states", () => {
       enumerated: createTuple([0]),
     };
     expect(getRoundTrip([[1, observed]]).isEncoded).toBe(false);
+  });
+});
+
+const getStateKey = (state: Value[]) => {
+  const fingerprint = new Int32Array(2);
+  writeStateFingerprint(state, fingerprint);
+  return [getStateHash(state), fingerprint[0], fingerprint[1]] as const;
+};
+
+describe("the fingerprints a search shares with its workers", () => {
+  it("hold each state the search added, as it grows, and no other state", () => {
+    const seen = createSeenFingerprints();
+    const keys = [...Array(20_000).keys()].map((index) =>
+      getStateKey([index, createTuple([index % 7, "x"])]),
+    );
+    for (const key of keys) addSeenFingerprint(seen, ...key);
+    const unseen = [...Array(2_000).keys()].map((index) =>
+      getStateKey([index, createTuple([index % 7, "y"])]),
+    );
+    expect([
+      keys.every((key) => hasSeenFingerprint(seen.slots, ...key)),
+      unseen.some((key) => hasSeenFingerprint(seen.slots, ...key)),
+      seen.size,
+    ]).toEqual([true, false, keys.length]);
+  });
+
+  it("hold a fingerprint only with the hash and both words it was added with", () => {
+    const seen = createSeenFingerprints();
+    addSeenFingerprint(seen, 5, 7, 11);
+    expect([
+      hasSeenFingerprint(seen.slots, 5, 7, 11),
+      hasSeenFingerprint(seen.slots, 6, 7, 11),
+      hasSeenFingerprint(seen.slots, 5, 7, 12),
+      hasSeenFingerprint(seen.slots, 5, 8, 11),
+    ]).toEqual([true, false, false, false]);
+  });
+
+  it("keep, in the buffer a worker read before they grew, the states added until then", () => {
+    const seen = createSeenFingerprints();
+    const keys = [...Array(10_000).keys()].map((index) => getStateKey([index]));
+    const firstSlots = seen.slots;
+    const grownAt = keys.findIndex((key) => {
+      addSeenFingerprint(seen, ...key);
+      return seen.slots !== firstSlots;
+    });
+    expect([
+      grownAt > 0,
+      keys.slice(0, grownAt).every((key) => hasSeenFingerprint(firstSlots, ...key)),
+      hasSeenFingerprint(firstSlots, ...keys[grownAt]),
+      hasSeenFingerprint(seen.slots, ...keys[grownAt]),
+    ]).toEqual([true, true, false, true]);
   });
 });
 
