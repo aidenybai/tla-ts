@@ -113,6 +113,47 @@ const STRIPPED_MODIFIERS = new Set([
   SyntaxKind.OverrideKeyword,
 ]);
 
+const VISITED_KINDS = new Set([
+  SyntaxKind.VariableDeclaration,
+  SyntaxKind.Parameter,
+  SyntaxKind.ArrowFunction,
+  SyntaxKind.ReturnStatement,
+  SyntaxKind.ThrowStatement,
+  SyntaxKind.YieldExpression,
+  SyntaxKind.ClassDeclaration,
+  SyntaxKind.ClassExpression,
+  SyntaxKind.FunctionDeclaration,
+  SyntaxKind.FunctionExpression,
+  SyntaxKind.MethodDeclaration,
+  SyntaxKind.GetAccessor,
+  SyntaxKind.SetAccessor,
+  SyntaxKind.InterfaceDeclaration,
+  SyntaxKind.TypeAliasDeclaration,
+  SyntaxKind.VariableStatement,
+  SyntaxKind.EnumDeclaration,
+  SyntaxKind.ModuleDeclaration,
+  SyntaxKind.ImportDeclaration,
+  SyntaxKind.ExportDeclaration,
+  SyntaxKind.ExportAssignment,
+  SyntaxKind.ImportEqualsDeclaration,
+  SyntaxKind.AsExpression,
+  SyntaxKind.SatisfiesExpression,
+  SyntaxKind.NonNullExpression,
+  SyntaxKind.TypeAssertionExpression,
+  SyntaxKind.ExpressionWithTypeArguments,
+  SyntaxKind.CallExpression,
+  SyntaxKind.NewExpression,
+  SyntaxKind.TaggedTemplateExpression,
+  SyntaxKind.IfStatement,
+  SyntaxKind.WithStatement,
+  SyntaxKind.ForStatement,
+  SyntaxKind.ForInStatement,
+  SyntaxKind.ForOfStatement,
+  SyntaxKind.WhileStatement,
+  SyntaxKind.DoStatement,
+  SyntaxKind.CatchClause,
+]);
+
 const isWord = (kind: ts.SyntaxKind) =>
   kind === SyntaxKind.Identifier ||
   (kind >= SyntaxKind.FirstKeyword && kind <= SyntaxKind.LastKeyword);
@@ -474,6 +515,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const visit = (node: ts.Node | undefined): void => {
     if (node === undefined) return;
     if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) return;
+    if (!VISITED_KINDS.has(node.kind)) {
+      visitChildren(node);
+      return;
+    }
     if (ts.isVariableDeclaration(node)) {
       replaceToken(node.exclamationToken);
       visit(node.name);

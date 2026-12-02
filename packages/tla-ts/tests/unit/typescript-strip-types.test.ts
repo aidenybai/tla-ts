@@ -25,6 +25,27 @@ const g = (x: number)
   : "\u{1F600}" => x;
 `;
 
+const STRIPPED_KINDS = `let maybe: string | undefined = "x";
+const sure = maybe!.length satisfies number;
+const old = sure as unknown;
+const make = <T,>(value: T) => [value];
+const numbers = make<number>;
+const listed = make<string>("a");
+const mapped = new Map<string, number>();
+const tag = <T,>(parts: TemplateStringsArray, ...values: T[]) => parts.join("");
+const tagged = tag<number>\`a\${1}b\`;
+function* steps(): Generator<number> { yield 1 as number; }
+if (sure) type Inner = number;
+for (const key of [1] as number[]) interface Each { key: number }
+while (false) type Loop = string;
+do { mapped.set("a", old as number); } while (false);
+try { throw new Error("e") as Error; } catch (error: unknown) { mapped.delete(String(error)); }
+class Base<T> { value?: T }
+class Child extends Base<number> implements Iterable<number> { *[Symbol.iterator](): Iterator<number> { yield 1; } }
+const object = { get size(this: unknown): number { return 1 }, set size(value: number) {} };
+export type { Base };
+`;
+
 describe("the stripping of a file's types", () => {
   it("writes what Node's stripTypeScriptTypes writes", () => {
     expect(strip(SOURCE)).toBe(stripTypeScriptTypes(SOURCE));
@@ -39,5 +60,9 @@ describe("the stripping of a file's types", () => {
   it("writes what Node writes where it overwrites characters across a long file", () => {
     const source = Array.from({ length: 40 }, () => `${SOURCE}${TYPED_ARROWS}`).join("");
     expect(strip(source)).toBe(stripTypeScriptTypes(source));
+  });
+
+  it("writes what Node writes for each kind of node whose types it strips", () => {
+    expect(strip(STRIPPED_KINDS)).toBe(stripTypeScriptTypes(STRIPPED_KINDS));
   });
 });
