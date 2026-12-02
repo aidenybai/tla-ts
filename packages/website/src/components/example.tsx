@@ -26,6 +26,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
+import { AgentSession } from "./agent-session";
 import { Maze } from "./maze";
 import { useMazeCard } from "./maze-card";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
@@ -52,8 +53,9 @@ const TOUR_VIEWS: View[] = [
   "statechart",
   "statechart",
   "statechart",
+  "statechart",
 ];
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 4, 6, 7]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 4, 6, 7, 8]);
 const TOUR_KEY_SPANS = new Map([
   [1, [0, 3]],
   [2, [3, 6]],
@@ -663,35 +665,35 @@ const ExampleTour = () => {
       },
       {
         note: "I could play it myself",
-        startsAt: 2.5,
+        startsAt: 2.7,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
       },
       {
         note: "this function is a move",
-        startsAt: 3.95,
+        startsAt: 4.15,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLines.first, moveLines.last),
       },
       {
         note: "my rule: never reach the heart",
-        startsAt: 5.95,
+        startsAt: 6.15,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
         note: "TLA-ts compiles your TypeScript into TLA+, a formal language for every state a program can be in",
-        startsAt: 10.05,
+        startsAt: 10.2,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "useful because it checks every state the game can reach",
-        startsAt: 18.75,
+        startsAt: 18.8,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
@@ -704,6 +706,14 @@ const ExampleTour = () => {
         getTargets: getPreview,
       },
       {
+        note: "My coding agent fixes the bug and checks it again.",
+        panel: <AgentSession />,
+        startsAt: 26.05,
+        place: "center",
+        isZoomed: false,
+        getTargets: (root) => [root],
+      },
+      {
         title: "TLA-ts",
         note: "Formally verify your TypeScript with TLA+.",
         summary: (
@@ -712,7 +722,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 26.7,
+        startsAt: 30.7,
         place: "center",
         action: "Get started",
         isZoomed: false,

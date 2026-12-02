@@ -43,6 +43,8 @@ export interface TourStep {
   title?: string;
   /** The note with its links, on a step placed in the centre. */
   summary?: ReactNode;
+  /** What a step placed in the centre shows in place of its heading and note. */
+  panel?: ReactNode;
   /** The label of a button that ends the tour. */
   action?: string;
   isZoomed: boolean;
@@ -265,13 +267,20 @@ const TourCallout = (props: CalloutProps) => {
       )}
       {place === "center" && (
         <div className="pointer-events-auto absolute inset-0 grid place-items-center rounded-[18px] bg-card/90 px-6">
-          <div className="flex max-w-md flex-col items-center gap-6 text-center">
-            <div className="flex flex-col items-center gap-3">
-              <p className="font-pixel text-4xl text-foreground">{step.title}</p>
-              <p className="text-lg text-pretty text-muted-foreground">
-                {step.summary ?? step.note}
-              </p>
-            </div>
+          <div
+            className={cn(
+              "flex flex-col items-center gap-6 text-center",
+              step.panel ? "w-full" : "max-w-md",
+            )}
+          >
+            {step.panel ?? (
+              <div className="flex flex-col items-center gap-3">
+                <p className="font-pixel text-4xl text-foreground">{step.title}</p>
+                <p className="text-lg text-pretty text-muted-foreground">
+                  {step.summary ?? step.note}
+                </p>
+              </div>
+            )}
             {step.action && (
               <Button variant="primary" onClick={props.onAction} className="h-10 px-4 text-base">
                 {step.action}
