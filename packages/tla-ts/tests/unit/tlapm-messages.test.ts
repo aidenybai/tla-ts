@@ -22,7 +22,7 @@ const writeModule = (name: string, source: string) => {
 };
 
 const TLAPM_USAGE = [
-  "Usage: tla-ts tlapm <options> FILE ...",
+  "Usage: tla tlapm <options> FILE ...",
   "options are:",
   "                          ",
   "  (basic options)         ",
@@ -119,7 +119,7 @@ describe("tlapm rejects an argument as OCaml's Arg does", () => {
     ],
   ])("%j", (args, message) => {
     const result = runTlapmIn(directory, args);
-    expect(result.stderr).toBe(`tla-ts tlapm: ${message}.\n${TLAPM_USAGE}`);
+    expect(result.stderr).toBe(`tla tlapm: ${message}.\n${TLAPM_USAGE}`);
     expect(result.stdout).toBe("");
     expect(result.status).toBe(2);
   });
