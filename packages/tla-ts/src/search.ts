@@ -1788,7 +1788,6 @@ export const createSearch = (
       : setViewText(record, () => getViewText(view.expression, state));
   };
   runtime.toRecord = toRecord;
-  // Deviation from TLC: StatePrinter fingerprints the alias it prints, so a VIEW that fails on the alias's values crashes TLC.
   const getStateRecord = (state: State) =>
     toRecord(state.map((value) => value ?? createModelValue("null")));
   const getAliasRecord = (
