@@ -251,7 +251,10 @@ const StatechartCanvas = () => {
   const isFocused = state.lit.cells.length > 0;
   const getColor = (index: number) => state.colors[getStepName(state.links[index].text)];
   return (
-    <div ref={state.surfaceRef} className="absolute top-0 left-0 origin-top-left">
+    <div
+      ref={state.surfaceRef}
+      className="absolute top-0 left-0 origin-top-left will-change-transform"
+    >
       <div ref={state.zoomRef} className="relative origin-top-left">
         <svg
           width={width}

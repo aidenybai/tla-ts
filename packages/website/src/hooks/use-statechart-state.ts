@@ -374,8 +374,6 @@ export const useStatechartState = (
         : event.shiftKey
           ? { kind: "box", startX: event.clientX, startY: event.clientY }
           : { kind: "pan", travel: 0 };
-    if (gestureRef.current.kind === "pan")
-      surfaceRef.current?.style.setProperty("will-change", "transform");
   };
   const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const pointers = pointersRef.current;
@@ -437,7 +435,6 @@ export const useStatechartState = (
     pointersRef.current.delete(event.pointerId);
     const gesture = gestureRef.current;
     gestureRef.current = { kind: "none" };
-    surfaceRef.current?.style.removeProperty("will-change");
     if (gesture.kind === "box" && marquee) {
       const view = viewRef.current;
       const area = {
