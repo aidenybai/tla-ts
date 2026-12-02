@@ -1,4 +1,12 @@
-import { CaretLeft, CaretRight, Pause, Play, X } from "@phosphor-icons/react";
+import {
+  CaretLeft,
+  CaretRight,
+  Pause,
+  Play,
+  SpeakerHigh,
+  SpeakerSlash,
+  X,
+} from "@phosphor-icons/react";
 import { getStroke } from "perfect-freehand";
 import {
   useEffect,
@@ -18,7 +26,6 @@ const BRACE_PX = 18;
 const NOTE_PX = 300;
 const NOTE_LETTER_PX = 11;
 const NOTE_LINE_PX = 32;
-const SIDE_ROOM_PX = 210;
 const BOARD_ROOM_PX = 150;
 const EDGE_PX = 12;
 const WRITE_DELAY_MS = 150;
@@ -31,7 +38,7 @@ export interface TourStep {
   note: string;
   /** The second of the narration at which the step starts. */
   startsAt: number;
-  place: "beside" | "below" | "before" | "inside" | "center";
+  place: "below" | "before" | "inside" | "center";
   /** A heading over the note, on a step placed in the centre. */
   title?: string;
   /** The note with its links, on a step placed in the centre. */
@@ -198,13 +205,9 @@ const TourCallout = (props: CalloutProps) => {
   const bounds = props.bounds;
   const step = props.step;
   const place =
-    step.place === "beside"
-      ? bounds.rootWidth - bounds.right >= SIDE_ROOM_PX
-        ? "beside"
-        : "below"
-      : step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
-        ? "beside"
-        : step.place;
+    step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
+      ? "beside"
+      : step.place;
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
   return (
@@ -296,6 +299,8 @@ interface Shown {
 
 const BOUNDS_KEYS = ["left", "top", "right", "bottom", "rootWidth"] as const;
 
+const MOVING_PROPERTIES = new Set(["transform", "translate", "scale", "width", "height"]);
+
 const waitForRest = async (root: HTMLElement, overlay: HTMLElement) => {
   await new Promise(requestAnimationFrame);
   const moving = root
@@ -306,6 +311,9 @@ const waitForRest = async (root: HTMLElement, overlay: HTMLElement) => {
         animation.playState === "running" &&
         animation.effect instanceof KeyframeEffect &&
         animation.effect.getComputedTiming().endTime !== Infinity &&
+        animation.effect
+          .getKeyframes()
+          .some((frame) => Object.keys(frame).some((key) => MOVING_PROPERTIES.has(key))) &&
         !overlay.contains(animation.effect.target),
     );
   if (moving.length === 0) return;
@@ -333,6 +341,7 @@ export const Tour = (props: TourProps) => {
   const voiceRef = props.voiceRef;
   const measuredRef = useRef(0);
   const [shown, setShown] = useState<Shown>();
+  const [isMuted, setIsMuted] = useState(false);
   const isPaused = props.isPaused;
   const step = props.steps[props.step];
   const isLast = props.step === props.steps.length - 1;
@@ -375,15 +384,10 @@ export const Tour = (props: TourProps) => {
       zoom.style.transform = isZoomed
         ? `translate(${pointX * (1 - zoomBy)}px, ${view.top + view.height * 0.4 - base.top - zoomBy * pointY}px) scale(${zoomBy})`
         : "";
-      const isNoteBelow =
-        step.place === "below" ||
-        (step.place === "beside" &&
-          root.getBoundingClientRect().right - base.left - zoomBy * (plain.right - base.left) <
-            SIDE_ROOM_PX);
       const room =
         (BRACE_PX + 22 + Math.ceil((step.note.length * NOTE_LETTER_PX) / NOTE_PX) * NOTE_LINE_PX) /
         (zoomBy * (targets.at(0)?.currentCSSZoom ?? 1));
-      if (isZoomed && isNoteBelow)
+      if (isZoomed && step.place === "below")
         for (
           let pushed = targets.at(-1)?.nextElementSibling;
           pushed instanceof HTMLElement;
@@ -497,7 +501,18 @@ export const Tour = (props: TourProps) => {
         >
           {isPaused ? <Play weight="fill" /> : <Pause weight="fill" />}
         </Button>
-        <span className="px-1.5 text-xs text-muted-foreground tabular-nums">
+        <Button
+          size="icon"
+          aria-label={isMuted ? "Turn the sound on" : "Turn the sound off"}
+          aria-pressed={isMuted}
+          onClick={() => {
+            if (voiceRef.current) voiceRef.current.muted = !isMuted;
+            setIsMuted(!isMuted);
+          }}
+        >
+          {isMuted ? <SpeakerSlash weight="fill" /> : <SpeakerHigh weight="fill" />}
+        </Button>
+        <span className="px-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
           {props.step + 1} / {props.steps.length}
         </span>
         <Button

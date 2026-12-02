@@ -29,6 +29,7 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
                 cameFrom: undefined,
                 yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
                 trail: state.isFailing ? [] : trail,
+                echoes: [],
                 reached: [],
                 route: state.isFailing ? trail : undefined,
                 isHeartTaken: state.isFailing,

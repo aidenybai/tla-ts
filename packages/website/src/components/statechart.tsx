@@ -30,11 +30,19 @@ interface RootProps {
   onHover: (stateId: string | undefined) => void;
   /** Draws each state as a card of this size instead of its text. */
   card?: ChartCard;
+  /** Zooms out until the whole path to the failing state shows, and dims the rest. */
+  isBugFramed?: boolean;
   children: ReactNode;
 }
 
 const StatechartRoot = (props: RootProps) => {
-  const state = useStatechartState(props.search, props.colors, props.onHover, props.card);
+  const state = useStatechartState(
+    props.search,
+    props.colors,
+    props.onHover,
+    props.card,
+    props.isBugFramed ?? false,
+  );
   return (
     <statechartContext.PartsContext value={state}>
       <div

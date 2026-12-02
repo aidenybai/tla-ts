@@ -32,6 +32,8 @@ interface MazeProps {
   /** A finished check, whose moves the board replays in place of the reader's. */
   search: Search | undefined;
   isIntroHidden: boolean;
+  /** Runs on each move the reader asks for, with where it left the robot. */
+  onCall: (player: Square, isMoved: boolean) => void;
   onBugFound: () => void;
 }
 
@@ -58,6 +60,7 @@ export const Maze = (props: MazeProps) => {
     const from = hasBug ? start : player;
     const next = getNextSquare(from, direction);
     setTrail(hasBug ? [start, next] : isSame(next, from) ? trail : [...trail, next]);
+    props.onCall(next, !isSame(next, from));
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };
   useEffect(() => {
@@ -86,6 +89,7 @@ export const Maze = (props: MazeProps) => {
             cameFrom: undefined,
             yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
             trail,
+            echoes: [],
             reached: [],
             route: undefined,
             isHeartTaken: hasBug,
