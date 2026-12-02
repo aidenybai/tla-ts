@@ -486,7 +486,11 @@ export const Tour = (props: TourProps) => {
           size="icon"
           aria-label="Previous step"
           disabled={props.step === 0}
-          onClick={() => showStep(props.step - 1)}
+          onClick={() => {
+            voiceRef.current?.pause();
+            props.onPausedChange(true);
+            showStep(props.step - 1);
+          }}
         >
           <CaretLeft />
         </Button>
