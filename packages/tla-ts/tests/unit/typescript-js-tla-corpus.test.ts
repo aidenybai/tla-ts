@@ -153,7 +153,12 @@ parentPort.on("message", async (spec) => {
 });`;
 
 const workers = Array.from(
-  { length: Math.max(1, Math.min(4, Math.floor(availableParallelism() / 4))) },
+  {
+    length: Number(
+      process.env.CORPUS_WORKERS ??
+        Math.max(1, Math.min(4, Math.floor(availableParallelism() / 4))),
+    ),
+  },
   () =>
     new Worker(WORKER, {
       eval: true,
