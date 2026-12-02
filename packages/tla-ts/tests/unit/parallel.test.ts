@@ -11,6 +11,7 @@ import {
   getSharedFingerprintBuffers,
   insertSharedFingerprint,
 } from "../../src/fingerprints";
+import { checkWithClock } from "../../src/parallel";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import { formatValue } from "../../src/values";
 
@@ -521,13 +522,15 @@ describe("check with workers matches TLC", () => {
   it("stops at a FALSE _PERIODIC with workers as with one, as TLC does", async () => {
     const getResult = async (workers: number) => {
       let now = 0;
-      vi.spyOn(performance, "now").mockImplementation(() => (now += 1000));
-      const result = await tlaTs.check({
-        source:
-          "---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x < 1000 /\\ x' = x + 1\nFalse == FALSE\n====",
-        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC False",
-        workers,
-      });
+      const result = await checkWithClock(
+        {
+          source:
+            "---- MODULE Counter ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x < 1000 /\\ x' = x + 1\nFalse == FALSE\n====",
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE\n_PERIODIC False",
+          workers,
+        },
+        { now: () => (now += 1000) },
+      );
       return [result.status, result.generatedStates];
     };
     const sequential = await getResult(1);

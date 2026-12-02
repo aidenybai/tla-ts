@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06247 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({CASE (2147483647 % -1) -> (CHOOSE b9620 \in SUBSET {1} : TRUE) [] OTHER -> CASE FALSE -> 2147483647 [] OTHER -> 0, Cardinality({7 : b9621 \in {2, 1, 3}})} = {b9622 \in {b9623 \in UNION {{x \in 1..3 : x > 1}, {1}} : (~TRUE)} : (\A b9624 \in ({} \cup 1..3) : ({} \subseteq 1..3))}))
+Test == PrintT(({CASE (2147483647 % -1) -> (CHOOSE b9620 \in (SUBSET {1}) : TRUE) [] OTHER -> CASE FALSE -> 2147483647 [] OTHER -> 0, Cardinality({7 : b9621 \in {2, 1, 3}})} = {b9622 \in {b9623 \in (UNION {{x \in 1..3 : x > 1}, {1}}) : (~TRUE)} : (\A b9624 \in ({} \cup 1..3) : ({} \subseteq 1..3))}))
 ====
 
 (*--- recorded

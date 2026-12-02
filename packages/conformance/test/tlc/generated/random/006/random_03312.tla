@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03312 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SelectSeq(Tail([<<1>> EXCEPT ![1] = -1]), LAMBDA e : e > 0) EXCEPT ![1] = CASE (((1 :> 2))[7] <=> (\E b5262 \in {2, 1, 3} : [a |-> 1])) -> Cardinality(DOMAIN <<5, 6>>) [] OTHER -> ((CHOOSE b5263 \in SUBSET {1} : [x \in Nat |-> x + 1]) * (3 * 2147483647))])
+Test == PrintT([SelectSeq(Tail([<<1>> EXCEPT ![1] = -1]), LAMBDA e : e > 0) EXCEPT ![1] = CASE (((1 :> 2))[7] <=> (\E b5262 \in {2, 1, 3} : [a |-> 1])) -> Cardinality((DOMAIN <<5, 6>>)) [] OTHER -> ((CHOOSE b5263 \in (SUBSET {1}) : [x \in Nat |-> x + 1]) * (3 * 2147483647))])
 ====
 
 (*--- recorded

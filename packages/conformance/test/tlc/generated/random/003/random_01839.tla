@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01839 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(<<(Cardinality(SUBSET {1}) .. <<1, TRUE>>), Cardinality((2 .. 2))>>))
+Test == PrintT(Len(<<(Cardinality((SUBSET {1})) .. <<1, TRUE>>), Cardinality((2 .. 2))>>))
 ====
 
 (*--- recorded

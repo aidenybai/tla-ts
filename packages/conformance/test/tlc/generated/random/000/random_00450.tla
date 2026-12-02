@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00450 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({b737 \in {0 : b738 \in {1, 2}} : (~FALSE)} \ {(-1), (-1 + 3)}), ((({1} \ {1}) \cup (<<5, 6>>)[2]) \ {LET b740 == 1 IN b739 : b739 \in {b741 : b741 \in {1, 2}}})})
+Test == PrintT((UNION {({b737 \in {0 : b738 \in {1, 2}} : (~FALSE)} \ {(-1), (-1 + 3)}), ((({1} \ {1}) \cup (<<5, 6>>)[2]) \ {LET b740 == 1 IN b739 : b739 \in {b741 : b741 \in {1, 2}}})}))
 ====
 
 (*--- recorded

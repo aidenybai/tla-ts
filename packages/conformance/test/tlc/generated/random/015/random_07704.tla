@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07704 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b11875 \in {(CHOOSE b11877 \in {b11876 : b11878 \in [a |-> 1, b |-> TRUE]} : (3 < b11877)) : b11876 \in UNION {(2 .. 1), {b11879 : b11879 \in 1..3}}} : (\E b11880 \in DOMAIN (3 :> 1) : ([[a |-> 1] EXCEPT !.a = @ + b11875] = (CHOOSE r \in [a : 1..2] : TRUE)))))
+Test == PrintT((\E b11875 \in {(CHOOSE b11877 \in {b11876 : b11878 \in [a |-> 1, b |-> TRUE]} : (3 < b11877)) : b11876 \in (UNION {(2 .. 1), {b11879 : b11879 \in 1..3}})} : (\E b11880 \in (DOMAIN (3 :> 1)) : ([[a |-> 1] EXCEPT !.a = @ + b11875] = (CHOOSE r \in [a : 1..2] : TRUE)))))
 ====
 
 (*--- recorded

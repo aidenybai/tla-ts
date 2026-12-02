@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE bag_cardinality_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(BagCardinality(UNION {{1}, {2}}))
+Test == PrintT(BagCardinality((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

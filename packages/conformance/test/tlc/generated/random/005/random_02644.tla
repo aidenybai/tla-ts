@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02644 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4173 \in {Len(Append(<<3, 1, 2>>, 3)) : b4174 \in UNION {(3 .. 0), DOMAIN [x \in 1..2 |-> x]}} |-> (((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a * IF (FALSE /\ FALSE) THEN (2 - -1) ELSE (-1 - FALSE))])
+Test == PrintT([b4173 \in {Len(Append(<<3, 1, 2>>, 3)) : b4174 \in (UNION {(3 .. 0), (DOMAIN [x \in 1..2 |-> x])})} |-> (((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a * IF (FALSE /\ FALSE) THEN (2 - -1) ELSE (-1 - FALSE))])
 ====
 
 (*--- recorded

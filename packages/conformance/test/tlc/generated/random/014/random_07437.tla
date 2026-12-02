@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07437 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([a |-> 2147483647, b |-> FALSE]).a + (CHOOSE b11465 \in {2147483647, 1} : (<<1>> = [x \in 1..2 |-> x]))) .. (CHOOSE b11466 \in UNION {({2, 1, 3} \ 1..3), DOMAIN [x \in Nat |-> x + 1]} : ((\A b11467 \in {1} : <<>>) => (7 \in {})))))
+Test == PrintT(((([a |-> 2147483647, b |-> FALSE]).a + (CHOOSE b11465 \in {2147483647, 1} : (<<1>> = [x \in 1..2 |-> x]))) .. (CHOOSE b11466 \in (UNION {({2, 1, 3} \ 1..3), (DOMAIN [x \in Nat |-> x + 1])}) : ((\A b11467 \in {1} : <<>>) => (7 \in {})))))
 ====
 
 (*--- recorded

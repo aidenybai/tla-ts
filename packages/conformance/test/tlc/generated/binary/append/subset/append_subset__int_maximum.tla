@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__int_maximum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, 2147483647))
+Test == PrintT(Append((SUBSET {1, 2}), 2147483647))
 ====
 
 (*--- recorded

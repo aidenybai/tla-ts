@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_tuple_empty__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<>>) \X (SUBSET {1, 2}))
+Test == PrintT((<<>>) \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

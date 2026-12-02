@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04015 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality((({1, 1} \ (-1 .. 2)) \cup (UNION {{2, 1, 3}, {1}} \cap LET b6303 == <<>> IN 3))))
+Test == PrintT(Cardinality((({1, 1} \ (-1 .. 2)) \cup ((UNION {{2, 1, 3}, {1}}) \cap LET b6303 == <<>> IN 3))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06621 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(UNION {UNION {(Nat \ {1}), (1 .. 3)}, (({1, 2} \cap 2..1) \ (Nat \cup {}))}, (([b10166 \in Nat |-> 0] @@ [b10167 \in {2, 1, 3} |-> b10167]))[(LET b10168 == 2147483647 IN 2147483647 % ([x \in 1..2 |-> x])[2])], (-(CHOOSE r \in [a : {0} \cup {1}] : TRUE))))
+Test == PrintT(SubSeq((UNION {(UNION {(Nat \ {1}), (1 .. 3)}), (({1, 2} \cap 2..1) \ (Nat \cup {}))}), (([b10166 \in Nat |-> 0] @@ [b10167 \in {2, 1, 3} |-> b10167]))[(LET b10168 == 2147483647 IN 2147483647 % ([x \in 1..2 |-> x])[2])], (-(CHOOSE r \in [a : {0} \cup {1}] : TRUE))))
 ====
 
 (*--- recorded

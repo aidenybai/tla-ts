@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06684 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CHOOSE b10249 \in ((3 % 0) .. ((1 :> 2) \div 2)) : ((\A b10250 \in {} : TRUE) => (TRUE <=> TRUE))), b |-> ((Cardinality(SUBSET {1}) * (3 \div 2)) < (Head(<<1, 2>>) + (7 + 1)))])
+Test == PrintT([a |-> (CHOOSE b10249 \in ((3 % 0) .. ((1 :> 2) \div 2)) : ((\A b10250 \in {} : TRUE) => (TRUE <=> TRUE))), b |-> ((Cardinality((SUBSET {1})) * (3 \div 2)) < (Head(<<1, 2>>) + (7 + 1)))])
 ====
 
 (*--- recorded

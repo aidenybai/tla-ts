@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01207 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b1942 \in {b1943 \in ((7 .. 3) \cup Cardinality({1, 2})) : (CASE TRUE -> b1943 [] OTHER -> b1943 \in [b1944 \in SUBSET {1} |-> 3])} : (\A b1945 \in ({0 : b1946 \in 2..1} \ (0 .. b1942)) : (<<b1942, b1942>> = ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))))
+Test == PrintT((CHOOSE b1942 \in {b1943 \in ((7 .. 3) \cup Cardinality({1, 2})) : (CASE TRUE -> b1943 [] OTHER -> b1943 \in [b1944 \in (SUBSET {1}) |-> 3])} : (\A b1945 \in ({0 : b1946 \in 2..1} \ (0 .. b1942)) : (<<b1942, b1942>> = ([x \in 1..2 |-> x] @@ [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02622 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append([[<<>> EXCEPT ![1] = 3] EXCEPT ![1] = (<<5, 6>>)[7]], CASE ([a |-> 1, b |-> TRUE] \subseteq 2..1) -> LET b4128 == 7 IN 2 [] OTHER -> Cardinality(SUBSET {1})) \o Tail(((FALSE \/ FALSE) \/ (SUBSET {1} = 2..1)))))
+Test == PrintT((Append([[<<>> EXCEPT ![1] = 3] EXCEPT ![1] = (<<5, 6>>)[7]], CASE ([a |-> 1, b |-> TRUE] \subseteq 2..1) -> LET b4128 == 7 IN 2 [] OTHER -> Cardinality((SUBSET {1}))) \o Tail(((FALSE \/ FALSE) \/ ((SUBSET {1}) = 2..1)))))
 ====
 
 (*--- recorded

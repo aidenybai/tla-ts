@@ -2,6 +2,7 @@ import {
   getErrorExitCode,
   STACK_OVERFLOW_MESSAGE,
   TlaEvaluationError,
+  TlaHeadedError,
   TlaModuleError,
   TlaOutOfMemoryError,
   TlaSetBoundError,
@@ -48,6 +49,7 @@ export const MESSAGE_CODE = {
   subscriptMissingVariable: 2140,
   constantLevelInvariant: 2149,
   javaOverrideLoaded: 2168,
+  parsingFailedWithDetail: 2171,
   starting: 2185,
   modelChecking: 2187,
   simulating: 2188,
@@ -428,25 +430,10 @@ export const formatTlcDuration = (milliseconds: number) => {
 export const formatTlcDate = (date: Date) =>
   `${date.getFullYear()}-${zeroPad(date.getMonth() + 1)}-${zeroPad(date.getDate())} ${zeroPad(date.getHours())}:${zeroPad(date.getMinutes())}:${zeroPad(date.getSeconds())}`;
 
-interface HeadedError {
-  code: number;
-  headline: string;
-  inner: TlaEvaluationError;
-}
-
-const headedErrors = new WeakMap<Error, HeadedError>();
-
 export const withHeadline = (error: unknown, code: number, headline: string) => {
   if (!(error instanceof TlaEvaluationError)) return error;
-  const headed = setExitCode(
-    new TlaEvaluationError(`${headline}\n${error.message}`, error),
-    getErrorExitCode(error),
-  );
-  headedErrors.set(headed, { code, headline, inner: error });
-  return headed;
+  return setExitCode(new TlaHeadedError(code, headline, error), getErrorExitCode(error));
 };
-
-export const isHeadedError = (error: Error) => headedErrors.has(error);
 
 export const getUnexpectedPrefix = (error: TlaEvaluationError) =>
   error instanceof TlaSetBoundError ? WRONG_INVOCATION_EXCEPTION : UNEXPECTED_EXCEPTION;
@@ -489,8 +476,9 @@ const UNEXPECTED_EXCEPTION_PREFIXES = [
 ];
 
 const formatErrorMessage = (error: TlaEvaluationError, isTool: boolean): string => {
-  const headed = headedErrors.get(error);
-  if (headed) return `${headed.headline}\n${formatErrorMessage(headed.inner, isTool)}`;
+  if (error instanceof TlaHeadedError) {
+    return `${error.headline}\n${formatErrorMessage(error.inner, isTool)}`;
+  }
   const message = error.message;
   if (error instanceof TlaUncodedError) return message;
   const prefix = UNEXPECTED_EXCEPTION_PREFIXES.find((start) => message.startsWith(start)) ?? "";
@@ -507,11 +495,10 @@ export const getFailureMessage = (
   error: TlaEvaluationError,
   isNextState: boolean,
 ): FailureMessage => {
-  const headed = headedErrors.get(error);
   const message = error.message;
-  if (headed) {
+  if (error instanceof TlaHeadedError) {
     return {
-      code: headed.code,
+      code: error.messageCode,
       message,
       toolMessage: formatErrorMessage(error, true),
     };

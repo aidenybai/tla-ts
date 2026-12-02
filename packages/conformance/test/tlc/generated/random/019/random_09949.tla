@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09949 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (((0 % 0) :> ([a |-> 1, b |-> TRUE]).a))[([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647]).a], b |-> ((DOMAIN (1 :> 2) \cup (Nat \cup {x \in 1..3 : x > 1})) = [a |-> Head(<<1>>), b |-> (<<>> = (1 :> 2))])])
+Test == PrintT([a |-> (((0 % 0) :> ([a |-> 1, b |-> TRUE]).a))[([[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647]).a], b |-> (((DOMAIN (1 :> 2)) \cup (Nat \cup {x \in 1..3 : x > 1})) = [a |-> Head(<<1>>), b |-> (<<>> = (1 :> 2))])])
 ====
 
 (*--- recorded

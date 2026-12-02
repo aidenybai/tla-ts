@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01112 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{Head((<<>> \o <<>>)), ((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE))[(3 + 7)]}, UNION {DOMAIN (7 :> 7), DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![1] = -1]}})
+Test == PrintT((UNION {{Head((<<>> \o <<>>)), ((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE))[(3 + 7)]}, (UNION {(DOMAIN (7 :> 7)), (DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![1] = -1])})}))
 ====
 
 (*--- recorded

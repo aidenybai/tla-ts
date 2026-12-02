@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08035 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({([(1 :> 2) EXCEPT !.a = @ + b12401]).a : b12401 \in DOMAIN [b12402 \in {1, 2} |-> 0]} \cup ({(0 * 1), (7 % 2147483647)} \ DOMAIN ((1 :> 2) @@ (1 :> 2)))))
+Test == PrintT(({([(1 :> 2) EXCEPT !.a = @ + b12401]).a : b12401 \in (DOMAIN [b12402 \in {1, 2} |-> 0])} \cup ({(0 * 1), (7 % 2147483647)} \ (DOMAIN ((1 :> 2) @@ (1 :> 2))))))
 ====
 
 (*--- recorded

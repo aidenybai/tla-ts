@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06491 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head((CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE)) = CASE ((SUBSET {1} \ 2..1) = ((1 :> 2) @@ <<5, 6>>)) -> Head((<<3, 1, 2>> \o <<1>>)) [] OTHER -> CASE ([a |-> 1, b |-> TRUE] = (1 :> 2)) -> (<<5, 6>>)[2147483647] [] OTHER -> LET b9980 == 1 IN -1))
+Test == PrintT((Head((CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE)) = CASE (((SUBSET {1}) \ 2..1) = ((1 :> 2) @@ <<5, 6>>)) -> Head((<<3, 1, 2>> \o <<1>>)) [] OTHER -> CASE ([a |-> 1, b |-> TRUE] = (1 :> 2)) -> (<<5, 6>>)[2147483647] [] OTHER -> LET b9980 == 1 IN -1))
 ====
 
 (*--- recorded

@@ -14,26 +14,37 @@ const getText = (ranges: number[][]) =>
     )
     .join("");
 
+const TEXT = getText([
+  [0x20, 0x7e],
+  [0xa0, 0xa0],
+  [0xd7, 0xd7],
+  [0x2010, 0x2027],
+  [0x2030, 0x203a],
+  [0x20ac, 0x20ac],
+  [0x2122, 0x2122],
+  [0x2190, 0x2193],
+  [0x21b5, 0x21b5],
+  [0x2212, 0x2212],
+  [0x2318, 0x2318],
+]);
+
 const FONTS = [
   {
     family: "Allo",
     fileName: "allo.woff2",
     source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
-    text: getText([
-      [0x20, 0x7e],
-      [0xa0, 0xa0],
-      [0xd7, 0xd7],
-      [0x2010, 0x2027],
-      [0x2030, 0x203a],
-      [0x20ac, 0x20ac],
-      [0x2122, 0x2122],
-      [0x2190, 0x2193],
-      [0x21b5, 0x21b5],
-      [0x2212, 0x2212],
-      [0x2318, 0x2318],
-    ]),
+    text: TEXT,
     weight: "400 900",
     variationAxes: { wght: { min: 400, max: 900 } },
+    isInline: false,
+  },
+  {
+    family: "OpenMono",
+    fileName: "open-mono.woff2",
+    source: "fonts/open-mono/OpenMono-Regular.woff2",
+    text: TEXT,
+    weight: "400",
+    variationAxes: undefined,
     isInline: false,
   },
   {

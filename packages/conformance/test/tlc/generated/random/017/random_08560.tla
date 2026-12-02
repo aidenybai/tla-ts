@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08560 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append([SubSeq(Tail(<<>>), (2 % 2147483647), [a |-> 2, b |-> FALSE]) EXCEPT ![1] = CASE (0 < 1) -> (-1 - 1) [] OTHER -> LET b13260 == 7 IN b13260], (-(CHOOSE b13261 \in {b13262 : b13262 \in SUBSET {1}} : Tail(<<3, 1, 2>>)))))
+Test == PrintT(Append([SubSeq(Tail(<<>>), (2 % 2147483647), [a |-> 2, b |-> FALSE]) EXCEPT ![1] = CASE (0 < 1) -> (-1 - 1) [] OTHER -> LET b13260 == 7 IN b13260], (-(CHOOSE b13261 \in {b13262 : b13262 \in (SUBSET {1})} : Tail(<<3, 1, 2>>)))))
 ====
 
 (*--- recorded

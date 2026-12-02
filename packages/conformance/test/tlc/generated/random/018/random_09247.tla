@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09247 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((\E b14357 \in DOMAIN (CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE) : ((3 = b14357) <=> (1..3 = {1, 2}))) <=> ((SubSeq(<<>>, <<1, 2>>, 3) = (CHOOSE f \in [{1, 2} -> {}] : TRUE)) /\ ((1 + <<>>) \in (CHOOSE b14358 \in 1..3 : FALSE)))))
+Test == PrintT(((\E b14357 \in (DOMAIN (CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE)) : ((3 = b14357) <=> (1..3 = {1, 2}))) <=> ((SubSeq(<<>>, <<1, 2>>, 3) = (CHOOSE f \in [{1, 2} -> {}] : TRUE)) /\ ((1 + <<>>) \in (CHOOSE b14358 \in 1..3 : FALSE)))))
 ====
 
 (*--- recorded

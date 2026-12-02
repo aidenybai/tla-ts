@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_int_maximum__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((2147483647) :> (UNION {{1}, {2}}))
+Test == PrintT((2147483647) :> ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| (2147483647 :> {1, 2})"
+  transcript: '| (2147483647 :> {1, 2})'
 ---*)

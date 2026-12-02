@@ -6,6 +6,7 @@ import {
   getUnexpectedException,
   isStackOverflow,
   TlaEvaluationError,
+  TlaHeadedError,
   TlaStackOverflowError,
   TlaTooManyStatesError,
   UNEXPECTED_STACK_OVERFLOW,
@@ -33,7 +34,6 @@ import {
   formatTlcDate,
   getFailureMessage,
   isEvalException,
-  isHeadedError,
   MESSAGE_CODE,
   withUnexpectedException,
 } from "./tlc/messages";
@@ -442,7 +442,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
         }
       );
     } catch (error) {
-      if (!(error instanceof TlaEvaluationError) || !isHeadedError(error)) throw error;
+      if (!(error instanceof TlaHeadedError)) throw error;
       return {
         code: getFailureMessage(error, true).code,
         text: error.message.slice(0, error.message.indexOf("\n")),
@@ -725,10 +725,7 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
   const initialFailure = tryInitialStates();
   if (initialFailure.error) {
     const failure = initialFailure.error;
-    const inner =
-      isHeadedError(failure) && failure.cause instanceof TlaEvaluationError
-        ? failure.cause
-        : failure;
+    const inner = failure instanceof TlaHeadedError ? failure.inner : failure;
     const initialState = errorState;
     const prefix = initialState ? "" : getUnexpectedMessage("computing initial states", inner);
     const suffix = initialState
@@ -737,7 +734,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
     message(
       initialState ? MESSAGE_CODE.initialState : MESSAGE_CODE.general,
       `${prefix}${inner.message}${suffix}`,
-      `${prefix}${formatNestedMessage(inner.message, true)}${suffix}`,
+      // Deviation from TLC: MP#replaceString stops at a StackOverflowError's null message, so DFIDModelChecker prints %1% and %2%, where ModelChecker prints this text.
+      `${prefix}${initialState && inner instanceof TlaStackOverflowError ? inner.message : formatNestedMessage(inner.message, true)}${suffix}`,
     );
     generatedCount = 0;
     initialEntries.length = 0;

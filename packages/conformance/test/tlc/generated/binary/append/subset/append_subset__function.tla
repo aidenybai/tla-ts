@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__function ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, [x \in {1, 2} |-> x * 2]))
+Test == PrintT(Append((SUBSET {1, 2}), [x \in {1, 2} |-> x * 2]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06163 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [1..2 -> {1, 2}] : TRUE))[([[b9481 \in SUBSET {1} |-> 7] EXCEPT ![Cardinality(<<5, 6>>)] = ([a |-> 1, b |-> TRUE]).a]).a])
+Test == PrintT(((CHOOSE f \in [1..2 -> {1, 2}] : TRUE))[([[b9481 \in (SUBSET {1}) |-> 7] EXCEPT ![Cardinality(<<5, 6>>)] = ([a |-> 1, b |-> TRUE]).a]).a])
 ====
 
 (*--- recorded

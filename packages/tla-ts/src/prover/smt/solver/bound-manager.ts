@@ -11,6 +11,7 @@ import {
 } from "./ast";
 import type { Dependency } from "./goal";
 import { Rational } from "./rational";
+import { getPresent } from "../../../get-present";
 
 interface Limit {
   value: Rational;
@@ -72,7 +73,7 @@ export class BoundManager {
           ? { variable: rhs, numeral: lhsNumeral, op: swapped }
           : undefined;
     if (found === undefined) return;
-    const op = isPositive ? found.op : (NEGATED.get(found.op) as number);
+    const op = isPositive ? found.op : getPresent(NEGATED.get(found.op));
     const normalized =
       found.numeral.isInt && op === OP_LT
         ? { value: found.numeral.value.sub(Rational.one), op: OP_LE }

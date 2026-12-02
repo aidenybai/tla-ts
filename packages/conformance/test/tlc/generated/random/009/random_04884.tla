@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04884 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (([a |-> 2, b |-> TRUE]).a :> IF ([a |-> 1] = (1 :> 2)) THEN (3 + 3) ELSE Cardinality([x \in 1..2 |-> x])))
+Test == PrintT((DOMAIN (([a |-> 2, b |-> TRUE]).a :> IF ([a |-> 1] = (1 :> 2)) THEN (3 + 3) ELSE Cardinality([x \in 1..2 |-> x]))))
 ====
 
 (*--- recorded

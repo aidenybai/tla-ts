@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07275 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b11201 \in (IF FALSE THEN 1 ELSE -1 .. (3 % 2147483647)) : (({} = 2147483647) => (b11201 \in {1, 2}))} \cap DOMAIN [(2147483647 :> 2) EXCEPT ![(-1 + -1)] = (2147483647 * 1)]))
+Test == PrintT(({b11201 \in (IF FALSE THEN 1 ELSE -1 .. (3 % 2147483647)) : (({} = 2147483647) => (b11201 \in {1, 2}))} \cap (DOMAIN [(2147483647 :> 2) EXCEPT ![(-1 + -1)] = (2147483647 * 1)])))
 ====
 
 (*--- recorded

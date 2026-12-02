@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subset_of_string_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET "")
+Test == PrintT(SUBSET (""))
 ====
 
 (*--- recorded

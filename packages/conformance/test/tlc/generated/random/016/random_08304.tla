@@ -18,7 +18,7 @@ correct:
 ---*)
 ---- MODULE random_08304 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12852 \in ({CASE FALSE -> 2147483647 [] OTHER -> 2 : b12853 \in (1 .. 2147483647)} \cup ((SUBSET {1} \ 1..3) \cup (1..3 \cup {x \in 1..3 : x > 1}))) |-> Cardinality({(b12852 + b12852), Head(<<3, 1, 2>>)})])
+Test == PrintT([b12852 \in ({CASE FALSE -> 2147483647 [] OTHER -> 2 : b12853 \in (1 .. 2147483647)} \cup (((SUBSET {1}) \ 1..3) \cup (1..3 \cup {x \in 1..3 : x > 1}))) |-> Cardinality({(b12852 + b12852), Head(<<3, 1, 2>>)})])
 ====
 
 (*--- recorded

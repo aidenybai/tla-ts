@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00941 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({LET b1511 == b1510 IN b1511 : b1510 \in UNION {1..3, 1..3}} \cap {(3 + 7), CASE TRUE -> 3 [] OTHER -> 7}), UNION {{([x \in Nat |-> x + 1])[0] : b1512 \in {b1513 : b1513 \in 1..3}}, (({1} \cup 1..3) \cap {b1514 : b1514 \in SUBSET {1}})}})
+Test == PrintT((UNION {({LET b1511 == b1510 IN b1511 : b1510 \in (UNION {1..3, 1..3})} \cap {(3 + 7), CASE TRUE -> 3 [] OTHER -> 7}), (UNION {{([x \in Nat |-> x + 1])[0] : b1512 \in {b1513 : b1513 \in 1..3}}, (({1} \cup 1..3) \cap {b1514 : b1514 \in (SUBSET {1})})})}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01803 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality(DOMAIN ((1 :> 2) @@ <<5, 6>>)) : b2854 \in {Head(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), ((-1 :> -1))[LET b2855 == 2 IN 3]}})
+Test == PrintT({Cardinality((DOMAIN ((1 :> 2) @@ <<5, 6>>))) : b2854 \in {Head(SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), ((-1 :> -1))[LET b2855 == 2 IN 3]}})
 ====
 
 (*--- recorded

@@ -22,7 +22,8 @@ import { MaxBvSharing } from "./maximize-ac-sharing";
 import { PullQuant } from "./pull-quant";
 import { NgPushAppIteRw } from "./push-app-ite";
 import { RefVector } from "./ref-vector";
-import { KERNEL_REWRITER_OPTIONS, Rewriter } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { KERNEL_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DEFAULT_CONFIG, type SmtConfig } from "./smt-setup";
 
@@ -69,7 +70,7 @@ export class PatternInferenceRw extends RewriterTpl {
     if (data.kind !== QUANTIFIER_FORALL) return -1;
     const fromDatabase = this.isUsingDatabase ? this.reduceByDatabase(expr) : -1;
     if (fromDatabase !== -1 || data.patterns.length > 0) return fromDatabase;
-    const quantifier = manager.withTemporaries(() => {
+    const quantifier = manager.withTemporary(() => {
       const inferred = this.inference.infer(data.sorts.length, body, data.weight, data.noPatterns);
       const withPatterns = manager.mkQuantifier({ ...data, body, patterns: inferred.patterns });
       return inferred.weight === data.weight

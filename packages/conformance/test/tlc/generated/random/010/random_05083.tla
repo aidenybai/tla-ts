@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05083 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CHOOSE b7908 \in (<<1, 2>> .. 2) : (FALSE => TRUE)) \div Head([{1} EXCEPT ![1] = -1])) \in UNION {{Head(<<1, 2>>), (-7)}, ((2147483647 % 3) \div Len(<<1>>))}))
+Test == PrintT((((CHOOSE b7908 \in (<<1, 2>> .. 2) : (FALSE => TRUE)) \div Head([{1} EXCEPT ![1] = -1])) \in (UNION {{Head(<<1, 2>>), (-7)}, ((2147483647 % 3) \div Len(<<1>>))})))
 ====
 
 (*--- recorded

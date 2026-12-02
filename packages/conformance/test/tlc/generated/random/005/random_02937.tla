@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02937 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Cardinality((3 .. b4649)) : b4649 \in ((1 .. 2147483647) \cup ({} \ {2, 1, 3}))} \cup {((b4650 + -1) % (3 * b4650)) : b4650 \in UNION {(2147483647 .. 7), {b4651 : b4651 \in 1..3}}}))
+Test == PrintT(({Cardinality((3 .. b4649)) : b4649 \in ((1 .. 2147483647) \cup ({} \ {2, 1, 3}))} \cup {((b4650 + -1) % (3 * b4650)) : b4650 \in (UNION {(2147483647 .. 7), {b4651 : b4651 \in 1..3}})}))
 ====
 
 (*--- recorded

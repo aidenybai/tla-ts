@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06575 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(Len(<<1>>) .. (3 - 3)) EXCEPT ![Cardinality({1, 7})] = (~UNION {1..3, {x \in 1..3 : x > 1}})] @@ [(CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE) EXCEPT ![(-Head(<<1, 2>>))] = ((3 - 7) + (2147483647 + 7))]))
+Test == PrintT(([(Len(<<1>>) .. (3 - 3)) EXCEPT ![Cardinality({1, 7})] = (~(UNION {1..3, {x \in 1..3 : x > 1}}))] @@ [(CHOOSE f \in [{2, 1, 3} -> {1}] : TRUE) EXCEPT ![(-Head(<<1, 2>>))] = ((3 - 7) + (2147483647 + 7))]))
 ====
 
 (*--- recorded

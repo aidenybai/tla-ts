@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE union_of_set_map ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {x + 1 : x \in 1..2})
+Test == PrintT(UNION ({x + 1 : x \in 1..2}))
 ====
 
 (*--- recorded

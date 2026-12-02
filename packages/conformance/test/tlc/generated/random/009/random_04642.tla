@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04642 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head((\A b7270 \in ([x \in 1..2 |-> x] .. 3) : ({1, 2} = 1..3))) - Cardinality(DOMAIN (2 :> 0))))
+Test == PrintT((Head((\A b7270 \in ([x \in 1..2 |-> x] .. 3) : ({1, 2} = 1..3))) - Cardinality((DOMAIN (2 :> 0)))))
 ====
 
 (*--- recorded

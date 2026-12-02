@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07929 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Append((LET b12242 == 0 IN 2147483647 :> (2147483647 \div 1)), Head(SortSeq({x \in 1..3 : x > 1}, LAMBDA p, q : p < q))), LET b12243 == DOMAIN [<<5, 6>> EXCEPT ![TRUE] = 0] IN (CHOOSE b12244 \in DOMAIN [a |-> 1] : ([a |-> 1] = [a |-> 1, b |-> TRUE]))))
+Test == PrintT(Append(Append((LET b12242 == 0 IN 2147483647 :> (2147483647 \div 1)), Head(SortSeq({x \in 1..3 : x > 1}, LAMBDA p, q : p < q))), LET b12243 == (DOMAIN [<<5, 6>> EXCEPT ![TRUE] = 0]) IN (CHOOSE b12244 \in (DOMAIN [a |-> 1]) : ([a |-> 1] = [a |-> 1, b |-> TRUE]))))
 ====
 
 (*--- recorded

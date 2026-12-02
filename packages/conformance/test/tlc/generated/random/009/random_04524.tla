@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04524 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = (Cardinality(UNION {SUBSET {1}, {1, 2}}) + (([x \in Nat |-> x + 1])[1] * (CHOOSE b7110 \in {2, 1, 3} : FALSE)))])
+Test == PrintT([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = (Cardinality((UNION {(SUBSET {1}), {1, 2}})) + (([x \in Nat |-> x + 1])[1] * (CHOOSE b7110 \in {2, 1, 3} : FALSE)))])
 ====
 
 (*--- recorded

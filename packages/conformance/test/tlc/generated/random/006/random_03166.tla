@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03166 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ([[[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7] EXCEPT ![(3 + 0)] = (TRUE - {2, 1, 3})] @@ ([[x \in 1..2 |-> x] EXCEPT ![1] = 1] @@ ((1 :> 2) @@ (1 :> 2)))))
+Test == PrintT((DOMAIN ([[[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 7] EXCEPT ![(3 + 0)] = (TRUE - {2, 1, 3})] @@ ([[x \in 1..2 |-> x] EXCEPT ![1] = 1] @@ ((1 :> 2) @@ (1 :> 2))))))
 ====
 
 (*--- recorded

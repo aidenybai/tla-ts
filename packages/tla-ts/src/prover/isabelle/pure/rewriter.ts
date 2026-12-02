@@ -1,5 +1,5 @@
 import { isIsabelleError, TlaIsabelleError } from "../../../errors";
-import { gconvRule, impCongRule } from "./conv";
+import { fconvRule, gconvRule, impCongRule } from "./conv";
 import { betaEtaConversion, impCong, swapPremsEq } from "./drule";
 import { emptyTEnv } from "./envir";
 import {
@@ -22,6 +22,7 @@ import {
   extractSafeRrules,
   hasVar,
   insertRrule,
+  makeSimpContext,
   mkProcrule,
   SIMP_DEPTH_LIMIT,
   varsOf,
@@ -557,3 +558,17 @@ export const genericRewriteGoalTac =
     index > 0 && index <= nprems(state)
       ? singleSeq(gconvRule((term) => rewriteCterm(mode, prover, context, term), index, state))
       : emptySeq;
+
+export const rewriteRule = (limits: Limits, rules: readonly Thm[], thm: Thm): Thm =>
+  rules.length === 0
+    ? thm
+    : fconvRule(
+        (term) =>
+          rewriteCterm(
+            { simprem: true, useprem: false, mutsimp: false },
+            simpleProver,
+            makeSimpContext(limits, rules),
+            term,
+          ),
+        thm,
+      );

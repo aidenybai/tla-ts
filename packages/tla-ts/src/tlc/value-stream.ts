@@ -362,9 +362,11 @@ const inflateMember = (
   bufferStart: number,
 ): CompleteMember | FailedMember => {
   try {
-    const member = process.getBuiltinModule("node:zlib").inflateRawSync(bytes.subarray(start), {
-      info: true,
-    }) as unknown as InflatedMember;
+    const zlib: object = process.getBuiltinModule("node:zlib");
+    const member: InflatedMember = Reflect.apply(Reflect.get(zlib, "inflateRawSync"), zlib, [
+      bytes.subarray(start),
+      { info: true },
+    ]);
     return { kind: "Complete", output: member.buffer, end: start + member.engine.bytesWritten };
   } catch (error) {
     if (isZlibError(error, "Z_BUF_ERROR")) {

@@ -1,6 +1,6 @@
 import { isSameState } from "./fingerprints";
 import { evaluateLive, type LiveAtoms } from "./liveness";
-import { isFulfilling, type LiveExpression, type Solution } from "./tableau";
+import type { LiveExpression, Solution } from "./tableau";
 import type { Value } from "./values";
 
 interface GraphNode {
@@ -252,7 +252,7 @@ const findLasso = (solution: Solution, initial: GraphNode[]): TraceLasso | undef
         for (let index = 0; index < promises.length; index++) {
           if (
             !isPromiseFound[index] &&
-            isFulfilling(tableauNodes[current.tableau].particle, promises[index])
+            solution.isFulfilling(tableauNodes[current.tableau].particle, promises[index])
           ) {
             isPromiseFound[index] = true;
             count--;
@@ -373,7 +373,7 @@ const findLasso = (solution: Solution, initial: GraphNode[]): TraceLasso | undef
         }
       }
       for (let index = 0; index < promises.length; index++) {
-        if (isFulfilling(tableauNodes[current.tableau].particle, promises[index])) {
+        if (solution.isFulfilling(tableauNodes[current.tableau].particle, promises[index])) {
           isPromiseFound[index] = true;
         }
       }

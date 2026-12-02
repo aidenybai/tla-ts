@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_string_escapes__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a\"b\\c\n") \X (UNION {{1}, {2}}))
+Test == PrintT(("a\"b\\c\n") \X ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

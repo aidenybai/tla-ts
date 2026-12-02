@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00536 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({3, 2} \subseteq SortSeq(0, LAMBDA p, q : p < q)) \/ (~{b905 : b905 \in {1}})))[(((Nat \cap SUBSET {1}) \cup ({1} \ 2..1)) \subseteq ({b906 \in {} : TRUE} \cup DOMAIN (1 :> 2)))])
+Test == PrintT(((({3, 2} \subseteq SortSeq(0, LAMBDA p, q : p < q)) \/ (~{b905 : b905 \in {1}})))[(((Nat \cap (SUBSET {1})) \cup ({1} \ 2..1)) \subseteq ({b906 \in {} : TRUE} \cup (DOMAIN (1 :> 2))))])
 ====
 
 (*--- recorded

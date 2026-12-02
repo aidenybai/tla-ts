@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08266 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-LET b12798 == 1 IN -1) : b12797 \in ({1 : b12799 \in 2..1} \cap DOMAIN [x \in Nat |-> x + 1])} \ {((b12800 \div 1..3) \div (7 \div 3)) : b12800 \in (Head(<<1>>) .. (CHOOSE b12801 \in {2, 1, 3} : TRUE))}))
+Test == PrintT(({(-LET b12798 == 1 IN -1) : b12797 \in ({1 : b12799 \in 2..1} \cap (DOMAIN [x \in Nat |-> x + 1]))} \ {((b12800 \div 1..3) \div (7 \div 3)) : b12800 \in (Head(<<1>>) .. (CHOOSE b12801 \in {2, 1, 3} : TRUE))}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03521 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (CHOOSE b5562 \in (Nat \cap SUBSET {1}) : (<<1, 2>> = [x \in 1..2 |-> x])), b |-> ((1 - 3) < (1 * 7))] \subseteq (((7 * 1) % Head(<<1, 2>>)) .. ((CHOOSE r \in [a : {}] : TRUE)).a)))
+Test == PrintT(([a |-> (CHOOSE b5562 \in (Nat \cap (SUBSET {1})) : (<<1, 2>> = [x \in 1..2 |-> x])), b |-> ((1 - 3) < (1 * 7))] \subseteq (((7 * 1) % Head(<<1, 2>>)) .. ((CHOOSE r \in [a : {}] : TRUE)).a)))
 ====
 
 (*--- recorded

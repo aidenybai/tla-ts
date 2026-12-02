@@ -1,4 +1,4 @@
-import { TlaEvaluationError } from "./errors";
+import { isVirtualMachineError, TlaEvaluationError, TlaStackOverflowError } from "./errors";
 import { isExpressionImpure } from "./dependencies";
 import { hasRepeatedEffects, type Environment } from "./evaluate";
 import {
@@ -14,8 +14,6 @@ import {
   createJunction,
   createUnary,
   getSolutions,
-  getTermKey,
-  isFulfilling,
   type LiveAction,
   type LiveEnabled,
   type LiveExpression,
@@ -26,6 +24,7 @@ import {
 import { findCallActions, type SpecAction } from "./spec-description";
 import { hasLateBranches } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
+import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
 import { isSameValue, type Value } from "./values";
 
@@ -64,7 +63,6 @@ interface Expansion {
   state: Value[] | undefined;
   isTaken: boolean;
   enabled: Uint8Array;
-  steps: Map<Value[], SpecAction[]>;
 }
 
 export interface EnabledTaker {
@@ -198,8 +196,22 @@ const isCycleConstrained = (solution: Solution) =>
   solution.promises.some((promise) => containsAlways(promise.body)) ||
   solution.models.some((model) => !isEmptyModel(model));
 
-const isSameState = (left: Value[], right: Value[]) =>
-  left.every((value, position) => isSameValue(value, right[position]));
+const isSameState = (left: Value[], right: Value[]) => {
+  try {
+    return left.every((value, position) => isSameValue(value, right[position]));
+  } catch (error) {
+    // TLC's SetOfStates#put0 skips a state that TLCStateMut#equals fails to compare with a TLCRuntimeException.
+    if (
+      !(error instanceof TlaEvaluationError) ||
+      error instanceof TlaStackOverflowError ||
+      isVirtualMachineError(error) ||
+      isEvalException(error)
+    ) {
+      throw error;
+    }
+    return false;
+  }
+};
 
 const removeRepeats = (path: number[]) =>
   path.filter((node, position) => position === 0 || path[position - 1] !== node);
@@ -469,9 +481,7 @@ export const getStepTakers = (
 ): [SpecAction[][], Map<SpecAction, EnabledTaker[]>] => {
   const takers = liveAtoms.map((): SpecAction[] => []);
   const enabledTakers = new Map<SpecAction, EnabledTaker[]>();
-  for (let position = 0; position < liveAtoms.length; position++) {
-    const atom = liveAtoms[position];
-
+  for (const atom of liveAtoms) {
     const enabled = atom.kind === "Action" ? atom.enabled : undefined;
     const step = enabled?.step;
     if (
@@ -488,7 +498,6 @@ export const getStepTakers = (
     }
     const called = findCallActions(atom.expression, atom.scope, actions, environment);
     const enabledPosition = liveAtoms.indexOf(enabled);
-    takers[position] = called;
     if (
       enabledPosition === -1 ||
       called.some((action) => hasLateBranches(action.expression, environment))
@@ -524,7 +533,6 @@ export const createLivenessChecker = (
     state: undefined,
     isTaken: false,
     enabled: new Uint8Array(liveAtoms.length),
-    steps: new Map(),
   };
   const startExpansion = (state: Value[]) => {
     if (expansion.state === state) return;
@@ -536,16 +544,8 @@ export const createLivenessChecker = (
     {
       holds: (position, state, next) => {
         const atom = liveAtoms[position];
-        const taken = takers[position];
-        if (expansion.isTaken && state === expansion.state && taken.length > 0) {
-          if (atom.kind === "Enabled") return expansion.enabled[position] === 1;
-          const steps = expansion.steps.get(next);
-          if (atom.kind === "Action" && steps) {
-            return (
-              !isUnchangedStep(atom, state, next, environment) &&
-              steps.some((action) => taken.includes(action))
-            );
-          }
+        if (expansion.isTaken && state === expansion.state && takers[position].length > 0) {
+          return expansion.enabled[position] === 1;
         }
         return atom.kind === "Action"
           ? tracing.atoms.holdsAction(atom, state, next)
@@ -586,23 +586,10 @@ export const createLivenessChecker = (
         isExpanded &&
         replay === undefined &&
         successors.every((successor) => successor.action !== undefined);
-      if (expansion.isTaken) {
-        const indexSteps = new Map<number, SpecAction[]>();
-        for (const successor of successors) {
-          const steps = indexSteps.get(successor.index) ?? [];
-          indexSteps.set(successor.index, [
-            ...steps,
-            ...(successor.action ? [successor.action] : []),
-          ]);
-        }
-        for (const successor of successors)
-          expansion.steps.set(successor.state, indexSteps.get(successor.index) ?? []);
-      }
       const result = traceWith(replay, () =>
         graph.addState(index, state, successors, replay !== undefined),
       );
       expansion.isTaken = false;
-      expansion.steps.clear();
       return result;
     },
     isTakingSteps: takers.some((taken) => taken.length > 0),
@@ -744,8 +731,7 @@ export const createLiveGraph = <State>(
           return literals ? Int32Array.from(literals) : node.statePredicates.map(compileCheck);
         }) ?? [],
     },
-    actionIds: Int32Array.from(solution.actionChecks, (predicate) => {
-      const key = getTermKey(predicate);
+    actionIds: Int32Array.from(solution.actionKeys, (key) => {
       const actionId = actionIds.get(key) ?? actionIds.size;
       actionIds.set(key, actionId);
       return actionId;
@@ -759,7 +745,7 @@ export const createLiveGraph = <State>(
     edgeActions: createPool((length) => new Int32Array(length)),
     fulfillments: Uint8Array.from(
       (solution.tableau?.nodes ?? []).flatMap((node) =>
-        solution.promises.map((promise) => (isFulfilling(node.particle, promise) ? 1 : 0)),
+        solution.promises.map((promise) => (solution.isFulfilling(node.particle, promise) ? 1 : 0)),
       ),
     ),
     nodeResults: createPool((length) => new Int32Array(length)),

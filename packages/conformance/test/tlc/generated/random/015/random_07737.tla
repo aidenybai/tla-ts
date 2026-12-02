@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07737 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([((1 :> [a |-> 1]) @@ (CHOOSE f \in [{1, 2} \cap {2} -> 1..2] : TRUE)) EXCEPT ![((CHOOSE b11937 \in {} : FALSE) - (<<5, 6>>)[0])] = IF (FALSE \/ FALSE) THEN Cardinality(1..3) ELSE IF TRUE THEN 7 ELSE -1] \cap DOMAIN (LET b11938 == 2 IN -1 :> (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
+Test == PrintT(([((1 :> [a |-> 1]) @@ (CHOOSE f \in [{1, 2} \cap {2} -> 1..2] : TRUE)) EXCEPT ![((CHOOSE b11937 \in {} : FALSE) - (<<5, 6>>)[0])] = IF (FALSE \/ FALSE) THEN Cardinality(1..3) ELSE IF TRUE THEN 7 ELSE -1] \cap (DOMAIN (LET b11938 == 2 IN -1 :> (CHOOSE r \in [a : {2, 1, 3}] : TRUE)))))
 ====
 
 (*--- recorded

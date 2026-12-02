@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00442 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CASE ({0, 1} = DOMAIN [x \in Nat |-> x + 1]) -> (Len(<<>>) - [a |-> 1, b |-> FALSE]) [] OTHER -> LET b721 == CASE FALSE -> 3 [] OTHER -> 0 IN CASE TRUE -> 2 [] OTHER -> 1 \div Head((SelectSeq(<<1, 2>>, LAMBDA e : e > 0) \o Append(<<1, 2>>, 2)))))
+Test == PrintT((CASE ({0, 1} = (DOMAIN [x \in Nat |-> x + 1])) -> (Len(<<>>) - [a |-> 1, b |-> FALSE]) [] OTHER -> LET b721 == CASE FALSE -> 3 [] OTHER -> 0 IN CASE TRUE -> 2 [] OTHER -> 1 \div Head((SelectSeq(<<1, 2>>, LAMBDA e : e > 0) \o Append(<<1, 2>>, 2)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07081 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2 - 3) % (-3)) :> IF (\A b10875 \in SUBSET {1} : TRUE) THEN Cardinality({2, 1, 3}) ELSE (-0)))[(IF (3 = 1) THEN [(1 :> 2) EXCEPT ![2147483647] = 3] ELSE (0 * 2) % ((1 * 0) \div (7 * 1)))])
+Test == PrintT(((((2 - 3) % (-3)) :> IF (\A b10875 \in (SUBSET {1}) : TRUE) THEN Cardinality({2, 1, 3}) ELSE (-0)))[(IF (3 = 1) THEN [(1 :> 2) EXCEPT ![2147483647] = 3] ELSE (0 * 2) % ((1 * 0) \div (7 * 1)))])
 ====
 
 (*--- recorded

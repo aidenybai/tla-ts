@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05535 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((DOMAIN [x \in Nat |-> x + 1] \cap (SUBSET {1} \ {1}))) \div Len(<<Len(<<3, 1, 2>>), CASE <<1, 2>> -> 7 [] OTHER -> 7>>)))
+Test == PrintT((Cardinality(((DOMAIN [x \in Nat |-> x + 1]) \cap ((SUBSET {1}) \ {1}))) \div Len(<<Len(<<3, 1, 2>>), CASE <<1, 2>> -> 7 [] OTHER -> 7>>)))
 ====
 
 (*--- recorded

@@ -37,6 +37,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - name: Create release PR or publish
+        id: changesets
         uses: changesets/action@v1
         with:
           publish: pnpm release
@@ -46,6 +47,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: true
+
+      - name: Publish the release under the tla-ts name
+        if: steps.changesets.outputs.published == 'true'
+        env:
+          NPM_CONFIG_PROVENANCE: true
+        run: |
+          (cd packages/tla-ts && npm pkg set name=tla-ts)
+          pnpm publish --recursive --no-git-checks --access public
 
   publish-dev:
     name: Publish @dev snapshot
@@ -87,17 +96,22 @@ jobs:
         run: |
           node -e "const fs = require('node:fs'); const path = 'packages/tla-ts/package.json'; const manifest = JSON.parse(fs.readFileSync(path, 'utf8')); manifest.version = process.env.DEV_VERSION; fs.writeFileSync(path, JSON.stringify(manifest, null, 2) + '\n');"
 
-      - name: Publish to npm under the dev tag
+      - name: Publish to npm under the dev tag as tla and tla-ts
         env:
           NPM_CONFIG_PROVENANCE: true
         run: |
-          for attempt in 1 2 3; do
-            if pnpm publish --recursive --tag dev --no-git-checks --access public; then
-              exit 0
-            fi
-            backoff_seconds=$((attempt * 15))
-            echo "Dev publish attempt ${attempt} failed; retrying in ${backoff_seconds}s (already-published versions are skipped by pnpm)"
-            sleep "${backoff_seconds}"
-          done
-          echo "Dev publish failed after 3 attempts"
-          exit 1
+          publish_dev() {
+            for attempt in 1 2 3; do
+              if pnpm publish --recursive --tag dev --no-git-checks --access public; then
+                return 0
+              fi
+              backoff_seconds=$((attempt * 15))
+              echo "Dev publish attempt ${attempt} failed; retrying in ${backoff_seconds}s (already-published versions are skipped by pnpm)"
+              sleep "${backoff_seconds}"
+            done
+            echo "Dev publish failed after 3 attempts"
+            return 1
+          }
+          publish_dev
+          (cd packages/tla-ts && npm pkg set name=tla-ts)
+          publish_dev

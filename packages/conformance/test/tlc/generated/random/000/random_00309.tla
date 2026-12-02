@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00309 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{b518 \in ({1, 2} \ 2..1) : (3 < -1)}, ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3] .. ([a |-> 1, b |-> TRUE]).a)} \subseteq (((CHOOSE f \in [{1} -> {1}] : TRUE) @@ (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE)) .. Cardinality({-1, 2}))))
+Test == PrintT(((UNION {{b518 \in ({1, 2} \ 2..1) : (3 < -1)}, ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3] .. ([a |-> 1, b |-> TRUE]).a)}) \subseteq (((CHOOSE f \in [{1} -> {1}] : TRUE) @@ (CHOOSE f \in [{} -> {2, 1, 3}] : TRUE)) .. Cardinality({-1, 2}))))
 ====
 
 (*--- recorded

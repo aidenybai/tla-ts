@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06811 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-((CHOOSE f \in [2..1 -> {}] : TRUE))[LET b10441 == 0 IN b10441]) .. (((CHOOSE b10442 \in {} : TRUE) - (-1 \div 1)) * (({x \in 1..3 : x > 1} \cup Nat) \subseteq {b10443 : b10443 \in SUBSET {1}}))))
+Test == PrintT(((-((CHOOSE f \in [2..1 -> {}] : TRUE))[LET b10441 == 0 IN b10441]) .. (((CHOOSE b10442 \in {} : TRUE) - (-1 \div 1)) * (({x \in 1..3 : x > 1} \cup Nat) \subseteq {b10443 : b10443 \in (SUBSET {1})}))))
 ====
 
 (*--- recorded

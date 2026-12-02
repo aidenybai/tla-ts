@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06287 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((<<1, 7>> \o <<2, 7>>) = ((0 * 2) :> (<<5, 6>>)[3])) THEN Cardinality((UNION {{}, {x \in 1..3 : x > 1}} \ (2 .. 0))) ELSE (Len(Tail(<<3, 1, 2>>)) % LET b9673 == Cardinality({1, 2}) IN (7 % 1)))
+Test == PrintT(IF ((<<1, 7>> \o <<2, 7>>) = ((0 * 2) :> (<<5, 6>>)[3])) THEN Cardinality(((UNION {{}, {x \in 1..3 : x > 1}}) \ (2 .. 0))) ELSE (Len(Tail(<<3, 1, 2>>)) % LET b9673 == Cardinality({1, 2}) IN (7 % 1)))
 ====
 
 (*--- recorded

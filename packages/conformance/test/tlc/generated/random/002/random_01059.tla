@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01059 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SortSeq(((SUBSET {1} \cap {1, 2}) \ {2 : b1696 \in {1, 2}}), LAMBDA p, q : p < q), Len([<<-1, 2147483647>> EXCEPT ![1] = CASE TRUE -> 3 [] OTHER -> 0]), ((Cardinality(SUBSET {1}) :> (CHOOSE b1697 \in {x \in 1..3 : x > 1} : FALSE)))[Head(SubSeq(<<3, 1, 2>>, 2, 1))]))
+Test == PrintT(SubSeq(SortSeq((((SUBSET {1}) \cap {1, 2}) \ {2 : b1696 \in {1, 2}}), LAMBDA p, q : p < q), Len([<<-1, 2147483647>> EXCEPT ![1] = CASE TRUE -> 3 [] OTHER -> 0]), ((Cardinality((SUBSET {1})) :> (CHOOSE b1697 \in {x \in 1..3 : x > 1} : FALSE)))[Head(SubSeq(<<3, 1, 2>>, 2, 1))]))
 ====
 
 (*--- recorded

@@ -988,7 +988,7 @@ export const walkCode = (
     for (const item of bounds) {
       const pattern = item.pattern;
       if (pattern.kind === "Name") visitWords(pattern.name);
-      else pattern.names.forEach(visitWords);
+      else for (const name of pattern.names) visitWords(name);
       item.set = walk(item.set);
     }
   };

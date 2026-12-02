@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00776 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{(((1 :> 2))[2] + (b1273 * b1273)) : b1273 \in {b1274 \in DOMAIN (1 :> 2) : (~FALSE)}}, DOMAIN [b1275 \in {b1276 \in 1..3 : FALSE} |-> IF TRUE THEN b1275 ELSE b1275]})
+Test == PrintT((UNION {{(((1 :> 2))[2] + (b1273 * b1273)) : b1273 \in {b1274 \in (DOMAIN (1 :> 2)) : (~FALSE)}}, (DOMAIN [b1275 \in {b1276 \in 1..3 : FALSE} |-> IF TRUE THEN b1275 ELSE b1275])}))
 ====
 
 (*--- recorded

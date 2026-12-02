@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08185 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b12657 \in ({b12658 \in {b12659 : b12659 \in Nat} : (TRUE <=> FALSE)} \cap ((1..3 \ {x \in 1..3 : x > 1}) \ ({2, 1, 3} \cap SUBSET {1}))) : ((({1} \ {2, 1, 3}) \subseteq (2..1 \ {2, 1, 3})) => (~([a |-> 1] = [a |-> 1])))))
+Test == PrintT((\A b12657 \in ({b12658 \in {b12659 : b12659 \in Nat} : (TRUE <=> FALSE)} \cap ((1..3 \ {x \in 1..3 : x > 1}) \ ({2, 1, 3} \cap (SUBSET {1})))) : ((({1} \ {2, 1, 3}) \subseteq (2..1 \ {2, 1, 3})) => (~([a |-> 1] = [a |-> 1])))))
 ====
 
 (*--- recorded

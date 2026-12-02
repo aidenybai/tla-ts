@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03387 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-(CASE TRUE -> -1 [] OTHER -> 0 + (CHOOSE b5379 \in {1} : FALSE))) :> Cardinality(DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![2] = -1])))
+Test == PrintT(((-(CASE TRUE -> -1 [] OTHER -> 0 + (CHOOSE b5379 \in {1} : FALSE))) :> Cardinality((DOMAIN [[x \in Nat |-> x + 1] EXCEPT ![2] = -1]))))
 ====
 
 (*--- recorded

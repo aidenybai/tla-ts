@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09655 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b14994 \in ((Head(<<1>>))[CASE FALSE -> 1 [] OTHER -> 2147483647] .. Cardinality(UNION {1..3, {x \in 1..3 : x > 1}})) : (~((CHOOSE r \in [a : 2..1] : TRUE) = [[x \in 1..2 |-> x] EXCEPT !.a = @ + 1]))})
+Test == PrintT({b14994 \in ((Head(<<1>>))[CASE FALSE -> 1 [] OTHER -> 2147483647] .. Cardinality((UNION {1..3, {x \in 1..3 : x > 1}}))) : (~((CHOOSE r \in [a : 2..1] : TRUE) = [[x \in 1..2 |-> x] EXCEPT !.a = @ + 1]))})
 ====
 
 (*--- recorded

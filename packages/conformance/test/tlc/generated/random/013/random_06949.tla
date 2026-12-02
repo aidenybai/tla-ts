@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06949 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len([<<1>> EXCEPT ![1] = 2147483647]) - Cardinality(DOMAIN [x \in Nat |-> x + 1])) :> CASE (~(CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE)) -> ((CHOOSE b10634 \in {1, 2} : FALSE) % Head(<<1>>)) [] OTHER -> (-Cardinality({1, 2}))))
+Test == PrintT(((Len([<<1>> EXCEPT ![1] = 2147483647]) - Cardinality((DOMAIN [x \in Nat |-> x + 1]))) :> CASE (~(CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE)) -> ((CHOOSE b10634 \in {1, 2} : FALSE) % Head(<<1>>)) [] OTHER -> (-Cardinality({1, 2}))))
 ====
 
 (*--- recorded

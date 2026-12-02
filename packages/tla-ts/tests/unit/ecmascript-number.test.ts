@@ -284,7 +284,7 @@ const POWER_PAIRS = [...SPECIAL_VALUES.slice(0, 28), 1024, 2 ** 29, 3 ** 20, -2,
     ),
 );
 
-describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, () => {
+describe("ESNumber matches JavaScript's Number semantics", () => {
   it("encodes constants and integers in the canonical form", async () => {
     const failures = await getFailures([
       { name: "NaN", actual: "NaN", expected: encodeNumber(NaN) },
@@ -531,7 +531,7 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(failures).toEqual([]);
   });
 
-  it("computes the arithmetic natively as its TLA+ does", { timeout: 300_000 }, async () => {
+  it("computes the arithmetic natively as its TLA+ does", async () => {
     const results = [
       ...["NumAdd", "NumSubtract", "NumMultiply", "NumDivide", "NumRemainder"].flatMap((operator) =>
         ARITHMETIC_PAIRS.map(
@@ -577,7 +577,7 @@ describe("ESNumber matches JavaScript's Number semantics", { timeout: 60_000 }, 
     expect(await getPrintedResults("ESBigNat", results)).toEqual(expected);
   });
 
-  it("keeps the sign of a zero as its TLA+ does", { timeout: 120_000 }, async () => {
+  it("keeps the sign of a zero as its TLA+ does", async () => {
     const results = (
       [
         ["NumMultiply", 3, -0],

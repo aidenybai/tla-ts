@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08322 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Len(SelectSeq(<<>>, LAMBDA e : e > 0)) < LET b12875 == ({1} \ [a |-> 1, b |-> TRUE]) IN IF TRUE THEN 2147483647 ELSE b12875) => ({Cardinality({}), (3 * -1)} = DOMAIN [b12876 \in {1, 2} |-> b12876])))
+Test == PrintT(((Len(SelectSeq(<<>>, LAMBDA e : e > 0)) < LET b12875 == ({1} \ [a |-> 1, b |-> TRUE]) IN IF TRUE THEN 2147483647 ELSE b12875) => ({Cardinality({}), (3 * -1)} = (DOMAIN [b12876 \in {1, 2} |-> b12876]))))
 ====
 
 (*--- recorded

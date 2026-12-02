@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04305 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Append([<<>> EXCEPT ![1] = 0], (-1 * 0)) = ((2147483647 :> 7) @@ ([x \in Nat |-> x + 1] @@ Nat))) <=> ((Tail(<<1>>) \div (CHOOSE b6786 \in {1} : TRUE)) = Cardinality(UNION {SUBSET {1}, Nat}))))
+Test == PrintT(((Append([<<>> EXCEPT ![1] = 0], (-1 * 0)) = ((2147483647 :> 7) @@ ([x \in Nat |-> x + 1] @@ Nat))) <=> ((Tail(<<1>>) \div (CHOOSE b6786 \in {1} : TRUE)) = Cardinality((UNION {(SUBSET {1}), Nat})))))
 ====
 
 (*--- recorded

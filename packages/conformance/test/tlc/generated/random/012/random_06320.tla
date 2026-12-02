@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06320 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len([Tail([<<>> EXCEPT ![1] = 2]) EXCEPT ![1] = UNION {(<<1>> \o <<>>), {b9713 \in {2, 1, 3} : TRUE}}]))
+Test == PrintT(Len([Tail([<<>> EXCEPT ![1] = 2]) EXCEPT ![1] = (UNION {(<<1>> \o <<>>), {b9713 \in {2, 1, 3} : TRUE}})]))
 ====
 
 (*--- recorded

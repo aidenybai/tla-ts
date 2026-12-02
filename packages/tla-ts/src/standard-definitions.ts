@@ -1,5 +1,7 @@
 import type { SourceRange } from "./ast";
 import type { OperatorLevels } from "./levels";
+import { TLC_GET_ALL } from "./sany/modules";
+import type { TlcVersion } from "./tlc/version";
 
 type Signature =
   | [string, number, number[], number[], number[]]
@@ -162,16 +164,16 @@ const RANGES: Record<string, Record<string, [number, number, number, number]>> =
     PrintT: [18, 1, 18, 19],
     Assert: [24, 1, 25, 54],
     JavaTime: [26, 1, 26, 32],
-    TLCGet: [75, 1, 75, 28],
-    TLCSet: [76, 1, 76, 20],
-    ":>": [78, 1, 78, 27],
-    "@@": [79, 1, 80, 50],
-    Permutations: [81, 1, 82, 54],
-    SortSeq: [88, 1, 92, 40],
-    RandomElement: [110, 1, 110, 41],
-    Any: [119, 1, 119, 22],
-    ToString: [121, 1, 121, 58],
-    TLCEval: [145, 1, 145, 15],
+    TLCGet: [80, 1, 80, 28],
+    TLCSet: [81, 1, 81, 20],
+    ":>": [83, 1, 83, 27],
+    "@@": [84, 1, 85, 50],
+    Permutations: [86, 1, 87, 54],
+    SortSeq: [93, 1, 97, 40],
+    RandomElement: [115, 1, 115, 41],
+    Any: [124, 1, 124, 22],
+    ToString: [126, 1, 126, 58],
+    TLCEval: [150, 1, 150, 15],
   },
   TLCExt: {
     AssertEq: [14, 1, 20, 14],
@@ -213,13 +215,20 @@ const RANGES: Record<string, Record<string, [number, number, number, number]>> =
 export const getStandardModule = (name: string) =>
   Object.keys(RANGES).find((module) => RANGES[module][name] !== undefined);
 
-export const getStandardRange = (module: string, name: string): SourceRange | undefined => {
+export const getStandardRange = (
+  module: string,
+  name: string,
+  version: TlcVersion,
+): SourceRange | undefined => {
   const range = RANGES[module]?.[name];
-  return (
-    range && {
-      module,
-      start: { line: range[0], column: range[1] },
-      end: { line: range[2], column: range[3] },
-    }
-  );
+  if (range === undefined) return undefined;
+  const shift =
+    version === "1.7.4" && module === "TLC" && range[0] >= RANGES.TLC.TLCGet[0]
+      ? 1 - TLC_GET_ALL.split("\n").length
+      : 0;
+  return {
+    module,
+    start: { line: range[0] + shift, column: range[1] },
+    end: { line: range[2] + shift, column: range[3] },
+  };
 };

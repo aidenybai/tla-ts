@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_00806 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len([SortSeq(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), LAMBDA p, q : p < q) EXCEPT ![1] = Cardinality(UNION {{}, {}})]))
+Test == PrintT(Len([SortSeq(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), LAMBDA p, q : p < q) EXCEPT ![1] = Cardinality((UNION {{}, {}}))]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| 2"
+  transcript: '| 2'
 ---*)

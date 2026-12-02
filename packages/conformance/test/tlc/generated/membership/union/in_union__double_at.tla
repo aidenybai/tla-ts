@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_union__double_at ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((1 :> 2) @@ (2 :> 3)) \in (UNION {{1}, {2}}))
+Test == PrintT(((1 :> 2) @@ (2 :> 3)) \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

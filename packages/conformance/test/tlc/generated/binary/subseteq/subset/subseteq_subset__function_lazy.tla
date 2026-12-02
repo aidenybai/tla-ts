@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq ([x \in Nat |-> x]))
+Test == PrintT(((SUBSET {1, 2})) \subseteq ([x \in Nat |-> x]))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module subseteq_subset__function_lazy failed.
     Attempted to check if the value:
     {}
-    is an element of the function [x \in Nat |-> <expression line 14, col 58 to line 14, col 58 of module subseteq_subset__function_lazy>]
+    is an element of the function [x \in Nat |-> <expression line 14, col 60 to line 14, col 60 of module subseteq_subset__function_lazy>]
 ---*)

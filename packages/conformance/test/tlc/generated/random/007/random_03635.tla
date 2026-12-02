@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03635 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> ((2 + 7) - (1 - 2)), b |-> ((CHOOSE r \in [a : 2..1] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647])] \in ({b5742 \in (1..3 \ {x \in 1..3 : x > 1}) : (\A b5743 \in SUBSET {1} : TRUE)} \cap ((-1 \div 1) .. (7 % [x \in Nat |-> x + 1])))))
+Test == PrintT(([a |-> ((2 + 7) - (1 - 2)), b |-> ((CHOOSE r \in [a : 2..1] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2147483647])] \in ({b5742 \in (1..3 \ {x \in 1..3 : x > 1}) : (\A b5743 \in (SUBSET {1}) : TRUE)} \cap ((-1 \div 1) .. (7 % [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

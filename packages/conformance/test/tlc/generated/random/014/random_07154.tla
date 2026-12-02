@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07154 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b10997 \in ({} \cup 2..1) : (b10997 = b10997)} \cap DOMAIN (<<5, 6>> @@ [x \in 1..2 |-> x])) = ({b10998 \in {b10999 \in 1..3 : FALSE} : (<<1, 2>> = [x \in Nat |-> x + 1])} \ {(-1 % -1), ((1 :> 2))[2]})))
+Test == PrintT((({b10997 \in ({} \cup 2..1) : (b10997 = b10997)} \cap (DOMAIN (<<5, 6>> @@ [x \in 1..2 |-> x]))) = ({b10998 \in {b10999 \in 1..3 : FALSE} : (<<1, 2>> = [x \in Nat |-> x + 1])} \ {(-1 % -1), ((1 :> 2))[2]})))
 ====
 
 (*--- recorded

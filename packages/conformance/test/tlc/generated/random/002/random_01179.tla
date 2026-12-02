@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01179 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b1891 \in {UNION {({} \ 1..3), (1..3 \cap SUBSET {1})}, ((-1 + 7) + (CHOOSE b1892 \in SUBSET {1} : FALSE))} : (SelectSeq(<<b1891, 2147483647>>, LAMBDA e : e > 0) = (Cardinality({2, 1, 3}) :> (b1891 - 7)))))
+Test == PrintT((\A b1891 \in {(UNION {({} \ 1..3), (1..3 \cap (SUBSET {1}))}), ((-1 + 7) + (CHOOSE b1892 \in (SUBSET {1}) : FALSE))} : (SelectSeq(<<b1891, 2147483647>>, LAMBDA e : e > 0) = (Cardinality({2, 1, 3}) :> (b1891 - 7)))))
 ====
 
 (*--- recorded

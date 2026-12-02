@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09524 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((CHOOSE b14792 \in SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) : (0 = b14792)) % (([x \in Nat |-> x + 1] @@ <<5, 6>>))[(3 - 1)]), CASE (DOMAIN [x \in Nat |-> x + 1] = (3 \in 1..3)) -> ((7 + 7) * (1 * 1)) [] OTHER -> ((-0) :> (7 * 2))})
+Test == PrintT({((CHOOSE b14792 \in SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) : (0 = b14792)) % (([x \in Nat |-> x + 1] @@ <<5, 6>>))[(3 - 1)]), CASE ((DOMAIN [x \in Nat |-> x + 1]) = (3 \in 1..3)) -> ((7 + 7) * (1 * 1)) [] OTHER -> ((-0) :> (7 * 2))})
 ====
 
 (*--- recorded

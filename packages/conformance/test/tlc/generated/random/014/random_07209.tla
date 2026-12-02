@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07209 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(IF (<<3, 1, 2>> = [x \in Nat |-> x + 1]) THEN (1 % 2147483647) ELSE (3 - 2147483647) .. Len(SortSeq(<<>>, LAMBDA p, q : p < q))), (IF (\E b11076 \in 2..1 : TRUE) THEN (CHOOSE b11077 \in SUBSET {1} : FALSE) ELSE Cardinality({}) .. ([(1 :> 2) EXCEPT ![2147483647] = 3])[Head(<<1, 2>>)])})
+Test == PrintT((UNION {(IF (<<3, 1, 2>> = [x \in Nat |-> x + 1]) THEN (1 % 2147483647) ELSE (3 - 2147483647) .. Len(SortSeq(<<>>, LAMBDA p, q : p < q))), (IF (\E b11076 \in 2..1 : TRUE) THEN (CHOOSE b11077 \in (SUBSET {1}) : FALSE) ELSE Cardinality({}) .. ([(1 :> 2) EXCEPT ![2147483647] = 3])[Head(<<1, 2>>)])}))
 ====
 
 (*--- recorded

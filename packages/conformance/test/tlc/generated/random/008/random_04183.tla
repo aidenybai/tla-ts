@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04183 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([([((1 :> 2) => TRUE) EXCEPT ![Head(<<3, 1, 2>>)] = ([x \in Nat |-> x + 1])[7]] @@ [b6579 \in {1, 1} |-> IF TRUE THEN 7 ELSE b6579]) EXCEPT ![(([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 2147483647] @@ (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE)))[Len(SubSeq(<<>>, 7, 2147483647))]] = (IF (TRUE => TRUE) THEN ([x \in Nat |-> x + 1])[[a |-> 1, b |-> TRUE]] ELSE CASE FALSE -> 0 [] OTHER -> 2 + (CHOOSE b6580 \in DOMAIN 7 : ({2, 1, 3} \ {2, 1, 3})))])
+Test == PrintT([([((1 :> 2) => TRUE) EXCEPT ![Head(<<3, 1, 2>>)] = ([x \in Nat |-> x + 1])[7]] @@ [b6579 \in {1, 1} |-> IF TRUE THEN 7 ELSE b6579]) EXCEPT ![(([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 2147483647] @@ (CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE)))[Len(SubSeq(<<>>, 7, 2147483647))]] = (IF (TRUE => TRUE) THEN ([x \in Nat |-> x + 1])[[a |-> 1, b |-> TRUE]] ELSE CASE FALSE -> 0 [] OTHER -> 2 + (CHOOSE b6580 \in (DOMAIN 7) : ({2, 1, 3} \ {2, 1, 3})))])
 ====
 
 (*--- recorded

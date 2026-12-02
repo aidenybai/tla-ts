@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00222 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([[<<>> EXCEPT !.a = 7] EXCEPT !.a = Len(<<1, 2>>)]).a, b |-> (((FALSE \/ TRUE) => (7 = -1)) /\ (\A b359 \in (SUBSET {1} \cup SUBSET {1}) : (\E b360 \in {1} : TRUE)))])
+Test == PrintT([a |-> ([[<<>> EXCEPT !.a = 7] EXCEPT !.a = Len(<<1, 2>>)]).a, b |-> (((FALSE \/ TRUE) => (7 = -1)) /\ (\A b359 \in ((SUBSET {1}) \cup (SUBSET {1})) : (\E b360 \in {1} : TRUE)))])
 ====
 
 (*--- recorded

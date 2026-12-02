@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06245 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<((-Cardinality(SUBSET {1})) * IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN Head({2, 1, 3}) ELSE CASE TRUE -> 7 [] OTHER -> 0), (LET b9615 == CASE FALSE -> -1 [] OTHER -> -1 IN Head(<<>>) + LET b9616 == (CHOOSE b9617 \in SUBSET {1} : TRUE) IN IF FALSE THEN 7 ELSE b9616)>>)
+Test == PrintT(<<((-Cardinality((SUBSET {1}))) * IF ([a |-> 1] = [a |-> 1, b |-> TRUE]) THEN Head({2, 1, 3}) ELSE CASE TRUE -> 7 [] OTHER -> 0), (LET b9615 == CASE FALSE -> -1 [] OTHER -> -1 IN Head(<<>>) + LET b9616 == (CHOOSE b9617 \in (SUBSET {1}) : TRUE) IN IF FALSE THEN 7 ELSE b9616)>>)
 ====
 
 (*--- recorded

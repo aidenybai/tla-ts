@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08118 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (({2 : b12544 \in {1}} \cap ({} \cup {1})) \subseteq {b12545 \in {0, (1 :> 2)} : (-1 \in {1})}) -> ((CHOOSE b12546 \in (1..3 \cup SUBSET {1}) : (~FALSE)) \div ([[a |-> 1] EXCEPT !.a = 3]).a) [] OTHER -> (-(CHOOSE b12547 \in {b12548 : b12548 \in {}} : (2 = b12547))))
+Test == PrintT(CASE (({2 : b12544 \in {1}} \cap ({} \cup {1})) \subseteq {b12545 \in {0, (1 :> 2)} : (-1 \in {1})}) -> ((CHOOSE b12546 \in (1..3 \cup (SUBSET {1})) : (~FALSE)) \div ([[a |-> 1] EXCEPT !.a = 3]).a) [] OTHER -> (-(CHOOSE b12547 \in {b12548 : b12548 \in {}} : (2 = b12547))))
 ====
 
 (*--- recorded

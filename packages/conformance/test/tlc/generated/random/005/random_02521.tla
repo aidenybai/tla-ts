@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02521 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (LET b3975 == TRUE IN [a |-> 1, b |-> TRUE] + (-<<1>>)), b |-> (([x \in Nat |-> x + 1] @@ (1 :> 2)) = (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE))] EXCEPT !.a = @ + Cardinality((DOMAIN [x \in 1..2 |-> x] \cup UNION {{2, 1, 3}, FALSE}))])
+Test == PrintT([[a |-> (LET b3975 == TRUE IN [a |-> 1, b |-> TRUE] + (-<<1>>)), b |-> (([x \in Nat |-> x + 1] @@ (1 :> 2)) = (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE))] EXCEPT !.a = @ + Cardinality(((DOMAIN [x \in 1..2 |-> x]) \cup (UNION {{2, 1, 3}, FALSE})))])
 ====
 
 (*--- recorded

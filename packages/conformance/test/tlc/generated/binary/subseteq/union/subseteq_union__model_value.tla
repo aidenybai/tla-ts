@@ -14,7 +14,7 @@ config: |
 ---- MODULE subseteq_union__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((UNION {{1}, {2}}) \subseteq (mv))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq (mv))
 ====
 
 (*--- recorded

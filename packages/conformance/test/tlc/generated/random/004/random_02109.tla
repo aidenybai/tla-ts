@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02109 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(({1, 2} \cup [a |-> 1])) * Len((<<1, 2>> \o <<1>>))) < Cardinality(({2, 7} \ DOMAIN (1 :> 2)))))
+Test == PrintT(((Cardinality(({1, 2} \cup [a |-> 1])) * Len((<<1, 2>> \o <<1>>))) < Cardinality(({2, 7} \ (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded

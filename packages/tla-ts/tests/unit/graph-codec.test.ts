@@ -1,3 +1,4 @@
+import { deepStrictEqual } from "node:assert/strict";
 import { describe, expect, it } from "vite-plus/test";
 import { parseModule } from "../../src";
 import { TlaGraphError } from "../../src/errors";
@@ -27,16 +28,17 @@ describe("graphs", () => {
     };
     const decoded = decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))));
     expect(decoded).toStrictEqual(graph);
-    expect(Object.keys(decoded as object)).toEqual(["first", "second", "absent", "map"]);
-    const read = decoded as typeof graph;
-    expect(read.second[0]).toBe(read.first);
-    expect([...read.map.keys()][0]).toBe(read.first);
+    deepStrictEqual(decoded, graph);
+    expect(Object.keys(decoded)).toEqual(["first", "second", "absent", "map"]);
+    expect(decoded.second[0]).toBe(decoded.first);
+    expect([...decoded.map.keys()][0]).toBe(decoded.first);
   });
 
   it("read back an object's own keys that name special properties", () => {
     const graph = [JSON.parse('{"__proto__": 1, "constructor": 2}'), { "a b": [3] }];
-    const decoded = decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph)))) as object[];
+    const decoded = decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))));
     expect(decoded).toStrictEqual(graph);
+    deepStrictEqual(decoded, graph);
     expect(Object.getPrototypeOf(decoded[0])).toBe(Object.prototype);
     expect(Object.keys(decoded[0])).toEqual(["__proto__", "constructor"]);
   });
@@ -55,8 +57,9 @@ describe("graphs", () => {
     const isDeferred = (_holder: object, key: string) => key === "body";
     const encoded = JSON.parse(JSON.stringify(encodeGraph(graph, isDeferred)));
     expect(encoded.tables[3]).toHaveLength(3);
-    const decoded = decodeGraph(encoded) as typeof graph;
+    const decoded = decodeGraph(encoded);
     expect(decoded).toStrictEqual(graph);
+    deepStrictEqual(decoded, graph);
     expect(decoded.first.body.inner.shared).toBe(decoded.kept);
     expect(decoded.first.body.own[0]).toBe(decoded.first.body.inner);
     expect(decoded.second.body.nested.body[0]).toBe(decoded.kept);
@@ -68,7 +71,8 @@ describe("graphs", () => {
   it("read back a module's locations, with the module's positions once", () => {
     const module = parseModule("---- MODULE M ----\nA == 1 + 2\nB == <<A, A>>\n====\n");
     const encoded = encodeGraph(module);
-    const read = decodeGraph(JSON.parse(JSON.stringify(encoded))) as typeof module;
+    const read = decodeGraph(JSON.parse(JSON.stringify(encoded)));
+    deepStrictEqual(read, module);
     const getPlace = (location: (typeof module)["location"]) => [
       location.line,
       location.column,
@@ -90,6 +94,11 @@ describe("graphs", () => {
   });
 });
 
+const readArray = (decoded: unknown) => {
+  if (!Array.isArray(decoded)) throw new TlaGraphError("The graph holds no array");
+  return decoded;
+};
+
 describe("values in a graph", () => {
   const tuple = createTuple([1, 2, 3]);
   const values: Value[] = [
@@ -102,7 +111,7 @@ describe("values in a graph", () => {
     true,
   ];
   const read = readPlainValues(
-    decodeGraph(JSON.parse(JSON.stringify(encodeGraph(getPlainValues(values))))) as unknown[],
+    readArray(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(getPlainValues(values)))))),
   );
 
   it("read back equal, printed alike, and shared", () => {
@@ -127,9 +136,7 @@ describe("values in a graph", () => {
       [5, 6, 7],
     );
     const [readFunction] = readPlainValues(
-      decodeGraph(
-        JSON.parse(JSON.stringify(encodeGraph(getPlainValues([zeroBased])))),
-      ) as unknown[],
+      readArray(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(getPlainValues([zeroBased])))))),
     );
     expect([
       formatValue(readFunction),

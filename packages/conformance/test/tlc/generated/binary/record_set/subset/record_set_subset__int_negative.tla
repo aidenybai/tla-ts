@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_subset__int_negative ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (SUBSET {1, 2}), g : (-3)])
+Test == PrintT([f : ((SUBSET {1, 2})), g : (-3)])
 ====
 
 (*--- recorded

@@ -8,14 +8,14 @@ const STAND_IN_BODY = parseModule(
 ).definitions[0].body;
 
 const withBody = (definition: Definition, body: Expression): Definition =>
-  Object.defineProperties(
-    { body },
-    Object.fromEntries(
+  Object.create(Object.prototype, {
+    body: { value: body, writable: true, enumerable: true, configurable: true },
+    ...Object.fromEntries(
       Object.entries(Object.getOwnPropertyDescriptors(definition)).filter(
         (entry) => entry[0] !== "body",
       ),
     ),
-  ) as Definition;
+  });
 
 // Characters and operators whose presence in a definition changes how TLC fingerprints strings.
 const WIDE_TOKEN = /[\u0100-\uffff]|^(?:nd)?JsonDeserialize$/;
@@ -228,6 +228,7 @@ const readModule = (prepared: PreparedModule) => {
     module,
     values: viewValues,
     facts: prepared.facts,
+    letOwners: prepared.letOwners,
     allTexts,
     hasValues: values.size > 0,
     name: prepared.name,
@@ -286,6 +287,7 @@ export const createModuleView = (prepared: PreparedModule) => {
       ),
       values: tables.values,
       facts: tables.facts,
+      letOwners: tables.letOwners,
       hasLetInstances: tables.hasLetInstances,
     };
   };

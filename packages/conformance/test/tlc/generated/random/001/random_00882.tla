@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00882 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([<<(7 - 7), (0 + -1)>> EXCEPT ![1] = (Len(<<1>>) \div (-1 * 7))] \subseteq UNION {((1 \div 2) .. (\E b1425 \in 1..3 : TRUE)), ((2..1 \cap {}) \cap {b1426 : b1426 \in {1}})}))
+Test == PrintT(([<<(7 - 7), (0 + -1)>> EXCEPT ![1] = (Len(<<1>>) \div (-1 * 7))] \subseteq (UNION {((1 \div 2) .. (\E b1425 \in 1..3 : TRUE)), ((2..1 \cap {}) \cap {b1426 : b1426 \in {1}})})))
 ====
 
 (*--- recorded

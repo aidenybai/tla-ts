@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_int_negative__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (-3), g : (UNION {{1}, {2}})])
+Test == PrintT([f : (-3), g : ((UNION {{1}, {2}}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09204 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality(({b14288 \in SUBSET {1} : FALSE} \ {0 : b14289 \in {2, 1, 3}})) : b14287 \in (((SUBSET {1} \cup {1}) \cup ([a |-> 1] .. 3)) \cap ((SUBSET {1} \ {}) \ {7 : b14290 \in {1}}))})
+Test == PrintT({Cardinality(({b14288 \in (SUBSET {1}) : FALSE} \ {0 : b14289 \in {2, 1, 3}})) : b14287 \in ((((SUBSET {1}) \cup {1}) \cup ([a |-> 1] .. 3)) \cap (((SUBSET {1}) \ {}) \ {7 : b14290 \in {1}}))})
 ====
 
 (*--- recorded

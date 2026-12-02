@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_int_minimum__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-2147483647 - 1)) \cap (SUBSET {1, 2}))
+Test == PrintT(((-2147483647 - 1)) \cap ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

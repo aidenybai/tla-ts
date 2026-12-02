@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05916 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([b9125 \in 2..1 |-> b9125])[(-2)] .. IF ({1, 2} = Nat) THEN (<<5, 6>>)[-1] ELSE (3 % 3)) \ UNION {(UNION {1..3, SUBSET {1}} \cup (2..1 \cup {})), {(b9126 + b9126) : b9126 \in {b9127 : b9127 \in {1}}}}))
+Test == PrintT(((([b9125 \in 2..1 |-> b9125])[(-2)] .. IF ({1, 2} = Nat) THEN (<<5, 6>>)[-1] ELSE (3 % 3)) \ (UNION {((UNION {1..3, (SUBSET {1})}) \cup (2..1 \cup {})), {(b9126 + b9126) : b9126 \in {b9127 : b9127 \in {1}}}})))
 ====
 
 (*--- recorded

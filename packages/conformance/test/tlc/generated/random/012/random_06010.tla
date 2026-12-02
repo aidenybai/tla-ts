@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06010 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2..1 \subseteq {1}) <=> (2..1 = 1..3)) <=> (DOMAIN <<5, 6>> = UNION {{}, {}})) + (Cardinality((1..3 \cup {})) - CASE (1 = 2) -> LET b9254 == 2 IN 2 [] OTHER -> ([a |-> 1]).a)))
+Test == PrintT(((((2..1 \subseteq {1}) <=> (2..1 = 1..3)) <=> ((DOMAIN <<5, 6>>) = (UNION {{}, {}}))) + (Cardinality((1..3 \cup {})) - CASE (1 = 2) -> LET b9254 == 2 IN 2 [] OTHER -> ([a |-> 1]).a)))
 ====
 
 (*--- recorded

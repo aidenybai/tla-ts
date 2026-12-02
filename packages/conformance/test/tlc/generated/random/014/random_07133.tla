@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07133 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head(<<2147483647, 7>>) \div ((\A b10957 \in {2, 1, 3} : FALSE) + Len(<<3, 1, 2>>))) - (CHOOSE b10958 \in DOMAIN (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE) : (\E b10959 \in ({2, 1, 3} \cup Nat) : (b10959 = 2)))))
+Test == PrintT(((Head(<<2147483647, 7>>) \div ((\A b10957 \in {2, 1, 3} : FALSE) + Len(<<3, 1, 2>>))) - (CHOOSE b10958 \in (DOMAIN (CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE)) : (\E b10959 \in ({2, 1, 3} \cup Nat) : (b10959 = 2)))))
 ====
 
 (*--- recorded

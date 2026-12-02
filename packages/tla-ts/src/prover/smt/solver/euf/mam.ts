@@ -40,6 +40,7 @@ import {
 } from "../mam-compiler";
 import { type Egraph, type Enode, getClass } from "./egraph";
 import type { TrailStack } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 interface MamSolver {
   readonly manager: AstManager;
@@ -120,7 +121,7 @@ class Interpreter {
       if (curr.isCgr && matchingCgr === null) matchingCgr = curr;
       if (minGenMatch === null || minGenMatch.generation > curr.generation) minGenMatch = curr;
     }
-    if (matchingCgr !== null) this.updateMaxGeneration(minGenMatch as Enode);
+    if (matchingCgr !== null) this.updateMaxGeneration(getPresent(minGenMatch));
     return matchingCgr;
   }
 
@@ -307,7 +308,7 @@ class Interpreter {
           instr.label,
           instr.numArgs,
           this.registers[instr.reg],
-          point.curr as Enode,
+          getPresent(point.curr),
         );
         if (node === null) {
           this.top--;
@@ -370,7 +371,7 @@ class Interpreter {
           if (registers[instr.reg].root === registers[instr.reg2].root) pc = instr.next;
           break;
         case OP_CHECK:
-          if (registers[instr.reg].root === (instr.enode as Enode).root) pc = instr.next;
+          if (registers[instr.reg].root === getPresent(instr.enode).root) pc = instr.next;
           break;
         case OP_CFILTER:
         case OP_FILTER:
@@ -413,7 +414,7 @@ class Interpreter {
           break;
         }
         case OP_GET_ENODE:
-          registers[instr.oreg] = instr.enode as Enode;
+          registers[instr.oreg] = getPresent(instr.enode);
           pc = instr.next;
           break;
         case OP_GET_CGR: {
@@ -740,9 +741,9 @@ export class Mam implements LabelHasher<Enode> {
       const key = inputFirstHash * 65;
       const entry = this.pp.get(key);
       if (entry !== undefined) {
-        this.insertPath(entry[0] as PathTree, inputFirst, mp);
+        this.insertPath(getPresent(entry[0]), inputFirst, mp);
         if (!isEqualPath(inputFirst, inputSecond))
-          this.insertPath(entry[0] as PathTree, inputSecond, mp);
+          this.insertPath(getPresent(entry[0]), inputSecond, mp);
         return;
       }
       const tree = this.mkPathTree(inputFirst, mp);
@@ -759,8 +760,8 @@ export class Mam implements LabelHasher<Enode> {
     const key = firstHash * 64 + secondHash;
     const entry = this.pp.get(key);
     if (entry !== undefined) {
-      this.insertPath(entry[0] as PathTree, first, mp);
-      this.insertPath(entry[1] as PathTree, second, mp);
+      this.insertPath(getPresent(entry[0]), first, mp);
+      this.insertPath(getPresent(entry[1]), second, mp);
       return;
     }
     this.pp.set(key, [this.mkPathTree(first, mp), this.mkPathTree(second, mp)]);

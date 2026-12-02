@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06683 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality({1}) .. (CHOOSE b10244 \in <<5, 6>> : TRUE)) \cup {b10245 \in UNION {{x \in 1..3 : x > 1}, {}} : (\E b10246 \in {x \in 1..3 : x > 1} : TRUE)}) \ ((Cardinality({}) + (CHOOSE b10247 \in {2, 1, 3} : TRUE)) .. Cardinality({b10248 \in {1, 2} : TRUE}))))
+Test == PrintT((((Cardinality({1}) .. (CHOOSE b10244 \in <<5, 6>> : TRUE)) \cup {b10245 \in (UNION {{x \in 1..3 : x > 1}, {}}) : (\E b10246 \in {x \in 1..3 : x > 1} : TRUE)}) \ ((Cardinality({}) + (CHOOSE b10247 \in {2, 1, 3} : TRUE)) .. Cardinality({b10248 \in {1, 2} : TRUE}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00504 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {({{}, 2147483647} \cup {1, 0}), DOMAIN [b840 \in {1} |-> b840]}, (Head([<<>> EXCEPT ![1] = -1]) .. ((7 - -1) % LET b841 == 3 IN 1))})
+Test == PrintT((UNION {(UNION {({{}, 2147483647} \cup {1, 0}), (DOMAIN [b840 \in {1} |-> b840])}), (Head([<<>> EXCEPT ![1] = -1]) .. ((7 - -1) % LET b841 == 3 IN 1))}))
 ====
 
 (*--- recorded

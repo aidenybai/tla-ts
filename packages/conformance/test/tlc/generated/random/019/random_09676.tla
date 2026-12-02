@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09676 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((({} \cup {1}) \ {2, 7}) = DOMAIN [{} EXCEPT ![2] = 2]) THEN (-Cardinality(DOMAIN [x \in 1..2 |-> x])) ELSE Head(Tail(SelectSeq(<<1, 2>>, LAMBDA e : e > 0))))
+Test == PrintT(IF ((({} \cup {1}) \ {2, 7}) = (DOMAIN [{} EXCEPT ![2] = 2])) THEN (-Cardinality((DOMAIN [x \in 1..2 |-> x]))) ELSE Head(Tail(SelectSeq(<<1, 2>>, LAMBDA e : e > 0))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04759 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(-(0 \div b7428)) : b7428 \in {(TRUE + 1), Head(<<1>>)}} \ DOMAIN [(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![(CHOOSE b7429 \in 2..1 : FALSE)] = Len(<<3, 1, 2>>)]))
+Test == PrintT(({(-(0 \div b7428)) : b7428 \in {(TRUE + 1), Head(<<1>>)}} \ (DOMAIN [(CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE) EXCEPT ![(CHOOSE b7429 \in 2..1 : FALSE)] = Len(<<3, 1, 2>>)])))
 ====
 
 (*--- recorded

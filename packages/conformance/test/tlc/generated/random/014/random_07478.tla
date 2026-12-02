@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07478 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((({1} \ 1..3) \cup (CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE)) \cup {(2 \div 3), ([x \in 1..2 |-> x])[7]}), (UNION {{b11522 : b11522 \in {x \in 1..3 : x > 1}}, {b11523 : b11523 \in {x \in 1..3 : x > 1}}} \cup ((2147483647 % 7) .. (FALSE + -1)))})
+Test == PrintT((UNION {((({1} \ 1..3) \cup (CHOOSE f \in [2..1 -> {2, 1, 3}] : TRUE)) \cup {(2 \div 3), ([x \in 1..2 |-> x])[7]}), ((UNION {{b11522 : b11522 \in {x \in 1..3 : x > 1}}, {b11523 : b11523 \in {x \in 1..3 : x > 1}}}) \cup ((2147483647 % 7) .. (FALSE + -1)))}))
 ====
 
 (*--- recorded

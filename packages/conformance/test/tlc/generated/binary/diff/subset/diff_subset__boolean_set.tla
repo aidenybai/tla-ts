@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_subset__boolean_set ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \ (BOOLEAN))
+Test == PrintT(((SUBSET {1, 2})) \ (BOOLEAN))
 ====
 
 (*--- recorded

@@ -1,5 +1,6 @@
 import {
   getChildren,
+  getExceptAtExpression,
   getFunctionConstruction,
   getReferencedName,
   isAssumeProve,
@@ -21,6 +22,7 @@ import {
 } from "./ast";
 import { getKindString } from "./builtins";
 import {
+  TlaInvariantError,
   isVirtualMachineError,
   TlaConfigError,
   TlaEvaluationError,
@@ -31,7 +33,6 @@ import {
   formatRange,
 } from "./errors";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
-import { generateEvaluator, generateOperator } from "./codegen";
 import {
   chargeContexts,
   chargeFunctionConstruction,
@@ -62,6 +63,7 @@ import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } fro
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
+  isActionLevel,
   isBodyVarying,
   isConstantLevel,
   isDefinitionStreamed,
@@ -85,7 +87,7 @@ import {
 } from "./instances";
 import { prettyPrint } from "./pretty-print";
 import { getKeyName, untracedExpressions } from "./resolve";
-import { isEnabled, type Runner } from "./successors";
+import type { Runner } from "./successors";
 import type { isElementOf } from "./values";
 import {
   applyFunction,
@@ -158,6 +160,7 @@ import {
 } from "./values";
 import type { RandomInterval } from "./tlc/random";
 import type { TlcVersion } from "./tlc/version";
+import { describeRange, describeNode, describeLocation } from "./describe-expression";
 
 export type State = (Value | undefined)[];
 
@@ -262,8 +265,19 @@ export interface Scope {
   parent: Scope | undefined;
 }
 
+interface ExpressionCompiler {
+  generateEvaluator: (expression: Expression, environment: Environment) => Evaluator | undefined;
+  generateOperator: (
+    closure: Closure,
+    environment: Environment,
+  ) => OperatorCode["strict"] | undefined;
+  compileEnabled: (action: Expression) => Evaluator;
+  holdsComposition: (first: Expression, second: Expression, context: Context) => boolean;
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
+  compiler: ExpressionCompiler;
   definitions: Map<string, Definition>;
   theorems: Map<string, SourceRange>;
   rootKeys: Map<string, string>;
@@ -300,6 +314,11 @@ export interface Environment {
   instances: InstanceLevels;
   recursiveSections: WeakMap<Definition, SectionMember[]>;
   runtimeModules: ReadonlySet<string>;
+  definitionThunks: WeakSet<Thunk>;
+  recursiveLetBodies: WeakSet<Expression>;
+  keptLazyExpressions: WeakSet<Expression>;
+  unchangedWrappers: WeakMap<Expression, Expression>;
+  isCodeGenerationAllowed: boolean;
   callStack?: CallStack;
   coverage?: Coverage;
 }
@@ -393,14 +412,6 @@ type GlobalName =
 
 const EXCEPT_AT = "@";
 
-export const describeLocation = (expression: Expression) =>
-  `line ${expression.location.line}, column ${expression.location.column}`;
-
-export const describeRange = (expression: Expression) => {
-  const range = expression.location.range;
-  return range ? formatRange(range) : describeLocation(expression);
-};
-
 const TEMPORAL_FORMS = {
   Always: "[]A",
   Eventually: "<>A",
@@ -412,11 +423,6 @@ const createTemporalFormulaError = (form: string, expression: Expression) =>
   new TlaEvaluationError(
     `TLC encountered a temporal formula (${form}) when evaluating a predicate or action.\n${describeRange(expression)}`,
   );
-
-export const describeNode = (expression: Expression) =>
-  expression.kind === "Number"
-    ? (expression.text ?? String(expression.value))
-    : describeRange(expression);
 
 export const createConditionError = (expression: Expression, value: Value) =>
   new TlaEvaluationError(
@@ -664,6 +670,9 @@ export const expectBooleanBody = (value: Value, expression: Expression) => {
   return value;
 };
 
+export const isActionCompositionEnabled = (runtime: CheckerRuntime) =>
+  runtime.properties.get("tlc2.tool.impl.Tool.cdot")?.toLowerCase() === "true";
+
 export const getDefinition = (name: string, environment: Environment) =>
   environment.definitions.get(environment.substitutions.get(name) ?? name);
 
@@ -726,10 +735,6 @@ export const getBuiltin = (name: string, environment: Environment) =>
 
 export const getBuiltinName = (name: string, environment: Environment) =>
   getBuiltin(name, environment)?.name ?? name;
-
-// Deviation from TLC: SpecProcessor#processModuleOverrides puts a standard module's Java override over a root definition of the same name.
-export const getRootKey = (name: string, environment: Environment) =>
-  environment.rootKeys.get(name) ?? name;
 
 // TLC looks a configuration file's name up in defns, which holds no theorem or assumption.
 export const getConfigNameDefinition = (key: string, environment: Environment) =>
@@ -912,6 +917,7 @@ const isKeptLazyFunction = (value: Value): value is KeptLazyFunctionValue =>
 const keepLambda = (lambda: LazyFunction) => Object.assign(lambda.value, { lambda });
 
 // TLC runs a FcnLambdaValue's body as an action only until toFcnRcd builds its record.
+// Deviation from TLC: it also runs the body of a FcnLambdaValue that an EXCEPT changed, which drops the change (upstream issue 1515), but the copy has no lambda here.
 export const getLazyFunction = (value: Value) =>
   isKeptLazyFunction(value) && value.enumerated === undefined ? value.lambda : undefined;
 
@@ -2765,7 +2771,9 @@ export const getEntryEvaluator = (expression: Expression, environment: Environme
   const evaluator = getBoundEvaluator(
     expression,
     environment,
-    (entry) => generateEvaluator(entry, environment) ?? getEvaluator(entry, environment),
+    (entry) =>
+      environment.compiler.generateEvaluator(entry, environment) ??
+      getEvaluator(entry, environment),
   );
   environment.entryEvaluators.set(expression, evaluator);
   return evaluator;
@@ -2974,6 +2982,11 @@ const isGeneratedOperator = (closure: Closure, environment: Environment) =>
   !environment.boundSubstitutions.lets.has(closure.body) &&
   !hasEnteredCall(compileTailCalls(closure.name, closure.body, environment));
 
+const isArgumentBinding = (argument: StrictArgument): argument is ArgumentBinding =>
+  typeof argument === "object" &&
+  "kind" in argument &&
+  (argument.kind === "Value" || argument.kind === "Thunk");
+
 export const getOperatorCode = (closure: Closure, environment: Environment): OperatorCode => {
   const known = environment.operatorCodes.get(closure.body);
   if (known !== undefined) return known;
@@ -2986,7 +2999,7 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
       const interpreted = getInterpretedCall(closure, environment);
       code.call = (laterContext, ...laterBindings) => {
         const generated = isGeneratedOperator(closure, environment)
-          ? generateOperator(closure, environment)
+          ? environment.compiler.generateOperator(closure, environment)
           : undefined;
         code.isInterpreted = generated === undefined;
         const reads = code.head?.reads ?? [];
@@ -3015,18 +3028,21 @@ export const getOperatorCode = (closure: Closure, environment: Environment): Ope
       const bindings: ArgumentBinding[] = [];
       for (let position = 0; position < reads.length; position++) {
         const read = reads[position];
-
+        const argument = args[position];
+        if (isArgumentBinding(argument))
+          throw new TlaInvariantError("An operator's strict argument must be a value");
         bindings[read.index] = {
           kind: "Value",
-          value: args[position] as Value,
+          value: argument,
           argument: undefined,
           isSelf: false,
         };
       }
       for (let position = 0; position < lazyIndexes.length; position++) {
-        const index = lazyIndexes[position];
-
-        bindings[index] = args[reads.length + position] as ArgumentBinding;
+        const argument = args[reads.length + position];
+        if (!isArgumentBinding(argument))
+          throw new TlaInvariantError("An operator's lazy argument must be a binding");
+        bindings[lazyIndexes[position]] = argument;
       }
       return code.call(context, ...bindings);
     },
@@ -3350,7 +3366,10 @@ const compileApply = (
   }
   if (global?.kind === "Builtin") return compileBuiltinCall(global, args, environment);
   if (expression.operator === "\\cdot" && args.length === 2) {
-    return () => {
+    return (context) => {
+      if (isActionCompositionEnabled(environment.runtime)) {
+        return environment.compiler.holdsComposition(args[0], args[1], context);
+      }
       throw new TlaEvaluationError(
         environment.runtime.version === "1.7.4"
           ? "The current version of TLC does not support action composition."
@@ -3472,11 +3491,9 @@ const getBoundValue = (pattern: BoundPattern, scope: Scope | undefined) => {
   return binding?.kind === "Value" ? binding.value : undefined;
 };
 
-const keptLazyExpressions = new WeakSet<Expression>();
-
-export const keepLazy = (expression: Expression) => {
+export const keepLazy = (expression: Expression, environment: Environment) => {
   if (expression.kind === "FunctionConstruction" || expression.kind === "Except") {
-    keptLazyExpressions.add(expression);
+    environment.keptLazyExpressions.add(expression);
   }
 };
 
@@ -3507,13 +3524,14 @@ const trimScope = (scope: Scope | undefined, names: string[] | undefined) =>
         },
       );
 
-export const isKeptLazy = (expression: Expression) => keptLazyExpressions.has(expression);
+export const isKeptLazy = (expression: Expression, environment: Environment) =>
+  environment.keptLazyExpressions.has(expression);
 
 export const getFunctionBuilder = (
   expression: Expression & { kind: "FunctionConstruction" },
   environment: Environment,
 ) => {
-  const isLazy = isKeptLazy(expression) || isRecursiveConstruction(expression);
+  const isLazy = isKeptLazy(expression, environment) || isRecursiveConstruction(expression);
   const isVaryingBody = isBodyVarying([expression.body], expression.body, environment);
   const body = getEvaluator(expression.body, environment);
   const bounds = expression.bounds;
@@ -3639,13 +3657,22 @@ const compileFunctionConstruction = (
   return (context) => build(getBoundsDomain(bounds, context), context);
 };
 
+const hasExceptAt = (expression: Expression): boolean =>
+  expression.kind === "ExceptAt" || getChildren(expression).some(hasExceptAt);
+
+const bindExceptAt = (at: Expression, previous: Value, context: Context): Scope => {
+  const thunk = createThunk(at, context, undefined);
+  thunk.cache = previous;
+  return { name: EXCEPT_AT, binding: thunk, parent: context.scope };
+};
+
 const compileExcept = (
   expression: Expression & { kind: "Except" },
   environment: Environment,
 ): Evaluator => {
-  if (keptLazyExpressions.has(expression)) keepLazy(expression.function);
+  if (isKeptLazy(expression, environment)) keepLazy(expression.function, environment);
   const evaluateFunction = getEvaluator(expression.function, environment);
-  const updates = expression.updates.map((update) => ({
+  const updates = expression.updates.map((update, position) => ({
     path: update.path.map((step): CompiledStep =>
       step.kind === "Field"
         ? { kind: "Field", name: step.name, args: [] }
@@ -3656,6 +3683,11 @@ const compileExcept = (
           },
     ),
     value: getEvaluator(update.value, environment),
+    // Deviation from TLC: it binds @ to the value of f[d], so @' reads the current state, not (f[d])' (tlaplus/tlaplus#1521).
+    at:
+      hasExceptAt(update.value) && isActionLevel(update.value, environment)
+        ? getExceptAtExpression(expression, position)
+        : undefined,
   }));
   const getKey = (step: CompiledStep, context: Context) => {
     if (step.kind === "Field") return step.name;
@@ -3673,7 +3705,14 @@ const compileExcept = (
       let isFound = false;
       current = updateFunction(current, keys, 0, (previous) => {
         isFound = true;
-        return item.value(withScope(context, bindValue(context.scope, EXCEPT_AT, previous)));
+        return item.value(
+          withScope(
+            context,
+            item.at === undefined
+              ? bindValue(context.scope, EXCEPT_AT, previous)
+              : bindExceptAt(item.at, previous, context),
+          ),
+        );
       });
       if (!isFound) warnExceptMissed(expression, context);
     }
@@ -4248,12 +4287,11 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
     case "ExceptAt":
       return (context) => {
         const binding = lookupScope(context.scope, EXCEPT_AT);
-        if (binding?.kind !== "Value") {
-          throw new TlaEvaluationError(
-            `@ appears outside an EXCEPT at ${describeLocation(expression)}`,
-          );
-        }
-        return binding.value;
+        if (binding?.kind === "Value") return binding.value;
+        if (binding?.kind === "Thunk") return readBinding(binding, context);
+        throw new TlaEvaluationError(
+          `@ appears outside an EXCEPT at ${describeLocation(expression)}`,
+        );
       };
     case "EnabledVariable": {
       const name = expression.name;
@@ -4269,7 +4307,7 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
       };
     }
     case "FunctionApplication": {
-      keepLazy(expression.function);
+      keepLazy(expression.function, environment);
       const evaluated = getChildEvaluator(expression.function);
       const evaluateFunction = (context: Context) =>
         expectFunction(evaluated(toKeepLazyContext(context)), expression);
@@ -4357,10 +4395,8 @@ const compile = (expression: Expression, environment: Environment): Evaluator =>
         return isBox ? value || unchanged(context) : value && !unchanged(context);
       };
     }
-    case "Enabled": {
-      const action = expression.expression;
-      return (context) => isEnabled(action, context);
-    }
+    case "Enabled":
+      return environment.compiler.compileEnabled(expression.expression);
     case "Label":
       return getChildEvaluator(expression.body);
     case "Selection":

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05003 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SubSeq(Append(([x \in 1..2 |-> x] @@ [a |-> 1]), (CHOOSE b7782 \in {2, 1, 3} : FALSE)), ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2]).a, Len((<<1>> \o <<1>>))) \o Append(SubSeq(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), Head(FALSE), (2 * -1)), (CHOOSE b7783 \in UNION {1..3, {2, 1, 3}} : (b7783 .. 0)))))
+Test == PrintT((SubSeq(Append(([x \in 1..2 |-> x] @@ [a |-> 1]), (CHOOSE b7782 \in {2, 1, 3} : FALSE)), ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2]).a, Len((<<1>> \o <<1>>))) \o Append(SubSeq(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), Head(FALSE), (2 * -1)), (CHOOSE b7783 \in (UNION {1..3, {2, 1, 3}}) : (b7783 .. 0)))))
 ====
 
 (*--- recorded

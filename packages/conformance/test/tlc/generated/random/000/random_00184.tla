@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00184 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> LET b295 == CASE (-1 \in Nat) -> (7 * 7) [] OTHER -> Len(<<>>) IN ((-1) % Cardinality({})), b |-> (((2147483647 + 2) < ([x \in 1..2 |-> x])[2147483647]) => ({0, 2147483647} = ([x \in Nat |-> x + 1] \cap SUBSET {1})))])
+Test == PrintT([a |-> LET b295 == CASE (-1 \in Nat) -> (7 * 7) [] OTHER -> Len(<<>>) IN ((-1) % Cardinality({})), b |-> (((2147483647 + 2) < ([x \in 1..2 |-> x])[2147483647]) => ({0, 2147483647} = ([x \in Nat |-> x + 1] \cap (SUBSET {1}))))])
 ====
 
 (*--- recorded

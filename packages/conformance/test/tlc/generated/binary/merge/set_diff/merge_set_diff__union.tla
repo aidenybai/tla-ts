@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_set_diff__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({1, 2} \ {2}) @@ (UNION {{1}, {2}}))
+Test == PrintT(({1, 2} \ {2}) @@ ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

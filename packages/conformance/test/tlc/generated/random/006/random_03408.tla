@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03408 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Tail(<<(SUBSET {1} \subseteq {1, 2}), Cardinality(SUBSET {1})>>) EXCEPT ![1] = (((-1 :> 0))[CASE FALSE -> 3 [] OTHER -> -1] + IF (\A b5410 \in 1..3 : FALSE) THEN LET b5411 == 2147483647 IN 2 ELSE Cardinality({2, 1, 3}))])
+Test == PrintT([Tail(<<((SUBSET {1}) \subseteq {1, 2}), Cardinality((SUBSET {1}))>>) EXCEPT ![1] = (((-1 :> 0))[CASE FALSE -> 3 [] OTHER -> -1] + IF (\A b5410 \in 1..3 : FALSE) THEN LET b5411 == 2147483647 IN 2 ELSE Cardinality({2, 1, 3}))])
 ====
 
 (*--- recorded

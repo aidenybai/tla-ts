@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01167 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({LET b1868 == 3 IN 2 : b1867 \in (CHOOSE r \in [a : 2..1] : TRUE)} \cup ({0, 3} \cap (2..1 \cup Nat))) \ ([(CHOOSE f \in [{2, 1, 3} -> {1, 2}] : TRUE) EXCEPT ![(CHOOSE b1869 \in 2..1 : TRUE)] = LET b1870 == 2147483647 IN b1870] \cap ({1, 1} \cap (SUBSET {1} \cap {1})))))
+Test == PrintT((({LET b1868 == 3 IN 2 : b1867 \in (CHOOSE r \in [a : 2..1] : TRUE)} \cup ({0, 3} \cap (2..1 \cup Nat))) \ ([(CHOOSE f \in [{2, 1, 3} -> {1, 2}] : TRUE) EXCEPT ![(CHOOSE b1869 \in 2..1 : TRUE)] = LET b1870 == 2147483647 IN b1870] \cap ({1, 1} \cap ((SUBSET {1}) \cap {1})))))
 ====
 
 (*--- recorded

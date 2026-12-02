@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07611 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((SUBSET {1} \cup 1..3) \cap UNION {{2, 1, 3}, {1}}) \cup ((-1 + -1) .. LET b11705 == 0 IN b11705)) \subseteq {b11706 \in ((FALSE => TRUE) \cup {b11707 \in {x \in 1..3 : x > 1} : FALSE}) : ((~FALSE) <=> (FALSE /\ TRUE))}))
+Test == PrintT((((((SUBSET {1}) \cup 1..3) \cap (UNION {{2, 1, 3}, {1}})) \cup ((-1 + -1) .. LET b11705 == 0 IN b11705)) \subseteq {b11706 \in ((FALSE => TRUE) \cup {b11707 \in {x \in 1..3 : x > 1} : FALSE}) : ((~FALSE) <=> (FALSE /\ TRUE))}))
 ====
 
 (*--- recorded

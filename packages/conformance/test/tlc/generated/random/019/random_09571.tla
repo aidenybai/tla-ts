@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09571 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[[a |-> 0, b |-> FALSE] EXCEPT !.a = SubSeq(<<3, 1, 2>>, 0, 1)] EXCEPT !.a = @ + (CHOOSE b14858 \in Tail(<<>>) : (0 < b14858))] EXCEPT !.a = @ + (CHOOSE b14859 \in UNION {(1..3 \cap Nat), {3, -1}} : (\A b14860 \in (2..1 \ 2..1) : (TRUE \/ TRUE)))])
+Test == PrintT([[[[a |-> 0, b |-> FALSE] EXCEPT !.a = SubSeq(<<3, 1, 2>>, 0, 1)] EXCEPT !.a = @ + (CHOOSE b14858 \in Tail(<<>>) : (0 < b14858))] EXCEPT !.a = @ + (CHOOSE b14859 \in (UNION {(1..3 \cap Nat), {3, -1}}) : (\A b14860 \in (2..1 \ 2..1) : (TRUE \/ TRUE)))])
 ====
 
 (*--- recorded

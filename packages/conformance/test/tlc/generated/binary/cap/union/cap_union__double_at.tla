@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_union__double_at ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cap ((1 :> 2) @@ (2 :> 3)))
+Test == PrintT(((UNION {{1}, {2}})) \cap ((1 :> 2) @@ (2 :> 3)))
 ====
 
 (*--- recorded

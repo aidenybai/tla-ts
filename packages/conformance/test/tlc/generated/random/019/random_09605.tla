@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09605 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(({1, 2} \cup {1})) .. CASE ([x \in 1..2 |-> x] => FALSE) -> IF {2, 1, 3} THEN 1 ELSE 2147483647 [] OTHER -> Len(<<>>)) \subseteq UNION {({b14913 : b14913 \in {1}} \ {2, 0}), ((Nat \cap {1}) \cap ({1, 2} \cap {1}))}))
+Test == PrintT(((Cardinality(({1, 2} \cup {1})) .. CASE ([x \in 1..2 |-> x] => FALSE) -> IF {2, 1, 3} THEN 1 ELSE 2147483647 [] OTHER -> Len(<<>>)) \subseteq (UNION {({b14913 : b14913 \in {1}} \ {2, 0}), ((Nat \cap {1}) \cap ({1, 2} \cap {1}))})))
 ====
 
 (*--- recorded

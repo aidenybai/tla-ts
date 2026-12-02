@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07065 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((0 + 3) * Cardinality({x \in 1..3 : x > 1})) \div (LET b10853 == 2147483647 IN 0 * Cardinality(SUBSET {1}))) :> (CASE (~FALSE) -> ([x \in 1..2 |-> x])[0] [] OTHER -> ([x \in 1..2 |-> x])[-1] + CASE (TRUE \/ FALSE) -> (CHOOSE b10854 \in SUBSET {1} : TRUE) [] OTHER -> Head(<<3, 1, 2>>))))
+Test == PrintT(((((0 + 3) * Cardinality({x \in 1..3 : x > 1})) \div (LET b10853 == 2147483647 IN 0 * Cardinality((SUBSET {1})))) :> (CASE (~FALSE) -> ([x \in 1..2 |-> x])[0] [] OTHER -> ([x \in 1..2 |-> x])[-1] + CASE (TRUE \/ FALSE) -> (CHOOSE b10854 \in (SUBSET {1}) : TRUE) [] OTHER -> Head(<<3, 1, 2>>))))
 ====
 
 (*--- recorded

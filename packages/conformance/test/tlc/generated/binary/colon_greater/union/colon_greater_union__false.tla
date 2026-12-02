@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_union__false ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) :> (FALSE))
+Test == PrintT(((UNION {{1}, {2}})) :> (FALSE))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| ({1, 2} :> FALSE)"
+  transcript: '| ({1, 2} :> FALSE)'
 ---*)

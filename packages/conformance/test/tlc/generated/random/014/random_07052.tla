@@ -16,7 +16,7 @@ correct:
 ---*)
 ---- MODULE random_07052 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<LET b10818 == ([b10819 \in SUBSET {1} |-> 1..3])[(2147483647 + 7)] IN Cardinality((2 .. 1)), (\A b10820 \in (([x \in 1..2 |-> x])[1] .. CASE FALSE -> 3 [] OTHER -> 2147483647) : (Cardinality({}) \in ({1, 2} \ 1..3)))>>)
+Test == PrintT(<<LET b10818 == ([b10819 \in (SUBSET {1}) |-> 1..3])[(2147483647 + 7)] IN Cardinality((2 .. 1)), (\A b10820 \in (([x \in 1..2 |-> x])[1] .. CASE FALSE -> 3 [] OTHER -> 2147483647) : (Cardinality({}) \in ({1, 2} \ 1..3)))>>)
 ====
 
 (*--- recorded

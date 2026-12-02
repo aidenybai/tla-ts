@@ -91,20 +91,24 @@ interface Sample {
   millisecond: number;
 }
 
+const makeDate = (calendar: string, sample: Sample) =>
+  new Temporal.PlainDate(sample.year, sample.month, sample.day, calendar);
+
+const makeTime = (sample: Sample) =>
+  new Temporal.PlainTime(sample.hour, sample.minute, sample.second, sample.millisecond);
+
+const makeInstant = (calendar: string, sample: Sample) =>
+  makeDate(calendar, sample).toPlainDateTime(makeTime(sample)).toZonedDateTime("UTC").toInstant();
+
 const make = (kind: string, calendar: string, sample: Sample) => {
-  const date = new Temporal.PlainDate(sample.year, sample.month, sample.day, calendar);
-  const time = new Temporal.PlainTime(
-    sample.hour,
-    sample.minute,
-    sample.second,
-    sample.millisecond,
-  );
+  const date = makeDate(calendar, sample);
+  const time = makeTime(sample);
   if (kind === "PlainDate") return date;
   if (kind === "PlainTime") return time;
   if (kind === "PlainDateTime") return date.toPlainDateTime(time);
   if (kind === "PlainYearMonth") return date.toPlainYearMonth();
   if (kind === "PlainMonthDay") return date.toPlainMonthDay();
-  return date.toPlainDateTime(time).toZonedDateTime("UTC").toInstant();
+  return makeInstant(calendar, sample);
 };
 
 const format = (kind: string, calendar: string, sample: Sample, bag: Record<string, Value>) => {
@@ -122,12 +126,9 @@ const format = (kind: string, calendar: string, sample: Sample, bag: Record<stri
       return { text: new Intl.DateTimeFormat("en", { timeZone: "UTC", ...bag }).format(time) };
     }
     if (kind.startsWith("DateTimeFormat.")) {
+      const formatter = new Intl.DateTimeFormat("en", { timeZone: "UTC", ...bag });
       const object = make(kind.slice("DateTimeFormat.".length), calendar, sample);
-      return {
-        text: new Intl.DateTimeFormat("en", { timeZone: "UTC", ...bag }).format(
-          object as Temporal.PlainDate,
-        ),
-      };
+      return { text: String(Reflect.apply(formatter.format, formatter, [object])) };
     }
     return { text: make(kind, calendar, sample).toLocaleString("en", bag) };
   } catch (error) {
@@ -227,11 +228,9 @@ const FIRST: Sample = {
   second: 47,
   millisecond: 987,
 };
-const TOKENS: Part[][] = [
-  ["weekday", ["long", "short", "narrow"]],
-  ["month", ["long", "short", "narrow"]],
-  ["era", ["long", "short", "narrow"]],
-].flatMap((entry) => (entry[1] as string[]).map((style) => [{ field: entry[0] as string, style }]));
+const TOKENS: Part[][] = ["weekday", "month", "era"].flatMap((entry) =>
+  ["long", "short", "narrow"].map((style) => [{ field: entry, style }]),
+);
 
 const getCandidates = (text: string): Part[][] => {
   if (text === "") return [[]];
@@ -368,8 +367,7 @@ for (const kind of KINDS) {
       const isZoned = SAMPLES.slice(0, 40).every((sample) => {
         const zoned = format(kind, calendar, sample, { ...bag, timeZone: "America/New_York" });
         if (kind !== "Instant") return zoned.text === renderAll(pattern, sample);
-        const local = make(kind, calendar, sample) as Temporal.Instant;
-        const shifted = local.toZonedDateTimeISO("America/New_York");
+        const shifted = makeInstant(calendar, sample).toZonedDateTimeISO("America/New_York");
         return (
           zoned.text ===
           renderAll(pattern, {

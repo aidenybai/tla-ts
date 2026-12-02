@@ -69,12 +69,12 @@ const UNARY_TEMPLATES: Template[] = [
   {
     name: "subset_of",
     ref: "tlc2/value/impl/SubsetValue.java",
-    render: (value) => `SUBSET ${value}`,
+    render: (value) => `SUBSET (${value})`,
   },
   {
     name: "union_of",
     ref: "tlc2/value/impl/UnionValue.java",
-    render: (value) => `UNION ${value}`,
+    render: (value) => `UNION (${value})`,
     // Deviation from TLC: TLC's error names its Java enumerator object, not the value.
     tlcBugValues: [
       "bag",
@@ -110,7 +110,7 @@ const UNARY_TEMPLATES: Template[] = [
   {
     name: "domain",
     ref: "tlc2/tool/impl/Tool.java#OPCODE_domain",
-    render: (value) => `DOMAIN ${value}`,
+    render: (value) => `DOMAIN (${value})`,
   },
   { name: "negate", ref: "tlc2/module/Integers.java#Neg", render: (value) => `-(${value})` },
   { name: "not", ref: "tlc2/tool/impl/Tool.java#OPCODE_lnot", render: (value) => `~(${value})` },
@@ -419,7 +419,9 @@ const UNARY_TEMPLATES: Template[] = [
       "string_empty",
       "string_escapes",
       "string_set",
+      "subset",
       "true",
+      "union",
     ],
   },
   {

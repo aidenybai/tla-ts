@@ -346,27 +346,27 @@ export const normalizePcalExpr = (expression: PcalExpr) => {
     999999,
     ...expression.tokens.filter((line) => line.length > 0).map((line) => line[0].column),
   );
-  expression.tokens.forEach((line) => {
+  for (const line of expression.tokens) {
     for (const token of line) {
       token.column -= minColumn;
     }
-  });
+  }
   const anchorTokens: (PcalToken | undefined)[] = [];
   const anchorTokCol: number[] = [];
-  expression.tokens.forEach((line, index) => {
+  for (const [index, line] of expression.tokens.entries()) {
     anchorTokCol.push(0);
     anchorTokens.push(undefined);
-    if (line.length === 0) return;
+    if (line.length === 0) continue;
     const firstColumn = line[0].column;
     const anchorLine = expression.tokens
       .slice(0, index)
       .findLast((candidate) => candidate.length > 0 && candidate[0].column <= firstColumn);
-    if (anchorLine === undefined) return;
+    if (anchorLine === undefined) continue;
     const stop = anchorLine.findIndex((token, item) => item > 0 && token.column > firstColumn);
     const anchor = anchorLine[(stop === -1 ? anchorLine.length : stop) - 1];
     anchorTokens[index] = anchor;
     anchorTokCol[index] = anchor.column;
-  });
+  }
   expression.anchorTokens = anchorTokens;
   expression.anchorTokCol = anchorTokCol;
 };
@@ -383,16 +383,16 @@ const renormalizePcalExpr = (expression: PcalExpr) => {
   if (anchorTokens === undefined || anchorTokCol === undefined) {
     throw new PcalRuntimeError("NullPointerException: TLAExpr.renormalize");
   }
-  expression.tokens.forEach((line, index) => {
+  for (const [index, line] of expression.tokens.entries()) {
     const anchor = anchorTokens[index];
-    if (anchor === undefined) return;
+    if (anchor === undefined) continue;
     const shift = anchor.column - anchorTokCol[index];
     anchorTokCol[index] = anchor.column;
     if (shift < 0) throw new PcalError("TLAExpr.renormalize() found anchor has moved to left.");
     for (const token of line) {
       token.column += shift;
     }
-  });
+  }
 };
 
 export const clonePcalExpr = (expression: PcalExpr) =>
@@ -508,7 +508,7 @@ const substituteAt = (
       token.type = PCAL_TOKEN.builtin;
     }
     const newExpr = clonePcalExpr(replacement);
-    newExpr.tokens.forEach((replacementLine, index) => {
+    for (const [index, replacementLine] of newExpr.tokens.entries()) {
       for (const nextToken of replacementLine) {
         nextToken.column += indent;
         if (!isInserting) {
@@ -519,7 +519,7 @@ const substituteAt = (
         token.type = nextToken.type;
         isInserting = false;
       }
-      if (index + 1 >= newExpr.tokens.length) return;
+      if (index + 1 >= newExpr.tokens.length) continue;
       indent = 0;
       lineIndex += 1;
       const currentLine = lineIndex;
@@ -540,7 +540,7 @@ const substituteAt = (
             ? (newExpr.anchorTokCol?.[index + 1] ?? 0)
             : oldColumns[item - 1],
       );
-    });
+    }
     if (isParenthesized) {
       const last = getLine()[getLine().length - 1];
       getLine().push(
@@ -592,8 +592,8 @@ export const substitutePcalExpr = (
       newPosition === undefined
         ? undefined
         : findNextInstance(innerExpression, names[nearest.index], newPosition);
-    next.forEach((position, index) => {
-      if (index === nearest.index || position === undefined || newPosition === undefined) return;
+    for (const [index, position] of next.entries()) {
+      if (index === nearest.index || position === undefined || newPosition === undefined) continue;
       // HACK: TLAExpr.substituteForAll throws an NPE when the substituted token ends the expression.
       if (afterNext === undefined) {
         throw new PcalRuntimeError("NullPointerException: TLAExpr.substituteForAll");
@@ -601,7 +601,7 @@ export const substitutePcalExpr = (
       if (position.line === nearest.position.line)
         position.item += newPosition.item - afterNext.item;
       position.line += newPosition.line - afterNext.line;
-    });
+    }
   }
 };
 

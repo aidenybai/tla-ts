@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05993 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b9239 \in (((1..3 \ {1}) \ UNION {SUBSET {1}, FALSE}) \ (Len(<<>>) .. (CHOOSE b9240 \in {} : TRUE))) : (\E b9241 \in ({0, b9239} \cap (3 .. b9239)) : ({b9242 \in {} : FALSE} = {b9239, 1}))))
+Test == PrintT((\E b9239 \in (((1..3 \ {1}) \ (UNION {(SUBSET {1}), FALSE})) \ (Len(<<>>) .. (CHOOSE b9240 \in {} : TRUE))) : (\E b9241 \in ({0, b9239} \cap (3 .. b9239)) : ({b9242 \in {} : FALSE} = {b9239, 1}))))
 ====
 
 (*--- recorded

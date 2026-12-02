@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08697 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([<<5, 6>> EXCEPT ![2] = 3] @@ (CHOOSE f \in [{1, 2} -> 1..2] : TRUE)))[((3 % [a |-> 1]) * (-2))] \in (SelectSeq(SortSeq(<<>>, LAMBDA p, q : p < q), LAMBDA e : e > 0) \ ({2, 3} \cup UNION {2..1, {1, 2}}))))
+Test == PrintT(((([<<5, 6>> EXCEPT ![2] = 3] @@ (CHOOSE f \in [{1, 2} -> 1..2] : TRUE)))[((3 % [a |-> 1]) * (-2))] \in (SelectSeq(SortSeq(<<>>, LAMBDA p, q : p < q), LAMBDA e : e > 0) \ ({2, 3} \cup (UNION {2..1, {1, 2}})))))
 ====
 
 (*--- recorded

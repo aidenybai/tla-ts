@@ -13,7 +13,7 @@ import {
 } from "../../src/prover/smt/solver/ast";
 import { getDependencyValues, Goal, mkDependencyLeaf } from "../../src/prover/smt/solver/goal";
 import { lia2pb } from "../../src/prover/smt/solver/lia2pb";
-import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 

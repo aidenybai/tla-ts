@@ -1362,7 +1362,7 @@ export const compileToJsTla = (
   }
   const names = new Set<string>();
   const addName = (name: string) => names.add(name);
-  named.forEach((item) => item.names.forEach(addName));
+  for (const item of named) for (const name of item.names) addName(name);
   forEachTextName(`${steps}\n${model.reads ?? ""}\n${ROOT}\n${CONFIG}`, addName);
   const view = runtime.getView(
     [...names],

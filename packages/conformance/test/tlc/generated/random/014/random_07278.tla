@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07278 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))[IF ({1, 2} = {x \in 1..3 : x > 1}) THEN ([x \in 1..2 |-> x])[TRUE] ELSE Cardinality({1})], b |-> ((\A b11207 \in {1 : b11208 \in {1}} : (-1 \in SUBSET {1})) => ({b11209 \in {1} : TRUE} = (Nat \cap {2, 1, 3})))])
+Test == PrintT([a |-> ((CHOOSE f \in [{1, 2} \cap {2} -> 2..1] : TRUE))[IF ({1, 2} = {x \in 1..3 : x > 1}) THEN ([x \in 1..2 |-> x])[TRUE] ELSE Cardinality({1})], b |-> ((\A b11207 \in {1 : b11208 \in {1}} : (-1 \in (SUBSET {1}))) => ({b11209 \in {1} : TRUE} = (Nat \cap {2, 1, 3})))])
 ====
 
 (*--- recorded

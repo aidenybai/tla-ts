@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06565 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Head(FALSE) * (-2147483647)) \div IF ({} = {x \in 1..3 : x > 1}) THEN Cardinality({2, 1, 3}) ELSE Cardinality({x \in 1..3 : x > 1})) * LET b10087 == ((2147483647 % 2147483647) + Head(SUBSET {1})) IN LET b10088 == (2 \div b10087) IN (b10087 + <<1>>)))
+Test == PrintT((((Head(FALSE) * (-2147483647)) \div IF ({} = {x \in 1..3 : x > 1}) THEN Cardinality({2, 1, 3}) ELSE Cardinality({x \in 1..3 : x > 1})) * LET b10087 == ((2147483647 % 2147483647) + Head((SUBSET {1}))) IN LET b10088 == (2 \div b10087) IN (b10087 + <<1>>)))
 ====
 
 (*--- recorded

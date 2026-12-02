@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09104 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b14142 == ((CHOOSE b14143 \in {b14144 : b14144 \in Nat} : (<<1>> = (1 :> 2))) * ((CHOOSE f \in [1..2 -> {}] : TRUE))[CASE TRUE -> 1 [] OTHER -> 7]) IN (((-1 - b14142) + IF FALSE THEN b14142 ELSE 7) + (CHOOSE b14145 \in {1, b14142} : DOMAIN (1 :> 2))))
+Test == PrintT(LET b14142 == ((CHOOSE b14143 \in {b14144 : b14144 \in Nat} : (<<1>> = (1 :> 2))) * ((CHOOSE f \in [1..2 -> {}] : TRUE))[CASE TRUE -> 1 [] OTHER -> 7]) IN (((-1 - b14142) + IF FALSE THEN b14142 ELSE 7) + (CHOOSE b14145 \in {1, b14142} : (DOMAIN (1 :> 2)))))
 ====
 
 (*--- recorded

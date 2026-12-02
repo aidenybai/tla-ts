@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00681 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [[<<5, 6>> EXCEPT ![<<3, 1, 2>>] = 2] EXCEPT ![Cardinality({x \in 1..3 : x > 1})] = Cardinality(Nat)] \cap {(CASE FALSE -> -1 [] OTHER -> 0 < (CHOOSE b1137 \in {1, 2} : [a |-> 1])), ((-2147483647) \div (2 % -1))}))
+Test == PrintT(((DOMAIN [[<<5, 6>> EXCEPT ![<<3, 1, 2>>] = 2] EXCEPT ![Cardinality({x \in 1..3 : x > 1})] = Cardinality(Nat)]) \cap {(CASE FALSE -> -1 [] OTHER -> 0 < (CHOOSE b1137 \in {1, 2} : [a |-> 1])), ((-2147483647) \div (2 % -1))}))
 ====
 
 (*--- recorded

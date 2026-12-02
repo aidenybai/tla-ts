@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02194 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({((7 - 7) - (-2)), Cardinality(({2, 1, 3} \cup SUBSET {1}))} \ ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) \ {(-2147483647), (3 + 2)})))
+Test == PrintT(({((7 - 7) - (-2)), Cardinality(({2, 1, 3} \cup (SUBSET {1})))} \ ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) \ {(-2147483647), (3 + 2)})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05521 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b8533 \in {(CHOOSE b8534 \in (-1 .. 7) : (<<3, 1, 2>> = SUBSET {1})), (-(2 - [x \in Nat |-> x + 1]))} : ([a |-> ([x \in Nat |-> x + 1])[1], b |-> (<<1>> = [x \in 1..2 |-> x])] \/ (Len(<<1>>) = LET b8535 == Nat IN 2147483647))))
+Test == PrintT((CHOOSE b8533 \in {(CHOOSE b8534 \in (-1 .. 7) : (<<3, 1, 2>> = (SUBSET {1}))), (-(2 - [x \in Nat |-> x + 1]))} : ([a |-> ([x \in Nat |-> x + 1])[1], b |-> (<<1>> = [x \in 1..2 |-> x])] \/ (Len(<<1>>) = LET b8535 == Nat IN 2147483647))))
 ====
 
 (*--- recorded

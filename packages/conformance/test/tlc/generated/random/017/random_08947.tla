@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08947 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(Tail(SubSeq(<<3, 1, 2>>, 1, 7))) - IF ({b13884 : b13884 \in Nat} = DOMAIN (1 :> 2)) THEN LET b13885 == (CHOOSE b13886 \in [a |-> 1, b |-> TRUE] : TRUE) IN (<<5, 6>>)[1] ELSE (IF TRUE THEN 1 ELSE 0 + ((1 :> 2))[3])))
+Test == PrintT((Head(Tail(SubSeq(<<3, 1, 2>>, 1, 7))) - IF ({b13884 : b13884 \in Nat} = (DOMAIN (1 :> 2))) THEN LET b13885 == (CHOOSE b13886 \in [a |-> 1, b |-> TRUE] : TRUE) IN (<<5, 6>>)[1] ELSE (IF TRUE THEN 1 ELSE 0 + ((1 :> 2))[3])))
 ====
 
 (*--- recorded

@@ -17,7 +17,7 @@ import {
 } from "./branch";
 import { negOfGoalTac, netMkRules, type TableauRule } from "./rules";
 import {
-  backtrack,
+  Backtrack,
   clearTo,
   isBacktrackTo,
   unify,
@@ -111,7 +111,7 @@ export const prove = (
           return prv(nextTactics, nextChoices, newBr(vars, lim, rule.prems));
         } catch (error) {
           if (!isBacktrackTo(error, token)) throw error;
-          if (!isUpdated) return backtrack(choices);
+          if (!isUpdated) throw new Backtrack(choices);
           clearTo(state, ntrl);
         }
       }
@@ -140,7 +140,7 @@ export const prove = (
       }
       return undefined;
     };
-    if (branch.lim < 0) return backtrack(choices);
+    if (branch.lim < 0) throw new Backtrack(choices);
     const substituted = equalSubst(state, formula, { ...branch, pairs });
     if (substituted !== undefined)
       return {
@@ -231,13 +231,13 @@ export const prove = (
           ]);
         } catch (error) {
           if (!isBacktrackTo(error, token)) throw error;
-          if (!mayUndo) return backtrack(choices);
+          if (!mayUndo) throw new Backtrack(choices);
           clearTo(state, ntrl);
         }
       }
       return undefined;
     };
-    if (branch.lim < 1) return backtrack(choices);
+    if (branch.lim < 1) throw new Backtrack(choices);
     const closed = deeper();
     if (closed !== undefined) return done(closed);
     return {
@@ -269,7 +269,7 @@ export const prove = (
       if (brs.length === 0) return cont(tactics, choices);
       const branch = brs[0];
       const head = branch.pairs[0];
-      if (head === undefined) return backtrack(choices);
+      if (head === undefined) throw new Backtrack(choices);
       const step =
         head.safe.length > 0
           ? safeStep(tactics, choices, brs)
@@ -299,7 +299,7 @@ export const prove = (
         ];
         continue;
       }
-      return backtrack(choices);
+      throw new Backtrack(choices);
     }
   };
 

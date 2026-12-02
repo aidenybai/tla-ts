@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09261 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Len(<<(7 :> 7), (<<5, 6>>)[0]>>) < LET b14376 == Cardinality({1 : b14377 \in SUBSET {1}}) IN (-((1 :> 2))[0])))
+Test == PrintT((Len(<<(7 :> 7), (<<5, 6>>)[0]>>) < LET b14376 == Cardinality({1 : b14377 \in (SUBSET {1})}) IN (-((1 :> 2))[0])))
 ====
 
 (*--- recorded

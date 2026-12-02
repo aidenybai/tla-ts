@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04113 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {UNION {(2 .. [a |-> 1, b |-> TRUE]), DOMAIN (1 :> 2)}, {b6460 \in (-1 .. 7) : (TRUE \/ FALSE)}} \cup {IF (\A b6461 \in TRUE : TRUE) THEN (0 * 2) ELSE (CHOOSE b6462 \in 2..1 : TRUE), (((1 :> 2) @@ [x \in 1..2 |-> x]))[([a |-> 1]).a]}))
+Test == PrintT(((UNION {(UNION {(2 .. [a |-> 1, b |-> TRUE]), (DOMAIN (1 :> 2))}), {b6460 \in (-1 .. 7) : (TRUE \/ FALSE)}}) \cup {IF (\A b6461 \in TRUE : TRUE) THEN (0 * 2) ELSE (CHOOSE b6462 \in 2..1 : TRUE), (((1 :> 2) @@ [x \in 1..2 |-> x]))[([a |-> 1]).a]}))
 ====
 
 (*--- recorded

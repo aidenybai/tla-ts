@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02001 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (IF (CHOOSE b3168 \in {1} : FALSE) THEN (2 :> {2, 1, 3}) ELSE IF TRUE THEN 7 ELSE 7 \div (Len(<<1, 2>>) % (2 * -1))), b |-> ((\E b3169 \in UNION {1..3, SUBSET {1}} : (FALSE => FALSE)) <=> ({-1, -1} \subseteq {b3170 \in {} : FALSE}))])
+Test == PrintT([a |-> (IF (CHOOSE b3168 \in {1} : FALSE) THEN (2 :> {2, 1, 3}) ELSE IF TRUE THEN 7 ELSE 7 \div (Len(<<1, 2>>) % (2 * -1))), b |-> ((\E b3169 \in (UNION {1..3, (SUBSET {1})}) : (FALSE => FALSE)) <=> ({-1, -1} \subseteq {b3170 \in {} : FALSE}))])
 ====
 
 (*--- recorded

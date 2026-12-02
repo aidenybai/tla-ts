@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01376 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN LET b2195 == ([a |-> 1, b |-> TRUE]).a IN (b2195 + b2195) .. Head(SortSeq(SelectSeq(TRUE, LAMBDA e : e > 0), LAMBDA p, q : p < q))))
+Test == PrintT(((DOMAIN LET b2195 == ([a |-> 1, b |-> TRUE]).a IN (b2195 + b2195)) .. Head(SortSeq(SelectSeq(TRUE, LAMBDA e : e > 0), LAMBDA p, q : p < q))))
 ====
 
 (*--- recorded
@@ -19,6 +19,7 @@ all:
   exit: 10
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_01376 failed.
-    2169:0 The first argument of SelectSeq should be a sequence, but instead it is:
-    TRUE
+    Attempted to apply the operator DOMAIN to a non-function
+    (an integer)
+    line 14, col 18 to line 14, col 81 of module random_01376
 ---*)

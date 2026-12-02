@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03256 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Len(Append(TRUE, -1)), ((2147483647 + -1) % (7 * 2147483647))} \cup {b5183 \in DOMAIN [(1 :> 2) EXCEPT ![-1] = 0] : (~(TRUE => TRUE))}))
+Test == PrintT(({Len(Append(TRUE, -1)), ((2147483647 + -1) % (7 * 2147483647))} \cup {b5183 \in (DOMAIN [(1 :> 2) EXCEPT ![-1] = 0]) : (~(TRUE => TRUE))}))
 ====
 
 (*--- recorded

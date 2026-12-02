@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09607 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SubSeq(SelectSeq(Tail(TRUE), LAMBDA e : e > 0), IF (\A b14916 \in SUBSET {1} : FALSE) THEN Head(<<1, 2>>) ELSE (CHOOSE b14917 \in {2, 1, 3} : TRUE), ([(1 :> 2) EXCEPT ![-1] = 1] @@ (CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE))) = [b14918 \in UNION {{b14919 \in {} : FALSE}, (0 .. 1)} |-> (Head(<<1>>) \div ([x \in 1..2 |-> x])[b14918])]))
+Test == PrintT((SubSeq(SelectSeq(Tail(TRUE), LAMBDA e : e > 0), IF (\A b14916 \in (SUBSET {1}) : FALSE) THEN Head(<<1, 2>>) ELSE (CHOOSE b14917 \in {2, 1, 3} : TRUE), ([(1 :> 2) EXCEPT ![-1] = 1] @@ (CHOOSE f \in [1..2 -> {2, 1, 3}] : TRUE))) = [b14918 \in (UNION {{b14919 \in {} : FALSE}, (0 .. 1)}) |-> (Head(<<1>>) \div ([x \in 1..2 |-> x])[b14918])]))
 ====
 
 (*--- recorded

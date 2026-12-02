@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07047 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN [b10810 \in (1 \cup {2, 1, 3}) |-> Cardinality({1})] \ ({Head(<<1, 2>>) : b10811 \in {7, -1}} \cap (({} \ 1..3) \cap ([a |-> 1, b |-> TRUE] .. 1)))))
+Test == PrintT(((DOMAIN [b10810 \in (1 \cup {2, 1, 3}) |-> Cardinality({1})]) \ ({Head(<<1, 2>>) : b10811 \in {7, -1}} \cap (({} \ 1..3) \cap ([a |-> 1, b |-> TRUE] .. 1)))))
 ====
 
 (*--- recorded

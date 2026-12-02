@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_function__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([x \in {1, 2} |-> x * 2]) = (SUBSET {1, 2}))
+Test == PrintT(([x \in {1, 2} |-> x * 2]) = ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09821 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a .. (LET b15246 == SUBSET {1} IN 3 - LET b15247 == 2147483647 IN 0)) = ((-Len(<<1, 2>>)) < Head(SubSeq(<<3, 1, 2>>, 0, 2)))))
+Test == PrintT(((((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a .. (LET b15246 == (SUBSET {1}) IN 3 - LET b15247 == 2147483647 IN 0)) = ((-Len(<<1, 2>>)) < Head(SubSeq(<<3, 1, 2>>, 0, 2)))))
 ====
 
 (*--- recorded

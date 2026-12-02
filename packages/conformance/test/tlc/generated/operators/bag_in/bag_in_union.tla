@@ -19,7 +19,7 @@ correct:
 ---*)
 ---- MODULE bag_in_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(BagIn(1, UNION {{1}, {2}}))
+Test == PrintT(BagIn(1, (UNION {{1}, {2}})))
 ====
 
 (*--- recorded

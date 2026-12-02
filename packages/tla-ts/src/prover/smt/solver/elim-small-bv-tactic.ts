@@ -10,7 +10,8 @@ import {
 import { release } from "./expr-ref";
 import type { Goal } from "./goal";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { UnusedVarsEliminator, VarSubst } from "./var-subst";
 

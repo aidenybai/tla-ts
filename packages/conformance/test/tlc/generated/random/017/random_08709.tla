@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_08709 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{b13485 \in {LET b13487 == 2 IN b13487 : b13486 \in DOMAIN (1 :> 2)} : (DOMAIN <<5, 6>> = {-1 : b13488 \in 2..1})}, ({(-0), ([a |-> 1]).a} \cap (({} \ {1}) \cup {2147483647, 3}))})
+Test == PrintT((UNION {{b13485 \in {LET b13487 == 2 IN b13487 : b13486 \in (DOMAIN (1 :> 2))} : ((DOMAIN <<5, 6>>) = {-1 : b13488 \in 2..1})}, ({(-0), ([a |-> 1]).a} \cap (({} \ {1}) \cup {2147483647, 3}))}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

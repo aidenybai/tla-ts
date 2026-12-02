@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04704 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ([a |-> LET b7354 == TRUE IN 7, b |-> ({} \subseteq SUBSET {1})] :> (CASE FALSE -> 7 [] OTHER -> 1 * Head(<<>>))), b |-> (Tail((<<>> \o <<1, 2>>)) = [b7355 \in (-1 .. 1) |-> (3 + b7355)])])
+Test == PrintT([a |-> ([a |-> LET b7354 == TRUE IN 7, b |-> ({} \subseteq (SUBSET {1}))] :> (CASE FALSE -> 7 [] OTHER -> 1 * Head(<<>>))), b |-> (Tail((<<>> \o <<1, 2>>)) = [b7355 \in (-1 .. 1) |-> (3 + b7355)])])
 ====
 
 (*--- recorded

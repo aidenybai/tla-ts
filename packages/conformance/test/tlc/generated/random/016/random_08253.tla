@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08253 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(UNION {DOMAIN <<5, 6>>, ({1, 2} \ SUBSET {1})}) :> (-(-(3 % 1)))))
+Test == PrintT((Cardinality((UNION {(DOMAIN <<5, 6>>), ({1, 2} \ (SUBSET {1}))})) :> (-(-(3 % 1)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06390 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CHOOSE b9826 \in DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {0} \cup {1}] : TRUE) : (({x \in 1..3 : x > 1} = SUBSET {1}) <=> (<<1, 2>> \in Nat))), b |-> (IF (FALSE \/ FALSE) THEN (7 \div 1) ELSE (-1 - -1) + ((-1 % 0) + (1 * 2)))])
+Test == PrintT([a |-> (CHOOSE b9826 \in (DOMAIN (CHOOSE f \in [{1, 2} \cap {2} -> {0} \cup {1}] : TRUE)) : (({x \in 1..3 : x > 1} = (SUBSET {1})) <=> (<<1, 2>> \in Nat))), b |-> (IF (FALSE \/ FALSE) THEN (7 \div 1) ELSE (-1 - -1) + ((-1 % 0) + (1 * 2)))])
 ====
 
 (*--- recorded

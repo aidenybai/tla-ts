@@ -15,7 +15,7 @@ import {
 import { mkArrayApp } from "./array-decl-plugin";
 import { flattenAndVector, isAppOf } from "./ast-util";
 import { getConstructorAccessors } from "./datatype-decl-plugin";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import { ArithProjectPlugin } from "./mbp/mbp-arith";
 import { markRec, MbpContext, ProjectPlugin } from "./mbp/mbp-plugin";
 import { MbpQel } from "./mbp/mbp-qel";
@@ -25,7 +25,8 @@ import type { ProtoModel } from "./proto-model";
 import { applyQel } from "./qel";
 import { hasSubterm } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 
 class AppConstArrRewriter extends RewriterTpl {

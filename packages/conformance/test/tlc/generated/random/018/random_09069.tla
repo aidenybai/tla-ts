@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09069 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((LET b14096 == ([a |-> 1, b |-> TRUE]).a IN ([a |-> 1, b |-> TRUE]).a :> Cardinality(({x \in 1..3 : x > 1} \ SUBSET {1}))) @@ [(([a |-> 1]).a :> {2147483647, -1}) EXCEPT ![((CHOOSE r \in [a : 1..2] : TRUE)).a] = Len(SubSeq(<<1>>, <<5, 6>>, 0))]))
+Test == PrintT(((LET b14096 == ([a |-> 1, b |-> TRUE]).a IN ([a |-> 1, b |-> TRUE]).a :> Cardinality(({x \in 1..3 : x > 1} \ (SUBSET {1})))) @@ [(([a |-> 1]).a :> {2147483647, -1}) EXCEPT ![((CHOOSE r \in [a : 1..2] : TRUE)).a] = Len(SubSeq(<<1>>, <<5, 6>>, 0))]))
 ====
 
 (*--- recorded

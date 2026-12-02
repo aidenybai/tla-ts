@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_false__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((FALSE) \X (SUBSET {1, 2}))
+Test == PrintT((FALSE) \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

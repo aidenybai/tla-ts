@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08935 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b13859 \in (({2, 1, 3} \ SUBSET {1}) \cap ({} \ {x \in 1..3 : x > 1})) : (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) = (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE))) :> (((2147483647 :> 3))[(3 - 0)] - [a |-> ([a |-> 1]).a, b |-> ({} \subseteq {})])))
+Test == PrintT(((CHOOSE b13859 \in (({2, 1, 3} \ (SUBSET {1})) \cap ({} \ {x \in 1..3 : x > 1})) : (SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0) = (CHOOSE f \in [{2, 1, 3} -> {0} \cup {1}] : TRUE))) :> (((2147483647 :> 3))[(3 - 0)] - [a |-> ([a |-> 1]).a, b |-> ({} \subseteq {})])))
 ====
 
 (*--- recorded

@@ -550,3 +550,6 @@ export const createExpressions = () => {
 };
 
 export type Expressions = ReturnType<typeof createExpressions>;
+
+export const getStringValue = (expression: Expr) =>
+  isApp(expression, "$string", 1) ? expression.args[0] : undefined;

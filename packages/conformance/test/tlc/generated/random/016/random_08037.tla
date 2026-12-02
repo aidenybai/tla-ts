@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08037 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} -> 2..1] : TRUE) @@ [b12403 \in {b12404 \in (CHOOSE r \in [a : {2, 1, 3}] : TRUE) : (\E b12405 \in SUBSET {1} : FALSE)} |-> Len(SubSeq(<<>>, b12403, 2))]))
+Test == PrintT(((CHOOSE f \in [{1, 2} -> 2..1] : TRUE) @@ [b12403 \in {b12404 \in (CHOOSE r \in [a : {2, 1, 3}] : TRUE) : (\E b12405 \in (SUBSET {1}) : FALSE)} |-> Len(SubSeq(<<>>, b12403, 2))]))
 ====
 
 (*--- recorded

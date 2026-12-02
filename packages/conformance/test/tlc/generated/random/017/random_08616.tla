@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08616 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[(CHOOSE b13345 \in {1, 2} : TRUE)], b |-> ((0 - TRUE) = Cardinality(Nat))] EXCEPT !.a = @ + (CHOOSE b13346 \in DOMAIN (CHOOSE f \in [{1, 2} -> 1..2] : TRUE) : ((SUBSET {1} \subseteq 1..3) <=> ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])))])
+Test == PrintT([[a |-> (([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))[(CHOOSE b13345 \in {1, 2} : TRUE)], b |-> ((0 - TRUE) = Cardinality(Nat))] EXCEPT !.a = @ + (CHOOSE b13346 \in (DOMAIN (CHOOSE f \in [{1, 2} -> 1..2] : TRUE)) : (((SUBSET {1}) \subseteq 1..3) <=> ([a |-> 1, b |-> TRUE] = [a |-> 1, b |-> TRUE])))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_record ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [a |-> 1, b |-> 2])
+Test == PrintT(DOMAIN ([a |-> 1, b |-> 2]))
 ====
 
 (*--- recorded

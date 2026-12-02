@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02125 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b3368 \in {((2147483647 - -1) - (CHOOSE b3369 \in 1..3 : TRUE)), (CHOOSE b3370 \in DOMAIN [x \in Nat |-> x + 1] : (FALSE \/ FALSE))} |-> ((-(2 % b3368)) + (Len(<<>>) - Cardinality(1..3)))])
+Test == PrintT([b3368 \in {((2147483647 - -1) - (CHOOSE b3369 \in 1..3 : TRUE)), (CHOOSE b3370 \in (DOMAIN [x \in Nat |-> x + 1]) : (FALSE \/ FALSE))} |-> ((-(2 % b3368)) + (Len(<<>>) - Cardinality(1..3)))])
 ====
 
 (*--- recorded

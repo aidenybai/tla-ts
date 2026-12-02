@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04069 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(((0 \div 2147483647) :> Head(<<>>)) @@ (Cardinality(SUBSET {1}) :> (-1 - 3))) EXCEPT ![([b6405 \in {3, 2} |-> (-2147483647)])[Head(Tail(<<3, 1, 2>>))]] = (((2 * 2) - (2147483647 % 2)) - IF (TRUE /\ TRUE) THEN ((1 :> 2) % 2147483647) ELSE Head(TRUE))])
+Test == PrintT([(((0 \div 2147483647) :> Head(<<>>)) @@ (Cardinality((SUBSET {1})) :> (-1 - 3))) EXCEPT ![([b6405 \in {3, 2} |-> (-2147483647)])[Head(Tail(<<3, 1, 2>>))]] = (((2 * 2) - (2147483647 % 2)) - IF (TRUE /\ TRUE) THEN ((1 :> 2) % 2147483647) ELSE Head(TRUE))])
 ====
 
 (*--- recorded

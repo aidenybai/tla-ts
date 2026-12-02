@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_bag ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION SetToBag({1}))
+Test == PrintT(UNION (SetToBag({1})))
 ====
 
 (*--- recorded

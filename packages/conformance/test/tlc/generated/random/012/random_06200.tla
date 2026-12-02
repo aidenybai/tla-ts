@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06200 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (2 \div 2)] = [(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = ((1 :> 2) @@ <<5, 6>>)]) => ((UNION {TRUE, {1, 2}} \cup (-1 .. 7)) \subseteq UNION {{0 : b9548 \in {2, 1, 3}}, {7 : b9549 \in {1, 2}}})))
+Test == PrintT((([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = (2 \div 2)] = [(CHOOSE r \in [a : {0} \cup {1}] : TRUE) EXCEPT !.a = ((1 :> 2) @@ <<5, 6>>)]) => (((UNION {TRUE, {1, 2}}) \cup (-1 .. 7)) \subseteq (UNION {{0 : b9548 \in {2, 1, 3}}, {7 : b9549 \in {1, 2}}}))))
 ====
 
 (*--- recorded

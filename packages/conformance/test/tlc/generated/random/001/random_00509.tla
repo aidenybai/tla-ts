@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00509 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CASE (\A b847 \in SUBSET {1} : FALSE) -> Cardinality({1, 2}) [] OTHER -> ([a |-> 1, b |-> TRUE]).a % ((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE))[(~TRUE)]) :> ([a |-> CASE TRUE -> Nat [] OTHER -> 3, b |-> (3 \in {})]).a))
+Test == PrintT(((CASE (\A b847 \in (SUBSET {1}) : FALSE) -> Cardinality({1, 2}) [] OTHER -> ([a |-> 1, b |-> TRUE]).a % ((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE))[(~TRUE)]) :> ([a |-> CASE TRUE -> Nat [] OTHER -> 3, b |-> (3 \in {})]).a))
 ====
 
 (*--- recorded

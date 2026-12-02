@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07094 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({CASE TRUE -> 3 [] OTHER -> -1, ([x \in Nat |-> x + 1])[0]} \ (([a |-> 1, b |-> TRUE] .. 2147483647) \cap ({} \cup {2, 1, 3}))) = (({b10894 \in {1, 2} : FALSE} \cap {TRUE, 3}) \cup ((2..1 \cup {x \in 1..3 : x > 1}) \cup DOMAIN [x \in Nat |-> x + 1]))))
+Test == PrintT((({CASE TRUE -> 3 [] OTHER -> -1, ([x \in Nat |-> x + 1])[0]} \ (([a |-> 1, b |-> TRUE] .. 2147483647) \cap ({} \cup {2, 1, 3}))) = (({b10894 \in {1, 2} : FALSE} \cap {TRUE, 3}) \cup ((2..1 \cup {x \in 1..3 : x > 1}) \cup (DOMAIN [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

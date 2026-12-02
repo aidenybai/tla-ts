@@ -5,8 +5,10 @@ import { Fpa2BvConverter } from "./fpa2bv-converter";
 import { Fpa2BvRewriter } from "./fpa2bv-rewriter";
 import type { Goal } from "./goal";
 import { ObjHashtable } from "./hashtable";
-import { FuncInterp, ProtoModel } from "./proto-model";
+import { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import { Rewriter } from "./rewriter";
+import { getPresent } from "../../../get-present";
 
 const convertModel = (converter: Bv2FpaConverter, source: ProtoModel) => {
   const manager = source.manager;
@@ -17,10 +19,10 @@ const convertModel = (converter: Bv2FpaConverter, source: ProtoModel) => {
   converter.convertMinMaxSpecials(source, target, seen);
   converter.convertUf2BvUf(source, target, seen);
   for (const decl of source.getConstDecls())
-    if (!seen.has(decl)) target.registerConst(decl, source.constInterps.get(decl) as number);
+    if (!seen.has(decl)) target.registerConst(decl, getPresent(source.constInterps.get(decl)));
   for (const decl of source.getFuncDecls()) {
     if (seen.has(decl)) continue;
-    const interp = source.funcInterps.get(decl) as FuncInterp;
+    const interp = getPresent(source.funcInterps.get(decl));
     const copied = new FuncInterp(manager, interp.arity);
     for (const entry of interp.entries) copied.insertNewEntry(entry.args, entry.result);
     if (interp.elseExpr !== null) copied.setElse(interp.elseExpr);

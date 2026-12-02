@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01226 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<CASE ((-1 % 3) = ([a |-> 1, b |-> TRUE]).a) -> (SubSeq(<<1>>, -1, 2) \o <<1, 2>>) [] OTHER -> (CHOOSE b1974 \in UNION {[a |-> 1, b |-> TRUE], 2..1} : (TRUE \/ TRUE)), ((CHOOSE r \in [a : {}] : TRUE)).a>>)
+Test == PrintT(<<CASE ((-1 % 3) = ([a |-> 1, b |-> TRUE]).a) -> (SubSeq(<<1>>, -1, 2) \o <<1, 2>>) [] OTHER -> (CHOOSE b1974 \in (UNION {[a |-> 1, b |-> TRUE], 2..1}) : (TRUE \/ TRUE)), ((CHOOSE r \in [a : {}] : TRUE)).a>>)
 ====
 
 (*--- recorded

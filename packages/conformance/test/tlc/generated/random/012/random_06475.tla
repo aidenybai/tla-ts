@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06475 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(([a |-> 1]).a - IF FALSE THEN 2147483647 ELSE 2147483647), IF [[a |-> 1] EXCEPT !.a = @ + 2] THEN (<<5, 6>>)[2] ELSE (2 - 0)} \ UNION {((<<1>> \o <<>>) \o [<<1, 2>> EXCEPT ![1] = 1]), {Head(<<1>>), Len(<<>>)}}))
+Test == PrintT(({(([a |-> 1]).a - IF FALSE THEN 2147483647 ELSE 2147483647), IF [[a |-> 1] EXCEPT !.a = @ + 2] THEN (<<5, 6>>)[2] ELSE (2 - 0)} \ (UNION {((<<1>> \o <<>>) \o [<<1, 2>> EXCEPT ![1] = 1]), {Head(<<1>>), Len(<<>>)}})))
 ====
 
 (*--- recorded

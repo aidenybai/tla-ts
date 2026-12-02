@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05643 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b8719 \in (LET b8720 == 0 IN 2147483647 .. {2147483647 : b8721 \in SUBSET {1}}) : (Append(<<3, 1, 2>>, 1) = [(1 :> 2) EXCEPT ![b8719] = 2147483647])) :> Len(SortSeq((<<3, 1, 2>> \o <<>>), LAMBDA p, q : p < q))))
+Test == PrintT(((CHOOSE b8719 \in (LET b8720 == 0 IN 2147483647 .. {2147483647 : b8721 \in (SUBSET {1})}) : (Append(<<3, 1, 2>>, 1) = [(1 :> 2) EXCEPT ![b8719] = 2147483647])) :> Len(SortSeq((<<3, 1, 2>> \o <<>>), LAMBDA p, q : p < q))))
 ====
 
 (*--- recorded

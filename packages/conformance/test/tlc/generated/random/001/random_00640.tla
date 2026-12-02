@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00640 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((1..3 \ 2..1) \ {b1068 \in [a |-> 1] : FALSE}) \cap {(3 - b1069) : b1069 \in UNION {{1}, {2, 1, 3}}}) .. ((([x \in Nat |-> x + 1] @@ (1 :> 2)))[(0 + -1)] + LET b1070 == (3 % 3) IN (CHOOSE b1071 \in 1..3 : FALSE))))
+Test == PrintT(((((1..3 \ 2..1) \ {b1068 \in [a |-> 1] : FALSE}) \cap {(3 - b1069) : b1069 \in (UNION {{1}, {2, 1, 3}})}) .. ((([x \in Nat |-> x + 1] @@ (1 :> 2)))[(0 + -1)] + LET b1070 == (3 % 3) IN (CHOOSE b1071 \in 1..3 : FALSE))))
 ====
 
 (*--- recorded

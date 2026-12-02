@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00426 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((DOMAIN <<5, 6>> \ (SUBSET {1} \ {1}))) :> Head([(\A b694 \in SUBSET {1} : TRUE) EXCEPT ![1] = (2 % 7)])))
+Test == PrintT((Cardinality(((DOMAIN <<5, 6>>) \ ((SUBSET {1}) \ {1}))) :> Head([(\A b694 \in (SUBSET {1}) : TRUE) EXCEPT ![1] = (2 % 7)])))
 ====
 
 (*--- recorded

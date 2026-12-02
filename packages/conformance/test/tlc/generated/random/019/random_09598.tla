@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09598 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF (\A b14904 \in SelectSeq(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), LAMBDA e : e > 0) : ((b14904 % 2147483647) \in DOMAIN <<5, 6>>)) THEN (Cardinality(DOMAIN <<5, 6>>) - Cardinality((Nat \cap {1, 2}))) ELSE CASE ((0 % 2147483647) < Head(<<>>)) -> ((7 % 0) \div (2147483647 - 2147483647)) [] OTHER -> (-(-7)))
+Test == PrintT(IF (\A b14904 \in SelectSeq(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q), LAMBDA e : e > 0) : ((b14904 % 2147483647) \in (DOMAIN <<5, 6>>))) THEN (Cardinality((DOMAIN <<5, 6>>)) - Cardinality((Nat \cap {1, 2}))) ELSE CASE ((0 % 2147483647) < Head(<<>>)) -> ((7 % 0) \div (2147483647 - 2147483647)) [] OTHER -> (-(-7)))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01892 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b2969 \in (({3, -1} \cup (SUBSET {1} \ Nat)) \cup {(-0) : b2970 \in UNION {{2, 1, 3}, {}}}) : ((Append(<<1>>, b2969) = [b2971 \in 1..3 |-> b2971]) \/ ((CHOOSE b2972 \in SUBSET {1} : FALSE) = ([a |-> 1]).a))))
+Test == PrintT((CHOOSE b2969 \in (({3, -1} \cup ((SUBSET {1}) \ Nat)) \cup {(-0) : b2970 \in (UNION {{2, 1, 3}, {}})}) : ((Append(<<1>>, b2969) = [b2971 \in 1..3 |-> b2971]) \/ ((CHOOSE b2972 \in (SUBSET {1}) : FALSE) = ([a |-> 1]).a))))
 ====
 
 (*--- recorded

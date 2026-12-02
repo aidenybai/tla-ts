@@ -345,6 +345,47 @@ describe("check matches TLC", () => {
     },
   );
 
+  // Deviation from TLC: it runs the body of a lazy function that an EXCEPT changed and drops the change, so it finds no error in these.
+  it("checks the Github1515 models as TLC's ignored tests for them expect", async () => {
+    const enabled = await checkFixture("github1515", "Github1515Enabled");
+    expect([
+      enabled.status,
+      enabled.violation?.trace.map((step) => formatState(step.state)),
+    ]).toEqual(["invariant-violation", ["pc = 0\n"]]);
+    const results = await Promise.all(
+      ["Initial", "Nested", "Successor", "Liveness"].map(async (name) => {
+        const result = await checkFixture("github1515", `Github1515${name}`);
+        return [
+          name,
+          result.status,
+          result.generatedStates,
+          result.distinctStates,
+          result.depth,
+          result.violation?.trace.map((step) => formatState(step.state)),
+          result.violation?.loopStart,
+        ];
+      }),
+    );
+    expect(results).toEqual([
+      ["Initial", "invariant-violation", 3, 3, 2, ["pc = 0\n", "pc = 2\n"], undefined],
+      ["Nested", "invariant-violation", 2, 2, 2, ["pc = 0\n", "pc = 1\n"], undefined],
+      [
+        "Successor",
+        "invariant-violation",
+        3,
+        3,
+        3,
+        [
+          "/\\ f = <<FALSE, FALSE>>\n/\\ pc = 0\n",
+          "/\\ f = <<FALSE, TRUE>>\n/\\ pc = 1\n",
+          "/\\ f = <<FALSE, TRUE>>\n/\\ pc = 2\n",
+        ],
+        undefined,
+      ],
+      ["Liveness", "liveness-violation", 2, 1, 1, ["pc = 0\n"], 0],
+    ]);
+  });
+
   it("selects the path of an EXCEPT through a lazy function without converting a lazy new value, as TLC's Value#select does", async () => {
     const prints: string[] = [];
     const result = await check({
@@ -4522,6 +4563,45 @@ ASSUME TLCFP(a) = -887695703
     );
   });
 
+  // Deviation from TLC: it reads @' as the current value of @, so it finds no error in Github1521 and violates AllCorrect in every variant but J and K.
+  it.each([
+    ["the typed tier", undefined],
+    ["the interpreter", 1000000],
+  ])(
+    "checks the Github1521 configs as TLC's ignored tests for them expect, on %s",
+    async (_tier, maxSetSize) => {
+      const variants = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L"];
+      const results = await Promise.all(
+        variants.map(async (variant) => {
+          const result = await checkFixture(
+            "github1521",
+            "Github1521Semantics",
+            `Github1521${variant}`,
+            { maxSetSize },
+          );
+          return [variant, result.status, result.generatedStates, result.distinctStates];
+        }),
+      );
+      expect(results).toEqual(variants.map((variant) => [variant, "success", 3, 2]));
+      const violation = await checkFixture("github1521", "Github1521", "Github1521", {
+        maxSetSize,
+      });
+      expect([
+        violation.status,
+        violation.generatedStates,
+        violation.distinctStates,
+        violation.depth,
+        violation.violation?.trace.map((step) => formatState(step.state)),
+      ]).toEqual([
+        "invariant-violation",
+        2,
+        2,
+        2,
+        ["/\\ f = <<FALSE>>\n/\\ x = FALSE\n", "/\\ f = <<TRUE>>\n/\\ x = TRUE\n"],
+      ]);
+    },
+  );
+
   it("rejects constant conjuncts of the specification and properties that aren't TRUE", async () => {
     const checkSpec = (definitions: string, config: string) =>
       check({
@@ -7158,13 +7238,13 @@ ASSUME TLCFP(a) = -887695703
     ],
     [
       "x' \\in draws from the intersection of two SUBSETs, whose member method draws",
-      "x' \\in SUBSET {1, 2} \\cap SUBSET {2, 3}",
+      "x' \\in (SUBSET {1, 2}) \\cap SUBSET {2, 3}",
       [
-        "line 5, col 9 to line 5, col 47 of module M: 6",
-        "|line 5, col 16 to line 5, col 47 of module M: 3",
-        "||line 5, col 16 to line 5, col 28 of module M: 3:15",
-        "|||line 5, col 23 to line 5, col 28 of module M: 3",
-        "||line 5, col 35 to line 5, col 47 of module M: 3",
+        "line 5, col 9 to line 5, col 49 of module M: 6",
+        "|line 5, col 16 to line 5, col 49 of module M: 3",
+        "||line 5, col 17 to line 5, col 29 of module M: 3:15",
+        "|||line 5, col 24 to line 5, col 29 of module M: 3",
+        "||line 5, col 37 to line 5, col 49 of module M: 3",
       ],
     ],
     [
@@ -19576,7 +19656,7 @@ describe("initial predicate and next-state relation match TLC", () => {
       );
       return [result.generatedStates, result.distinctStates];
     };
-    expect(await getCounts("SUBSET {1} \\cup SUBSET {2}")).toEqual([7, 3]);
+    expect(await getCounts("(SUBSET {1}) \\cup SUBSET {2}")).toEqual([7, 3]);
     expect(await getCounts("(1..3) \\cup SUBSET {}")).toEqual([8, 4]);
     expect(await getCounts("{1} \\cup {1, 2}")).toEqual([4, 2]);
   });

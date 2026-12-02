@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05805 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {({-1, FALSE} \cap UNION {SUBSET {1}, Nat}), (UNION {Nat, 1..3} \cap UNION {Nat, {1, 2}})} \ {b8950 \in (({1} \ 2..1) \cap {b8951 : b8951 \in {1}}) : (~([a |-> 1] = [a |-> 1]))}))
+Test == PrintT(((UNION {({-1, FALSE} \cap (UNION {(SUBSET {1}), Nat})), ((UNION {Nat, 1..3}) \cap (UNION {Nat, {1, 2}}))}) \ {b8950 \in (({1} \ 2..1) \cap {b8951 : b8951 \in {1}}) : (~([a |-> 1] = [a |-> 1]))}))
 ====
 
 (*--- recorded

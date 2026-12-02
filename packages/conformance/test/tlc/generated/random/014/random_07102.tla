@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07102 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b10903 \in ({Head({}), (7 % 7)} \ DOMAIN [b10904 \in {} |-> 0]) : ((DOMAIN [x \in 1..2 |-> x] \cap (1..3 \ Nat)) = {b10905 \in {2 : b10906 \in {2, 1, 3}} : (~TRUE)})))
+Test == PrintT((\E b10903 \in ({Head({}), (7 % 7)} \ (DOMAIN [b10904 \in {} |-> 0])) : (((DOMAIN [x \in 1..2 |-> x]) \cap (1..3 \ Nat)) = {b10905 \in {2 : b10906 \in {2, 1, 3}} : (~TRUE)})))
 ====
 
 (*--- recorded

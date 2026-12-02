@@ -10,6 +10,7 @@ import {
 } from "./ast";
 import { type Goal, UNDER } from "./goal";
 import type { Rational } from "./rational";
+import { getPresent } from "../../../get-present";
 
 // Z3 never adds the goal to its bound_manager, so each arithmetic constant gets both bounds.
 export const addBounds = (manager: AstManager, goal: Goal, lower: Rational, upper: Rational) => {
@@ -40,7 +41,7 @@ export const addBounds = (manager: AstManager, goal: Goal, lower: Rational, uppe
       const top = exprs.length - 1;
       const child = children[top][nextChildren[top]++];
       if (child === undefined) {
-        const expr = exprs.pop() as number;
+        const expr = getPresent(exprs.pop());
         if (manager.kinds[expr] === KIND_APP) visit(expr);
         children.pop();
         nextChildren.pop();

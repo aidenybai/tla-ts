@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_union__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cup (SUBSET {1, 2}))
+Test == PrintT(((UNION {{1}, {2}})) \cup ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

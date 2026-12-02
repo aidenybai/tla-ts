@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_function_strings ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION [x \in {"a", "b"} |-> x])
+Test == PrintT(UNION ([x \in {"a", "b"} |-> x]))
 ====
 
 (*--- recorded

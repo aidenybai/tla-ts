@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06511 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE b10007 \in ((2 .. 2) \ {b10008 \in {x \in 1..3 : x > 1} : FALSE}) : (\E b10009 \in (2 .. b10007) : (TRUE /\ FALSE))) EXCEPT ![Len(SubSeq((<<>> \o <<3, 1, 2>>), Cardinality(1..3), (--1)))] = (CHOOSE b10010 \in {b10011 \in (0 .. 0) : (FALSE => FALSE)} : (DOMAIN [x \in Nat |-> x + 1] = UNION {{2, 1, 3}, {}}))])
+Test == PrintT([(CHOOSE b10007 \in ((2 .. 2) \ {b10008 \in {x \in 1..3 : x > 1} : FALSE}) : (\E b10009 \in (2 .. b10007) : (TRUE /\ FALSE))) EXCEPT ![Len(SubSeq((<<>> \o <<3, 1, 2>>), Cardinality(1..3), (--1)))] = (CHOOSE b10010 \in {b10011 \in (0 .. 0) : (FALSE => FALSE)} : ((DOMAIN [x \in Nat |-> x + 1]) = (UNION {{2, 1, 3}, {}})))])
 ====
 
 (*--- recorded

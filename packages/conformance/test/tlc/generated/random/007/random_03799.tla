@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03799 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SelectSeq(Tail([<<1>> EXCEPT ![1] = [x \in 1..2 |-> x]]), LAMBDA e : e > 0) \o (((2..1 \cap {1, 2}) \cup UNION {{1, 2}, {x \in 1..3 : x > 1}}) = {b5995 \in ({1} \ {x \in 1..3 : x > 1}) : (b5995 = b5995)})))
+Test == PrintT((SelectSeq(Tail([<<1>> EXCEPT ![1] = [x \in 1..2 |-> x]]), LAMBDA e : e > 0) \o (((2..1 \cap {1, 2}) \cup (UNION {{1, 2}, {x \in 1..3 : x > 1}})) = {b5995 \in ({1} \ {x \in 1..3 : x > 1}) : (b5995 = b5995)})))
 ====
 
 (*--- recorded

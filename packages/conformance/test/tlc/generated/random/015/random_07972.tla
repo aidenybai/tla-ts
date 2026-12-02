@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07972 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({IF FALSE THEN -1 ELSE 2, Cardinality((1 :> 2))} \cap UNION {(SUBSET {1} \cap SUBSET {1}), {b12307 \in {1} : FALSE}}), ((LET b12308 == 2147483647 IN 3 + (3 % 2)) .. IF SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) THEN CASE FALSE -> 2 [] OTHER -> -1 ELSE Cardinality([x \in 1..2 |-> x]))})
+Test == PrintT((UNION {({IF FALSE THEN -1 ELSE 2, Cardinality((1 :> 2))} \cap (UNION {((SUBSET {1}) \cap (SUBSET {1})), {b12307 \in {1} : FALSE}})), ((LET b12308 == 2147483647 IN 3 + (3 % 2)) .. IF SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) THEN CASE FALSE -> 2 [] OTHER -> -1 ELSE Cardinality([x \in 1..2 |-> x]))}))
 ====
 
 (*--- recorded

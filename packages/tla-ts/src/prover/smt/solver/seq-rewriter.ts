@@ -80,7 +80,8 @@ import {
   mkEmptySeq,
   mkSeqApp,
 } from "./seq-decl-plugin";
-import { type BoolRewriter, ReRewriter } from "./seq-re-rewriter";
+import { type BoolRewriter, ReRewriter, type RewriterFactory } from "./seq-re-rewriter";
+import { getPresent } from "../../../get-present";
 
 const BR_REWRITE1 = 1;
 const BR_REWRITE2 = 2;
@@ -175,7 +176,7 @@ const getReplaced = (
 const getExtract = (chars: readonly number[], offset: number, length: number) =>
   chars.slice(offset, Math.min(offset + length, chars.length));
 
-const getCodes = (text: string) => [...text].map((char) => char.codePointAt(0)!);
+const getCodes = (text: string) => [...text].map((char) => getPresent(char.codePointAt(0)));
 
 const isDigit = (code: number) => code >= 48 && code <= 57;
 
@@ -189,10 +190,11 @@ export class SeqRewriter {
 
   constructor(
     private manager: AstManager,
+    mkRewriter: RewriterFactory,
     private isCoalescingChars = true,
     bool?: BoolRewriter,
   ) {
-    this.re = new ReRewriter(manager, this, bool);
+    this.re = new ReRewriter(manager, this, mkRewriter, bool);
   }
 
   release() {
@@ -345,9 +347,9 @@ export class SeqRewriter {
       return this.isCoalescingChars
         ? undefined
         : this.mkConcatOf(
-            this.manager
-              .getString(this.manager.mkApp(decl, [], funcDecl.range))!
-              .map((code) => this.mkUnit(code)),
+            getPresent(this.manager.getString(this.manager.mkApp(decl, [], funcDecl.range))).map(
+              (code) => this.mkUnit(code),
+            ),
             funcDecl.range,
           );
     const result = this.mkSeqAppCore(decl, op, args);
@@ -1209,7 +1211,7 @@ export class SeqRewriter {
               this.mkSub(this.mkLength(seq), this.mkInt(popped + otherUnits.length)),
               BR_REWRITE3,
             );
-          if (!this.isUnit(seqUnits.pop()!)) return undefined;
+          if (!this.isUnit(getPresent(seqUnits.pop()))) return undefined;
           popped++;
         }
         return undefined;
@@ -1773,7 +1775,7 @@ export class SeqRewriter {
       if (this.isUnit(expr)) cache.set(expr, { isBounded: true, length: 1 });
       else if (this.isEmpty(expr)) cache.set(expr, { isBounded: true, length: 0 });
       else if (manager.getString(expr) !== undefined)
-        cache.set(expr, { isBounded: true, length: manager.getString(expr)!.length });
+        cache.set(expr, { isBounded: true, length: getPresent(manager.getString(expr)).length });
       else if (this.isOp(expr, OP_SEQ_CONCAT)) {
         let isVisited = true;
         let isValid = true;
@@ -1841,7 +1843,7 @@ export class SeqRewriter {
         this.isApp(expr, OP_SEQ_EXTRACT, 3) &&
         (this.getInt(this.getArg(expr, 2)) ?? -1n) >= 0n
       )
-        length += this.getInt(this.getArg(expr, 2))!;
+        length += getPresent(this.getInt(this.getArg(expr, 2)));
       else if (this.isEmpty(expr)) continue;
       else if (this.isOp(expr, OP_SEQ_CONCAT)) todo.push(...manager.getArgs(expr));
       else return { isBounded: false, length };

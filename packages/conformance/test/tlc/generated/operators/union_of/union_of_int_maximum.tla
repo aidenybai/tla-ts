@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_int_maximum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION 2147483647)
+Test == PrintT(UNION (2147483647))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE to_string_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(ToString(UNION {{1}, {2}}))
+Test == PrintT(ToString((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

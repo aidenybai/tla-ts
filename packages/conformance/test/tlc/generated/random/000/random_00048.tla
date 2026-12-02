@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00048 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([((-(CHOOSE b68 \in {1, 2} : FALSE)) :> ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE))[([x \in 1..2 |-> x])[2]]) EXCEPT ![IF (\E b69 \in (SUBSET {1} \cap 2..1) : (FALSE /\ FALSE)) THEN Head((<<1>> \o <<1, 2>>)) ELSE Len(SortSeq(<<>>, LAMBDA p, q : p < q))] = LET b70 == Len(<<0, 2147483647>>) IN ((CHOOSE r \in [a : {1}] : TRUE)).a])
+Test == PrintT([((-(CHOOSE b68 \in {1, 2} : FALSE)) :> ((CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE))[([x \in 1..2 |-> x])[2]]) EXCEPT ![IF (\E b69 \in ((SUBSET {1}) \cap 2..1) : (FALSE /\ FALSE)) THEN Head((<<1>> \o <<1, 2>>)) ELSE Len(SortSeq(<<>>, LAMBDA p, q : p < q))] = LET b70 == Len(<<0, 2147483647>>) IN ((CHOOSE r \in [a : {1}] : TRUE)).a])
 ====
 
 (*--- recorded

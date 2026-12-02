@@ -163,7 +163,7 @@ const createPcalSymbolTable = (ast: PcalAlgorithm) => {
         extractLabeledStmts(statement.labElse);
         return;
       case "Either":
-        statement.ors.forEach(extractStmts);
+        for (const stmts of statement.ors) extractStmts(stmts);
         return;
       case "LabelEither":
         for (const clause of statement.clauses) {
@@ -248,15 +248,15 @@ const disambiguatePcalSymbols = (table: PcalSymbolTable) => {
     table.symbols.filter((symbol) => symbol.useThis === id).length > 1;
   let isRenamed = false;
   for (let type = 0; type <= PCAL_SYMBOL_TYPE_COUNT; type += 1) {
-    table.symbols.forEach((symbol) => {
-      if (symbol.type !== type) return;
+    for (const symbol of table.symbols) {
+      if (symbol.type !== type) continue;
       symbol.useThis = symbol.id;
       for (let suffixLength = 1; type > 0 && isAmbiguous(symbol.useThis); suffixLength += 1) {
         symbol.useThis +=
           suffixLength === 1 ? "_" : (symbol.context[suffixLength - 2] ?? String(type));
       }
       if (symbol.id !== symbol.useThis) isRenamed = true;
-    });
+    }
   }
   return isRenamed;
 };
@@ -274,7 +274,7 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
   const fixExpr = (expression: PcalExpr, context: string) => {
     const names: string[] = [];
     const replacements: PcalExpr[] = [];
-    expression.tokens.forEach((line) => {
+    for (const line of expression.tokens) {
       for (const token of line) {
         if (token.type !== PCAL_TOKEN.ident) continue;
         const useMe = useThisVar(table, token.string, context);
@@ -282,7 +282,7 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
         names.push(token.string);
         replacements.push(createNormalizedPcalExpr([[createIdentToken(useMe)]]));
       }
-    });
+    }
     if (replacements.length > 0) substitutePcalExpr(expression, replacements, names, false);
   };
 
@@ -291,10 +291,11 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
     fixExpr(declaration.val, context);
   };
 
-  const fixLabels = (labels: string[], context: string) =>
-    labels.forEach((label, index) => {
+  const fixLabels = (labels: string[], context: string) => {
+    for (const [index, label] of labels.entries()) {
       labels[index] = useThis(table, PCAL_SYMBOL.label, label, context);
-    });
+    }
+  };
 
   const fixProcedureName = (name: string | undefined, context: string) =>
     name === undefined ? undefined : useThis(table, PCAL_SYMBOL.procedure, name, context);
@@ -324,11 +325,11 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
         fixExpr(statement.test, context);
         return;
       case "Assign":
-        statement.ass.forEach((assign) => {
+        for (const assign of statement.ass) {
           assign.lhs.var = useThisVar(table, assign.lhs.var, context);
           fixExpr(assign.lhs.sub, context);
           fixExpr(assign.rhs, context);
-        });
+        }
         return;
       case "If":
         fixStmts(statement.Then);
@@ -367,7 +368,16 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
         fixExprs(statement.args);
         return;
       case "CallGoto":
-        statement.after = useThis(table, PCAL_SYMBOL.procedure, statement.after, context);
+        // Deviation from TLC 1.7.4: its translator resumes a call-goto at a name it never checks or renames.
+        if (
+          findSymbol(table, PCAL_SYMBOL.label, statement.after, context) === undefined &&
+          statement.after !== "Done"
+        ) {
+          throw new PcalError(
+            `goto to non-existent label \`${statement.after}' at line ${statement.line}, column ${statement.col}`,
+          );
+        }
+        statement.after = useThis(table, PCAL_SYMBOL.label, statement.after, context);
         statement.to = useThis(table, PCAL_SYMBOL.procedure, statement.to, context);
         fixExprs(statement.args);
         return;
@@ -383,7 +393,7 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
         statement.to = useThis(table, PCAL_SYMBOL.label, statement.to, context);
         return;
       case "Either":
-        statement.ors.forEach(fixStmts);
+        for (const stmts of statement.ors) fixStmts(stmts);
         return;
       case "LabelEither":
         for (const clause of statement.clauses) {
@@ -428,9 +438,9 @@ const fixPcalIds = (ast: PcalAlgorithm, table: PcalSymbolTable, log: (line: stri
     for (let middle = 0; middle < procedureNames.length; middle++) {
       {
         for (const row of isCalled)
-          row.forEach((isPath, end) => {
+          for (const [end, isPath] of row.entries()) {
             row[end] = isPath || (row[middle] && isCalled[middle][end]);
-          });
+          }
       }
     }
     for (let index = 0; index < procedures.length; index++) {
@@ -485,8 +495,8 @@ const tokensToExpr = (tokens: PcalToken[], spaces: number) => {
   return createNormalizedPcalExpr([line]);
 };
 
-const prettifyStackTopExpr = (expression: PcalExpr) =>
-  expression.tokens.forEach((line, lineIndex) => {
+const prettifyStackTopExpr = (expression: PcalExpr) => {
+  for (const [lineIndex, line] of expression.tokens.entries()) {
     let column = lineIndex === 0 || lineIndex === expression.tokens.length - 1 ? 1 : 6;
     for (const token of line) {
       token.column = column;
@@ -512,7 +522,8 @@ const prettifyStackTopExpr = (expression: PcalExpr) =>
           column += 2;
       }
     }
-  });
+  }
+};
 
 const createSingleAssign = (
   variable: string,
@@ -1081,19 +1092,19 @@ const checkPcalTlaGen = (explodedAst: PcalAlgorithm, shouldOmitPC: boolean) => {
       case "If": {
         const thenChanged = [...changed];
         const elseChanged = [...changed];
-        statement.Then.forEach((innerStmt) => checkStmt(innerStmt, thenChanged));
-        statement.Else.forEach((innerStmt) => checkStmt(innerStmt, elseChanged));
+        for (const innerStmt of statement.Then) checkStmt(innerStmt, thenChanged);
+        for (const innerStmt of statement.Else) checkStmt(innerStmt, elseChanged);
         mergeChanged(changed, thenChanged);
         mergeChanged(changed, elseChanged);
         return;
       }
       case "Either": {
         const allChanged = [...changed];
-        statement.ors.forEach((orStmts) => {
+        for (const orStmts of statement.ors) {
           const orChanged = [...changed];
           for (const innerStmt of orStmts) checkStmt(innerStmt, orChanged);
           mergeChanged(allChanged, orChanged);
-        });
+        }
         mergeChanged(changed, allChanged);
         return;
       }

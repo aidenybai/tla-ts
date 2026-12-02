@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02483 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE ((([a |-> 1, b |-> TRUE]).a + (-2147483647)) \in {b3904 \in UNION {{2, 1, 3}, {}} : (1..3 = [a |-> 1, b |-> TRUE])}) -> Cardinality({b3905 \in ({2, 1, 3} \cap Nat) : (b3905 < b3905)}) [] OTHER -> Head(SelectSeq(Append(<<1, 2>>, 2147483647), LAMBDA e : e > 0)))
+Test == PrintT(CASE ((([a |-> 1, b |-> TRUE]).a + (-2147483647)) \in {b3904 \in (UNION {{2, 1, 3}, {}}) : (1..3 = [a |-> 1, b |-> TRUE])}) -> Cardinality({b3905 \in ({2, 1, 3} \cap Nat) : (b3905 < b3905)}) [] OTHER -> Head(SelectSeq(Append(<<1, 2>>, 2147483647), LAMBDA e : e > 0)))
 ====
 
 (*--- recorded

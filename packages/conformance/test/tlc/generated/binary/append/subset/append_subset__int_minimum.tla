@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, (-2147483647 - 1)))
+Test == PrintT(Append((SUBSET {1, 2}), (-2147483647 - 1)))
 ====
 
 (*--- recorded

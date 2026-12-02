@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09447 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(SubSeq(LET b14662 == (<<5, 6>>)[[a |-> 1, b |-> TRUE]] IN Cardinality(Nat), LET b14663 == IF FALSE THEN 2 ELSE 2 IN DOMAIN <<5, 6>>, ((2 - -1) - (<<>> - -1)))))
+Test == PrintT(Tail(SubSeq(LET b14662 == (<<5, 6>>)[[a |-> 1, b |-> TRUE]] IN Cardinality(Nat), LET b14663 == IF FALSE THEN 2 ELSE 2 IN (DOMAIN <<5, 6>>), ((2 - -1) - (<<>> - -1)))))
 ====
 
 (*--- recorded

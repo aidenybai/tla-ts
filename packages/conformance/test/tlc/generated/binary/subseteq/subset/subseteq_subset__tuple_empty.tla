@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__tuple_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq (<<>>))
+Test == PrintT(((SUBSET {1, 2})) \subseteq (<<>>))
 ====
 
 (*--- recorded

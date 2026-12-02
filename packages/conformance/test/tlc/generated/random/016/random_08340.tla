@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08340 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[(2 :> 1) EXCEPT ![(-3)] = Len(<<>>)] EXCEPT ![(Head(<<3, 1, 2>>) + Head(<<1>>))] = (IF TRUE THEN 3 ELSE 0 - (2147483647 * 0))] EXCEPT ![(CHOOSE b12899 \in {b12900 \in {b12901 : b12901 \in SUBSET {1}} : (2 < 3)} : (SubSeq(<<1>>, b12899, -1) = (b12899 :> 2147483647)))] = ((Head(<<1, 2>>) - (2 - 1)) + LET b12902 == Head(<<1, 2>>) IN (2 \div b12902))])
+Test == PrintT([[[(2 :> 1) EXCEPT ![(-3)] = Len(<<>>)] EXCEPT ![(Head(<<3, 1, 2>>) + Head(<<1>>))] = (IF TRUE THEN 3 ELSE 0 - (2147483647 * 0))] EXCEPT ![(CHOOSE b12899 \in {b12900 \in {b12901 : b12901 \in (SUBSET {1})} : (2 < 3)} : (SubSeq(<<1>>, b12899, -1) = (b12899 :> 2147483647)))] = ((Head(<<1, 2>>) - (2 - 1)) + LET b12902 == Head(<<1, 2>>) IN (2 \div b12902))])
 ====
 
 (*--- recorded

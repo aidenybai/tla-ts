@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01887 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((Head(<<>>) % (-1)) .. ((-7) .. (7 + 3))), {Head(Append(<<1>>, -1)), ((7 % 7) \div ([x \in Nat |-> x + 1])[1])}})
+Test == PrintT((UNION {((Head(<<>>) % (-1)) .. ((-7) .. (7 + 3))), {Head(Append(<<1>>, -1)), ((7 % 7) \div ([x \in Nat |-> x + 1])[1])}}))
 ====
 
 (*--- recorded

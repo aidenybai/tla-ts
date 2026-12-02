@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07031 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality({(CHOOSE b10785 \in {1, 2} : b10785), (CHOOSE b10786 \in {1, 2} : TRUE)}) :> Cardinality((UNION {{x \in 1..3 : x > 1}, SUBSET {1}} \ DOMAIN <<5, 6>>))))
+Test == PrintT((Cardinality({(CHOOSE b10785 \in {1, 2} : b10785), (CHOOSE b10786 \in {1, 2} : TRUE)}) :> Cardinality(((UNION {{x \in 1..3 : x > 1}, (SUBSET {1})}) \ (DOMAIN <<5, 6>>)))))
 ====
 
 (*--- recorded

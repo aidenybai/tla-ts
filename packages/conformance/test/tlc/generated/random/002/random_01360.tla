@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01360 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b2164 \in DOMAIN (<<5, 6>> @@ (1 :> 2)) : (\E b2165 \in (1..3 \cup {1}) : ({1} \subseteq {}))} \cup (((SUBSET {1} \cup 2..1) \cap SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) \ {b2166 \in (FALSE \/ TRUE) : (<<1, 2>> = <<5, 6>>)})))
+Test == PrintT(({b2164 \in (DOMAIN (<<5, 6>> @@ (1 :> 2))) : (\E b2165 \in (1..3 \cup {1}) : ({1} \subseteq {}))} \cup ((((SUBSET {1}) \cup 2..1) \cap SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)) \ {b2166 \in (FALSE \/ TRUE) : (<<1, 2>> = <<5, 6>>)})))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07578 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b11662 \in (([b11663 \in 2..1 |-> b11663])[{2, 0}] * ((-1 - 7) - (CHOOSE b11664 \in SUBSET {1} : FALSE))) : (({b11665 \in SUBSET {1} : FALSE} \cup {b11666 \in {1, 2} : TRUE}) = (DOMAIN <<5, 6>> \cup ({x \in 1..3 : x > 1} \cup {2, 1, 3})))))
+Test == PrintT((CHOOSE b11662 \in (([b11663 \in 2..1 |-> b11663])[{2, 0}] * ((-1 - 7) - (CHOOSE b11664 \in (SUBSET {1}) : FALSE))) : (({b11665 \in (SUBSET {1}) : FALSE} \cup {b11666 \in {1, 2} : TRUE}) = ((DOMAIN <<5, 6>>) \cup ({x \in 1..3 : x > 1} \cup {2, 1, 3})))))
 ====
 
 (*--- recorded

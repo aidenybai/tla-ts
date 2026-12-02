@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09855 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(((0 \in {1, 2}) /\ (~FALSE)) \/ (Head(<<1>>) = (CHOOSE b15299 \in SUBSET {1} : TRUE)))))
+Test == PrintT((~(((0 \in {1, 2}) /\ (~FALSE)) \/ (Head(<<1>>) = (CHOOSE b15299 \in (SUBSET {1}) : TRUE)))))
 ====
 
 (*--- recorded

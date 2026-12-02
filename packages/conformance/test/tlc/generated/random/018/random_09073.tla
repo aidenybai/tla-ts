@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09073 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality((UNION {2..1, {x \in 1..3 : x > 1}} \cup (2 .. 7))) :> (Tail(Tail(<<1>>)) = ([[x \in Nat |-> x + 1] EXCEPT ![[a |-> 1, b |-> TRUE]] = 7] @@ ([x \in 1..2 |-> x] @@ (1 :> 2))))))
+Test == PrintT((Cardinality(((UNION {2..1, {x \in 1..3 : x > 1}}) \cup (2 .. 7))) :> (Tail(Tail(<<1>>)) = ([[x \in Nat |-> x + 1] EXCEPT ![[a |-> 1, b |-> TRUE]] = 7] @@ ([x \in 1..2 |-> x] @@ (1 :> 2))))))
 ====
 
 (*--- recorded

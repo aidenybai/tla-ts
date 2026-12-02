@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00505 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (SortSeq(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), LAMBDA p, q : p < q))[((CHOOSE f \in [{1} -> {1}] : TRUE))[(CHOOSE b842 \in {} : FALSE)]], b |-> (DOMAIN (2147483647 :> -1) = {Len(<<>>), ([x \in 1..2 |-> x])[0]})])
+Test == PrintT([a |-> (SortSeq(SortSeq(<<1, 2>>, LAMBDA p, q : p < q), LAMBDA p, q : p < q))[((CHOOSE f \in [{1} -> {1}] : TRUE))[(CHOOSE b842 \in {} : FALSE)]], b |-> ((DOMAIN (2147483647 :> -1)) = {Len(<<>>), ([x \in 1..2 |-> x])[0]})])
 ====
 
 (*--- recorded

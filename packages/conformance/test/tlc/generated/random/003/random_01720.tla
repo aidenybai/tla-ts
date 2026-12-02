@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01720 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN ((0 = 0) :> (-7)), {(((1 :> 2))[7] * Head(<<>>)) : b2737 \in {b2738 \in (0 .. 2147483647) : ({1, 2} \subseteq {1, 2})}}})
+Test == PrintT((UNION {(DOMAIN ((0 = 0) :> (-7))), {(((1 :> 2))[7] * Head(<<>>)) : b2737 \in {b2738 \in (0 .. 2147483647) : ({1, 2} \subseteq {1, 2})}}}))
 ====
 
 (*--- recorded

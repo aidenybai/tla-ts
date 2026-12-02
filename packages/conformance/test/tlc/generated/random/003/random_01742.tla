@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01742 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SortSeq(Append([<<1>> EXCEPT ![1] = 2147483647], (0 - 7)), LAMBDA p, q : p < q) = [(Cardinality(SUBSET {1}) :> (-[a |-> 1])) EXCEPT ![(CHOOSE b2767 \in ({2, 1, 3} \cup 1..3) : (TRUE /\ TRUE))] = ((CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE))[IF TRUE THEN 2147483647 ELSE 3]]))
+Test == PrintT((SortSeq(Append([<<1>> EXCEPT ![1] = 2147483647], (0 - 7)), LAMBDA p, q : p < q) = [(Cardinality((SUBSET {1})) :> (-[a |-> 1])) EXCEPT ![(CHOOSE b2767 \in ({2, 1, 3} \cup 1..3) : (TRUE /\ TRUE))] = ((CHOOSE f \in [{1} -> {0} \cup {1}] : TRUE))[IF TRUE THEN 2147483647 ELSE 3]]))
 ====
 
 (*--- recorded

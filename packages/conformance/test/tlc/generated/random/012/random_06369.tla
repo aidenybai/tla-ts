@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06369 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((-([x \in 1..2 |-> x])[-1]) - Cardinality(DOMAIN (1 :> 2))) .. Len([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = @ + Cardinality(Nat)])))
+Test == PrintT((((-([x \in 1..2 |-> x])[-1]) - Cardinality((DOMAIN (1 :> 2)))) .. Len([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = @ + Cardinality(Nat)])))
 ====
 
 (*--- recorded

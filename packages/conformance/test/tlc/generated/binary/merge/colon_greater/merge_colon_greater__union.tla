@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_colon_greater__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1 :> 2) @@ (UNION {{1}, {2}}))
+Test == PrintT((1 :> 2) @@ ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

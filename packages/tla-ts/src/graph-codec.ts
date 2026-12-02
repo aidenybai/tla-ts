@@ -1,5 +1,6 @@
 import { TlaGraphError } from "./errors";
 import { TokenLocation, type PositionTable } from "./source-location";
+import { getPresent } from "./get-present";
 
 const UNDEFINED = 0;
 const NULL = 1;
@@ -81,7 +82,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const pooled = new Set<object>();
   const owned: [value: unknown, owner: unknown][] = [[root, root]];
   while (owned.length > 0) {
-    const [value, owner] = owned.pop() as [unknown, unknown];
+    const [value, owner] = getPresent(owned.pop());
     if (typeof value !== "object" || value === null) continue;
     const known = owners.get(value);
     if (known !== undefined) {
@@ -186,7 +187,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
     if (prototype === Set.prototype && value instanceof Set) {
       stream.push(SET, value.size);
-      value.forEach(write);
+      for (const item of value) write(item);
       return;
     }
     if (
@@ -229,7 +230,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
   };
   stream.push(pool.length);
-  pool.forEach(write);
+  for (let index = 0; index < pool.length; index++) write(pool[index]);
   write(root);
   isSegment = true;
   for (let segment = 0; segment < segments.length; segment++) {
@@ -239,14 +240,15 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   }
   const digits: string[] = [];
   const starts: number[] = [];
-  stream.forEach((value, index) => {
+  for (let index = 0; index < stream.length; index++) {
+    const value = stream[index];
     if (index === segmentStarts[starts.length]) starts.push(digits.length);
     for (let rest = value; ; rest = Math.floor(rest / 32)) {
       const isLast = rest < 32;
       digits.push(DIGITS[(rest % 32) + (isLast ? 0 : 32)]);
       if (isLast) break;
     }
-  });
+  }
   return {
     tables:
       segments.length === 0
@@ -263,6 +265,12 @@ class Deferred {
   }
 }
 
+const isPositionTable = (value: unknown): value is PositionTable =>
+  typeof value === "object" &&
+  value !== null &&
+  "lines" in value &&
+  value.lines instanceof Int32Array;
+
 export const decodeGraph = (encoded: EncodedGraph): unknown => {
   const [strings, shapes, numbers, segmentStarts = [], deferredShapes = []] = encoded.tables;
   const isDeferredShape = new Uint8Array(shapes.length);
@@ -278,7 +286,7 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
       new Function(
         "read",
         `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
-      ) as (read: () => unknown) => object,
+      ),
   );
   const shared: unknown[] = [];
   let local: unknown[] = shared;
@@ -366,7 +374,8 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
         if (isShared) slots.push(undefined);
         const line = Number(read());
         const column = Number(read());
-        const table = read() as PositionTable;
+        const table = read();
+        if (!isPositionTable(table)) throw new TlaGraphError("A location has no position table");
         const location = new TokenLocation(line, column, table);
         const startToken = Number(read()) - 1;
         location.setRange(startToken, Number(read()) - 1);

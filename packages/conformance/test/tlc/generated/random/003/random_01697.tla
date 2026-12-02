@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01697 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> (-DOMAIN (1 :> 2)), b |-> ((\E b2709 \in Nat : FALSE) => (~FALSE))] \cup (((<<>> \o <<1>>) \o SubSeq(<<1>>, 2147483647, 0)) \ ((SUBSET {1} \cup {2, 1, 3}) \ (0 \div 1)))))
+Test == PrintT(([a |-> (-(DOMAIN (1 :> 2))), b |-> ((\E b2709 \in Nat : FALSE) => (~FALSE))] \cup (((<<>> \o <<1>>) \o SubSeq(<<1>>, 2147483647, 0)) \ (((SUBSET {1}) \cup {2, 1, 3}) \ (0 \div 1)))))
 ====
 
 (*--- recorded

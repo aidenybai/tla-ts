@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08301 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(Head(SubSeq(<<1, 2>>, 0, 2)) .. (([a |-> 1, b |-> TRUE]).a % LET b12845 == 7 IN <<3, 1, 2>>)), Len([DOMAIN <<5, 6>> EXCEPT ![1] = LET b12846 == 0 IN {1, 2}])})
+Test == PrintT({(Head(SubSeq(<<1, 2>>, 0, 2)) .. (([a |-> 1, b |-> TRUE]).a % LET b12845 == 7 IN <<3, 1, 2>>)), Len([(DOMAIN <<5, 6>>) EXCEPT ![1] = LET b12846 == 0 IN {1, 2}])})
 ====
 
 (*--- recorded

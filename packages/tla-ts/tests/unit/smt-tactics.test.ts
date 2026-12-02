@@ -12,7 +12,8 @@ import {
 import { Fpa2BvConverter } from "../../src/prover/smt/solver/fpa2bv-converter";
 import { Optsmt } from "../../src/prover/smt/solver/optsmt";
 import { getMultInverse, Rational } from "../../src/prover/smt/solver/rational";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter";
+import { Rewriter } from "../../src/prover/smt/solver/rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { createCommandReader, createSmtlibReader } from "../../src/prover/smt/solver/smtlib-parser";
 import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";

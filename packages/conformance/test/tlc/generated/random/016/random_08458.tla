@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08458 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (IF FALSE THEN 1 ELSE 7 \div Cardinality({1, 2})), b |-> (({} \div 3) \in {b13088 : b13088 \in SUBSET {1}})] EXCEPT !.a = @ + Cardinality(UNION {{b13089 \in 1..3 : TRUE}, ({1, 2} \cup 1..3)})])
+Test == PrintT([[a |-> (IF FALSE THEN 1 ELSE 7 \div Cardinality({1, 2})), b |-> (({} \div 3) \in {b13088 : b13088 \in (SUBSET {1})})] EXCEPT !.a = @ + Cardinality((UNION {{b13089 \in 1..3 : TRUE}, ({1, 2} \cup 1..3)}))])
 ====
 
 (*--- recorded

@@ -16,6 +16,7 @@ import {
 import { isAppOf, mkNot } from "../ast-util";
 import type { ProtoModel } from "../proto-model";
 import { RefVector } from "../ref-vector";
+import { getPresent } from "../../../../get-present";
 
 export class MbpContext {
   readonly pinned: RefVector;
@@ -205,7 +206,7 @@ export class ProjectPlugin {
     }
     this.toVisit.push(formula);
     this.visitApp(formula);
-    const result = this.cache.get(formula) as number;
+    const result = getPresent(this.cache.get(formula));
     if (result !== formula)
       lits.set(index, isPositive ? result : context.pin(mkNot(manager, result)));
   }

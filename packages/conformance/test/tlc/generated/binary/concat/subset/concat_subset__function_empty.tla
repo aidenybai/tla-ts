@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_subset__function_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \o ([x \in {} |-> x]))
+Test == PrintT(((SUBSET {1, 2})) \o ([x \in {} |-> x]))
 ====
 
 (*--- recorded

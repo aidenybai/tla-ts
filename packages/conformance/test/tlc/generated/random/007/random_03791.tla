@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03791 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-(CHOOSE b5981 \in (UNION {1..3, Nat} \ UNION {{1, 2}, {1}}) : (~(SUBSET {1} \subseteq {x \in 1..3 : x > 1})))))
+Test == PrintT((-(CHOOSE b5981 \in ((UNION {1..3, Nat}) \ (UNION {{1, 2}, {1}})) : (~((SUBSET {1}) \subseteq {x \in 1..3 : x > 1})))))
 ====
 
 (*--- recorded

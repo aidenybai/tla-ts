@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00559 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b947 \in ((({1} \cap Nat) \cup (3 .. -1)) \ DOMAIN [<<5, 6>> EXCEPT ![<<3, 1, 2>>] = Nat]) |-> ((CHOOSE r \in [a : 2..1] : TRUE)).a])
+Test == PrintT([b947 \in ((({1} \cap Nat) \cup (3 .. -1)) \ (DOMAIN [<<5, 6>> EXCEPT ![<<3, 1, 2>>] = Nat])) |-> ((CHOOSE r \in [a : 2..1] : TRUE)).a])
 ====
 
 (*--- recorded

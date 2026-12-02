@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07285 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(Tail(SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q)), ((Head(<<5, 6>>) * Cardinality({2, 1, 3})) * (CHOOSE b11218 \in ([a |-> 1, b |-> TRUE] \cup SUBSET {1}) : (2..1 = 1..3))), (({[x \in 1..2 |-> x], 3} * ([a |-> 1] + 2)) * CASE (\A b11219 \in [x \in 1..2 |-> x] : TRUE) -> ([a |-> 1]).a [] OTHER -> (2 * 7))))
+Test == PrintT(SubSeq(Tail(SortSeq(Tail(<<1, 2>>), LAMBDA p, q : p < q)), ((Head(<<5, 6>>) * Cardinality({2, 1, 3})) * (CHOOSE b11218 \in ([a |-> 1, b |-> TRUE] \cup (SUBSET {1})) : (2..1 = 1..3))), (({[x \in 1..2 |-> x], 3} * ([a |-> 1] + 2)) * CASE (\A b11219 \in [x \in 1..2 |-> x] : TRUE) -> ([a |-> 1]).a [] OTHER -> (2 * 7))))
 ====
 
 (*--- recorded

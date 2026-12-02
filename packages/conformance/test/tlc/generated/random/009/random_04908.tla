@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04908 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({b7639 \in DOMAIN <<5, 6>> : ([a |-> 1] = [a |-> 1, b |-> TRUE])} .. ((CHOOSE b7640 \in {2, 1, 3} : TRUE) - (1..3 \ 2..1))), (({2, 7} \cap (Nat \cup 2..1)) \cap ((Nat \cup <<>>) \cap {b7641 \in {} : TRUE}))})
+Test == PrintT((UNION {({b7639 \in (DOMAIN <<5, 6>>) : ([a |-> 1] = [a |-> 1, b |-> TRUE])} .. ((CHOOSE b7640 \in {2, 1, 3} : TRUE) - (1..3 \ 2..1))), (({2, 7} \cap (Nat \cup 2..1)) \cap ((Nat \cup <<>>) \cap {b7641 \in {} : TRUE}))}))
 ====
 
 (*--- recorded

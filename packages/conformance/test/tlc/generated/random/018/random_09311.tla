@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09311 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(<<Head([[a |-> 1] EXCEPT !.a = 1]), (Cardinality(SUBSET {1}) \div ([x \in Nat |-> x + 1])[3])>>))
+Test == PrintT(Tail(<<Head([[a |-> 1] EXCEPT !.a = 1]), (Cardinality((SUBSET {1})) \div ([x \in Nat |-> x + 1])[3])>>))
 ====
 
 (*--- recorded

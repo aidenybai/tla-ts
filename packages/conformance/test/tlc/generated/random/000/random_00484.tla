@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00484 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE b797 \in {1} : <<3, 1, 2>>) .. LET b798 == <<5, 6>> IN b798) \cap (({2, 1, 3} \ 2..1) \cup ({1, 2} \cap {1}))) \cap (((0 * -1) .. (CHOOSE b799 \in {2, 1, 3} : TRUE)) \ ((2 .. 2) \cup ({x \in 1..3 : x > 1} \ SUBSET {1})))))
+Test == PrintT(((((CHOOSE b797 \in {1} : <<3, 1, 2>>) .. LET b798 == <<5, 6>> IN b798) \cap (({2, 1, 3} \ 2..1) \cup ({1, 2} \cap {1}))) \cap (((0 * -1) .. (CHOOSE b799 \in {2, 1, 3} : TRUE)) \ ((2 .. 2) \cup ({x \in 1..3 : x > 1} \ (SUBSET {1}))))))
 ====
 
 (*--- recorded

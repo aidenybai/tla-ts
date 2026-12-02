@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02429 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b3833 \in ((({1} \cup SUBSET {1}) \cap DOMAIN [x \in 1..2 |-> x]) \cup ((FALSE /\ FALSE) \cap {b3834 \in 1..3 : FALSE})) : (((<<3, 1, 2>> = [x \in 1..2 |-> x]) \/ (FALSE <=> <<3, 1, 2>>)) => ((<<1, 2>> \o <<>>) = [b3835 \in SUBSET {1} |-> b3835]))))
+Test == PrintT((\A b3833 \in ((({1} \cup (SUBSET {1})) \cap (DOMAIN [x \in 1..2 |-> x])) \cup ((FALSE /\ FALSE) \cap {b3834 \in 1..3 : FALSE})) : (((<<3, 1, 2>> = [x \in 1..2 |-> x]) \/ (FALSE <=> <<3, 1, 2>>)) => ((<<1, 2>> \o <<>>) = [b3835 \in (SUBSET {1}) |-> b3835]))))
 ====
 
 (*--- recorded

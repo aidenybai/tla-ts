@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01680 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE), DOMAIN ([b2679 \in <<1, 2>> |-> 7] @@ [[x \in Nat |-> x + 1] EXCEPT ![7] = 2])})
+Test == PrintT((UNION {(DOMAIN (CHOOSE f \in [{1, 2} -> {1, 2}] : TRUE)), (DOMAIN ([b2679 \in <<1, 2>> |-> 7] @@ [[x \in Nat |-> x + 1] EXCEPT ![7] = 2]))}))
 ====
 
 (*--- recorded

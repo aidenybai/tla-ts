@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06217 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((-0) * (7 \div -1)) % (Head(<<3, 1, 2>>) \div Len(<<>>))), Cardinality(UNION {(2 .. 1), (0 \cup {})})})
+Test == PrintT({(((-0) * (7 \div -1)) % (Head(<<3, 1, 2>>) \div Len(<<>>))), Cardinality((UNION {(2 .. 1), (0 \cup {})}))})
 ====
 
 (*--- recorded

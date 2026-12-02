@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02669 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE) EXCEPT ![(CHOOSE b4215 \in ((SUBSET {1} \cup Nat) \cup {b4216 : b4216 \in 1..3}) : ([<<1, 2>> EXCEPT ![1] = b4215] = DOMAIN [x \in 1..2 |-> x]))] = (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0]).a \in ((2147483647 + 0) .. ([a |-> 1]).a))])
+Test == PrintT([(CHOOSE f \in [2..1 -> {0} \cup {1}] : TRUE) EXCEPT ![(CHOOSE b4215 \in (((SUBSET {1}) \cup Nat) \cup {b4216 : b4216 \in 1..3}) : ([<<1, 2>> EXCEPT ![1] = b4215] = (DOMAIN [x \in 1..2 |-> x])))] = (([[a |-> 1, b |-> TRUE] EXCEPT !.a = 0]).a \in ((2147483647 + 0) .. ([a |-> 1]).a))])
 ====
 
 (*--- recorded

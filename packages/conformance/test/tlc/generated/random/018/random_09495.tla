@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09495 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~(SortSeq(<<1, 2>>, LAMBDA p, q : p < q) = ([x \in 1..2 |-> x] @@ <<5, 6>>))) \div Cardinality((UNION {{x \in 1..3 : x > 1}, {2, 1, 3}} \cap (3 .. 2)))))
+Test == PrintT(((~(SortSeq(<<1, 2>>, LAMBDA p, q : p < q) = ([x \in 1..2 |-> x] @@ <<5, 6>>))) \div Cardinality(((UNION {{x \in 1..3 : x > 1}, {2, 1, 3}}) \cap (3 .. 2)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09288 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (((2147483647 - 7) % ([a |-> 1]).a) :> ((<<5, 6>>)[7] - CASE FALSE -> 7 [] OTHER -> 2)))
+Test == PrintT((DOMAIN (((2147483647 - 7) % ([a |-> 1]).a) :> ((<<5, 6>>)[7] - CASE FALSE -> 7 [] OTHER -> 2))))
 ====
 
 (*--- recorded

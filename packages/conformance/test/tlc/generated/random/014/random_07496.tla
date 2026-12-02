@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07496 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(Head(SelectSeq(<<>>, LAMBDA e : e > 0)) \ {Cardinality({1}) : b11548 \in DOMAIN <<5, 6>>}), {b11549 \in {(-1), Cardinality(1..3)} : (\E b11550 \in UNION {{1}, Nat} : (<<>> = <<5, 6>>))}})
+Test == PrintT((UNION {(Head(SelectSeq(<<>>, LAMBDA e : e > 0)) \ {Cardinality({1}) : b11548 \in (DOMAIN <<5, 6>>)}), {b11549 \in {(-1), Cardinality(1..3)} : (\E b11550 \in (UNION {{1}, Nat}) : (<<>> = <<5, 6>>))}}))
 ====
 
 (*--- recorded

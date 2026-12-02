@@ -25,7 +25,7 @@ correct:
 ---- MODULE union_of_model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT(UNION mv)
+Test == PrintT(UNION (mv))
 ====
 
 (*--- recorded

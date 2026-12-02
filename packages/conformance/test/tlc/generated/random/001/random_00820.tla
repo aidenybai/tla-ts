@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00820 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality({b1345 \in DOMAIN (1 :> 2) : ({x \in 1..3 : x > 1} \subseteq SUBSET {1})}) .. (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)))
+Test == PrintT((Cardinality({b1345 \in (DOMAIN (1 :> 2)) : ({x \in 1..3 : x > 1} \subseteq (SUBSET {1}))}) .. (CHOOSE r \in [a : {1, 2} \ {1}] : TRUE)))
 ====
 
 (*--- recorded

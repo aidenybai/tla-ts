@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01447 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b2317 \in DOMAIN ([a |-> 1, b |-> TRUE] @@ <<5, 6>>) |-> Len(Tail(<<1>>))] EXCEPT ![(Cardinality(DOMAIN [x \in 1..2 |-> x]) - Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)))] = ((IF TRUE THEN 2 ELSE -1 * (2147483647 % 7)) + ((0 - 7) + Len(<<>>)))])
+Test == PrintT([[b2317 \in (DOMAIN ([a |-> 1, b |-> TRUE] @@ <<5, 6>>)) |-> Len(Tail(<<1>>))] EXCEPT ![(Cardinality((DOMAIN [x \in 1..2 |-> x])) - Len(SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q)))] = ((IF TRUE THEN 2 ELSE -1 * (2147483647 % 7)) + ((0 - 7) + Len(<<>>)))])
 ====
 
 (*--- recorded

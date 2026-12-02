@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08986 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(\A b13949 \in {(CHOOSE b13951 \in {2, 1, 3} : TRUE) : b13950 \in (SUBSET {1} \ {x \in 1..3 : x > 1})} : ((FALSE \/ FALSE) => (b13949 = 0)))))
+Test == PrintT((~(\A b13949 \in {(CHOOSE b13951 \in {2, 1, 3} : TRUE) : b13950 \in ((SUBSET {1}) \ {x \in 1..3 : x > 1})} : ((FALSE \/ FALSE) => (b13949 = 0)))))
 ====
 
 (*--- recorded

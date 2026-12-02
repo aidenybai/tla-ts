@@ -64,7 +64,7 @@ const ready = new Promise((resolve) => {
     result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
 });
-beforeAll(() => ready, 60_000);
+beforeAll(() => ready);
 
 const checkModules = (files: Record<string, string>, isModule = true, isCodeReturned = false) => {
   const directory = mkdtempSync(join(tmpdir(), "js-tla-modules-"));

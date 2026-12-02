@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08111 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + (CHOOSE b12536 \in DOMAIN <<5, 6>> : (\E b12537 \in b12536 : FALSE))] EXCEPT !.a = ([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = Head(<<>>)]).a])
+Test == PrintT([[(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + (CHOOSE b12536 \in (DOMAIN <<5, 6>>) : (\E b12537 \in b12536 : FALSE))] EXCEPT !.a = ([(CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) EXCEPT !.a = Head(<<>>)]).a])
 ====
 
 (*--- recorded

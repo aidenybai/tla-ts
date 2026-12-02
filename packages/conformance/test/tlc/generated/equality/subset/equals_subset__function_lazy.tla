@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_subset__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) = ([x \in Nat |-> x]))
+Test == PrintT(((SUBSET {1, 2})) = ([x \in Nat |-> x]))
 ====
 
 (*--- recorded
@@ -20,5 +20,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module equals_subset__function_lazy failed.
     Attempted to check equality of the set {{}, {1}, {2}, {1, 2}} with the value:
-    [x \in Nat |-> <expression line 14, col 50 to line 14, col 50 of module equals_subset__function_lazy>]
+    [x \in Nat |-> <expression line 14, col 52 to line 14, col 52 of module equals_subset__function_lazy>]
 ---*)

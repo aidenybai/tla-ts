@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05859 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[(CHOOSE b9041 \in {} : TRUE)]) .. (Cardinality(UNION {Nat, 3}) \div LET b9042 == Cardinality(SUBSET {1}) IN (b9042 - 2))))
+Test == PrintT(((-((CHOOSE f \in [{0} \cup {1} -> {1, 2} \cap {2}] : TRUE))[(CHOOSE b9041 \in {} : TRUE)]) .. (Cardinality((UNION {Nat, 3})) \div LET b9042 == Cardinality((SUBSET {1})) IN (b9042 - 2))))
 ====
 
 (*--- recorded

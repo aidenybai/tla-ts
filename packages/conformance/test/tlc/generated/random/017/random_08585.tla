@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08585 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([Append(((<<>> \o TRUE) \o Tail(<<>>)), Len(<<{1}, 1>>)) EXCEPT ![1] = IF (Cardinality(SUBSET {1}) = (CHOOSE r \in [a : {0} \cup {1}] : TRUE)) THEN Head(Append(<<1>>, 7)) ELSE Len(SortSeq(<<>>, LAMBDA p, q : p < q))])
+Test == PrintT([Append(((<<>> \o TRUE) \o Tail(<<>>)), Len(<<{1}, 1>>)) EXCEPT ![1] = IF (Cardinality((SUBSET {1})) = (CHOOSE r \in [a : {0} \cup {1}] : TRUE)) THEN Head(Append(<<1>>, 7)) ELSE Len(SortSeq(<<>>, LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

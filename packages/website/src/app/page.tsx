@@ -45,7 +45,7 @@ const Page = () => (
         <Section.Title>How it works</Section.Title>
         <ol className="flex list-decimal flex-col gap-1.5 pl-5 text-pretty marker:text-faint">
           <li>
-            Run <InlineCode>npx tla-ts [file].ts</InlineCode>
+            Run <InlineCode>npx tla [file].ts</InlineCode>
           </li>
           <li>TLA-ts converts it into TLA+ and formally checks every state</li>
           <li>Get any violations, with the steps that caused them</li>
@@ -70,7 +70,7 @@ const Page = () => (
           </Code.Actions>
         </Code.Root>
         <p className="text-pretty">
-          Or skip the install and run <InlineCode>npx tla-ts [file].ts</InlineCode> directly.
+          Or skip the install and run <InlineCode>npx tla [file].ts</InlineCode> directly.
         </p>
       </Section.Root>
       <Content sections={reference} />

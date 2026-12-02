@@ -11,13 +11,19 @@ export type TlapmResult =
   | { status: "trivial" }
   | { status: "failed"; reason: string };
 
+export interface TlapmHost {
+  environment: NodeJS.ProcessEnv;
+  temporaryDirectory: string;
+}
+
 interface TlapmOptions {
+  host?: TlapmHost;
   signal?: AbortSignal;
   onResult?: (id: number, result: TlapmResult) => void;
 }
 
-export const getTlapmPaths = () =>
-  (process.env.PATH ?? "")
+export const getTlapmPaths = (environment: NodeJS.ProcessEnv) =>
+  (environment.PATH ?? "")
     .split(path.delimiter)
     .map((directory) => path.join(directory, "tlapm"))
     .filter((tlapm) => fileSystem.existsSync(tlapm));
@@ -53,17 +59,20 @@ export const proveWithTlapm = async (
   modules: Map<string, string>,
   options: TlapmOptions,
 ) => {
-  const tlapm = getTlapmPaths()[0];
+  const environment = options.host?.environment ?? process.env;
+  const tlapm = getTlapmPaths(environment)[0];
   if (tlapm === undefined)
     throw new TlaUnsupportedError("The tlapm backend needs tlapm on your PATH.");
-  const directory = fileSystem.mkdtempSync(path.join(operatingSystem.tmpdir(), "tla-ts-"));
+  const directory = fileSystem.mkdtempSync(
+    path.join(options.host?.temporaryDirectory ?? operatingSystem.tmpdir(), "tla-ts-"),
+  );
   for (const [moduleName, source] of modules)
     fileSystem.writeFileSync(path.join(directory, `${moduleName}.tla`), source);
   const results = new Map<number, TlapmResult>();
   const child = childProcess.spawn(
     tlapm,
     ["--toolbox", "0", "0", "--cache-dir", path.join(directory, ".tlacache"), `${name}.tla`],
-    { cwd: directory, stdio: ["ignore", "ignore", "pipe"] },
+    { cwd: directory, env: environment, stdio: ["ignore", "ignore", "pipe"] },
   );
   const kill = () => child.kill();
   options.signal?.addEventListener("abort", kill);

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_subset__function ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (SUBSET {1, 2}), g : ([x \in {1, 2} |-> x * 2])])
+Test == PrintT([f : ((SUBSET {1, 2})), g : ([x \in {1, 2} |-> x * 2])])
 ====
 
 (*--- recorded

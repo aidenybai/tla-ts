@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06557 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b10078 \in DOMAIN (2 :> 2) |-> (([x \in 1..2 |-> x])[b10078] % Cardinality({1}))] EXCEPT ![(Head((3 .. -1)) % Tail(<<3, 0>>))] = Len(Tail(Append(<<>>, 1)))])
+Test == PrintT([[b10078 \in (DOMAIN (2 :> 2)) |-> (([x \in 1..2 |-> x])[b10078] % Cardinality({1}))] EXCEPT ![(Head((3 .. -1)) % Tail(<<3, 0>>))] = Len(Tail(Append(<<>>, 1)))])
 ====
 
 (*--- recorded

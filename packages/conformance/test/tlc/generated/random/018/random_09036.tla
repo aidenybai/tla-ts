@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09036 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(DOMAIN (CHOOSE f \in [{1} -> 1..2] : TRUE) \subseteq [b14033 \in ({x \in 1..3 : x > 1} \cap 2147483647) |-> LET b14034 == 0 IN 2147483647])))
+Test == PrintT((~((DOMAIN (CHOOSE f \in [{1} -> 1..2] : TRUE)) \subseteq [b14033 \in ({x \in 1..3 : x > 1} \cap 2147483647) |-> LET b14034 == 0 IN 2147483647])))
 ====
 
 (*--- recorded

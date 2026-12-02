@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE function_set_nat__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(Nat) -> (SUBSET {1, 2})])
+Test == PrintT([(Nat) -> ((SUBSET {1, 2}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02871 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(Head(Tail(<<1>>)) + ((0 - [a |-> 1, b |-> TRUE]) + (TRUE + 1))), Cardinality(({-1 : b4548 \in 3} \cap UNION {{1, 2}, {x \in 1..3 : x > 1}}))})
+Test == PrintT({(Head(Tail(<<1>>)) + ((0 - [a |-> 1, b |-> TRUE]) + (TRUE + 1))), Cardinality(({-1 : b4548 \in 3} \cap (UNION {{1, 2}, {x \in 1..3 : x > 1}})))})
 ====
 
 (*--- recorded

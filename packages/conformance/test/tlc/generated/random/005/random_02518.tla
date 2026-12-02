@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02518 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) @@ (<<5, 6>> :> 0)) \cap ({b3972 : b3972 \in {}} \cup (SUBSET {1} \ {x \in 1..3 : x > 1}))) \cap {(IF FALSE THEN -1 ELSE 7 + IF FALSE THEN 2147483647 ELSE -1), (LET b3973 == 0 IN 3 * (7 - 0))}))
+Test == PrintT(((((CHOOSE f \in [{1, 2} -> {1, 2} \ {1}] : TRUE) @@ (<<5, 6>> :> 0)) \cap ({b3972 : b3972 \in {}} \cup ((SUBSET {1}) \ {x \in 1..3 : x > 1}))) \cap {(IF FALSE THEN -1 ELSE 7 + IF FALSE THEN 2147483647 ELSE -1), (LET b3973 == 0 IN 3 * (7 - 0))}))
 ====
 
 (*--- recorded

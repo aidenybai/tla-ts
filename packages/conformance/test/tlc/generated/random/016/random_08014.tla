@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08014 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {(SUBSET {1} \ <<5, 6>>), UNION {Nat, {1}}} \cap ({2147483647, 2} \cap UNION {2..1, SUBSET {1}})) \cup (((7 % [x \in 1..2 |-> x]) \div (~TRUE)) .. IF ([a |-> 1] = TRUE) THEN (<<1, 2>>)[3] ELSE (7 \div 3))))
+Test == PrintT((((UNION {((SUBSET {1}) \ <<5, 6>>), (UNION {Nat, {1}})}) \cap ({2147483647, 2} \cap (UNION {2..1, (SUBSET {1})}))) \cup (((7 % [x \in 1..2 |-> x]) \div (~TRUE)) .. IF ([a |-> 1] = TRUE) THEN (<<1, 2>>)[3] ELSE (7 \div 3))))
 ====
 
 (*--- recorded

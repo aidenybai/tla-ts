@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02559 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((({2, 1, 3} \ {1, 2}) \cap (2..1 \cup Nat)) \cup (DOMAIN [x \in 1..2 |-> x] \cap (2..1 \cap (1 :> 2)))) \subseteq (SelectSeq((<<1>> \o <<1>>), LAMBDA e : e > 0) \cap ((<<3, 1, 2>> \o <<1, 2>>) .. (2147483647 \div 2)))))
+Test == PrintT((((({2, 1, 3} \ {1, 2}) \cap (2..1 \cup Nat)) \cup ((DOMAIN [x \in 1..2 |-> x]) \cap (2..1 \cap (1 :> 2)))) \subseteq (SelectSeq((<<1>> \o <<1>>), LAMBDA e : e > 0) \cap ((<<3, 1, 2>> \o <<1, 2>>) .. (2147483647 \div 2)))))
 ====
 
 (*--- recorded

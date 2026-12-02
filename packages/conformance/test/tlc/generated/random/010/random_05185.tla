@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05185 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(Len(SubSeq(<<1>>, 7, 0)) .. CASE (\A b8043 \in SUBSET {1} : TRUE) -> (7 - 0) [] OTHER -> (1 - -1)), (CASE (FALSE => TRUE) -> (0 - <<5, 6>>) [] OTHER -> CASE FALSE -> 0 [] OTHER -> 3 .. Cardinality(({2, 1, 3} \cap Nat)))})
+Test == PrintT((UNION {(Len(SubSeq(<<1>>, 7, 0)) .. CASE (\A b8043 \in (SUBSET {1}) : TRUE) -> (7 - 0) [] OTHER -> (1 - -1)), (CASE (FALSE => TRUE) -> (0 - <<5, 6>>) [] OTHER -> CASE FALSE -> 0 [] OTHER -> 3 .. Cardinality(({2, 1, 3} \cap Nat)))}))
 ====
 
 (*--- recorded

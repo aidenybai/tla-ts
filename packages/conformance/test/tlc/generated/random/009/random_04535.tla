@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04535 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(<<Head([<<3, 1, 2>> EXCEPT ![1] = 7]), ((2 - 3) % ([x \in 1..2 |-> x])[0])>>, CASE ((FALSE <=> FALSE) <=> (TRUE <=> FALSE)) -> DOMAIN (2 :> 2147483647) [] OTHER -> (CHOOSE b7117 \in {b7118 \in Nat : TRUE} : (FALSE => TRUE))))
+Test == PrintT(Append(<<Head([<<3, 1, 2>> EXCEPT ![1] = 7]), ((2 - 3) % ([x \in 1..2 |-> x])[0])>>, CASE ((FALSE <=> FALSE) <=> (TRUE <=> FALSE)) -> (DOMAIN (2 :> 2147483647)) [] OTHER -> (CHOOSE b7117 \in {b7118 \in Nat : TRUE} : (FALSE => TRUE))))
 ====
 
 (*--- recorded

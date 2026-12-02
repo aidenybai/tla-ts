@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01854 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CASE (TRUE /\ FALSE) -> (-1) [] OTHER -> [a |-> 1, b |-> FALSE] \div CASE (TRUE \/ FALSE) -> Cardinality(1..3) [] OTHER -> Head(<<1, 2>>)), b |-> (((Nat \cap 1..3) \subseteq UNION {FALSE, {2, 1, 3}}) <=> (\E b2928 \in UNION {<<5, 6>>, 2..1} : (FALSE <=> TRUE)))])
+Test == PrintT([a |-> (CASE (TRUE /\ FALSE) -> (-1) [] OTHER -> [a |-> 1, b |-> FALSE] \div CASE (TRUE \/ FALSE) -> Cardinality(1..3) [] OTHER -> Head(<<1, 2>>)), b |-> (((Nat \cap 1..3) \subseteq (UNION {FALSE, {2, 1, 3}})) <=> (\E b2928 \in (UNION {<<5, 6>>, 2..1}) : (FALSE <=> TRUE)))])
 ====
 
 (*--- recorded

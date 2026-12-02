@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09442 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(Head(<<1, 1>>) :> (CASE TRUE -> 7 [] OTHER -> 2147483647 - ([a |-> 1] % -1))), {((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a : b14654 \in DOMAIN [b14655 \in 2..1 |-> -1]}})
+Test == PrintT((UNION {(Head(<<1, 1>>) :> (CASE TRUE -> 7 [] OTHER -> 2147483647 - ([a |-> 1] % -1))), {((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a : b14654 \in (DOMAIN [b14655 \in 2..1 |-> -1])}}))
 ====
 
 (*--- recorded

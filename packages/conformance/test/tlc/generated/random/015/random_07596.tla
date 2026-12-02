@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07596 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> Len((~FALSE)), b |-> (Cardinality(1..3) \in UNION {{1}, {x \in 1..3 : x > 1}})] EXCEPT !.a = @ + ([b11687 \in UNION {2..1, {x \in 1..3 : x > 1}} |-> (3 * b11687)])[({b11688 : b11688 \in {}} + DOMAIN (1 :> 2))]])
+Test == PrintT([[a |-> Len((~FALSE)), b |-> (Cardinality(1..3) \in (UNION {{1}, {x \in 1..3 : x > 1}}))] EXCEPT !.a = @ + ([b11687 \in (UNION {2..1, {x \in 1..3 : x > 1}}) |-> (3 * b11687)])[({b11688 : b11688 \in {}} + (DOMAIN (1 :> 2)))]])
 ====
 
 (*--- recorded

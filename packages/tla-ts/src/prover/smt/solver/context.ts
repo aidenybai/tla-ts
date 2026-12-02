@@ -62,7 +62,12 @@ import { mkModel } from "./model-generator";
 import { TheoryRecfun } from "./theory-recfun";
 import type { GeneratedModel } from "./model-generator";
 import type { ProtoModel } from "./proto-model";
-import { DefaultQuantifierManager } from "./quantifier-manager";
+import {
+  CHECK_MODEL_UNKNOWN,
+  CHECK_MODEL_SAT,
+  CHECK_MODEL_RESTART,
+  DefaultQuantifierManager,
+} from "./quantifier-manager";
 import type { Theory } from "./theory";
 import { FC_CONTINUE, FC_DONE, FC_GIVEUP } from "./theory";
 import { TheoryArray } from "./theory-array";
@@ -97,6 +102,7 @@ import {
   type SmtSetup,
 } from "./smt-setup";
 import type { KernelParams } from "./solver";
+import { getPresent } from "../../../get-present";
 
 const ACTIVITY_LIMIT = 1e100;
 const INV_ACTIVITY_LIMIT = 1e-100;
@@ -113,10 +119,6 @@ const OLD_CLAUSE_RELEVANCY = 6;
 const RESTART_AGILITY_THRESHOLD = 0.18;
 
 export const MBQI_MAX_ITERATIONS = 1000;
-
-export const CHECK_MODEL_SAT = 0;
-export const CHECK_MODEL_UNKNOWN = 1;
-export const CHECK_MODEL_RESTART = 2;
 
 const FAILURE_OK = 0;
 const FAILURE_THEORY = 1;
@@ -293,6 +295,13 @@ export class Context extends Internalizer {
     };
   }
 
+  mkFresh(params: SmtParams) {
+    const fresh = new Context(this.manager, params);
+    fresh.config = { ...this.config, relevancyLevel: params.relevancyLevel };
+    for (const theory of this.theories) fresh.registerFamily(theory.id);
+    return fresh;
+  }
+
   release(asserted: AssertedFormulas) {
     const manager = this.manager;
     const state = this.modelState;
@@ -406,7 +415,7 @@ export class Context extends Internalizer {
 
   registerFamily(family: number) {
     if (this.getTheory(family) !== undefined) return;
-    const theory = THEORY_MAKERS.get(family)!(this);
+    const theory = getPresent(THEORY_MAKERS.get(family))(this);
     if (theory instanceof TheoryLra) this.arith = theory;
     this.theories.push(theory);
     this.theoryByFamily[theory.id] = theory;
@@ -498,7 +507,7 @@ export class Context extends Internalizer {
           data[first] = data[first + 1];
           data[first + 1] = notLiteral;
         }
-        const firstLiteral = data[first] as Literal;
+        const firstLiteral: Literal = data[first];
         const firstValue = this.assignment[firstLiteral];
         if (firstValue === L_TRUE) {
           list[kept++] = clause;
@@ -507,7 +516,7 @@ export class Context extends Internalizer {
         let isFound = false;
         const end = first + data[clause];
         for (let position = first + 2; position < end; position++) {
-          const candidate = data[position] as Literal;
+          const candidate: Literal = data[position];
           if (this.assignment[candidate] !== L_FALSE) {
             this.addWatch(negate(candidate), clause);
             data[first + 1] = candidate;
@@ -1956,7 +1965,7 @@ export class Context extends Internalizer {
       }
     return cliques.cliques2(literals).map((mutex) =>
       mutex.map((index) => {
-        const literal = index as Literal;
+        const literal: Literal = index;
         if (literal === this.trueLiteral) return manager.trueExpr;
         if (literal === this.falseLiteral) return manager.falseExpr;
         const atom = this.boolVar2Expr[getVar(literal)];

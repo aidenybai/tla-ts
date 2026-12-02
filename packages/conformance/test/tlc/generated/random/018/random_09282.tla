@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09282 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Head(SubSeq(Tail(<<1, 2>>), CASE FALSE -> 3 [] OTHER -> 2, Head(<<3, 1, 2>>))) \in [[[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = (-0)] EXCEPT !.a = @ + (CHOOSE b14407 \in (\A b14408 \in SUBSET {1} : FALSE) : (FALSE => FALSE))]))
+Test == PrintT((Head(SubSeq(Tail(<<1, 2>>), CASE FALSE -> 3 [] OTHER -> 2, Head(<<3, 1, 2>>))) \in [[[[a |-> 1] EXCEPT !.a = 1] EXCEPT !.a = (-0)] EXCEPT !.a = @ + (CHOOSE b14407 \in (\A b14408 \in (SUBSET {1}) : FALSE) : (FALSE => FALSE))]))
 ====
 
 (*--- recorded

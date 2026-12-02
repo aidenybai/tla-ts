@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07038 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[[[a |-> 1] EXCEPT !.a = 0] EXCEPT !.a = @ + (-1 + 2147483647)] EXCEPT !.a = @ + Cardinality((1..3 \ SUBSET {1}))] = [[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = IF TRUE THEN 7 ELSE 0] EXCEPT !.a = @ + IF (3 < 2147483647) THEN LET b10792 == 1 IN 2147483647 ELSE (CHOOSE b10793 \in {2, 1, 3} : TRUE)]))
+Test == PrintT(([[[[a |-> 1] EXCEPT !.a = 0] EXCEPT !.a = @ + (-1 + 2147483647)] EXCEPT !.a = @ + Cardinality((1..3 \ (SUBSET {1})))] = [[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = IF TRUE THEN 7 ELSE 0] EXCEPT !.a = @ + IF (3 < 2147483647) THEN LET b10792 == 1 IN 2147483647 ELSE (CHOOSE b10793 \in {2, 1, 3} : TRUE)]))
 ====
 
 (*--- recorded

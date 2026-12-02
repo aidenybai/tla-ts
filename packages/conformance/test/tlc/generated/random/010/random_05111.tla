@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05111 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + Len(Tail(SUBSET {1}))] EXCEPT !.a = @ + (((0 :> 1) @@ <<7, 1>>))[(([a |-> 1]).a * LET b7949 == 7 IN b7949)]])
+Test == PrintT([[(CHOOSE r \in [a : {1}] : TRUE) EXCEPT !.a = @ + Len(Tail((SUBSET {1})))] EXCEPT !.a = @ + (((0 :> 1) @@ <<7, 1>>))[(([a |-> 1]).a * LET b7949 == 7 IN b7949)]])
 ====
 
 (*--- recorded

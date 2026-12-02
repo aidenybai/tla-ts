@@ -614,14 +614,16 @@ const hasClosure = (node: ts.Node): boolean =>
   ts.isClassLike(node) ||
   (ts.forEachChild(node, (child) => (hasClosure(child) ? true : undefined)) ?? false);
 
-const isAnonymousFunctionDefinition = (node: ts.Expression): boolean => {
-  const inner = ts.isParenthesizedExpression(node) ? node.expression : node;
-  if (ts.isParenthesizedExpression(node)) return isAnonymousFunctionDefinition(inner);
-  return (
-    ((ts.isFunctionExpression(inner) || ts.isClassExpression(inner)) && inner.name === undefined) ||
-    ts.isArrowFunction(inner)
-  );
-};
+const isAnonymousFunction = (
+  node: ts.Expression,
+): node is ts.ArrowFunction | ts.ClassExpression | ts.FunctionExpression =>
+  ((ts.isFunctionExpression(node) || ts.isClassExpression(node)) && node.name === undefined) ||
+  ts.isArrowFunction(node);
+
+const isAnonymousFunctionDefinition = (node: ts.Expression): boolean =>
+  ts.isParenthesizedExpression(node)
+    ? isAnonymousFunctionDefinition(node.expression)
+    : isAnonymousFunction(node);
 
 const getLiteralKey = (name: ts.PropertyName) => {
   if (ts.isIdentifier(name) || ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name))
@@ -1329,10 +1331,9 @@ export const specialize = (
         })()
       : value(node.argumentExpression, scope);
     if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
+      const propertyName = ts.isPropertyAccessExpression(node) ? node.name.text : "";
       const keyCode: Code =
-        key === undefined
-          ? (state) => apply("Ok", [state, getStr((node as ts.PropertyAccessExpression).name.text)])
-          : key;
+        key === undefined ? (state) => apply("Ok", [state, getStr(propertyName)]) : key;
       return defineCode(
         "Super",
         letIn(
@@ -1557,10 +1558,10 @@ export const specialize = (
 
   const named = (node: ts.Expression, scope: Scope, name: Operand): Code => {
     if (ts.isParenthesizedExpression(node)) return named(node.expression, scope, name);
-    if (!isAnonymousFunctionDefinition(node)) return value(node, scope);
+    if (!isAnonymousFunction(node)) return value(node, scope);
     const make = ts.isClassExpression(node)
       ? classDefinition(node, undefined)
-      : functionExpression(node as ts.FunctionExpression | ts.ArrowFunction, scope);
+      : functionExpression(node, scope);
     return (state, context) => make(state, context, name);
   };
 
@@ -1813,16 +1814,19 @@ export const specialize = (
   };
 
   const getTarget = (node: ts.Expression) => {
-    const target =
+    const assignment =
       ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
-        ? node.left
-        : node;
-    const initializer = target === node ? undefined : (node as ts.BinaryExpression).right;
+        ? node
+        : undefined;
+    const target = assignment === undefined ? node : assignment.left;
     const inner = ts.isParenthesizedExpression(target) ? target.expression : target;
     return {
       target,
-      initializer,
-      isPattern: ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner),
+      initializer: assignment?.right,
+      pattern:
+        ts.isObjectLiteralExpression(inner) || ts.isArrayLiteralExpression(inner)
+          ? inner
+          : undefined,
       inner,
     };
   };
@@ -1833,7 +1837,7 @@ export const specialize = (
   ): PatternCode => {
     const strict = scope.isStrict;
     const evaluateTarget = (target: ReturnType<typeof getTarget>): Code =>
-      target.isPattern
+      target.pattern !== undefined
         ? (current) => apply("Ok", [current, "Empty"])
         : reference(target.target, scope);
     const assign = (
@@ -1842,11 +1846,8 @@ export const specialize = (
       innerRef: Operand,
       assigned: Operand,
     ) =>
-      target.isPattern
-        ? destructuring(
-            target.inner as ts.ObjectLiteralExpression | ts.ArrayLiteralExpression,
-            scope,
-          )(state, "ctx", assigned)
+      target.pattern !== undefined
+        ? destructuring(target.pattern, scope)(state, "ctx", assigned)
         : apply("PutValue", [state, innerRef, assigned]);
     const steps: Step[] = [];
     let last: Operand;
@@ -4686,7 +4687,8 @@ export const specialize = (
         : apply(runs[defaultIndex], ["s", "ctx", "Undefined"]);
     for (let position = order.length - 1; position >= 0; position--) {
       const index = order[position];
-      const clause = clauses[index] as ts.CaseClause;
+      const clause = clauses[index];
+      if (!ts.isCaseClause(clause)) continue;
       const selector = value(clause.expression, scope);
       const rest = define("CaseSearch", ["s", "ctx", "input"], search);
       search = checked(
@@ -5405,9 +5407,9 @@ export const specialize = (
     (number) => bodies[number - 1]("s", "ctx"),
     "tla-ts can't run a generator the program doesn't define",
   );
-  codes.forEach((code) => {
+  for (const code of codes) {
     if (code.definition !== undefined) addDefinition(code.definition);
-  });
+  }
   defineDispatch(
     "LoopIteration",
     ["s", "ctx", "loop", "v"],
@@ -5416,13 +5418,13 @@ export const specialize = (
     (id) => apply(`Loop${id}`, ["s", "ctx", "loop", "v"]),
     "tla-ts can't run a loop the program doesn't have",
   );
-  loops.forEach((current) => {
+  for (const current of loops) {
     if (current.body !== undefined) {
       addDefinition(
         defineOperator(`Loop${current.id}`, ["s", "ctx", "loop", "v"], onLine(current.body, 2)),
       );
     }
-  });
+  }
   defineDispatch(
     "ModuleNode",
     ["id"],

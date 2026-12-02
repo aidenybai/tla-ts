@@ -210,6 +210,19 @@ export class TlaStoreLimitError extends TlaError {
 
 export class TlaUncodedError extends TlaEvaluationError {}
 
+export class TlaHeadedError extends TlaEvaluationError {
+  messageCode: number;
+  headline: string;
+  inner: TlaEvaluationError;
+
+  constructor(messageCode: number, headline: string, inner: TlaEvaluationError) {
+    super(`${headline}\n${inner.message}`, inner);
+    this.messageCode = messageCode;
+    this.headline = headline;
+    this.inner = inner;
+  }
+}
+
 export class TlaBoundValueError extends TlaEvaluationError {}
 
 export class TlaIncompleteSuccessorError extends TlaEvaluationError {

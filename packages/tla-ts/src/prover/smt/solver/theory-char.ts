@@ -19,6 +19,7 @@ import { type Literal, mkLiteral, negate } from "./literal";
 import type { ProtoModel } from "./proto-model";
 import { isSkolemOf, mkSkolem } from "./seq-decl-plugin";
 import { FC_CONTINUE, FC_DONE, Theory } from "./theory";
+import { getPresent } from "../../../get-present";
 
 const BITS2CHAR = "bits2char";
 const NO_VALUE = -1;
@@ -67,7 +68,7 @@ export class TheoryChar extends Theory {
     const manager = this.manager;
     for (const arg of manager.getArgs(term)) this.mkVar(this.ensureEnodeOf(arg));
     const node = context.isEInternalized(term)
-      ? context.getEnode(term)!
+      ? getPresent(context.getEnode(term))
       : context.mkEnode(term, false, manager.isBool(term), true);
     const thVar = this.mkVar(node);
     const code = manager.getChar(term);
@@ -123,8 +124,8 @@ export class TheoryChar extends Theory {
   private internalizeLe(literal: Literal, term: number) {
     const context = this.context;
     const manager = this.manager;
-    const first = context.getEnode(manager.getArg(term, 0))!.getThVar(this.id);
-    const second = context.getEnode(manager.getArg(term, 1))!.getThVar(this.id);
+    const first = getPresent(context.getEnode(manager.getArg(term, 0))).getThVar(this.id);
+    const second = getPresent(context.getEnode(manager.getArg(term, 1))).getThVar(this.id);
     this.initBits(first);
     this.initBits(second);
     const le = this.mkLiteralOf(this.bitBlaster.mkUle(this.ebits[first], this.ebits[second]));
@@ -138,7 +139,7 @@ export class TheoryChar extends Theory {
     const manager = this.manager;
     const zero = this.ensureEnodeOf(manager.mkChar(48));
     const nine = this.ensureEnodeOf(manager.mkChar(57));
-    const thVar = context.getEnode(manager.getArg(term, 0))!.getThVar(this.id);
+    const thVar = getPresent(context.getEnode(manager.getArg(term, 0))).getThVar(this.id);
     const zeroVar = zero.getThVar(this.id);
     const nineVar = nine.getThVar(this.id);
     this.initBits(thVar);
@@ -213,7 +214,7 @@ export class TheoryChar extends Theory {
   private newChar2int(thVar: number, char: number) {
     const context = this.context;
     const manager = this.manager;
-    const charVar = context.getEnode(char)!.getThVar(this.id);
+    const charVar = getPresent(context.getEnode(char)).getThVar(this.id);
     this.initBits(charVar);
     const sum = this.ebits[charVar].map((bit, position) => {
       const thenValue = manager.mkNumeral(BigInt(1 << position));

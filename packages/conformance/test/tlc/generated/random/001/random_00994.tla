@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00994 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([a |-> 2, b |-> FALSE]).a = (Cardinality(Nat) - IF TRUE THEN (1 :> 2) ELSE 2)) => ((~({1} = {x \in 1..3 : x > 1})) => ((2147483647 % 3) \in ({1, 2} \cup SUBSET {1})))))
+Test == PrintT(((([a |-> 2, b |-> FALSE]).a = (Cardinality(Nat) - IF TRUE THEN (1 :> 2) ELSE 2)) => ((~({1} = {x \in 1..3 : x > 1})) => ((2147483647 % 3) \in ({1, 2} \cup (SUBSET {1}))))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03416 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b5422 \in ((UNION {1..3, 1..3} \cap (SUBSET {1} \ {2, 1, 3})) \cap {Len(<<1>>), IF TRUE THEN 0 ELSE 2}) |-> (([b5423 \in {1} |-> b5422] @@ [<<5, 6>> EXCEPT ![b5422] = b5422]))[Head(<<b5422, b5422>>)]])
+Test == PrintT([b5422 \in (((UNION {1..3, 1..3}) \cap ((SUBSET {1}) \ {2, 1, 3})) \cap {Len(<<1>>), IF TRUE THEN 0 ELSE 2}) |-> (([b5423 \in {1} |-> b5422] @@ [<<5, 6>> EXCEPT ![b5422] = b5422]))[Head(<<b5422, b5422>>)]])
 ====
 
 (*--- recorded

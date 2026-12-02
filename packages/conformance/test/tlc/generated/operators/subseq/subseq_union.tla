@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseq_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(UNION {{1}, {2}}, 1, 1))
+Test == PrintT(SubSeq((UNION {{1}, {2}}), 1, 1))
 ====
 
 (*--- recorded

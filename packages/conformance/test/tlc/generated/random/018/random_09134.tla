@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09134 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({b14180 \in ({1, 2} \cup 2..1) : (\E b14181 \in 2..1 : TRUE)} \cap {(2147483647 * 0), (7 + -1)}), {b14182 \in {([a |-> 1, b |-> TRUE]).a, (3 - 0)} : (\E b14183 \in ({} \cup {x \in 1..3 : x > 1}) : (0 = 1..3))}})
+Test == PrintT((UNION {({b14180 \in ({1, 2} \cup 2..1) : (\E b14181 \in 2..1 : TRUE)} \cap {(2147483647 * 0), (7 + -1)}), {b14182 \in {([a |-> 1, b |-> TRUE]).a, (3 - 0)} : (\E b14183 \in ({} \cup {x \in 1..3 : x > 1}) : (0 = 1..3))}}))
 ====
 
 (*--- recorded

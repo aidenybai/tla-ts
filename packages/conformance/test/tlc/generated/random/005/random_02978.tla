@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02978 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head(SubSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), (0 \div -1), (-1 + FALSE))), CASE ([<<5, 6>> EXCEPT ![0] = 1] = ([a |-> 1]).a) -> LET b4729 == (CHOOSE b4730 \in SUBSET {1} : FALSE) IN ([x \in 1..2 |-> x])[b4729] [] OTHER -> (Cardinality(Nat) + (1 * 3))})
+Test == PrintT({Head(SubSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), (0 \div -1), (-1 + FALSE))), CASE ([<<5, 6>> EXCEPT ![0] = 1] = ([a |-> 1]).a) -> LET b4729 == (CHOOSE b4730 \in (SUBSET {1}) : FALSE) IN ([x \in 1..2 |-> x])[b4729] [] OTHER -> (Cardinality(Nat) + (1 * 3))})
 ====
 
 (*--- recorded

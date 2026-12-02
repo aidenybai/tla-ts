@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02690 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (7 * 3)] :> ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))[(-1 % -1)]))[IF ((-1 \div -1) \in UNION {Nat, SUBSET {1}}) THEN LET b4258 == IF TRUE THEN 2147483647 ELSE 2 IN (<<3, 1, 2>> - b4258) ELSE ((1 - 0) + (<<1, 2>> = <<5, 6>>))])
+Test == PrintT((([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = (7 * 3)] :> ((CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))[(-1 % -1)]))[IF ((-1 \div -1) \in (UNION {Nat, (SUBSET {1})})) THEN LET b4258 == IF TRUE THEN 2147483647 ELSE 2 IN (<<3, 1, 2>> - b4258) ELSE ((1 - 0) + (<<1, 2>> = <<5, 6>>))])
 ====
 
 (*--- recorded

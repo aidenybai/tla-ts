@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04589 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[IF ({1} = {x \in 1..3 : x > 1}) THEN DOMAIN <<5, 6>> ELSE ([a |-> 1, b |-> TRUE]).a EXCEPT !.a = (CHOOSE b7192 \in (2147483647 .. 3) : {b7192, 1})] EXCEPT !.a = @ + ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a])
+Test == PrintT([[IF ({1} = {x \in 1..3 : x > 1}) THEN (DOMAIN <<5, 6>>) ELSE ([a |-> 1, b |-> TRUE]).a EXCEPT !.a = (CHOOSE b7192 \in (2147483647 .. 3) : {b7192, 1})] EXCEPT !.a = @ + ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)).a])
 ====
 
 (*--- recorded

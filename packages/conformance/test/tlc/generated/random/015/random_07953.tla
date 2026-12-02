@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07953 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> (UNION {{2, 1, 3}, {1, 2}} = (2147483647 .. 1)), b |-> (({1, 2} = 3) /\ (1..3 = {}))] EXCEPT !.a = Head([[<<1, 2>> EXCEPT ![1] = -1] EXCEPT ![1] = (TRUE * 3)])])
+Test == PrintT([[a |-> ((UNION {{2, 1, 3}, {1, 2}}) = (2147483647 .. 1)), b |-> (({1, 2} = 3) /\ (1..3 = {}))] EXCEPT !.a = Head([[<<1, 2>> EXCEPT ![1] = -1] EXCEPT ![1] = (TRUE * 3)])])
 ====
 
 (*--- recorded

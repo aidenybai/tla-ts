@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09214 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head([{x \in 1..3 : x > 1} EXCEPT ![1] = 7]) :> (CHOOSE b14302 \in UNION {{x \in 1..3 : x > 1}, 1..3} : (b14302 = -1))) @@ (CHOOSE f \in [{} -> {1}] : TRUE)))
+Test == PrintT(((Head([{x \in 1..3 : x > 1} EXCEPT ![1] = 7]) :> (CHOOSE b14302 \in (UNION {{x \in 1..3 : x > 1}, 1..3}) : (b14302 = -1))) @@ (CHOOSE f \in [{} -> {1}] : TRUE)))
 ====
 
 (*--- recorded

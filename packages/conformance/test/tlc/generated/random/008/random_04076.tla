@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04076 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SubSeq(SortSeq(<<(7 * 2), (-2147483647)>>, LAMBDA p, q : p < q), ((-(2 - 7)) * (Cardinality({2, 1, 3}) \div DOMAIN [x \in Nat |-> x + 1])), (-SubSeq((1 .. FALSE), (<<1>> * 7), ([a |-> 1]).a))))
+Test == PrintT(SubSeq(SortSeq(<<(7 * 2), (-2147483647)>>, LAMBDA p, q : p < q), ((-(2 - 7)) * (Cardinality({2, 1, 3}) \div (DOMAIN [x \in Nat |-> x + 1]))), (-SubSeq((1 .. FALSE), (<<1>> * 7), ([a |-> 1]).a))))
 ====
 
 (*--- recorded

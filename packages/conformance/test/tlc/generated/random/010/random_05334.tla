@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05334 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(({CASE FALSE -> b8247 [] OTHER -> b8247 : b8247 \in DOMAIN (1 :> 2)} \cup ({b8248 : b8248 \in 2..1} \cup UNION {{x \in 1..3 : x > 1}, {2, 1, 3}}))))
+Test == PrintT(Tail(({CASE FALSE -> b8247 [] OTHER -> b8247 : b8247 \in (DOMAIN (1 :> 2))} \cup ({b8248 : b8248 \in 2..1} \cup (UNION {{x \in 1..3 : x > 1}, {2, 1, 3}})))))
 ====
 
 (*--- recorded

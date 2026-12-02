@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08658 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b13399 \in ((CHOOSE b13400 \in {b13401 \in 1..3 : TRUE} : (\A b13402 \in {2, 1, 3} : FALSE)) .. ([(1 :> 2) EXCEPT ![2] = 3])[Len(SUBSET {1})]) : (Len(Append(<<3, 1, 2>>, -1)) = (([x \in Nat |-> x + 1] @@ (1 :> 2)))[(\E b13403 \in {1, 2} : FALSE)])})
+Test == PrintT({b13399 \in ((CHOOSE b13400 \in {b13401 \in 1..3 : TRUE} : (\A b13402 \in {2, 1, 3} : FALSE)) .. ([(1 :> 2) EXCEPT ![2] = 3])[Len((SUBSET {1}))]) : (Len(Append(<<3, 1, 2>>, -1)) = (([x \in Nat |-> x + 1] @@ (1 :> 2)))[(\E b13403 \in {1, 2} : FALSE)])})
 ====
 
 (*--- recorded

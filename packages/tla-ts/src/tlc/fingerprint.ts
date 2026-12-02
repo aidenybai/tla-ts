@@ -148,10 +148,6 @@ const POLYNOMIALS = [
   0x91f5a5fa9c5515a5n,
 ];
 
-let selectedPolynomial = POLYNOMIALS[0];
-
-export const getFingerprintPolynomial = () => selectedPolynomial;
-
 const SLICE_HIGH_0 = new Int32Array(256);
 const SLICE_HIGH_1 = new Int32Array(256);
 const SLICE_HIGH_2 = new Int32Array(256);
@@ -160,10 +156,12 @@ const SLICE_LOW_0 = new Int32Array(256);
 const SLICE_LOW_1 = new Int32Array(256);
 const SLICE_LOW_2 = new Int32Array(256);
 const SLICE_LOW_3 = new Int32Array(256);
-let initialHigh = 0;
-let initialLow = 0;
+const POLYNOMIAL_BYTE = 0x80;
 let high = 0;
 let low = 0;
+
+export const getFingerprintPolynomial = () =>
+  (BigInt(SLICE_HIGH_0[POLYNOMIAL_BYTE] >>> 0) << 32n) | BigInt(SLICE_LOW_0[POLYNOMIAL_BYTE] >>> 0);
 
 const extendByte = (byte: number) => {
   const index = (byte ^ low) & 0xff;
@@ -173,7 +171,6 @@ const extendByte = (byte: number) => {
 
 export const setFingerprintPolynomial = (index: number) => {
   const polynomial = POLYNOMIALS[index];
-  selectedPolynomial = polynomial;
   const powers: bigint[] = [];
   for (let power = 1n << 63n; powers.length < 72;) {
     powers.push(power);
@@ -200,8 +197,6 @@ export const setFingerprintPolynomial = (index: number) => {
       highs[zeros][byte] = (previousHigh[byte] >>> 8) ^ SLICE_HIGH_0[innerIndex];
     }
   }
-  initialHigh = Number(BigInt.asIntN(32, polynomial >> 32n));
-  initialLow = Number(BigInt.asIntN(32, polynomial));
 };
 
 setFingerprintPolynomial(0);
@@ -328,8 +323,8 @@ export const getFingerprintTables = () => ({
   L1: SLICE_LOW_1,
   L2: SLICE_LOW_2,
   L3: SLICE_LOW_3,
-  initialHigh,
-  initialLow,
+  initialHigh: SLICE_HIGH_0[POLYNOMIAL_BYTE],
+  initialLow: SLICE_LOW_0[POLYNOMIAL_BYTE],
 });
 
 export const extendFingerprint = (state: Int32Array, value: Value) => {
@@ -395,8 +390,8 @@ const extendValue = (value: Value): number => {
 export const getTlcFingerprint = (state: Value[]) => {
   const outerHigh = high;
   const outerLow = low;
-  high = initialHigh;
-  low = initialLow;
+  high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
+  low = SLICE_LOW_0[POLYNOMIAL_BYTE];
   for (const value of state) extendValue(value);
   const fingerprint = (BigInt(high >>> 0) << 32n) | BigInt(low >>> 0);
   high = outerHigh;
@@ -410,8 +405,8 @@ const getExtendedFingerprints = (count: number, extend: (position: number) => vo
   const outerHigh = high;
   const outerLow = low;
   for (let position = 0; position < count; position++) {
-    high = initialHigh;
-    low = initialLow;
+    high = SLICE_HIGH_0[POLYNOMIAL_BYTE];
+    low = SLICE_LOW_0[POLYNOMIAL_BYTE];
     extend(position);
     words[2 * position] = low;
     words[2 * position + 1] = high;

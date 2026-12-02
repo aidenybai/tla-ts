@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03230 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b5130 \in UNION {DOMAIN (2 :> 3), (({} \cap SUBSET {1}) \cap (SUBSET {1} \cap {1, 2}))} : (((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a \in {(2 % b5130), ([a |-> 1]).a})))
+Test == PrintT((CHOOSE b5130 \in (UNION {(DOMAIN (2 :> 3)), (({} \cap (SUBSET {1})) \cap ((SUBSET {1}) \cap {1, 2}))}) : (((CHOOSE r \in [a : {2, 1, 3}] : TRUE)).a \in {(2 % b5130), ([a |-> 1]).a})))
 ====
 
 (*--- recorded

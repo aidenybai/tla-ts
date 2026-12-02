@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE seq_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<1>> \in Seq(SUBSET {1, 2}))
+Test == PrintT(<<1>> \in Seq((SUBSET {1, 2})))
 ====
 
 (*--- recorded

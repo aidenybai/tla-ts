@@ -18,11 +18,11 @@ correct:
       public static tlc2.value.impl.Value tlc2.module.TLC.PrintT(tlc2.value.impl.Value),
       but it produced the following error:
       Attempted to enumerate the nonenumerable set:
-      UNION(1)
+      UNION(<<2>>)
 ---*)
 ---- MODULE union_of_colon_greater ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION 1 :> 2)
+Test == PrintT(UNION (1 :> 2))
 ====
 
 (*--- recorded

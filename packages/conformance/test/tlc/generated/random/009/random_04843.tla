@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04843 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((IF (-1 \in {}) THEN ([a |-> 1, b |-> TRUE]).a ELSE (0 - 1) .. ((TRUE => FALSE)).a) \ (({2147483647, 0} \ {b7559 \in {1, 2} : TRUE}) \ (DOMAIN [x \in 1..2 |-> x] \cap ({} \ {2, 1, 3})))))
+Test == PrintT(((IF (-1 \in {}) THEN ([a |-> 1, b |-> TRUE]).a ELSE (0 - 1) .. ((TRUE => FALSE)).a) \ (({2147483647, 0} \ {b7559 \in {1, 2} : TRUE}) \ ((DOMAIN [x \in 1..2 |-> x]) \cap ({} \ {2, 1, 3})))))
 ====
 
 (*--- recorded

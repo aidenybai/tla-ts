@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_09308 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(SortSeq(<<([a |-> 1]).a, Cardinality(SUBSET {1})>>, LAMBDA p, q : p < q), LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(SortSeq(<<([a |-> 1]).a, Cardinality((SUBSET {1}))>>, LAMBDA p, q : p < q), LAMBDA p, q : p < q))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| <<1, 2>>"
+  transcript: '| <<1, 2>>'
 ---*)

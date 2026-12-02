@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07790 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN <<5, 6>> \ (1..3 \ {2, 1, 3})) \ UNION {UNION {{}, {x \in 1..3 : x > 1}}, [a |-> 3, b |-> TRUE]}) \subseteq (((2 % 0) * Len(<<3, 1, 2>>)) .. (Len(<<>>) % LET b12015 == 2 IN 7))))
+Test == PrintT(((((DOMAIN <<5, 6>>) \ (1..3 \ {2, 1, 3})) \ (UNION {(UNION {{}, {x \in 1..3 : x > 1}}), [a |-> 3, b |-> TRUE]})) \subseteq (((2 % 0) * Len(<<3, 1, 2>>)) .. (Len(<<>>) % LET b12015 == 2 IN 7))))
 ====
 
 (*--- recorded

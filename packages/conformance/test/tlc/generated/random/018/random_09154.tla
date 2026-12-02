@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09154 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<(CHOOSE b14219 \in DOMAIN (0 :> 7) : (CASE FALSE -> b14219 [] OTHER -> <<5, 6>> \in ([a |-> 1] \ {1}))), Cardinality(((0 .. [a |-> 1, b |-> TRUE]) \subseteq ({x \in 1..3 : x > 1} \ {x \in 1..3 : x > 1})))>>)
+Test == PrintT(<<(CHOOSE b14219 \in (DOMAIN (0 :> 7)) : (CASE FALSE -> b14219 [] OTHER -> <<5, 6>> \in ([a |-> 1] \ {1}))), Cardinality(((0 .. [a |-> 1, b |-> TRUE]) \subseteq ({x \in 1..3 : x > 1} \ {x \in 1..3 : x > 1})))>>)
 ====
 
 (*--- recorded

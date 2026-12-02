@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02823 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b4487 == (-(1 - 1)) IN ((2..1 - 2) % UNION {2..1, Nat}) - (-(IF FALSE THEN 2 ELSE -1 \div (-7)))))
+Test == PrintT((LET b4487 == (-(1 - 1)) IN ((2..1 - 2) % (UNION {2..1, Nat})) - (-(IF FALSE THEN 2 ELSE -1 \div (-7)))))
 ====
 
 (*--- recorded

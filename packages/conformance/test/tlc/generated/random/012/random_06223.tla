@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06223 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> (-1 % 7), b |-> (2 = -1)] EXCEPT !.a = Cardinality(UNION {SUBSET {1}, 7})] EXCEPT !.a = @ + SortSeq([SubSeq(<<1, 2>>, -1, 7) EXCEPT ![1] = (2 % 2)], LAMBDA p, q : p < q)])
+Test == PrintT([[[a |-> (-1 % 7), b |-> (2 = -1)] EXCEPT !.a = Cardinality((UNION {(SUBSET {1}), 7}))] EXCEPT !.a = @ + SortSeq([SubSeq(<<1, 2>>, -1, 7) EXCEPT ![1] = (2 % 2)], LAMBDA p, q : p < q)])
 ====
 
 (*--- recorded

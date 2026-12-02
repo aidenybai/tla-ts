@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06935 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF (IF FALSE THEN -1 ELSE 1 < (0 % 1)) THEN UNION {({x \in 1..3 : x > 1} \cap {}), ({1} \cap 2..1)} ELSE (<<-1, 2147483647>> \o Append(<<>>, 2147483647)) \div (-IF (\E b10616 \in {2, 1, 3} : TRUE) THEN (7 % 0) ELSE (2 \div 0))))
+Test == PrintT((IF (IF FALSE THEN -1 ELSE 1 < (0 % 1)) THEN (UNION {({x \in 1..3 : x > 1} \cap {}), ({1} \cap 2..1)}) ELSE (<<-1, 2147483647>> \o Append(<<>>, 2147483647)) \div (-IF (\E b10616 \in {2, 1, 3} : TRUE) THEN (7 % 0) ELSE (2 \div 0))))
 ====
 
 (*--- recorded

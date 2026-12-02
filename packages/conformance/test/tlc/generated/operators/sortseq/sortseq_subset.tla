@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE sortseq_subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(SUBSET {1, 2}, LAMBDA a, b : a < b))
+Test == PrintT(SortSeq((SUBSET {1, 2}), LAMBDA a, b : a < b))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05547 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(-1 * (1 :> 2)), CASE FALSE -> -1 [] OTHER -> -1} \cup [(<<5, 6>> @@ [x \in 1..2 |-> x]) EXCEPT ![(CHOOSE b8581 \in 1..3 : FALSE)] = (1 + 7)]) = (UNION {(Nat \ 2..1), {1 : b8582 \in SUBSET {1}}} \ UNION {(0 .. -1), ({x \in 1..3 : x > 1} \ 2..1)})))
+Test == PrintT((({(-1 * (1 :> 2)), CASE FALSE -> -1 [] OTHER -> -1} \cup [(<<5, 6>> @@ [x \in 1..2 |-> x]) EXCEPT ![(CHOOSE b8581 \in 1..3 : FALSE)] = (1 + 7)]) = ((UNION {(Nat \ 2..1), {1 : b8582 \in (SUBSET {1})}}) \ (UNION {(0 .. -1), ({x \in 1..3 : x > 1} \ 2..1)}))))
 ====
 
 (*--- recorded

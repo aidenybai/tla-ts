@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_union__set_map ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \o ({x + 1 : x \in 1..2}))
+Test == PrintT(((UNION {{1}, {2}})) \o ({x + 1 : x \in 1..2}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08127 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(<<(-1 + 2147483647), LET b12556 == 7 IN 2147483647>> \div (Len(<<1>>) % (7 + -1))), (CHOOSE b12557 \in DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2)) : (DOMAIN [x \in Nat |-> x + 1] < LET b12558 == 7 IN <<1, 2>>))})
+Test == PrintT({(<<(-1 + 2147483647), LET b12556 == 7 IN 2147483647>> \div (Len(<<1>>) % (7 + -1))), (CHOOSE b12557 \in (DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2))) : ((DOMAIN [x \in Nat |-> x + 1]) < LET b12558 == 7 IN <<1, 2>>))})
 ====
 
 (*--- recorded

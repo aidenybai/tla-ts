@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09175 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> CASE (\A b14244 \in 2..1 : TRUE) -> (3 + 2147483647) [] OTHER -> (-TRUE), b |-> (Head(<<3, 1, 2>>) < (7 \div 7))] /\ ((({1} \ SUBSET {1}) \ ({} \cap {})) = DOMAIN (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE))))
+Test == PrintT(([a |-> CASE (\A b14244 \in 2..1 : TRUE) -> (3 + 2147483647) [] OTHER -> (-TRUE), b |-> (Head(<<3, 1, 2>>) < (7 \div 7))] /\ ((({1} \ (SUBSET {1})) \ ({} \cap {})) = (DOMAIN (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE)))))
 ====
 
 (*--- recorded

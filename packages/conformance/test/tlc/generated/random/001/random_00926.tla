@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00926 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((Cardinality(1..3) * LET b1492 == 1 IN b1492) % (-({2, 1, 3} \cup SUBSET {1}))), b |-> ((CHOOSE r \in [a : {1, 2}] : TRUE) = [a |-> [a |-> 0, b |-> FALSE], b |-> (1 = -1)])])
+Test == PrintT([a |-> ((Cardinality(1..3) * LET b1492 == 1 IN b1492) % (-({2, 1, 3} \cup (SUBSET {1})))), b |-> ((CHOOSE r \in [a : {1, 2}] : TRUE) = [a |-> [a |-> 0, b |-> FALSE], b |-> (1 = -1)])])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08146 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b12594 \in ((1..3 .. -1) \cap {0 : b12595 \in {1}}) : (DOMAIN (1 :> 2) = ({} \cap 2..1))) .. ([[[x \in 1..2 |-> x] EXCEPT ![1] = 0] EXCEPT ![(-1)] = (CHOOSE b12596 \in SUBSET {1} : FALSE)])[Len(SubSeq(<<3, 1, 2>>, 7, [x \in 1..2 |-> x]))]))
+Test == PrintT(((CHOOSE b12594 \in ((1..3 .. -1) \cap {0 : b12595 \in {1}}) : ((DOMAIN (1 :> 2)) = ({} \cap 2..1))) .. ([[[x \in 1..2 |-> x] EXCEPT ![1] = 0] EXCEPT ![(-1)] = (CHOOSE b12596 \in (SUBSET {1}) : FALSE)])[Len(SubSeq(<<3, 1, 2>>, 7, [x \in 1..2 |-> x]))]))
 ====
 
 (*--- recorded

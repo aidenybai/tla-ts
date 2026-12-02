@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09845 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (IF (-1 < 0) THEN ((1 :> 2) @@ [x \in Nat |-> x + 1]) ELSE ([a |-> 1]).a :> (CHOOSE b15284 \in DOMAIN <<5, 6>> : (\A b15285 \in {x \in 1..3 : x > 1} : TRUE))))
+Test == PrintT((DOMAIN (IF (-1 < 0) THEN ((1 :> 2) @@ [x \in Nat |-> x + 1]) ELSE ([a |-> 1]).a :> (CHOOSE b15284 \in (DOMAIN <<5, 6>>) : (\A b15285 \in {x \in 1..3 : x > 1} : TRUE)))))
 ====
 
 (*--- recorded

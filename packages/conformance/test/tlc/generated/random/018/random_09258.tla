@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09258 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail(SubSeq((SelectSeq(<<>>, LAMBDA e : e > 0) \o SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), IF (2147483647 \in SUBSET {1}) THEN IF TRUE THEN -1 ELSE 7 ELSE (2147483647 - 0), (IF <<3, 1, 2>> THEN -1 ELSE 0 \div (2147483647 * 3)))))
+Test == PrintT(Tail(SubSeq((SelectSeq(<<>>, LAMBDA e : e > 0) \o SortSeq(<<1, 2>>, LAMBDA p, q : p < q)), IF (2147483647 \in (SUBSET {1})) THEN IF TRUE THEN -1 ELSE 7 ELSE (2147483647 - 0), (IF <<3, 1, 2>> THEN -1 ELSE 0 \div (2147483647 * 3)))))
 ====
 
 (*--- recorded

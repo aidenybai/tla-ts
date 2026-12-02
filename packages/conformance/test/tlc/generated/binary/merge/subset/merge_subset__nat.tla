@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_subset__nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) @@ (Nat))
+Test == PrintT(((SUBSET {1, 2})) @@ (Nat))
 ====
 
 (*--- recorded

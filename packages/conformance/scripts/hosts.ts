@@ -53,7 +53,7 @@ const TLA_TS = ["node", "--stack-size=8000", "--max-old-space-size=2048", TLA_TS
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
   [TLAPM_BINARY, "pnpm --filter @tla-ts/conformance fetch-tlapm"],
-  [TLA_TS_CLI, "pnpm --filter tla-ts build"],
+  [TLA_TS_CLI, "pnpm --filter tla build"],
 ]);
 
 export class MissingHostFileError extends Error {
@@ -162,7 +162,7 @@ const killGroup = (groupId: number | undefined) => {
   try {
     process.kill(-groupId, "SIGKILL");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
     if (code !== "ESRCH" && code !== "EPERM") throw error;
   }
 };

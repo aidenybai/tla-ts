@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE colon_greater_string_a__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a") :> (SUBSET {1, 2}))
+Test == PrintT(("a") :> ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| [a |-> {{}, {1}, {2}, {1, 2}}]"
+  transcript: '| [a |-> {{}, {1}, {2}, {1, 2}}]'
 ---*)

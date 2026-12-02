@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06612 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([x \in Nat |-> x + 1] @@ <<5, 6>>) @@ [[a |-> 1] EXCEPT !.a = 2147483647]) \subseteq {b10143 \in {b10144 \in {x \in 1..3 : x > 1} : FALSE} : (~b10143)}) \cap (UNION {{3, 2}, ({1, 2} \cap {})} \ DOMAIN ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]))))
+Test == PrintT((((([x \in Nat |-> x + 1] @@ <<5, 6>>) @@ [[a |-> 1] EXCEPT !.a = 2147483647]) \subseteq {b10143 \in {b10144 \in {x \in 1..3 : x > 1} : FALSE} : (~b10143)}) \cap ((UNION {{3, 2}, ({1, 2} \cap {})}) \ (DOMAIN ([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

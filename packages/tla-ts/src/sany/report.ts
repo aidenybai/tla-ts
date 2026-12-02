@@ -84,7 +84,7 @@ const getExtendees = (module: Module) => {
   const visit = (current: Module) => {
     innerNames.add(current.name);
     extendees.push(...current.extends);
-    current.modules.forEach(visit);
+    for (const inner of current.modules) visit(inner);
   };
   visit(module);
   return extendees.filter((extendee) => !innerNames.has(extendee));
@@ -197,7 +197,7 @@ export const getSanyReport = (
       getExtendees(loaded.module).includes(moduleName),
     );
     loadedModules.set(moduleName, parsed);
-    extenders.forEach(() => validate(moduleName));
+    for (const _extender of extenders) validate(moduleName);
     for (const item of getExtendees(parsed.module).filter(
       (extendee) => extendee !== moduleName && loadedModules.has(extendee),
     ))

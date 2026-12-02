@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02427 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Len(<<(UNION {1..3, 2..1} < (-7)), IF (FALSE => FALSE) THEN Head(<<1>>) ELSE ([x \in Nat |-> x + 1]).a>>))
+Test == PrintT(Len(<<((UNION {1..3, 2..1}) < (-7)), IF (FALSE => FALSE) THEN Head(<<1>>) ELSE ([x \in Nat |-> x + 1]).a>>))
 ====
 
 (*--- recorded

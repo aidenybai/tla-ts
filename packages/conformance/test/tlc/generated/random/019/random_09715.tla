@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09715 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) \in UNION {DOMAIN (-1 :> [a |-> 1, b |-> TRUE]), (DOMAIN (1 :> 2) \cap UNION {{x \in 1..3 : x > 1}, SUBSET {1}})}))
+Test == PrintT(((CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) \in (UNION {(DOMAIN (-1 :> [a |-> 1, b |-> TRUE])), ((DOMAIN (1 :> 2)) \cap (UNION {{x \in 1..3 : x > 1}, (SUBSET {1})}))})))
 ====
 
 (*--- recorded

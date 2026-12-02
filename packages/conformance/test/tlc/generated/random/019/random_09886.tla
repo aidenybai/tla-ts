@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09886 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b15368 \in ((({1, 2} \cup SUBSET {1}) \ {2147483647, <<1>>}) \ {([x \in Nat |-> x + 1])[7], (-1 % 2147483647)}) : (((-b15368) \in {b15369 : b15369 \in 1..3}) <=> ((TRUE => TRUE) <=> (TRUE /\ TRUE)))))
+Test == PrintT((\E b15368 \in ((({1, 2} \cup (SUBSET {1})) \ {2147483647, <<1>>}) \ {([x \in Nat |-> x + 1])[7], (-1 % 2147483647)}) : (((-b15368) \in {b15369 : b15369 \in 1..3}) <=> ((TRUE => TRUE) <=> (TRUE /\ TRUE)))))
 ====
 
 (*--- recorded

@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subset_of_set_of_functions ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SUBSET [{1} -> {2, 3}])
+Test == PrintT(SUBSET ([{1} -> {2, 3}]))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {{}, {<<2>>}, {<<3>>}, {<<2>>, <<3>>}}"
+  transcript: '| {{}, {<<2>>}, {<<3>>}, {<<2>>, <<3>>}}'
 ---*)

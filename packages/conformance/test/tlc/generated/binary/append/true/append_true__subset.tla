@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_true__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(TRUE, SUBSET {1, 2}))
+Test == PrintT(Append(TRUE, (SUBSET {1, 2})))
 ====
 
 (*--- recorded

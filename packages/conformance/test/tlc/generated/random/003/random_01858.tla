@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01858 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b2931 \in ({(CHOOSE b2932 \in {2, 1, 3} : TRUE), ([a |-> 1, b |-> TRUE]).a} \ (Cardinality([x \in 1..2 |-> x]) .. (2 \div 2147483647))) |-> IF (([a |-> 1, b |-> TRUE] - b2931) = (-b2931)) THEN ((1..3 \ {1}) \cup UNION {{x \in 1..3 : x > 1}, 3}) ELSE (-([x \in Nat |-> x + 1])[b2931])])
+Test == PrintT([b2931 \in ({(CHOOSE b2932 \in {2, 1, 3} : TRUE), ([a |-> 1, b |-> TRUE]).a} \ (Cardinality([x \in 1..2 |-> x]) .. (2 \div 2147483647))) |-> IF (([a |-> 1, b |-> TRUE] - b2931) = (-b2931)) THEN ((1..3 \ {1}) \cup (UNION {{x \in 1..3 : x > 1}, 3})) ELSE (-([x \in Nat |-> x + 1])[b2931])])
 ====
 
 (*--- recorded

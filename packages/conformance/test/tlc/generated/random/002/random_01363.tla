@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01363 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b2173 \in UNION {(3 .. 3), (1 .. <<5, 6>>)} : ((TRUE \/ TRUE) /\ (\E b2174 \in {2, 1, 3} : TRUE))) .. (([[x \in 1..2 |-> x] EXCEPT ![0] = 1] @@ [b2175 \in SUBSET {1} |-> b2175]))[LET b2176 == (2147483647 * 3) IN Cardinality(SUBSET {1})]))
+Test == PrintT(((CHOOSE b2173 \in (UNION {(3 .. 3), (1 .. <<5, 6>>)}) : ((TRUE \/ TRUE) /\ (\E b2174 \in {2, 1, 3} : TRUE))) .. (([[x \in 1..2 |-> x] EXCEPT ![0] = 1] @@ [b2175 \in (SUBSET {1}) |-> b2175]))[LET b2176 == (2147483647 * 3) IN Cardinality((SUBSET {1}))]))
 ====
 
 (*--- recorded
