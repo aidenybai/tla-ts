@@ -6913,7 +6913,12 @@ const HELPERS = {
     if (items.length > getMaximumSetSize()) throw DEOPT;
     if (items.length > MAXIMUM_INSERTION_SORT) {
       items.sort(compare);
-      return items.filter((item, index) => index === 0 || compare(items[index - 1], item) !== 0);
+      let kept = 1;
+      for (let index = 1; index < items.length; index++) {
+        if (compare(items[index - 1], items[index]) !== 0) items[kept++] = items[index];
+      }
+      items.length = kept;
+      return items;
     }
     let size = 0;
     for (let index = 0; index < items.length; index++) {
