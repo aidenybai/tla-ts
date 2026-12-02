@@ -1,15 +1,7 @@
 import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
 import { AnimatePresence, motion } from "motion/react";
 import { getStroke } from "perfect-freehand";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 
@@ -23,6 +15,7 @@ const WRITE_DELAY_MS = 650;
 const INK_POINTS = 48;
 const TRAVEL_MS = 520;
 const DRAW_MS = 560;
+const DRAW_DELAY_MS = 250;
 const TRAVEL_EASE = "cubic-bezier(0.3, 1, 0.4, 1)";
 const ARROW = "M2,4C16,2 30,8 40,22L30,19L40,22L42,11";
 const LETTER_MS = 26;
@@ -129,7 +122,6 @@ interface InkProps {
   path: string;
   left: number;
   top: number;
-  cursorRef: RefObject<HTMLDivElement | null>;
 }
 
 const TourInk = (props: InkProps) => {
@@ -143,36 +135,21 @@ const TourInk = (props: InkProps) => {
     });
   }, [props.path]);
   const [drawnCount, setDrawnCount] = useState(0);
-  const cursorRef = props.cursorRef;
-  const left = props.left;
-  const top = props.top;
   useEffect(() => {
-    const cursor = cursorRef.current;
-    if (!cursor || matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return setDrawnCount(points.length);
-    const held = getComputedStyle(cursor).transform;
-    for (const flight of cursor.getAnimations()) flight.cancel();
-    cursor.style.transition = "none";
-    cursor.style.transform = held;
-    cursor.getBoundingClientRect();
-    moveCursor(cursor, left + points[0][0], top + points[0][1], true);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return setDrawnCount(points.length);
     let startedAt: number | undefined = undefined;
     let frame = requestAnimationFrame(function draw(now) {
       startedAt ??= now;
-      const progress = Math.min(1, Math.max(0, (now - startedAt - TRAVEL_MS) / DRAW_MS));
-      const count = Math.round(progress * points.length);
-      if (count > 0) {
-        setDrawnCount(count);
-        moveCursor(cursor, left + points[count - 1][0], top + points[count - 1][1], false);
-      }
+      const progress = Math.min(1, Math.max(0, (now - startedAt - DRAW_DELAY_MS) / DRAW_MS));
+      setDrawnCount(Math.round(progress * points.length));
       if (progress < 1) frame = requestAnimationFrame(draw);
     });
     return () => cancelAnimationFrame(frame);
-  }, [points, left, top, cursorRef]);
+  }, [points]);
   return (
     <svg
       aria-hidden
-      style={{ left, top }}
+      style={{ left: props.left, top: props.top }}
       className="absolute size-px overflow-visible fill-muted-foreground"
     >
       <path d={getInk(points.slice(0, drawnCount))} />
@@ -206,7 +183,6 @@ const TourBrace = (props: BraceProps) => (
 interface CalloutProps {
   step: TourStep;
   bounds: Bounds;
-  cursorRef: RefObject<HTMLDivElement | null>;
   onAction: () => void;
 }
 
@@ -268,12 +244,7 @@ const TourCallout = (props: CalloutProps) => {
       )}
       {place === "before" && (
         <>
-          <TourInk
-            path={ARROW}
-            left={bounds.left - 52}
-            top={bounds.top + 44}
-            cursorRef={props.cursorRef}
-          />
+          <TourInk path={ARROW} left={bounds.left - 52} top={bounds.top + 44} />
           <div
             style={{ right: bounds.rootWidth - bounds.left + 56, top: bounds.top + 16 }}
             className="absolute w-48 -rotate-2 text-right"
@@ -415,6 +386,8 @@ export const Tour = (props: TourProps) => {
       { duration: TRAVEL_MS, easing: TRAVEL_EASE, fill: "forwards" },
     );
     flight.onfinish = () => {
+      cursor.style.transform = landing;
+      flight.cancel();
       cursor.firstElementChild?.animate([{ scale: 1 }, { scale: 0.8 }, { scale: 1 }], 180);
       props.onStepChange(next);
     };
@@ -438,12 +411,7 @@ export const Tour = (props: TourProps) => {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
           >
-            <TourCallout
-              step={step}
-              bounds={bounds}
-              cursorRef={cursorRef}
-              onAction={props.onAction}
-            />
+            <TourCallout step={step} bounds={bounds} onAction={props.onAction} />
           </motion.div>
         )}
       </AnimatePresence>
