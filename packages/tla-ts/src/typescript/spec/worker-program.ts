@@ -43,14 +43,9 @@ const isOwnModule = (workerModule: WorkerModule) =>
   workerModule.kind === "layout" || workerModule.kind === "program";
 
 const encodeValues = (entries: { key: [number, number]; value: Value }[]) => {
-  const all = createStateEncoder();
-  if (all.encode(entries.map((entry) => entry.value))) {
-    return { valued: entries.map((entry) => entry.key), values: all.finish() };
-  }
-  const kept = entries.filter((entry) => createStateEncoder().encode([entry.value]));
   const encoder = createStateEncoder();
-  encoder.encode(kept.map((entry) => entry.value));
-  return { valued: kept.map((entry) => entry.key), values: encoder.finish() };
+  const kept = encoder.encodeEach(entries.map((entry) => entry.value));
+  return { valued: kept.map((index) => entries[index].key), values: encoder.finish() };
 };
 
 export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]) => {
