@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00174 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head(SubSeq(<<>>, 1, 3)) % ({-1, -1} + Cardinality(SUBSET {1}))) \in ({([x \in Nat |-> x + 1])[b280] : b280 \in UNION {{1, 2}, {1}}} \ (DOMAIN [x \in Nat |-> x + 1] \ {b281 \in Nat : TRUE}))))
+Test == PrintT(((Head(SubSeq(<<>>, 1, 3)) % ({-1, -1} + Cardinality((SUBSET {1})))) \in ({([x \in Nat |-> x + 1])[b280] : b280 \in (UNION {{1, 2}, {1}})} \ ((DOMAIN [x \in Nat |-> x + 1]) \ {b281 \in Nat : TRUE}))))
 ====
 
 (*--- recorded

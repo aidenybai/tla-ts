@@ -77,7 +77,8 @@ import {
 } from "./literal";
 import { UnionFind } from "./lp/union-find";
 import type { ProtoModel } from "./proto-model";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { Theory } from "./theory";
 
 const NULL_THEORY_ID = -1;

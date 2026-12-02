@@ -130,9 +130,11 @@ const work = async (data: WorkerData) => {
       const update: WorkerUpdate = received.message;
       for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
-      update.states.forEach((state, offset) =>
-        queued.set(update.first + offset, { state, level: update.levels[offset] }),
-      );
+      for (let offset = 0; offset < update.states.length; offset++)
+        queued.set(update.first + offset, {
+          state: update.states[offset],
+          level: update.levels[offset],
+        });
       received = threads.receiveMessageOnPort(port);
     }
   };

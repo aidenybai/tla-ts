@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07619 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({IF (SortSeq(<<>>, LAMBDA p, q : p < q) = (-1 :> 2..1)) THEN (-Head(<<>>)) ELSE (LET b11720 == 2 IN 7 \div (1 % 1)), CASE (({} \subseteq SUBSET {1}) = Len(<<1, 2>>)) -> ([[a |-> 1] EXCEPT !.a = 2147483647]).a [] OTHER -> (IF TRUE THEN 0 ELSE 2 \div (3 * 3))})
+Test == PrintT({IF (SortSeq(<<>>, LAMBDA p, q : p < q) = (-1 :> 2..1)) THEN (-Head(<<>>)) ELSE (LET b11720 == 2 IN 7 \div (1 % 1)), CASE (({} \subseteq (SUBSET {1})) = Len(<<1, 2>>)) -> ([[a |-> 1] EXCEPT !.a = 2147483647]).a [] OTHER -> (IF TRUE THEN 0 ELSE 2 \div (3 * 3))})
 ====
 
 (*--- recorded

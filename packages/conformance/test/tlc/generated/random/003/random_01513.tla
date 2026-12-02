@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01513 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(Tail(SubSeq(Append(FALSE, 3), Cardinality(2..1), (-1 + {2, 1, 3}))), LET b2409 == (CHOOSE b2410 \in UNION {{x \in 1..3 : x > 1}, {1, 2}} : (b2410 \in {1})) IN CASE (TRUE /\ FALSE) -> (-0) [] OTHER -> ({1, 2} \ Nat)))
+Test == PrintT(Append(Tail(SubSeq(Append(FALSE, 3), Cardinality(2..1), (-1 + {2, 1, 3}))), LET b2409 == (CHOOSE b2410 \in (UNION {{x \in 1..3 : x > 1}, {1, 2}}) : (b2410 \in {1})) IN CASE (TRUE /\ FALSE) -> (-0) [] OTHER -> ({1, 2} \ Nat)))
 ====
 
 (*--- recorded

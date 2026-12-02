@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07117 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = ([[a |-> 1] EXCEPT !.a = @ + -1]).a] = [b10931 \in ((Nat \cup {}) \ UNION {{2, 1, 3}, {1, 2}}) |-> CASE (7 = b10931) -> Cardinality(1..3) [] OTHER -> LET b10932 == 7 IN b10932]))
+Test == PrintT(([(CHOOSE r \in [a : {1, 2}] : TRUE) EXCEPT !.a = ([[a |-> 1] EXCEPT !.a = @ + -1]).a] = [b10931 \in ((Nat \cup {}) \ (UNION {{2, 1, 3}, {1, 2}})) |-> CASE (7 = b10931) -> Cardinality(1..3) [] OTHER -> LET b10932 == 7 IN b10932]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02616 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Cardinality(DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1])), b |-> (([<<1, 2>> EXCEPT ![1] = <<>>] = (2147483647 \div 2)) => (({2, 1, 3} \cup 3) \subseteq {2147483647, 0}))])
+Test == PrintT([a |-> Cardinality((DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1]))), b |-> (([<<1, 2>> EXCEPT ![1] = <<>>] = (2147483647 \div 2)) => (({2, 1, 3} \cup 3) \subseteq {2147483647, 0}))])
 ====
 
 (*--- recorded

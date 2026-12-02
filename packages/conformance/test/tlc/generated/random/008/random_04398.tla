@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_04398 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-Cardinality((DOMAIN (1 :> 2) \cap DOMAIN (1 :> 2)))))
+Test == PrintT((-Cardinality(((DOMAIN (1 :> 2)) \cap (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| -1"
+  transcript: '| -1'
 ---*)

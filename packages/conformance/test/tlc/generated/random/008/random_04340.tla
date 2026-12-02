@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04340 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b6836 \in (Cardinality((1..3 \ 1..3)) .. ([<<3, 1, 2>> EXCEPT ![7] = 0])[Head((1 :> 2))]) |-> LET b6837 == DOMAIN (CHOOSE f \in [{1} -> {2, 1, 3}] : TRUE) IN ([[x \in Nat |-> x + 1] EXCEPT ![1] = -1])[(-b6836)]])
+Test == PrintT([b6836 \in (Cardinality((1..3 \ 1..3)) .. ([<<3, 1, 2>> EXCEPT ![7] = 0])[Head((1 :> 2))]) |-> LET b6837 == (DOMAIN (CHOOSE f \in [{1} -> {2, 1, 3}] : TRUE)) IN ([[x \in Nat |-> x + 1] EXCEPT ![1] = -1])[(-b6836)]])
 ====
 
 (*--- recorded
@@ -22,7 +22,7 @@ all:
     line 14, col 60 to line 14, col 70 of module random_04340
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_04340 failed.
     In applying the function
-    [x \in Nat |-> <expression line 14, col 192 to line 14, col 196 of module random_04340>],
+    [x \in Nat |-> <expression line 14, col 194 to line 14, col 198 of module random_04340>],
     the first argument is:
     -1
     which is not in its domain.

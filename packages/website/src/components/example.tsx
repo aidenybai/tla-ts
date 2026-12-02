@@ -14,7 +14,7 @@ import { compilations } from "virtual:compilations";
 import { examples } from "virtual:site-data";
 import type { Precompiled } from "@/lib/compilation";
 import { getHighlightColors } from "@/lib/highlight-colors";
-import { startJsTlaWorker } from "@/lib/js-tla-worker";
+import { jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
@@ -124,6 +124,7 @@ interface RootProps {
 }
 
 const ExampleRoot = (props: RootProps) => {
+  const worker = jsTlaWorkerContext.useParts();
   const runner = useRun();
   const [start, setStart] = useState<Square>(MAZE_START);
   const example = useMemo(
@@ -286,8 +287,8 @@ const ExampleRoot = (props: RootProps) => {
         )}
         <div
           ref={rootRef}
-          onPointerEnter={(event) => event.pointerType === "mouse" && startJsTlaWorker()}
-          onFocus={startJsTlaWorker}
+          onPointerEnter={(event) => event.pointerType === "mouse" && worker.start()}
+          onFocus={worker.start}
           data-example
           className={cn(
             "flex flex-col gap-3",

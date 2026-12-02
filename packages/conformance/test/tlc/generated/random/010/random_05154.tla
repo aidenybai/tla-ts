@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05154 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b8001 \in {(CHOOSE b8002 \in ({} \ 2..1) : (2147483647 < b8002)), (CHOOSE b8003 \in {0, 2147483647} : ([a |-> 1] \o <<1>>))} : ({([a |-> 1] - b8001), (b8001 + b8001)} = (UNION {2..1, <<1, 2>>} \cup DOMAIN [x \in 1..2 |-> x]))))
+Test == PrintT((\E b8001 \in {(CHOOSE b8002 \in ({} \ 2..1) : (2147483647 < b8002)), (CHOOSE b8003 \in {0, 2147483647} : ([a |-> 1] \o <<1>>))} : ({([a |-> 1] - b8001), (b8001 + b8001)} = ((UNION {2..1, <<1, 2>>}) \cup (DOMAIN [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

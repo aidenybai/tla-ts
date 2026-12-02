@@ -6,10 +6,12 @@ import type { DatalogContext } from "./dl-context";
 import { MkInterpTailSimplifier } from "./dl-mk-interp-tail-simplifier";
 import { getRuleVars, type Rule } from "./dl-rule";
 import { RuleSet } from "./dl-rule-set";
-import { removeDuplicateTails, type RuleTransformerPlugin } from "./dl-rule-transformer";
+import type { RuleTransformerPlugin } from "./dl-rule-transformer";
+import { removeDuplicateTails } from "./remove-duplicate-tails";
 import { HornSubsumeModelConverter } from "./horn-subsume-model-converter";
 import { Substitution } from "./substitution";
 import { type StVisitor, SubstitutionTree } from "./substitution-tree";
+import { getPresent } from "../../../../get-present";
 
 interface Resolvent {
   rule: Rule;
@@ -44,15 +46,15 @@ export class RuleUnifier {
     const head = assign(manager, -1, this.subst.apply(target.head, 0, this.deltas));
     const tail = new RefVector(manager);
     const isNegated: boolean[] = [];
-    target.tail.forEach((literal, index) => {
-      if (index === tailIndex) return;
-      tail.push(this.subst.apply(literal, 0, this.deltas));
+    for (let index = 0; index < target.tail.length; index++) {
+      if (index === tailIndex) continue;
+      tail.push(this.subst.apply(target.tail[index], 0, this.deltas));
       isNegated.push(target.isNegated[index]);
-    });
-    source.tail.forEach((literal, index) => {
-      tail.push(this.subst.apply(literal, 1, this.deltas));
+    }
+    for (let index = 0; index < source.tail.length; index++) {
+      tail.push(this.subst.apply(source.tail[index], 1, this.deltas));
       isNegated.push(source.isNegated[index]);
-    });
+    }
     removeDuplicateTails(tail, isNegated);
     const ruleManager = this.context.ruleManager;
     const combined = ruleManager.assignRule(
@@ -105,7 +107,7 @@ class Visitor implements StVisitor {
   constructor(readonly subst: Substitution) {}
 
   visit(expr: number) {
-    this.unifiers.push(...(this.positions.get(expr) as number[]));
+    this.unifiers.push(...getPresent(this.positions.get(expr)));
     return this.unifiers.length <= 1;
   }
 
@@ -123,7 +125,7 @@ class Visitor implements StVisitor {
   }
 
   delPosition(expr: number, position: number) {
-    const positions = this.positions.get(expr) as number[];
+    const positions = getPresent(this.positions.get(expr));
     const index = positions.indexOf(position);
     if (index !== -1) positions.splice(index, 1);
   }
@@ -221,7 +223,7 @@ export class MkRuleInliner implements RuleTransformerPlugin {
     let isForbidden = false;
     for (const stratum of rules.getStrats()) {
       if (stratum.size === 1) continue;
-      this.forbiddenPreds.add(stratum.values().next().value as number);
+      this.forbiddenPreds.add(getPresent(stratum.values().next().value));
       isForbidden = true;
     }
     return isForbidden;
@@ -231,7 +233,7 @@ export class MkRuleInliner implements RuleTransformerPlugin {
     const manager = this.context.manager;
     let isForbidden = false;
     for (const stratum of proposed.getStrats()) {
-      const head = stratum.values().next().value as number;
+      const head = getPresent(stratum.values().next().value);
       let isMultiHead = (this.headPredCounts.get(head) ?? 0) > 1;
       const isMultiOccurrence = (this.tailPredCounts.get(head) ?? 0) > 1;
       nextPredicate: for (const rule of proposed.getPredicateRules(head))
@@ -284,7 +286,7 @@ export class MkRuleInliner implements RuleTransformerPlugin {
       candidates = allowed;
     }
     for (const stratum of candidates.getStrats())
-      for (const rule of candidates.getPredicateRules(stratum.values().next().value as number)) {
+      for (const rule of candidates.getPredicateRules(getPresent(stratum.values().next().value))) {
         this.transformRule(source, rule, this.inlinedRules);
         // Z3 does not catch the has_new_quantifier that plan_inlining throws, and aborts.
         if (this.hasNewQuantifier)

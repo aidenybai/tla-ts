@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_subset__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (SUBSET {1, 2}), g : ([x \in Nat |-> x])])
+Test == PrintT([f : ((SUBSET {1, 2})), g : ([x \in Nat |-> x])])
 ====
 
 (*--- recorded

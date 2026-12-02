@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07040 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ((CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE) @@ [[x \in Nat |-> x + 1] EXCEPT ![0] = 3]) \cup ((Len(<<1, 2>>) \div (CHOOSE r \in [a : 1..2] : TRUE)) .. Head(SubSeq(<<1>>, 2, -1)))))
+Test == PrintT(((DOMAIN ((CHOOSE f \in [{0} \cup {1} -> {0} \cup {1}] : TRUE) @@ [[x \in Nat |-> x + 1] EXCEPT ![0] = 3])) \cup ((Len(<<1, 2>>) \div (CHOOSE r \in [a : 1..2] : TRUE)) .. Head(SubSeq(<<1>>, 2, -1)))))
 ====
 
 (*--- recorded

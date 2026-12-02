@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06153 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (SubSeq((<<1, 2>> \o <<>>), Cardinality({2, 1, 3}), (-1 \div 0)) * ([b9464 \in {1} |-> b9464])[({1, 2} \ {1, 2})]), b |-> UNION {{LET b9466 == b9465 IN 7 : b9465 \in {b9467 \in SUBSET {1} : FALSE}}, UNION {{b9468 \in {} : TRUE}, (CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE)}}])
+Test == PrintT([a |-> (SubSeq((<<1, 2>> \o <<>>), Cardinality({2, 1, 3}), (-1 \div 0)) * ([b9464 \in {1} |-> b9464])[({1, 2} \ {1, 2})]), b |-> (UNION {{LET b9466 == b9465 IN 7 : b9465 \in {b9467 \in (SUBSET {1}) : FALSE}}, (UNION {{b9468 \in {} : TRUE}, (CHOOSE f \in [{1, 2} \ {1} -> {2, 1, 3}] : TRUE)})})])
 ====
 
 (*--- recorded

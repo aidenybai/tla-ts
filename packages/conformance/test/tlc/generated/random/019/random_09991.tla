@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09991 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b15529 \in {b15530 \in {(b15531 + b15531) : b15531 \in {b15532 : b15532 \in SUBSET {1}}} : (([a |-> 1, b |-> TRUE] = [a |-> 1]) /\ (~FALSE))} |-> Len(Append([<<3, 1, 2>> EXCEPT ![1] = b15529], (7 + [a |-> 1, b |-> TRUE])))])
+Test == PrintT([b15529 \in {b15530 \in {(b15531 + b15531) : b15531 \in {b15532 : b15532 \in (SUBSET {1})}} : (([a |-> 1, b |-> TRUE] = [a |-> 1]) /\ (~FALSE))} |-> Len(Append([<<3, 1, 2>> EXCEPT ![1] = b15529], (7 + [a |-> 1, b |-> TRUE])))])
 ====
 
 (*--- recorded

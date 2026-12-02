@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02727 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN [b4303 \in (SUBSET {1} \cup SUBSET {1}) |-> Head(<<3, 1, 2>>)], [a |-> Head(Append(<<3, 1, 2>>, -1)), b |-> ((CHOOSE r \in [a : 1..2] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = -1])]})
+Test == PrintT((UNION {(DOMAIN [b4303 \in ((SUBSET {1}) \cup (SUBSET {1})) |-> Head(<<3, 1, 2>>)]), [a |-> Head(Append(<<3, 1, 2>>, -1)), b |-> ((CHOOSE r \in [a : 1..2] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = -1])]}))
 ====
 
 (*--- recorded

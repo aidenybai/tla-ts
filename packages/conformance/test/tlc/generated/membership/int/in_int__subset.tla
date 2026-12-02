@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_int__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \in (Int))
+Test == PrintT(((SUBSET {1, 2})) \in (Int))
 ====
 
 (*--- recorded

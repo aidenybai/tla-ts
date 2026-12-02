@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04243 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = IF TRUE THEN 7 ELSE 0] EXCEPT !.a = (CHOOSE b6675 \in UNION {(1 :> 2), {x \in 1..3 : x > 1}} : (b6675 < b6675))] EXCEPT !.a = @ + ([[[a |-> 1] EXCEPT !.a = 3] EXCEPT !.a = @ + IF FALSE THEN 2147483647 ELSE TRUE]).a])
+Test == PrintT([[[(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = IF TRUE THEN 7 ELSE 0] EXCEPT !.a = (CHOOSE b6675 \in (UNION {(1 :> 2), {x \in 1..3 : x > 1}}) : (b6675 < b6675))] EXCEPT !.a = @ + ([[[a |-> 1] EXCEPT !.a = 3] EXCEPT !.a = @ + IF FALSE THEN 2147483647 ELSE TRUE]).a])
 ====
 
 (*--- recorded

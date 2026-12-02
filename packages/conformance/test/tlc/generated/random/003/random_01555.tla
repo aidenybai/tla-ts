@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01555 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [1..2 -> 2..1] : TRUE) @@ ([b2480 \in {2 : b2481 \in {2, 1, 3}} |-> (3 % b2480)] @@ [[b2482 \in {x \in 1..3 : x > 1} |-> b2482] EXCEPT ![(3 \div 1)] = (CHOOSE b2483 \in SUBSET {1} : FALSE)])))
+Test == PrintT(((CHOOSE f \in [1..2 -> 2..1] : TRUE) @@ ([b2480 \in {2 : b2481 \in {2, 1, 3}} |-> (3 % b2480)] @@ [[b2482 \in {x \in 1..3 : x > 1} |-> b2482] EXCEPT ![(3 \div 1)] = (CHOOSE b2483 \in (SUBSET {1}) : FALSE)])))
 ====
 
 (*--- recorded

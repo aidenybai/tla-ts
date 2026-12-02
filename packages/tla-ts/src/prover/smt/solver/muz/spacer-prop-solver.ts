@@ -8,6 +8,11 @@ import { RefVector } from "../ref-vector";
 import { getGlobalSmtParams, SmtKernel } from "../smt-kernel";
 import type { SpacerManager } from "./spacer-manager";
 import { INFTY_LEVEL, isInftyLevel, pin } from "./spacer-util";
+import { getPresent } from "../../../../get-present";
+
+export interface ModelHolder {
+  value: ProtoModel | undefined;
+}
 
 class DefManager {
   readonly expr2proxy = new Map<number, number>();
@@ -56,7 +61,7 @@ export class IucSolver {
   pop(numScopes: number) {
     this.kernel.pop(numScopes);
     for (let index = 0; index < numScopes; index++) {
-      this.numProxies -= (this.defs.pop() as DefManager).proxy2def.size;
+      this.numProxies -= getPresent(this.defs.pop()).proxy2def.size;
     }
   }
 
@@ -151,7 +156,7 @@ export class IucSolver {
   }
 
   getModel() {
-    return this.lastModel as ProtoModel;
+    return getPresent(this.lastModel);
   }
 
   getFullUnsatCore() {
@@ -185,7 +190,7 @@ export class PropSolver {
   private levelAtoms = new Set<number>();
   private random: RandomGen;
   core: number[] | undefined;
-  model: { value: ProtoModel | undefined } | undefined;
+  model: ModelHolder | undefined;
   usesLevel = INFTY_LEVEL;
   isInLevel = false;
   currentLevel = 0;

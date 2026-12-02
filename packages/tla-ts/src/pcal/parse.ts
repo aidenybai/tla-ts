@@ -818,12 +818,12 @@ export const parsePcalAlgorithm = (
         }
         case "LabelEither": {
           const eitherAssigned: string[] = [];
-          innerStatement.clauses.forEach((clause) => {
+          for (const clause of innerStatement.clauses) {
             const orAssigned: string[] = [];
             isNextLabeled =
               addLabels(clause.unlabOr, false, isInWith, outAssigned, orAssigned) || isNextLabeled;
             copyInto(getUnion(orAssigned, eitherAssigned), eitherAssigned);
-          });
+          }
           copyInto(eitherAssigned, outAssigned);
           continue;
         }
@@ -905,11 +905,11 @@ export const parsePcalAlgorithm = (
           continue;
         }
         case "LabelEither":
-          statement.clauses.forEach((clause) => {
+          for (const clause of statement.clauses) {
             const parts = split(clause.unlabOr);
             clause.unlabOr = parts.unlabeled;
             clause.labOr = parts.labeled;
-          });
+          }
           continue;
         case "While": {
           const parts = split(statement.unlabDo);
@@ -1221,7 +1221,7 @@ export const parsePcalAlgorithm = (
           expandMacrosInStmtSeq(node.unlabElse, macros);
           return [node];
         case "LabelEither":
-          node.clauses.forEach((clause) => expandMacrosInStmtSeq(clause.unlabOr, macros));
+          for (const clause of node.clauses) expandMacrosInStmtSeq(clause.unlabOr, macros);
           return [node];
         case "With":
           expandMacrosInStmtSeq(node.Do, macros);
@@ -1293,12 +1293,13 @@ export const parsePcalAlgorithm = (
     throw new PcalError([header, ...addedLabelsLocs].join("\n     "));
   };
 
-  const fixProcedures = (macros: PcalMacro[]) =>
-    procedures.forEach((procedure) => {
+  const fixProcedures = (macros: PcalMacro[]) => {
+    for (const procedure of procedures) {
       currentProcedure = procedure.name;
       expandMacrosInStmtSeq(procedure.body, macros);
       procedure.body = makeLabeledStmtSeq(procedure.body);
-    });
+    }
+  };
 
   const parse = (): PcalAlgorithm => {
     if (isFairAlgorithm && getAlgToken() !== "algorithm") {

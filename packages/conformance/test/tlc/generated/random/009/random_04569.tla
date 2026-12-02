@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04569 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((CHOOSE r \in [a : 1..2] : TRUE) = (3 .. 2147483647)) <=> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647])) => (DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2)) = (([a |-> 1, b |-> TRUE]).a .. Len(<<1>>)))))
+Test == PrintT(((((CHOOSE r \in [a : 1..2] : TRUE) = (3 .. 2147483647)) <=> ((CHOOSE r \in [a : {0} \cup {1}] : TRUE) = [[a |-> 1, b |-> TRUE] EXCEPT !.a = 2147483647])) => ((DOMAIN ([x \in Nat |-> x + 1] @@ (1 :> 2))) = (([a |-> 1, b |-> TRUE]).a .. Len(<<1>>)))))
 ====
 
 (*--- recorded

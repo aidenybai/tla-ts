@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00173 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({Cardinality(({} \ 2..1)), Len(SortSeq(<<1, 2>>, LAMBDA p, q : p < q))} \subseteq UNION {((SUBSET {1} \cap {x \in 1..3 : x > 1}) \ DOMAIN [x \in 1..2 |-> x]), {b278 \in (CHOOSE r \in [a : {2, 1, 3}] : TRUE) : (\E b279 \in SUBSET {1} : FALSE)}}))
+Test == PrintT(({Cardinality(({} \ 2..1)), Len(SortSeq(<<1, 2>>, LAMBDA p, q : p < q))} \subseteq (UNION {(((SUBSET {1}) \cap {x \in 1..3 : x > 1}) \ (DOMAIN [x \in 1..2 |-> x])), {b278 \in (CHOOSE r \in [a : {2, 1, 3}] : TRUE) : (\E b279 \in (SUBSET {1}) : FALSE)}})))
 ====
 
 (*--- recorded

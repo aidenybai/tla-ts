@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06284 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b9668 \in ({LET b9670 == 3 IN 7 : b9669 \in ({1} \cap {})} \cup {(2147483647 .. [x \in 1..2 |-> x]), Len(<<>>)}) |-> CASE (({1, 2} \ {}) \subseteq {7, 3}) -> Cardinality(UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}}) [] OTHER -> ((b9668 :> b9668))[(7 - b9668)]])
+Test == PrintT([b9668 \in ({LET b9670 == 3 IN 7 : b9669 \in ({1} \cap {})} \cup {(2147483647 .. [x \in 1..2 |-> x]), Len(<<>>)}) |-> CASE (({1, 2} \ {}) \subseteq {7, 3}) -> Cardinality((UNION {{x \in 1..3 : x > 1}, {x \in 1..3 : x > 1}})) [] OTHER -> ((b9668 :> b9668))[(7 - b9668)]])
 ====
 
 (*--- recorded

@@ -1,11 +1,10 @@
 @import "tailwindcss";
 @import "allo-font/friendly";
-@import "@fontsource-variable/geist-mono";
 
-/* System fonts sized to the width of Geist Mono's letters, so that code wraps at the same words
-   before Geist Mono loads as after. */
+/* System fonts sized to the width of OpenMono's letters, so that code wraps at the same words
+   before OpenMono loads as after. */
 @font-face {
-  font-family: "Geist Mono Fallback";
+  font-family: "OpenMono Fallback";
   /* A browser finds a local font by its full name, not its family's. */
   src:
     local("Menlo Regular"), local("Menlo-Regular"), local("DejaVu Sans Mono Book"),
@@ -34,7 +33,7 @@
   line-gap-override: 0%;
 }
 @font-face {
-  font-family: "Geist Mono Fallback Consolas";
+  font-family: "OpenMono Fallback Consolas";
   src: local("Consolas");
   size-adjust: 109.16%;
 }
@@ -110,8 +109,9 @@
   --font-hand: "Caveat", cursive;
   --font-pixel: "Departure Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-mono:
-    "Geist Mono Variable", "Geist Mono Fallback", "Geist Mono Fallback Consolas", ui-monospace,
-    SFMono-Regular, Menlo, Consolas, monospace;
+    "OpenMono", "OpenMono Fallback", "OpenMono Fallback Consolas", ui-monospace, SFMono-Regular,
+    Menlo, Consolas, monospace;
+  --font-mono--font-feature-settings: "calt" 0;
   /* Shrinks on a phone so that the home example's longest line, 46 characters, stays on one line. */
   --text-code: clamp(10px, calc((100vw - 80px) / 27.9), 13px);
   --color-background: var(--background);

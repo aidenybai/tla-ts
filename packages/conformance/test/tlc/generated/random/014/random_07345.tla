@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07345 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> Len(<<1>>), b |-> (FALSE \/ <<>>)] EXCEPT !.a = @ + Cardinality(UNION {{2, 1, 3}, {2, 1, 3}})] EXCEPT !.a = Len(Append(SubSeq(<<>>, 7, 1), IF TRUE THEN 1 ELSE 7))])
+Test == PrintT([[[a |-> Len(<<1>>), b |-> (FALSE \/ <<>>)] EXCEPT !.a = @ + Cardinality((UNION {{2, 1, 3}, {2, 1, 3}}))] EXCEPT !.a = Len(Append(SubSeq(<<>>, 7, 1), IF TRUE THEN 1 ELSE 7))])
 ====
 
 (*--- recorded

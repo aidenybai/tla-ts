@@ -22,8 +22,10 @@ import { VarSubst } from "../var-subst";
 import type { Enode } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { Ematch } from "./q-ematch";
-import { Mbqi } from "./q-mbi";
+import { Mbqi, type SatSolverFactory } from "./q-mbi";
 import { ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
+import type { ConstraintData } from "./th-solver";
 
 // The family id Z3 gives "quant" when the q solver registers it.
 const FAMILY_QUANT = 15;
@@ -37,10 +39,14 @@ export class QSolver extends ThSolver {
   private der: DerRewriter;
   private isMbqi: boolean;
 
-  constructor(ctx: EufSolver, parameters: ReadonlyMap<string, string>) {
+  constructor(
+    ctx: EufSolver,
+    parameters: ReadonlyMap<string, string>,
+    mkSatSolver: SatSolverFactory,
+  ) {
     super(ctx, "quant", FAMILY_QUANT);
     this.isMbqi = parameters.get("smt.mbqi") !== "false";
-    this.mbqi = new Mbqi(ctx, this, parameters);
+    this.mbqi = new Mbqi(ctx, this, parameters, mkSatSolver);
     this.ematch = new Ematch(ctx, this, parameters);
     this.expanded = new RefVector(ctx.manager);
     this.der = new DerRewriter(ctx.manager);
@@ -65,7 +71,7 @@ export class QSolver extends ThSolver {
   asserted(lit: number) {
     const ctx = this.ctx;
     const manager = this.manager;
-    const expr = this.boolVar2expr(lit >> 1) as number;
+    const expr = getPresent(this.boolVar2expr(lit >> 1));
     if (!this.isQuantifier(expr)) return;
     const isSign = (lit & 1) === 1;
     if (isSign === this.isForall(expr)) {
@@ -117,7 +123,7 @@ export class QSolver extends ThSolver {
     const manager = this.manager;
     const data = manager.getQuantifier(quantifier);
     const q = isNegated
-      ? manager.withTemporaries(() =>
+      ? manager.withTemporary(() =>
           manager.mkQuantifier({
             ...data,
             kind: data.kind === QUANTIFIER_FORALL ? QUANTIFIER_EXISTS : QUANTIFIER_FORALL,
@@ -156,7 +162,7 @@ export class QSolver extends ThSolver {
   internalize(expr: number, isSign: boolean) {
     const ctx = this.ctx;
     const lit = ctx.attachLit(2 * ctx.si.addBoolVar(expr), expr);
-    this.mkVar(ctx.egraph.find(expr) as Enode);
+    this.mkVar(getPresent(ctx.egraph.find(expr)));
     return isSign ? lit ^ 1 : lit;
   }
 
@@ -168,7 +174,7 @@ export class QSolver extends ThSolver {
     this.mbqi.finalizeModel(model);
   }
 
-  getAntecedents(_lit: number, data: unknown, antecedents: number[]) {
+  getAntecedents(_lit: number, data: ConstraintData | null, antecedents: number[]) {
     this.ematch.getAntecedents(data, antecedents);
   }
 
@@ -267,7 +273,7 @@ export class QSolver extends ThSolver {
     if (expanded.size > 1) {
       const data = manager.getQuantifier(q);
       for (let index = expanded.size; index-- > 0;) {
-        const updated = manager.withTemporaries(() =>
+        const updated = manager.withTemporary(() =>
           manager.mkQuantifier({ ...data, body: expanded.items[index] }),
         );
         expanded.setOwned(index, this.rewrite(updated));

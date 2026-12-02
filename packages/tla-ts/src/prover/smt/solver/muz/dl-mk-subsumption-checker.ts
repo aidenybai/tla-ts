@@ -4,6 +4,7 @@ import type { DatalogContext } from "./dl-context";
 import type { Rule, RuleManager } from "./dl-rule";
 import { RuleSet } from "./dl-rule-set";
 import type { RuleTransformerPlugin } from "./dl-rule-transformer";
+import { getPresent } from "../../../../get-present";
 
 const getRuleKey = (rule: Rule) =>
   `${rule.head}|${rule.tail.join(",")}|${rule.isNegated.map(Number).join("")}`;
@@ -135,8 +136,8 @@ export class MkSubsumptionChecker implements RuleTransformerPlugin {
           isModified = true;
           continue;
         }
-        const definingRule = this.definingRules.get(head) as Rule;
-        const totalityRule = this.transformRule(definingRule, index) as Rule;
+        const definingRule = getPresent(this.definingRules.get(head));
+        const totalityRule = getPresent(this.transformRule(definingRule, index));
         if (totalityRule !== definingRule) isModified = true;
         target.addRule(totalityRule);
         ruleManager.decRef(totalityRule);

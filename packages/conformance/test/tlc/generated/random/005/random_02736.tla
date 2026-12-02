@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02736 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b4319 \in (((7 % [x \in 1..2 |-> x]) \ ({2, 1, 3} \cap {})) \cup UNION {({} \ Nat), ((1 :> 2) @@ (1 :> 2))}) |-> Len(Append(Append(<<1, 2>>, b4319), Cardinality(Nat)))])
+Test == PrintT([b4319 \in (((7 % [x \in 1..2 |-> x]) \ ({2, 1, 3} \cap {})) \cup (UNION {({} \ Nat), ((1 :> 2) @@ (1 :> 2))})) |-> Len(Append(Append(<<1, 2>>, b4319), Cardinality(Nat)))])
 ====
 
 (*--- recorded

@@ -5,18 +5,19 @@ type Sexp = string | Sexp[];
 const parseSexp = (command: string): Sexp => {
   const tokens = command.match(/\|[^|]*\||[()]|[^\s()|]+/g) ?? [];
   const stack: Sexp[][] = [[]];
-  tokens.forEach((token) => {
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
     if (token === "(") {
       stack.push([]);
-      return;
+      continue;
     }
     if (token === ")") {
       const done = stack.pop() ?? [];
       stack.at(-1)?.push(done);
-      return;
+      continue;
     }
     stack.at(-1)?.push(token);
-  });
+  }
   return stack[0][0];
 };
 

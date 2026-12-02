@@ -69,8 +69,12 @@ export interface Solution {
   promises: LiveUnary[];
   stateChecks: LiveExpression[];
   actionChecks: LiveExpression[];
+  actionKeys: string[];
   models: ErrorModel[];
+  isFulfilling: (particle: LiveExpression[], promise: LiveUnary) => boolean;
 }
+
+type GetTermKey = (expression: LiveExpression) => string;
 
 interface Classification {
   eventuallyAlways: LiveExpression[];
@@ -167,35 +171,37 @@ const containsAction = (expression: LiveExpression): boolean => {
   }
 };
 
-const termKeys = new WeakMap<LiveExpression, string>();
-let atomCount = 0;
-
-export const getTermKey = (expression: LiveExpression): string => {
-  const cached = termKeys.get(expression);
-  if (cached !== undefined) return cached;
-  const key = (() => {
-    switch (expression.kind) {
-      case "Boolean":
-        return String(expression.value);
-      case "State":
-      case "Enabled":
-      case "Action":
-        return `#${atomCount++}`;
-      case "And":
-      case "Or":
-        return `${expression.kind}(${expression.operands.map(getTermKey).join(",")})`;
-      default:
-        return `${expression.kind}(${getTermKey(expression.body)})`;
-    }
-  })();
-  termKeys.set(expression, key);
-  return key;
+const createTermKeys = (): GetTermKey => {
+  const termKeys = new WeakMap<LiveExpression, string>();
+  let atomCount = 0;
+  const getTermKey = (expression: LiveExpression): string => {
+    const cached = termKeys.get(expression);
+    if (cached !== undefined) return cached;
+    const key = (() => {
+      switch (expression.kind) {
+        case "Boolean":
+          return String(expression.value);
+        case "State":
+        case "Enabled":
+        case "Action":
+          return `#${atomCount++}`;
+        case "And":
+        case "Or":
+          return `${expression.kind}(${expression.operands.map(getTermKey).join(",")})`;
+        default:
+          return `${expression.kind}(${getTermKey(expression.body)})`;
+      }
+    })();
+    termKeys.set(expression, key);
+    return key;
+  };
+  return getTermKey;
 };
 
-const isEqual = (left: LiveExpression, right: LiveExpression) =>
+const isEqual = (left: LiveExpression, right: LiveExpression, getTermKey: GetTermKey) =>
   left === right || getTermKey(left) === getTermKey(right);
 
-const isMember = (items: LiveExpression[], expression: LiveExpression) => {
+const isMember = (items: LiveExpression[], expression: LiveExpression, getTermKey: GetTermKey) => {
   const key = getTermKey(expression);
   return items.some((item) => item === expression || getTermKey(item) === key);
 };
@@ -393,13 +399,17 @@ const makeBinary = (expression: LiveExpression): LiveExpression => {
   }
 };
 
-const extractPromises = (expression: LiveExpression, promises: LiveUnary[]) => {
-  if (expression.kind === "Eventually" && !isMember(promises, expression)) {
+const extractPromises = (
+  expression: LiveExpression,
+  promises: LiveUnary[],
+  getTermKey: GetTermKey,
+) => {
+  if (expression.kind === "Eventually" && !isMember(promises, expression, getTermKey)) {
     promises.push(expression);
   }
-  if ("body" in expression) extractPromises(expression.body, promises);
+  if ("body" in expression) extractPromises(expression.body, promises, getTermKey);
   if ("operands" in expression) {
-    for (const operand of expression.operands) extractPromises(operand, promises);
+    for (const operand of expression.operands) extractPromises(operand, promises, getTermKey);
   }
 };
 
@@ -465,7 +475,7 @@ interface Particle {
   bits: number[];
 }
 
-const createTermIds = () => {
+const createTermIds = (getTermKey: GetTermKey) => {
   const ids = new Map<string, number>();
   return (term: LiveExpression) => {
     const key = getTermKey(term);
@@ -584,8 +594,8 @@ const createTableauNode = (particle: LiveExpression[]): TableauNode => ({
   statePredicates: particle.filter((term) => getLiveLevel(term) <= VARIABLE_LEVEL),
 });
 
-const createTableau = (formula: LiveExpression) => {
-  const getId = createTermIds();
+const createTableau = (formula: LiveExpression, getTermKey: GetTermKey) => {
+  const getId = createTermIds(getTermKey);
   const particles = getParticleClosure([formula], getId);
   const nodes = particles.map((particle) => createTableauNode(particle.terms));
   const initialCount = nodes.length;
@@ -612,9 +622,6 @@ const createTableau = (formula: LiveExpression) => {
   }
   return { nodes, initialCount };
 };
-
-export const isFulfilling = (particle: LiveExpression[], promise: LiveUnary) =>
-  !isMember(particle, promise) || isMember(particle, promise.body);
 
 const classify = (expression: LiveExpression, classification: Classification) => {
   if (
@@ -645,8 +652,8 @@ const classify = (expression: LiveExpression, classification: Classification) =>
   classification.formulas.push(expression);
 };
 
-const addToBin = (bin: LiveExpression[], expression: LiveExpression) => {
-  const index = bin.findIndex((item) => isEqual(item, expression));
+const addToBin = (bin: LiveExpression[], expression: LiveExpression, getTermKey: GetTermKey) => {
+  const index = bin.findIndex((item) => isEqual(item, expression, getTermKey));
   if (index !== -1) return index;
   bin.push(expression);
   return bin.length - 1;
@@ -655,6 +662,7 @@ const addToBin = (bin: LiveExpression[], expression: LiveExpression) => {
 export const getSolutions = (formula: LiveExpression): Solution[] => {
   const normal = toDisjunctiveNormalForm(simplify(pushNegation(formula, false)));
   if (normal.kind === "Boolean" && !normal.value) return [];
+  const getTermKey = createTermKeys();
   const groups: SolutionGroup[] = [];
   for (const disjunct of normal.kind === "Or" ? normal.operands : [normal]) {
     const flattened = flattenSingleJunctions(disjunct);
@@ -677,7 +685,7 @@ export const getSolutions = (formula: LiveExpression): Solution[] => {
     const group = groups.find((candidate) =>
       candidate.formula === undefined || temporal === undefined
         ? candidate.formula === temporal
-        : isEqual(candidate.formula, temporal),
+        : isEqual(candidate.formula, temporal, getTermKey),
     );
     if (group) group.classifications.push(classification);
     else groups.push({ formula: temporal, classifications: [classification] });
@@ -685,26 +693,29 @@ export const getSolutions = (formula: LiveExpression): Solution[] => {
   return groups.map((group) => {
     const binary = group.formula && makeBinary(group.formula);
     const promises: LiveUnary[] = [];
-    if (binary) extractPromises(binary, promises);
+    if (binary) extractPromises(binary, promises, getTermKey);
     const stateChecks: LiveExpression[] = [];
     const actionChecks: LiveExpression[] = [];
     const models = group.classifications.map((classification) => ({
       infinitelyOftenActions: classification.infinitelyOftenActions.map((check) =>
-        addToBin(actionChecks, check),
+        addToBin(actionChecks, check, getTermKey),
       ),
       infinitelyOftenStates: classification.infinitelyOftenStates.map((check) =>
-        addToBin(stateChecks, check),
+        addToBin(stateChecks, check, getTermKey),
       ),
       eventuallyAlways: classification.eventuallyAlways.map((check) =>
-        addToBin(actionChecks, check),
+        addToBin(actionChecks, check, getTermKey),
       ),
     }));
     return {
-      tableau: binary && createTableau(binary),
+      tableau: binary && createTableau(binary, getTermKey),
       promises,
       stateChecks,
       actionChecks,
+      actionKeys: actionChecks.map(getTermKey),
       models,
+      isFulfilling: (particle, promise) =>
+        !isMember(particle, promise, getTermKey) || isMember(particle, promise.body, getTermKey),
     };
   });
 };

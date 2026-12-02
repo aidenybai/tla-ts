@@ -12,7 +12,7 @@ import {
 import { isEquals, isImplies, listImplies, stripImpPrems, stripAssumsConcl } from "../pure/logic";
 import { addSimps, congKey, makeSimpContext, type Simpset } from "../pure/raw-simplifier";
 import { updateTable } from "../pure/table";
-import { genericRewriteGoalTac, rewriteCterm, simpleProver } from "../pure/rewriter";
+import { genericRewriteGoalTac, rewriteCterm, rewriteRule, simpleProver } from "../pure/rewriter";
 import { appendSeq, emptySeq, mapSeq, mapsSeq, ofCell, singleSeq, type Seq } from "../pure/seq";
 import { fconvRule, premsConv } from "../pure/conv";
 import { atomizePremsTac } from "../pure/object-logic";
@@ -25,6 +25,7 @@ import {
   matchTac,
   resolveTac,
   type NetPair,
+  insertTac,
 } from "../pure/tactic";
 import {
   allGoals,
@@ -93,7 +94,6 @@ import {
 import { getThms, parseFactReferences } from "./attrib";
 import type { IsarContext } from "./context";
 import { casesMethod, type InductData } from "./induct";
-import { insertTac } from "./proof";
 import { syntaxError, type MethodText, type OuterToken } from "./theory";
 
 export interface ProofContext {
@@ -362,20 +362,6 @@ export const metaRewriteConv = (context: ProofContext, term: Term): Thm => {
 
 const metaRewriteRule = (context: ProofContext, thm: Thm): Thm =>
   fconvRule((term) => metaRewriteConv(context, term), thm);
-
-export const rewriteRule = (limits: Limits, rules: readonly Thm[], thm: Thm): Thm =>
-  rules.length === 0
-    ? thm
-    : fconvRule(
-        (term) =>
-          rewriteCterm(
-            { simprem: true, useprem: false, mutsimp: false },
-            simpleProver,
-            makeSimpContext(limits, rules),
-            term,
-          ),
-        thm,
-      );
 
 const rewriteGoalsRule = (limits: Limits, rules: readonly Thm[], state: Thm): Thm =>
   fconvRule(

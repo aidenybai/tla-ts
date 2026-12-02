@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04817 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b7512 \in ({b7513 \in 1..3 : TRUE} \cup (1..3 \ {2, 1, 3})) : ((FALSE => FALSE) /\ (<<>> => TRUE))} \ {LET b7514 == {b7515 \in SUBSET {1} : FALSE} IN (2 - b7514), LET b7516 == ([a |-> 1])[0] IN Head(<<3, 1, 2>>)}))
+Test == PrintT(({b7512 \in ({b7513 \in 1..3 : TRUE} \cup (1..3 \ {2, 1, 3})) : ((FALSE => FALSE) /\ (<<>> => TRUE))} \ {LET b7514 == {b7515 \in (SUBSET {1}) : FALSE} IN (2 - b7514), LET b7516 == ([a |-> 1])[0] IN Head(<<3, 1, 2>>)}))
 ====
 
 (*--- recorded

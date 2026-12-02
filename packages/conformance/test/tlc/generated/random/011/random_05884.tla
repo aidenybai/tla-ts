@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05884 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Append(SubSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), (<<5, 6>> @@ <<5, 6>>), UNION {{1, 2}, {x \in 1..3 : x > 1}}), ([[a |-> 1] EXCEPT !.a = 2]).a) = ((Head(<<>>) :> Len(<<1, 2>>)) @@ [([x \in Nat |-> x + 1] @@ <<5, 6>>) EXCEPT ![(<<5, 6>>)[2147483647]] = ([a |-> 1]).a])))
+Test == PrintT((Append(SubSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), (<<5, 6>> @@ <<5, 6>>), (UNION {{1, 2}, {x \in 1..3 : x > 1}})), ([[a |-> 1] EXCEPT !.a = 2]).a) = ((Head(<<>>) :> Len(<<1, 2>>)) @@ [([x \in Nat |-> x + 1] @@ <<5, 6>>) EXCEPT ![(<<5, 6>>)[2147483647]] = ([a |-> 1]).a])))
 ====
 
 (*--- recorded

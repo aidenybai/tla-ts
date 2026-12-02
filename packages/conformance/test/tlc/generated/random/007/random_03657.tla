@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03657 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SortSeq(<<[<<2, 0>> EXCEPT ![1] = CASE FALSE -> 7 [] OTHER -> 7], Cardinality(UNION {{x \in 1..3 : x > 1}, 1..3})>>, LAMBDA p, q : p < q))
+Test == PrintT(SortSeq(<<[<<2, 0>> EXCEPT ![1] = CASE FALSE -> 7 [] OTHER -> 7], Cardinality((UNION {{x \in 1..3 : x > 1}, 1..3}))>>, LAMBDA p, q : p < q))
 ====
 
 (*--- recorded

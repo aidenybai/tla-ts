@@ -23,10 +23,10 @@ all:
     | *** Warnings: 2
     | line 14, col 1 to line 14, col 24 of module prec_at_at__colon_greater
     | Multiple declarations or definitions for symbol @@.  
-    | This duplicates the one at line 79, col 1 to line 80, col 50 of module TLC.
+    | This duplicates the one at line 84, col 1 to line 85, col 50 of module TLC.
     | line 15, col 1 to line 15, col 24 of module prec_at_at__colon_greater
     | Multiple declarations or definitions for symbol :>.  
-    | This duplicates the one at line 78, col 1 to line 78, col 27 of module TLC.
+    | This duplicates the one at line 83, col 1 to line 83, col 27 of module TLC.
     | Semantic errors:
     | *** Errors: 2
     | line 14, col 1 to line 14, col 24 of module prec_at_at__colon_greater

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07426 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b11443 \in DOMAIN [<<5, 6>> EXCEPT ![2] = 3] : (\E b11444 \in ({2, 1, 3} \cap [a |-> 1]) : (TRUE => TRUE))) = ([a |-> Cardinality({2, 1, 3}), b |-> ({} = Nat)]).a))
+Test == PrintT(((CHOOSE b11443 \in (DOMAIN [<<5, 6>> EXCEPT ![2] = 3]) : (\E b11444 \in ({2, 1, 3} \cap [a |-> 1]) : (TRUE => TRUE))) = ([a |-> Cardinality({2, 1, 3}), b |-> ({} = Nat)]).a))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_nat__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \in (Nat))
+Test == PrintT(((SUBSET {1, 2})) \in (Nat))
 ====
 
 (*--- recorded

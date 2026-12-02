@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00333 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~((CHOOSE b561 \in Nat : TRUE) :> Len(<<1, 2>>))) <=> (DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2}] : TRUE) \subseteq {IF FALSE THEN 0 ELSE 1, (CHOOSE b562 \in {1, 2} : TRUE)})))
+Test == PrintT(((~((CHOOSE b561 \in Nat : TRUE) :> Len(<<1, 2>>))) <=> ((DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2}] : TRUE)) \subseteq {IF FALSE THEN 0 ELSE 1, (CHOOSE b562 \in {1, 2} : TRUE)})))
 ====
 
 (*--- recorded

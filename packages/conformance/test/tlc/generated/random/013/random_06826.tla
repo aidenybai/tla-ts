@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06826 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b10458 \in ((({} \cup {1}) \cup {2147483647, 2147483647}) \cap UNION {({} \cap 1..3), {b10459 \in {1} : TRUE}}) : ([SubSeq(<<1>>, 0, b10458) EXCEPT ![1] = (7 - b10458)] => (\A b10460 \in (2..1 \cup 2..1) : (-1 = 7)))))
+Test == PrintT((\A b10458 \in ((({} \cup {1}) \cup {2147483647, 2147483647}) \cap (UNION {({} \cap 1..3), {b10459 \in {1} : TRUE}})) : ([SubSeq(<<1>>, 0, b10458) EXCEPT ![1] = (7 - b10458)] => (\A b10460 \in (2..1 \cup 2..1) : (-1 = 7)))))
 ====
 
 (*--- recorded

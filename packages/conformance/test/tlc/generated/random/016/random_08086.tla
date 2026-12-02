@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08086 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN <<5, 6>> \cap ({x \in 1..3 : x > 1} \cap SUBSET {1})) \ ((1..3 \ {1}) \cap {2147483647, 1})) \subseteq [SelectSeq(<<3, 0>>, LAMBDA e : e > 0) EXCEPT ![1] = (IF FALSE THEN 0 ELSE -1 \div ((1 :> 2))[2147483647])]))
+Test == PrintT(((((DOMAIN <<5, 6>>) \cap ({x \in 1..3 : x > 1} \cap (SUBSET {1}))) \ ((1..3 \ {1}) \cap {2147483647, 1})) \subseteq [SelectSeq(<<3, 0>>, LAMBDA e : e > 0) EXCEPT ![1] = (IF FALSE THEN 0 ELSE -1 \div ((1 :> 2))[2147483647])]))
 ====
 
 (*--- recorded

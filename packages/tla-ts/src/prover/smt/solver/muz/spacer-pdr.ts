@@ -1,6 +1,7 @@
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
-import { L_GAVE_UP, type Pob, type SpacerContext } from "./spacer-context";
-import { INFTY_LEVEL } from "./spacer-util";
+import type { Pob, SpacerContext } from "./spacer-context";
+import { L_GAVE_UP, INFTY_LEVEL } from "./spacer-util";
+import { getPresent } from "../../../../get-present";
 
 class ModelNode {
   next: ModelNode | undefined;
@@ -53,7 +54,7 @@ class ModelNode {
       this.prev = node;
       return;
     }
-    const next = this.next as ModelNode;
+    const next = getPresent(this.next);
     node.next = next;
     next.prev = node;
     this.next = node;
@@ -71,8 +72,8 @@ class ModelSearch {
   private detach(node: ModelNode) {
     if (node === node.next) this.head = undefined;
     else {
-      (node.next as ModelNode).prev = node.prev;
-      (node.prev as ModelNode).next = node.next;
+      getPresent(node.next).prev = node.prev;
+      getPresent(node.prev).next = node.next;
       if (node === this.head) this.head = node.next;
     }
     node.prev = undefined;
@@ -117,7 +118,7 @@ class ModelSearch {
       this.head = node;
       node.insertAfter(node);
     } else if (this.isBfs) this.head.insertAfter(node);
-    else (this.head.next as ModelNode).insertAfter(node);
+    else getPresent(this.head.next).insertAfter(node);
   }
 
   setRoot(root: ModelNode) {
@@ -145,7 +146,7 @@ class ModelSearch {
 
   private removeNode(node: ModelNode, isBacktracking: boolean) {
     const cache = this.getCache(node);
-    const nodes = cache.get(node.pob.post) as ModelNode[];
+    const nodes = getPresent(cache.get(node.pob.post));
     nodes.splice(nodes.indexOf(node), 1);
     if (node.isInQueue()) this.detach(node);
     if (nodes.length > 0 && isBacktracking && nodes[0].children.length === 0 && nodes[0].isClosed) {
@@ -166,7 +167,7 @@ const closeNode = (node: ModelNode, root: ModelNode) => {
 
 const checkReachability = (context: SpacerContext, level: number, search: ModelSearch) => {
   const manager = context.manager;
-  const query = context.query as NonNullable<SpacerContext["query"]>;
+  const query = getPresent(context.query);
   const rootPob = query.mkPob(undefined, level, 0, manager.trueExpr);
   const root = new ModelNode(undefined, rootPob);
   search.setRoot(root);

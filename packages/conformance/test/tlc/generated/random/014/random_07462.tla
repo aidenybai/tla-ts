@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07462 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b11500 \in (SortSeq(<<1>>, LAMBDA p, q : p < q) \ UNION {1..3, {1, 2}}) |-> ((-<<>>) + ([x \in Nat |-> x + 1])[b11500])] :> LET b11501 == ((CHOOSE b11502 \in (1 :> 2) : TRUE) - Head(<<3, 1, 2>>)) IN ((CHOOSE r \in [a : {1, 2}] : TRUE) + Len(<<3, 1, 2>>))))
+Test == PrintT(([b11500 \in (SortSeq(<<1>>, LAMBDA p, q : p < q) \ (UNION {1..3, {1, 2}})) |-> ((-<<>>) + ([x \in Nat |-> x + 1])[b11500])] :> LET b11501 == ((CHOOSE b11502 \in (1 :> 2) : TRUE) - Head(<<3, 1, 2>>)) IN ((CHOOSE r \in [a : {1, 2}] : TRUE) + Len(<<3, 1, 2>>))))
 ====
 
 (*--- recorded

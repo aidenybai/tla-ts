@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08603 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b13325 \in {([[a |-> 1] EXCEPT !.a = @ + b13326] = [[a |-> 1] EXCEPT !.a = @ + 0]) : b13326 \in {(3 - 0) : b13327 \in (2..1 \cup SUBSET {1})}} : ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) = [[a |-> 2..1, b |-> TRUE] EXCEPT !.a = @ + (2147483647 - 2147483647)])))
+Test == PrintT((\E b13325 \in {([[a |-> 1] EXCEPT !.a = @ + b13326] = [[a |-> 1] EXCEPT !.a = @ + 0]) : b13326 \in {(3 - 0) : b13327 \in (2..1 \cup (SUBSET {1}))}} : ((CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE) = [[a |-> 2..1, b |-> TRUE] EXCEPT !.a = @ + (2147483647 - 2147483647)])))
 ====
 
 (*--- recorded

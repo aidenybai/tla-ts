@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08267 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {<<([x \in Nat |-> x + 1] * 3), (7 - 2147483647)>>, ((7 % 7) .. CASE FALSE -> 3 [] OTHER -> <<1, 2>>)} <=> (~(DOMAIN <<5, 6>> \subseteq DOMAIN <<5, 6>>))))
+Test == PrintT(((UNION {<<([x \in Nat |-> x + 1] * 3), (7 - 2147483647)>>, ((7 % 7) .. CASE FALSE -> 3 [] OTHER -> <<1, 2>>)}) <=> (~((DOMAIN <<5, 6>>) \subseteq (DOMAIN <<5, 6>>)))))
 ====
 
 (*--- recorded

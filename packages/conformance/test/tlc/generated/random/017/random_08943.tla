@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08943 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(Tail((Append([a |-> 1], 0) \o (Nat \ SUBSET {1}))), LAMBDA e : e > 0))
+Test == PrintT(SelectSeq(Tail((Append([a |-> 1], 0) \o (Nat \ (SUBSET {1})))), LAMBDA e : e > 0))
 ====
 
 (*--- recorded

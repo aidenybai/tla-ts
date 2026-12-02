@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08843 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Head(Tail((\A b13689 \in SUBSET {1} : FALSE))) : b13688 \in (([1 EXCEPT !.a = [x \in 1..2 |-> x]]).a .. LET b13690 == (-2147483647) IN LET b13691 == <<3, 1, 2>> IN b13691)})
+Test == PrintT({Head(Tail((\A b13689 \in (SUBSET {1}) : FALSE))) : b13688 \in (([1 EXCEPT !.a = [x \in 1..2 |-> x]]).a .. LET b13690 == (-2147483647) IN LET b13691 == <<3, 1, 2>> IN b13691)})
 ====
 
 (*--- recorded

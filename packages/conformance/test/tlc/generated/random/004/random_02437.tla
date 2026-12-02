@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02437 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (-1 :> 0) \cup UNION {DOMAIN [a |-> 1], (2..1 \cup [a |-> 1])}) = (Cardinality((Nat \cap 1..3)) + CASE (7 \in {1, 2}) -> Len(<<1>>) [] OTHER -> (3 :> 1))))
+Test == PrintT((((DOMAIN (-1 :> 0)) \cup (UNION {(DOMAIN [a |-> 1]), (2..1 \cup [a |-> 1])})) = (Cardinality((Nat \cap 1..3)) + CASE (7 \in {1, 2}) -> Len(<<1>>) [] OTHER -> (3 :> 1))))
 ====
 
 (*--- recorded

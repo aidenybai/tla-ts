@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09916 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE) EXCEPT ![((IF TRUE THEN 0 ELSE [x \in Nat |-> x + 1] % Len(<<1>>)) * ((-2) % Cardinality(SUBSET {1})))] = (Cardinality(({} \cup {2, 1, 3})) * ([[a |-> 1] EXCEPT !.a = FALSE]).a)])
+Test == PrintT([(CHOOSE f \in [{} -> {1, 2} \cap {2}] : TRUE) EXCEPT ![((IF TRUE THEN 0 ELSE [x \in Nat |-> x + 1] % Len(<<1>>)) * ((-2) % Cardinality((SUBSET {1}))))] = (Cardinality(({} \cup {2, 1, 3})) * ([[a |-> 1] EXCEPT !.a = FALSE]).a)])
 ====
 
 (*--- recorded

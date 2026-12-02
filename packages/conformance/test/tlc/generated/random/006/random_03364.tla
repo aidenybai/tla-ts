@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03364 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(DOMAIN (2 * 1)) .. (CHOOSE b5342 \in DOMAIN [(1 :> 2) EXCEPT ![0] = -1] : SelectSeq(SubSeq(<<3, 1, 2>>, {1, 2}, 7), LAMBDA e : e > 0))))
+Test == PrintT((Cardinality((DOMAIN (2 * 1))) .. (CHOOSE b5342 \in (DOMAIN [(1 :> 2) EXCEPT ![0] = -1]) : SelectSeq(SubSeq(<<3, 1, 2>>, {1, 2}, 7), LAMBDA e : e > 0))))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module random_03364 failed.
     Attempted to apply the operator DOMAIN to a non-function
     (an integer)
-    line 14, col 29 to line 14, col 42 of module random_03364
+    line 14, col 30 to line 14, col 43 of module random_03364
 ---*)

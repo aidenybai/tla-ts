@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE equals_union__nat ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) = (Nat))
+Test == PrintT(((UNION {{1}, {2}})) = (Nat))
 ====
 
 (*--- recorded

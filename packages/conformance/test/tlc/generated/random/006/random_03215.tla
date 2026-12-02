@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03215 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b5106 \in {IF (FALSE /\ TRUE) THEN IF FALSE THEN <<1>> ELSE 1 ELSE Head(<<1>>), Len(<<2, 2147483647>>)} : ((Cardinality(SUBSET {1}) * Cardinality([a |-> 1, b |-> TRUE])) :> (CASE FALSE -> 2 [] OTHER -> b5106 % ([x \in Nat |-> x + 1])[b5106]))})
+Test == PrintT({b5106 \in {IF (FALSE /\ TRUE) THEN IF FALSE THEN <<1>> ELSE 1 ELSE Head(<<1>>), Len(<<2, 2147483647>>)} : ((Cardinality((SUBSET {1})) * Cardinality([a |-> 1, b |-> TRUE])) :> (CASE FALSE -> 2 [] OTHER -> b5106 % ([x \in Nat |-> x + 1])[b5106]))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00744 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [b1222 \in DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1]) |-> Len([<<>> EXCEPT ![1] = b1222])])
+Test == PrintT((DOMAIN [b1222 \in (DOMAIN ((1 :> 2) @@ [x \in Nat |-> x + 1])) |-> Len([<<>> EXCEPT ![1] = b1222])]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02127 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) EXCEPT ![1] = (-3)] \o (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE)) = (((0 \in Nat) \/ (\A b3372 \in 1..3 : TRUE)) => ({3, 3} = DOMAIN (1 :> 2)))))
+Test == PrintT((([SortSeq(<<3, 1, 2>>, LAMBDA p, q : p < q) EXCEPT ![1] = (-3)] \o (CHOOSE f \in [{2, 1, 3} -> 2..1] : TRUE)) = (((0 \in Nat) \/ (\A b3372 \in 1..3 : TRUE)) => ({3, 3} = (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09940 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b15463 \in {(b15464 :> 7) : b15464 \in ([a |-> 1]).a} |-> (CASE TRUE -> <<1, 2>> [] OTHER -> 0 * Len(<<3, 1, 2>>))] EXCEPT ![((IF FALSE THEN 2147483647 ELSE 3 - (2 * 1)) * (IF FALSE THEN 0 ELSE 1 \in {2147483647, -1}))] = ([b15465 \in ({1, 2} \cup SUBSET {1}) |-> (2 % b15465)])[([b15466 \in 2..1 |-> b15466])[Len(<<3, 1, 2>>)]]])
+Test == PrintT([[b15463 \in {(b15464 :> 7) : b15464 \in ([a |-> 1]).a} |-> (CASE TRUE -> <<1, 2>> [] OTHER -> 0 * Len(<<3, 1, 2>>))] EXCEPT ![((IF FALSE THEN 2147483647 ELSE 3 - (2 * 1)) * (IF FALSE THEN 0 ELSE 1 \in {2147483647, -1}))] = ([b15465 \in ({1, 2} \cup (SUBSET {1})) |-> (2 % b15465)])[([b15466 \in 2..1 |-> b15466])[Len(<<3, 1, 2>>)]]])
 ====
 
 (*--- recorded

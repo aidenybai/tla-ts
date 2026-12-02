@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03111 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-((3 * 7) \div (1 \div 1))) = DOMAIN ((2 :> 3) @@ ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]))))
+Test == PrintT(((-((3 * 7) \div (1 \div 1))) = (DOMAIN ((2 :> 3) @@ ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x])))))
 ====
 
 (*--- recorded

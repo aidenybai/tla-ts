@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04880 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {({(\E b7598 \in {} : TRUE), (7 - 2147483647)} \ (UNION {{2, 1, 3}, {1}} \cap DOMAIN (1 :> 2))), {b7599 \in ((Nat \ {1, 2}) \cap {3, 2147483647}) : (UNION {Nat, SUBSET {1}} = (b7599 .. 3))}})
+Test == PrintT((UNION {({(\E b7598 \in {} : TRUE), (7 - 2147483647)} \ ((UNION {{2, 1, 3}, {1}}) \cap (DOMAIN (1 :> 2)))), {b7599 \in ((Nat \ {1, 2}) \cap {3, 2147483647}) : ((UNION {Nat, (SUBSET {1})}) = (b7599 .. 3))}}))
 ====
 
 (*--- recorded

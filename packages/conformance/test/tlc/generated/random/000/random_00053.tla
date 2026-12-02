@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00053 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({b77 \in {Cardinality(DOMAIN [x \in 1..2 |-> x]) : b78 \in ((1 \div 0) .. LET b79 == 2 IN b79)} : ((CASE TRUE -> b77 [] OTHER -> 0 < (1 + b77)) /\ (UNION {{}, <<>>} = SortSeq(<<1>>, LAMBDA p, q : p < q)))})
+Test == PrintT({b77 \in {Cardinality((DOMAIN [x \in 1..2 |-> x])) : b78 \in ((1 \div 0) .. LET b79 == 2 IN b79)} : ((CASE TRUE -> b77 [] OTHER -> 0 < (1 + b77)) /\ ((UNION {{}, <<>>}) = SortSeq(<<1>>, LAMBDA p, q : p < q)))})
 ====
 
 (*--- recorded

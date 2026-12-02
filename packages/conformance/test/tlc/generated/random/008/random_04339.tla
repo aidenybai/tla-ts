@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04339 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b6832 \in {b6833 \in ({b6834 \in SUBSET {1} : FALSE} \cap ({1} \ {x \in 1..3 : x > 1})) : (~(TRUE /\ TRUE))} : (~(~(\A b6835 \in 2..1 : FALSE)))))
+Test == PrintT((\A b6832 \in {b6833 \in ({b6834 \in (SUBSET {1}) : FALSE} \cap ({1} \ {x \in 1..3 : x > 1})) : (~(TRUE /\ TRUE))} : (~(~(\A b6835 \in 2..1 : FALSE)))))
 ====
 
 (*--- recorded

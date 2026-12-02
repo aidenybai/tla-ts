@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04645 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN (CHOOSE f \in [2..1 -> {1, 2}] : TRUE) \subseteq ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = @ + LET b7271 == 3 IN b7271] \cup ([a |-> 3, b |-> FALSE] .. (3 % 7)))))
+Test == PrintT(((DOMAIN (CHOOSE f \in [2..1 -> {1, 2}] : TRUE)) \subseteq ([[[a |-> 1, b |-> TRUE] EXCEPT !.a = 7] EXCEPT !.a = @ + LET b7271 == 3 IN b7271] \cup ([a |-> 3, b |-> FALSE] .. (3 % 7)))))
 ====
 
 (*--- recorded

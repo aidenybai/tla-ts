@@ -99,8 +99,8 @@ const createGenerator = (getNext: () => number) => {
         () => `(${getChild("set")} \\ ${getChild("set")})`,
         () => `{${getChild("int")}, ${getChild("int")}}`,
         () => `(${getChild("int")} .. ${getChild("int")})`,
-        () => `DOMAIN ${getChild("function")}`,
-        () => `UNION {${getChild("set")}, ${getChild("set")}}`,
+        () => `(DOMAIN ${getChild("function")})`,
+        () => `(UNION {${getChild("set")}, ${getChild("set")}})`,
         () => {
           const binder = getBinder();
           return `{${binder} \\in ${getChild("set")} : ${getChild("bool", [binder])}}`;
@@ -154,7 +154,7 @@ const createGenerator = (getNext: () => number) => {
         "2..1",
         "Nat",
         "{x \\in 1..3 : x > 1}",
-        "SUBSET {1}",
+        "(SUBSET {1})",
       ],
       seq: ["<<>>", "<<1>>", "<<1, 2>>", "<<3, 1, 2>>"],
       record: ["[a |-> 1]", "[a |-> 1, b |-> TRUE]"],

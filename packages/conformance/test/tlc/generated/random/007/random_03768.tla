@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03768 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {((CHOOSE b5945 \in SUBSET {1} : TRUE) .. (3 % -1)), UNION {({} \cup 2147483647), {b5946 : b5946 \in SUBSET {1}}}} = {(-((1 :> 2))[1]), SortSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA p, q : p < q)}))
+Test == PrintT(((UNION {((CHOOSE b5945 \in (SUBSET {1}) : TRUE) .. (3 % -1)), (UNION {({} \cup 2147483647), {b5946 : b5946 \in (SUBSET {1})}})}) = {(-((1 :> 2))[1]), SortSeq(SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0), LAMBDA p, q : p < q)}))
 ====
 
 (*--- recorded

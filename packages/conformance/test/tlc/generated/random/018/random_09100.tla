@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09100 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> ((1 % 7) * (-1)), b |-> (UNION {SUBSET {1}, {}} = {b14136 \in 1 : TRUE})]).a)
+Test == PrintT(([a |-> ((1 % 7) * (-1)), b |-> ((UNION {(SUBSET {1}), {}}) = {b14136 \in 1 : TRUE})]).a)
 ====
 
 (*--- recorded

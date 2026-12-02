@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05447 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([b8435 \in UNION {(Nat \cap {}), (0 .. 1)} |-> LET b8436 == (b8435 % b8435) IN Len(<<>>)] @@ [b8437 \in (CASE TRUE -> 2147483647 [] OTHER -> 7 .. (2147483647 % 2)) |-> Cardinality({0, 1})]))
+Test == PrintT(([b8435 \in (UNION {(Nat \cap {}), (0 .. 1)}) |-> LET b8436 == (b8435 % b8435) IN Len(<<>>)] @@ [b8437 \in (CASE TRUE -> 2147483647 [] OTHER -> 7 .. (2147483647 % 2)) |-> Cardinality({0, 1})]))
 ====
 
 (*--- recorded

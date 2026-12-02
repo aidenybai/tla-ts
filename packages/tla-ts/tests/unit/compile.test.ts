@@ -10,7 +10,7 @@ describe("compile", () => {
     const checked = await compileAndCheck(readFileSync(DIE_HARD, "utf8"), DIE_HARD);
     expect(checked.status).toBe("invariant-violation");
     expect(checked.traceLength).toBe(7);
-  }, 120_000);
+  });
 
   it.skip("names the spec after its file", async () => {
     expect((await compileAndCheck(readFileSync(DIE_HARD, "utf8"), DIE_HARD)).name).toBe("DieHard");

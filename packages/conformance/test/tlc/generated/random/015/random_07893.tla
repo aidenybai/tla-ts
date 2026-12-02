@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07893 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b12183 \in {b12184 \in (1..3 \cap {1, 2}) : (2..1 \subseteq {1})} |-> ((-b12183) + Cardinality(SUBSET {1}))] EXCEPT ![Cardinality([b12185 \in {0, 1} |-> (b12185 - b12185)])] = (-([b12186 \in {2, 1, 3} |-> 3])[(-0)])])
+Test == PrintT([[b12183 \in {b12184 \in (1..3 \cap {1, 2}) : (2..1 \subseteq {1})} |-> ((-b12183) + Cardinality((SUBSET {1})))] EXCEPT ![Cardinality([b12185 \in {0, 1} |-> (b12185 - b12185)])] = (-([b12186 \in {2, 1, 3} |-> 3])[(-0)])])
 ====
 
 (*--- recorded

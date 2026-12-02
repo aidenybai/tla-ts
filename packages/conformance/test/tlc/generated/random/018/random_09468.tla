@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09468 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(Tail((CHOOSE f \in [{1, 2} -> 1..2] : TRUE)) \o <<(-1 * 7), (0 \div 2147483647)>>) EXCEPT !.a = IF ((\E b14716 \in SUBSET {1} : TRUE) => (FALSE => TRUE)) THEN ((7 + 7) % IF FALSE THEN 1 ELSE 0) ELSE (Cardinality(SUBSET {1}) * IF TRUE THEN -1 ELSE 7)])
+Test == PrintT([(Tail((CHOOSE f \in [{1, 2} -> 1..2] : TRUE)) \o <<(-1 * 7), (0 \div 2147483647)>>) EXCEPT !.a = IF ((\E b14716 \in (SUBSET {1}) : TRUE) => (FALSE => TRUE)) THEN ((7 + 7) % IF FALSE THEN 1 ELSE 0) ELSE (Cardinality((SUBSET {1})) * IF TRUE THEN -1 ELSE 7)])
 ====
 
 (*--- recorded

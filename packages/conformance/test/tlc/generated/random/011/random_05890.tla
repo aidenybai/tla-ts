@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05890 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (({b9089 \in SUBSET {1} : TRUE} \cap (2..1 \ 1..3)) + (IF FALSE THEN -1 ELSE 1 % ([x \in Nat |-> x + 1])[0])), b |-> (SubSeq([<<>> EXCEPT ![1] = 7], (3 * 1), (<<1, 2>>).a) = [(2147483647 :> 3) EXCEPT ![([a |-> 1, b |-> TRUE]).a] = (2147483647 * 0)])])
+Test == PrintT([a |-> (({b9089 \in (SUBSET {1}) : TRUE} \cap (2..1 \ 1..3)) + (IF FALSE THEN -1 ELSE 1 % ([x \in Nat |-> x + 1])[0])), b |-> (SubSeq([<<>> EXCEPT ![1] = 7], (3 * 1), (<<1, 2>>).a) = [(2147483647 :> 3) EXCEPT ![([a |-> 1, b |-> TRUE]).a] = (2147483647 * 0)])])
 ====
 
 (*--- recorded

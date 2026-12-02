@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05942 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b9158 == IF (FALSE <=> TRUE) THEN (2 % [x \in Nat |-> x + 1]) ELSE LET b9159 == 2 IN 3 IN (-([x \in 1..2 |-> x])[b9158]) % UNION {{b9160 \in UNION {2..1, 2..1} : (TRUE <=> TRUE)}, DOMAIN (3 :> 2147483647)}))
+Test == PrintT((LET b9158 == IF (FALSE <=> TRUE) THEN (2 % [x \in Nat |-> x + 1]) ELSE LET b9159 == 2 IN 3 IN (-([x \in 1..2 |-> x])[b9158]) % (UNION {{b9160 \in (UNION {2..1, 2..1}) : (TRUE <=> TRUE)}, (DOMAIN (3 :> 2147483647))})))
 ====
 
 (*--- recorded

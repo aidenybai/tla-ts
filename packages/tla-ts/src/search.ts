@@ -55,8 +55,6 @@ import {
   formatRange,
 } from "./errors";
 import {
-  describeNode,
-  describeRange,
   evaluate,
   evaluateStartupDefinitions,
   getPendingStartup,
@@ -71,7 +69,6 @@ import {
   getConfigNameDefinition,
   getDefinition,
   getLookupValue,
-  getRootKey,
   isImpure,
   type Builtin,
   type Context,
@@ -80,6 +77,8 @@ import {
   type StartupModule,
   type State,
 } from "./evaluate";
+import { getRootKey } from "./root-key";
+import { describeNode, describeRange } from "./describe-expression";
 import { EXIT_STATUS, setExitCode } from "./exit-codes";
 import type { JavaOverride } from "./java-overrides";
 import { ACTION_LEVEL, CONSTANT_LEVEL, TEMPORAL_LEVEL, VARIABLE_LEVEL } from "./levels";
@@ -162,6 +161,7 @@ export interface CliSettings {
   runtimeInvariants?: RuntimeInvariant[];
   errorCodes?: number[];
   systemProperties?: ReadonlyMap<string, string>;
+  environmentVariables?: ReadonlyMap<string, string>;
   // Whether SANY's checks accepted the spec, whose levels the check then doesn't check again.
   isSanyAccepted?: boolean;
   onFrontEnd?: (hasWarnings: boolean) => void;
@@ -562,15 +562,14 @@ const getSpecification = (
           text: "TLC could not determine if the subscript of the next-state relation contains\nall state variables. Proceed with fingers crossed.",
         });
       }
-      getVariableOrder()
-        .filter((name) => variables !== undefined && !variables.includes(name))
-        .forEach((name) =>
-          onProgress?.({
-            kind: "warning",
-            code: MESSAGE_CODE.subscriptMissingVariable,
-            text: `The subscript of the next-state relation specified by the specification\ndoes not seem to contain the state variable ${name}`,
-          }),
-        );
+      for (const name of getVariableOrder().filter(
+        (innerName) => variables !== undefined && !variables.includes(innerName),
+      ))
+        onProgress?.({
+          kind: "warning",
+          code: MESSAGE_CODE.subscriptMissingVariable,
+          text: `The subscript of the next-state relation specified by the specification\ndoes not seem to contain the state variable ${name}`,
+        });
       if (nextActions.length > 0) {
         throw new TlaConfigError(
           "The specification contains more than one conjunct of the form [][Next]_v,\nbut TLC can handle only specifications with one next-state relation.",
@@ -1168,6 +1167,7 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     systemProperties: options.systemProperties,
+    environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
     base: options.base?.environment,
@@ -1664,7 +1664,8 @@ export const createSearch = (
     evaluate(expression, getContext(viewEnvironment, state, undefined));
   const getRepresentativeState = (state: Value[]) => {
     // TLC's TLCStateMut#fingerPrint deep-normalizes a state before it evaluates the view.
-    if (view !== undefined) state.forEach(normalizeDeeply);
+    if (view !== undefined)
+      for (let index = 0; index < state.length; index++) normalizeDeeply(state[index]);
     return symmetryGroup === undefined
       ? state
       : getRepresentative(state, symmetryGroup, getTlcOrder());
@@ -1787,7 +1788,6 @@ export const createSearch = (
       : setViewText(record, () => getViewText(view.expression, state));
   };
   runtime.toRecord = toRecord;
-  // Deviation from TLC: StatePrinter fingerprints the alias it prints, so a VIEW that fails on the alias's values crashes TLC.
   const getStateRecord = (state: State) =>
     toRecord(state.map((value) => value ?? createModelValue("null")));
   const getAliasRecord = (
@@ -2067,7 +2067,7 @@ export const createSearch = (
           );
         } catch (error) {
           throw withHeadline(
-            withNextStateExitCode(error),
+            setExitCode(error, EXIT_STATUS.livenessViolation),
             MESSAGE_CODE.actionPropertyEvaluationFailed,
             `Evaluating action property ${property.name} failed.`,
           );
@@ -2133,6 +2133,7 @@ export const createSearch = (
           return isConstant ? `The post condition ${name} cannot be a constant.` : undefined;
         })
         .find((message) => message !== undefined);
+      // Deviation from TLC: Tool#checkPostConditionWithContext looks the postconditions up outside its try, so TLC reports a rejected one as an unexpected exception with exit 255 after the run and exit 1 after a liveness violation.
       if (rejection !== undefined) {
         if (isAfterViolation) return undefined;
         throw setExitCode(new TlaEvaluationError(rejection), EXIT_STATUS.configParseError);

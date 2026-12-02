@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06506 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[((CHOOSE b9998 \in Nat : TRUE) :> (CHOOSE b9999 \in Nat : TRUE)) EXCEPT ![Len(SubSeq(<<3, 1, 2>>, 2147483647, -1))] = (\E b10000 \in {b10001 \in {} : FALSE} : (3 \in Nat))] EXCEPT ![UNION {({b10002 \in 7 : TRUE} \ UNION {1..3, {1}}), (DOMAIN FALSE \cup {2147483647, 2147483647})}] = (-(-(-3)))])
+Test == PrintT([[((CHOOSE b9998 \in Nat : TRUE) :> (CHOOSE b9999 \in Nat : TRUE)) EXCEPT ![Len(SubSeq(<<3, 1, 2>>, 2147483647, -1))] = (\E b10000 \in {b10001 \in {} : FALSE} : (3 \in Nat))] EXCEPT ![(UNION {({b10002 \in 7 : TRUE} \ (UNION {1..3, {1}})), ((DOMAIN FALSE) \cup {2147483647, 2147483647})})] = (-(-(-3)))])
 ====
 
 (*--- recorded

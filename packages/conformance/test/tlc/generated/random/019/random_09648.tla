@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09648 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((-(3 * 0)) * Cardinality({b14985 \in SUBSET {1} : FALSE})) \div ((([x \in Nat |-> x + 1])[2147483647] * ([a |-> 1, b |-> TRUE]).a) - Len(SubSeq(<<3, 1, 2>>, 2147483647, 2)))))
+Test == PrintT((((-(3 * 0)) * Cardinality({b14985 \in (SUBSET {1}) : FALSE})) \div ((([x \in Nat |-> x + 1])[2147483647] * ([a |-> 1, b |-> TRUE]).a) - Len(SubSeq(<<3, 1, 2>>, 2147483647, 2)))))
 ====
 
 (*--- recorded

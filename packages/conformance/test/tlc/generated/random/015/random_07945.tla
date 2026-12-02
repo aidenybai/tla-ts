@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07945 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((2147483647 % TRUE) \in [(1 :> 2) EXCEPT ![-1] = -1]) * IF (~TRUE) THEN (3 % -1) ELSE (CHOOSE b12267 \in SUBSET {1} : TRUE)) :> (CHOOSE b12268 \in {LET b12270 == 3 IN 0 : b12269 \in UNION {{}, {}}} : ((TRUE + 7) \in (7 .. b12268)))))
+Test == PrintT(((((2147483647 % TRUE) \in [(1 :> 2) EXCEPT ![-1] = -1]) * IF (~TRUE) THEN (3 % -1) ELSE (CHOOSE b12267 \in (SUBSET {1}) : TRUE)) :> (CHOOSE b12268 \in {LET b12270 == 3 IN 0 : b12269 \in (UNION {{}, {}})} : ((TRUE + 7) \in (7 .. b12268)))))
 ====
 
 (*--- recorded

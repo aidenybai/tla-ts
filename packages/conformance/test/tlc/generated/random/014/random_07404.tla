@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07404 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(((-FALSE) .. (-3)) \cap ((2 \div 7) .. ([a |-> 1]).a)), (DOMAIN (1 :> 2147483647) \ (CHOOSE b11407 \in (CHOOSE f \in [2..1 -> {1, 2}] : TRUE) : (2..1 = Nat)))})
+Test == PrintT((UNION {(((-FALSE) .. (-3)) \cap ((2 \div 7) .. ([a |-> 1]).a)), ((DOMAIN (1 :> 2147483647)) \ (CHOOSE b11407 \in (CHOOSE f \in [2..1 -> {1, 2}] : TRUE) : (2..1 = Nat)))}))
 ====
 
 (*--- recorded

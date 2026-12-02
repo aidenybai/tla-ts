@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02840 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([[a |-> 1] EXCEPT !.a = @ + 2]).a .. (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)) \cup {([a |-> FALSE, b |-> FALSE]).a : b4506 \in {b4507 \in UNION {{}, SUBSET {1}} : (-1 * 2147483647)}}))
+Test == PrintT(((([[a |-> 1] EXCEPT !.a = @ + 2]).a .. (CHOOSE r \in [a : {1, 2} \cap {2}] : TRUE)) \cup {([a |-> FALSE, b |-> FALSE]).a : b4506 \in {b4507 \in (UNION {{}, (SUBSET {1})}) : (-1 * 2147483647)}}))
 ====
 
 (*--- recorded

@@ -64,14 +64,18 @@ const isFresh = (atom: string) =>
 const parse = (text: string): Sexp[] => {
   const tokens = text.replace(/;[^\n]*/g, "").match(/\|[^|]*\||[()]|[^\s()|]+/g) ?? [];
   const stack: Sexp[][] = [[]];
-  tokens.forEach((token) => {
-    if (token === "(") return stack.push([]);
+  for (const token of tokens) {
+    if (token === "(") {
+      stack.push([]);
+      continue;
+    }
     if (token === ")") {
       const done = stack.pop() ?? [];
-      return stack.at(-1)?.push(done);
+      stack.at(-1)?.push(done);
+      continue;
     }
     stack.at(-1)?.push(token);
-  });
+  }
   return stack[0];
 };
 

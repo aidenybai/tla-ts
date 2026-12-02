@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_04444 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({(-0), (2 \div 3)} \ DOMAIN [b6992 \in Nat |-> 2]) = (LET b6993 == Head(<<3, 1, 2>>) IN (-b6993) .. Head(<<0, 3>>))))
+Test == PrintT((({(-0), (2 \div 3)} \ (DOMAIN [b6992 \in Nat |-> 2])) = (LET b6993 == Head(<<3, 1, 2>>) IN (-b6993) .. Head(<<0, 3>>))))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| FALSE"
+  transcript: '| FALSE'
 ---*)

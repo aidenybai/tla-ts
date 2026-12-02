@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02689 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([((CASE FALSE -> 1 [] OTHER -> 0 + Cardinality({1})) :> CASE (<<1>> = [x \in Nat |-> x + 1]) -> (CHOOSE b4256 \in {} : TRUE) [] OTHER -> ([x \in 1..2 |-> x])[1]) EXCEPT ![CASE (([a |-> 1, b |-> TRUE] = [a |-> 1]) \/ (TRUE => [a |-> 1])) -> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a [] OTHER -> Len([FALSE EXCEPT ![1] = 2])] = LET b4257 == Cardinality(UNION {Nat, {}}) IN ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7]).a])
+Test == PrintT([((CASE FALSE -> 1 [] OTHER -> 0 + Cardinality({1})) :> CASE (<<1>> = [x \in Nat |-> x + 1]) -> (CHOOSE b4256 \in {} : TRUE) [] OTHER -> ([x \in 1..2 |-> x])[1]) EXCEPT ![CASE (([a |-> 1, b |-> TRUE] = [a |-> 1]) \/ (TRUE => [a |-> 1])) -> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 1]).a [] OTHER -> Len([FALSE EXCEPT ![1] = 2])] = LET b4257 == Cardinality((UNION {Nat, {}})) IN ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 7]).a])
 ====
 
 (*--- recorded

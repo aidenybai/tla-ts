@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_union__record ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> 1, b |-> 2]) \in (UNION {{1}, {2}}))
+Test == PrintT(([a |-> 1, b |-> 2]) \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

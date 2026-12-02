@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00965 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-1 * 2147483647) = ([a |-> 1, b |-> TRUE]).a) => (Tail(<<>>) = (7 :> 7))) <=> (({1, 7} \cup DOMAIN [x \in Nat |-> x + 1]) \subseteq {b1560 \in [[a |-> 1] EXCEPT !.a = @ + 0] : (FALSE /\ FALSE)})))
+Test == PrintT(((((-1 * 2147483647) = ([a |-> 1, b |-> TRUE]).a) => (Tail(<<>>) = (7 :> 7))) <=> (({1, 7} \cup (DOMAIN [x \in Nat |-> x + 1])) \subseteq {b1560 \in [[a |-> 1] EXCEPT !.a = @ + 0] : (FALSE /\ FALSE)})))
 ====
 
 (*--- recorded

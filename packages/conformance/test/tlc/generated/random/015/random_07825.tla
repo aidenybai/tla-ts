@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07825 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[b12081 \in UNION {2..1, {}} |-> (--1)] EXCEPT ![((-3) + CASE TRUE -> [a |-> 1, b |-> TRUE] [] OTHER -> 7)] = CASE (~7) -> ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) [] OTHER -> CASE [x \in 1..2 |-> x] -> 7 [] OTHER -> 2147483647] EXCEPT ![(LET b12082 == (2 % 2) IN (b12082 * 7) + (CHOOSE b12083 \in ({1} \cup {2, 1, 3}) : (<<1>> = 0)))] = ((LET b12084 == 1 IN b12084 * Len(<<3, 1, 2>>)) - ((2147483647 * 3) - (CHOOSE b12085 \in {1} : TRUE)))])
+Test == PrintT([[[b12081 \in (UNION {2..1, {}}) |-> (--1)] EXCEPT ![((-3) + CASE TRUE -> [a |-> 1, b |-> TRUE] [] OTHER -> 7)] = CASE (~7) -> ([x \in 1..2 |-> x] @@ [x \in 1..2 |-> x]) [] OTHER -> CASE [x \in 1..2 |-> x] -> 7 [] OTHER -> 2147483647] EXCEPT ![(LET b12082 == (2 % 2) IN (b12082 * 7) + (CHOOSE b12083 \in ({1} \cup {2, 1, 3}) : (<<1>> = 0)))] = ((LET b12084 == 1 IN b12084 * Len(<<3, 1, 2>>)) - ((2147483647 * 3) - (CHOOSE b12085 \in {1} : TRUE)))])
 ====
 
 (*--- recorded
@@ -19,10 +19,10 @@ all:
   exit: 150
   transcript: |-
     | ***Parse Error***
-    | Encountered "1" at line 14, column 54 and token "--" 
+    | Encountered "1" at line 14, column 56 and token "--" 
     | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 51.
-    | Expression starting at line 14, column 51.
+    | ExtendableExpr starting at line 14, column 53.
+    | Expression starting at line 14, column 53.
     | Some [] Form starting at line 14, column 18.
     | ExtendableExpr starting at line 14, column 18.
     | Expression starting at line 14, column 18.

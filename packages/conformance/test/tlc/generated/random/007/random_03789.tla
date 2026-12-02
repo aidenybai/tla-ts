@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03789 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (((1..3 \subseteq SUBSET {1}) /\ (2 = 3)) * (-(-3))), b |-> (((TRUE \/ FALSE) /\ (~FALSE)) /\ ((<<>> \o <<3, 1, 2>>) = (CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE)))])
+Test == PrintT([a |-> (((1..3 \subseteq (SUBSET {1})) /\ (2 = 3)) * (-(-3))), b |-> (((TRUE \/ FALSE) /\ (~FALSE)) /\ ((<<>> \o <<3, 1, 2>>) = (CHOOSE f \in [2..1 -> {1, 2} \cap {2}] : TRUE)))])
 ====
 
 (*--- recorded

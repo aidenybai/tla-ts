@@ -23,7 +23,7 @@ import {
   TLC_STARTUP_STRINGS,
 } from "./jar-data";
 import type { Value } from "../values";
-import type { PreparedFacts } from "../dependencies";
+import type { LetOwners, PreparedFacts } from "../dependencies";
 
 type SymbolKind = "builtin" | "constant" | "variable" | "definition" | "theorem" | "module";
 
@@ -87,6 +87,8 @@ export interface PreparedModule {
   values?: ReadonlyMap<Definition, Value>;
   /** @internal */
   facts?: ReadonlyMap<string, PreparedFacts>;
+  /** @internal */
+  letOwners?: LetOwners;
   /** @internal Whether a LET of the module instantiates a module, as the build found. */
   hasLetInstances?: boolean;
   /** @internal The tables of the module's views, which the build records. */
@@ -108,12 +110,14 @@ const CANONICAL_OPERATORS = new Map(
 
 const getCanonicalName = (name: string) => CANONICAL_OPERATORS.get(name) ?? name;
 
+const NO_SHARED_KEYS: readonly ReadonlySet<string>[] = [];
+
 const createSymbolTable = (
   start = {
     buckets: Array.from({ length: 11 }, (): SymbolEntry[] => []),
     threshold: 8,
-    sharedKeys: [] as readonly ReadonlySet<string>[],
-    inserted: [] as SymbolEntry[],
+    sharedKeys: NO_SHARED_KEYS,
+    inserted: new Array<SymbolEntry>(),
     isForked: false,
   },
 ): SymbolTable => {
@@ -821,13 +825,13 @@ const getStringOrder = (
   const internConfigValue = (value: ConfigValue): void => {
     if (value.kind === "ModelValue") intern(value.name);
     if (value.kind === "String") intern(value.value);
-    if (value.kind === "Set") value.elements.forEach(internConfigValue);
+    if (value.kind === "Set") for (const element of value.elements) internConfigValue(element);
   };
   for (const constant of config.constants) {
-    constant.args?.forEach(internConfigValue);
+    for (const argument of constant.args ?? []) internConfigValue(argument);
     internConfigValue(constant.value);
   }
-  TLC_STARTUP_STRINGS.forEach(intern);
+  for (const text of TLC_STARTUP_STRINGS) intern(text);
   const getUnitParsedTexts = (name: string | undefined) =>
     getParsed(name).texts?.parsed ?? getTokenTexts(getUnitTokens(name));
   const getUnitStrings = (name: string | undefined) =>
@@ -890,10 +894,10 @@ const getStringOrder = (
   const parsedUnits = new Set<string | undefined>([undefined]);
   const dependencies = new Map<string | undefined, string[]>();
   // Without source text, only string literals are interned, unlike TLC reading the text.
-  if (typeof source !== "string") SANY_NODE_NAMES.forEach(intern);
+  if (typeof source !== "string") for (const name of SANY_NODE_NAMES) intern(name);
   getParsed(undefined).getModule();
   for (const [index, text] of getTokenTexts(getUnitTokens(undefined)).entries()) {
-    if (index === 3) SANY_NODE_NAMES.forEach(intern);
+    if (index === 3) for (const name of SANY_NODE_NAMES) intern(name);
     intern(text);
   }
   const rootReferences = getUnitReferences(undefined);
@@ -914,30 +918,31 @@ const getStringOrder = (
       throw createMissingModuleError(name, importer);
     }
     getParsed(name).getModule();
-    getUnitParsedTexts(name).forEach(intern);
+    for (const text of getUnitParsedTexts(name)) intern(text);
   }
-  SEMANTIC_PRELUDE.forEach(intern);
+  for (const text of SEMANTIC_PRELUDE) intern(text);
   const analyzed = new Set<string | undefined>();
   const analyze = (name: string | undefined) => {
     if (analyzed.has(name)) return;
     analyzed.add(name);
     const unitDependencies = dependencies.get(name) ?? [];
     const extendees = getUnitReferences(name).allExtends;
-    [
+    for (const dependency of [
       ...unitDependencies.filter((item) => extendees.has(item)),
       ...unitDependencies.filter((item) => !extendees.has(item)),
-    ].forEach(analyze);
+    ])
+      analyze(dependency);
     if (name === undefined && typeof source !== "string") {
       internStrings(source, intern);
       return;
     }
-    getUnitStrings(name).forEach(intern);
+    for (const text of getUnitStrings(name)) intern(text);
   };
   analyze(undefined);
   for (const name of runtimeModules) {
     const tokens = getUnitTokens(name);
-    getTokenTexts(tokens).forEach(intern);
-    getStrings(tokens).forEach(intern);
+    for (const text of getTokenTexts(tokens)) intern(text);
+    for (const text of getStrings(tokens)) intern(text);
   }
   return [...order];
 };

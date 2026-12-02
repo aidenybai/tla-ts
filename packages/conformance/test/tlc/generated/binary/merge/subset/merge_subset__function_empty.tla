@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_subset__function_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) @@ ([x \in {} |-> x]))
+Test == PrintT(((SUBSET {1, 2})) @@ ([x \in {} |-> x]))
 ====
 
 (*--- recorded

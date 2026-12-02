@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_set_of_records__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \in ([a : {1, 2}]))
+Test == PrintT(((SUBSET {1, 2})) \in ([a : {1, 2}]))
 ====
 
 (*--- recorded

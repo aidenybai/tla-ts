@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02552 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(CASE (LET b4024 == (CHOOSE b4025 \in {1, 2} : FALSE) IN (b4024 - 1) \in ((1 .. -1) \ {-1 : b4026 \in {x \in 1..3 : x > 1}})) -> (Cardinality(DOMAIN <<5, 6>>) - (CHOOSE b4027 \in {1, 2147483647} : (0 \in {}))) [] OTHER -> (CASE (TRUE <=> TRUE) -> LET b4028 == <<3, 1, 2>> IN 2147483647 [] OTHER -> (-1 * 2147483647) \div ((3 + 2) + Len(<<1, 2>>))))
+Test == PrintT(CASE (LET b4024 == (CHOOSE b4025 \in {1, 2} : FALSE) IN (b4024 - 1) \in ((1 .. -1) \ {-1 : b4026 \in {x \in 1..3 : x > 1}})) -> (Cardinality((DOMAIN <<5, 6>>)) - (CHOOSE b4027 \in {1, 2147483647} : (0 \in {}))) [] OTHER -> (CASE (TRUE <=> TRUE) -> LET b4028 == <<3, 1, 2>> IN 2147483647 [] OTHER -> (-1 * 2147483647) \div ((3 + 2) + Len(<<1, 2>>))))
 ====
 
 (*--- recorded

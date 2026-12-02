@@ -24,7 +24,8 @@ import {
   type UseOrHide,
 } from "./ast";
 import { formatRange, TlaSyntaxError, type CodedSanyError, type SanyError } from "./errors";
-import { defEntryErrors, getAtSteps, getDefEntryBinder, parenthesizedRanges } from "./parser";
+import { getAtSteps, getDefEntryBinder, parenthesizedRanges } from "./parser";
+import type { DefEntryError } from "./sany/generator-def-entries";
 import { formatSanyLocation } from "./sany/nodes";
 import { resolveSynonym } from "./tlc/jar-data";
 
@@ -168,6 +169,7 @@ export interface SubexpressionRecords {
   instanceReferences: WeakMap<Instance, Instance>;
   instanceArguments: WeakSet<Expression>;
   instanceOperators: WeakSet<Expression>;
+  declaredArities: WeakMap<Definition, number>;
 }
 
 export const selections = new WeakMap<Expression, Expression>();
@@ -896,22 +898,16 @@ const checkLabel = (
     }
     return isLegal;
   });
-  legal
-    .filter((param, index) => legal.indexOf(param) !== index)
-    .forEach((param) =>
-      unit.errors.push({
-        location,
-        message: `Repeated formal parameter ${param} \nin label \`${label.name}'.`,
-      }),
-    );
-  unit.labelParams
-    .filter((param) => !legal.includes(param))
-    .forEach((param) =>
-      unit.errors.push({
-        location,
-        message: `Label ${label.name} must contain formal parameter \`${param}'.`,
-      }),
-    );
+  for (const param of legal.filter((innerParam, index) => legal.indexOf(innerParam) !== index))
+    unit.errors.push({
+      location,
+      message: `Repeated formal parameter ${param} \nin label \`${label.name}'.`,
+    });
+  for (const param of unit.labelParams.filter((innerParam) => !legal.includes(innerParam)))
+    unit.errors.push({
+      location,
+      message: `Label ${label.name} must contain formal parameter \`${param}'.`,
+    });
   const extra = [
     ...new Set(legal.filter((param) => !unit.labelParams.includes(param))),
     ...label.params.filter((param) => !legal.includes(param)),
@@ -2379,12 +2375,16 @@ const checkFact = (fact: Fact, reference: Fact, scope: LocalName | undefined, un
   return hidden;
 };
 
-const isDefinitionEntry = (def: Fact, scope: LocalName | undefined, unit: Unit) => {
+const isDefinitionEntry = (
+  def: Fact,
+  entryErrors: DefEntryError[],
+  scope: LocalName | undefined,
+  unit: Unit,
+) => {
   if (def.kind === "ModuleFact") {
     reportUnknownModule(def, unit);
     return unit.isModuleKnown(def.name, def.location);
   }
-  const entryErrors = defEntryErrors.get(def) ?? [];
   unit.errors.push(
     ...entryErrors.map((error) => ({
       location: formatSanyLocation(error.location),
@@ -2542,7 +2542,9 @@ const checkUseOrHide = (
   const factCount = statement.facts.filter(
     (fact) => fact.kind !== "ModuleFact" || unit.isModuleKnown(fact.name, fact.location),
   ).length;
-  const defCount = statement.defs.filter((def) => isDefinitionEntry(def, scope, unit)).length;
+  const defCount = statement.defs.filter((def, index) =>
+    isDefinitionEntry(def, statement.defErrors?.get(index) ?? [], scope, unit),
+  ).length;
   for (const location of hidden) {
     if (location && statement.kind === "Hide") {
       unit.errors.push({
@@ -3115,26 +3117,24 @@ const checkSubstitutions = (
     };
     return [{ declaration, symbol, expression }];
   });
-  implicit
-    .filter((item) => item.declaration.arity === 0)
-    .forEach((item) => {
-      const symbol = item.symbol;
-      const arity =
-        symbol.kind === "Instance"
+  for (const item of implicit.filter((innerItem) => innerItem.declaration.arity === 0)) {
+    const symbol = item.symbol;
+    const arity =
+      symbol.kind === "Instance"
+        ? undefined
+        : getSymbolArity(item.expression, item.declaration.name, scope, unit);
+    const message =
+      symbol.kind === "Instance"
+        ? "Module instance identifier where operator should be."
+        : !arity || symbol.kind === "Parameter" || symbol.kind === "Theorem"
           ? undefined
-          : getSymbolArity(item.expression, item.declaration.name, scope, unit);
-      const message =
-        symbol.kind === "Instance"
-          ? "Module instance identifier where operator should be."
-          : !arity || symbol.kind === "Parameter" || symbol.kind === "Theorem"
-            ? undefined
-            : symbol.kind === "Definition"
-              ? `Wrong number of arguments (0) given to operator '${resolveSynonym(item.declaration.name)}', \nwhich requires ${arity} arguments.`
-              : "Operator used with the wrong number of arguments.";
-      if (message && instanceRange) {
-        unit.errors.push({ location: formatRange(instanceRange), message });
-      }
-    });
+          : symbol.kind === "Definition"
+            ? `Wrong number of arguments (0) given to operator '${resolveSynonym(item.declaration.name)}', \nwhich requires ${arity} arguments.`
+            : "Operator used with the wrong number of arguments.";
+    if (message && instanceRange) {
+      unit.errors.push({ location: formatRange(instanceRange), message });
+    }
+  }
   const substitutions = new Map<string, Expression>();
   for (const substitution of instance.substitutions) {
     const name = substitution.name;
@@ -3157,37 +3157,37 @@ const checkSubstitutions = (
       });
     }
   }
-  implicit
-    .filter((item) => !substitutions.has(item.declaration.name))
-    .forEach((item) => {
-      const arity =
-        item.declaration.arity === 0
-          ? 0
-          : item.symbol.kind === "Instance"
-            ? item.symbol.arity
-            : getSymbolArity(item.expression, item.declaration.name, scope, unit);
-      if (
-        (arity !== item.declaration.arity ||
-          (item.declaration.arity > 0 &&
-            // Deviation from SANY: Generator#checkSubstitutionForCorrectArity accepts a module instance of the right arity, and level checking the substitute then throws a NullPointerException.
-            (hasOperatorParam(item.declaration.name) || item.symbol.kind === "Instance"))) &&
-        instanceRange
-      ) {
-        reportArity(item.declaration, formatRange(instanceRange));
-      }
-      substitutions.set(item.declaration.name, item.expression);
-    });
-  declarations
-    .filter((declaration) => !substitutions.has(declaration.name))
-    .forEach((declaration) => {
-      const declared = declaration.location.range;
-      if (instanceRange && declared) {
-        unit.errors.push({
-          location: formatRange(instanceRange),
-          message: `Substitution missing for symbol ${resolveSynonym(declaration.name)} declared at ${formatRange(declared)} \nand instantiated in module ${instancer}.`,
-        });
-      }
-    });
+  for (const item of implicit.filter(
+    (innerItem) => !substitutions.has(innerItem.declaration.name),
+  )) {
+    const arity =
+      item.declaration.arity === 0
+        ? 0
+        : item.symbol.kind === "Instance"
+          ? item.symbol.arity
+          : getSymbolArity(item.expression, item.declaration.name, scope, unit);
+    if (
+      (arity !== item.declaration.arity ||
+        (item.declaration.arity > 0 &&
+          // Deviation from SANY: Generator#checkSubstitutionForCorrectArity accepts a module instance of the right arity, and level checking the substitute then throws a NullPointerException.
+          (hasOperatorParam(item.declaration.name) || item.symbol.kind === "Instance"))) &&
+      instanceRange
+    ) {
+      reportArity(item.declaration, formatRange(instanceRange));
+    }
+    substitutions.set(item.declaration.name, item.expression);
+  }
+  for (const declaration of declarations.filter(
+    (innerDeclaration) => !substitutions.has(innerDeclaration.name),
+  )) {
+    const declared = declaration.location.range;
+    if (instanceRange && declared) {
+      unit.errors.push({
+        location: formatRange(instanceRange),
+        message: `Substitution missing for symbol ${resolveSynonym(declaration.name)} declared at ${formatRange(declared)} \nand instantiated in module ${instancer}.`,
+      });
+    }
+  }
   const getOrder = (name: string) => {
     const index = implicit.findIndex((item) => item.declaration.name === name);
     return index === -1 ? implicit.length : index;
@@ -3378,13 +3378,6 @@ export const resolveModule = (
   const bindDeclarations = (innerDeclarations: Declaration[], kind: "Constant" | "Variable") =>
     innerDeclarations.map((declaration) =>
       createCheck(declaration.location, undefined, false, (inner) => {
-        const range = declaration.location.range;
-        if (kind === "Variable" && declaration.name === "@" && range) {
-          inner.errors.push({
-            location: formatRange(range),
-            message: "Attempted to declare '@' as a variable.",
-          });
-        }
         bindModuleName(
           bindings,
           declaration.name,
@@ -3497,9 +3490,8 @@ export const resolveModule = (
       ),
       ...module.instances.map((instance) =>
         createCheck(instance.location, undefined, false, (inner) => {
-          unit.instanced
-            .get(instance)
-            ?.forEach((symbol, name) => bindModuleName(bindings, name, symbol, inner));
+          for (const [name, symbol] of unit.instanced.get(instance) ?? [])
+            bindModuleName(bindings, name, symbol, inner);
           if (instance.name !== undefined) {
             bindModuleName(bindings, instance.name, getInstanceBinding(instance), inner);
           }

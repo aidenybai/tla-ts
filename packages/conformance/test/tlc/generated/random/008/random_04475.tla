@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04475 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((UNION {{2, 1, 3}, {x \in 1..3 : x > 1}} \cap UNION {1..3, {}}) \cup Head(SelectSeq(<<>>, LAMBDA e : e > 0))) \cup ((SubSeq(<<>>, 0, -1) .. ([x \in 1..2 |-> x])[2147483647]) \cup (UNION {[a |-> 1, b |-> TRUE], {2, 1, 3}} = {(1 :> 2), 0}))))
+Test == PrintT(((((UNION {{2, 1, 3}, {x \in 1..3 : x > 1}}) \cap (UNION {1..3, {}})) \cup Head(SelectSeq(<<>>, LAMBDA e : e > 0))) \cup ((SubSeq(<<>>, 0, -1) .. ([x \in 1..2 |-> x])[2147483647]) \cup ((UNION {[a |-> 1, b |-> TRUE], {2, 1, 3}}) = {(1 :> 2), 0}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08583 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b13296 \in {(CASE FALSE -> b13297 [] OTHER -> -1 \div (3 \div b13297)) : b13297 \in {Head(<<3, 1, 2>>) : b13298 \in (Nat \ 2..1)}} : ((\A b13299 \in DOMAIN <<5, 6>> : (\A b13300 \in {} : TRUE)) \/ ((~TRUE) <=> (b13296 = 7)))))
+Test == PrintT((\E b13296 \in {(CASE FALSE -> b13297 [] OTHER -> -1 \div (3 \div b13297)) : b13297 \in {Head(<<3, 1, 2>>) : b13298 \in (Nat \ 2..1)}} : ((\A b13299 \in (DOMAIN <<5, 6>>) : (\A b13300 \in {} : TRUE)) \/ ((~TRUE) <=> (b13296 = 7)))))
 ====
 
 (*--- recorded

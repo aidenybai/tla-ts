@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02964 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((~(2 < SUBSET {1})) => ((2147483647 * 0) < (3 + 0))) \/ ((([x \in 1..2 |-> x] @@ <<5, 6>>))[Cardinality({})] = Head(Tail(<<1, 2>>)))))
+Test == PrintT((((~(2 < (SUBSET {1}))) => ((2147483647 * 0) < (3 + 0))) \/ ((([x \in 1..2 |-> x] @@ <<5, 6>>))[Cardinality({})] = Head(Tail(<<1, 2>>)))))
 ====
 
 (*--- recorded

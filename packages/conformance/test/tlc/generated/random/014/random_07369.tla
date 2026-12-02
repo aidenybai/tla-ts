@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07369 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b11338 \in [a |-> (-(CHOOSE b11339 \in FALSE : [a |-> 1, b |-> TRUE])), b |-> ((3 \in {}) <=> (\A b11340 \in {} : TRUE))] : (((Nat \subseteq {1}) => (~Nat)) <=> ((b11338 + 2) \in DOMAIN (1 :> 2)))))
+Test == PrintT((\E b11338 \in [a |-> (-(CHOOSE b11339 \in FALSE : [a |-> 1, b |-> TRUE])), b |-> ((3 \in {}) <=> (\A b11340 \in {} : TRUE))] : (((Nat \subseteq {1}) => (~Nat)) <=> ((b11338 + 2) \in (DOMAIN (1 :> 2))))))
 ====
 
 (*--- recorded

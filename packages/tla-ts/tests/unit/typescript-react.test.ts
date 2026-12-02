@@ -34,7 +34,7 @@ describe.each(["production", "development"])(
         verdict: "Model checking completed. No error has been found.",
         states: 0,
       });
-    }, 300_000);
+    });
 
     it("rejects a counter whose effect is stale", () => {
       expect(
@@ -44,6 +44,6 @@ describe.each(["production", "development"])(
         verdict: "Error: Invariant showsPresses is violated.",
         states: 2,
       });
-    }, 300_000);
+    });
   },
 );

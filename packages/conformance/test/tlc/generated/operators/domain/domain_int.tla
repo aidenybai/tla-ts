@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_int ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN Int)
+Test == PrintT(DOMAIN (Int))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_int failed.
     Attempted to apply the operator DOMAIN to a non-function
     (a special set constant)
-    line 14, col 16 to line 14, col 25 of module domain_int
+    line 14, col 16 to line 14, col 27 of module domain_int
 ---*)

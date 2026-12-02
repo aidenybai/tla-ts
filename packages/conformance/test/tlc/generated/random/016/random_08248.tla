@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08248 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b12762 \in DOMAIN (([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]) @@ [b12763 \in {1} |-> -1]) |-> Cardinality((Cardinality({2, 1, 3}) .. ([a |-> 1] - 7)))])
+Test == PrintT([b12762 \in (DOMAIN (([x \in Nat |-> x + 1] @@ [x \in Nat |-> x + 1]) @@ [b12763 \in {1} |-> -1])) |-> Cardinality((Cardinality({2, 1, 3}) .. ([a |-> 1] - 7)))])
 ====
 
 (*--- recorded

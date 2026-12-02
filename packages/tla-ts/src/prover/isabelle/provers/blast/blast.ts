@@ -9,7 +9,7 @@ import { nprems, type Thm } from "../../pure/thm";
 import { atomizePremsTac } from "../../pure/object-logic";
 import { prove, type Continuation } from "./prove";
 import {
-  backtrack,
+  Backtrack,
   gensym,
   isBacktrackTo,
   type BlastContext,
@@ -129,11 +129,12 @@ const rawBlast =
             replay.push(current.head(1));
           return every(replay.reverse())(goalState).pull();
         } catch (error) {
-          if (isIsabelleError(error, "TERM")) return backtrack(choices);
+          if (isIsabelleError(error, "TERM")) throw new Backtrack(choices);
           throw error;
         }
       })();
-      return cell === undefined ? backtrack(choices) : ofCell(cell);
+      if (cell === undefined) throw new Backtrack(choices);
+      return ofCell(cell);
     };
     try {
       const skoprem = fromSubgoal(state, destImplies(goalState.prop)[0]);

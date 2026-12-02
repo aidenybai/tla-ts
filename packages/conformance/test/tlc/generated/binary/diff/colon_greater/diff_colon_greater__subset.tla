@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE diff_colon_greater__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((1 :> 2) \ (SUBSET {1, 2}))
+Test == PrintT((1 :> 2) \ ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

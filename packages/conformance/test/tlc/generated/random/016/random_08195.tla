@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08195 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({Cardinality(DOMAIN [[x \in 1..2 |-> x] EXCEPT ![b12674] = 3]) : b12674 \in DOMAIN ((1 :> 3) @@ [[x \in 1..2 |-> x] EXCEPT ![FALSE] = 2])})
+Test == PrintT({Cardinality((DOMAIN [[x \in 1..2 |-> x] EXCEPT ![b12674] = 3])) : b12674 \in (DOMAIN ((1 :> 3) @@ [[x \in 1..2 |-> x] EXCEPT ![FALSE] = 2]))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03190 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({((-(2 \div 3)) - ((<<3, 1, 2>> \o <<>>) - [a |-> 3, b |-> TRUE])), (CASE ([a |-> 1] = (1 :> 2)) -> (3 % [x \in Nat |-> x + 1]) [] OTHER -> ((1 :> 2))[2] \div (CHOOSE b5074 \in UNION {Nat, {1, 2}} : (b5074 < b5074)))})
+Test == PrintT({((-(2 \div 3)) - ((<<3, 1, 2>> \o <<>>) - [a |-> 3, b |-> TRUE])), (CASE ([a |-> 1] = (1 :> 2)) -> (3 % [x \in Nat |-> x + 1]) [] OTHER -> ((1 :> 2))[2] \div (CHOOSE b5074 \in (UNION {Nat, {1, 2}}) : (b5074 < b5074)))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE power_base_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{1}, {2}} ^ 2)
+Test == PrintT((UNION {{1}, {2}}) ^ 2)
 ====
 
 (*--- recorded

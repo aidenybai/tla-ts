@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09250 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-UNION {(({1, 2} \cap {x \in 1..3 : x > 1}) \cup {b14360 : b14360 \in {2, 1, 3}}), ((SUBSET {1} \cap {x \in 1..3 : x > 1}) \cup (TRUE .. 2))}))
+Test == PrintT((-(UNION {(({1, 2} \cap {x \in 1..3 : x > 1}) \cup {b14360 : b14360 \in {2, 1, 3}}), (((SUBSET {1}) \cap {x \in 1..3 : x > 1}) \cup (TRUE .. 2))})))
 ====
 
 (*--- recorded

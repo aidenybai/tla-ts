@@ -29,12 +29,13 @@ import type { Definition, Goal } from "./goal";
 import { getPbCoeff, getPbK, hasUnitCoefficients, isUnsigned } from "./pb-rewriter";
 import { getGcd, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { type DependentExprState, runSimplifier } from "./dependent-expr-state";
 import { RewriterTpl } from "./rewriter-tpl";
 import type { SatParams } from "./sat/config";
 import { type CardinalityEncoding, type PsortContext, PsortNw } from "./sorting-network";
-import type { TacticParam, TacticParams } from "./tactic";
+import type { TacticParam, TacticParams } from "./tactic-params";
 
 interface Bound {
   value: Rational;

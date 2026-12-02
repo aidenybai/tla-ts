@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05787 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b8922 \in (DOMAIN [b8923 \in {1} |-> b8923] \cap ({0, 1} \cap (<<5, 6>> @@ (1 :> 2)))) : (([[x \in Nat |-> x + 1] EXCEPT ![-1] = 1] @@ (b8922 :> 2)) = (CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))))
+Test == PrintT((CHOOSE b8922 \in ((DOMAIN [b8923 \in {1} |-> b8923]) \cap ({0, 1} \cap (<<5, 6>> @@ (1 :> 2)))) : (([[x \in Nat |-> x + 1] EXCEPT ![-1] = 1] @@ (b8922 :> 2)) = (CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE))))
 ====
 
 (*--- recorded

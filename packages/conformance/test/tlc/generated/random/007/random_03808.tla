@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03808 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append((SelectSeq((<<1, 2>> \o <<>>), LAMBDA e : e > 0) \o Append(SubSeq(<<1>>, -1, 2147483647), (-7))), ([b6004 \in UNION {{1, 2}, -1} |-> LET b6005 == 7 IN 7])[CASE (TRUE /\ FALSE) -> (-1 + 1) [] OTHER -> (2147483647 \div 0)]))
+Test == PrintT(Append((SelectSeq((<<1, 2>> \o <<>>), LAMBDA e : e > 0) \o Append(SubSeq(<<1>>, -1, 2147483647), (-7))), ([b6004 \in (UNION {{1, 2}, -1}) |-> LET b6005 == 7 IN 7])[CASE (TRUE /\ FALSE) -> (-1 + 1) [] OTHER -> (2147483647 \div 0)]))
 ====
 
 (*--- recorded

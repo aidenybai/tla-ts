@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02686 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([[b4248 \in (1..3 \cup Nat) |-> CASE FALSE -> 7 [] OTHER -> 2147483647] EXCEPT ![(-(CHOOSE b4249 \in {} : TRUE))] = ((-7) \div Cardinality(SUBSET {1}))] @@ (CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE)))
+Test == PrintT(([[b4248 \in (1..3 \cup Nat) |-> CASE FALSE -> 7 [] OTHER -> 2147483647] EXCEPT ![(-(CHOOSE b4249 \in {} : TRUE))] = ((-7) \div Cardinality((SUBSET {1})))] @@ (CHOOSE f \in [2..1 -> {1, 2} \ {1}] : TRUE)))
 ====
 
 (*--- recorded

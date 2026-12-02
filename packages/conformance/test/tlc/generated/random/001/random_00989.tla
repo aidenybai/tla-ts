@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00989 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b1588 \in {b1589 : b1589 \in -1} : (FALSE /\ TRUE)} \cup {CASE TRUE -> b1590 [] OTHER -> b1590 : b1590 \in (1..3 \cap 1..3)}) = UNION {(([a |-> 1]).a .. [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]), (UNION {SUBSET {1}, Nat} \ {b1591 \in SUBSET {1} : TRUE})}))
+Test == PrintT((({b1588 \in {b1589 : b1589 \in -1} : (FALSE /\ TRUE)} \cup {CASE TRUE -> b1590 [] OTHER -> b1590 : b1590 \in (1..3 \cap 1..3)}) = (UNION {(([a |-> 1]).a .. [[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 0]), ((UNION {(SUBSET {1}), Nat}) \ {b1591 \in (SUBSET {1}) : TRUE})})))
 ====
 
 (*--- recorded

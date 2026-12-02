@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_union__tuple_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \subseteq (<<>>))
+Test == PrintT(((UNION {{1}, {2}})) \subseteq (<<>>))
 ====
 
 (*--- recorded

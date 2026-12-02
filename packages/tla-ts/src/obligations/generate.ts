@@ -392,7 +392,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
     const visitProof = (item: Proof) => {
       if (item.kind === "Steps") {
         visitProof(item.qed.proof);
-        item.steps.forEach(visitStep);
+        for (const step of item.steps) visitStep(step);
         return;
       }
       if (item.obligations && !item.isSuppressed) obligations.push(...item.obligations);

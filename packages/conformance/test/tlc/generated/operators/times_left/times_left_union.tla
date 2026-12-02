@@ -11,26 +11,16 @@ outcome: any
 ---*)
 ---- MODULE times_left_union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {{1}, {2}} * 2)
+Test == PrintT((UNION {{1}, {2}}) * 2)
 ====
 
 (*--- recorded
 all:
-  exit: 150
+  exit: 10
   transcript: |-
-    | ***Parse Error***
-    |   Precedence conflict between ops UNION in block line 14, col 16 to line 14, col 20 of module times_left_union and *.
-    | Residual stack trace follows:
-    | ExtendableExpr starting at line 14, column 22.
-    | Expression starting at line 14, column 16.
-    | Optional Arguments starting at line 14, column 15.
-    | Primitive expression starting at line 14, column 9.
-    | ExtendableExpr starting at line 14, column 9.
-    | Fatal errors while parsing TLA+ spec in file times_left_union
-    | In module times_left_union
-    | Could not parse module times_left_union from file times_left_union.tla
-    | *** Errors: 1
-    | In module times_left_union
-    | Could not parse module times_left_union from file times_left_union.tla
-    3002:1 Parsing or semantic analysis failed.
+    2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module times_left_union failed.
+    2154:0 Attempted to apply the operator overridden by the Java method
+    public static tlc2.value.impl.IntValue tlc2.module.Integers.Times(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),
+    but it produced the following error:
+    Cannot cast tlc2.value.impl.SetEnumValue to tlc2.value.impl.IntValue
 ---*)

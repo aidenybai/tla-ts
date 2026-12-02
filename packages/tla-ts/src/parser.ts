@@ -480,8 +480,6 @@ const getOperatorApplication = (
 
 export const parenthesizedRanges = new WeakMap<Expression, SourceRange>();
 
-export const defEntryErrors = new WeakMap<Expression, DefEntryError[]>();
-
 export const getDefEntryBinder = (expression: Expression): Expression | undefined => {
   if (parenthesizedRanges.has(expression)) return undefined;
   const binder =
@@ -789,7 +787,7 @@ const parse = (
     return advance();
   };
 
-  const expectIdentifier = () => {
+  const expectExpressionIdentifier = () => {
     const token = peek();
     if (token.kind !== "Identifier") {
       throw createUnexpected(`Expected an identifier but found ${describeToken(token)}`);
@@ -797,6 +795,20 @@ const parse = (
     if (isTlapmKeyword(token)) throw createUnexpected(`Unexpected keyword ${token.text}`);
     cursor++;
     return token.text;
+  };
+
+  const rejectAt = (use: string, token = peek()) => {
+    if (token.kind === "Identifier" && token.text === "@") {
+      throw createUnexpected(
+        `The @ symbol has special syntactic meaning and cannot be used as ${use}`,
+        token,
+      );
+    }
+  };
+
+  const expectIdentifier = () => {
+    rejectAt("an ordinary declared identifier");
+    return expectExpressionIdentifier();
   };
 
   const expectName = () => {
@@ -842,14 +854,16 @@ const parse = (
     return items;
   };
 
+  const isBindableAt = (offset: number) => peek(offset).kind === "Identifier" && !isAt("@", offset);
+
   const isBoundAhead = (start = 0) => {
     if (isAt("<<", start)) {
       let offset = start + 1;
-      while (peek(offset).kind === "Identifier" || isAt(",", offset)) offset++;
+      while (isBindableAt(offset) || isAt(",", offset)) offset++;
       return isAt(">>", offset) && isAt("\\in", offset + 1);
     }
     let offset = start;
-    while (peek(offset).kind === "Identifier") {
+    while (isBindableAt(offset)) {
       if (isAt("\\in", offset + 1)) return true;
       if (!isAt(",", offset + 1)) return false;
       offset += 2;
@@ -915,7 +929,7 @@ const parse = (
       const parseElement = (isApplicable: boolean) => {
         lastSelector = cursor;
         selectorRanges.push(getRange(cursor, cursor));
-        names.push(expectIdentifier());
+        names.push(expectExpressionIdentifier());
         return isApplicable && isAt("(") ? parseArguments() : [];
       };
       const elementArgs = [parseElement(!isTlapm)];
@@ -931,7 +945,9 @@ const parse = (
       setRange(location, start, isHooked ? cursor - 1 : lastSelector);
       const name = names.join("!");
       const subscript: Expression = argumentCounts.every((count) => count === 0)
-        ? { kind: "Identifier", name, location }
+        ? name === "@"
+          ? { kind: "ExceptAt", location }
+          : { kind: "Identifier", name, location }
         : {
             kind: "Apply",
             operator: name,
@@ -1152,7 +1168,7 @@ const parse = (
             if (accept(".")) {
               if (!isFieldName(peek()))
                 throw createUnexpected(`Expected a field name but found ${describeToken(peek())}`);
-              if (!isTlapm && isAt("@")) throw createUnexpected("@ used in !.@");
+              rejectAt("a record field selector");
               components.push(advance().text);
               continue;
             }
@@ -1230,6 +1246,7 @@ const parse = (
       // Deviation from SANY: TLAplusParser#matchFcnConst reads the a, e in {a, e \in S} or the <<1, 2>> in {<<1, 2>> \in S} as a bound, a bug its comment names; tla-ts reads a set enumeration, as the grammar does.
       const first =
         peek().kind === "Identifier" && isAt("\\in", 1) ? parseSetMembership() : parseExpression();
+      // Deviation from SANY: TLAplusParser#BraceCases rejects {e \in S : x \in T} for an e that binds no name, as in {1 \in S : x \in T} or {@ \in S : x \in T}, an incorrect error its comment names; tla-ts reads a set of all.
       if (accept(":")) {
         const bounds = parseBounds();
         expect("}");
@@ -1422,8 +1439,16 @@ const parse = (
     if (token.kind === "Identifier" || isStep) {
       const name = isStep ? (getStepName(token) ?? token.text) : token.text;
       if (isLabelAhead()) {
-        const params = getNames(accept("(") ? parseSeparated(expectName) : []);
+        const params = getNames(
+          accept("(")
+            ? parseSeparated(() => {
+                rejectAt("a label parameter");
+                return expectName();
+              })
+            : [],
+        );
         if (params.names.length > 0) expect(")");
+        rejectAt("a label name", token);
         expect("::");
         const head = getRange(start);
         const body = parseExpression();
@@ -1621,14 +1646,17 @@ const parse = (
           return getOperatorApplication(token.text, parsePrefixOperand(token, 4, 15), location);
         case "SUBSET":
         case "UNION":
-        case "DOMAIN":
+        case "DOMAIN": {
           advance();
+          // Deviation from SANY 1.7.4: it gives SUBSET, UNION and DOMAIN precedence 10-13, not the documented 8-8 and 9-9, so it reads SUBSET 1..2 as (SUBSET 1)..2.
+          const precedence = token.text === "DOMAIN" ? 9 : 8;
           return {
             kind: "Apply",
             operator: token.text,
-            args: [parsePrefixOperand(token, 10, 13)],
+            args: [parsePrefixOperand(token, precedence, precedence)],
             location,
           };
+        }
       }
     }
     return parsePrimary(preceding);
@@ -1707,6 +1735,7 @@ const parse = (
       }
       if (token.text === "." && isFieldName(peek(1))) {
         advance();
+        rejectAt("a record field selector");
         const field = advance().text;
         left = withRange({ kind: "FieldAccess", record: left, field, location }, start);
         continue;
@@ -2277,9 +2306,11 @@ const parse = (
     );
   };
 
-  const parseDefs = () =>
-    parseSeparated(() => {
-      if (isTlapm) return parseDefinable();
+  const parseDefs = (): Pick<UseOrHide, "defs" | "defErrors"> => {
+    if (isTlapm) return { defs: parseSeparated(parseDefinable) };
+    const defErrors = new Map<number, DefEntryError[]>();
+    let count = 0;
+    const defs = parseSeparated(() => {
       const fact = parseFact();
       const isName =
         (fact.kind === "Identifier" ||
@@ -2287,13 +2318,14 @@ const parse = (
           fact.kind === "OperatorReference") &&
         !parenthesizedRanges.has(fact);
       if (fact.kind !== "ModuleFact" && !isName) {
-        defEntryErrors.set(
-          fact,
-          getDefEntryErrors(createSourceFile(openModules[0].name, source), fact),
-        );
+        const errors = getDefEntryErrors(createSourceFile(openModules[0].name, source), fact);
+        if (errors.length > 0) defErrors.set(count, errors);
       }
+      count++;
       return fact;
     });
+    return defErrors.size > 0 ? { defs, defErrors } : { defs };
+  };
 
   // tlapm's usebody reads facts while an expression starts after the comma.
   const parseTlapmFacts = (): Fact[] => {
@@ -2317,7 +2349,7 @@ const parse = (
     const facts = isTlapm ? parseTlapmFacts() : isFactAhead() ? parseSeparated(parseFact) : [];
     const isDef = accept("DEF") || accept("DEFS");
     if (isTlapm && facts.length === 0 && !isDef) throw createUnexpected("Expected a fact");
-    return { facts, defs: isDef ? parseDefs() : [] };
+    return isDef ? { facts, ...parseDefs() } : { facts, defs: [] };
   };
 
   const parseUseOrHide = (): UseOrHide => {
@@ -2386,6 +2418,7 @@ const parse = (
   const parseHypothesis = () => {
     if (peek().kind === "Identifier" && isAt("::", 1) && isAssumeAt(2)) {
       const start = cursor;
+      rejectAt("an ordinary declared identifier");
       const name = advance();
       advance();
       return {

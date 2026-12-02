@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03062 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = @ + IF (-Head(<<3, 1, 2>>)) THEN LET b4862 == (3 - 2147483647) IN (-[a |-> 1, b |-> TRUE]) ELSE (((1 :> 2) = 1..3) \/ (SUBSET {1} \subseteq {}))])
+Test == PrintT([(CHOOSE r \in [a : {}] : TRUE) EXCEPT !.a = @ + IF (-Head(<<3, 1, 2>>)) THEN LET b4862 == (3 - 2147483647) IN (-[a |-> 1, b |-> TRUE]) ELSE (((1 :> 2) = 1..3) \/ ((SUBSET {1}) \subseteq {}))])
 ====
 
 (*--- recorded

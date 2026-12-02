@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06297 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> (1 \div 2), b |-> (\E b9684 \in SUBSET {1} : TRUE)] EXCEPT !.a = @ + Head([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3])] EXCEPT !.a = @ + (-(CHOOSE b9685 \in {[a |-> 1] : b9686 \in {}} : [b9687 \in {1, 2} |-> b9687]))])
+Test == PrintT([[[a |-> (1 \div 2), b |-> (\E b9684 \in (SUBSET {1}) : TRUE)] EXCEPT !.a = @ + Head([[a |-> 1, b |-> TRUE] EXCEPT !.a = 3])] EXCEPT !.a = @ + (-(CHOOSE b9685 \in {[a |-> 1] : b9686 \in {}} : [b9687 \in {1, 2} |-> b9687]))])
 ====
 
 (*--- recorded

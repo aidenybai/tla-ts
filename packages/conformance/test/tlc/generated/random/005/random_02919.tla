@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02919 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SubSeq(Append(SortSeq(<<>>, LAMBDA p, q : p < q), (-1 * 2147483647)), (Len(<<1>>) % CASE TRUE -> 2 [] OTHER -> 1), ((1 * 2147483647)).a) = [b4613 \in {(<<5, 6>>)[b4614] : b4614 \in DOMAIN [x \in Nat |-> x + 1]} |-> (Cardinality({1, 2}) \div (CHOOSE f \in [{1} -> 1..2] : TRUE))]))
+Test == PrintT((SubSeq(Append(SortSeq(<<>>, LAMBDA p, q : p < q), (-1 * 2147483647)), (Len(<<1>>) % CASE TRUE -> 2 [] OTHER -> 1), ((1 * 2147483647)).a) = [b4613 \in {(<<5, 6>>)[b4614] : b4614 \in (DOMAIN [x \in Nat |-> x + 1])} |-> (Cardinality({1, 2}) \div (CHOOSE f \in [{1} -> 1..2] : TRUE))]))
 ====
 
 (*--- recorded

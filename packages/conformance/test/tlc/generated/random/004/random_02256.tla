@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02256 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([x \in Nat |-> x + 1] @@ 0) = [b3551 \in 2..1 |-> [x \in 1..2 |-> x]]) \/ (\E b3552 \in DOMAIN <<5, 6>> : {b3553 \in Nat : FALSE})) /\ (<<LET b3554 == 0 IN b3554, (2147483647 - 2147483647)>> = [b3555 \in (3 .. 2) |-> Cardinality(1..3)])))
+Test == PrintT((((([x \in Nat |-> x + 1] @@ 0) = [b3551 \in 2..1 |-> [x \in 1..2 |-> x]]) \/ (\E b3552 \in (DOMAIN <<5, 6>>) : {b3553 \in Nat : FALSE})) /\ (<<LET b3554 == 0 IN b3554, (2147483647 - 2147483647)>> = [b3555 \in (3 .. 2) |-> Cardinality(1..3)])))
 ====
 
 (*--- recorded

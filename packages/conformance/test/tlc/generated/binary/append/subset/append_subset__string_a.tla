@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__string_a ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, "a"))
+Test == PrintT(Append((SUBSET {1, 2}), "a"))
 ====
 
 (*--- recorded

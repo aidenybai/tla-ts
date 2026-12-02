@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01312 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {DOMAIN [<<5, 6>> EXCEPT ![(1 :> 2)] = 0], DOMAIN [3 EXCEPT ![3] = 1]} \cup {(IF TRUE THEN 2 ELSE b2091 .. (7 + b2091)) : b2091 \in ({b2092 \in Nat : TRUE} \cup ({1} \cap {1, 2}))}))
+Test == PrintT(((UNION {(DOMAIN [<<5, 6>> EXCEPT ![(1 :> 2)] = 0]), (DOMAIN [3 EXCEPT ![3] = 1])}) \cup {(IF TRUE THEN 2 ELSE b2091 .. (7 + b2091)) : b2091 \in ({b2092 \in Nat : TRUE} \cup ({1} \cap {1, 2}))}))
 ====
 
 (*--- recorded

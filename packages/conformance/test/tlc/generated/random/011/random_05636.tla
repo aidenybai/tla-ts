@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05636 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE))[(-Cardinality(DOMAIN [x \in Nat |-> x + 1]))])
+Test == PrintT(((CHOOSE f \in [{2, 1, 3} -> 1..2] : TRUE))[(-Cardinality((DOMAIN [x \in Nat |-> x + 1])))])
 ====
 
 (*--- recorded

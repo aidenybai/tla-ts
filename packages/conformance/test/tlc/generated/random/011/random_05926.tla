@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05926 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9135 \in {b9136 \in ({b9137 \in <<3, 1, 2>> : FALSE} \cap {-1 : b9138 \in {x \in 1..3 : x > 1}}) : ((b9136 = 7) < Cardinality(SUBSET {1}))} : (((b9135 - 3) + (0 + b9135)) => (([a |-> 1] = [a |-> 1]) \/ (FALSE => TRUE)))))
+Test == PrintT((CHOOSE b9135 \in {b9136 \in ({b9137 \in <<3, 1, 2>> : FALSE} \cap {-1 : b9138 \in {x \in 1..3 : x > 1}}) : ((b9136 = 7) < Cardinality((SUBSET {1})))} : (((b9135 - 3) + (0 + b9135)) => (([a |-> 1] = [a |-> 1]) \/ (FALSE => TRUE)))))
 ====
 
 (*--- recorded

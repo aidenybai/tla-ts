@@ -315,13 +315,12 @@ const fixturePaths = new Set(
 );
 for (const pending of pendingTests) {
   mkdirSync(join(IMPORT_DIRECTORY, pending.directory), { recursive: true });
-  pending.fixtures
-    .filter((fixture) => !testPaths.has(join(IMPORT_DIRECTORY, pending.directory, fixture)))
-    .forEach((fixture) =>
-      writeFileSync(
-        join(IMPORT_DIRECTORY, pending.directory, fixture),
-        readFileSync(join(pending.sourceDirectory, fixture)),
-      ),
+  for (const fixture of pending.fixtures.filter(
+    (innerFixture) => !testPaths.has(join(IMPORT_DIRECTORY, pending.directory, innerFixture)),
+  ))
+    writeFileSync(
+      join(IMPORT_DIRECTORY, pending.directory, fixture),
+      readFileSync(join(pending.sourceDirectory, fixture)),
     );
 }
 for (const pending of pendingTests) writePending(pending, pending.metadata.outcome);
@@ -380,9 +379,10 @@ for (const pending of pendingTests) {
   if (keptFixturePaths.has(path)) writeFileSync(path, pending.module);
   else rmSync(path, { force: true });
 }
-[...fixturePaths]
-  .filter((path) => !testPaths.has(path) && !keptFixturePaths.has(path))
-  .forEach((path) => rmSync(path, { force: true }));
+for (const path of [...fixturePaths].filter(
+  (innerPath) => !testPaths.has(innerPath) && !keptFixturePaths.has(innerPath),
+))
+  rmSync(path, { force: true });
 
 for (const line of skipped.sort()) console.log(`SKIPPED ${line}`);
 console.log(

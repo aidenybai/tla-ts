@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08388 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((LET b12976 == 2147483647 IN 2147483647 - SelectSeq(<<1>>, LAMBDA e : e > 0)) - (Len(<<>>) - Len(<<>>))), b |-> (\A b12977 \in UNION {(1..3 \cup 1..3), DOMAIN [x \in Nat |-> x + 1]} : (\A b12978 \in (b12977 .. b12977) : (b12978 < 1)))])
+Test == PrintT([a |-> ((LET b12976 == 2147483647 IN 2147483647 - SelectSeq(<<1>>, LAMBDA e : e > 0)) - (Len(<<>>) - Len(<<>>))), b |-> (\A b12977 \in (UNION {(1..3 \cup 1..3), (DOMAIN [x \in Nat |-> x + 1])}) : (\A b12978 \in (b12977 .. b12977) : (b12978 < 1)))])
 ====
 
 (*--- recorded

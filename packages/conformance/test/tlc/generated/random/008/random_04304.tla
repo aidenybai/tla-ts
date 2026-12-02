@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04304 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE) @@ (((1 :> 2)).a :> Tail(<<1>>))) @@ [([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2] :> LET b6783 == 0 IN [a |-> 1]) EXCEPT ![LET b6784 == (-0) IN Cardinality({1, 2})] = ([b6785 \in SUBSET {1} |-> b6785])[(-1 % 1)]]))
+Test == PrintT((((DOMAIN (CHOOSE f \in [{0} \cup {1} -> {1, 2} \ {1}] : TRUE)) @@ (((1 :> 2)).a :> Tail(<<1>>))) @@ [([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 2] :> LET b6783 == 0 IN [a |-> 1]) EXCEPT ![LET b6784 == (-0) IN Cardinality({1, 2})] = ([b6785 \in (SUBSET {1}) |-> b6785])[(-1 % 1)]]))
 ====
 
 (*--- recorded

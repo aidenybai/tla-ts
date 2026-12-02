@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08595 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE r \in [a : {1}] : TRUE) - CASE (\A b13318 \in DOMAIN (1 :> 2) : (SUBSET {1} = Nat)) -> ((2 - FALSE) % [a |-> 0, b |-> TRUE]) [] OTHER -> Len([<<1, 2>> EXCEPT ![1] = 7])))
+Test == PrintT(((CHOOSE r \in [a : {1}] : TRUE) - CASE (\A b13318 \in (DOMAIN (1 :> 2)) : ((SUBSET {1}) = Nat)) -> ((2 - FALSE) % [a |-> 0, b |-> TRUE]) [] OTHER -> Len([<<1, 2>> EXCEPT ![1] = 7])))
 ====
 
 (*--- recorded

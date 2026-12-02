@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02733 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((UNION {2..1, 1..3} \cap (<<3, 1, 2>> \ {1})) \ ({b4314 \in 1..3 : TRUE} \cup ({x \in 1..3 : x > 1} \cap {1, 2}))) \ {IF (Nat = {}) THEN (CHOOSE b4315 \in Nat : FALSE) ELSE IF TRUE THEN 2 ELSE 2, [(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = @ + ([x \in 1..2 |-> x])[-1]]}))
+Test == PrintT(((((UNION {2..1, 1..3}) \cap (<<3, 1, 2>> \ {1})) \ ({b4314 \in 1..3 : TRUE} \cup ({x \in 1..3 : x > 1} \cap {1, 2}))) \ {IF (Nat = {}) THEN (CHOOSE b4315 \in Nat : FALSE) ELSE IF TRUE THEN 2 ELSE 2, [(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = @ + ([x \in 1..2 |-> x])[-1]]}))
 ====
 
 (*--- recorded

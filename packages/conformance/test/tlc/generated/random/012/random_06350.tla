@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06350 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((CHOOSE b9751 \in {b9752 \in UNION {(<<5, 6>> \cup SUBSET {1}), UNION {2..1, 2..1}} : ((FALSE => FALSE) <=> (\A b9753 \in SUBSET {1} : FALSE))} : (LET b9754 == [b9755 \in {2, 1, 3} |-> b9755] IN (b9751 \div 7) = (-LET b9756 == b9751 IN b9756))))
+Test == PrintT((CHOOSE b9751 \in {b9752 \in (UNION {(<<5, 6>> \cup (SUBSET {1})), (UNION {2..1, 2..1})}) : ((FALSE => FALSE) <=> (\A b9753 \in (SUBSET {1}) : FALSE))} : (LET b9754 == [b9755 \in {2, 1, 3} |-> b9755] IN (b9751 \div 7) = (-LET b9756 == b9751 IN b9756))))
 ====
 
 (*--- recorded

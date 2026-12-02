@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00041 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(Cardinality(UNION {{x \in 1..3 : x > 1}, {}}) \in ({7, SUBSET {1}} \cap UNION {SUBSET {1}, {x \in 1..3 : x > 1}})) EXCEPT !.a = @ + LET b61 == LET b62 == CASE FALSE -> 7 [] OTHER -> 1 IN Len(<<1, 2>>) IN (CASE FALSE -> 2 [] OTHER -> b61 + (b61 - 3))])
+Test == PrintT([(Cardinality((UNION {{x \in 1..3 : x > 1}, {}})) \in ({7, (SUBSET {1})} \cap (UNION {(SUBSET {1}), {x \in 1..3 : x > 1}}))) EXCEPT !.a = @ + LET b61 == LET b62 == CASE FALSE -> 7 [] OTHER -> 1 IN Len(<<1, 2>>) IN (CASE FALSE -> 2 [] OTHER -> b61 + (b61 - 3))])
 ====
 
 (*--- recorded

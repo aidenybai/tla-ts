@@ -101,9 +101,10 @@ const getEliminationOrder = (manager: AstManager, definitions: (number | undefin
     }
     done.add(expr);
   };
-  definitions.forEach((definition, index) => {
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
     if (definition !== undefined) visit(manager.mkVar(index, manager.sorts[definition]));
-  });
+  }
   return order;
 };
 
@@ -230,7 +231,7 @@ export class DerRewriter extends RewriterTpl {
 
   reduceQuantifier(expr: number, body: number, patterns: number[]) {
     const manager = this.manager;
-    return manager.withTemporaries(() =>
+    return manager.withTemporary(() =>
       this.der.apply(manager.mkQuantifier({ ...manager.getQuantifier(expr), body, patterns })),
     );
   }

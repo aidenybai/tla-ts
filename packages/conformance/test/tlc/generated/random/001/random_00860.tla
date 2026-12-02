@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00860 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> (2147483647 \div 1), b |-> SubSeq(<<1, 2>>, 2147483647, 0)]).a .. ([(CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE) EXCEPT ![(--1)] = UNION {{1, 2}, 1}] :> (CASE FALSE -> 2 [] OTHER -> 0 % (-0)))))
+Test == PrintT((([a |-> (2147483647 \div 1), b |-> SubSeq(<<1, 2>>, 2147483647, 0)]).a .. ([(CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \cap {2}] : TRUE) EXCEPT ![(--1)] = (UNION {{1, 2}, 1})] :> (CASE FALSE -> 2 [] OTHER -> 0 % (-0)))))
 ====
 
 (*--- recorded

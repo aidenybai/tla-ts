@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08488 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(SelectSeq(<<(CHOOSE b13141 \in {3, 3} : (\E b13142 \in SUBSET {1} : TRUE)), LET b13143 == (CHOOSE b13144 \in (1 :> 2) : TRUE) IN Head(<<>>)>>, LAMBDA e : e > 0))
+Test == PrintT(SelectSeq(<<(CHOOSE b13141 \in {3, 3} : (\E b13142 \in (SUBSET {1}) : TRUE)), LET b13143 == (CHOOSE b13144 \in (1 :> 2) : TRUE) IN Head(<<>>)>>, LAMBDA e : e > 0))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09082 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b14117 \in (((2147483647 .. 0) = (-[x \in 1..2 |-> x])) /\ (~(\E b14118 \in SUBSET {1} : FALSE))) |-> Len(Tail(Append(<<3, 1, 2>>, b14117)))])
+Test == PrintT([b14117 \in (((2147483647 .. 0) = (-[x \in 1..2 |-> x])) /\ (~(\E b14118 \in (SUBSET {1}) : FALSE))) |-> Len(Tail(Append(<<3, 1, 2>>, b14117)))])
 ====
 
 (*--- recorded

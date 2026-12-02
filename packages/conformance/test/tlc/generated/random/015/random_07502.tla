@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07502 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((\A b11558 \in ([x \in Nat |-> x + 1] @@ <<>>) : (\A b11559 \in SUBSET {1} : TRUE)) @@ [b11560 \in {{1}, -1} |-> (CHOOSE b11561 \in SUBSET {1} : FALSE)]) @@ (CHOOSE f \in [1..2 -> {1}] : TRUE)))
+Test == PrintT((((\A b11558 \in ([x \in Nat |-> x + 1] @@ <<>>) : (\A b11559 \in (SUBSET {1}) : TRUE)) @@ [b11560 \in {{1}, -1} |-> (CHOOSE b11561 \in (SUBSET {1}) : FALSE)]) @@ (CHOOSE f \in [1..2 -> {1}] : TRUE)))
 ====
 
 (*--- recorded

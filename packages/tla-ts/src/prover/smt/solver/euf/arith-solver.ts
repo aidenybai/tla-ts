@@ -48,6 +48,7 @@ import type { ArithBound } from "./arith-internalize";
 import { ArithAxioms } from "./arith-axioms";
 import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import { addDependency, type Dependencies } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 const SMALL_LEMMA_SIZE = 16;
 
@@ -333,7 +334,7 @@ export class ArithSolver extends ArithAxioms {
   protected flushBoundAxioms() {
     const newBounds = this.newBounds;
     while (newBounds.length > 0) {
-      const atoms = [newBounds.pop() as ArithBound];
+      const atoms = [getPresent(newBounds.pop())];
       const thVar = atoms[0].thVar;
       for (let index = 0; index < newBounds.length; index++) {
         if (newBounds[index].thVar !== thVar) continue;
@@ -439,7 +440,7 @@ export class ArithSolver extends ArithAxioms {
               manager.mapArgs(expr, (arg) =>
                 manager.isValue(arg)
                   ? arg
-                  : (values[(this.expr2enode(arg) as Enode).root.owner] as number),
+                  : getPresent(values[getPresent(this.expr2enode(arg)).root.owner]),
               ),
               manager.sorts[expr],
             ),
@@ -491,7 +492,7 @@ export class ArithSolver extends ArithAxioms {
   private delBounds(oldSize: number) {
     for (let index = this.boundsTrail.length; index-- > oldSize;) {
       const thVar = this.boundsTrail[index];
-      const bound = this.bounds[thVar].pop() as ArithBound;
+      const bound = getPresent(this.bounds[thVar].pop());
       this.boolVar2bound.delete(bound.lit >> 1);
     }
     this.boundsTrail.length = oldSize;
@@ -677,10 +678,7 @@ export class ArithSolver extends ArithAxioms {
   private isEq(first: number, second: number) {
     if (this.useNraModel())
       return (
-        (this.nla as NonNullable<typeof this.nla>).nra.am.compare(
-          this.getNlValue(first),
-          this.getNlValue(second),
-        ) === 0
+        getPresent(this.nla).nra.am.compare(this.getNlValue(first), this.getNlValue(second)) === 0
       );
     return this.getIvalue(first).equals(this.getIvalue(second));
   }
@@ -713,7 +711,7 @@ export class ArithSolver extends ArithAxioms {
   }
 
   private getNlValue(thVar: number) {
-    const nla = this.nla as NonNullable<typeof this.nla>;
+    const nla = getPresent(this.nla);
     const solver = this.solver;
     const am = nla.nra.am;
     const column = solver.externalToLocalColumn(thVar);
@@ -861,7 +859,7 @@ export class ArithSolver extends ArithAxioms {
   }
 
   private addLemmas() {
-    const nla = this.nla as NonNullable<typeof this.nla>;
+    const nla = getPresent(this.nla);
     if (nla.isCheckFeasible && this.makeFeasible() === L_FALSE) {
       this.setInfeasibilityConflict();
       return;

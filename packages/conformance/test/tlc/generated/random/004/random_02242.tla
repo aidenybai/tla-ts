@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02242 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({([b3527 \in (1..3 \cap Nat) |-> LET b3528 == 3 IN b3527])[Cardinality(({} \cap 2..1))], (([[a |-> 1] EXCEPT !.a = (1 :> 2)]).a % CASE ({1, 2} \subseteq <<1>>) -> (<<5, 6>>)[1] [] OTHER -> DOMAIN <<5, 6>>)})
+Test == PrintT({([b3527 \in (1..3 \cap Nat) |-> LET b3528 == 3 IN b3527])[Cardinality(({} \cap 2..1))], (([[a |-> 1] EXCEPT !.a = (1 :> 2)]).a % CASE ({1, 2} \subseteq <<1>>) -> (<<5, 6>>)[1] [] OTHER -> (DOMAIN <<5, 6>>))})
 ====
 
 (*--- recorded

@@ -1,4 +1,4 @@
-import type { Bound, Declaration, Definition, Expression, Instance } from "../ast";
+import type { Bound, Expression } from "../ast";
 import { TlaSyntaxError } from "../errors";
 import { createLevelFields } from "./builtins";
 import {
@@ -8,10 +8,8 @@ import {
   type FormalParamNode,
   formatSanyLocation,
   getSymbolArity,
-  type InstanceNode,
   isAbsent,
   type LabelNode,
-  type LetInNode,
   type LevelNode,
   type OpApplNode,
   type OpArgNode,
@@ -19,7 +17,6 @@ import {
   type OpDefNode,
   type SanyLocation,
   type SymbolNode,
-  type ThmOrAssumpDefNode,
 } from "./nodes";
 import { getSelectorItems, isGeneralId, type SelectorItem } from "./selectors";
 import {
@@ -56,14 +53,6 @@ import {
 } from "./generation";
 import { resolveSynonym } from "../tlc/jar-data";
 import { getOperandSpan } from "./generator-def-entries";
-import {
-  checkForUndefinedRecursiveOps,
-  getDefinitionSpan,
-  processFunction,
-  processModuleDefinition,
-  processOperator,
-  processRecursive,
-} from "./generator-definitions";
 
 const isIdentifier = (name: string) => /^[A-Za-z0-9_]+$/.test(name);
 
@@ -74,11 +63,6 @@ interface BoundSymbols {
   tupleOrs: boolean[];
   ranges: ExprNode[];
 }
-
-type LetUnit =
-  | { kind: "Recursive"; declarations: Declaration[] }
-  | { kind: "Instance"; instance: Instance }
-  | { kind: "Definition"; definition: Definition };
 
 const getNumeralDigits = (text: string) =>
   BigInt(text.startsWith("\\") ? `0${text.slice(1).replace(/^h/i, "x")}` : text).toString();
@@ -499,73 +483,6 @@ const generateRecordFields = (
   return record;
 };
 
-const getLetUnits = (file: SourceFile, expression: Expression & { kind: "Let" }) => {
-  const units = [
-    ...expression.definitions.map((definition) => ({
-      unit: { kind: "Definition", definition } satisfies LetUnit,
-      span: getDefinitionSpan(file, definition),
-    })),
-    ...(expression.instances ?? []).map((instance) => ({
-      unit: { kind: "Instance", instance } satisfies LetUnit,
-      span: getDefinitionSpan(file, instance),
-    })),
-  ];
-  const letStart = getExpressionSpan(file, expression).start;
-  const bodyStart = getOperandSpan(file, expression.body).start;
-  const recursiveIndexes: number[] = [];
-  for (let index = letStart + 1; index < bodyStart; index++) {
-    const isInUnit = units.some((entry) => entry.span.start <= index && index <= entry.span.end);
-    if (isToken(file, index, "RECURSIVE") && !isInUnit) recursiveIndexes.push(index);
-  }
-  const recursives = recursiveIndexes.map((start, position) => {
-    const end = recursiveIndexes[position + 1] ?? bodyStart;
-    const declarations = (expression.recursive ?? []).filter((declaration) => {
-      const index = getTokenIndex(file, declaration.location);
-      return start < index && index < end;
-    });
-    return {
-      unit: { kind: "Recursive", declarations } satisfies LetUnit,
-      span: { start, end: start },
-    };
-  });
-  return [...units, ...recursives]
-    .toSorted((first, second) => first.span.start - second.span.start)
-    .map((entry) => entry.unit);
-};
-
-const generateLet = (
-  generation: ModuleGeneration,
-  expression: Expression & { kind: "Let" },
-): LetInNode => {
-  const context = createContext();
-  return withContext(generation, context, () => {
-    generation.curLevel++;
-    generation.recursion.unresolvedCount[generation.curLevel] = 0;
-    const opDefs: (OpDefNode | ThmOrAssumpDefNode)[] = [];
-    const instances: InstanceNode[] = [];
-    for (const unit of getLetUnits(generation.file, expression)) {
-      if (unit.kind === "Recursive") processRecursive(generation, unit.declarations);
-      else if (unit.kind === "Instance") {
-        processModuleDefinition(generation, unit.instance, opDefs, instances);
-      } else if (unit.definition.kind === "Function") {
-        processFunction(generation, unit.definition, opDefs);
-      } else processOperator(generation, unit.definition, opDefs);
-    }
-    checkForUndefinedRecursiveOps(generation);
-    generation.curLevel = Math.max(generation.curLevel - 1, 0);
-    const body = generateExpression(generation, expression.body);
-    return {
-      ...createLevelFields(generation.getId()),
-      kind: "LetIn",
-      opDefs,
-      instances,
-      body,
-      context,
-      location: getLocation(generation.file, expression),
-    };
-  });
-};
-
 const generateChoose = (
   generation: ModuleGeneration,
   expression: Expression & { kind: "Choose" },
@@ -769,7 +686,7 @@ export const generateExpression = (
     case "Case":
       return generateCase(generation, expression);
     case "Let":
-      return generateLet(generation, expression);
+      return generation.generateLet(expression);
     case "Forall":
     case "Exists":
       return generateBoundApplication(

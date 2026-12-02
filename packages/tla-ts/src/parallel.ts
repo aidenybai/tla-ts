@@ -1,6 +1,7 @@
 import type { Expression } from "./ast";
 import {
   checkSequentially,
+  type Clock,
   PERIODIC_START,
   PROGRESS_INTERVAL,
   type CheckOptions,
@@ -34,7 +35,7 @@ import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import { createStateEncoder, type EncodedStates } from "./transfer";
 import { createCanonicalizer, getUnorderedString, type Value } from "./values";
-import { spawnWorker, type Port } from "./worker";
+import { spawnWorker } from "./worker";
 
 export interface StartMessage extends Pick<
   CheckOptions,
@@ -54,7 +55,7 @@ export interface StartMessage extends Pick<
   modules: [string, string | undefined][];
   classes: [string, Uint8Array | undefined][];
   index: number;
-  ports: (Port | undefined)[];
+  ports: (MessagePort | undefined)[];
   frontier: EncodedStates;
   fingerprints: SharedFingerprintBuffers;
   requests: Int32Array;
@@ -80,14 +81,25 @@ export type CoordinatorMessage =
   | { type: "level" }
   | { type: "resize"; fingerprints: SharedFingerprintBuffers };
 
+interface LevelStatistics extends SearchStatistics {
+  initialStates: InitialStates | undefined;
+  outDegrees: number[];
+}
+
 interface Attempt {
   onPrint: (text: string) => void;
   onProgress: (progress: CheckProgress) => void;
 }
 
 /** Model checks a spec as TLC does. It runs one check at a time, so a callback must not start another check. */
-export const check = async (options: CheckOptions & CliSettings): Promise<CheckResult> => {
-  const startedAt = performance.now();
+export const check = (options: CheckOptions & CliSettings): Promise<CheckResult> =>
+  checkWithClock(options, performance);
+
+export const checkWithClock = async (
+  options: CheckOptions & CliSettings,
+  clock: Clock,
+): Promise<CheckResult> => {
+  const startedAt = clock.now();
   const config =
     typeof options.config === "string"
       ? parseConfig(options.config, options.version)
@@ -142,6 +154,7 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     return checkSequentially(
       { ...options, config, ...createAttempt() },
       startedAt,
+      clock,
       undefined,
       true,
     );
@@ -160,10 +173,12 @@ export const check = async (options: CheckOptions & CliSettings): Promise<CheckR
     config.postconditions.length > 0 ||
     config.possible.length > 0 ||
     (options.moduleOperators?.length ?? 0) > 0;
-  if (isSequential) return checkSequentially({ ...options, config, ...createAttempt() }, startedAt);
+  if (isSequential)
+    return checkSequentially({ ...options, config, ...createAttempt() }, startedAt, clock);
   return checkSequentially(
     { ...options, config, ...createAttempt() },
     startedAt,
+    clock,
     (search, description) =>
       search.spec.init === undefined ||
       search.spec.next === undefined ||
@@ -221,12 +236,12 @@ const checkWithWorkers = async (
   let sharedFingerprints = createSharedFingerprints();
   const fingerprint = new Int32Array(2);
   const frontiers = Array.from({ length: workerCount }, createStateEncoder);
-  const statistics = {
+  const statistics: LevelStatistics = {
     generatedStates: 0,
     distinctStates: 0,
     queuedStates: 0,
     depth: 0,
-    initialStates: undefined as InitialStates | undefined,
+    initialStates: undefined,
     outDegrees: Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0),
   };
   const tlcFingerprints: BigInt64Array[] = [];
@@ -324,10 +339,8 @@ const checkWithWorkers = async (
   const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * 4 * 8));
   const workers = await Promise.all(
     Array.from({ length: workerCount }, () =>
-      spawnWorker(
-        new URL("./parallel-worker.js", import.meta.url),
-        (message) => onMessage(message as WorkerMessage),
-        () => onMessage({ type: "abort" }),
+      spawnWorker(new URL("./parallel-worker.js", import.meta.url), onMessage, () =>
+        onMessage({ type: "abort" }),
       ),
     ),
   );
@@ -373,7 +386,7 @@ const checkWithWorkers = async (
     const key = from < target ? `${from}:${target}` : `${target}:${from}`;
     const channel = channels.get(key) ?? new MessageChannel();
     channels.set(key, channel);
-    return (from < target ? channel.port1 : channel.port2) as unknown as Port;
+    return from < target ? channel.port1 : channel.port2;
   };
   for (let index = 0; index < workers.length; index++) {
     const worker = workers[index];
@@ -433,7 +446,7 @@ const checkWithWorkers = async (
     for (let index = 0; index < requests.length; index++) {
       Atomics.store(requests, index, 0);
     }
-    counts.forEach((_count, index) => Atomics.store(counts, index, 0n));
+    for (let index = 0; index < counts.length; index++) Atomics.store(counts, index, 0n);
     send({ type: "level" });
     const messages = await collectLevels(await levelReports);
     if (isAborted(messages)) {

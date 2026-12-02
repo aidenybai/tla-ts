@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02797 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {DOMAIN (CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE), {Head(SubSeq(<<1, 2>>, -1, 2147483647)), IF ([a |-> 1, b |-> TRUE] = [a |-> 1]) THEN (2 \div 2147483647) ELSE (0 % 3)}})
+Test == PrintT((UNION {(DOMAIN (CHOOSE f \in [{2, 1, 3} -> {2, 1, 3}] : TRUE)), {Head(SubSeq(<<1, 2>>, -1, 2147483647)), IF ([a |-> 1, b |-> TRUE] = [a |-> 1]) THEN (2 \div 2147483647) ELSE (0 % 3)}}))
 ====
 
 (*--- recorded

@@ -131,7 +131,7 @@ const parseToolboxMessage = (block: string) => {
     }
     if (key) fields.set(key, `${fields.get(key)}\n${line}`);
   }
-  fields.forEach((value, innerKey) => fields.set(innerKey, value.trimEnd()));
+  for (const [innerKey, value] of fields) fields.set(innerKey, value.trimEnd());
   return fields;
 };
 

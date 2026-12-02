@@ -21,13 +21,15 @@ import { createCard2Bv, getCardinalityOptions } from "./card2bv";
 import { DependentExprState } from "./dependent-expr-state";
 import { Enum2BvRewriter } from "./dt2bv-tactic";
 import { assignOwned, release } from "./expr-ref";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import {
   type Definition,
   type Dependency,
   getDependencyValues,
   Goal,
   mkDependencyLeaf,
+  extractClauses,
+  mkCoreDependency,
 } from "./goal";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import type { ProtoModel } from "./proto-model";
@@ -35,13 +37,9 @@ import type { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { Rewriter } from "./rewriter";
 import { RewriterTpl } from "./rewriter-tpl";
-import {
-  applyDefinitions,
-  extractClauses,
-  getRewriterOptions,
-  getSatParams,
-  mkCoreDependency,
-} from "./tactic";
+import { applyDefinitions } from "./goal-converters";
+import { getRewriterOptions } from "./rewriter-options";
+import { getSatParams } from "./tactic-params";
 import { UINT_MAX } from "./sat/clause";
 import type { SatParams } from "./sat/config";
 import { IncSatSolver } from "./sat/inc-sat-solver";
@@ -651,9 +649,8 @@ export class FdSolver {
       this.replay(qhead, flushed);
       this.state.qhead = fmls.forms.size;
     }
-    flushed.items.forEach((assumption, index) =>
-      this.coreReplace.insert(assumption, assumptions[index]),
-    );
+    for (let index = 0; index < flushed.items.length; index++)
+      this.coreReplace.insert(flushed.items[index], assumptions[index]);
     const converter = retainDefinitions(manager, this.trail.entries);
     releaseDefinitions(manager, this.converter);
     this.converter = converter;

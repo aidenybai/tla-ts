@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03182 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (((<<5, 6>>)[3] + Cardinality(1..3)) + ([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = -1])[([x \in 1..2 |-> x])[1]]), b |-> ((IF TRUE THEN 1 ELSE 1 = IF FALSE THEN 2 ELSE 3) <=> [b5066 \in UNION {2..1, {1, 2}} |-> ([a |-> 1] * 3)])])
+Test == PrintT([a |-> (((<<5, 6>>)[3] + Cardinality(1..3)) + ([[x \in Nat |-> x + 1] EXCEPT ![2147483647] = -1])[([x \in 1..2 |-> x])[1]]), b |-> ((IF TRUE THEN 1 ELSE 1 = IF FALSE THEN 2 ELSE 3) <=> [b5066 \in (UNION {2..1, {1, 2}}) |-> ([a |-> 1] * 3)])])
 ====
 
 (*--- recorded

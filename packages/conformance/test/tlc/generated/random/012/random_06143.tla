@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06143 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-7) * Cardinality({1})) = [a |-> (3 * 7), b |-> (FALSE \/ TRUE)]) => (\E b9442 \in {LET b9444 == b9443 IN b9443 : b9443 \in {2, 7}} : (\E b9445 \in {b9446 : b9446 \in SUBSET {1}} : (\A b9447 \in 1..3 : TRUE)))))
+Test == PrintT(((((-7) * Cardinality({1})) = [a |-> (3 * 7), b |-> (FALSE \/ TRUE)]) => (\E b9442 \in {LET b9444 == b9443 IN b9443 : b9443 \in {2, 7}} : (\E b9445 \in {b9446 : b9446 \in (SUBSET {1})} : (\A b9447 \in 1..3 : TRUE)))))
 ====
 
 (*--- recorded

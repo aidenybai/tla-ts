@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05198 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((DOMAIN [x \in Nat |-> x + 1] \ {3 : b8062 \in 2..1}) \cup ((2 * 1) .. LET b8063 == 7 IN 7)), DOMAIN ((\E b8064 \in 0 : FALSE) /\ (2 = 3))})
+Test == PrintT((UNION {(((DOMAIN [x \in Nat |-> x + 1]) \ {3 : b8062 \in 2..1}) \cup ((2 * 1) .. LET b8063 == 7 IN 7)), (DOMAIN ((\E b8064 \in 0 : FALSE) /\ (2 = 3)))}))
 ====
 
 (*--- recorded

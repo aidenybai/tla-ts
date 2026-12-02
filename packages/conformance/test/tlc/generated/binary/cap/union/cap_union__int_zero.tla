@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_union__int_zero ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cap (0))
+Test == PrintT(((UNION {{1}, {2}})) \cap (0))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01140 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({IF {b1829 \in {} : FALSE} THEN (2 * 7) ELSE (b1828 \/ FALSE) : b1828 \in (UNION {{1}, Nat} \cap ({x \in 1..3 : x > 1} \ {1}))} = UNION {{Len(<<>>), ((1 :> 2))[[x \in Nat |-> x + 1]]}, {Len(<<1>>), ([x \in 1..2 |-> x])[2147483647]}}))
+Test == PrintT(({IF {b1829 \in {} : FALSE} THEN (2 * 7) ELSE (b1828 \/ FALSE) : b1828 \in ((UNION {{1}, Nat}) \cap ({x \in 1..3 : x > 1} \ {1}))} = (UNION {{Len(<<>>), ((1 :> 2))[[x \in Nat |-> x + 1]]}, {Len(<<1>>), ([x \in 1..2 |-> x])[2147483647]}})))
 ====
 
 (*--- recorded

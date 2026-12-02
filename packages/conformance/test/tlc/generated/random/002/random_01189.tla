@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01189 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([SelectSeq((Tail(<<>>) \o <<1, [a |-> 1]>>), LAMBDA e : e > 0) EXCEPT ![1] = ([[b1905 \in SUBSET {1} |-> 3] EXCEPT ![IF FALSE THEN 2147483647 ELSE 2147483647] = Cardinality({1})])[((7 - 1) * (2147483647 % 2147483647))]])
+Test == PrintT([SelectSeq((Tail(<<>>) \o <<1, [a |-> 1]>>), LAMBDA e : e > 0) EXCEPT ![1] = ([[b1905 \in (SUBSET {1}) |-> 3] EXCEPT ![IF FALSE THEN 2147483647 ELSE 2147483647] = Cardinality({1})])[((7 - 1) * (2147483647 % 2147483647))]])
 ====
 
 (*--- recorded

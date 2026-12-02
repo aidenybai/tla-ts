@@ -1,4 +1,4 @@
-import { check, formatValue, parseModule, TlaError, type CheckResult, type Value } from "tla-ts";
+import { check, formatValue, parseModule, TlaError, type CheckResult, type Value } from "tla";
 import {
   isStackOverflow,
   STACK_OVERFLOW_MESSAGE,

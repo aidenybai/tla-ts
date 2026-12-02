@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01026 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + ((CHOOSE b1656 \in (SUBSET {1} \cap 1..3) : ({x \in 1..3 : x > 1} = SUBSET {1})) + IF (TRUE \/ FALSE) THEN Cardinality(2..1) ELSE ([a |-> 1]).a)])
+Test == PrintT([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = @ + ((CHOOSE b1656 \in ((SUBSET {1}) \cap 1..3) : ({x \in 1..3 : x > 1} = (SUBSET {1}))) + IF (TRUE \/ FALSE) THEN Cardinality(2..1) ELSE ([a |-> 1]).a)])
 ====
 
 (*--- recorded

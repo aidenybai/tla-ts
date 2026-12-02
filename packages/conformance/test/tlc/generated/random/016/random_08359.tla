@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08359 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b12932 == IF (\A b12933 \in {1} : [a |-> 1]) THEN (2 * 3) ELSE Cardinality(SUBSET {1}) IN (Cardinality({}) - (b12932 % b12932)) = (Len((-7)) + SelectSeq(Append(<<3, 1, 2>>, 2147483647), LAMBDA e : e > 0))))
+Test == PrintT((LET b12932 == IF (\A b12933 \in {1} : [a |-> 1]) THEN (2 * 3) ELSE Cardinality((SUBSET {1})) IN (Cardinality({}) - (b12932 % b12932)) = (Len((-7)) + SelectSeq(Append(<<3, 1, 2>>, 2147483647), LAMBDA e : e > 0))))
 ====
 
 (*--- recorded

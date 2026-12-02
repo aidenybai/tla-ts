@@ -17,7 +17,8 @@ import {
   QUANTIFIER_FORALL,
 } from "./ast";
 import { assign, release } from "./expr-ref";
-import { FuncInterp, type ProtoModel } from "./proto-model";
+import type { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import { Rational } from "./rational";
 import type { Rewriter } from "./rewriter";
 import { VarSubst } from "./var-subst";
@@ -167,7 +168,7 @@ export const collectMacroCandidates = (
   const qa =
     data.kind === QUANTIFIER_FORALL
       ? quantifier
-      : manager.withTemporaries(() =>
+      : manager.withTemporary(() =>
           manager.mkQuantifier({
             ...data,
             kind: QUANTIFIER_FORALL,
@@ -304,7 +305,7 @@ const collectCandidates = (manager: AstManager, rewriter: Rewriter, quantifier: 
         ? null
         : cond === null
           ? extraCond
-          : manager.withTemporaries(() => mkAnd([cond, extraCond]));
+          : manager.withTemporary(() => mkAnd([cond, extraCond]));
     if (newCond === extraCond && extraCond !== null) manager.incRef(extraCond);
     insertMacro(converted.newHead, converted.numDecls, def, newCond, isHint);
     if (newCond !== null) manager.decRef(newCond);

@@ -15,7 +15,7 @@ import {
 import type { Context } from "./context";
 import type { Enode } from "./enode";
 import { assign } from "./expr-ref";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import { ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { FALSE_LITERAL, getVar, isNegated, type Literal, negate } from "./literal";
@@ -46,6 +46,7 @@ import {
   UINT_MAX,
 } from "./seq-re-util";
 import { TheorySeqSolve } from "./theory-seq-solve";
+import { getPresent } from "../../../get-present";
 
 const BOUND_LO = 0;
 const BOUND_HI = 1;
@@ -141,7 +142,7 @@ export abstract class TheorySeqRegex extends TheorySeqSolve {
   private pushBack<T>(items: T[], item: T, release: (item: T) => void = () => {}) {
     items.push(item);
     this.context.pushTrail(() => {
-      release(items.pop()!);
+      release(getPresent(items.pop()));
     });
   }
 
@@ -795,8 +796,8 @@ export abstract class TheorySeqRegex extends TheorySeqSolve {
       if (accepts.get(expr) !== -1) continue;
       if (isIte) {
         const condition = manager.getArg(expr, 0);
-        const thenAccept = accepts.get(first)!;
-        const elseAccept = accepts.get(second)!;
+        const thenAccept = getPresent(accepts.get(first));
+        const elseAccept = getPresent(accepts.get(second));
         accepts.set(
           expr,
           manager.isTrue(condition) || thenAccept === elseAccept
@@ -810,8 +811,8 @@ export abstract class TheorySeqRegex extends TheorySeqSolve {
       else if (isFullSeq(manager, expr) || (isLonger && isDotPlus(manager, expr)))
         accepts.set(expr, manager.trueExpr);
       else if (isUnion) {
-        const firstAccept = accepts.get(first)!;
-        const secondAccept = accepts.get(second)!;
+        const firstAccept = getPresent(accepts.get(first));
+        const secondAccept = getPresent(accepts.get(second));
         accepts.set(
           expr,
           manager.isFalse(firstAccept) || firstAccept === secondAccept
@@ -822,7 +823,7 @@ export abstract class TheorySeqRegex extends TheorySeqSolve {
         );
       } else accepts.set(expr, this.sk.mkAccept(seq, index, expr));
     }
-    return this.rewrite(accepts.get(regex)!);
+    return this.rewrite(getPresent(accepts.get(regex)));
   }
 
   private isReEmptyLanguage(regex: number) {
@@ -839,7 +840,7 @@ export abstract class TheorySeqRegex extends TheorySeqSolve {
         result = L_UNDEF;
         break;
       }
-      const state = work.pop()!;
+      const state = getPresent(work.pop());
       const info = this.re.info.getInfo(state);
       if (!info.isKnown) {
         result = L_UNDEF;

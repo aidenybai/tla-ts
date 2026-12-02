@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02284 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((Cardinality({1}) + (1 * 7)) + ((CHOOSE b3600 \in SUBSET {1} : TRUE) + CASE TRUE -> 3 [] OTHER -> 0)) = CASE ((0 % 2) < ([x \in 1..2 |-> x])[1]) -> IF ({} = SUBSET {1}) THEN (7 = 1) ELSE Len(<<3, 1, 2>>) [] OTHER -> Cardinality(DOMAIN <<5, 6>>)))
+Test == PrintT((((Cardinality({1}) + (1 * 7)) + ((CHOOSE b3600 \in (SUBSET {1}) : TRUE) + CASE TRUE -> 3 [] OTHER -> 0)) = CASE ((0 % 2) < ([x \in 1..2 |-> x])[1]) -> IF ({} = (SUBSET {1})) THEN (7 = 1) ELSE Len(<<3, 1, 2>>) [] OTHER -> Cardinality((DOMAIN <<5, 6>>))))
 ====
 
 (*--- recorded

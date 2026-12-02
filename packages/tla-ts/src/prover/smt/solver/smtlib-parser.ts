@@ -135,6 +135,7 @@ import { DEFAULT_PRINT_ENVIRONMENT, printExpr, type SortInfo } from "./smt2-prin
 import { InvVarShifter } from "./rewriter-tpl";
 import { replaceFreeVars, VarSubst } from "./var-subst";
 import { UpolynomialManager } from "./nlsat/upolynomial";
+import { getPresent } from "../../../get-present";
 
 export interface ParserOptions {
   isIgnoringBadPatterns: boolean;
@@ -3134,12 +3135,13 @@ export const createSmtlibReader = (
     const names: string[] = [];
     const arities: number[] = [];
     const parameterNames: string[] = [];
-    declaration.items.forEach((item, index) => {
+    for (let index = 0; index < declaration.items.length; index++) {
+      const item = declaration.items[index];
       if (!isSmt26) {
         parameterNames.push(
           expectSymbol(item, "invalid sort parameter, symbol or ')' expected", item).text,
         );
-        return;
+        continue;
       }
       const sortDeclaration = expectListNext(item, "invalid sort declaration, '(' expected");
       const name = expectSymbol(
@@ -3164,14 +3166,15 @@ export const createSmtlibReader = (
       );
       if (sortDeclaration.items.length > 2)
         throw new SmtParseError("invalid sort declaration, ')' expected", sortDeclaration.items[2]);
-    });
+    }
     useManager(list.items[2] ?? list.end);
     const bodies = expectListNext(
       list.items[2] ?? list.end,
       "invalid datatype declaration, '(' expected",
     );
     if (!isSmt26)
-      bodies.items.forEach((item, index) => {
+      for (let index = 0; index < bodies.items.length; index++) {
+        const item = bodies.items[index];
         const datatype = expectListNext(item, "invalid datatype declaration, '(' or ')' expected");
         const name = expectSymbol(
           datatype.items[0],
@@ -3180,7 +3183,7 @@ export const createSmtlibReader = (
         ).text;
         datatypeIndexes.set(name, index);
         names.push(name);
-      });
+      }
     const refs: DatatypeRefs = { missing: [], psorts: new Map() };
     const bindings = bindSortParameters(parameterNames);
     const typeParameters = Array.from({ length: bindings.size }, (_unused, index) =>
@@ -3282,7 +3285,7 @@ export const createSmtlibReader = (
     const vars = bound.varSorts.map((sort, index) =>
       manager.mkVar(bound.varSorts.length - 1 - index, sort),
     );
-    setRecFunDefinition(manager, manager.recFunDefs.get(decl)!, false, vars, parsedBody);
+    setRecFunDefinition(manager, getPresent(manager.recFunDefs.get(decl)), false, vars, parsedBody);
     shrinkRefs(exprStack, start);
   };
 
@@ -3313,7 +3316,7 @@ export const createSmtlibReader = (
     }
     const decl = manager.mkRecFuncDecl(name, domain, manager.sorts[body]);
     const definition = stdSubst.apply(macroBody, reversedVars);
-    setRecFunDefinition(manager, manager.recFunDefs.get(decl)!, true, vars, definition);
+    setRecFunDefinition(manager, getPresent(manager.recFunDefs.get(decl)), true, vars, definition);
     declareFunc(name, funcs.get(name) ?? [], decl);
     manager.decRef(definition);
     for (const variable of [...reversedVars, ...vars]) manager.decRef(variable);
@@ -3655,7 +3658,7 @@ export const parseSmtlib = (
   text: string,
   manager: AstManager,
   assertExpr: (assertion: number) => void,
-  report: (error: SmtParseError) => void,
+  report: ((error: SmtParseError) => void) | undefined,
 ): SmtProblem => {
   const commands = createCommandReader(text);
   const createReader = (logic?: string) =>
@@ -3723,7 +3726,7 @@ export const parseSmtlib = (
         return { assertions, hasCheckSat: true, rlimit: state.rlimit };
       runCommand(list);
     } catch (error) {
-      if (!(error instanceof SmtParseError)) throw error;
+      if (!(error instanceof SmtParseError) || report === undefined) throw error;
       report(error);
       state.reader.reset();
       commands.skip(report);

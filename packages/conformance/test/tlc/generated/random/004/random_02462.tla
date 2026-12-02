@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02462 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Cardinality(UNION {{}, 1..3}) - (([x \in 1..2 |-> x])[3] - (1 + 1))) * ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a))
+Test == PrintT(((Cardinality((UNION {{}, 1..3})) - (([x \in 1..2 |-> x])[3] - (1 + 1))) * ((CHOOSE r \in [a : {0} \cup {1}] : TRUE)).a))
 ====
 
 (*--- recorded

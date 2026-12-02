@@ -9,13 +9,13 @@ import {
   SORT_INT,
 } from "../../src/prover/smt/solver/ast";
 import { MkSlice } from "../../src/prover/smt/solver/muz/dl-mk-slice";
-import { mkForall } from "../../src/prover/smt/solver/muz/dl-rule";
+import { mkForall } from "../../src/prover/smt/solver/ast-util";
 import {
   applyDefaultTransformation,
   transformRules,
 } from "../../src/prover/smt/solver/muz/dl-rule-transformer";
 import { createDatalogContext } from "../../src/prover/smt/solver/muz/horn-tactic";
-import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "../../src/prover/smt/solver/rewriter-options";
 import { ResourceLimit } from "../../src/prover/smt/solver/rlimit";
 import { runSmtlibScript } from "../../src/prover/smt/solver/smtlib-script";
 

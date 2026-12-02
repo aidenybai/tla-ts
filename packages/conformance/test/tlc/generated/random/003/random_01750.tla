@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01750 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<((-<<3, 1, 2>>) % (CHOOSE b2779 \in SUBSET {1} : TRUE)), ((0 % 1) % IF TRUE THEN 2147483647 ELSE 1)>> \o [[[0 EXCEPT ![1] = 1] EXCEPT ![1] = (CHOOSE b2780 \in Nat : FALSE)] EXCEPT ![1] = ([b2781 \in {} |-> b2781] @@ ((1 :> 2) @@ (1 :> 2)))]))
+Test == PrintT((<<((-<<3, 1, 2>>) % (CHOOSE b2779 \in (SUBSET {1}) : TRUE)), ((0 % 1) % IF TRUE THEN 2147483647 ELSE 1)>> \o [[[0 EXCEPT ![1] = 1] EXCEPT ![1] = (CHOOSE b2780 \in Nat : FALSE)] EXCEPT ![1] = ([b2781 \in {} |-> b2781] @@ ((1 :> 2) @@ (1 :> 2)))]))
 ====
 
 (*--- recorded

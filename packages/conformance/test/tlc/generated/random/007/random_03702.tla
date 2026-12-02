@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03702 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({LET b5847 == [[[a |-> 1] EXCEPT !.a = @ + 7] EXCEPT !.a = @ + <<7, 2147483647>>] IN ((b5847 \div <<>>) * (CHOOSE b5848 \in {x \in 1..3 : x > 1} : FALSE)), ((CHOOSE b5849 \in ({1} \cap SUBSET {1}) : (FALSE /\ FALSE)) \div (-IF FALSE THEN 3 ELSE 2147483647))})
+Test == PrintT({LET b5847 == [[[a |-> 1] EXCEPT !.a = @ + 7] EXCEPT !.a = @ + <<7, 2147483647>>] IN ((b5847 \div <<>>) * (CHOOSE b5848 \in {x \in 1..3 : x > 1} : FALSE)), ((CHOOSE b5849 \in ({1} \cap (SUBSET {1})) : (FALSE /\ FALSE)) \div (-IF FALSE THEN 3 ELSE 2147483647))})
 ====
 
 (*--- recorded

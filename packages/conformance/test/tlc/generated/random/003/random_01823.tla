@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01823 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = ((-([a |-> 1, b |-> TRUE] - 1)) * (CHOOSE b2891 \in DOMAIN <<5, 6>> : (TRUE \/ TRUE)))])
+Test == PrintT([(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = ((-([a |-> 1, b |-> TRUE] - 1)) * (CHOOSE b2891 \in (DOMAIN <<5, 6>>) : (TRUE \/ TRUE)))])
 ====
 
 (*--- recorded

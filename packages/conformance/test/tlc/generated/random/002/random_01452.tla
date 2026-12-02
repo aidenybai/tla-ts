@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01452 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((({2147483647, 1} \cup (1..3 \cup {2, 1, 3})) \cup UNION {(2 .. 2), ({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1})}) \cap ({b2320 \in ({1, 2} \ {2, 1, 3}) : (\E b2321 \in 1..3 : FALSE)} \ {Cardinality({1, 2}) : b2322 \in ({1} \ SUBSET {1})})))
+Test == PrintT(((({2147483647, 1} \cup (1..3 \cup {2, 1, 3})) \cup (UNION {(2 .. 2), ({x \in 1..3 : x > 1} \cap {x \in 1..3 : x > 1})})) \cap ({b2320 \in ({1, 2} \ {2, 1, 3}) : (\E b2321 \in 1..3 : FALSE)} \ {Cardinality({1, 2}) : b2322 \in ({1} \ (SUBSET {1}))})))
 ====
 
 (*--- recorded

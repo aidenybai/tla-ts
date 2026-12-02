@@ -102,7 +102,7 @@ describe("parseModule reads operators like SANY", () => {
     },
   );
 
-  it.each(["SUBSET a + b", "DOMAIN a \\o b", "- a \\X b", "[]a = b", "<>a \\cdot b", "[]a'"])(
+  it.each(["UNION a \\cup b", "DOMAIN a .. b", "- a \\X b", "[]a = b", "<>a \\cdot b", "[]a'"])(
     "rejects an operator after the operand of a prefix operator it overlaps in %s",
     (expression) => {
       expect(() =>
@@ -112,8 +112,9 @@ describe("parseModule reads operators like SANY", () => {
   );
 
   it.each([
-    ["SUBSET 0..2", ".."],
-    ["UNION a \\cup b", "\\cup"],
+    ["SUBSET 0..2", "SUBSET"],
+    ["SUBSET a + b", "SUBSET"],
+    ["DOMAIN a \\o b", "DOMAIN"],
     ["SUBSET a ^ b", "SUBSET"],
     ["~a = b", "~"],
   ])("groups %s under %s as SANY does", (expression, operator) => {
@@ -165,6 +166,48 @@ describe("parseModule reads operators like SANY", () => {
     const result = await check({
       source:
         "---- MODULE M ----\na == TRUE\ne == FALSE\nS == {TRUE}\nASSUME {a, e \\in S} = {TRUE, FALSE}\nASSUME {a, e, a \\in S} = {TRUE, FALSE}\nASSUME {<<a, e>> \\in {<<TRUE, FALSE>>}} = {TRUE}\nASSUME {<<1, 2>> \\in {}} = {FALSE}\n====",
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("reads {e \\in S : x \\in T} as a set of all when e binds no name, which SANY rejects", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nf == <<1>>\nASSUME {1 \\in {1} : y \\in {2}} = {TRUE}\nASSUME [f EXCEPT ![1] = {@ \\in {1} : y \\in {2}}] = <<{TRUE}>>\n====",
+      config: "",
+    });
+    expect(result.status).toBe("success");
+  });
+
+  it("evaluates the uses of @ that SANY keeps legal as TLC does", async () => {
+    const result = await check({
+      source: `---- MODULE M ----
+EXTENDS Naturals
+f == <<1>>
+r == [foo |-> 1]
+KeywordField == [THEN |-> 1]
+StringKey == [x \\in {"@"} |-> 1]
+Apply(P(_)) == P(1)
+Quantified == \\A x \\in {1} : x = 1
+Labeled == \\A x \\in {1} : lab(x) :: x = 1
+ASSUME [f EXCEPT ![1] = @] = <<1>>
+ASSUME [f EXCEPT ![1] = @ + 1] = <<2>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {@ \\in {1}, FALSE}] = <<{TRUE, FALSE}>>
+ASSUME [f EXCEPT ![1] = {<<@>> \\in {<<1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {FALSE, @ \\in {1}}] = <<{FALSE, TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, @>> \\in {<<0, 1>>}}] = <<{TRUE}>>
+ASSUME [f EXCEPT ![1] = {<<0, <<@>>>> \\in {<<0, <<1>>>>}}] = <<{TRUE}>>
+ASSUME r.foo = 1
+ASSUME [r EXCEPT !.foo = @ + 1] = [foo |-> 2]
+ASSUME KeywordField.THEN = 1
+ASSUME [KeywordField EXCEPT !.THEN = @] = KeywordField
+ASSUME StringKey["@"] = 1
+ASSUME [StringKey EXCEPT !["@"] = @] = StringKey
+ASSUME Apply(Quantified!@)
+ASSUME Apply(Labeled!lab)
+====`,
       config: "",
     });
     expect(result.status).toBe("success");

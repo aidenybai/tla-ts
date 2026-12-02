@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05832 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((UNION {DOMAIN [x \in Nat |-> x + 1], (3 .. (1 :> 2))} \subseteq DOMAIN (CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE)) /\ ([a |-> (1 + 3), b |-> (~FALSE)] = [a |-> Len(<<1, 2>>), b |-> (TRUE \/ TRUE)])))
+Test == PrintT((((UNION {(DOMAIN [x \in Nat |-> x + 1]), (3 .. (1 :> 2))}) \subseteq (DOMAIN (CHOOSE f \in [{1} -> {1, 2} \ {1}] : TRUE))) /\ ([a |-> (1 + 3), b |-> (~FALSE)] = [a |-> Len(<<1, 2>>), b |-> (TRUE \/ TRUE)])))
 ====
 
 (*--- recorded

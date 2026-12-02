@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05226 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b8100 == Cardinality(DOMAIN [<<5, 6>> EXCEPT ![-1] = -1]) IN Cardinality((<<7, 2>> \cap (<<3, 1, 2>> = (1 :> 2)))))
+Test == PrintT(LET b8100 == Cardinality((DOMAIN [<<5, 6>> EXCEPT ![-1] = -1])) IN Cardinality((<<7, 2>> \cap (<<3, 1, 2>> = (1 :> 2)))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09386 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {UNION {(Cardinality(Nat) .. (2 * 2147483647)), (({} \cap {x \in 1..3 : x > 1}) \cap {b14560 : b14560 \in {2, 1, 3}})}, {b14561 \in {(b14562 .. b14562) : b14562 \in ({1, 2} \ {x \in 1..3 : x > 1})} : (\A b14563 \in {2147483647, (1 :> 2)} : (<<3, 1, 2>> = [x \in 1..2 |-> x]))}})
+Test == PrintT((UNION {(UNION {(Cardinality(Nat) .. (2 * 2147483647)), (({} \cap {x \in 1..3 : x > 1}) \cap {b14560 : b14560 \in {2, 1, 3}})}), {b14561 \in {(b14562 .. b14562) : b14562 \in ({1, 2} \ {x \in 1..3 : x > 1})} : (\A b14563 \in {2147483647, (1 :> 2)} : (<<3, 1, 2>> = [x \in 1..2 |-> x]))}}))
 ====
 
 (*--- recorded

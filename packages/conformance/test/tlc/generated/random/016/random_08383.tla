@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08383 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(((Nat \subseteq {2, 1, 3}) + (CHOOSE b12969 \in 2..1 : TRUE)) \div UNION {DOMAIN [x \in Nat |-> x + 1], UNION {SUBSET {1}, 0}}), CASE (Head(<<1, 2>>) \in {-1, 2147483647}) -> LET b12970 == (-0) IN (-2) [] OTHER -> (Cardinality(2..1) \div ([x \in Nat |-> x + 1])[2147483647])})
+Test == PrintT({(((Nat \subseteq {2, 1, 3}) + (CHOOSE b12969 \in 2..1 : TRUE)) \div (UNION {(DOMAIN [x \in Nat |-> x + 1]), (UNION {(SUBSET {1}), 0})})), CASE (Head(<<1, 2>>) \in {-1, 2147483647}) -> LET b12970 == (-0) IN (-2) [] OTHER -> (Cardinality(2..1) \div ([x \in Nat |-> x + 1])[2147483647])})
 ====
 
 (*--- recorded

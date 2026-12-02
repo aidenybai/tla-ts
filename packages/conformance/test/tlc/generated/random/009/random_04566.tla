@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04566 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (([[a |-> 1] EXCEPT !.a = 2147483647] \div LET b7162 == 7 IN b7162) :> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]).a))
+Test == PrintT((DOMAIN (([[a |-> 1] EXCEPT !.a = 2147483647] \div LET b7162 == 7 IN b7162) :> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = 7]).a)))
 ====
 
 (*--- recorded

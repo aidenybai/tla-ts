@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07179 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE f \in [{1, 2} -> 1..2] : TRUE) @@ [b11024 \in UNION {{b11025 \in 1..3 : TRUE}, (3 .. -1)} |-> (Len(<<1>>) \div ((1 :> 2))[-1])]))
+Test == PrintT(((CHOOSE f \in [{1, 2} -> 1..2] : TRUE) @@ [b11024 \in (UNION {{b11025 \in 1..3 : TRUE}, (3 .. -1)}) |-> (Len(<<1>>) \div ((1 :> 2))[-1])]))
 ====
 
 (*--- recorded

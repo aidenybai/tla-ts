@@ -7,6 +7,7 @@ import type { Expression } from "../../src/ast";
 import { parseConfig } from "../../src/config";
 import { createProgram } from "../../src/typescript/program";
 import { frameModel } from "../../src/typescript/spec/frame";
+import { getPresent } from "../../src/get-present";
 
 export interface Explored {
   status: string;
@@ -215,17 +216,17 @@ const copy = (
   const target = targets.get(value) ?? value;
   if (copies.has(target)) return copies.get(target);
   const kind = getKind(target);
-  if (kind === "Map") {
+  if (target instanceof Map) {
     const made = new Map();
     copies.set(target, made);
-    for (const [key, inner] of target as Map<unknown, unknown>)
+    for (const [key, inner] of target)
       made.set(copy(key, targets, copies), copy(inner, targets, copies));
     return made;
   }
-  if (kind === "Set") {
+  if (target instanceof Set) {
     const made = new Set();
     copies.set(target, made);
-    for (const inner of target as Set<unknown>) made.add(copy(inner, targets, copies));
+    for (const inner of target) made.add(copy(inner, targets, copies));
     return made;
   }
   if (
@@ -237,14 +238,10 @@ const copy = (
     throw new Error("The search can't copy a function or an instance of a class");
   }
   const made: Record<string, unknown> | unknown[] =
-    kind === "Array" ? Object.assign([], { length: (target as unknown[]).length }) : {};
+    kind === "Array" ? Object.assign([], { length: Reflect.get(target, "length") }) : {};
   copies.set(target, made);
   for (const key of Object.keys(target)) {
-    (made as Record<string, unknown>)[key] = copy(
-      (target as Record<string, unknown>)[key],
-      targets,
-      copies,
-    );
+    Reflect.set(made, key, copy(Reflect.get(target, key), targets, copies));
   }
   return made;
 };
@@ -261,13 +258,12 @@ const encode = (value: unknown, seen = new Map<object, number>()): string => {
   if (known !== undefined) return `#${known}`;
   seen.set(value, seen.size);
   const kind = getKind(value);
-  if (kind === "Map") {
-    return `M(${[...(value as Map<unknown, unknown>)].map((entry) => `${encode(entry[0], seen)}=${encode(entry[1], seen)}`).join(",")})`;
+  if (value instanceof Map) {
+    return `M(${[...value].map((entry) => `${encode(entry[0], seen)}=${encode(entry[1], seen)}`).join(",")})`;
   }
-  if (kind === "Set")
-    return `S(${[...(value as Set<unknown>)].map((inner) => encode(inner, seen)).join(",")})`;
+  if (value instanceof Set) return `S(${[...value].map((inner) => encode(inner, seen)).join(",")})`;
   const keys = Object.keys(value);
-  return `${kind === "Array" ? `A${(value as unknown[]).length}` : "O"}(${keys.map((key) => `${key}:${encode((value as Record<string, unknown>)[key], seen)}`).join(",")})`;
+  return `${kind === "Array" ? `A${Reflect.get(value, "length")}` : "O"}(${keys.map((key) => `${key}:${encode(Reflect.get(value, key), seen)}`).join(",")})`;
 };
 
 export const exploreModel = async (source: string, fileName: string): Promise<Explored> => {
@@ -423,7 +419,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   writeFileSync(path, `${text}\n${appended.join("\n")}\n`);
   const steps = getSteps(
     definitions.get("Next")?.kind === "Operator"
-      ? (definitions.get("Next") as { body: Expression }).body
+      ? getPresent(definitions.get("Next")).body
       : { kind: "Identifier", name: "FALSE", location: frame.source.location },
     guards,
   );
@@ -527,8 +523,11 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       return module[invariant.name]() === true;
     });
   const restore = (module: Module, state: unknown) => {
-    const fresh = copy(state, targets) as Record<string, unknown>;
-    module.__tlaTsSet(Object.fromEntries(names.map((name) => [name, watch(fresh[name])])));
+    const fresh = copy(state, targets);
+    if (!isObject(fresh)) throw new Error("The search can't restore a state that isn't an object");
+    module.__tlaTsSet(
+      Object.fromEntries(names.map((name) => [name, watch(Reflect.get(fresh, name))])),
+    );
   };
   const add = (state: unknown, level: number, module: Module): string | undefined => {
     const key = encode(state);
@@ -584,7 +583,9 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         if (Array.isArray(domain))
           return domain.flatMap((value) => getArguments(position + 1, [...chosen, value]));
         restore(entry.module, entry.state);
-        const set = entry.module[domain.guard](...chosen) as Set<unknown>;
+        const set = entry.module[domain.guard](...chosen);
+        if (!(set instanceof Set))
+          throw new Error("The search can't read a guard that isn't a set");
         return [...set].flatMap((value) =>
           getArguments(position + 1, [...chosen, copy(value, targets)]),
         );

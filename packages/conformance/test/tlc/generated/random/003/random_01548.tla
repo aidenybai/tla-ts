@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01548 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b2465 \in UNION {{b2466 : b2466 \in 2..1}, (1..3 \ Nat)} |-> Head(LET b2467 == b2465 IN 3)] EXCEPT ![(Tail(SortSeq(<<1, 2>>, LAMBDA p, q : p < q))).a] = Cardinality(UNION {{b2468 \in {x \in 1..3 : x > 1} : FALSE}, (1 .. 3)})])
+Test == PrintT([[b2465 \in (UNION {{b2466 : b2466 \in 2..1}, (1..3 \ Nat)}) |-> Head(LET b2467 == b2465 IN 3)] EXCEPT ![(Tail(SortSeq(<<1, 2>>, LAMBDA p, q : p < q))).a] = Cardinality((UNION {{b2468 \in {x \in 1..3 : x > 1} : FALSE}, (1 .. 3)}))])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04406 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b6933 \in UNION {{(0 + -1), ((1 :> 2))[0]}, {(2 \div 1), Cardinality({x \in 1..3 : x > 1})}} |-> Head(SelectSeq([a |-> b6933, b |-> FALSE], LAMBDA e : e > 0))])
+Test == PrintT([b6933 \in (UNION {{(0 + -1), ((1 :> 2))[0]}, {(2 \div 1), Cardinality({x \in 1..3 : x > 1})}}) |-> Head(SelectSeq([a |-> b6933, b |-> FALSE], LAMBDA e : e > 0))])
 ====
 
 (*--- recorded

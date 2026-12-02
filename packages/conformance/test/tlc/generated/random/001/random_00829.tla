@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00829 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [[b1352 \in ({1} \cup {}) |-> (b1352 + [a |-> 1, b |-> TRUE])] EXCEPT ![(([a |-> 1]).a * (0 * 1))] = Len(SubSeq(<<1, 2>>, 7, 1))])
+Test == PrintT((DOMAIN [[b1352 \in ({1} \cup {}) |-> (b1352 + [a |-> 1, b |-> TRUE])] EXCEPT ![(([a |-> 1]).a * (0 * 1))] = Len(SubSeq(<<1, 2>>, 7, 1))]))
 ====
 
 (*--- recorded

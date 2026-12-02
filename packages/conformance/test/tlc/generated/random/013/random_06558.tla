@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06558 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = CASE (TRUE /\ [x \in 1..2 |-> x]) -> (1 + 2) [] OTHER -> (0 * 2)] EXCEPT !.a = {Cardinality(DOMAIN (1 :> 2)) : b10079 \in (CHOOSE r \in [a : 1..2] : TRUE)}])
+Test == PrintT([[(CHOOSE r \in [a : {1, 2} \ {1}] : TRUE) EXCEPT !.a = CASE (TRUE /\ [x \in 1..2 |-> x]) -> (1 + 2) [] OTHER -> (0 * 2)] EXCEPT !.a = {Cardinality((DOMAIN (1 :> 2))) : b10079 \in (CHOOSE r \in [a : 1..2] : TRUE)}])
 ====
 
 (*--- recorded

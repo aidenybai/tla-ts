@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07024 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b10774 \in DOMAIN [([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) EXCEPT ![(<<1>> % -1)] = (<<5, 6>>)[0]] : ((Len(<<>>) * Len(<<1, 2>>)) \in UNION {UNION {Nat, 2..1}, ({} \cap 2..1)})))
+Test == PrintT((\E b10774 \in (DOMAIN [([x \in Nat |-> x + 1] @@ [x \in 1..2 |-> x]) EXCEPT ![(<<1>> % -1)] = (<<5, 6>>)[0]]) : ((Len(<<>>) * Len(<<1, 2>>)) \in (UNION {(UNION {Nat, 2..1}), ({} \cap 2..1)}))))
 ====
 
 (*--- recorded

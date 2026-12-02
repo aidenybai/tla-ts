@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08533 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({b13223 \in (IF TRUE THEN 2 ELSE 7 .. Cardinality(SUBSET {1})) : ((b13223 % 3) .. Cardinality({x \in 1..3 : x > 1}))} \cup (({2147483647 : b13224 \in 2..1} \cup DOMAIN <<5, 6>>) \ {b13225 \in ([a |-> 1] \cap {}) : ([a |-> 1] = [a |-> 1, b |-> TRUE])})))
+Test == PrintT(({b13223 \in (IF TRUE THEN 2 ELSE 7 .. Cardinality((SUBSET {1}))) : ((b13223 % 3) .. Cardinality({x \in 1..3 : x > 1}))} \cup (({2147483647 : b13224 \in 2..1} \cup (DOMAIN <<5, 6>>)) \ {b13225 \in ([a |-> 1] \cap {}) : ([a |-> 1] = [a |-> 1, b |-> TRUE])})))
 ====
 
 (*--- recorded

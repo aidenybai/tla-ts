@@ -60,8 +60,10 @@ import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { ProtoModel } from "./proto-model";
 import { RefVector } from "./ref-vector";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { type Rewrite, RewriterTpl, VarShifter } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 export interface BitBlastParams {
   isBlastingMul: boolean;
@@ -528,7 +530,7 @@ const convertModel = (manager: AstManager, consts: BlastedConst[], source: Proto
   for (const blasted of consts)
     for (const bit of manager.getArgs(blasted.bits)) bitDecls.add(manager.decls[bit]);
   for (const decl of source.getConstDecls())
-    if (!bitDecls.has(decl)) target.registerConst(decl, source.constInterps.get(decl) as number);
+    if (!bitDecls.has(decl)) target.registerConst(decl, getPresent(source.constInterps.get(decl)));
   for (const entry of source.funcInterps) target.registerFunc(entry[0], entry[1].copy());
   for (const sort of source.getUninterpretedSorts())
     for (const value of source.getKnownUniverse(sort)) target.registerValue(value);

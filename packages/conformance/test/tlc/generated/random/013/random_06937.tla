@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06937 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b10617 \in DOMAIN (2 :> -1) : ({-1 : b10618 \in {1}} \subseteq ([x \in Nat |-> x + 1])[7])) :> (LET b10619 == CASE FALSE -> 0 [] OTHER -> 3 IN IF TRUE THEN b10619 ELSE b10619 :> (CASE TRUE -> 7 [] OTHER -> 2147483647 * (2147483647 - 2147483647)))))
+Test == PrintT(((CHOOSE b10617 \in (DOMAIN (2 :> -1)) : ({-1 : b10618 \in {1}} \subseteq ([x \in Nat |-> x + 1])[7])) :> (LET b10619 == CASE FALSE -> 0 [] OTHER -> 3 IN IF TRUE THEN b10619 ELSE b10619 :> (CASE TRUE -> 7 [] OTHER -> 2147483647 * (2147483647 - 2147483647)))))
 ====
 
 (*--- recorded

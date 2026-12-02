@@ -1,4 +1,5 @@
 import { type Upolynomial, UpolynomialManager } from "./upolynomial";
+import { getPresent } from "../../../../get-present";
 
 const UINT_MAX = 4294967295;
 
@@ -247,7 +248,7 @@ const henselLiftQuadratic = (
   let currentB = [...b];
   for (let k = 1; k < e; k *= 2) {
     z.limit.checkpoint();
-    const modulus = zpe.zp as bigint;
+    const modulus = getPresent(zpe.zp);
     const lifted = henselLiftOnce(z, modulus, modulus, {
       u,
       a: currentA,
@@ -279,7 +280,7 @@ const henselLiftFactors = (
   e: number,
   zpe: UpolynomialManager,
 ) => {
-  const prime = zp.zp as bigint;
+  const prime = getPresent(zp.zp);
   const zpeFs = mkFactors();
   zpe.setZp(prime);
   let parts = z.set(f);
@@ -590,18 +591,18 @@ export const factorUpolynomial = (
     return { isComplete, factors: fs };
   }
   let isComplete = true;
-  let product = z.exactDiv(primitive, square) as bigint[];
+  let product = getPresent(z.exactDiv(primitive, square));
   for (let multiplicity = 1; product.length > 1; multiplicity++) {
     z.limit.checkpoint();
     const next = z.gcd(product, square);
-    const factor = z.exactDiv(product, next) as bigint[];
+    const factor = getPresent(z.exactDiv(product, next));
     if (factor.length > 1) {
       if (
         !factorSqfPp(z, flipFactorSignIfLmNeg(factor, fs, multiplicity), fs, multiplicity, params)
       )
         isComplete = false;
     } else if (factor[0] === -1n && multiplicity % 2 === 1) fs.constant = -fs.constant;
-    square = z.exactDiv(square, next) as bigint[];
+    square = getPresent(z.exactDiv(square, next));
     product = next;
   }
   return { isComplete, factors: fs };

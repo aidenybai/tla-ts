@@ -5,7 +5,7 @@ import { emptyNet, insertTermNet, unifyTermNet, type Net } from "../pure/net";
 import { addSimps, emptySimpset } from "../pure/raw-simplifier";
 import { rewriteCterm } from "../pure/rewriter";
 import { mapSeq, mapsSeq, seqOfList, singleSeq, type Seq } from "../pure/seq";
-import { matchTac, resolveTac } from "../pure/tactic";
+import { matchTac, resolveTac, insertTac } from "../pure/tactic";
 import { allTac, thenAllNew, tryTac, type GoalTactic } from "../pure/tactical";
 import {
   aconv,
@@ -34,7 +34,6 @@ import { stripAssumsConcl } from "../pure/logic";
 import { getThms, parseFactReferences } from "./attrib";
 import { readTerms, updateCases, type IsarContext } from "./context";
 import type { Method } from "./method";
-import { insertTac } from "./proof";
 import {
   consume,
   dropJudgment,

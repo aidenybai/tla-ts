@@ -14,7 +14,7 @@ config: |
 ---- MODULE apply_subset__model_value ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
 CONSTANT mv
-Test == PrintT((SUBSET {1, 2})[mv])
+Test == PrintT(((SUBSET {1, 2}))[mv])
 ====
 
 (*--- recorded
@@ -23,5 +23,5 @@ all:
   transcript: |-
     2105:1 Evaluating assumption line 18, col 8 to line 18, col 11 of module apply_subset__model_value failed.
     A non-function (a set of the form SUBSET S) was applied as a function.
-    line 17, col 16 to line 17, col 34 of module apply_subset__model_value
+    line 17, col 16 to line 17, col 36 of module apply_subset__model_value
 ---*)

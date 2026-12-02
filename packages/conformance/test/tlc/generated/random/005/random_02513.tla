@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02513 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(DOMAIN [b3965 \in SUBSET {1} |-> b3965]) .. (((3 :> 7))[([a |-> 1, b |-> TRUE]).a] + (Len(<<1>>) - (FALSE \/ TRUE)))))
+Test == PrintT((Cardinality((DOMAIN [b3965 \in (SUBSET {1}) |-> b3965])) .. (((3 :> 7))[([a |-> 1, b |-> TRUE]).a] + (Len(<<1>>) - (FALSE \/ TRUE)))))
 ====
 
 (*--- recorded

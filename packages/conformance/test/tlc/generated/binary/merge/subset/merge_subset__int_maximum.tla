@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_subset__int_maximum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) @@ (2147483647))
+Test == PrintT(((SUBSET {1, 2})) @@ (2147483647))
 ====
 
 (*--- recorded

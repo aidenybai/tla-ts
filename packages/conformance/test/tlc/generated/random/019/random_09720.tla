@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09720 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((((1 :> 2) @@ FALSE) \ DOMAIN [x \in 1..2 |-> x]) \cap {IF TRUE THEN b15079 ELSE 1 : b15079 \in {b15080 : b15080 \in 1..3}}) = {(([x \in Nat |-> x + 1] @@ 1))[Head(<<1, 2>>)] : b15081 \in {Cardinality(Nat) : b15082 \in DOMAIN <<5, 6>>}}))
+Test == PrintT((((((1 :> 2) @@ FALSE) \ (DOMAIN [x \in 1..2 |-> x])) \cap {IF TRUE THEN b15079 ELSE 1 : b15079 \in {b15080 : b15080 \in 1..3}}) = {(([x \in Nat |-> x + 1] @@ 1))[Head(<<1, 2>>)] : b15081 \in {Cardinality(Nat) : b15082 \in (DOMAIN <<5, 6>>)}}))
 ====
 
 (*--- recorded

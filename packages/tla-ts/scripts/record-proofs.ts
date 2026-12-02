@@ -99,16 +99,15 @@ const recordModule = async (module: CorpusModule): Promise<ModuleProofRecord> =>
   mkdirSync(inputsDirectory, { recursive: true });
 
   const fieldsById = new Map<number, Map<string, string>>();
-  parseToolboxMessages(run.output)
+  for (const fields of parseToolboxMessages(run.output)
     .map(
-      (fields) =>
-        new Map([...fields].map((entry): [string, string] => [entry[0], entry[1].trim()])),
+      (innerFields) =>
+        new Map([...innerFields].map((entry): [string, string] => [entry[0], entry[1].trim()])),
     )
-    .filter((fields) => fields.get("type") === "obligation")
-    .forEach((fields) => {
-      const id = Number(fields.get("id"));
-      fieldsById.set(id, new Map([...(fieldsById.get(id) ?? []), ...fields]));
-    });
+    .filter((innerFields) => innerFields.get("type") === "obligation")) {
+    const id = Number(fields.get("id"));
+    fieldsById.set(id, new Map([...(fieldsById.get(id) ?? []), ...fields]));
+  }
   const obligations = new Map(
     [...fieldsById].map((entry) => [entry[0], getObligationRecord(entry[0], entry[1])]),
   );

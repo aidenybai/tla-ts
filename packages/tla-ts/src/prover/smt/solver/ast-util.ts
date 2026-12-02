@@ -23,6 +23,8 @@ import {
   OP_TO_REAL,
   OP_UMINUS,
   OP_XOR,
+  QUANTIFIER_FORALL,
+  QUANTIFIER_EXISTS,
   type AstManager,
 } from "./ast";
 import { isAssociativeBvOp } from "./bv-decl-plugin";
@@ -288,3 +290,27 @@ export const hasUninterpreted = (manager: AstManager, expr: number) => {
   }
   return false;
 };
+
+export const mkForall = (manager: AstManager, sorts: number[], names: string[], body: number) =>
+  manager.mkQuantifier({
+    kind: QUANTIFIER_FORALL,
+    sorts,
+    names,
+    body,
+    patterns: [],
+    noPatterns: [],
+    weight: 0,
+    qid: "",
+  });
+
+export const mkExists = (manager: AstManager, sorts: number[], names: string[], body: number) =>
+  manager.mkQuantifier({
+    kind: QUANTIFIER_EXISTS,
+    sorts,
+    names,
+    body,
+    patterns: [],
+    noPatterns: [],
+    weight: 0,
+    qid: "",
+  });

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06938 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {(((2..1 \ {}) \ (Nat \cap SUBSET {1})) \cap (DOMAIN (1 :> 2) \cap (1..3 \cap {2, 1, 3}))), {Cardinality((-1 .. 2147483647)), ((CHOOSE b10620 \in {1} : TRUE) - (1 \div 0))}})
+Test == PrintT((UNION {(((2..1 \ {}) \ (Nat \cap (SUBSET {1}))) \cap ((DOMAIN (1 :> 2)) \cap (1..3 \cap {2, 1, 3}))), {Cardinality((-1 .. 2147483647)), ((CHOOSE b10620 \in {1} : TRUE) - (1 \div 0))}}))
 ====
 
 (*--- recorded

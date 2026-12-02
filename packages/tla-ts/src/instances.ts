@@ -138,13 +138,10 @@ const mapBounds = (bounds: Bound[], map: (child: Expression) => Expression) =>
     return mapped;
   }, []);
 
-const sourceNames = new WeakMap<Definition, string>();
-
-export const getSourceName = (definition: Definition) =>
-  sourceNames.get(definition) ?? definition.name;
+export const getSourceName = (definition: Definition) => definition.sourceName ?? definition.name;
 
 const withSource = (definition: Definition, source: Definition) => {
-  if (getSourceName(source) !== definition.name) sourceNames.set(definition, getSourceName(source));
+  if (getSourceName(source) !== definition.name) definition.sourceName = getSourceName(source);
   return definition;
 };
 

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02541 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[b4008 \in {(-b4009) : b4009 \in (2..1 \cup Nat)} |-> (Cardinality(SUBSET {1}) + ([a |-> 1]).a)] EXCEPT ![LET b4010 == (CHOOSE b4011 \in DOMAIN <<5, 6>> : ([a |-> 1] = [a |-> 1])) IN Cardinality((b4010 .. 1))] = (CASE (-1 < 2147483647) -> (2147483647 - 3) [] OTHER -> (2147483647 % 3) + Cardinality(({2, 1, 3} \cup {1, 2})))])
+Test == PrintT([[b4008 \in {(-b4009) : b4009 \in (2..1 \cup Nat)} |-> (Cardinality((SUBSET {1})) + ([a |-> 1]).a)] EXCEPT ![LET b4010 == (CHOOSE b4011 \in (DOMAIN <<5, 6>>) : ([a |-> 1] = [a |-> 1])) IN Cardinality((b4010 .. 1))] = (CASE (-1 < 2147483647) -> (2147483647 - 3) [] OTHER -> (2147483647 % 3) + Cardinality(({2, 1, 3} \cup {1, 2})))])
 ====
 
 (*--- recorded

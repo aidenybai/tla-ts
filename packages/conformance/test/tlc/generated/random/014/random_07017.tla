@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07017 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({IF (\E b10764 \in {7, 0} : ([a |-> 1]).a) THEN (([a |-> 1] - 0) % (CHOOSE b10765 \in {1} : FALSE)) ELSE (-(-1 \div -1)) : b10763 \in SubSeq(SortSeq((<<3, 1, 2>> \o <<1, 2>>), LAMBDA p, q : p < q), ((7 - -1) \div (CHOOSE b10766 \in {1} : FALSE)), Cardinality((SUBSET {1} \cup {})))})
+Test == PrintT({IF (\E b10764 \in {7, 0} : ([a |-> 1]).a) THEN (([a |-> 1] - 0) % (CHOOSE b10765 \in {1} : FALSE)) ELSE (-(-1 \div -1)) : b10763 \in SubSeq(SortSeq((<<3, 1, 2>> \o <<1, 2>>), LAMBDA p, q : p < q), ((7 - -1) \div (CHOOSE b10766 \in {1} : FALSE)), Cardinality(((SUBSET {1}) \cup {})))})
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00286 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([a |-> 1, b |-> TRUE]).a .. Len(<<3, 1, 2>>)) \ ({-1 : b484 \in <<1>>} \ {1, 2})) \cap ((IF FALSE THEN 0 ELSE 2 .. (3 + {1, 2})) \cap (DOMAIN (1 :> 2) \cap {2 : b485 \in SUBSET {1}}))))
+Test == PrintT((((([a |-> 1, b |-> TRUE]).a .. Len(<<3, 1, 2>>)) \ ({-1 : b484 \in <<1>>} \ {1, 2})) \cap ((IF FALSE THEN 0 ELSE 2 .. (3 + {1, 2})) \cap ((DOMAIN (1 :> 2)) \cap {2 : b485 \in (SUBSET {1})}))))
 ====
 
 (*--- recorded

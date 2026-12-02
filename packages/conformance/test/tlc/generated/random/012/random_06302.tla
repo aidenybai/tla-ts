@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06302 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Cardinality(UNION {UNION {(Nat \cup 2..1), {b9693 : b9693 \in {1}}}, UNION {({2, 1, 3} \cup 2..1), {7, 7}}}))
+Test == PrintT(Cardinality((UNION {(UNION {(Nat \cup 2..1), {b9693 : b9693 \in {1}}}), (UNION {({2, 1, 3} \cup 2..1), {7, 7}})})))
 ====
 
 (*--- recorded

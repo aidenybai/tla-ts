@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00277 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((Head(SortSeq(<<>>, LAMBDA p, q : p < q)) \div ([(1 :> 2) EXCEPT ![3] = <<>>])[([x \in 1..2 |-> x])[2147483647]]) = (IF ({} <=> <<>>) THEN (1 - 3) ELSE Head(<<>>) * (CHOOSE b471 \in DOMAIN <<5, 6>> : (\E b472 \in {1} : FALSE)))))
+Test == PrintT(((Head(SortSeq(<<>>, LAMBDA p, q : p < q)) \div ([(1 :> 2) EXCEPT ![3] = <<>>])[([x \in 1..2 |-> x])[2147483647]]) = (IF ({} <=> <<>>) THEN (1 - 3) ELSE Head(<<>>) * (CHOOSE b471 \in (DOMAIN <<5, 6>>) : (\E b472 \in {1} : FALSE)))))
 ====
 
 (*--- recorded

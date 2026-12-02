@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02783 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b4397 == ((CHOOSE f \in [{0} \cup {1} -> {}] : TRUE))[CASE (\A b4398 \in SUBSET {1} : <<5, 6>>) -> (-7) [] OTHER -> ([x \in Nat |-> x + 1])[3]] IN Len([Append(<<3, 1, 2>>, b4397) EXCEPT ![1] = (3 + 7)]))
+Test == PrintT(LET b4397 == ((CHOOSE f \in [{0} \cup {1} -> {}] : TRUE))[CASE (\A b4398 \in (SUBSET {1}) : <<5, 6>>) -> (-7) [] OTHER -> ([x \in Nat |-> x + 1])[3]] IN Len([Append(<<3, 1, 2>>, b4397) EXCEPT ![1] = (3 + 7)]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04110 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((([x \in Nat |-> x + 1])[1] :> Cardinality({})) @@ [b6457 \in (7 < 0) |-> CASE TRUE -> 0 [] OTHER -> {}]) \in DOMAIN [(CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE) EXCEPT ![(3 * 2)] = (3 + 2)]))
+Test == PrintT((((([x \in Nat |-> x + 1])[1] :> Cardinality({})) @@ [b6457 \in (7 < 0) |-> CASE TRUE -> 0 [] OTHER -> {}]) \in (DOMAIN [(CHOOSE f \in [{1, 2} \ {1} -> {1, 2} \ {1}] : TRUE) EXCEPT ![(3 * 2)] = (3 + 2)])))
 ====
 
 (*--- recorded

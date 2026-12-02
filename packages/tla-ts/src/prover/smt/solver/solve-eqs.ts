@@ -36,9 +36,11 @@ import { ObjMap } from "./hashtable";
 import { Rational } from "./rational";
 import { getSubterms } from "./recfun-decl-plugin";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 import { RewriterTpl } from "./rewriter-tpl";
 import { DependentExprState, finishSimplifier } from "./dependent-expr-state";
+import { getPresent } from "../../../get-present";
 
 interface SolveEqsOptions {
   isTheorySolver: boolean;
@@ -613,7 +615,7 @@ export class SolveEqs {
     for (const eq of eqs) {
       if (!this.canBeVar(eq.variable)) continue;
       this.manager.incRef(eq.term);
-      this.next[this.var2id.get(eq.variable) as number].push(eq);
+      this.next[getPresent(this.var2id.get(eq.variable))].push(eq);
     }
   }
 

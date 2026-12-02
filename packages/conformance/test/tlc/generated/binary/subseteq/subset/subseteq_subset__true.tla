@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__true ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq (TRUE))
+Test == PrintT(((SUBSET {1, 2})) \subseteq (TRUE))
 ====
 
 (*--- recorded

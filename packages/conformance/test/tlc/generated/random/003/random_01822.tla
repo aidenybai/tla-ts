@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01822 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\E b2890 \in ((CASE TRUE -> 2 [] OTHER -> 2147483647 .. (2147483647 + 2147483647)) \ (DOMAIN <<5, 6>> \cup (2..1 \cap {2, 1, 3}))) : (CASE (<<1, 2>> = [a |-> 1, b |-> TRUE]) -> (b2890 \div <<1, 2>>) [] OTHER -> Head(<<>>) = CASE (b2890 < b2890) -> (-2) [] OTHER -> (3 % 2147483647))))
+Test == PrintT((\E b2890 \in ((CASE TRUE -> 2 [] OTHER -> 2147483647 .. (2147483647 + 2147483647)) \ ((DOMAIN <<5, 6>>) \cup (2..1 \cap {2, 1, 3}))) : (CASE (<<1, 2>> = [a |-> 1, b |-> TRUE]) -> (b2890 \div <<1, 2>>) [] OTHER -> Head(<<>>) = CASE (b2890 < b2890) -> (-2) [] OTHER -> (3 % 2147483647))))
 ====
 
 (*--- recorded

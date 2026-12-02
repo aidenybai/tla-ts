@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03478 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((-Head(Tail(<<3, 1, 2>>))) :> ((IF FALSE THEN 1 ELSE 7 + UNION {{}, Nat}) + CASE (TRUE => FALSE) -> CASE FALSE -> 7 [] OTHER -> 2147483647 [] OTHER -> IF TRUE THEN 1 ELSE -1)))
+Test == PrintT(((-Head(Tail(<<3, 1, 2>>))) :> ((IF FALSE THEN 1 ELSE 7 + (UNION {{}, Nat})) + CASE (TRUE => FALSE) -> CASE FALSE -> 7 [] OTHER -> 2147483647 [] OTHER -> IF TRUE THEN 1 ELSE -1)))
 ====
 
 (*--- recorded

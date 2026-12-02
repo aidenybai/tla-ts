@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_04936 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([((~(\E b7680 \in SUBSET {1} : FALSE)) /\ (Len(<<>>) = Head(<<>>))) EXCEPT !.a = @ + Len(LET b7681 == LET b7682 == 0 IN b7682 IN (b7681 * b7681))])
+Test == PrintT([((~(\E b7680 \in (SUBSET {1}) : FALSE)) /\ (Len(<<>>) = Head(<<>>))) EXCEPT !.a = @ + Len(LET b7681 == LET b7682 == 0 IN b7682 IN (b7681 * b7681))])
 ====
 
 (*--- recorded

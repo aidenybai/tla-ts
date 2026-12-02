@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06290 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {((1..3 \cup Nat) \cap UNION {1..3, {1, 2}}), {LET b9675 == 3 IN b9675, (-0)}} \subseteq ((CASE FALSE -> 0 [] OTHER -> 0 .. IF TRUE THEN 3 ELSE 1) \ (([x \in 1..2 |-> x]).a % (1 - [a |-> 1, b |-> TRUE])))))
+Test == PrintT(((UNION {((1..3 \cup Nat) \cap (UNION {1..3, {1, 2}})), {LET b9675 == 3 IN b9675, (-0)}}) \subseteq ((CASE FALSE -> 0 [] OTHER -> 0 .. IF TRUE THEN 3 ELSE 1) \ (([x \in 1..2 |-> x]).a % (1 - [a |-> 1, b |-> TRUE])))))
 ====
 
 (*--- recorded

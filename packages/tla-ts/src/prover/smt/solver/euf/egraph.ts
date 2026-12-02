@@ -18,6 +18,7 @@ import {
 } from "../ast";
 import { CgTable } from "../cg-table";
 import { L_FALSE, L_TRUE, L_UNDEF } from "../lbool";
+import { getPresent } from "../../../../get-present";
 
 export const NULL_THEORY_VAR = -1;
 export const NULL_BOOL_VAR = -1;
@@ -564,10 +565,9 @@ export class Egraph {
     const manager = this.manager;
     for (let index = this.updates.length; index-- > numUpdates;) {
       const record = this.updates[index];
-      const r1 = record.r1 as Enode;
       switch (record.tag) {
         case U_ADD_NODE: {
-          const node = this.nodes.pop() as Enode;
+          const node = getPresent(this.nodes.pop());
           if (node.args.length > 0 && node.isCgr) this.table.erase(node);
           this.expr2enode[node.owner] = undefined;
           manager.decRef(node.owner);
@@ -575,19 +575,19 @@ export class Egraph {
           break;
         }
         case U_TOGGLE_CGC:
-          this.toggleCgcEnabled(r1, true);
+          this.toggleCgcEnabled(getPresent(record.r1), true);
           break;
         case U_TOGGLE_MERGE_TF:
-          r1.isMergeTfEnabled = !r1.mergeTf;
+          getPresent(record.r1).isMergeTfEnabled = !getPresent(record.r1).mergeTf;
           break;
         case U_SET_PARENT:
-          this.undoEq(r1, record.n1 as Enode, record.num);
+          this.undoEq(getPresent(record.r1), getPresent(record.n1), record.num);
           break;
         case U_ADD_TH_VAR:
-          this.undoAddThVar(r1, record.num);
+          this.undoAddThVar(getPresent(record.r1), record.num);
           break;
         case U_REPLACE_TH_VAR:
-          r1.replaceThVar(record.num2, record.num);
+          getPresent(record.r1).replaceThVar(record.num2, record.num);
           break;
         case U_NEW_TH_EQ:
           this.newThEqs.pop();
@@ -599,20 +599,20 @@ export class Egraph {
           this.isInconsistent = false;
           break;
         case U_VALUE_ASSIGNMENT:
-          r1.value = L_UNDEF;
+          getPresent(record.r1).value = L_UNDEF;
           break;
         case U_LBL_HASH:
-          r1.lblHash = record.num;
+          getPresent(record.r1).lblHash = record.num;
           break;
         case U_LBL_SET:
-          r1.lbls = record.num;
-          r1.lblsHigh = record.num2;
+          getPresent(record.r1).lbls = record.num;
+          getPresent(record.r1).lblsHigh = record.num2;
           break;
         case U_SET_RELEVANT:
-          r1.isRelevant = false;
+          getPresent(record.r1).isRelevant = false;
           break;
         case U_UPDATE_CHILDREN:
-          for (const arg of r1.args) arg.root.parents.pop();
+          for (const arg of getPresent(record.r1).args) arg.root.parents.pop();
           break;
       }
     }
@@ -742,7 +742,7 @@ export class Egraph {
       switch (item.kind) {
         case TO_MERGE_PLAIN:
         case TO_MERGE_COMM:
-          this.mergeWith(item.a, item.b as Enode, CONGRUENCES[item.kind]);
+          this.mergeWith(item.a, getPresent(item.b), CONGRUENCES[item.kind]);
           break;
         case TO_ADD_LITERAL:
           this.addLiteral(item.a, item.b);
@@ -808,13 +808,13 @@ export class Egraph {
   private findLca(a: Enode, b: Enode) {
     for (let node: Enode | null = a; node !== null; node = node.target) node.isMarked2 = true;
     let lca = b;
-    while (!lca.isMarked2) lca = lca.target as Enode;
+    while (!lca.isMarked2) lca = getPresent(lca.target);
     for (let node: Enode | null = a; node !== null; node = node.target) node.isMarked2 = false;
     return lca;
   }
 
   private pushToLca(node: Enode, lca: Enode) {
-    for (let current = node; current !== lca; current = current.target as Enode)
+    for (let current = node; current !== lca; current = getPresent(current.target))
       this.todo.push(current);
   }
 
@@ -842,8 +842,8 @@ export class Egraph {
     this.pushTodo(this.n2);
     this.explainJustification(
       justifications,
-      this.n1 as Enode,
-      this.n2 as Enode,
+      getPresent(this.n1),
+      getPresent(this.n2),
       this.conflictJustification,
     );
     this.explainTodo(justifications);
@@ -875,7 +875,7 @@ export class Egraph {
       this.explainEq(justifications, b, rb);
       return NULL_BOOL_VAR;
     }
-    const eq = this.tmpEq(ra, rb) as Enode;
+    const eq = getPresent(this.tmpEq(ra, rb));
     this.explainEq(justifications, eq, eq.root);
     return eq.root.boolVar;
   }

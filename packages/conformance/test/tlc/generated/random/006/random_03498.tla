@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03498 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({CASE ((1..3 \cap {}) \subseteq DOMAIN <<1>>) -> (LET b5526 == -1 IN b5526 * (FALSE => TRUE)) [] OTHER -> (CHOOSE b5527 \in (Nat \cap Nat) : (<<3, 1, 2>> = <<>>)), Len(SubSeq(SelectSeq(<<>>, LAMBDA e : e > 0), (-1), (<<5, 6>>)[-1]))})
+Test == PrintT({CASE ((1..3 \cap {}) \subseteq (DOMAIN <<1>>)) -> (LET b5526 == -1 IN b5526 * (FALSE => TRUE)) [] OTHER -> (CHOOSE b5527 \in (Nat \cap Nat) : (<<3, 1, 2>> = <<>>)), Len(SubSeq(SelectSeq(<<>>, LAMBDA e : e > 0), (-1), (<<5, 6>>)[-1]))})
 ====
 
 (*--- recorded

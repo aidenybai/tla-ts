@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00726 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((~(\E b1194 \in ((SUBSET {1} \cup SUBSET {1}) \ {b1195 \in {1} : TRUE}) : (\E b1196 \in {3, b1194} : (SUBSET {1} \subseteq Nat)))))
+Test == PrintT((~(\E b1194 \in (((SUBSET {1}) \cup (SUBSET {1})) \ {b1195 \in {1} : TRUE}) : (\E b1196 \in {3, b1194} : ((SUBSET {1}) \subseteq Nat)))))
 ====
 
 (*--- recorded

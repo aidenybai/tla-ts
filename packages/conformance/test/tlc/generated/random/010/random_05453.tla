@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05453 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([[a |-> 1] EXCEPT !.a = 7] < (CHOOSE b8444 \in SUBSET {1} : TRUE)) => ((FALSE => TRUE) <=> (<<>> = (1 :> 2)))) \/ (((-1) % IF <<>> THEN 2 ELSE 2) \in UNION {DOMAIN (1 :> 2), (1..3 \ Nat)})))
+Test == PrintT(((([[a |-> 1] EXCEPT !.a = 7] < (CHOOSE b8444 \in (SUBSET {1}) : TRUE)) => ((FALSE => TRUE) <=> (<<>> = (1 :> 2)))) \/ (((-1) % IF <<>> THEN 2 ELSE 2) \in (UNION {(DOMAIN (1 :> 2)), (1..3 \ Nat)}))))
 ====
 
 (*--- recorded

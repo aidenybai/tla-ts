@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06515 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((([a |-> (FALSE => FALSE), b |-> (2 \in {x \in 1..3 : x > 1})]).a \in ((({1} \ {x \in 1..3 : x > 1}) \ (0 .. -1)) \cup (({2, 1, 3} \ SUBSET {1}) \ {b10016 \in {1} : FALSE}))))
+Test == PrintT((([a |-> (FALSE => FALSE), b |-> (2 \in {x \in 1..3 : x > 1})]).a \in ((({1} \ {x \in 1..3 : x > 1}) \ (0 .. -1)) \cup (({2, 1, 3} \ (SUBSET {1})) \ {b10016 \in {1} : FALSE}))))
 ====
 
 (*--- recorded

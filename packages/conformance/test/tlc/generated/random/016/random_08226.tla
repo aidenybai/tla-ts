@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08226 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b12726 \in UNION {(UNION {2..1, {1}} \cap {1, 2147483647}), UNION {UNION {<<3, 1, 2>>, {x \in 1..3 : x > 1}}, (2147483647 .. 2147483647)}} : (\E b12727 \in ({b12728 \in {2, 1, 3} : TRUE} \cap {b12726 : b12729 \in {x \in 1..3 : x > 1}}) : ({b12730 \in Nat : TRUE} = ({2, 1, 3} \cup 2..1)))))
+Test == PrintT((\A b12726 \in (UNION {((UNION {2..1, {1}}) \cap {1, 2147483647}), (UNION {(UNION {<<3, 1, 2>>, {x \in 1..3 : x > 1}}), (2147483647 .. 2147483647)})}) : (\E b12727 \in ({b12728 \in {2, 1, 3} : TRUE} \cap {b12726 : b12729 \in {x \in 1..3 : x > 1}}) : ({b12730 \in Nat : TRUE} = ({2, 1, 3} \cup 2..1)))))
 ====
 
 (*--- recorded

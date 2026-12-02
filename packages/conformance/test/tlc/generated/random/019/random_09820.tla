@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09820 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ((0 % 3) < Cardinality(1..3)) THEN Cardinality((Nat \ SUBSET {1})) ELSE Len(<<7, 3>>) * (Cardinality(DOMAIN [x \in Nat |-> x + 1]) * Cardinality(DOMAIN [x \in Nat |-> x + 1]))))
+Test == PrintT((IF ((0 % 3) < Cardinality(1..3)) THEN Cardinality((Nat \ (SUBSET {1}))) ELSE Len(<<7, 3>>) * (Cardinality((DOMAIN [x \in Nat |-> x + 1])) * Cardinality((DOMAIN [x \in Nat |-> x + 1])))))
 ====
 
 (*--- recorded

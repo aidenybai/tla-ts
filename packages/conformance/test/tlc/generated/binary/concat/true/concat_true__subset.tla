@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_true__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((TRUE) \o (SUBSET {1, 2}))
+Test == PrintT((TRUE) \o ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

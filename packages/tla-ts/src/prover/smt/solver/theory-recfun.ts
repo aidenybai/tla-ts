@@ -20,6 +20,7 @@ import {
 } from "./recfun-decl-plugin";
 import { FC_CONTINUE, FC_DONE, Theory } from "./theory";
 import { VarSubst } from "./var-subst";
+import { getPresent } from "../../../get-present";
 
 export class TheoryRecfun extends Theory {
   readonly name = "recfun";
@@ -92,7 +93,7 @@ export class TheoryRecfun extends Theory {
           const item = this.propagationQueue[this.qhead];
           const expr = item.exprs[0];
           if (item.kind === ITEM_GUARD)
-            this.activateGuard(expr, this.guard2pending.get(expr) as number[]);
+            this.activateGuard(expr, getPresent(this.guard2pending.get(expr)));
           else if (item.kind === ITEM_CORE) this.blockCore(item.exprs);
           else if (item.kind === ITEM_CASE) this.assertCaseAxioms(expr);
           else this.assertBodyAxiom(expr);
@@ -179,14 +180,14 @@ export class TheoryRecfun extends Theory {
 
   private assertMacroAxiom(lhs: number) {
     const manager = this.manager;
-    const def = manager.recFunDefs.get(manager.decls[lhs])!;
+    const def = getPresent(manager.recFunDefs.get(manager.decls[lhs]));
     const rhs = this.applyArgs(this.getDepth(lhs), manager.getArgs(lhs), def.rhs);
     this.context.mkThAxiom([this.mkEqLit(lhs, rhs)]);
   }
 
   private assertCaseAxioms(lhs: number) {
     const manager = this.manager;
-    const def = manager.recFunDefs.get(manager.decls[lhs])!;
+    const def = getPresent(manager.recFunDefs.get(manager.decls[lhs]));
     if (def.cases.length === 1) {
       this.assertMacroAxiom(lhs);
       return;
@@ -222,7 +223,7 @@ export class TheoryRecfun extends Theory {
 
   private assertBodyAxiom(pred: number) {
     const manager = this.manager;
-    const recFunCase = manager.recFunCases.get(manager.decls[pred])!;
+    const recFunCase = getPresent(manager.recFunCases.get(manager.decls[pred]));
     const args = manager.getArgs(pred);
     const depth = this.getDepth(pred);
     const lhs = manager.mkApp(recFunCase.def.decl, args, manager.sorts[recFunCase.rhs]);

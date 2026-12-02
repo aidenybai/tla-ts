@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06601 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[<<([a |-> 1]).a, SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)>> EXCEPT !.a = Len(SubSeq(<<1, 2>>, [a |-> 1], 0))] EXCEPT !.a = @ + (Cardinality(DOMAIN (1 :> 2)) \div SortSeq(Append(<<3, 1, 2>>, 3), LAMBDA p, q : p < q))])
+Test == PrintT([[<<([a |-> 1]).a, SelectSeq(<<3, 1, 2>>, LAMBDA e : e > 0)>> EXCEPT !.a = Len(SubSeq(<<1, 2>>, [a |-> 1], 0))] EXCEPT !.a = @ + (Cardinality((DOMAIN (1 :> 2))) \div SortSeq(Append(<<3, 1, 2>>, 3), LAMBDA p, q : p < q))])
 ====
 
 (*--- recorded

@@ -41,8 +41,8 @@ export const VALUES: NamedValue[] = [
   { name: "set_cap", text: "{1, 2} \\cap {2, 3}", valueClass: "SetCapValue" },
   { name: "set_cup", text: "{1} \\cup {2}", valueClass: "SetCupValue" },
   { name: "set_diff", text: "{1, 2} \\ {2}", valueClass: "SetDiffValue" },
-  { name: "subset", text: "SUBSET {1, 2}", valueClass: "SubsetValue" },
-  { name: "union", text: "UNION {{1}, {2}}", valueClass: "UnionValue" },
+  { name: "subset", text: "(SUBSET {1, 2})", valueClass: "SubsetValue" },
+  { name: "union", text: "(UNION {{1}, {2}})", valueClass: "UnionValue" },
   { name: "cross", text: "{1, 2} \\X {3}", valueClass: "SetOfTuplesValue" },
   { name: "set_of_records", text: "[a : {1, 2}]", valueClass: "SetOfRcdsValue" },
   { name: "set_of_functions", text: "[{1} -> {2, 3}]", valueClass: "SetOfFcnsValue" },
@@ -98,10 +98,10 @@ export const writeTest = (
   writeFileSync(target, renderTest(kept, module));
 };
 
-export const removeStaleTests = () =>
-  listFiles(GENERATED_DIRECTORY)
-    .filter((path) => !written.has(path))
-    .forEach((path) => rmSync(path));
+export const removeStaleTests = () => {
+  for (const path of listFiles(GENERATED_DIRECTORY).filter((innerPath) => !written.has(innerPath)))
+    rmSync(path);
+};
 
 export const writeValueTest = (
   path: string,

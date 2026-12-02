@@ -19,7 +19,7 @@ import {
 } from "./ast";
 import { BoundManager } from "./bound-manager";
 import { mkPbEq, mkPbGe, mkPbLe } from "./pb-rewriter";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import type { Definition, Goal } from "./goal";
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";

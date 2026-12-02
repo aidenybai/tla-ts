@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03929 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[[a |-> (CHOOSE b6191 \in {1, 2} : FALSE), b |-> (~FALSE)] EXCEPT !.a = CASE (1 \in {1, 2}) -> ([x \in 1..2 |-> x])[7] [] OTHER -> CASE TRUE -> 0 [] OTHER -> 1] EXCEPT !.a = (CHOOSE b6192 \in (({} \cap {}) \cup UNION {{1}, {}}) : (\E b6193 \in {0, 7} : (SUBSET {1} \subseteq {})))])
+Test == PrintT([[[a |-> (CHOOSE b6191 \in {1, 2} : FALSE), b |-> (~FALSE)] EXCEPT !.a = CASE (1 \in {1, 2}) -> ([x \in 1..2 |-> x])[7] [] OTHER -> CASE TRUE -> 0 [] OTHER -> 1] EXCEPT !.a = (CHOOSE b6192 \in (({} \cap {}) \cup (UNION {{1}, {}})) : (\E b6193 \in {0, 7} : ((SUBSET {1}) \subseteq {})))])
 ====
 
 (*--- recorded

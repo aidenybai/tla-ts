@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE record_set_string_set__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([f : (STRING), g : (UNION {{1}, {2}})])
+Test == PrintT([f : (STRING), g : ((UNION {{1}, {2}}))])
 ====
 
 (*--- recorded

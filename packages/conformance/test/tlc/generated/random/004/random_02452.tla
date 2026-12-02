@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02452 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Tail([a |-> (-(2147483647 - 0)), b |-> (([x \in Nat |-> x + 1] .. 2) = UNION {{2, 1, 3}, Nat})]))
+Test == PrintT(Tail([a |-> (-(2147483647 - 0)), b |-> (([x \in Nat |-> x + 1] .. 2) = (UNION {{2, 1, 3}, Nat}))]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00908 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b1462 == (((CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE))[(CHOOSE b1463 \in 2..1 : FALSE)] % (-(2 % -1))) IN LET b1464 == ((2 :> -1))[Head(<<1>>)] IN (CHOOSE b1465 \in DOMAIN [x \in 1..2 |-> x] : ({1, 2} = SUBSET {1})))
+Test == PrintT(LET b1462 == (((CHOOSE f \in [{1, 2} \cap {2} -> {1}] : TRUE))[(CHOOSE b1463 \in 2..1 : FALSE)] % (-(2 % -1))) IN LET b1464 == ((2 :> -1))[Head(<<1>>)] IN (CHOOSE b1465 \in (DOMAIN [x \in 1..2 |-> x]) : ({1, 2} = (SUBSET {1}))))
 ====
 
 (*--- recorded

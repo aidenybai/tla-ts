@@ -5,6 +5,9 @@ import { CR_DONE } from "../sat/solver";
 import { type BvAtom, BvInternalize, type EqOccurs } from "./bv-internalize";
 import { type Enode, getClass, type ThEq } from "./egraph";
 import type { EufSolver } from "./euf-solver";
+import { getPresent } from "../../../../get-present";
+import { TlaInvariantError } from "../../../../errors";
+import type { ConstraintData } from "./th-solver";
 
 const K_EQ2BIT = 0;
 const K_NE2BIT = 1;
@@ -12,7 +15,7 @@ const K_BIT2EQ = 2;
 const K_BIT2NE = 3;
 const K_BV2INT = 4;
 
-interface BvJustification {
+export interface BvJustification {
   readonly kind: number;
   readonly index: number;
   readonly v1: number;
@@ -56,7 +59,7 @@ export class BvSolver extends BvInternalize {
   }
 
   protected fixedVarEh(v1: number) {
-    const value = this.getFixedValue(v1) as bigint;
+    const value = getPresent(this.getFixedValue(v1));
     const node = this.var2enodeOf(v1);
     const size = this.bits[v1].length;
     const key = `${value.toString(16)}:${size}`;
@@ -213,8 +216,10 @@ export class BvSolver extends BvInternalize {
     return true;
   }
 
-  override getAntecedents(_lit: number, data: unknown, antecedents: number[]) {
-    const justification = data as BvJustification;
+  override getAntecedents(_lit: number, data: ConstraintData | null, antecedents: number[]) {
+    if (data === null || !("antecedent" in data))
+      throw new TlaInvariantError("A bit-vector constraint has no justification");
+    const justification = data;
     const s = this.s;
     const ctx = this.ctx;
     const pushPair = (first: number, second: number) => {
@@ -238,9 +243,9 @@ export class BvSolver extends BvInternalize {
         else pushPair(first, second);
       }
     } else if (kind === K_BIT2NE) {
-      const node = this.expr2enode(
-        this.boolVar2expr(justification.consequent >> 1) as number,
-      ) as Enode;
+      const node = getPresent(
+        this.expr2enode(getPresent(this.boolVar2expr(justification.consequent >> 1))),
+      );
       const first = this.bits[node.getArg(0).getThVar(this.id)][justification.index];
       const second = this.bits[node.getArg(1).getThVar(this.id)][justification.index];
       antecedents.push(

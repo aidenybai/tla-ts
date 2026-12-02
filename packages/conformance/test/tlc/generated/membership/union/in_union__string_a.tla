@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE in_union__string_a ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(("a") \in (UNION {{1}, {2}}))
+Test == PrintT(("a") \in ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

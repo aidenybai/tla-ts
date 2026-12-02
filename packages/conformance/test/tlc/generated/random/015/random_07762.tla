@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07762 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN ((Head(<<1>>) :> (CHOOSE b11968 \in SUBSET {1} : TRUE)) @@ ((0 % 3) \in {1, 2147483647})))
+Test == PrintT((DOMAIN ((Head(<<1>>) :> (CHOOSE b11968 \in (SUBSET {1}) : TRUE)) @@ ((0 % 3) \in {1, 2147483647}))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08011 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((((-1 % 7) :> (-1 % 2)))[((1 % <<>>) \div IF TRUE THEN [x \in 1..2 |-> x] ELSE 7)] :> ({b12363 \in DOMAIN <<5, 6>> : (TRUE \/ FALSE)}).a))
+Test == PrintT(((((-1 % 7) :> (-1 % 2)))[((1 % <<>>) \div IF TRUE THEN [x \in 1..2 |-> x] ELSE 7)] :> ({b12363 \in (DOMAIN <<5, 6>>) : (TRUE \/ FALSE)}).a))
 ====
 
 (*--- recorded

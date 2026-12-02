@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06231 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(LET b9590 == Cardinality((({1, 2} \cap {2, 1, 3}) \cup DOMAIN [x \in Nat |-> x + 1])) IN Head([SubSeq(<<1, 2>>, -1, b9590) EXCEPT ![1] = (b9590 % 0)]))
+Test == PrintT(LET b9590 == Cardinality((({1, 2} \cap {2, 1, 3}) \cup (DOMAIN [x \in Nat |-> x + 1]))) IN Head([SubSeq(<<1, 2>>, -1, b9590) EXCEPT ![1] = (b9590 % 0)]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08487 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b13136 \in {b13137 \in UNION {{b13138 \in FALSE : TRUE}, {b13139 \in {2, 1, 3} : FALSE}} : (SelectSeq(<<>>, LAMBDA e : e > 0) = [[x \in 1..2 |-> x] EXCEPT ![3] = 0])} : (~(\E b13140 \in Tail(<<1, 2>>) : (FALSE /\ FALSE)))))
+Test == PrintT((\A b13136 \in {b13137 \in (UNION {{b13138 \in FALSE : TRUE}, {b13139 \in {2, 1, 3} : FALSE}}) : (SelectSeq(<<>>, LAMBDA e : e > 0) = [[x \in 1..2 |-> x] EXCEPT ![3] = 0])} : (~(\E b13140 \in Tail(<<1, 2>>) : (FALSE /\ FALSE)))))
 ====
 
 (*--- recorded

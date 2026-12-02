@@ -31,8 +31,6 @@ import {
   bindDefinitions,
   bindLazyArguments,
   bindOperatorArguments,
-  describeNode,
-  describeRange,
   evaluate,
   forEachBoundElement,
   freezeCallStack,
@@ -61,6 +59,7 @@ import {
   toUnspecifiedSubscriptError,
   type UnchangedVariable,
 } from "../evaluate";
+import { describeNode, describeRange } from "../describe-expression";
 import {
   applyFunctionWith,
   createTuple,
@@ -1109,7 +1108,7 @@ const visitApplication = (
     case "Forall": {
       const bound = getBindings(replay, expression, context, node);
       const bounds = bound.bindings;
-      bounds.forEach(() => bound.charge?.());
+      for (let index = 0; index < bounds.length; index++) bound.charge?.();
       if (bounds.length === 0) return proceed(replay, items, partial, node);
       const rest = bounds
         .slice(1)
@@ -1252,7 +1251,7 @@ export const warnChangedUnchanged = (
     getKeyName([...environment.variableIndex].find((entry) => entry[1] === index)?.[0] ?? "");
   environment.runtime.warn(
     MESSAGE_CODE.unchangedVariableChanged,
-    `The variable ${name} was changed while it is specified as UNCHANGED at\n${describeRange(expression)}`,
+    `The variable ${name} was changed while it is specified as UNCHANGED at\n${describeRange(getSubstitutedOccurrence(expression) ?? expression)}`,
   );
 };
 
@@ -1281,10 +1280,13 @@ const visitUnchanged = (
   scope: Scope | undefined,
   partial: State,
   parent: number,
-): boolean =>
-  withFrame(replay, expression, () => {
+): boolean => {
+  const index = getVariable(replay.environment, expression, scope);
+  // TLC's getVar resolves a substitute to its variable, so only the occurrence it replaced enters the call stack.
+  const framed =
+    index === undefined ? expression : (getSubstitutedOccurrence(expression) ?? expression);
+  return withFrame(replay, framed, () => {
     const node = getNode(replay, parent, expression);
-    const index = getVariable(replay.environment, expression, scope);
     if (index !== undefined) {
       const value = replay.isEnabled
         ? evaluateAt(replay, node, expression, {
@@ -1370,6 +1372,7 @@ const visitUnchanged = (
     }
     return visitUnchanged(replay, application.body, items, application.scope, partial, node);
   });
+};
 
 const createReplay = (
   environment: Environment,
@@ -1401,11 +1404,18 @@ export const replayEnabled = (
   state: State | undefined,
   environment: Environment,
 ) => {
-  const found = () => {
-    throw ENABLED_FOUND;
-  };
   const node = environment.coverage?.current ?? -1;
-  const replay = createReplay(environment, "enabled", state, found, found);
+  const replay = createReplay(
+    environment,
+    "enabled",
+    state,
+    () => {
+      throw ENABLED_FOUND;
+    },
+    () => {
+      throw ENABLED_FOUND;
+    },
+  );
   const callStack = replay.callStack;
   const depth = callStack?.expressions.length ?? 0;
   try {
@@ -1456,7 +1466,7 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
     const node = action.node ?? -1;
     walkSuccessors(action, node, state, environment, (next) => successors.push(next));
     if (coverage && node !== -1) coverage.primary[node] += successors.length;
-    successors.forEach((successor) => onState(successor, action));
+    for (let index = 0; index < successors.length; index++) onState(successors[index], action);
   }
 };
 

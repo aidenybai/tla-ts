@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06159 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((([<<1>> EXCEPT ![1] = 2] \o (<<>> \o <<1, 2>>)) \o ([<<3, 1, 2>> EXCEPT ![1] = 1] \o Tail(<<>>))) = (((0 \div 3) :> Head(<<>>)) @@ [b9477 \in DOMAIN [x \in Nat |-> x + 1] |-> (TRUE * b9477)])))
+Test == PrintT(((([<<1>> EXCEPT ![1] = 2] \o (<<>> \o <<1, 2>>)) \o ([<<3, 1, 2>> EXCEPT ![1] = 1] \o Tail(<<>>))) = (((0 \div 3) :> Head(<<>>)) @@ [b9477 \in (DOMAIN [x \in Nat |-> x + 1]) |-> (TRUE * b9477)])))
 ====
 
 (*--- recorded

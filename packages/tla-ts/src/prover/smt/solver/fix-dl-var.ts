@@ -10,7 +10,8 @@ import {
 import type { Goal } from "./goal";
 import { ObjMap } from "./hashtable";
 import { Rational } from "./rational";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 
 class TargetFinder {
   private visited = new Set<number>();

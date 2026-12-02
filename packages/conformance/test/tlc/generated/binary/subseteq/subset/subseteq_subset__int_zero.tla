@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE subseteq_subset__int_zero ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \subseteq (0))
+Test == PrintT(((SUBSET {1, 2})) \subseteq (0))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_record_nested__union ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> [b |-> <<1>>]]) \cup (UNION {{1}, {2}}))
+Test == PrintT(([a |-> [b |-> <<1>>]]) \cup ((UNION {{1}, {2}})))
 ====
 
 (*--- recorded

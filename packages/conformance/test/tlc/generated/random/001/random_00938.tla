@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00938 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Head(<<(([x \in 1..2 |-> x])[3] + (1 \div -1)), (CHOOSE b1500 \in {FALSE : b1501 \in {}} : (Nat = SUBSET {1}))>>))
+Test == PrintT(Head(<<(([x \in 1..2 |-> x])[3] + (1 \div -1)), (CHOOSE b1500 \in {FALSE : b1501 \in {}} : (Nat = (SUBSET {1})))>>))
 ====
 
 (*--- recorded

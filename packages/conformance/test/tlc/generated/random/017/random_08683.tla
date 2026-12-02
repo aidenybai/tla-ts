@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08683 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Tail(UNION {(FALSE .. 2147483647), ({2, 1, 3} \cap {x \in 1..3 : x > 1})}) \o Append(SubSeq(SubSeq(TRUE, 2147483647, 7), ([x \in 1..2 |-> x])[2147483647], ([a |-> 1, b |-> TRUE] + 3)), ((7 - 1) \div IF TRUE THEN 0 ELSE -1))))
+Test == PrintT((Tail((UNION {(FALSE .. 2147483647), ({2, 1, 3} \cap {x \in 1..3 : x > 1})})) \o Append(SubSeq(SubSeq(TRUE, 2147483647, 7), ([x \in 1..2 |-> x])[2147483647], ([a |-> 1, b |-> TRUE] + 3)), ((7 - 1) \div IF TRUE THEN 0 ELSE -1))))
 ====
 
 (*--- recorded

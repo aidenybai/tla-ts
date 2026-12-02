@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03037 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((<<CASE ({1} \subseteq {}) -> IF FALSE THEN 2147483647 ELSE 1 [] OTHER -> Len(<<3, 1, 2>>), ([(1 :> 2) EXCEPT ![2147483647] = 1])[(1 % 2)]>> = [b4830 \in DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1]) |-> (-(1 * b4830))]))
+Test == PrintT((<<CASE ({1} \subseteq {}) -> IF FALSE THEN 2147483647 ELSE 1 [] OTHER -> Len(<<3, 1, 2>>), ([(1 :> 2) EXCEPT ![2147483647] = 1])[(1 % 2)]>> = [b4830 \in (DOMAIN (<<5, 6>> @@ [x \in Nat |-> x + 1])) |-> (-(1 * b4830))]))
 ====
 
 (*--- recorded

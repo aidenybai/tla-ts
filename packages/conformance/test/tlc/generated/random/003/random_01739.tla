@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01739 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(({(([a |-> 1, b |-> TRUE]).a + (-1 % b2760)) : b2760 \in (UNION {{1, 2}, {}} \cup UNION {Nat, SUBSET {1}})} \subseteq {((CHOOSE b2761 \in {} : TRUE) \div ([x \in Nat |-> x + 1])[2]), Cardinality(({1} \ 1..3))}))
+Test == PrintT(({(([a |-> 1, b |-> TRUE]).a + (-1 % b2760)) : b2760 \in ((UNION {{1, 2}, {}}) \cup (UNION {Nat, (SUBSET {1})}))} \subseteq {((CHOOSE b2761 \in {} : TRUE) \div ([x \in Nat |-> x + 1])[2]), Cardinality(({1} \ 1..3))}))
 ====
 
 (*--- recorded

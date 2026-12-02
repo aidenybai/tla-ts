@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03755 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((DOMAIN <<5, 6>> \cup ({1} \ {1})) \cap {b5920 \in {b5921 \in {1} : FALSE} : ([a |-> 1] = [a |-> 1, b |-> TRUE])}) \cap (((SUBSET {1} \ {1}) \cup DOMAIN (1 :> 2)) \ ([b5922 \in SUBSET {1} |-> TRUE])[(2 + 7)])))
+Test == PrintT(((((DOMAIN <<5, 6>>) \cup ({1} \ {1})) \cap {b5920 \in {b5921 \in {1} : FALSE} : ([a |-> 1] = [a |-> 1, b |-> TRUE])}) \cap ((((SUBSET {1}) \ {1}) \cup (DOMAIN (1 :> 2))) \ ([b5922 \in (SUBSET {1}) |-> TRUE])[(2 + 7)])))
 ====
 
 (*--- recorded

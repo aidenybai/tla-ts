@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE concat_union__function_lazy ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \o ([x \in Nat |-> x]))
+Test == PrintT(((UNION {{1}, {2}})) \o ([x \in Nat |-> x]))
 ====
 
 (*--- recorded

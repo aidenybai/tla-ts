@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cross_nat__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Nat) \X (SUBSET {1, 2}))
+Test == PrintT((Nat) \X ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

@@ -2,7 +2,8 @@ import { setAt, shrink } from "./array";
 import { KIND_APP, KIND_QUANTIFIER, OP_EQ, type AstManager } from "./ast";
 import { type Dependency, type Goal, joinDependencies } from "./goal";
 import { ObjMap } from "./hashtable";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 
 class SharedOccs {
   private readonly sharedById: (number | undefined)[] = [];

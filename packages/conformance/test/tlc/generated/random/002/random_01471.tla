@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01471 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({IF ({2, 0} = DOMAIN [x \in 1..2 |-> x]) THEN ((2 % 7) - (CHOOSE b2348 \in {} : TRUE)) ELSE ((<<5, 6>> @@ (1 :> 2)))[(3 * 2)], (IF (FALSE \/ TRUE) THEN Head(<<3, 1, 2>>) ELSE (1 + 2) + ((0 + 1) \div (\E b2349 \in SUBSET {1} : FALSE)))})
+Test == PrintT({IF ({2, 0} = (DOMAIN [x \in 1..2 |-> x])) THEN ((2 % 7) - (CHOOSE b2348 \in {} : TRUE)) ELSE ((<<5, 6>> @@ (1 :> 2)))[(3 * 2)], (IF (FALSE \/ TRUE) THEN Head(<<3, 1, 2>>) ELSE (1 + 2) + ((0 + 1) \div (\E b2349 \in (SUBSET {1}) : FALSE)))})
 ====
 
 (*--- recorded

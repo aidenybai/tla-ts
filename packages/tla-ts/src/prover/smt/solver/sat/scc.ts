@@ -3,6 +3,7 @@ import { NULL_LITERAL } from "./clause";
 import type { SatConfig } from "./config";
 import { ElimEqs } from "./elim-eqs";
 import type { Solver } from "./solver";
+import { getPresent } from "../../../../get-present";
 
 const UNVISITED = -1;
 
@@ -72,7 +73,7 @@ export class Scc {
           if (roots[boolVar] !== NULL_LITERAL) {
             let popped: number;
             do {
-              popped = stack.pop() as number;
+              popped = getPresent(stack.pop());
               inStack[popped] = 0;
             } while (popped !== lit);
           } else {
@@ -92,7 +93,7 @@ export class Scc {
             if (root === NULL_LITERAL) root = lit;
             let popped: number;
             do {
-              popped = stack.pop() as number;
+              popped = getPresent(stack.pop());
               inStack[popped] = 0;
               const memberVar = popped >> 1;
               if (roots[memberVar] === NULL_LITERAL) {

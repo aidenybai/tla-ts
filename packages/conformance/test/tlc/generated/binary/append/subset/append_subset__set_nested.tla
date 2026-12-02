@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE append_subset__set_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(Append(SUBSET {1, 2}, {{1}, {}}))
+Test == PrintT(Append((SUBSET {1, 2}), {{1}, {}}))
 ====
 
 (*--- recorded

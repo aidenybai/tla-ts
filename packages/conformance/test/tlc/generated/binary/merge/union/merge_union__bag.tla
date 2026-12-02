@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE merge_union__bag ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) @@ (SetToBag({1})))
+Test == PrintT(((UNION {{1}, {2}})) @@ (SetToBag({1})))
 ====
 
 (*--- recorded

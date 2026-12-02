@@ -22,7 +22,7 @@ correct:
 ---*)
 ---- MODULE union_of_false ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION FALSE)
+Test == PrintT(UNION (FALSE))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09630 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b14950 \in {((7 \div 0) % (7 - <<5, 6>>)), Head(SortSeq(<<>>, LAMBDA p, q : p < q))} |-> IF (DOMAIN [x \in 1..2 |-> x] = {7 : b14951 \in 2..1}) THEN ((0 + [a |-> 1]) \div Head(<<1, 2>>)) ELSE (Head(<<3, 1, 2>>) - (7 % b14950))])
+Test == PrintT([b14950 \in {((7 \div 0) % (7 - <<5, 6>>)), Head(SortSeq(<<>>, LAMBDA p, q : p < q))} |-> IF ((DOMAIN [x \in 1..2 |-> x]) = {7 : b14951 \in 2..1}) THEN ((0 + [a |-> 1]) \div Head(<<1, 2>>)) ELSE (Head(<<3, 1, 2>>) - (7 % b14950))])
 ====
 
 (*--- recorded

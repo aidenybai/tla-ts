@@ -23,11 +23,13 @@ import {
 import { isAppOf } from "./ast-util";
 import { ArithRewriter, TACTIC_ARITH_OPTIONS } from "./arith-rewriter";
 import { mkBvApp } from "./bv-decl-plugin";
-import { ExprSafeReplace } from "./expr-safe-replace";
+import { ExprSafeReplace } from "./var-subst";
 import type { ContainsApp, QeSolverContext, QeSolverPlugin } from "./qe";
 import { getEuclideanMod, getGcd, getLcm, Rational } from "./rational";
-import { Rewriter, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import type { Rewrite } from "./rewriter-tpl";
+import { getPresent } from "../../../get-present";
 
 const getExpr = (result: number | Rewrite | undefined, fallback: () => number) =>
   result === undefined ? fallback() : typeof result === "number" ? result : result.expr;
@@ -128,20 +130,20 @@ class ArithQeUtil {
   }
 
   mkAnd(args: number[]) {
-    return this.context.pinOwned(this.manager.withTemporaries(() => this.rewriter.mkAnd(args)));
+    return this.context.pinOwned(this.manager.withTemporary(() => this.rewriter.mkAnd(args)));
   }
 
   mkOr(args: number[]) {
-    return this.context.pinOwned(this.manager.withTemporaries(() => this.rewriter.mkOr(args)));
+    return this.context.pinOwned(this.manager.withTemporary(() => this.rewriter.mkOr(args)));
   }
 
   mkNotRewrite(expr: number) {
-    return this.context.pinOwned(this.manager.withTemporaries(() => this.rewriter.mkNot(expr)));
+    return this.context.pinOwned(this.manager.withTemporary(() => this.rewriter.mkNot(expr)));
   }
 
   mkEqRewrite(first: number, second: number) {
     return this.context.pinOwned(
-      this.manager.withTemporaries(() => this.rewriter.mkEq(first, second)),
+      this.manager.withTemporary(() => this.rewriter.mkEq(first, second)),
     );
   }
 
@@ -198,7 +200,7 @@ class ArithQeUtil {
       restList.push(expr);
     }
     if (k === undefined) return undefined;
-    while (todo.length > 0) restList.push(todo.pop() as number);
+    while (todo.length > 0) restList.push(getPresent(todo.pop()));
     const rest = restList.length === 0 ? this.mkZero(manager.sorts[x]) : this.mkAddN(restList);
     return contains.has(rest) ? undefined : { k, rest };
   }
@@ -580,7 +582,8 @@ const solveIntegerEquation = (values: Rational[]) => {
     if (gcd === 1n) break;
   }
   if (gcd !== 0n && gcd !== 1n)
-    values.forEach((value, index) => (values[index] = Rational.of(value.num / gcd)));
+    for (let index = 0; index < values.length; index++)
+      values[index] = Rational.of(values[index].num / gcd);
   let testGcd = 0n;
   for (let index = 1; testGcd !== 1n && index < values.length; index++) {
     const value = values[index].num < 0n ? -values[index].num : values[index].num;
@@ -598,15 +601,18 @@ const solveIntegerEquation = (values: Rational[]) => {
     }
   }
   if (least === 0n) return { index, isAux: false };
-  const negate = () => values.forEach((value, position) => (values[position] = value.neg()));
+  const negate = () => {
+    for (let position = 0; position < values.length; position++)
+      values[position] = values[position].neg();
+  };
   if (values[index].num === 1n) negate();
   const isAux = least !== 1n;
   if (isAux) {
     const modulus = least + 1n;
-    values.forEach((value, position) => {
-      const remainder = getEuclideanMod(value.num, modulus);
+    for (let position = 0; position < values.length; position++) {
+      const remainder = getEuclideanMod(values[position].num, modulus);
       values[position] = Rational.of(2n * remainder > modulus ? remainder - modulus : remainder);
-    });
+    }
     if (values[index].num === 1n) negate();
     values[index] = Rational.of(modulus);
   }
@@ -931,7 +937,7 @@ export class ArithPlugin implements QeSolverPlugin {
   }
 
   private getBounds(x: number, formula: number) {
-    return this.boundsCache.get(`${x}:${formula}`) as BoundsProc;
+    return getPresent(this.boundsCache.get(`${x}:${formula}`));
   }
 
   private mkNot(expr: number) {

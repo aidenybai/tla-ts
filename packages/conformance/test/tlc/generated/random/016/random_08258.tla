@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08258 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((LET b12784 == ((CHOOSE b12785 \in 1..3 : FALSE) % (0 :> 7)) IN (((1 :> 2))[b12784] * CASE TRUE -> b12784 [] OTHER -> 7) - ((CHOOSE b12786 \in UNION {{x \in 1..3 : x > 1}, {1}} : ([a |-> 1] = [a |-> 1, b |-> TRUE])) \div ((2 - 2) - (-2)))))
+Test == PrintT((LET b12784 == ((CHOOSE b12785 \in 1..3 : FALSE) % (0 :> 7)) IN (((1 :> 2))[b12784] * CASE TRUE -> b12784 [] OTHER -> 7) - ((CHOOSE b12786 \in (UNION {{x \in 1..3 : x > 1}, {1}}) : ([a |-> 1] = [a |-> 1, b |-> TRUE])) \div ((2 - 2) - (-2)))))
 ====
 
 (*--- recorded

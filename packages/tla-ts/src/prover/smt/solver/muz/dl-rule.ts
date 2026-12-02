@@ -8,20 +8,20 @@ import {
   OP_AND,
   OP_IMPLIES,
   SORT_BOOL,
-  QUANTIFIER_EXISTS,
   QUANTIFIER_FORALL,
 } from "../ast";
-import { flattenAndVector, forEachExpr } from "../ast-util";
+import { flattenAndVector, forEachExpr, mkForall, mkExists } from "../ast-util";
 import { assign, assignOwned, release } from "../expr-ref";
 import { LabelRewriter } from "../label-rewriter";
 import { RefVector } from "../ref-vector";
 import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "../smt2-printer";
-import { getFreeVarSorts, VarSubst } from "../var-subst";
+import { getUsedVars, VarSubst } from "../var-subst";
 import { simplifyQuantifiers } from "../qe";
 import { QuantifierHoister } from "../quant-hoist";
 import type { DatalogContext } from "./dl-context";
 import { Hnf } from "./hnf";
 import type { RuleSet } from "./dl-rule-set";
+import { getPresent } from "../../../../get-present";
 
 export const mkPp = (manager: AstManager, expr: number) =>
   printExpr(manager, DEFAULT_PRINT_ENVIRONMENT, expr);
@@ -84,46 +84,8 @@ export class Rule {
   }
 }
 
-// The sorts of the free variables of the expressions, by index, as Z3's used_vars collects them.
-export const getUsedVars = (manager: AstManager, exprs: readonly number[]) => {
-  const used: (number | undefined)[] = [];
-  for (const expr of exprs)
-    for (const [index, sort] of getFreeVarSorts(
-      manager,
-      expr,
-      manager.freeVarBounds[expr],
-    ).entries()) {
-      if (sort !== undefined && used[index] === undefined) used[index] = sort;
-    }
-  return Array.from(used);
-};
-
 export const getRuleVars = (manager: AstManager, rule: Rule) =>
   getUsedVars(manager, [rule.head, ...rule.tail]);
-
-export const mkForall = (manager: AstManager, sorts: number[], names: string[], body: number) =>
-  manager.mkQuantifier({
-    kind: QUANTIFIER_FORALL,
-    sorts,
-    names,
-    body,
-    patterns: [],
-    noPatterns: [],
-    weight: 0,
-    qid: "",
-  });
-
-export const mkExists = (manager: AstManager, sorts: number[], names: string[], body: number) =>
-  manager.mkQuantifier({
-    kind: QUANTIFIER_EXISTS,
-    sorts,
-    names,
-    body,
-    patterns: [],
-    noPatterns: [],
-    weight: 0,
-    qid: "",
-  });
 
 export class BindVariables {
   private vars: number[] = [];
@@ -530,7 +492,7 @@ export class RuleManager {
     }
     if (manager.kinds[body] !== KIND_APP) throw new SmtTacticError("Query body is not well-formed");
     while (vars.length > names.length) names.push(String(names.length));
-    const domain = (vars as number[]).slice().reverse();
+    const domain = vars.map(getPresent).reverse();
     names.reverse();
     const queryPredicate = this.context.mkFreshHeadPredicate("query", "", domain);
     rules.setOutputPredicate(queryPredicate);

@@ -3,7 +3,8 @@ import { KIND_APP, OP_ITE, OP_LT, SORT_BOOL, SORT_INT, isArithSort, type AstMana
 import { assign, release } from "./expr-ref";
 import { combineHash } from "./hash";
 import { ObjHashtable, ObjMap } from "./hashtable";
-import { FuncInterp, type ProtoModel } from "./proto-model";
+import type { ProtoModel } from "./proto-model";
+import { FuncInterp } from "./func-interp";
 import { RandomGen } from "./random-gen";
 import { RefVector } from "./ref-vector";
 import type { Rewriter } from "./rewriter";

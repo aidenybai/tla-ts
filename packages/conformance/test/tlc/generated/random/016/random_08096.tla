@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08096 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((IF ({3, 0} = (SUBSET {1} \cup {})) THEN ((0 % 2) * LET b12502 == 2 IN b12502) ELSE (CHOOSE b12503 \in ({1} \cup {1}) : ({1, 2} = {1, 2})) + [[a |-> (2 + -1), b |-> (TRUE => FALSE)] EXCEPT !.a = ((3 - 0) % (7 * 1))]))
+Test == PrintT((IF ({3, 0} = ((SUBSET {1}) \cup {})) THEN ((0 % 2) * LET b12502 == 2 IN b12502) ELSE (CHOOSE b12503 \in ({1} \cup {1}) : ({1, 2} = {1, 2})) + [[a |-> (2 + -1), b |-> (TRUE => FALSE)] EXCEPT !.a = ((3 - 0) % (7 * 1))]))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06070 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((IF FALSE THEN 1 ELSE 1 * (2147483647 * 2147483647)) - LET b9349 == (-1 + 2) IN UNION {{2, 1, 3}, {2, 1, 3}}) :> (LET b9350 == Cardinality({}) IN CASE TRUE -> b9350 [] OTHER -> -1 \div ((3 % 2) + Head(<<>>)))))
+Test == PrintT((((IF FALSE THEN 1 ELSE 1 * (2147483647 * 2147483647)) - LET b9349 == (-1 + 2) IN (UNION {{2, 1, 3}, {2, 1, 3}})) :> (LET b9350 == Cardinality({}) IN CASE TRUE -> b9350 [] OTHER -> -1 \div ((3 % 2) + Head(<<>>)))))
 ====
 
 (*--- recorded

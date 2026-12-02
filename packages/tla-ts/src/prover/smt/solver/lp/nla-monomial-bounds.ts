@@ -15,7 +15,8 @@ import { type Dependency, linearize, mkJoin } from "./dependency";
 import { Explanation } from "./explanation";
 import { NULL_LPVAR } from "./lar-solver";
 import { Impq } from "./numeric-pair";
-import { NLA_PARAMS, type NlaCore } from "./nla-core";
+import type { NlaCore } from "./nla-core";
+import { NLA_PARAMS } from "./nla-params";
 import { LemmaBuilder } from "./nla-types";
 import type { Monic } from "./nla-emonics";
 

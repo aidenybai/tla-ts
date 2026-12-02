@@ -28,6 +28,7 @@ import { DEFAULT_PRINT_ENVIRONMENT, printExpr } from "../smt2-printer";
 import { NULL_LITERAL } from "./clause";
 import { PbSolver, type SatInternalizer } from "./pb-solver";
 import type { Solver } from "./solver";
+import { getPresent } from "../../../../get-present";
 
 interface Frame {
   expr: number;
@@ -364,7 +365,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   private convertNot(expr: number, isRoot: boolean, isSign: boolean) {
     const results = this.results;
-    const arg = results.pop() as number;
+    const arg = getPresent(results.pop());
     if (isRoot) {
       this.mkClause([isSign ? arg : arg ^ 1]);
       return;
@@ -378,8 +379,8 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   private convertImplies(expr: number, isRoot: boolean, isSign: boolean) {
     const results = this.results;
-    const second = results.pop() as number;
-    const first = results.pop() as number;
+    const second = getPresent(results.pop());
+    const first = getPresent(results.pop());
     if (isRoot) {
       if (isSign) {
         this.mkClause([first]);
@@ -403,8 +404,8 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
       );
     const results = this.results;
     const isXor = manager.getOp(expr) === OP_XOR;
-    let first = results.pop() as number;
-    const second = results.pop() as number;
+    let first = getPresent(results.pop());
+    const second = getPresent(results.pop());
     if (isRoot) {
       if (isSign !== isXor) {
         this.mkClause([first, second]);
@@ -428,8 +429,9 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
 
   private convertBa(expr: number, isRoot: boolean, isSign: boolean) {
     const solver = this.solver;
-    if (solver.ext === null) solver.setExtension(new PbSolver(this.manager, this, solver));
-    const lit = (solver.ext as PbSolver).internalize(expr, isSign, isRoot);
+    const ext = solver.ext ?? new PbSolver(this.manager, this, solver);
+    if (solver.ext === null) solver.setExtension(ext);
+    const lit = ext.internalize(expr, isSign, isRoot);
     this.results.length -= this.manager.getNumArgs(expr);
     if (lit === NULL_LITERAL) return;
     if (isRoot) this.mkClause([lit]);
@@ -493,7 +495,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
     const isNot = manager.isNot(expr);
     const atom = isNot ? manager.getArg(expr, 0) : expr;
     this.process(atom, false);
-    const result = this.results.pop() as number;
+    const result = getPresent(this.results.pop());
     if ((result & 1) === 0 && !this.atoms.has(atom)) {
       this.forcePush();
       this.insertAtom(atom, result >> 1);
@@ -528,7 +530,7 @@ export class Goal2Sat implements SatInternalizer, EufInternalizer {
       manager.decRef(equation);
     }
     this.convertAtom(newDep, false, false);
-    const lit = this.results.pop() as number;
+    const lit = getPresent(this.results.pop());
     dep2asm.set(dep, isSign ? lit ^ 1 : lit);
   }
 

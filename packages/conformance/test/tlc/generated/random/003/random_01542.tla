@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01542 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((CASE <<1>> -> 2 [] OTHER -> 7 \div CASE TRUE -> 1 [] OTHER -> 7) :> IF (~TRUE) THEN [a |-> 2, b |-> FALSE] ELSE Cardinality(Nat)) @@ [b2452 \in {(CHOOSE b2454 \in SUBSET {1} : FALSE) : b2453 \in (0 .. 2147483647)} |-> (-(CHOOSE b2455 \in 2..1 : FALSE))]))
+Test == PrintT((((CASE <<1>> -> 2 [] OTHER -> 7 \div CASE TRUE -> 1 [] OTHER -> 7) :> IF (~TRUE) THEN [a |-> 2, b |-> FALSE] ELSE Cardinality(Nat)) @@ [b2452 \in {(CHOOSE b2454 \in (SUBSET {1}) : FALSE) : b2453 \in (0 .. 2147483647)} |-> (-(CHOOSE b2455 \in 2..1 : FALSE))]))
 ====
 
 (*--- recorded

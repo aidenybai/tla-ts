@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cup_set_of_functions__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([{1} -> {2, 3}]) \cup (SUBSET {1, 2}))
+Test == PrintT(([{1} -> {2, 3}]) \cup ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

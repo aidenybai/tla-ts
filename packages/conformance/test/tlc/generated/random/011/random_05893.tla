@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE random_05893 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = Cardinality(UNION {({1} \ {}), ({1} \ {1})})])
+Test == PrintT([(CHOOSE r \in [a : 1..2] : TRUE) EXCEPT !.a = Cardinality((UNION {({1} \ {}), ({1} \ {1})}))])
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| [a |-> 1]"
+  transcript: '| [a |-> 1]'
 ---*)

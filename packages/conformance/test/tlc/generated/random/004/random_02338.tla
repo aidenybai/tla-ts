@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02338 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((IF FALSE THEN 2147483647 ELSE 7 * Len(<<>>)) - IF (\E b3707 \in {1} : TRUE) THEN (1..3)[2] ELSE (CHOOSE b3708 \in SUBSET {1} : FALSE)) % ((CHOOSE b3709 \in ({2, 1, 3} \cup 1..3) : (b3709 \in {2, 1, 3})) \div (LET b3710 == 1 IN b3710 % (1 \in 2..1)))))
+Test == PrintT((((IF FALSE THEN 2147483647 ELSE 7 * Len(<<>>)) - IF (\E b3707 \in {1} : TRUE) THEN (1..3)[2] ELSE (CHOOSE b3708 \in (SUBSET {1}) : FALSE)) % ((CHOOSE b3709 \in ({2, 1, 3} \cup 1..3) : (b3709 \in {2, 1, 3})) \div (LET b3710 == 1 IN b3710 % (1 \in 2..1)))))
 ====
 
 (*--- recorded

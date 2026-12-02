@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05484 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((({} \ 2..1) \cup (-1 .. 2147483647)) \ ({2147483647 : b8482 \in {1}} \cap {-1 : b8483 \in {1, 2}})), DOMAIN (LET b8484 == 1 IN 2 :> (7 + 7))})
+Test == PrintT((UNION {((({} \ 2..1) \cup (-1 .. 2147483647)) \ ({2147483647 : b8482 \in {1}} \cap {-1 : b8483 \in {1, 2}})), (DOMAIN (LET b8484 == 1 IN 2 :> (7 + 7)))}))
 ====
 
 (*--- recorded

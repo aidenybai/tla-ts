@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01278 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(IF ((([x \in Nat |-> x + 1] @@ (1 :> 2)))[(2147483647 - 2)] < (Cardinality(1..3) \div (7 + 0))) THEN [b2035 \in ((SUBSET {1} \cup {1}) \ {0, 1}) |-> Len(Append(<<>>, 3))] ELSE Head(SortSeq(SubSeq(<<3, 1, 2>>, 0, -1), LAMBDA p, q : p < q)))
+Test == PrintT(IF ((([x \in Nat |-> x + 1] @@ (1 :> 2)))[(2147483647 - 2)] < (Cardinality(1..3) \div (7 + 0))) THEN [b2035 \in (((SUBSET {1}) \cup {1}) \ {0, 1}) |-> Len(Append(<<>>, 3))] ELSE Head(SortSeq(SubSeq(<<3, 1, 2>>, 0, -1), LAMBDA p, q : p < q)))
 ====
 
 (*--- recorded

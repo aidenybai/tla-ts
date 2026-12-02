@@ -6,38 +6,30 @@ import {
   SmtTacticError,
   SmtUnsupportedError,
 } from "../../../errors";
-import { type AstManager, OP_DIV0, OP_IDIV0, OP_MOD0, OP_OR, OP_POWER0, SORT_BOOL } from "./ast";
+import { type AstManager, OP_OR, SORT_BOOL } from "./ast";
 import { createQfufbvAckrTactic, runAckermannizeBv } from "./ackermannize-bv-tactic";
 import { createAigTactic } from "./aig-tactic";
 import { blastTermIte } from "./blast-term-ite";
-import { card2bv, type CardinalityOptions, getCardinalityOptions } from "./card2bv";
+import { card2bv, getCardinalityOptions } from "./card2bv";
 import { getCaseSplitStrategy } from "./case-split-queue";
 import type { Context } from "./context";
 import { CtxSimplifier } from "./ctx-simplify";
 import { createCtxSolverSimplify } from "./ctx-solver-simplify";
-import {
-  type Definition,
-  type Dependency,
-  decConverterRefs,
-  Goal,
-  getDependencyValues,
-  joinDependencies,
-  mkDependencyLeaf,
-} from "./goal";
+import { type Dependency, Goal, decConverterRefs, extractClauses, mkCoreDependency } from "./goal";
 import type { AckrSolver } from "./lackr";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { DerRewriter } from "./der";
 import { finishSimplifier, runSimplifier } from "./dependent-expr-state";
 import { fixDlVar } from "./fix-dl-var";
 import { runFpa2Bv } from "./fpa2bv-tactic";
-import { type BitBlasterRewriter, runBitBlast } from "./bit-blast-tactic";
+import { runBitBlast } from "./bit-blast-tactic";
 import { runMaxBvSharing } from "./max-bv-sharing-tactic";
 import { BvBoundChkTactic } from "./bv-bound-chk";
 import { runBvDivremBounds } from "./bv-divrem-bounds";
 import { createBv1Blast } from "./bv1-blast";
 import { runReduceBvSize } from "./reduce-bv-size";
 import { createSatTactic } from "./sat/sat-tactic";
-import { mkThSolver } from "./euf/th-solvers";
+import { mkSatThSolver } from "./sat/inc-sat-solver";
 import { getHammerPeriod } from "./lp/lp-settings";
 import {
   getDoubleParameter,
@@ -49,7 +41,6 @@ import {
   PARAM_SYMBOL,
   PARAM_UINT,
 } from "./gparams";
-import { ObjMap } from "./hashtable";
 import { createFdTactic } from "./fd-solver";
 import { elimUncnstr } from "./elim-uncnstr";
 import { runElimTermIte } from "./elim-term-ite-tactic";
@@ -79,8 +70,7 @@ import { runNlqsat } from "./nlqsat";
 import { occf } from "./occf";
 import { PropagateValuesTactic } from "./propagate-values";
 import { purifyArith } from "./purify-arith";
-import { ModelEvaluator } from "./model-evaluator";
-import { FuncInterp, ProtoModel } from "./proto-model";
+import { ProtoModel } from "./proto-model";
 import { getGlobalSmtParams, SmtKernel } from "./smt-kernel";
 import {
   checkSmtNumerals,
@@ -89,7 +79,7 @@ import {
   isMbqiByFeatures,
   type SmtSetup,
 } from "./smt-setup";
-import { compileProbe, formatDouble, isQfufbv, type Probe } from "./probes";
+import { compileProbe, formatDouble, isQfufbv } from "./probes";
 import { runHorn } from "./muz/horn-tactic";
 import { runQe } from "./qe";
 import { applyQeLite } from "./qe-lite";
@@ -97,7 +87,7 @@ import { QSAT_QE, QSAT_QE_REC, QSAT_SAT, runQsat } from "./qsat";
 import { simplifyGoal } from "./quant-tactics";
 import { SolveEqs } from "./solve-eqs";
 import { RefVector } from "./ref-vector";
-import { type RewriterOptions, TACTIC_REWRITER_OPTIONS } from "./rewriter";
+import { getRewriterOptions } from "./rewriter-options";
 import { createLia2Card } from "./lia2card";
 import { createSymmetryReduce } from "./symmetry-reduce-tactic";
 import { LOGIC_TACTICS, QFAUFBV, QFUFBV_ACKR_PREAMBLE } from "./logic-tactics";
@@ -112,9 +102,29 @@ import {
 import { solveParallel } from "./parallel-tactic";
 import { solveAssuming, solveGoal } from "./solver";
 import { tseitinCnf } from "./tseitin-cnf";
-
-export type TacticParam = boolean | number | string;
-export type TacticParams = ReadonlyMap<string, TacticParam>;
+import {
+  type TacticParam,
+  type TacticParams,
+  getBool,
+  getUint,
+  UINT_MAX,
+  getSatParams,
+  getNumeral,
+} from "./tactic-params";
+import { applyConverter } from "./goal-converters";
+import {
+  type Tactic,
+  withCleanup,
+  inPlace,
+  runAndThen,
+  runCond,
+  runOrElse,
+  runRepeat,
+  withGuardedCleanup,
+  isDecidedUnsat,
+  isDecidedSat,
+} from "./tacticals";
+import { getPresent } from "../../../get-present";
 
 const PARAM_NUMERAL = "rational";
 
@@ -128,32 +138,6 @@ interface ParamDescr {
 interface ParamDescrs {
   get(name: string): ParamDescr | undefined;
 }
-
-export interface Tactic {
-  (goal: Goal): Goal[];
-  cleanup?: () => void;
-}
-
-const withCleanup = (run: (goal: Goal) => Goal[], cleanup: (() => void) | undefined): Tactic =>
-  cleanup === undefined ? run : Object.assign(run, { cleanup });
-
-const hasCleanup = (tactics: Tactic[]) => tactics.some((tactic) => tactic.cleanup !== undefined);
-
-const withGuardedCleanup = (run: (goal: Goal) => Goal[], children: Tactic[]) => {
-  if (!hasCleanup(children)) return run;
-  let isClean = true;
-  return withCleanup(
-    (goal) => {
-      isClean = false;
-      return run(goal);
-    },
-    () => {
-      if (isClean) return;
-      for (const child of children) child.cleanup?.();
-      isClean = true;
-    },
-  );
-};
 
 export interface TacticEnvironment {
   manager: AstManager;
@@ -235,8 +219,6 @@ const joinDescrs = (first: ParamDescrs, second: ParamDescrs) => ({
   get: (name: string) => second.get(name) ?? first.get(name),
 });
 
-const UINT_MAX = 4294967295;
-
 const REWRITER_DESCRS = getModuleDescrs("rewriter", [
   "ite_extra_rules",
   "flat",
@@ -306,57 +288,6 @@ const BOOL_REWRITER_PARAMS = [
   "blast_distinct",
   "blast_distinct_threshold",
 ];
-
-const getBool = (params: TacticParams, name: string, isDefaultTrue: boolean) => {
-  const value = params.get(name);
-  return typeof value === "boolean" ? value : isDefaultTrue;
-};
-
-const getUint = (params: TacticParams, name: string, defaultValue: number) => {
-  const value = params.get(name);
-  return typeof value === "number" ? value : defaultValue;
-};
-
-const getNumeral = (params: TacticParams, name: string, defaultValue: string) => {
-  const value = params.get(name);
-  return Rational.fromDecimal(typeof value === "string" ? value : defaultValue);
-};
-
-export const getRewriterOptions = (manager: AstManager, params: TacticParams): RewriterOptions => ({
-  ...TACTIC_REWRITER_OPTIONS,
-  isEliminatingAnd: getBool(params, "elim_and", false),
-  isFlatAndOr: getBool(params, "flat_and_or", true),
-  isSortingStore: getBool(params, "sort_store", false),
-  isPullingCheapIte: getBool(params, "pull_cheap_ite", false),
-  isPushingIteBv: getBool(params, "push_ite_bv", false),
-  isBlastingDistinct: getBool(params, "blast_distinct", false),
-  blastDistinctThreshold: getUint(params, "blast_distinct_threshold", UINT_MAX),
-  localCtxLimit: getBool(params, "local_ctx", false)
-    ? getUint(params, "local_ctx_limit", UINT_MAX)
-    : undefined,
-  arith: {
-    isSom: getBool(params, "flat", true) && getBool(params, "som", false),
-    isSortSums: getBool(params, "sort_sums", false),
-    isArithLhs: getBool(params, "arith_lhs", false),
-    isArithIneqLhs: getBool(params, "arith_ineq_lhs", false),
-    isGcdRounding: getBool(params, "gcd_rounding", false),
-    isAnumSimp: getBool(params, "algebraic_number_evaluator", true),
-    isExpandPower: getBool(params, "expand_power", false),
-    isExpandTan: getBool(params, "expand_tan", false),
-    isHoistIte: getBool(params, "hoist_ite", false),
-    isHoistMul:
-      !(getBool(params, "flat", true) && getBool(params, "som", false)) &&
-      getBool(params, "hoist_mul", false),
-    isFlat: getBool(params, "flat", true),
-    isElimRem: getBool(params, "elim_rem", false),
-    maxDegree: getUint(params, "max_degree", 64),
-  },
-  bv: {
-    isHiDiv0: getBool(params, "hi_div0", manager.isHiDiv0),
-    isMul2concat: getBool(params, "mul2concat", false),
-    isSplitConcatEq: getBool(params, "split_concat_eq", false),
-  },
-});
 
 const SMT_DESCRS = getModuleDescrs("smt", [
   "mbqi",
@@ -470,47 +401,6 @@ const getKernelParams = (environment: TacticEnvironment, params: TacticParams, g
   };
 };
 
-export const extractClauses = (manager: AstManager, goal: Goal) => {
-  const assumptions: number[] = [];
-  const clauses = new RefVector(manager);
-  for (const [index, form] of goal.forms.items.entries()) {
-    const values = getDependencyValues(goal.getDependency(index));
-    for (const value of values) if (!assumptions.includes(value)) assumptions.push(value);
-    clauses.pushOwned(
-      manager.withTemporaries(() =>
-        manager.mkOr([form, ...values.map((value) => manager.mkNot(value))]),
-      ),
-    );
-  }
-  return { clauses, assumptions };
-};
-
-export const mkCoreDependency = (core: readonly number[]) =>
-  core.reduce<Dependency | undefined>(
-    (dependency, value) => joinDependencies(dependency, mkDependencyLeaf(value)),
-    undefined,
-  );
-
-export const getSatParams = (parameters: ReadonlyMap<string, string>) =>
-  new Map(
-    [...parameters]
-      .filter((entry) => entry[0].startsWith("sat."))
-      .map((entry) => {
-        const value = entry[1];
-        const number = Number(value);
-        return [
-          entry[0].slice(4),
-          value === "true"
-            ? true
-            : value === "false"
-              ? false
-              : Number.isNaN(number)
-                ? value
-                : number,
-        ];
-      }),
-  );
-
 export const getSmtTacticFailure = (context: Context) =>
   context.checkCanceled()
     ? "canceled"
@@ -526,7 +416,9 @@ const runSat = (environment: TacticEnvironment, params: TacticParams) => (goal: 
     satParams,
     environment.parameters.get("model_validate") === "true",
     environment.parameters.get("smt.arith.ignore_int") === "true",
-    satParams.get("euf") === true ? mkThSolver(environment.parameters) : null,
+    satParams.get("euf") === true
+      ? mkSatThSolver(environment.manager, environment.parameters)
+      : null,
   )(goal);
 };
 
@@ -643,7 +535,7 @@ const createTacticSolver = (environment: TacticEnvironment, strategy: string): A
       goal.reset();
       return checked.status;
     },
-    getModel: () => model as ProtoModel,
+    getModel: () => getPresent(model),
     release: () => {
       decConverterRefs(manager, converters);
       destroyTactics(destructors);
@@ -702,11 +594,6 @@ const runUnitSubsume = (environment: TacticEnvironment) => {
     kernel.pop(2);
     return [goal];
   };
-};
-
-const inPlace = (run: (goal: Goal) => void) => (goal: Goal) => {
-  run(goal);
-  return [goal];
 };
 
 const selectClause = (goal: Goal, isLargest: boolean) => {
@@ -1725,7 +1612,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       isRejectingUnknown: false,
       build: (environment, params) => {
         const manager = environment.manager;
-        const preamble = createCommandReader(QFUFBV_ACKR_PREAMBLE).read() as SmtList;
+        const preamble = getPresent(createCommandReader(QFUFBV_ACKR_PREAMBLE).read());
         return runAndThen(
           compile(environment, preamble, true).build(params),
           runCond(
@@ -2066,125 +1953,6 @@ const mergeDescrs = (builders: TacticBuilder[]) => ({
   isTrackingDependencies: builders.every((builder) => builder.isTrackingDependencies),
 });
 
-const isDecidedSat = (goals: Goal[]) => goals.length === 1 && goals[0].isDecidedSat();
-
-const isDecidedUnsat = (goals: Goal[]) => goals.length === 1 && goals[0].isDecidedUnsat();
-
-// Deviation from Z3: and_then and repeat join the subgoals' cores, where Z3 answers an empty core.
-const assertUnsat = (goal: Goal, unsatGoals: Goal[]) => {
-  goal.resetAll();
-  goal.assert(
-    goal.manager.falseExpr,
-    unsatGoals.reduce<Dependency | undefined>(
-      (core, unsatGoal) => joinDependencies(unsatGoal.getDependency(0), core),
-      undefined,
-    ),
-  );
-  return [goal];
-};
-
-const runAndThen = (first: Tactic, second: Tactic) =>
-  withGuardedCleanup(
-    (goal) => {
-      const goals = first(goal);
-      if (goals.length === 1) {
-        const subgoal = goals[0];
-        if (subgoal.isDecided()) return goals;
-        let subresults: Goal[] = [];
-        try {
-          subresults = second(subgoal);
-          return subresults;
-        } finally {
-          if (subgoal !== goal && !subresults.includes(subgoal)) subgoal.release();
-        }
-      }
-      const results: Goal[] = [];
-      const unsatGoals: Goal[] = [];
-      try {
-        for (const subgoal of goals) {
-          const subresults = second(subgoal);
-          if (isDecidedSat(subresults)) return subresults;
-          (isDecidedUnsat(subresults) ? unsatGoals : results).push(...subresults);
-        }
-      } catch (error) {
-        for (const subgoal of goals) if (!results.includes(subgoal)) subgoal.release();
-        for (const result of results) result.release();
-        throw error;
-      }
-      return results.length > 0 ? results : assertUnsat(goal, unsatGoals);
-    },
-    [first, second],
-  );
-
-const runOrElse = (tactics: Tactic[]) =>
-  withCleanup(
-    (goal) => {
-      const original = goal.copy();
-      try {
-        for (const tactic of tactics.slice(0, -1)) {
-          try {
-            return tactic(goal);
-          } catch (error) {
-            if (!(error instanceof SmtTacticError || error instanceof SmtCanceledError))
-              throw error;
-          }
-          goal.resetAll();
-          goal.copyFrom(original);
-        }
-        return tactics[tactics.length - 1](goal);
-      } finally {
-        original.release();
-      }
-    },
-    hasCleanup(tactics)
-      ? () => {
-          for (const tactic of tactics) tactic.cleanup?.();
-        }
-      : undefined,
-  );
-
-const isEqualGoal = (first: Goal, second: Goal) => {
-  if (first.forms.size !== second.forms.size) return false;
-  const firstForms = new Set(first.forms.items);
-  const secondForms = new Set(second.forms.items);
-  return (
-    firstForms.size === secondForms.size && [...secondForms].every((form) => firstForms.has(form))
-  );
-};
-
-const runRepeat = (tactic: Tactic, maxDepth: number) => {
-  const run = (depth: number, goal: Goal): Goal[] => {
-    if (depth > maxDepth) return [goal];
-    const original = goal.copy();
-    const step = (() => {
-      try {
-        const results = tactic(goal);
-        return { results, isEqual: results.length === 1 && isEqualGoal(original, results[0]) };
-      } finally {
-        original.release();
-      }
-    })();
-    const goals = step.results;
-    if (step.isEqual) return goals;
-    if (goals.length === 1) return goals[0].isDecided() ? goals : run(depth + 1, goals[0]);
-    const results: Goal[] = [];
-    const unsatGoals: Goal[] = [];
-    for (const subgoal of goals) {
-      const subresults = run(depth + 1, subgoal);
-      if (isDecidedSat(subresults)) return subresults;
-      (isDecidedUnsat(subresults) ? unsatGoals : results).push(...subresults);
-    }
-    return results.length > 0 ? results : assertUnsat(goal, unsatGoals);
-  };
-  return (goal: Goal) => run(0, goal);
-};
-
-const runCond = (probe: Probe, onTrue: Tactic, onFalse: Tactic) =>
-  withGuardedCleanup(
-    (goal) => (probe(goal) === 0 ? onFalse(goal) : onTrue(goal)),
-    [onTrue, onFalse],
-  );
-
 const checkHasArgument = (list: SmtList, combinator: string) => {
   if (list.items.length < 2)
     throw new SmtParseError(
@@ -2240,7 +2008,7 @@ const compile = (
     }
     const strategy = LOGIC_TACTICS.get(sexpr.text);
     if (strategy !== undefined)
-      return compile(environment, createCommandReader(strategy).read() as SmtList, true, state);
+      return compile(environment, getPresent(createCommandReader(strategy).read()), true, state);
     if (UNPORTED_TACTICS.has(sexpr.text)) {
       const error = new SmtUnsupportedError(`the tactic ${sexpr.text}`);
       if (!isInternal) state.unportedError ??= error;
@@ -2544,53 +2312,6 @@ const compile = (
   }
 };
 
-export const mkIncSatEufPreprocess = (manager: AstManager, propagator: PropagateValuesTactic) =>
-  runAndThen(
-    inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
-    inPlace((goal) => propagator.run(goal)),
-  );
-
-export const mkIncSatPreprocess = (
-  manager: AstManager,
-  bitBlaster: BitBlasterRewriter,
-  propagator: PropagateValuesTactic,
-  cardinality: CardinalityOptions,
-) =>
-  [
-    inPlace((goal) => simplifyGoal(manager, goal, getRewriterOptions(manager, new Map()))),
-    inPlace((goal) => propagator.run(goal)),
-    inPlace((goal) => card2bv(manager, goal, getRewriterOptions(manager, new Map()), cardinality)),
-    inPlace((goal) =>
-      simplifyGoal(
-        manager,
-        goal,
-        getRewriterOptions(
-          manager,
-          new Map<string, TacticParam>([
-            ["som", true],
-            ["pull_cheap_ite", true],
-            ["push_ite_bv", false],
-            ["local_ctx", true],
-            ["local_ctx_limit", 10000000],
-            ["flat", true],
-            ["hoist_mul", false],
-            ["elim_and", true],
-            ["blast_distinct", true],
-          ]),
-        ),
-      ),
-    ),
-    runMaxBvSharing(manager),
-    runBitBlast(
-      manager,
-      { isBlastingMul: true, isBlastingAdd: true, isBlastingQuant: false, isBlastingFull: false },
-      bitBlaster,
-    ),
-    inPlace((goal) =>
-      simplifyGoal(manager, goal, getRewriterOptions(manager, new Map([["flat", false]]))),
-    ),
-  ].reduceRight((second, first) => runAndThen(first, second));
-
 // Z3 makes each tactic as it reads it, so a parse error frees those read so far, innermost first.
 export const compileTactic = (environment: TacticEnvironment, sexpr: SExpr) => {
   const state: CompileState = { frames: [], unportedError: undefined };
@@ -2625,83 +2346,6 @@ interface TacticCheck {
   isConversionCanceled: boolean;
   hasProof: boolean;
 }
-
-// The port's declarations of division by zero leave out their domain; Z3's have two arguments.
-const DIVISION_BY_ZERO_DECLS = new Set([OP_DIV0, OP_IDIV0, OP_MOD0, OP_POWER0]);
-
-export const applyDefinitions = (definitions: readonly Definition[], model: ProtoModel) => {
-  const manager = model.manager;
-  const universes = new ObjMap<number[]>((sort) => manager.getSortHash(sort));
-  let evaluator = new ModelEvaluator(manager, model);
-  evaluator.setModelCompletion(true);
-  evaluator.setExpandArrayEqualities(false);
-  for (let index = definitions.length - 1; index >= 0; index--) {
-    const definition = definitions[index];
-    if (definition.def === -1) {
-      model.unregisterDecl(definition.decl);
-      continue;
-    }
-    const value = evaluator.rewrite(definition.def);
-    const arity = DIVISION_BY_ZERO_DECLS.has(definition.decl)
-      ? 2
-      : manager.funcDecls[definition.decl].domain.length;
-    if (arity > 0) {
-      const oldInterp = model.funcInterps.get(definition.decl);
-      const isChanged = oldInterp?.elseExpr !== value;
-      if (isChanged) {
-        const interp = new FuncInterp(manager, arity);
-        interp.setElse(value);
-        model.registerFunc(definition.decl, interp);
-      }
-      manager.decRef(value);
-      if (oldInterp !== undefined && isChanged) {
-        evaluator.release();
-        evaluator = new ModelEvaluator(manager, model);
-        evaluator.setModelCompletion(true);
-        evaluator.setExpandArrayEqualities(false);
-      }
-      continue;
-    }
-    const old = model.constInterps.get(definition.decl);
-    if (old !== value) model.registerConst(definition.decl, value);
-    const sort = manager.sorts[value];
-    if (manager.isUninterpretedSort(sort) && !model.getUninterpretedSorts().includes(sort)) {
-      const values = universes.get(sort) ?? [];
-      if (!values.includes(value)) values.push(value);
-      universes.set(sort, values);
-    }
-    manager.decRef(value);
-    if (old !== undefined && old !== value) {
-      evaluator.release();
-      evaluator = new ModelEvaluator(manager, model);
-      evaluator.setModelCompletion(true);
-      evaluator.setExpandArrayEqualities(false);
-    }
-  }
-  evaluator.release();
-  for (const entry of universes) {
-    for (const value of entry[1]) model.registerValue(value);
-    model.registerUsort(entry[0], entry[1]);
-  }
-  return model;
-};
-
-const applyConverter = (entry: Goal["converters"][number], model: ProtoModel) => {
-  if ("convert" in entry) {
-    const converted = entry.convert(model);
-    if (converted !== model) {
-      model.incRef();
-      model.decRef();
-    }
-    return converted;
-  }
-  if ("definitions" in entry) return applyDefinitions(entry.definitions, model);
-  model.unregisterDecl(entry.decl);
-  return model;
-};
-
-export const convertModel = (goal: Goal, model: ProtoModel) =>
-  goal.converters.reduceRight((converted, entry) => applyConverter(entry, converted), model);
 
 const getConvertedModel = (goal: Goal) => {
   let model = goal.model?.copy() ?? new ProtoModel(goal.manager).mkModel();

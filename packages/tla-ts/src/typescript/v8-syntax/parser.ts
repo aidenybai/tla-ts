@@ -94,6 +94,7 @@ import {
   VARIABLE_KIND,
   VARIABLE_MODE,
 } from "./scope";
+import { getPresent } from "../../get-present";
 
 // The kinds of expressions whose shapes V8's checks read.
 const EXPRESSION = {
@@ -366,7 +367,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
         const error = scanner.getScannerError();
         return error === undefined
           ? reportMessageAt(location, "kInvalidOrUnexpectedToken")
-          : reportMessageAt(error.location, error.message as MessageName);
+          : reportMessageAt(error.location, error.message);
       }
       case TOKEN.RegExpLiteral:
         return reportMessageAt(location, "kUnexpectedTokenRegExp");
@@ -460,7 +461,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
   const checkStrictOctalLiteral = (start: number, end: number) => {
     const octal = scanner.getOctalLocation();
     if (octal.start >= 0 && start <= octal.start && octal.end <= end) {
-      reportMessageAt(octal, scanner.getOctalMessage() as MessageName);
+      reportMessageAt(octal, getPresent(scanner.getOctalMessage()));
       scanner.clearOctalPosition();
     }
   };
@@ -468,7 +469,7 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
   const checkTemplateEscapes = (shouldThrow: boolean) => {
     const error = scanner.getInvalidTemplateEscape();
     if (error === undefined) return true;
-    if (shouldThrow) reportMessageAt(error.location, error.message as MessageName);
+    if (shouldThrow) reportMessageAt(error.location, error.message);
     scanner.clearInvalidTemplateEscape();
     return shouldThrow;
   };

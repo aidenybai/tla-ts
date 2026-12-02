@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_int_minimum ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN (-2147483647 - 1))
+Test == PrintT(DOMAIN ((-2147483647 - 1)))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_int_minimum failed.
     Attempted to apply the operator DOMAIN to a non-function
     (an integer)
-    line 14, col 16 to line 14, col 39 of module domain_int_minimum
+    line 14, col 16 to line 14, col 41 of module domain_int_minimum
 ---*)

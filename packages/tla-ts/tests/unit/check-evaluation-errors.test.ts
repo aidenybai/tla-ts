@@ -293,6 +293,32 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "<<>>",
+      "57",
+      ["Line 4, column 26 to line 4, column 29 in M"],
+      ["line 4, col 26 to line 4, col 29 of module M"],
+    ],
+    ["<<1>>", "58", [], undefined],
+    ["[n \\in {} |-> 0]", "69", [], undefined],
+  ])(
+    "fingerprints the result of SortSeq(%s) only when TLC returns the tuple it was given",
+    async (sequence, end, sourceFrames, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0 /\\ SortSeq(${sequence}, LAMBDA a, b : a < b) = {1}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        `Line 4, column 9 to line 4, column ${end} in M`,
+        "Line 4, column 9 to line 4, column 13 in M",
+        `Line 4, column 18 to line 4, column ${end} in M`,
+        ...sourceFrames,
+      ]);
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
       "(<<1>> :> 2)[1]",
       "UNCHANGED x",
       "Attempted to check equality of the function <<1>> with the value:\n1",
@@ -502,10 +528,10 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
-    ['{1} # ((UNION {1..2, {x}} \\ {"a"}) \\ {x})', ["SetEnumeration", "SetEnumeration"]],
-    ['{1} # UNION {UNION {1..2, {x}} \\ {"a"}}', ["SetEnumeration", "SetEnumeration"]],
+    ['{1} # (((UNION {1..2, {x}}) \\ {"a"}) \\ {x})', ["SetEnumeration", "SetEnumeration"]],
+    ['{1} # UNION {(UNION {1..2, {x}}) \\ {"a"}}', ["SetEnumeration", "SetEnumeration"]],
     [
-      '<<{1}>> # <<((UNION {1..2, {x}} \\ {"a"}) \\ {x})>>',
+      '<<{1}>> # <<(((UNION {1..2, {x}}) \\ {"a"}) \\ {x})>>',
       ["Tuple", "SetEnumeration", "SetEnumeration"],
     ],
   ])(
@@ -1509,6 +1535,112 @@ describe("evaluation errors match TLC", () => {
     expect(getFailureSummary(result)).toEqual(["error", ["0", "1"], [3, 2, 0, 2], 75]);
   });
 
+  it("evaluates a failing VIEW again as it prints the successor, after the first error enumerated a recursive function, like TLC", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nBad == IF x = 1 THEN Pow2[8] ELSE 0\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\nView == <<PrintT(<<\"view\", x>>), x, Bad>>\n====",
+      config: "INIT Init\nNEXT Next\nVIEW View",
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.traceFailure?.message,
+      result.failure?.traceFailure?.output,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In applying the function\n(0 :> 1 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 8 @@ 4 :> 16),\nthe first argument is:\n8\nwhich is not in its domain.\n`,
+      `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n(0 :> 1 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 8 @@ 4 :> 16)\nto argument 8, which is not in the domain of the function.`,
+      ['<<"view", 1>>'],
+    ]);
+  });
+
+  it.each([
+    ["x = 1", [["0", "1"]], ['<<"alias", 1, 1>>', '<<"view", 1>>']],
+    [
+      "x = 2",
+      [
+        ["0", "1"],
+        ["1", "2"],
+      ],
+      ['<<"alias", 2, 2>>', '<<"view", 2>>'],
+    ],
+  ])(
+    "evaluates the ALIAS of each step against the successor whose VIEW fails at %s, as TLC's TLCTrace prints the trace to it",
+    async (failing, states, output) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nView == <<PrintT(<<"view", x>>), x, IF ${failing} THEN Pow2[8] ELSE 0>>\nAlias == [x |-> x, next |-> x', p |-> PrintT(<<"alias", x, x'>>)]\n====`,
+        config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {},
+      });
+      expect([
+        result.failure?.trace.map((step) => [
+          formatValue(step.state.x),
+          formatValue(step.state.next),
+        ]),
+        result.failure?.traceFailure?.output,
+      ]).toEqual([states, output]);
+    },
+  );
+
+  it("prints a successor whose VIEW fails when the alias binds no variable, as TLC's StatePrinter then skips its fingerprint", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nView == <<PrintT(<<"view", x>>), x, IF x = 2 THEN Pow2[8] ELSE 0>>\nAlias == [next |-> x', p |-> PrintT(<<"alias", x, x'>>)]\n====`,
+      config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+      onPrint: () => {},
+    });
+    expect([
+      result.failure?.trace.map((step) => [formatValue(step.state.next), step.aliasOutput]),
+      result.failure?.traceFailure,
+    ]).toEqual([
+      [
+        ["1", ['<<"alias", 0, 1>>']],
+        ["2", ['<<"alias", 1, 2>>']],
+        ["2", ['<<"alias", 2, 2>>']],
+      ],
+      undefined,
+    ]);
+  });
+
+  it("stops the trace at a successor whose VIEW fails on the equal values its alias rebuilds, as TLC's StatePrinter fingerprints them", async () => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE s\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == s = {0}\nNext == Cardinality(s) < 3 /\\ s' = s \\cup {Cardinality(s)}\nView == <<PrintT(<<"view", s>>), s, IF Cardinality(s) = 3 THEN Pow2[8] ELSE 0>>\nAlias == [s |-> {e : e \\in s}]\n====`,
+      config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+      onPrint: () => {},
+    });
+    expect([
+      result.failure?.trace.map((step) => formatValue(step.state.s)),
+      result.failure?.traceFailure?.message,
+    ]).toEqual([
+      ["{0}", "{0, 1}"],
+      expect.stringContaining("to argument 8, which is not in the domain of the function."),
+    ]);
+  });
+
+  it.each([
+    ["VIEW", 'View == <<PrintT(<<"view", x>>), Fails(x)>>', "", ['<<"view", 0>>', '<<"view", 1>>']],
+    [
+      "PROPERTY",
+      'View == <<PrintT(<<"view", x>>), x>>\nProp == [][Fails(x\')]_x',
+      "\nPROPERTY Prop",
+      ['<<"view", 0>>', '<<"view", 1>>'],
+    ],
+    [
+      "CONSTRAINT",
+      'View == <<PrintT(<<"view", x>>), x>>\nConstr == Fails(x)',
+      "\nCONSTRAINT Constr",
+      ['<<"view", 0>>'],
+    ],
+  ])(
+    "evaluates the VIEW of a successor that fails its %s only as TLC fingerprints it before the error",
+    async (_kind, definitions, config, printed) => {
+      const lines: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nFails(v) == IF v = 1 THEN Pow2[8] > 0 ELSE TRUE\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\nVIEW View${config}`,
+        onPrint: (line) => lines.push(line),
+      });
+      expect(lines).toEqual(printed);
+    },
+  );
+
   it.each([
     ["master" as const, "tlc2.tool.EvalException\n: The second argument"],
     ["1.7.4" as const, "java.lang.RuntimeException\n: tlc2.tool.EvalException: The second"],
@@ -1607,6 +1739,19 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("evaluates the VIEW once for each successor as TLC's ModelChecker replays the next state", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\nView == <<PrintT(<<\"view\", x>>), x>>\nInv == IF x = 1 THEN 1 \\in 2 ELSE TRUE\n====",
+      config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+      onPrint: () => {},
+    });
+    expect([result.failure?.trailingOutput, result.failure?.exitCode]).toEqual([
+      ['<<"view", 1>>', '<<"view", 2>>'],
+      76,
+    ]);
+  });
+
   it("keeps the initial state of a failed step as it is, as TLC's TLCTrace prints it without generating the initial states again", async () => {
     const result = await check({
       source:
@@ -1683,6 +1828,20 @@ describe("evaluation errors match TLC", () => {
         "Evaluating action property P failed.\nThe second argument of \\div is 0.",
       );
       expect(getFailureSummary(result)).toEqual(["error", ["0", "1", "2", "3"], [4, 4, 0, 4], 255]);
+    },
+  );
+
+  it.each(["P", "Q"])(
+    "exits 13 when action property %s fails and the behavior graph then fails on the state, as TLC's Worker keeps the code doNextEvalFailed stored",
+    async (property) => {
+      const result = await checkSteps(
+        'Spec == Init /\\ [][Next]_x /\\ WF_x(Next /\\ 1 \\div x > 0)\nP == [][x\' = "a" \\/ x = "a"]_x\nQ == [][Assert(x\' # 1, "boom")]_x\nL == <>(x = 3)',
+        `SPECIFICATION Spec\nPROPERTY ${property}\nPROPERTY L`,
+      );
+      expect([result.failure?.message.split("\n")[0], result.failure?.exitCode]).toEqual([
+        `Evaluating action property ${property} failed.`,
+        13,
+      ]);
     },
   );
 
@@ -4543,6 +4702,22 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("keeps a PROPERTY's call to a scoped override through an instance in the stack, as TLC's processConfigProps doesn't expand it", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nCap(a) == a <= 3\nI == INSTANCE Sub WITH v <- x\nInit == x = 0\nNext == x' = x\nInv == I!Ok(x)\n====",
+      config: "INIT Init\nNEXT Next\nCONSTANT Cap(1) = TRUE\nOk <- [Sub] Cap\nPROPERTY Inv",
+      loadModule: (name) =>
+        name === "Sub"
+          ? "---- MODULE Sub ----\nEXTENDS Naturals\nVARIABLE v\nOk(a) == a <= 3\n===="
+          : undefined,
+    });
+    expect(formatCallStackLines(result)?.filter((line) => line !== "")).toEqual([
+      "Line 6, column 9 to line 6, column 13 in M",
+      "Line 8, column 8 to line 8, column 14 in M",
+    ]);
+  });
+
   it("passes a scoped override only the arguments of its own definition through an instance with parameters, where TLC crashes", async () => {
     const moduleResult = await checkScopedOverride(
       "L(w) == INSTANCE Q WITH c <- w",
@@ -5219,13 +5394,13 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
-      "x' = x /\\ \\A e \\in ((SUBSET {1, 2} \\ {{}}) \\cup SUBSET (1..3)) : TRUE",
+      "x' = x /\\ \\A e \\in (((SUBSET {1, 2}) \\ {{}}) \\cup SUBSET (1..3)) : TRUE",
       BOUND_EXCEPTION,
       [],
     ],
-    ["x' = x /\\ \\A e \\in (SUBSET (1..4) \\ {{}}) : TRUE", BOUND_EXCEPTION, []],
+    ["x' = x /\\ \\A e \\in ((SUBSET (1..4)) \\ {{}}) : TRUE", BOUND_EXCEPTION, []],
     [
-      "x' = Cardinality(CHOOSE e \\in (SUBSET (1..4) \\cap SUBSET (1..4)) : TRUE)",
+      "x' = Cardinality(CHOOSE e \\in ((SUBSET (1..4)) \\cap SUBSET (1..4)) : TRUE)",
       BOUND_EXCEPTION,
       [],
     ],
@@ -5362,23 +5537,23 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      'x\' \\in ((SUBSET {1, "a"} \\cup {}) \\ {})',
+      'x\' \\in (((SUBSET {1, "a"}) \\cup {}) \\ {})',
       [
-        "Line 5, column 9 to line 5, column 47 in M",
-        "Line 5, column 17 to line 5, column 46 in M",
-        "Line 5, column 18 to line 5, column 40 in M",
-        "Line 5, column 25 to line 5, column 32 in M",
+        "Line 5, column 9 to line 5, column 49 in M",
+        "Line 5, column 17 to line 5, column 48 in M",
+        "Line 5, column 18 to line 5, column 42 in M",
+        "Line 5, column 26 to line 5, column 33 in M",
       ],
     ],
     [
-      'x\' = x /\\ \\A e \\in (SUBSET {1, "a"} \\ {}) : TRUE',
+      'x\' = x /\\ \\A e \\in ((SUBSET {1, "a"}) \\ {}) : TRUE',
       [
-        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 58 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 56 in M",
-        "Line 5, column 29 to line 5, column 48 in M",
-        "Line 5, column 29 to line 5, column 43 in M",
-        "Line 5, column 36 to line 5, column 43 in M",
+        "Line 5, column 19 to line 5, column 58 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 30 to line 5, column 44 in M",
+        "Line 5, column 37 to line 5, column 44 in M",
       ],
     ],
     [
@@ -5449,12 +5624,12 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      'x\' = CHOOSE e \\in (SUBSET {1} \\ {1, "a"}) : TRUE',
+      'x\' = CHOOSE e \\in ((SUBSET {1}) \\ {1, "a"}) : TRUE',
       [
-        "Line 5, column 9 to line 5, column 56 in M",
-        "Line 5, column 14 to line 5, column 56 in M",
-        "Line 5, column 28 to line 5, column 48 in M",
-        "Line 5, column 41 to line 5, column 48 in M",
+        "Line 5, column 9 to line 5, column 58 in M",
+        "Line 5, column 14 to line 5, column 58 in M",
+        "Line 5, column 28 to line 5, column 50 in M",
+        "Line 5, column 43 to line 5, column 50 in M",
       ],
     ],
   ])("fingerprints the domain of CHOOSE as TLC's normalize does: %s", async (next, callStack) => {
@@ -5467,73 +5642,73 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
-      'x\' = x /\\ \\A e \\in (SUBSET SUBSET {1, "a"} \\ {}) : TRUE',
-      [
-        "Line 5, column 9 to line 5, column 63 in M",
-        "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 63 in M",
-        "Line 5, column 29 to line 5, column 55 in M",
-        "Line 5, column 29 to line 5, column 50 in M",
-        "Line 5, column 36 to line 5, column 50 in M",
-        "Line 5, column 43 to line 5, column 50 in M",
-      ],
-    ],
-    [
-      'x\' = x /\\ \\A e \\in (SUBSET [a : {1, "a"}] \\ {}) : TRUE',
-      [
-        "Line 5, column 9 to line 5, column 62 in M",
-        "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 62 in M",
-        "Line 5, column 29 to line 5, column 54 in M",
-        "Line 5, column 29 to line 5, column 49 in M",
-        "Line 5, column 36 to line 5, column 49 in M",
-        "Line 5, column 41 to line 5, column 48 in M",
-      ],
-    ],
-    [
-      'x\' = x /\\ \\A e \\in (SUBSET ({1} \\X {1, "a"}) \\ {}) : TRUE',
+      'x\' = x /\\ \\A e \\in ((SUBSET SUBSET {1, "a"}) \\ {}) : TRUE',
       [
         "Line 5, column 9 to line 5, column 65 in M",
         "Line 5, column 9 to line 5, column 14 in M",
         "Line 5, column 19 to line 5, column 65 in M",
         "Line 5, column 29 to line 5, column 57 in M",
-        "Line 5, column 29 to line 5, column 52 in M",
+        "Line 5, column 30 to line 5, column 51 in M",
         "Line 5, column 37 to line 5, column 51 in M",
         "Line 5, column 44 to line 5, column 51 in M",
       ],
     ],
     [
-      'x\' = x /\\ \\A e \\in (SUBSET [{1} -> {1, "a"}] \\ {}) : TRUE',
+      'x\' = x /\\ \\A e \\in ((SUBSET [a : {1, "a"}]) \\ {}) : TRUE',
       [
-        "Line 5, column 9 to line 5, column 65 in M",
+        "Line 5, column 9 to line 5, column 64 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 65 in M",
-        "Line 5, column 29 to line 5, column 57 in M",
-        "Line 5, column 29 to line 5, column 52 in M",
-        "Line 5, column 36 to line 5, column 52 in M",
-        "Line 5, column 44 to line 5, column 51 in M",
-      ],
-    ],
-    [
-      'x\' \\in (SUBSET SUBSET {1, "a"} \\cup {})',
-      [
-        "Line 5, column 9 to line 5, column 47 in M",
-        "Line 5, column 17 to line 5, column 46 in M",
-        "Line 5, column 24 to line 5, column 38 in M",
-        "Line 5, column 31 to line 5, column 38 in M",
-      ],
-    ],
-    [
-      'x\' = x /\\ \\A e \\in (SUBSET [a : SUBSET {1, "a"}] \\ {}) : TRUE',
-      [
-        "Line 5, column 9 to line 5, column 69 in M",
-        "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 69 in M",
-        "Line 5, column 29 to line 5, column 61 in M",
+        "Line 5, column 19 to line 5, column 64 in M",
         "Line 5, column 29 to line 5, column 56 in M",
-        "Line 5, column 36 to line 5, column 56 in M",
-        "Line 5, column 41 to line 5, column 55 in M",
-        "Line 5, column 48 to line 5, column 55 in M",
+        "Line 5, column 30 to line 5, column 50 in M",
+        "Line 5, column 37 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 49 in M",
+      ],
+    ],
+    [
+      'x\' = x /\\ \\A e \\in ((SUBSET ({1} \\X {1, "a"})) \\ {}) : TRUE',
+      [
+        "Line 5, column 9 to line 5, column 67 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 67 in M",
+        "Line 5, column 29 to line 5, column 59 in M",
+        "Line 5, column 30 to line 5, column 53 in M",
+        "Line 5, column 38 to line 5, column 52 in M",
+        "Line 5, column 45 to line 5, column 52 in M",
+      ],
+    ],
+    [
+      'x\' = x /\\ \\A e \\in ((SUBSET [{1} -> {1, "a"}]) \\ {}) : TRUE',
+      [
+        "Line 5, column 9 to line 5, column 67 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 67 in M",
+        "Line 5, column 29 to line 5, column 59 in M",
+        "Line 5, column 30 to line 5, column 53 in M",
+        "Line 5, column 37 to line 5, column 53 in M",
+        "Line 5, column 45 to line 5, column 52 in M",
+      ],
+    ],
+    [
+      'x\' \\in ((SUBSET SUBSET {1, "a"}) \\cup {})',
+      [
+        "Line 5, column 9 to line 5, column 49 in M",
+        "Line 5, column 17 to line 5, column 48 in M",
+        "Line 5, column 25 to line 5, column 39 in M",
+        "Line 5, column 32 to line 5, column 39 in M",
+      ],
+    ],
+    [
+      'x\' = x /\\ \\A e \\in ((SUBSET [a : SUBSET {1, "a"}]) \\ {}) : TRUE',
+      [
+        "Line 5, column 9 to line 5, column 71 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 71 in M",
+        "Line 5, column 29 to line 5, column 63 in M",
+        "Line 5, column 30 to line 5, column 57 in M",
+        "Line 5, column 37 to line 5, column 57 in M",
+        "Line 5, column 42 to line 5, column 56 in M",
+        "Line 5, column 49 to line 5, column 56 in M",
       ],
     ],
   ])("frames the sets that TLC's size() sizes for SUBSET S: %s", async (next, callStack) => {
@@ -5826,13 +6001,13 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      "x' = x /\\ \\A e \\in (SUBSET (0..2147483647) \\ {}) : TRUE",
+      "x' = x /\\ \\A e \\in ((SUBSET (0..2147483647)) \\ {}) : TRUE",
       [
-        "Line 5, column 9 to line 5, column 63 in M",
+        "Line 5, column 9 to line 5, column 65 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 63 in M",
-        "Line 5, column 29 to line 5, column 55 in M",
-        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 19 to line 5, column 65 in M",
+        "Line 5, column 29 to line 5, column 57 in M",
+        "Line 5, column 30 to line 5, column 51 in M",
       ],
     ],
   ])(
@@ -6214,7 +6389,7 @@ describe("evaluation errors match TLC", () => {
   it.each([
     [
       "x' = x /\\ <<0, 1>> \\in [a : ([a : 0..x, b : Nat] \\cap [{x} -> {}])]",
-      "Attempted to check if non-record\n<<0, 1>>\nis in the set of records:\n[a: [a: 0..0, b: Nat] \\cap {}]",
+      "Attempted to check if non-record\n<<0, 1>>\nis in the set of records:\n[a: ([a: 0..0, b: Nat]) \\cap ({})]",
       [
         "Line 5, column 9 to line 5, column 75 in M",
         "Line 5, column 9 to line 5, column 14 in M",
@@ -6224,7 +6399,7 @@ describe("evaluation errors match TLC", () => {
     ],
     [
       'x\' = x /\\ <<1, x>> \\notin SUBSET ([a : {"a", "b"}, b : {"a", "b"}] \\ {x, 1})',
-      'Attempted to check if the non-enumerable value\n<<1, 0>>\nis element of\nSUBSET {[a |-> "a", b |-> "a"], [a |-> "a", b |-> "b"], [a |-> "b", b |-> "a"], [a |-> "b", b |-> "b"]} \\ {0, 1}',
+      'Attempted to check if the non-enumerable value\n<<1, 0>>\nis element of\nSUBSET (({[a |-> "a", b |-> "a"], [a |-> "a", b |-> "b"], [a |-> "b", b |-> "a"], [a |-> "b", b |-> "b"]}) \\ ({0, 1}))',
       [
         "Line 5, column 9 to line 5, column 84 in M",
         "Line 5, column 9 to line 5, column 14 in M",
@@ -6273,27 +6448,27 @@ describe("evaluation errors match TLC", () => {
       ],
     ],
     [
-      "x' = x /\\ [a : (SUBSET {x} \\ [a : {1, 2}, b : {1}])] # [{1} -> {1}]",
+      "x' = x /\\ [a : ((SUBSET {x}) \\ [a : {1, 2}, b : {1}])] # [{1} -> {1}]",
       NON_RECORD_REASON,
       [
-        "Line 5, column 9 to line 5, column 75 in M",
+        "Line 5, column 9 to line 5, column 77 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 75 in M",
-        "Line 5, column 19 to line 5, column 60 in M",
-        "Line 5, column 25 to line 5, column 58 in M",
-        "Line 5, column 38 to line 5, column 58 in M",
+        "Line 5, column 19 to line 5, column 77 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 25 to line 5, column 60 in M",
+        "Line 5, column 40 to line 5, column 60 in M",
       ],
     ],
     [
-      "x' = x /\\ \\E e \\in [a : (SUBSET {x} \\ [a : {1, 2}, b : {1}])] : TRUE",
+      "x' = x /\\ \\E e \\in [a : ((SUBSET {x}) \\ [a : {1, 2}, b : {1}])] : TRUE",
       NON_RECORD_REASON,
       [
-        "Line 5, column 9 to line 5, column 76 in M",
+        "Line 5, column 9 to line 5, column 78 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 76 in M",
-        "Line 5, column 28 to line 5, column 69 in M",
-        "Line 5, column 34 to line 5, column 67 in M",
-        "Line 5, column 47 to line 5, column 67 in M",
+        "Line 5, column 19 to line 5, column 78 in M",
+        "Line 5, column 28 to line 5, column 71 in M",
+        "Line 5, column 34 to line 5, column 69 in M",
+        "Line 5, column 49 to line 5, column 69 in M",
       ],
     ],
   ])(
@@ -6889,7 +7064,7 @@ describe("evaluation errors match TLC", () => {
 
   it("streams S into UNION S past -maxSetSize, as TLC's UnionValue does", async () => {
     const result = await checkSetBound(
-      "x' = Cardinality(UNION (SUBSET {1} \\cup (SUBSET {2} \\cup (SUBSET {1} \\cup (SUBSET {2} \\cup (SUBSET {1} \\cup SUBSET {2}))))))",
+      "x' = Cardinality(UNION ((SUBSET {1}) \\cup ((SUBSET {2}) \\cup ((SUBSET {1}) \\cup ((SUBSET {2}) \\cup ((SUBSET {1}) \\cup SUBSET {2}))))))",
       "TRUE",
     );
     expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
@@ -6901,17 +7076,17 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
-      "x' = x /\\ {UNION (SUBSET (1..3) \\cup SUBSET (1..3))} # {0}",
+      "x' = x /\\ {UNION ((SUBSET (1..3)) \\cup SUBSET (1..3))} # {0}",
       [
-        "Line 5, column 9 to line 5, column 66 in M",
+        "Line 5, column 9 to line 5, column 68 in M",
         "Line 5, column 9 to line 5, column 14 in M",
-        "Line 5, column 19 to line 5, column 66 in M",
-        "Line 5, column 19 to line 5, column 60 in M",
-        "Line 5, column 20 to line 5, column 59 in M",
+        "Line 5, column 19 to line 5, column 68 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 20 to line 5, column 61 in M",
       ],
       "Attempted to construct a set with too many elements (>10).",
     ],
-    ["x' = x /\\ \\A e \\in UNION (SUBSET (1..3) \\cup SUBSET (1..3)) : TRUE", [], undefined],
+    ["x' = x /\\ \\A e \\in UNION ((SUBSET (1..3)) \\cup SUBSET (1..3)) : TRUE", [], undefined],
   ])(
     "fails UNION S past -maxSetSize as TLC's UnionValue collects it: %s",
     async (next, callStack, reason) => {

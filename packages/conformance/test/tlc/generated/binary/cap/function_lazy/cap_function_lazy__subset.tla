@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_function_lazy__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([x \in Nat |-> x]) \cap (SUBSET {1, 2}))
+Test == PrintT(([x \in Nat |-> x]) \cap ((SUBSET {1, 2})))
 ====
 
 (*--- recorded

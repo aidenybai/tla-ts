@@ -184,14 +184,10 @@ export const solveAssuming = (
 export const getVerdict = (result: number): Verdict =>
   result === L_FALSE ? "unsat" : result === L_TRUE ? "sat" : "unknown";
 
-const rethrow = (error: SmtParseError) => {
-  throw error;
-};
-
 export const checkSmt = (
   text: string,
   options: DecideOptions,
-  report: (error: SmtParseError) => void = rethrow,
+  report?: (error: SmtParseError) => void,
 ): SmtCheck => {
   const manager = new AstManager(
     new ResourceLimit(Date.now() + options.timeLimitMs, options.signal),
@@ -223,7 +219,7 @@ export const checkSmt = (
 export const decideSmt = (
   text: string,
   options: DecideOptions,
-  report: (error: SmtParseError) => void = rethrow,
+  report?: (error: SmtParseError) => void,
 ): Verdict => {
   try {
     return checkSmt(text, options, report).verdict;

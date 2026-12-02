@@ -32,6 +32,7 @@ import { Rational } from "../rational";
 import { type Enode, NULL_THEORY_VAR } from "./egraph";
 import type { EufSolver } from "./euf-solver";
 import { ThSolver } from "./th-solver";
+import { getPresent } from "../../../../get-present";
 
 export interface ArithBound {
   readonly lit: number;
@@ -435,7 +436,7 @@ export abstract class ArithInternalize extends ThSolver {
       value = Rational.zero;
       if (op === OP_LT || op === OP_GT) lit ^= 1;
     }
-    const node = this.expr2enode(atom) as Enode;
+    const node = getPresent(this.expr2enode(atom));
     const atomVar = this.mkVar(node);
     this.ctx.egraph.addThVar(node, atomVar, this.id);
     this.ctx.egraph.setCgcEnabled(node, false);

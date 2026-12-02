@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09087 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> Len(<<Head(<<1, 2>>), Head(<<3, 1, 2>>)>>), b |-> [[a |-> (7 + 0), b |-> ([a |-> 1] \in SUBSET {1})] EXCEPT !.a = @ + ([<<3, 1, 2>> EXCEPT ![1] = 2] * Len(<<3, 1, 2>>))]])
+Test == PrintT([a |-> Len(<<Head(<<1, 2>>), Head(<<3, 1, 2>>)>>), b |-> [[a |-> (7 + 0), b |-> ([a |-> 1] \in (SUBSET {1}))] EXCEPT !.a = @ + ([<<3, 1, 2>> EXCEPT ![1] = 2] * Len(<<3, 1, 2>>))]])
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01830 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((-LET b2897 == (LET b2898 == 7 IN 1 \div ([a |-> 1]).a) IN (CHOOSE b2899 \in (Nat \cup SUBSET {1}) : (<<1, 2>> = [x \in 1..2 |-> x]))))
+Test == PrintT((-LET b2897 == (LET b2898 == 7 IN 1 \div ([a |-> 1]).a) IN (CHOOSE b2899 \in (Nat \cup (SUBSET {1})) : (<<1, 2>> = [x \in 1..2 |-> x]))))
 ====
 
 (*--- recorded

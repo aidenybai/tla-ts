@@ -130,7 +130,7 @@ export class Fpa2BvRewriter extends RewriterTpl {
     const index = manager.values[variable];
     const sort = manager.sorts[variable];
     if (index >= this.numBindings || !this.isFloat(sort)) return -1;
-    return manager.withTemporaries(() => {
+    return manager.withTemporary(() => {
       if (manager.isRmSort(sort))
         return this.converter.mkBv2Rm(manager.mkVar(index, manager.mkBvSort(3)));
       const ebits = manager.getEbits(sort);
@@ -156,7 +156,7 @@ export class Fpa2BvRewriter extends RewriterTpl {
       (this.containsFloats(info.range) ||
         info.domain.some((domain) => this.containsFloats(domain)));
     if (info.family !== FAMILY_FPA && !isFloatUf && !this.isFloatBasic(info.op, args)) return -1;
-    return manager.withTemporaries(() => this.reduceFloat(decl, args, sort));
+    return manager.withTemporary(() => this.reduceFloat(decl, args, sort));
   }
 
   private containsFloats(sort: number): boolean {
@@ -329,7 +329,7 @@ export class Fpa2BvRewriter extends RewriterTpl {
       return result;
     }
     const converted = this.rewrite(expr);
-    const result = manager.withTemporaries(() => {
+    const result = manager.withTemporary(() => {
       if (manager.isRmSort(sort)) {
         const bvRm = theoryRewriter.rewrite(manager.getArg(converted, 0));
         manager.releaseLater(bvRm);

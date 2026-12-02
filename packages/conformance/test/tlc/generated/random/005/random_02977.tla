@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02977 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT({(CHOOSE b4726 \in {(-1 - 2), ([a |-> 1]).a} : ((\A b4727 \in 2..1 : TRUE) /\ (FALSE <=> TRUE))), Cardinality((UNION {SUBSET {1}, 1..3} \cup {b4728 : b4728 \in SUBSET {1}}))})
+Test == PrintT({(CHOOSE b4726 \in {(-1 - 2), ([a |-> 1]).a} : ((\A b4727 \in 2..1 : TRUE) /\ (FALSE <=> TRUE))), Cardinality(((UNION {(SUBSET {1}), 1..3}) \cup {b4728 : b4728 \in (SUBSET {1})}))})
 ====
 
 (*--- recorded

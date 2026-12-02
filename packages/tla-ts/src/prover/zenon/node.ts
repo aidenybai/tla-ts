@@ -297,3 +297,13 @@ export const getQueueHead = (queue: Queue) =>
   (queue.eqBack && last(queue.eqBack)) ??
   queue.instFront?.head ??
   (queue.instBack && last(queue.instBack));
+
+export const makeNode = (
+  conclusions: Expr[],
+  rule: Rule,
+  priority: Priority,
+  goalness: number,
+  branches: Expr[][],
+): Node => ({ conclusions, rule, priority, goalness, branches });
+
+export const insertAll = (queue: Queue, nodes: Node[]) => nodes.reduce(insertNode, queue);

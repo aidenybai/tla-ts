@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE cap_subset__set_empty ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SUBSET {1, 2}) \cap ({}))
+Test == PrintT(((SUBSET {1, 2})) \cap ({}))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| {}"
+  transcript: '| {}'
 ---*)

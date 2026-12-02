@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_07561 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((DOMAIN ((7 :> 2147483647) @@ [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 0]) \cap SortSeq(Tail((<<1>> @@ <<5, 6>>)), LAMBDA p, q : p < q)))
+Test == PrintT(((DOMAIN ((7 :> 2147483647) @@ [[x \in Nat |-> x + 1] EXCEPT ![2147483647] = 0])) \cap SortSeq(Tail((<<1>> @@ <<5, 6>>)), LAMBDA p, q : p < q)))
 ====
 
 (*--- recorded

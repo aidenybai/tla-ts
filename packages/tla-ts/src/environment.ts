@@ -17,6 +17,7 @@ import {
 } from "./ast";
 import type { ModuleOperator } from "./check";
 import type { ModelConfig } from "./config";
+import { generateEvaluator, generateOperator } from "./codegen";
 import { applyConfig, createScopedOverrides, type CopySource } from "./environment-config";
 import type { FileSystem } from "./json";
 import {
@@ -44,6 +45,7 @@ import {
   type StartupModule,
   type StartupSubstitute,
 } from "./evaluate";
+import { getIsCodeGenerationAllowed } from "./codegen";
 import {
   createInstanceArguments,
   createInstantiation,
@@ -109,6 +111,7 @@ import {
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
+import { compileEnabled, holdsComposition } from "./successors";
 import { getStandardModule, getStandardRange, STANDARD_LEVELS } from "./standard-definitions";
 import {
   createModuleSubexpressions,
@@ -136,6 +139,7 @@ import {
   isReevaluationShown,
   isWideDefinition,
   type BaseFacts,
+  type LetOwners,
   type PreparedFacts,
 } from "./dependencies";
 import { resolveSynonym } from "./tlc/jar-data";
@@ -170,6 +174,7 @@ interface EnvironmentOptions {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
   systemProperties?: ReadonlyMap<string, string>;
+  environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
   isCovered?: boolean;
   base?: EnvironmentBase;
@@ -423,6 +428,7 @@ export const createEnvironment = (
   const preparedTexts = [...(base?.preparedTexts ?? [])];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFacts = new Map<Definition, PreparedFacts>();
+  const letOwners = new Set<LetOwners>();
   const narrowDefinitions = new Set<Definition>(base?.narrowDefinitions);
   const theorems = new Map<string, SourceRange>(base?.theorems);
   const unlinkedDefinitions = new Map<string, () => void>();
@@ -448,6 +454,7 @@ export const createEnvironment = (
     instanceReferences: new WeakMap(),
     instanceArguments: new WeakSet(),
     instanceOperators: new WeakSet(),
+    declaredArities: new WeakMap(),
   };
   const instanceParams = new Set<OperatorParam>();
   const substitutedNames = new Set(
@@ -636,12 +643,11 @@ export const createEnvironment = (
     if (cached) return cached;
     const operators = getStandardOperators(name, options.print, runtime, options.files);
     if (!operators) return undefined;
-    STANDARD_DEPENDENCIES.get(name)?.forEach(addStandardModule);
+    for (const dependency of STANDARD_DEPENDENCIES.get(name) ?? []) addStandardModule(dependency);
     const exported: Symbols = new Map();
     for (const extended of STANDARD_EXTENDS.get(name) ?? [])
-      addStandardModule(extended)?.forEach((symbol, symbolName) =>
-        exported.set(symbolName, symbol),
-      );
+      for (const [symbolName, symbol] of addStandardModule(extended) ?? [])
+        exported.set(symbolName, symbol);
     for (const operator of operators) {
       builtins.set(operator.name, operator);
       exported.set(operator.name, {
@@ -649,7 +655,9 @@ export const createEnvironment = (
         arity: operator.arity,
         params: STANDARD_LEVELS.get(operator.name)?.formals.map((formal) => formal.arity),
         kind: "Definition",
-        range: getStandardRange(name, operator.name) ?? exported.get(operator.name)?.range,
+        range:
+          getStandardRange(name, operator.name, runtime.version) ??
+          exported.get(operator.name)?.range,
       });
     }
     standardExports.set(name, exported);
@@ -673,13 +681,16 @@ export const createEnvironment = (
     return symbols;
   };
 
-  const rejectLiterals = (expressions: Expression[], scope: ReadonlyMap<string, Module>): void =>
-    expressions.forEach((expression) => {
+  const rejectLiterals = (expressions: Expression[], scope: ReadonlyMap<string, Module>): void => {
+    for (const expression of expressions) {
       if (expression.kind === "Decimal") throw createRealNumberError(expression);
       if (expression.kind === "Number" && !isTlcInteger(expression.value)) {
         throw createBigNumberError(expression);
       }
-      if (expression.kind !== "Let") return rejectLiterals(getConstantChildren(expression), scope);
+      if (expression.kind !== "Let") {
+        rejectLiterals(getConstantChildren(expression), scope);
+        continue;
+      }
       rejectDefinitionLiterals(
         getConstantOrder(
           expression.definitions,
@@ -690,23 +701,28 @@ export const createEnvironment = (
         false,
       );
       rejectLiterals([expression.body], scope);
-    });
+    }
+  };
   const rejectDefinitionLiterals = (
     units: (Definition | Instance)[],
     scope: ReadonlyMap<string, Module>,
     isInstanced: boolean,
-  ): void =>
-    units.forEach((unit) => {
-      if (isInstanced && unit.isLocal) return;
-      if (unit.kind !== "Instance") return rejectLiterals([getOpDefBody(unit)], scope);
-      if (!order.hasInstancedDefinition(unit.module)) return;
+  ): void => {
+    for (const unit of units) {
+      if (isInstanced && unit.isLocal) continue;
+      if (unit.kind !== "Instance") {
+        rejectLiterals([getOpDefBody(unit)], scope);
+        continue;
+      }
+      if (!order.hasInstancedDefinition(unit.module)) continue;
       rejectLiterals(
         unit.substitutions.map((substitution) => substitution.expression),
         scope,
       );
       const instanced = scope.get(unit.module);
       if (instanced) rejectInstancedLiterals(instanced, scope);
-    });
+    }
+  };
   const rejectInstancedLiterals = (
     module: Module,
     enclosing: ReadonlyMap<string, Module>,
@@ -879,7 +895,7 @@ export const createEnvironment = (
     };
     const isAnnotated =
       ANNOTATED_OVERRIDE_MODULES.has(name) || options.overriddenModules?.has(name) === true;
-    getJavaOverrides(
+    for (const operator of getJavaOverrides(
       name,
       options.print,
       runtime,
@@ -887,15 +903,16 @@ export const createEnvironment = (
       evaluateReplaced,
       () => order.getDeclarationOrder("variable"),
       options.overriddenModules,
-    )?.forEach((operator) => {
+      options.environmentVariables ?? new Map(),
+    ) ?? []) {
       const symbol = linked.visible.get(operator.name);
-      if (symbol?.kind !== "Definition") return;
-      if (symbol.arity !== operator.arity && isAnnotated) return;
+      if (symbol?.kind !== "Definition") continue;
+      if (symbol.arity !== operator.arity && isAnnotated) continue;
       const definition = definitions.get(symbol.key);
       if (definition) replacedDefinitions.set(symbol.key, definition);
       builtins.set(symbol.key, operator);
       definitions.delete(symbol.key);
-    });
+    }
   };
 
   const linkSource = (name: string, importer: string, isHidden: boolean) => {
@@ -1730,12 +1747,12 @@ export const createEnvironment = (
         firstDeclarations.set(declaration.name, declaration);
       }
     }
-    declarations
-      .filter(
-        (declaration) =>
-          !bound.has(declaration.name) && firstDeclarations.get(declaration.name) === declaration,
-      )
-      .forEach((declaration) => exported.set(declaration.name, getDeclarationSymbol(declaration)));
+    for (const declaration of declarations.filter(
+      (innerDeclaration) =>
+        !bound.has(innerDeclaration.name) &&
+        firstDeclarations.get(innerDeclaration.name) === innerDeclaration,
+    ))
+      exported.set(declaration.name, getDeclarationSymbol(declaration));
     const recursiveDeclarations = parsed.units.flatMap((item) =>
       item.kind === "Recursive" ? item.declarations : [],
     );
@@ -2103,13 +2120,10 @@ export const createEnvironment = (
       for (const item of plainLeading) narrowDefinitions.add(item);
     const isLinkedAsIs = isAccepted || plainLevels !== undefined;
     const module = isLinkedAsIs ? parsed : subexpressions.resolve();
-    parsed.theorems
+    for (const instance of parsed.theorems
       .flatMap((theorem) => getProofInstances(theorem.proof))
-      .filter((instance) => !getVisibleModules().has(instance.module))
-      .forEach(
-        (instance) =>
-          getStandardSymbols(instance.module) ?? getLinkedModule(instance.module, parsed.name),
-      );
+      .filter((innerInstance) => !getVisibleModules().has(innerInstance.module)))
+      if (!getStandardSymbols(instance.module)) getLinkedModule(instance.module, parsed.name);
     const unit = getUnit(module);
     const resolved = isLinkedAsIs
       ? {
@@ -2130,6 +2144,7 @@ export const createEnvironment = (
     const acceptedLevels = accepted?.levels ?? plainLevels;
     if (accepted) preparedTexts.push(accepted.text);
     if (accepted?.values) preparedValues.push(accepted.values);
+    if (accepted?.letOwners) letOwners.add(accepted.letOwners);
     const acceptedFacts = accepted?.facts;
     if (acceptedFacts) {
       for (const definition of module.definitions) {
@@ -2285,9 +2300,8 @@ export const createEnvironment = (
   };
 
   const linkBase = (ownModule: string): LinkedBase => {
-    root.extends
-      .filter((name) => name !== ownModule)
-      .forEach((name) => getStandardSymbols(name) ?? getLinkedModule(name, root.name));
+    for (const name of root.extends.filter((innerName) => innerName !== ownModule))
+      if (!getStandardSymbols(name)) getLinkedModule(name, root.name);
     const isAccepted =
       [...linkedModules.values()].every(
         (linked) => acceptedModules.has(linked.module) && linked.module.instances.length === 0,
@@ -2477,10 +2491,10 @@ export const createEnvironment = (
   const substitutions = applied.substitutions;
 
   if (traceFile !== undefined) {
-    builtins.forEach((builtin, name) => {
+    for (const [name, builtin] of builtins) {
       const replacement = getTraceSpecArithmetic(builtin);
       if (replacement) builtins.set(name, replacement);
-    });
+    }
   }
 
   const variableIndex = getVariableIndex(
@@ -2504,6 +2518,7 @@ export const createEnvironment = (
     preparedFacts,
     options.base?.facts,
     linkedBase && [...new Set(linkedBase.definitions.values())],
+    [...letOwners],
   );
   const runtimeVariables = RUNTIME_VARIABLES.filter((name) => builtins.has(name));
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
@@ -2525,6 +2540,7 @@ export const createEnvironment = (
   });
   const environment: Environment = {
     runtime,
+    compiler: { generateEvaluator, generateOperator, compileEnabled, holdsComposition },
     definitions,
     theorems,
     rootKeys,
@@ -2571,13 +2587,18 @@ export const createEnvironment = (
     instances: instanceLevels.instances,
     recursiveSections,
     runtimeModules: new Set(options.preparedModules?.map((prepared) => prepared.name)),
+    definitionThunks: new WeakSet(),
+    recursiveLetBodies: new WeakSet(),
+    keptLazyExpressions: new WeakSet(),
+    unchangedWrappers: new WeakMap(),
+    isCodeGenerationAllowed: getIsCodeGenerationAllowed(),
   };
-  preparedValues.forEach((values) => {
+  for (const values of preparedValues) {
     for (const [definition, value] of values) {
       const id = facts.ids.get(definition);
       if (id !== undefined) environment.startupValues[id] = value;
     }
-  });
+  }
   const getSubstitute = (key: string) => {
     const target = substitutions.get(key);
     const definition = target === undefined ? undefined : definitions.get(target);

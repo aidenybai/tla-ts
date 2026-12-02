@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05016 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([[a |-> IF ({} = Nat) THEN (-0) ELSE (2147483647 = -1), b |-> ((SUBSET {1} \cup SUBSET {1}) \subseteq UNION {<<3, 1, 2>>, 2..1})] EXCEPT !.a = ((-(1 % 7)) - ((-0) % ([a |-> 1]).a))])
+Test == PrintT([[a |-> IF ({} = Nat) THEN (-0) ELSE (2147483647 = -1), b |-> (((SUBSET {1}) \cup (SUBSET {1})) \subseteq (UNION {<<3, 1, 2>>, 2..1}))] EXCEPT !.a = ((-(1 % 7)) - ((-0) % ([a |-> 1]).a))])
 ====
 
 (*--- recorded

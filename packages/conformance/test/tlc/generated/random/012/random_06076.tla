@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_06076 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((\A b9360 \in (((CHOOSE b9361 \in {} : FALSE) .. Len(<<>>)) \cup (UNION {Nat, 2..1} \ {0, 1})) : ((\E b9362 \in (2..1 \ 2..1) : ({1, 2} \subseteq 2..1)) => ((2..1 \ {x \in 1..3 : x > 1}) = (1 .. b9360)))))
+Test == PrintT((\A b9360 \in (((CHOOSE b9361 \in {} : FALSE) .. Len(<<>>)) \cup ((UNION {Nat, 2..1}) \ {0, 1})) : ((\E b9362 \in (2..1 \ 2..1) : ({1, 2} \subseteq 2..1)) => ((2..1 \ {x \in 1..3 : x > 1}) = (1 .. b9360)))))
 ====
 
 (*--- recorded

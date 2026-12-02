@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09808 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(<<([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = Head(<<1>>)]).a, LET b15220 == ([[a |-> 1] EXCEPT !.a = @ + 0])[(-0)] IN LET b15221 == (SUBSET {1})[b15220] IN (3 \div 1)>>)
+Test == PrintT(<<([(CHOOSE r \in [a : 2..1] : TRUE) EXCEPT !.a = Head(<<1>>)]).a, LET b15220 == ([[a |-> 1] EXCEPT !.a = @ + 0])[(-0)] IN LET b15221 == ((SUBSET {1}))[b15220] IN (3 \div 1)>>)
 ====
 
 (*--- recorded

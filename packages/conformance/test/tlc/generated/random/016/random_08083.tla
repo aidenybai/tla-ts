@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08083 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> (CASE ([a |-> 1, b |-> TRUE] = [a |-> 1]) -> (7 - 7) [] OTHER -> (-2147483647) \div Cardinality((SUBSET {1} \ SUBSET {1}))), b |-> (SelectSeq(<<3, 3>>, LAMBDA e : e > 0) = {CASE FALSE -> 0 [] OTHER -> 7, Len(<<1>>)})])
+Test == PrintT([a |-> (CASE ([a |-> 1, b |-> TRUE] = [a |-> 1]) -> (7 - 7) [] OTHER -> (-2147483647) \div Cardinality(((SUBSET {1}) \ (SUBSET {1})))), b |-> (SelectSeq(<<3, 3>>, LAMBDA e : e > 0) = {CASE FALSE -> 0 [] OTHER -> 7, Len(<<1>>)})])
 ====
 
 (*--- recorded

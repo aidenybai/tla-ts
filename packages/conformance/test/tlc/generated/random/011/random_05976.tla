@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05976 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((~(\A b9209 \in (Nat \cup {1, 2}) : (\A b9210 \in SUBSET {1} : FALSE))) /\ ([a |-> (0 % 7), b |-> ({2, 1, 3} = {1, 2})] = (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
+Test == PrintT(((~(\A b9209 \in (Nat \cup {1, 2}) : (\A b9210 \in (SUBSET {1}) : FALSE))) /\ ([a |-> (0 % 7), b |-> ({2, 1, 3} = {1, 2})] = (CHOOSE r \in [a : {2, 1, 3}] : TRUE))))
 ====
 
 (*--- recorded

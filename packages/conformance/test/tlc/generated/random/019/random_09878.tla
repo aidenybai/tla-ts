@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09878 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + b15352] : b15352 \in ({2, 1, 3} \cup {})}, ({b15353 : b15353 \in SUBSET {1}} \cup ({1} \cap 7))} \subseteq UNION {(DOMAIN <<5, 6>> \ {2, 2}), UNION {(7 .. 2147483647), (0 .. 3)}}))
+Test == PrintT(((UNION {{[[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + b15352] : b15352 \in ({2, 1, 3} \cup {})}, ({b15353 : b15353 \in (SUBSET {1})} \cup ({1} \cap 7))}) \subseteq (UNION {((DOMAIN <<5, 6>>) \ {2, 2}), (UNION {(7 .. 2147483647), (0 .. 3)})})))
 ====
 
 (*--- recorded

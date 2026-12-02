@@ -295,7 +295,7 @@ ASSUME PrintT(<<
 >>)`;
 
 describe("runs JS.tla's native operators as their TLA+ does", () => {
-  it("reads identifiers as the TLA+ does", { timeout: 180_000 }, async () => {
+  it("reads identifiers as the TLA+ does", async () => {
     const expected = await getPrinted("JS", IDENTIFIER_VALUES);
     expect(expected[0]).toBe("success");
     expect(await getPrinted("ESRuntime", IDENTIFIER_VALUES)).toEqual(expected);
@@ -319,7 +319,7 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
     },
   );
 
-  it("gets a namespace's exports as the TLA+ does", { timeout: 180_000 }, async () => {
+  it("gets a namespace's exports as the TLA+ does", async () => {
     const expected = await getPrinted("JS", NAMESPACE_GETS);
     expect(expected[0]).toBe("success");
     expect(await getPrinted("ESRuntime", NAMESPACE_GETS)).toEqual(expected);
@@ -339,7 +339,7 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
     },
   );
 
-  it("gives the values the TLA+ gives", { timeout: 300_000 }, async () => {
+  it("gives the values the TLA+ gives", async () => {
     const checks = getChecks();
     expect(await getOutcomes(checks)).toEqual(checks.map(() => "TRUE"));
   });
@@ -368,17 +368,13 @@ describe("runs JS.tla's native operators as their TLA+ does", () => {
     expect(await getPrinted("ESRuntime", body)).toEqual(expected);
   });
 
-  it(
-    "fails as the TLA+ fails on a global's value where Absent is a number",
-    { timeout: 180_000 },
-    async () => {
-      const body = `${BINDING_STATE}\nASSUME PrintT(GetBindingValue(State, 1, Name(1), FALSE))`;
-      const config = "CONSTANTS None = None\nEmpty = Empty\nAbsent = 9\n";
-      const expected = await getPrinted("JS", body, config);
-      expect(expected[1]).toBeDefined();
-      expect(await getPrinted("ESRuntime", body, config)).toEqual(expected);
-    },
-  );
+  it("fails as the TLA+ fails on a global's value where Absent is a number", async () => {
+    const body = `${BINDING_STATE}\nASSUME PrintT(GetBindingValue(State, 1, Name(1), FALSE))`;
+    const config = "CONSTANTS None = None\nEmpty = Empty\nAbsent = 9\n";
+    const expected = await getPrinted("JS", body, config);
+    expect(expected[1]).toBeDefined();
+    expect(await getPrinted("ESRuntime", body, config)).toEqual(expected);
+  });
 
   it.each([
     ["the CONSTANTS the configuration gives", CONFIG],

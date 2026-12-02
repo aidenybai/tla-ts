@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01023 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([b1649 \in {Len([<<1, 2>> EXCEPT ![1] = b1650]) : b1650 \in (UNION {{x \in 1..3 : x > 1}, SUBSET {1}} \cup [[a |-> 1, b |-> TRUE] EXCEPT !.a = 1])} |-> ((IF FALSE THEN 7 ELSE b1649 * (CHOOSE f \in [{2, 1, 3} -> {1, 2} \ {1}] : TRUE)) + Head(Tail(<<3, 1, 2>>)))])
+Test == PrintT([b1649 \in {Len([<<1, 2>> EXCEPT ![1] = b1650]) : b1650 \in ((UNION {{x \in 1..3 : x > 1}, (SUBSET {1})}) \cup [[a |-> 1, b |-> TRUE] EXCEPT !.a = 1])} |-> ((IF FALSE THEN 7 ELSE b1649 * (CHOOSE f \in [{2, 1, 3} -> {1, 2} \ {1}] : TRUE)) + Head(Tail(<<3, 1, 2>>)))])
 ====
 
 (*--- recorded

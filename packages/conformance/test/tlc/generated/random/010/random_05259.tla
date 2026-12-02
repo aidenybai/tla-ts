@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05259 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> ((Len(<<>>) * IF FALSE THEN 1 ELSE 7) \div ([b8142 \in {2, 1, 3} |-> 0])[Cardinality({1})]), b |-> (SortSeq(SubSeq(<<1>>, 7, -1), LAMBDA p, q : p < q) = [b8143 \in UNION {<<1>>, {1, 2}} |-> CASE FALSE -> 1 [] OTHER -> b8143])])
+Test == PrintT([a |-> ((Len(<<>>) * IF FALSE THEN 1 ELSE 7) \div ([b8142 \in {2, 1, 3} |-> 0])[Cardinality({1})]), b |-> (SortSeq(SubSeq(<<1>>, 7, -1), LAMBDA p, q : p < q) = [b8143 \in (UNION {<<1>>, {1, 2}}) |-> CASE FALSE -> 1 [] OTHER -> b8143])])
 ====
 
 (*--- recorded

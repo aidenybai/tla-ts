@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_02809 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((Cardinality({1}) + (TRUE \/ TRUE)) .. ((2 \div (1 :> 2)) * Len(<<1, 2>>))), (({-1, 2} \cap (SUBSET {1} \cap SUBSET {1})) \cap {b4460 \in {b4461 : b4461 \in SUBSET {1}} : (TRUE <=> FALSE)})})
+Test == PrintT((UNION {((Cardinality({1}) + (TRUE \/ TRUE)) .. ((2 \div (1 :> 2)) * Len(<<1, 2>>))), (({-1, 2} \cap ((SUBSET {1}) \cap (SUBSET {1}))) \cap {b4460 \in {b4461 : b4461 \in (SUBSET {1})} : (TRUE <=> FALSE)})}))
 ====
 
 (*--- recorded

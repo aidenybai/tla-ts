@@ -1,4 +1,4 @@
-import { CHECK_MODEL_RESTART, CHECK_MODEL_SAT, CHECK_MODEL_UNKNOWN, type Context } from "./context";
+import type { Context } from "./context";
 import { FC_CONTINUE, FC_DONE } from "./theory";
 import { Mam } from "./e-matching";
 import type { Enode } from "./enode";
@@ -7,6 +7,10 @@ import { ModelChecker } from "./model-checker";
 import { ModelFinder } from "./model-finder";
 import type { ProtoModel } from "./proto-model";
 import { QiQueue } from "./qi-queue";
+
+export const CHECK_MODEL_SAT = 0;
+export const CHECK_MODEL_UNKNOWN = 1;
+export const CHECK_MODEL_RESTART = 2;
 
 const QI_MAX_LAZY_MULTIPATTERN_MATCHING = 2;
 

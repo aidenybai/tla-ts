@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE domain_set_of_records ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(DOMAIN [a : {1, 2}])
+Test == PrintT(DOMAIN ([a : {1, 2}]))
 ====
 
 (*--- recorded
@@ -21,5 +21,5 @@ all:
     2105:1 Evaluating assumption line 15, col 8 to line 15, col 11 of module domain_set_of_records failed.
     Attempted to apply the operator DOMAIN to a non-function
     (a set of the form [d1 : S1, ... , dN : SN])
-    line 14, col 16 to line 14, col 34 of module domain_set_of_records
+    line 14, col 16 to line 14, col 36 of module domain_set_of_records
 ---*)

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE cap_union__set_nested ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((UNION {{1}, {2}}) \cap ({{1}, {}}))
+Test == PrintT(((UNION {{1}, {2}})) \cap ({{1}, {}}))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03860 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((Cardinality(DOMAIN [b6080 \in <<>> |-> 2]) .. (-([(1 :> 2) EXCEPT ![7] = 1])[(3 % 0)])))
+Test == PrintT((Cardinality((DOMAIN [b6080 \in <<>> |-> 2])) .. (-([(1 :> 2) EXCEPT ![7] = 1])[(3 % 0)])))
 ====
 
 (*--- recorded

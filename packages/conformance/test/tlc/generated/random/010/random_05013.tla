@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_05013 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT([a |-> LET b7799 == ((-0) * IF TRUE THEN 1 ELSE [a |-> 1]) IN (Len(<<1, 2>>) % (--1)), b |-> (\E b7800 \in (({x \in 1..3 : x > 1} \cup SUBSET {1}) \ (2147483647 .. 1)) : ((~FALSE) \/ (~TRUE)))])
+Test == PrintT([a |-> LET b7799 == ((-0) * IF TRUE THEN 1 ELSE [a |-> 1]) IN (Len(<<1, 2>>) % (--1)), b |-> (\E b7800 \in (({x \in 1..3 : x > 1} \cup (SUBSET {1})) \ (2147483647 .. 1)) : ((~FALSE) \/ (~TRUE)))])
 ====
 
 (*--- recorded

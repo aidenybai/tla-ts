@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_01024 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((UNION {2..1, {1, 2}} \cup ({} \ {1, 2})) \cap ({b1651 \in {x \in 1..3 : x > 1} : FALSE} \ {b1652 \in SUBSET {1} : FALSE})) \ (<<(1 - 0), LET b1653 == -1 IN b1653>> .. CASE (\A b1654 \in 1..3 : TRUE) -> Tail(<<1, 2>>) [] OTHER -> (2 % 2147483647))))
+Test == PrintT(((((UNION {2..1, {1, 2}}) \cup ({} \ {1, 2})) \cap ({b1651 \in {x \in 1..3 : x > 1} : FALSE} \ {b1652 \in (SUBSET {1}) : FALSE})) \ (<<(1 - 0), LET b1653 == -1 IN b1653>> .. CASE (\A b1654 \in 1..3 : TRUE) -> Tail(<<1, 2>>) [] OTHER -> (2 % 2147483647))))
 ====
 
 (*--- recorded

@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08750 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(UNION {((UNION {{2, 1, 3}, {1}} \cup {b13548 : b13548 \in {1}}) \cap {CASE 7 -> -1 [] OTHER -> 2147483647, (3 * 3)}), ((([a |-> 1]).a .. (-1 % 2)) \ UNION {{b13549 \in {1, 2} : FALSE}, {b13550 : b13550 \in Nat}})})
+Test == PrintT((UNION {(((UNION {{2, 1, 3}, {1}}) \cup {b13548 : b13548 \in {1}}) \cap {CASE 7 -> -1 [] OTHER -> 2147483647, (3 * 3)}), ((([a |-> 1]).a .. (-1 % 2)) \ (UNION {{b13549 \in {1, 2} : FALSE}, {b13550 : b13550 \in Nat}}))}))
 ====
 
 (*--- recorded

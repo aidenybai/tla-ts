@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_00888 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(([a |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1]).a, b |-> (DOMAIN [x \in Nat |-> x + 1] = (3 .. 3))] = [[a |-> (2 + 0), b |-> (FALSE \/ TRUE)] EXCEPT !.a = ((1 % 3) % CASE TRUE -> -1 [] OTHER -> -1)]))
+Test == PrintT(([a |-> ([[a |-> 1, b |-> TRUE] EXCEPT !.a = @ + 1]).a, b |-> ((DOMAIN [x \in Nat |-> x + 1]) = (3 .. 3))] = [[a |-> (2 + 0), b |-> (FALSE \/ TRUE)] EXCEPT !.a = ((1 % 3) % CASE TRUE -> -1 [] OTHER -> -1)]))
 ====
 
 (*--- recorded

@@ -2,7 +2,8 @@ import { type AstManager, OP_ADD, SORT_INT } from "./ast";
 import { BoundManager } from "./bound-manager";
 import type { Definition, Goal } from "./goal";
 import { RefVector } from "./ref-vector";
-import { Rewriter, type RewriterOptions } from "./rewriter";
+import { Rewriter } from "./rewriter";
+import type { RewriterOptions } from "./rewriter-options";
 
 export const normalizeBounds = (
   manager: AstManager,

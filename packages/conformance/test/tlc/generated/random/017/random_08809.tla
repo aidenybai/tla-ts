@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08809 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((({b13647 \in {2, 3} : (FALSE /\ FALSE)} \cap ({b13648 : b13648 \in 1..3} \ DOMAIN [x \in Nat |-> x + 1])) \cup (((2 \div [x \in Nat |-> x + 1]) \div (-2)) .. (CASE [a |-> 1] -> 1 [] OTHER -> 3 % Head(<<3, 1, 2>>)))))
+Test == PrintT((({b13647 \in {2, 3} : (FALSE /\ FALSE)} \cap ({b13648 : b13648 \in 1..3} \ (DOMAIN [x \in Nat |-> x + 1]))) \cup (((2 \div [x \in Nat |-> x + 1]) \div (-2)) .. (CASE [a |-> 1] -> 1 [] OTHER -> 3 % Head(<<3, 1, 2>>)))))
 ====
 
 (*--- recorded

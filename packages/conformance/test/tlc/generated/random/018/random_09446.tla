@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_09446 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((SubSeq((Append(<<3, 1, 2>>, [a |-> 1, b |-> TRUE]) \o Append(<<1, 2>>, 0)), (LET b14661 == 0 IN b14661 \div Len(<<3, 1, 2>>)), ((0 - 1) + (7 * 2147483647))) /\ ((({1} \ SUBSET {1}) \subseteq ({1, 2} \ {2, 1, 3})) \/ ((1 \in 1..3) <=> (0 = 7)))))
+Test == PrintT((SubSeq((Append(<<3, 1, 2>>, [a |-> 1, b |-> TRUE]) \o Append(<<1, 2>>, 0)), (LET b14661 == 0 IN b14661 \div Len(<<3, 1, 2>>)), ((0 - 1) + (7 * 2147483647))) /\ ((({1} \ (SUBSET {1})) \subseteq ({1, 2} \ {2, 1, 3})) \/ ((1 \in 1..3) <=> (0 = 7)))))
 ====
 
 (*--- recorded

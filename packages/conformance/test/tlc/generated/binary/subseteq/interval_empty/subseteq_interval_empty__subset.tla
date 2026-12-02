@@ -11,11 +11,11 @@ outcome: any
 ---*)
 ---- MODULE subseteq_interval_empty__subset ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((3..1) \subseteq (SUBSET {1, 2}))
+Test == PrintT((3..1) \subseteq ((SUBSET {1, 2})))
 ====
 
 (*--- recorded
 all:
   exit: 0
-  transcript: "| TRUE"
+  transcript: '| TRUE'
 ---*)

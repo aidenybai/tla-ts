@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_08923 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT(((CHOOSE b13835 \in (([a |-> 1]).a .. (<<>> \o <<3, 1, 2>>)) : UNION {{b13836 \in {1} : FALSE}, ({1, 2} \cap {x \in 1..3 : x > 1})}) .. IF {(2147483647 + <<1>>) : b13837 \in (1..3 \ SUBSET {1})} THEN ((-1 * 2) \div (1 * 0)) ELSE ((1 :> 2))[([a |-> 1]).a]))
+Test == PrintT(((CHOOSE b13835 \in (([a |-> 1]).a .. (<<>> \o <<3, 1, 2>>)) : (UNION {{b13836 \in {1} : FALSE}, ({1, 2} \cap {x \in 1..3 : x > 1})})) .. IF {(2147483647 + <<1>>) : b13837 \in (1..3 \ (SUBSET {1}))} THEN ((-1 * 2) \div (1 * 0)) ELSE ((1 :> 2))[([a |-> 1]).a]))
 ====
 
 (*--- recorded

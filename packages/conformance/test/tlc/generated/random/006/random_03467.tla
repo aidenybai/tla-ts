@@ -11,7 +11,7 @@ outcome: any
 ---*)
 ---- MODULE random_03467 ----
 EXTENDS Integers, Sequences, FiniteSets, Bags, TLC
-Test == PrintT((((<<1, 2>> = (CHOOSE f \in [{1, 2} -> 2..1] : TRUE)) /\ ((1 < 3) => (\A b5481 \in Nat : FALSE))) <=> ((Cardinality(Nat) \in {b5482 \in {2, 1, 3} : (1 :> 2)}) /\ (\A b5483 \in DOMAIN [x \in 1..2 |-> x] : (TRUE <=> TRUE)))))
+Test == PrintT((((<<1, 2>> = (CHOOSE f \in [{1, 2} -> 2..1] : TRUE)) /\ ((1 < 3) => (\A b5481 \in Nat : FALSE))) <=> ((Cardinality(Nat) \in {b5482 \in {2, 1, 3} : (1 :> 2)}) /\ (\A b5483 \in (DOMAIN [x \in 1..2 |-> x]) : (TRUE <=> TRUE)))))
 ====
 
 (*--- recorded

@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import type { Bound, Definition, Expression, OperatorDefinition } from "../../ast";
+import type { Bound, Definition, Expression } from "../../ast";
 import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import { printDefinition } from "../../printer";
@@ -328,6 +328,9 @@ const LOCAL_NAMES = new Set(
 
 const TABLE = "$tlaTsTable";
 
+const isExpression = (node: object): node is Expression =>
+  "kind" in node && typeof node.kind === "string";
+
 const isTagged = (domain: Expression, field: string) =>
   domain.kind === "SetMap" &&
   domain.expression.kind === "Record" &&
@@ -355,9 +358,7 @@ const getConstructed = (domain: Expression) => {
 const holdsFunction = (node: unknown): boolean =>
   typeof node === "object" &&
   node !== null &&
-  (("kind" in node &&
-    (isTagged(node as Expression, "callback") ||
-      getConstructed(node as Expression) !== undefined)) ||
+  ((isExpression(node) && (isTagged(node, "callback") || getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
 
 const INITIAL = "$tlaTsInitial";
@@ -377,10 +378,12 @@ const renameModelValues = (expression: Expression): Expression =>
 const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
   if (Array.isArray(node)) for (const inner of node) getNames(inner, names);
   else if (typeof node === "object" && node !== null) {
-    const record = node as Record<string, unknown>;
-    if (record.kind === "Identifier" && typeof record.name === "string") names.add(record.name);
-    if (record.kind === "Apply" && typeof record.operator === "string") names.add(record.operator);
-    for (const inner of Object.values(record)) getNames(inner, names);
+    const kind: unknown = Reflect.get(node, "kind");
+    const name: unknown = Reflect.get(node, "name");
+    const operator: unknown = Reflect.get(node, "operator");
+    if (kind === "Identifier" && typeof name === "string") names.add(name);
+    if (kind === "Apply" && typeof operator === "string") names.add(operator);
+    for (const inner of Object.values(node)) getNames(inner, names);
   }
   return names;
 };
@@ -686,18 +689,18 @@ export const planModel = (
   };
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
-      if (typeof value !== "object" || value === null || !("kind" in value)) return value;
-      const set = value as Expression;
-      if (getConstructed(set) === undefined) return value;
+      if (typeof value !== "object" || value === null || !isExpression(value)) return value;
+      if (getConstructed(value) === undefined) return value;
       const state = lowered === undefined ? "ModelStartState" : "ModelState(ModelInitial)";
       const operator = define(
         "Constructs",
-        (name) => `${name}(x) ==\n  LET ${getConstructedCall(set, state)}\n  IN r.c.type # "throw"`,
+        (name) =>
+          `${name}(x) ==\n  LET ${getConstructedCall(value, state)}\n  IN r.c.type # "throw"`,
       );
-      const location = set.location;
+      const location = value.location;
       return {
         kind: "SetFilter",
-        bound: { pattern: { kind: "Name", name: "constructed" }, set },
+        bound: { pattern: { kind: "Name", name: "constructed" }, set: value },
         predicate: {
           kind: "Apply",
           operator,
@@ -1773,11 +1776,11 @@ export const planModel = (
         ? initialSteps
         : [...loweredInitialSteps, ...initialSteps.slice(2)]),
   );
-  if (rewrittenNext !== undefined) {
+  if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     for (const item of terminating) defineInvariant(item);
     steps.push(
       printText({
-        ...(next as OperatorDefinition),
+        ...next,
         body:
           checkSteps.length === 0
             ? rewrittenNext
