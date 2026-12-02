@@ -712,7 +712,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 25.7,
+        startsAt: 26.7,
         place: "center",
         action: "Get started",
         isZoomed: false,
