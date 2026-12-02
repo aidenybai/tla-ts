@@ -1,4 +1,12 @@
-import { CaretLeft, CaretRight, Pause, Play, X } from "@phosphor-icons/react";
+import {
+  CaretLeft,
+  CaretRight,
+  Pause,
+  Play,
+  SpeakerHigh,
+  SpeakerSlash,
+  X,
+} from "@phosphor-icons/react";
 import { getStroke } from "perfect-freehand";
 import {
   useEffect,
@@ -333,6 +341,7 @@ export const Tour = (props: TourProps) => {
   const voiceRef = props.voiceRef;
   const measuredRef = useRef(0);
   const [shown, setShown] = useState<Shown>();
+  const [isMuted, setIsMuted] = useState(false);
   const isPaused = props.isPaused;
   const step = props.steps[props.step];
   const isLast = props.step === props.steps.length - 1;
@@ -491,6 +500,17 @@ export const Tour = (props: TourProps) => {
           }}
         >
           {isPaused ? <Play weight="fill" /> : <Pause weight="fill" />}
+        </Button>
+        <Button
+          size="icon"
+          aria-label={isMuted ? "Turn the sound on" : "Turn the sound off"}
+          aria-pressed={isMuted}
+          onClick={() => {
+            if (voiceRef.current) voiceRef.current.muted = !isMuted;
+            setIsMuted(!isMuted);
+          }}
+        >
+          {isMuted ? <SpeakerSlash weight="fill" /> : <SpeakerHigh weight="fill" />}
         </Button>
         <span className="px-1.5 text-xs text-muted-foreground tabular-nums">
           {props.step + 1} / {props.steps.length}
