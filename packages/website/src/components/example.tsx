@@ -17,11 +17,12 @@ import { useSearchPath } from "@/hooks/use-search-path";
 import { Maze } from "./maze";
 import { MazeReplay } from "./maze-replay";
 import { Code } from "./code";
+import { Statechart } from "./statechart";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
 
-const VIEWS = ["typescript", "tla"] as const;
+const VIEWS = ["typescript", "tla", "statechart"] as const;
 
 type View = (typeof VIEWS)[number];
 
@@ -77,7 +78,7 @@ const ExampleRoot = (props: RootProps) => {
   }, [isRunWaiting, compiled, example, runner]);
   const run = () => {
     setHasRun(true);
-    setView("tla");
+    setView((current) => (current === "statechart" ? current : "tla"));
     setIsPreviewHidden(false);
     setIsRunWaiting(true);
   };
@@ -96,7 +97,10 @@ const ExampleRoot = (props: RootProps) => {
         example,
         tla: compiled?.tla,
         view,
-        setView,
+        setView: (next) => {
+          setView(next);
+          if (next === "statechart" && runner.result === undefined && !isRunning) run();
+        },
         isRunning,
         hasRun,
         isBugFound,
@@ -234,6 +238,9 @@ const ExampleSource = (props: SourceProps) => {
               <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
                 TLA+
               </ToggleGroup.Item>
+              <ToggleGroup.Item value="statechart" className={VIEW_ITEM_CLASS_NAME}>
+                Statechart
+              </ToggleGroup.Item>
             </ToggleGroup.Root>
             {state.result && <Verdict result={state.result} />}
           </output>
@@ -245,12 +252,29 @@ const ExampleSource = (props: SourceProps) => {
           />
         </Code.Header>
         {props.children}
-        <div
-          ref={scrollRef}
-          className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
-        >
-          <Code.Content />
-        </div>
+        {state.view === "statechart" ? (
+          <div className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] sm:h-[27.5rem]">
+            {state.result?.search ? (
+              <Statechart.Root
+                search={state.result.search}
+                colors={colors}
+                onHover={state.hoverState}
+              >
+                <Statechart.Canvas />
+                <Statechart.Controls />
+              </Statechart.Root>
+            ) : (
+              <Statechart.Skeleton />
+            )}
+          </div>
+        ) : (
+          <div
+            ref={scrollRef}
+            className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
+          >
+            <Code.Content />
+          </div>
+        )}
       </Code.Root>
     </div>
   );
