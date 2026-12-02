@@ -34,7 +34,7 @@ export interface RunResult {
   graphOmittedPast?: number;
 }
 
-const MOST_GRAPH_STATES = 100;
+const MOST_GRAPH_STATES = 500;
 
 const MOST_STORED_VALUES = 50_000_000;
 

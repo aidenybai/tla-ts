@@ -18,6 +18,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 const NO_MARKS: Mark[] = [];
 const NO_COLORS = {};
 const NO_PATH: SearchState[] = [];
+const NO_LINES: number[] = [];
 const MORE_ROWS_PER_FRAME = 40;
 
 interface Expanded {
@@ -41,6 +42,7 @@ interface CodeState {
   search: Search | undefined;
   path: SearchState[];
   onHoverState: (stateId: string | undefined) => void;
+  scrubLines: number[];
 }
 
 const codeContext = createPartsContext<CodeState>("Code.Root");
@@ -57,6 +59,8 @@ interface RootProps {
   search?: Search;
   path?: SearchState[];
   onHoverState?: (stateId: string | undefined) => void;
+  /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
+  scrubLines?: number[];
   children: ReactNode;
 }
 
@@ -102,6 +106,7 @@ const CodeRoot = (props: RootProps) => {
         search: props.search,
         path: props.path ?? NO_PATH,
         onHoverState: props.onHoverState ?? (() => {}),
+        scrubLines: props.scrubLines ?? NO_LINES,
       }}
     >
       <div
@@ -162,6 +167,7 @@ const CodeContent = () => {
         colors={code.colors}
         note={code.notes.find((note) => note.line === row.number)}
         isActive={activeLine === row.number}
+        isScrubbable={code.scrubLines.includes(row.number)}
         isDimmed={code.path.length > 0 && code.path.every((state) => state.line !== row.number)}
         aside={
           code.search && (

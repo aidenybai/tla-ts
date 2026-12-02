@@ -1,5 +1,14 @@
 import { ArrowsOutSimple, Minus } from "@phosphor-icons/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
 import { compilations } from "virtual:compilations";
@@ -11,22 +20,82 @@ import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-worker";
 import type { SearchState } from "@/lib/search";
+import type { Search } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
+import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { Maze } from "./maze";
-import { MazeReplay } from "./maze-replay";
+import { useMazeCard } from "./maze-card";
+import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
 import { Code } from "./code";
+import { Statechart } from "./statechart";
+import { Tour, type TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
+import { Link } from "@/components/ui/link";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
 
-const VIEWS = ["typescript", "tla"] as const;
+const VIEWS = ["typescript", "tla", "statechart"] as const;
 
 type View = (typeof VIEWS)[number];
 
+const FLIGHT_MS = 520;
+const MAZE_START: Square = { x: 0, y: 6 };
+const TOUR_VIEWS: View[] = [
+  "typescript",
+  "typescript",
+  "typescript",
+  "typescript",
+  "tla",
+  "statechart",
+  "statechart",
+  "statechart",
+];
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 6, 7]);
+const TOUR_KEY_SPANS = new Map([
+  [1, [0, 3]],
+  [2, [3, 6]],
+  [3, [6, Infinity]],
+]);
+const ARROW_KEYS = [
+  { key: "ArrowUp", move: [0, -1] },
+  { key: "ArrowLeft", move: [-1, 0] },
+  { key: "ArrowDown", move: [0, 1] },
+  { key: "ArrowRight", move: [1, 0] },
+];
+
+const getHeartKeys = (start: Square) => {
+  const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
+  const waiting = [start];
+  for (const from of waiting) {
+    const keys = keysTo.get(`${from.x} ${from.y}`) ?? [];
+    if (from.x === MAZE_HEART.x && from.y === MAZE_HEART.y) return keys;
+    for (const arrow of ARROW_KEYS) {
+      const next = { x: from.x + arrow.move[0], y: from.y + arrow.move[1] };
+      const square = MAZE_MAP[next.y]?.[next.x];
+      if (square === undefined || square === "#" || keysTo.has(`${next.x} ${next.y}`)) continue;
+      keysTo.set(`${next.x} ${next.y}`, [...keys, arrow.key]);
+      waiting.push(next);
+    }
+  }
+  return [];
+};
+const KEY_MS = 420;
+const FIRST_RESULT_STEP = 4;
+const GROW_MS = 115;
+
+const getTourLines = (root: HTMLElement, first: number, last: number) =>
+  [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
+    const number = Number(line.dataset.line);
+    return number >= first && number <= last;
+  });
+
 interface ExampleState {
   example: (typeof examples)[number];
+  start: Square;
+  setStart: (start: Square) => void;
   tla: Source | undefined;
   view: View;
   setView: (view: View) => void;
@@ -40,6 +109,14 @@ interface ExampleState {
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
   run: () => void;
+  /** Runs the check. The first press plays the tour instead, which runs it on the way. */
+  press: () => void;
+  tourStep: number | undefined;
+  isFull: boolean;
+  setTourStep: (step: number | undefined) => void;
+  voiceRef: RefObject<HTMLAudioElement | null>;
+  isTourPaused: boolean;
+  setIsTourPaused: (isPaused: boolean) => void;
 }
 
 const exampleContext = createPartsContext<ExampleState>("Example.Root");
@@ -51,20 +128,36 @@ interface RootProps {
 const ExampleRoot = (props: RootProps) => {
   const worker = jsTlaWorkerContext.useParts();
   const runner = useRun();
-  const example = examples[0];
+  const [start, setStart] = useState<Square>(MAZE_START);
+  const example = useMemo(
+    () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
+    [start],
+  );
   const [view, setView] = useState<View>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
   const [isPreviewHidden, setIsPreviewHidden] = useState(false);
   const [compiled, setCompiled] = useState<Precompiled>();
   const [isRunWaiting, setIsRunWaiting] = useState(false);
-  const isRunning = runner.isRunning || isRunWaiting;
-  const result = isRunning ? undefined : runner.result;
+  const [tourStep, setTourStep] = useState<number>();
+  const [hasToured, setHasToured] = useState(false);
+  const [isTourPaused, setIsTourPaused] = useState(false);
+  const [heldHeight, setHeldHeight] = useState<number>();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const voiceRef = useRef<HTMLAudioElement>(null);
+  const [isFull, setIsFull] = useState(false);
+  const fromRectRef = useRef<DOMRect>(undefined);
+  const flightRef = useRef<Animation>(undefined);
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const isBusy = runner.isRunning || isRunWaiting;
+  const isResultHeld = isFull && (tourStep ?? 0) < FIRST_RESULT_STEP;
+  const isRunning = isBusy && !isResultHeld;
+  const result = isBusy || isResultHeld ? undefined : runner.result;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
   const path = useSearchPath(result?.search, hoveredStateId);
   useEffect(() => {
     void compilations[example.fileName]?.().then(setCompiled);
-  }, [example]);
+  }, [example.fileName]);
   useEffect(() => {
     if (!isRunWaiting || compiled === undefined) return;
     setIsRunWaiting(false);
@@ -78,15 +171,80 @@ const ExampleRoot = (props: RootProps) => {
   }, [isRunWaiting, compiled, example, runner]);
   const run = () => {
     setHasRun(true);
-    setView("tla");
+    setView((current) => (current === "statechart" ? current : "tla"));
     setIsPreviewHidden(false);
     setIsRunWaiting(true);
   };
+  const setFull = (isNextFull: boolean) => {
+    fromRectRef.current = rootRef.current?.getBoundingClientRect();
+    if (isNextFull) setHeldHeight(rootRef.current?.offsetHeight);
+    setIsFull(isNextFull);
+  };
+  const showTourStep = (step: number | undefined) => {
+    setTourStep(step);
+    if (step === undefined) {
+      voiceRef.current?.pause();
+      setIsTourPaused(false);
+      setFull(false);
+      return setIsPreviewHidden(false);
+    }
+    const nextView = TOUR_VIEWS[step];
+    if (nextView === "tla" && runner.result === undefined && !isBusy) run();
+    else if (nextView === "statechart" && runner.result === undefined && !isBusy) {
+      setView("statechart");
+      run();
+    } else setView(nextView);
+    setIsPreviewHidden(!TOUR_PREVIEW_STEPS.has(step));
+  };
+  const press = () => {
+    if (isRunning) return;
+    if (hasToured) return run();
+    setHasToured(true);
+    setHasRun(true);
+    setView("typescript");
+    setIsPreviewHidden(false);
+    setStart({ ...start });
+    setIsRunWaiting(true);
+    setFull(true);
+    void voiceRef.current?.play().catch(() => undefined);
+  };
+  const handleFull = useEffectEvent(() => {
+    const root = rootRef.current;
+    const from = fromRectRef.current;
+    if (!root || !from) return;
+    fromRectRef.current = undefined;
+    flightRef.current?.cancel();
+    if (isReduced) {
+      if (isFull) showTourStep(0);
+      return;
+    }
+    const target = root.getBoundingClientRect();
+    const flight = root.animate(
+      [
+        {
+          zIndex: 50,
+          transformOrigin: "top left",
+          transform: `translate(${from.left - target.left}px, ${from.top - target.top}px) scale(${from.width / target.width}, ${from.height / target.height})`,
+        },
+        {
+          zIndex: 50,
+          transformOrigin: "top left",
+          transform: "none",
+        },
+      ],
+      { duration: FLIGHT_MS, easing: "cubic-bezier(0.3, 1, 0.4, 1)" },
+    );
+    flightRef.current = flight;
+    flight.onfinish = () => isFull && showTourStep(0);
+  });
+  useLayoutEffect(() => {
+    handleFull();
+  }, [isFull]);
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.key !== "Enter") return;
       event.preventDefault();
-      if (!isRunning) run();
+      press();
     };
     addEventListener("keydown", handleShortcut);
     return () => removeEventListener("keydown", handleShortcut);
@@ -95,9 +253,17 @@ const ExampleRoot = (props: RootProps) => {
     <exampleContext.PartsContext
       value={{
         example,
+        start,
+        setStart: (next) => {
+          setStart(next);
+          runner.reset();
+        },
         tla: compiled?.tla,
         view,
-        setView,
+        setView: (next) => {
+          setView(next);
+          if (next === "statechart" && runner.result === undefined && !isRunning) run();
+        },
         isRunning,
         hasRun,
         isBugFound,
@@ -108,15 +274,38 @@ const ExampleRoot = (props: RootProps) => {
         path,
         hoverState: setHoveredStateId,
         run,
+        tourStep,
+        setTourStep: showTourStep,
+        isFull,
+        voiceRef,
+        isTourPaused,
+        setIsTourPaused,
+        press,
       }}
     >
-      <div
-        onPointerEnter={(event) => event.pointerType === "mouse" && worker.start()}
-        onFocus={worker.start}
-        data-example
-        className="relative flex flex-col gap-3 sm:-mx-3"
-      >
-        {props.children}
+      <div style={{ minHeight: isFull ? heldHeight : undefined }}>
+        {isFull && (
+          <div
+            aria-hidden
+            onClick={() => showTourStep(undefined)}
+            className="fixed inset-0 z-40 bg-background/90 transition-opacity duration-200 ease-out starting:opacity-0"
+          />
+        )}
+        <div
+          ref={rootRef}
+          onPointerEnter={(event) => event.pointerType === "mouse" && worker.start()}
+          onFocus={worker.start}
+          data-example
+          className={cn(
+            "flex flex-col gap-3",
+            isFull
+              ? "fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-36rem))]"
+              : "relative sm:-mx-3",
+          )}
+        >
+          {props.children}
+          <audio ref={voiceRef} src={`${import.meta.env.BASE_URL}tour.mp3`} preload="none" />
+        </div>
       </div>
     </exampleContext.PartsContext>
   );
@@ -150,6 +339,41 @@ const ExampleHint = () => {
 };
 
 const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
+
+interface ChartProps {
+  search: Search;
+  colors: Record<string, string>;
+  shownCount: number;
+}
+
+const ExampleChart = (props: ChartProps) => {
+  const state = exampleContext.useParts();
+  const search = props.search;
+  const explored = useMemo(
+    () => ({
+      ...search,
+      listedStates: search.checkedStates,
+      edges: search.edges.filter((edge) =>
+        search.checkedStates.some(
+          (found) => found.id === edge.toId && found.parentId === edge.fromId,
+        ),
+      ),
+    }),
+    [search],
+  );
+  const mazeCard = useMazeCard(search);
+  return (
+    <Statechart.Root
+      search={explored}
+      colors={props.colors}
+      onHover={state.hoverState}
+      card={mazeCard}
+    >
+      <Statechart.Canvas shownCount={props.shownCount} />
+      <Statechart.Controls />
+    </Statechart.Root>
+  );
+};
 
 interface SourceProps {
   children?: ReactNode;
@@ -190,6 +414,27 @@ const ExampleSource = (props: SourceProps) => {
     () => getHighlightColors(example.sourceMarks.map((mark) => mark.name)),
     [example],
   );
+  const search = state.result?.search;
+  const scrub = useStartScrub(example.typescript.code, state.start, state.setStart);
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const [growth, setGrowth] = useState({ search, count: 0 });
+  if (growth.search !== search) setGrowth({ search, count: 0 });
+  const isGrowing =
+    state.view === "statechart" &&
+    !state.isTourPaused &&
+    growth.count < (search?.checkedStates.length ?? 0);
+  useEffect(() => {
+    if (!isGrowing) return;
+    if (isReduced) return setGrowth((current) => ({ ...current, count: Infinity }));
+    const growing = setInterval(
+      () => setGrowth((current) => ({ ...current, count: current.count + 1 })),
+      GROW_MS,
+    );
+    return () => clearInterval(growing);
+  }, [isGrowing, isReduced]);
+  const heightClassName = state.isFull
+    ? "h-[calc(100dvh-22rem)] sm:h-[min(calc(100dvh-10rem),36rem)]"
+    : "h-80 sm:h-[27.5rem]";
   const isCompiled = state.view === "tla" && tla !== undefined;
   const result = isCompiled ? state.result : undefined;
   const rows = useMemo(
@@ -217,6 +462,7 @@ const ExampleSource = (props: SourceProps) => {
         search={result?.search}
         path={isCompiled ? state.path : undefined}
         onHoverState={state.hoverState}
+        scrubLines={isCompiled ? undefined : scrub.lines}
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
@@ -235,6 +481,9 @@ const ExampleSource = (props: SourceProps) => {
               <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
                 TLA+
               </ToggleGroup.Item>
+              <ToggleGroup.Item value="statechart" className={VIEW_ITEM_CLASS_NAME}>
+                Statechart
+              </ToggleGroup.Item>
             </ToggleGroup.Root>
             {state.result && <Verdict result={state.result} />}
           </output>
@@ -242,16 +491,45 @@ const ExampleSource = (props: SourceProps) => {
             isRunning={state.isRunning}
             isDone={state.result !== undefined}
             isSuggested={state.isBugFound && !state.hasRun}
-            onRun={state.run}
+            onRun={state.press}
           />
         </Code.Header>
         {props.children}
-        <div
-          ref={scrollRef}
-          className="-mx-4 -mt-2 -mb-4 h-80 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto sm:h-[27.5rem] [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6"
-        >
-          <Code.Content />
-        </div>
+        {state.view === "statechart" ? (
+          <div
+            data-tour-chart
+            className={cn(
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
+              heightClassName,
+              state.isFull && "sm:pr-80",
+            )}
+          >
+            {search ? (
+              <ExampleChart search={search} colors={colors} shownCount={growth.count} />
+            ) : (
+              <Statechart.Skeleton />
+            )}
+          </div>
+        ) : (
+          <div
+            ref={scrollRef}
+            className={cn(
+              "-mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)] overflow-x-hidden overflow-y-auto [scrollbar-width:none] mask-[linear-gradient(to_bottom,black_calc(100%-24px),transparent)] px-4 pt-3 pb-6",
+              heightClassName,
+              state.isFull && "sm:w-[calc(100%-19rem)]",
+            )}
+          >
+            <div
+              data-tour-zoom
+              {...scrub.handlers}
+              className="origin-top-left transition-transform duration-500 ease-[cubic-bezier(0.3,1,0.4,1)] motion-reduce:transition-none"
+            >
+              <div className={cn(state.isFull && "sm:[zoom:1.25]")}>
+                <Code.Content />
+              </div>
+            </div>
+          </div>
+        )}
       </Code.Root>
     </div>
   );
@@ -263,9 +541,11 @@ const ExamplePreview = () => {
   const search = state.result?.search;
   return (
     <div
+      data-tour-preview
       className={cn(
         "z-10 overflow-hidden rounded-xl bg-card shadow-raised transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:rounded-none max-sm:border-b max-sm:bg-transparent max-sm:pb-4 max-sm:shadow-none motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
         isHidden ? "sm:w-26" : "sm:w-52",
+        state.isFull && "sm:[zoom:1.5]",
       )}
     >
       <Button
@@ -292,7 +572,12 @@ const ExamplePreview = () => {
               isHidden && "sm:scale-50",
             )}
           >
-            {search ? <MazeReplay search={search} /> : <Maze onBugFound={state.findBug} />}
+            <Maze
+              start={state.start}
+              search={search}
+              isIntroHidden={state.isFull}
+              onBugFound={state.findBug}
+            />
           </div>
         </div>
       </div>
@@ -300,8 +585,133 @@ const ExamplePreview = () => {
   );
 };
 
+const ExampleTour = () => {
+  const state = exampleContext.useParts();
+  const code = state.example.typescript.code;
+  const tla = state.tla?.code;
+  const steps = useMemo((): TourStep[] => {
+    const lines = code.split("\n");
+    const moveLine = lines.findIndex((line) => line.startsWith("export const move")) + 1;
+    const moveEnd = lines.findIndex((line, index) => index >= moveLine && line === "};") + 1;
+    const ruleLine = lines.findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
+    const stepLine =
+      (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
+    const getPreview = (root: HTMLElement) => [
+      ...root.querySelectorAll(
+        matchMedia("(min-width: 40rem)").matches
+          ? "[data-tour-preview]"
+          : "[data-tour-preview] canvas",
+      ),
+    ];
+    return [
+      {
+        note: "a little maze game",
+        startsAt: 0,
+        place: "before",
+        isZoomed: false,
+        getTargets: getPreview,
+      },
+      {
+        note: "I could play it myself...",
+        startsAt: 2.45,
+        place: "before",
+        isZoomed: false,
+        getTargets: getPreview,
+      },
+      {
+        note: "...or TLA-ts can try every move",
+        startsAt: 4.01,
+        place: "below",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, moveLine, moveEnd),
+      },
+      {
+        note: "my rule: never reach the heart",
+        startsAt: 9,
+        place: "below",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
+      },
+      {
+        note: "TLA+: a formal language for describing every state a program can be in",
+        startsAt: 12.93,
+        place: "beside",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, stepLine, stepLine),
+      },
+      {
+        note: "every state the game can reach",
+        startsAt: 21.06,
+        place: "inside",
+        isZoomed: false,
+        getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
+      },
+      {
+        note: "a real bug! this path breaks my rule",
+        startsAt: 24.49,
+        place: "before",
+        isZoomed: false,
+        getTargets: getPreview,
+      },
+      {
+        title: "TLA-ts",
+        note: "Formally verify your TypeScript with TLA+.",
+        summary: (
+          <>
+            Formally verify your TypeScript with{" "}
+            <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
+          </>
+        ),
+        startsAt: 27.8,
+        place: "center",
+        action: "Get started",
+        isZoomed: false,
+        getTargets: (root) => [root],
+      },
+    ];
+  }, [code, tla]);
+  const watch = useMemo(
+    () => [state.view, state.result, tla, state.isPreviewHidden],
+    [state.view, state.result, tla, state.isPreviewHidden],
+  );
+  const start = state.start;
+  const tourStep = state.tourStep;
+  const getIsPaused = useEffectEvent(() => state.isTourPaused);
+  useEffect(() => {
+    const span = TOUR_KEY_SPANS.get(tourStep ?? -1);
+    if (!span) return;
+    const keys = getHeartKeys(start).slice(span[0], span[1]);
+    let pressed = 0;
+    const pressing = setInterval(() => {
+      if (getIsPaused()) return;
+      const key = keys.at(pressed);
+      pressed += 1;
+      if (key) dispatchEvent(new KeyboardEvent("keydown", { key }));
+    }, KEY_MS);
+    return () => clearInterval(pressing);
+  }, [tourStep, start]);
+  if (state.tourStep === undefined) return null;
+  return (
+    <Tour
+      steps={steps}
+      step={state.tourStep}
+      watch={watch}
+      voiceRef={state.voiceRef}
+      isPaused={state.isTourPaused}
+      onPausedChange={state.setIsTourPaused}
+      onStepChange={state.setTourStep}
+      onClose={() => state.setTourStep(undefined)}
+      onAction={() => {
+        state.setTourStep(undefined);
+        document.getElementById("install")?.scrollIntoView({ behavior: "smooth" });
+      }}
+    />
+  );
+};
+
 export const Example = {
   Root: ExampleRoot,
+  Tour: ExampleTour,
   Hint: ExampleHint,
   Source: ExampleSource,
   Preview: ExamplePreview,

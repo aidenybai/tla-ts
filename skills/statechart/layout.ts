@@ -6,6 +6,11 @@ export interface LayoutState {
   isStart: boolean;
 }
 
+export interface CardSize {
+  width: number;
+  height: number;
+}
+
 export interface ChartArrow {
   fromId: string;
   toId: string;
@@ -60,12 +65,12 @@ interface Cell {
   below: Cell[];
 }
 
-interface Point {
+export interface Point {
   x: number;
   y: number;
 }
 
-interface Box {
+export interface Box {
   left: number;
   right: number;
   top: number;
@@ -100,6 +105,7 @@ const CELL_GAP_PX = 44;
 export const MARGIN_PX = 28;
 const PORT_GAP_PX = 18;
 const LANE_PX = 8;
+const MOST_CROSSING_CHECKS = 150;
 export const LABEL_HEIGHT_PX = 18;
 const CURVE_STEPS = 16;
 const LABEL_STOPS = [0.5, 0.4, 0.6, 0.3, 0.7, 0.22, 0.78];
@@ -207,11 +213,111 @@ export const getCurve = (
 const getStepText = (curve: Curve) =>
   curve.isUp || curve.isSide ? `↑ ${curve.label}` : curve.label;
 
+const isOverlapping = (first: Box, second: Box) =>
+  first.left < second.right &&
+  second.left < first.right &&
+  first.top < second.bottom &&
+  second.top < first.bottom;
+
+export const getCurvePoints = (
+  upX: number,
+  upBottom: number,
+  lowX: number,
+  lowTop: number,
+  isUp: boolean,
+  lanes: number[],
+  isSide: boolean,
+) => {
+  if (isSide) return [{ x: (upX + lowX) / 2, y: Math.max(upBottom, lowTop) + 46 }];
+  const points: Point[] = [];
+  let lastX = upX;
+  let lastY = upBottom + (isUp ? 7 : 0);
+  const addCurve = (toX: number, toY: number) => {
+    const bend = (lastY + toY) / 2;
+    for (let step = 0; step <= CURVE_STEPS; step++) {
+      const along = step / CURVE_STEPS;
+      const rest = 1 - along;
+      points.push({
+        x: lastX * (rest ** 3 + 3 * rest ** 2 * along) + toX * (3 * rest * along ** 2 + along ** 3),
+        y: lastY * rest ** 3 + bend * 3 * rest * along + toY * along ** 3,
+      });
+    }
+    lastX = toX;
+    lastY = toY;
+  };
+  for (let index = 0; index < lanes.length; index += 3) {
+    addCurve(lanes[index], lanes[index + 1]);
+    for (let laneY = lanes[index + 1]; laneY < lanes[index + 2]; laneY += 12) {
+      points.push({ x: lanes[index], y: laneY });
+    }
+    lastY = lanes[index + 2];
+  }
+  addCurve(lowX, lowTop - (isUp ? 0 : 7));
+  return points;
+};
+
+export const getLabelBox = (
+  points: Point[],
+  width: number,
+  cards: Box[],
+  labels: Box[],
+  frames: Box[],
+  others: Point[][],
+) => {
+  const spots = LABEL_STOPS.flatMap((stop) => {
+    const point = points[Math.round(stop * (points.length - 1))];
+    return [
+      [0, 0],
+      [width / 2 + 8, 0],
+      [-width / 2 - 8, 0],
+      [0, -LABEL_HEIGHT_PX],
+      [0, LABEL_HEIGHT_PX],
+      [width / 2 + 8, -LABEL_HEIGHT_PX],
+      [-width / 2 - 8, LABEL_HEIGHT_PX],
+    ].map((shift): Box => ({
+      left: point.x + shift[0] - width / 2,
+      right: point.x + shift[0] + width / 2,
+      top: point.y + shift[1] - LABEL_HEIGHT_PX / 2,
+      bottom: point.y + shift[1] + LABEL_HEIGHT_PX / 2,
+    }));
+  });
+  const reach = {
+    left: Math.min(...spots.map((spot) => spot.left)),
+    right: Math.max(...spots.map((spot) => spot.right)),
+    top: Math.min(...spots.map((spot) => spot.top)),
+    bottom: Math.max(...spots.map((spot) => spot.bottom)),
+  };
+  const nearCards = cards.filter((box) => isOverlapping(reach, box));
+  const nearLabels = labels.filter((box) => isOverlapping(reach, box));
+  const nearFrames = frames.filter((box) => isOverlapping(reach, box));
+  const costs = spots.map(
+    (spot, index) =>
+      index +
+      (index % 7 === 0 ? 0 : 45) +
+      1000 * nearCards.filter((box) => isOverlapping(spot, box)).length +
+      1000 * nearLabels.filter((box) => isOverlapping(spot, box)).length +
+      400 * nearFrames.filter((box) => isOverlapping(spot, box)).length +
+      60 *
+        others.filter((other) =>
+          other.some(
+            (point) =>
+              point.x > spot.left - 3 &&
+              point.x < spot.right + 3 &&
+              point.y > spot.top - 2 &&
+              point.y < spot.bottom + 2,
+          ),
+        ).length,
+  );
+  return spots[costs.indexOf(Math.min(...costs))];
+};
+
 export const getChartLayout = (
   states: LayoutState[],
   arrows: ChartArrow[],
   colors: Record<string, string>,
+  cardSize: CardSize | undefined,
 ) => {
+  const cardHeight = cardSize?.height ?? CARD_HEIGHT_PX;
   const outgoing = Map.groupBy(arrows, (arrow) => arrow.fromId);
   const loops = new Set<ChartArrow>();
   const finished: string[] = [];
@@ -239,10 +345,10 @@ export const getChartLayout = (
     }
   }
   const ranks = new Map(states.map((state) => [state.id, 0]));
-  for (const id of finished.toReversed()) {
-    for (const arrow of outgoing.get(id) ?? []) {
+  for (const stateId of finished.toReversed()) {
+    for (const arrow of outgoing.get(stateId) ?? []) {
       if (loops.has(arrow)) continue;
-      ranks.set(arrow.toId, Math.max(ranks.get(arrow.toId) ?? 0, (ranks.get(id) ?? 0) + 1));
+      ranks.set(arrow.toId, Math.max(ranks.get(arrow.toId) ?? 0, (ranks.get(stateId) ?? 0) + 1));
     }
   }
   const depths = new Map(states.filter((state) => state.isStart).map((state) => [state.id, 0]));
@@ -260,7 +366,7 @@ export const getChartLayout = (
       return total + (drop === 0 ? 1 : drop - 1);
     }, 0);
   const levels = getStretch(depths) * 2 < getStretch(ranks) ? depths : ranks;
-  const getRank = (id: string) => levels.get(id) ?? 0;
+  const getRank = (stateId: string) => levels.get(stateId) ?? 0;
 
   const rows = Array.from({ length: Math.max(...levels.values()) + 2 }, (): Cell[] => []);
   const cards = new Map(
@@ -269,11 +375,13 @@ export const getChartLayout = (
         kind: "state",
         id: state.id,
         text: state.label,
-        width: Math.max(
-          MIN_CARD_PX,
-          getWidth(state.label, NAME_PX) + (state.hasIcon ? 50 : state.color ? 42 : 26),
-        ),
-        height: CARD_HEIGHT_PX,
+        width:
+          cardSize?.width ??
+          Math.max(
+            MIN_CARD_PX,
+            getWidth(state.label, NAME_PX) + (state.hasIcon ? 50 : state.color ? 42 : 26),
+          ),
+        height: cardHeight,
         x: 0,
         above: [],
         below: [],
@@ -388,17 +496,14 @@ export const getChartLayout = (
       index === 0
         ? 0
         : rowTops[index - 1] +
-            CARD_HEIGHT_PX +
+            cardHeight +
             ROW_GAP_PX +
             ROW_GAP_PER_STEP_PX * Math.min(crossing, MOST_COUNTED_STEPS),
     );
   }
   const tops = new Map(
     filled.flatMap((row, index) =>
-      row.map((cell): [Cell, number] => [
-        cell,
-        rowTops[index] + (CARD_HEIGHT_PX - cell.height) / 2,
-      ]),
+      row.map((cell): [Cell, number] => [cell, rowTops[index] + (cardHeight - cell.height) / 2]),
     ),
   );
   const getTop = (cell: Cell) => tops.get(cell) ?? 0;
@@ -436,11 +541,20 @@ export const getChartLayout = (
       .indexOf(curve) -
       (side.length - 1) / 2) *
     Math.min(PORT_GAP_PX, (cell.width - 28) / side.length);
+  const belowByCell = new Map<Cell, Curve[]>();
+  const aboveByCell = new Map<Cell, Curve[]>();
+  for (const curve of curves) {
+    belowByCell.set(curve.upper, [...(belowByCell.get(curve.upper) ?? []), curve]);
+    if (curve.isSide && curve.lower !== curve.upper) {
+      belowByCell.set(curve.lower, [...(belowByCell.get(curve.lower) ?? []), curve]);
+    }
+    if (!curve.isSide) {
+      aboveByCell.set(curve.lower, [...(aboveByCell.get(curve.lower) ?? []), curve]);
+    }
+  }
   const routes = curves.map((curve) => {
-    const below = curves.filter(
-      (other) => other.upper === curve.upper || (other.isSide && other.lower === curve.upper),
-    );
-    const above = curves.filter((other) => other.lower === curve.lower && !other.isSide);
+    const below = belowByCell.get(curve.upper) ?? [];
+    const above = aboveByCell.get(curve.lower) ?? [];
     const headCount = curve.isUp ? below.length : above.length;
     const tailCount = curve.isUp ? above.length : below.length;
     const place = headCount === 1 ? "head" : tailCount === 1 ? "tail" : "along";
@@ -473,41 +587,10 @@ export const getChartLayout = (
       laneSpots,
       curve.isSide,
     );
-    const points: Point[] = [];
-    let lastX = upX;
-    let lastY = upBottom + (curve.isUp ? 7 : 0);
-    const addCurve = (toX: number, toY: number) => {
-      const bend = (lastY + toY) / 2;
-      for (let step = 0; step <= CURVE_STEPS; step++) {
-        const along = step / CURVE_STEPS;
-        const rest = 1 - along;
-        points.push({
-          x:
-            lastX * (rest ** 3 + 3 * rest ** 2 * along) +
-            toX * (3 * rest * along ** 2 + along ** 3),
-          y: lastY * rest ** 3 + bend * 3 * rest * along + toY * along ** 3,
-        });
-      }
-      lastX = toX;
-      lastY = toY;
-    };
-    for (let index = 0; index < laneSpots.length; index += 3) {
-      addCurve(laneSpots[index], laneSpots[index + 1]);
-      for (let laneY = laneSpots[index + 1]; laneY < laneSpots[index + 2]; laneY += 12) {
-        points.push({ x: laneSpots[index], y: laneY });
-      }
-      lastY = laneSpots[index + 2];
-    }
-    if (curve.isSide) points.push({ x: shape.labelX, y: shape.labelY });
-    else addCurve(lowX, lowTop - (curve.isUp ? 0 : 7));
+    const points = getCurvePoints(upX, upBottom, lowX, lowTop, curve.isUp, laneSpots, curve.isSide);
     return { curve, place, fromDx, toDx, laneSpots, shape, points };
   });
 
-  const isOverlapping = (first: Box, second: Box) =>
-    first.left < second.right &&
-    second.left < first.right &&
-    first.top < second.bottom &&
-    second.top < first.bottom;
   const cardBoxes = cells.map((cell): Box => ({
     left: cell.x - cell.width / 2 - 6,
     right: cell.x + cell.width / 2 + 6,
@@ -521,60 +604,34 @@ export const getChartLayout = (
     bottom: frame.top,
   }));
   const labelBoxes = new Map<Curve, Box>();
+  const placedLabels: Box[] = [];
   for (const route of routes.toSorted(
     (first, second) => Number(second.curve.isOnBugPath) - Number(first.curve.isOnBugPath),
   )) {
     const width = getWidth(getStepText(route.curve), SMALL_PX) + 10;
-    const spots = LABEL_STOPS.flatMap((stop) => {
-      const point = route.points[Math.round(stop * (route.points.length - 1))];
-      return [
-        [0, 0],
-        [width / 2 + 8, 0],
-        [-width / 2 - 8, 0],
-        [0, -LABEL_HEIGHT_PX],
-        [0, LABEL_HEIGHT_PX],
-        [width / 2 + 8, -LABEL_HEIGHT_PX],
-        [-width / 2 - 8, LABEL_HEIGHT_PX],
-      ].map((shift): Box => ({
-        left: point.x + shift[0] - width / 2,
-        right: point.x + shift[0] + width / 2,
-        top: point.y + shift[1] - LABEL_HEIGHT_PX / 2,
-        bottom: point.y + shift[1] + LABEL_HEIGHT_PX / 2,
-      }));
-    });
-    const costs = spots.map(
-      (spot, index) =>
-        index +
-        (index % 7 === 0 ? 0 : 45) +
-        1000 * cardBoxes.filter((box) => isOverlapping(spot, box)).length +
-        1000 * [...labelBoxes.values()].filter((box) => isOverlapping(spot, box)).length +
-        400 * frameBoxes.filter((box) => isOverlapping(spot, box)).length +
-        60 *
-          routes.filter(
-            (other) =>
-              other !== route &&
-              other.points.some(
-                (point) =>
-                  point.x > spot.left - 3 &&
-                  point.x < spot.right + 3 &&
-                  point.y > spot.top - 2 &&
-                  point.y < spot.bottom + 2,
-              ),
-          ).length,
+    const box = getLabelBox(
+      route.points,
+      width,
+      cardBoxes,
+      placedLabels,
+      frameBoxes,
+      routes.length > MOST_CROSSING_CHECKS
+        ? []
+        : routes.flatMap((other) => (other === route ? [] : [other.points])),
     );
-    labelBoxes.set(route.curve, spots[costs.indexOf(Math.min(...costs))]);
+    labelBoxes.set(route.curve, box);
+    placedLabels.push(box);
   }
 
-  const labelEdges = [...labelBoxes.values()];
   const left =
     Math.min(
       ...lanes.map((cell) => cell.x - cell.width / 2),
-      ...labelEdges.map((box) => box.left),
+      ...placedLabels.map((box) => box.left),
     ) - MARGIN_PX;
   const right =
     Math.max(
       ...lanes.map((cell) => cell.x + cell.width / 2),
-      ...labelEdges.map((box) => box.right),
+      ...placedLabels.map((box) => box.right),
     ) + MARGIN_PX;
   const top = -MARGIN_PX - 24;
   const bottom = Math.max(...cells.map((cell) => getTop(cell) + cell.height)) + MARGIN_PX;

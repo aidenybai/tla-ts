@@ -11,10 +11,33 @@ import { useTheme } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad/;
 
 const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) document.currentScript.previousElementSibling.querySelector("kbd").textContent = "Ctrl ↵";`;
+
+const MODE_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
+
+const PlaygroundMode = () => {
+  const mode = usePlaygroundView((view) => view.mode);
+  const setMode = usePlaygroundView((view) => view.setMode);
+  return (
+    <ToggleGroup.Root
+      label="View"
+      value={mode}
+      onValueChange={(value) => setMode(value === "statechart" ? "statechart" : "code")}
+      className="rounded-lg"
+    >
+      <ToggleGroup.Item value="code" className={MODE_ITEM_CLASS_NAME}>
+        Code
+      </ToggleGroup.Item>
+      <ToggleGroup.Item value="statechart" className={MODE_ITEM_CLASS_NAME}>
+        Statechart
+      </ToggleGroup.Item>
+    </ToggleGroup.Root>
+  );
+};
 
 interface HeaderProps {
   children: ReactNode;
@@ -29,7 +52,8 @@ export const PlaygroundHeader = (props: HeaderProps) => (
       <Logo />
       <span className="font-pixel text-lg/8 font-normal max-sm:sr-only">TLA-ts</span>
     </a>
-    <h1 className="text-faint max-sm:sr-only">Playground</h1>
+    <h1 className="sr-only">Playground</h1>
+    <PlaygroundMode />
     <div className="ml-auto flex min-w-0 items-center gap-2">{props.children}</div>
   </header>
 );

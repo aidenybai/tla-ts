@@ -60,7 +60,7 @@ const FONTS = [
     family: "Caveat",
     fileName: "caveat.woff2",
     source: "node_modules/@fontsource/caveat/files/caveat-latin-600-normal.woff2",
-    text: "Click me!",
+    text: getText([[0x20, 0x7e]]),
     weight: "600",
     variationAxes: undefined,
     isInline: false,
