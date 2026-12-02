@@ -29,7 +29,8 @@ const LETTER_MS = 26;
 
 export interface TourStep {
   note: string;
-  voice: string;
+  /** The second of the narration at which the step starts. */
+  startsAt: number;
   place: "beside" | "below" | "before" | "inside" | "center";
   /** A heading over the note, on a step placed in the centre. */
   title?: string;
@@ -317,7 +318,7 @@ interface TourProps {
   step: number;
   /** Changes when the page under the tour changes, so the tour finds its targets again. */
   watch: unknown;
-  /** Plays each step's narration. A phone only plays an element that a tap started. */
+  /** Plays the narration, which the steps follow. A phone only plays an element that a tap started. */
   voiceRef: RefObject<HTMLAudioElement | null>;
   isPaused: boolean;
   onPausedChange: (isPaused: boolean) => void;
@@ -432,24 +433,23 @@ export const Tour = (props: TourProps) => {
   useEffect(() => {
     nextRef.current?.focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
-    const voice = voiceRef.current;
-    if (!voice) return;
-    if (!voice.src.endsWith(step.voice)) voice.src = step.voice;
-    if (!isPaused) void voice.play().catch(() => undefined);
-  }, [voiceRef, step.voice, isPaused]);
-  const handleEnded = useEffectEvent(() => {
-    if (!isLast) props.onStepChange(props.step + 1);
+  const followVoice = useEffectEvent((voice: HTMLAudioElement) => {
+    if (voice.paused) return;
+    const spoken = props.steps.findLastIndex((found) => found.startsAt <= voice.currentTime);
+    if (spoken !== props.step) props.onStepChange(spoken);
   });
   useEffect(() => {
     const voice = voiceRef.current;
     if (!voice) return;
-    voice.addEventListener("ended", handleEnded);
-    return () => {
-      voice.removeEventListener("ended", handleEnded);
-      voice.pause();
-    };
+    const follow = () => followVoice(voice);
+    voice.addEventListener("timeupdate", follow);
+    return () => voice.removeEventListener("timeupdate", follow);
   }, [voiceRef]);
+  const showStep = (next: number) => {
+    const voice = voiceRef.current;
+    if (voice) voice.currentTime = props.steps[next].startsAt;
+    props.onStepChange(next);
+  };
 
   return (
     <div
@@ -482,7 +482,7 @@ export const Tour = (props: TourProps) => {
           size="icon"
           aria-label="Previous step"
           disabled={props.step === 0}
-          onClick={() => props.onStepChange(props.step - 1)}
+          onClick={() => showStep(props.step - 1)}
         >
           <CaretLeft />
         </Button>
@@ -490,7 +490,8 @@ export const Tour = (props: TourProps) => {
           size="icon"
           aria-label={isPaused ? "Play" : "Pause"}
           onClick={() => {
-            if (!isPaused) voiceRef.current?.pause();
+            if (isPaused) void voiceRef.current?.play().catch(() => undefined);
+            else voiceRef.current?.pause();
             props.onPausedChange(!isPaused);
           }}
         >
@@ -503,7 +504,7 @@ export const Tour = (props: TourProps) => {
           ref={nextRef}
           size="icon"
           aria-label={isLast ? "Finish the tour" : "Next step"}
-          onClick={() => (isLast ? props.onClose() : props.onStepChange(props.step + 1))}
+          onClick={() => (isLast ? props.onClose() : showStep(props.step + 1))}
           className={cn(isLast && "text-foreground")}
         >
           {isLast ? <X /> : <CaretRight />}

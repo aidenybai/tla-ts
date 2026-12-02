@@ -86,8 +86,6 @@ const KEY_MS = 420;
 const FIRST_RESULT_STEP = 4;
 const GROW_MS = 115;
 
-const getTourVoice = (step: number) => `${import.meta.env.BASE_URL}tour-${step}.mp3`;
-
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
   [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
     const number = Number(line.dataset.line);
@@ -185,6 +183,7 @@ const ExampleRoot = (props: RootProps) => {
   const showTourStep = (step: number | undefined) => {
     setTourStep(step);
     if (step === undefined) {
+      voiceRef.current?.pause();
       setIsTourPaused(false);
       setFull(false);
       return setIsPreviewHidden(false);
@@ -207,10 +206,7 @@ const ExampleRoot = (props: RootProps) => {
     setStart({ ...start });
     setIsRunWaiting(true);
     setFull(true);
-    const voice = voiceRef.current;
-    if (!voice) return;
-    voice.src = getTourVoice(1);
-    void voice.play().catch(() => undefined);
+    void voiceRef.current?.play().catch(() => undefined);
   };
   const handleFull = useEffectEvent(() => {
     const root = rootRef.current;
@@ -308,7 +304,7 @@ const ExampleRoot = (props: RootProps) => {
           )}
         >
           {props.children}
-          <audio ref={voiceRef} preload="none" />
+          <audio ref={voiceRef} src={`${import.meta.env.BASE_URL}tour.mp3`} preload="none" />
         </div>
       </div>
     </exampleContext.PartsContext>
@@ -610,49 +606,49 @@ const ExampleTour = () => {
     return [
       {
         note: "a little maze game",
-        voice: getTourVoice(1),
+        startsAt: 0,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
       },
       {
         note: "I could play it myself...",
-        voice: getTourVoice(2),
+        startsAt: 2.45,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
       },
       {
         note: "...or TLA-ts can try every move",
-        voice: getTourVoice(3),
+        startsAt: 4.01,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLine, moveEnd),
       },
       {
         note: "my rule: never reach the heart",
-        voice: getTourVoice(4),
+        startsAt: 9,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
         note: "TLA+: a formal language for describing every state a program can be in",
-        voice: getTourVoice(5),
+        startsAt: 12.93,
         place: "beside",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "every state the game can reach",
-        voice: getTourVoice(6),
+        startsAt: 21.06,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a real bug! this path breaks my rule",
-        voice: getTourVoice(7),
+        startsAt: 24.49,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
@@ -666,7 +662,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        voice: getTourVoice(8),
+        startsAt: 27.8,
         place: "center",
         action: "Get started",
         isZoomed: false,
