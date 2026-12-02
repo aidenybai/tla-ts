@@ -293,6 +293,32 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "<<>>",
+      "57",
+      ["Line 4, column 26 to line 4, column 29 in M"],
+      ["line 4, col 26 to line 4, col 29 of module M"],
+    ],
+    ["<<1>>", "58", [], undefined],
+    ["[n \\in {} |-> 0]", "69", [], undefined],
+  ])(
+    "fingerprints the result of SortSeq(%s) only when TLC returns the tuple it was given",
+    async (sequence, end, sourceFrames, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0 /\\ SortSeq(${sequence}, LAMBDA a, b : a < b) = {1}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        `Line 4, column 9 to line 4, column ${end} in M`,
+        "Line 4, column 9 to line 4, column 13 in M",
+        `Line 4, column 18 to line 4, column ${end} in M`,
+        ...sourceFrames,
+      ]);
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
       "(<<1>> :> 2)[1]",
       "UNCHANGED x",
       "Attempted to check equality of the function <<1>> with the value:\n1",
