@@ -44,10 +44,16 @@ export interface DefinitionFacts {
 
 interface VaryingParts {
   bodies: ReadonlySet<Expression>;
-  parameterBodies: ReadonlySet<Expression>;
   hasEffectfulValue: boolean;
+  getWalked: () => WalkedBodies;
+}
+
+interface WalkedBodies {
+  parameterBodies: ReadonlySet<Expression>;
   streamedBodies: ReadonlySet<Expression>;
 }
+
+const NO_WALKED_BODIES: WalkedBodies = { parameterBodies: new Set(), streamedBodies: new Set() };
 
 export interface BaseFacts {
   definitions: readonly Definition[];
@@ -624,12 +630,7 @@ const EMPTY_BASE: BaseFacts = {
   rows: new Uint32Array(0),
   effects: new Uint32Array(0),
   getLetEffects: () => undefined,
-  varying: {
-    bodies: new Set(),
-    parameterBodies: new Set(),
-    hasEffectfulValue: false,
-    streamedBodies: new Set(),
-  },
+  varying: { bodies: new Set(), hasEffectfulValue: false, getWalked: () => NO_WALKED_BODIES },
   assumptions: new Set(),
 };
 
@@ -814,9 +815,11 @@ export const createDefinitionFacts = (
       base.varying.bodies.has(body) ||
       varying.bodies.has(body) ||
       (hasEffectfulValue &&
-        (base.varying.parameterBodies.has(body) || varying.parameterBodies.has(body))),
+        (base.varying.getWalked().parameterBodies.has(body) ||
+          varying.getWalked().parameterBodies.has(body))),
     isStreamedBody: (body) =>
-      base.varying.streamedBodies.has(body) || varying.streamedBodies.has(body),
+      base.varying.getWalked().streamedBodies.has(body) ||
+      varying.getWalked().streamedBodies.has(body),
     base:
       baseDefinitions &&
       (() => {
@@ -914,7 +917,7 @@ const collectReachedBodies = (
 ): VaryingParts => {
   const varyingBodies = new Set<Expression>();
   const streamedBodies = new Set<Expression>();
-  const parameterBodies: Expression[] = [];
+  const parameterBodies = new Set<Expression>();
   let hasEffectfulValue = false;
   const words = effectRows.words;
   const isEffectfulDefinition = (id: number) =>
@@ -968,7 +971,7 @@ const collectReachedBodies = (
   ) => {
     const reach = getOuterReach(expressions, scope);
     if ((reach & EFFECT_REACH) !== 0) varyingBodies.add(body);
-    else if (reach !== 0) parameterBodies.push(body);
+    else if (reach !== 0) parameterBodies.add(body);
     addValue(expressions, scope, isEffectful);
   };
   const visitBounds = (
@@ -1071,26 +1074,25 @@ const collectReachedBodies = (
       visitDefinition(definition, new Map(), isEffectful);
     }
   };
-  const own = definitions.slice(offset);
-  for (let index = 0; index < own.length; index++) {
-    const definition = own[index];
-
-    if (isEffectfulDefinition(offset + index)) visitBody(definition, true);
+  for (let id = offset; id < definitions.length; id++) {
+    if (isEffectfulDefinition(id)) visitBody(definitions[id], true);
   }
   for (const assumption of assumptions) visit(assumption, new Map(), hasEffect([assumption]));
   const isEveryBodyWalked = hasEffectfulValue || isComplete;
-  for (let index = 0; index < own.length; index++) {
-    const definition = own[index];
-
-    const id = offset + index;
-    if (isEffectfulDefinition(id)) continue;
-    if (isEveryBodyWalked || isStreamedDefinition(id)) visitBody(definition, false);
-  }
+  const walked = { parameterBodies, streamedBodies };
+  let walkedCount = offset;
   return {
     bodies: varyingBodies,
-    parameterBodies: new Set(parameterBodies),
     hasEffectfulValue,
-    streamedBodies,
+    getWalked: () => {
+      for (; walkedCount < definitions.length; walkedCount++) {
+        if (isEffectfulDefinition(walkedCount)) continue;
+        if (isEveryBodyWalked || isStreamedDefinition(walkedCount)) {
+          visitBody(definitions[walkedCount], false);
+        }
+      }
+      return walked;
+    },
   };
 };
 
