@@ -5,7 +5,6 @@ import {
   createCoverage,
   createCoverageEnvironment,
   getCoverageReport,
-  runUncounted,
   type CoverageReport,
 } from "./coverage";
 import {
@@ -56,6 +55,7 @@ import {
   createStateTable,
   findFingerprintIndex,
   findStateIndex,
+  fingerprintModelState,
   getStateHash,
   isSameState,
   markSeenState,
@@ -144,7 +144,6 @@ import { holdsTypedAssumption, runTypedSearch, type TypedResult } from "./typed-
 import {
   createCanonicalizer,
   createModelValue,
-  getFingerprintError,
   getValueHash,
   isSameValue,
   type Value,
@@ -777,8 +776,8 @@ const searchStates = (
       }
     };
     return (state: Value[]) => {
-      fingerprintReplayed(getReplayedFingerprintState(state), callStack, coverage);
-      const fingerprintState = getFingerprintState(state);
+      const fingerprintState = getReplayedFingerprintState(state);
+      fingerprintReplayed(fingerprintState, callStack, coverage);
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
@@ -1088,15 +1087,6 @@ const searchStates = (
       );
     });
   };
-  const isUnfingerprintable = (state: Value[]) =>
-    runUncounted(coverage, () => {
-      try {
-        return getFingerprintState(state).some((value) => getFingerprintError(value) !== undefined);
-      } catch (error) {
-        if (!(error instanceof TlaEvaluationError)) throw error;
-        return true;
-      }
-    });
   const checkFailedTrace = (behavior: Behavior, counterExample?: CounterExampleOptions) => {
     if (!counterExample) return { behavior, postcondition: undefined };
     const checked = checkTracePostconditions(
@@ -1228,12 +1218,6 @@ const searchStates = (
       },
     });
     return added.kind === "overflowed" ? reportFailureThenOverflow(incomplete, index) : incomplete;
-  };
-  const fingerprintModelState = (state: Value[]) => {
-    for (const value of state) {
-      const error = getFingerprintError(value);
-      if (error) throw error;
-    }
   };
   let unstoredFingerprint: Value[] | undefined;
   const countDistinctState = (depth: number) => {
@@ -1920,6 +1904,9 @@ const searchStates = (
       index,
     );
   };
+  const addGenerated = (count: number) => {
+    runtime.generatedStates += count;
+  };
   const forEachActionSuccessor = (
     state: Value[],
     onUnsatisfied:
@@ -1951,6 +1938,9 @@ const searchStates = (
         spec.scope,
         undefined,
         onUnsatisfied,
+        undefined,
+        undefined,
+        addGenerated,
       );
     }
     let isStopped = false;
@@ -1972,6 +1962,7 @@ const searchStates = (
           onUnsatisfied && ((successor, conjunct) => onUnsatisfied(successor, conjunct, action)),
           undefined,
           getStepName(action),
+          addGenerated,
         )
       );
     }, 0);
@@ -2197,30 +2188,14 @@ const searchStates = (
           );
           return true;
         }
-        const traceError =
-          error instanceof TlaEvaluationError && isUnfingerprintable(successor.state)
-            ? error
-            : undefined;
-        const behavior = traceError
-          ? traces.getStateTrace(index, { isPrintedOnly: true })
-          : traces.getTrace(index, successor, { isPrintedOnly: true, isRebuildFailureKept: true });
-        const rebuilt =
-          traceError &&
-          captureOutput(() => {
-            try {
-              traces.findStepAction(index, state, successor.state, true);
-              return traceError;
-            } catch (innerError) {
-              if (!(innerError instanceof TlaEvaluationError)) throw innerError;
-              return innerError;
-            }
-          });
-        const traceFailure = rebuilt && getTraceFailure(rebuilt.result, rebuilt.lines);
+        const behavior = traces.getTrace(index, successor, {
+          isPrintedOnly: true,
+          isRebuildFailureKept: true,
+        });
         const replay = replayFailedSuccessor(index, liveSuccessors);
         const failure = createFailureResult(error, withTrailingOutput(behavior, replay.lines), {
           phase: "next",
           ...replay.result,
-          traceFailure,
         });
         outcome = replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
       }

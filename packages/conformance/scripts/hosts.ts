@@ -53,7 +53,7 @@ const TLA_TS = ["node", "--stack-size=8000", "--max-old-space-size=2048", TLA_TS
 const SETUP_COMMANDS = new Map([
   [TLC_JAR, "pnpm --filter @tla-ts/conformance fetch-tlc"],
   [TLAPM_BINARY, "pnpm --filter @tla-ts/conformance fetch-tlapm"],
-  [TLA_TS_CLI, "pnpm --filter tla-ts build"],
+  [TLA_TS_CLI, "pnpm --filter tla build"],
 ]);
 
 export class MissingHostFileError extends Error {

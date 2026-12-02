@@ -293,6 +293,32 @@ describe("evaluation errors match TLC", () => {
 
   it.each([
     [
+      "<<>>",
+      "57",
+      ["Line 4, column 26 to line 4, column 29 in M"],
+      ["line 4, col 26 to line 4, col 29 of module M"],
+    ],
+    ["<<1>>", "58", [], undefined],
+    ["[n \\in {} |-> 0]", "69", [], undefined],
+  ])(
+    "fingerprints the result of SortSeq(%s) only when TLC returns the tuple it was given",
+    async (sequence, end, sourceFrames, sources) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0 /\\ SortSeq(${sequence}, LAMBDA a, b : a < b) = {1}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual([
+        `Line 4, column 9 to line 4, column ${end} in M`,
+        "Line 4, column 9 to line 4, column 13 in M",
+        `Line 4, column 18 to line 4, column ${end} in M`,
+        ...sourceFrames,
+      ]);
+      expect(formatFingerprintLines(result)).toEqual(sources);
+    },
+  );
+
+  it.each([
+    [
       "(<<1>> :> 2)[1]",
       "UNCHANGED x",
       "Attempted to check equality of the function <<1>> with the value:\n1",
@@ -1509,6 +1535,78 @@ describe("evaluation errors match TLC", () => {
     expect(getFailureSummary(result)).toEqual(["error", ["0", "1"], [3, 2, 0, 2], 75]);
   });
 
+  it("evaluates a failing VIEW again as it prints the successor, after the first error enumerated a recursive function, like TLC", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nBad == IF x = 1 THEN Pow2[8] ELSE 0\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\nView == <<PrintT(<<\"view\", x>>), x, Bad>>\n====",
+      config: "INIT Init\nNEXT Next\nVIEW View",
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.traceFailure?.message,
+      result.failure?.traceFailure?.output,
+    ]).toEqual([
+      `${UNEXPECTED_EXCEPTION}In applying the function\n(0 :> 1 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 8 @@ 4 :> 16),\nthe first argument is:\n8\nwhich is not in its domain.\n`,
+      `${UNEXPECTED_EXCEPTION}Attempted to apply function:\n(0 :> 1 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 8 @@ 4 :> 16)\nto argument 8, which is not in the domain of the function.`,
+      ['<<"view", 1>>'],
+    ]);
+  });
+
+  it.each([
+    ["x = 1", [["0", "1"]], ['<<"alias", 1, 1>>', '<<"view", 1>>']],
+    [
+      "x = 2",
+      [
+        ["0", "1"],
+        ["1", "2"],
+      ],
+      ['<<"alias", 2, 2>>', '<<"view", 2>>'],
+    ],
+  ])(
+    "evaluates the ALIAS of each step against the successor whose VIEW fails at %s, as TLC's TLCTrace prints the trace to it",
+    async (failing, states, output) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nView == <<PrintT(<<"view", x>>), x, IF ${failing} THEN Pow2[8] ELSE 0>>\nAlias == [x |-> x, next |-> x', p |-> PrintT(<<"alias", x, x'>>)]\n====`,
+        config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {},
+      });
+      expect([
+        result.failure?.trace.map((step) => [
+          formatValue(step.state.x),
+          formatValue(step.state.next),
+        ]),
+        result.failure?.traceFailure?.output,
+      ]).toEqual([states, output]);
+    },
+  );
+
+  it.each([
+    ["VIEW", 'View == <<PrintT(<<"view", x>>), Fails(x)>>', "", ['<<"view", 0>>', '<<"view", 1>>']],
+    [
+      "PROPERTY",
+      'View == <<PrintT(<<"view", x>>), x>>\nProp == [][Fails(x\')]_x',
+      "\nPROPERTY Prop",
+      ['<<"view", 0>>', '<<"view", 1>>'],
+    ],
+    [
+      "CONSTRAINT",
+      'View == <<PrintT(<<"view", x>>), x>>\nConstr == Fails(x)',
+      "\nCONSTRAINT Constr",
+      ['<<"view", 0>>'],
+    ],
+  ])(
+    "evaluates the VIEW of a successor that fails its %s only as TLC fingerprints it before the error",
+    async (_kind, definitions, config, printed) => {
+      const lines: string[] = [];
+      await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nPow2[n \\in 0..4] == IF n = 0 THEN 1 ELSE 2 * Pow2[n - 1]\nFails(v) == IF v = 1 THEN Pow2[8] > 0 ELSE TRUE\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\n${definitions}\n====`,
+        config: `INIT Init\nNEXT Next\nVIEW View${config}`,
+        onPrint: (line) => lines.push(line),
+      });
+      expect(lines).toEqual(printed);
+    },
+  );
+
   it.each([
     ["master" as const, "tlc2.tool.EvalException\n: The second argument"],
     ["1.7.4" as const, "java.lang.RuntimeException\n: tlc2.tool.EvalException: The second"],
@@ -1606,6 +1704,19 @@ describe("evaluation errors match TLC", () => {
       ]).toEqual([traceOutput, trailingOutput, exitCode]);
     },
   );
+
+  it("evaluates the VIEW once for each successor as TLC's ModelChecker replays the next state", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = 1 \\/ x' = 2\nView == <<PrintT(<<\"view\", x>>), x>>\nInv == IF x = 1 THEN 1 \\in 2 ELSE TRUE\n====",
+      config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+      onPrint: () => {},
+    });
+    expect([result.failure?.trailingOutput, result.failure?.exitCode]).toEqual([
+      ['<<"view", 1>>', '<<"view", 2>>'],
+      76,
+    ]);
+  });
 
   it("keeps the initial state of a failed step as it is, as TLC's TLCTrace prints it without generating the initial states again", async () => {
     const result = await check({

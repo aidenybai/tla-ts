@@ -1,4 +1,11 @@
-import { combineHash, getValueFingerprint, getValueHash, isSameValue, type Value } from "./values";
+import {
+  combineHash,
+  getFingerprintError,
+  getValueFingerprint,
+  getValueHash,
+  isSameValue,
+  type Value,
+} from "./values";
 
 const EMPTY = 0;
 const INITIAL_CAPACITY = 1 << 12;
@@ -79,6 +86,13 @@ export const getStateHash = (state: Value[]) => {
   for (let index = 0; index < state.length; index++)
     hash = combineHash(hash, getValueHash(state[index]));
   return hash & 0x3fffffff;
+};
+
+export const fingerprintModelState = (state: Value[]) => {
+  for (const value of state) {
+    const error = getFingerprintError(value);
+    if (error) throw error;
+  }
 };
 
 export const isSameState = (stored: Value[], state: Value[]) => {

@@ -156,7 +156,7 @@ describe("tlapm reads a float as OCaml's float_of_string does", () => {
       const result = runTlapmIn(directory, ["--stretch", stretch, "-N", "Empty.tla"]);
       expect(result.stderr).toMatch(
         new RegExp(
-          `^tla-ts tlapm: wrong argument '${stretch}'; option '--stretch' expects a float\\.\nUsage: `,
+          `^tla tlapm: wrong argument '${stretch}'; option '--stretch' expects a float\\.\nUsage: `,
         ),
       );
       expect(result.status).toBe(2);

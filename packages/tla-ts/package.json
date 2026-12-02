@@ -1,5 +1,5 @@
 {
-  "name": "tla-ts",
+  "name": "tla",
   "version": "0.0.10",
   "description": "A TLA+ interpreter and model checker in TypeScript, 2× faster than TLC",
   "keywords": [
@@ -24,7 +24,7 @@
     "url": "git+https://github.com/aidenybai/tla-ts.git"
   },
   "bin": {
-    "tla-ts": "./dist/cli.js"
+    "tla": "./dist/cli.js"
   },
   "files": [
     "dist",

@@ -1578,7 +1578,7 @@ const toTlcFunction = (value: Value) => {
   };
 };
 
-const toTlcRecord = (value: Value) => {
+export const toTlcRecord = (value: Value) => {
   if (!isFunctionValue(value)) return undefined;
   forgetOwnWrittenOrder(value);
   const functionValue = toFiniteFunction(value);
@@ -4761,7 +4761,7 @@ export const isFiniteSet = (value: Value): boolean => {
   }
 };
 
-const findSortedIndex = (sortedValues: Value[], target: Value, compare = compareValues) => {
+export const findSortedIndex = (sortedValues: Value[], target: Value, compare = compareValues) => {
   let low = 0;
   let high = sortedValues.length - 1;
   while (low <= high) {
@@ -4969,6 +4969,14 @@ export const isElementOfSetLikeTlc = (element: Value, set: SetValue): boolean =>
   const isElement = isInSortedSetLikeTlc(element, set);
   sets?.pop();
   return isElement;
+};
+
+export const getElementIndexLikeTlc = (element: Value, set: SetValue) => {
+  const sets = setTrace.sets;
+  sets?.push(set);
+  const result = searchLikeTlc(element, set.elements);
+  sets?.pop();
+  return result.isFound ? result.index : -1;
 };
 
 export const isElementOfWith = (

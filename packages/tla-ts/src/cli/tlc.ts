@@ -558,6 +558,11 @@ const checkSpec = async (
           code === undefined ? console.log(text) : printer.print(code, MESSAGE_LEVEL.none, text),
         hasUserFile: args.userFile !== undefined,
         systemProperties: java.systemProperties,
+        environmentVariables: new Map(
+          Object.entries(process.env).flatMap((entry): [string, string][] =>
+            entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+          ),
+        ),
         runtimeInvariants: runtimeInvariants.map((invariant) => ({
           name: invariant.name,
           module: invariant.module,

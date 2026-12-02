@@ -171,7 +171,7 @@ const siteData = (): Plugin => ({
       `export const examples = ${JSON.stringify(paths.map((path) => getExample(path, highlight)))};`,
       `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
-      `export const install = ${JSON.stringify(highlight("npm install tla-ts", "shellscript"))};`,
+      `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,
     ].join("\n");
   },
@@ -476,7 +476,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
-      "tla-ts": fileURLToPath(new URL("../tla-ts/src/index.ts", import.meta.url)),
+      tla: fileURLToPath(new URL("../tla-ts/src/index.ts", import.meta.url)),
     },
   },
   worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },

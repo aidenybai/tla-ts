@@ -24,7 +24,7 @@
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-resizable-panels": "^4.21.0",
-    "tla-ts": "workspace:*",
+    "tla": "workspace:*",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

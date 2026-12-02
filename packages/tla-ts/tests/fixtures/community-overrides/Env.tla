@@ -1,0 +1,4 @@
+---- MODULE Env ----
+EXTENDS IOUtils, TLC
+ASSUME PrintT(<<IOEnv.TLA_TS_GRAPH, "TLA_TS_MISSING" \in DOMAIN IOEnv>>)
+====
