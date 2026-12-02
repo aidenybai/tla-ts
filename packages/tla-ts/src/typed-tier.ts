@@ -3933,7 +3933,7 @@ const compileApplication = (
         const index = getIndexCode(program, type, argument.emit());
         return isInDomain(type, domain)
           ? `(${functionCode.emit()})[${index}]`
-          : `H.at(${functionCode.emit()}, ${index})`;
+          : `((${functionCode.emit()})[${index}] ?? H.deopt())`;
       },
     };
   }
@@ -3945,7 +3945,7 @@ const compileApplication = (
         const map = getMap(type);
         return map
           ? getLookupCode(program, map, functionCode.emit(), argument.emit())
-          : `H.at(${functionCode.emit()}, (${argument.emit()}) - 1)`;
+          : `((${functionCode.emit()})[(${argument.emit()}) - 1] ?? H.deopt())`;
       },
     };
   }
@@ -4725,7 +4725,7 @@ const compileBuiltin = (
       unify(operand.type, { kind: "Seq", element: sequence });
       return {
         type: sequence,
-        emit: () => `H.at(${readSequence(program, operand.type, operand.emit())}, 0)`,
+        emit: () => `((${readSequence(program, operand.type, operand.emit())})[0] ?? H.deopt())`,
       };
     }
     if (operator === "Tail") {
@@ -5127,7 +5127,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           emit: () =>
             isPresent()
               ? `(${target.emit()})[${index - 1}]`
-              : `H.at(${readSequence(program, target.type, target.emit())}, ${index - 1})`,
+              : `((${readSequence(program, target.type, target.emit())})[${index - 1}] ?? H.deopt())`,
           isInfallible: () => isPresent() && isInfallible(target),
         };
       }
@@ -6908,8 +6908,6 @@ const HELPERS = {
   deopt: (): never => {
     throw DEOPT;
   },
-  at: (target: Plain[], position: number) =>
-    position >= 0 && position < target.length ? target[position] : HELPERS.deopt(),
   tail: (target: Plain[]) => (target.length === 0 ? HELPERS.deopt() : target.slice(1)),
   subSeq: (target: Plain[], start: number, end: number) =>
     target.slice(start - 1, start - 1 + getSubSeqLength(target, start, end)),
