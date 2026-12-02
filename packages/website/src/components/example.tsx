@@ -556,7 +556,7 @@ const ExampleSource = (props: SourceProps) => {
             {search ? (
               <ExampleChart search={search} colors={colors} shownCount={growth.count} />
             ) : (
-              <Statechart.Skeleton />
+              <Statechart.Loading />
             )}
           </div>
         ) : (
