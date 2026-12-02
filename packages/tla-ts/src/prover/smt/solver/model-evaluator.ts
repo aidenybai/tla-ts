@@ -43,6 +43,7 @@ import type { Rewrite } from "./rewriter-tpl";
 import { Rational } from "./rational";
 import { mkRecFunApp } from "./recfun-rewriter";
 import { VarSubst } from "./var-subst";
+import { getPresent } from "../../../get-present";
 
 const BY_ZERO_OPS = new Map([
   [OP_DIV, OP_DIV0],
@@ -179,7 +180,7 @@ export class ModelEvaluator extends RewriterTpl {
       const interp = model.funcInterps.get(decl);
       if (interp === undefined) return -1;
       if (interp.isPartial()) interp.setElse(model.getSomeValue(sort));
-      const result = this.substitute(interp.getInterp() as number, args);
+      const result = this.substitute(getPresent(interp.getInterp()), args);
       return manager.isGroundApp(result) ? { expr: result, depth: Infinity } : result;
     }
     const rewritten = this.rewriter.reduceAppCore(decl, args);
@@ -253,7 +254,7 @@ export class ModelEvaluator extends RewriterTpl {
     if (op === OP_DT_CONSTRUCTOR) return manager.mkApp(decl, args, sort);
     if (interp === undefined) return -1;
     if (interp.isPartial()) interp.setElse(getManagerSomeValue(manager, sort));
-    return { expr: this.substitute(interp.getInterp() as number, args), depth: Infinity };
+    return { expr: this.substitute(getPresent(interp.getInterp()), args), depth: Infinity };
   }
 
   // Like Z3, only the indices of the stores of a store chain decide whether they are unique.
@@ -443,7 +444,7 @@ export class ModelEvaluator extends RewriterTpl {
         if (!this.isModelCompletion) return -1;
         interp.setElse(model.getSomeValue(info.range));
       }
-      return interp.getInterp() as number;
+      return getPresent(interp.getInterp());
     }
     if (!this.isModelCompletion || info.family !== FAMILY_USER) return -1;
     const some = model.getSomeValue(info.range);

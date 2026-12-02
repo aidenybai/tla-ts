@@ -292,7 +292,7 @@ export class Rewriter extends RewriterTpl {
   }
 
   reduceQuantifier(expr: number, body: number, patterns: number[]) {
-    return this.manager.withTemporaries(() => this.reduceQuantifierCore(expr, body, patterns));
+    return this.manager.withTemporary(() => this.reduceQuantifierCore(expr, body, patterns));
   }
 
   private reduceQuantifierCore(expr: number, body: number, newPatterns: number[]) {
@@ -745,7 +745,7 @@ export class Rewriter extends RewriterTpl {
     const result = literals.list;
     const limit = this.options.localCtxLimit;
     if (result.length > 1 && limit !== undefined && this.localCtxCost <= limit) {
-      const simplified = manager.withTemporaries(() => this.simplifyLocalCtx([...result]));
+      const simplified = manager.withTemporary(() => this.simplifyLocalCtx([...result]));
       if (simplified !== -1) {
         manager.releaseLater(simplified);
         return simplified;
@@ -794,7 +794,7 @@ export class Rewriter extends RewriterTpl {
     if (!isSimplified) return false;
     newArg.setOwned(
       0,
-      manager.withTemporaries(() =>
+      manager.withTemporary(() =>
         kept.length === 0
           ? manager.trueExpr
           : kept.length === 1
@@ -856,7 +856,7 @@ export class Rewriter extends RewriterTpl {
     if (simplified.every((arg, index) => arg === args[index])) return false;
     newArg.setOwned(
       0,
-      manager.withTemporaries(() =>
+      manager.withTemporary(() =>
         op === OP_EQ
           ? this.mkEq(simplified[0], simplified[1])
           : this.mkNestedIte(simplified[0], simplified[1], simplified[2]),
@@ -866,7 +866,7 @@ export class Rewriter extends RewriterTpl {
     if (isNegated)
       newArg.setOwned(
         0,
-        manager.withTemporaries(() => this.mkNot(newArg.items[0])),
+        manager.withTemporary(() => this.mkNot(newArg.items[0])),
       );
     return true;
   }
@@ -977,8 +977,8 @@ export class Rewriter extends RewriterTpl {
 
   private mkAndAsOr(args: number[]) {
     const manager = this.manager;
-    const negations = args.map((arg) => manager.withTemporaries(() => this.mkNot(arg)));
-    const result = manager.withTemporaries(() => this.mkNot(this.mkOr(negations)));
+    const negations = args.map((arg) => manager.withTemporary(() => this.mkNot(arg)));
+    const result = manager.withTemporary(() => this.mkNot(this.mkOr(negations)));
     for (const negation of negations) manager.decRef(negation);
     manager.releaseLater(result);
     return result;

@@ -25,6 +25,7 @@ import { SeqEqSolver } from "./seq-eq-solver";
 import { SeqRewriter } from "./seq-rewriter";
 import type { SeqSkolem } from "./seq-skolem";
 import { Theory } from "./theory";
+import { getPresent } from "../../../get-present";
 
 interface Assumption {
   first: Enode | undefined;
@@ -510,7 +511,7 @@ export abstract class TheorySeqState extends Theory {
       const assumption = this.assumptions[index];
       if (assumption.literal !== undefined && assumption.literal !== TRUE_LITERAL)
         literals.push(assumption.literal);
-      if (assumption.first !== undefined) eqs.push(assumption.first, assumption.second!);
+      if (assumption.first !== undefined) eqs.push(assumption.first, getPresent(assumption.second));
     }
   }
 
@@ -615,7 +616,7 @@ export abstract class TheorySeqState extends Theory {
       if (value !== L_UNDEF) return manager.falseExpr;
     }
     if (!context.isEInternalized(expr)) return expr;
-    return context.getEnode(expr)!.root.owner;
+    return getPresent(context.getEnode(expr)).root.owner;
   }
 
   protected mkEqEmpty(expr: number, isPositive = true) {

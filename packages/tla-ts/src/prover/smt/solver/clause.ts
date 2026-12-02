@@ -137,8 +137,8 @@ export class ClauseStore {
     this.data[clause] = numLiterals;
   }
 
-  getLiteral(clause: Clause, index: number) {
-    return this.data[clause + HEADER_SIZE + index] as Literal;
+  getLiteral(clause: Clause, index: number): Literal {
+    return this.data[clause + HEADER_SIZE + index];
   }
 
   setLiteral(clause: Clause, index: number, literal: Literal) {

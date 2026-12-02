@@ -40,6 +40,7 @@ import { getConsequences } from "./consequences";
 import { getLitValue } from "./model-converter";
 import { isLiteral, Sat2GoalConverter, sat2goal } from "./sat2goal";
 import { Solver } from "./solver";
+import { getPresent } from "../../../../get-present";
 
 const BIT_BLAST_PARAMS = {
   isBlastingMul: true,
@@ -184,7 +185,7 @@ export class IncSatSolver {
     this.goal2sat.pop(count);
     this.solver.userPop(count);
     for (let index = 0; index < count; index++) {
-      const scope = this.scopes.pop() as Scope;
+      const scope = getPresent(this.scopes.pop());
       this.converters.releaseConverters();
       this.converters.converters = scope.converters;
       this.fmlsHead = scope.fmlsHead;
@@ -421,7 +422,7 @@ export class IncSatSolver {
         for (const lit of consequence.slice(1)) premises.add(lit);
       }
       // Z3 pops the premises, the last inserted first.
-      const conjuncts = [...premises].reverse().map((lit) => asm2dep.get(lit) as number);
+      const conjuncts = [...premises].reverse().map((lit) => getPresent(asm2dep.get(lit)));
       consequences.push(
         manager.mkApp(
           OP_IMPLIES,
@@ -437,7 +438,7 @@ export class IncSatSolver {
     const asm2dep = new Map<number, number>();
     for (const [dep, lit] of this.dep2asm) asm2dep.set(lit, dep);
     const core = this.solver.core.map((lit) => {
-      const dep = asm2dep.get(lit) as number;
+      const dep = getPresent(asm2dep.get(lit));
       return asm2fml.get(dep) ?? dep;
     });
     this.core.reset();
@@ -507,7 +508,7 @@ export class IncSatSolver {
     }
     return this.solver
       .findMutexes(lits)
-      .map((mutex) => mutex.map((lit) => lit2expr.get(lit) as number));
+      .map((mutex) => mutex.map((lit) => getPresent(lit2expr.get(lit))));
   }
 
   getAssertions() {

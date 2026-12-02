@@ -158,7 +158,7 @@ export class Fpa2BvConverter {
 
   private withLocals(body: () => number) {
     const manager = this.manager;
-    const result = manager.withTemporaries(body);
+    const result = manager.withTemporary(body);
     manager.releaseLater(result);
     return result;
   }

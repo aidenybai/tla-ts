@@ -162,7 +162,7 @@ const killGroup = (groupId: number | undefined) => {
   try {
     process.kill(-groupId, "SIGKILL");
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
+    const code = error instanceof Error && "code" in error ? error.code : undefined;
     if (code !== "ESRCH" && code !== "EPERM") throw error;
   }
 };

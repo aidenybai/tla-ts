@@ -3,6 +3,7 @@ import { type AstManager, getSymbolName, KIND_APP, KIND_QUANTIFIER } from "../as
 import { ObjHashtable } from "../hashtable";
 import type { DatalogContext } from "./dl-context";
 import type { Rule } from "./dl-rule";
+import { getPresent } from "../../../../get-present";
 
 class RuleDependencies {
   readonly data = new Map<number, Set<number>>();
@@ -90,7 +91,7 @@ class RuleStratifier {
     const component = new Set<number>();
     this.components.push(component);
     for (;;) {
-      const popped = this.stackS.pop() as number;
+      const popped = getPresent(this.stackS.pop());
       component.add(popped);
       this.componentNums.set(popped, componentNum);
       if (popped === element) break;
@@ -107,9 +108,9 @@ class RuleStratifier {
     }
     const inDegrees = this.components.map(() => 0);
     for (const [element, outEdges] of deps) {
-      const elementComponent = this.componentNums.get(element) as number;
+      const elementComponent = getPresent(this.componentNums.get(element));
       for (const target of outEdges) {
-        const targetComponent = this.componentNums.get(target) as number;
+        const targetComponent = getPresent(this.componentNums.get(target));
         if (elementComponent !== targetComponent) inDegrees[targetComponent]++;
       }
     }
@@ -121,7 +122,7 @@ class RuleStratifier {
     for (let index = 0; index < this.strats.length; index++)
       for (const element of this.strats[index])
         for (const target of this.deps.getDeps(element)) {
-          const targetComponent = this.componentNums.get(target) as number;
+          const targetComponent = getPresent(this.componentNums.get(target));
           const component = this.components[targetComponent];
           if (component === undefined) continue;
           inDegrees[targetComponent]--;

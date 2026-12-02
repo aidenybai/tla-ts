@@ -8,6 +8,7 @@ import type { DatatypeDef } from "./datatype-decl-plugin";
 import { AlgebraicManager, Anum } from "./nlsat/algebraic";
 import type { Mpf } from "./mpf";
 import type { ResourceLimit } from "./rlimit";
+import { getPresent } from "../../../get-present";
 
 export const KIND_APP = 0;
 export const KIND_VAR = 1;
@@ -1046,10 +1047,11 @@ export class AstManager {
     this.numDecls--;
   }
 
-  withTemporaries<T>(
-    body: () => T,
-    getKept: (result: T) => number[] = (result) => [result as number],
-  ) {
+  withTemporary(body: () => number) {
+    return this.withTemporaries(body, (result) => [result]);
+  }
+
+  withTemporaries<T>(body: () => T, getKept: (result: T) => number[]) {
     const outer = this.beginTemporaries();
     const result = body();
     for (const kept of getKept(result)) this.incRef(kept);
@@ -1371,7 +1373,7 @@ export class AstManager {
   }
 
   getPbParameters(decl: number) {
-    return this.pbParameters.get(decl) as Rational[];
+    return getPresent(this.pbParameters.get(decl));
   }
 
   mkFpValueId(value: Mpf) {
@@ -2053,17 +2055,17 @@ export class AstManager {
   ) {
     const id = this.numNodes++;
     if (id === this.kinds.length) {
-      this.kinds = grow(this.kinds);
-      this.decls = grow(this.decls);
-      this.sorts = grow(this.sorts);
-      this.values = grow(this.values);
-      this.freeVarBounds = grow(this.freeVarBounds);
-      this.hasQuantifierFlags = grow(this.hasQuantifierFlags);
-      this.hasLabelFlags = grow(this.hasLabelFlags);
-      this.depths = grow(this.depths);
-      this.hashes = grow(this.hashes);
-      this.ids = grow(this.ids);
-      this.refCounts = grow(this.refCounts);
+      this.kinds = grow(this.kinds, Uint8Array);
+      this.decls = grow(this.decls, Int32Array);
+      this.sorts = grow(this.sorts, Int32Array);
+      this.values = grow(this.values, Int32Array);
+      this.freeVarBounds = grow(this.freeVarBounds, Int32Array);
+      this.hasQuantifierFlags = grow(this.hasQuantifierFlags, Uint8Array);
+      this.hasLabelFlags = grow(this.hasLabelFlags, Uint8Array);
+      this.depths = grow(this.depths, Int32Array);
+      this.hashes = grow(this.hashes, Uint32Array);
+      this.ids = grow(this.ids, Int32Array);
+      this.refCounts = grow(this.refCounts, Int32Array);
     }
     this.hashes[id] = hash;
     this.kinds[id] = kind;

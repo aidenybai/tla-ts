@@ -22,6 +22,7 @@ import { QuantifierHoister } from "../quant-hoist";
 import type { DatalogContext } from "./dl-context";
 import { Hnf } from "./hnf";
 import type { RuleSet } from "./dl-rule-set";
+import { getPresent } from "../../../../get-present";
 
 export const mkPp = (manager: AstManager, expr: number) =>
   printExpr(manager, DEFAULT_PRINT_ENVIRONMENT, expr);
@@ -530,7 +531,7 @@ export class RuleManager {
     }
     if (manager.kinds[body] !== KIND_APP) throw new SmtTacticError("Query body is not well-formed");
     while (vars.length > names.length) names.push(String(names.length));
-    const domain = (vars as number[]).slice().reverse();
+    const domain = vars.map(getPresent).reverse();
     names.reverse();
     const queryPredicate = this.context.mkFreshHeadPredicate("query", "", domain);
     rules.setOutputPredicate(queryPredicate);

@@ -61,6 +61,7 @@ import {
   mkReEmpty,
 } from "./seq-re-util";
 import { type ReRewriter, getResultExpr } from "./seq-re-rewriter";
+import { getPresent } from "../../../get-present";
 
 export const DERIVATIVE_ANTIMIROV = 0;
 const DERIVATIVE_BRZOZOWSKI = 1;
@@ -822,10 +823,10 @@ export class Derive {
 
   private pop() {
     const stack = this.pathStack;
-    const pathExpr = stack.pop()!;
-    const intervalsStart = stack.pop()!;
-    const intervalsSize = stack.pop()!;
-    const pathSize = stack.pop()!;
+    const pathExpr = getPresent(stack.pop());
+    const intervalsStart = getPresent(stack.pop());
+    const intervalsSize = getPresent(stack.pop());
+    const pathSize = getPresent(stack.pop());
     this.restorePath(pathSize, intervalsSize, intervalsStart);
     this.pathExpr = assign(this.manager, this.pathExpr, pathExpr);
   }
@@ -1144,7 +1145,7 @@ export class Derive {
           isReady = false;
         }
       if (!isReady) continue;
-      const args = exprArgs.map((arg) => cache.get(arg)!);
+      const args = exprArgs.map((arg) => getPresent(cache.get(arg)));
       const result =
         args.length === 2 && isReOp(manager, expr, OP_RE_UNION)
           ? this.mkUnion(args[0], args[1])
@@ -1158,7 +1159,7 @@ export class Derive {
       cache.set(expr, result);
       todo.pop();
     }
-    return cache.get(regex)!;
+    return getPresent(cache.get(regex));
   }
 
   private decomposeIte(regex: number): Decomposed | undefined {

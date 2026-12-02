@@ -148,7 +148,7 @@ export class QuantifierHoister {
       const pulled = args.map((arg) => this.pull(arg, type, vars));
       const isAnd = isAppOf(manager, formula, OP_AND);
       return this.pinOwned(
-        manager.withTemporaries(() =>
+        manager.withTemporary(() =>
           isAnd ? this.rewriter.mkAnd(pulled) : this.rewriter.mkOr(pulled),
         ),
       );

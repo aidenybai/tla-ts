@@ -9,6 +9,7 @@ import {
   PolynomialRef,
   PolynomialRefVector,
 } from "./polynomial";
+import { getPresent } from "../../../../get-present";
 
 export class CellInterval {
   isSection = false;
@@ -636,7 +637,7 @@ export class Levelwise {
     this.resetInterval(this.intervals[this.level]);
     this.lowerRf = UNSET;
     this.upperRf = UNSET;
-    const value = this.sample[this.level]!;
+    const value = getPresent(this.sample[this.level]);
     this.polyHasRoots = Array.from({ length: this.levelPs.size }, () => false);
     const lower: RootFunction[] = [];
     const upper: RootFunction[] = [];

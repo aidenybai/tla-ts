@@ -10,6 +10,7 @@ import { removeDuplicateTails, type RuleTransformerPlugin } from "./dl-rule-tran
 import { HornSubsumeModelConverter } from "./horn-subsume-model-converter";
 import { Substitution } from "./substitution";
 import { type StVisitor, SubstitutionTree } from "./substitution-tree";
+import { getPresent } from "../../../../get-present";
 
 interface Resolvent {
   rule: Rule;
@@ -105,7 +106,7 @@ class Visitor implements StVisitor {
   constructor(readonly subst: Substitution) {}
 
   visit(expr: number) {
-    this.unifiers.push(...(this.positions.get(expr) as number[]));
+    this.unifiers.push(...getPresent(this.positions.get(expr)));
     return this.unifiers.length <= 1;
   }
 
@@ -123,7 +124,7 @@ class Visitor implements StVisitor {
   }
 
   delPosition(expr: number, position: number) {
-    const positions = this.positions.get(expr) as number[];
+    const positions = getPresent(this.positions.get(expr));
     const index = positions.indexOf(position);
     if (index !== -1) positions.splice(index, 1);
   }
@@ -221,7 +222,7 @@ export class MkRuleInliner implements RuleTransformerPlugin {
     let isForbidden = false;
     for (const stratum of rules.getStrats()) {
       if (stratum.size === 1) continue;
-      this.forbiddenPreds.add(stratum.values().next().value as number);
+      this.forbiddenPreds.add(getPresent(stratum.values().next().value));
       isForbidden = true;
     }
     return isForbidden;
@@ -231,7 +232,7 @@ export class MkRuleInliner implements RuleTransformerPlugin {
     const manager = this.context.manager;
     let isForbidden = false;
     for (const stratum of proposed.getStrats()) {
-      const head = stratum.values().next().value as number;
+      const head = getPresent(stratum.values().next().value);
       let isMultiHead = (this.headPredCounts.get(head) ?? 0) > 1;
       const isMultiOccurrence = (this.tailPredCounts.get(head) ?? 0) > 1;
       nextPredicate: for (const rule of proposed.getPredicateRules(head))
@@ -284,7 +285,7 @@ export class MkRuleInliner implements RuleTransformerPlugin {
       candidates = allowed;
     }
     for (const stratum of candidates.getStrats())
-      for (const rule of candidates.getPredicateRules(stratum.values().next().value as number)) {
+      for (const rule of candidates.getPredicateRules(getPresent(stratum.values().next().value))) {
         this.transformRule(source, rule, this.inlinedRules);
         // Z3 does not catch the has_new_quantifier that plan_inlining throws, and aborts.
         if (this.hasNewQuantifier)

@@ -97,6 +97,7 @@ import {
   type SmtSetup,
 } from "./smt-setup";
 import type { KernelParams } from "./solver";
+import { getPresent } from "../../../get-present";
 
 const ACTIVITY_LIMIT = 1e100;
 const INV_ACTIVITY_LIMIT = 1e-100;
@@ -406,7 +407,7 @@ export class Context extends Internalizer {
 
   registerFamily(family: number) {
     if (this.getTheory(family) !== undefined) return;
-    const theory = THEORY_MAKERS.get(family)!(this);
+    const theory = getPresent(THEORY_MAKERS.get(family))(this);
     if (theory instanceof TheoryLra) this.arith = theory;
     this.theories.push(theory);
     this.theoryByFamily[theory.id] = theory;
@@ -498,7 +499,7 @@ export class Context extends Internalizer {
           data[first] = data[first + 1];
           data[first + 1] = notLiteral;
         }
-        const firstLiteral = data[first] as Literal;
+        const firstLiteral: Literal = data[first];
         const firstValue = this.assignment[firstLiteral];
         if (firstValue === L_TRUE) {
           list[kept++] = clause;
@@ -507,7 +508,7 @@ export class Context extends Internalizer {
         let isFound = false;
         const end = first + data[clause];
         for (let position = first + 2; position < end; position++) {
-          const candidate = data[position] as Literal;
+          const candidate: Literal = data[position];
           if (this.assignment[candidate] !== L_FALSE) {
             this.addWatch(negate(candidate), clause);
             data[first + 1] = candidate;
@@ -1956,7 +1957,7 @@ export class Context extends Internalizer {
       }
     return cliques.cliques2(literals).map((mutex) =>
       mutex.map((index) => {
-        const literal = index as Literal;
+        const literal: Literal = index;
         if (literal === this.trueLiteral) return manager.trueExpr;
         if (literal === this.falseLiteral) return manager.falseExpr;
         const atom = this.boolVar2Expr[getVar(literal)];

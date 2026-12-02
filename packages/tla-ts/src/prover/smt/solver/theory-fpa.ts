@@ -246,7 +246,7 @@ export class TheoryFpa extends Theory {
     const firstConverted = this.convert(firstExpr);
     const secondConverted = this.convert(secondExpr);
     const isFloatPair = this.isFloat(firstExpr) && this.isFloat(secondExpr);
-    const unrewritten = manager.withTemporaries(() => {
+    const unrewritten = manager.withTemporary(() => {
       const eq = isFloatPair
         ? this.converter.mkEq(firstConverted, secondConverted)
         : manager.mkEq(firstConverted, secondConverted);

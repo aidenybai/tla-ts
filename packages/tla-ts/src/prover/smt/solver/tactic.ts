@@ -112,6 +112,7 @@ import {
 import { solveParallel } from "./parallel-tactic";
 import { solveAssuming, solveGoal } from "./solver";
 import { tseitinCnf } from "./tseitin-cnf";
+import { getPresent } from "../../../get-present";
 
 export type TacticParam = boolean | number | string;
 export type TacticParams = ReadonlyMap<string, TacticParam>;
@@ -477,7 +478,7 @@ export const extractClauses = (manager: AstManager, goal: Goal) => {
     const values = getDependencyValues(goal.getDependency(index));
     for (const value of values) if (!assumptions.includes(value)) assumptions.push(value);
     clauses.pushOwned(
-      manager.withTemporaries(() =>
+      manager.withTemporary(() =>
         manager.mkOr([form, ...values.map((value) => manager.mkNot(value))]),
       ),
     );
@@ -643,7 +644,7 @@ const createTacticSolver = (environment: TacticEnvironment, strategy: string): A
       goal.reset();
       return checked.status;
     },
-    getModel: () => model as ProtoModel,
+    getModel: () => getPresent(model),
     release: () => {
       decConverterRefs(manager, converters);
       destroyTactics(destructors);
@@ -1725,7 +1726,7 @@ const NAMED_TACTICS = new Map<string, NamedTactic>([
       isRejectingUnknown: false,
       build: (environment, params) => {
         const manager = environment.manager;
-        const preamble = createCommandReader(QFUFBV_ACKR_PREAMBLE).read() as SmtList;
+        const preamble = getPresent(createCommandReader(QFUFBV_ACKR_PREAMBLE).read());
         return runAndThen(
           compile(environment, preamble, true).build(params),
           runCond(
@@ -2240,7 +2241,7 @@ const compile = (
     }
     const strategy = LOGIC_TACTICS.get(sexpr.text);
     if (strategy !== undefined)
-      return compile(environment, createCommandReader(strategy).read() as SmtList, true, state);
+      return compile(environment, getPresent(createCommandReader(strategy).read()), true, state);
     if (UNPORTED_TACTICS.has(sexpr.text)) {
       const error = new SmtUnsupportedError(`the tactic ${sexpr.text}`);
       if (!isInternal) state.unportedError ??= error;

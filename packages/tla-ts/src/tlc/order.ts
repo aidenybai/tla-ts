@@ -108,12 +108,14 @@ const CANONICAL_OPERATORS = new Map(
 
 const getCanonicalName = (name: string) => CANONICAL_OPERATORS.get(name) ?? name;
 
+const NO_SHARED_KEYS: readonly ReadonlySet<string>[] = [];
+
 const createSymbolTable = (
   start = {
     buckets: Array.from({ length: 11 }, (): SymbolEntry[] => []),
     threshold: 8,
-    sharedKeys: [] as readonly ReadonlySet<string>[],
-    inserted: [] as SymbolEntry[],
+    sharedKeys: NO_SHARED_KEYS,
+    inserted: new Array<SymbolEntry>(),
     isForked: false,
   },
 ): SymbolTable => {

@@ -230,7 +230,7 @@ export class DerRewriter extends RewriterTpl {
 
   reduceQuantifier(expr: number, body: number, patterns: number[]) {
     const manager = this.manager;
-    return manager.withTemporaries(() =>
+    return manager.withTemporary(() =>
       this.der.apply(manager.mkQuantifier({ ...manager.getQuantifier(expr), body, patterns })),
     );
   }

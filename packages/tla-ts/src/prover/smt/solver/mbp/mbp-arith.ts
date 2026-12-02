@@ -43,6 +43,7 @@ import {
 import { getEuclideanDiv, getEuclideanMod, Rational } from "../rational";
 import type { RefVector } from "../ref-vector";
 import { getBinaryArgs, getNumeral, markRec, type MbpContext } from "./mbp-plugin";
+import { getPresent } from "../../../../get-present";
 
 const isArith = (manager: AstManager, expr: number) =>
   manager.sorts[expr] === SORT_INT || manager.sorts[expr] === SORT_REAL;
@@ -310,7 +311,7 @@ export class ArithProjectPlugin {
     let keptVars = 0;
     for (const innerVar of vars) {
       if (isArith(manager, innerVar) && !fmlsMark.has(innerVar))
-        realVars.push(tids.get(innerVar) as number);
+        realVars.push(getPresent(tids.get(innerVar)));
       else vars[keptVars++] = innerVar;
     }
     vars.length = keptVars;

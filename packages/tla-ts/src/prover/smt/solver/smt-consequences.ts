@@ -3,12 +3,12 @@ import { KIND_APP, OP_DT_IS, OP_DT_RECOGNISER, OP_EQ, OP_IMPLIES, OP_NOT, SORT_B
 import { BinJustification, CLS_AUX } from "./clause";
 import type { Context } from "./context";
 import { getRecognizerConstructor } from "./datatype-decl-plugin";
-import type { Enode } from "./enode";
 import { getIdentityHash, ObjHashtable, ObjMap } from "./hashtable";
 import { L_FALSE, L_TRUE, L_UNDEF } from "./lbool";
 import { type BoolVar, getVar, isNegated, type Literal, mkLiteral, negate } from "./literal";
 import { RefVector } from "./ref-vector";
 import type { SmtKernel } from "./smt-kernel";
+import { getPresent } from "../../../get-present";
 
 const CHUNK_SIZE = 100;
 
@@ -40,10 +40,10 @@ class ConsequenceFinder {
     const manager = context.manager;
     const premises: number[] = [];
     for (const index of vars) {
-      const expr = this.assumption2orig.get(index as BoolVar);
+      const expr = this.assumption2orig.get(index);
       if (expr === undefined) continue;
       premises.push(
-        context.getBoolVarAssignment(index as BoolVar) !== L_FALSE
+        context.getBoolVarAssignment(index) !== L_FALSE
           ? expr
           : manager.mkApp(OP_NOT, [expr], SORT_BOOL),
       );
@@ -88,7 +88,7 @@ class ConsequenceFinder {
     const conclusion = (() => {
       if (this.var2val.has(expr)) {
         this.var2val.delete(expr);
-        const orig = this.var2orig.get(expr) as number;
+        const orig = getPresent(this.var2orig.get(expr));
         return isNegated(literal) ? manager.mkApp(OP_NOT, [orig], SORT_BOOL) : orig;
       }
       if (isNegated(literal) || manager.kinds[expr] !== KIND_APP) return -1;
@@ -97,11 +97,11 @@ class ConsequenceFinder {
         const rhs = manager.getArg(expr, 1);
         if (this.var2val.has(rhs) && manager.isValue(lhs)) {
           this.var2val.delete(rhs);
-          return manager.mkEq(this.var2orig.get(rhs) as number, lhs);
+          return manager.mkEq(getPresent(this.var2orig.get(rhs)), lhs);
         }
         if (this.var2val.has(lhs) && manager.isValue(rhs)) {
           this.var2val.delete(lhs);
-          return manager.mkEq(this.var2orig.get(lhs) as number, rhs);
+          return manager.mkEq(getPresent(this.var2orig.get(lhs)), rhs);
         }
         return -1;
       }
@@ -113,7 +113,7 @@ class ConsequenceFinder {
       const constructor = getRecognizerConstructor(manager, manager.decls[expr]);
       // Z3 names the fresh constant that stands for the variable here, not the variable.
       return manager.mkEq(
-        this.var2orig.get(arg) as number,
+        getPresent(this.var2orig.get(arg)),
         manager.mkApp(constructor, [], manager.sorts[arg]),
       );
     })();
@@ -180,15 +180,15 @@ class ConsequenceFinder {
     for (const [key, value] of this.var2val) {
       if (manager.sorts[key] === SORT_BOOL || !this.areEqual(key, value)) continue;
       const literals = context.conflictResolution.eqToLiterals(
-        context.getEnode(value) as Enode,
-        context.getEnode(key) as Enode,
+        getPresent(context.getEnode(value)),
+        getPresent(context.getEnode(key)),
       );
       const premises = createIndexSet();
       for (const literal of literals) {
         const set = this.antecedents.get(getVar(literal));
         if (set !== undefined) addAll(premises, set);
       }
-      this.addConsequence(premises, manager.mkEq(this.var2orig.get(key) as number, value));
+      this.addConsequence(premises, manager.mkEq(getPresent(this.var2orig.get(key)), value));
       toDelete.push(key);
       const clause = literals.map(negate);
       clause.push(negate(this.mkDiseq(key, value)));

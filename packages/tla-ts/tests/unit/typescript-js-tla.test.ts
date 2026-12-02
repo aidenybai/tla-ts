@@ -2982,18 +2982,19 @@ describe("compiles scripts by specializing JS.tla", () => {
         .join("|");
       if (result !== "${expected}") throw new Error(result);
     `;
+      const bags: Intl.DateTimeFormatOptions[] = [
+        {},
+        { hour: "numeric" },
+        { timeZone: "UTC" },
+        { hour12: false, timeZone: "UTC" },
+      ];
       const getExpected = () =>
         ["en-US", "en-GB", "de", "fr", "ja"]
           .flatMap((locale) =>
-            [{}, { hour: "numeric" }, { timeZone: "UTC" }, { hour12: false, timeZone: "UTC" }].map(
-              (option) => {
-                const resolved = new Intl.DateTimeFormat(
-                  locale,
-                  option as Intl.DateTimeFormatOptions,
-                ).resolvedOptions();
-                return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
-              },
-            ),
+            bags.map((option) => {
+              const resolved = new Intl.DateTimeFormat(locale, option).resolvedOptions();
+              return [resolved.locale, resolved.hourCycle ?? "-", resolved.timeZone].join(" ");
+            }),
           )
           .join("|");
 

@@ -24,6 +24,7 @@ import type { ProtoModel } from "./proto-model";
 import { getGcd, getLcm, Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { UINT_MAX } from "./sat/clause";
+import { getPresent } from "../../../get-present";
 
 export interface FmOptions {
   isRealOnly: boolean;
@@ -73,7 +74,7 @@ class ConstraintSet {
   }
 
   pop() {
-    const constraint = this.set.pop() as Constraint;
+    const constraint = getPresent(this.set.pop());
     this.id2pos[constraint.id] = -1;
     return constraint;
   }
@@ -423,7 +424,7 @@ class Fm {
         let coeff = mulArgs === undefined ? Rational.one : manager.getRationalValue(mulArgs[0]);
         if (isNegated) coeff = coeff.neg();
         const variable = this.toVar(
-          this.getVar(mulArgs === undefined ? monomial : mulArgs[1]) as number,
+          getPresent(this.getVar(mulArgs === undefined ? monomial : mulArgs[1])),
         );
         xs.push(variable);
         as.push(coeff);

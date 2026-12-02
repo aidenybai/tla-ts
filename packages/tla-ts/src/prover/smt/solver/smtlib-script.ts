@@ -99,6 +99,7 @@ import {
   type Tactic,
   type TacticParam,
 } from "./tactic";
+import { getPresent } from "../../../get-present";
 
 const UNPORTED_COMMANDS = new Set([
   "assert-not",
@@ -247,9 +248,14 @@ const BUILTIN_OPTIONS = new Set([
 
 const getParameterName = (keyword: string) => keyword.slice(1).toLowerCase().replaceAll("-", "_");
 
+interface SoftParameters {
+  weight: Rational;
+  id: string | null;
+}
+
 // Deviation from Z3: each assert-soft starts afresh, where Z3 keeps the parameters of a failed one and a keyword left without a value.
 const getSoftParameters = (items: SExpr[]) => {
-  const parameters = { weight: Rational.one, id: null as string | null };
+  const parameters: SoftParameters = { weight: Rational.one, id: null };
   for (let index = 0; index < items.length; index += 2) {
     const keyword = items[index];
     if (keyword.kind !== "keyword")
@@ -1255,7 +1261,7 @@ export const runSmtlibScript = (
   const releaseObjectives = (size: number, softSize: number) => {
     for (const index of state.softTrail.splice(softSize).reverse()) {
       const objective = state.objectives[index];
-      state.manager.decRef(objective.terms.pop() as number);
+      state.manager.decRef(getPresent(objective.terms.pop()));
       objective.weights.pop();
     }
     for (const objective of state.objectives.splice(size))

@@ -1,4 +1,4 @@
-// Ported from V8 src/parsing/scanner.cc, scanner-inl.h and token.h; see LICENSE-v8.
+import type { MessageName } from "./messages"; // Ported from V8 src/parsing/scanner.cc, scanner-inl.h and token.h; see LICENSE-v8.
 // V8's scanner (src/parsing/scanner.cc), as Node 26's V8 14.6 tokenizes JavaScript: its tokens in
 // V8's order, which the parser's range checks rely on, and the errors and octal positions that it
 // records as it scans.
@@ -505,7 +505,7 @@ export interface Location {
 
 // An error that the scanner records, by its MessageTemplate's name in V8.
 interface ScannerError {
-  message: string;
+  message: MessageName;
   location: Location;
 }
 
@@ -536,7 +536,7 @@ export const createScanner = (source: string, isModule: boolean) => {
   let isParserError = false;
   let scannerError: ScannerError | undefined;
   let octalLocation = INVALID_LOCATION;
-  let octalMessage = "";
+  let octalMessage: MessageName | undefined;
   let current = createTokenDesc();
   let next = createTokenDesc();
   let nextNext = createTokenDesc();
@@ -578,7 +578,7 @@ export const createScanner = (source: string, isModule: boolean) => {
   const startLiteral = () => {
     literal = [];
   };
-  const reportScannerError = (location: Location, message: string) => {
+  const reportScannerError = (location: Location, message: MessageName) => {
     if (scannerError !== undefined) return;
     scannerError = { message, location };
   };
@@ -979,16 +979,16 @@ export const createScanner = (source: string, isModule: boolean) => {
     const savedOctalMessage = octalMessage;
     scannerError = undefined;
     octalLocation = INVALID_LOCATION;
-    octalMessage = "";
+    octalMessage = undefined;
     const moveErrors = () => {
       if (scannerError !== undefined) {
         scanning.invalidTemplateEscape ??= scannerError;
         scannerError = undefined;
       }
-      if (octalMessage !== "") {
+      if (octalMessage !== undefined) {
         scanning.invalidTemplateEscape ??= { message: octalMessage, location: octalLocation };
         octalLocation = INVALID_LOCATION;
-        octalMessage = "";
+        octalMessage = undefined;
       }
     };
     let result: number = TOKEN.TemplateSpan;
@@ -1248,7 +1248,7 @@ export const createScanner = (source: string, isModule: boolean) => {
     getOctalMessage: () => octalMessage,
     clearOctalPosition: () => {
       octalLocation = INVALID_LOCATION;
-      octalMessage = "";
+      octalMessage = undefined;
     },
     getInvalidTemplateEscape: () => current.invalidTemplateEscape,
     clearInvalidTemplateEscape: () => {

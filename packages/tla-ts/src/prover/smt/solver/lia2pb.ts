@@ -21,6 +21,7 @@ import { type Definition, type Dependency, type Goal, joinDependencies } from ".
 import { Rational } from "./rational";
 import { RefVector } from "./ref-vector";
 import { Rewriter, type RewriterOptions } from "./rewriter";
+import { getPresent } from "../../../get-present";
 
 const LINEAR_OPS = [OP_LE, OP_GE, OP_LT, OP_GT, OP_ADD, OP_NUM];
 
@@ -92,7 +93,7 @@ export const lia2pb = (manager: AstManager, goal: Goal, options: Lia2PbOptions) 
   let numBits = 0;
   for (const variable of bounds.boundedVars) {
     if (!isTarget(variable)) continue;
-    numBits += getNumBits(getTargetUpper(variable) as Rational);
+    numBits += getNumBits(getPresent(getTargetUpper(variable)));
     if (numBits > options.totalBits)
       throw new SmtTacticError(
         "lia2pb failed, number of necessary bits exceeds specified threshold (use option :lia2pb-total-bits to increase threshold)",
@@ -110,7 +111,7 @@ export const lia2pb = (manager: AstManager, goal: Goal, options: Lia2PbOptions) 
     if (!isTarget(variable)) continue;
     const args: number[] = [];
     let coeff = 1n;
-    const bits = getNumBits(getTargetUpper(variable) as Rational);
+    const bits = getNumBits(getPresent(getTargetUpper(variable)));
     for (let index = 0; index < bits; index++) {
       const bit = manager.mkFreshConst(null, SORT_INT);
       terms.push(bit);

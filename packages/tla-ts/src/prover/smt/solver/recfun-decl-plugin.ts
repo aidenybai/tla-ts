@@ -10,6 +10,7 @@ import {
 } from "./ast";
 import { ExprSafeReplace } from "./expr-safe-replace";
 import { ObjMap } from "./hashtable";
+import { getPresent } from "../../../get-present";
 
 export const ITEM_GUARD = 0;
 export const ITEM_CORE = 1;
@@ -230,7 +231,7 @@ const redirectIte = (manager: AstManager, def: RecFunDef, rhs: number) => {
     );
     const newBody = manager.mkApp(decl, vars, manager.sorts[maxExpr]);
     manager.incRef(newBody);
-    setRecFunDefinition(manager, manager.recFunDefs.get(decl)!, false, vars, maxExpr);
+    setRecFunDefinition(manager, getPresent(manager.recFunDefs.get(decl)), false, vars, maxExpr);
     const subst = new ExprSafeReplace(manager);
     subst.insert(maxExpr, newBody);
     const replaced = subst.apply(result);

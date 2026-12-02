@@ -1046,7 +1046,8 @@ console.log(JSON.stringify(outcomes));
         ],
         { encoding: "utf8" },
       );
-      for (const entry of Object.entries(JSON.parse(run.stdout) as typeof outcomes)) {
+      const read: typeof outcomes = JSON.parse(run.stdout);
+      for (const entry of Object.entries(read)) {
         outcomes[entry[0].slice(directory.length + 1)] = entry[1];
       }
     }, 300_000);
