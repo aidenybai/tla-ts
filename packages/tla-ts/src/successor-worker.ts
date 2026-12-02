@@ -11,6 +11,7 @@ import {
   PUBLISHED,
   RESULTS,
   SIGNAL,
+  SPREAD,
   STOPPED,
   WORKER_GONE,
   WORKER_READY,
@@ -57,7 +58,7 @@ interface WorkerData {
 
 const supervise = (data: SupervisorData) => {
   const control = data.start.control;
-  for (const [worker, port] of data.ports.entries()) {
+  const spawn = (worker: number, port: MessagePort) => {
     const thread = new threads.Worker(new URL(import.meta.url), {
       workerData: { start: data.start, port, worker } satisfies WorkerData,
       transferList: [port],
@@ -73,7 +74,14 @@ const supervise = (data: SupervisorData) => {
     };
     thread.on("error", end);
     thread.on("exit", end);
-  }
+  };
+  spawn(0, data.ports[0]);
+  const spread = () => {
+    for (let worker = 1; worker < data.ports.length; worker++) spawn(worker, data.ports[worker]);
+  };
+  const waited = Atomics.waitAsync(control, SPREAD, 0);
+  if (waited.async) void waited.value.then(spread);
+  else spread();
 };
 
 const work = async (data: WorkerData) => {
