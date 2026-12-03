@@ -47,15 +47,13 @@ const MAZE_START: Square = { x: 0, y: 6 };
 const TOUR_VIEWS: View[] = [
   "typescript",
   "typescript",
-  "typescript",
-  "typescript",
   "tla",
   "statechart",
   "statechart",
   "statechart",
   "statechart",
 ];
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 4, 6, 7, 8]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 4, 5, 6]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
 const ARROW_KEYS = [
@@ -98,8 +96,8 @@ const addTest = (source: Source, test: Source, keys: string[]): Source => {
   };
 };
 const KEY_MS = 420;
-const FIRST_RESULT_STEP = 4;
-const BUG_STEP = 6;
+const FIRST_RESULT_STEP = 2;
+const BUG_STEP = 4;
 const GROW_MS = 115;
 
 const getMoveLines = (code: string) => {
@@ -429,7 +427,9 @@ const ExampleSource = (props: SourceProps) => {
   const tla = state.tla;
   const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
   const scrollRef = useRef<HTMLDivElement>(null);
-  const failingLine = state.result?.notes.find((note) => note.tone === "danger")?.line;
+  const failingLine = state.isBugHeld
+    ? undefined
+    : state.result?.notes.find((note) => note.tone === "danger")?.line;
   useEffect(() => {
     const scroller = scrollRef.current;
     const line = scroller?.querySelector<HTMLElement>(`[data-line="${failingLine}"]`);
@@ -506,7 +506,7 @@ const ExampleSource = (props: SourceProps) => {
     ? "h-[calc(100dvh-22rem)] sm:h-[min(calc(100dvh-10rem),36rem)]"
     : "h-80 sm:h-[27.5rem]";
   const isCompiled = state.view === "tla" && tla !== undefined;
-  const result = isCompiled ? state.result : undefined;
+  const result = isCompiled && !state.isBugHeld ? state.result : undefined;
   const rows = useMemo(
     () =>
       getOutputRows({
@@ -661,14 +661,11 @@ const ExampleTour = () => {
   const tla = state.tla?.code;
   const testCode = state.example.test.code;
   const steps = useMemo((): TourStep[] => {
-    const moveLines = getMoveLines(code);
     const codeLineCount = code.split("\n").length;
     const testLines = {
       first: codeLineCount + 2,
       last: codeLineCount + 1 + testCode.split("\n").length,
     };
-    const ruleLine =
-      code.split("\n").findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
     const getPreview = (root: HTMLElement) => [
@@ -693,43 +690,29 @@ const ExampleTour = () => {
         getTargets: getPreview,
       },
       {
-        note: "a test only checks one case",
-        startsAt: 4.15,
+        note: "a test can't check for every bug",
+        startsAt: 6.2,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, testLines.first, testLines.last),
       },
       {
-        note: "this function is a move",
-        startsAt: 11.3,
-        place: "below",
-        isZoomed: true,
-        getTargets: (root) => getTourLines(root, moveLines.first, moveLines.last),
-      },
-      {
-        note: "my rule: never reach the heart",
-        startsAt: 13.25,
-        place: "below",
-        isZoomed: true,
-        getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
-      },
-      {
-        note: "TLA-ts compiles your TypeScript into TLA+, a formal language for every state a program can be in",
-        startsAt: 17.1,
+        note: "TLA-ts compiles it to TLA+, a formal verification language",
+        startsAt: 10.65,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
-        note: "TLA-ts checks every state, not just one case like a test",
-        startsAt: 25.35,
+        note: "it checks every single state, unlike a normal test",
+        startsAt: 16.45,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
-        note: "a real bug! this path breaks my rule",
-        startsAt: 31.8,
+        note: "a bug! the robot can reach the heart",
+        startsAt: 21.95,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
@@ -757,7 +740,7 @@ const ExampleTour = () => {
             </AgentSession.Reply>
           </AgentSession.Root>
         ),
-        startsAt: 35.5,
+        startsAt: 25.6,
         place: "center",
         isZoomed: false,
         getTargets: (root) => [root],
@@ -771,7 +754,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 40,
+        startsAt: 30.7,
         place: "center",
         action: "Get started",
         isZoomed: false,
