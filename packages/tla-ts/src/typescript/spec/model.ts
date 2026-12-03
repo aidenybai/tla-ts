@@ -1383,15 +1383,12 @@ export const planModel = (
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const variable = lowered === undefined ? "heap" : "model";
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
-  const symmetric = today.symmetric;
-  if (symmetric.length > 0 && lowered === undefined) {
-    throw new TlaTypeScriptError(
-      "tla-ts can't check a symmetric model whose state JS.tla keeps on its heap yet",
-    );
+  const symmetricTypes =
+    lowered === undefined || config.properties.length > 0 ? [] : today.symmetric;
+  for (const type of symmetricTypes) {
+    notes.push(`tla-ts checks the model up to permutations of ${type.name}`);
   }
-  if (symmetric.length > 0 && config.properties.length > 0) {
-    throw new TlaTypeScriptError("tla-ts can't check a symmetric model's temporal properties");
-  }
+  const symmetric = symmetricTypes.map((type) => type.values);
   const native =
     lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
   const getDocumented = (name: string) =>
@@ -1887,7 +1884,8 @@ export const planModel = (
   }));
   const settle =
     "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
-  const isChoiceLowered = choose.every((choice) => choice.lowered !== undefined);
+  const isChoiceLowered =
+    symmetric.length === 0 && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
       .map((choice, index) =>
