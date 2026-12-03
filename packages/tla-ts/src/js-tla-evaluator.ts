@@ -22,13 +22,13 @@ import {
   expectImplication,
   findGlobalName,
   getChoiceElements,
+  getDeferredValue,
   getOperatorCode,
   getDomainOperator,
   getFieldSelector,
   getMissingArgumentDescriber,
   getQuantifierElements,
   getSortedFields,
-  getStartupValue,
   getSubsetOperator,
   hasDuplicateFields,
   isArgumentBinding,
@@ -886,7 +886,7 @@ const compileExpression = (
       const call = `${addReference(unit, callee.slot)}.call()`;
       return id === undefined
         ? call
-        : `(startup[${id}] ?? deferred(R, ${addReference(unit, definition)}) ?? ${call})`;
+        : `(startup[${id}] ?? deferred(R, ${addReference(unit, definition)}, ${id}) ?? ${call})`;
     }
     case "Apply":
       return compileApply(unit, block, scope, expression);
@@ -1170,10 +1170,8 @@ const BAIL = new TlaEvaluationError("tla-ts evaluates this call in the interpret
 
 const createHelpers = () => ({
   lazy,
-  deferred: (registry: Registry, definition: Definition) =>
-    registry.environment.deferredStartup.size === 0
-      ? undefined
-      : getStartupValue(definition, registry.environment),
+  deferred: (registry: Registry, definition: Definition, definitionId: number) =>
+    getDeferredValue(definition, definitionId, registry.environment),
   inStrings: (value: Value, strings: string[], isNegated: boolean) =>
     (typeof value === "string"
       ? strings.includes(value)

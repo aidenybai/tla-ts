@@ -1,5 +1,4 @@
-import { TlaModuleError } from "../errors";
-import { EXIT_STATUS } from "../exit-codes";
+import { TlaAssertionError, TlaModuleError } from "../errors";
 import type { Builtin, Context } from "../evaluate";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import {
@@ -225,9 +224,10 @@ export const createTlcOperators = (
   }),
   defineOperator("Assert", 2, (args) => {
     if (getValue(args, 0, "Assert") !== true) {
-      throw new TlaModuleError(
-        `The first argument of Assert evaluated to FALSE; the second argument was:\n${prettyPrint(formatValue(getValue(args, 1, "Assert")))}`,
-        EXIT_STATUS.assertViolation,
+      const message = getValue(args, 1, "Assert");
+      throw new TlaAssertionError(
+        `The first argument of Assert evaluated to FALSE; the second argument was:\n${prettyPrint(formatValue(message))}`,
+        typeof message === "string",
       );
     }
     return true;

@@ -84,6 +84,7 @@ const RANDOM = 256;
 const ABOVE_CONSTANT_BOUND = 512;
 const TLC_EVAL = 1024;
 const REEVALUATION_SHOWN = 2048;
+const LEVEL_READ = 4096;
 
 const PARAMETER_REACH = 1;
 const EFFECT_REACH = 2;
@@ -288,7 +289,9 @@ const collectLocalFacts = (
           node.args[0].kind === "String" &&
           node.args[0].value === "level";
         if (isImpure) {
-          addEffects(IMPURE | (builtinName === "Assert" || isLevelRead ? 0 : REPEATED_EFFECT));
+          addEffects(
+            IMPURE | (builtinName === "Assert" ? 0 : isLevelRead ? LEVEL_READ : REPEATED_EFFECT),
+          );
         }
         if (STREAMED_BUILTINS.has(builtinName)) addEffects(STREAMED);
         const isRandom = builtin !== undefined && RANDOM_BUILTINS.has(builtin.name);
@@ -544,7 +547,7 @@ const closeRows = (
   return closed;
 };
 
-const PURITY_MASK = IMPURE | REPEATED_EFFECT | STREAMED | RANDOM | TLC_EVAL;
+const PURITY_MASK = IMPURE | REPEATED_EFFECT | STREAMED | RANDOM | TLC_EVAL | LEVEL_READ;
 const EFFECT_MASK = REPEATED_EFFECT | RANDOM;
 // TLC streams a fresh \cup or UNION as it streams the startup value.
 const SHOWN_MASK = IMPURE | REPEATED_EFFECT | RANDOM | TLC_EVAL;
@@ -1112,6 +1115,7 @@ const EFFECT_FLAGS = {
   replayed: EFFECT_MASK,
   varying: EFFECT_MASK,
   reevaluated: IMPURE | RANDOM,
+  rethrown: REPEATED_EFFECT | RANDOM | TLC_EVAL | LEVEL_READ,
 };
 
 export const isExpressionImpure = (
