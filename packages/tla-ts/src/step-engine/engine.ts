@@ -89,13 +89,14 @@ export const createConstants = (environment: Environment, getValue: (name: strin
 };
 
 export interface Counts {
-  calls: number;
+  // How many times each of ProgramCode's hooks ran natively.
+  entries: Map<string, number>;
   fallbacks: Map<string, number>;
   crossings: Map<string, number>;
 }
 
 export const counts: Counts = {
-  calls: 0,
+  entries: new Map(),
   fallbacks: new Map(),
   crossings: new Map(),
 };

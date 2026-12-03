@@ -8,8 +8,8 @@ interface EngineResult {
   distinct: number;
   generated: number;
   message: string | undefined;
-  // How many calls the step engine ran natively, and why the others ran in JS.tla.
-  calls: number;
+  // How many times the step engine ran each of ProgramCode's hooks natively, and why it didn't.
+  entries: [string, number][];
   fallbacks: [string, number][];
   // The operators that ran in JS.tla from native code, by how many times.
   crossings: [string, number][];
@@ -27,7 +27,7 @@ const worker = new Worker(
     import(workerData.source + "/parallel.ts"),
     import(workerData.source + "/typescript/spec/model.ts"),
     import(workerData.source + "/typescript/spec/prepare.ts"),
-    import(workerData.source + "/step-engine/index.ts"),
+    import(workerData.source + "/step-engine.ts"),
   ]).then(([parallel, model, prepare, engine]) => ({
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
@@ -40,7 +40,7 @@ const worker = new Worker(
     try {
       const compiled = loaded.compileModelToJsTla(spec.source, "spec.ts", loaded.runtime, undefined, true);
       const counts = loaded.engine.getStepEngineCounts();
-      counts.calls = 0;
+      counts.entries.clear();
       counts.fallbacks.clear();
       counts.crossings.clear();
       loaded.engine.setStepEngineMode(spec.mode);
@@ -52,13 +52,13 @@ const worker = new Worker(
         distinct: result.distinctStates,
         generated: result.generatedStates,
         message: result.failure?.message ?? result.violation?.message,
-        calls: counts.calls,
+        entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
       });
     } catch (error) {
       loaded.engine.setStepEngineMode("off");
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, calls: 0, fallbacks: [], crossings: [] });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [] });
     }
   });`,
   {
@@ -88,6 +88,9 @@ const checkModel = (source: string, mode: "off" | "on" | "differential") =>
     pending.push(resolve);
   });
 
+const getEntries = (result: EngineResult, hook: string) =>
+  result.entries.find((entry) => entry[0] === hook)?.[1] ?? 0;
+
 const getCounts = (result: EngineResult) => [
   result.status,
   result.distinct,
@@ -110,14 +113,14 @@ export const tick = (n: 0 | 1) => {
 
   it("agrees with JS.tla", async () => {
     const native = await checkModel(getSource(3), "differential");
-    expect(native.calls).toBeGreaterThan(0);
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
     expect(getCounts(await checkModel(getSource(3), "on"))).toEqual(getCounts(native));
   });
 
   it("stops where a call throws, as JS.tla does", async () => {
     const native = await checkModel(getSource(2), "differential");
-    expect(native.calls).toBeGreaterThan(0);
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(native.status).toBe("error");
     expect(native.message).toContain("too far: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
@@ -181,7 +184,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla", async () => {
     const native = await checkModel(getSource(4), "differential");
-    expect(native.calls).toBeGreaterThan(0);
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
   });
@@ -190,5 +193,35 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(5), "differential");
     expect(native.message).toContain("wrong: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+});
+
+describe("runs a module's top level natively", () => {
+  const getSource = (most: number) =>
+    `const table: Record<string, number> = {};
+for (const name of ["a", "b", "c"]) table[name] = name.charCodeAt(0);
+class Point {
+  x: number;
+  constructor(x: number) {
+    this.x = x;
+  }
+}
+const origin = new Point(table.a - 97);
+if (Object.keys(table).length > ${most}) throw new Error("too many keys");
+export const read = (key: "a" | "b") => table[key] + origin.x;
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(3), "differential");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+
+  it("stops where the top level throws, as JS.tla does", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(native.message).toContain("too many keys");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
   });
 });

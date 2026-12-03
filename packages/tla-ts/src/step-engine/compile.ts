@@ -59,7 +59,24 @@ interface Local {
   // A LET operator of parameters, which each application compiles in place, in the scope that it
   // was defined in.
   operator?: { definition: Definition & { kind: "Operator" }; scope: Map<string, Local> };
+  // The slot of the TLA+ state that a state or result holds, made where it's defined, which an
+  // expression that JS.tla evaluates reads once the state changed; -1 where none reads it.
+  snapshot?: { slot: number };
 }
+
+// A TLA+ error that a LET definition of a state threw before it changed the heap, which its name
+// throws where TLA+'s lazy evaluation reaches it.
+const deferError = (error: unknown, mark: number) => {
+  if (!(error instanceof TlaError) || registers.heap.mutations !== mark) throw error;
+  return new Thrown(error);
+};
+
+// The materialized state of a state or result local, where an expression reads it stale.
+const takeSnapshot = (locals: unknown[], snapshot: { slot: number }) => {
+  if (snapshot.slot >= 0) {
+    locals[snapshot.slot] = registers.heap.materialize(registers.constants.emptyTuple);
+  }
+};
 
 // What a lazy LET definition's slot holds until its name is read.
 const UNSET: unique symbol = Symbol("unset");
@@ -96,6 +113,9 @@ interface Unit {
   version: number;
   versions: number;
   entryFrameSlot: number | undefined;
+  // The slots of the entry state's fields that the definition reads once the state changed, which
+  // it reads as it starts.
+  entryFields: Map<string, number>;
   // The definition the unit compiles, which a branch that doesn't compile runs in JS.tla from its
   // parameters where nothing before the branch changed the state.
   entry: Entry | undefined;
@@ -145,7 +165,7 @@ const getGlobalValue = (program: Program, expression: Expression & { kind: "Iden
 };
 
 // The TLA+ definition of an operator, or of one that a builtin overrides.
-const getTlaDefinition = (program: Program, key: string) => {
+export const getTlaDefinition = (program: Program, key: string) => {
   const environment = program.context.environment;
   return environment.definitions.get(key) ?? environment.replacedDefinitions.get(key);
 };
@@ -353,6 +373,9 @@ const compileApply = (
     const intrinsic = compileIntrinsic(unit, scope, getShortName(key), expression.args);
     if (intrinsic !== undefined) return intrinsic;
   }
+  if (expression.args.some((arg) => arg.kind === "Lambda")) {
+    throw new TlaStepEngineFallback("a LAMBDA argument");
+  }
   const codes = compileArguments(unit, scope, expression.args);
   const runs = codes.map((code) => code.run);
   const kinds = codes.map((code) => code.kind);
@@ -536,7 +559,7 @@ const toStateRecord = (record: Value): StateRecord => {
 
 // The compiled definition of an operator for arguments of kinds, a placeholder of one that is
 // compiling, or null where it doesn't compile.
-const getDefinition = (
+export const getDefinition = (
   program: Program,
   key: string,
   kinds: Kind[],
@@ -615,6 +638,60 @@ export const callOperator = (
   return definition.run(locals);
 };
 
+const isReading = (node: unknown, name: string): boolean => {
+  if (typeof node !== "object" || node === null) return false;
+  if (
+    (node as { kind?: string }).kind === "Identifier" &&
+    (node as { name?: string }).name === name
+  ) {
+    return true;
+  }
+  return Object.values(node).some((inner) =>
+    Array.isArray(inner) ? inner.some((item) => isReading(item, name)) : isReading(inner, name),
+  );
+};
+
+// The compiled definition that a hook of ProgramCode runs for its arguments, the state first, and the
+// arguments it passes: where the hook is a tree of IFs on its other arguments, the definition it
+// applies to its parameters there, and otherwise the hook's own.
+export const resolveHook = (program: Program, key: string, args: unknown[]) => {
+  const definition = getTlaDefinition(program, key);
+  if (definition?.kind !== "Operator" || definition.params.length !== args.length) return undefined;
+  const stateName = definition.params[0].name;
+  const scope = definition.params.reduce<Scope | undefined>(
+    (inner, param, index) =>
+      index === 0 ? inner : bindValue(inner, param.name, args[index] as Value),
+    undefined,
+  );
+  let expression = definition.body;
+  while (expression.kind === "If" && !isReading(expression.condition, stateName)) {
+    expression = evaluate(expression.condition, { ...program.context, scope })
+      ? expression.consequent
+      : expression.alternative;
+  }
+  const positions =
+    expression.kind === "Apply"
+      ? expression.args.map((arg) =>
+          arg.kind === "Identifier"
+            ? definition.params.findIndex((param) => param.name === arg.name)
+            : -1,
+        )
+      : [];
+  const isDispatch =
+    expression !== definition.body &&
+    expression.kind === "Apply" &&
+    positions[0] === 0 &&
+    !positions.includes(-1);
+  if (expression !== definition.body && !isDispatch) return undefined;
+  const operator = isDispatch && expression.kind === "Apply" ? expression.operator : key;
+  const values = isDispatch ? positions.map((position) => args[position]) : args;
+  const kinds = values.map((_, index): Kind => (index === 0 ? "state" : "value"));
+  const compiled = getDefinition(program, operator, kinds);
+  return compiled === null || !("run" in compiled) || compiled.kind !== "result"
+    ? undefined
+    : { compiled, values };
+};
+
 const CODE_KINDS: Kind[] = ["state", "value", "value", "value"];
 
 // A ProgramCode function's compiled code, CodeN(s, f, ctx, args), or undefined.
@@ -638,10 +715,13 @@ const compileDefinition = (
     version: 0,
     versions: 0,
     entryFrameSlot: undefined,
+    entryFields: new Map(),
     entry: undefined,
   };
   const scope = new Map<string, Local>();
   const slots: number[] = [];
+  // The entry state, as its state and result parameters hold it.
+  const entrySnapshot = { slot: -1 };
   definition.params.forEach((param, index) => {
     const kind = kinds[index];
     slots.push(unit.slotCount);
@@ -651,6 +731,7 @@ const compileDefinition = (
       version: 0,
       reads: false,
       isEntryState: kind === "state",
+      snapshot: kind === "state" || kind === "result" ? entrySnapshot : undefined,
     });
     if (kind === "result") unit.slotCount++;
   });
@@ -660,18 +741,36 @@ const compileDefinition = (
   const body = compileExpression(unit, scope, definition.body, true);
   const run = body.run;
   const frameSlot = unit.entryFrameSlot;
+  const fields = [...unit.entryFields];
   return {
     kind: body.kind,
     slotCount: unit.slotCount,
     run:
-      frameSlot === undefined
+      frameSlot === undefined && fields.length === 0 && entrySnapshot.slot < 0
         ? run
         : (locals) => {
-            locals[frameSlot] = registers.heap.getFrame();
+            const heap = registers.heap;
+            takeSnapshot(locals, entrySnapshot);
+            if (frameSlot !== undefined) locals[frameSlot] = heap.getFrame();
+            for (let index = 0; index < fields.length; index++) {
+              locals[fields[index][1]] = heap.getStateField(fields[index][0]);
+            }
             return run(locals);
           },
   };
 };
+
+// The slot of a field of the entry state, which the definition reads as it starts.
+const getEntryField = (unit: Unit, field: string) => {
+  const found = unit.entryFields.get(field);
+  if (found !== undefined) return found;
+  const slot = unit.slotCount++;
+  unit.entryFields.set(field, slot);
+  return slot;
+};
+
+const isEntryStateOf = (scope: Map<string, Local>, expression: Expression) =>
+  expression.kind === "Identifier" && scope.get(expression.name)?.isEntryState === true;
 
 const compileIdentifier = (
   unit: Unit,
@@ -702,6 +801,7 @@ const compileIdentifier = (
       reads: true,
       run: (locals) => {
         const result = locals[slot];
+        if (result instanceof Thrown) throw result.error;
         if (result === ABRUPT) registers.heap.completion = locals[slot + 1] as Value;
         return result;
       },
@@ -727,7 +827,13 @@ const compileIdentifier = (
       kind: local.kind,
       version: local.version,
       reads: local.reads,
-      run: (locals) => locals[slot],
+      run: isCarrying(local.kind)
+        ? (locals) => {
+            const found = locals[slot];
+            if (found instanceof Thrown) throw found.error;
+            return found;
+          }
+        : (locals) => locals[slot],
     };
   }
   return value(unit, (locals) => {
@@ -805,16 +911,45 @@ const compileLet = (
       // A result's slot, and the next for its completion where it's abrupt, which a later abrupt
       // result replaces in the heap's register.
       unit.slotCount++;
-      inner.set(definition.name, { slot, kind: "result", version: code.version, reads: true });
+      const snapshot = { slot: -1 };
+      inner.set(definition.name, {
+        slot,
+        kind: "result",
+        version: code.version,
+        reads: true,
+        snapshot,
+      });
       steps.push((locals) => {
-        const result = run(locals);
+        const mark = registers.heap.mutations;
+        let result: unknown;
+        try {
+          result = run(locals);
+        } catch (error) {
+          locals[slot] = deferError(error, mark);
+          return;
+        }
         locals[slot] = result;
         if (result === ABRUPT) locals[slot + 1] = registers.heap.completion;
+        takeSnapshot(locals, snapshot);
       });
     } else {
-      inner.set(definition.name, { slot, kind: code.kind, version: code.version, reads: true });
+      const snapshot = { slot: -1 };
+      inner.set(definition.name, {
+        slot,
+        kind: code.kind,
+        version: code.version,
+        reads: true,
+        snapshot: code.kind === "state" ? snapshot : undefined,
+      });
       steps.push((locals) => {
-        locals[slot] = run(locals);
+        const mark = registers.heap.mutations;
+        try {
+          locals[slot] = run(locals);
+        } catch (error) {
+          locals[slot] = deferError(error, mark);
+          return;
+        }
+        takeSnapshot(locals, snapshot);
       });
     }
   }
@@ -947,6 +1082,22 @@ const compileExpression = (
   expression: Expression,
   isTail = false,
 ): Code => {
+  const start = unit.version;
+  try {
+    return compileSyntax(unit, scope, expression, isTail);
+  } catch (error) {
+    if (!(error instanceof TlaStepEngineFallback)) throw error;
+    unit.version = start;
+    return compileEvaluated(unit, scope, expression, error);
+  }
+};
+
+const compileSyntax = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  expression: Expression,
+  isTail: boolean,
+): Code => {
   switch (expression.kind) {
     case "Number":
     case "String": {
@@ -1053,9 +1204,105 @@ const compileExpression = (
       const set = evaluate(expression, { ...unit.program.context, scope: undefined });
       return value(unit, () => set);
     }
+    case "Lambda":
+      throw new TlaStepEngineFallback("a LAMBDA outside an operator's arguments");
     default:
       throw new TlaStepEngineFallback(`a ${expression.kind} expression`);
   }
+};
+
+const collectLocals = (node: unknown, names: Set<string>) => {
+  if (typeof node !== "object" || node === null) return;
+  const inner = node as { kind?: string; name?: string; resolution?: { kind: string } };
+  if (inner.kind === "Identifier" && inner.resolution?.kind === "Local")
+    names.add(inner.name ?? "");
+  if (inner.kind === "Apply" && inner.resolution?.kind === "Local") {
+    throw new TlaStepEngineFallback("a LET operator in an expression that JS.tla evaluates");
+  }
+  for (const value of Object.values(node)) {
+    if (Array.isArray(value)) for (const item of value) collectLocals(item, names);
+    else collectLocals(value, names);
+  }
+};
+
+// An expression that the compiler doesn't compile, which JS.tla evaluates with its locals bound,
+// on the current state materialized where it reads or makes one, after which the heap reads the
+// state it makes.
+const compileEvaluated = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  expression: Expression,
+  cause = new TlaStepEngineFallback(`a ${expression.kind} expression`),
+): Code => {
+  // An operator's name, or a LAMBDA, is no value that JS.tla can evaluate on its own.
+  if (
+    expression.kind === "Identifier" ||
+    expression.kind === "Lambda" ||
+    expression.kind === "OperatorReference"
+  ) {
+    throw cause;
+  }
+  const names = new Set<string>();
+  collectLocals(expression, names);
+  const kinds = new Map<string, Kind | undefined>();
+  for (const [name, local] of scope)
+    kinds.set(name, local.operator === undefined ? local.kind : undefined);
+  const kind = inferExpressionKind(unit.program, expression, kinds, "");
+  if (kind === undefined) throw cause;
+  const reads: Code[] = [];
+  const bound: { name: string; kind: Kind; run: Run; snapshot: number }[] = [];
+  for (const name of names) {
+    const local = scope.get(name);
+    if (local === undefined) continue;
+    if (local.operator !== undefined) throw cause;
+    const isStale = isCarrying(local.kind) && local.version !== unit.version;
+    if (isStale && (local.snapshot === undefined || local.kind === "record")) throw cause;
+    const code = compileIdentifier(unit, scope, {
+      kind: "Identifier",
+      name,
+      resolution: { kind: "Local" },
+      location: expression.location,
+    } as Expression & { kind: "Identifier" });
+    reads.push(code);
+    if (isStale && local.snapshot !== undefined) {
+      if (local.snapshot.slot < 0) local.snapshot.slot = unit.slotCount++;
+      bound.push({ name, kind: code.kind, run: code.run, snapshot: local.snapshot.slot });
+    } else bound.push({ name, kind: code.kind, run: code.run, snapshot: -1 });
+  }
+  const program = unit.program;
+  const isReadingState =
+    isCarrying(kind) || bound.some((local) => local.kind !== "value" && local.snapshot < 0);
+  const run: Run = (locals) => {
+    const heap = registers.heap;
+    const state = isReadingState ? heap.materialize(registers.constants.emptyTuple) : undefined;
+    let inner: Scope | undefined;
+    for (const local of bound) {
+      const found = local.run(locals);
+      const localState = local.snapshot < 0 ? state : (locals[local.snapshot] as Value);
+      inner = bindValue(
+        inner,
+        local.name,
+        local.kind === "value"
+          ? (found as Value)
+          : local.kind === "state"
+            ? (localState as Value)
+            : local.kind === "record"
+              ? createRecord([["s", localState as Value], ...(found as StateRecord)])
+              : toResultRecord(localState as Value, found as Result),
+      );
+    }
+    const out = evaluate(expression, { ...program.context, scope: inner });
+    if (kind === "value") return out;
+    if (kind === "state") {
+      heap.rebase(out);
+      return STATE;
+    }
+    heap.rebase(getFieldOf(out, "s"));
+    return kind === "result" ? fromResult(out) : toStateRecord(out);
+  };
+  return kind === "value"
+    ? value(unit, run, isReadingState || reads.some((code) => code.reads))
+    : carrying(unit, kind, run);
 };
 
 // IF IterationEnd(r, labels, v) # Empty THEN IterationEnd(r, labels, v) ELSE ..., as a loop's
@@ -1133,8 +1380,27 @@ const compileStateRecord = (
   scope: Map<string, Local>,
   expression: Expression & { kind: "Record" | "RecordSet" },
 ): Code => {
-  const names = expression.fields.map((field) => field.name);
-  const codes = expression.fields.map((field) => compileExpression(unit, scope, field.value));
+  const start = unit.version;
+  try {
+    return compileStateFields(unit, scope, expression.fields);
+  } catch (error) {
+    if (!(error instanceof TlaStepEngineFallback)) throw error;
+    // Fields that read the state the record's s replaces run before s, which no field can read.
+    unit.version = start;
+    return compileStateFields(unit, scope, [
+      ...expression.fields.filter((field) => field.name !== "s"),
+      ...expression.fields.filter((field) => field.name === "s"),
+    ]);
+  }
+};
+
+const compileStateFields = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  fields: { name: string; value: Expression }[],
+): Code => {
+  const names = fields.map((field) => field.name);
+  const codes = fields.map((field) => compileExpression(unit, scope, field.value));
   codes.forEach((code, index) => {
     if (code.kind !== (names[index] === "s" ? "state" : "value"))
       throw new TlaStepEngineFallback("a state record's field");
@@ -1148,10 +1414,17 @@ const compileStateRecord = (
       kind: "result",
       version: unit.version,
       reads: true,
-      run: (locals) => {
-        state(locals);
-        return fromCompletion(completion(locals) as Value);
-      },
+      run:
+        names[0] === "s"
+          ? (locals) => {
+              state(locals);
+              return fromCompletion(completion(locals) as Value);
+            }
+          : (locals) => {
+              const made = completion(locals) as Value;
+              state(locals);
+              return fromCompletion(made);
+            },
     };
   }
   if (names.includes("c")) {
@@ -1270,7 +1543,13 @@ const compileFieldAccess = (
     const slot = unit.entryFrameSlot;
     return value(unit, (locals) => toFrameTuple(locals[slot]));
   }
-  if (record.version !== unit.version) throw new TlaStepEngineFallback(`a stale state's ${field}`);
+  if (record.version !== unit.version) {
+    if (field === "objs" || field === "envs" || !isEntryStateOf(scope, expression.record)) {
+      throw new TlaStepEngineFallback(`a stale state's ${field}`);
+    }
+    const slot = getEntryField(unit, field);
+    return value(unit, (locals) => locals[slot] as Value);
+  }
   if (field === "frame") return value(unit, () => toFrameTuple(registers.heap.frame), true);
   return value(unit, () => registers.heap.getStateField(field), true);
 };
@@ -1342,6 +1621,27 @@ const compileExcept = (
   }
   if (target.kind === "result" || target.kind === "record") {
     const path = steps.map((step) => (step.kind === "Field" ? step.name : ""));
+    if (path.length === 1 && path[0] === "s") {
+      // [r EXCEPT !.s = F(@)]: r's state, then F of it as the state.
+      requireCurrent(unit, target);
+      const run = target.run;
+      const slot = unit.slotCount++;
+      const inner = new Map(scope);
+      inner.set("@", { slot, kind: "state", version: unit.version, reads: true });
+      const update = compileExpression(unit, inner, replaceAt(updates[0].value));
+      if (update.kind !== "state")
+        throw new TlaStepEngineFallback("a state's update of another kind");
+      requireCurrent(unit, update);
+      const updateRun = update.run;
+      return carrying(unit, target.kind, (locals) => {
+        const result = run(locals);
+        const completion = result === ABRUPT ? registers.heap.completion : undefined;
+        locals[slot] = STATE;
+        updateRun(locals);
+        if (completion !== undefined) registers.heap.completion = completion;
+        return result;
+      });
+    }
     if (path.join(".") !== "s.frame" || target.kind === "record") {
       throw new TlaStepEngineFallback(`an EXCEPT of a state's ${path.join(".")}`);
     }
@@ -1359,6 +1659,7 @@ const compileExcept = (
     return carrying(unit, target.kind, (locals) => {
       const result = run(locals);
       registers.heap.frame = locals[slot] as Value[] | undefined;
+      registers.heap.mutations++;
       return result;
     });
   }
@@ -1519,13 +1820,16 @@ const compileIntrinsic = (
       if (args.length !== 2) throw new TlaStepEngineFallback(`${name} of ${args.length}`);
       const caller = compileExpression(unit, scope, args[0]);
       if (caller.kind !== "state") throw new TlaStepEngineFallback("a caller of another kind");
-      requireCurrent(unit, caller);
+      const isEntry = caller.version !== unit.version && isEntryStateOf(scope, args[0]);
+      if (!isEntry) requireCurrent(unit, caller);
+      const realmSlot = isEntry ? getEntryField(unit, "realmId") : -1;
+      const callersSlot = isEntry ? getEntryField(unit, "callers") : -1;
       const result = compileResult(unit, scope, args[1]);
       const run = result.run;
       return carrying(unit, "result", (locals) => {
         const heap = registers.heap;
-        const realmId = heap.getStateField("realmId");
-        const callers = heap.getStateField("callers");
+        const realmId = isEntry ? (locals[realmSlot] as Value) : heap.getStateField("realmId");
+        const callers = isEntry ? (locals[callersSlot] as Value) : heap.getStateField("callers");
         const inner = run(locals) as Result;
         const completion = inner === ABRUPT ? heap.completion : undefined;
         enterRealm(realmId);

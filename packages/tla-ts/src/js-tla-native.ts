@@ -1,7 +1,7 @@
 import type { Expression } from "./ast";
 import { TlaEvaluationError } from "./errors";
 import { isCheckKept, isStepDifferential } from "./js-tla-canonical";
-import { createStepEngineOperator, isStepEngineOn } from "./step-engine";
+import { createStepEngineOperators, isStepEngineOn } from "./step-engine";
 import {
   evaluate,
   getLazyArgument,
@@ -276,9 +276,9 @@ const isStringCharacter = (code: number) =>
 export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
-    // The step engine replaces CallCode only in a check that runs it, so that one that doesn't
-    // evaluates CallCode's TLA+ as it would without the engine.
-    ...(isStepEngineOn() ? [createStepEngineOperator(callReplaced)] : []),
+    // The step engine replaces ProgramCode's hooks only in a check that runs it, so that one that doesn't
+    // evaluates their TLA+ as it would without the engine.
+    ...(isStepEngineOn() ? createStepEngineOperators(callReplaced) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;

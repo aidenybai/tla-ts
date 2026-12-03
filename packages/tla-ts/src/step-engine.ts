@@ -1,7 +1,12 @@
-import type { Builtin, Context, Environment } from "../evaluate";
-import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "../errors";
-import { formatValue, isCanonicalPage, valuesEqual, type Value } from "../values";
-import { getCompiledCode, type Program } from "./compile";
+import type { Builtin, Context, Environment } from "./evaluate";
+import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
+import { formatValue, isCanonicalPage, valuesEqual, type Value } from "./values";
+import {
+  getCompiledCode,
+  resolveHook,
+  type CompiledDefinition,
+  type Program,
+} from "./step-engine/compile";
 import {
   addCount,
   counts,
@@ -10,9 +15,9 @@ import {
   STATE,
   toCompletion,
   type Constants,
-} from "./engine";
-import { EngineHeap, getField, getFieldOf, getList } from "./heap";
-import { createNatives } from "./natives";
+} from "./step-engine/engine";
+import { EngineHeap, getField, getFieldOf, getList } from "./step-engine/heap";
+import { createNatives } from "./step-engine/natives";
 
 // The step engine: a call of program code, CallCode, run natively over a mutable heap and
 // materialized as the state JS.tla reaches, with the same ids, pages and records. A call whose
@@ -69,16 +74,16 @@ const getProgram = (context: Context): EngineProgram => {
   return made;
 };
 
-// CallCode(s, f, ctx, args, id) natively, or undefined where the engine falls back.
-const runCall = (args: Value[], context: Context): Value | undefined => {
-  const engine = getProgram(context);
-  const id = args[4];
-  const definition = getCompiledCode(engine.program, id);
-  if (definition === undefined) {
-    addCount(counts.fallbacks, "code that doesn't compile");
-    return undefined;
-  }
-  const state = args[0];
+// A hook's definition run natively from the state its first argument holds, or undefined where the
+// engine falls back.
+const runEntry = (
+  name: string,
+  engine: EngineProgram,
+  compiled: CompiledDefinition,
+  values: Value[],
+  context: Context,
+): Value | undefined => {
+  const state = values[0];
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
   const saved = { ...registers };
   try {
@@ -86,13 +91,11 @@ const runCall = (args: Value[], context: Context): Value | undefined => {
     registers.constants = engine.constants;
     registers.context = context;
     // eslint-disable-next-line unicorn/no-new-array
-    const locals = new Array<unknown>(definition.slotCount);
+    const locals = new Array<unknown>(compiled.slotCount);
     locals[0] = STATE;
-    locals[1] = args[1];
-    locals[2] = args[2];
-    locals[3] = args[3];
-    const result = definition.run(locals);
-    counts.calls++;
+    for (let index = 1; index < values.length; index++) locals[index] = values[index];
+    const result = compiled.run(locals);
+    addCount(counts.entries, name);
     return engine.constants.makeResult([
       registers.heap.materialize(engine.constants.emptyTuple),
       toCompletion(result as Value),
@@ -104,6 +107,24 @@ const runCall = (args: Value[], context: Context): Value | undefined => {
   } finally {
     Object.assign(registers, saved);
   }
+};
+
+// A hook's call natively, or undefined where the engine falls back.
+const runHook = (name: string, args: Value[], context: Context): Value | undefined => {
+  const engine = getProgram(context);
+  if (name === "ProgramCallCode") {
+    const compiled = getCompiledCode(engine.program, args[4]);
+    if (compiled !== undefined) return runEntry(name, engine, compiled, args.slice(0, 4), context);
+    addCount(counts.fallbacks, "code that doesn't compile");
+    return undefined;
+  }
+  const resolved = resolveHook(engine.program, `${name}@ProgramCode`, [STATE, ...args.slice(1)]);
+  if (resolved !== undefined) {
+    const values = [args[0], ...(resolved.values.slice(1) as Value[])];
+    return runEntry(name, engine, resolved.compiled, values, context);
+  }
+  addCount(counts.fallbacks, `${name} that doesn't compile`);
+  return undefined;
 };
 
 // The first field, heap record or completion where two results differ.
@@ -160,35 +181,45 @@ const describeDifference = (native: Value, tla: Value): string => {
 
 const getPageRecords = (page: Value) => (isCanonicalPage(page) ? page.range : getList(page));
 
-export const createStepEngineOperator = (
+// The hooks of ProgramCode that the engine runs: the program, a call's code, a script's or module's
+// body, and a module's declarations.
+const HOOKS: [string, number][] = [
+  ["Program", 1],
+  ["ProgramCallCode", 5],
+  ["ProgramRunBody", 3],
+  ["ProgramModuleDeclarations", 3],
+];
+
+export const createStepEngineOperators = (
   callReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
-): Builtin => ({
-  kind: "Builtin",
-  name: "ProgramCallCode",
-  arity: 5,
-  evaluate: (args, context) => {
-    if (mode === "off" || isComparing || context === undefined) {
-      return callReplaced("ProgramCallCode", args, context);
-    }
-    const native = runCall(args, context);
-    if (native === undefined) return callReplaced("ProgramCallCode", args, context);
-    if (mode !== "differential") return native;
-    isComparing = true;
-    let tla: Value;
-    try {
-      tla = callReplaced("ProgramCallCode", args, context);
-    } finally {
-      isComparing = false;
-    }
-    if (!valuesEqual(native, tla)) {
-      throw new TlaStepEngineDifferenceError(
-        `The step engine's call of code ${String(args[4])} differs from JS.tla's:\n${describeDifference(native, tla)}`,
-      );
-    }
-    return tla;
-  },
-  evaluateUnary: undefined,
-  evaluateBinary: undefined,
-});
+): Builtin[] =>
+  HOOKS.map(([name, arity]) => ({
+    kind: "Builtin",
+    name,
+    arity,
+    evaluate: (args, context) => {
+      if (mode === "off" || isComparing || context === undefined) {
+        return callReplaced(name, args, context);
+      }
+      const native = runHook(name, args, context);
+      if (native === undefined) return callReplaced(name, args, context);
+      if (mode !== "differential") return native;
+      isComparing = true;
+      let tla: Value;
+      try {
+        tla = callReplaced(name, args, context);
+      } finally {
+        isComparing = false;
+      }
+      if (!valuesEqual(native, tla)) {
+        throw new TlaStepEngineDifferenceError(
+          `The step engine's ${name} differs from JS.tla's:\n${describeDifference(native, tla)}`,
+        );
+      }
+      return tla;
+    },
+    evaluateUnary: undefined,
+    evaluateBinary: undefined,
+  }));
 
 export const getStepEngineCounts = () => counts;

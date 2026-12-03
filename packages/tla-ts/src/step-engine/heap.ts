@@ -267,6 +267,8 @@ export class EngineHeap {
   frame: Value[] | undefined;
   // The completion of the last abrupt result, whose value the engine returns as ABRUPT.
   completion: Value = 0;
+  // How many times a step changed the heap, or may have, which a deferred error compares.
+  mutations = 0;
   readonly makeObjectRecord: Shape;
 
   constructor(state: FunctionValue) {
@@ -277,6 +279,7 @@ export class EngineHeap {
 
   // Starts reading from a state that JS.tla made, as a fallback leaves it.
   rebase(state: Value) {
+    this.mutations++;
     if (!isFunctionValue(state)) throw new TlaStepEngineFallback("a state that isn't a record");
     this.state = state;
     const objs = getFieldOf(state, "objs");
@@ -315,6 +318,7 @@ export class EngineHeap {
   }
 
   setStateField(name: string, value: Value) {
+    this.mutations++;
     switch (name) {
       case "envsHeld":
         this.envsHeld = getNumber(value);
@@ -336,6 +340,7 @@ export class EngineHeap {
   }
 
   getFrame(): Value[] {
+    this.mutations++;
     this.frame ??= getList(getFieldOf(this.state, "frame")).slice();
     return this.frame;
   }
@@ -358,6 +363,7 @@ export class EngineHeap {
 
   // SetO(s, v, o): the object's record replaced, and written.
   setObjectRecord(id: number, record: Value) {
+    this.mutations++;
     if (id < 1 || id > this.objectSize)
       throw new TlaStepEngineFallback("an object beyond the heap");
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
@@ -371,6 +377,7 @@ export class EngineHeap {
 
   // Alloc(s, o): the record at the heap's next id, with every environment held from now on.
   allocObjectRecord(record: Value) {
+    this.mutations++;
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
     const id = ++this.objectSize;
     const object = decodeObject(id, record);
@@ -388,6 +395,7 @@ export class EngineHeap {
 
   // SetE(s, e, env).
   setEnvironmentRecord(id: number, record: Value) {
+    this.mutations++;
     if (id < 1 || id > this.environmentSize) {
       throw new TlaStepEngineFallback("an environment beyond the heap");
     }
@@ -403,6 +411,7 @@ export class EngineHeap {
 
   // AllocEnv(s, env).
   allocEnvironmentRecord(record: Value) {
+    this.mutations++;
     if (!isFunctionValue(record))
       throw new TlaStepEngineFallback("an environment that isn't a record");
     const id = ++this.environmentSize;
@@ -415,6 +424,7 @@ export class EngineHeap {
 
   // SetO's write of an object: its slot of the page, and written where the step started with it.
   writeObject(object: NativeObject) {
+    this.mutations++;
     object.source = undefined;
     if (!object.isDirty) {
       object.isDirty = true;
@@ -425,6 +435,7 @@ export class EngineHeap {
 
   // Alloc: the object's id is the heap's next, and every environment is held from now on.
   allocObject(proto: Value, objectClass: string, slots: Value, privs: Value, empty: Value) {
+    this.mutations++;
     const id = ++this.objectSize;
     const object: NativeObject = {
       id,
@@ -569,6 +580,7 @@ export class EngineHeap {
   }
 
   writeEnvironment(environment: NativeEnvironment) {
+    this.mutations++;
     environment.source = undefined;
     if (!environment.isDirty) {
       environment.isDirty = true;
@@ -585,6 +597,7 @@ export class EngineHeap {
     values: Value[],
     hasBindings: boolean,
   ) {
+    this.mutations++;
     const id = ++this.environmentSize;
     const environment: NativeEnvironment = {
       id,
@@ -604,6 +617,7 @@ export class EngineHeap {
 
   // FreeEnvs's HeapTruncate of the environments to their first size.
   truncateEnvironments(size: number) {
+    this.mutations++;
     for (let id = size + 1; id <= this.environmentSize; id++) this.environments[id] = undefined;
     this.environmentSize = size;
   }
@@ -639,11 +653,32 @@ export class EngineHeap {
     set("written", this.isWritten);
     if (this.frame !== undefined) set("frame", createTuple(this.frame));
     for (const [name, value] of this.fields) set(name, value);
-    return state as FunctionValue;
+    // The heap reads on from the state it made, whose records the native ones are as they stand.
+    this.state = state as FunctionValue;
+    this.objectPages = getList(getFieldOf(objectHeap, "pages"));
+    this.environmentPages = getList(getFieldOf(environmentHeap, "pages"));
+    this.baseObjectSize = this.objectSize;
+    this.baseEnvironmentSize = this.environmentSize;
+    for (const id of this.dirtyObjects) {
+      const object = this.objects[id];
+      if (object !== undefined) object.isDirty = false;
+    }
+    for (const id of this.dirtyEnvironments) {
+      const environment = this.environments[id];
+      if (environment !== undefined) environment.isDirty = false;
+    }
+    this.dirtyObjects = [];
+    this.dirtyEnvironments = [];
+    this.fields.clear();
+    return this.state;
   }
 
   private makeObject(object: NativeObject, emptyTuple: Value): Value {
-    if (object.source !== undefined) return object.source;
+    object.source ??= this.makeObjectRecordOf(object, emptyTuple);
+    return object.source;
+  }
+
+  private makeObjectRecordOf(object: NativeObject, emptyTuple: Value): FunctionValue {
     let props = object.props;
     if (object.buckets !== undefined) {
       const pairs: [Value, Value][] = [];
@@ -673,7 +708,14 @@ export class EngineHeap {
   }
 
   private makeEnvironment(environment: NativeEnvironment, emptyTuple: Value): Value {
-    if (environment.source !== undefined) return environment.source;
+    environment.source ??= this.makeEnvironmentRecordOf(environment, emptyTuple);
+    return environment.source;
+  }
+
+  private makeEnvironmentRecordOf(
+    environment: NativeEnvironment,
+    emptyTuple: Value,
+  ): FunctionValue {
     const names = environment.names.slice();
     const values = environment.values.slice();
     const kindIndex = names.indexOf("kind");

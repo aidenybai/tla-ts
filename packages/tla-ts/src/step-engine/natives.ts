@@ -5,6 +5,7 @@ import {
   callTla,
   crossInto,
   getCompiledCode,
+  resolveHook,
   type Native,
   type Program,
 } from "./compile";
@@ -593,6 +594,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   );
   define("HoldEnvs", ["state"], "state", () => {
     heap().envsHeld = heap().environmentSize;
+    heap().mutations++;
     return STATE;
   });
   define("FreeEnvs", ["value", "result"], "result", (args) => {
@@ -1217,8 +1219,29 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     locals[3] = argList;
     return code.run(locals) as Result;
   };
+  // RunBody(s, ctx, body) and ModuleDeclarations(s, ctx, node): the definition their tree of IFs
+  // applies, compiled.
+  for (const name of ["ProgramRunBody", "ProgramModuleDeclarations"]) {
+    const key = `${name}@ProgramCode`;
+    natives.set(key, {
+      params: HOOK_KINDS,
+      kind: "result",
+      run: (args) => {
+        const resolved = resolveHook(program, key, args);
+        if (resolved === undefined) return crossInto(program, key, HOOK_KINDS, "result", args);
+        // eslint-disable-next-line unicorn/no-new-array
+        const locals = new Array<unknown>(resolved.compiled.slotCount);
+        for (let index = 0; index < resolved.values.length; index++) {
+          locals[index] = resolved.values[index];
+        }
+        return resolved.compiled.run(locals);
+      },
+    });
+  }
   return natives;
 };
+
+const HOOK_KINDS: Kind[] = ["state", "value", "value"];
 
 const BUILTIN_KINDS: Kind[] = ["state", "value", "value", "value", "value", "value"];
 const CODE_CALL_KINDS: Kind[] = ["state", "value", "value", "value", "value"];
