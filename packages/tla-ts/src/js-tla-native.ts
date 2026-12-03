@@ -1,6 +1,6 @@
 import type { Expression } from "./ast";
 import { TlaEvaluationError } from "./errors";
-import { isCheckKept, IS_STEP_DIFFERENTIAL } from "./js-tla-canonical";
+import { isCheckKept, isStepDifferential } from "./js-tla-canonical";
 import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
   evaluate,
@@ -285,7 +285,7 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
     }),
     define("CheckKept", 2, (args, context) => {
       const isKept = isCheckKept(args[0], args[1]);
-      if (isKept === undefined || !IS_STEP_DIFFERENTIAL) return isKept;
+      if (isKept === undefined || !isStepDifferential()) return isKept;
       if (callReplaced("CheckKept", args, context) !== isKept) {
         throw new TlaEvaluationError(
           "CheckKept's native result differs from its TLA+ definition's",

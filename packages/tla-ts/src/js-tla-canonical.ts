@@ -2000,8 +2000,14 @@ export const canonicalCounts = {
   fallbacks: new Map<string, number>(),
 };
 
-/** Whether each CanonicalStateOf also renames in full and stops where the two forms differ. */
-export const IS_STEP_DIFFERENTIAL = globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential";
+let isDifferential = globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential";
+
+export const isStepDifferential = () => isDifferential;
+
+/** Makes each CanonicalStateOf also rename in full and stop where the two forms differ. */
+export const setCanonicalDifferential = (isEnabled: boolean) => {
+  isDifferential = isEnabled;
+};
 
 const areSameIntegers = (left: Int32Array, right: Int32Array) =>
   left.length === right.length && left.every((integer, index) => integer === right[index]);
@@ -2033,7 +2039,7 @@ export const JS_TLA_CANONICAL_OPERATORS = [
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
     const canonical = canonicalStateOf(state, initial, true);
-    if (!IS_STEP_DIFFERENTIAL) return canonical;
+    if (!isDifferential) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
       globalThis.process?.stderr?.write(
