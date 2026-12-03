@@ -493,3 +493,50 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1004), "off")));
   });
 });
+
+describe("constructs builtins natively", () => {
+  // Keyed collections without entries, BigInt of a number, the symbol registry, and Set.add of a
+  // value it holds and of -0.
+  const getSource = (expected: number) =>
+    `const counts = new Map<string, number>();
+const seen = new Set<number>();
+const cache = new WeakMap<object, number>();
+const marks = new WeakSet<object>();
+const big = BigInt(2 ** 40);
+const key = Symbol.for("tla-ts/key");
+export const step = (n: 0 | 1) => {
+  seen.add(n);
+  seen.add(-0);
+  const fresh = new Set<number>();
+  fresh.add(n);
+  const isSame = Symbol.for("tla-ts/key") === key;
+  const made = new Map<string, number>();
+  if (!isSame || big !== BigInt(${expected})) throw new Error("wrong: " + n);
+  return [isSame, made === counts, fresh === seen, cache === marks];
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(2 ** 40), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, [
+        "ConstructObjectAt",
+        "BigIntBuiltin",
+        "SymbolBuiltin",
+        "SetBuiltin",
+        "MapBuiltin",
+        "WeakMapBuiltin",
+        "WeakSetBuiltin",
+      ]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2 ** 40), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(2 ** 41), "differential");
+    expect(native.message).toContain("wrong: 0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2 ** 41), "off")));
+  });
+});

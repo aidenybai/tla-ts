@@ -122,6 +122,14 @@ const MATH_EXACT = new Set(["abs", "ceil", "floor", "round", "sign", "trunc"]);
 // ToPropertyDescriptor's fields, in the order it reads them.
 const DESCRIPTOR_FIELDS = ["enumerable", "configurable", "value", "writable", "get", "set"];
 
+// The keyed collections' classes and the slot each holds its entries in.
+const COLLECTIONS = new Map([
+  ["Map", ["map", "mapData"]],
+  ["Set", ["set", "setData"]],
+  ["WeakMap", ["weakMap", "weakMapData"]],
+  ["WeakSet", ["weakSet", "weakSetData"]],
+]);
+
 const isSimple = (value: N) =>
   value === undefined || typeof value === "number" || typeof value === "string";
 
@@ -1667,7 +1675,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     heap().setCallers(new NFrame(f, args, thisValue, site, callers));
     return inFunctionRealm(f, callers, () =>
       objectClass === "builtin"
-        ? callBuiltin(f, getFieldOf(heap().getSlots(f.id), "id"), thisValue, args)
+        ? callBuiltin(f, getFieldOf(heap().getSlots(f.id), "id"), thisValue, args, undefined)
         : ordinaryCall(f, thisValue, args),
     );
   };
@@ -1697,9 +1705,9 @@ export const createNativePorts = (program: Program): NativePorts => {
   const isModelCallBuiltin = callBuiltinKey.startsWith("ModelCallBuiltin@");
   // ModelCallBuiltin's write of a mutator's call on an object from before the step, then the
   // builtin in JS.tla.
-  const callBuiltin = (f: NObj, id: Value, thisValue: N, args: N): Result => {
+  const callBuiltin = (f: NObj, id: Value, thisValue: N, args: N, newTarget: N): Result => {
     const reps: Rep[] = ["state", "n", "raw", "n", "n", "n"];
-    const values = [STATE, f, id, thisValue, args, undefined];
+    const values = [STATE, f, id, thisValue, args, newTarget];
     if (!isModelCallBuiltin) return cross(program, callBuiltinKey, reps, "result", values);
     const pair = getList(id);
     const method = pair[1] as string;
@@ -1713,7 +1721,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       heap().isWritten = true;
     }
-    const native = runBuiltin(pair[0] as string, method, thisValue, toList(args));
+    const native = runBuiltin(pair[0] as string, method, thisValue, toList(args), newTarget);
     if (native !== NONE) return native;
     const operator = LOCALE_METHODS.has(method)
       ? undefined
@@ -1721,7 +1729,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (operator === undefined) {
       return cross(program, "ProgramCallBuiltin@ProgramCode", reps, "result", values);
     }
-    return cross(program, operator, reps, "result", [STATE, f, method, thisValue, args, undefined]);
+    return cross(program, operator, reps, "result", [STATE, f, method, thisValue, args, newTarget]);
   };
   // StringMethod, NumberBuiltin, NumberGlobalBuiltin and MathBuiltin where their receiver and
   // arguments are numbers, strings and undefined, whose conversions JavaScript makes as JS.tla
@@ -1886,15 +1894,99 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? crossing("DefineFailure", ["state", "n", "n"], "result", [STATE, target, key])
       : target;
   };
+  // The constructors of keyed collections without an iterable, OrdinaryCreateFromConstructor's
+  // object of their class with no entries, and BigInt of an integral number. Else NONE.
+  const construct = (builtin: string, args: N[], newTarget: N): Result | typeof NONE => {
+    const first = args.length > 0 ? args[0] : undefined;
+    if (builtin === "BigInt") {
+      return newTarget === undefined &&
+        args.every((arg) => isPlain(arg)) &&
+        typeof first === "number" &&
+        Number.isInteger(first)
+        ? callTla(program, "BigInt@ESRuntime", [
+            callTla(program, "IntegralNumberToBigInt@ESRuntime", [
+              getFieldOf(numberToTla(first), "value"),
+            ]),
+          ])
+        : NONE;
+    }
+    const collection = COLLECTIONS.get(builtin);
+    if (collection === undefined || !(newTarget instanceof NObj)) return NONE;
+    if (first !== undefined && first !== null) return NONE;
+    const objectClass = heap().getClass(newTarget.id);
+    const prototype =
+      CALLABLE.has(objectClass) && objectClass !== "proxy"
+        ? heap().getOwn(newTarget.id, "prototype")
+        : undefined;
+    if (prototype === undefined || !isData(prototype) || !(prototype.value instanceof NObj)) {
+      return NONE;
+    }
+    const data = builtin === "WeakSet" ? createSet([]) : emptyTuple();
+    return heap().getRef(
+      heap().allocObject(prototype.value, collection[0], createRecord([[collection[1], data]])),
+    );
+  };
+  // Symbol.for(key): the registry's symbol of the key, or a new one the registry then holds.
+  const symbolFor = (key: string): Result => {
+    const description = toTla(key);
+    const registry = heap().getField("symbolRegistry");
+    const found = getList(registry).find((entry) =>
+      valuesEqual(getFieldOf(entry, "key"), description),
+    );
+    if (found !== undefined) return fromTla(getFieldOf(found, "symbol"));
+    const syms = getList(heap().getField("syms"));
+    const symbol = heap().getSymbol(syms.length + 1);
+    heap().setField("syms", createTuple([...syms, description]));
+    heap().setField(
+      "symbolRegistry",
+      createTuple([
+        ...getList(registry),
+        createRecord([
+          ["key", description],
+          ["symbol", toTla(symbol)],
+        ]),
+      ]),
+    );
+    return symbol;
+  };
+  // Set.prototype.add(value) of a set and a plain value: SameValueZero's search of setData, and
+  // the canonical key appended where it's missing.
+  const addToSet = (target: N, value: N): Result | typeof NONE => {
+    if (!(target instanceof NObj) || !isPlain(value) || heap().getClass(target.id) !== "set") {
+      return NONE;
+    }
+    const slots = heap().getSlots(target.id);
+    const list = getList(getFieldOf(slots, "setData"));
+    let isFound = false;
+    for (const element of list) {
+      if (isEmptyModel(element)) continue;
+      const native = fromTla(element);
+      if (!isPlain(native)) return NONE;
+      isFound ||= native === value || (Number.isNaN(native) && Number.isNaN(value));
+    }
+    if (isFound) return target;
+    const key = Object.is(value, -0) ? 0 : value;
+    heap().setSlots(
+      target.id,
+      updateFunction(slots, ["setData"], 0, () => createTuple([...list, toTla(key)])),
+    );
+    return target;
+  };
   // The builtins a step calls most, natively where their arguments are the common ones, or NONE.
   const runBuiltin = (
     builtin: string,
     method: string,
     thisValue: N,
     args: N[],
+    newTarget: N,
   ): Result | typeof NONE => {
     const first = args.length > 0 ? args[0] : undefined;
     const second = args.length > 1 ? args[1] : undefined;
+    if (method === "constructor") return construct(builtin, args, newTarget);
+    if (builtin === "Symbol" && method === "for" && typeof first === "string") {
+      return symbolFor(first);
+    }
+    if (builtin === "Set" && method === "add") return addToSet(thisValue, first);
     const primitive = runPrimitiveMethod(builtin, method, thisValue, args);
     if (primitive !== NONE) return primitive;
     if (builtin === "Object") {
@@ -2130,6 +2222,13 @@ export const createNativePorts = (program: Program): NativePorts => {
   // ConstructObjectAt(s, f, args, newTarget, site) of a function: PushFrame, OrdinaryConstruct
   // and InCallerRealm.
   const constructObjectAt = (f: NObj, args: N, newTarget: N, site: Value): Result => {
+    if (heap().getClass(f.id) === "builtin") {
+      const callers = heap().getCallers();
+      heap().setCallers(new NFrame(f, args, newTarget, site, callers, true));
+      return inFunctionRealm(f, callers, () =>
+        callBuiltin(f, getFieldOf(heap().getSlots(f.id), "id"), undefined, args, newTarget),
+      );
+    }
     if (heap().getClass(f.id) !== "function") {
       return crossing("ConstructObjectAt", ["state", "n", "n", "n", "raw"], "result", [
         STATE,
