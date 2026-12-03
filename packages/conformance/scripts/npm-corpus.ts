@@ -152,7 +152,12 @@ export const checkNpmFile = (directory: string, file: string) =>
             ? "crash"
             : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
               ? "incomplete"
-              : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND)\b/.test(error)
+              : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
+                    error,
+                  ) ||
+                  /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
+                    error,
+                  )
                 ? "setup-failure"
                 : /tla-ts can't/.test(`${text}\n${error}`)
                   ? "unsupported"

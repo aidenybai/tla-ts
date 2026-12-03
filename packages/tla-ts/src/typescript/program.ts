@@ -219,9 +219,27 @@ const getProject = (path: string, system: ProgramSystem) => {
       : ts.getParsedCommandLineOfConfigFile(
           configPath,
           {},
-          { ...system, onUnRecoverableConfigFileDiagnostic: () => {} },
+          {
+            ...system,
+            onUnRecoverableConfigFileDiagnostic: (error) => {
+              throw new TlaTypeScriptError(
+                ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+                error.file,
+                error.start,
+              );
+            },
+          },
         );
-  return project?.fileNames.includes(file) ? project : undefined;
+  if (!project?.fileNames.includes(file)) return undefined;
+  const error = ts.getConfigFileParsingDiagnostics(project)[0];
+  if (error !== undefined) {
+    throw new TlaTypeScriptError(
+      ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+      error.file,
+      error.start,
+    );
+  }
+  return project;
 };
 
 const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
@@ -269,6 +287,8 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
       outFile: undefined,
       declaration: false,
       emitDeclarationOnly: false,
+      isolatedDeclarations: false,
+      ignoreDeprecations: "6.0",
       ...(isModule
         ? { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }
         : {}),

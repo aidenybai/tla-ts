@@ -8,6 +8,30 @@
     "source": "https://github.com/immutable-js/immutable-js/blob/4c18997be6706ea9b817e23c19efa218c4068c89/website/src/app/docs/%5Bversion%5D/TypeDefs.ts"
   },
   {
+    "package": "jotai",
+    "commit": "cee57633e01e301cf5a60226f073f9de37544d39",
+    "file": "tests/react/abortable.test.tsx",
+    "kind": "fixed",
+    "note": "JSX compilation disabled declaration emit but kept isolatedDeclarations, producing an invalid compiler-option combination. Runtime compilation now disables isolatedDeclarations and accepts TypeScript 6's deprecated options, as type analysis already does. These changes remove compiler-option failures, without supplying missing upstream dependencies.",
+    "source": "https://github.com/pmndrs/jotai/blob/cee57633e01e301cf5a60226f073f9de37544d39/tests/react/abortable.test.tsx"
+  },
+  {
+    "package": "@reduxjs/toolkit",
+    "commit": "78e9a12f1176e2eace65731f76f9ef7168e881cb",
+    "file": "packages/rtk-query-codegen-openapi/src/utils/capitalize.ts",
+    "kind": "expected-throw",
+    "note": "capitalize(\"\") throws TypeError: Cannot read properties of undefined (reading 'toUpperCase') in both Node 26.13.1 and the checker. This source documents the empty-string throw. The matching helper at packages/toolkit/src/query/utils/capitalize.ts throws the same way. strictThrows reports both as failures.",
+    "source": "https://github.com/reduxjs/redux-toolkit/blob/78e9a12f1176e2eace65731f76f9ef7168e881cb/packages/rtk-query-codegen-openapi/src/utils/capitalize.ts"
+  },
+  {
+    "package": "reselect",
+    "commit": "73e20494780057cd44f2debc143eb7ef6178e19a",
+    "file": "website/src/components/ExternalLinks.tsx",
+    "kind": "setup-failure",
+    "note": "website/tsconfig.json extends @docusaurus/tsconfig, which is absent from the fetched checkout. The loader discarded TypeScript's config diagnostics and continued without the inherited JSX options. It now reports the missing config and rejects malformed config JSON. Install the upstream dependencies before checking these files.",
+    "source": "https://github.com/reduxjs/reselect/blob/73e20494780057cd44f2debc143eb7ef6178e19a/website/src/components/ExternalLinks.tsx"
+  },
+  {
     "package": "yocto-queue",
     "commit": "b07eac099753833b29d06c614149904445739776",
     "file": "index.js",
