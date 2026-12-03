@@ -542,7 +542,7 @@ Next == UNCHANGED programDone
 ====
 `;
 
-export interface SharedSettings {
+interface SharedSettings {
   maxSetSize: number | undefined;
   seed: bigint | undefined;
   fingerprintPolynomial: number | undefined;

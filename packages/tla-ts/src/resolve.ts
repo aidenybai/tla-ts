@@ -2892,7 +2892,7 @@ export const isTheoremDefinition = (module: Module, definition: Definition) =>
       item.location.column === definition.location.column,
   );
 
-export interface RecursiveDeclaration {
+interface RecursiveDeclaration {
   declaration: Declaration;
   isTaken: boolean;
 }

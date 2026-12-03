@@ -14,7 +14,7 @@ const GENERATION_DATE = /^(\\\* Generated on ).+$/;
 
 const STATE_SPACE_CODES = new Set([2190, 2192, 2193, 2194, 2199, 2267, 2268]);
 
-export interface TranscriptOptions {
+interface TranscriptOptions {
   directory: string;
   isStateSpaceRelevant: boolean;
 }

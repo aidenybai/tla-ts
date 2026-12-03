@@ -14,7 +14,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 
 export const STATECHART_DIRECTORY = join(import.meta.dirname, "../tests/fixtures/statechart");
 
-export interface StatechartCall {
+interface StatechartCall {
   args: string[];
   status: number;
 }

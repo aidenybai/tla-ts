@@ -112,7 +112,7 @@ const NON_LIFTING_OPS = new Set([
 
 export type Result = number | Rewrite | undefined;
 
-export interface SeqPair {
+interface SeqPair {
   left: number[];
   right: number[];
 }

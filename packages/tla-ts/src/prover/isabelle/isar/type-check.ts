@@ -30,7 +30,7 @@ interface NameScope {
   readonly constNames: ReadonlyMap<string, string>;
 }
 
-export interface PropToCheck {
+interface PropToCheck {
   readonly ast: Ast;
   readonly fixed: ReadonlySet<string>;
   readonly type?: Typ;

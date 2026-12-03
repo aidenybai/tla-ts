@@ -21,7 +21,7 @@ import type { JsTlaRuntime } from "./prepare";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
 
-export interface JsTlaModel extends JsTlaSpec {
+interface JsTlaModel extends JsTlaSpec {
   isScript: false;
   variables: StateVariable[];
   notes: string[];
@@ -31,7 +31,7 @@ export interface JsTlaModel extends JsTlaSpec {
 
 const ENDLESS_STEPS = 20;
 
-export interface JsTlaScript {
+interface JsTlaScript {
   isScript: true;
   notes: string[];
   exportCounts: ExportCounts | undefined;
@@ -510,7 +510,7 @@ interface Converter {
   lowered: string | undefined;
 }
 
-export interface ModelPlan {
+interface ModelPlan {
   isScript: false;
   code: string;
   isModule: boolean;

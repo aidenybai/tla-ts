@@ -182,7 +182,7 @@ const isValidAssumption = (manager: AstManager, expr: number) => {
   return manager.getFamily(expr) !== FAMILY_BASIC && manager.getNumArgs(expr) === 0;
 };
 
-export interface SmtParams {
+interface SmtParams {
   isMbqi: boolean;
   mbqiMaxIterations: number;
   isFindingMacros?: boolean;

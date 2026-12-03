@@ -12,7 +12,7 @@ import { LarTerm } from "./lar-term";
 import type { NlaCore } from "./nla-core";
 import { LemmaBuilder, mkIneq } from "./nla-types";
 
-export interface TranscendentalApp {
+interface TranscendentalApp {
   readonly op: TranscendentalOp;
   readonly arg: number;
   readonly val: number;

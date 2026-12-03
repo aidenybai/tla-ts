@@ -69,7 +69,7 @@ interface Objective extends OptObjective {
   maxsmt: Maxsmt | null;
 }
 
-export interface OptOptions {
+interface OptOptions {
   priority: string;
   optsmt: OptsmtParams;
   isParetoNlsat: boolean;

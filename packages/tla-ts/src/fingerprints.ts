@@ -158,7 +158,7 @@ export const markSeenState = (table: StateTable, hash: number, index: number) =>
   insertSeenState(table, hash, index + 1);
 };
 
-export interface SharedFingerprints {
+interface SharedFingerprints {
   slots: BigInt64Array<SharedArrayBuffer>;
   used: Int32Array<SharedArrayBuffer>;
 }

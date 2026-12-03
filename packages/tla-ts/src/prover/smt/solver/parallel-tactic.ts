@@ -12,7 +12,7 @@ import { isAncestor, isPathContaining, type SearchNode, SearchTree } from "./sea
 import { SmtKernel } from "./smt-kernel";
 import type { KernelParams } from "./solver";
 
-export interface ParallelParams {
+interface ParallelParams {
   threadsMax: number;
   numBbThreads: number;
   isAblatingBacktracking: boolean;

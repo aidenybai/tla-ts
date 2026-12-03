@@ -203,7 +203,7 @@ export interface Closure {
 
 type Operator = Closure | Builtin | OperatorValue;
 
-export interface CodeSite {
+interface CodeSite {
   expression: Expression;
   evaluator: Evaluator | undefined;
   tail: TailStep | null | undefined;

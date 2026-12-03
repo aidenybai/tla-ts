@@ -435,7 +435,7 @@ export interface Clock {
   now: () => number;
 }
 
-export type ParallelCheck = (
+type ParallelCheck = (
   search: Search,
   description: SpecDescription,
 ) => Promise<CheckResult> | undefined;

@@ -32,14 +32,14 @@ Init ==
 Next == UNCHANGED programDone
 Spec == Init /\ [][Next]_vars`);
 
-export interface SourceRegion {
+interface SourceRegion {
   name: string;
   start: number;
   end: number;
   definitions: string[];
 }
 
-export interface JsTlaCompiled extends CompiledSpec {
+interface JsTlaCompiled extends CompiledSpec {
   regions: SourceRegion[];
   codeLength: number;
 }

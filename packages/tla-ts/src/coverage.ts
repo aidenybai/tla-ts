@@ -107,7 +107,7 @@ interface AppliedBody {
   node: number;
 }
 
-export interface CoverageFrame {
+interface CoverageFrame {
   frame: Expression;
   root: number;
   isCached: boolean;

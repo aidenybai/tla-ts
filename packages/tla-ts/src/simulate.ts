@@ -81,7 +81,7 @@ import {
   type Value,
 } from "./values";
 
-export interface SimulationOptions extends CheckOptions {
+interface SimulationOptions extends CheckOptions {
   traceDepth: number;
   traceCount: bigint | undefined;
   aril: bigint;

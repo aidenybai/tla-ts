@@ -28,7 +28,7 @@ const LINEAR_OPS = [OP_LE, OP_GE, OP_LT, OP_GT, OP_ADD, OP_NUM];
 
 const getNumBits = (value: Rational) => value.num.toString(2).length;
 
-export interface Lia2PbOptions {
+interface Lia2PbOptions {
   isPartial: boolean;
   maxBits: number;
   totalBits: number;

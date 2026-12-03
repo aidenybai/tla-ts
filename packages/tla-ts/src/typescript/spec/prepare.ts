@@ -70,7 +70,7 @@ export interface JsTlaRuntime {
   getExtension: (name: string) => PreparedModule | undefined;
 }
 
-export interface PreparedHost {
+interface PreparedHost {
   textsHash: string;
   realmKey: string;
   realmQuery: RealmQuery;

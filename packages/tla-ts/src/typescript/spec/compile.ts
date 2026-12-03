@@ -91,7 +91,7 @@ export interface JsTlaSpec {
   codeLength: number;
 }
 
-export interface JsTlaSteps {
+interface JsTlaSteps {
   steps: string | ((files: readonly ProgramFile[]) => string);
   entries: readonly string[];
   reads?: string;

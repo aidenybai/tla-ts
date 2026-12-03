@@ -9,7 +9,7 @@ import { createProgram } from "../../src/typescript/program";
 import { frameModel } from "../../src/typescript/spec/frame";
 import { getPresent } from "../../src/get-present";
 
-export interface Explored {
+interface Explored {
   status: string;
   generatedStates: number;
   distinctStates: number;

@@ -30,7 +30,7 @@ import { RefVector } from "./ref-vector";
 import { SubstReplacer } from "./solve-eqs";
 import { getPresent } from "../../../get-present";
 
-export interface Nla2BvOptions {
+interface Nla2BvOptions {
   maxBvSize: number;
   bvSize: number;
   root: number;

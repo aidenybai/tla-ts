@@ -61,7 +61,7 @@ export interface RuntimeInvariantTemplate {
   expression: string;
 }
 
-export interface TlcArgumentsError {
+interface TlcArgumentsError {
   kind: "command-line" | "uncaught";
   error: string;
   isTool: boolean;

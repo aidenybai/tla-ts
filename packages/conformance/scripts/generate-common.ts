@@ -13,7 +13,7 @@ import {
 const GENERATED_DIRECTORY = join(SUITE_DIRECTORY, "tlc/generated");
 export const MODULES = "Integers, Sequences, FiniteSets, Bags, TLC";
 
-export interface NamedValue {
+interface NamedValue {
   name: string;
   text: string;
   valueClass: string;

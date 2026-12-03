@@ -137,7 +137,7 @@ import { replaceFreeVars, VarSubst } from "./var-subst";
 import { UpolynomialManager } from "./nlsat/upolynomial";
 import { getPresent } from "../../../get-present";
 
-export interface ParserOptions {
+interface ParserOptions {
   isIgnoringBadPatterns: boolean;
   isGlobalDecls: boolean;
 }
