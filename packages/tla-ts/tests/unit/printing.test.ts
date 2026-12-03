@@ -767,6 +767,28 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts the keys of f @@ g that hold lazy sets as TLC's FcnRcdValue#sort does, which makes the first key the receiver", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME LET V == [x : {Pair(2, 1)}] W == {} IN PrintT(V :> 1 @@ W :> 2) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == {Pair(2, 1)} \\X {1} W == {} IN PrintT(V :> 1 @@ W :> 2) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == [{1} -> {Pair(2, 1)}] W == {} IN PrintT(V :> 1 @@ W :> 2) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == {Pair(2, 1)} \\X {Pair(4, 3)} W == {Pair(2, 5)} \\X {Pair(4, 3)} IN PrintT([f |-> V] :> 1 @@ [f |-> W] :> 2) /\\ PrintT(ToString(V)) /\\ PrintT(ToString(W))",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "({} :> 2 @@ {[x |-> [b |-> 2, a |-> 1]]} :> 1)",
+      '"{[x |-> [b |-> 2, a |-> 1]]}"',
+      "({} :> 2 @@ {<<[b |-> 2, a |-> 1], 1>>} :> 1)",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "({} :> 2 @@ {<<[b |-> 2, a |-> 1]>>} :> 1)",
+      '"{<<[b |-> 2, a |-> 1]>>}"',
+      "( [f |-> {<<[b |-> 2, a |-> 1], [b |-> 4, a |-> 3]>>}] :> 1 @@\n  [f |-> {<<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}] :> 2 )",
+      '"{<<[b |-> 2, a |-> 1], [b |-> 4, a |-> 3]>>}"',
+      '"{<<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}"',
+    ]);
+  });
+
   it("compares a product, record set or function set inside another value part by part, as TLC's equals sorts only the records it reaches", async () => {
     const body = [
       "Pair(b, a) == [a |-> a, b |-> b]",
