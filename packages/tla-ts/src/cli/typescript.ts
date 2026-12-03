@@ -305,6 +305,21 @@ Init ==
 Next == UNCHANGED programDone`;
 };
 
+const getTypelessWarning = async (path: string) => {
+  const { getTypelessManifest } = await import("../typescript/spec/resolve");
+  const { getHostSystem } = await import("../typescript/system");
+  const { getCompiledText } = await import("../typescript/program");
+  const realPath = fileSystem.realpathSync(path);
+  const manifest = getTypelessManifest(
+    realPath,
+    getCompiledText(path, fileSystem.readFileSync(path, "utf8")),
+    getHostSystem(),
+  );
+  return manifest === undefined
+    ? undefined
+    : `Module type of ${pathToFileURL(realPath).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${manifest}.`;
+};
+
 const compileJsTlaEntry = async (
   path: string,
   setBound?: number,
@@ -314,8 +329,7 @@ const compileJsTlaEntry = async (
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { compileModelToJsTla } = await import("../typescript/spec/model");
   const { hasExports, isScript } = await import("../typescript/context");
-  const { getModuleFormat, getTypelessManifest } = await import("../typescript/spec/resolve");
-  const { getHostSystem } = await import("../typescript/system");
+  const { getModuleFormat } = await import("../typescript/spec/resolve");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
@@ -329,7 +343,6 @@ const compileJsTlaEntry = async (
     isModule || /\.[cm]?ts$/.test(path)
       ? pathToFileURL(fileSystem.realpathSync(path)).href
       : fileSystem.realpathSync(path);
-  const manifest = getTypelessManifest(fileSystem.realpathSync(path), text, getHostSystem());
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
@@ -435,10 +448,7 @@ const compileJsTlaEntry = async (
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
-    typelessWarning:
-      manifest === undefined
-        ? undefined
-        : `Module type of ${url} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${manifest}.`,
+    typelessWarning: await getTypelessWarning(path),
     exportCounts:
       model === undefined
         ? hasExports(sourceFile)
@@ -480,7 +490,7 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   return compileNodeExit(path, message);
 };
 
-const compileNodeExit = async (path: string, stderr: string) => {
+const compileNodeExit = async (path: string, stderr: string, typelessWarning?: string) => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const spec = compileToJsTla("", path, await getJsTlaRuntime(), false, {
     steps: `VARIABLE programDone\nInit == Assert(FALSE, ${getTlaString(stderr)}) /\\ programDone = TRUE\nNext == UNCHANGED programDone`,
@@ -496,6 +506,7 @@ const compileNodeExit = async (path: string, stderr: string) => {
     isScript: true,
     isPrepared: true,
     notes: [],
+    typelessWarning,
   };
 };
 
@@ -524,7 +535,7 @@ export const compileTypeScriptFile = (
       error instanceof TlaStrippingError
         ? compileRejection(path, error)
         : error instanceof TlaLinkError && isNodeText(error.stderr)
-          ? compileNodeExit(path, error.stderr)
+          ? getTypelessWarning(path).then((warning) => compileNodeExit(path, error.stderr, warning))
           : Promise.reject(error),
     );
 

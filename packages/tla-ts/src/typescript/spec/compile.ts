@@ -752,7 +752,9 @@ const getLinkFailure = (files: readonly ProgramFile[], system: ProgramSystem) =>
     if (/\/node_modules\/.*\.[cm]?ts$|\.[jt]sx$/.test(file.path)) return "unknown";
     if (file.warning !== undefined) return "unknown";
     if (file.kind !== "module") return "linked";
-    if (system.fileExists(file.path) && isTypelessModule(file.path, system)) return "unknown";
+    if (number !== 1 && system.fileExists(file.path) && isTypelessModule(file.path, system)) {
+      return "unknown";
+    }
     const statements = file.sourceFile.statements.filter(
       (statement) => ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement),
     );
