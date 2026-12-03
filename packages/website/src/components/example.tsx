@@ -667,35 +667,35 @@ const ExampleTour = () => {
       },
       {
         note: "this function is a move",
-        startsAt: 5.48,
+        startsAt: 5.4,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLines.first, moveLines.last),
       },
       {
         note: "my rule: never reach the heart",
-        startsAt: 7.5,
+        startsAt: 7.35,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
         note: "TLA-ts compiles your TypeScript into TLA+, a formal language for every state a program can be in",
-        startsAt: 11.6,
+        startsAt: 11.3,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "useful because it checks every state the game can reach",
-        startsAt: 19.9,
+        startsAt: 19.65,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a real bug! this path breaks my rule",
-        startsAt: 23.1,
+        startsAt: 22.85,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
@@ -723,7 +723,7 @@ const ExampleTour = () => {
             </AgentSession.Reply>
           </AgentSession.Root>
         ),
-        startsAt: 27.05,
+        startsAt: 26.55,
         place: "center",
         isZoomed: false,
         getTargets: (root) => [root],
@@ -737,7 +737,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 31.65,
+        startsAt: 31.25,
         place: "center",
         action: "Get started",
         isZoomed: false,
