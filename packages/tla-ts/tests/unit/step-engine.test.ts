@@ -825,11 +825,11 @@ export const step = (n: 0 | 1) => {
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {
-  return Math.random();
+  return setTimeout(function () {}, 5);
 }
-var jitter = make();
+var timer = make();
 exports.step = function (n) {
-  return n + jitter;
+  return n + timer;
 };
 `;
   const runCli = (directory: string, mode: string) =>
@@ -847,7 +847,7 @@ exports.step = function (n) {
     const off = runCli(directory, "off");
     const native = runCli(directory, "differential");
     rmSync(directory, { recursive: true, force: true });
-    expect(off.join("\n")).toContain("tla-ts can't run Math.random");
+    expect(off.join("\n")).toContain("tla-ts can't run a timer of a delay");
     expect(off.join("\n")).toContain("nested");
     expect(native).toEqual(off);
   });
