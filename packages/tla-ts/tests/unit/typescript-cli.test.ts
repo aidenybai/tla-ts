@@ -816,6 +816,48 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("calls an export by its declared type where a cast hides its function's own parameters", () => {
+    const getModel = (read: string) =>
+      `import { first } from "./first.ts";\nexport const pick: (items: readonly (0 | 1)[], index: 0 | 1) => number | undefined = ((...args: Array<any>) =>\n  args[0][args[1] + first]${read}) as any;\n`;
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { pick } from "./pick.ts";
+          const lists = [[]];
+          for (let length = 1; length <= 3; length += 1) lists.push(...lists.filter((list) => list.length === length - 1).flatMap((list) => [[...list, 0], [...list, 1]]));
+          const thrown = lists.flatMap((list) => [0, 1].flatMap((index) => { try { pick(list, index); return []; } catch (error) { return [error.constructor.name + ": " + error.message]; } }));
+          console.log(JSON.stringify([...new Set(thrown)]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+    const writeModel = (read: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "first.ts"), "export const first = 0;\n");
+      writeFileSync(join(directory, "pick.ts"), getModel(read));
+      return directory;
+    };
+
+    it("agrees with Node", () => {
+      const directory = writeModel("");
+      expect(getThrown(directory)).toBe("[]");
+      const result = runCli(directory, ["pick.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModel(".valueOf()");
+      const fault = "TypeError: Cannot read properties of undefined (reading 'valueOf')";
+      expect(getThrown(directory)).toBe(JSON.stringify([fault]));
+      const result = runCli(directory, ["pick.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks state variables whose names TLA+ can't spell, as $ and _", () => {
     const getModel = (check: string) =>
       `let b = 0;\nlet $ = 0;\nlet _ = 10;\nexport const bump = () => {\n  if ($ >= 2) return;\n  $ += 1;\n  _ -= 1;\n};\nexport const isKept = () => ${check};\n`;

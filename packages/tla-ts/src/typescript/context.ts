@@ -23,6 +23,14 @@ export const isModuleFile = (file: ts.SourceFile) =>
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
+export const isCast = (node: ts.Expression): boolean =>
+  ts.isAsExpression(node) ||
+  ts.isTypeAssertionExpression(node) ||
+  ((ts.isParenthesizedExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isSatisfiesExpression(node)) &&
+    isCast(node.expression));
+
 export const skipCasts = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isNonNullExpression(node) ||

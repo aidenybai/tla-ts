@@ -3,7 +3,12 @@ import type { Bound, Definition, Expression } from "../../ast";
 import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import { printDefinition } from "../../printer";
-import { findUnnamedCommonJsExport, getCommonJsExports, getCommonJsFunctions } from "../context";
+import {
+  findUnnamedCommonJsExport,
+  getCommonJsExports,
+  getCommonJsFunctions,
+  isCast,
+} from "../context";
 import { getCompiledText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
@@ -614,8 +619,12 @@ export const planModel = (
     }
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
+        const isHidden =
+          declaration.initializer !== undefined &&
+          declaration.type !== undefined &&
+          isCast(declaration.initializer);
         const functionNode =
-          getFunction(declaration.initializer) ??
+          (isHidden ? undefined : getFunction(declaration.initializer)) ??
           (declaration.initializer !== undefined &&
           declaration.type !== undefined &&
           ts.isFunctionTypeNode(declaration.type)

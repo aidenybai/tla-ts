@@ -11,6 +11,7 @@ import {
   getCommonJsFunctions,
   getFunction,
   hasExports,
+  isCast,
   isPlain,
   skipCasts,
 } from "../context";
@@ -638,11 +639,12 @@ export const frameModel = (
       (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
       (symbol !== undefined && listed.has(symbol));
     if (!isExported) return [];
-    if (node?.body !== undefined) {
-      return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
-    }
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
+    const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
+    if (node?.body !== undefined && !isHidden) {
+      return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
+    }
     if (initializer === undefined || type === undefined) return [];
     if (ts.isFunctionTypeNode(type)) {
       return [
