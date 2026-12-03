@@ -56,9 +56,11 @@ const TOUR_VIEWS: View[] = [
   "statechart",
 ];
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 4, 6, 7, 8]);
+const TEST_STEP = 1;
+const TEST_KEYS = 3;
 const TOUR_KEY_SPANS = new Map([
-  [1, [0, 3]],
-  [2, [3, 6]],
+  [1, [0, TEST_KEYS]],
+  [2, [TEST_KEYS, 6]],
   [3, [6, Infinity]],
 ]);
 const ARROW_KEYS = [
@@ -83,6 +85,22 @@ const getHeartKeys = (start: Square) => {
     }
   }
   return [];
+};
+const addTest = (source: Source, test: Source, keys: string[]): Source => {
+  const moves = keys.map((key) => key.replace("Arrow", "").toLowerCase());
+  return {
+    code: `${source.code}\n\n${test.code}`,
+    lines: [
+      ...source.lines,
+      [],
+      ...test.lines.map((line, index) =>
+        line.map((token) => ({
+          ...token,
+          content: token.content.replace("up", moves[index - 1] ?? "up"),
+        })),
+      ),
+    ],
+  };
 };
 const KEY_MS = 420;
 const FIRST_RESULT_STEP = 4;
@@ -446,7 +464,14 @@ const ExampleSource = (props: SourceProps) => {
   const search = state.result?.search;
   const call = state.result ? undefined : state.call;
   const player = call?.player ?? state.start;
-  const played = useMemo(() => placeStart(example.typescript, player), [example, player]);
+  const isTested = (state.tourStep ?? 0) >= TEST_STEP;
+  const start = state.start;
+  const played = useMemo(() => {
+    const placed = placeStart(example.typescript, player);
+    return isTested
+      ? addTest(placed, example.test, getHeartKeys(start).slice(0, TEST_KEYS))
+      : placed;
+  }, [example, player, isTested, start]);
   const scrub = useStartScrub(example.typescript.code, player, state.setStart);
   const moveLines = useMemo(() => getMoveLines(example.typescript.code), [example]);
   useEffect(() => {
@@ -636,8 +661,14 @@ const ExampleTour = () => {
   const state = exampleContext.useParts();
   const code = state.example.typescript.code;
   const tla = state.tla?.code;
+  const testCode = state.example.test.code;
   const steps = useMemo((): TourStep[] => {
     const moveLines = getMoveLines(code);
+    const codeLineCount = code.split("\n").length;
+    const testLines = {
+      first: codeLineCount + 2,
+      last: codeLineCount + 1 + testCode.split("\n").length,
+    };
     const ruleLine =
       code.split("\n").findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
     const stepLine =
@@ -659,43 +690,43 @@ const ExampleTour = () => {
         getTargets: getPreview,
       },
       {
-        note: "I could play it myself",
-        startsAt: 4.05,
-        place: "before",
-        isZoomed: false,
-        getTargets: getPreview,
+        note: "a test only checks one case",
+        startsAt: 3.95,
+        place: "below",
+        isZoomed: true,
+        getTargets: (root) => getTourLines(root, testLines.first, testLines.last),
       },
       {
         note: "this function is a move",
-        startsAt: 6.1,
+        startsAt: 11,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLines.first, moveLines.last),
       },
       {
         note: "my rule: never reach the heart",
-        startsAt: 8.2,
+        startsAt: 12.9,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
         note: "TLA-ts compiles your TypeScript into TLA+, a formal language for every state a program can be in",
-        startsAt: 12.2,
+        startsAt: 16.6,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
         note: "useful because it checks every state the game can reach",
-        startsAt: 20.7,
+        startsAt: 24.8,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a real bug! this path breaks my rule",
-        startsAt: 24,
+        startsAt: 28,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
@@ -723,7 +754,7 @@ const ExampleTour = () => {
             </AgentSession.Reply>
           </AgentSession.Root>
         ),
-        startsAt: 27.85,
+        startsAt: 31.55,
         place: "center",
         isZoomed: false,
         getTargets: (root) => [root],
@@ -737,14 +768,14 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 32.8,
+        startsAt: 36.05,
         place: "center",
         action: "Get started",
         isZoomed: false,
         getTargets: (root) => [root],
       },
     ];
-  }, [code, tla]);
+  }, [code, tla, testCode]);
   const watch = useMemo(
     () => [state.view, state.result, tla, state.isPreviewHidden],
     [state.view, state.result, tla, state.isPreviewHidden],
