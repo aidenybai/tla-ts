@@ -652,6 +652,7 @@ const ExampleTour = () => {
     return [
       {
         note: "a little maze game",
+        sticker: { src: `${import.meta.env.BASE_URL}tour-me.webp`, note: "this is me" },
         startsAt: 0,
         place: "before",
         isZoomed: false,

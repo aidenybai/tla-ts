@@ -40,6 +40,11 @@ const GENIE_MOUTH_BOTTOM_PX = 44;
 const ARROW = "M42,30C28,33 13,25 10,4L3,14L10,4L19,11";
 const LETTER_MS = 26;
 
+interface Sticker {
+  src: string;
+  note: string;
+}
+
 export interface TourStep {
   note: string;
   /** The second of the narration at which the step starts. */
@@ -51,6 +56,8 @@ export interface TourStep {
   summary?: ReactNode;
   /** A panel that a step placed in the centre opens in place of its heading and note. */
   panel?: ReactNode;
+  /** A picture that peeks in from the side with its own note while the step shows. */
+  sticker?: Sticker;
   /** The label of a button that ends the tour. */
   action?: string;
   isZoomed: boolean;
@@ -201,6 +208,34 @@ const TourBrace = (props: BraceProps) => (
       className="motion-safe:animate-draw-in"
     />
   </svg>
+);
+
+interface StickerProps {
+  sticker: Sticker;
+  isShown: boolean;
+}
+
+const TourSticker = (props: StickerProps) => (
+  <div
+    className={cn(
+      "absolute bottom-12 left-0 flex items-center gap-1 transition-[translate,rotate] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] motion-reduce:transition-none starting:-translate-x-full starting:-rotate-12",
+      !props.isShown &&
+        "-translate-x-full -rotate-12 duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)]",
+    )}
+  >
+    <img src={props.sticker.src} alt="" className="-ml-3 w-28 rotate-6 sm:w-40" />
+    <svg viewBox="0 0 48 24" className="w-12 shrink-0 fill-none stroke-muted-foreground stroke-2">
+      <path
+        d="M46,16C34,5 16,5 3,14M13,13L3,14L7,4"
+        pathLength={1}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray={1}
+        className="motion-safe:animate-draw-in"
+      />
+    </svg>
+    <TourNote text={props.sticker.note} className="rotate-2" />
+  </div>
 );
 
 interface CalloutProps {
@@ -586,6 +621,18 @@ export const Tour = (props: TourProps) => {
             </TourPanel>
           ),
       )}
+      <div aria-hidden className="absolute inset-0 overflow-hidden rounded-[18px]">
+        {props.steps.map(
+          (innerStep, index) =>
+            innerStep.sticker && (
+              <TourSticker
+                key={innerStep.startsAt}
+                sticker={innerStep.sticker}
+                isShown={props.step === index}
+              />
+            ),
+        )}
+      </div>
       {shown && (
         <div
           key={`${shown.step} ${shown.bounds.left} ${shown.bounds.top}`}
