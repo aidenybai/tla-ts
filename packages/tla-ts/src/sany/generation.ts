@@ -102,7 +102,7 @@ interface LabelScope {
   params: FormalParamNode[][];
 }
 
-export interface Recursion {
+interface Recursion {
   sectionCount: number;
   unresolvedCount: number[];
   unresolvedSum: number;

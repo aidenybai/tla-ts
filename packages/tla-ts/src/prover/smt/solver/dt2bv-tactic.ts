@@ -269,7 +269,7 @@ export const createDt2BvTactic = (manager: AstManager) => {
   };
 };
 
-export const runEnum2Bv = (
+const runEnum2Bv = (
   manager: AstManager,
   goal: Goal,
   forEachIndex: (visit: (index: number) => void) => void,

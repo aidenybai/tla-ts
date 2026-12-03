@@ -368,8 +368,6 @@ const ExampleHint = () => {
   );
 };
 
-const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
-
 interface ChartProps {
   search: Search;
   colors: Record<string, string>;
@@ -519,22 +517,17 @@ const ExampleSource = (props: SourceProps) => {
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
+              variant="pill"
               value={state.view}
               isDisabled={state.isRunning}
               onValueChange={(value) =>
                 state.setView(VIEWS.find((view) => view === value) ?? "typescript")
               }
-              className="mr-1 -ml-1.5 rounded-lg"
+              className="mr-1 -ml-1.5"
             >
-              <ToggleGroup.Item value="typescript" className={VIEW_ITEM_CLASS_NAME}>
-                TypeScript
-              </ToggleGroup.Item>
-              <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
-                TLA+
-              </ToggleGroup.Item>
-              <ToggleGroup.Item value="statechart" className={VIEW_ITEM_CLASS_NAME}>
-                Statechart
-              </ToggleGroup.Item>
+              <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
+              <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
+              <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
             </ToggleGroup.Root>
             {state.result && <Verdict result={state.result} />}
           </output>
@@ -558,7 +551,7 @@ const ExampleSource = (props: SourceProps) => {
             {search ? (
               <ExampleChart search={search} colors={colors} shownCount={growth.count} />
             ) : (
-              <Statechart.Skeleton />
+              <Statechart.Loading />
             )}
           </div>
         ) : (
@@ -600,10 +593,11 @@ const ExamplePreview = () => {
       )}
     >
       <Button
+        variant="ghost"
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs not-disabled:active:scale-none max-sm:hidden",
+          "w-full justify-between gap-3 rounded-none text-xs motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >

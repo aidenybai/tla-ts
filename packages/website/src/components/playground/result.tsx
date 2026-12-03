@@ -28,12 +28,7 @@ interface ResultHeaderProps {
 const ResultHeader = (props: ResultHeaderProps) => (
   <header className="flex h-11 shrink-0 items-center justify-between border-b pr-1.5 pl-4">
     <h2 className="font-medium text-foreground">Result</h2>
-    <Button
-      size="icon"
-      aria-label="Hide result"
-      onClick={props.onClose}
-      className="border-transparent"
-    >
+    <Button variant="ghost" size="icon" aria-label="Hide result" onClick={props.onClose}>
       <X />
     </Button>
   </header>

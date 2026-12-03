@@ -280,7 +280,7 @@ const TourCallout = (props: CalloutProps) => {
               </p>
             </div>
             {step.action && (
-              <Button variant="primary" onClick={props.onAction} className="h-10 px-4 text-base">
+              <Button variant="default" size="lg" onClick={props.onAction}>
                 {step.action}
               </Button>
             )}
@@ -612,6 +612,7 @@ export const Tour = (props: TourProps) => {
         className="pointer-events-auto absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-card p-1 shadow-raised"
       >
         <Button
+          variant="ghost"
           size="icon"
           aria-label="Previous step"
           disabled={props.step === 0}
@@ -624,6 +625,7 @@ export const Tour = (props: TourProps) => {
           <CaretLeft />
         </Button>
         <Button
+          variant="ghost"
           size="icon"
           aria-label={isPaused ? "Play" : "Pause"}
           onClick={() => {
@@ -635,6 +637,7 @@ export const Tour = (props: TourProps) => {
           {isPaused ? <Play weight="fill" /> : <Pause weight="fill" />}
         </Button>
         <Button
+          variant="ghost"
           size="icon"
           aria-label={isMuted ? "Turn the sound on" : "Turn the sound off"}
           aria-pressed={isMuted}
@@ -650,6 +653,7 @@ export const Tour = (props: TourProps) => {
         </span>
         <Button
           ref={nextRef}
+          variant="ghost"
           size="icon"
           aria-label={isLast ? "Finish the tour" : "Next step"}
           onClick={() => (isLast ? props.onClose() : showStep(props.step + 1))}

@@ -22,12 +22,12 @@ import {
   getWrittenPairs,
   isEqualLikeTlc,
   isFunctionValue,
-  toFiniteFunction,
+  toFunctionRecord,
   type FunctionValue,
   type Value,
 } from "./values";
 
-const toFunction = (value: Value) => (isFunctionValue(value) ? toFiniteFunction(value) : undefined);
+const toFunction = (value: Value) => (isFunctionValue(value) ? toFunctionRecord(value) : undefined);
 
 const FINITE_FUNCTION = "a function with a finite domain";
 

@@ -1240,7 +1240,7 @@ export class CodeShapes {
 
 const keepExpression = (expression: Expression) => expression;
 
-export const forEachCodeName = (
+const forEachCodeName = (
   expression: Expression,
   visit: (name: string, isInString: boolean) => void,
 ) => {

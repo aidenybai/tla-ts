@@ -33,7 +33,7 @@ import {
 } from "./term";
 import { devar, emptyTyEnv, normType, unifiedTypes, type TyEnv } from "./type";
 
-export interface Binding {
+interface Binding {
   readonly type: Typ;
   readonly term: Term;
 }

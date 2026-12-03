@@ -64,7 +64,6 @@
   --radius: 0.5rem;
   --prose: #42413e;
   --faint: #74746e;
-  --raised: #fff;
   --success: #22863a;
   --agent: #c15f3c;
   --syntax-number: #005cc5;
@@ -95,7 +94,6 @@
   --ring: #62605b;
   --prose: #cdccc8;
   --faint: #8a8982;
-  --raised: #3b3a37;
   --success: #85e89d;
   --agent: #d97757;
   --syntax-number: #79b8ff;
@@ -136,7 +134,6 @@
   --color-ring: var(--ring);
   --color-prose: var(--prose);
   --color-faint: var(--faint);
-  --color-raised: var(--raised);
   --color-success: var(--success);
   --color-agent: var(--agent);
   --color-syntax-number: var(--syntax-number);
@@ -147,7 +144,10 @@
   --radius-xl: calc(var(--radius) * 1.5);
   --shadow-raised:
     0 0 0 1px var(--shadow-edge), 0 1px 2px -1px var(--shadow-edge), 0 2px 4px 0 var(--shadow-soft);
-  --animate-line-fade: line-fade 1s linear infinite;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 0.6, 1);
+  --ease-raise: cubic-bezier(0.6, 0.6, 0, 1);
+  --animate-line-fade: line-fade 1.2s linear infinite;
   --animate-write-in: write-in 300ms linear backwards;
   --animate-pour-in: pour-in 300ms cubic-bezier(0.3, 1, 0.4, 1) backwards;
   --animate-draw-in: draw-in 400ms ease-out backwards;
@@ -410,6 +410,80 @@
     to {
       opacity: 0.15;
     }
+  }
+}
+
+@utility raised {
+  &::before {
+    background-color: var(--raise-fill);
+    box-shadow: var(--raise-shadow);
+  }
+  &:hover::before,
+  &[aria-expanded="true"]::before {
+    box-shadow: var(--raise-lifted, var(--raise-shadow));
+    filter: var(--raise-lit, none);
+  }
+  &:active:not([aria-haspopup])::before {
+    box-shadow: var(--raise-shadow);
+  }
+}
+
+@utility raised-primary {
+  --raise-fill: var(--primary);
+  --raise-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 8px 24px -4px rgb(255 255 255 / 0.1),
+    inset 0 -4px 12px -4px rgb(255 255 255 / 0.06),
+    0 0 0 1px color-mix(in oklch, var(--primary), black 40%), 0 0.5px 0.5px rgb(0 0 0 / 0.08),
+    0 2px 2px -1px rgb(0 0 0 / 0.08), 0 5px 5px -2.5px rgb(0 0 0 / 0.07),
+    0 12px 12px -6px rgb(0 0 0 / 0.05);
+  --raise-lit: brightness(1.25);
+  @variant dark {
+    --raise-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 12px 16px -10px rgb(255 255 255 / 0.7),
+      inset 0 -12px 16px -10px rgb(0 0 0 / 0.24), 0 0 0 1px rgb(0 0 0 / 0.4),
+      0 0.5px 0.5px rgb(0 0 0 / 0.16), 0 2px 2px -1px rgb(0 0 0 / 0.12),
+      0 5px 5px -2.5px rgb(0 0 0 / 0.08), 0 12px 12px -6px rgb(0 0 0 / 0.05);
+    --raise-lit: brightness(1.06);
+  }
+}
+
+@utility raised-outline {
+  --raise-fill: var(--background);
+  --raise-shadow:
+    inset 0 -1px 0 rgb(0 0 0 / 0.05), inset 0 -6px 12px -6px rgb(0 0 0 / 0.035),
+    0 0 0 1px rgb(0 0 0 / 0.07), 0 0.5px 0.5px rgb(0 0 0 / 0.05), 0 2px 2px -1px rgb(0 0 0 / 0.035),
+    0 5px 5px -2.5px rgb(0 0 0 / 0.025), 0 12px 12px -6px rgb(0 0 0 / 0.012);
+  --raise-lifted:
+    inset 0 -1px 0 rgb(0 0 0 / 0.05), inset 0 -6px 12px -6px rgb(0 0 0 / 0.035),
+    0 0 0 1px rgb(0 0 0 / 0.09), 0 1px 1px -0.5px rgb(0 0 0 / 0.06),
+    0 3px 3px -1.5px rgb(0 0 0 / 0.045), 0 8px 8px -4px rgb(0 0 0 / 0.035),
+    0 16px 16px -8px rgb(0 0 0 / 0.02);
+  @variant dark {
+    --raise-fill: color-mix(in oklch, var(--background), white 4%);
+    --raise-shadow:
+      inset 0 8px 24px -4px rgb(255 255 255 / 0.04), inset 0 -4px 12px -4px rgb(255 255 255 / 0.05),
+      inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 0.5px 0.5px rgb(0 0 0 / 0.16),
+      0 2px 2px -1px rgb(0 0 0 / 0.12), 0 5px 5px -2.5px rgb(0 0 0 / 0.08),
+      0 12px 12px -6px rgb(0 0 0 / 0.05);
+    --raise-lifted: initial;
+    --raise-lit: brightness(1.3);
+  }
+}
+
+@utility raised-success {
+  --raise-fill: oklch(50% 0.12 152);
+  --raise-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 8px 24px -4px rgb(255 255 255 / 0.14),
+    inset 0 -4px 12px -4px rgb(0 0 0 / 0.08), 0 0 0 1px oklch(42% 0.1 152),
+    0 0.5px 0.5px rgb(0 0 0 / 0.08), 0 2px 2px -1px rgb(0 0 0 / 0.08),
+    0 5px 5px -2.5px rgb(0 0 0 / 0.07), 0 12px 12px -6px rgb(0 0 0 / 0.05);
+  --raise-lit: brightness(1.08);
+  @variant dark {
+    --raise-fill: oklch(48% 0.11 152);
+    --raise-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.2), inset 0 8px 24px -4px rgb(255 255 255 / 0.12),
+      0 0 0 1px rgb(0 0 0 / 0.4), 0 0.5px 0.5px rgb(0 0 0 / 0.16), 0 2px 2px -1px rgb(0 0 0 / 0.12),
+      0 5px 5px -2.5px rgb(0 0 0 / 0.08), 0 12px 12px -6px rgb(0 0 0 / 0.05);
   }
 }
 

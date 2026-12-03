@@ -129,7 +129,7 @@ export interface FilteredSetValue extends LazySet {
   source?: FilteredSetSource;
 }
 
-export interface FilterPass {
+interface FilterPass {
   test: (element: Value) => boolean;
   end: () => void;
 }
@@ -530,7 +530,7 @@ export const createWrittenRecord = (
   return setWrittenOrder(createSortedRecord(names, range), writtenNames);
 };
 
-// TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place.
+// TLC's SetOfRcdsValue#member, SetOfFcnsValue#member and FcnRcdValue#toRcd normalize the record or function they check in place, and compareTo and equals normalize both sides once they convert the other.
 const forgetOwnWrittenOrder = (value: Value) => {
   if (typeof value === "object" && value.kind === "Function") {
     value.writtenKeys = undefined;
@@ -544,8 +544,7 @@ const isRecordDomain = (domain: Value[]) => {
   return true;
 };
 
-export const isScalarValue = (value: Value) =>
-  typeof value !== "object" || value.kind === "ModelValue";
+const isScalarValue = (value: Value) => typeof value !== "object" || value.kind === "ModelValue";
 
 const hasCompoundKeys = (domain: Value[]) => {
   if (domain.length === 0) return false;
@@ -1459,6 +1458,8 @@ export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
     stopFirstAttempt();
     value.costModel.secondary[value.costModel.node] += value.range.length;
   }
+  // TLC's RecordValue#toFcnRcd normalizes the record in place.
+  if (value.kind === "Function" && value.functionClass === "record") value.writtenKeys = undefined;
   return toFiniteFunction(value);
 };
 
@@ -1557,6 +1558,8 @@ const compareTlcFunctions = (
     if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
     throw createAttemptError(describeFunctionComparison, isEquality, left, right);
   }
+  forgetOwnWrittenOrder(left);
+  forgetOwnWrittenOrder(right);
   if (functionValue.range.length !== other.range.length)
     return functionValue.range.length - other.range.length;
   const compareRanges = () => compareElementsLikeTlc(functionValue.range, other.range, isEquality);
@@ -1621,6 +1624,7 @@ const compareFunctionLikeTlc = (
       if (isModelValue(right)) return compareModelValueWith(right, left, isEquality);
       throw createAttemptError(describeRecordComparison, isEquality, left, right);
     }
+    forgetOwnWrittenOrder(left);
     return (
       functionValue.domain.length - record.domain.length ||
       compareElementsLikeTlc(functionValue.domain, record.domain, isEquality) ||
@@ -2352,7 +2356,7 @@ class IntervalElements extends Array<Value> {
 const MAX_SHARED_INTERVAL_LENGTH = 1024;
 const intervalDomains: IntervalElements[] = [];
 
-export const getIntervalDomain = (length: number): Value[] => {
+const getIntervalDomain = (length: number): Value[] => {
   const shared = intervalDomains[length];
   if (shared) return shared;
   const domain = new IntervalElements({ kind: "Interval", low: 1, high: length });
@@ -5723,6 +5727,14 @@ export const getDomain = (functionValue: Value): Value => {
   return set;
 };
 
+// TLC's FcnRcdValue#getDomain normalizes the function in place, unlike RecordValue#getDomain and the snapshot Bags#BagToSet reads.
+export const getDomainLikeTlc = (functionValue: FunctionValue | LazyFunctionValue) => {
+  if (functionValue.kind === "Function" && functionValue.functionClass === undefined) {
+    functionValue.writtenKeys = undefined;
+  }
+  return getDomain(functionValue);
+};
+
 const copyLazyFunction = (
   functionValue: LazyFunctionValue,
   path: Value[],
@@ -6016,16 +6028,6 @@ const fingerprintValue = (value: Value): void => {
       fingerprintValue(functionValue.range[index]);
     }
   });
-};
-
-export const getStreamError = (value: Value) => {
-  try {
-    someStreamedElement(value, () => false);
-    return undefined;
-  } catch (error) {
-    if (!(error instanceof TlaEvaluationError)) throw error;
-    return error;
-  }
 };
 
 export const getFingerprintError = (value: Value) => {

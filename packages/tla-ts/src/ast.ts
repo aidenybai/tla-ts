@@ -405,15 +405,15 @@ export interface FunctionDefinition {
 }
 
 // An ASSUME/PROVE theorem as an operator: its body is TLC's runtime form, and SANY levels its whole statement.
-export interface TheoremDefinition extends OperatorDefinition {
+interface TheoremDefinition extends OperatorDefinition {
   statement: AssumeProve;
 }
 
-export interface LetSubstituteDefinition extends OperatorDefinition {
+interface LetSubstituteDefinition extends OperatorDefinition {
   isLetSubstitute: true;
 }
 
-export interface StandardAliasDefinition extends OperatorDefinition {
+interface StandardAliasDefinition extends OperatorDefinition {
   standardDefinition: Definition;
 }
 
@@ -437,7 +437,7 @@ export interface Assumption {
   location: SourceLocation;
 }
 
-export interface InstanceSubstitution {
+interface InstanceSubstitution {
   name: string;
   nameRange: SourceRange;
   expression: Expression;

@@ -191,10 +191,6 @@ export class ModelBasedOpt {
     return id;
   }
 
-  getValue(id: number) {
-    return this.var2Value[id];
-  }
-
   addConstraint(coeffs: MboVar[], coeff: Rational, type: number) {
     this.addRow(coeffs, coeff, Rational.zero, type, 0);
   }
