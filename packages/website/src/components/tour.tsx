@@ -37,6 +37,8 @@ const LETTER_MS = 26;
 
 interface Sticker {
   src: string;
+  width: number;
+  height: number;
   note: string;
 }
 
@@ -218,7 +220,13 @@ const TourSticker = (props: StickerProps) => (
         "-translate-x-full -rotate-12 duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)]",
     )}
   >
-    <img src={props.sticker.src} alt="" className="-ml-3 w-28 rotate-6 sm:w-40" />
+    <img
+      src={props.sticker.src}
+      width={props.sticker.width}
+      height={props.sticker.height}
+      alt=""
+      className="-ml-3 h-auto w-28 rotate-6 sm:w-40"
+    />
     <svg viewBox="0 0 48 24" className="w-12 shrink-0 fill-none stroke-muted-foreground stroke-2">
       <path
         d="M46,16C34,5 16,5 3,14M13,13L3,14L7,4"

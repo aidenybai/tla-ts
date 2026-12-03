@@ -58,11 +58,6 @@ const TOUR_VIEWS: View[] = [
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 4, 6, 7, 8]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
-const TOUR_KEY_SPANS = new Map([
-  [1, [0, TEST_KEYS]],
-  [2, [TEST_KEYS, 6]],
-  [3, [6, Infinity]],
-]);
 const ARROW_KEYS = [
   { key: "ArrowUp", move: [0, -1] },
   { key: "ArrowLeft", move: [-1, 0] },
@@ -87,19 +82,19 @@ const getHeartKeys = (start: Square) => {
   return [];
 };
 const addTest = (source: Source, test: Source, keys: string[]): Source => {
-  const moves = keys.map((key) => key.replace("Arrow", "").toLowerCase());
+  const texts = test.code.split("\n");
+  const lines = [...test.lines];
+  for (const [index, key] of keys.entries()) {
+    const move = key.replace("Arrow", "").toLowerCase();
+    texts[index + 1] = texts[index + 1].replace("up", move);
+    lines[index + 1] = lines[index + 1].map((token) => ({
+      ...token,
+      content: token.content.replace("up", move),
+    }));
+  }
   return {
-    code: `${source.code}\n\n${test.code}`,
-    lines: [
-      ...source.lines,
-      [],
-      ...test.lines.map((line, index) =>
-        line.map((token) => ({
-          ...token,
-          content: token.content.replace("up", moves[index - 1] ?? "up"),
-        })),
-      ),
-    ],
+    code: `${source.code}\n\n${texts.join("\n")}`,
+    lines: [...source.lines, [], ...lines],
   };
 };
 const KEY_MS = 420;
@@ -159,6 +154,7 @@ interface ExampleState {
   voiceRef: RefObject<HTMLAudioElement | null>;
   isTourPaused: boolean;
   setIsTourPaused: (isPaused: boolean) => void;
+  isBugHeld: boolean;
 }
 
 const exampleContext = createPartsContext<ExampleState>("Example.Root");
@@ -328,6 +324,7 @@ const ExampleRoot = (props: RootProps) => {
         voiceRef,
         isTourPaused,
         setIsTourPaused,
+        isBugHeld: tourStep !== undefined && tourStep < BUG_STEP,
         press,
       }}
     >
@@ -554,7 +551,7 @@ const ExampleSource = (props: SourceProps) => {
               <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
               <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
             </ToggleGroup.Root>
-            {state.result && <Verdict result={state.result} />}
+            {state.result && !state.isBugHeld && <Verdict result={state.result} />}
           </output>
           <Code.Run
             isRunning={state.runState === "running"}
@@ -646,6 +643,7 @@ const ExamplePreview = () => {
               start={state.start}
               search={search}
               isPaused={state.isTourPaused}
+              isBugHeld={state.isBugHeld}
               isIntroHidden={state.isFull}
               onCall={(player, isMoved) => state.setCall({ player, isMoved })}
               onBugFound={state.findBug}
@@ -683,7 +681,12 @@ const ExampleTour = () => {
     return [
       {
         note: "a little maze game",
-        sticker: { src: `${import.meta.env.BASE_URL}tour-me.webp`, note: "this is me" },
+        sticker: {
+          src: `${import.meta.env.BASE_URL}tour-me.webp`,
+          width: 360,
+          height: 714,
+          note: "this is me",
+        },
         startsAt: 0,
         place: "before",
         isZoomed: false,
@@ -784,9 +787,8 @@ const ExampleTour = () => {
   const tourStep = state.tourStep;
   const getIsPaused = useEffectEvent(() => state.isTourPaused);
   useEffect(() => {
-    const span = TOUR_KEY_SPANS.get(tourStep ?? -1);
-    if (!span) return;
-    const keys = getHeartKeys(start).slice(span[0], span[1]);
+    if (tourStep !== TEST_STEP) return;
+    const keys = getHeartKeys(start).slice(0, TEST_KEYS);
     let pressed = 0;
     const pressing = setInterval(() => {
       if (getIsPaused()) return;
