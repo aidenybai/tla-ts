@@ -240,7 +240,7 @@ interface TypedActionProperty {
   scope: Scope | undefined;
 }
 
-export interface TypedCheck {
+interface TypedCheck {
   invariants: Expression[];
   constraints: Expression[];
   actionConstraints: Expression[];

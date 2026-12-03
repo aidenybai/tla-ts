@@ -1,6 +1,6 @@
 import { CONGRUENCE_JUSTIFICATIONS, type Enode } from "./enode";
 
-export interface CgNode {
+interface CgNode {
   readonly owner: number;
   readonly decl: number;
   readonly numArgs: number;

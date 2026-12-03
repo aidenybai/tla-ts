@@ -11,7 +11,7 @@ const LIVE_FAILURE_RESOURCE = 2;
 const NULLABLE_UNKNOWN = 2;
 const NULLABLE_UNDEF = 3;
 
-export interface LiveSearch {
+interface LiveSearch {
   toExplore: number[];
   exploreHead: number;
   seen: Set<number>;

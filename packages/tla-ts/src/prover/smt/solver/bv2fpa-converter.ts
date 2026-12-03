@@ -41,7 +41,7 @@ const UNSPECIFIED_ELSE_OPS = new Map([
   [OP_FPA_TO_IEEE_BV, OP_FPA_TO_IEEE_BV_I],
 ]);
 
-export interface Bv2FpaMaps {
+interface Bv2FpaMaps {
   readonly constants: ObjMap<number>;
   readonly rmConstants: ObjMap<number>;
   readonly minMaxUfs: ObjMap<[number, number]>;

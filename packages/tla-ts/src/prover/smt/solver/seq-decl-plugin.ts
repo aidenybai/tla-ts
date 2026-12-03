@@ -111,7 +111,7 @@ interface Psig {
   range: SortPattern;
 }
 
-export interface SeqSignature {
+interface SeqSignature {
   op: number;
   name: string;
   parameters: number[];

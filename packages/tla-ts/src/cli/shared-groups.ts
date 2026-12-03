@@ -3,7 +3,7 @@ import { EXIT_STATUS } from "../exit-codes";
 import { CHECK_STACK_MB } from "../worker";
 import type { SharedProgram } from "./typescript";
 
-export interface SharedGroup {
+interface SharedGroup {
   first: number;
   count: number;
   program?: Exclude<SharedProgram, { kind: "oversize" }>;

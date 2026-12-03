@@ -65,7 +65,7 @@ import { TACTIC_REWRITER_OPTIONS } from "./rewriter-options";
 import { type Rewrite, RewriterTpl, VarShifter } from "./rewriter-tpl";
 import { getPresent } from "../../../get-present";
 
-export interface BitBlastParams {
+interface BitBlastParams {
   isBlastingMul: boolean;
   isBlastingAdd: boolean;
   isBlastingQuant: boolean;

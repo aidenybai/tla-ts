@@ -52,7 +52,7 @@ import {
   type Value,
 } from "./values";
 
-export interface DepthFirstOptions extends CheckOptions {
+interface DepthFirstOptions extends CheckOptions {
   maxDepth: number;
   /** TLC's -difftrace, which prints each state of an invariant's behavior as its changes from the last. */
   isDiffTrace?: boolean;

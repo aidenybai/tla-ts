@@ -64,7 +64,7 @@ export interface IntervalValue {
   high: number;
 }
 
-export interface InfiniteSetValue {
+interface InfiniteSetValue {
   kind: "InfiniteSet";
   name: "Nat" | "Int" | "STRING" | "Any";
 }
@@ -84,27 +84,27 @@ export interface SubsetValue extends LazySet, CostedSet {
   base: Value;
 }
 
-export interface FunctionSetValue extends LazySet, CostedSet {
+interface FunctionSetValue extends LazySet, CostedSet {
   kind: "FunctionSet";
   domain: Value;
   range: Value;
   hasFilter: boolean;
 }
 
-export interface RecordSetValue extends LazySet, CostedSet {
+interface RecordSetValue extends LazySet, CostedSet {
   kind: "RecordSet";
   names: string[];
   sets: Value[];
   hasFilter: boolean;
 }
 
-export interface ProductSetValue extends LazySet, CostedSet {
+interface ProductSetValue extends LazySet, CostedSet {
   kind: "ProductSet";
   factors: Value[];
   hasFilter: boolean;
 }
 
-export interface SequenceSetValue extends LazySet {
+interface SequenceSetValue extends LazySet {
   kind: "SequenceSet";
   base: Value;
 }
@@ -727,7 +727,7 @@ const printing = { isExpanded: true, isViewPrinted: false };
 
 export const isLazyValueExpanded = () => printing.isExpanded;
 
-export interface ValueOptions {
+interface ValueOptions {
   version?: TlcVersion;
   maxSetSize?: number;
   isLazyValueExpanded?: boolean;
@@ -1183,7 +1183,7 @@ export const getFieldSlots = (field: string) => {
   return slots;
 };
 
-export type FunctionClass = "lambda" | "tuple" | "record";
+type FunctionClass = "lambda" | "tuple" | "record";
 
 export const setFunctionClass = (
   functionValue: FunctionValue,
@@ -3725,7 +3725,7 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
   return false;
 };
 
-export interface ChargeTable {
+interface ChargeTable {
   values: WeakMap<object, number>;
   secondary: number[];
   costModels: ValueCostModel[];

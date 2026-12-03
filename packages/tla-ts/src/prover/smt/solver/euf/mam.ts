@@ -48,7 +48,7 @@ interface MamSolver {
   readonly trail: TrailStack;
 }
 
-export type OnBinding = (
+type OnBinding = (
   quantifier: number,
   pattern: number,
   bindings: readonly Enode[],

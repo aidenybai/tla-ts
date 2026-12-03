@@ -181,7 +181,7 @@ interface Compiled {
   isFresh: boolean;
 }
 
-export interface NativeFunctions {
+interface NativeFunctions {
   definitions: string[];
   getOperator: (name: string) => string | undefined;
   getExpressionOperator: (node: ts.Expression, parameters: string[]) => string | undefined;

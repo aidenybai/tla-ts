@@ -25,7 +25,7 @@ export const WORKER_GONE = 2;
 
 const WINDOW_PER_WORKER = 16;
 
-export interface WorkerSettings extends Pick<
+interface WorkerSettings extends Pick<
   CheckOptions & CliSettings,
   | "seed"
   | "fingerprintPolynomial"
@@ -103,7 +103,7 @@ export const notify = (control: Int32Array, word: number) => {
   Atomics.notify(control, word);
 };
 
-export type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
+type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
 
 export interface SuccessorWorkers {
   take: (

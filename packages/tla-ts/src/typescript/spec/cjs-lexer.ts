@@ -167,7 +167,7 @@ interface StarExportBinding {
   id: [number, number] | undefined;
 }
 
-export interface CommonJsAnalysis {
+interface CommonJsAnalysis {
   exports: string[];
   reexports: string[];
 }

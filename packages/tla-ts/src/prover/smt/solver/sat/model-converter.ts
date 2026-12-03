@@ -8,7 +8,7 @@ export const MC_ACCE = 3;
 export const MC_ABCE = 4;
 const MC_ATE = 5;
 
-export interface McEntry {
+interface McEntry {
   boolVar: number;
   kind: number;
   clauses: number[];

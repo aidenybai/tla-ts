@@ -65,7 +65,7 @@ export interface LabelHasher<E = Enode> {
   getLblHash(node: E): number;
 }
 
-export interface MamEnode<E> {
+interface MamEnode<E> {
   readonly root: E;
   lblHash: number;
 }
