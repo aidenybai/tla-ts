@@ -19,6 +19,14 @@ ValueRefs(seq, r) == ConcatMap(seq, LAMBDA x : MaybeRef(x, r))
 PlainClasses == {"ordinary", "array", "error", "boolean", "number", "string", "date", "bigint", "symbol", "namespace", "regexp", "arrayBuffer"}
 \* The classes that view an ArrayBuffer, which their slots' buffer holds.
 ViewClasses == {"typedArray", "dataView"}
+\* The classes of Intl's objects, whose slots hold their locales and options as strings and records
+\* of them, and the objects of IntlSlots: a format's bound format, a collator's bound compare, and
+\* the segmenter of segments and of their iterator.
+IntlClasses ==
+  {"intlCollator", "intlDateTimeFormat", "intlDisplayNames", "intlDurationFormat", "intlListFormat",
+   "intlLocale", "intlNumberFormat", "intlPluralRules", "intlRelativeTimeFormat", "intlSegmenter",
+   "intlSegments", "intlSegmentIterator"}
+IntlSlots == <<"boundFormat", "boundCompare", "segmenter">>
 \* The built-in functions whose data is a value: the cell of a promise's resolving functions or
 \* capability, and the host's: console.createTask's function that runs a task, the getter of a
 \* global's value, and the traps of the proxies that stand for process.hrtime, an AsyncResource, and
@@ -31,7 +39,8 @@ ObjectDataBuiltins ==
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
    <<"Module", "hrtimeGet">>, <<"Module", "asyncResourceGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>, <<"Module", "abortControllerGet">>,
-   <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>}
+   <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
+   <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>}
 \* The host's AsyncResource constructor, whose data is a record of the functions run and destroy.
 AsyncResourceBuiltin == <<"Module", "asyncResource">>
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
@@ -56,6 +65,8 @@ SlotRefs(o, r) ==
          ConcatMap(o.slots.mapData, LAMBDA e : IF e = Empty THEN <<>> ELSE MaybeRef(e.key, r) \o MaybeRef(e.value, r))
     [] o.class = "set" -> ValueRefs(o.slots.setData, r)
     [] o.class \in ViewClasses -> MaybeRef(o.slots.buffer, r)
+    [] o.class \in IntlClasses ->
+         ConcatMap(IntlSlots, LAMBDA k : IF k \in DOMAIN o.slots THEN MaybeRef(o.slots[k], r) ELSE <<>>)
     [] o.class \in {"weakMap", "weakSet", "weakRef"} -> <<>>
     \* A registry holds no cell, as the runtime stops where a program registers a target.
     [] o.class = "finalizationRegistry" /\ o.slots.cells = <<>> -> ObjectRef(o.slots.cleanupCallback, r)
@@ -182,6 +193,8 @@ RenameSlots(o, number, r) ==
                [k \in {RenameValue(x, number, r) : x \in keys} |->
                   RenameMaybe(data[CHOOSE x \in keys : RenameValue(x, number, r) = k], number, r)]]
     [] o.class \in ViewClasses -> [o.slots EXCEPT !.buffer = RenameMaybe(@, number, r)]
+    [] o.class \in IntlClasses ->
+         [k \in DOMAIN o.slots |-> IF k \in {"boundFormat", "boundCompare", "segmenter"} THEN RenameMaybe(o.slots[k], number, r) ELSE o.slots[k]]
     [] o.class = "weakRef" ->
          IF IsWeakKeyReached(o.slots.weakRefTarget, number, r)
          THEN [o.slots EXCEPT !.weakRefTarget = RenameValue(@, number, r)]

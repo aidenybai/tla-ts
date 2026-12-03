@@ -1347,6 +1347,52 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("keeps Intl's objects and the formats they bind in a model's state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-intl-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (read: string) =>
+      `const formats = new Map<string, Intl.DateTimeFormat>();\nexport const format = (style: "short" | "long") => {\n  const known = formats.get(style) ?? new Intl.DateTimeFormat("en-US", { dateStyle: style, timeZone: "UTC" });\n  formats.set(style, known);\n  return ${read}.format(0);\n};\n`;
+    // What each call of a fresh import gives in Node, or the error it throws.
+    const getResults = async (read: string) => {
+      const path = join(directory, `format-${read.length}.ts`);
+      writeFileSync(path, getSource(read));
+      const module = await import(pathToFileURL(path).href);
+      return ["short", "long", "short"].map((style) => {
+        try {
+          return module.format(style);
+        } catch (error) {
+          return String(error);
+        }
+      });
+    };
+
+    it("agrees with Node", async () => {
+      expect(await getResults("known")).toEqual(["1/1/70", "January 1, 1970", "1/1/70"]);
+      expect(getCounts(await checkModel(getSource("known")))).toEqual(["success", 5, 11]);
+      expect(getCounts(await checkModel(getSource("known"), "spec.ts", "compared"))).toEqual([
+        "success",
+        5,
+        11,
+      ]);
+    });
+
+    it("rejects another result", async () => {
+      const read = "(formats.size > 1 ? undefined : known)!";
+      const fault = "TypeError: Cannot read properties of undefined (reading 'format')";
+      expect(await getResults(read)).toEqual(["1/1/70", fault, fault]);
+      const result = await checkModel(
+        getSource(read),
+        "spec.ts",
+        "compared",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).not.toBe("success");
+      expect(result.message).toContain(fault);
+    });
+  });
+
   describe("drops what a step leaves behind and numbers the rest as the heap's graph does", () => {
     const getSource = (bound: number) => `
       /** @noDeadlock */

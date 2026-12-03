@@ -154,6 +154,7 @@ const HEAP_CLASSES = new Set([
   "Float64Array",
   "BigInt64Array",
   "BigUint64Array",
+  "Intl",
 ]);
 
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
