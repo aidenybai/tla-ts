@@ -468,7 +468,7 @@
 }
 
 @utility raised-success {
-  --raise-fill: oklch(58% 0.13 152);
+  --raise-fill: oklch(50% 0.12 152);
   --raise-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 8px 24px -4px rgb(255 255 255 / 0.14),
     inset 0 -4px 12px -4px rgb(0 0 0 / 0.08), 0 0 0 1px oklch(42% 0.1 152),
@@ -476,7 +476,7 @@
     0 5px 5px -2.5px rgb(0 0 0 / 0.07), 0 12px 12px -6px rgb(0 0 0 / 0.05);
   --raise-lit: brightness(1.08);
   @variant dark {
-    --raise-fill: oklch(52% 0.12 152);
+    --raise-fill: oklch(48% 0.11 152);
     --raise-shadow:
       inset 0 1px 0 rgb(255 255 255 / 0.2), inset 0 8px 24px -4px rgb(255 255 255 / 0.12),
       0 0 0 1px rgb(0 0 0 / 0.4), 0 0.5px 0.5px rgb(0 0 0 / 0.16), 0 2px 2px -1px rgb(0 0 0 / 0.12),

@@ -5,7 +5,7 @@ export const LINK_CLASS_NAME =
   "text-foreground underline decoration-input decoration-dotted decoration-[1.5px] underline-offset-[3px] hover:decoration-faint";
 
 export const buttonVariants = cva(
-  "relative isolate inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg text-sm whitespace-nowrap outline-none select-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:transition-[scale,filter,box-shadow,background-color] before:duration-200 before:ease-(--ease-raise) focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-50 aria-disabled:pointer-events-none not-disabled:active:not-aria-haspopup:before:scale-[0.985] motion-reduce:before:transition-none motion-reduce:active:before:scale-100 pointer-coarse:after:absolute pointer-coarse:after:-inset-[7px] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "relative isolate inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent text-sm whitespace-nowrap outline-none select-none before:pointer-events-none before:absolute before:-inset-px before:-z-10 before:rounded-[inherit] before:transition-[scale] before:duration-200 before:ease-(--ease-raise) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-faint disabled:cursor-default disabled:opacity-50 aria-disabled:pointer-events-none motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-[0.985] pointer-coarse:after:absolute pointer-coarse:after:-inset-[7px] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

@@ -3,7 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import { cn } from "cn";
 
 const ITEM_CLASS_NAME =
-  "relative flex cursor-default items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-foreground/6 pointer-coarse:py-2";
+  "relative flex cursor-default items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm outline-none select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-foreground/6 pointer-coarse:py-3";
 
 const DropdownMenuRoot = (props: Menu.Root.Props) => (
   <Menu.Root data-slot="dropdown-menu" {...props} />
@@ -53,7 +53,7 @@ const DropdownMenuRadioItem = (props: Omit<Menu.RadioItem.Props, "className">) =
   >
     <span
       aria-hidden
-      className="grid size-5 shrink-0 place-items-center rounded-full border border-input text-primary-foreground transition-colors duration-150 ease-out group-data-checked/radio-item:border-transparent group-data-checked/radio-item:bg-primary motion-reduce:transition-none"
+      className="grid size-5 shrink-0 place-items-center rounded-full border border-input text-primary-foreground group-data-checked/radio-item:border-transparent group-data-checked/radio-item:bg-primary"
     >
       <Menu.RadioItemIndicator className="grid">
         <Check weight="bold" className="size-3" />

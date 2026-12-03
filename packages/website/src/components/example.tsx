@@ -34,7 +34,7 @@ import { Statechart } from "./statechart";
 import { Tour, type TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/components/ui/link";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Verdict } from "./verdict";
 
 const VIEWS = ["typescript", "tla", "statechart"] as const;
@@ -513,24 +513,20 @@ const ExampleSource = (props: SourceProps) => {
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
-            <TabsList
+            <ToggleGroup.Root
               label="View"
+              variant="pill"
               value={state.view}
+              isDisabled={state.isRunning}
               onValueChange={(value) =>
                 state.setView(VIEWS.find((view) => view === value) ?? "typescript")
               }
               className="mr-1 -ml-1.5"
             >
-              <TabsTrigger value="typescript" isDisabled={state.isRunning}>
-                TypeScript
-              </TabsTrigger>
-              <TabsTrigger value="tla" isDisabled={state.isRunning}>
-                TLA+
-              </TabsTrigger>
-              <TabsTrigger value="statechart" isDisabled={state.isRunning}>
-                Statechart
-              </TabsTrigger>
-            </TabsList>
+              <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
+              <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
+              <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
+            </ToggleGroup.Root>
             {state.result && <Verdict result={state.result} />}
           </output>
           <Code.Run
@@ -599,7 +595,7 @@ const ExamplePreview = () => {
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "w-full justify-between gap-3 rounded-none text-xs not-disabled:active:before:scale-100 max-sm:hidden",
+          "w-full justify-between gap-3 rounded-none text-xs motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >

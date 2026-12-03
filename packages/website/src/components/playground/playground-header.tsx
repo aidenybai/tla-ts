@@ -11,7 +11,7 @@ import { useTheme } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 
 const APPLE_PLATFORM = /Mac|iPhone|iPad/;
 
@@ -21,14 +21,15 @@ const PlaygroundMode = () => {
   const mode = usePlaygroundView((view) => view.mode);
   const setMode = usePlaygroundView((view) => view.setMode);
   return (
-    <TabsList
+    <ToggleGroup.Root
       label="View"
+      variant="pill"
       value={mode}
       onValueChange={(value) => setMode(value === "statechart" ? "statechart" : "code")}
     >
-      <TabsTrigger value="code">Code</TabsTrigger>
-      <TabsTrigger value="statechart">Statechart</TabsTrigger>
-    </TabsList>
+      <ToggleGroup.Item value="code">Code</ToggleGroup.Item>
+      <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
+    </ToggleGroup.Root>
   );
 };
 
@@ -116,6 +117,7 @@ export const PlaygroundRun = () => {
         ref={playground.runButtonRef}
         disabled={!playground.canRun && !playground.isRunning}
         aria-disabled={playground.isRunning}
+        aria-busy={playground.isRunning}
         variant={playground.isRunning ? "outline" : "success"}
         onClick={playground.run}
       >
@@ -123,7 +125,7 @@ export const PlaygroundRun = () => {
         Run
         <kbd
           suppressHydrationWarning
-          className="font-sans opacity-65 max-sm:hidden pointer-coarse:hidden"
+          className="font-sans opacity-90 max-sm:hidden pointer-coarse:hidden"
         >
           {isHydrated && !APPLE_PLATFORM.test(navigator.platform) ? "Ctrl ↵" : "⌘↵"}
         </kbd>

@@ -40,7 +40,12 @@ export const useTheme = () => ({
 const ThemeSwitcherRoot = (props: RootProps) => {
   const theme = useTheme();
   return (
-    <ToggleGroup.Root label="Theme" value={theme.theme} onValueChange={theme.setTheme}>
+    <ToggleGroup.Root
+      label="Theme"
+      variant="outline"
+      value={theme.theme}
+      onValueChange={theme.setTheme}
+    >
       {props.children}
     </ToggleGroup.Root>
   );

@@ -29,7 +29,7 @@ const TooltipContent = (props: ContentProps) => {
           data-slot="tooltip-content"
           {...popupProps}
           className={cn(
-            "inline-flex max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-[0.8125rem] leading-tight text-background transition-[scale,opacity] duration-200 ease-(--ease-out) has-data-[slot=kbd]:pe-1.5 data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-ending-style:duration-100 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none dark:bg-popover dark:text-popover-foreground dark:shadow-[0_2px_8px_rgb(0_0_0/0.4)] dark:ring-1 dark:ring-white/15",
+            "inline-flex max-w-xs origin-(--transform-origin) items-center gap-1.5 rounded-lg bg-foreground px-2.5 py-1.5 text-[0.8125rem] leading-tight text-background transition-[scale,opacity] duration-200 ease-(--ease-out) data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-ending-style:duration-100 data-ending-style:ease-(--ease-exit) data-instant:transition-none data-starting-style:scale-95 data-starting-style:opacity-0 motion-reduce:transition-none dark:bg-popover dark:text-popover-foreground dark:shadow-[0_2px_8px_rgb(0_0_0/0.4)] dark:ring-1 dark:ring-white/15",
             className,
           )}
         />
