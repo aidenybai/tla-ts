@@ -1898,19 +1898,25 @@ describe("loads each kind of file as Node does", () => {
     });
   });
 
-  it("stops at an import of a .js file that only its TypeScript has, which Node doesn't find", async () => {
-    const result = await checkEntry(
-      {
-        "package.json": '{ "type": "module" }',
-        "lib.ts": 'export const kind: string = "ts";',
-        "main.ts": 'import { kind } from "./lib.js";\nif (kind !== "ts") throw new Error(kind);\n',
-      },
-      "main.ts",
-    );
-    expect([result.node, result.message]).toEqual([
-      1,
-      expect.stringContaining("tla-ts can't load the module ./lib.js"),
-    ]);
+  describe("loads the TypeScript file that tsc compiles to the .js file that an import names", () => {
+    const check = (kind: string) =>
+      checkEntry(
+        {
+          "package.json": '{ "type": "module" }',
+          "lib.ts": 'export const kind: string = "ts";',
+          "main.ts": `import { kind } from "./lib.js";\nif (kind !== "${kind}") throw new Error(kind);\n`,
+        },
+        "main.ts",
+      );
+
+    it("runs the program, where Node itself finds no lib.js", async () => {
+      const result = await check("ts");
+      expect([result.node, result.message]).toEqual([1, undefined]);
+    });
+
+    it("reports the program's throw", async () => {
+      expect((await check("js")).message).toContain(THREW);
+    });
   });
 
   it("stops at an import of a .js file beside a TypeScript file of its name", async () => {

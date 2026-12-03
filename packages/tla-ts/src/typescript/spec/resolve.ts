@@ -284,11 +284,6 @@ const resolveWithNode = (
   }
 };
 
-const isNodeFile = (specifier: string, containingFile: string, file: string, isRequire: boolean) =>
-  /^\.\.?\//.test(specifier) &&
-  !(isRequire && /\.[cm]?tsx?$/.test(file)) &&
-  decodeURIComponent(new URL(specifier, `file://${containingFile}`).pathname) === file;
-
 const IMPORT_CONDITIONS = new Set(["node", "import", "module-sync", "node-addons"]);
 const REQUIRE_CONDITIONS = new Set(["require", "node", "node-addons", "module-sync"]);
 
@@ -636,6 +631,19 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
             undefined,
             isRequire ? ts.ModuleKind.CommonJS : ts.ModuleKind.ESNext,
           ).resolvedModule?.resolvedFileName;
+    const named = /^\.\.?\//.test(specifier)
+      ? decodeURIComponent(new URL(specifier, `file://${containingFile}`).pathname)
+      : undefined;
+    if (
+      !isRequire &&
+      /\.[cm]?tsx?$/.test(containingFile) &&
+      named !== undefined &&
+      !system.fileExists(named) &&
+      !system.directoryExists(named) &&
+      typeScriptFile?.replace(/\.([cm]?)tsx?$/, ".$1js") === named
+    ) {
+      return { file: typeScriptFile, typeScriptFile, isMissing: false, failure: undefined };
+    }
     const withNode =
       module === undefined
         ? undefined
@@ -649,7 +657,8 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       node !== undefined
         ? node.file
         : typeScriptFile !== undefined &&
-            isNodeFile(specifier, containingFile, typeScriptFile, isRequire)
+            typeScriptFile === named &&
+            !(isRequire && /\.[cm]?tsx?$/.test(typeScriptFile))
           ? typeScriptFile
           : undefined;
     return {

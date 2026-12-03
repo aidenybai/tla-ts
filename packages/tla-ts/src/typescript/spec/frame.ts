@@ -10,6 +10,8 @@ import {
   getCommonJsExports,
   getCommonJsFunctions,
   getFunction,
+  hasExports,
+  isCast,
   isPlain,
   skipCasts,
 } from "../context";
@@ -19,6 +21,11 @@ import type { ProgramSystem } from "../system";
 
 export interface StateVariable {
   name: string;
+}
+
+export interface ExportCounts {
+  called: number;
+  functions: number;
 }
 
 interface Declared {
@@ -48,6 +55,15 @@ interface Parameter {
 interface Domain {
   text: string;
   size: number;
+  isTagged?: boolean;
+}
+
+interface Constructor {
+  path: readonly string[];
+  isNew: boolean;
+  parameters: { name: string; type: ts.Type; node: ts.TypeNode | undefined; isRest: boolean }[];
+  returned: ts.Type;
+  typeParameters: readonly ts.Type[];
 }
 
 interface WrittenMember {
@@ -112,6 +128,26 @@ const MUTATING_METHODS = new Set([
 ]);
 
 const MAX_ARRAY_LENGTH = 3;
+
+const MOST_CONSTRUCTED_DEPTH = 2;
+
+const MOST_PATH_LENGTH = 3;
+
+export const UNKNOWN_VALUES = [
+  { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
+  { label: "null", value: "[s |-> s, v |-> Null]", lowered: "Null" },
+  { label: "0", value: "[s |-> s, v |-> IntV(0)]", lowered: "IntV(0)" },
+  { label: '""', value: "[s |-> s, v |-> Str(<<>>)]", lowered: "Str(<<>>)" },
+  { label: "true", value: "[s |-> s, v |-> Bool(TRUE)]", lowered: "Bool(TRUE)" },
+  {
+    label: "{}",
+    value: "NewRecord(s, <<>>)",
+    lowered: '[type |-> "lobject", keys |-> <<>>, vals |-> <<>>]',
+  },
+  { label: "[]", value: "NewArray(s, <<>>)", lowered: '[type |-> "larray", elems |-> <<>>]' },
+];
+
+const TAGGED_SHAPE: Shape = { kind: "function", keys: { kind: "string" }, values: new Map() };
 
 const MOST_TYPE_CHARACTERS = 320;
 
@@ -603,11 +639,12 @@ export const frameModel = (
       (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
       (symbol !== undefined && listed.has(symbol));
     if (!isExported) return [];
-    if (node?.body !== undefined) {
-      return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
-    }
     const initializer = ts.isVariableDeclaration(declaration) ? declaration.initializer : undefined;
     const type = ts.isVariableDeclaration(declaration) ? declaration.type : undefined;
+    const isHidden = initializer !== undefined && type !== undefined && isCast(initializer);
+    if (node?.body !== undefined && !isHidden) {
+      return [{ ...declared, node, body: node.body, tags: tags.get(statement) ?? new Map() }];
+    }
     if (initializer === undefined || type === undefined) return [];
     if (ts.isFunctionTypeNode(type)) {
       return [
@@ -693,6 +730,8 @@ export const frameModel = (
     if (outer.includes(type))
       return { kind: "function", keys: { kind: "string" }, values: new Map() };
     const getInner = (inner: ts.Type) => getShape(inner, [...outer, type]);
+    const substituted = substitutions.get(type);
+    if (substituted !== undefined && substituted !== type) return getInner(substituted);
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
       return constraint === undefined ? { kind: "number" } : getInner(constraint);
@@ -922,117 +961,224 @@ export const frameModel = (
       )
       .find((keys) => innerNames.every((name) => keys.some((place) => place.includes(name))));
   };
-  const isData = (type: ts.Type, outer: readonly ts.Type[]): boolean => {
-    if (outer.includes(type)) return true;
-    const path = [...outer, type];
-    if (type.isUnion()) return type.types.every((member) => isData(member, path));
-    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.ESSymbolLike)) {
-      return false;
-    }
-    if (!(type.flags & ts.TypeFlags.Object)) return true;
-    if (type.getCallSignatures().length > 0 || isSetType(type) || isMapType(type)) return false;
-    if ((checker.isArrayType(type) || checker.isTupleType(type)) && isTypeReference(type)) {
-      return checker.getTypeArguments(type).every((inner) => isData(inner, path));
-    }
-    const fields = getFields(type);
-    return (
-      fields.length > 0 && fields.every((field) => isData(checker.getTypeOfSymbol(field), path))
-    );
+  const getTarget = (type: ts.Type) => type.aliasSymbol ?? type.getSymbol();
+  const getTypeArguments = (type: ts.Type) =>
+    type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
+  const getCandidates = (path: readonly string[], symbol: ts.Symbol): Constructor[] => {
+    const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
+    if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
+    const type = checker.getTypeOfSymbol(value);
+    const fromSignature = (signature: ts.Signature, isNew: boolean): Constructor => ({
+      path,
+      isNew,
+      parameters: signature.getParameters().map((parameter) => {
+        const declaration = parameter.valueDeclaration;
+        const node =
+          declaration !== undefined && ts.isParameter(declaration) ? declaration : undefined;
+        return {
+          name: parameter.name,
+          type: checker.getTypeOfSymbol(parameter),
+          node: node?.type,
+          isRest: node?.dotDotDotToken !== undefined,
+        };
+      }),
+      returned: signature.getReturnType(),
+      typeParameters: signature.getTypeParameters() ?? [],
+    });
+    const constructSignatures = type.getConstructSignatures();
+    return [
+      ...type.getCallSignatures().map((signature) => fromSignature(signature, false)),
+      ...constructSignatures.map((signature) => fromSignature(signature, true)),
+      ...(constructSignatures.length === 0
+        ? []
+        : type
+            .getProperties()
+            .filter((property) => property.name !== "prototype")
+            .flatMap((property) => getCandidates([...path, property.name], property))),
+    ];
   };
-  const getFields = (type: ts.Type) =>
-    type
-      .getProperties()
-      .filter(
-        (property) =>
-          isFieldName(property.name) &&
-          !(property.declarations ?? []).some(
-            (declaration) =>
-              ts.isMethodSignature(declaration) || ts.isMethodDeclaration(declaration),
-          ),
-      );
-  const isImmutable = (type: ts.Type, symbol: ts.Symbol) =>
-    (type.isUnion() ? type.types : [type]).every((member) =>
-      getFields(member).every(
-        (field) =>
-          (field.flags & ts.SymbolFlags.Optional) !== 0 ||
-          ((field.declarations ?? []).length > 0 &&
-            (field.declarations ?? []).every(
-              (declaration) =>
-                (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Readonly) !== 0,
-            )),
-      ),
-    ) &&
-    (symbol.declarations ?? []).every(
-      (declaration) =>
-        !(ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration)) ||
-        (declaration.typeParameters ?? []).every((parameter) => {
-          const modifiers = (ts.getModifiers(parameter) ?? []).map((modifier) => modifier.kind);
-          return !(
-            modifiers.includes(ts.SyntaxKind.InKeyword) &&
-            modifiers.includes(ts.SyntaxKind.OutKeyword)
-          );
+  const getConstructorGroups = () => {
+    const own = [
+      ...exported.flatMap((definition): Constructor[] => {
+        const returned = getReturnType(definition);
+        const signature =
+          definition.signature?.value ?? checker.getSignatureFromDeclaration(definition.node);
+        return returned === undefined
+          ? []
+          : [
+              {
+                path: [definition.identifier.text],
+                isNew: false,
+                parameters: getParameters(definition).map((parameter) => ({
+                  name: parameter.name,
+                  type: parameter.type,
+                  node: parameter.node.type,
+                  isRest: parameter.node.dotDotDotToken !== undefined,
+                })),
+                returned,
+                typeParameters: signature?.getTypeParameters() ?? [],
+              },
+            ];
+      }),
+      ...sourceFile.statements.flatMap((statement) => {
+        const symbol =
+          ts.isClassDeclaration(statement) &&
+          statement.name !== undefined &&
+          (ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Export) !== 0
+            ? getSymbol(statement.name)
+            : undefined;
+        return symbol === undefined ? [] : getCandidates([symbol.name], symbol);
+      }),
+    ];
+    const imported = sourceFile.statements.map((statement) => {
+      const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+      if (clause === undefined || clause.isTypeOnly) return [];
+      const importBindings = clause.namedBindings;
+      const named =
+        importBindings !== undefined && ts.isNamedImports(importBindings)
+          ? importBindings.elements
+              .filter((element) => !element.isTypeOnly)
+              .map((element) => element.name)
+          : [];
+      const module =
+        importBindings !== undefined && ts.isNamespaceImport(importBindings)
+          ? getSymbol(importBindings.name)
+          : undefined;
+      const members =
+        module === undefined
+          ? []
+          : checker
+              .getExportsOfModule(checker.getAliasedSymbol(module))
+              .toSorted((left, right) => getPosition(left) - getPosition(right))
+              .flatMap((member) => getCandidates([module.name, member.name], member));
+      return [
+        ...[...(clause.name === undefined ? [] : [clause.name]), ...named].flatMap((name) => {
+          const symbol = getSymbol(name);
+          return symbol === undefined ? [] : getCandidates([name.text], symbol);
         }),
-    );
-  const isSimple = (type: ts.Type): boolean =>
-    type.isUnion()
-      ? type.types.every(isSimple)
-      : (type.flags &
-          (ts.TypeFlags.StringLike |
-            ts.TypeFlags.NumberLike |
-            ts.TypeFlags.BigIntLike |
-            ts.TypeFlags.BooleanLike |
-            ts.TypeFlags.Null |
-            ts.TypeFlags.Undefined |
-            ts.TypeFlags.TypeParameter)) !==
-        0;
-  const constructing = new Set<ts.Type>();
+        ...members,
+      ];
+    });
+    return [own, ...imported];
+  };
+  const getPosition = (symbol: ts.Symbol) => {
+    const declaration = (
+      symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
+    ).declarations?.[0];
+    return declaration === undefined ? 0 : declaration.getStart();
+  };
+  const getInstantiation = (constructor: Constructor, type: ts.Type) => {
+    const wanted = getTypeArguments(type);
+    const given = getTypeArguments(constructor.returned);
+    if (getTarget(constructor.returned) !== getTarget(type) || given.length !== wanted.length) {
+      return undefined;
+    }
+    const declared = (getTarget(type)?.declarations ?? []).flatMap((declaration) =>
+      ts.isInterfaceDeclaration(declaration) ||
+      ts.isTypeAliasDeclaration(declaration) ||
+      ts.isClassDeclaration(declaration)
+        ? [declaration.typeParameters ?? []]
+        : [],
+    )[0];
+    const isIn = (position: number) => {
+      const parameter = declared?.[position];
+      return (
+        parameter !== undefined &&
+        (ts.getModifiers(parameter) ?? []).some(
+          (modifier) => modifier.kind === ts.SyntaxKind.InKeyword,
+        )
+      );
+    };
+    return given.reduce<Map<ts.Type, ts.Type> | undefined>((instantiation, argument, position) => {
+      if (instantiation === undefined) return undefined;
+      const target = wanted[position];
+      if (!constructor.typeParameters.includes(argument)) {
+        return checker.isTypeAssignableTo(argument, target) &&
+          (!isIn(position) || checker.isTypeAssignableTo(target, argument))
+          ? instantiation
+          : undefined;
+      }
+      const known = instantiation.get(argument);
+      return getConstraint(argument) === undefined && (known === undefined || known === target)
+        ? new Map([...instantiation, [argument, target]])
+        : undefined;
+    }, new Map());
+  };
+  const constructing: ts.Type[] = [];
+  const substitutions = new Map<ts.Type, ts.Type>();
+  const constructors = new Map<string, Constructor>();
+  const getField = (constructor: Constructor) => {
+    const base = `${constructor.isNew ? "new_" : ""}${constructor.path.join("_")}`;
+    const getFree = (count: number): string => {
+      const field = count === 0 ? base : `${base}_${count}`;
+      const known = constructors.get(field);
+      return known === undefined ||
+        (known.isNew === constructor.isNew && known.path.join(".") === constructor.path.join("."))
+        ? field
+        : getFree(count + 1);
+    };
+    const field = getFree(0);
+    constructors.set(field, constructor);
+    return field;
+  };
   const getConstructedDomain = (type: ts.Type, outer: readonly ts.Type[]): Domain | undefined => {
-    if (constructing.size > 0) return undefined;
-    const symbol = type.aliasSymbol ?? type.getSymbol();
-    const typeArguments =
-      type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
+    const symbol = getTarget(type);
     if (
+      constructing.length >= MOST_CONSTRUCTED_DEPTH ||
       symbol === undefined ||
+      [...outer, ...constructing].some((inner) => getTarget(inner) === symbol) ||
       !(symbol.declarations ?? []).some(
-        (declaration) => declaration.getSourceFile() === sourceFile,
-      ) ||
-      !typeArguments.every(
-        (argument) =>
-          (argument.flags & ts.TypeFlags.TypeParameter) !== 0 &&
-          getConstraint(argument) === undefined,
-      ) ||
-      !isData(type, []) ||
-      !isImmutable(type, symbol)
+        (declaration) => !declaration.getSourceFile().isDeclarationFile,
+      )
     ) {
       return undefined;
     }
-    const parts = exported.flatMap((definition) => {
-      const returned = getReturnType(definition);
-      const parameters = getParameters(definition);
-      if (
-        returned === undefined ||
-        (returned.aliasSymbol ?? returned.getSymbol()) !== symbol ||
-        !isFieldName(definition.identifier.text) ||
-        !parameters.every((parameter) => isSimple(parameter.type))
-      ) {
+    const getParts = (group: readonly Constructor[]) =>
+      group.flatMap((constructor) => {
+        const instantiation = getInstantiation(constructor, type);
+        if (
+          instantiation === undefined ||
+          !constructor.path.every((part) => isFieldName(part)) ||
+          constructor.parameters.some(
+            (parameter) => parameter.isRest || parameter.type.flags & ts.TypeFlags.Never,
+          )
+        ) {
+          return [];
+        }
+        const previous = new Map(
+          [...instantiation.keys()].map((key) => [key, substitutions.get(key)] as const),
+        );
+        for (const entry of instantiation) substitutions.set(entry[0], entry[1]);
+        const taken = [...assumed];
+        constructing.push(type);
+        const domains = findDomains(
+          constructor.parameters.map((parameter) => parameter.type),
+          [...outer, type],
+          constructor.parameters.map((parameter) => parameter.node),
+        );
+        constructing.pop();
+        for (const entry of previous) {
+          if (entry[1] === undefined) substitutions.delete(entry[0]);
+          else substitutions.set(entry[0], entry[1]);
+        }
+        if (Array.isArray(domains)) return [{ constructor, domains }];
+        assumed.clear();
+        for (const entry of taken) assumed.add(entry);
         return [];
-      }
-      constructing.add(type);
-      const domains = findDomains(
-        parameters.map((parameter) => parameter.type),
-        [...outer, type],
-        parameters.map((parameter) => parameter.node.type),
-      );
-      constructing.delete(type);
-      return Array.isArray(domains) ? [{ definition, parameters, domains }] : [];
-    });
+      });
+    const parts = constructorGroups.reduce<ReturnType<typeof getParts>>(
+      (found, group) => (found.length > 0 ? found : getParts(group)),
+      [],
+    );
     if (parts.length === 0) return undefined;
+    const getLabel = (constructor: Constructor) =>
+      `${constructor.isNew ? "new " : ""}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
     assumed.add(
-      `${checker.typeToString(type)} := ${parts.map((part) => `${part.definition.identifier.text}(${part.parameters.map((parameter) => parameter.name).join(", ")})`).join(", ")}`,
+      `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
     );
     const texts = parts.map((part) => {
       const bound = part.domains.map(() => names.getFresh("argument"));
-      const record = `[constructed |-> [${part.definition.identifier.text} |-> <<${bound.join(", ")}>>]]`;
+      const record = `[constructed |-> [${getField(part.constructor)} |-> <<${bound.join(", ")}>>]]`;
       return bound.length === 0
         ? `{${record}}`
         : `{${record} : ${bound.map((name, index) => `${name} \\in (${part.domains[index].text})`).join(", ")}}`;
@@ -1043,8 +1189,17 @@ export const frameModel = (
         (sum, part) => sum + part.domains.reduce((product, domain) => product * domain.size, 1),
         0,
       ),
+      isTagged: true,
     };
   };
+  const hasMethods = (type: ts.Type): boolean =>
+    type.isUnion()
+      ? type.types.some(hasMethods)
+      : (type.flags & ts.TypeFlags.Object) !== 0 &&
+        getCallback(type) === undefined &&
+        type
+          .getProperties()
+          .some((property) => checker.getTypeOfSymbol(property).getCallSignatures().length > 0);
   const findSizedDomain = (
     type: ts.Type,
     outer: readonly ts.Type[],
@@ -1052,6 +1207,8 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
+    const constructed = hasMethods(type) ? getConstructedDomain(type, outer) : undefined;
+    if (constructed !== undefined) return constructed;
     const domain = findListedDomain(type, outer, node, isHeldOptional, isMethod);
     return isUnlisted(domain) ? (getConstructedDomain(type, outer) ?? domain) : domain;
   };
@@ -1066,6 +1223,10 @@ export const frameModel = (
       return { message: `${printType(type)} holds itself, so it has no end` };
     }
     const path = [...outer, type];
+    const substituted = substitutions.get(type);
+    if (substituted !== undefined && substituted !== type) {
+      return findSizedDomain(substituted, path, undefined, isHeldOptional, isMethod);
+    }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
       const domain =
@@ -1074,6 +1235,20 @@ export const frameModel = (
           : findSizedDomain(constraint, path);
       if (!isUnlisted(domain)) assumed.add(`${checker.typeToString(type)} := ${domain.text}`);
       return domain;
+    }
+    if (
+      type.flags & ts.TypeFlags.Unknown ||
+      (type.flags & ts.TypeFlags.Any && node?.kind === ts.SyntaxKind.AnyKeyword)
+    ) {
+      assumed.add(
+        `${checker.typeToString(type)} := ${UNKNOWN_VALUES.map((value) => value.label).join(", ")}`,
+      );
+      const index = names.getFresh("index");
+      return {
+        text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
+        size: UNKNOWN_VALUES.length,
+        isTagged: true,
+      };
     }
     if (type.flags & ts.TypeFlags.Boolean) return { text: "BOOLEAN", size: 2 };
     if (type.isUnion()) {
@@ -1113,7 +1288,13 @@ export const frameModel = (
         isMethod,
       );
       if (!Array.isArray(others)) return others;
-      if (getShape(type) === undefined) {
+      const constructed = otherTypes.flatMap((inner, index) =>
+        others[index].isTagged === true ? [inner.member] : [],
+      );
+      const shape = type.types
+        .map((member) => (constructed.includes(member) ? TAGGED_SHAPE : getShape(member)))
+        .reduce((left, right) => left && right && unifyShapes(left, right));
+      if (shape === undefined) {
         return {
           message: `${printType(type)} mixes values that TLC can't compare, such as a string and a number`,
           isIncomparable: true,
@@ -1374,6 +1555,7 @@ export const frameModel = (
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
+  const constructorGroups = getConstructorGroups();
   const getGuard = (
     statement: ts.Statement,
     parameters: Parameter[],
@@ -1460,6 +1642,7 @@ export const frameModel = (
       }),
     );
   const isStepExport = (definition: Exported) => {
+    if (variables.length === 0) return false;
     if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
     return (
@@ -1479,10 +1662,7 @@ export const frameModel = (
     if (type.getCallSignatures().length > 0) return "a function";
     const declaration = type.getSymbol()?.valueDeclaration;
     if (declaration !== undefined && ts.isClassLike(declaration)) return "an instance of a class";
-    const hasMethods = type
-      .getProperties()
-      .some((property) => checker.getTypeOfSymbol(property).getCallSignatures().length > 0);
-    return type.flags & ts.TypeFlags.Object && hasMethods ? "an object with methods" : undefined;
+    return hasMethods(type) ? "an object with methods" : undefined;
   };
   // The kind of a union's value that TLC compares only with values of its kind.
   const getValueKind = (type: ts.Type) =>
@@ -1876,6 +2056,9 @@ export const frameModel = (
   ].join("\n");
   return {
     isScript: called.length === 0,
+    exportCounts: hasExports(sourceFile)
+      ? { called: called.length, functions: exported.length }
+      : undefined,
     isAugmented: program.isAugmented,
     text,
     source: parseModule(text),
@@ -1883,6 +2066,7 @@ export const frameModel = (
     variables: stateNames.map((name): StateVariable => ({ name })),
     notes,
     bindings,
+    constructors,
     properties: new Set(
       exported.flatMap((definition) => (definition.label === undefined ? [] : [definition.name])),
     ),

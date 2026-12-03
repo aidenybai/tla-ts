@@ -31,6 +31,7 @@ import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { ExportCounts } from "../typescript/spec/frame";
 
 export interface CompiledInput {
   path: string;
@@ -41,6 +42,8 @@ export interface CompiledInput {
   preparedModules: PreparedModule[];
   isScript: boolean;
   notes: string[];
+  typelessWarning?: string;
+  exportCounts?: ExportCounts;
   frame?: string;
   base?: CheckBase;
   strings?: readonly string[];
@@ -302,17 +305,22 @@ Init ==
 Next == UNCHANGED programDone`;
 };
 
-const compileJsTlaEntry = async (path: string, setBound?: number): Promise<CompiledInput> => {
+const compileJsTlaEntry = async (
+  path: string,
+  setBound?: number,
+  isStrictThrows = false,
+): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { compileModelToJsTla } = await import("../typescript/spec/model");
-  const { isScript } = await import("../typescript/context");
-  const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const { getJsxText, parseFile } = await import("../typescript/program");
+  const { hasExports, isScript } = await import("../typescript/context");
+  const { getModuleFormat, getTypelessManifest } = await import("../typescript/spec/resolve");
+  const { getHostSystem } = await import("../typescript/system");
+  const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
   const source = fileSystem.readFileSync(path, "utf8");
-  const text = getJsxText(path, source);
+  const text = getCompiledText(path, source);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
@@ -321,6 +329,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     isModule || /\.[cm]?ts$/.test(path)
       ? pathToFileURL(fileSystem.realpathSync(path)).href
       : fileSystem.realpathSync(path);
+  const manifest = getTypelessManifest(fileSystem.realpathSync(path), text, getHostSystem());
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
@@ -342,7 +351,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     }
     const fileText = isEntry
       ? text
-      : getJsxText(file.path, fileSystem.readFileSync(file.path, "utf8"));
+      : getCompiledText(file.path, fileSystem.readFileSync(file.path, "utf8"));
     const parsed = isEntry ? sourceFile : parseFile(file.path, fileText);
     const fileLines = isEntry
       ? lines
@@ -399,7 +408,16 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(source, path, runtime, undefined, true, setBound);
+    : compileModelToJsTla(
+        source,
+        path,
+        runtime,
+        undefined,
+        true,
+        setBound,
+        undefined,
+        isStrictThrows,
+      );
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
@@ -417,6 +435,16 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
+    typelessWarning:
+      manifest === undefined
+        ? undefined
+        : `Module type of ${url} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${manifest}.`,
+    exportCounts:
+      model === undefined
+        ? hasExports(sourceFile)
+          ? { called: 0, functions: 0 }
+          : undefined
+        : model.exportCounts,
     frame: model?.isScript === false ? model.frame : undefined,
   };
 };
@@ -483,9 +511,15 @@ export const getProgramWorkers = (compiled: CompiledInput) => {
     : 1;
 };
 
-export const compileTypeScriptFile = (path: string, setBound?: number): Promise<CompiledInput> =>
+export const compileTypeScriptFile = (
+  path: string,
+  setBound?: number,
+  isStrictThrows = false,
+): Promise<CompiledInput> =>
   import("../typescript/program")
-    .then((program) => program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound)))
+    .then((program) =>
+      program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound, isStrictThrows)),
+    )
     .catch((error: unknown) =>
       error instanceof TlaStrippingError
         ? compileRejection(path, error)
@@ -523,6 +557,7 @@ interface SharedFile {
   ownModule: string | undefined;
   isScript: boolean;
   notes: string[];
+  exportCounts: ExportCounts | undefined;
   frame?: string;
 }
 
@@ -553,20 +588,30 @@ export const compileSharedProgram = async (
   paths: readonly string[],
   setBound: number | undefined,
   budget: number,
+  isStrictThrows = false,
 ): Promise<SharedProgram> => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
     await import("../typescript/spec/model");
   const { isScript } = await import("../typescript/context");
-  const { getJsxText, parseFile } = await import("../typescript/program");
+  const { getCompiledText, parseFile } = await import("../typescript/program");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const runtime = await getJsTlaRuntime();
   const plans = paths.map((path) => {
     const source = fileSystem.readFileSync(path, "utf8");
-    const text = getJsxText(path, source);
+    const text = getCompiledText(path, source);
     if (isScript(parseFile(path, text))) return undefined;
     try {
-      const plan = planModel(source, path, runtime, undefined, true, setBound);
+      const plan = planModel(
+        source,
+        path,
+        runtime,
+        undefined,
+        true,
+        setBound,
+        undefined,
+        isStrictThrows,
+      );
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
     } catch (error) {
@@ -620,6 +665,7 @@ export const compileSharedProgram = async (
           ownModule: SHARED_SCRIPT,
           isScript: true,
           notes: plan.notes,
+          exportCounts: plan.exportCounts,
         };
       }
       const target = fileSystem.realpathSync(path);
@@ -641,6 +687,7 @@ export const compileSharedProgram = async (
         ownModule: model.loadModule("ProgramModel"),
         isScript: false,
         notes: model.notes,
+        exportCounts: model.exportCounts,
         frame: model.frame,
       };
     });
@@ -768,6 +815,7 @@ export const compileSharedFiles = async (
             preparedModules,
             isScript: file.isScript,
             notes: file.notes,
+            exportCounts: file.exportCounts,
             frame: file.frame,
           },
     );

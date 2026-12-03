@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaLinkError, TlaStrippingError, TlaTypeScriptError } from "../../errors";
 import { createModulesParser, getNodeParses, rejectEarlyErrors } from "../early-errors";
 import { isDeadCode } from "../common-js";
-import { getJsxText, getRunSourceFile, parseFile } from "../program";
+import { getCompiledText, getRunSourceFile, parseFile } from "../program";
 import {
   createModuleResolver,
   getModuleFormat,
@@ -937,7 +937,11 @@ const loadFiles = (
   const isScript = !isModule;
   if (isScript && !/\bimport\s*\(/.test(source)) {
     const sourceFile = record(
-      parse(transpile(getJsxText(fileName, source, system), fileName, false).code, fileName, false),
+      parse(
+        transpile(getCompiledText(fileName, source, system), fileName, false).code,
+        fileName,
+        false,
+      ),
       fileName,
       names,
     );
@@ -1015,7 +1019,7 @@ const loadFiles = (
         ? ASYNC_HOOKS_FACADE
         : original !== undefined
           ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-          : getJsxText(path, path === entry ? source : readFile(path), system);
+          : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       path === ASYNC_HOOKS
@@ -1056,7 +1060,7 @@ const loadFiles = (
     if (!warnings.has(path)) warnings.set(path, warning);
   };
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
-    const manifest = getTypelessManifest(path, text, system);
+    const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
     if (manifest === undefined) return;
     warn(
       path,
@@ -1098,10 +1102,7 @@ const loadFiles = (
         ),
       );
     }
-    if (path === entry) {
-      warnTypelessImport(path, text);
-      rejectEarlyErrors(sourceFile, nodeParse);
-    }
+    if (path === entry) rejectEarlyErrors(sourceFile, nodeParse);
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
     const directory = path.slice(0, path.lastIndexOf("/"));
     const candidates = isRejected
@@ -1180,7 +1181,7 @@ const loadFiles = (
             !isImportCall(literal.parent);
           const targetText = target.endsWith(".json")
             ? undefined
-            : getJsxText(target, readFile(target), system);
+            : getCompiledText(target, readFile(target), system);
           if (
             isRequire &&
             targetText !== undefined &&
@@ -1198,7 +1199,7 @@ const loadFiles = (
             kind === "commonjs" &&
             !target.endsWith(".json") &&
             !facades.has(facade) &&
-            getKind(target, getJsxText(target, readFile(target), system)) === "module"
+            getKind(target, getCompiledText(target, readFile(target), system)) === "module"
           ) {
             facades.set(facade, target);
             numbers.set(facade, numbers.size + 1);

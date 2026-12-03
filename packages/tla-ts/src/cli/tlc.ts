@@ -370,6 +370,20 @@ const checkSpec = async (
     printFinished();
     return nodeExit.code;
   };
+  const exportCounts = compiled?.exportCounts;
+  const checkedName = compiled === undefined ? "" : basename(compiled.path);
+  const uncalledLine =
+    exportCounts?.called !== 0
+      ? undefined
+      : exportCounts.functions === 0
+        ? `tla-ts can't check any export of ${checkedName}: it calls only the functions that a module exports by name, and ${checkedName} exports none`
+        : `tla-ts can't check any export of ${checkedName}: it calls no function that it exports, for the reasons above`;
+  const skippedLine =
+    exportCounts !== undefined &&
+    exportCounts.called > 0 &&
+    exportCounts.called < exportCounts.functions
+      ? `tla-ts checks ${exportCounts.called} of the ${exportCounts.functions} functions that ${checkedName} exports: the lines above say why it calls none of the others`
+      : undefined;
   const printFailure = (failure: TlaError) => {
     const error =
       compiled !== undefined && failure instanceof TlaStackOverflowError
@@ -629,12 +643,17 @@ const checkSpec = async (
           isDiffTrace: args.isDiffTrace,
           onOutput: (output) => {
             if (output.kind === "trace-spec") recordedTraceSpec = output.text;
+            else if (output.kind === "success" && uncalledLine !== undefined)
+              console.log(uncalledLine);
             else printDepthFirst(printer, output, timing.startTime);
+            if (output.kind === "success" && skippedLine !== undefined) console.log(skippedLine);
           },
         });
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status;
+        return status === EXIT_STATUS.success && uncalledLine !== undefined
+          ? EXIT_STATUS.specEvaluationFailure
+          : status;
       }
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
       setFlagsFromString("--turbo-filter=-*");
@@ -646,7 +665,13 @@ const checkSpec = async (
       }
       const nodeExit = result.failure && getScriptExit(result.failure.message);
       if (nodeExit !== undefined) return nodeExit;
+      if (result.status === "success" && uncalledLine !== undefined) {
+        console.log(uncalledLine);
+        printFinished();
+        return EXIT_STATUS.specEvaluationFailure;
+      }
       printResult(result, printer, timing);
+      if (result.status === "success" && skippedLine !== undefined) console.log(skippedLine);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
       return result.failure?.exitCode ?? EXIT_CODES[result.status];
@@ -793,6 +818,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 programPaths,
                 parsed.maxSetSize,
                 SHARED_PROGRAM_BUDGET,
+                parsed.isStrictThrows,
               ),
             )
           : Promise.resolve(undefined);
@@ -846,9 +872,16 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 ? (innerInputs[programPaths.indexOf(path)] ??
                   (await (
                     await import("./typescript")
-                  ).compileTypeScriptFile(path, parsed.maxSetSize)))
+                  ).compileTypeScriptFile(path, parsed.maxSetSize, parsed.isStrictThrows)))
                 : undefined;
               for (const note of compiled?.notes ?? []) console.log(note);
+              if (compiled?.typelessWarning !== undefined) {
+                process.emitWarning(compiled.typelessWarning, {
+                  code: "MODULE_TYPELESS_PACKAGE_JSON",
+                });
+                // HACK: Node prints a warning on its next tick, before the program's own output.
+                await new Promise((onTick) => process.nextTick(onTick));
+              }
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
               return await checkSpec(
