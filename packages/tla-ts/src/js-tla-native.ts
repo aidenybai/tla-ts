@@ -1,4 +1,6 @@
 import type { Expression } from "./ast";
+import { TlaEvaluationError } from "./errors";
+import { isCheckKept, isStepDifferential } from "./js-tla-canonical";
 import {
   evaluate,
   getLazyArgument,
@@ -278,6 +280,17 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
       if (typeof text !== "string") return undefined;
       const codes = [...text].map((character) => character.charCodeAt(0));
       return codes.every(isStringCharacter) ? createTuple(codes) : undefined;
+    }),
+    // A model's CheckKept, which reads a page's records only where a step wrote them.
+    define("CheckKept", 2, (args, context) => {
+      const isKept = isCheckKept(args[0], args[1]);
+      if (isKept === undefined || !isStepDifferential()) return isKept;
+      if (callReplaced("CheckKept", args, context) !== isKept) {
+        throw new TlaEvaluationError(
+          "CheckKept's native result differs from its TLA+ definition's",
+        );
+      }
+      return isKept;
     }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
