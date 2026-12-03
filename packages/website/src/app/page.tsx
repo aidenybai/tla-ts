@@ -7,6 +7,7 @@ import { Section } from "@/components/section";
 import { Prompt } from "@/components/prompt";
 import { Content } from "@/components/content";
 import { Footer } from "@/components/footer";
+import { FoundBugs } from "@/components/found-bugs";
 import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -56,6 +57,11 @@ const Page = () => (
           <Example.Hint />
           <Example.Tour />
         </Example.Root>
+      </Section.Root>
+      <Section.Root>
+        <Section.Title>Bugs it found</Section.Title>
+        <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
+        <FoundBugs />
       </Section.Root>
       <Section.Root>
         <Section.Title>Install</Section.Title>
