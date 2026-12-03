@@ -1,12 +1,4 @@
-import {
-  CaretLeft,
-  CaretRight,
-  Pause,
-  Play,
-  SpeakerHigh,
-  SpeakerSlash,
-  X,
-} from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
 import { getStroke } from "perfect-freehand";
 import {
   useEffect,
@@ -21,6 +13,9 @@ import {
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
+import { PlayPauseIcon } from "./play-pause-icon";
+import { VolumeIcon } from "./volume-icon";
 
 const ZOOM = 1.5;
 const BRACE_PX = 18;
@@ -650,16 +645,14 @@ export const Tour = (props: TourProps) => {
           />
         </div>
       )}
-      <div
-        role="group"
-        aria-label="Tour"
-        className="pointer-events-auto absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-card p-1 shadow-raised"
+      <ToolbarRoot
+        label="Tour"
+        orientation="horizontal"
+        className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2"
       >
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Previous step"
-          disabled={props.step === 0}
+        <ToolbarButton
+          label="Previous step"
+          isDisabled={props.step === 0}
           onClick={() => {
             voiceRef.current?.pause();
             props.onPausedChange(true);
@@ -667,45 +660,38 @@ export const Tour = (props: TourProps) => {
           }}
         >
           <CaretLeft />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={isPaused ? "Play" : "Pause"}
+        </ToolbarButton>
+        <ToolbarButton
+          label={isPaused ? "Play" : "Pause"}
           onClick={() => {
             if (isPaused) void voiceRef.current?.play().catch(() => undefined);
             else voiceRef.current?.pause();
             props.onPausedChange(!isPaused);
           }}
         >
-          {isPaused ? <Play weight="fill" /> : <Pause weight="fill" />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={isMuted ? "Turn the sound on" : "Turn the sound off"}
-          aria-pressed={isMuted}
+          <PlayPauseIcon isPaused={isPaused} />
+        </ToolbarButton>
+        <ToolbarButton
+          label={isMuted ? "Turn the sound on" : "Turn the sound off"}
           onClick={() => {
             if (voiceRef.current) voiceRef.current.muted = !isMuted;
             setIsMuted(!isMuted);
           }}
         >
-          {isMuted ? <SpeakerSlash weight="fill" /> : <SpeakerHigh weight="fill" />}
-        </Button>
-        <span className="px-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+          <VolumeIcon isMuted={isMuted} />
+        </ToolbarButton>
+        <span className="px-1.5 text-xs whitespace-nowrap tabular-nums">
           {props.step + 1} / {props.steps.length}
         </span>
-        <Button
+        <ToolbarButton
           ref={nextRef}
-          variant="ghost"
-          size="icon"
-          aria-label={isLast ? "Finish the tour" : "Next step"}
+          label={isLast ? "Finish the tour" : "Next step"}
           onClick={() => (isLast ? props.onClose() : showStep(props.step + 1))}
           className={cn(isLast && "text-foreground")}
         >
           {isLast ? <X /> : <CaretRight />}
-        </Button>
-      </div>
+        </ToolbarButton>
+      </ToolbarRoot>
     </div>
   );
 };

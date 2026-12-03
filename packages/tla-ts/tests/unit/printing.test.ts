@@ -510,6 +510,25 @@ describe("printing matches TLC", () => {
     );
   });
 
+  it("prints the keys of a function in the order they were written, as TLC's FcnRcdValue#deepNormalize leaves them", async () => {
+    const body = [
+      "CONSTANTS m1, m2",
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME PrintT((m2 :> 1 @@ m1 :> 2) :> 0)",
+      "ASSUME PrintT(Pair(2, 1) :> 0)",
+      "ASSUME PrintT({(m2 :> 1 @@ m1 :> 2) :> 0})",
+      "ASSUME PrintT(<<(m2 :> 1 @@ m1 :> 2)>> :> 0 @@ <<>> :> 1)",
+      "ASSUME Print((m2 :> 1 @@ m1 :> 2) :> (m2 :> 1 @@ m1 :> 2), TRUE)",
+    ].join("\n");
+    expect((await checkPrinting(body, "CONSTANTS m1 = m1 m2 = m2")).printed).toEqual([
+      "((m2 :> 1 @@ m1 :> 2) :> 0)",
+      "([a |-> 1, b |-> 2] :> 0)",
+      "{((m2 :> 1 @@ m1 :> 2) :> 0)}",
+      "(<<>> :> 1 @@ <<(m2 :> 1 @@ m1 :> 2)>> :> 0)",
+      "((m2 :> 1 @@ m1 :> 2) :> (m1 :> 2 @@ m2 :> 1))  TRUE",
+    ]);
+  });
+
   it("sorts the records of a constant definition, which TLC normalizes at startup", async () => {
     const body =
       "F(a) == a\nR == [b |-> 1, a |-> 2]\nASSUME PrintT(<<ToString(R), ToString(F(R)), ToString([b |-> 1, a |-> 2])>>)";

@@ -636,7 +636,11 @@ const checkSpec = async (
         writeTraceExplorationSpec(recordedTraceSpec);
         return status;
       }
-      const result = await check(options);
+      // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
+      setFlagsFromString("--turbo-filter=-*");
+      const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
+        optimizeEverywhere,
+      );
       if (compiled !== undefined && result.failure?.message === STACK_OVERFLOW_MESSAGE) {
         throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
       }
@@ -665,6 +669,8 @@ const checkSpec = async (
     sany?.isAcceptable === true && args.invariants.length === 0 ? sany : undefined,
   );
 };
+
+const optimizeEverywhere = () => setFlagsFromString("--turbo-filter=*");
 
 const readStandardInputLine = () => {
   const bytes: number[] = [];

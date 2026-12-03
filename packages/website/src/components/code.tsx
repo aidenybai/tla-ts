@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { createPartsContext } from "@/lib/utils";
+import { APPLE_PLATFORM, createPartsContext } from "@/lib/utils";
 import type { LineNote } from "@/lib/run-worker";
 import type { Search, SearchState } from "@/lib/search";
 import { getLineHoveredName } from "@/lib/line-marks";
@@ -13,6 +13,7 @@ import { CopyButton } from "./copy-button";
 import { RunIcon } from "./run-icon";
 import { SearchCell } from "./search-cell";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const NO_MARKS: Mark[] = [];
@@ -292,7 +293,14 @@ const CodeRun = (props: RunProps) => {
       >
         <RunIcon isRunning={props.isRunning} isDone={props.isDone} />
       </Tooltip.Trigger>
-      <Tooltip.Content>{label}</Tooltip.Content>
+      <Tooltip.Content>
+        {label}
+        {isHydrated && !props.isRunning && (
+          <Kbd className="h-5 min-w-5 rounded-md border-0 bg-current/15 px-1 text-xs text-inherit">
+            {APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}
+          </Kbd>
+        )}
+      </Tooltip.Content>
     </Tooltip.Root>
   );
 };

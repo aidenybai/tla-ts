@@ -127,6 +127,7 @@ export interface FilteredSetValue extends LazySet {
   isPassObserved?: true;
   startPass?: (isMaterialized: boolean) => FilterPass;
   source?: FilteredSetSource;
+  enumerateCompiled?: () => SetValue | undefined;
 }
 
 interface FilterPass {
@@ -3050,6 +3051,14 @@ const convertSet = (
 ) => {
   if (isSortingLiteral && lazy !== undefined && hasObservedPass(lazy)) {
     throw new TlaEvaluationError("The set literal holds a filter");
+  }
+  if (lazy?.kind === "FilteredSet" && lazy.enumerateCompiled) {
+    const compiled = lazy.enumerateCompiled();
+    lazy.enumerateCompiled = undefined;
+    if (compiled) {
+      lazy.enumerated = compiled;
+      return compiled;
+    }
   }
   const sets = setTrace.sets;
   if (!isFramedAsOpened) sets?.push(value);
@@ -6711,7 +6720,8 @@ const writeValue = (
       writeText(writer, "(");
       for (let index = 0; index < pairs.length; index++) {
         if (index > 0) writeText(writer, " @@ ");
-        writeInner(writer, pairs[index][0], isStrict, isNormalized);
+        // TLC's FcnRcdValue#deepNormalize normalizes a function's values but not its keys.
+        writeInner(writer, pairs[index][0], isStrict, false);
         writeText(writer, " :> ");
         writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
       }

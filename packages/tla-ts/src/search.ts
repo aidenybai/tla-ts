@@ -57,6 +57,7 @@ import {
 import {
   evaluate,
   evaluateStartupDefinitions,
+  type StartupEnumerator,
   getPendingStartup,
   getStartupValue,
   hasReplayedConstant,
@@ -172,6 +173,8 @@ export interface CliSettings {
   base?: CheckBase;
   rankedStrings?: readonly string[];
   programPath?: string;
+  // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
+  onLongSearch?: () => void;
 }
 
 export interface CheckBase {
@@ -376,13 +379,14 @@ export const reportStartup = (
   specification: StartupSpecification,
   config: ModelConfig,
   onProgress: CheckOptions["onProgress"],
+  enumerateCompiled?: StartupEnumerator,
 ) => {
   const environment = specification.environment;
   environment.runtime.warn = (code, text) => onProgress?.({ kind: "warning", code, text });
   onProgress?.({ kind: "parsed" });
   for (const override of specification.javaOverrides)
     onProgress?.({ kind: "java-override", ...override });
-  evaluateStartupDefinitions(specification.startupModules, environment);
+  evaluateStartupDefinitions(specification.startupModules, environment, enumerateCompiled);
   for (const name of config.invariants) {
     const definition = getConfigPredicate("invariant", name, environment);
     if (!definition) {

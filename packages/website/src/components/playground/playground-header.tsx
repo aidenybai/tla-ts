@@ -1,6 +1,7 @@
 import { CaretDown, GearSix } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { cn } from "cn";
+import { APPLE_PLATFORM } from "@/lib/utils";
 import { PLAYGROUND_EXAMPLES } from "@/lib/playground-examples";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
@@ -12,8 +13,7 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-
-const APPLE_PLATFORM = /Mac|iPhone|iPad/;
+import { Tooltip } from "@/components/ui/tooltip";
 
 const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) document.currentScript.previousElementSibling.querySelector("kbd").textContent = "Ctrl ↵";`;
 
@@ -57,9 +57,19 @@ export const PlaygroundSettings = () => {
   const theme = useTheme();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger aria-label="Settings" className={cn(buttonVariants({ size: "icon" }))}>
-        <GearSix />
-      </DropdownMenu.Trigger>
+      <Tooltip.Root>
+        <Tooltip.Trigger
+          render={
+            <DropdownMenu.Trigger
+              aria-label="Settings"
+              className={cn(buttonVariants({ size: "icon" }))}
+            />
+          }
+        >
+          <GearSix />
+        </Tooltip.Trigger>
+        <Tooltip.Content>Settings</Tooltip.Content>
+      </Tooltip.Root>
       <DropdownMenu.Content align="end">
         <DropdownMenu.Item onClick={() => view.setIsArrowsShown(!view.isArrowsShown)}>
           {view.isArrowsShown ? "Hide arrows" : "Show arrows"}

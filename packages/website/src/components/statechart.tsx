@@ -2,7 +2,7 @@ import { Bug, CornersOut, FlagCheckered, Minus, Play, Plus } from "@phosphor-ico
 import { memo, type PointerEvent, type ReactNode } from "react";
 import { cn } from "cn";
 import type { Box, PlacedCell, PlacedLink } from "../../../../skills/statechart/layout";
-import { Button } from "@/components/ui/button";
+import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import {
   DOUBLE_CLICK_ZOOM,
   getCardBox,
@@ -349,16 +349,18 @@ const StatechartCanvas = (props: CanvasProps) => {
 const StatechartControls = () => {
   const state = statechartContext.useParts();
   return (
-    <div data-chrome className="absolute bottom-3 left-3 flex cursor-auto flex-col gap-1">
-      <Button size="icon" aria-label="Zoom in" onClick={() => state.zoomFromCenter(ZOOM_STEP)}>
-        <Plus />
-      </Button>
-      <Button size="icon" aria-label="Zoom out" onClick={() => state.zoomFromCenter(1 / ZOOM_STEP)}>
-        <Minus />
-      </Button>
-      <Button size="icon" aria-label="Fit to view" onClick={() => state.fitView(true, 0)}>
-        <CornersOut />
-      </Button>
+    <div data-chrome className="absolute bottom-3 left-3 cursor-auto">
+      <ToolbarRoot label="Zoom" orientation="vertical">
+        <ToolbarButton label="Zoom in" onClick={() => state.zoomFromCenter(ZOOM_STEP)}>
+          <Plus />
+        </ToolbarButton>
+        <ToolbarButton label="Zoom out" onClick={() => state.zoomFromCenter(1 / ZOOM_STEP)}>
+          <Minus />
+        </ToolbarButton>
+        <ToolbarButton label="Fit to view" onClick={() => state.fitView(true, 0)}>
+          <CornersOut />
+        </ToolbarButton>
+      </ToolbarRoot>
     </div>
   );
 };

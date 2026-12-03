@@ -10,3 +10,5 @@ export const createPartsContext = <Value>(rootName: string) => {
   };
   return { PartsContext, useParts };
 };
+
+export const APPLE_PLATFORM = /Mac|iPhone|iPad/;
