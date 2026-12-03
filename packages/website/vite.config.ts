@@ -131,7 +131,7 @@ const getBenchmarks = (): Benchmark[] => {
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
-const REFERENCE_TITLES = ["Tutorial", "CLI", "API"];
+const REFERENCE_TITLES = ["CLI", "API"];
 const REFERENCE_BLOCK =
   /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
 

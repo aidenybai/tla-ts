@@ -66,9 +66,26 @@ npm install tla
 
 You can also skip the install and run `npx tla [file].ts`.
 
-## Tutorial
+## CLI
 
-In this tutorial, you write a small bank and TLA-ts finds a bug in it. The file you check is called a model. It's a normal TypeScript file, and you don't import anything from TLA-ts.
+Pass a TypeScript file, a TLA+ spec, or a TLA+ module with proofs:
+
+```shell
+# transpile TypeScript to TLA+ and check it
+npx tla counter.ts
+
+# check a TLA+ spec
+npx tla Counter.tla
+
+# prove a TLA+ module with TLAPM
+npx tla tlapm Module.tla
+```
+
+For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
+
+## API
+
+Start here to learn how to write a file that TLA-ts can check. You write a small bank, and TLA-ts finds a bug in it. The file you check is called a model. It's a normal TypeScript file, and you don't import anything from TLA-ts.
 
 ### Write the model
 
@@ -211,25 +228,6 @@ This check passes. If you remove `@fair`, `isDone` fails. TLA-ts shows a run tha
 ### Name a separate model `[name].tla.ts`
 
 You can write a model in its own file, apart from the code it describes. Name that file `[name].tla.ts`, such as `bank.tla.ts`.
-
-## CLI
-
-Pass a TypeScript file, a TLA+ spec, or a TLA+ module with proofs:
-
-```shell
-# transpile TypeScript to TLA+ and check it
-npx tla counter.ts
-
-# check a TLA+ spec
-npx tla Counter.tla
-
-# prove a TLA+ module with TLAPM
-npx tla tlapm Module.tla
-```
-
-For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
-
-## API
 
 ### `compile`
 
