@@ -414,6 +414,7 @@ const ROUTES = ["/playground"];
 const ORIGIN = "https://tla-ts.com";
 const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
+const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
 
 const pages = (): Plugin => ({
   name: "pages",
@@ -447,9 +448,21 @@ const pages = (): Plugin => ({
       const page = Object.values(context.bundle ?? {}).find(
         (chunk) => chunk.type === "chunk" && chunk.facadeModuleId?.endsWith(pageFile),
       );
-      const preloads = (page?.type === "chunk" ? [page.fileName, ...page.imports] : [])
-        .map((fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`)
-        .join("");
+      const fontPreloads = Object.values(context.bundle ?? {})
+        .filter(
+          (asset) =>
+            asset.type === "asset" && asset.names.some((name) => PRELOADED_FONTS.includes(name)),
+        )
+        .map(
+          (asset) =>
+            `<link rel="preload" as="font" type="font/woff2" crossorigin href="/${asset.fileName}">`,
+        );
+      const preloads = [
+        ...fontPreloads,
+        ...(page?.type === "chunk" ? [page.fileName, ...page.imports] : []).map(
+          (fileName) => `<link rel="modulepreload" crossorigin href="/${fileName}">`,
+        ),
+      ].join("");
       return html
         .replace("</head>", `${preloads}</head>`)
         .replace(STYLESHEET, (link, fileName) => {
