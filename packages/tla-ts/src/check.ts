@@ -5,7 +5,6 @@ import {
   createCoverage,
   createCoverageEnvironment,
   getCoverageReport,
-  runUncounted,
   type CoverageReport,
 } from "./coverage";
 import {
@@ -55,6 +54,7 @@ import {
 import {
   createStateTable,
   findStateIndex,
+  fingerprintModelState,
   getStateHash,
   isSameState,
   markSeenState,
@@ -64,6 +64,7 @@ import { getInstanceFrame } from "./instances";
 import type { JavaOverride } from "./java-overrides";
 import {
   createLivenessChecker,
+  createReplayedSuccessorSet,
   type Lasso,
   type LivenessChecker,
   type LiveSuccessor,
@@ -141,7 +142,6 @@ import { holdsTypedAssumption, runTypedSearch, type TypedResult } from "./typed-
 import {
   createCanonicalizer,
   createModelValue,
-  getFingerprintError,
   getValueHash,
   isSameValue,
   type Value,
@@ -344,7 +344,7 @@ export interface EvaluationFailure {
   callStack: Expression[] | undefined;
   /** Whether TLC prints the call stack before the error, as it does for a failed liveness check. */
   isCallStackFirst?: boolean;
-  /** The FingerprintException the replay raises, which TLC reports in place of the call stack. */
+  /** The FingerprintException the replay raises, which TLC reports after the trace in place of a call stack there. */
   fingerprint?: FingerprintFailure;
   /** How TLC reports failing again as it prints the trace, since it can't fingerprint the state. */
   traceFailure?: TraceFailure;
@@ -772,17 +772,17 @@ const searchStates = (
       }
     };
     return (state: Value[]) => {
-      fingerprintReplayed(getReplayedFingerprintState(state), callStack, coverage);
-      const fingerprintState = getFingerprintState(state);
+      const fingerprintState = getReplayedFingerprintState(state);
+      fingerprintReplayed(fingerprintState, callStack, coverage);
       const hash = getStateHash(fingerprintState);
       const isSeen =
         findStateIndex(seenStates, hash, fingerprintState) !== -1 ||
         isExplored(hash, fingerprintState) ||
         replayed.some((seen) => isSameState(seen, fingerprintState));
-      if (isSeen) return false;
+      if (isSeen) return { isUnseen: false, fingerprintState };
       replayed.push(fingerprintState);
       runtime.distinctStates++;
-      return true;
+      return { isUnseen: true, fingerprintState };
     };
   };
   const replayInit = () => {
@@ -806,7 +806,7 @@ const searchStates = (
         if (deferred.length > 0) return;
         try {
           const addFingerprint = () => {
-            if (!addReplayed(state)) return;
+            if (!addReplayed(state).isUnseen) return;
             runtime.queueSize++;
             liveness?.addInitialState(states.length, state, tracing);
           };
@@ -841,18 +841,23 @@ const searchStates = (
       const state = states[index];
       const source = stateWriter && getGraphState(state, depths[index]);
       const addReplayed = createReplayedStates(tracing);
+      const addLiveSuccessor =
+        search.properties.liveness.length > 0
+          ? createReplayedSuccessorSet(tracing.callStack, search.getTlcOrder())
+          : undefined;
       replaySuccessors(coverage ? coverageActions : nextActions, state, tracing, (next, action) => {
         const addFingerprint = () => {
-          const isUnseen = addReplayed(next);
+          const replayed = addReplayed(next);
           if (source) {
             stateWriter?.writeSuccessor(
               source,
               getGraphState(next, depths[index] + 1),
-              !isUnseen,
+              !replayed.isUnseen,
               isNamingEdges ? getGraphAction(action) : undefined,
             );
           }
-          return isUnseen;
+          addLiveSuccessor?.(next, search.toTlcFingerprint(replayed.fingerprintState));
+          return replayed.isUnseen;
         };
         const distinctStates = runtime.distinctStates;
         const isGoingOn = search.checkReplayedSuccessor(
@@ -1077,15 +1082,6 @@ const searchStates = (
       );
     });
   };
-  const isUnfingerprintable = (state: Value[]) =>
-    runUncounted(coverage, () => {
-      try {
-        return getFingerprintState(state).some((value) => getFingerprintError(value) !== undefined);
-      } catch (error) {
-        if (!(error instanceof TlaEvaluationError)) throw error;
-        return true;
-      }
-    });
   const checkFailedTrace = (behavior: Behavior, counterExample?: CounterExampleOptions) => {
     if (!counterExample) return { behavior, postcondition: undefined };
     const checked = checkTracePostconditions(
@@ -1217,12 +1213,6 @@ const searchStates = (
       },
     });
     return added.kind === "overflowed" ? reportFailureThenOverflow(incomplete, index) : incomplete;
-  };
-  const fingerprintModelState = (state: Value[]) => {
-    for (const value of state) {
-      const error = getFingerprintError(value);
-      if (error) throw error;
-    }
   };
   let unstoredFingerprint: Value[] | undefined;
   const countDistinctState = (depth: number) => {
@@ -1884,6 +1874,9 @@ const searchStates = (
       index,
     );
   };
+  const addGenerated = (count: number) => {
+    runtime.generatedStates += count;
+  };
   const forEachActionSuccessor = (
     state: Value[],
     onUnsatisfied:
@@ -1915,6 +1908,9 @@ const searchStates = (
         spec.scope,
         undefined,
         onUnsatisfied,
+        undefined,
+        undefined,
+        addGenerated,
       );
     }
     let isStopped = false;
@@ -1936,6 +1932,7 @@ const searchStates = (
           onUnsatisfied && ((successor, conjunct) => onUnsatisfied(successor, conjunct, action)),
           undefined,
           getStepName(action),
+          addGenerated,
         )
       );
     }, 0);
@@ -2101,10 +2098,12 @@ const searchStates = (
     );
     const behavior = traces.getStateTrace(index, { isPrintedOnly: true });
     const replayed = captureOutput(() => replayNext(index));
+    const fingerprint = replayed.result?.fingerprint;
     return createFailureResult(error, withTrailingOutput(behavior, replayed.lines), {
-      outDegrees: getFailureOutDegrees(),
+      ...(!fingerprint && { outDegrees: getFailureOutDegrees() }),
       callStack: replay?.callStack.length ? replay.callStack : undefined,
       phase: "liveness",
+      fingerprint,
     });
   };
   const addReportedLiveState = (
@@ -2161,30 +2160,14 @@ const searchStates = (
           );
           return true;
         }
-        const traceError =
-          error instanceof TlaEvaluationError && isUnfingerprintable(successor.state)
-            ? error
-            : undefined;
-        const behavior = traceError
-          ? traces.getStateTrace(index, { isPrintedOnly: true })
-          : traces.getTrace(index, successor, { isPrintedOnly: true, isRebuildFailureKept: true });
-        const rebuilt =
-          traceError &&
-          captureOutput(() => {
-            try {
-              traces.findStepAction(index, state, successor.state, true);
-              return traceError;
-            } catch (innerError) {
-              if (!(innerError instanceof TlaEvaluationError)) throw innerError;
-              return innerError;
-            }
-          });
-        const traceFailure = rebuilt && getTraceFailure(rebuilt.result, rebuilt.lines);
+        const behavior = traces.getTrace(index, successor, {
+          isPrintedOnly: true,
+          isRebuildFailureKept: true,
+        });
         const replay = replayFailedSuccessor(index, liveSuccessors);
         const failure = createFailureResult(error, withTrailingOutput(behavior, replay.lines), {
           phase: "next",
           ...replay.result,
-          traceFailure,
         });
         outcome = replay.isOverflowed ? reportFailureThenOverflow(failure, index) : failure;
       }

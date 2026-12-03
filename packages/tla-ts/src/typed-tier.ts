@@ -27,6 +27,7 @@ import {
 import { CONSTANT_LEVEL, VARIABLE_LEVEL } from "./levels";
 import { getLevel } from "./liveness";
 import { isStackOverflow, TlaError, TlaStoreLimitError } from "./errors";
+import { getBoundNames } from "./resolve";
 import {
   createLiveGraph,
   getLiveAtoms,
@@ -44,11 +45,13 @@ import {
   bindValue,
   evaluate,
   findGlobalName,
+  getBuiltin,
   getBuiltinName,
   getDefinition,
   getStartupValue,
   hasReplayedConstant,
   hasReplayedStartupValue,
+  isActionCompositionEnabled,
   isUnassigned,
   isUniformPredicate,
   mapBoundSets,
@@ -1603,11 +1606,18 @@ const evaluateConstant = (program: Program, expression: Expression, scope: TierS
     ),
   );
 
-const isConstantExpression = (program: Program, expression: Expression, scope: TierScope) => {
+const isConstantExpression = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  bound: ReadonlySet<string> = new Set(),
+) => {
   const visit = (inner: Expression): boolean => {
     if (inner.kind === "Prime" || inner.kind === "Unchanged" || inner.kind === "ExceptAt") {
       return false;
     }
+    if (inner.kind === "Identifier" && bound.has(inner.name)) return true;
+    if (inner.kind === "Apply" && bound.has(inner.operator)) return false;
     if (inner.kind === "Identifier" || inner.kind === "Apply") {
       const name = inner.kind === "Identifier" ? inner.name : inner.operator;
       const binding = scope.get(name);
@@ -1643,6 +1653,95 @@ const isConstantExpression = (program: Program, expression: Expression, scope: T
   return visit(expression);
 };
 
+const FOLDED_OPERATORS = ["\\cup", "\\cap", "\\"];
+
+const SIZED_SET_KINDS = new Set([
+  "Set",
+  "Interval",
+  "Subset",
+  "FunctionSet",
+  "RecordSet",
+  "ProductSet",
+]);
+
+const hasOperatorCall = (program: Program, expression: Expression): boolean =>
+  (expression.kind === "Apply" &&
+    expression.args.length > 0 &&
+    getBuiltin(expression.operator, program.environment) === undefined) ||
+  getChildren(expression).some((child) => hasOperatorCall(program, child));
+
+const isCheapConstant = (
+  program: Program,
+  expression: Expression,
+  frame: Frame,
+  bound?: ReadonlySet<string>,
+) =>
+  isConstantExpression(program, expression, frame.scope, bound) &&
+  !hasOperatorCall(program, expression);
+
+const getCheapSize = (program: Program, set: Expression, frame: Frame) => {
+  if (!isCheapConstant(program, set, frame)) return Infinity;
+  const value = evaluateConstant(program, set, frame.scope);
+  return typeof value === "object" && SIZED_SET_KINDS.has(value.kind) ? getSize(value) : Infinity;
+};
+
+const isFoldedKind = (program: Program, expression: Expression, frame: Frame) =>
+  expression.kind === "FunctionConstruction" ||
+  expression.kind === "SetMap" ||
+  expression.kind === "SetFilter" ||
+  (expression.kind === "SetEnumeration" && expression.elements.length > 1) ||
+  (expression.kind === "Apply" &&
+    expression.args.length === 2 &&
+    FOLDED_OPERATORS.some((operator) => isBuiltin(program, frame, expression.operator, operator)));
+
+// Folding evaluates at compile time what TLC evaluates only when a state reaches it, so it takes only work bounded by small constant sets.
+const isCheapFold = (program: Program, expression: Expression, frame: Frame) => {
+  if (expression.kind === "SetEnumeration") {
+    return expression.elements.every((element) => isCheapConstant(program, element, frame));
+  }
+  if (expression.kind === "Apply") {
+    return expression.args.every(
+      (operand) => getCheapSize(program, operand, frame) <= MAXIMUM_TABLE,
+    );
+  }
+  if (
+    expression.kind !== "FunctionConstruction" &&
+    expression.kind !== "SetMap" &&
+    expression.kind !== "SetFilter"
+  ) {
+    return false;
+  }
+  const bounds = expression.kind === "SetFilter" ? [expression.bound] : expression.bounds;
+  let size = 1;
+  for (const bound of bounds) size *= getCheapSize(program, bound.set, frame);
+  const body =
+    expression.kind === "SetFilter"
+      ? expression.predicate
+      : expression.kind === "SetMap"
+        ? expression.expression
+        : expression.body;
+  return (
+    size <= MAXIMUM_TABLE && isCheapConstant(program, body, frame, new Set(getBoundNames(bounds)))
+  );
+};
+
+const foldConstant = (program: Program, expression: Expression, frame: Frame) => {
+  if (
+    isExpressionImpure([expression], program.environment, "reevaluated") ||
+    isExpressionImpure([expression], program.environment, "replayed")
+  ) {
+    return undefined;
+  }
+  try {
+    if (!isCheapFold(program, expression, frame)) return undefined;
+    const value = evaluateConstant(program, expression, frame.scope);
+    return isTableValue(value) ? compileConstant(program, value) : undefined;
+  } catch (error) {
+    if (error instanceof TlaError) return undefined;
+    throw error;
+  }
+};
+
 interface Frame {
   scope: TierScope;
   primed: (string | undefined)[];
@@ -1655,6 +1754,13 @@ interface Frame {
   substitutions?: ReadonlyMap<Expression, Binding>;
   stateFunctions?: StateFunctionBindings[];
   isInit?: boolean;
+  loop?: Loop;
+}
+
+interface Loop {
+  outer: ReadonlySet<Binding>;
+  names: LazyDefinition[];
+  parent: Loop | undefined;
 }
 
 interface SetLoop {
@@ -1706,6 +1812,12 @@ const getDeclarations = (definitions: LazyDefinition[]) =>
   definitions
     .map((item) => `let ${item.name}; const ${item.name}f = () => ${item.value.emit()};`)
     .join(" ");
+
+const getDeclarationHeader = (program: Program, definitions: LazyDefinition[]) => {
+  if (definitions.length === 0) return "";
+  const pass = getName(program, "o");
+  return `for (let ${definitions.map((item) => `${item.name}, ${item.name}f = () => ${item.value.emit()}`).join(", ")}, ${pass} = true; ${pass}; ${pass} = false) `;
+};
 
 const isBuiltin = (program: Program, frame: Frame, operator: string, name: string) =>
   getBuiltinName(operator, program.environment) === name && !frame.scope.has(operator);
@@ -1810,7 +1922,11 @@ const compileRecursion = (
   );
   const body = inline(program, definition, () =>
     expectType(
-      compileValue(program, definition.body, { ...frame, scope: bodyScope }),
+      compileValue(program, definition.body, {
+        ...frame,
+        scope: bodyScope,
+        loop: isHoisted ? undefined : frame.loop,
+      }),
       recursion.result,
     ),
   );
@@ -2202,7 +2318,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
       const bound = shared.bindings.get(definition);
       if (bound) return bound;
       const value = inline(program, definition, () =>
-        compileValue(program, definition.body, { ...frame, scope: new Map() }),
+        compileValue(program, definition.body, { ...frame, scope: new Map(), loop: undefined }),
       );
       const innerName = getName(program, "l");
       shared.names.push({ name: innerName, value });
@@ -2452,12 +2568,19 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
   const table =
     setExpression.kind === "Apply" ? compileTable(program, setExpression, frame) : undefined;
   if (table) return getSetBound(program, table, true);
+  const names: LazyDefinition[] = [];
   const expansion =
-    setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame) : undefined;
+    setExpression.kind === "Apply" ? getExpansion(program, setExpression, frame, names) : undefined;
   if (expansion) {
-    return inline(program, expansion.definition, () =>
+    const loop = inline(program, expansion.definition, () =>
       compileBound(program, expansion.definition.body, { ...frame, scope: expansion.scope }),
     );
+    return names.length === 0
+      ? loop
+      : {
+          ...loop,
+          header: (name) => `${getDeclarationHeader(program, names)}${loop.header(name)}`,
+        };
   }
   // TLC enumerates a set of records with its fields in TLC's order of names, the last one varying fastest.
   if (setExpression.kind === "RecordSet") {
@@ -2595,7 +2718,101 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
       isBounded: false,
     };
   }
-  return getSetBound(program, compileValue(program, setExpression, frame), true);
+  const target = getInvariantLoop(program, setExpression, frame);
+  if (!target) return getSetBound(program, compileValue(program, setExpression, frame), true);
+  const value = compileValue(program, setExpression, {
+    ...frame,
+    scope: getByNameScope(frame.scope, target.outer, new Map()),
+    loop: target.parent,
+  });
+  const name = getName(program, "l");
+  target.names.push({ name, value });
+  return getSetBound(program, { type: value.type, emit: () => getLazyCode(name) }, true);
+};
+
+const getInvariantLoop = (program: Program, expression: Expression, frame: Frame) => {
+  if (
+    expression.kind === "FunctionApplication" ||
+    expression.kind === "FieldAccess" ||
+    (expression.kind === "Identifier" && frame.scope.get(expression.name)?.kind !== "Operator") ||
+    frame.isEnumerated ||
+    frame.isInit ||
+    frame.isNext ||
+    frame.isCompiledTwice ||
+    (frame.substitutions?.size ?? 0) > 0
+  ) {
+    return undefined;
+  }
+  let target: Loop | undefined;
+  for (
+    let loop = frame.loop;
+    loop && isLoopInvariant(program, expression, frame.scope, loop.outer, new Set());
+    loop = loop.parent
+  ) {
+    target = loop;
+  }
+  return target;
+};
+
+const isLoopInvariant = (
+  program: Program,
+  expression: Expression,
+  scope: TierScope,
+  outer: ReadonlySet<Binding>,
+  visited: Set<Binding>,
+): boolean => {
+  const visit = (inner: Expression): boolean => {
+    if (inner.kind === "ExceptAt" || inner.kind === "Subexpression" || inner.kind === "Selection") {
+      return false;
+    }
+    const name = getReferencedName(inner);
+    const binding = name === undefined ? undefined : scope.get(name);
+    if (
+      binding &&
+      !visited.has(binding) &&
+      (binding.kind === "Operator" || (!outer.has(binding) && binding.constant === undefined))
+    ) {
+      visited.add(binding);
+      const source = binding.kind === "Operator" ? binding : binding.source;
+      if (
+        !source ||
+        !isLoopInvariant(program, source.definition.body, source.scope, outer, visited)
+      ) {
+        return false;
+      }
+    }
+    return getChildren(inner).every(visit);
+  };
+  return (
+    visit(expression) &&
+    !isExpressionImpure([expression], program.environment, "reevaluated") &&
+    !isAction(program, expression, scope)
+  );
+};
+
+const getByNameScope = (
+  scope: TierScope,
+  outer: ReadonlySet<Binding>,
+  converted: Map<TierScope, TierScope>,
+): TierScope => {
+  const known = converted.get(scope);
+  if (known) return known;
+  const result = new Map<string, Binding>();
+  converted.set(scope, result);
+  for (const [name, binding] of scope) {
+    const source = binding.kind === "Operator" ? binding : binding.source;
+    result.set(
+      name,
+      outer.has(binding) || !source || (binding.kind === "Code" && binding.constant !== undefined)
+        ? binding
+        : {
+            kind: "Operator",
+            definition: source.definition,
+            scope: getByNameScope(source.scope, outer, converted),
+          },
+    );
+  }
+  return result;
 };
 
 const getIndexedLoop = (program: Program, name: string, array: string) => {
@@ -2769,9 +2986,10 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     });
     return bindPattern(program, current, pattern.names, element, loop.element, name);
   }, frame.scope);
+  const loop: Loop = { outer: new Set(frame.scope.values()), names: [], parent: frame.loop };
   const getHeaders = () =>
-    (isFirstFastest ? loops.toReversed() : loops).map((loop) => loop.header(loop.name)).join(" ");
-  return { scope, loops, getHeaders };
+    `${getDeclarationHeader(program, loop.names)}${(isFirstFastest ? loops.toReversed() : loops).map((inner) => inner.header(inner.name)).join(" ")}`;
+  return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
 const bindPattern = (
@@ -2801,9 +3019,7 @@ const compileQuantifier = (
   frame: Frame,
 ): Compiled => {
   const bounds = compileBounds(program, expression.bounds, frame);
-  const body = expectBool(
-    compileValue(program, expression.body, { ...frame, scope: bounds.scope }),
-  );
+  const body = expectBool(compileValue(program, expression.body, bounds.frame));
   const isForall = expression.kind === "Forall";
   return {
     type: createBool(),
@@ -3812,10 +4028,17 @@ const guessFunction = (program: Program, type: Type) => {
   unify(type, createMap());
 };
 
+const isInDomain = (type: FnType, domain: Value | undefined) => {
+  if (domain === undefined || getSize(domain) > type.domain.length) return false;
+  const keys = new Set(type.domain);
+  return getElements(domain).every((element) => keys.has(element));
+};
+
 const compileApplication = (
   program: Program,
   functionCode: Compiled,
   argument: Compiled,
+  domain?: Value,
 ): Compiled => {
   const type = resolveType(functionCode.type);
   if (type.kind === "Tup") {
@@ -3832,9 +4055,11 @@ const compileApplication = (
       type: type.range,
       emit: () => {
         const map = getMap(type);
-        return map
-          ? getLookupCode(program, map, functionCode.emit(), argument.emit())
-          : `H.at(${functionCode.emit()}, ${getIndexCode(program, type, argument.emit())})`;
+        if (map) return getLookupCode(program, map, functionCode.emit(), argument.emit());
+        const index = getIndexCode(program, type, argument.emit());
+        return isInDomain(type, domain)
+          ? `(${functionCode.emit()})[${index}]`
+          : `((${functionCode.emit()})[${index}] ?? H.deopt())`;
       },
     };
   }
@@ -3846,7 +4071,7 @@ const compileApplication = (
         const map = getMap(type);
         return map
           ? getLookupCode(program, map, functionCode.emit(), argument.emit())
-          : `H.at(${functionCode.emit()}, (${argument.emit()}) - 1)`;
+          : `((${functionCode.emit()})[(${argument.emit()}) - 1] ?? H.deopt())`;
       },
     };
   }
@@ -4626,7 +4851,7 @@ const compileBuiltin = (
       unify(operand.type, { kind: "Seq", element: sequence });
       return {
         type: sequence,
-        emit: () => `H.at(${readSequence(program, operand.type, operand.emit())}, 0)`,
+        emit: () => `((${readSequence(program, operand.type, operand.emit())})[0] ?? H.deopt())`,
       };
     }
     if (operator === "Tail") {
@@ -4684,6 +4909,10 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
   }
   const bodyValue = program.environment.bodyValues.get(expression);
   if (bodyValue !== undefined) return compileConstant(program, bodyValue);
+  const folded = isFoldedKind(program, expression, frame)
+    ? foldConstant(program, expression, frame)
+    : undefined;
+  if (folded) return folded;
   switch (expression.kind) {
     case "Selection":
       return compileValue(program, expression.expression, frame);
@@ -4816,9 +5045,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         [{ pattern: expression.pattern, set: expression.set }],
         frame,
       );
-      const predicate = expectBool(
-        compileValue(program, expression.body, { ...frame, scope: bounds.scope }),
-      );
+      const predicate = expectBool(compileValue(program, expression.body, bounds.frame));
       const stop = isUniformPredicate(expression.pattern, expression.body, program.environment)
         ? " else return H.deopt();"
         : "";
@@ -4843,19 +5070,19 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
               ? "0"
               : `(${elements.map((inner) => `H.bit(${inner.emit()})`).join(" | ")})`;
           }
-          const items = `[${elements.map((inner) => inner.emit()).join(", ")}]`;
-          return elements.length < 2
-            ? items
-            : `H.normalize(${getComparerCode(program, element)}, ${items})`;
+          const items = elements.map((inner) => inner.emit()).join(", ");
+          if (elements.length < 2) return `[${items}]`;
+          const comparer = getComparerCode(program, element);
+          return elements.length === 2
+            ? `H.pair(${comparer}, ${items})`
+            : `H.normalize(${comparer}, [${items}])`;
         },
       };
     }
     case "SetFilter": {
       const bounds = compileBounds(program, [expression.bound], frame);
       const loop = bounds.loops[0];
-      const predicate = expectBool(
-        compileValue(program, expression.predicate, { ...frame, scope: bounds.scope }),
-      );
+      const predicate = expectBool(compileValue(program, expression.predicate, bounds.frame));
       const result = getName(program, "r");
       const stop = isUniformPredicate(
         expression.bound.pattern,
@@ -4875,10 +5102,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     case "SetMap": {
       const bounds = compileBounds(program, expression.bounds, frame);
-      const element = compileValue(program, expression.expression, {
-        ...frame,
-        scope: bounds.scope,
-      });
+      const element = compileValue(program, expression.expression, bounds.frame);
       const result = getName(program, "r");
       const isBounded = bounds.loops.length === 1 && bounds.loops[0].isBounded;
       const type: SetType = { kind: "Set", element: element.type };
@@ -5022,14 +5246,17 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           emit: () =>
             isPresent()
               ? `(${target.emit()})[${index - 1}]`
-              : `H.at(${readSequence(program, target.type, target.emit())}, ${index - 1})`,
+              : `((${readSequence(program, target.type, target.emit())})[${index - 1}] ?? H.deopt())`,
           isInfallible: () => isPresent() && isInfallible(target),
         };
       }
+      const argument = getArgument(expression.args, expression.location);
+      const binding = argument.kind === "Identifier" ? frame.scope.get(argument.name) : undefined;
       return compileApplication(
         program,
         target,
-        compileValue(program, getArgument(expression.args, expression.location), frame),
+        compileValue(program, argument, frame),
+        binding?.kind === "Code" ? binding.domain : undefined,
       );
     }
     case "FunctionConstruction": {
@@ -5642,25 +5869,33 @@ interface Pending {
   expression: Expression;
   scope: TierScope;
   inlining: Definition[];
+  variables?: string[];
+  stateFunctions?: StateFunctionBindings[];
 }
 
 type StepMode = "Next" | "Enabled" | "Init";
 
 const getStepFrame = (
   program: Program,
-  scope: TierScope,
+  item: Pending,
   primed: (string | undefined)[],
   mode: StepMode,
 ): Frame =>
   mode === "Init"
     ? {
-        scope,
+        scope: item.scope,
         primed: primed.map(() => undefined),
         variables: primed.map((code) => code ?? UNASSIGNED_CODE),
         isNext: false,
         isInit: true,
       }
-    : { scope, primed, variables: getVariableCodes(program), isNext: false };
+    : {
+        scope: item.scope,
+        primed,
+        variables: item.variables ?? getVariableCodes(program),
+        isNext: false,
+        stateFunctions: item.stateFunctions,
+      };
 
 // TLC finds an action enabled where its conjuncts hold, whatever variables it leaves unassigned.
 const compileStep = (
@@ -5692,10 +5927,9 @@ const compileStep = (
     primed.every((code) => code !== undefined)
   ) {
     const guards = pending.map((item) => {
+      const frame = getStepFrame(program, item, primed, mode);
       if (item.expression.kind !== "Unchanged") {
-        return expectBool(
-          compileValue(program, item.expression, getStepFrame(program, item.scope, primed, mode)),
-        );
+        return expectBool(compileValue(program, item.expression, frame));
       }
       if (mode === "Init") throw UNSUPPORTED;
       const indexes = getProjectedVariables(program, item.expression.expression, item.scope);
@@ -5703,7 +5937,12 @@ const compileStep = (
         type: createBool(),
         emit: () => {
           const checks = indexes.map((index) =>
-            getSameCode(program, getVariableType(program, index), `${primed[index]}`, `v${index}`),
+            getSameCode(
+              program,
+              getVariableType(program, index),
+              `${primed[index]}`,
+              frame.variables[index],
+            ),
           );
           return checks.length === 0 ? "true" : `(${checks.join(" && ")} || H.deopt())`;
         },
@@ -5714,11 +5953,20 @@ const compileStep = (
   }
   const [first, ...rest] = pending;
   const expression = first.expression;
-  const frame = getStepFrame(program, first.scope, primed, mode);
+  const frame = getStepFrame(program, first, primed, mode);
   const continueWith = (scope: TierScope, expressions: Expression[], inlining = first.inlining) =>
     compileStep(
       program,
-      [...expressions.map((inner) => ({ expression: inner, scope, inlining })), ...rest],
+      [
+        ...expressions.map((inner) => ({
+          expression: inner,
+          scope,
+          inlining,
+          variables: first.variables,
+          stateFunctions: first.stateFunctions,
+        })),
+        ...rest,
+      ],
       primed,
       mode,
     );
@@ -5868,6 +6116,30 @@ const compileStep = (
         return continueInto(expansion.definition, expansion.definition.body, expansion.scope);
       }
       const args = expression.args;
+      if (expression.operator === "\\cdot" && args.length === 2) {
+        if (mode !== "Next" || !isActionCompositionEnabled(program.environment.runtime)) {
+          throw UNSUPPORTED;
+        }
+        const steps = compileStep(
+          program,
+          [{ ...first, expression: args[0] }],
+          primed.map((code, index) => (code === undefined ? undefined : frame.variables[index])),
+          mode,
+        );
+        const intermediates = getName(program, "s");
+        const position = getName(program, "i");
+        const intermediate = getName(program, "t");
+        const variables = program.variableTypes.map(() => getName(program, "n"));
+        const composed = compileStep(
+          program,
+          [{ ...first, expression: args[1], variables }, ...rest],
+          primed,
+          mode,
+        );
+        const reads = variables.map((name, index) => `${name} = ${intermediate}[${index}]`);
+        return () =>
+          `{ const ${intermediates} = []; { const emit = (successor) => { ${intermediates}.push(successor); }; ${steps()} } G[0] += ${intermediates}.length; for (let ${position} = 0; ${position} < ${intermediates}.length; ${position}++) { const ${intermediate} = ${intermediates}[${position}]; const ${reads.join(", ")}; ${composed()} } }`;
+      }
       // TLC runs the right side of A => B as an action where A holds.
       if (
         expression.operator === "=>" &&
@@ -5904,7 +6176,7 @@ const compileStep = (
         return { index: entry[0], name: getName(program, "n"), value };
       });
       const getCurrent = (index: number) =>
-        values.find((value) => value.index === index)?.name ?? `v${index}`;
+        values.find((value) => value.index === index)?.name ?? frame.variables[index];
       const assigned = primed.map((code, index) =>
         indexes.includes(index) && code === undefined ? getCurrent(index) : code,
       );
@@ -6118,10 +6390,8 @@ const getSubSeqLength = (target: Plain[], start: number, end: number) => {
   return end - start + 1;
 };
 
-const checkInteger = (value: number) => {
-  if (value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER) throw DEOPT;
-  return value;
-};
+const checkInteger = (value: number) =>
+  value > MAXIMUM_INTEGER || value < MINIMUM_INTEGER ? HELPERS.deopt() : value;
 
 interface Words {
   data: Int32Array;
@@ -6496,10 +6766,13 @@ const getSelections = (count: number) => {
   return selections;
 };
 
-const getBits = (mask: number) =>
-  Array.from({ length: MASK_BITS }, (_value, bit) => bit).filter(
-    (bit) => (mask & (1 << bit)) !== 0,
-  );
+const getBits = (mask: number) => {
+  const bits: number[] = [];
+  for (let bit = 0; bit < MASK_BITS; bit++) {
+    if ((mask & (1 << bit)) !== 0) bits.push(bit);
+  }
+  return bits;
+};
 
 const advanceOdometer = (positions: number[], base: number) => {
   for (let index = positions.length - 1; index >= 0; index--) {
@@ -6753,17 +7026,11 @@ const HELPERS = {
     }
     return true;
   },
+  // V8 runs the code it inlines a small helper into slower when the helper throws than when it calls deopt.
   deopt: (): never => {
     throw DEOPT;
   },
-  at: (target: Plain[], position: number) => {
-    if (position >= 0 && position < target.length) return target[position];
-    throw DEOPT;
-  },
-  tail: (target: Plain[]) => {
-    if (target.length === 0) throw DEOPT;
-    return target.slice(1);
-  },
+  tail: (target: Plain[]) => (target.length === 0 ? HELPERS.deopt() : target.slice(1)),
   subSeq: (target: Plain[], start: number, end: number) =>
     target.slice(start - 1, start - 1 + getSubSeqLength(target, start, end)),
   sameSubSeqs: (
@@ -6812,14 +7079,8 @@ const HELPERS = {
   has: (mask: number, element: number) =>
     element >= 0 && element < MASK_BITS && ((mask >>> element) & 1) !== 0,
   count: countBits,
-  int: (value: number) => {
-    if (value < ATOM_BASE) return value;
-    throw DEOPT;
-  },
-  bool: (value: Plain) => {
-    if (typeof value === "boolean") return value;
-    throw DEOPT;
-  },
+  int: (value: number) => (value < ATOM_BASE ? value : HELPERS.deopt()),
+  bool: (value: Plain) => (typeof value === "boolean" ? value : HELPERS.deopt()),
   // TLC orders a model value before any other value.
   compareMixed: (ranks: Int32Array, left: number, right: number) => {
     const isLeftAtom = left >= ATOM_BASE;
@@ -6863,11 +7124,25 @@ const HELPERS = {
     if (right !== 0) return checkInteger(Math.floor(left / right));
     throw DEOPT;
   },
+  pair: (compare: Comparer, left: Plain, right: Plain) => {
+    const comparison = compare(right, left);
+    return comparison === 0 ? [left] : comparison > 0 ? [left, right] : [right, left];
+  },
   normalize: (compare: Comparer, items: Plain[]) => {
     if (items.length > getMaximumSetSize()) throw DEOPT;
     if (items.length > MAXIMUM_INSERTION_SORT) {
+      let ascending = 1;
+      while (ascending < items.length && compare(items[ascending - 1], items[ascending]) < 0) {
+        ascending++;
+      }
+      if (ascending === items.length) return items;
       items.sort(compare);
-      return items.filter((item, index) => index === 0 || compare(items[index - 1], item) !== 0);
+      let kept = 1;
+      for (let index = 1; index < items.length; index++) {
+        if (compare(items[index - 1], items[index]) !== 0) items[kept++] = items[index];
+      }
+      items.length = kept;
+      return items;
     }
     let size = 0;
     for (let index = 0; index < items.length; index++) {
@@ -7681,6 +7956,8 @@ interface CompiledSpec {
   liveStep: (state: Plain[], next: Plain[], results: Int8Array) => void;
   liveChanges: ((state: Plain[], next: Plain[]) => boolean)[];
   taken: Int32Array;
+  // TLC counts the states that the first action of A \cdot B reaches as generated.
+  composed: Int32Array;
   constraints: ((state: Plain[], parent?: Plain[]) => boolean)[];
   actionConstraints: ((state: Plain[], next: Plain[]) => boolean)[];
   encode: (state: Plain[], arena: Arena) => void;
@@ -7904,6 +8181,11 @@ const compileSpec = (
 ): CompiledSpec => {
   const unprimed = program.variableTypes.map(() => undefined);
   const init = program.plains.isInitCompiled ? compileInit(program, check, unprimed) : undefined;
+  const nextFunctions: StateFunctionBindings = {
+    variables: getVariableCodes(program),
+    names: [],
+    bindings: new Map(),
+  };
   const next = (actions ?? [{ expression: check.next, scope: check.scope }]).map((action) =>
     compileStep(
       program,
@@ -7912,6 +8194,7 @@ const compileSpec = (
           expression: action.expression,
           scope: getCheckScope(program, action.scope),
           inlining: [],
+          stateFunctions: [nextFunctions],
         },
       ],
       unprimed,
@@ -8255,7 +8538,8 @@ const compileSpec = (
       }
       n = W.start + m;`;
   const initCode = init?.();
-  const nextCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
+  const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveStep = getName(program, "s");
@@ -8297,6 +8581,7 @@ const compileSpec = (
   const O = new Int32Array(${2 * program.variableTypes.length});
   const N = new Int32Array(${program.variableTypes.length});
   const C = new Int32Array(1);
+  const G = new Int32Array(1);
   let ${smallest.join(", ")}, ${pending.join(", ")};
   const X = new Int32Array(${program.variableTypes.length + 1});
   const T = new Int32Array(Q.length);
@@ -8314,6 +8599,7 @@ const compileSpec = (
     liveStep: ${liveStep},
     liveChanges: [${liveChangeCodes.join(", ")}],
     taken: C,
+    composed: G,
     constraints: [${constraintCodes.join(", ")}],
     actionConstraints: [${actionConstraintCodes.join(", ")}],
     encode: (state, arena) => {
@@ -8754,7 +9040,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     return true;
   };
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
-  const violations: { state: Plain[]; queued: number }[] = [];
+  const violations: { state: Plain[]; queued: number; composed: number }[] = [];
   const grow = () => {
     const old = table.slots;
     table.slots = new Int32Array(old.length * 2);
@@ -9005,7 +9291,13 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     const isViolated =
       ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
-    if (isViolated) violations.push({ state: successor, queued: distinct - expanding.index - 1 });
+    if (isViolated) {
+      violations.push({
+        state: successor,
+        queued: distinct - expanding.index - 1,
+        composed: compiled.composed[0],
+      });
+    }
     if (live && index !== -1) liveSuccessors.push({ index, state: successor });
   };
   const isPlainState = (plain: Plain[], values: Value[]) =>
@@ -9063,6 +9355,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
     expansion.newStates = 0;
     liveSuccessors.length = 0;
     enabled.fill(0);
+    compiled.composed[0] = 0;
     compiled.next(state, onSuccessor);
     const isPeriodic = check.livenessCheck === "default";
     if (violations.length > 0) {
@@ -9072,6 +9365,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       ) {
         throw DEOPT;
       }
+      statistics.generated += violations[0].composed;
       return getResult(violations[0].queued, {
         deadlock: undefined,
         violation: getTypedPath([
@@ -9082,6 +9376,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       });
     }
     const isDeadlocked = expansion.successors === 0 && check.isDeadlockChecked;
+    if (!isDeadlocked) statistics.generated += compiled.composed[0];
     if (isDeadlocked && isPeriodic && live?.findViolation()) throw DEOPT;
     isTaken = isTakingSteps;
     const isLiveViolated = live?.addState(index, state, liveSuccessors);

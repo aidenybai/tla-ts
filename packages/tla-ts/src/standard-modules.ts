@@ -56,7 +56,7 @@ import {
   getSortedDifference,
   formatValue,
   getCardinality,
-  getDomain,
+  getDomainLikeTlc,
   getFunctionClass,
   getSortedIntersection,
   hasTypedModelValues,
@@ -306,7 +306,7 @@ export const CORE_OPERATORS: Builtin[] = [
     if (!isFunctionValue(value)) {
       throw new TlaEvaluationError(`DOMAIN expects a function but received ${formatValue(value)}`);
     }
-    return getDomain(value);
+    return getDomainLikeTlc(value);
   }),
 ];
 
@@ -625,8 +625,14 @@ export const getJavaOverrides = (
   evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
   getVariableNames: () => string[],
   overriddenModules: ReadonlySet<string> | undefined,
+  environmentVariables: ReadonlyMap<string, string>,
 ) => {
-  const community = overriddenModules?.has(name) ? getCommunityOverrides(name, files) : undefined;
+  const community = overriddenModules?.has(name)
+    ? getCommunityOverrides(name, files, environmentVariables)
+    : undefined;
+  if (name === "IOUtils") {
+    return [...createIoUtilsOperators(files, evaluateReplaced), ...(community ?? [])];
+  }
   if (community) return community;
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
   if (name === "ESCanonical") return JS_TLA_CANONICAL_OPERATORS;
@@ -643,7 +649,6 @@ export const getJavaOverrides = (
       ),
     ];
   }
-  if (name === "IOUtils") return createIoUtilsOperators(files, evaluateReplaced);
   if (name === "_TLCTrace") {
     return [...createTlcTraceOperators(files, getVariableNames), createTraceStateOperator(runtime)];
   }

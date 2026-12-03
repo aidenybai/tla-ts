@@ -43,7 +43,7 @@ export const PlaygroundSource = () => {
   const isArrowsShown = usePlaygroundView((view) => view.isArrowsShown);
   const steps = useSearchPath(
     playground.result?.search,
-    usePlaygroundView((view) => view.hoveredStateId),
+    usePlaygroundView((view) => (view.mode === "code" ? view.hoveredStateId : undefined)),
   );
   const focusedNames = useMemo(() => steps.flatMap(getStateNames), [steps]);
   return (
@@ -73,7 +73,7 @@ export const PlaygroundOutput = () => {
   const search = playground.result?.search;
   const steps = useSearchPath(
     search,
-    usePlaygroundView((view) => view.hoveredStateId),
+    usePlaygroundView((view) => (view.mode === "code" ? view.hoveredStateId : undefined)),
   );
   const virtualizer = useVirtualizer({
     count: playground.outputRows.length,

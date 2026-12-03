@@ -150,7 +150,9 @@ export const useTokenMorph = (
     };
     if (before === undefined || before.code === code) return;
 
-    const isReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isReduced =
+      matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      Math.abs(container.getBoundingClientRect().width - container.offsetWidth) > 1;
     const matches = getMatches(getMatchTexts(before.tokens), getMatchTexts(tokens));
     for (let index = 0; index < tokens.length; index++) {
       const token = tokens[index];

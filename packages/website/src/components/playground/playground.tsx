@@ -14,6 +14,7 @@ import {
   PlaygroundPanes,
   PlaygroundSource,
 } from "./playground-panes";
+import { PlaygroundChart, PlaygroundCode } from "./playground-chart";
 import { PlaygroundResult } from "./playground-result";
 
 const SHARED_SCRIPT = `if (/[#&](file|code)=/.test(location.hash)) document.documentElement.dataset.shared = "";`;
@@ -56,6 +57,8 @@ export const Playground = {
   Run: PlaygroundRun,
   Workspace: PlaygroundWorkspace,
   Result: PlaygroundResult,
+  Code: PlaygroundCode,
+  Chart: PlaygroundChart,
   Arrows: PlaygroundArrows,
   Panes: PlaygroundPanes,
   Source: PlaygroundSource,

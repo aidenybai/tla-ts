@@ -22,6 +22,7 @@ import {
   bindValue,
   compileArgumentScope,
   evaluate,
+  expectBooleanBody,
   forEachBinding,
   forEachBoundElement,
   getBodyLiteral,
@@ -42,6 +43,7 @@ import {
   getUnassignedVariables,
   getUnchangedVariables,
   getZeroArityBody,
+  isActionCompositionEnabled,
   isUnchangedState,
   lookupScope,
   mapBoundSets,
@@ -111,6 +113,7 @@ interface Run {
   generator: SuccessorGenerator | undefined;
   successors: number;
   onUnsatisfied?: (state: Value[], conjunct: Expression) => void;
+  onGenerated?: (count: number) => void;
   initPredicates: ReadonlyMap<Expression, Expression> | undefined;
 }
 
@@ -1490,6 +1493,9 @@ const compileAction = (
           return compileDynamicAssignment(expression, isInit);
         }
       }
+      if (!isInit && expression.operator === "\\cdot" && args.length === 2) {
+        return compileComposition(expression, environment);
+      }
       if (expression.operator === "=>") {
         const right = getChildRunner(args[1]);
         return (run, scope, partial, action, isFixed, onComplete) => {
@@ -1513,6 +1519,83 @@ const compileAction = (
 
 const getEmptyState = (environment: Environment): State =>
   environment.variables.map((): Value | undefined => undefined);
+
+const getComposedStates = (
+  first: Runner,
+  scope: Scope | undefined,
+  state: State | undefined,
+  partial: State,
+  environment: Environment,
+) => {
+  const run: Run = {
+    environment,
+    isInit: false,
+    isEnabled: false,
+    current: state,
+    isStopped: false,
+    generator: undefined,
+    successors: 0,
+    initPredicates: undefined,
+  };
+  const states: State[] = [];
+  environment.runtime.runWithEvalControl("Clear", () =>
+    first(run, scope, partial, undefined, false, (next) => {
+      states.push(next);
+    }),
+  );
+  return states;
+};
+
+const compileComposition = (
+  expression: Expression & { kind: "Apply" },
+  environment: Environment,
+): Runner => {
+  const guard = compileGuard(expression);
+  const first = getRunner(expression.args[0], environment, false);
+  const second = getRunner(expression.args[1], environment, false);
+  return (run, scope, partial, action, isFixed, onComplete) => {
+    if (!isActionCompositionEnabled(environment.runtime)) {
+      guard(run, scope, partial, action, isFixed, onComplete);
+      return;
+    }
+    const state = run.current;
+    const intermediates = getComposedStates(
+      first,
+      scope,
+      state,
+      partial.map((value, index) => (value === undefined ? undefined : state?.[index])),
+      environment,
+    );
+    // Deviation from TLC: Worker finds no deadlock where only A takes a step, since it counts the intermediate states as generated.
+    if (!run.isEnabled) run.onGenerated?.(intermediates.length);
+    for (let index = 0; index < intermediates.length && !run.isStopped; index++) {
+      const intermediate = intermediates[index];
+      run.current = intermediate;
+      second(run, scope, partial, action, isFixed, (next) => {
+        // Deviation from TLC: Tool#getNextStates checks the action items after A \cdot B in both s -A-> t and t -B-> u, where tla-ts checks them in s -> u.
+        run.current = state;
+        onComplete(next, action);
+        run.current = intermediate;
+      });
+    }
+    run.current = state;
+  };
+};
+
+export const holdsComposition = (first: Expression, second: Expression, context: Context) => {
+  const environment = context.environment;
+  const intermediates = getComposedStates(
+    getRunner(first, environment, false),
+    context.scope,
+    context.state,
+    getEmptyState(environment),
+    environment,
+  );
+  // Deviation from TLC: Tool#eval casts the value of B to a BoolValue, and the ClassCastException crashes TLC.
+  return intermediates.some((intermediate) =>
+    expectBooleanBody(evaluate(second, { ...context, state: intermediate }), second),
+  );
+};
 
 export const isComplete = (partial: State): partial is Value[] => {
   for (let index = 0; index < partial.length; index++) {
@@ -1642,6 +1725,7 @@ export const forEachSuccessor = (
   onUnsatisfied?: Run["onUnsatisfied"],
   onIncomplete?: (state: State, action: string | undefined) => void,
   action?: string,
+  onGenerated?: Run["onGenerated"],
 ) => {
   const run: Run = {
     environment,
@@ -1652,6 +1736,7 @@ export const forEachSuccessor = (
     generator,
     successors: 0,
     onUnsatisfied,
+    onGenerated,
     initPredicates: undefined,
   };
   getRunner(expression, environment, false)(

@@ -116,7 +116,7 @@ import {
   drainChargedSet,
   formatValue,
   getCardinality,
-  getDomain,
+  getDomainLikeTlc,
   getFunctionDomain,
   getIntervalElements,
   getIntervalSize,
@@ -272,6 +272,7 @@ interface ExpressionCompiler {
     environment: Environment,
   ) => OperatorCode["strict"] | undefined;
   compileEnabled: (action: Expression) => Evaluator;
+  holdsComposition: (first: Expression, second: Expression, context: Context) => boolean;
 }
 
 export interface Environment {
@@ -495,7 +496,7 @@ export const getDomainOperator = (expression: Expression) => (value: Value) => {
       `Attempted to apply the operator DOMAIN to a non-function\n(${getKindString(value)})\n${describeRange(expression)}`,
     );
   }
-  return getDomain(value);
+  return getDomainLikeTlc(value);
 };
 
 export const getSubsetOperator =
@@ -668,6 +669,9 @@ export const expectBooleanBody = (value: Value, expression: Expression) => {
   }
   return value;
 };
+
+export const isActionCompositionEnabled = (runtime: CheckerRuntime) =>
+  runtime.properties.get("tlc2.tool.impl.Tool.cdot")?.toLowerCase() === "true";
 
 export const getDefinition = (name: string, environment: Environment) =>
   environment.definitions.get(environment.substitutions.get(name) ?? name);
@@ -2504,7 +2508,9 @@ const traceEvaluator =
   };
 
 // TLC's value methods turn a RuntimeException or an OutOfMemoryError into a FingerprintException.
-const isFingerprintedError = (error: unknown): error is TlaEvaluationError | TlaOutOfMemoryError =>
+export const isFingerprintedError = (
+  error: unknown,
+): error is TlaEvaluationError | TlaOutOfMemoryError =>
   error instanceof TlaEvaluationError || error instanceof TlaOutOfMemoryError;
 
 export const freezeCallStack = (
@@ -3362,7 +3368,10 @@ const compileApply = (
   }
   if (global?.kind === "Builtin") return compileBuiltinCall(global, args, environment);
   if (expression.operator === "\\cdot" && args.length === 2) {
-    return () => {
+    return (context) => {
+      if (isActionCompositionEnabled(environment.runtime)) {
+        return environment.compiler.holdsComposition(args[0], args[1], context);
+      }
       throw new TlaEvaluationError(
         environment.runtime.version === "1.7.4"
           ? "The current version of TLC does not support action composition."

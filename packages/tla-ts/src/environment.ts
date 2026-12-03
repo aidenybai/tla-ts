@@ -111,7 +111,7 @@ import {
   STANDARD_DEPENDENCIES,
   STANDARD_EXTENDS,
 } from "./standard-modules";
-import { compileEnabled } from "./successors";
+import { compileEnabled, holdsComposition } from "./successors";
 import { getStandardModule, getStandardRange, STANDARD_LEVELS } from "./standard-definitions";
 import {
   createModuleSubexpressions,
@@ -174,6 +174,7 @@ interface EnvironmentOptions {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
   systemProperties?: ReadonlyMap<string, string>;
+  environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
   isCovered?: boolean;
   base?: EnvironmentBase;
@@ -902,6 +903,7 @@ export const createEnvironment = (
       evaluateReplaced,
       () => order.getDeclarationOrder("variable"),
       options.overriddenModules,
+      options.environmentVariables ?? new Map(),
     ) ?? []) {
       const symbol = linked.visible.get(operator.name);
       if (symbol?.kind !== "Definition") continue;
@@ -2538,7 +2540,7 @@ export const createEnvironment = (
   });
   const environment: Environment = {
     runtime,
-    compiler: { generateEvaluator, generateOperator, compileEnabled },
+    compiler: { generateEvaluator, generateOperator, compileEnabled, holdsComposition },
     definitions,
     theorems,
     rootKeys,

@@ -1,0 +1,150 @@
+import { spawnSync } from "node:child_process";
+import { appendFileSync } from "node:fs";
+
+const SUITE_DIRECTORY = "packages/conformance/test/";
+const IGNORED_PREFIXES = ["docs/", ".changeset/", "packages/website/", "packages/lint-plugin/"];
+const IGNORED_PATHS = new Set([
+  ".gitignore",
+  "LICENSE",
+  "vite.config.ts",
+  ".github/workflows/pkg-pr-new.yml",
+  ".github/workflows/publish.yml",
+]);
+const TEST_PREFIXES = [
+  "packages/tla-ts/tests/",
+  "packages/tla-ts/benchmarks/",
+  "packages/tla-ts/scripts/",
+  "packages/conformance/tests/",
+];
+const TLA_TS_HOST_PATHS = new Set([
+  "packages/conformance/baselines/tla-ts.json",
+  "packages/conformance/scripts/tla-ts-backend.ts",
+]);
+const RECORDING_SCRIPT = /^packages\/conformance\/scripts\/(generate|import-|record|coverage)/;
+
+interface Effects {
+  isTesting: boolean;
+  isConforming: boolean;
+  isRecording: boolean;
+}
+
+interface SuitePlan {
+  shards: number[];
+  filters: string;
+}
+
+const runGit = (args: string[]) => spawnSync("git", args, { encoding: "utf8" });
+
+const getLines = (text: string) => text.split("\n").filter(Boolean);
+
+const getChangedPaths = (base: string | undefined) => {
+  if (!base) return undefined;
+  if (runGit(["cat-file", "-e", `${base}^{commit}`]).status !== 0)
+    runGit(["fetch", "--quiet", "--depth=1", "origin", base]);
+  const diff = runGit(["diff", "--name-only", "--no-renames", base, "HEAD"]);
+  return diff.status === 0 ? getLines(diff.stdout) : undefined;
+};
+
+const getEffects = (path: string): Effects => {
+  if (
+    path.startsWith(SUITE_DIRECTORY) ||
+    path.endsWith(".md") ||
+    IGNORED_PATHS.has(path) ||
+    IGNORED_PREFIXES.some((prefix) => path.startsWith(prefix))
+  )
+    return { isTesting: false, isConforming: false, isRecording: false };
+  if (path === ".github/workflows/conformance-oracles.yml")
+    return { isTesting: false, isConforming: false, isRecording: true };
+  if (TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) || RECORDING_SCRIPT.test(path))
+    return { isTesting: true, isConforming: false, isRecording: false };
+  if (TLA_TS_HOST_PATHS.has(path))
+    return { isTesting: true, isConforming: true, isRecording: false };
+  if (path.startsWith("packages/conformance/") || path === "scripts/plan-ci.ts")
+    return { isTesting: true, isConforming: true, isRecording: true };
+  return { isTesting: true, isConforming: true, isRecording: false };
+};
+
+const countSuiteFiles = (directory: string) =>
+  getLines(
+    runGit(["ls-tree", "-r", "--name-only", "HEAD", "--", `${SUITE_DIRECTORY}${directory}/`])
+      .stdout,
+  ).length;
+
+const getSuitePlan = (
+  isFull: boolean,
+  directories: string[],
+  shardLimit: number,
+  filesPerShard: number,
+): SuitePlan => {
+  const fileCount = isFull
+    ? 0
+    : directories.reduce((total, directory) => total + countSuiteFiles(directory), 0);
+  const shardCount = isFull
+    ? shardLimit
+    : Math.min(shardLimit, Math.ceil(fileCount / filesPerShard));
+  return {
+    shards: [...Array(shardCount).keys()],
+    filters: isFull
+      ? ""
+      : directories.map((directory) => `conformance/test/${directory}/`).join(" "),
+  };
+};
+
+const changedPaths = getChangedPaths(process.argv[2]);
+const isFull = changedPaths === undefined;
+const effects = (changedPaths ?? []).map(getEffects);
+const suiteDirectories = [
+  ...new Set(
+    (changedPaths ?? [])
+      .filter((path) => path.startsWith(SUITE_DIRECTORY))
+      .map((path) => path.slice(SUITE_DIRECTORY.length, path.lastIndexOf("/")))
+      .filter(Boolean),
+  ),
+];
+const isTesting = isFull || effects.some((effect) => effect.isTesting);
+const isConforming = isFull || effects.some((effect) => effect.isConforming);
+const isRecording = isFull || effects.some((effect) => effect.isRecording);
+
+const plans = {
+  conformance: getSuitePlan(isConforming, suiteDirectories, 8, 4000),
+  tlc: getSuitePlan(
+    isRecording,
+    suiteDirectories.filter((directory) => directory.startsWith("tlc/")),
+    8,
+    1000,
+  ),
+  tlapm: getSuitePlan(
+    isRecording,
+    suiteDirectories.filter((directory) => directory.startsWith("tlapm/")),
+    2,
+    1000,
+  ),
+};
+
+const describePlan = (plan: SuitePlan) => {
+  if (plan.shards.length === 0) return "skip";
+  return `${plan.shards.length} ${plan.shards.length === 1 ? "shard" : "shards"}, ${plan.filters ? `only ${plan.filters}` : "every test"}`;
+};
+
+const summary = [
+  isFull
+    ? "No base commit to compare with, so CI runs everything."
+    : `${changedPaths.length} files changed since ${process.argv[2]}.`,
+  "",
+  `- unit tests: ${isTesting ? "run" : "skip"}`,
+  `- conformance: ${describePlan(plans.conformance)}`,
+  `- TLC recordings: ${describePlan(plans.tlc)}`,
+  `- tlapm recordings: ${describePlan(plans.tlapm)}`,
+].join("\n");
+console.log(summary);
+
+const outputs = [
+  `tests=${isTesting}`,
+  ...Object.entries(plans).flatMap((entry) => [
+    `${entry[0]}-shards=${JSON.stringify(entry[1].shards)}`,
+    `${entry[0]}-filters=${entry[1].filters}`,
+  ]),
+];
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${outputs.join("\n")}\n`);
+if (process.env.GITHUB_STEP_SUMMARY)
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## CI plan\n\n${summary}\n`);

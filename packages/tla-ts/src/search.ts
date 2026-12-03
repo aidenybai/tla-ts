@@ -161,6 +161,7 @@ export interface CliSettings {
   runtimeInvariants?: RuntimeInvariant[];
   errorCodes?: number[];
   systemProperties?: ReadonlyMap<string, string>;
+  environmentVariables?: ReadonlyMap<string, string>;
   // Whether SANY's checks accepted the spec, whose levels the check then doesn't check again.
   isSanyAccepted?: boolean;
   onFrontEnd?: (hasWarnings: boolean) => void;
@@ -941,6 +942,7 @@ export interface Search {
   getFingerprintState: (state: Value[], viewEnvironment?: Environment) => Value[];
   getViewState: (state: Value[]) => Value[];
   getViewFingerprint: (viewState: Value[]) => bigint;
+  toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
   getTlcOrder: () => number[];
   isSymmetric: boolean;
@@ -1166,6 +1168,7 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     systemProperties: options.systemProperties,
+    environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
     isCovered: options.coverage !== undefined,
     base: options.base?.environment,
@@ -1786,7 +1789,6 @@ export const createSearch = (
       : setViewText(record, () => getViewText(view.expression, state));
   };
   runtime.toRecord = toRecord;
-  // Deviation from TLC: StatePrinter fingerprints the alias it prints, so a VIEW that fails on the alias's values crashes TLC.
   const getStateRecord = (state: State) =>
     toRecord(state.map((value) => value ?? createModelValue("null")));
   const getAliasRecord = (
@@ -1967,6 +1969,10 @@ export const createSearch = (
         : getViewState(state, viewEnvironment),
     getViewState,
     getViewFingerprint,
+    toTlcFingerprint: (fingerprintState) =>
+      isFingerprintedLikeTlc
+        ? BigInt(String(fingerprintState[0]))
+        : getViewFingerprint(fingerprintState),
     findViolatedInvariant: (state, parent) => {
       const violated =
         coverage === undefined
