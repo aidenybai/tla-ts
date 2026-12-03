@@ -527,7 +527,7 @@ const searchStates = (
     config,
     options.onProgress,
     isTierBounded && options.coverage === undefined
-      ? (definition) => enumerateTypedFilter(specification.environment, definition)
+      ? (filter) => enumerateTypedFilter(specification.environment, filter)
       : undefined,
   );
   output.captureMessages(specification.environment.runtime, options.errorCodes);

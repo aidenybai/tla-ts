@@ -1283,13 +1283,15 @@ const evaluateAtStartup = (
     normalizeDeeply(startup);
     return startup;
   });
+  const body = definition.kind === "Operator" ? definition.body : undefined;
   if (
     enumerateCompiled &&
+    body?.kind === "SetFilter" &&
     typeof value === "object" &&
     value.kind === "FilteredSet" &&
     value.isPassObserved === undefined
   ) {
-    value.enumerateCompiled = () => enumerateCompiled(definition);
+    value.enumerateCompiled = () => enumerateCompiled(body);
   }
   markNormalized(value);
   environment.startupValues[definitionId] = value;
@@ -1316,7 +1318,7 @@ const getPendingDefinition = (entry: StartupDefinition, environment: Environment
     : undefined;
 };
 
-export type StartupEnumerator = (definition: Definition) => SetValue | undefined;
+export type StartupEnumerator = (filter: Expression) => SetValue | undefined;
 
 export const evaluateStartupDefinitions = (
   modules: StartupModule[],

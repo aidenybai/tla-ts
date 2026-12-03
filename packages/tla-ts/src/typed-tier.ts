@@ -8942,15 +8942,12 @@ export const holdsTypedAssumption = (environment: Environment, expression: Expre
 
 export const enumerateTypedFilter = (
   environment: Environment,
-  definition: Definition,
+  filter: Expression,
 ): SetValue | undefined => {
-  if (definition.kind !== "Operator" || !isCompiledConstant(environment, definition.body)) {
-    return undefined;
-  }
-  const body = definition.body;
+  if (!isCompiledConstant(environment, filter)) return undefined;
   const value = runPasses(environment, (plains) => {
     const program = createProgram(environment, plains, [], [], true);
-    const compiled = compileConstantExpression(program, body);
+    const compiled = compileConstantExpression(program, filter);
     return createValueReader(compiled.type, plains)(runConstant(program, compiled));
   });
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
