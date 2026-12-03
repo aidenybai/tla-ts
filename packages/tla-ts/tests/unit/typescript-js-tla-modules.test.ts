@@ -1708,9 +1708,9 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
 
     it("stops at another use of process", async () => {
-      expect((await checkModules(getFiles("log.push(process.argv);", ""))).message).toContain(
-        "tla-ts can't run the host's process",
-      );
+      expect(
+        (await checkModules(getFiles("log.push(typeof process.nextTick);", ""))).message,
+      ).toContain("tla-ts can't run the host's process");
     });
   });
 
