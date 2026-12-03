@@ -2842,10 +2842,8 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const builtinOperators = new Map<string, string>();
   const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
-  const cases =
-    dispatch?.kind === "Operator" && dispatch.body.kind === "If"
-      ? dispatch.body.alternative
-      : undefined;
+  let cases = dispatch?.kind === "Operator" ? dispatch.body : undefined;
+  while (cases?.kind === "If") cases = cases.alternative;
   for (const arm of cases?.kind === "Case" ? cases.arms : []) {
     const name = arm.condition.kind === "Apply" ? arm.condition.args[1] : undefined;
     if (name?.kind === "String" && arm.body.kind === "Apply")
