@@ -1,5 +1,12 @@
 import type { Definition, Expression } from "../ast";
-import { bindValue, evaluate, type Builtin, type Context, type Scope } from "../evaluate";
+import {
+  bindValue,
+  evaluate,
+  getLookupValue,
+  type Builtin,
+  type Context,
+  type Scope,
+} from "../evaluate";
 import { TlaError, TlaStepEngineFallback } from "../errors";
 import { applyFunction, createRecord, createTuple, updateFunction, type Value } from "../values";
 import {
@@ -22,7 +29,7 @@ import {
   type Kind,
   type StateRecord,
 } from "./engine";
-import { getField, getFieldOf } from "./heap";
+import { getField, getFieldOf, getNumber } from "./heap";
 
 // A closure compiler of ProgramCode's definitions. Each expression compiles to a closure over an
 // array of locals, typed by a kind: a value is a TLA+ value; a state is the heap's, which runs
@@ -105,6 +112,7 @@ export interface Program {
   definitions: Map<string, CompiledDefinition | null>;
   compiling: Map<string, Placeholder>;
   inferred: Map<string, Kind | undefined>;
+  completionOnly: Map<string, boolean>;
 }
 
 interface Unit {
@@ -336,10 +344,71 @@ const requireCurrent = (unit: Unit, code: Code) => {
 
 // Arguments in order, each that carries a state carrying the latest as the call runs. A value is
 // what it was as it ran, which its own closure ran on the state it read.
-const compileArguments = (unit: Unit, scope: Map<string, Local>, args: Expression[]) => {
+const compileArguments = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  args: Expression[],
+  isCompletionAt: (index: number) => boolean = () => false,
+) => {
   const codes = args.map((arg) => compileExpression(unit, scope, arg));
-  for (const code of codes) requireCurrent(unit, code);
+  codes.forEach((code, index) => {
+    if (code.kind !== "result" || !isCompletionAt(index)) requireCurrent(unit, code);
+  });
   return codes;
+};
+
+const COMPLETION_READERS = new Set(["IsAbrupt", "Val", "IsSuspended"]);
+
+// Whether a definition reads its parameter at a position, a result, only for its completion, so
+// that a caller may pass a result whose state is no longer the heap's.
+const isCompletionParameter = (program: Program, key: string, position: number): boolean => {
+  const memo = `${key}#${position}`;
+  const found = program.completionOnly.get(memo);
+  if (found !== undefined) return found;
+  const definition = getTlaDefinition(program, key);
+  if (definition?.kind !== "Operator" || position >= definition.params.length) return false;
+  // A definition that recurses through its own parameter reads it as its other uses do, so the
+  // analysis assumes it until it finds otherwise, and then forgets what it found assuming it.
+  const before = new Set(program.completionOnly.keys());
+  program.completionOnly.set(memo, true);
+  const name = definition.params[position].name;
+  const isOnly = (node: unknown): boolean => {
+    if (typeof node !== "object" || node === null) return true;
+    if (Array.isArray(node)) return node.every(isOnly);
+    const expression = node as Expression;
+    if (expression.kind === "Identifier" && expression.name === name) return false;
+    if (
+      expression.kind === "FieldAccess" &&
+      expression.field === "c" &&
+      expression.record.kind === "Identifier" &&
+      expression.record.name === name
+    ) {
+      return true;
+    }
+    if (expression.kind === "Apply") {
+      const operator =
+        program.context.environment.substitutions.get(expression.operator) ?? expression.operator;
+      const isReader =
+        operator.endsWith("@ESRuntime") && COMPLETION_READERS.has(getShortName(operator));
+      return expression.args.every((arg, index) =>
+        arg.kind === "Identifier" && arg.name === name
+          ? isReader ||
+            (expression.resolution?.kind !== "Local" &&
+              !program.natives.has(operator) &&
+              isCompletionParameter(program, operator, index))
+          : isOnly(arg),
+      );
+    }
+    return Object.entries(node).every((entry) => entry[0] === "location" || isOnly(entry[1]));
+  };
+  const isCompletion = isOnly(definition.body);
+  if (!isCompletion) {
+    for (const other of program.completionOnly.keys()) {
+      if (!before.has(other)) program.completionOnly.delete(other);
+    }
+  }
+  program.completionOnly.set(memo, isCompletion);
+  return isCompletion;
 };
 
 const compileValue = (unit: Unit, scope: Map<string, Local>, expression: Expression) => {
@@ -376,7 +445,13 @@ const compileApply = (
   if (expression.args.some((arg) => arg.kind === "Lambda")) {
     throw new TlaStepEngineFallback("a LAMBDA argument");
   }
-  const codes = compileArguments(unit, scope, expression.args);
+  const isDefinition = !unit.program.natives.has(key);
+  const codes = compileArguments(
+    unit,
+    scope,
+    expression.args,
+    (index) => isDefinition && isCompletionParameter(unit.program, key, index),
+  );
   const runs = codes.map((code) => code.run);
   const kinds = codes.map((code) => code.kind);
   const reads = codes.some((code) => isCarrying(code.kind) || code.reads);
@@ -690,6 +765,28 @@ export const resolveHook = (program: Program, key: string, args: unknown[]) => {
   return compiled === null || !("run" in compiled) || compiled.kind !== "result"
     ? undefined
     : { compiled, values };
+};
+
+// The value of the definition of no parameters that a tree of IFs on a definition's parameters
+// names for these arguments, as the check evaluated it, or undefined.
+export const resolveConstant = (program: Program, key: string, args: Value[]) => {
+  const definition = getTlaDefinition(program, key);
+  if (definition?.kind !== "Operator") return undefined;
+  const scope = definition.params.reduce<Scope | undefined>(
+    (inner, param, index) => bindValue(inner, param.name, args[index]),
+    undefined,
+  );
+  let expression = definition.body;
+  while (expression.kind === "If") {
+    expression = evaluate(expression.condition, { ...program.context, scope })
+      ? expression.consequent
+      : expression.alternative;
+  }
+  if (expression.kind !== "Identifier") return undefined;
+  const constant = program.context.environment.definitions.get(expression.name);
+  return constant?.kind === "Operator" && constant.params.length === 0
+    ? getLookupValue(constant, program.context.environment)
+    : undefined;
 };
 
 const CODE_KINDS: Kind[] = ["state", "value", "value", "value"];
@@ -1478,6 +1575,8 @@ const compileFieldAccess = (
 ): Code => {
   const field = expression.field;
   const inner = expression.record;
+  const heapField = compileRecordField(unit, scope, inner, field);
+  if (heapField !== undefined) return heapField;
   if (
     field === "size" &&
     inner.kind === "FieldAccess" &&
@@ -1552,6 +1651,59 @@ const compileFieldAccess = (
   }
   if (field === "frame") return value(unit, () => toFrameTuple(registers.heap.frame), true);
   return value(unit, () => registers.heap.getStateField(field), true);
+};
+
+const OBJECT_FIELDS = new Set(["proto", "ext", "class", "slots", "privs"]);
+
+// O(s, v).f and E(s, e).f of a field that the heap holds as it is, read without making the record.
+const compileRecordField = (
+  unit: Unit,
+  scope: Map<string, Local>,
+  inner: Expression,
+  field: string,
+): Code | undefined => {
+  if (inner.kind !== "Apply" || inner.args.length !== 2) return undefined;
+  const key = unit.program.context.environment.substitutions.get(inner.operator) ?? inner.operator;
+  const isObject = key === "O@ESRuntime" && OBJECT_FIELDS.has(field);
+  const isEnvironment = key === "E@ESRuntime" && field !== "b";
+  if (!isObject && !isEnvironment) return undefined;
+  const codes = compileArguments(unit, scope, inner.args);
+  if (codes[0].kind !== "state" || codes[1].kind !== "value") return undefined;
+  const stateRun = codes[0].run;
+  const idRun = codes[1].run;
+  if (isEnvironment) {
+    return value(
+      unit,
+      (locals) => {
+        stateRun(locals);
+        const heap = registers.heap;
+        const environment = heap.getEnvironment(getNumber(idRun(locals) as Value));
+        return field === "kind"
+          ? environment.kind
+          : field === "outer"
+            ? environment.outer
+            : heap.getEnvironmentField(environment, field);
+      },
+      true,
+    );
+  }
+  return value(
+    unit,
+    (locals) => {
+      stateRun(locals);
+      const object = registers.heap.getObject(getNumber(getField(idRun(locals) as Value, "id")));
+      return field === "proto"
+        ? object.proto
+        : field === "ext"
+          ? object.ext
+          : field === "class"
+            ? object.objectClass
+            : field === "slots"
+              ? object.slots
+              : object.privs;
+    },
+    true,
+  );
 };
 
 // A frame register as the TLA+ tuple it stands for, or the state's own where no call replaced it.

@@ -57,6 +57,7 @@ const getProgram = (context: Context): EngineProgram => {
     definitions: new Map(),
     compiling: new Map(),
     inferred: new Map(),
+    completionOnly: new Map(),
   };
   const getValue = (key: string) => {
     const definition = context.environment.definitions.get(key);

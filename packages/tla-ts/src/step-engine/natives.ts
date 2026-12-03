@@ -1,10 +1,19 @@
 import { TlaStepEngineFallback } from "../errors";
-import { createTuple, updateFunction, valuesEqual, type Value } from "../values";
+import {
+  combineFunctions,
+  createFunction,
+  createTuple,
+  updateFunction,
+  valuesEqual,
+  type FunctionValue,
+  type Value,
+} from "../values";
 import {
   callOperator,
   callTla,
   crossInto,
   getCompiledCode,
+  resolveConstant,
   resolveHook,
   type Native,
   type Program,
@@ -59,6 +68,13 @@ const isTrue = (value: Value) => getType(value) === "boolean" && getField(value,
 // [record EXCEPT !.name = value].
 const setField = (record: Value, name: string, value: Value) =>
   updateFunction(record, [name], 0, () => value);
+
+const toFunction = (value: Value): FunctionValue => {
+  if (typeof value !== "object" || value.kind !== "Function") {
+    throw new TlaStepEngineFallback("a lazy function");
+  }
+  return value;
+};
 
 const getUnits = (text: string) =>
   createTuple(Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)));
@@ -220,6 +236,39 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     "slots",
     "privs",
   ]);
+  // PutProp(o, k, d).
+  pure("PutProp", 3, (args) => {
+    const record = args[0];
+    const key = args[1];
+    const descriptor = args[2];
+    const bucket = getBucket(getPropertyKey(key));
+    const props = getFieldOf(record, "props");
+    const bucketProps = lookup(props, bucket);
+    const propsKeys = getFieldOf(record, "keys");
+    const keys = bucket === NAMED_BUCKET ? createTuple([...getList(propsKeys), key]) : propsKeys;
+    const pair = createFunction([[key, descriptor]]);
+    if (bucketProps === undefined) {
+      return setField(
+        setField(
+          record,
+          "props",
+          combineFunctions(createFunction([[bucket, pair]]), toFunction(props)),
+        ),
+        "keys",
+        keys,
+      );
+    }
+    if (lookup(bucketProps, key) === undefined) {
+      return setField(
+        updateFunction(record, ["props", bucket], 0, () =>
+          combineFunctions(pair, toFunction(bucketProps)),
+        ),
+        "keys",
+        keys,
+      );
+    }
+    return updateFunction(record, ["props", bucket, key], 0, () => descriptor);
+  });
   pure("MakeObject", 3, (args) =>
     makeObjectRecord([
       args[0],
@@ -1219,6 +1268,16 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     locals[3] = argList;
     return code.run(locals) as Result;
   };
+  // ModuleNode(id): the module node its tree of IFs names, the constant the check evaluated.
+  const moduleNodeKey = "ProgramModuleNode@ProgramCode";
+  natives.set(moduleNodeKey, {
+    params: ["value"],
+    kind: "value",
+    run: (args) => {
+      const node = resolveConstant(program, moduleNodeKey, args as Value[]);
+      return node ?? callTla(program, moduleNodeKey, args as Value[]);
+    },
+  });
   // RunBody(s, ctx, body) and ModuleDeclarations(s, ctx, node): the definition their tree of IFs
   // applies, compiled.
   for (const name of ["ProgramRunBody", "ProgramModuleDeclarations"]) {
