@@ -3,13 +3,6 @@ import { createTuple, isModelValue, type FunctionValue, type Value } from "../va
 import { registers } from "./engine";
 import { getField, getFieldOf, getList, getNumber } from "./heap";
 
-// JS.tla's values as plain JavaScript data, which the native path runs on: a number is a JS
-// number, a string is a JS string of its code units, an object or symbol is a handle interned by
-// its id, and a reference, context or callee is a small record. A TLA+ scalar that flows where a
-// JS value can is boxed in Raw, so that the two convert back unambiguously; any other TLA+ value
-// (a bigint, a host value, a tuple) stays itself. Values convert to and from TLA+ only at the
-// edges: fault-in, materialization and crossings into JS.tla.
-
 export const EMPTY: unique symbol = Symbol("Empty");
 export const ABSENT: unique symbol = Symbol("Absent");
 export const UNRESOLVABLE: unique symbol = Symbol("Unresolvable");
@@ -30,7 +23,6 @@ export class NSym {
   }
 }
 
-// A TLA+ integer, string or boolean where a JS value can be.
 export class Raw {
   readonly value: Value;
 
@@ -42,8 +34,8 @@ export class Raw {
 export class NEnvBase {
   readonly env: number;
 
-  constructor(env: number) {
-    this.env = env;
+  constructor(environment: number) {
+    this.env = environment;
   }
 }
 
@@ -51,24 +43,24 @@ export class NLocalBase {
   readonly slot: number;
   readonly constant: boolean;
 
-  constructor(slot: number, constant: boolean) {
+  constructor(slot: number, isConstant: boolean) {
     this.slot = slot;
-    this.constant = constant;
+    this.constant = isConstant;
   }
 }
 
-export type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | N;
+export type NBase = NEnvBase | NLocalBase | typeof UNRESOLVABLE | NativeValue;
 
 export class NRef {
   readonly base: NBase;
-  readonly name: N;
+  readonly name: NativeValue;
   readonly strict: boolean;
-  readonly this: N;
+  readonly this: NativeValue;
 
-  constructor(base: NBase, name: N, strict: boolean, thisValue: N) {
+  constructor(base: NBase, name: NativeValue, isStrict: boolean, thisValue: NativeValue) {
     this.base = base;
     this.name = name;
-    this.strict = strict;
+    this.strict = isStrict;
     this.this = thisValue;
   }
 }
@@ -77,41 +69,45 @@ export class NCtx {
   readonly lex: number;
   readonly var: number;
   readonly priv: Value;
-  readonly fn: N;
-  readonly gen: N;
+  readonly func: NativeValue;
+  readonly gen: NativeValue;
 
-  constructor(lex: number, varEnv: number, priv: Value, fn: N, gen: N) {
+  constructor(lex: number, varEnv: number, priv: Value, func: NativeValue, gen: NativeValue) {
     this.lex = lex;
     this.var = varEnv;
     this.priv = priv;
-    this.fn = fn;
+    this.func = func;
     this.gen = gen;
   }
 }
 
 export class NCallee {
-  readonly f: N;
-  readonly this: N;
+  readonly func: NativeValue;
+  readonly this: NativeValue;
 
-  constructor(f: N, thisValue: N) {
-    this.f = f;
+  constructor(func: NativeValue, thisValue: NativeValue) {
+    this.func = func;
     this.this = thisValue;
   }
 }
 
-// A property descriptor, whose fields are JS values, JS booleans or ABSENT. Descriptors are
-// immutable: a write makes a new one.
 export class NDesc {
-  readonly value: N;
-  readonly writable: N;
-  readonly get: N;
-  readonly set: N;
-  readonly enumerable: N;
-  readonly configurable: N;
-  // The TLA+ record it was read from or made as.
+  readonly value: NativeValue;
+  readonly writable: NativeValue;
+  readonly get: NativeValue;
+  readonly set: NativeValue;
+  readonly enumerable: NativeValue;
+  readonly configurable: NativeValue;
   tla: Value | undefined;
 
-  constructor(value: N, writable: N, get: N, set: N, enumerable: N, configurable: N) {
+  constructor(
+    value: NativeValue,
+    writable: NativeValue,
+    get: NativeValue,
+    set: NativeValue,
+    enumerable: NativeValue,
+    configurable: NativeValue,
+  ) {
     this.value = value;
     this.writable = writable;
     this.get = get;
@@ -122,22 +118,21 @@ export class NDesc {
   }
 }
 
-// A completion, with the context an "iterate" one carries, as Iterate's result's ctx.
 export class NCompletion {
   readonly type: string;
-  readonly value: N;
+  readonly value: NativeValue;
   readonly target: Value;
-  readonly ctx: N;
+  readonly ctx: NativeValue;
 
-  constructor(type: string, value: N, target: Value, ctx: N = undefined) {
+  constructor(type: string, value: NativeValue, target: Value, context: NativeValue = undefined) {
     this.type = type;
     this.value = value;
     this.target = target;
-    this.ctx = ctx;
+    this.ctx = context;
   }
 }
 
-export type N =
+export type NativeValue =
   | undefined
   | null
   | boolean
@@ -155,20 +150,22 @@ export type N =
   | typeof EMPTY
   | typeof ABSENT
   | typeof UNRESOLVABLE
-  | N[]
+  | NativeValue[]
   | Value;
 
 export const isData = (descriptor: NDesc) =>
   descriptor.value !== ABSENT || descriptor.writable !== ABSENT;
 
-export const dataDesc = (value: N, writable: boolean, enumerable: boolean, configurable: boolean) =>
-  new NDesc(value, writable, ABSENT, ABSENT, enumerable, configurable);
+export const dataDesc = (
+  value: NativeValue,
+  isWritable: boolean,
+  isEnumerable: boolean,
+  isConfigurable: boolean,
+) => new NDesc(value, isWritable, ABSENT, ABSENT, isEnumerable, isConfigurable);
 
 const INT_LIMIT = 1073741824;
 const view = new DataView(new ArrayBuffer(8));
 
-// ESNumber's canonical record of a double: an integer within IntLimit, -0, NaN, an infinity, or
-// an odd mantissa below 2^53 in limbs of 15 bits with an exponent.
 export const numberToTla = (number: number): Value => {
   const constants = registers.constants;
   const emptyTuple = constants.emptyTuple;
@@ -232,8 +229,7 @@ export const unitsToString = (units: Value): string => {
   return text;
 };
 
-// The TLA+ value of a native one.
-export const toTla = (value: N): Value => {
+export const toTla = (value: NativeValue): Value => {
   const constants = registers.constants;
   const makeId = constants.makeObjectRef;
   switch (typeof value) {
@@ -275,11 +271,11 @@ export const toTla = (value: N): Value => {
       value.lex,
       value.var,
       value.priv,
-      toTla(value.fn),
+      toTla(value.func),
       toTla(value.gen),
     ]);
   }
-  if (value instanceof NCallee) return constants.makeCallee([toTla(value.f), toTla(value.this)]);
+  if (value instanceof NCallee) return constants.makeCallee([toTla(value.func), toTla(value.this)]);
   if (value instanceof NDesc) {
     value.tla ??= constants.makeDescriptor([
       toTla(value.value),
@@ -300,8 +296,7 @@ const getModelName = (value: Value) => (isModelValue(value) ? value.name : undef
 export const isEmptyModel = (value: Value) =>
   getModelName(value) === getModelName(registers.constants.empty);
 
-// The native value of a TLA+ one.
-export const fromTla = (value: Value): N => {
+export const fromTla = (value: Value): NativeValue => {
   if (typeof value !== "object") return new Raw(value);
   if (isModelValue(value)) {
     if (value.name === getModelName(registers.constants.empty)) return EMPTY;
@@ -375,11 +370,10 @@ export const descriptorFromTla = (record: Value): NDesc => {
   return descriptor;
 };
 
-// A TLA+ scalar from a native value that holds one.
-export const toRaw = (value: N): Value => (value instanceof Raw ? value.value : toTla(value));
+export const toRaw = (value: NativeValue): Value =>
+  value instanceof Raw ? value.value : toTla(value);
 
-// A list of native values from a JS array or a TLA+ tuple.
-export const toList = (value: N): N[] => {
+export const toList = (value: NativeValue): NativeValue[] => {
   if (Array.isArray(value)) return value;
   if (typeof value === "object" && value !== null && "kind" in value) {
     return getList(value).map(fromTla);
@@ -387,8 +381,7 @@ export const toList = (value: N): N[] => {
   throw new TlaStepEngineFallback("a list that isn't a tuple");
 };
 
-// The JS type of a native value, as JS.tla's v.type reads it, or undefined for another value.
-export const getType = (value: N): string | undefined => {
+export const getType = (value: NativeValue): string | undefined => {
   switch (typeof value) {
     case "undefined":
       return "undefined";
@@ -411,12 +404,9 @@ export const getType = (value: N): string | undefined => {
   return undefined;
 };
 
-// Whether a value is a JS value the native path compares natively: not a host value, a bigint or
-// another value it keeps as TLA+.
-export const isPlain = (value: N) =>
+export const isPlain = (value: NativeValue) =>
   typeof value !== "object" || value === null || value instanceof NObj || value instanceof NSym;
 
-// PropBucket(k) of a string key: -1 for a named key, else the array index's bucket.
 export const getBucket = (key: string) => {
   const length = key.length;
   if (length === 0 || length > 10) return -1;

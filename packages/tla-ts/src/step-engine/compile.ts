@@ -31,22 +31,11 @@ import {
 } from "./engine";
 import { getField, getFieldOf, getNumber } from "./heap";
 
-// A closure compiler of ProgramCode's definitions. Each expression compiles to a closure over an
-// array of locals, typed by a kind: a value is a TLA+ value; a state is the heap's, which runs
-// mutate in place; a result is its completion unboxed, a value for a normal one and ABRUPT for
-// another; a record is a state record's other fields. A state threads linearly through the code
-// the specializer writes, which the compiler checks with a version per state: a closure that reads
-// a state other than the latest can't run on a heap that only holds the latest, and the
-// definition doesn't compile. An operator with a native implementation runs it; any other runs in
-// JS.tla, on the state materialized where it takes one.
-
 type Run = (locals: unknown[]) => unknown;
 
 interface Code {
   kind: Kind;
-  // The version of the state the closure carries or reads.
   version: number;
-  // Whether the closure reads or changes a state.
   reads: boolean;
   run: Run;
 }
@@ -56,36 +45,24 @@ interface Local {
   kind: Kind;
   version: number;
   reads: boolean;
-  // A LET definition of a value, which runs where its name is first read, as TLA+ evaluates it.
   lazy?: Run;
-  // The definition's state parameter, whose frame the definition may restore once it's stale.
   isEntryState?: boolean;
-  // Whether a LET definition that reads the state runs where it's defined, as one of its names
-  // reads it once the state changed.
   mode?: { isEager: boolean };
-  // A LET operator of parameters, which each application compiles in place, in the scope that it
-  // was defined in.
   operator?: { definition: Definition & { kind: "Operator" }; scope: Map<string, Local> };
-  // The slot of the TLA+ state that a state or result holds, made where it's defined, which an
-  // expression that JS.tla evaluates reads once the state changed; -1 where none reads it.
   snapshot?: { slot: number };
 }
 
-// A TLA+ error that a LET definition of a state threw before it changed the heap, which its name
-// throws where TLA+'s lazy evaluation reaches it.
 const deferError = (error: unknown, mark: number) => {
   if (!(error instanceof TlaError) || registers.heap.mutations !== mark) throw error;
   return new Thrown(error);
 };
 
-// The materialized state of a state or result local, where an expression reads it stale.
 const takeSnapshot = (locals: unknown[], snapshot: { slot: number }) => {
   if (snapshot.slot >= 0) {
     locals[snapshot.slot] = registers.heap.materialize(registers.constants.emptyTuple);
   }
 };
 
-// What a lazy LET definition's slot holds until its name is read.
 const UNSET: unique symbol = Symbol("unset");
 
 export interface CompiledDefinition {
@@ -121,13 +98,8 @@ interface Unit {
   version: number;
   versions: number;
   entryFrameSlot: number | undefined;
-  // The slots of the entry state's fields that the definition reads once the state changed, which
-  // it reads as it starts.
   entryFields: Map<string, number>;
-  // The definition the unit compiles, which a branch that doesn't compile runs in JS.tla from its
-  // parameters where nothing before the branch changed the state.
   entry: Entry | undefined;
-  // How deep the LET operators it compiles in place nest.
   inlining?: number;
 }
 
@@ -138,8 +110,6 @@ interface Entry {
   kind: Kind | undefined;
 }
 
-// A TLA+ error that a LET definition's eager evaluation threw, which its name throws where TLA+'s
-// lazy evaluation would reach it.
 class Thrown {
   readonly error: unknown;
 
@@ -157,8 +127,6 @@ const isCarrying = (kind: Kind) => kind !== "value";
 
 const getShortName = (key: string) => key.slice(0, key.indexOf("@") >>> 0);
 
-// A global name's value: a constant, a builtin of no arguments, or a definition of none, which
-// can't read a state.
 export const getGlobalValue = (
   program: Program,
   expression: Expression & { kind: "Identifier" },
@@ -175,13 +143,11 @@ export const getGlobalValue = (
   return evaluate(expression, { ...program.context, scope: undefined });
 };
 
-// The TLA+ definition of an operator, or of one that a builtin overrides.
 export const getTlaDefinition = (program: Program, key: string) => {
   const environment = program.context.environment;
   return environment.definitions.get(key) ?? environment.replacedDefinitions.get(key);
 };
 
-// Calls a definition or builtin of the check by its key with values, as JS.tla runs it.
 export const callTla = (program: Program, key: string, args: Value[]): Value => {
   const environment = program.context.environment;
   const definition = environment.definitions.get(key);
@@ -199,7 +165,6 @@ export const callTla = (program: Program, key: string, args: Value[]): Value => 
   return builtin.evaluate(args, program.context);
 };
 
-// The kind of what a definition returns from arguments of kinds, from the kinds of its tails.
 export const inferKind = (program: Program, key: string, argKinds: Kind[]): Kind | undefined => {
   const memo = `${key}(${argKinds.join(",")})`;
   if (program.inferred.has(memo)) return program.inferred.get(memo);
@@ -222,7 +187,6 @@ export const inferKind = (program: Program, key: string, argKinds: Kind[]): Kind
 const mergeKinds = (kinds: (Kind | undefined)[], key: string): Kind | undefined => {
   const known = kinds.filter((kind) => kind !== undefined);
   if (known.length === 0) return undefined;
-  // Tails of different kinds leave the kind unknown, which a crossing can't take.
   if (known.some((kind) => kind !== known[0])) {
     addCount(counts.fallbacks, `infer: tails of different kinds in ${key}: ${known.join(", ")}`);
     return undefined;
@@ -230,7 +194,6 @@ const mergeKinds = (kinds: (Kind | undefined)[], key: string): Kind | undefined 
   return known[0];
 };
 
-// The kinds of the runtime's operators that tla-ts overrides with builtins and that take a state.
 const OVERRIDE_KINDS = new Map<string, Kind>([
   ["UnhandledRejection@ESRuntime", "result"],
   ["AssignKeys@ESRuntime", "result"],
@@ -306,9 +269,10 @@ const inferExpressionKind = (
         ? INTRINSIC_KINDS.get(getShortName(expression.operator))
         : undefined;
       if (intrinsic !== undefined) return intrinsic;
-      // Assert(FALSE, text) stops the check, so its tail has no kind.
       if (expression.operator === "Assert") return undefined;
-      const argKinds = expression.args.map((arg) => inferExpressionKind(program, arg, locals, key));
+      const argKinds = expression.args.map((argument) =>
+        inferExpressionKind(program, argument, locals, key),
+      );
       if (argKinds.some((kind) => kind === undefined)) return undefined;
       return inferKind(program, expression.operator, argKinds as Kind[]);
     }
@@ -317,18 +281,16 @@ const inferExpressionKind = (
   }
 };
 
-// Arguments run in order, with the heap's register holding the completion of the abrupt one, which
-// a later argument may have replaced.
 const runArguments = (runs: Run[], locals: unknown[]) => {
   const values: unknown[] = [];
   let completion: Value | undefined;
   for (let index = 0; index < runs.length; index++) {
-    const arg = runs[index](locals);
-    if (arg === ABRUPT) {
+    const argument = runs[index](locals);
+    if (argument === ABRUPT) {
       if (completion !== undefined) throw new TlaStepEngineFallback("two abrupt arguments");
       completion = registers.heap.completion;
     }
-    values.push(arg);
+    values.push(argument);
   }
   if (completion !== undefined) registers.heap.completion = completion;
   return values;
@@ -345,33 +307,28 @@ const requireCurrent = (unit: Unit, code: Code) => {
     throw new TlaStepEngineFallback("a stale state");
 };
 
-// Arguments in order, each that carries a state carrying the latest as the call runs. A value is
-// what it was as it ran, which its own closure ran on the state it read.
 const compileArguments = (
   unit: Unit,
   scope: Map<string, Local>,
   args: Expression[],
   isCompletionAt: (index: number) => boolean = () => false,
 ) => {
-  const codes = args.map((arg) => compileExpression(unit, scope, arg));
-  codes.forEach((code, index) => {
+  const codes = args.map((argument) => compileExpression(unit, scope, argument));
+  for (let index = 0; index < codes.length; index++) {
+    const code = codes[index];
     if (code.kind !== "result" || !isCompletionAt(index)) requireCurrent(unit, code);
-  });
+  }
   return codes;
 };
 
 const COMPLETION_READERS = new Set(["IsAbrupt", "Val", "IsSuspended"]);
 
-// Whether a definition reads its parameter at a position, a result, only for its completion, so
-// that a caller may pass a result whose state is no longer the heap's.
 const isCompletionParameter = (program: Program, key: string, position: number): boolean => {
   const memo = `${key}#${position}`;
   const found = program.completionOnly.get(memo);
   if (found !== undefined) return found;
   const definition = getTlaDefinition(program, key);
   if (definition?.kind !== "Operator" || position >= definition.params.length) return false;
-  // A definition that recurses through its own parameter reads it as its other uses do, so the
-  // analysis assumes it until it finds otherwise, and then forgets what it found assuming it.
   const before = new Set(program.completionOnly.keys());
   program.completionOnly.set(memo, true);
   const name = definition.params[position].name;
@@ -393,13 +350,13 @@ const isCompletionParameter = (program: Program, key: string, position: number):
         program.context.environment.substitutions.get(expression.operator) ?? expression.operator;
       const isReader =
         operator.endsWith("@ESRuntime") && COMPLETION_READERS.has(getShortName(operator));
-      return expression.args.every((arg, index) =>
-        arg.kind === "Identifier" && arg.name === name
+      return expression.args.every((argument, index) =>
+        argument.kind === "Identifier" && argument.name === name
           ? isReader ||
             (expression.resolution?.kind !== "Local" &&
               !program.natives.has(operator) &&
               isCompletionParameter(program, operator, index))
-          : isOnly(arg),
+          : isOnly(argument),
       );
     }
     return Object.entries(node).every((entry) => entry[0] === "location" || isOnly(entry[1]));
@@ -420,10 +377,10 @@ const compileValue = (unit: Unit, scope: Map<string, Local>, expression: Express
   return code;
 };
 
-const value = (unit: Unit, run: Run, reads = false): Code => ({
+const value = (unit: Unit, run: Run, isReading = false): Code => ({
   kind: "value",
   version: unit.version,
-  reads,
+  reads: isReading,
   run,
 });
 
@@ -445,7 +402,7 @@ const compileApply = (
     const intrinsic = compileIntrinsic(unit, scope, getShortName(key), expression.args);
     if (intrinsic !== undefined) return intrinsic;
   }
-  if (expression.args.some((arg) => arg.kind === "Lambda")) {
+  if (expression.args.some((argument) => argument.kind === "Lambda")) {
     throw new TlaStepEngineFallback("a LAMBDA argument");
   }
   const isDefinition = !unit.program.natives.has(key);
@@ -464,8 +421,7 @@ const compileApply = (
     const run = native.run;
     const call: Run = (locals) => {
       const args = runArguments(runs, locals);
-      // A native port takes a result as a value or ABRUPT, so one with more fields runs in JS.tla.
-      if (args.some((arg) => arg instanceof Extended)) {
+      if (args.some((argument) => argument instanceof Extended)) {
         return crossInto(program, key, kinds, native.kind, args);
       }
       return run(args);
@@ -484,7 +440,6 @@ const compileApply = (
       return carrying(unit, kind, compileCrossing(program, key, kinds, kind, runs));
     }
   }
-  // An operator of values gives a value, which JS.tla's evaluation gives as it is.
   if (!isCarried) return value(unit, compileCrossing(program, key, kinds, "value", runs), reads);
   const compiled = getDefinition(program, key, kinds);
   if (compiled === null) {
@@ -497,8 +452,6 @@ const compileApply = (
   return compiled.kind === "value" ? value(unit, call, reads) : carrying(unit, compiled.kind, call);
 };
 
-// A call of a compiled definition, whose locals start with its parameters, each result followed
-// by its completion where it's abrupt.
 const compileCall = (
   key: string,
   compiled: CompiledDefinition | Placeholder,
@@ -516,10 +469,10 @@ const compileCall = (
     const inner = new Array<unknown>(definition.slotCount);
     let slot = 0;
     for (let index = 0; index < runs.length; index++) {
-      const arg = runs[index](locals);
-      inner[slot++] = arg;
+      const argument = runs[index](locals);
+      inner[slot++] = argument;
       if (kinds[index] === "result") {
-        if (arg === ABRUPT) inner[slot] = registers.heap.completion;
+        if (argument === ABRUPT) inner[slot] = registers.heap.completion;
         slot++;
       }
     }
@@ -527,7 +480,6 @@ const compileCall = (
   };
 };
 
-// An application of a LET operator, its body compiled in place with its parameters in new slots.
 const compileLocalApply = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -554,9 +506,9 @@ const compileLocalApply = (
     ...body,
     run: (locals) => {
       for (let index = 0; index < runs.length; index++) {
-        const arg = runs[index](locals);
-        locals[slots[index]] = arg;
-        if (arg === ABRUPT) locals[slots[index] + 1] = registers.heap.completion;
+        const argument = runs[index](locals);
+        locals[slots[index]] = argument;
+        if (argument === ABRUPT) locals[slots[index] + 1] = registers.heap.completion;
       }
       return bodyRun(locals);
     },
@@ -579,8 +531,6 @@ const compileBuiltin = (program: Program, builtin: Builtin, runs: Run[]): Run =>
   return (locals) => builtin.evaluate(runAll(runs, locals) as Value[], program.context);
 };
 
-// Runs an operator in JS.tla on values, the state materialized where it takes one, after which the
-// heap reads the state it returns.
 export const crossInto = (
   program: Program,
   key: string,
@@ -635,8 +585,6 @@ const toStateRecord = (record: Value): StateRecord => {
   return fields;
 };
 
-// The compiled definition of an operator for arguments of kinds, a placeholder of one that is
-// compiling, or null where it doesn't compile.
 export const getDefinition = (
   program: Program,
   key: string,
@@ -690,8 +638,6 @@ const hasApplyOf = (node: unknown, key: string): boolean => {
   );
 };
 
-// Calls an operator from a native port: its compiled definition, or JS.tla where it doesn't
-// compile.
 export const callOperator = (
   program: Program,
   key: string,
@@ -706,7 +652,6 @@ export const callOperator = (
   return runDefinition(definition, kinds, values);
 };
 
-// A compiled definition run on values of kinds, each result followed by its completion.
 export const runDefinition = (
   definition: CompiledDefinition,
   kinds: Kind[],
@@ -738,9 +683,6 @@ const isReading = (node: unknown, name: string): boolean => {
   );
 };
 
-// The compiled definition that a hook of ProgramCode runs for its arguments, the state first, and the
-// arguments it passes: where the hook is a tree of IFs on its other arguments, the definition it
-// applies to its parameters there, and otherwise the hook's own.
 export const resolveHook = (program: Program, key: string, args: unknown[]) => {
   const definition = getTlaDefinition(program, key);
   if (definition?.kind !== "Operator" || definition.params.length !== args.length) return undefined;
@@ -758,9 +700,9 @@ export const resolveHook = (program: Program, key: string, args: unknown[]) => {
   }
   const positions =
     expression.kind === "Apply"
-      ? expression.args.map((arg) =>
-          arg.kind === "Identifier"
-            ? definition.params.findIndex((param) => param.name === arg.name)
+      ? expression.args.map((argument) =>
+          argument.kind === "Identifier"
+            ? definition.params.findIndex((param) => param.name === argument.name)
             : -1,
         )
       : [];
@@ -772,15 +714,13 @@ export const resolveHook = (program: Program, key: string, args: unknown[]) => {
   if (expression !== definition.body && !isDispatch) return undefined;
   const operator = isDispatch && expression.kind === "Apply" ? expression.operator : key;
   const values = isDispatch ? positions.map((position) => args[position]) : args;
-  const kinds = values.map((_, index): Kind => (index === 0 ? "state" : "value"));
+  const kinds = values.map((_value, index): Kind => (index === 0 ? "state" : "value"));
   const compiled = getDefinition(program, operator, kinds);
   return compiled === null || !("run" in compiled) || compiled.kind !== "result"
     ? undefined
     : { compiled, values };
 };
 
-// The value of the definition of no parameters that a tree of IFs on a definition's parameters
-// names for these arguments, as the check evaluated it, or undefined.
 export const resolveConstant = (program: Program, key: string, args: Value[]) => {
   const definition = getTlaDefinition(program, key);
   if (definition?.kind !== "Operator") return undefined;
@@ -803,7 +743,6 @@ export const resolveConstant = (program: Program, key: string, args: Value[]) =>
 
 const CODE_KINDS: Kind[] = ["state", "value", "value", "value"];
 
-// A ProgramCode function's compiled code, CodeN(s, f, ctx, args), or undefined.
 export const getCompiledCode = (program: Program, id: Value) => {
   const compiled = getDefinition(program, `Code${String(id)}@ProgramCode`, CODE_KINDS);
   return compiled === null || !("run" in compiled) ? undefined : compiled;
@@ -829,9 +768,9 @@ const compileDefinition = (
   };
   const scope = new Map<string, Local>();
   const slots: number[] = [];
-  // The entry state, as its state and result parameters hold it.
   const entrySnapshot = { slot: -1 };
-  definition.params.forEach((param, index) => {
+  for (let index = 0; index < definition.params.length; index++) {
+    const param = definition.params[index];
     const kind = kinds[index];
     slots.push(unit.slotCount);
     scope.set(param.name, {
@@ -843,7 +782,7 @@ const compileDefinition = (
       snapshot: kind === "state" || kind === "result" ? entrySnapshot : undefined,
     });
     if (kind === "result") unit.slotCount++;
-  });
+  }
   if (!kinds.includes("record") && kinds.filter((kind) => kind === "result").length <= 1) {
     unit.entry = { key, kinds, slots, kind: program.compiling.get(memo)?.inferred };
   }
@@ -869,7 +808,6 @@ const compileDefinition = (
   };
 };
 
-// The slot of a field of the entry state, which the definition reads as it starts.
 const getEntryField = (unit: Unit, field: string) => {
   const found = unit.entryFields.get(field);
   if (found !== undefined) return found;
@@ -891,7 +829,6 @@ const compileIdentifier = (
     try {
       global = getGlobalValue(unit.program, expression);
     } catch (error) {
-      // A constant whose TLA+ fails fails where its name runs.
       if (!(error instanceof TlaError) || error instanceof TlaStepEngineFallback) throw error;
       return value(unit, () => {
         throw error;
@@ -918,8 +855,6 @@ const compileIdentifier = (
   }
   const mode = local.mode;
   if (mode !== undefined && lazy !== undefined) {
-    // A value read from the state runs where its name is first read, while the state is the one it
-    // read, and otherwise where it's defined.
     if (local.version !== unit.version) mode.isEager = true;
     return value(unit, (locals) => {
       let found = locals[slot];
@@ -963,7 +898,6 @@ const compileLet = (
   if (expression.instances !== undefined && expression.instances.length > 0)
     throw new TlaStepEngineFallback("a LET instance");
   const inner = new Map(scope);
-  // Each definition's step as the LET starts, in their order.
   const steps: ((locals: unknown[]) => void)[] = [];
   for (const definition of expression.definitions) {
     if (definition.kind !== "Operator") throw new TlaStepEngineFallback("a LET function");
@@ -1000,7 +934,6 @@ const compileLet = (
         try {
           locals[slot] = run(locals);
         } catch (error) {
-          // A value's closure changes nothing before it throws, so its error waits for its name.
           if (!(error instanceof TlaError)) throw error;
           locals[slot] = new Thrown(error);
         }
@@ -1017,8 +950,6 @@ const compileLet = (
         locals[slot] = UNSET;
       });
     } else if (code.kind === "result") {
-      // A result's slot, and the next for its completion where it's abrupt, which a later abrupt
-      // result replaces in the heap's register.
       unit.slotCount++;
       const snapshot = { slot: -1 };
       inner.set(definition.name, {
@@ -1098,7 +1029,6 @@ const compileBranch = (
     return compileExpression(unit, scope, expression, isTail);
   } catch (error) {
     const entry = unit.entry;
-    // Only a branch in the definition's tail gives what the definition gives.
     if (
       !(error instanceof TlaStepEngineFallback) ||
       !isTail ||
@@ -1115,11 +1045,11 @@ const compileBranch = (
     const kind = entry.kind;
     const crossing: Run = (locals) => {
       const values = slots.map((slot, index) => {
-        const arg = locals[slot];
-        if (kinds[index] === "result" && arg === ABRUPT) {
+        const argument = locals[slot];
+        if (kinds[index] === "result" && argument === ABRUPT) {
           registers.heap.completion = locals[slot + 1] as Value;
         }
-        return arg;
+        return argument;
       });
       return crossInto(program, entry.key, kinds, kind, values);
     };
@@ -1139,19 +1069,20 @@ const compileBranches = (
   const truths: ((locals: unknown[]) => boolean)[] = [];
   const codes: Code[] = [];
   let isChanged = false;
-  conditions.forEach((condition, index) => {
+  for (let index = 0; index < conditions.length; index++) {
+    const condition = conditions[index];
     unit.version = start;
     truths.push(compileTruth(unit, scope, condition));
     codes.push(compileBranch(unit, scope, bodies[index], isTail));
     isChanged ||= unit.version !== start;
-  });
+  }
   unit.version = start;
   const otherCode = other === undefined ? undefined : compileBranch(unit, scope, other, isTail);
   isChanged ||= unit.version !== start;
   unit.version = start;
   const branches = [...bodies, ...(other === undefined ? [] : [other])];
   const kinded = [...codes, ...(otherCode === undefined ? [] : [otherCode])].filter(
-    (_, index) => !isStop(branches[index]),
+    (_code, index) => !isStop(branches[index]),
   );
   const kind = (kinded[0] ?? otherCode ?? codes[0]).kind;
   if (kinded.some((code) => code.kind !== kind))
@@ -1184,7 +1115,6 @@ const compileBranches = (
   };
 };
 
-// An expression's closure. A tail is where the definition's value is the expression's.
 const compileExpression = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1226,7 +1156,6 @@ const compileSyntax = (
         return compileIterationEnd(unit, scope, expression, isTail);
       }
       if (isSuspendedTest(expression.condition)) {
-        // Only a generator's or async function's body suspends, which the engine doesn't run.
         const otherwise = compileExpression(unit, scope, expression.alternative, isTail);
         const run = otherwise.run;
         const condition = compileTruth(unit, scope, expression.condition);
@@ -1297,13 +1226,13 @@ const compileSyntax = (
       if (expression.args.length !== 1)
         throw new TlaStepEngineFallback("a function of a tuple of arguments");
       const target = compileValue(unit, scope, expression.function);
-      const arg = compileValue(unit, scope, expression.args[0]);
+      const argument = compileValue(unit, scope, expression.args[0]);
       const run = target.run;
-      const argRun = arg.run;
+      const argRun = argument.run;
       return value(
         unit,
         (locals) => applyFunction(run(locals) as Value, argRun(locals) as Value),
-        target.reads || arg.reads,
+        target.reads || argument.reads,
       );
     }
     case "Except":
@@ -1328,22 +1257,18 @@ const collectLocals = (node: unknown, names: Set<string>) => {
   if (inner.kind === "Apply" && inner.resolution?.kind === "Local") {
     throw new TlaStepEngineFallback("a LET operator in an expression that JS.tla evaluates");
   }
-  for (const value of Object.values(node)) {
-    if (Array.isArray(value)) for (const item of value) collectLocals(item, names);
-    else collectLocals(value, names);
+  for (const child of Object.values(node)) {
+    if (Array.isArray(child)) for (const item of child) collectLocals(item, names);
+    else collectLocals(child, names);
   }
 };
 
-// An expression that the compiler doesn't compile, which JS.tla evaluates with its locals bound,
-// on the current state materialized where it reads or makes one, after which the heap reads the
-// state it makes.
 const compileEvaluated = (
   unit: Unit,
   scope: Map<string, Local>,
   expression: Expression,
   cause = new TlaStepEngineFallback(`a ${expression.kind} expression`),
 ): Code => {
-  // An operator's name, or a LAMBDA, is no value that JS.tla can evaluate on its own.
   if (
     expression.kind === "Identifier" ||
     expression.kind === "Lambda" ||
@@ -1414,8 +1339,6 @@ const compileEvaluated = (
     : carrying(unit, kind, run);
 };
 
-// IF IterationEnd(r, labels, v) # Empty THEN IterationEnd(r, labels, v) ELSE ..., as a loop's
-// code ends an iteration.
 const isIterationEndTest = (condition: Expression, consequent: Expression) =>
   condition.kind === "Apply" &&
   condition.operator === "#" &&
@@ -1438,8 +1361,6 @@ const stripLocation = (node: unknown): unknown => {
   );
 };
 
-// IterationEnd(r, labels, v): Empty where the loop continues, and otherwise the result abrupt with
-// UpdateEmpty(r.c, v).
 const compileIterationEnd = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1476,14 +1397,12 @@ const compileIterationEnd = (
 const isSuspendedTest = (expression: Expression) =>
   expression.kind === "Apply" && expression.operator === "IsSuspended@ESRuntime";
 
-// Assert(FALSE, text), which stops the check wherever it runs.
 const isStop = (expression: Expression) =>
   expression.kind === "Apply" &&
   expression.operator === "Assert" &&
   expression.args[0]?.kind === "Identifier" &&
   expression.args[0].name === "FALSE";
 
-// [s |-> state, c |-> completion], a result, or [s |-> state, ...], a state record.
 const compileStateRecord = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1494,7 +1413,6 @@ const compileStateRecord = (
     return compileStateFields(unit, scope, expression.fields);
   } catch (error) {
     if (!(error instanceof TlaStepEngineFallback)) throw error;
-    // Fields that read the state the record's s replaces run before s, which no field can read.
     unit.version = start;
     return compileStateFields(unit, scope, [
       ...expression.fields.filter((field) => field.name !== "s"),
@@ -1510,11 +1428,15 @@ const compileStateFields = (
 ): Code => {
   const names = fields.map((field) => field.name);
   const codes = fields.map((field) => compileExpression(unit, scope, field.value));
-  codes.forEach((code, index) => {
+  for (let index = 0; index < codes.length; index++) {
+    const code = codes[index];
     if (code.kind !== (names[index] === "s" ? "state" : "value"))
       throw new TlaStepEngineFallback("a state record's field");
-  });
-  codes.forEach((code) => requireCurrent(unit, code));
+  }
+  for (let position = 0; position < codes.length; position++) {
+    const code = codes[position];
+    requireCurrent(unit, code);
+  }
   const runs = codes.map((code) => code.run);
   if (names.length === 2 && names.includes("c")) {
     const completion = runs[names.indexOf("c")];
@@ -1542,14 +1464,15 @@ const compileStateFields = (
       version: unit.version,
       reads: true,
       run: (locals) => {
-        const fields: StateRecord = new Map();
+        const extended: StateRecord = new Map();
         let completion: Value = 0;
-        names.forEach((name, index) => {
+        for (let index = 0; index < names.length; index++) {
+          const name = names[index];
           const field = runs[index](locals);
           if (name === "c") completion = field as Value;
-          else if (name !== "s") fields.set(name, field as Value);
-        });
-        return new Extended(completion, fields);
+          else if (name !== "s") extended.set(name, field as Value);
+        }
+        return new Extended(completion, extended);
       },
     };
   }
@@ -1558,12 +1481,13 @@ const compileStateFields = (
     version: unit.version,
     reads: true,
     run: (locals) => {
-      const fields: StateRecord = new Map();
-      names.forEach((name, index) => {
+      const record: StateRecord = new Map();
+      for (let index = 0; index < names.length; index++) {
+        const name = names[index];
         const field = runs[index](locals);
-        if (name !== "s") fields.set(name, field as Value);
-      });
-      return fields;
+        if (name !== "s") record.set(name, field as Value);
+      }
+      return record;
     },
   };
 };
@@ -1608,7 +1532,6 @@ const compileFieldAccess = (
   }
   if (record.kind === "result" || record.kind === "record") {
     if (field === "s") {
-      // The result runs for what it does to the state, whose fields the heap holds.
       return {
         kind: "state",
         version: record.version,
@@ -1667,7 +1590,6 @@ const compileFieldAccess = (
 
 const OBJECT_FIELDS = new Set(["proto", "ext", "class", "slots", "privs"]);
 
-// O(s, v).f and E(s, e).f of a field that the heap holds as it is, read without making the record.
 const compileRecordField = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1718,7 +1640,6 @@ const compileRecordField = (
   );
 };
 
-// A frame register as the TLA+ tuple it stands for, or the state's own where no call replaced it.
 const toFrameTuple = (frame: unknown): Value =>
   frame === undefined ? registers.heap.getStateField("frame") : createTuple(frame as Value[]);
 
@@ -1738,9 +1659,9 @@ const compileExcept = (
           throw new TlaStepEngineFallback("an EXCEPT of a tuple of arguments");
         return compileValue(unit, scope, step.args[0]);
       });
-      const at = compileAtValue(unit, scope, update.value);
-      reads ||= path.some((code) => code.reads) || at.reads;
-      return { path: path.map((code) => code.run), value: at.run };
+      const atCode = compileAtValue(unit, scope, update.value);
+      reads ||= path.some((code) => code.reads) || atCode.reads;
+      return { path: path.map((code) => code.run), value: atCode.run };
     });
     const run = target.run;
     return value(
@@ -1774,11 +1695,16 @@ const compileExcept = (
     const indexRun = index.run;
     const slotRun = slot.run;
     return carrying(unit, "state", (locals) => {
-      const at = indexRun(locals);
+      const position = indexRun(locals);
       const written = slotRun(locals) as Value;
       const frame = registers.heap.getFrame();
-      if (typeof at === "number" && Number.isInteger(at) && at >= 1 && at <= frame.length) {
-        frame[at - 1] = written;
+      if (
+        typeof position === "number" &&
+        Number.isInteger(position) &&
+        position >= 1 &&
+        position <= frame.length
+      ) {
+        frame[position - 1] = written;
       }
       return STATE;
     });
@@ -1786,7 +1712,6 @@ const compileExcept = (
   if (target.kind === "result" || target.kind === "record") {
     const path = steps.map((step) => (step.kind === "Field" ? step.name : ""));
     if (path.length === 1 && path[0] === "s") {
-      // [r EXCEPT !.s = F(@)]: r's state, then F of it as the state.
       requireCurrent(unit, target);
       const run = target.run;
       const slot = unit.slotCount++;
@@ -1827,7 +1752,6 @@ const compileExcept = (
       return result;
     });
   }
-  // [s EXCEPT !.f = v, ...] of the state's fields but its heaps, each update reading the one before.
   requireCurrent(unit, target);
   const run = target.run;
   const compiled = updates.map((update) => {
@@ -1839,8 +1763,8 @@ const compileExcept = (
         throw new TlaStepEngineFallback("an EXCEPT of a tuple of arguments");
       return compileValue(unit, scope, step.args[0]);
     });
-    const at = compileAtValue(unit, scope, update.value);
-    return { field: head.name, rest: rest.map((code) => code.run), value: at.run };
+    const atCode = compileAtValue(unit, scope, update.value);
+    return { field: head.name, rest: rest.map((code) => code.run), value: atCode.run };
   });
   return carrying(unit, "state", (locals) => {
     run(locals);
@@ -1859,7 +1783,6 @@ const compileExcept = (
   });
 };
 
-// An EXCEPT's new value, which may read the old one as @.
 const compileAtValue = (unit: Unit, scope: Map<string, Local>, expression: Expression) => {
   const slot = unit.slotCount++;
   const inner = new Map(scope);
@@ -1913,7 +1836,6 @@ const compileResult = (unit: Unit, scope: Map<string, Local>, expression: Expres
   return code;
 };
 
-// JS.tla's operators on results that the compiler runs on unboxed completions.
 const compileIntrinsic = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -1979,8 +1901,6 @@ const compileIntrinsic = (
       return value(unit, (locals) => getResultValue(run(locals) as Result));
     }
     case "InCallerRealm": {
-      // [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers]], which
-      // reads the caller's fields before r runs.
       if (args.length !== 2) throw new TlaStepEngineFallback(`${name} of ${args.length}`);
       const caller = compileExpression(unit, scope, args[0]);
       if (caller.kind !== "state") throw new TlaStepEngineFallback("a caller of another kind");

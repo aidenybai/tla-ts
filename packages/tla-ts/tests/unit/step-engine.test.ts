@@ -8,15 +8,11 @@ interface EngineResult {
   distinct: number;
   generated: number;
   message: string | undefined;
-  // How many times the step engine ran each of ProgramCode's hooks natively, and why it didn't.
   entries: [string, number][];
   fallbacks: [string, number][];
-  // The operators that ran in JS.tla from native code, by how many times.
   crossings: [string, number][];
 }
 
-// JS.tla's evaluation nests deeper than a test's stack, so checks run on one worker with a
-// 256 MB stack, which prepares JS.tla's runtime once for them all.
 const worker = new Worker(
   `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
@@ -79,7 +75,6 @@ const ready = new Promise((resolve) => {
     result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
 });
-// The worker prepares the runtime before the first check, which takes longer than a check.
 beforeAll(() => ready, 60_000);
 
 const checkModel = (source: string, mode: "off" | "on" | "differential" | "differential-nested") =>
@@ -99,7 +94,6 @@ const getCounts = (result: EngineResult) => [
 ];
 
 describe("runs a model's calls of program code natively", () => {
-  // Closures, objects, property reads and writes, nested calls, and a counter the steps change.
   const getSource = (most: number) =>
     `let count = 0;
 const make = (value: number) => ({ value, next: () => make(value + 1) });
@@ -156,8 +150,6 @@ export const sum = (n: 0 | 1) => {
 });
 
 describe("reads and writes properties as JS.tla does", () => {
-  // Prototype chains, an accessor, a property written on a frozen object, and a class with a
-  // getter, each through the engine's own [[Get]], [[Set]] and [[DefineOwnProperty]].
   const getSource = (expected: number) =>
     `const base = { shared: 1, get doubled() { return this.shared * 2; } };
 const frozen = Object.freeze({ fixed: 1 });
@@ -239,8 +231,6 @@ const getCrossed = (result: EngineResult, names: string[]) =>
   result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
 
 describe("runs a call over native values", () => {
-  // Numbers at the edges of ESNumber's forms, strings of code units, closures over bindings, and
-  // a for-of and a for loop, whose values the state keeps.
   const getSource = (most: number) =>
     `const zero = -0;
 let last = 0;
@@ -271,7 +261,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("constructs classes natively", () => {
-  // A base class with fields and an initializer, and a derived class that calls super.
   const getSource = (expected: number) =>
     `class Base {
   kind = "base";
@@ -343,8 +332,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("runs iteration, declarations and operators natively", () => {
-  // A for-of over an array, a let loop whose iterations copy their bindings, a hoisted function,
-  // and the binary, unary and typeof operators.
   const getSource = (expected: number) =>
     `export const step = (n: 0 | 1) => {
   function scale(value: number) {
@@ -388,7 +375,6 @@ describe("runs iteration, declarations and operators natively", () => {
 });
 
 describe("compares a run with JS.tla once, where nothing nests it", () => {
-  // Array.prototype.reduce runs in JS.tla, and calls back into a function that runs natively inside it.
   const source = `export const step = (n: 0 | 1) => [1, 2, 3].reduce((total, value) => total + value * 2 + n, 0);
 `;
 
@@ -410,8 +396,6 @@ describe("compares a run with JS.tla once, where nothing nests it", () => {
 });
 
 describe("calls the methods of primitives natively", () => {
-  // Hex digits from Number.prototype.toString and padStart, as Effect's top levels compute them,
-  // and String methods and indexes of a module's strings, each through a wrapper ToObject makes.
   const getSource = (expected: string) =>
     `const hex: Record<number, string> = {};
 for (let index = 0; index < 20; index++) hex[index] = index.toString(16).padStart(2, "0");
@@ -453,8 +437,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("runs Object's property builtins natively", () => {
-  // A prototype set, data properties defined and redefined, an accessor, a property on an array,
-  // and a redefinition ValidateAndApply refuses.
   const getSource = (expected: number) =>
     `const base = { kind: "base" };
 const child = Object.setPrototypeOf({ own: 1 }, base);
@@ -495,8 +477,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("constructs builtins natively", () => {
-  // Keyed collections without entries, BigInt of a number, the symbol registry, and Set.add of a
-  // value it holds and of -0.
   const getSource = (expected: number) =>
     `const counts = new Map<string, number>();
 const seen = new Set<number>();
@@ -542,8 +522,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("defines classes natively", () => {
-  // A derived class with a default constructor, one with its own, an anonymous class expression,
-  // and a template literal of their values.
   const getSource = (expected: number) =>
     `class Base {
   x: number;
@@ -594,8 +572,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("spreads objects and makes arguments objects natively", () => {
-  // Object spread of named and symbol keys, and a function that reads its arguments object, as
-  // Effect's dual makes one.
   const getSource = (expected: number) =>
     `const tag = Symbol("tag");
 const defaults = { a: 1, [tag]: 5, b: 2 };
@@ -630,8 +606,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("spreads, maps and slices arrays natively", () => {
-  // Array spread through the array iterator, and map and slice, whose arrays ArraySpeciesCreate
-  // makes through %Array%.
   const getSource = (expected: number) =>
     `const items = [1, 2, 3, 4];
 export const step = (n: 0 | 1) => {

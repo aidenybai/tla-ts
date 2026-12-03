@@ -21,18 +21,8 @@ import {
   toRaw,
   toTla,
   unitsToString,
-  type N,
+  type NativeValue,
 } from "./native-values";
-
-// ProgramCode run over native values. Each fragment of ProgramCode compiles, node by node of its
-// TLA+, to closures over an array of locals, so evaluation and allocation follow JS.tla's order
-// exactly. An expression's static rep says how its value is held:
-// - n: a native value (native-values.ts);
-// - raw: a TLA+ value, as a constant or a context's field is;
-// - state: the heap's, which the closure changes in place;
-// - result: a normal completion's value as n, or ABRUPT with the heap's completion register set;
-// - record: a state record's other fields, as n.
-// An operator with a native port runs it; any other crosses into JS.tla on the materialized state.
 
 export type Rep = "n" | "raw" | "units" | "state" | "result" | "record";
 
@@ -43,7 +33,6 @@ type Run = (locals: unknown[]) => unknown;
 interface Code {
   rep: Rep;
   run: Run;
-  // The value of a raw constant.
   constant?: { value: Value };
 }
 
@@ -56,7 +45,6 @@ interface Local {
 
 interface Unit {
   program: Program;
-  // The slot of @'s value while an EXCEPT's update compiles.
   exceptAt?: number;
   natives: NativePorts;
   slotCount: number;
@@ -68,7 +56,6 @@ interface Unit {
 export interface Fragment {
   rep: Rep;
   slotCount: number;
-  // How many parameters it takes, the state first.
   arity: number;
   run: Run;
 }
@@ -83,12 +70,9 @@ export interface NativePorts {
   program: Program;
   ports: Map<string, Port>;
   fragments: Map<string, Fragment | null>;
-  // The fragment that a hook's tree of IFs applies, by the hook and the id it branches on.
   dispatch: Map<string, string | null>;
 }
 
-// The operator that a hook of ProgramCode, a tree of IFs on its arguments but the state, applies
-// to its own parameters for these arguments, or null.
 const resolveDispatch = (natives: NativePorts, hook: string, args: Value[], id: number) => {
   const memo = `${hook}#${id}`;
   const found = natives.dispatch.get(memo);
@@ -109,7 +93,9 @@ const resolveDispatch = (natives: NativePorts, hook: string, args: Value[], id: 
     const names = definition.params.map((param) => param.name);
     if (
       expression.kind === "Apply" &&
-      expression.args.every((arg, index) => arg.kind === "Identifier" && arg.name === names[index])
+      expression.args.every(
+        (argument, index) => argument.kind === "Identifier" && argument.name === names[index],
+      )
     ) {
       resolved = expression.operator;
     }
@@ -125,22 +111,19 @@ const nextVersion = (unit: Unit) => {
   return unit.version;
 };
 
-// The heap's completion as a result: ABRUPT for an abrupt one, else its value.
 export const abrupt = (completion: NCompletion): typeof ABRUPT => {
   registers.nativeHeap.completion = completion;
   return ABRUPT;
 };
 
-// The completion of a result: the heap's where it's abrupt.
 const getCompletion = (result: unknown) =>
   result === ABRUPT
     ? registers.nativeHeap.completion
-    : new NCompletion("normal", result as N, registers.constants.empty);
+    : new NCompletion("normal", result as NativeValue, registers.constants.empty);
 
 const completionToTla = (completion: NCompletion) =>
   registers.constants.makeCompletion([completion.type, toTla(completion.value), completion.target]);
 
-// JS.tla's record of a result in a state: [s, c], or [s, c, ctx] for an iteration's.
 const toResultRecord = (state: Value, completion: NCompletion) =>
   completion.type === "iterate"
     ? createRecord([
@@ -156,7 +139,6 @@ const completionFromTla = (record: Value) => {
   return new NCompletion(type, fromTla(getFieldOf(record, "value")), getFieldOf(record, "target"));
 };
 
-// A result of JS.tla's completion record.
 const fromCompletion = (record: Value): unknown => {
   const completion = completionFromTla(record);
   if (completion.type === "normal") {
@@ -168,27 +150,25 @@ const fromCompletion = (record: Value): unknown => {
   return abrupt(completion);
 };
 
-// Runs an operator in JS.tla, its state the heap's materialized, after which the heap reads on
-// from the state it returns.
-export const cross = (program: Program, key: string, reps: Rep[], ret: Rep, args: unknown[]) => {
+export const cross = (program: Program, key: string, reps: Rep[], result: Rep, args: unknown[]) => {
   const heap = registers.nativeHeap;
   const isCarrying = reps.some((rep) => rep === "state" || rep === "result");
   addCount(counts.crossings, key);
   const state = isCarrying ? heap.materialize() : undefined;
-  const values = args.map((arg, index) => {
+  const values = args.map((argument, index) => {
     switch (reps[index]) {
       case "n":
-        return toTla(arg as N);
+        return toTla(argument as NativeValue);
       case "state":
         return state as Value;
       case "result":
-        return toResultRecord(state as Value, getCompletion(arg));
+        return toResultRecord(state as Value, getCompletion(argument));
       default:
-        return arg as Value;
+        return argument as Value;
     }
   });
   const out = callTla(program, key, values);
-  switch (ret) {
+  switch (result) {
     case "n":
       return fromTla(out);
     case "raw":
@@ -197,26 +177,26 @@ export const cross = (program: Program, key: string, reps: Rep[], ret: Rep, args
       heap.rebase(out);
       return STATE;
     case "result": {
-      const ctx = getField(out, "ctx");
+      const context = getField(out, "ctx");
       if (
         typeof out !== "object" ||
         out.kind !== "Function" ||
-        out.domain.length !== (ctx === undefined ? 2 : 3)
+        out.domain.length !== (context === undefined ? 2 : 3)
       ) {
         throw new TlaStepEngineFallback(`a result of ${key} with other fields`);
       }
       heap.rebase(getFieldOf(out, "s"));
-      if (ctx === undefined) return fromCompletion(getFieldOf(out, "c"));
+      if (context === undefined) return fromCompletion(getFieldOf(out, "c"));
       const completion = completionFromTla(getFieldOf(out, "c"));
       return abrupt(
-        new NCompletion(completion.type, completion.value, completion.target, fromTla(ctx)),
+        new NCompletion(completion.type, completion.value, completion.target, fromTla(context)),
       );
     }
     default: {
       heap.rebase(getFieldOf(out, "s"));
       if (typeof out !== "object" || out.kind !== "Function")
         throw new TlaStepEngineFallback("a record");
-      const record: Record<string, N> = {};
+      const record: Record<string, NativeValue> = {};
       for (let index = 0; index < out.domain.length; index++) {
         const name = out.domain[index] as string;
         if (name !== "s") record[name] = fromTla(out.range[index]);
@@ -242,7 +222,6 @@ const REP_OF: Record<Kind, Rep> = {
   record: "record",
 };
 
-// The fields of records a fragment reads, raw or native.
 const RAW_FIELDS = new Set(["lex", "var", "priv", "labels", "lets", "id", "type", "slot"]);
 
 const isLocal = (expression: Expression) =>
@@ -250,8 +229,7 @@ const isLocal = (expression: Expression) =>
 
 const raw = (value: Value): Code => ({ rep: "raw", run: () => value, constant: { value } });
 
-// A constant converted to a native value once, where it holds no object or symbol.
-const toNativeConstant = (value: Value): N => {
+const toNativeConstant = (value: Value): NativeValue => {
   const native = fromTla(value);
   if (native instanceof NObj || native instanceof NSym) {
     throw new TlaStepEngineFallback("a constant object");
@@ -269,7 +247,7 @@ const convert = (code: Code, rep: Rep): Run => {
     }
     return (locals) => fromTla(run(locals) as Value);
   }
-  if (rep === "raw" && code.rep === "n") return (locals) => toRaw(run(locals) as N);
+  if (rep === "raw" && code.rep === "n") return (locals) => toRaw(run(locals) as NativeValue);
   if (rep === "units") {
     if (code.constant !== undefined) {
       const text = unitsToString(code.constant.value);
@@ -292,36 +270,44 @@ const runAll = (runs: Run[], locals: unknown[]) => {
   return values;
 };
 
-// A call of a function on the arguments' runs, specialized by arity.
 const callWith = (run: (...args: unknown[]) => unknown, runs: Run[]): Run => {
   switch (runs.length) {
     case 1: {
-      const [a] = runs;
-      return (locals) => run(a(locals));
+      const first = runs[0];
+      return (locals) => run(first(locals));
     }
     case 2: {
-      const [a, b] = runs;
-      return (locals) => run(a(locals), b(locals));
+      const first = runs[0];
+      const second = runs[1];
+      return (locals) => run(first(locals), second(locals));
     }
     case 3: {
-      const [a, b, c] = runs;
-      return (locals) => run(a(locals), b(locals), c(locals));
+      const first = runs[0];
+      const second = runs[1];
+      const third = runs[2];
+      return (locals) => run(first(locals), second(locals), third(locals));
     }
     case 4: {
-      const [a, b, c, d] = runs;
-      return (locals) => run(a(locals), b(locals), c(locals), d(locals));
+      const first = runs[0];
+      const second = runs[1];
+      const third = runs[2];
+      const fourth = runs[3];
+      return (locals) => run(first(locals), second(locals), third(locals), fourth(locals));
     }
     case 5: {
-      const [a, b, c, d, e] = runs;
-      return (locals) => run(a(locals), b(locals), c(locals), d(locals), e(locals));
+      const first = runs[0];
+      const second = runs[1];
+      const third = runs[2];
+      const fourth = runs[3];
+      const fifth = runs[4];
+      return (locals) =>
+        run(first(locals), second(locals), third(locals), fourth(locals), fifth(locals));
     }
     default:
       return (locals) => run(...runAll(runs, locals));
   }
 };
 
-// A local's read, where a state's or result's state must be the heap's unless only its value is
-// read.
 const compileLocal = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -351,7 +337,6 @@ const compileLocal = (
   return { rep: local.rep, run: (locals) => locals[slot] };
 };
 
-// A completion, as Completion(...), UpdateEmpty(c, v) or r.c make it.
 const compileCompletion = (
   unit: Unit,
   scope: Map<string, Local>,
@@ -364,7 +349,7 @@ const compileCompletion = (
     return (locals) =>
       locals[slot] === ABRUPT
         ? (locals[slot + 1] as NCompletion)
-        : new NCompletion("normal", locals[slot] as N, registers.constants.empty);
+        : new NCompletion("normal", locals[slot] as NativeValue, registers.constants.empty);
   }
   if (expression.kind === "Apply") {
     const name = getShortName(expression.operator);
@@ -374,7 +359,11 @@ const compileCompletion = (
       const target = convert(compileExpression(unit, scope, expression.args[2]), "raw");
       const typeRun = convert(type, "raw");
       return (locals) =>
-        new NCompletion(typeRun(locals) as string, value(locals) as N, target(locals) as Value);
+        new NCompletion(
+          typeRun(locals) as string,
+          value(locals) as NativeValue,
+          target(locals) as Value,
+        );
     }
     if (name === "UpdateEmpty" && expression.args.length === 2) {
       const completion = compileCompletion(unit, scope, expression.args[0]);
@@ -383,15 +372,13 @@ const compileCompletion = (
         const found = completion(locals);
         return found.value !== EMPTY
           ? found
-          : new NCompletion(found.type, value(locals) as N, found.target);
+          : new NCompletion(found.type, value(locals) as NativeValue, found.target);
       };
     }
   }
   throw new TlaStepEngineFallback("a completion of another form");
 };
 
-// LoopContinues(c, labels): a normal completion, or a continue of no target or of a label in
-// the loop's set.
 export const loopContinues = (completion: NCompletion, labels: Value) => {
   if (completion.type === "normal") return true;
   if (completion.type !== "continue") return false;
@@ -417,7 +404,6 @@ const compileTruth = (
       return isAnd;
     };
   }
-  // \E x \in S : P and \A x \in S : P over a constant set.
   if (
     (expression.kind === "Exists" || expression.kind === "Forall") &&
     expression.bounds.length === 1 &&
@@ -475,7 +461,7 @@ const compileTruth = (
           (typeof leftValue === "object" &&
             typeof rightValue === "object" &&
             !(leftValue instanceof NObj) &&
-            valuesEqual(toTla(leftValue as N), toTla(rightValue as N)));
+            valuesEqual(toTla(leftValue as NativeValue), toTla(rightValue as NativeValue)));
         return isSame === isEqual;
       };
     }
@@ -490,7 +476,6 @@ const compileTruth = (
   };
 };
 
-// An operand of = or #, as a native value where it is one, compared by value.
 const compileEquand = (unit: Unit, scope: Map<string, Local>, expression: Expression): Run => {
   if (
     expression.kind === "FieldAccess" &&
@@ -503,7 +488,7 @@ const compileEquand = (unit: Unit, scope: Map<string, Local>, expression: Expres
   }
   if (expression.kind === "FieldAccess" && expression.field === "type") {
     const record = convert(compileExpression(unit, scope, expression.record), "n");
-    return (locals) => getType(record(locals) as N);
+    return (locals) => getType(record(locals) as NativeValue);
   }
   const code = compileExpression(unit, scope, expression);
   if (code.rep === "raw") {
@@ -570,10 +555,10 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
     case "FunctionApplication": {
       if (expression.args.length !== 1) throw new TlaStepEngineFallback("a function of a tuple");
       const target = convert(compileExpression(unit, scope, expression.function), "raw");
-      const arg = convert(compileExpression(unit, scope, expression.args[0]), "raw");
+      const argument = convert(compileExpression(unit, scope, expression.args[0]), "raw");
       return {
         rep: "raw",
-        run: (locals) => applyFunction(target(locals) as Value, arg(locals) as Value),
+        run: (locals) => applyFunction(target(locals) as Value, argument(locals) as Value),
       };
     }
     case "ExceptAt": {
@@ -654,7 +639,6 @@ const compileLet = (
   };
 };
 
-// The rep two branches share: n where one is n and the other raw.
 const joinBranches = (left: Code, right: Code): [Rep, Run, Run] => {
   if (left.rep === right.rep) return [left.rep, left.run, right.run];
   if ((left.rep === "n" || left.rep === "raw") && (right.rep === "n" || right.rep === "raw")) {
@@ -669,7 +653,6 @@ const compileIf = (
   expression: Expression & { kind: "If" },
 ): Code => {
   const condition = expression.condition;
-  // IF IsAbrupt(x) THEN x ELSE rest.
   if (
     condition.kind === "Apply" &&
     getShortName(condition.operator) === "IsAbrupt" &&
@@ -689,8 +672,6 @@ const compileIf = (
       run: (locals) => (run(locals) === ABRUPT ? ABRUPT : restRun(locals)),
     };
   }
-  // IF IterationEnd(b, labels, v) # Empty THEN IterationEnd(b, labels, v) ELSE rest, as a loop
-  // ends an iteration.
   if (
     condition.kind === "Apply" &&
     condition.operator === "#" &&
@@ -715,11 +696,11 @@ const compileIf = (
         const completion =
           locals[slot] === ABRUPT
             ? (locals[slot + 1] as NCompletion)
-            : new NCompletion("normal", locals[slot] as N, registers.constants.empty);
+            : new NCompletion("normal", locals[slot] as NativeValue, registers.constants.empty);
         if (loopContinues(completion, labels(locals) as Value)) return restRun(locals);
         return abrupt(
           completion.value === EMPTY
-            ? new NCompletion(completion.type, value(locals) as N, completion.target)
+            ? new NCompletion(completion.type, value(locals) as NativeValue, completion.target)
             : completion,
         );
       },
@@ -732,8 +713,10 @@ const compileIf = (
   unit.version = version;
   const alternative = compileExpression(unit, scope, expression.alternative);
   if (after !== version || unit.version !== version) nextVersion(unit);
-  const [rep, yes, no] = joinBranches(consequent, alternative);
-  return { rep, run: (locals) => (test(locals) ? yes(locals) : no(locals)) };
+  const joined = joinBranches(consequent, alternative);
+  const yes = joined[1];
+  const otherwise = joined[2];
+  return { rep: joined[0], run: (locals) => (test(locals) ? yes(locals) : otherwise(locals)) };
 };
 
 const compileFieldAccess = (
@@ -743,7 +726,6 @@ const compileFieldAccess = (
 ): Code => {
   const field = expression.field;
   const inner = expression.record;
-  // O(s, v).f and E(s, e).f, read from the heap's columns.
   if (
     inner.kind === "Apply" &&
     ((inner.operator === "O@ESRuntime" && field === "proto") || inner.operator === "E@ESRuntime")
@@ -780,7 +762,7 @@ const compileFieldAccess = (
       return {
         rep: "n",
         run: (locals) => {
-          const found = (run(locals) as Record<string, N>)[field];
+          const found = (run(locals) as Record<string, NativeValue>)[field];
           if (found === undefined) throw new TlaStepEngineFallback(`a record without ${field}`);
           return found;
         },
@@ -815,18 +797,18 @@ const compileFieldAccess = (
           case "priv":
             return value.priv;
           case "fn":
-            return value.fn;
+            return value.func;
           default:
             return value.gen;
         }
       }
-      if (value instanceof NCallee) return field === "f" ? value.f : value.this;
+      if (value instanceof NCallee) return field === "f" ? value.func : value.this;
       if (value instanceof NRef) {
         if (field === "base") return value.base;
         if (field === "name") return value.name;
         throw new TlaStepEngineFallback(`a reference's ${field}`);
       }
-      const found = getFieldOf(toTla(value as N), field);
+      const found = getFieldOf(toTla(value as NativeValue), field);
       return isRaw ? found : fromTla(found);
     },
   };
@@ -843,7 +825,6 @@ const compileExcept = (
   const path = update.path.map((step) => (step.kind === "Field" ? step.name : "[]"));
   if (base.rep === "state" && updates.length === 1) {
     const baseRun = base.run;
-    // [s EXCEPT !.frame = <<...>>]: a call's frame.
     if (path.length === 1 && path[0] === "frame") {
       const value = update.value;
       if (value.kind !== "Tuple") throw new TlaStepEngineFallback("a frame of another form");
@@ -855,13 +836,12 @@ const compileExcept = (
         run: (locals) => {
           baseRun(locals);
           const heap = registers.nativeHeap;
-          heap.frame = runAll(runs, locals) as N[];
+          heap.frame = runAll(runs, locals) as NativeValue[];
           heap.frameTla = undefined;
           return STATE;
         },
       };
     }
-    // [s EXCEPT !.frame[i] = v].
     if (path.length === 2 && path[0] === "frame") {
       const step = update.path[1];
       if (step.kind !== "Index" || step.args.length !== 1)
@@ -875,7 +855,7 @@ const compileExcept = (
           const heap = registers.nativeHeap;
           const frame = heap.getFrame();
           const slot = (index(locals) as number) - 1;
-          const written = value(locals) as N;
+          const written = value(locals) as NativeValue;
           if (slot >= 0 && slot < frame.length) frame[slot] = written;
           heap.frameTla = undefined;
           return STATE;
@@ -894,7 +874,6 @@ const compileExcept = (
       };
     }
   }
-  // [r EXCEPT !.s.frame = s.frame]: the frame back as the definition found it.
   if (
     base.rep === "result" &&
     updates.length === 1 &&
@@ -914,14 +893,16 @@ const compileExcept = (
       run: (locals) => {
         const result = baseRun(locals);
         const heap = registers.nativeHeap;
-        const saved = locals[slot] as { frame: N[] | undefined; frameTla: Value | undefined };
+        const saved = locals[slot] as {
+          frame: NativeValue[] | undefined;
+          frameTla: Value | undefined;
+        };
         heap.frame = saved.frame;
         heap.frameTla = saved.frameTla;
         return result;
       },
     };
   }
-  // [r EXCEPT !.f.g = v, ...] of a TLA+ record, with @ the value a path held.
   if (
     (base.rep === "raw" || base.rep === "n") &&
     updates.some((inner) =>
@@ -956,7 +937,6 @@ const compileExcept = (
       },
     };
   }
-  // [ctx EXCEPT !.lex = e, !.var = e].
   if (base.rep === "n" || base.rep === "raw") {
     const baseRun = convert(base, "n");
     const fields = updates.map((inner) => {
@@ -972,17 +952,18 @@ const compileExcept = (
     return {
       rep: "n",
       run: (locals) => {
-        const ctx = baseRun(locals);
-        if (!(ctx instanceof NCtx)) throw new TlaStepEngineFallback("an EXCEPT of another record");
-        let lex = ctx.lex;
-        let varEnv = ctx.var;
-        let priv = ctx.priv;
+        const context = baseRun(locals);
+        if (!(context instanceof NCtx))
+          throw new TlaStepEngineFallback("an EXCEPT of another record");
+        let lex = context.lex;
+        let varEnv = context.var;
+        let priv = context.priv;
         for (const field of fields) {
           if (field.name === "lex") lex = field.run(locals) as number;
           else if (field.name === "var") varEnv = field.run(locals) as number;
           else priv = field.run(locals) as Value;
         }
-        return new NCtx(lex, varEnv, priv, ctx.fn, ctx.gen);
+        return new NCtx(lex, varEnv, priv, context.func, context.gen);
       },
     };
   }
@@ -1050,7 +1031,9 @@ const compileApply = (
           if (value === ABRUPT) {
             const completion = registers.nativeHeap.completion;
             return completion.value === EMPTY
-              ? abrupt(new NCompletion(completion.type, last(locals) as N, completion.target))
+              ? abrupt(
+                  new NCompletion(completion.type, last(locals) as NativeValue, completion.target),
+                )
               : ABRUPT;
           }
           return value === EMPTY ? last(locals) : value;
@@ -1078,8 +1061,8 @@ const compileApply = (
       return { rep: "n", run };
     }
     case "LocalReference":
-      if (args.every((arg) => arg.kind !== "Identifier" || !isLocal(arg))) {
-        const codes = args.map((_, index) => compileArg(index));
+      if (args.every((argument) => argument.kind !== "Identifier" || !isLocal(argument))) {
+        const codes = args.map((_arg, index) => compileArg(index));
         if (codes.every((code) => code.constant !== undefined)) {
           const values = codes.map((code) => (code.constant as { value: Value }).value);
           const reference = new NRef(
@@ -1121,9 +1104,9 @@ const compileApply = (
       return {
         rep: "n",
         run: (locals) => {
-          const values = list(locals) as N[];
-          const at = (index(locals) as number) - 1;
-          return at < values.length ? values[at] : undefined;
+          const values = list(locals) as NativeValue[];
+          const position = (index(locals) as number) - 1;
+          return position < values.length ? values[position] : undefined;
         },
       };
     }
@@ -1167,8 +1150,8 @@ const compileFragmentCall = (
   args: Expression[],
   fragment: Fragment,
 ): Code => {
-  const runs = args.map((arg, index) =>
-    convert(compileExpression(unit, scope, arg), index === 0 ? "state" : "n"),
+  const runs = args.map((argument, index) =>
+    convert(compileExpression(unit, scope, argument), index === 0 ? "state" : "n"),
   );
   if (fragment.rep === "state" || fragment.rep === "result" || fragment.rep === "record") {
     nextVersion(unit);
@@ -1190,7 +1173,7 @@ const compileCrossing = (
   expression: Expression & { kind: "Apply" },
 ): Code => {
   const key = expression.operator;
-  const codes = expression.args.map((arg) => compileExpression(unit, scope, arg));
+  const codes = expression.args.map((argument) => compileExpression(unit, scope, argument));
   const reps = codes.map((code): Rep => (code.rep === "units" ? "raw" : code.rep));
   if (reps.includes("record")) throw new TlaStepEngineFallback(`a record passed to ${key}`);
   const kind = inferKind(
@@ -1199,33 +1182,31 @@ const compileCrossing = (
     reps.map((rep) => KIND_OF[rep]),
   );
   if (kind === undefined) throw new TlaStepEngineFallback(`${key} of an unknown kind`);
-  const ret = REP_OF[kind];
+  const result = REP_OF[kind];
   const runs = codes.map((code) => code.run);
   const program = unit.program;
-  if (ret !== "n") nextVersion(unit);
-  const isPure = !reps.includes("state") && !reps.includes("result") && ret === "n";
+  if (result !== "n") nextVersion(unit);
+  const isPure = !reps.includes("state") && !reps.includes("result") && result === "n";
   return {
-    rep: isPure ? "raw" : ret,
+    rep: isPure ? "raw" : result,
     run: isPure
       ? (locals) =>
           callTla(
             program,
             key,
             runAll(runs, locals).map((value, index) =>
-              reps[index] === "n" ? toTla(value as N) : (value as Value),
+              reps[index] === "n" ? toTla(value as NativeValue) : (value as Value),
             ),
           )
-      : (locals) => cross(program, key, reps, ret, runAll(runs, locals)),
+      : (locals) => cross(program, key, reps, result, runAll(runs, locals)),
   };
 };
 
-// A fragment of ProgramCode compiled, or null where it doesn't compile.
 export const getFragment = (natives: NativePorts, key: string): Fragment | null => {
   const found = natives.fragments.get(key);
   if (found !== undefined) return found;
   const definition = getTlaDefinition(natives.program, key);
   if (definition?.kind !== "Operator") return null;
-  // A placeholder of a fragment that calls itself, which a result's fragment is.
   const placeholder: Fragment = { rep: "result", slotCount: 0, arity: 0, run: () => ABRUPT };
   natives.fragments.set(key, placeholder);
   let compiled: Fragment | null = null;
@@ -1267,7 +1248,8 @@ const compileFragment = (
     entryFrameSlot: undefined,
   };
   const scope = new Map<string, Local>();
-  definition.params.forEach((param, index) => {
+  for (let index = 0; index < definition.params.length; index++) {
+    const param = definition.params[index];
     if (param.arity > 0) throw new TlaStepEngineFallback("an operator parameter");
     scope.set(param.name, {
       slot: index,
@@ -1275,7 +1257,7 @@ const compileFragment = (
       version: 0,
       isEntryState: index === 0,
     });
-  });
+  }
   if (definition.params[0]?.name !== "s") throw new TlaStepEngineFallback("a fragment of no state");
   const body = compileExpression(unit, scope, definition.body);
   const run = body.run;
@@ -1299,21 +1281,17 @@ const compileFragment = (
   };
 };
 
-// Runs a call's code natively: CodeN(s, f, ctx, args) on the heap.
 export const getCode = (natives: NativePorts, id: number) => {
   const key = resolveDispatch(natives, "ProgramCallCode@ProgramCode", [0, 0, 0, 0, id], id);
   return key === null ? null : getFragment(natives, key);
 };
 
-// The fragment that a hook of ProgramCode, a tree of IFs on an id its arguments hold, applies to
-// them, or null.
 export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) => {
   const key = resolveDispatch(natives, hook, args, id);
   return key === null ? null : getFragment(natives, key);
 };
 
-// A fragment run on the heap's state and the leading arguments it takes.
-export const runFragment = (fragment: Fragment, args: N[]) => {
+export const runFragment = (fragment: Fragment, args: NativeValue[]) => {
   // eslint-disable-next-line unicorn/no-new-array
   const locals = new Array<unknown>(fragment.slotCount);
   locals[0] = STATE;
@@ -1321,8 +1299,7 @@ export const runFragment = (fragment: Fragment, args: N[]) => {
   return fragment.run(locals);
 };
 
-// InstantiateCode(s, ctx, id): the function a declaration makes, as Instantiate<id>(s, ctx).
-export const runInstantiate = (natives: NativePorts, ctx: N, id: number): unknown => {
+export const runInstantiate = (natives: NativePorts, context: NativeValue, id: number): unknown => {
   const key = resolveDispatch(natives, "ProgramInstantiateCode@ProgramCode", [0, 0, id], id);
   const fragment = key === null ? null : getFragment(natives, key);
   if (fragment === null) {
@@ -1331,18 +1308,24 @@ export const runInstantiate = (natives: NativePorts, ctx: N, id: number): unknow
       "ProgramInstantiateCode@ProgramCode",
       ["state", "n", "raw"],
       "result",
-      [STATE, ctx, id],
+      [STATE, context, id],
     );
   }
   // eslint-disable-next-line unicorn/no-new-array
   const locals = new Array<unknown>(fragment.slotCount);
   locals[0] = STATE;
-  locals[1] = ctx;
+  locals[1] = context;
   locals[2] = id;
   return fragment.run(locals);
 };
 
-export const runCode = (natives: NativePorts, id: number, f: N, ctx: N, args: N[]): unknown => {
+export const runCode = (
+  natives: NativePorts,
+  id: number,
+  func: NativeValue,
+  context: NativeValue,
+  args: NativeValue[],
+): unknown => {
   const fragment = getCode(natives, id);
   if (fragment === null) {
     return cross(
@@ -1350,14 +1333,14 @@ export const runCode = (natives: NativePorts, id: number, f: N, ctx: N, args: N[
       "ProgramCallCode@ProgramCode",
       ["state", "n", "n", "n", "raw"],
       "result",
-      [STATE, f, ctx, args, id],
+      [STATE, func, context, args, id],
     );
   }
   // eslint-disable-next-line unicorn/no-new-array
   const locals = new Array<unknown>(fragment.slotCount);
   locals[0] = STATE;
-  locals[1] = f;
-  locals[2] = ctx;
+  locals[1] = func;
+  locals[2] = context;
   locals[3] = args;
   return fragment.run(locals);
 };
@@ -1365,9 +1348,12 @@ export const runCode = (natives: NativePorts, id: number, f: N, ctx: N, args: N[
 export const toResultTla = (state: Value, result: unknown): Value =>
   toResultRecord(state, getCompletion(result));
 
-// LoopFrom(s, ctx, loop, v, 0): the loop's iterations, each Loop<id>(s, ctx, loop, v), while
-// one ends with an "iterate" completion, whose ctx and value the next takes.
-export const runLoop = (natives: NativePorts, ctx: N, loop: Value, start: N): unknown => {
+export const runLoop = (
+  natives: NativePorts,
+  initialContext: NativeValue,
+  loop: Value,
+  start: NativeValue,
+): unknown => {
   const key = resolveDispatch(
     natives,
     "ProgramLoopIteration@ProgramCode",
@@ -1376,7 +1362,7 @@ export const runLoop = (natives: NativePorts, ctx: N, loop: Value, start: N): un
   );
   const fragment = key === null ? null : getFragment(natives, key);
   const loopValue = fromTla(loop);
-  let context = ctx;
+  let context = initialContext;
   let value = start;
   for (;;) {
     let result: unknown;

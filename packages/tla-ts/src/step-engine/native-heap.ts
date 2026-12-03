@@ -25,22 +25,15 @@ import {
   stringToUnits,
   toTla,
   unitsToString,
-  type N,
+  type NativeValue,
   type NDesc,
   type NKey,
 } from "./native-values";
-
-// The heap of a state as native values: objects and environments as rows of columns by JS.tla's
-// ids, faulted in from the TLA+ state as the code first touches them and materialized back as the
-// same records, pages and fields. A record the code only reads is read through by key; one it
-// writes is decoded by bucket. Ids come from the same counters as JS.tla's, so materializing needs
-// no renaming.
 
 const PAGE_BITS = 8;
 const PAGE_SIZE = 1 << PAGE_BITS;
 const NAMED = -1;
 
-// Whether a row's named keys are a record's, in order.
 const isSameKeys = (keys: NKey[], source: Value[]) =>
   keys.length === source.length &&
   keys.every((key, index) => {
@@ -48,36 +41,47 @@ const isSameKeys = (keys: NKey[], source: Value[]) =>
     return key === other;
   });
 
-// A binding, immutable as descriptors are.
 export class NBinding {
-  readonly value: N;
+  readonly value: NativeValue;
   readonly mutable: boolean;
   readonly init: boolean;
   readonly strict: boolean;
   readonly deletable: boolean;
   tla: Value | undefined = undefined;
 
-  constructor(value: N, mutable: boolean, init: boolean, strict: boolean, deletable: boolean) {
+  constructor(
+    value: NativeValue,
+    isMutable: boolean,
+    isInitialized: boolean,
+    isStrict: boolean,
+    isDeletable: boolean,
+  ) {
     this.value = value;
-    this.mutable = mutable;
-    this.init = init;
-    this.strict = strict;
-    this.deletable = deletable;
+    this.mutable = isMutable;
+    this.init = isInitialized;
+    this.strict = isStrict;
+    this.deletable = isDeletable;
   }
 }
 
-// A caller frame that PushFrame pushes, made a TLA+ record only where the state is materialized.
 export class NFrame {
-  readonly f: N;
-  readonly args: N;
-  readonly this: N;
+  readonly func: NativeValue;
+  readonly args: NativeValue;
+  readonly this: NativeValue;
   readonly site: Value;
   readonly next: NFrame | Value;
   readonly isNew: boolean;
   tla: Value | undefined = undefined;
 
-  constructor(f: N, args: N, thisValue: N, site: Value, next: NFrame | Value, isNew = false) {
-    this.f = f;
+  constructor(
+    func: NativeValue,
+    args: NativeValue,
+    thisValue: NativeValue,
+    site: Value,
+    next: NFrame | Value,
+    isNew = false,
+  ) {
+    this.func = func;
     this.args = args;
     this.this = thisValue;
     this.site = site;
@@ -89,7 +93,7 @@ export class NFrame {
 const getFrameTla = (frame: NFrame | Value): Value => {
   if (!(frame instanceof NFrame)) return frame;
   frame.tla ??= registers.constants.makeFrame([
-    toTla(frame.f),
+    toTla(frame.func),
     toTla(frame.args),
     toTla(frame.this),
     frame.isNew,
@@ -153,44 +157,35 @@ export class NativeHeap {
   objectMark = 0;
   environmentMark = 0;
   fields = new Map<string, Value>();
-  // The completion of the last abrupt result.
   completion = new NCompletion("normal", undefined, 0);
-  frame: N[] | undefined = undefined;
-  // The TLA+ tuple the frame is, while the code hasn't changed it.
+  frame: NativeValue[] | undefined = undefined;
   frameTla: Value | undefined = undefined;
   callers: NFrame | Value = 0;
   isCallersRead = false;
   refs: NObj[] = [];
   symbols: NSym[] = [];
 
-  // Objects, by id. A row is faulted in while its class is defined.
   objectSource: (FunctionValue | undefined)[] = [];
-  // The record a row was decoded from, which its changes apply to as EXCEPTs.
   objectBase: (FunctionValue | undefined)[] = [];
   objectClass: (string | undefined)[] = [];
-  proto: N[] = [];
+  proto: NativeValue[] = [];
   ext: boolean[] = [];
   slots: Value[] = [];
   privs: Value[] = [];
   propsTla: Value[] = [];
   keysTla: Value[] = [];
-  // The buckets the code wrote, decoded, by bucket.
   buckets: (Map<number, Map<NKey, NDesc>> | undefined)[] = [];
-  // The descriptors read through from props, or null for a key it lacks.
   reads: (Map<NKey, NDesc | null> | undefined)[] = [];
   keys: (NKey[] | undefined)[] = [];
-  // The ids of the rows faulted in or made, by page.
   objectRows: number[][] = [];
   isObjectListed: boolean[] = [];
   dirtyObjects: number[] = [];
   isObjectDirty: boolean[] = [];
 
-  // Environments, by id.
   environmentSource: (FunctionValue | undefined)[] = [];
   environmentBase: (FunctionValue | undefined)[] = [];
   kind: (string | undefined)[] = [];
   outer: number[] = [];
-  // The record's fields but b, in its order, as TLA+ values.
   environmentNames: string[][] = [];
   environmentValues: Value[][] = [];
   bindingsTla: Value[] = [];
@@ -253,7 +248,7 @@ export class NativeHeap {
     this.fields.set(name, value);
   }
 
-  getFrame(): N[] {
+  getFrame(): NativeValue[] {
     if (this.frame === undefined) {
       const tla = getFieldOf(this.state, "frame");
       this.frame = getList(tla).map(fromTla);
@@ -274,8 +269,6 @@ export class NativeHeap {
     this.callers = callers;
     this.isCallersRead = true;
   }
-
-  // Objects.
 
   private fault(id: number) {
     if (id < 1 || id > this.objectSize)
@@ -302,13 +295,11 @@ export class NativeHeap {
     this.keys[id] = undefined;
   }
 
-  // O(s, v): the object's record as the code left it.
   getObjectRecord(id: number): Value {
     if (this.objectClass[id] === undefined) this.fault(id);
     return this.objectSource[id] ?? this.makeObject(id);
   }
 
-  // SetO(s, v, o): the object's row decoded from a record, and written.
   setObjectRecord(id: number, record: Value) {
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
     if (this.objectClass[id] === undefined) this.fault(id);
@@ -321,7 +312,7 @@ export class NativeHeap {
     return this.objectClass[id] as string;
   }
 
-  getProto(id: number): N {
+  getProto(id: number): NativeValue {
     if (this.objectClass[id] === undefined) this.fault(id);
     return this.proto[id];
   }
@@ -336,7 +327,6 @@ export class NativeHeap {
     return this.ext[id];
   }
 
-  // The object's own property of a key, or undefined.
   getOwn(id: number, key: NKey): NDesc | undefined {
     if (this.objectClass[id] === undefined) this.fault(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
@@ -386,7 +376,6 @@ export class NativeHeap {
     return keys;
   }
 
-  // PutProp(o, k, d) and SetO's write.
   putOwn(id: number, key: NKey, descriptor: NDesc) {
     if (this.objectClass[id] === undefined) this.fault(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
@@ -396,7 +385,6 @@ export class NativeHeap {
     this.writeObject(id);
   }
 
-  // DropProp(o, k) and SetO's write.
   dropOwn(id: number, key: NKey) {
     if (this.objectClass[id] === undefined) this.fault(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
@@ -408,7 +396,7 @@ export class NativeHeap {
     this.writeObject(id);
   }
 
-  setProto(id: number, proto: N) {
+  setProto(id: number, proto: NativeValue) {
     this.proto[id] = proto;
     this.writeObject(id);
   }
@@ -428,8 +416,7 @@ export class NativeHeap {
     if (id <= this.objectMark) this.isWritten = true;
   }
 
-  // Alloc(s, MakeObject(proto, class, slots)): the next id, and every environment held.
-  allocObject(proto: N, objectClass: string, slots: Value) {
+  allocObject(proto: NativeValue, objectClass: string, slots: Value) {
     const id = ++this.objectSize;
     const emptyTuple = registers.constants.emptyTuple;
     this.listObject(id);
@@ -451,7 +438,6 @@ export class NativeHeap {
     return id;
   }
 
-  // Alloc(s, o) of a whole record: the next id, its row the record's.
   allocRecord(record: Value) {
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
     const id = this.allocObject(
@@ -465,8 +451,6 @@ export class NativeHeap {
     this.keysTla[id] = getFieldOf(record, "keys");
     return id;
   }
-
-  // Environments.
 
   private faultEnvironment(id: number) {
     if (id < 1 || id > this.environmentSize) {
@@ -559,7 +543,6 @@ export class NativeHeap {
     return bindings;
   }
 
-  // [env EXCEPT !.b[name] = binding] or (name :> binding) @@ env.b, and SetE's write.
   setBinding(id: number, name: string, binding: NBinding) {
     if (this.kind[id] === undefined) this.faultEnvironment(id);
     this.getBindings(id).set(name, binding);
@@ -576,7 +559,6 @@ export class NativeHeap {
     if (id <= this.environmentMark) this.isWritten = true;
   }
 
-  // AllocEnv: an environment of a kind and its fields, in the order its TLA+ writes them.
   allocEnvironment(kind: string, outer: number, names: string[], values: Value[], hasB: boolean) {
     const id = ++this.environmentSize;
     this.listEnvironment(id);
@@ -595,7 +577,6 @@ export class NativeHeap {
     return id;
   }
 
-  // HeapTruncate of the environments to their first size.
   truncateEnvironments(size: number) {
     for (let id = size + 1; id <= this.environmentSize; id++) {
       this.kind[id] = undefined;
@@ -604,8 +585,6 @@ export class NativeHeap {
     this.environmentSize = size;
   }
 
-  // Materializing.
-
   makeObject(id: number): Value {
     const base = this.objectBase[id];
     const record = base === undefined ? this.buildObject(id) : this.updateObject(id, base);
@@ -613,8 +592,6 @@ export class NativeHeap {
     return record;
   }
 
-  // The record a row decoded from base reaches, as EXCEPTs of base, so what the row left as it
-  // was keeps its identity, and its hashes compose.
   private updateObject(id: number, base: FunctionValue): Value {
     let record: Value = base;
     const set = (path: Value[], value: Value) => {
@@ -773,7 +750,6 @@ export class NativeHeap {
     return createShape(names)(values);
   }
 
-  // The TLA+ state the code reached, after which the heap reads on from it.
   materialize(): FunctionValue {
     let state: Value = this.state;
     const objectHeap = this.materializeHeap(
@@ -818,8 +794,6 @@ export class NativeHeap {
     return this.state;
   }
 
-  // Reads on from the state a crossing into JS.tla returned, keeping each row whose record the
-  // crossing left as it was.
   rebase(state: Value) {
     if (!isFunctionValue(state)) throw new TlaStepEngineFallback("a state that isn't a record");
     const oldObjectPages = this.objectPages;
@@ -863,8 +837,6 @@ export class NativeHeap {
     }
   }
 
-  // Drops every row and change, as a nested run that fell back leaves the heap, so the outer run
-  // reads its state anew after the crossing.
   discard() {
     this.objectClass = [];
     this.kind = [];
@@ -878,8 +850,6 @@ export class NativeHeap {
     this.fields.clear();
   }
 
-  // A heap's record [size, pages] with the dirty records made again, those past size dropped, and
-  // every other page the start's own.
   private materializeHeap(
     heap: Value,
     pages: Value[],
@@ -893,7 +863,7 @@ export class NativeHeap {
     ids.sort((left, right) => left - right);
     const pageCount = (size + PAGE_SIZE - 1) >> PAGE_BITS;
     const out: Value[] = pages.slice(0, pageCount);
-    let at = 0;
+    let cursor = 0;
     for (let index = 0; index < pageCount; index++) {
       const first = index << PAGE_BITS;
       const length = Math.min(PAGE_SIZE, size - first);
@@ -907,13 +877,13 @@ export class NativeHeap {
       }
       const slots: number[] = [];
       const records: Value[] = [];
-      while (at < ids.length && ids[at] - 1 < first + PAGE_SIZE) {
-        const slot = ids[at] - 1 - first;
+      while (cursor < ids.length && ids[cursor] - 1 < first + PAGE_SIZE) {
+        const slot = ids[cursor] - 1 - first;
         if (slot < pageLength) {
           slots.push(slot);
-          records.push(makeRecord(ids[at]));
+          records.push(makeRecord(ids[cursor]));
         }
-        at++;
+        cursor++;
       }
       if (page !== undefined && slots.length > 0) {
         if (isCanonicalPage(page)) page = writePageRecords(page, slots, records);

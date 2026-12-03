@@ -20,19 +20,13 @@ import {
 } from "../values";
 import { TlaStepEngineFallback } from "../errors";
 
-// The heap of a JS.tla state that a step runs on natively: the objects and environments it reads,
-// faulted in from the TLA+ state as it first touches them, the records it writes and allocates,
-// and the state's other fields it changes. Ids are JS.tla's, allocated by the same counters, so
-// materializing the TLA+ state needs no renaming.
-
 const PAGE_BITS = 8;
 const PAGE_SIZE = 1 << PAGE_BITS;
 export const NAMED_BUCKET = -1;
 
-// A record of fields in the order JS.tla's TLA+ writes them, sorted as the check sorts names.
 export const createShape = (written: string[]) => {
   const order = written
-    .map((_, index) => index)
+    .map((_entry, index) => index)
     .sort((left, right) => compareValues(written[left], written[right]));
   const names = order.map((index) => written[index]);
   const shape = getRecordShape(names);
@@ -53,7 +47,6 @@ export type Shape = ReturnType<typeof createShape>;
 const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
-// A record's field, or undefined where it has none.
 export const getField = (record: Value, name: string): Value | undefined => {
   if (!isFunctionValue(record)) return undefined;
   if (getShape(record) > 0) {
@@ -84,7 +77,6 @@ export const getNumber = (value: Value | undefined): number => {
   return value;
 };
 
-// A function's value at a key, or undefined where its domain lacks the key.
 export const lookup = (value: Value, key: Value): Value | undefined => {
   if (!isFunctionValue(value)) throw new TlaStepEngineFallback("a lazy function");
   if (value.domain.length === 0) return undefined;
@@ -92,7 +84,6 @@ export const lookup = (value: Value, key: Value): Value | undefined => {
   return position === -1 ? undefined : value.range[position];
 };
 
-// The JavaScript text of a sequence of code units, as a key of the engine's maps.
 export const getUnitsKey = (units: Value): string => {
   const elements = getList(units);
   let text = "";
@@ -102,7 +93,6 @@ export const getUnitsKey = (units: Value): string => {
   return text;
 };
 
-// A property key's text: a string's units after "s", or a symbol's id after "y".
 export const getPropertyKey = (key: Value): string => {
   const type = getField(key, "type");
   if (type === "string") return `s${getUnitsKey(getFieldOf(key, "value"))}`;
@@ -112,7 +102,6 @@ export const getPropertyKey = (key: Value): string => {
 
 const INDEX_LIMIT = [52, 50, 57, 52, 57, 54, 55, 50, 57, 53];
 
-// PropBucket(k) of a key whose text getPropertyKey gave.
 export const getBucket = (key: string) => {
   if (key.charCodeAt(0) !== 115 || key.length === 1 || key.length > 11) return NAMED_BUCKET;
   const length = key.length - 1;
@@ -141,20 +130,15 @@ export interface Property {
 
 export interface NativeObject {
   id: number;
-  // The object's record in the state the heap last read, while the step hasn't written it.
   source: FunctionValue | undefined;
   proto: Value;
   ext: Value;
   objectClass: string;
   slots: Value;
   privs: Value;
-  // The source's props, whose buckets the step hasn't decoded.
   props: Value;
-  // The buckets the step wrote, by bucket, each a map from a key's text to the property.
   buckets: Map<number, Map<string, Property>> | undefined;
-  // The descriptors of keys whose buckets the step hasn't written, as read from props, or null.
   reads: Map<string, Value | null> | undefined;
-  // The named keys in the order they were added, once the step adds or drops one.
   keys: Value[] | undefined;
   sourceKeys: Value;
   isDirty: boolean;
@@ -170,12 +154,10 @@ export interface NativeEnvironment {
   source: FunctionValue | undefined;
   kind: string;
   outer: number;
-  // The record's fields but b, in the order of the record that holds them.
   names: string[];
   values: Value[];
   sourceBindings: Value;
   bindings: Map<string, Binding> | undefined;
-  // The bindings read from the source's, by name, or null, while the step hasn't written them.
   reads: Map<string, Value | null> | undefined;
   isDirty: boolean;
 }
@@ -191,7 +173,6 @@ const readRecord = (pages: Value[], id: number): FunctionValue => {
   return record;
 };
 
-// Append(page, record) of each record in turn.
 const appendRecords = (page: CanonicalPage, records: Value[]) =>
   records.reduce<Value>(
     (appended, record) =>
@@ -204,7 +185,6 @@ const appendRecords = (page: CanonicalPage, records: Value[]) =>
 const getPageLength = (page: Value) =>
   isCanonicalPage(page) ? page.records.length : getList(page).length;
 
-// An object's record decoded, the step having written none of it.
 const decodeObject = (id: number, source: FunctionValue): NativeObject => {
   const object: NativeObject = {
     id,
@@ -224,7 +204,6 @@ const decodeObject = (id: number, source: FunctionValue): NativeObject => {
   return object;
 };
 
-// An environment's record decoded.
 const decodeEnvironment = (id: number, source: FunctionValue): NativeEnvironment => {
   const names: string[] = [];
   const values: Value[] = [];
@@ -268,12 +247,9 @@ export class EngineHeap {
   isWritten = false;
   objectMark = 0;
   environmentMark = 0;
-  // The state's fields but its heaps that the step changed.
   fields = new Map<string, Value>();
   frame: Value[] | undefined;
-  // The completion of the last abrupt result, whose value the engine returns as ABRUPT.
   completion: Value = 0;
-  // How many times a step changed the heap, or may have, which a deferred error compares.
   mutations = 0;
   readonly makeObjectRecord: Shape;
 
@@ -283,7 +259,6 @@ export class EngineHeap {
     this.rebase(state);
   }
 
-  // Starts reading from a state that JS.tla made, as a fallback leaves it.
   rebase(state: Value) {
     this.mutations++;
     if (!isFunctionValue(state)) throw new TlaStepEngineFallback("a state that isn't a record");
@@ -361,13 +336,11 @@ export class EngineHeap {
     return object;
   }
 
-  // O(s, v)'s record of an object as the step left it.
   getObjectRecord(id: number, emptyTuple: Value): Value {
     const object = this.getObject(id);
     return object.source ?? this.makeObject(object, emptyTuple);
   }
 
-  // SetO(s, v, o): the object's record replaced, and written.
   setObjectRecord(id: number, record: Value) {
     this.mutations++;
     if (id < 1 || id > this.objectSize)
@@ -381,7 +354,6 @@ export class EngineHeap {
     if (id <= this.objectMark) this.isWritten = true;
   }
 
-  // Alloc(s, o): the record at the heap's next id, with every environment held from now on.
   allocObjectRecord(record: Value) {
     this.mutations++;
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
@@ -399,7 +371,6 @@ export class EngineHeap {
     return environment.source ?? this.makeEnvironment(environment, emptyTuple);
   }
 
-  // SetE(s, e, env).
   setEnvironmentRecord(id: number, record: Value) {
     this.mutations++;
     if (id < 1 || id > this.environmentSize) {
@@ -415,7 +386,6 @@ export class EngineHeap {
     if (id <= this.environmentMark) this.isWritten = true;
   }
 
-  // AllocEnv(s, env).
   allocEnvironmentRecord(record: Value) {
     this.mutations++;
     if (!isFunctionValue(record))
@@ -428,7 +398,6 @@ export class EngineHeap {
     return id;
   }
 
-  // SetO's write of an object: its slot of the page, and written where the step started with it.
   writeObject(object: NativeObject) {
     this.mutations++;
     object.source = undefined;
@@ -439,7 +408,6 @@ export class EngineHeap {
     if (object.id <= this.objectMark) this.isWritten = true;
   }
 
-  // Alloc: the object's id is the heap's next, and every environment is held from now on.
   allocObject(proto: Value, objectClass: string, slots: Value, privs: Value, empty: Value) {
     this.mutations++;
     const id = ++this.objectSize;
@@ -494,7 +462,6 @@ export class EngineHeap {
     return written;
   }
 
-  // PutProp(o, k, d), with SetO's write.
   putProperty(object: NativeObject, key: string, keyValue: Value, descriptor: Value) {
     const bucket = getBucket(key);
     const written = this.getWrittenBucket(object, bucket);
@@ -508,7 +475,6 @@ export class EngineHeap {
     this.writeObject(object);
   }
 
-  // DropProp(o, k), with SetO's write.
   dropProperty(object: NativeObject, key: string) {
     const bucket = getBucket(key);
     const written = this.getWrittenBucket(object, bucket);
@@ -555,7 +521,6 @@ export class EngineHeap {
     this.writeEnvironment(environment);
   }
 
-  // A declarative environment's binding of a name, or undefined where it has none.
   getBinding(environment: NativeEnvironment, name: string, nameValue: Value): Value | undefined {
     if (environment.bindings !== undefined) return environment.bindings.get(name)?.record;
     if (environment.sourceBindings === 0) return undefined;
@@ -582,7 +547,6 @@ export class EngineHeap {
     return bindings;
   }
 
-  // [env EXCEPT !.b[name] = record], or (name :> record) @@ env.b, with SetE's write.
   setBinding(environment: NativeEnvironment, name: string, nameValue: Value, record: Value) {
     const bindings = this.getBindings(environment);
     const binding = bindings.get(name);
@@ -605,7 +569,6 @@ export class EngineHeap {
     if (environment.id <= this.environmentMark) this.isWritten = true;
   }
 
-  // AllocEnv: an environment of a kind and its fields, in the order its TLA+ writes them.
   allocEnvironment(
     kind: string,
     outer: number,
@@ -632,15 +595,12 @@ export class EngineHeap {
     return environment;
   }
 
-  // FreeEnvs's HeapTruncate of the environments to their first size.
   truncateEnvironments(size: number) {
     this.mutations++;
     for (let id = size + 1; id <= this.environmentSize; id++) this.environments[id] = undefined;
     this.environmentSize = size;
   }
 
-  // The TLA+ state that the step reached: the start's own records, pages and fields but those the
-  // step changed.
   materialize(emptyTuple: Value): FunctionValue {
     let state: Value = this.state;
     const objs = getFieldOf(state, "objs");
@@ -670,7 +630,6 @@ export class EngineHeap {
     set("written", this.isWritten);
     if (this.frame !== undefined) set("frame", createTuple(this.frame));
     for (const [name, value] of this.fields) set(name, value);
-    // The heap reads on from the state it made, whose records the native ones are as they stand.
     this.state = state as FunctionValue;
     this.objectPages = getList(getFieldOf(objectHeap, "pages"));
     this.environmentPages = getList(getFieldOf(environmentHeap, "pages"));
@@ -754,8 +713,6 @@ export class EngineHeap {
     return createShape(names)(values);
   }
 
-  // A heap's record [size, pages] with the records of the dirty ids made again, the records past
-  // size dropped, and every other page the start's own.
   private materializeHeap(
     heap: Value,
     pages: Value[],
@@ -769,7 +726,7 @@ export class EngineHeap {
     ids.sort((left, right) => left - right);
     const pageCount = (size + PAGE_SIZE - 1) >> PAGE_BITS;
     const out: Value[] = pages.slice(0, pageCount);
-    let at = 0;
+    let cursor = 0;
     for (let index = 0; index < pageCount; index++) {
       const first = index << PAGE_BITS;
       const length = Math.min(PAGE_SIZE, size - first);
@@ -783,13 +740,13 @@ export class EngineHeap {
       }
       const slots: number[] = [];
       const records: Value[] = [];
-      while (at < ids.length && ids[at] - 1 < first + PAGE_SIZE) {
-        const slot = ids[at] - 1 - first;
+      while (cursor < ids.length && ids[cursor] - 1 < first + PAGE_SIZE) {
+        const slot = ids[cursor] - 1 - first;
         if (slot < pageLength) {
           slots.push(slot);
-          records.push(makeRecord(ids[at]));
+          records.push(makeRecord(ids[cursor]));
         }
-        at++;
+        cursor++;
       }
       if (page !== undefined && slots.length > 0) {
         if (isCanonicalPage(page)) page = writePageRecords(page, slots, records);

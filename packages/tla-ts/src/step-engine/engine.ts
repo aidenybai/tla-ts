@@ -4,22 +4,13 @@ import { createRecord, createTuple, isModelValue, updateFunction, type Value } f
 import { createShape, getField, getFieldOf, type EngineHeap, type Shape } from "./heap";
 import type { NativeHeap } from "./native-heap";
 
-// The engine's registers while it runs a call: the heap of the state, the program, and the check's
-// context, which a crossing into JS.tla evaluates in. A crossing's TLA+ may call program code,
-// which runs a nested engine, so each entry saves and restores them.
-
-// What a result-kind closure returns for an abrupt completion, which the heap holds.
 export const ABRUPT: unique symbol = Symbol("abrupt");
-// What a state-kind closure returns: the state is the heap's.
 export const STATE: unique symbol = Symbol("state");
 
 export type Kind = "value" | "state" | "result" | "record";
 
-// A state record's fields but s, as a record-kind closure returns them.
 export type StateRecord = Map<string, Value>;
 
-// A result that holds fields beside s and c, as a loop's iteration and an iterator's step make,
-// which a result-kind closure returns boxed with its completion.
 export class Extended {
   readonly completion: Value;
   readonly fields: StateRecord;
@@ -30,7 +21,6 @@ export class Extended {
   }
 }
 
-// What a result-kind closure returns.
 export type Result = Value | typeof ABRUPT | Extended;
 
 export interface Constants {
@@ -124,7 +114,6 @@ export const createConstants = (environment: Environment, getValue: (name: strin
 };
 
 export interface Counts {
-  // How many times each of ProgramCode's hooks ran natively.
   entries: Map<string, number>;
   fallbacks: Map<string, number>;
   crossings: Map<string, number>;
@@ -147,11 +136,8 @@ export interface Registers {
   context: Context;
 }
 
-// The registers of the engine that runs, which entering and leaving a call swap.
 export const registers = {} as Registers;
 
-// A completion record as the engine returns it: its value where it's a normal completion with
-// no target, or ABRUPT with the heap holding it.
 export const fromCompletion = (completion: Value): Value | typeof ABRUPT => {
   if (getField(completion, "type") === "normal") {
     if (!isEmpty(getFieldOf(completion, "target"))) {
@@ -163,7 +149,6 @@ export const fromCompletion = (completion: Value): Value | typeof ABRUPT => {
   return ABRUPT;
 };
 
-// The completion record of a result as JS.tla holds it.
 export const toCompletion = (result: Result): Value =>
   result === ABRUPT
     ? registers.heap.completion
@@ -171,7 +156,6 @@ export const toCompletion = (result: Result): Value =>
       ? result.completion
       : registers.constants.makeCompletion(["normal", result, registers.constants.empty]);
 
-// A result as the engine returns it from JS.tla's record of it.
 export const fromResult = (record: Value): Result => {
   if (typeof record !== "object" || record.kind !== "Function") {
     throw new TlaStepEngineFallback("a result that isn't a record");
@@ -185,7 +169,6 @@ export const fromResult = (record: Value): Result => {
   return new Extended(getFieldOf(record, "c"), fields);
 };
 
-// JS.tla's record of a result in a state.
 export const toResultRecord = (state: Value, result: Result): Value => {
   if (!(result instanceof Extended)) {
     return registers.constants.makeResult([state, toCompletion(result)]);
@@ -193,12 +176,10 @@ export const toResultRecord = (state: Value, result: Result): Value => {
   return createRecord([["s", state], ["c", result.completion], ...result.fields]);
 };
 
-// IsAbrupt(r).
 export const isAbrupt = (result: Result) =>
   result === ABRUPT ||
   (result instanceof Extended && getField(result.completion, "type") !== "normal");
 
-// Val(r).
 export const getResultValue = (result: Result): Value =>
   result === ABRUPT
     ? getFieldOf(registers.heap.completion, "value")
@@ -206,7 +187,6 @@ export const getResultValue = (result: Result): Value =>
       ? getFieldOf(result.completion, "value")
       : result;
 
-// Abrupt(s, c) of a throw of a value.
 export const throwValue = (value: Value) => {
   registers.heap.completion = registers.constants.makeCompletion([
     "throw",
@@ -216,14 +196,11 @@ export const throwValue = (value: Value) => {
   return ABRUPT;
 };
 
-// UpdateEmpty(c, v).
 export const updateEmpty = (completion: Value, value: Value) =>
   !isEmpty(getFieldOf(completion, "value"))
     ? completion
     : updateFunction(completion, ["value"], 0, () => value);
 
-// Whether a value is a model value, which the check makes anew for each environment that prepares
-// the runtime, so that two of a name are equal but may be distinct objects.
 const isModelOf = (value: Value, model: Value) =>
   value === model ||
   (typeof value === "object" &&
@@ -239,7 +216,6 @@ export const isAbsent = (value: Value) => isModelOf(value, registers.constants.a
 export const getBoolean = (isTrue: boolean) =>
   isTrue ? registers.constants.trueValue : registers.constants.falseValue;
 
-// EnterRealm(s, id).
 export const enterRealm = (id: Value) => {
   const heap = registers.heap;
   if (id === heap.getStateField("realmId")) return;

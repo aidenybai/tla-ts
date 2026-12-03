@@ -50,14 +50,9 @@ import {
   type NativeObject,
 } from "./heap";
 
-// JS.tla's operators that the engine runs natively over its heap, by key, each a port of its TLA+
-// that reaches the same state and completion. A port handles the common cases and runs the rest
-// in JS.tla, from the state it was given, before it changed anything.
-
 type Result = Value | typeof ABRUPT;
 
 const DECLARATIVE_KINDS = new Set(["declarative", "catch", "function", "module"]);
-// ESNumber's IntLimit: a Number of kind "int" is an integer strictly within it.
 const INT_LIMIT = 1073741824;
 const CALLABLE_CLASSES = new Set(["function", "builtin", "bound", "proxy", "wrapped"]);
 const GET_CLASSES = new Set(["proxy", "arguments", "typedArray", "namespace", "string"]);
@@ -65,10 +60,8 @@ const SET_CLASSES = new Set([...GET_CLASSES, "array"]);
 
 const getType = (value: Value) => getField(value, "type");
 
-// Whether a value is JS.tla's True, which TLA+ compares by value.
 const isTrue = (value: Value) => getType(value) === "boolean" && getField(value, "value") === true;
 
-// [record EXCEPT !.name = value].
 const setField = (record: Value, name: string, value: Value) =>
   updateFunction(record, [name], 0, () => value);
 
@@ -80,16 +73,12 @@ const toFunction = (value: Value): FunctionValue => {
 };
 
 const getUnits = (text: string) =>
-  createTuple(Array.from({ length: text.length }, (_, index) => text.charCodeAt(index)));
+  createTuple(Array.from({ length: text.length }, (_unit, index) => text.charCodeAt(index)));
 
 export const createNatives = (program: Program, constantValues: Constants): Map<string, Native> => {
   const natives = new Map<string, Native>();
   const define = (name: string, params: Kind[], kind: Kind, run: (args: unknown[]) => unknown) =>
     natives.set(`${name}@ESRuntime`, { params, kind, run });
-  // The operator's compiled TLA+, or JS.tla where it doesn't compile, on the state as the native
-  // port found it.
-  // Each operator's compiled definition, or null where it doesn't compile, by name, as the ports
-  // call each with the same kinds.
   const operators = new Map<string, CompiledDefinition | null>();
   const cross = (name: string, params: Kind[], kind: Kind, args: unknown[]): Result => {
     let definition = operators.get(name);
@@ -112,7 +101,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   const stringValue = (units: Value) => constants().makeTyped(["string", units]);
   const lengthKey = stringValue(getUnits("length"));
   const nameKey = stringValue(getUnits("name"));
-  // IntV(n) of an integer within ESNumber's IntLimit.
   const intValue = (int: number) =>
     constants().makeTyped([
       "number",
@@ -120,27 +108,27 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     ]);
   const dataDescriptor = (
     value: Value,
-    writable: boolean,
-    enumerable: boolean,
-    configurable: boolean,
+    isWritable: boolean,
+    isEnumerable: boolean,
+    isConfigurable: boolean,
   ) => {
     const absent = constants().absent;
     return constants().makeDescriptor([
       value,
-      getBoolean(writable),
+      getBoolean(isWritable),
       absent,
       absent,
-      getBoolean(enumerable),
-      getBoolean(configurable),
+      getBoolean(isEnumerable),
+      getBoolean(isConfigurable),
     ]);
   };
   const binding = (
     value: Value,
-    mutable: boolean,
-    init: boolean,
-    strict: boolean,
-    deletable: boolean,
-  ) => constants().makeBinding([value, mutable, init, strict, deletable]);
+    isMutable: boolean,
+    isInitialized: boolean,
+    isStrict: boolean,
+    isDeletable: boolean,
+  ) => constants().makeBinding([value, isMutable, isInitialized, isStrict, isDeletable]);
   const getObject = (value: Value) => heap().getObject(getNumber(getField(value, "id")));
   const isCallable = (value: Value) => {
     if (getType(value) !== "object") return false;
@@ -148,7 +136,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     if (!CALLABLE_CLASSES.has(object.objectClass)) return false;
     return object.objectClass !== "proxy" || getField(object.slots, "callable") === true;
   };
-  // The descriptor that OwnNamedData(o, k, exotic) holds for, or undefined.
   const getOwnNamedData = (object: NativeObject, key: Value, exotic: Set<string>) => {
     if (exotic.has(object.objectClass) || getType(key) !== "string") return undefined;
     const text = getPropertyKey(key);
@@ -161,8 +148,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       : undefined;
   };
 
-  // JS.tla's operators of values that a call reaches most, natively where their operands are the
-  // common ones, and through their TLA+ otherwise.
   const tla = (name: string, args: Value[]) => callTla(program, `${name}@ESRuntime`, args);
   const pure = (name: string, arity: number, run: (args: Value[]) => Value) =>
     define(
@@ -254,7 +239,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     "slots",
     "privs",
   ]);
-  // PutProp(o, k, d).
   pure("PutProp", 3, (args) => {
     const record = args[0];
     const key = args[1];
@@ -299,8 +283,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     ]),
   );
 
-  // The object model: own properties, prototypes, [[Get]] and [[HasProperty]] of the ordinary
-  // classes, with the exotic ones through their compiled TLA+.
   const getOwn = (object: NativeObject, key: Value) =>
     heap().getOwnProperty(object, getPropertyKey(key), key) ?? constants().absent;
   const OWN_CLASSES = new Set(["proxy", "string", "arguments", "typedArray", "namespace"]);
@@ -317,7 +299,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       : object.proto;
   });
   const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace"]);
-  // GetV(s, v, k, receiver) up the prototype chain of ordinary objects.
   const getV = (start: Value, key: Value, receiver: Value): Result => {
     for (let current = start; ;) {
       const object = getObject(current);
@@ -364,7 +345,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       ? getV(args[1] as Value, args[2] as Value, args[1] as Value)
       : cross("Get", ["state", "value", "value"], "result", args),
   );
-  // HasProperty(s, v, k) up the prototype chain of ordinary objects.
   const hasProperty = (start: Value, key: Value): Result => {
     for (let current = start; ;) {
       const object = getObject(current);
@@ -384,20 +364,21 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       ? cross("OrdinaryHasProperty", ["state", "value", "value"], "result", args)
       : hasProperty(args[1] as Value, args[2] as Value),
   );
-  // [[DefineOwnProperty]] and [[Set]] of ordinary objects, where ValidateAndApply adds a property
-  // to an extensible object or writes a writable data property's value, and through their compiled
-  // TLA+ otherwise.
-  const accessorDescriptor = (get: Value, set: Value, enumerable: boolean, configurable: boolean) =>
+  const accessorDescriptor = (
+    get: Value,
+    set: Value,
+    isEnumerable: boolean,
+    isConfigurable: boolean,
+  ) =>
     constants().makeDescriptor([
       constants().absent,
       constants().absent,
       get,
       set,
-      getBoolean(enumerable),
-      getBoolean(configurable),
+      getBoolean(isEnumerable),
+      getBoolean(isConfigurable),
     ]);
   const orUndefined = (value: Value) => (isAbsent(value) ? constants().undefinedValue : value);
-  // OrdinaryDefineOwnProperty(s, v, k, d) natively, or undefined for another case.
   const defineOwn = (target: Value, key: Value, descriptor: Value): Result | undefined => {
     const object = getObject(target);
     const text = getPropertyKey(key);
@@ -409,7 +390,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     const enumerable = getFieldOf(descriptor, "enumerable");
     const configurable = getFieldOf(descriptor, "configurable");
     if (current === undefined) {
-      // SetO writes the object whether or not ValidateAndApply added the property.
       if (object.ext !== true) {
         heap().writeObject(object);
         return constants().falseValue;
@@ -482,7 +462,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     ),
   );
   const SET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string"]);
-  // OrdinarySetWithOwnDescriptor(s, v, k, value, receiver, own), up the prototype chain.
   const setWithOwn = (
     start: Value,
     key: Value,
@@ -604,8 +583,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     }
     return cross("GetBindingValue", ["state", "value", "value", "value"], "result", args);
   });
-  // GetIdentifierReference(s, e, name, strict) through declarative environments, and from the
-  // first other one through its compiled TLA+, as the TLA+ recurses to it.
   define("GetIdentifierReference", ["state", "value", "value", "value"], "result", (args) => {
     const name = args[2] as Value;
     const key = getUnitsKey(name);
@@ -632,7 +609,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     ]);
   });
 
-  // The heap's records: O, SetO, E, SetE, Alloc, AllocEnv, HoldEnvs and FreeEnvs.
   define("O", ["state", "value"], "value", (args) =>
     heap().getObjectRecord(getNumber(getField(args[1] as Value, "id")), constants().emptyTuple),
   );
@@ -666,7 +642,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     return args[1];
   });
 
-  // Locals: a call's frame of slots.
   const localValue = (slot: Value, name: Value): Result => {
     const frame = heap().frame ?? getList(heap().getStateField("frame"));
     const index = getNumber(slot);
@@ -693,11 +668,8 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     objectRef(getNumber(lookup(heap().getStateField("realm"), args[1] as Value))),
   );
 
-  // Environments.
   const getEnvironment = (id: Value) => heap().getEnvironment(getNumber(id));
   const isDeclarative = (environment: NativeEnvironment) => DECLARATIVE_KINDS.has(environment.kind);
-  // IdentifierValue(s, e, name, strict) through declarative environments and a global one's
-  // declarations, with the rest in JS.tla from where the walk started, which wrote nothing.
   define("IdentifierValue", ["state", "value", "value", "value"], "result", (args) => {
     const name = args[2] as Value;
     const key = getUnitsKey(name);
@@ -722,7 +694,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     }
     return cross("IdentifierValue", ["state", "value", "value", "value"], "result", args);
   });
-  // ResolveBinding(s, ctx, name, strict) through declarative environments.
   define("ResolveBinding", ["state", "value", "value", "value"], "result", (args) => {
     const name = args[2] as Value;
     const key = getUnitsKey(name);
@@ -742,7 +713,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     }
     return cross("ResolveBinding", ["state", "value", "value", "value"], "result", args);
   });
-  // A binding made in a declarative environment, or false for another.
   const createBinding = (id: Value, name: Value, record: Value) => {
     const environment = getEnvironment(id);
     if (!isDeclarative(environment)) return false;
@@ -767,8 +737,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       ? constants().empty
       : cross("CreateImmutableBinding", ["state", "value", "value", "value"], "result", args),
   );
-  // InitializeBinding of a declarative environment, whose EXCEPT of a name it lacks changes
-  // nothing but still writes the environment.
   const initializeBinding = (id: Value, name: Value, value: Value) => {
     const environment = getEnvironment(id);
     if (!isDeclarative(environment)) return false;
@@ -796,7 +764,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       ? constants().empty
       : cross("InitializeBinding", ["state", "value", "value", "value"], "result", args),
   );
-  // CreateBindings(s, env, names, strict, hasDuplicates) in a declarative environment.
   const createBindings = (id: Value, names: Value, hasDuplicates: boolean) => {
     const environment = getEnvironment(id);
     if (!isDeclarative(environment))
@@ -824,7 +791,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   define("NewCatchEnvironment", ["state", "value"], "record", (args) =>
     makeRecord("e", allocDeclarative("catch", args[1] as Value)),
   );
-  // CreateLexicalDeclarations(s, env, entries, i): each entry's names, const or not.
   define("CreateLexicalDeclarations", ["state", "value", "value", "value"], "state", (args) => {
     const environment = getEnvironment(args[1] as Value);
     if (!isDeclarative(environment))
@@ -846,24 +812,24 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     }
     return STATE;
   });
-  // PlainInstantiation(s, ctx, names, args, strict).
   define("PlainInstantiation", ["state", "value", "value", "value", "value"], "record", (args) => {
-    const ctx = args[1] as Value;
-    const lex = getFieldOf(ctx, "lex");
+    const context = args[1] as Value;
+    const lex = getFieldOf(context, "lex");
     const names = args[2] as Value;
     createBindings(lex, names, false);
     const values = getList(args[3] as Value);
-    getList(names).forEach((name, index) => {
+    const nameList = getList(names);
+    for (let index = 0; index < nameList.length; index++) {
+      const name = nameList[index];
       const value = index < values.length ? values[index] : constants().undefinedValue;
       if (!initializeBinding(lex, name, value))
         throw new TlaStepEngineFallback("arguments bound in another environment");
-    });
-    if (args[4] === true) return makeRecord("ctx", setField(ctx, "var", lex));
+    }
+    if (args[4] === true) return makeRecord("ctx", setField(context, "var", lex));
     const environment = allocDeclarative("declarative", lex);
-    return makeRecord("ctx", setField(setField(ctx, "lex", environment), "var", lex));
+    return makeRecord("ctx", setField(setField(context, "lex", environment), "var", lex));
   });
 
-  // References.
   const getValue = (reference: Value): Result => {
     if (getType(reference) !== "reference") return reference;
     const base = getFieldOf(reference, "base");
@@ -971,7 +937,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   define("InitializeReferencedThen", ["value", "result"], "result", (args) =>
     args[1] === ABRUPT ? ABRUPT : initializeReferenced(args[0] as Value, args[1] as Value),
   );
-  // CallThisValue(s, ref).
   const callThisValue = (reference: Value) => {
     if (getType(reference) !== "reference") return constants().undefinedValue;
     const base = getFieldOf(reference, "base");
@@ -1019,7 +984,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     return isEmpty(value) ? (args[0] as Value) : value;
   });
 
-  // Functions.
   const makeSlots = createShape([
     "realm",
     "kind",
@@ -1039,7 +1003,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     "initializerName",
     "sourceText",
   ]);
-  // CodeFunctionCreate(s, proto, code, isLexicalThis, env, priv).
   define(
     "CodeFunctionCreate",
     ["state", "value", "value", "value", "value", "value"],
@@ -1086,7 +1049,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       return makeRecord("v", objectRef(object.id));
     },
   );
-  // SetFunctionName(s, f, name, prefix).
   define("SetFunctionName", ["state", "value", "value", "value"], "state", (args) => {
     const name = args[2] as Value;
     const type = getType(name);
@@ -1111,7 +1073,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     return STATE;
   });
 
-  // Calls.
   define("IsCallable", ["state", "value"], "value", (args) => isCallable(args[1] as Value));
   const callAtParams: Kind[] = ["value", "value", "value", "result", "value"];
   define("CallNamedAt", callAtParams, "result", (args) => {
@@ -1130,33 +1091,30 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   define("CallObjectAt", ["state", "value", "value", "value", "value"], "result", (args) =>
     callObjectAt(args[1] as Value, args[2] as Value, args[3] as Value, args[4] as Value),
   );
-  // Call(s, f, this, args) of a function: CallObject's PushCaller, the call in its realm, and
-  // InCallerRealm.
   define("Call", ["state", "value", "value", "value"], "result", (args) => {
-    const f = args[1] as Value;
-    if (!isCallable(f) || getObject(f).objectClass !== "function") {
+    const func = args[1] as Value;
+    if (!isCallable(func) || getObject(func).objectClass !== "function") {
       return cross("Call", ["state", "value", "value", "value"], "result", args);
     }
     const callers = heap().getStateField("callers");
-    heap().setStateField("callers", constants().makeCaller([f, args[3] as Value, callers]));
-    return inFunctionRealm(f, callers, () => ordinaryCall(f, args[2] as Value, args[3] as Value));
+    heap().setStateField("callers", constants().makeCaller([func, args[3] as Value, callers]));
+    return inFunctionRealm(func, callers, () =>
+      ordinaryCall(func, args[2] as Value, args[3] as Value),
+    );
   });
-  // CallObjectAt(s, f, this, args, site) of a function: PushFrame, the call in its realm, and
-  // InCallerRealm.
-  const callObjectAt = (f: Value, thisValue: Value, argList: Value, site: Value): Result => {
-    const object = getObject(f);
+  const callObjectAt = (func: Value, thisValue: Value, argList: Value, site: Value): Result => {
+    const object = getObject(func);
     if (object.objectClass === "builtin") {
-      // CallBuiltin in the builtin's realm, after PushFrame.
       const callers = heap().getStateField("callers");
       heap().setStateField(
         "callers",
-        constants().makeFrame([f, argList, thisValue, false, site, callers]),
+        constants().makeFrame([func, argList, thisValue, false, site, callers]),
       );
-      return inFunctionRealm(f, callers, () => {
+      return inFunctionRealm(func, callers, () => {
         const id = getFieldOf(object.slots, "id");
         return callBuiltin([
           STATE,
-          f,
+          func,
           id,
           thisValue,
           argList,
@@ -1167,7 +1125,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     if (object.objectClass !== "function") {
       return cross("CallObjectAt", ["state", "value", "value", "value", "value"], "result", [
         STATE,
-        f,
+        func,
         thisValue,
         argList,
         site,
@@ -1176,13 +1134,13 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     const callers = heap().getStateField("callers");
     heap().setStateField(
       "callers",
-      constants().makeFrame([f, argList, thisValue, false, site, callers]),
+      constants().makeFrame([func, argList, thisValue, false, site, callers]),
     );
-    return inFunctionRealm(f, callers, () => ordinaryCall(f, thisValue, argList));
+    return inFunctionRealm(func, callers, () => ordinaryCall(func, thisValue, argList));
   };
-  const inFunctionRealm = (f: Value, callers: Value, call: () => Result) => {
+  const inFunctionRealm = (func: Value, callers: Value, call: () => Result) => {
     const realmId = heap().getStateField("realmId");
-    enterRealm(getFieldOf(getObject(f).slots, "realm"));
+    enterRealm(getFieldOf(getObject(func).slots, "realm"));
     const result = call();
     enterRealm(realmId);
     heap().setStateField("callers", callers);
@@ -1202,16 +1160,14 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   const callBuiltinKey =
     program.context.environment.substitutions.get("CallBuiltin@ESRuntime") ??
     "CallBuiltin@ESRuntime";
-  // CallCode(s, f, ctx, args, id): the function's compiled code.
   natives.set("ProgramCallCode@ProgramCode", {
     params: CODE_CALL_KINDS,
     kind: "result",
     run: (args) => runCode(args[1] as Value, args[2] as Value, args[3] as Value, args[4] as Value),
   });
-  // OrdinaryCall(s, f, this, args): the run, its tail calls, and FreeEnvs.
-  const ordinaryCall = (f: Value, thisValue: Value, argList: Value): Result => {
+  const ordinaryCall = (func: Value, thisValue: Value, argList: Value): Result => {
     const size = heap().environmentSize;
-    const result = ordinaryCallRun(f, thisValue, argList);
+    const result = ordinaryCallRun(func, thisValue, argList);
     if (result === ABRUPT && getField(heap().completion, "type") === "tailcall") {
       throw new TlaStepEngineFallback("a tail call");
     }
@@ -1220,46 +1176,45 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     }
     return result;
   };
-  const ordinaryCallRun = (f: Value, thisValue: Value, argList: Value): Result => {
-    const slots = getObject(f).slots;
+  const ordinaryCallRun = (func: Value, thisValue: Value, argList: Value): Result => {
+    const slots = getObject(func).slots;
     if (getFieldOf(slots, "classCtor") === true) {
       return cross("OrdinaryCallRun", ["state", "value", "value", "value"], "result", [
         STATE,
-        f,
+        func,
         thisValue,
         argList,
       ]);
     }
     const body = getFieldOf(slots, "body");
-    const env = getFieldOf(slots, "env");
+    const closure = getFieldOf(slots, "env");
     const priv = getFieldOf(slots, "priv");
-    let ctx: Value;
+    let context: Value;
     if (getField(body, "bare") === true) {
-      ctx = constants().makeContext([env, env, priv, f, constants().nullValue]);
+      context = constants().makeContext([closure, closure, priv, func, constants().nullValue]);
     } else {
-      // PrepareForOrdinaryCall's NewFunctionEnvironment, then OrdinaryCallBindThis.
       const mode = getFieldOf(slots, "thisMode");
       if (mode !== "strict" && mode !== "lexical")
         throw new TlaStepEngineFallback("a sloppy function's this");
       const environment = heap().allocEnvironment(
         "function",
-        getNumber(env),
+        getNumber(closure),
         ["kind", "outer", "this", "thisStatus", "fn", "newTarget"],
         [
           "function",
-          env,
+          closure,
           constants().undefinedValue,
           mode === "lexical" ? "lexical" : "uninitialized",
-          f,
+          func,
           constants().undefinedValue,
         ],
         true,
       );
-      ctx = constants().makeContext([
+      context = constants().makeContext([
         environment.id,
         environment.id,
         priv,
-        f,
+        func,
         constants().nullValue,
       ]);
       if (mode === "strict") {
@@ -1267,18 +1222,18 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
         heap().setEnvironmentField(environment, "thisStatus", "initialized");
       }
     }
-    const result = runCode(f, ctx, argList, getFieldOf(body, "id"));
+    const result = runCode(func, context, argList, getFieldOf(body, "id"));
     if (result !== ABRUPT) return constants().undefinedValue;
     const completion = heap().completion;
     return getField(completion, "type") === "return" ? getFieldOf(completion, "value") : ABRUPT;
   };
-  const runCode = (f: Value, ctx: Value, argList: Value, id: Value): Result => {
+  const runCode = (func: Value, context: Value, argList: Value, id: Value): Result => {
     const code = getCompiledCode(program, id);
     if (code === undefined) {
       return crossInto(program, "ProgramCallCode@ProgramCode", CODE_CALL_KINDS, "result", [
         STATE,
-        f,
-        ctx,
+        func,
+        context,
         argList,
         id,
       ]) as Result;
@@ -1286,12 +1241,11 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     // eslint-disable-next-line unicorn/no-new-array
     const locals = new Array<unknown>(code.slotCount);
     locals[0] = STATE;
-    locals[1] = f;
-    locals[2] = ctx;
+    locals[1] = func;
+    locals[2] = context;
     locals[3] = argList;
     return code.run(locals) as Result;
   };
-  // ModuleNode(id): the module node its tree of IFs names, the constant the check evaluated.
   const moduleNodeKey = "ProgramModuleNode@ProgramCode";
   natives.set(moduleNodeKey, {
     params: ["value"],
@@ -1301,8 +1255,6 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       return node ?? callTla(program, moduleNodeKey, args as Value[]);
     },
   });
-  // RunBody(s, ctx, body) and ModuleDeclarations(s, ctx, node): the definition their tree of IFs
-  // applies, compiled.
   for (const name of ["ProgramRunBody", "ProgramModuleDeclarations"]) {
     const key = `${name}@ProgramCode`;
     natives.set(key, {
