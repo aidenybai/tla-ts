@@ -85,7 +85,7 @@ const DEFINITIONS = [
   IN Call(event.s, PortField(s, task.port, SV("onmessage")), task.port, <<Val(event)>>)`,
   // An error that JS.tla throws with V8's message, which, as V8's, is the error's own property.
   `ThrowMessage(s, kind, units) ==
-  LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty]))
+  LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
   // A key as V8 writes it in a message, or Empty for one that V8 writes as its object.
@@ -1266,7 +1266,7 @@ const HOST_PATCHES = [
     name: "ThrowError",
     from: `LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty])) IN
   ThrowValue(a.s, a.v)`,
-    to: `LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, hostMessage |-> TRUE])) IN
+    to: `LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, hostMessage |-> TRUE, engine |-> kind])) IN
   ThrowValue(InstallStack(a.s, a.v), a.v)`,
   },
   {

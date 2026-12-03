@@ -305,7 +305,11 @@ Init ==
 Next == UNCHANGED programDone`;
 };
 
-const compileJsTlaEntry = async (path: string, setBound?: number): Promise<CompiledInput> => {
+const compileJsTlaEntry = async (
+  path: string,
+  setBound?: number,
+  isStrictThrows = false,
+): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { compileModelToJsTla } = await import("../typescript/spec/model");
@@ -404,7 +408,16 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(source, path, runtime, undefined, true, setBound);
+    : compileModelToJsTla(
+        source,
+        path,
+        runtime,
+        undefined,
+        true,
+        setBound,
+        undefined,
+        isStrictThrows,
+      );
   const isScriptFile = model === undefined || model.isScript;
   const spec =
     model !== undefined && !model.isScript
@@ -498,9 +511,15 @@ export const getProgramWorkers = (compiled: CompiledInput) => {
     : 1;
 };
 
-export const compileTypeScriptFile = (path: string, setBound?: number): Promise<CompiledInput> =>
+export const compileTypeScriptFile = (
+  path: string,
+  setBound?: number,
+  isStrictThrows = false,
+): Promise<CompiledInput> =>
   import("../typescript/program")
-    .then((program) => program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound)))
+    .then((program) =>
+      program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound, isStrictThrows)),
+    )
     .catch((error: unknown) =>
       error instanceof TlaStrippingError
         ? compileRejection(path, error)
@@ -569,6 +588,7 @@ export const compileSharedProgram = async (
   paths: readonly string[],
   setBound: number | undefined,
   budget: number,
+  isStrictThrows = false,
 ): Promise<SharedProgram> => {
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
@@ -582,7 +602,16 @@ export const compileSharedProgram = async (
     const text = getCompiledText(path, source);
     if (isScript(parseFile(path, text))) return undefined;
     try {
-      const plan = planModel(source, path, runtime, undefined, true, setBound);
+      const plan = planModel(
+        source,
+        path,
+        runtime,
+        undefined,
+        true,
+        setBound,
+        undefined,
+        isStrictThrows,
+      );
       if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
     } catch (error) {

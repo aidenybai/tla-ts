@@ -818,6 +818,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 programPaths,
                 parsed.maxSetSize,
                 SHARED_PROGRAM_BUDGET,
+                parsed.isStrictThrows,
               ),
             )
           : Promise.resolve(undefined);
@@ -871,7 +872,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 ? (innerInputs[programPaths.indexOf(path)] ??
                   (await (
                     await import("./typescript")
-                  ).compileTypeScriptFile(path, parsed.maxSetSize)))
+                  ).compileTypeScriptFile(path, parsed.maxSetSize, parsed.isStrictThrows)))
                 : undefined;
               for (const note of compiled?.notes ?? []) console.log(note);
               if (compiled?.typelessWarning !== undefined) {

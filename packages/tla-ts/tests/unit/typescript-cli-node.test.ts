@@ -422,7 +422,7 @@ describe("the CLI with TypeScript files", () => {
         join(directory, "thrower.ts"),
         'import { bump } from "./counter.ts";\nconst seen = bump();\nexport const check = (n: 0 | 1) => {\n  if (n === 1) throw new Error(`seen ${seen}`);\n  return true;\n};\n',
       );
-      const result = runCli(directory, ["-shared", "first.ts", "thrower.ts"]);
+      const result = runCli(directory, ["-shared", "-strictThrows", "first.ts", "thrower.ts"]);
       expect(result.stdout).toContain('"check throws: seen 2"');
     });
 

@@ -131,7 +131,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "bound.ts"), getModel(10));
       expect(runNode(directory, "bound.ts").status).toBe(0);
-      const result = runCli(directory, ["-maxSetSize", "100", "bound.ts"]);
+      const result = runCli(directory, ["-strictThrows", "-maxSetSize", "100", "bound.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
@@ -146,7 +146,7 @@ describe("the CLI with TypeScript files", () => {
         { cwd: directory, encoding: "utf8" },
       );
       expect(node.stderr).toContain("Error: pair 99");
-      const result = runCli(directory, ["-maxSetSize", "100", "bound.ts"]);
+      const result = runCli(directory, ["-strictThrows", "-maxSetSize", "100", "bound.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain('the second argument was:\n"pair 99"');
@@ -161,7 +161,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "empty.ts"), getModel(3));
       expect(runNode(directory, "empty.ts").status).toBe(0);
-      const result = runCli(directory, ["empty.ts"]);
+      const result = runCli(directory, ["-strictThrows", "empty.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
@@ -175,7 +175,7 @@ describe("the CLI with TypeScript files", () => {
         { cwd: directory, encoding: "utf8" },
       );
       expect(node.stderr).toContain("Error: Empty 2");
-      const result = runCli(directory, ["empty.ts"]);
+      const result = runCli(directory, ["-strictThrows", "empty.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain('the second argument was:\n"Empty 2"');
     });
@@ -217,7 +217,7 @@ describe("the CLI with TypeScript files", () => {
         getModel(24, "options.f0 === true && options.f1 === false"),
       );
       expect(runNode(directory, "options.ts").status).toBe(0);
-      const result = runCli(directory, ["options.ts"]);
+      const result = runCli(directory, ["-strictThrows", "options.ts"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toMatch(
         /tla-ts calls no pick: its parameter options takes values it can't list: .* isn't finite: it has more than 1000000 values, which TLC lists at most/,
@@ -235,7 +235,7 @@ describe("the CLI with TypeScript files", () => {
         `export const count = (flags: { ${Array.from({ length: 12 }, (_value, index) => `f${index}?: "${"x".repeat(32)}"`).join("; ")} }) => Object.keys(flags).length;\n`,
       );
       expect(runNode(directory, "flags.ts").status).toBe(0);
-      const result = runCli(directory, ["flags.ts"]);
+      const result = runCli(directory, ["-strictThrows", "flags.ts"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain("records' TLA+ would run past 1,000,000 characters");
     });
@@ -246,7 +246,7 @@ describe("the CLI with TypeScript files", () => {
         join(directory, "options.ts"),
         getModel(2, "options.f0 === true && options.f1 === false"),
       );
-      const result = runCli(directory, ["options.ts"]);
+      const result = runCli(directory, ["-strictThrows", "options.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain('the second argument was:\n"pick f0,f1"');
     });
@@ -308,7 +308,7 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  describe("reports each export that throws, with its own message", () => {
+  describe("reports each export that throws, with its own message, where -strictThrows fails on any throw", () => {
     const getModel = (secondThrows: string) =>
       `export const first = (n: 0 | 1 | 2) => {\n  if (n === 1) throw new Error("first " + n);\n  return n;\n};\nexport const second = (flag: boolean) => {\n  if (${secondThrows}) throw new RangeError("second " + flag);\n  return flag;\n};\nexport const third = (n: 0 | 1) => n + 1;\n`;
     const runInNode = (directory: string, call: string) =>
@@ -324,7 +324,7 @@ describe("the CLI with TypeScript files", () => {
       expect(runInNode(directory, "m.first(1)").stderr).toContain("Error: first 1");
       expect(runInNode(directory, "m.second(false)").stderr).toContain("RangeError: second false");
       expect(runInNode(directory, "m.third(0); m.third(1)").status).toBe(0);
-      const result = runCli(directory, ["three.ts"]);
+      const result = runCli(directory, ["-strictThrows", "three.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('"first throws: first 1"\n"second throws: second false"\n');
       expect(result.stdout).not.toContain("third throws");
@@ -335,10 +335,70 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "three.ts"), getModel("false"));
       expect(runInNode(directory, "m.second(false); m.second(true)").status).toBe(0);
-      const result = runCli(directory, ["three.ts"]);
+      const result = runCli(directory, ["-strictThrows", "three.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('"first throws: first 1"');
       expect(result.stdout).not.toContain("second throws");
+    });
+  });
+
+  describe("fails a check only where the engine raises a TypeError, a RangeError or a ReferenceError, and notes other throws", () => {
+    const getModel = (missing: string) =>
+      `export const parse = (text: "a" | "b") => {\n  if (text === "a") throw new TypeError("bad " + text);\n  return text;\n};\nexport const decode = (flag: boolean) => (flag ? JSON.parse("{") : 0);\nexport const read = (flag: boolean) => {\n  const value = (flag ? { x: 1 } : ${missing}) as { x: number };\n  return value.x;\n};\n`;
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import * as m from "./faults.ts";
+          const calls = [() => m.parse("a"), () => m.parse("b"), () => m.decode(true), () => m.decode(false), () => m.read(true), () => m.read(false)];
+          const thrown = calls.flatMap((call) => { try { call(); return []; } catch (error) { return [error.constructor.name + ": " + error.message]; } });
+          console.log(JSON.stringify(thrown));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+    const NOTES = [
+      '"parse throws (not a violation): bad a"',
+      '"decode throws (not a violation): SyntaxError, with the message that Node writes"',
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "faults.ts"), getModel("{ x: 2 }"));
+      expect(getThrown(directory)).toBe(
+        JSON.stringify([
+          "TypeError: bad a",
+          "SyntaxError: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+        ]),
+      );
+      const result = runCli(directory, ["faults.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "faults.ts"), getModel("undefined"));
+      expect(JSON.parse(getThrown(directory))).toContain(
+        "TypeError: Cannot read properties of undefined (reading 'x')",
+      );
+      const result = runCli(directory, ["faults.ts"]);
+      expect(result.status).toBe(10);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain(
+        `the second argument was:\n"TypeError: Cannot read properties of undefined (reading 'x')"`,
+      );
+    });
+
+    it("fails on the program's own throw with -strictThrows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "faults.ts"), getModel("{ x: 2 }"));
+      const result = runCli(directory, ["-strictThrows", "faults.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('"parse throws: bad a"');
+      expect(result.stdout).toContain('the second argument was:\n"bad a"');
     });
   });
 
@@ -354,7 +414,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "dual.ts"), getModel(2));
       expect(runNode(directory, "dual.ts").status).toBe(0);
-      const result = runCli(directory, ["dual.ts"]);
+      const result = runCli(directory, ["-strictThrows", "dual.ts"]);
       expect(result.status).toBe(0);
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
@@ -369,7 +429,7 @@ describe("the CLI with TypeScript files", () => {
         { cwd: directory, encoding: "utf8" },
       );
       expect(node.stderr).toContain("Error: add 11");
-      const result = runCli(directory, ["dual.ts"]);
+      const result = runCli(directory, ["-strictThrows", "dual.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain(NOTES[0]);
       expect(result.stdout).toContain('the second argument was:\n"add 11"');
@@ -384,7 +444,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "pair.ts"), getModel("e1"));
       expect(runNode(directory, "pair.ts").status).toBe(0);
-      const result = runCli(directory, ["pair.ts"]);
+      const result = runCli(directory, ["-strictThrows", "pair.ts"]);
       expect(result.status).toBe(255);
       expect(result.stderr).toBe(
         "TlaTypeScriptError: tla-ts can't name e1 in TLA+, which the program's spec binds again after it defines it\n",
@@ -401,7 +461,7 @@ describe("the CLI with TypeScript files", () => {
         { cwd: directory, encoding: "utf8" },
       );
       expect(node.stderr).toContain("Error: one true");
-      const result = runCli(directory, ["pair.ts"]);
+      const result = runCli(directory, ["-strictThrows", "pair.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain('"one throws: one true"');
     });
@@ -413,7 +473,7 @@ describe("the CLI with TypeScript files", () => {
       join(directory, "shout.ts"),
       'export const shout = (loud: boolean): number => {\n  throw new Error(loud ? "loud \\u00e9" : "quiet");\n};\n',
     );
-    const result = runCli(directory, ["shout.ts"]);
+    const result = runCli(directory, ["-strictThrows", "shout.ts"]);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain('"shout throws: quiet"');
     expect(result.stdout).not.toContain("can't show a string");
@@ -448,7 +508,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "count.ts"), getModel(4));
       expect(getThrown(directory)).toBe("[]");
-      const result = runCli(directory, ["count.ts"]);
+      const result = runCli(directory, ["-strictThrows", "count.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
@@ -458,7 +518,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "count.ts"), getModel(3));
       expect(getThrown(directory)).toBe('["count 3"]');
-      const result = runCli(directory, ["count.ts"]);
+      const result = runCli(directory, ["-strictThrows", "count.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain('"count throws: count 3"');
@@ -490,7 +550,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "lazy.ts"), getModel(3));
       expect(getThrown(directory)).toBe("[]");
-      const result = runCli(directory, ["lazy.ts"]);
+      const result = runCli(directory, ["-strictThrows", "lazy.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(`${NOTE}\n`);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
@@ -500,7 +560,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "lazy.ts"), getModel(2));
       expect(getThrown(directory)).toBe('["fallback 2"]');
-      const result = runCli(directory, ["lazy.ts"]);
+      const result = runCli(directory, ["-strictThrows", "lazy.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain(`${NOTE}\n`);
       expect(result.stdout).toContain('"orElse throws: fallback 2"');
@@ -536,7 +596,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "pair.ts"), getModel(5));
       expect(getThrown(directory)).toBe("[]");
-      const result = runCli(directory, ["pair.ts"]);
+      const result = runCli(directory, ["-strictThrows", "pair.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
@@ -546,7 +606,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "pair.ts"), getModel(4));
       expect(getThrown(directory)).toBe('["pair 4"]');
-      const result = runCli(directory, ["pair.ts"]);
+      const result = runCli(directory, ["-strictThrows", "pair.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain('"pair throws: pair 4"');
@@ -577,7 +637,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "cents.ts"), getModel(3));
       expect(getThrown(directory)).toBe("[8]");
-      const result = runCli(directory, ["cents.ts"]);
+      const result = runCli(directory, ["-strictThrows", "cents.ts"]);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain('"make throws: negative -3"');
       expect(result.stdout).not.toContain("half throws");
@@ -587,7 +647,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "cents.ts"), getModel(1));
       expect(getThrown(directory)).toBe('[8,"odd 3"]');
-      const result = runCli(directory, ["cents.ts"]);
+      const result = runCli(directory, ["-strictThrows", "cents.ts"]);
       expect(result.stdout).toContain(NOTE);
       expect(result.stdout).toContain('"half throws: odd 3"');
     });
@@ -689,7 +749,7 @@ describe("the CLI with TypeScript files", () => {
       expect(["a", "b"].every(isRejected)).toBe(true);
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "zone.ts"), getModel("return false"));
-      const result = runCli(directory, ["zone.ts"]);
+      const result = runCli(directory, ["-strictThrows", "zone.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
@@ -700,7 +760,7 @@ describe("the CLI with TypeScript files", () => {
         join(directory, "zone.ts"),
         getModel('throw new Error("rejected " + (error instanceof RangeError))'),
       );
-      const result = runCli(directory, ["zone.ts"]);
+      const result = runCli(directory, ["-strictThrows", "zone.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain('the second argument was:\n"rejected true"');
     });

@@ -62,12 +62,29 @@ ModelCall(s, name, args) ==
   IF IsAbrupt(f) THEN f ELSE
   LET r == Call(f.s, Val(f), Undefined, args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
+\* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
+\* program reads.
+IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
+\* The name of the constructor of what a step threw, as Node prints it before the message.
+ThrownErrorName(r) == UnitsToString(ThrownNameUnits(ThrownName(r.s, r.c.value)))
 \* The text of what a step threw: an error's message, as Node prints it, or the value as a string.
 ThrownText(r) ==
   LET v == r.c.value
       m == IF IsObject(v) THEN Get(r.s, v, SV("message")) ELSE Ok(r.s, Undefined)
       t == IF ~IsAbrupt(m) /\ IsString(Val(m)) THEN m ELSE ToStr(r.s, v)
   IN IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN UnitsToString(Val(t).value) ELSE "a value that isn't a string"
+\* The text of what a check's call threw, which names an error whose message Node writes.
+CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the message that Node writes" ELSE ThrownText(r)
+\* Whether a step threw a fault: an error that the engine raised itself, rather than one that the
+\* program made, of a kind that marks a bug, as reading a property of undefined or calling a
+\* value that isn't a function does.
+IsFault(r) ==
+  /\ IsObject(r.c.value)
+  /\ O(r.s, r.c.value).class = "error"
+  /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
+  /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"}
+\* The text of a fault, as Node prints it: the error's name, then its message.
+FaultText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
 Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
@@ -462,6 +479,7 @@ export const planModel = (
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number,
   system = getHostSystem(),
+  isStrict = false,
 ): ModelPlan | JsTlaScript => {
   const text = getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
@@ -1626,14 +1644,16 @@ export const planModel = (
         continue;
       }
       const calls = defineCalls(name, bounds);
+      const faults = isStrict ? "t" : `{v \\in t : IsFault(${calls}[v].thrown[1])}`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${calls}[v].thrown # <<>>}\n  IN IF t = {} THEN <<>> ELSE <<ThrownText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])>>`,
+          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${calls}[v].thrown # <<>>}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "FaultText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<CheckText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(${JSON.stringify(`${bindings.get(name) ?? name} throws: `)} \\o ${outcome}[1])`;
+      const shownName = bindings.get(name) ?? name;
+      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
         defineCheckStep(name, "CheckStepOf", bounds);
@@ -1652,7 +1672,7 @@ export const planModel = (
       : define(
           "Returned",
           (operatorName) =>
-            `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>> IN\n  IF \\A i \\in DOMAIN ts : ts[i] = <<>> THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : ts[i] # <<>> /\\ \\A j \\in 1..(i - 1) : ts[j] = <<>>][1])`,
+            `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
   const defineStepCheck = (name: string) => {
@@ -2028,8 +2048,18 @@ export const compileModelToJsTla = (
   isLowerable = true,
   setBound?: number,
   system = getHostSystem(),
+  isStrict = false,
 ): JsTlaModel | JsTlaScript => {
-  const plan = planModel(source, fileName, runtime, library, isLowerable, setBound, system);
+  const plan = planModel(
+    source,
+    fileName,
+    runtime,
+    library,
+    isLowerable,
+    setBound,
+    system,
+    isStrict,
+  );
   const augmented = plan.isAugmented ? [getAugmentedNote(fileName)] : [];
   if (plan.isScript) return { ...plan, notes: [...augmented, ...plan.notes] };
   const model = plan.finish(

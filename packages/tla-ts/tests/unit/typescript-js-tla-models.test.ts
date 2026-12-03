@@ -40,7 +40,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, !isHeap);
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, !isHeap, undefined, undefined, spec.isStrict);
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -184,9 +184,18 @@ const checkModel = (
     | "unprepared" = "canonical",
   mutation?: [string, string],
   operators?: string,
+  isStrict = true,
 ) =>
   new Promise<ModelResult>((resolve) => {
-    worker.postMessage({ id: pending.length, source, fileName, mode, mutation, operators });
+    worker.postMessage({
+      id: pending.length,
+      source,
+      fileName,
+      mode,
+      mutation,
+      operators,
+      isStrict,
+    });
     pending.push(resolve);
   });
 
