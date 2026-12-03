@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { LINK_CLASS_NAME } from "@/components/ui/button-variants";
+import { InlineCode } from "@/components/ui/inline-code";
 
 interface Logo {
   viewBox: string;
@@ -21,8 +22,12 @@ const BUGS = [
     },
     additions: 26,
     deletions: 6,
-    summary:
-      "Live command output counted a tab as one column, so later cursor edits overwrote the wrong text.",
+    summary: (
+      <>
+        Live command output counted <InlineCode>\t</InlineCode> as one column, so later cursor edits
+        overwrote the wrong text.
+      </>
+    ),
   },
   {
     project: "Effect",
@@ -33,8 +38,12 @@ const BUGS = [
     },
     additions: 42,
     deletions: 1,
-    summary:
-      "Number.round(2.5, 308) returned Infinity, because an intermediate multiplier overflowed.",
+    summary: (
+      <>
+        <InlineCode>Number.round(2.5, 308)</InlineCode> returned <InlineCode>Infinity</InlineCode>,
+        because an intermediate multiplier overflowed.
+      </>
+    ),
   },
   {
     project: "SolidJS",
@@ -45,8 +54,12 @@ const BUGS = [
     },
     additions: 88,
     deletions: 22,
-    summary:
-      "Two pending next() calls on a from() iterator left the first promise hanging after the source closed.",
+    summary: (
+      <>
+        Two pending <InlineCode>next()</InlineCode> calls on a <InlineCode>from()</InlineCode>{" "}
+        iterator left the first promise hanging after the source closed.
+      </>
+    ),
   },
   {
     project: "Ink",
@@ -57,8 +70,12 @@ const BUGS = [
     },
     additions: 53,
     deletions: 18,
-    summary:
-      "A Transform inside a horizontally clipped box could write over its container's border.",
+    summary: (
+      <>
+        A <InlineCode>Transform</InlineCode> inside a horizontally clipped box could write over its
+        container&rsquo;s border.
+      </>
+    ),
   },
   {
     project: "TypeScript",
@@ -69,7 +86,12 @@ const BUGS = [
     },
     additions: 42,
     deletions: 9,
-    summary: 'normalizePath("a/../../b") returned "b" instead of "../b".',
+    summary: (
+      <>
+        <InlineCode>normalizePath("a/../../b")</InlineCode> returned <InlineCode>"b"</InlineCode>{" "}
+        instead of <InlineCode>"../b"</InlineCode>.
+      </>
+    ),
   },
 ];
 
