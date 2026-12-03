@@ -23042,8 +23042,8 @@
           "name": "adds and deletes Map entries",
           "source": "\n      type Key = \"a\" | \"b\";\n      let owners = new Map<Key, 0 | 1>();\n      export const own = (key: Key, value: 0 | 1) => {\n        owners.set(key, value);\n      };\n      export const remove = (key: Key) => {\n        if (!owners.has(key)) return;\n        owners.delete(key);\n      };\n      export const isSmall = () => owners.size <= 2;\n    ",
           "status": "success",
-          "distinct": 13,
-          "correction": "Today's compiler found 9 distinct states, as it kept a Map without its insertion order; a search of the module in Node finds 13, as JS.tla does."
+          "distinct": 6,
+          "correction": "Today's compiler found 9 distinct states, as it kept a Map without its insertion order; a search of the module in Node finds 13. No step names a Key or reads the Map's order, so tla-ts keeps 6: one for each set of entries, up to swapping a and b."
         },
         {
           "name": "matches JavaScript's remainder, division, and strings",
@@ -23232,8 +23232,8 @@
           "name": "reduces states with a symmetric type (1)",
           "source": "\n          \n          type Proc = \"p1\" | \"p2\";\n          let busy = new Set<Proc>();\n          export const start = (proc: Proc) => {\n            busy.add(proc);\n          };\n        ",
           "status": "success",
-          "distinct": 5,
-          "correction": "Without @symmetric, today's compiler found 4 distinct states, as it kept a Set without its insertion order; a search of the module in Node finds 5, as JS.tla does."
+          "distinct": 3,
+          "correction": "Without @symmetric, today's compiler found 4 distinct states, as it kept a Set without its insertion order; a search of the module in Node finds 5. No step names a Proc or reads the Set's order, so tla-ts finds the symmetry itself and keeps 3, as with the tag."
         },
         {
           "name": "reduces states with a symmetric type (2)",

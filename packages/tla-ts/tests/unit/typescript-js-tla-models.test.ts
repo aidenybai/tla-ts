@@ -1317,7 +1317,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   });
 
   describe("lowers the values an initial state chooses without making them on the heap", () => {
-    const source = `
+    const symmetric = `
       type Key = "a" | "b";
       let slot!: { owner: Key | null; count: 0 | 1 };
       let pair!: [Key, boolean];
@@ -1329,6 +1329,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       };
       export const isPaired = () => pair.length === 2 && slot.count <= 1;
     `;
+    const source = `${symmetric}\nconst first: Key = "a";\n`;
 
     it("gives what lowering the converted objects gives, as TLC counts", async () => {
       const counts = ["deadlock", 864, 891];
@@ -1342,6 +1343,12 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "(x) == IntV(1 - x)",
       ]);
       expect(result.message).toContain("the lowered converter differs");
+    });
+
+    it("keeps one of each two states that swap the keys, where no step names a key", async () => {
+      const counts = ["deadlock", 432, 891];
+      expect(getCounts(await checkModel(symmetric, "spec.ts", "lowered"))).toEqual(counts);
+      expect(getCounts(await checkModel(symmetric))).toEqual(counts);
     });
   });
 
@@ -2427,7 +2434,66 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
   });
 
-  describe("checks the port of SimpleAllocator.tla under its symmetry as tla-ts checks the original", () => {
+  describe("checks a model up to the permutations of a type whose values no step tells apart", () => {
+    it("keeps the symmetry of the resources where the program names a client, as TLC does", async () => {
+      const source = `
+        type Client = "c1" | "c2";
+        type Resource = "r1" | "r2";
+        /** @noDeadlock */
+        let held: Resource | undefined = undefined;
+        let by: Client | undefined = undefined;
+        export const take = (client: Client, resource: Resource) => {
+          if (held !== undefined) return;
+          held = resource;
+          by = client === "c1" ? "c1" : client;
+        };
+      `;
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it.each([
+      ["names a value", '"a" | "b"', 'first !== "b"'],
+      ["reads a value's text", '"a" | "bb"', "first.length === 1"],
+      ["compares a value", '"a" | "c"', 'first > "b"'],
+      ["spreads a value", '"a" | "bb"', "[...first].length === 1"],
+      ["formats a value", '"a" | "bb"', "`${first}`.length === 1"],
+      ["calls a function on a value", '"a" | "b"', "Number.parseInt(first, 36) !== 11"],
+    ])(
+      "finds the violation where the program %s, which a symmetry would skip",
+      async (_value, type, condition) => {
+        const source = `
+          type Name = ${type};
+          /** @noDeadlock */
+          let first: Name | undefined = undefined;
+          export const pick = (name: Name) => {
+            if (first !== undefined) return;
+            first = name;
+          };
+          export const isFirst = () => first === undefined || ${condition};
+        `;
+        expect((await checkModel(source)).status).toBe("invariant-violation");
+      },
+    );
+
+    it("checks every state of a model with a temporal property, which TLC can't reduce", async () => {
+      const source = `
+        type Name = "a" | "b";
+        /** @noDeadlock */
+        let first: Name | undefined = undefined;
+        /** @fair */
+        export const pick = (name: Name) => {
+          if (first !== undefined) return;
+          first = name;
+        };
+        /** @eventually */
+        export const isPicked = () => first !== undefined;
+      `;
+      const result = await checkModel(source);
+      expect([result.status, result.distinct]).toEqual(["success", 3]);
+    });
+  });
+
+  describe("checks the port of SimpleAllocator.tla under the symmetry it finds, as tla-ts checks the original", () => {
     const directory = join(import.meta.dirname, "../fixtures/typescript/simple-allocator");
     const path = join(directory, "simple-allocator.ts");
     const source = readFileSync(path, "utf8");
@@ -2449,40 +2515,5 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       const result = await checkModel(source.replace(" || !given.isDisjointFrom(taken)", ""), path);
       expect(result.message).toContain('"two clients hold a resource"');
     });
-
-    it.each([
-      [
-        "names a value",
-        "if (unsat[c].size",
-        'if (c === "c1" || unsat[c].size',
-        'names the value "c1"',
-      ],
-      [
-        "reads a value's text",
-        "if (unsat[c].size",
-        "if (c.length > 2 || unsat[c].size",
-        "reads a property",
-      ],
-      [
-        "iterates a Set",
-        "  taken = taken.union(given);",
-        "  for (const r of given) taken.add(r);",
-        "iterates",
-      ],
-      ["destructures a Set", "  taken = taken.union(given);", "  const [r] = given;", "iterates"],
-      [
-        "calls a function that reads text",
-        "if (unsat[c].size",
-        "if (Number(c) === 0 || unsat[c].size",
-        "calls a function",
-      ],
-    ])(
-      "stops where the program %s, which tells the values apart",
-      async (_value, from, target, reason) => {
-        const result = await checkModel(source.replace(from, target), path);
-        expect(result.status).toBe("stopped");
-        expect(result.message).toContain(`tla-ts can't check a symmetric model that ${reason}`);
-      },
-    );
   });
 });
