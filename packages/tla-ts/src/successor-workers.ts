@@ -45,7 +45,7 @@ export const addOverheadCost = (costs: Float64Array, time: number) => {
 };
 
 export const getClaimLimit = (costs: Float64Array, index: number, window: number) => {
-  if (costs[OVERHEAD_STATES] === 0) return index + 1;
+  if (costs[OVERHEAD_STATES] === 0) return index + 2;
   const overhead = costs[OVERHEAD_TIME] / costs[OVERHEAD_STATES];
   return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index;
 };
@@ -288,7 +288,7 @@ export const startSuccessorWorkers = (
       if (isStopped) return undefined;
       if (isTakenLocally) addLocalCost(costs, getThreadTime() - takenAt);
       const limit = getClaimLimit(costs, index, window);
-      if (limit > index + 1 && Atomics.load(control, SPREAD) === 0) {
+      if (limit === index + window && Atomics.load(control, SPREAD) === 0) {
         Atomics.store(control, SPREAD, 1);
         Atomics.notify(control, SPREAD);
       }
