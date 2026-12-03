@@ -131,7 +131,7 @@ const getBenchmarks = (): Benchmark[] => {
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
 
-const REFERENCE_TITLES = ["CLI", "API"];
+const REFERENCE_TITLES = ["Tutorial", "CLI", "API"];
 const REFERENCE_BLOCK =
   /^```(?<language>\w+)\n(?<code>[\s\S]*?)\n```$|^### (?<heading>.+)$|(?<table>(?:^\|.*\n?)+)|^(?<paragraph>[^#\n].*)$/gm;
 
@@ -155,7 +155,14 @@ const getReference = (
         if (groups.code !== undefined) {
           return {
             kind: "code",
-            source: highlight(groups.code, groups.language === "ts" ? "typescript" : "shellscript"),
+            source: highlight(
+              groups.code,
+              groups.language === "ts"
+                ? "typescript"
+                : groups.language === "tla"
+                  ? "tlaplus"
+                  : "shellscript",
+            ),
           };
         }
         if (groups.heading !== undefined) return { kind: "heading", text: groups.heading };

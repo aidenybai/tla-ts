@@ -66,6 +66,142 @@ npm install tla
 
 You can also skip the install and run `npx tla [file].ts`.
 
+## Tutorial
+
+A model is a TypeScript file that says what your program can do. TLA-ts calls its functions in every order and checks each state they reach. A model needs no imports.
+
+### State
+
+Each top-level `let` is state. This bank holds two balances:
+
+```ts
+// bank.tla.ts
+type Account = "alice" | "bob";
+
+let balances: Record<Account, number> = { alice: 2, bob: 2 };
+```
+
+A `let` without a value, such as `let bit: 0 | 1;`, starts at every value of its type.
+
+### Actions
+
+An exported function that changes state is an action. TLA-ts calls each action from every state, with every value of each parameter's type:
+
+```ts
+export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
+  balances[from] -= amount;
+  balances[to] += amount;
+};
+```
+
+### Checks
+
+An exported function that takes no parameters and returns a boolean is an invariant. It must return `true` in every state:
+
+```ts
+export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
+```
+
+Run `npx tla bank.tla.ts`. TLA-ts finds two transfers that overdraw bob. Its output holds this trace, shortened here:
+
+```tla
+Error: Invariant noOverdraft is violated.
+State 1: <Initial predicate>
+balances = [alice |-> 2, bob |-> 2]
+State 2: <transfer("bob","alice",1)>
+balances = [alice |-> 3, bob |-> 1]
+State 3: <transfer("bob","alice",2)>
+balances = [alice |-> 5, bob |-> -1]
+```
+
+Any other exported function that returns a value is a check too. TLA-ts calls it in every state, with every value of its parameters, and it fails where it throws:
+
+```ts
+export const getTotal = () => {
+  const total = balances.alice + balances.bob;
+  if (total !== 4) throw new Error(`total is ${total}`);
+  return total;
+};
+```
+
+### Guards
+
+A call that changes nothing takes no step. Return early to say when an action can run:
+
+```ts
+export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
+  if (balances[from] < amount) return;
+  balances[from] -= amount;
+  balances[to] += amount;
+};
+```
+
+With this guard, all 5 reachable states pass both checks.
+
+A state where no action can change anything is a deadlock, and TLA-ts reports it. Where your program is meant to stop, allow it with `@terminating` or `@noDeadlock` from the table below.
+
+### Types
+
+TLA-ts tries every value of a parameter's type, so the type sets how much it searches:
+
+| Type                         | Values                    |
+| ---------------------------- | ------------------------- |
+| A union of literals          | Each literal              |
+| `boolean`                    | `true` and `false`        |
+| `number`                     | The integers from -3 to 3 |
+| `string`                     | `""`, `"a"` and `"b"`     |
+| `T[]`                        | Every array up to 3 long  |
+| An object or a tuple of them | Every combination         |
+
+The bounds on `number`, `string` and arrays keep the search finite. Use a union of literals, as `amount` does, to check other values.
+
+### Tags
+
+JSDoc tags say what TypeScript has no syntax for. A misspelled tag stops the check.
+
+| Tag                    | Goes on                        | Meaning                                                |
+| ---------------------- | ------------------------------ | ------------------------------------------------------ |
+| `@initially`           | A boolean function             | Start only in states where it holds                    |
+| `@always`              | A boolean function of `before` | Every step satisfies it                                |
+| `@eventually`          | A boolean function             | It holds at some point                                 |
+| `@alwaysEventually`    | A boolean function             | It holds again and again, forever                      |
+| `@eventuallyAlways`    | A boolean function             | It holds forever from some point                       |
+| `@leadsTo other`       | A boolean function             | Whenever it holds, `other` holds later                 |
+| `@fair`, `@strongFair` | An action                      | It runs in the end, if it can keep running             |
+| `@terminating`         | A boolean function             | Stopping where it holds isn't a deadlock               |
+| `@noDeadlock`          | Any top-level statement        | Allow every state where no action can run              |
+| `@constraint`          | A boolean function             | Don't search past states that fail it                  |
+| `@actionConstraint`    | A boolean function of `before` | Don't take steps that fail it                          |
+| `@assume`              | A boolean function             | Check it once, before the search                       |
+| `@postcondition`       | A boolean function             | Check it once, after the search                        |
+| `@view`                | One function                   | States are equal when it returns equal values          |
+| `@symmetric`           | A union of string literals     | States are equal when they only swap the type's values |
+
+A function of `before` takes the state before a step as its one parameter, an object of the state variables. The variables themselves hold the state after the step:
+
+```ts
+// steps.tla.ts
+/** @noDeadlock */
+let count = 0;
+
+/** @fair */
+export const step = (by: 1 | 2) => {
+  if (count < 4) count += by;
+};
+
+/** @always */
+export const neverDecreases = (before: { count: number }) => count >= before.count;
+
+/** @eventually */
+export const isDone = () => count >= 4;
+```
+
+All 6 reachable states pass. Remove `@fair`, and `isDone` fails with a run that stops at `count = 3` and never steps again.
+
+### Model files
+
+When you write a model apart from the code it describes, name the file `[name].tla.ts`, such as `bank.tla.ts`.
+
 ## CLI
 
 Pass a TypeScript file, a TLA+ spec, or a TLA+ module with proofs:
