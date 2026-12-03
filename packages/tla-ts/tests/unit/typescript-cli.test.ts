@@ -974,6 +974,48 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("checks no deadlock of a module, whose exports can always be called again", () => {
+    const getModel = (read: string) =>
+      `const cache = new Map<string, number>();\nexport const measure = (text: "a" | "b") => {\n  const cached = cache.get(text);\n  if (cached !== undefined) return cached${read};\n  cache.set(text, text.length);\n  return text.length;\n};\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { measure } from "./cache.ts";
+          for (const text of ["a", "b", "a", "b"]) { try { console.log(measure(text)); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "cache.ts"), getModel(""));
+      expect(runInNode(directory)).toBe("1\n1\n1\n1\n");
+      const result = runCli(directory, ["cache.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("5 distinct states found");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      const checked = runCli(directory, ["-checkDeadlock", "cache.ts"]);
+      expect(checked.status).toBe(11);
+      expect(checked.stdout).toContain("Error: Deadlock reached.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "cache.ts"),
+        getModel(" + (undefined as unknown as { size: number }).size"),
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(runInNode(directory)).toBe(`1\n1\n${fault}\n${fault}\n`);
+      const result = runCli(directory, ["cache.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain(`"${fault}"`);
+    });
+  });
+
   describe("checks state variables whose names TLA+ can't spell, as $ and _", () => {
     const getModel = (check: string) =>
       `let b = 0;\nlet $ = 0;\nlet _ = 10;\nexport const bump = () => {\n  if ($ >= 2) return;\n  $ += 1;\n  _ -= 1;\n};\nexport const isKept = () => ${check};\n`;
@@ -982,7 +1024,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "names.ts"), getModel("$ + _ === 10 && b === 0"));
       expect(runNode(directory, "names.ts").status).toBe(0);
-      const result = runCli(directory, ["names.ts"]);
+      const result = runCli(directory, ["-checkDeadlock", "names.ts"]);
       expect(result.status).toBe(11);
       expect(result.stdout).toContain("Error: Deadlock reached.");
       expect(result.stdout).toContain("/\\ $ = 2\n/\\ b = 0\n/\\ _ = 8");
