@@ -1934,6 +1934,7 @@ const findAsymmetry = (
   sourceFile: ts.SourceFile,
   checker: ts.TypeChecker,
   types: readonly SymmetricType[],
+  shouldCheckTypes: boolean,
 ) => {
   const named = new Set(types.flatMap((type) => type.values));
   const isWide = (type: ts.Type) =>
@@ -2050,36 +2051,37 @@ const findAsymmetry = (
       ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
         named.has(node.text)) ||
       (ts.isIdentifier(node) && named.has(node.text) && isNameOf(node)) ||
-      (ts.isExpression(node) && isWide(checker.getTypeAtLocation(node))) ||
-      ts.isForInStatement(node) ||
-      ts.isForOfStatement(node) ||
-      ts.isSpreadElement(node) ||
-      ts.isSpreadAssignment(node) ||
-      ts.isArrayBindingPattern(node) ||
-      (ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        ts.isArrayLiteralExpression(node.left)) ||
-      (ts.isYieldExpression(node) && node.asteriskToken !== undefined) ||
-      ts.isTemplateExpression(node) ||
-      ts.isTaggedTemplateExpression(node) ||
-      (ts.isBinaryExpression(node) &&
-        !SYMMETRIC_OPERATORS.has(node.operatorToken.kind) &&
-        (isStringy(node.left) || isStringy(node.right))) ||
-      ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-        node.operator !== ts.SyntaxKind.ExclamationToken &&
-        isStringy(node.operand)) ||
-      (ts.isPropertyAccessExpression(node) && isStringy(node.expression)) ||
-      (ts.isElementAccessExpression(node) &&
-        isStringy(node.argumentExpression) &&
-        isIndexed(node.expression)) ||
-      (ts.isCallExpression(node) &&
-        !isModuleFunction(node.expression) &&
-        !isSymmetricMethod(node.expression)) ||
-      (ts.isNewExpression(node) &&
-        !(
-          ts.isIdentifier(node.expression) &&
-          (node.expression.text === "Set" || node.expression.text === "Map")
-        ));
+      (shouldCheckTypes &&
+        ((ts.isExpression(node) && isWide(checker.getTypeAtLocation(node))) ||
+          ts.isForInStatement(node) ||
+          ts.isForOfStatement(node) ||
+          ts.isSpreadElement(node) ||
+          ts.isSpreadAssignment(node) ||
+          ts.isArrayBindingPattern(node) ||
+          (ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            ts.isArrayLiteralExpression(node.left)) ||
+          (ts.isYieldExpression(node) && node.asteriskToken !== undefined) ||
+          ts.isTemplateExpression(node) ||
+          ts.isTaggedTemplateExpression(node) ||
+          (ts.isBinaryExpression(node) &&
+            !SYMMETRIC_OPERATORS.has(node.operatorToken.kind) &&
+            (isStringy(node.left) || isStringy(node.right))) ||
+          ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+            node.operator !== ts.SyntaxKind.ExclamationToken &&
+            isStringy(node.operand)) ||
+          (ts.isPropertyAccessExpression(node) && isStringy(node.expression)) ||
+          (ts.isElementAccessExpression(node) &&
+            isStringy(node.argumentExpression) &&
+            isIndexed(node.expression)) ||
+          (ts.isCallExpression(node) &&
+            !isModuleFunction(node.expression) &&
+            !isSymmetricMethod(node.expression)) ||
+          (ts.isNewExpression(node) &&
+            !(
+              ts.isIdentifier(node.expression) &&
+              (node.expression.text === "Set" || node.expression.text === "Map")
+            ))));
     return isAsymmetric
       ? node
       : ts.forEachChild(node, (child) =>
@@ -2095,14 +2097,16 @@ const getUnnamedTypes = (
   types: readonly SymmetricType[],
 ): readonly SymmetricType[] => {
   if (types.length === 0) return types;
-  const found = findAsymmetry(sourceFile, checker, types);
-  if (found === undefined) return types;
-  const named =
-    ts.isStringLiteral(found) || ts.isNoSubstitutionTemplateLiteral(found) || ts.isIdentifier(found)
-      ? found.text
-      : undefined;
-  const kept = types.filter((type) => named === undefined || !type.values.includes(named));
-  return kept.length === types.length ? [] : getUnnamedTypes(sourceFile, checker, kept);
+  const found = findAsymmetry(sourceFile, checker, types, false);
+  if (found === undefined) {
+    return findAsymmetry(sourceFile, checker, types, true) === undefined ? types : [];
+  }
+  const named = ts.isIdentifier(found) || ts.isStringLiteralLike(found) ? found.text : undefined;
+  return getUnnamedTypes(
+    sourceFile,
+    checker,
+    types.filter((type) => !type.values.some((value) => value === named)),
+  );
 };
 
 const getSymmetricTypes = (sourceFile: ts.SourceFile, checker: ts.TypeChecker) => {
