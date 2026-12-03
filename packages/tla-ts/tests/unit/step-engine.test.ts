@@ -714,7 +714,7 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(726), "differential");
     expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(native.crossings.filter((entry) => entry[0].endsWith("@ProgramCode"))).toEqual([]);
-    expect(getCrossed(native, ["LoopFrom"])).toEqual([]);
+    expect(getCrossed(native, ["LoopFrom", "Iterate"])).toEqual([]);
     expect(native.message).toContain("wrong: 751");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(726), "off")));
   });

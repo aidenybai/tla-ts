@@ -1741,6 +1741,12 @@ export const createNativePorts = (program: Program): NativePorts => {
   const iterate = (context: NativeValue, value: NativeValue) =>
     abrupt(new NCompletion("iterate", value, registers.constants.empty, context));
   define(
+    "Iterate",
+    ["state", "n", "n"],
+    "result",
+    (_state: unknown, context: NativeValue, value: NativeValue) => iterate(context, value),
+  );
+  define(
     "ForIncrementThen",
     ["n", "raw", "n", "result"],
     "result",
