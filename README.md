@@ -70,41 +70,43 @@ You can also skip the install and run `npx tla [file].ts`.
 
 In this tutorial, you write a small bank and TLA-ts finds a bug in it. The file you check is called a model. It's a normal TypeScript file, and you don't import anything from TLA-ts.
 
-### Put your state in top-level variables
+### Write the model
 
-TLA-ts tracks every top-level `let`. Start `bank.tla.ts` with two accounts that hold 2 each:
+Create `bank.tla.ts` with two accounts, a way to move money, and a rule that no account goes below zero:
 
 ```ts
 // bank.tla.ts
 type Account = "alice" | "bob";
 
 let balances: Record<Account, number> = { alice: 2, bob: 2 };
-```
 
-If you leave out the starting value, as in `let bit: 0 | 1;`, TLA-ts starts from every value of the type.
-
-### Export the functions that change the state
-
-Export a function for each thing your program can do. TLA-ts calls these functions actions. It calls each one from every state it finds, with every value that the parameter types allow:
-
-```ts
 export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
   balances[from] -= amount;
   balances[to] += amount;
 };
-```
 
-Here, TLA-ts tries both accounts for `from` and for `to`, and both amounts.
-
-### Export a function that must stay true
-
-To check a rule, export a function that takes no parameters and returns a boolean. TLA-ts calls it in every state it finds, and stops when it returns `false`:
-
-```ts
 export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
 ```
 
-Run `npx tla bank.tla.ts`. TLA-ts reports the broken rule and the steps that broke it:
+TLA-ts reads three things from this file:
+
+| In the file                                                    | What TLA-ts does with it                                                            |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| A top-level `let`                                              | Tracks it as state                                                                  |
+| An exported function that changes state                        | Calls it from every state it finds, with every value that the parameter types allow |
+| An exported function with no parameters that returns a boolean | Calls it in every state it finds, and stops when it returns `false`                 |
+
+TLA-ts calls the functions that change state actions. Here, it tries both accounts for `from` and for `to`, and both amounts.
+
+### Run it
+
+Run the file:
+
+```shell
+npx tla bank.tla.ts
+```
+
+TLA-ts reports the broken rule and the steps that broke it:
 
 ```tla
 Error: Invariant noOverdraft is violated.
@@ -118,17 +120,7 @@ balances = [alice |-> 5, bob |-> -1]
 
 Bob sends 1, then sends 2, and ends at -1. The real output is longer. It also names a line of the compiled TLA+ for each step.
 
-You can also check a rule with `throw`. Export a function that returns something other than a boolean, and TLA-ts calls it in every state. If it throws, the check fails with the error's message:
-
-```ts
-export const getTotal = () => {
-  const total = balances.alice + balances.bob;
-  if (total !== 4) throw new Error(`total is ${total}`);
-  return total;
-};
-```
-
-### Return early when an action can't run
+### Fix the bug with an early return
 
 The bug is that `transfer` moves money the sender doesn't have. Return early when the sender can't pay:
 
@@ -140,9 +132,21 @@ export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
 };
 ```
 
-TLA-ts ignores a call that returns without changing the state. Run the check again, and it passes in all 5 states the bank can reach.
+TLA-ts ignores a call that returns without changing the state. Run `npx tla bank.tla.ts` again, and it passes in all 5 states the bank can reach.
 
 TLA-ts also reports a deadlock, which is a state where no action can change anything. If your program is meant to finish, add `@terminating` or `@noDeadlock`. The table of tags below explains both.
+
+### Check a rule with `throw`
+
+Export a function that returns something other than a boolean, and TLA-ts calls it in every state. If it throws, the check fails with the error's message:
+
+```ts
+export const getTotal = () => {
+  const total = balances.alice + balances.bob;
+  if (total !== 4) throw new Error(`total is ${total}`);
+  return total;
+};
+```
 
 ### Use types to choose the values TLA-ts tries
 
@@ -158,6 +162,8 @@ TLA-ts tries every value of a parameter's type, so a smaller type makes a shorte
 | An object or a tuple of them | Every combination         |
 
 TLA-ts limits `number`, `string` and arrays so that the check can finish. To check other values, list them in a union, as `amount: 1 | 2` does.
+
+Types choose the starting state too. If you leave a top-level `let` without a value, as in `let bit: 0 | 1;`, TLA-ts starts from every value of the type.
 
 ### Add tags for rules that TypeScript can't express
 
