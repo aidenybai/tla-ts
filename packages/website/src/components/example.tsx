@@ -701,7 +701,27 @@ const ExampleTour = () => {
       },
       {
         note: "My coding agent fixes the bug and checks it again.",
-        panel: <AgentSession />,
+        panel: (
+          <AgentSession.Root title="Claude Code" directory="~/maze">
+            <AgentSession.Prompt>fix the bug tla-ts found</AgentSession.Prompt>
+            <AgentSession.Tool name="Bash" input="tla check maze.ts" />
+            <AgentSession.Result>Invariant heartIsSafe is violated.</AgentSession.Result>
+            <AgentSession.Tool name="Update" input="maze.ts" />
+            <AgentSession.Result>Updated maze.ts with 1 addition and 1 removal</AgentSession.Result>
+            <AgentSession.Change
+              line={3}
+              removed={'".......", "..#.#..", "..#o#..",'}
+              added={'".......", "..###..", "..#o#..",'}
+            />
+            <AgentSession.Tool name="Bash" input="tla check maze.ts" />
+            <AgentSession.Result>
+              Model checking completed. No error has been found.
+            </AgentSession.Result>
+            <AgentSession.Reply>
+              I closed the gap in the wall. The heart is safe in every state.
+            </AgentSession.Reply>
+          </AgentSession.Root>
+        ),
         startsAt: 26.05,
         place: "center",
         isZoomed: false,

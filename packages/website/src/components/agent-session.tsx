@@ -1,75 +1,45 @@
-import { cn } from "cn";
+import { Children, type ReactNode } from "react";
 
 const LINE_GAP_MS = 400;
-const MASCOT = [".#######.", ".# ### #.", "#########", ".#######.", ".#.#.#.#."];
-const LINES = [
-  { kind: "prompt", text: "fix the bug tla-ts found" },
-  { kind: "tool", name: "Bash", text: "tla check maze.ts" },
-  { kind: "result", text: "Invariant heartIsSafe is violated." },
-  { kind: "tool", name: "Update", text: "maze.ts" },
-  { kind: "result", text: "Updated maze.ts with 1 addition and 1 removal" },
-  { kind: "removed", text: '".......", "..#.#..", "..#o#..",' },
-  { kind: "added", text: '".......", "..###..", "..#o#..",' },
-  { kind: "tool", name: "Bash", text: "tla check maze.ts" },
-  { kind: "result", text: "Model checking completed. No error has been found." },
-  { kind: "reply", text: "I closed the gap in the wall. The heart is safe in every state." },
-] as const;
+const MASCOT_ROWS = [".#######.", ".# ### #.", "#########", ".#######.", ".#.#.#.#."];
+const MASCOT_PIXELS = MASCOT_ROWS.flatMap((row, top) =>
+  [...row].flatMap((pixel, left) => (pixel === "#" ? [{ left, top }] : [])),
+);
 
-export const AgentSession = () => (
+interface RootProps {
+  title: string;
+  directory: string;
+  /** The lines of the session, which appear one after another once a tour panel has opened. */
+  children: ReactNode;
+}
+
+const AgentSessionRoot = (props: RootProps) => (
   <div className="w-full overflow-hidden rounded-xl bg-background p-4 text-left font-mono text-xs/5 shadow-raised sm:text-sm/6">
     <div className="flex items-center gap-3">
       <svg aria-hidden viewBox="0 0 9 5" shapeRendering="crispEdges" className="h-8 fill-agent">
-        {MASCOT.flatMap((row, y) =>
-          [...row].map(
-            (pixel, x) =>
-              pixel === "#" && <rect key={`${x} ${y}`} x={x} y={y} width={1} height={1} />,
-          ),
-        )}
+        {MASCOT_PIXELS.map((pixel) => (
+          <rect
+            key={`${pixel.left} ${pixel.top}`}
+            x={pixel.left}
+            y={pixel.top}
+            width={1}
+            height={1}
+          />
+        ))}
       </svg>
       <p className="text-muted-foreground">
-        <span className="font-semibold text-foreground">Claude Code</span>
+        <span className="font-semibold text-foreground">{props.title}</span>
         <br />
-        ~/maze
+        {props.directory}
       </p>
     </div>
     <ol className="mt-3 flex flex-col">
-      {LINES.map((line, index) => (
+      {Children.map(props.children, (line, index) => (
         <li
-          key={index}
           style={{ transitionDelay: `${index * LINE_GAP_MS}ms` }}
-          className={cn(
-            "flex gap-2 opacity-0 transition-opacity duration-200 ease-out group-data-settled/panel:opacity-100 motion-reduce:transition-none",
-            line.kind === "prompt" && "-mx-2 mb-2 rounded-sm bg-muted px-2 text-foreground",
-            (line.kind === "tool" || line.kind === "reply") && "mt-2 text-foreground",
-            line.kind === "result" && "pl-4 text-muted-foreground",
-            line.kind === "removed" && "ml-8 bg-destructive/15 px-2 text-foreground",
-            line.kind === "added" && "ml-8 bg-success/15 px-2 text-foreground",
-          )}
+          className="opacity-0 transition-opacity duration-200 ease-out group-data-settled/panel:opacity-100 motion-reduce:transition-none"
         >
-          <span
-            aria-hidden
-            className={cn(
-              "shrink-0",
-              line.kind === "prompt" && "text-muted-foreground",
-              line.kind === "tool" && "text-success",
-              (line.kind === "removed" || line.kind === "added") && "text-muted-foreground",
-            )}
-          >
-            {line.kind === "prompt" && ">"}
-            {(line.kind === "tool" || line.kind === "reply") && "⏺"}
-            {line.kind === "result" && "⎿"}
-            {line.kind === "removed" && "3 -"}
-            {line.kind === "added" && "3 +"}
-          </span>
-          <span className="min-w-0 text-pretty">
-            {line.kind === "tool" ? (
-              <>
-                <span className="font-semibold">{line.name}</span>({line.text})
-              </>
-            ) : (
-              line.text
-            )}
-          </span>
+          {line}
         </li>
       ))}
     </ol>
@@ -80,3 +50,78 @@ export const AgentSession = () => (
     <p className="mt-1 text-muted-foreground">? for shortcuts</p>
   </div>
 );
+
+interface LineProps {
+  children: ReactNode;
+}
+
+const AgentSessionPrompt = (props: LineProps) => (
+  <p className="-mx-2 mb-2 flex gap-2 rounded-sm bg-muted px-2 text-foreground">
+    <span aria-hidden className="shrink-0 text-muted-foreground">
+      {">"}
+    </span>
+    <span className="min-w-0 text-pretty">{props.children}</span>
+  </p>
+);
+
+interface ToolProps {
+  name: string;
+  input: string;
+}
+
+const AgentSessionTool = (props: ToolProps) => (
+  <p className="mt-2 flex gap-2 text-foreground">
+    <span aria-hidden className="shrink-0 text-success">
+      ⏺
+    </span>
+    <span className="min-w-0 text-pretty">
+      <span className="font-semibold">{props.name}</span>({props.input})
+    </span>
+  </p>
+);
+
+const AgentSessionResult = (props: LineProps) => (
+  <p className="flex gap-2 pl-4 text-muted-foreground">
+    <span aria-hidden className="shrink-0">
+      ⎿
+    </span>
+    <span className="min-w-0 text-pretty">{props.children}</span>
+  </p>
+);
+
+interface ChangeProps {
+  line: number;
+  removed: string;
+  added: string;
+}
+
+const AgentSessionChange = (props: ChangeProps) => (
+  <div className="ml-8 text-foreground">
+    <p className="flex gap-2 bg-destructive/15 px-2">
+      <span className="shrink-0 text-muted-foreground">{props.line} -</span>
+      <span className="min-w-0 text-pretty">{props.removed}</span>
+    </p>
+    <p className="flex gap-2 bg-success/15 px-2">
+      <span className="shrink-0 text-muted-foreground">{props.line} +</span>
+      <span className="min-w-0 text-pretty">{props.added}</span>
+    </p>
+  </div>
+);
+
+const AgentSessionReply = (props: LineProps) => (
+  <p className="mt-2 flex gap-2 text-foreground">
+    <span aria-hidden className="shrink-0">
+      ⏺
+    </span>
+    <span className="min-w-0 text-pretty">{props.children}</span>
+  </p>
+);
+
+export const AgentSession = {
+  Root: AgentSessionRoot,
+  Prompt: AgentSessionPrompt,
+  Tool: AgentSessionTool,
+  Result: AgentSessionResult,
+  Change: AgentSessionChange,
+  Reply: AgentSessionReply,
+};

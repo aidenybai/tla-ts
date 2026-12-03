@@ -20,6 +20,7 @@ import {
 } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
 const ZOOM = 1.5;
 const BRACE_PX = 18;
@@ -359,17 +360,13 @@ const TourPanel = (props: PanelProps) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const [hasOpened, setHasOpened] = useState(false);
   const [isSettled, setIsSettled] = useState(false);
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const isOpen = props.isOpen;
   if (isOpen && !hasOpened) setHasOpened(true);
   useLayoutEffect(() => {
     const stage = stageRef.current;
     const panel = panelRef.current;
-    if (!stage || !panel) return;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      panel.style.visibility = isOpen ? "visible" : "hidden";
-      setIsSettled(isOpen);
-      return;
-    }
+    if (!stage || !panel || isReduced) return;
     const genie = playGenie(stage, panel, isOpen);
     panel.style.visibility = "hidden";
     let isLive = true;
@@ -383,7 +380,7 @@ const TourPanel = (props: PanelProps) => {
       isLive = false;
       genie.ghost.remove();
     };
-  }, [isOpen, hasOpened]);
+  }, [isOpen, hasOpened, isReduced]);
   if (!hasOpened) return null;
   return (
     <div
@@ -396,8 +393,8 @@ const TourPanel = (props: PanelProps) => {
     >
       <div
         ref={panelRef}
-        data-settled={isSettled ? "" : undefined}
-        className="group/panel w-full max-w-xl"
+        data-settled={isSettled || (isReduced && isOpen) ? "" : undefined}
+        className={cn("group/panel w-full max-w-xl", isReduced && !isOpen && "invisible")}
       >
         {props.children}
       </div>
@@ -584,7 +581,7 @@ export const Tour = (props: TourProps) => {
       {props.steps.map(
         (innerStep, index) =>
           innerStep.panel && (
-            <TourPanel key={index} isOpen={props.step === index}>
+            <TourPanel key={innerStep.startsAt} isOpen={props.step === index}>
               {innerStep.panel}
             </TourPanel>
           ),
