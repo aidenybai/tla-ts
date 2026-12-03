@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { fileSystem } from "../../src/file-system";
 
 interface ModuleResult {
   status: string;
@@ -559,6 +560,34 @@ if (self[key] === 1) throw new Error("observed");
     it("agrees with Node", async () => {
       const result = await checkCandidates(getFiles("missing@6:object,b@12:b,a@12:a"), candidates);
       expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("loads candidates through a directory symlink without changing a file symlink's name", async () => {
+      const directory = mkdtempSync(join(tmpdir(), "js-tla-linked-candidates-"));
+      directories.push(directory);
+      const target = join(directory, "target");
+      const linked = join(directory, "linked");
+      mkdirSync(target);
+      writeFileSync(join(target, "package.json"), '{"type":"module"}');
+      writeFileSync(join(target, "value.js"), 'export default "value";');
+      fileSystem.symlinkSync("value.js", join(target, "alias.js"));
+      fileSystem.symlinkSync(target, linked, "dir");
+      const path = join(linked, "main.js");
+      writeFileSync(
+        path,
+        'const name = "alias";\nconst module = await import("./" + name + ".js");\nif (module.default !== "value") throw new Error("value");\n',
+      );
+      expect(spawnSync(process.execPath, [path]).status).toBe(0);
+      const result = await new Promise<ModuleResult>((resolve) => {
+        worker.postMessage({
+          id: pending.length,
+          path,
+          isModule: true,
+          candidates: [join(linked, "alias.js")],
+        });
+        pending.push(resolve);
+      });
+      expect(result.message).toBeUndefined();
     });
 
     it("rejects another result", async () => {

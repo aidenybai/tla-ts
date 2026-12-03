@@ -6,6 +6,8 @@
     "conformance": "bun scripts/run.ts conformance",
     "fetch-tlapm": "bun scripts/fetch-tlapm.ts",
     "fetch-tlc": "bun scripts/fetch-tlc.ts",
+    "fetch-npm": "bun scripts/run.ts fetch-npm",
+    "conformance:npm": "bun scripts/run.ts npm-conformance",
     "record": "bun scripts/run.ts record",
     "test": "vp test",
     "typecheck": "tsc --noEmit"

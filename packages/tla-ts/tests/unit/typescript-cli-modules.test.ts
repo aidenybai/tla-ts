@@ -14,6 +14,23 @@ import {
 } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it.each([1, 2])(
+    "checks a literal route filename containing brackets with expected value %s",
+    (expected) => {
+      const directory = copyFixtures("passing");
+      const file = "routes/[slug]/page.ts";
+      mkdirSync(dirname(join(directory, file)), { recursive: true });
+      writeFileSync(
+        join(directory, file),
+        `const value = 1;\nif (value !== ${expected}) throw new Error("value " + value);\n`,
+      );
+      const node = runNode(directory, file);
+      const result = runCli(directory, [file]);
+      expect(getExit(result)).toEqual(getExit(node));
+      expect(result.status).toBe(expected === 1 ? 0 : 1);
+    },
+  );
+
   describe("loads the file that Node resolves a specifier to", () => {
     const PACKAGES = {
       "node_modules/conditions/package.json":

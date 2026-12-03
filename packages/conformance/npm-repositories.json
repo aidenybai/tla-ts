@@ -1,0 +1,502 @@
+[
+  {
+    "name": "lru-cache",
+    "repository": "https://github.com/isaacs/node-lru-cache.git",
+    "commit": "2056b03da35a12d3a234ce1984202de6e3cadbf3"
+  },
+  {
+    "name": "quick-lru",
+    "repository": "https://github.com/sindresorhus/quick-lru.git",
+    "commit": "651b51f02e3bae95918c51d8f4fd4fb5d8effda2"
+  },
+  {
+    "name": "keyv",
+    "repository": "https://github.com/jaredwray/keyv.git",
+    "commit": "8d62094c2ffc5038d2a5acf7535355e2ace51f6e"
+  },
+  {
+    "name": "node-cache",
+    "repository": "https://github.com/node-cache/node-cache.git",
+    "commit": "b64434a8303c5881145c68754b674478e714ca3a"
+  },
+  {
+    "name": "flat-cache",
+    "repository": "https://github.com/jaredwray/cacheable.git",
+    "commit": "f69098d707baa20b6f6c49e949f830ee0ea0e4b6"
+  },
+  {
+    "name": "file-entry-cache",
+    "repository": "https://github.com/jaredwray/cacheable.git",
+    "commit": "f69098d707baa20b6f6c49e949f830ee0ea0e4b6"
+  },
+  {
+    "name": "yocto-queue",
+    "repository": "https://github.com/sindresorhus/yocto-queue.git",
+    "commit": "b07eac099753833b29d06c614149904445739776"
+  },
+  {
+    "name": "memoizee",
+    "repository": "https://github.com/medikoo/memoizee.git",
+    "commit": "6aa37460d9c996e737cad3f127a7ed1b7af9d168"
+  },
+  {
+    "name": "memoize-one",
+    "repository": "https://github.com/alexreardon/memoize-one.git",
+    "commit": "a00fe28adcf190ec6234fb9bca1b106db89e8040"
+  },
+  {
+    "name": "micro-memoize",
+    "repository": "https://github.com/planttheidea/micro-memoize.git",
+    "commit": "d9572878b3db4041d3b68a9121e636f7a3eba953"
+  },
+  {
+    "name": "immer",
+    "repository": "https://github.com/immerjs/immer.git",
+    "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9"
+  },
+  {
+    "name": "immutable",
+    "repository": "https://github.com/immutable-js/immutable-js.git",
+    "commit": "4c18997be6706ea9b817e23c19efa218c4068c89"
+  },
+  {
+    "name": "redux",
+    "repository": "https://github.com/reduxjs/redux.git",
+    "commit": "50b010210df25c470386f7e39a9389a4a77b3842"
+  },
+  {
+    "name": "zustand",
+    "repository": "https://github.com/pmndrs/zustand.git",
+    "commit": "e76346b36c1e29e4de747996748fda3b22cda6d9"
+  },
+  {
+    "name": "jotai",
+    "repository": "https://github.com/pmndrs/jotai.git",
+    "commit": "cee57633e01e301cf5a60226f073f9de37544d39"
+  },
+  {
+    "name": "valtio",
+    "repository": "https://github.com/pmndrs/valtio.git",
+    "commit": "15c64d4d7a7a9bd55d750fa6a317b440978a2b25"
+  },
+  {
+    "name": "reselect",
+    "repository": "https://github.com/reduxjs/reselect.git",
+    "commit": "73e20494780057cd44f2debc143eb7ef6178e19a"
+  },
+  {
+    "name": "xstate",
+    "repository": "https://github.com/statelyai/xstate.git",
+    "commit": "f228a72ac40df6739849b42382e742ae99308e84"
+  },
+  {
+    "name": "mobx",
+    "repository": "https://github.com/mobxjs/mobx.git",
+    "commit": "8e70a7c8688dd2bda286833b2a1ed64bd3562a72"
+  },
+  {
+    "name": "@reduxjs/toolkit",
+    "repository": "https://github.com/reduxjs/redux-toolkit.git",
+    "commit": "78e9a12f1176e2eace65731f76f9ef7168e881cb"
+  },
+  {
+    "name": "p-limit",
+    "repository": "https://github.com/sindresorhus/p-limit.git",
+    "commit": "4d4ec71803d8736567249c3dde06ea82795ae7c7"
+  },
+  {
+    "name": "p-queue",
+    "repository": "https://github.com/sindresorhus/p-queue.git",
+    "commit": "7f272ab5ff2254c0dc2537b7977e88ede1cd55e8"
+  },
+  {
+    "name": "p-map",
+    "repository": "https://github.com/sindresorhus/p-map.git",
+    "commit": "d61b6a33cc1d5533ad5711b435959f3f78c3d2fe"
+  },
+  {
+    "name": "p-retry",
+    "repository": "https://github.com/sindresorhus/p-retry.git",
+    "commit": "ac3c4cdb7f015e1f71825e4274e2323a49b615eb"
+  },
+  {
+    "name": "p-throttle",
+    "repository": "https://github.com/sindresorhus/p-throttle.git",
+    "commit": "09f6e9503dd590b9a3c9e33711ff65a23cf1032b"
+  },
+  {
+    "name": "p-debounce",
+    "repository": "https://github.com/sindresorhus/p-debounce.git",
+    "commit": "7fd1617e1ee9dac490fb659f59bd1e9f04d92c47"
+  },
+  {
+    "name": "p-memoize",
+    "repository": "https://github.com/sindresorhus/p-memoize.git",
+    "commit": "49be452fa90183f04d7225b0f46ddd25a915febf"
+  },
+  {
+    "name": "async",
+    "repository": "https://github.com/caolan/async.git",
+    "commit": "85fb18f3d319d14d893ec24648929ff0eb908768"
+  },
+  {
+    "name": "async-mutex",
+    "repository": "https://github.com/DirtyHairy/async-mutex.git",
+    "commit": "ca071fca1a72e00bc9bb02626c88393eefe63695"
+  },
+  {
+    "name": "bottleneck",
+    "repository": "https://github.com/SGrondin/bottleneck.git",
+    "commit": "8a8bde9cde151c278397703c48f2bba4ded2bae7"
+  },
+  {
+    "name": "eventemitter3",
+    "repository": "https://github.com/primus/eventemitter3.git",
+    "commit": "b0144e940ace8add8f335a8adfbed9284eb419f3"
+  },
+  {
+    "name": "eventemitter2",
+    "repository": "https://github.com/hij1nx/EventEmitter2.git",
+    "commit": "39313aa1399e8c477aa7cc324676384c3757bbee"
+  },
+  {
+    "name": "mitt",
+    "repository": "https://github.com/developit/mitt.git",
+    "commit": "b240473b5707857ba2c6a8e6d707c28d1e39da49"
+  },
+  {
+    "name": "nanoevents",
+    "repository": "https://github.com/ai/nanoevents.git",
+    "commit": "5f33bc60bbb5fa8b5b39d1959f777b72b2258b36"
+  },
+  {
+    "name": "rxjs",
+    "repository": "https://github.com/reactivex/rxjs.git",
+    "commit": "e5351d02e225e275ac0e497c7b66eaa5f0c88791"
+  },
+  {
+    "name": "readable-stream",
+    "repository": "https://github.com/nodejs/readable-stream.git",
+    "commit": "ffeeda66ce1c154ab43ada0f74e7110896a5d9dc"
+  },
+  {
+    "name": "minipass",
+    "repository": "https://github.com/isaacs/minipass.git",
+    "commit": "ab4b3b05d0d557ac6bb178f38501b11d0c96454e"
+  },
+  {
+    "name": "through2",
+    "repository": "https://github.com/rvagg/through2.git",
+    "commit": "6c386acc3b5cb14c37a848f521eed8661d5901e7"
+  },
+  {
+    "name": "pump",
+    "repository": "https://github.com/mafintosh/pump.git",
+    "commit": "714c0a70a8199104bf65a57582009d42f81d8d94"
+  },
+  {
+    "name": "split2",
+    "repository": "https://github.com/mcollina/split2.git",
+    "commit": "919b26b59c9762b817a121f4416ccc44d82043ad"
+  },
+  {
+    "name": "lodash",
+    "repository": "https://github.com/lodash/lodash.git",
+    "commit": "4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86"
+  },
+  {
+    "name": "ramda",
+    "repository": "https://github.com/ramda/ramda.git",
+    "commit": "f0b1fb524a681bc8c37dd6c35886420f8c2470c3"
+  },
+  {
+    "name": "deepmerge",
+    "repository": "https://github.com/TehShrike/deepmerge.git",
+    "commit": "5b87756a5671635679001cbac72aa42f23472c81"
+  },
+  {
+    "name": "rfdc",
+    "repository": "https://github.com/davidmarkclements/rfdc.git",
+    "commit": "29ea53f8ccc618495b40cfafba475952b62be847"
+  },
+  {
+    "name": "fast-deep-equal",
+    "repository": "https://github.com/epoberezkin/fast-deep-equal.git",
+    "commit": "d807ffc5013e710deb1c63d463a03f729bcd144d"
+  },
+  {
+    "name": "dequal",
+    "repository": "https://github.com/lukeed/dequal.git",
+    "commit": "37d4f27de03fa6264e406cd03288cec8255fca4c"
+  },
+  {
+    "name": "fast-equals",
+    "repository": "https://github.com/planttheidea/fast-equals.git",
+    "commit": "710db83558e59e51b1bccdb6cbb1218bf4ae3395"
+  },
+  {
+    "name": "object-hash",
+    "repository": "https://github.com/puleos/object-hash.git",
+    "commit": "04db18b253f62d9ef88203b64560693b33812868"
+  },
+  {
+    "name": "flatted",
+    "repository": "https://github.com/WebReflection/flatted.git",
+    "commit": "0a03c2dd734cf92ae19ead2f5151778437c17ca1"
+  },
+  {
+    "name": "fast-json-stable-stringify",
+    "repository": "https://github.com/epoberezkin/fast-json-stable-stringify.git",
+    "commit": "b3ab8bdfb91cb182c93475c2c3518d6224672bb4"
+  },
+  {
+    "name": "semver",
+    "repository": "https://github.com/npm/node-semver.git",
+    "commit": "b37b033b585ad5e575afeccadb426ea41bc6cea4"
+  },
+  {
+    "name": "minimatch",
+    "repository": "https://github.com/isaacs/minimatch.git",
+    "commit": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6"
+  },
+  {
+    "name": "picomatch",
+    "repository": "https://github.com/micromatch/picomatch.git",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb"
+  },
+  {
+    "name": "micromatch",
+    "repository": "https://github.com/micromatch/micromatch.git",
+    "commit": "8bd704ec0d9894693d35da425d827819916be920"
+  },
+  {
+    "name": "brace-expansion",
+    "repository": "https://github.com/juliangruber/brace-expansion.git",
+    "commit": "87aeda0d8e29806afeaa814e917410870bebbeea"
+  },
+  {
+    "name": "braces",
+    "repository": "https://github.com/micromatch/braces.git",
+    "commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d"
+  },
+  {
+    "name": "path-to-regexp",
+    "repository": "https://github.com/pillarjs/path-to-regexp.git",
+    "commit": "32292b9d13239c7fa3ed23e89c59c10264f9fe20"
+  },
+  {
+    "name": "qs",
+    "repository": "https://github.com/ljharb/qs.git",
+    "commit": "43baea4655cb9b543fb1c5cc0db95cde42852140"
+  },
+  {
+    "name": "json5",
+    "repository": "https://github.com/json5/json5.git",
+    "commit": "c3a75242772a5026a49c4017a16d9b3543b62776"
+  },
+  {
+    "name": "yaml",
+    "repository": "https://github.com/eemeli/yaml.git",
+    "commit": "1440ecd3d1bff41e4ac399f8f6839e810328bd16"
+  },
+  {
+    "name": "zod",
+    "repository": "https://github.com/colinhacks/zod.git",
+    "commit": "b500a2ee95134f81d74da7911d7378dd2853d042"
+  },
+  {
+    "name": "ajv",
+    "repository": "https://github.com/ajv-validator/ajv.git",
+    "commit": "0fba0b8e649909613cfce0999b149cd08f4a4987"
+  },
+  {
+    "name": "joi",
+    "repository": "https://github.com/hapijs/joi.git",
+    "commit": "7cfb3ce20017a4289f7efdcd8803625d4be889df"
+  },
+  {
+    "name": "yup",
+    "repository": "https://github.com/jquense/yup.git",
+    "commit": "b413bf65ecdbea965a8e22060a16b5caa9b2c39b"
+  },
+  {
+    "name": "superstruct",
+    "repository": "https://github.com/ianstormtaylor/superstruct.git",
+    "commit": "4b87da17bf03a6c59d8b9cd0131f85ecca10f7d2"
+  },
+  {
+    "name": "valibot",
+    "repository": "https://github.com/open-circle/valibot.git",
+    "commit": "7fd7c0f44509e8fa069291735bb4914db2cc75f7"
+  },
+  {
+    "name": "validator",
+    "repository": "https://github.com/validatorjs/validator.js.git",
+    "commit": "7a8079709cd4cb27b2a1846e6f6508d68c9d928f"
+  },
+  {
+    "name": "fast-json-stringify",
+    "repository": "https://github.com/fastify/fast-json-stringify.git",
+    "commit": "28c6a4bd4bcd982ff4307a145b9b5bf7c752cb4d"
+  },
+  {
+    "name": "json-schema-traverse",
+    "repository": "https://github.com/epoberezkin/json-schema-traverse.git",
+    "commit": "6b45983cd76270042cc79527da5c8972f13599ec"
+  },
+  {
+    "name": "ajv-formats",
+    "repository": "https://github.com/ajv-validator/ajv-formats.git",
+    "commit": "1fb3fa7d967f919ff924bb34aef73a2f39ab0de3"
+  },
+  {
+    "name": "undici",
+    "repository": "https://github.com/nodejs/undici.git",
+    "commit": "f7a6f8f89b503aae3a3e30700c7bca2874c98387"
+  },
+  {
+    "name": "axios",
+    "repository": "https://github.com/axios/axios.git",
+    "commit": "c3ce6ee3de8fe82bed2141f14846e2722021865a"
+  },
+  {
+    "name": "got",
+    "repository": "https://github.com/sindresorhus/got.git",
+    "commit": "6b5aafc1cd538998728be6f45c65b0f80bae01b2"
+  },
+  {
+    "name": "node-fetch",
+    "repository": "https://github.com/node-fetch/node-fetch.git",
+    "commit": "8b3320d2a7c07bce4afc6b2bf6c3bbddda85b01f"
+  },
+  {
+    "name": "ky",
+    "repository": "https://github.com/sindresorhus/ky.git",
+    "commit": "3541888878c4d303a8bc2ad61815f4e048f55a5d"
+  },
+  {
+    "name": "ws",
+    "repository": "https://github.com/websockets/ws.git",
+    "commit": "321d47c8ff234a400b55ec606b8aed589328e24b"
+  },
+  {
+    "name": "cookie",
+    "repository": "https://github.com/jshttp/cookie.git",
+    "commit": "a437ef03993af559900010f62c294647589c29db"
+  },
+  {
+    "name": "tough-cookie",
+    "repository": "https://github.com/salesforce/tough-cookie.git",
+    "commit": "f5dd87132e409ccdd3d7047c7f3217efc671a429"
+  },
+  {
+    "name": "http-proxy-agent",
+    "repository": "https://github.com/TooTallNate/proxy-agents.git",
+    "commit": "890a2080267b35f5accfa3ee0edd165f158a3c4d"
+  },
+  {
+    "name": "https-proxy-agent",
+    "repository": "https://github.com/TooTallNate/proxy-agents.git",
+    "commit": "890a2080267b35f5accfa3ee0edd165f158a3c4d"
+  },
+  {
+    "name": "fast-glob",
+    "repository": "https://github.com/mrmlnc/fast-glob.git",
+    "commit": "48687898dd26d4e935a0e5ecf6720e7c5aeac15d"
+  },
+  {
+    "name": "globby",
+    "repository": "https://github.com/sindresorhus/globby.git",
+    "commit": "46cf13ff8bf5f0e0db96c4985faf83a59d194777"
+  },
+  {
+    "name": "glob",
+    "repository": "https://github.com/isaacs/node-glob.git",
+    "commit": "a26e6ed33aa50dcd18e13824784d833f89ea2953"
+  },
+  {
+    "name": "chokidar",
+    "repository": "https://github.com/paulmillr/chokidar.git",
+    "commit": "4130839be8ca2dd05692837cde3145276f58f8bf"
+  },
+  {
+    "name": "readdirp",
+    "repository": "https://github.com/paulmillr/readdirp.git",
+    "commit": "5dba3694a1de891ea6edb0301240326f8f8c81f1"
+  },
+  {
+    "name": "graceful-fs",
+    "repository": "https://github.com/isaacs/node-graceful-fs.git",
+    "commit": "87955ac7932b193f1b1896d7cb8a2fddaad9a933"
+  },
+  {
+    "name": "fs-extra",
+    "repository": "https://github.com/jprichardson/node-fs-extra.git",
+    "commit": "1e223d3b1e26b7ebef7f402acf0e3b5533cc5833"
+  },
+  {
+    "name": "write-file-atomic",
+    "repository": "https://github.com/npm/write-file-atomic.git",
+    "commit": "b5546a225c9065b4418ad806f48d6a564efd9035"
+  },
+  {
+    "name": "proper-lockfile",
+    "repository": "https://github.com/moxystudio/node-proper-lockfile.git",
+    "commit": "9f8c303c91998e8404a911dc11c54029812bca69"
+  },
+  {
+    "name": "execa",
+    "repository": "https://github.com/sindresorhus/execa.git",
+    "commit": "247faa0ff0641020e8790475989cee72df85d62b"
+  },
+  {
+    "name": "nanoid",
+    "repository": "https://github.com/ai/nanoid.git",
+    "commit": "3167e108865702c0539d8e552365ed840ac9d8d9"
+  },
+  {
+    "name": "uuid",
+    "repository": "https://github.com/uuidjs/uuid.git",
+    "commit": "993ff7b64a289ef7f921ccafc8bb98ef9461d214"
+  },
+  {
+    "name": "ms",
+    "repository": "https://github.com/vercel/ms.git",
+    "commit": "1c6264b795492e8fdecbc82cb8802fcfbfc08d26"
+  },
+  {
+    "name": "pretty-bytes",
+    "repository": "https://github.com/sindresorhus/pretty-bytes.git",
+    "commit": "a35ed21bb4169c0bf40942ffa2987a06b8cd2854"
+  },
+  {
+    "name": "bytes",
+    "repository": "https://github.com/visionmedia/bytes.js.git",
+    "commit": "9ddc13b6c66e0cb293616fba246e05db4b6cef4d"
+  },
+  {
+    "name": "decimal.js",
+    "repository": "https://github.com/MikeMcl/decimal.js.git",
+    "commit": "1a6e845004b29a3b7dcef78fe92b8d786634f4e2"
+  },
+  {
+    "name": "big.js",
+    "repository": "https://github.com/MikeMcl/big.js.git",
+    "commit": "e19cc83cb965bdef18cb31423d81f60140c9e7be"
+  },
+  {
+    "name": "date-fns",
+    "repository": "https://github.com/date-fns/date-fns.git",
+    "commit": "a9739fb3e5384a810e90d7376446f6d84ecc5029"
+  },
+  {
+    "name": "dayjs",
+    "repository": "https://github.com/iamkun/dayjs.git",
+    "commit": "4549b8d03307891143e8a50d39fcdab1f16f77cf"
+  },
+  {
+    "name": "luxon",
+    "repository": "https://github.com/moment/luxon.git",
+    "commit": "4262a38ded7762e22608a9feb9f117b40d338ced"
+  }
+]
