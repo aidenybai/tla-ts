@@ -2018,7 +2018,7 @@ export const planModel = (
       return {
         start: declaration.getStart(),
         end: declaration.getEnd(),
-        text: `${bindings.get(choice.name) ?? choice.name} = ${INITIAL}[${index}]`,
+        text: `${bindings.get(choice.name) ?? choice.name} = (globalThis as { ${INITIAL}?: unknown[] }).${INITIAL}?.[${index}]`,
       };
     })
     .concat(exports)
