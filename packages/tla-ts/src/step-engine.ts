@@ -29,10 +29,12 @@ import { fromTla } from "./step-engine/native-values";
 // TLA_TS_STEP_ENGINE=on runs it, and =differential also runs JS.tla and stops where the two
 // differ.
 
-type Mode = "off" | "on" | "differential";
+// differential compares a run with JS.tla's where it isn't nested in another run's crossing, and
+// differential-nested at every level.
+type Mode = "off" | "on" | "differential" | "differential-nested";
 
 const getModeOf = (text: string | undefined): Mode =>
-  text === "on" || text === "differential" ? text : "off";
+  text === "on" || text === "differential" || text === "differential-nested" ? text : "off";
 
 let mode = getModeOf(globalThis.process?.env?.TLA_TS_STEP_ENGINE);
 
@@ -51,6 +53,9 @@ export const setStepEngineMode = (next: Mode) => {
 
 // Whether a differential run is running JS.tla, whose calls of program code JS.tla runs too.
 let isComparing = false;
+
+// How many hooks are running natively, each nested in a crossing of the one before.
+let hookDepth = 0;
 
 interface EngineProgram {
   program: Program;
@@ -284,9 +289,17 @@ export const createStepEngineOperators = (
       if (mode === "off" || isComparing || context === undefined) {
         return callReplaced(name, args, context);
       }
-      const native = runHook(name, args, context);
+      const isNested = hookDepth > 0;
+      hookDepth++;
+      let native: Value | undefined;
+      try {
+        native = runHook(name, args, context);
+      } finally {
+        hookDepth--;
+      }
       if (native === undefined) return callReplaced(name, args, context);
-      if (mode !== "differential") return native;
+      if (mode === "on" || (mode === "differential" && isNested)) return native;
+      addCount(counts.entries, `${name} compared`);
       isComparing = true;
       let tla: Value;
       try {

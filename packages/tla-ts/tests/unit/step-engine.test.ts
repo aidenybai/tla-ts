@@ -82,7 +82,7 @@ const ready = new Promise((resolve) => {
 // The worker prepares the runtime before the first check, which takes longer than a check.
 beforeAll(() => ready, 60_000);
 
-const checkModel = (source: string, mode: "off" | "on" | "differential") =>
+const checkModel = (source: string, mode: "off" | "on" | "differential" | "differential-nested") =>
   new Promise<EngineResult>((resolve) => {
     worker.postMessage({ id: pending.length, source, mode });
     pending.push(resolve);
@@ -375,5 +375,27 @@ describe("runs iteration, declarations and operators natively", () => {
     const native = await checkModel(getSource(10), "differential");
     expect(native.message).toContain("total 9 of 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(10), "off")));
+  });
+});
+
+describe("compares a run with JS.tla once, where nothing nests it", () => {
+  // Array.prototype.map runs in JS.tla, and calls back into a function that runs natively inside it.
+  const source = `export const step = (n: 0 | 1) => [1, 2, 3].map((value) => value * 2 + n).join(",");
+`;
+
+  it("compares the outermost runs only", async () => {
+    const native = await checkModel(source, "differential");
+    const compared = getEntries(native, "ProgramCallCode compared");
+    expect(compared).toBeGreaterThan(0);
+    expect(compared).toBeLessThan(getEntries(native, "ProgramCallCode"));
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("compares every nested run where asked", async () => {
+    const native = await checkModel(source, "differential-nested");
+    expect(getEntries(native, "ProgramCallCode compared")).toBe(
+      getEntries(native, "ProgramCallCode"),
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
