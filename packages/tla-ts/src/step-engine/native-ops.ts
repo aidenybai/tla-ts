@@ -119,6 +119,9 @@ const NUMBER_TESTS = new Set(["isFinite", "isInteger", "isNaN", "isSafeInteger"]
 // The functions of Math whose results are exact, so JavaScript's are JS.tla's.
 const MATH_EXACT = new Set(["abs", "ceil", "floor", "round", "sign", "trunc"]);
 
+// ToPropertyDescriptor's fields, in the order it reads them.
+const DESCRIPTOR_FIELDS = ["enumerable", "configurable", "value", "writable", "get", "set"];
+
 const isSimple = (value: N) =>
   value === undefined || typeof value === "number" || typeof value === "string";
 
@@ -306,8 +309,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? getV(target, key, target)
       : crossing("Get", ["state", "n", "n"], "result", [STATE, target, key]);
   define("Get", ["state", "n", "n"], "result", (_: unknown, target: N, key: N) => get(target, key));
-  // OrdinaryDefineOwnProperty(s, v, k, d) where ValidateAndApply adds a property to an extensible
-  // object or writes a writable data property's value, else undefined.
+  // OrdinaryDefineOwnProperty(s, v, k, d): ValidateAndApply of descriptors of plain values, else
+  // undefined.
   const defineOwn = (id: number, key: NKey, descriptor: NDesc): Result | undefined => {
     const current = heap().getOwn(id, key);
     if (current === undefined) {
@@ -338,24 +341,62 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
       return true;
     }
-    const isValueOnly =
-      descriptor.value !== ABSENT &&
-      descriptor.writable === ABSENT &&
-      descriptor.get === ABSENT &&
-      descriptor.set === ABSENT &&
-      descriptor.enumerable === ABSENT &&
-      descriptor.configurable === ABSENT;
-    if (!isValueOnly || current.writable !== true) return undefined;
+    const fields: N[] = [
+      descriptor.value,
+      descriptor.get,
+      descriptor.set,
+      current.value,
+      current.get,
+      current.set,
+    ];
+    if (!fields.every((field) => isPlain(field))) return undefined;
+    const isAccessor = descriptor.get !== ABSENT || descriptor.set !== ABSENT;
+    const isGeneric = !isAccessor && !isData(descriptor);
+    const isCurrentAccessor = !isData(current);
+    // SetO writes the object whatever ValidateAndApply returns.
+    heap().writeObject(id);
+    if (isGeneric && descriptor.enumerable === ABSENT && descriptor.configurable === ABSENT) {
+      return true;
+    }
+    if (
+      current.configurable === false &&
+      (descriptor.configurable === true ||
+        (descriptor.enumerable !== ABSENT && descriptor.enumerable !== current.enumerable) ||
+        (!isGeneric && isAccessor !== isCurrentAccessor) ||
+        (isCurrentAccessor &&
+          ((descriptor.get !== ABSENT && !Object.is(descriptor.get, current.get)) ||
+            (descriptor.set !== ABSENT && !Object.is(descriptor.set, current.set)))) ||
+        (!isCurrentAccessor &&
+          current.writable === false &&
+          (descriptor.writable === true ||
+            (descriptor.value !== ABSENT && !Object.is(descriptor.value, current.value)))))
+    ) {
+      return false;
+    }
+    const base =
+      !isCurrentAccessor && isAccessor
+        ? new NDesc(
+            ABSENT,
+            ABSENT,
+            undefined,
+            undefined,
+            current.enumerable === true,
+            current.configurable === true,
+          )
+        : isCurrentAccessor && isData(descriptor)
+          ? dataDesc(undefined, false, current.enumerable === true, current.configurable === true)
+          : current;
+    const pick = (field: N, fallback: N) => (field === ABSENT ? fallback : field);
     heap().putOwn(
       id,
       key,
       new NDesc(
-        descriptor.value,
-        current.writable,
-        current.get,
-        current.set,
-        current.enumerable,
-        current.configurable,
+        pick(descriptor.value, base.value),
+        pick(descriptor.writable, base.writable),
+        pick(descriptor.get, base.get),
+        pick(descriptor.set, base.set),
+        pick(descriptor.enumerable, base.enumerable),
+        pick(descriptor.configurable, base.configurable),
       ),
     );
     return true;
@@ -397,10 +438,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         ])
       );
     }
+    const objectClass = heap().getClass(id);
+    const isOrdinary =
+      !DEFINE_EXOTIC.has(objectClass) || (objectClass === "array" && key !== "length");
     return (
-      (DEFINE_EXOTIC.has(heap().getClass(id)) || !isKey(key)
-        ? undefined
-        : defineOwn(id, key, descriptor)) ??
+      (!isOrdinary || !isKey(key) ? undefined : defineOwn(id, key, descriptor)) ??
       crossing("DefineOwnProperty", ["state", "n", "n", "n"], "result", [
         STATE,
         target,
@@ -1761,6 +1803,89 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return NONE;
   };
+  // Object.setPrototypeOf(o, proto) and SetPrototypeOf(s, v, proto) of an object that isn't a
+  // proxy, or NONE where it throws.
+  const setPrototypeOf = (target: N, proto: N): Result | typeof NONE => {
+    if (!(proto instanceof NObj) && proto !== null) return NONE;
+    if (isWrapped(target)) return target;
+    if (!(target instanceof NObj) || heap().getClass(target.id) === "proxy") return NONE;
+    if (heap().getProto(target.id) === proto) return target;
+    if (!heap().isExtensible(target.id) || heap().getClass(target.id) === "immutableProto") {
+      return NONE;
+    }
+    for (let current: N = proto; current instanceof NObj; current = heap().getProto(current.id)) {
+      if (current === target) return NONE;
+      if (heap().getClass(current.id) === "proxy") break;
+    }
+    heap().setProto(target.id, proto);
+    return target;
+  };
+  // Object.getOwnPropertyDescriptor(o, k) of an ordinary object: FromPropertyDescriptor's object
+  // of the own property's fields.
+  const getOwnPropertyDescriptor = (target: N, name: N): Result | typeof NONE => {
+    const key = toKey(name);
+    if (!(target instanceof NObj) || key === undefined) return NONE;
+    const objectClass = heap().getClass(target.id);
+    if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
+    const descriptor = heap().getOwn(target.id, key);
+    if (descriptor === undefined) return undefined;
+    const id = heap().allocObject(
+      intrinsic("ObjectPrototype"),
+      "ordinary",
+      registers.constants.makeNone([true]),
+    );
+    const fields: [string, N][] = [
+      ["value", descriptor.value],
+      ["writable", descriptor.writable],
+      ["get", descriptor.get],
+      ["set", descriptor.set],
+      ["enumerable", descriptor.enumerable],
+      ["configurable", descriptor.configurable],
+    ];
+    for (const [field, value] of fields) {
+      if (value !== ABSENT) heap().putOwn(id, field, dataDesc(value, true, true, true));
+    }
+    return heap().getRef(id);
+  };
+  // ToPropertyDescriptor(s, v) of an object whose chain holds the fields as data properties, so
+  // reading them runs no code, or undefined.
+  const readDescriptor = (target: N): NDesc | undefined => {
+    if (!(target instanceof NObj)) return undefined;
+    const read = (field: string): N | undefined | typeof NONE => {
+      for (
+        let current: N = target;
+        current instanceof NObj;
+        current = heap().getProto(current.id)
+      ) {
+        const objectClass = heap().getClass(current.id);
+        if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
+        const own = heap().getOwn(current.id, field);
+        if (own !== undefined) return isData(own) ? own.value : NONE;
+      }
+      return ABSENT;
+    };
+    const values = DESCRIPTOR_FIELDS.map(read);
+    if (values.includes(NONE)) return undefined;
+    const [enumerable, configurable, value, writable, getter, setter] = values as N[];
+    const flag = (field: N) => (field === ABSENT ? ABSENT : toBoolean(field));
+    const isMethod = (field: N) => field === ABSENT || field === undefined || isCallable(field);
+    if (!isMethod(getter) || !isMethod(setter)) return undefined;
+    if ((getter !== ABSENT || setter !== ABSENT) && (value !== ABSENT || writable !== ABSENT)) {
+      return undefined;
+    }
+    return new NDesc(value, flag(writable), getter, setter, flag(enumerable), flag(configurable));
+  };
+  // Object.defineProperty(o, k, attributes) of an attributes object readDescriptor reads.
+  const defineProperty = (target: N, name: N, attributes: N): Result | typeof NONE => {
+    const key = toKey(name);
+    const descriptor = readDescriptor(attributes);
+    if (!(target instanceof NObj) || key === undefined || descriptor === undefined) return NONE;
+    const defined = defineOwnProperty(target, key, descriptor);
+    if (defined === ABRUPT) return ABRUPT;
+    return defined === false
+      ? crossing("DefineFailure", ["state", "n", "n"], "result", [STATE, target, key])
+      : target;
+  };
   // The builtins a step calls most, natively where their arguments are the common ones, or NONE.
   const runBuiltin = (
     builtin: string,
@@ -1790,6 +1915,10 @@ export const createNativePorts = (program: Program): NativePorts => {
         );
       }
       if (method === "assign" && first instanceof NObj) return assignSources(first, args.slice(1));
+      if (method === "is" && isPlain(first) && isPlain(second)) return Object.is(first, second);
+      if (method === "setPrototypeOf") return setPrototypeOf(first, second);
+      if (method === "getOwnPropertyDescriptor") return getOwnPropertyDescriptor(first, second);
+      if (method === "defineProperty") return defineProperty(first, second, args[2]);
       if (method === "hasOwn" && first instanceof NObj && isKey(second)) {
         const objectClass = heap().getClass(first.id);
         if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;

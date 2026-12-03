@@ -451,3 +451,45 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("0b"), "off")));
   });
 });
+
+describe("runs Object's property builtins natively", () => {
+  // A prototype set, data properties defined and redefined, an accessor, a property on an array,
+  // and a redefinition ValidateAndApply refuses.
+  const getSource = (expected: number) =>
+    `const base = { kind: "base" };
+const child = Object.setPrototypeOf({ own: 1 }, base);
+Object.defineProperty(child, "hidden", { value: 2, writable: true, enumerable: false, configurable: true });
+Object.defineProperty(child, "hidden", { value: 3 });
+Object.defineProperty(child, "fixed", { get: () => 4, enumerable: true });
+const list: number[] = [1];
+Object.defineProperty(list, "tag", { value: "t", enumerable: false });
+export const step = (n: 0 | 1) => {
+  const descriptor = Object.getOwnPropertyDescriptor(child, "hidden");
+  let isRefused = false;
+  try {
+    Object.defineProperty(child, "fixed", { value: 5 });
+  } catch {
+    isRefused = true;
+  }
+  const total =
+    (descriptor?.value ?? 0) + (Object.is(n, 0) ? 0 : 10) + (descriptor?.enumerable ? 100 : 0) +
+    (child.kind === "base" ? 1 : 0) + (isRefused ? 1000 : 0) + (Object.getPrototypeOf(child) === base ? 1 : 0);
+  if (total !== ${expected} + 10 * n) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(1005), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["ObjectBuiltin", "DefineOwnProperty"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1005), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(1004), "differential");
+    expect(native.message).toContain("wrong: 1005");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1004), "off")));
+  });
+});
