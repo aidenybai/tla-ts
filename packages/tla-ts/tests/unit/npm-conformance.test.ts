@@ -1,0 +1,69 @@
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { checkNpmFile } from "../../../conformance/scripts/npm-corpus";
+import { fileSystem } from "../../src/file-system";
+
+describe("npm source file checking", () => {
+  const directory = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-check-"));
+  afterAll(() => fileSystem.rmSync(directory, { recursive: true, force: true }));
+  fileSystem.writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+
+  it("passes an explored model", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "passing.ts"),
+      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count <= 2;\n/** @terminating */\nexport const isDone = () => count === 2;\n",
+    );
+    const result = await checkNpmFile(directory, "passing.ts");
+    expect(result.kind).toBe("pass");
+    expect(result.exit).toBe(0);
+    expect(result.stdout).toContain("3 distinct states found");
+  });
+
+  it("reports a counterexample as a failure", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "failing.ts"),
+      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count < 2;\n",
+    );
+    const result = await checkNpmFile(directory, "failing.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("isBounded is violated");
+  });
+
+  it("does not pass a file whose exports the checker cannot call", async () => {
+    fileSystem.writeFileSync(join(directory, "uncalled.ts"), "export default class Queue {}\n");
+    const result = await checkNpmFile(directory, "uncalled.ts");
+    expect(result.kind).toBe("incomplete");
+    expect(result.stdout).toContain("can't check any export");
+  });
+
+  it("does not pass when only some exports are checked", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "partial.ts"),
+      "export const getValue = () => 1;\nexport const keepValue = (value: never) => value;\n",
+    );
+    const result = await checkNpmFile(directory, "partial.ts");
+    expect(result.exit).toBe(0);
+    expect(result.kind).toBe("incomplete");
+  });
+
+  it("records missing test dependencies as setup failures", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "missing.ts"),
+      'import "tla-ts-missing-npm-test-dependency";\n',
+    );
+    const result = await checkNpmFile(directory, "missing.ts");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.note).toContain("ERR_MODULE_NOT_FOUND");
+  });
+
+  it("reports an exported call that throws instead of dropping the input", async () => {
+    fileSystem.writeFileSync(
+      join(directory, "throwing.ts"),
+      'export const getValue = (value: 0 | 1) => { if (value === 1) throw new Error("input"); return value; };\n',
+    );
+    const result = await checkNpmFile(directory, "throwing.ts");
+    expect(result.kind).toBe("failure");
+    expect(result.stdout).toContain("getValue throws: input");
+  });
+});
