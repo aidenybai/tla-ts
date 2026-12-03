@@ -68,11 +68,11 @@ You can also skip the install and run `npx tla [file].ts`.
 
 ## Tutorial
 
-A model is a TypeScript file that says what your program can do. TLA-ts calls its functions in every order and checks each state they reach. A model needs no imports.
+In this tutorial, you write a small bank and TLA-ts finds a bug in it. The file you check is called a model. It's a normal TypeScript file, and you don't import anything from TLA-ts.
 
-### State
+### Put your state in top-level variables
 
-Each top-level `let` is state. This bank holds two balances:
+TLA-ts tracks every top-level `let`. Start `bank.tla.ts` with two accounts that hold 2 each:
 
 ```ts
 // bank.tla.ts
@@ -81,11 +81,11 @@ type Account = "alice" | "bob";
 let balances: Record<Account, number> = { alice: 2, bob: 2 };
 ```
 
-A `let` without a value, such as `let bit: 0 | 1;`, starts at every value of its type.
+If you leave out the starting value, as in `let bit: 0 | 1;`, TLA-ts starts from every value of the type.
 
-### Actions
+### Export the functions that change the state
 
-An exported function that changes state is an action. TLA-ts calls each action from every state, with every value of each parameter's type:
+Export a function for each thing your program can do. TLA-ts calls these functions actions. It calls each one from every state it finds, with every value that the parameter types allow:
 
 ```ts
 export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
@@ -94,15 +94,17 @@ export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
 };
 ```
 
-### Checks
+Here, TLA-ts tries both accounts for `from` and for `to`, and both amounts.
 
-An exported function that takes no parameters and returns a boolean is an invariant. It must return `true` in every state:
+### Export a function that must stay true
+
+To check a rule, export a function that takes no parameters and returns a boolean. TLA-ts calls it in every state it finds, and stops when it returns `false`:
 
 ```ts
 export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
 ```
 
-Run `npx tla bank.tla.ts`. TLA-ts finds two transfers that overdraw bob. Its output holds this trace, shortened here:
+Run `npx tla bank.tla.ts`. TLA-ts reports the broken rule and the steps that broke it:
 
 ```tla
 Error: Invariant noOverdraft is violated.
@@ -114,7 +116,9 @@ State 3: <transfer("bob","alice",2)>
 balances = [alice |-> 5, bob |-> -1]
 ```
 
-Any other exported function that returns a value is a check too. TLA-ts calls it in every state, with every value of its parameters, and it fails where it throws:
+Bob sends 1, then sends 2, and ends at -1. The real output is longer. It also names a line of the compiled TLA+ for each step.
+
+You can also check a rule with `throw`. Export a function that returns something other than a boolean, and TLA-ts calls it in every state. If it throws, the check fails with the error's message:
 
 ```ts
 export const getTotal = () => {
@@ -124,9 +128,9 @@ export const getTotal = () => {
 };
 ```
 
-### Guards
+### Return early when an action can't run
 
-A call that changes nothing takes no step. Return early to say when an action can run:
+The bug is that `transfer` moves money the sender doesn't have. Return early when the sender can't pay:
 
 ```ts
 export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
@@ -136,15 +140,15 @@ export const transfer = (from: Account, to: Account, amount: 1 | 2) => {
 };
 ```
 
-With this guard, all 5 reachable states pass both checks.
+TLA-ts ignores a call that returns without changing the state. Run the check again, and it passes in all 5 states the bank can reach.
 
-A state where no action can change anything is a deadlock, and TLA-ts reports it. Where your program is meant to stop, allow it with `@terminating` or `@noDeadlock` from the table below.
+TLA-ts also reports a deadlock, which is a state where no action can change anything. If your program is meant to finish, add `@terminating` or `@noDeadlock`. The table of tags below explains both.
 
-### Types
+### Use types to choose the values TLA-ts tries
 
-TLA-ts tries every value of a parameter's type, so the type sets how much it searches:
+TLA-ts tries every value of a parameter's type, so a smaller type makes a shorter check:
 
-| Type                         | Values                    |
+| Type                         | Values TLA-ts tries       |
 | ---------------------------- | ------------------------- |
 | A union of literals          | Each literal              |
 | `boolean`                    | `true` and `false`        |
@@ -153,31 +157,31 @@ TLA-ts tries every value of a parameter's type, so the type sets how much it sea
 | `T[]`                        | Every array up to 3 long  |
 | An object or a tuple of them | Every combination         |
 
-The bounds on `number`, `string` and arrays keep the search finite. Use a union of literals, as `amount` does, to check other values.
+TLA-ts limits `number`, `string` and arrays so that the check can finish. To check other values, list them in a union, as `amount: 1 | 2` does.
 
-### Tags
+### Add tags for rules that TypeScript can't express
 
-JSDoc tags say what TypeScript has no syntax for. A misspelled tag stops the check.
+Some rules are about time, such as "the count reaches 4 in the end". Write these as JSDoc tags above a function. TLA-ts stops if you misspell a tag.
 
-| Tag                    | Goes on                        | Meaning                                                |
-| ---------------------- | ------------------------------ | ------------------------------------------------------ |
-| `@initially`           | A boolean function             | Start only in states where it holds                    |
-| `@always`              | A boolean function of `before` | Every step satisfies it                                |
-| `@eventually`          | A boolean function             | It holds at some point                                 |
-| `@alwaysEventually`    | A boolean function             | It holds again and again, forever                      |
-| `@eventuallyAlways`    | A boolean function             | It holds forever from some point                       |
-| `@leadsTo other`       | A boolean function             | Whenever it holds, `other` holds later                 |
-| `@fair`, `@strongFair` | An action                      | It runs in the end, if it can keep running             |
-| `@terminating`         | A boolean function             | Stopping where it holds isn't a deadlock               |
-| `@noDeadlock`          | Any top-level statement        | Allow every state where no action can run              |
-| `@constraint`          | A boolean function             | Don't search past states that fail it                  |
-| `@actionConstraint`    | A boolean function of `before` | Don't take steps that fail it                          |
-| `@assume`              | A boolean function             | Check it once, before the search                       |
-| `@postcondition`       | A boolean function             | Check it once, after the search                        |
-| `@view`                | One function                   | States are equal when it returns equal values          |
-| `@symmetric`           | A union of string literals     | States are equal when they only swap the type's values |
+| Tag                    | Put it on                        | What it does                                                    |
+| ---------------------- | -------------------------------- | --------------------------------------------------------------- |
+| `@initially`           | A boolean function               | Starts only from states where it returns `true`                 |
+| `@always`              | A boolean function of `before`   | Checks that it returns `true` for every step                    |
+| `@eventually`          | A boolean function               | Checks that it returns `true` at some point                     |
+| `@alwaysEventually`    | A boolean function               | Checks that it keeps returning `true` again, forever            |
+| `@eventuallyAlways`    | A boolean function               | Checks that from some point on, it returns `true` forever       |
+| `@leadsTo other`       | A boolean function               | Checks that after it returns `true`, `other` returns `true` too |
+| `@fair`, `@strongFair` | An action                        | Ignores runs that could call it forever but never do            |
+| `@terminating`         | A boolean function               | Lets the program stop in states where it returns `true`         |
+| `@noDeadlock`          | Any top-level statement          | Lets the program stop in any state                              |
+| `@constraint`          | A boolean function               | Doesn't search past states where it returns `false`             |
+| `@actionConstraint`    | A boolean function of `before`   | Skips steps where it returns `false`                            |
+| `@assume`              | A boolean function               | Checks it once, before the search                               |
+| `@postcondition`       | A boolean function               | Checks it once, after the search                                |
+| `@view`                | One function                     | Treats two states as one when it returns the same value         |
+| `@symmetric`           | A type that's a union of strings | Treats two states as one when they only swap these strings      |
 
-A function of `before` takes the state before a step as its one parameter, an object of the state variables. The variables themselves hold the state after the step:
+A function tagged `@always` or `@actionConstraint` takes one parameter, `before`. It holds the state before the step, and the variables hold the state after it:
 
 ```ts
 // steps.tla.ts
@@ -196,11 +200,11 @@ export const neverDecreases = (before: { count: number }) => count >= before.cou
 export const isDone = () => count >= 4;
 ```
 
-All 6 reachable states pass. Remove `@fair`, and `isDone` fails with a run that stops at `count = 3` and never steps again.
+This check passes. If you remove `@fair`, `isDone` fails. TLA-ts shows a run that reaches `count = 3` and then never calls `step` again.
 
-### Model files
+### Name a separate model `[name].tla.ts`
 
-When you write a model apart from the code it describes, name the file `[name].tla.ts`, such as `bank.tla.ts`.
+You can write a model in its own file, apart from the code it describes. Name that file `[name].tla.ts`, such as `bank.tla.ts`.
 
 ## CLI
 
