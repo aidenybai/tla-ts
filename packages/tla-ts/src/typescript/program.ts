@@ -332,8 +332,7 @@ const isStrippedModuleStatement = (statement: ts.Statement) =>
 const isTypeOnlySpecifier = (node: ts.Node) =>
   (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
 
-const rejectCrossFileExports = (path: string, text: string, options: ts.CompilerOptions) => {
-  if (options.isolatedModules === true || options.verbatimModuleSyntax === true) return;
+const hasCrossFileExport = (path: string, text: string) => {
   const statements = parseFile(path, text).statements.filter(isStrippedModuleStatement);
   const imported = new Set(
     statements
@@ -347,7 +346,7 @@ const rejectCrossFileExports = (path: string, text: string, options: ts.Compiler
             : [],
       ),
   );
-  const found = statements.find((statement) => {
+  return statements.some((statement) => {
     const isReexport = ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined;
     const clause = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
     return (
@@ -363,12 +362,40 @@ const rejectCrossFileExports = (path: string, text: string, options: ts.Compiler
       )
     );
   });
-  if (found !== undefined) {
+};
+
+const emitInProject = (path: string, options: ts.CompilerOptions, system: ProgramSystem) => {
+  if (!system.isHost) {
     throw new TlaTypeScriptError(
-      "tla-ts can't tell whether tsc keeps this export, which it decides by another file, as the project sets neither isolatedModules nor verbatimModuleSyntax",
-      found,
+      `tla-ts can't tell which exports of ${path} tsc keeps without the host's files, as its project sets neither isolatedModules nor verbatimModuleSyntax`,
     );
   }
+  const program = ts.createProgram({
+    rootNames: [path],
+    options: {
+      ...options,
+      noEmit: false,
+      noEmitOnError: false,
+      outDir: undefined,
+      outFile: undefined,
+      rootDir: undefined,
+      declaration: false,
+      declarationMap: false,
+      emitDeclarationOnly: false,
+      sourceMap: false,
+      inlineSourceMap: false,
+      composite: false,
+      incremental: false,
+    },
+  });
+  const written: string[] = [];
+  program.emit(program.getSourceFile(path), (name, text) => {
+    if (/\.[cm]?js$/.test(name)) written.push(text);
+  });
+  const output = written.at(0);
+  if (output === undefined)
+    throw new TlaTypeScriptError(`tla-ts can't run ${path}, of which tsc emits nothing`);
+  return output;
 };
 
 const getKey = (node: ts.Node) => `${node.kind}@${node.pos}`;
@@ -419,7 +446,13 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
   if (isStrippable && !isElidable) return text;
-  rejectCrossFileExports(path, text, options);
+  if (
+    options.isolatedModules !== true &&
+    options.verbatimModuleSyntax !== true &&
+    hasCrossFileExport(path, text)
+  ) {
+    return emitInProject(path, options, system);
+  }
   return isStrippable && !isElided(path, text)
     ? text
     : emit(

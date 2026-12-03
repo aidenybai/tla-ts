@@ -518,12 +518,26 @@ describe("the CLI with TypeScript files", () => {
       expect(cli).toEqual(node);
     });
 
-    it("stops at a re-export where the project doesn't isolate modules", () => {
-      const result = runCli(writeReexport("2", ""), ["main.ts"]);
-      expect([0, 1]).not.toContain(result.status);
-      expect(result.stdout + result.stderr).toContain(
-        "sizes.ts:1:1 tla-ts can't tell whether tsc keeps this export, which it decides by another file, as the project sets neither isolatedModules nor verbatimModuleSyntax",
-      );
+    describe("loads a type's and a value's re-export as tsc's emit of the project does, where the project doesn't isolate modules", () => {
+      const writeTypeReexport = (expected: string) => {
+        const directory = writeReexport(expected, "");
+        writeFileSync(join(directory, "sizes.ts"), 'export { getSize, Size } from "./lib.js";\n');
+        return directory;
+      };
+
+      it("agrees with Node running tsc's output", () => {
+        const directory = writeTypeReexport("2");
+        expect(runNode(directory, "main.ts").status).toBe(1);
+        const [node, cli] = runTscOutput(directory);
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = runTscOutput(writeTypeReexport("3"));
+        expect(node[0]).toBe(1);
+        expect(cli).toEqual(node);
+      });
     });
   });
 
