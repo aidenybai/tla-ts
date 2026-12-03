@@ -421,6 +421,11 @@ export const setNormalized = (set: SetValue, isNormalized: boolean) => {
   set.flags = isNormalized ? set.flags | VALUE_NORMALIZED : set.flags & ~VALUE_NORMALIZED;
 };
 
+// TLC's SetEnumValue sorts itself as elements(), size(), compareTo or equals reads it, and member then searches it by halves.
+export const markSortedSet = (value: Value) => {
+  if (typeof value === "object" && value.kind === "Set") markSorted(value);
+};
+
 const DEFAULT_SET_BOUND = 1000000;
 const VALUE_VEC_CAPACITY = 10;
 
@@ -628,6 +633,10 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
 };
 
 const compareSets = (left: SetValue, right: SetValue) => {
+  if (!isSortingLiteral) {
+    markSorted(left);
+    markSorted(right);
+  }
   const leftElements = left.elements;
   const rightElements = right.elements;
   if (leftElements.length !== rightElements.length)
@@ -641,6 +650,10 @@ const compareSets = (left: SetValue, right: SetValue) => {
 };
 
 const areSetsEqual = (left: SetValue, right: SetValue) => {
+  if (!isSortingLiteral) {
+    markSorted(left);
+    markSorted(right);
+  }
   const leftElements = left.elements;
   const rightElements = right.elements;
   if (leftElements.length !== rightElements.length) return false;
@@ -816,6 +829,30 @@ const isOverriddenComparison = (left: Value, right: Value) =>
 
 // TLC formats a message as it throws, which can run a spec's Print, so a first attempt that may be retried defers it.
 let attempt: "none" | "deferring" | "stopping" = "none";
+// V8 frees an array's backing store when its length drops to 0, so the log keeps its own count and clears slots in place.
+const attemptSortedSets: Array<SetValue | undefined> = [];
+let attemptSortedCount = 0;
+
+const markSorted = (set: SetValue) => {
+  if ((set.flags & VALUE_NORMALIZED) !== 0) return;
+  set.flags |= VALUE_NORMALIZED;
+  if (attempt === "stopping") attemptSortedSets[attemptSortedCount++] = set;
+};
+
+const forgetAttemptSortedSets = (sortedMark: number) => {
+  for (let index = sortedMark; index < attemptSortedCount; index++) {
+    attemptSortedSets[index] = undefined;
+  }
+  attemptSortedCount = sortedMark;
+};
+
+const unmarkAttemptSortedSets = (sortedMark: number) => {
+  for (let index = sortedMark; index < attemptSortedCount; index++) {
+    const set = attemptSortedSets[index];
+    if (set !== undefined) set.flags &= ~VALUE_NORMALIZED;
+  }
+  forgetAttemptSortedSets(sortedMark);
+};
 
 export const stopFirstAttempt = () => {
   if (attempt === "stopping") throw new TlaStoppedAttemptError();
@@ -2829,6 +2866,7 @@ const getComponentElements = (
     if (isOverriddenSet(set)) {
       throw createAttemptError(describeUnenumerableComponent, value, index);
     }
+    markSortedSet(set);
     const elements = getElements(set);
     if (elements.length === 0) return [[]];
     lists.push(elements);
@@ -3088,6 +3126,7 @@ const enumerateSet = (
       if ((domain.length > 0 || isVersion174) && isOverriddenSet(value.range)) {
         throw createAttemptError(describeUnenumerableFunctionSet, "range R", value.range);
       }
+      if (domain.length > 0) markSortedSet(value.range);
       const range = domain.length === 0 ? [] : getElements(value.range);
       return setCostModels(
         getCartesianProduct(
@@ -4407,6 +4446,7 @@ const toBoundSet = (value: Value) => {
 };
 
 export const getNormalizedSetElements = (value: Value, isBounded: boolean) => {
+  markSortedSet(value);
   if (
     typeof value !== "object" ||
     (value.kind !== "SetOperation" &&
@@ -4515,6 +4555,7 @@ const someElementOfStream = (
   visit: (element: Value) => boolean,
   opened: OpenedStream | undefined,
 ): boolean => {
+  markSortedSet(value);
   if (value.kind === "Union") {
     return getOpenedUnionSets(value, opened).some((set, index) => {
       const unionSet = getUnionSet(set, index, value);
@@ -4707,6 +4748,7 @@ export const getCardinality = (value: Value, version?: TlcVersion): number => {
       return size;
     }
     default:
+      markSortedSet(value);
       return toCachedSet(value).elements.length;
   }
 };
@@ -4970,11 +5012,15 @@ export const computeLikeTlcOnFailure = <Left, Right, Result>(
   isInnerFailingLikeTlc?: (left: Left, right: Right) => boolean,
 ): Result => {
   const mark = markTrace();
+  const sortedMark = attemptSortedCount;
   const outerAttempt = attempt;
   attempt = "stopping";
   try {
     const result = compute(left, right);
     attempt = outerAttempt;
+    if (outerAttempt !== "stopping" && attemptSortedCount !== sortedMark) {
+      forgetAttemptSortedSets(sortedMark);
+    }
     return result;
   } catch (error) {
     attempt = outerAttempt;
@@ -4983,6 +5029,7 @@ export const computeLikeTlcOnFailure = <Left, Right, Result>(
       if (isInnerFailingLikeTlc?.(left, right)) throw formatUnlessAttempt(error);
     }
     resetTrace(mark);
+    unmarkAttemptSortedSets(sortedMark);
     return computeLikeTlc(left, right);
   }
 };
