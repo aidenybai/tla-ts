@@ -277,8 +277,7 @@ export class TlaNativeDifferenceError extends TlaError {
   }
 }
 
-// The step engine's report that a call reached what it doesn't run natively, which it then runs
-// in JS.tla from the state the call started in (see step-engine/).
+/** A call reached what the step engine doesn't run natively, which JS.tla then runs. */
 export class TlaStepEngineFallback extends TlaError {
   constructor(message: string) {
     super(message);
@@ -286,8 +285,7 @@ export class TlaStepEngineFallback extends TlaError {
   }
 }
 
-// The step engine's differential mode's report that a call's native run reached another state or
-// completion than JS.tla's.
+/** The step engine's differential mode found a state or completion other than JS.tla's. */
 export class TlaStepEngineDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);

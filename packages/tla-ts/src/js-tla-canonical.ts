@@ -104,7 +104,6 @@ const isModelValue = (value: Value, name: string) =>
 const isAbsentOrEmpty = (value: Value) =>
   isModelValue(value, "Absent") || isModelValue(value, "Empty");
 
-// A record, whose domain and range hold its fields in order, however it was written.
 const isRecordValue = (value: Value): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function" && value.functionClass === "record";
 
@@ -826,13 +825,7 @@ const resetHeapWalk = (walk: HeapWalk, size: number) => {
 
 const NULL = createRecord([["type", "null"]]);
 
-// What a canonicalization's walk read before it walked the entries of weak collections: how many
-// objects and environments it numbered by then, each at the number after the realm's, and the
-// WeakMaps it reached in its order and every weak collection, by their new numbers. A step that
-// leaves the state's fields, its realm's objects, and the edges of each node that walk reads as
-// they were reaches the same nodes at the same numbers, and walks again only from the entries.
 interface WalkLog {
-  // The canonical state the walk made, whose steps reuse the log.
   state: Value | undefined;
   realm: Realm;
   objectCount: number;
@@ -841,9 +834,7 @@ interface WalkLog {
   weakNodes: Int32Array;
 }
 
-// The empty output of a canonical state, which keeps the log of the walk that made the state for
-// the canonical forms of its steps. A step that prints leaves another output, and its canonical
-// form walks in full. It goes with the state, and is the value <<>> to every reader.
+/** A canonical state's empty output, which keeps the log of the walk that made it for its steps. */
 export class CanonicalOut implements FunctionValue {
   readonly kind = "Function";
   domain: Value[] = [];
@@ -866,14 +857,11 @@ export class CanonicalOut implements FunctionValue {
   }
 }
 
-// Whether a record is the one at a slot of a canonical page.
 const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) =>
   record !== undefined &&
   (record === page.records[slot] || valuesEqual(record, getPageRecord(page, slot)));
 
-// A canonical state's empty output that a state read from another worker holds, with the log of
-// the walk that made the state, which goes with the state the reader reads: its numbers, then
-// the WeakMaps and the weak collections the walk reached.
+/** A canonical output read from another worker, with the log of the walk that made its state. */
 export const createCanonicalOut = (
   numbers: Int32Array,
   weakMaps: Int32Array,
@@ -888,7 +876,6 @@ export const createCanonicalOut = (
     weakNodes,
   });
 
-// The numbers of a canonical output's log, which createCanonicalOut reads.
 export const getCanonicalOutNumbers = (out: CanonicalOut) =>
   Int32Array.of(
     out.log.realm.objects,
@@ -897,8 +884,7 @@ export const getCanonicalOutNumbers = (out: CanonicalOut) =>
     out.log.environmentCount,
   );
 
-// Gives each canonical output that a state read from another worker holds the state, whose steps
-// its log is for.
+/** Gives each canonical output read from another worker the state whose steps its log is for. */
 export const attachWalkLogs = (state: Value[]) => {
   for (const value of state) {
     if (!isRecordValue(value)) continue;
@@ -908,21 +894,14 @@ export const attachWalkLogs = (state: Value[]) => {
   }
 };
 
-// The fields of a state that a step changes without a walk reading them.
 const STEP_FIELDS = new Set(["objs", "envs", "envsHeld", "written", "writeMark", "out"]);
 
-// The edges of a canonical page's slot.
 const getSlotEdges = (page: CanonicalPage, slot: number) =>
   page.edges.subarray(page.edges[EDGE_STARTS + slot], page.edges[EDGE_STARTS + slot + 1]);
 
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
-// CanonicalStateOf of a state. Where isIncremental, a record that a canonicalization made stays as
-// it is, rather than renamed anew, where the walk numbers each node it refers to as their numbers
-// already are, which renaming gives back equal; and so does a page of such records. The
-// state is then the same value, whose records and pages that a step left alone are the same
-// objects as before it, whose hashes they hold.
 const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean): Value => {
   const isEmptyList = (field: string) => getList(get(state, field)).length === 0;
   if (
@@ -970,9 +949,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     ];
     return page === undefined || isWrittenSlot(page, getSlot(node)) ? undefined : page;
   };
-  // The log of the canonical state from that a step started in, where the step left what its walk
-  // before the weak collections reads as it was, and the nodes the step wrote whose records that
-  // walk reads, which it walks again by their records.
   const findReusedLog = () => {
     if (!isIncremental) return undefined;
     const out = get(state, "out");
@@ -1011,8 +987,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           noteFallback("the start's page isn't canonical");
           return false;
         }
-        // A page the step wrote through a canonical page shares its edges, and marks the slots it
-        // wrote; any other holds the records of the start's page where it holds them as they were.
         const isDerived = isCanonicalPage(page) && page.edges === fromPage.edges;
         const records = isDerived ? undefined : getList(page);
         if (records !== undefined && records.length < fromPage.records.length) {
@@ -1077,7 +1051,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       : undefined;
   };
   const reused = findReusedLog();
-  // Whether the walk from the weak collections' entries numbered an object of the start anew.
   let isWeakRegionMoved = false;
   const objectBound = reused === undefined ? 0 : realm.objects + reused.log.objectCount;
   const environmentBound =
@@ -1120,7 +1093,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     order.push(node);
     return number;
   };
-  // The new number of a node the walk reached, or 0, where a node within the bounds keeps its own.
   const getObjectNumber = (node: number) =>
     node > realm.objects && node <= objectBound ? node : objectNumbers[node];
   const getEnvironmentNumber = (environment: number) =>
@@ -1161,7 +1133,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   const walkedLocations = new Map<number, number[] | undefined>();
   const refs: number[] = [];
   const path: Path = { steps: [], located: [], count: 0 };
-  // The weak collections that the walk before the weak collections' entries reaches, by number.
   const weakNodes: number[] = [];
   let isMainWalk = true;
   const walkNode = (node: number, number: number) => {
@@ -1230,8 +1201,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     maybeRef(get(state, "hostImport"), realm, roots, rootPath);
     for (const item of roots) reach(item);
   } else {
-    // The walk before the weak collections' entries reaches what it reached from the state the
-    // step started in, at the same numbers, so it walks only the nodes the step wrote.
     objectCount = reused.log.objectCount;
     environmentCount = reused.log.environmentCount;
     for (const node of reused.written) {
@@ -1265,8 +1234,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           weakNodes: Int32Array.from(weakNodes),
         }
       : { ...reused.log, state: undefined };
-  // A weak collection's key that the walk reached, which a step can still read the entry by, and
-  // its new number.
   const getWeakKeyNumber = (key: Value) => {
     if (getString(key, "type") !== "object")
       throw createUnkeptError("a weak collection keyed by a symbol");
@@ -1386,7 +1353,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
               domain.push(renameValue(key));
               range.push(renameMaybe(data.range[position]));
             }
-            // Keys that keep their numbers keep their order, which renaming others may change.
             return isOrderKept
               ? createSortedFunction(domain, range)
               : createFunction(
@@ -1606,9 +1572,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         isKeyUnmoved(key) && renameMaybe(data.range[position]) === data.range[position],
     );
   };
-  // The start's record of a WeakMap that the step wrote, where it renames to that record: the step
-  // only added entries whose keys nothing reaches, and no object of the start moved, so each entry
-  // the start kept keeps its key's and its value's numbers.
   const getKeptWeakMap = (node: number) => {
     if (reused === undefined || isWeakRegionMoved || node > reused.fromObjectSize) return undefined;
     const record = getObject(node);
@@ -1682,7 +1645,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     for (let slot = 0; slot < count; slot++) {
       const number = first + slot + 1;
       if (walk.nodes[number] === 0) {
-        // A node the reused walk left alone moves where it is a weak collection whose entries do.
         const kept = previous.records[slot];
         if (
           reused !== undefined &&
@@ -1713,18 +1675,16 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     renameRecord: (inner: Value) => FunctionValue,
     pagesBefore: Value[],
     bound: number,
-    touched: ReadonlySet<number>,
+    touched: Uint8Array,
   ) =>
     Array.from({ length: Math.ceil(size / PAGE_SIZE) }, (_value, page) => {
       const first = page * PAGE_SIZE;
       const count = Math.min(PAGE_SIZE, size - first);
       const previous = pagesBefore[page];
-      // A page of nodes the reused walk numbers as they were, none of which the step changed, is
-      // the page of the state the step started in.
       if (
         reused !== undefined &&
         first + count <= bound &&
-        !touched.has(page) &&
+        touched[page] !== 1 &&
         isCanonicalPage(previous) &&
         previous.writtenSlots === undefined &&
         previous.domain.length === count
@@ -1762,8 +1722,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
             ? undefined
             : (walk === objectWalk ? reused.fromObjectPages : reused.fromEnvironmentPages)[page];
         if (fromPage !== undefined && isCanonicalPage(fromPage)) {
-          // A node the reused walk left alone keeps its edges, and is renamed where it is a weak
-          // collection whose entries moved.
           const nodeSlot = getSlot(node);
           const keptFirst = fromPage.edges[EDGE_STARTS + nodeSlot];
           const keptEnd = fromPage.edges[EDGE_STARTS + nodeSlot + 1];
@@ -1828,17 +1786,15 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     });
   const objectSize = realm.objects + objectCount;
   const environmentSize = realm.environments + environmentCount;
-  // The pages that hold a node the step wrote or a weak collection whose entries moved, which a
-  // reused walk makes again.
-  const touchedObjectPages = new Set<number>();
-  const touchedEnvironmentPages = new Set<number>();
+  const touchedObjectPages = new Uint8Array(Math.ceil(objectSize / PAGE_SIZE));
+  const touchedEnvironmentPages = new Uint8Array(Math.ceil(environmentSize / PAGE_SIZE));
   if (reused !== undefined) {
     for (const node of reused.written) {
-      if (node > 0) touchedObjectPages.add((node - 1) >> PAGE_BITS);
-      else touchedEnvironmentPages.add((-node - 1) >> PAGE_BITS);
+      if (node > 0) touchedObjectPages[(node - 1) >> PAGE_BITS] = 1;
+      else touchedEnvironmentPages[(-node - 1) >> PAGE_BITS] = 1;
     }
     for (const number of log.weakNodes) {
-      if (!isWeakUnmoved(getObject(number))) touchedObjectPages.add((number - 1) >> PAGE_BITS);
+      if (!isWeakUnmoved(getObject(number))) touchedObjectPages[(number - 1) >> PAGE_BITS] = 1;
     }
   }
   const madeObjectPages = renameHeap(
@@ -1918,7 +1874,6 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   return canonical;
 };
 
-// A record and another the same but for one field of its slots, each as a record.
 const isSameBut = (left: Value, right: Value, slotField: string) => {
   if (!isRecordValue(left) || !isRecordValue(right)) return false;
   if (left.domain.length !== right.domain.length) return false;
@@ -1941,10 +1896,7 @@ const isSameBut = (left: Value, right: Value, slotField: string) => {
   return true;
 };
 
-// The model's CheckKept of a step from s to t, natively: t's fields but its heaps, envsHeld, written
-// and out as s's, and the records of each heap up to s's write mark as they were, but for the
-// entries that WeakKept allows a WeakMap or a WeakSet to gain, keyed by objects above the mark.
-// Undefined where a value isn't as JS.tla makes it, which the TLA+ definition then decides.
+/** The model's CheckKept of a step from s to t, or undefined where the TLA+ definition decides. */
 export const isCheckKept = (before: Value, after: Value): boolean | undefined => {
   if (!isRecordValue(before) || !isRecordValue(after)) return undefined;
   if (before.domain.length !== after.domain.length) return false;
@@ -2036,23 +1988,19 @@ export const isCheckKept = (before: Value, after: Value): boolean | undefined =>
   );
 };
 
-// Notes why a step's end didn't reuse the walk of its start, and gives undefined.
 export const noteFallback = (reason: string) => {
   canonicalCounts.fallbacks.set(reason, (canonicalCounts.fallbacks.get(reason) ?? 0) + 1);
   return undefined;
 };
 
-// How many canonicalizations from a step's start reused its walk, and how many walked in full.
+/** How many canonical forms of steps reused the walk of their start, and why the others didn't. */
 export const canonicalCounts = {
   reused: 0,
   full: 0,
-  // Why the walks in full didn't reuse the walk of the step's start, by how many.
   fallbacks: new Map<string, number>(),
 };
 
-// Whether each CanonicalStateOf also renames every record anew and stops where the two differ in
-// value, hash, fingerprint, or a page's edges, which a test sets to check the incremental form
-// against the full one.
+/** Whether each CanonicalStateOf also renames in full and stops where the two forms differ. */
 export const IS_STEP_DIFFERENTIAL = globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential";
 
 const areSameIntegers = (left: Int32Array, right: Int32Array) =>
@@ -2089,7 +2037,7 @@ export const JS_TLA_CANONICAL_OPERATORS = [
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
       globalThis.process?.stderr?.write(
-        `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map(([reason, count]) => `; ${count} as ${reason}`).join("")}\n`,
+        `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
     if (!areSameForms(canonical, canonicalStateOf(state, initial, false))) {

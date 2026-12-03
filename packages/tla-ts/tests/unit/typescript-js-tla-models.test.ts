@@ -10,8 +10,7 @@ import { runStepsInNode } from "./node-steps";
 
 interface ModelResult {
   status: string;
-  // How many canonical forms of the check reused the walk of the state its step started in, and
-  // why the others didn't, by how many.
+  /** How many canonical forms reused the walk of their step's start, and why the others didn't. */
   reused: number;
   fallbacks: [string, number][];
   distinct: number;
@@ -393,9 +392,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A step that only adds entries to a cache, as Effect's memoized schemas do, leaves the walk
-  // before the weak collections' entries as it was, so its canonical form walks only from them,
-  // and is the one a full walk gives and ESCanonical's TLA+ gives.
   describe("walks only from the weak collections where a step adds cache entries", () => {
     const getSource = (operator: string) =>
       `const keys = [{ name: "a" }, { name: "b" }, { name: "c" }];\nconst cache = new WeakMap<object, { index: number; key: object }>();\nconst state = { count: 0 };\nconst getReader = () => () => state.count;\nexport const tick = () => {\n  cache.set({}, { index: -1, key: getReader() });\n  if (state.count < 3) {\n    cache.set(keys[state.count], { index: state.count, key: keys[(state.count + 1) % 3] });\n    state.count += 1;\n  }\n};\nexport const peek = () => {\n  cache.set({}, { index: -1, key: getReader() });\n  return state.count;\n};\nexport const isCached = () =>\n  state.count ${operator} 3 && keys.slice(0, state.count).every((key, index) => cache.get(key)?.index === index);\n`;
@@ -411,7 +407,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("numbers the state as a full walk and ESCanonical do", async () => {
       const result = await checkModel(getSource("<="), "spec.ts", "compared");
       expect(getCounts(result)).toEqual(["success", 4, 5]);
-      // Only a start that no canonicalization made, as the initial state's, walks in full.
       expect(result.fallbacks.map((fallback) => fallback[0])).toEqual([
         "the start has no walk log",
       ]);
@@ -419,10 +414,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  // A WeakRef in the state keeps its target where a step can still reach it, and a
-  // FinalizationRegistry its callback, as bippy's registry of fibers does. A target that nothing
-  // else reaches the host may collect at any time after the step, which a check can't tell, so it
-  // stops, as it does where a program registers a target.
   describe("keeps the WeakRefs whose targets a step reaches, and a FinalizationRegistry", () => {
     const getSource = (operator: string, target = "fibers[count]") =>
       `const fibers = [{ id: 1 }, { id: 2 }];\nconst registry = new FinalizationRegistry<number>(() => {});\nconst refs: WeakRef<object>[] = [];\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    refs.push(new WeakRef(${target}));\n    count += 1;\n  }\n};\nexport const isHeld = () =>\n  count ${operator} 2 &&\n  registry instanceof FinalizationRegistry &&\n  refs.every((ref, index) => ref.deref() === fibers[index]);\n`;

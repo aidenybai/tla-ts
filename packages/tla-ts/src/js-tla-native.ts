@@ -276,8 +276,6 @@ const isStringCharacter = (code: number) =>
 export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
-    // The step engine replaces ProgramCode's hooks only in a check that runs it, so that one that doesn't
-    // evaluates their TLA+ as it would without the engine.
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
@@ -285,7 +283,6 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
       const codes = [...text].map((character) => character.charCodeAt(0));
       return codes.every(isStringCharacter) ? createTuple(codes) : undefined;
     }),
-    // A model's CheckKept, which reads a page's records only where a step wrote them.
     define("CheckKept", 2, (args, context) => {
       const isKept = isCheckKept(args[0], args[1]);
       if (isKept === undefined || !IS_STEP_DIFFERENTIAL) return isKept;

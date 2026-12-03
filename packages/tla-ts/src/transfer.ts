@@ -174,7 +174,6 @@ export const createStateEncoder = (): StateEncoder => {
       });
     }
     if (value instanceof CanonicalPage) return pushObject(value, () => encodePage(value));
-    // A canonical state's output carries the log of its walk, which its steps reuse.
     if (value instanceof CanonicalOut) {
       return pushObject(value, () => {
         pushWord(CANONICAL_OUT_TAG);
