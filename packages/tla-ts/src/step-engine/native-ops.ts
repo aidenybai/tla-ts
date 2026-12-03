@@ -130,6 +130,10 @@ const COLLECTIONS = new Map([
   ["WeakSet", ["weakSet", "weakSetData"]],
 ]);
 
+// The ids of ArrayIterator.prototype.next and of get Array[@@species].
+const ARRAY_ITERATOR_NEXT = createTuple(["ArrayIterator", "next"]);
+const ARRAY_SPECIES = createTuple(["Array", "species"]);
+
 const isSimple = (value: N) =>
   value === undefined || typeof value === "number" || typeof value === "string";
 
@@ -1642,6 +1646,13 @@ export const createNativePorts = (program: Program): NativePorts => {
       location: { line: 0, column: 0 },
     }),
   ) as NSym;
+  const speciesSymbol = fromTla(
+    getGlobalValue(program, {
+      kind: "Identifier",
+      name: "SymSpecies@ESRuntime",
+      location: { line: 0, column: 0 },
+    }),
+  ) as NSym;
 
   // Loops.
   const iterate = (ctx: N, value: N) =>
@@ -2096,6 +2107,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     if (builtin === "ArrayIterator" && method === "next") return arrayIteratorNext(thisValue);
+    if (builtin === "Array" && method === "map") return mapArray(thisValue, first, second);
+    if (builtin === "Array" && method === "slice") return sliceArray(thisValue, first, second);
     if (builtin === "Reflect" && method === "ownKeys" && first instanceof NObj) {
       const objectClass = heap().getClass(first.id);
       if (
@@ -2559,49 +2572,182 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const intrinsic = (name: string) =>
     heap().getRef(getNumber(lookup(heap().getField("realm"), name)));
-  // ArrayIteratorNext(s, this) of an iterator over an array's values or keys.
-  const arrayIteratorNext = (target: N): Result | typeof NONE => {
+  // ArrayIteratorResume(s, this) of an iterator over an array's values or keys: its next value
+  // and whether it's done.
+  const arrayIteratorResume = (
+    target: N,
+  ): { value: N; isDone: boolean } | typeof NONE | typeof ABRUPT => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "arrayIterator") return NONE;
     const slots = heap().getSlots(target.id);
     const kind = getField(slots, "kind");
-    const isCompleted = getField(slots, "state") === "completed";
+    if (getField(slots, "state") === "completed") return { value: undefined, isDone: true };
     const iterated = fromTla(getFieldOf(slots, "iterated"));
     if (kind !== "value" && kind !== "key") return NONE;
-    if (!isCompleted && !(iterated instanceof NObj && heap().getClass(iterated.id) === "array"))
-      return NONE;
-    let value: N = undefined;
-    let isDone = true;
-    if (!isCompleted) {
-      const length = heap().getOwn((iterated as NObj).id, "length");
-      const next = numberFromTla(getFieldOf(slots, "next"));
-      if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
-      if (next >= length.value) {
-        heap().setSlots(
-          target.id,
-          updateFunction(slots, ["state"], 0, () => "completed"),
-        );
-      } else {
-        heap().setSlots(
-          target.id,
-          updateFunction(slots, ["next"], 0, () => getFieldOf(numberToTla(next + 1), "value")),
-        );
-        isDone = false;
-        if (kind === "key") value = next;
-        else {
-          const found = getV(iterated as NObj, String(next), iterated);
-          if (found === ABRUPT) return ABRUPT;
-          value = found as N;
-        }
-      }
+    if (!(iterated instanceof NObj && heap().getClass(iterated.id) === "array")) return NONE;
+    const length = heap().getOwn(iterated.id, "length");
+    const next = numberFromTla(getFieldOf(slots, "next"));
+    if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
+    if (next >= length.value) {
+      heap().setSlots(
+        target.id,
+        updateFunction(slots, ["state"], 0, () => "completed"),
+      );
+      return { value: undefined, isDone: true };
     }
+    heap().setSlots(
+      target.id,
+      updateFunction(slots, ["next"], 0, () => getFieldOf(numberToTla(next + 1), "value")),
+    );
+    if (kind === "key") return { value: next, isDone: false };
+    const found = getV(iterated, String(next), iterated);
+    return found === ABRUPT ? ABRUPT : { value: found as N, isDone: false };
+  };
+  // ArrayIteratorNext(s, this): ArrayIteratorResume's result as an iterator result object.
+  const arrayIteratorNext = (target: N): Result | typeof NONE => {
+    const resumed = arrayIteratorResume(target);
+    if (resumed === NONE || resumed === ABRUPT) return resumed;
     const result = heap().allocObject(
       intrinsic("ObjectPrototype"),
       "ordinary",
       registers.constants.makeNone([true]),
     );
-    heap().putOwn(result, "value", dataDesc(value, true, true, true));
-    heap().putOwn(result, "done", dataDesc(isDone, true, true, true));
+    heap().putOwn(result, "value", dataDesc(resumed.value, true, true, true));
+    heap().putOwn(result, "done", dataDesc(resumed.isDone, true, true, true));
     return heap().getRef(result);
+  };
+  // SpreadIntoArray(s, array, it, index) of an array iterator, IteratorStepValue's resumption
+  // in the iterator's realm, the rest in JS.tla from where it stopped.
+  define(
+    "SpreadIntoArray",
+    ["state", "n", "raw", "raw"],
+    "result",
+    (_: unknown, array: N, iterator: Value, start: Value) => {
+      const next = fromTla(getFieldOf(iterator, "next"));
+      const isArrayNext =
+        getField(iterator, "kind") !== "list" &&
+        next instanceof NObj &&
+        heap().getClass(next.id) === "builtin" &&
+        valuesEqual(getFieldOf(heap().getSlots(next.id), "id"), ARRAY_ITERATOR_NEXT);
+      for (let index = getNumber(start); ; index++) {
+        if (!isArrayNext) {
+          return crossing("SpreadIntoArray", ["state", "n", "raw", "raw"], "result", [
+            STATE,
+            array,
+            iterator,
+            index,
+          ]);
+        }
+        const realmId = heap().getField("realmId");
+        enterRealm(getFieldOf(heap().getSlots((next as NObj).id), "realm"));
+        const resumed = arrayIteratorResume(fromTla(getFieldOf(iterator, "iterator")));
+        enterRealm(realmId);
+        if (resumed === NONE) {
+          return crossing("SpreadIntoArray", ["state", "n", "raw", "raw"], "result", [
+            STATE,
+            array,
+            iterator,
+            index,
+          ]);
+        }
+        if (resumed === ABRUPT) return ABRUPT;
+        if (resumed.isDone) return new Raw(index);
+        if (createDataPropertyOrThrow(array, String(index), resumed.value) === ABRUPT)
+          return ABRUPT;
+      }
+    },
+  );
+  // The length of an array whose prototype chain is ordinary, which VisitPresent visits by
+  // HasProperty and Get alone, or undefined.
+  const getOrdinaryLength = (target: N) => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "array") return undefined;
+    for (let current: N = target; current instanceof NObj; current = heap().getProto(current.id)) {
+      const objectClass = heap().getClass(current.id);
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
+    }
+    const length = heap().getOwn(target.id, "length");
+    return length !== undefined && isData(length) && typeof length.value === "number"
+      ? length.value
+      : undefined;
+  };
+  // The data property of a key up an ordinary chain, or undefined.
+  const getChainData = (target: NObj, key: NKey) => {
+    for (let current: N = target; current instanceof NObj; current = heap().getProto(current.id)) {
+      const objectClass = heap().getClass(current.id);
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
+      const own = heap().getOwn(current.id, key);
+      if (own !== undefined) return isData(own) ? own.value : undefined;
+    }
+    return undefined;
+  };
+  // ArraySpeciesCreate(s, o, length) of an array whose constructor is this realm's %Array%, whose
+  // @@species getter returns it: ArrayConstructor's array of the length. Else NONE, having read
+  // only data properties.
+  const arraySpeciesCreate = (target: NObj, length: number): NObj | typeof NONE => {
+    const array = intrinsic("Array");
+    if (getChainData(target, "constructor") !== array) return NONE;
+    const slots = heap().getSlots(array.id);
+    if (getField(slots, "realm") !== heap().getField("realmId")) return NONE;
+    const species = heap().getOwn(array.id, speciesSymbol);
+    const getter = species === undefined ? undefined : species.get;
+    if (
+      !(getter instanceof NObj) ||
+      heap().getClass(getter.id) !== "builtin" ||
+      !valuesEqual(getFieldOf(heap().getSlots(getter.id), "id"), ARRAY_SPECIES)
+    ) {
+      return NONE;
+    }
+    const prototype = heap().getOwn(array.id, "prototype");
+    if (prototype === undefined || !isData(prototype) || !(prototype.value instanceof NObj)) {
+      return NONE;
+    }
+    const id = heap().allocObject(prototype.value, "array", registers.constants.makeNone([true]));
+    heap().putOwn(id, "length", dataDesc(length, true, false, false));
+    return heap().getRef(id);
+  };
+  // Array.prototype.map(fn, this) and slice(start, end) of an array getOrdinaryLength reads.
+  const mapArray = (target: N, callback: N, thisArg: N): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    if (length === undefined || !isCallable(callback)) return NONE;
+    const made = arraySpeciesCreate(target as NObj, length);
+    if (made === NONE) return NONE;
+    for (let index = 0; index < length; index++) {
+      const key = String(index);
+      if (hasOrdinaryProperty(target as NObj, key) !== true) continue;
+      const value = getV(target as NObj, key, target);
+      if (value === ABRUPT) return ABRUPT;
+      const result = callFunction(callback, thisArg, [value as N, index, target]);
+      if (result === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(made, key, result as N) === ABRUPT) return ABRUPT;
+    }
+    return made;
+  };
+  const sliceArray = (target: N, start: N, end: N): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    const isIndex = (value: N) => value === undefined || typeof value === "number";
+    if (length === undefined || !isIndex(start) || !isIndex(end)) return NONE;
+    // RelativeIndex(s, v, len, default).
+    const getRelative = (value: N, fallback: number) => {
+      if (value === undefined) return fallback;
+      const integer = Math.trunc(value as number) || 0;
+      return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
+    };
+    const first = getRelative(start, 0);
+    const final = getRelative(end, length);
+    const count = Math.max(final - first, 0);
+    const made = arraySpeciesCreate(target as NObj, count);
+    if (made === NONE) return NONE;
+    for (let index = first; index < final; index++) {
+      const key = String(index);
+      if (hasOrdinaryProperty(target as NObj, key) !== true) continue;
+      const value = getV(target as NObj, key, target);
+      if (value === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(made, String(index - first), value as N) === ABRUPT) {
+        return ABRUPT;
+      }
+    }
+    // SetLength(s, a, count, a): ArraySetLength's write of the length the array has.
+    heap().putOwn(made.id, "length", dataDesc(count, true, false, false));
+    return made;
   };
   // ProgramCallBuiltin's CASE: the operator of each builtin's class.
   const builtinOperators = new Map<string, string>();

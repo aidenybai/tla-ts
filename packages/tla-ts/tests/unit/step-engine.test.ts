@@ -388,8 +388,8 @@ describe("runs iteration, declarations and operators natively", () => {
 });
 
 describe("compares a run with JS.tla once, where nothing nests it", () => {
-  // Array.prototype.map runs in JS.tla, and calls back into a function that runs natively inside it.
-  const source = `export const step = (n: 0 | 1) => [1, 2, 3].map((value) => value * 2 + n).join(",");
+  // Array.prototype.reduce runs in JS.tla, and calls back into a function that runs natively inside it.
+  const source = `export const step = (n: 0 | 1) => [1, 2, 3].reduce((total, value) => total + value * 2 + n, 0);
 `;
 
   it("compares the outermost runs only", async () => {
@@ -626,5 +626,34 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(10), "differential");
     expect(native.message).toContain("wrong: 11");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(10), "off")));
+  });
+});
+
+describe("spreads, maps and slices arrays natively", () => {
+  // Array spread through the array iterator, and map and slice, whose arrays ArraySpeciesCreate
+  // makes through %Array%.
+  const getSource = (expected: number) =>
+    `const items = [1, 2, 3, 4];
+export const step = (n: 0 | 1) => {
+  const copy = [0, ...items, ...items.slice(n, -1)];
+  const doubled = copy.map((value, index) => value * 2 + index);
+  const total = doubled.slice(-3).length + doubled[doubled.length - 1] + copy.length;
+  if (total !== ${expected} - 2 * n) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(24), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["SpreadIntoArray", "ArrayBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(24), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(23), "differential");
+    expect(native.message).toContain("wrong: 24");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(23), "off")));
   });
 });
