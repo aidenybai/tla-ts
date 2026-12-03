@@ -739,6 +739,45 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("checks a module without state whose function changes only its argument, without a deadlock", () => {
+    const getModel = (length: number) =>
+      `export const push = (items: number[], item: 0 | 1): void => {\n  items.push(item);\n  const last = (items.length === ${length} && item === 1 ? undefined : { item }) as { item: number };\n  last.item += 1;\n};\n`;
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { push } from "./push.ts";
+          const values = [-3, -2, -1, 0, 1, 2, 3];
+          const lists = [[]];
+          for (let length = 1; length <= 3; length += 1) lists.push(...lists.filter((list) => list.length === length - 1).flatMap((list) => values.map((value) => [...list, value])));
+          const thrown = lists.flatMap((list) => [0, 1].flatMap((item) => { try { push([...list], item); return []; } catch (error) { return [error.constructor.name + ": " + error.message]; } }));
+          console.log(JSON.stringify([lists.length, ...new Set(thrown)]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "push.ts"), getModel(5));
+      expect(getThrown(directory)).toBe("[400]");
+      const result = runCli(directory, ["push.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "push.ts"), getModel(4));
+      const fault = "TypeError: Cannot read properties of undefined (reading 'item')";
+      expect(getThrown(directory)).toBe(JSON.stringify([400, fault]));
+      const result = runCli(directory, ["push.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks state variables whose names TLA+ can't spell, as $ and _", () => {
     const getModel = (check: string) =>
       `let b = 0;\nlet $ = 0;\nlet _ = 10;\nexport const bump = () => {\n  if ($ >= 2) return;\n  $ += 1;\n  _ -= 1;\n};\nexport const isKept = () => ${check};\n`;

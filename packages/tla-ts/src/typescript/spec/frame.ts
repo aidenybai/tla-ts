@@ -1640,6 +1640,7 @@ export const frameModel = (
       }),
     );
   const isStepExport = (definition: Exported) => {
+    if (variables.length === 0) return false;
     if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
     return (
