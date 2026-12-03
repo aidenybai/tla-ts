@@ -57,15 +57,21 @@ describe("npm source file checking", () => {
     expect(result.note).toContain("ERR_MODULE_NOT_FOUND");
   });
 
-  it("records a missing inherited tsconfig as a setup failure", async () => {
-    const project = join(directory, "missing-config");
+  it.each([
+    ["missing-config-file", "./missing.json", "Cannot read file"],
+    ["missing-config-package", "tla-ts-missing-upstream-tsconfig", "not found"],
+  ])("records %s as a setup failure", async (name, specifier, diagnostic) => {
+    const project = join(directory, name);
     fileSystem.mkdirSync(project);
-    fileSystem.writeFileSync(join(project, "tsconfig.json"), '{"extends":"./missing.json"}');
+    fileSystem.writeFileSync(
+      join(project, "tsconfig.json"),
+      JSON.stringify({ extends: specifier }),
+    );
     fileSystem.writeFileSync(join(project, "main.tsx"), "const value = 1;\n");
     const result = await checkNpmFile(project, "main.tsx");
     expect(result.kind).toBe("setup-failure");
-    expect(result.note).toContain("Cannot read file");
-    expect(result.note).toContain("missing.json");
+    expect(result.note).toContain(diagnostic);
+    expect(result.note).toContain(specifier.replace("./", ""));
   });
 
   it("records an unsupported directory import as a setup failure", async () => {

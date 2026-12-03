@@ -155,7 +155,7 @@ export const checkNpmFile = (directory: string, file: string) =>
               : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
                     error,
                   ) ||
-                  /^TlaTypeScriptError: (?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
+                  /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
                     error,
                   )
                 ? "setup-failure"
