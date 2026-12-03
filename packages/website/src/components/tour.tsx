@@ -643,7 +643,9 @@ export const Tour = (props: TourProps) => {
           className={cn(
             "transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0",
             shown.step !== props.step && "opacity-0",
-            shown.step === props.step && props.steps[shown.step].place === "center" && "delay-500",
+            shown.step === props.step &&
+              props.steps[shown.step].place === "center" &&
+              "delay-500 duration-700",
           )}
         >
           <TourCallout
