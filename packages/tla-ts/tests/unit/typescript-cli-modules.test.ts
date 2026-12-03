@@ -321,6 +321,7 @@ describe("the CLI with TypeScript files", () => {
   describe.each([
     ["a .js name to its .ts source", "two.ts", "./two.js"],
     ["a .mjs name to its .mts source", "two.mts", "./two.mjs"],
+    ["a .js name to its .tsx source", "two.tsx", "./two.js"],
   ])("loads %s, as Node runs tsc's output", (_value, source, specifier) => {
     const getRun = (two: string) => {
       const directory = join(copyFixtures("passing"), "app");
@@ -328,7 +329,7 @@ describe("the CLI with TypeScript files", () => {
       const files = {
         "package.json": '{ "type": "module" }\n',
         "tsconfig.json":
-          '{ "compilerOptions": { "module": "nodenext", "strict": true, "outDir": "out" } }\n',
+          '{ "compilerOptions": { "module": "nodenext", "jsx": "react-jsx", "strict": true, "outDir": "out" } }\n',
         [source]: "export const two: number = 2;\n",
         "main.ts": `import { two } from "${specifier}";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
       };

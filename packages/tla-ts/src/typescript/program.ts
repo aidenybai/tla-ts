@@ -248,18 +248,30 @@ export const getProjectCompilerOptions = (path: string, system: ProgramSystem) =
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
-export const getJsxText = (path: string, text: string, system = getHostSystem()) => {
-  if (!/\.[jt]sx$/.test(path)) return text;
-  const project = getProject(path, system);
-  const options = project?.options ?? { jsx: ts.JsxEmit.ReactJSX };
-  if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
-    );
-  }
+const emit = (path: string, text: string, options: ts.CompilerOptions, system: ProgramSystem) => {
+  const isNodeModule =
+    options.module !== undefined &&
+    options.module >= ts.ModuleKind.Node16 &&
+    options.module <= ts.ModuleKind.NodeNext;
+  // HACK: transpileModule reads no package.json, so it writes a Node16 ES module as CommonJS.
+  const isModule =
+    isNodeModule &&
+    ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, options) ===
+      ts.ModuleKind.ESNext;
   const emitted = ts.transpileModule(text, {
     fileName: path,
-    compilerOptions: { ...options, noEmit: false },
+    compilerOptions: {
+      ...options,
+      noEmit: false,
+      outDir: undefined,
+      rootDir: undefined,
+      outFile: undefined,
+      declaration: false,
+      emitDeclarationOnly: false,
+      ...(isModule
+        ? { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }
+        : {}),
+    },
     reportDiagnostics: true,
   });
   const error = emitted.diagnostics?.at(0);
@@ -271,6 +283,17 @@ export const getJsxText = (path: string, text: string, system = getHostSystem())
     );
   }
   return emitted.outputText;
+};
+
+export const getJsxText = (path: string, text: string, system = getHostSystem()) => {
+  if (!/\.[jt]sx$/.test(path)) return text;
+  const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
+  if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
+    );
+  }
+  return emit(path, text, options, system);
 };
 
 let runFiles: Map<string, ts.SourceFile> | undefined;
