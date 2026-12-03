@@ -13,6 +13,21 @@ import {
   runNodeOnJsx,
 } from "./typescript-cli-harness";
 
+// Node's exit running tsc's output of a project's main.ts, and the CLI's checking main.ts.
+const runTscOutput = (directory: string) => {
+  const project = ts.getParsedCommandLineOfConfigFile(
+    join(directory, "tsconfig.json"),
+    {},
+    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+  );
+  if (project === undefined) throw new Error("no project");
+  expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+  const shown = getExit(runNode(directory, "out/main.js")).map((part) =>
+    typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
+  );
+  return [shown, getExit(runCli(directory, ["main.ts"]))];
+};
+
 describe("the CLI with TypeScript files", () => {
   it.each([1, 2])(
     "checks a literal route filename containing brackets with expected value %s",
@@ -410,20 +425,7 @@ describe("the CLI with TypeScript files", () => {
       writeFileSync(join(directory, "main.ts"), getSource(expected));
       return directory;
     };
-    const getRun = (expected: string) => {
-      const directory = write(expected, "");
-      const project = ts.getParsedCommandLineOfConfigFile(
-        join(directory, "tsconfig.json"),
-        {},
-        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-      );
-      if (project === undefined) throw new Error("no project");
-      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
-      const shown = getExit(runNode(directory, "out/main.js")).map((part) =>
-        typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
-      );
-      return [shown, getExit(runCli(directory, ["main.ts"]))];
-    };
+    const getRun = (expected: string) => runTscOutput(write(expected, ""));
 
     it("agrees with Node running tsc's output", () => {
       const [node, cli] = getRun("11");
@@ -446,6 +448,82 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["main.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain("TypeScript enum is not supported in strip-only mode");
+    });
+  });
+
+  describe("elides the imports and exports that tsc's emit elides, where the project doesn't keep them", () => {
+    const getSource = (expected: string) =>
+      `import { type Shape } from "shapes";\nimport { getSize, Size } from "./lib.js";\ninterface Point {\n    x: number;\n}\nconst size: Size = getSize();\nconst shape: Shape = "square";\nif (shape + size !== "${expected}") {\n    throw new Error(shape + size);\n}\nexport { Point };\n`;
+    const write = (source: string, options: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json": `{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "outDir": "out"${options} } }\n`,
+        "node_modules/shapes/package.json":
+          '{ "name": "shapes", "exports": { ".": { "types": "./index.d.ts" } } }\n',
+        "node_modules/shapes/index.d.ts": "export type Shape = string;\n",
+        "lib.ts": "export type Size = number;\nexport const getSize = (): Size => 2;\n",
+        "main.ts": source,
+      };
+      for (const entry of Object.entries(files)) {
+        mkdirSync(dirname(join(directory, entry[0])), { recursive: true });
+        writeFileSync(join(directory, entry[0]), entry[1]);
+      }
+      return directory;
+    };
+
+    it("agrees with Node running tsc's output", () => {
+      const directory = write(getSource("square2"), "");
+      expect(runNode(directory, "main.ts").status).toBe(1);
+      const [node, cli] = runTscOutput(directory);
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = runTscOutput(write(getSource("square3"), ""));
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: square2");
+      expect(cli).toEqual(node);
+    });
+
+    it("keeps them as tsc does where the project sets verbatimModuleSyntax", () => {
+      const directory = write(
+        'import { type Shape } from "shapes";\nconst shape: Shape = "square";\nexport { shape };\n',
+        ', "verbatimModuleSyntax": true',
+      );
+      const [node, cli] = runTscOutput(directory);
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("ERR_PACKAGE_PATH_NOT_EXPORTED");
+      expect(cli).toEqual(node);
+    });
+
+    const getReexport = (expected: string) =>
+      `import { getSize } from "./sizes.js";\nif (getSize() !== ${expected}) {\n    throw new Error("size");\n}\nexport {};\n`;
+    const writeReexport = (expected: string, options: string) => {
+      const directory = write(getReexport(expected), options);
+      writeFileSync(join(directory, "sizes.ts"), 'export { getSize } from "./lib.js";\n');
+      return directory;
+    };
+
+    it("loads a re-export where the project isolates modules", () => {
+      const [node, cli] = runTscOutput(writeReexport("2", ', "isolatedModules": true'));
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result of a re-export", () => {
+      const [node, cli] = runTscOutput(writeReexport("3", ', "isolatedModules": true'));
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("stops at a re-export where the project doesn't isolate modules", () => {
+      const result = runCli(writeReexport("2", ""), ["main.ts"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "sizes.ts:1:1 tla-ts can't tell whether tsc keeps this export, which it decides by another file, as the project sets neither isolatedModules nor verbatimModuleSyntax",
+      );
     });
   });
 
