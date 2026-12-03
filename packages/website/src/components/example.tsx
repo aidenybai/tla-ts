@@ -739,7 +739,7 @@ const ExampleTour = () => {
         panel: (
           <AgentSession.Root title="Claude Code" directory="~/maze">
             <AgentSession.Prompt>fix the bug tla-ts found</AgentSession.Prompt>
-            <AgentSession.Tool name="Bash" input="tla check maze.ts" />
+            <AgentSession.Tool name="Bash" input="npx tla maze.ts" />
             <AgentSession.Result>Invariant heartIsSafe is violated.</AgentSession.Result>
             <AgentSession.Tool name="Update" input="maze.ts" />
             <AgentSession.Result>Updated maze.ts with 1 addition and 1 removal</AgentSession.Result>
@@ -748,7 +748,7 @@ const ExampleTour = () => {
               removed={'".......", "..#.#..", "..#o#..",'}
               added={'".......", "..###..", "..#o#..",'}
             />
-            <AgentSession.Tool name="Bash" input="tla check maze.ts" />
+            <AgentSession.Tool name="Bash" input="npx tla maze.ts" />
             <AgentSession.Result>
               Model checking completed. No error has been found.
             </AgentSession.Result>
