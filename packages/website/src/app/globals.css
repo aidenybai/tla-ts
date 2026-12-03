@@ -411,6 +411,36 @@
       opacity: 0.15;
     }
   }
+
+  @keyframes shimmer {
+    to {
+      translate: 100%;
+    }
+  }
+}
+
+@utility shimmer {
+  position: relative;
+  overflow: hidden;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in oklab, var(--background) 60%, transparent),
+      transparent
+    );
+    translate: -100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      content: none;
+    }
+  }
 }
 
 @utility raised {

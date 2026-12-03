@@ -120,9 +120,7 @@ export const PlaygroundOutput = () => {
         }}
         className={cn(
           "@container block font-mono text-[13px]/[1.7] pointer-coarse:text-[16px]/[1.7] transition-opacity duration-150 ease-out",
-          playground.isSkeleton
-            ? "animate-pulse text-transparent select-none motion-reduce:animate-none"
-            : "text-foreground",
+          playground.isSkeleton ? "shimmer text-transparent select-none" : "text-foreground",
           playground.isOutputStale && "opacity-50 delay-200",
         )}
       >
