@@ -1,4 +1,5 @@
 import {
+  applyFunction,
   compareValues,
   createSortedRecord,
   findKeyPosition,
@@ -6,6 +7,7 @@ import {
   getRecordShape,
   getShape,
   getSequenceElements,
+  isElementOf,
   type FunctionValue,
   type Value,
 } from "../values";
@@ -77,6 +79,9 @@ export const getFunction = (value: Value | undefined): FunctionValue => {
 };
 
 export const lookup = (value: Value, key: Value): Value | undefined => {
+  if (typeof value === "object" && value.kind === "LazyFunction" && !value.isApplicationObserved) {
+    return isElementOf(key, value.domain) ? applyFunction(value, key) : undefined;
+  }
   if (!isFunctionValue(value)) throw new TlaStepEngineFallback("a lazy function");
   if (value.domain.length === 0) return undefined;
   const position = findKeyPosition(value, key);

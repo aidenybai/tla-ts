@@ -44,7 +44,7 @@ const createWorker = (mode: Mode) => {
     counts.fallbacks.clear();
     counts.crossings.clear();
     try {
-      const compiled = loaded.compileModelToJsTla(spec.source, "spec.ts", loaded.runtime, undefined, true);
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true);
       const result = await loaded.check({ ...compiled, workers: 1, onPrint: () => {} });
       parentPort.postMessage({
         id: spec.id,
@@ -80,9 +80,9 @@ const createWorker = (mode: Mode) => {
   worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
   return {
     worker,
-    check: (source: string) =>
+    check: (source: string, fileName: string) =>
       new Promise<EngineResult>((resolve) => {
-        worker.postMessage({ id: pending.length, source });
+        worker.postMessage({ id: pending.length, source, fileName });
         pending.push(resolve);
       }),
   };
@@ -91,10 +91,10 @@ const createWorker = (mode: Mode) => {
 const workers = new Map<Mode, ReturnType<typeof createWorker>>();
 afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
-const checkModel = (source: string, mode: Mode) => {
+const checkModel = (source: string, mode: Mode, fileName = "spec.ts") => {
   const found = workers.get(mode) ?? createWorker(mode);
   workers.set(mode, found);
-  return found.check(source);
+  return found.check(source, fileName);
 };
 
 const getEntries = (result: EngineResult, hook: string) =>
@@ -216,6 +216,38 @@ export const step = (n: 0 | 1) => {
     const native = await checkModel(getSource(5), "differential");
     expect(native.message).toContain("wrong: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+});
+
+describe("reads an array JS.tla made natively", () => {
+  const getSource = (most: number) =>
+    `import { apply } from "./apply.ts";
+export const map = (self: 0 | 1 | 2, f: (a: 0 | 1 | 2) => 0 | 1 | 2) => {
+  const result = apply(self, f);
+  if (self + result > ${most}) throw new Error("too far: " + (self + result));
+  return result;
+};
+`;
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+  writeFileSync(
+    join(directory, "apply.ts"),
+    "export const apply = (self: number, f: (a: number) => number) => f(self);\n",
+  );
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  const fileName = join(directory, "spec.ts");
+
+  it("agrees with JS.tla without falling back to it", async () => {
+    const native = await checkModel(getSource(4), "differential", fileName);
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(native.fallbacks.filter((entry) => entry[0].includes("lazy"))).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off", fileName)));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(3), "differential", fileName);
+    expect(native.message).toContain("too far: 4");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off", fileName)));
   });
 });
 

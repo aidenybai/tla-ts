@@ -365,7 +365,9 @@ export class NativeHeap {
     const found = buckets.get(bucket);
     if (found !== undefined) return found;
     const written = new Map<NKey, NDesc>();
-    const props = lookup(this.propsTla[id], bucket);
+    const source = this.propsTla[id];
+    if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
+    const props = lookup(source, bucket);
     if (props !== undefined) {
       if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
       for (let index = 0; index < props.domain.length; index++) {
