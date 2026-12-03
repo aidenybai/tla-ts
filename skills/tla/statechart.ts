@@ -123,7 +123,7 @@ const directory = mkdtempSync(join(tmpdir(), "statechart-"));
 const run = spawnSync(
   "npx",
   [
-    "tla-ts",
+    "tla",
     resolve(specPath),
     "-noTE",
     "-deadlock",
