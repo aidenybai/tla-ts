@@ -687,6 +687,45 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts inside a set that a comparison of records, tuples or functions converts, as their equals passes each value as the receiver", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT([f |-> W] = [f |-> {}]) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<W, 1>> = <<{}, 1>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<1, W>> = <<2, {}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT((1 :> W) = (1 :> {})) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == [x : {Pair(2, 1)}] IN PrintT(<<W>> = <<{}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == [{1} -> {Pair(2, 1)}] IN PrintT(<<W>> = <<{}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == SUBSET {Pair(2, 1)} IN PrintT(<<W>> = <<{}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<{}>> = <<W>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<W>> \\in {<<{}>>}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<{}>> \\in {<<W>>}) /\\ PrintT(ToString(W))",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2], 1>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "FALSE",
+      '"{[x |-> [b |-> 2, a |-> 1]]}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1]>>}"',
+      "FALSE",
+      '"{{}, {[b |-> 2, a |-> 1]}}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2], 1>>}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2], 1>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+    ]);
+  });
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],

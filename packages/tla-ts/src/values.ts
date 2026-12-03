@@ -1000,6 +1000,7 @@ export const compareValues = (left: Value, right: Value): number => {
         ? toChargedSet(leftCharged, true, toFiniteSet)
         : toFiniteSet(left);
       cacheSet(left);
+      normalizeCachedSet(left);
       return compareSets(
         leftSet,
         rightCharged ? toChargedSet(rightCharged, false, toArgumentSet) : toArgumentSet(right),
@@ -1355,9 +1356,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
   }
-  const isEqual = compareValues(left, right) === 0;
-  normalizeCachedSet(left);
-  return isEqual;
+  return compareValues(left, right) === 0;
 };
 
 const areSameEdges = (left: Int32Array, right: Int32Array, slot: number) => {
