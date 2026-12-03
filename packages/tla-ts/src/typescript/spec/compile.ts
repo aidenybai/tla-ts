@@ -11,7 +11,7 @@ import {
   isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
-import { getHostSystem, type ProgramSystem } from "../system";
+import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
@@ -890,12 +890,38 @@ const getWrapperNames = (names: ReadonlySet<string>) => [
   ...["default", "module.exports"].filter((name) => !names.has(name)),
 ];
 
-const ASYNC_HOOKS = "node:async_hooks";
-const ASYNC_HOOKS_NAMES = ["AsyncLocalStorage", "AsyncResource"];
-const ASYNC_HOOKS_FACADE = `const hooks = process.getBuiltinModule(${JSON.stringify(ASYNC_HOOKS)});\n${ASYNC_HOOKS_NAMES.map((name) => `export const ${name} = hooks.${name};\n`).join("")}export default hooks;\n`;
+// The exports of Node's built-in modules that a program's import may name, by each module's name.
+const BUILTIN_EXPORTS = new Map([
+  ["node:async_hooks", ["AsyncLocalStorage", "AsyncResource"]],
+  [
+    "node:process",
+    [
+      "arch",
+      "argv",
+      "cwd",
+      "env",
+      "execPath",
+      "exitCode",
+      "getBuiltinModule",
+      "hrtime",
+      "platform",
+      "stderr",
+      "stdout",
+      "version",
+      "versions",
+    ],
+  ],
+]);
 
-const getAsyncHooksSpecifier = (literal: ts.StringLiteralLike) => {
-  if (literal.text !== ASYNC_HOOKS && literal.text !== "async_hooks") return undefined;
+const LIST_FORMAT = new Intl.ListFormat("en");
+
+const getBuiltinFacade = (name: string, names: readonly string[]) =>
+  `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`;
+
+const getBuiltinSpecifier = (literal: ts.StringLiteralLike) => {
+  const name = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
+  const modeled = BUILTIN_EXPORTS.get(name);
+  if (modeled === undefined) return undefined;
   const statement = literal.parent;
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
   const bindings = clause?.namedBindings;
@@ -908,14 +934,14 @@ const getAsyncHooksSpecifier = (literal: ts.StringLiteralLike) => {
     (bindings !== undefined && ts.isNamespaceImport(bindings)) ||
     (ts.isExportDeclaration(statement) && exported === undefined) ||
     (exported !== undefined && ts.isNamespaceExport(exported));
-  const unmodeled = names.find((name) => name !== "default" && !ASYNC_HOOKS_NAMES.includes(name));
+  const unmodeled = names.find((inner) => inner !== "default" && !modeled.includes(inner));
   if (isEvery || unmodeled !== undefined) {
     throw new TlaTypeScriptError(
-      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${ASYNC_HOOKS_NAMES.join(" and ")}`,
+      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(modeled)}`,
       literal,
     );
   }
-  return ASYNC_HOOKS;
+  return name;
 };
 
 const loadFiles = (
@@ -1015,15 +1041,16 @@ const loadFiles = (
   const facades = new Map<string, string>();
   const prepare = (path: string) => {
     const original = facades.get(path);
+    const builtin = BUILTIN_EXPORTS.get(path);
     const text =
-      path === ASYNC_HOOKS
-        ? ASYNC_HOOKS_FACADE
+      builtin !== undefined
+        ? getBuiltinFacade(path, builtin)
         : original !== undefined
           ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
           : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
-      path === ASYNC_HOOKS
+      builtin !== undefined
         ? "module"
         : path !== entry
           ? getKind(path, text)
@@ -1135,7 +1162,7 @@ const loadFiles = (
           const literal = requested.get(specifierEntry[0]);
           const builtin =
             literal !== undefined && kind === "module" && !ts.isCallExpression(literal.parent)
-              ? getAsyncHooksSpecifier(literal)
+              ? getBuiltinSpecifier(literal)
               : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
@@ -1319,6 +1346,31 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           ? system.resolvePath(file.path)
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
+
+const PROCESS_WORD = /\bprocess\b/;
+
+const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
+  const host = files.some((file) => PROCESS_WORD.test(file.sourceFile.text))
+    ? system.getProcess()
+    : undefined;
+  if (host === undefined) return `HostProcess(key) == IF key = "known" THEN FALSE ELSE Empty`;
+  const getPairs = (pairs: readonly [string, string][]) =>
+    `<<${pairs.map((pair) => `<<${getUnitsOf(pair[0])}, ${getUnitsOf(pair[1])}>>`).join(", ")}>>`;
+  const getStream = (stream: HostProcess["stdout"]) =>
+    `[isTTY |-> ${stream.isTTY ? "TRUE" : "FALSE"}, columns |-> ${stream.columns ?? -1}, rows |-> ${stream.rows ?? -1}]`;
+  return `HostProcess(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "execPath" -> ${getUnitsOf(host.execPath)}
+    [] key = "entry" -> ${getUnitsOf(entry)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "arch" -> ${getUnitsOf(host.arch)}
+    [] key = "version" -> ${getUnitsOf(host.version)}
+    [] key = "cwd" -> ${getUnitsOf(host.cwd)}
+    [] key = "versions" -> ${getPairs(host.versions)}
+    [] key = "env" -> ${getPairs(host.env)}
+    [] key = "stdout" -> ${getStream(host.stdout)}
+    [] key = "stderr" -> ${getStream(host.stderr)}`;
+};
 
 const getHostParseDate = (
   text: string,
@@ -1585,6 +1637,11 @@ export const compileToJsTla = (
       name: "HostFileLocation",
       arity: 1,
       text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostProcess",
+      arity: 1,
+      text: getHostProcess(files, system.resolvePath(fileName), system),
     },
     {
       name: "HostFilePath",
