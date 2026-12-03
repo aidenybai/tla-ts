@@ -340,6 +340,47 @@ const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
 
+const getRecursionIdentity = (type: ts.Type): object => {
+  if (
+    isObjectType(type) &&
+    (type.objectFlags & (ts.ObjectFlags.ObjectLiteral | ts.ObjectFlags.ArrayLiteral)) === 0
+  ) {
+    if (isTypeReference(type) && type.node !== undefined) return type.node;
+    if (
+      type.symbol !== undefined &&
+      !(type.objectFlags & ts.ObjectFlags.Anonymous && type.symbol.flags & ts.SymbolFlags.Class)
+    ) {
+      return type.symbol;
+    }
+    if (isTypeReference(type) && isTupleTarget(type.target)) return type.target;
+  }
+  return type.flags & ts.TypeFlags.TypeParameter ? type.symbol : type;
+};
+
+const hasMatchingRecursionIdentity = (type: ts.Type, identity: object): boolean =>
+  type.isIntersection()
+    ? type.types.some((member) => hasMatchingRecursionIdentity(member, identity))
+    : getRecursionIdentity(type) === identity;
+
+const getTypeId = (type: ts.Type) => ("id" in type && typeof type.id === "number" ? type.id : 0);
+
+const isDeeplyNestedType = (type: ts.Type, stack: readonly ts.Type[]): boolean => {
+  if (stack.length < 3) return false;
+  if (type.isIntersection()) return type.types.some((member) => isDeeplyNestedType(member, stack));
+  const identity = getRecursionIdentity(type);
+  let count = 0;
+  let lastTypeId = 0;
+  for (const outer of stack) {
+    if (!hasMatchingRecursionIdentity(outer, identity)) continue;
+    if (getTypeId(outer) >= lastTypeId) {
+      count++;
+      if (count >= 3) return true;
+    }
+    lastTypeId = getTypeId(outer);
+  }
+  return false;
+};
+
 interface NodePrinter {
   printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
 }
@@ -1219,7 +1260,7 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    if (outer.includes(type)) {
+    if (outer.includes(type) || isDeeplyNestedType(type, outer)) {
       return { message: `${printType(type)} holds itself, so it has no end` };
     }
     const path = [...outer, type];

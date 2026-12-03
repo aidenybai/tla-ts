@@ -54,7 +54,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
-      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): unknown;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\n`;
+      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): unknown;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = (value: PromiseLike<number>) => value !== null;\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -68,6 +68,7 @@ describe("the CLI with TypeScript files", () => {
         "open: its parameter box is an instance of a class",
         "name: its parameter store is a union with an object with methods",
         "loose: its parameter value is any, as an untyped parameter is",
+        "settle: its parameter value is an object with methods",
       ])
         expect(result.stdout).toContain(`tla-ts calls no ${note}, whose values tla-ts can't list`);
       expect(result.stdout).toContain("tla-ts calls identity with T := {0, 1, 2}\n");
