@@ -140,7 +140,7 @@ const changedTests =
     : undefined;
 
 const getVitestCommand = (environment: string, args: string[]) =>
-  `${environment}pnpm --filter tla exec vp test run ${args.join(" ")}`;
+  `${environment}pnpm --filter tla exec vp test run --maxWorkers=4 ${args.join(" ")}`;
 
 const getTestJobs = (files: string[] | undefined): TestJob[] => {
   if (files === undefined)
