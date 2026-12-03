@@ -91,9 +91,24 @@ const getShown = (value: unknown, seen: unknown[] = []): string => {
 `;
 
 const PACKAGE = join(import.meta.dirname, "../..");
-const corpus: Corpus = JSON.parse(
+const SHARD = (process.env.CORPUS_SHARD ?? "0/1").split("/").map(Number);
+const isInShard = (index: number) => index % SHARD[1] === SHARD[0];
+const getShardGroups = <GroupRun extends Run>(groups: Group<GroupRun>[]) =>
+  groups
+    .map((group, groupIndex) => ({
+      ...group,
+      runs: group.runs.filter((_run, index) => isInShard(groupIndex + index)),
+    }))
+    .filter((group) => group.runs.length > 0);
+const fullCorpus: Corpus = JSON.parse(
   readFileSync(join(PACKAGE, "tests/fixtures/typescript/js-tla-corpus.json"), "utf8"),
 );
+const corpus: Corpus = {
+  expressions: fullCorpus.expressions.filter((_entry, index) => isInShard(index)),
+  statements: fullCorpus.statements.filter((_entry, index) => isInShard(index)),
+  scripts: getShardGroups(fullCorpus.scripts),
+  models: getShardGroups(fullCorpus.models),
+};
 
 const WORKER = String.raw`const { register } = require("node:module");
 const { parentPort, workerData } = require("node:worker_threads");
@@ -155,7 +170,7 @@ parentPort.on("message", async (spec) => {
 const workers = Array.from(
   {
     length: Number(
-      process.env.CORPUS_WORKERS ??
+      process.env.JS_TLA_WORKERS ??
         Math.max(1, Math.min(4, Math.floor(availableParallelism() / 4))),
     ),
   },
