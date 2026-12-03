@@ -631,3 +631,39 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(23), "off")));
   });
 });
+
+describe("constructs with default constructors natively", () => {
+  // A base class and a derived one without constructors, with fields, as Effect's errors are.
+  const getSource = (expected: number) =>
+    `class Plain {
+  tag = "plain";
+  count = 1;
+}
+class Child extends Plain {
+  extra = this.count + 1;
+}
+export const step = (n: 0 | 1) => {
+  const plain = new Plain();
+  const child = new Child();
+  const total = plain.count + child.extra + (child instanceof Plain ? 10 : 0) + n;
+  if (total !== ${expected} + n) throw new Error("wrong: " + child.tag + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(13), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, ["ClassBuiltin", "ConstructObjectAt", "InitializeInstanceElements"]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(13), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(12), "differential");
+    expect(native.message).toContain("wrong: plain13");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(12), "off")));
+  });
+});

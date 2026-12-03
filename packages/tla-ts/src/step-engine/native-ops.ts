@@ -1878,7 +1878,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       heap().isWritten = true;
     }
-    const native = runBuiltin(pair[0] as string, method, thisValue, toList(args), newTarget);
+    const native =
+      pair[0] === "Class" && method === "default"
+        ? constructByDefault(func, toList(args), newTarget)
+        : runBuiltin(pair[0] as string, method, thisValue, toList(args), newTarget);
     if (native !== NONE) return native;
     const operator = LOCALE_METHODS.has(method)
       ? undefined
@@ -2845,6 +2848,36 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     heap().putOwn(made.id, "length", dataDesc(count, true, false, false));
     return made;
+  };
+  const constructByDefault = (
+    func: NObj,
+    args: NativeValue[],
+    newTarget: NativeValue,
+  ): Result | typeof NONE => {
+    if (!(newTarget instanceof NObj)) return NONE;
+    let made: Result;
+    if (getField(heap().getSlots(func.id), "ctorKind") === "derived") {
+      const parent = heap().getProto(func.id);
+      if (!isConstructor(parent)) return NONE;
+      made = constructObjectAt(parent as NObj, args, newTarget, emptyTuple());
+    } else {
+      const prototype = heap().getOwn(newTarget.id, "prototype");
+      if (
+        heap().getClass(newTarget.id) === "proxy" ||
+        prototype === undefined ||
+        !isData(prototype) ||
+        !(prototype.value instanceof NObj)
+      ) {
+        return NONE;
+      }
+      const slots =
+        newTarget === func
+          ? registers.constants.makeMadeBy([true, toTla(func)])
+          : registers.constants.makeNone([true]);
+      made = heap().getRef(heap().allocObject(prototype.value, "ordinary", slots));
+    }
+    if (made === ABRUPT) return ABRUPT;
+    return initializeInstanceElements(made as NObj, func) === ABRUPT ? ABRUPT : made;
   };
   const builtinOperators = new Map<string, string>();
   const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
