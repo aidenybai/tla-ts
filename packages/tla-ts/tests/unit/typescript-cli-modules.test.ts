@@ -862,12 +862,20 @@ describe("the CLI with TypeScript files", () => {
       (two: string) =>
         `const n: number = 1;\nexport {};\nif (n + 1 !== ${two}) throw new Error("two");\n`,
     ],
+    [
+      "main.js",
+      "{}\n",
+      (two: string) =>
+        `import { v } from "./same.js";\nif (v + 1 !== ${two}) throw new Error("two");\n`,
+    ],
   ])(
-    "prints the warning that Node prints where %s's package.json names no type",
+    "prints the warning that Node prints where %s's package.json names no type, once for it",
     (entry, manifest, getScript) => {
       const getRun = (two: string) => {
         const directory = copyFixtures("passing");
         writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
+        writeFileSync(join(directory, "same.js"), 'import "./other.js";\nexport const v = 1;\n');
+        writeFileSync(join(directory, "other.js"), "export {};\n");
         writeFileSync(join(directory, "package.json"), manifest);
         writeFileSync(join(directory, entry), getScript(two));
         const shown = (result: ReturnType<typeof runNode>) =>

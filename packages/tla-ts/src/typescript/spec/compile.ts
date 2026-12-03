@@ -1192,9 +1192,13 @@ const loadFiles = (
     if (path === entry) throw warning;
     if (!warnings.has(path)) warnings.set(path, warning);
   };
+  // Node warns once for each package.json, where it first reads a module of it.
+  const entryManifest = system.fileExists(entry)
+    ? getTypelessManifest(entry, source, system)
+    : undefined;
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
     const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
-    if (manifest === undefined) return;
+    if (manifest === undefined || manifest === entryManifest) return;
     warn(
       path,
       new TlaTypeScriptError(
