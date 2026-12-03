@@ -144,7 +144,7 @@ interface ExampleState {
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
   run: () => void;
-  /** Runs the check. The first press plays the tour instead, which runs it on the way. */
+  /** Plays the tour, which runs the check on the way. */
   press: () => void;
   tourStep: number | undefined;
   isFull: boolean;
