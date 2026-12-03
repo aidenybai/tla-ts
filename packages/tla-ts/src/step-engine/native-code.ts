@@ -105,10 +105,23 @@ export interface Fragment {
   run: Run;
 }
 
+interface RepSlots {
+  n: NativeValue;
+  raw: Value;
+  units: string;
+  state: typeof STATE;
+  result: NativeValue | typeof ABRUPT;
+  record: NRecord;
+}
+
+export type PortArgs<Params extends readonly Rep[]> = {
+  [Index in keyof Params]: RepSlots[Params[Index]];
+};
+
 export interface Port {
-  params: Rep[];
+  params: readonly Rep[];
   ret: Rep;
-  run: (...args: never[]) => Slot;
+  run(...args: readonly Slot[]): Slot;
 }
 
 export interface NativePorts {
@@ -1218,7 +1231,7 @@ const compileApply = (
     if (port.params.length !== args.length) throw new TlaStepEngineFallback(`${name}'s arity`);
     const runs = port.params.map((rep, index) => convert(compileArg(index), rep));
     if (port.ret === "state" || port.ret === "result" || port.ret === "record") nextVersion(unit);
-    return { rep: port.ret, run: callWith(port.run as (...inner: Slot[]) => Slot, runs) };
+    return { rep: port.ret, run: callWith(port.run, runs) };
   }
   const definition = getTlaDefinition(unit.program, key);
   if (key.endsWith("@ProgramCode") && definition?.kind === "Operator") {

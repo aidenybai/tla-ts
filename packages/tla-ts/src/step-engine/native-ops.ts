@@ -25,6 +25,7 @@ import {
   toObject,
   type NativePorts,
   type Port,
+  type PortArgs,
   type Rep,
   type Slot,
 } from "./native-code";
@@ -168,8 +169,12 @@ const LOCALE_METHODS = new Set([
 export const createNativePorts = (program: Program): NativePorts => {
   const ports = new Map<string, Port>();
   const natives: NativePorts = { program, ports, fragments: new Map(), dispatch: new Map() };
-  const define = (name: string, params: Rep[], result: Rep, run: (...args: never[]) => Slot) =>
-    ports.set(name, { params, ret: result, run });
+  const define = <const Params extends readonly Rep[]>(
+    name: string,
+    params: Params,
+    result: Rep,
+    run: (...args: PortArgs<Params>) => Slot,
+  ) => ports.set(name, { params, ret: result, run });
   const crossing = (name: string, reps: Rep[], args: Slot[]): Result =>
     crossResult(program, `${name}@ESRuntime`, reps, args);
   const crossingState = (name: string, reps: Rep[], args: Slot[]): typeof STATE =>
