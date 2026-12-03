@@ -41,7 +41,7 @@ export const PlaygroundHeader = (props: HeaderProps) => (
   <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2.5">
     <a
       href="/"
-      className="group/logo relative -m-2 flex shrink-0 items-center gap-2 p-2 font-medium text-foreground pointer-coarse:after:absolute pointer-coarse:after:-inset-[5px]"
+      className="group/logo relative -m-2 flex shrink-0 items-center gap-2 p-2 font-medium text-foreground pointer-coarse:min-h-11 pointer-coarse:min-w-11"
     >
       <Logo />
       <span className="font-pixel text-lg/8 font-normal max-sm:sr-only">TLA-ts</span>
@@ -95,7 +95,9 @@ export const PlaygroundFiles = () => {
   const isHydrated = useIsHydrated();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className={cn(buttonVariants(), "min-w-0 shrink pe-2")}>
+      <DropdownMenu.Trigger
+        className={cn(buttonVariants(), "min-w-0 shrink pe-2 pointer-coarse:min-w-9")}
+      >
         <span suppressHydrationWarning className="truncate">
           {playground.fileName}
         </span>
@@ -130,9 +132,10 @@ export const PlaygroundRun = () => {
         aria-busy={playground.isRunning}
         variant={playground.isRunning ? "outline" : "success"}
         onClick={playground.run}
+        className="max-[359px]:w-9"
       >
         <RunIcon isRunning={playground.isRunning} isDone={false} />
-        Run
+        <span className="max-[359px]:sr-only">Run</span>
         <kbd
           suppressHydrationWarning
           className="font-sans opacity-90 max-sm:hidden pointer-coarse:hidden"
