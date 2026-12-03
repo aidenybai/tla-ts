@@ -83,6 +83,8 @@ npx tla tlapm Module.tla
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 
+Name a TypeScript model that's separate from your code `[name].tla.ts`, such as `counter.tla.ts`.
+
 ## API
 
 ### `let`
