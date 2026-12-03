@@ -570,6 +570,34 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts a function that DOMAIN reads and a record that TLC converts to a function, as TLC's FcnRcdValue#getDomain and RecordValue#toFcnRcd normalize them", async () => {
+    const body = [
+      "CONSTANTS m1, m2",
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      'ASSUME LET F == (m2 :> "a" @@ m1 :> "b") IN PrintT(ToString(F)) /\\ PrintT(DOMAIN F) /\\ PrintT(ToString(F))',
+      "ASSUME LET R == Pair(2, 1) IN PrintT(ToString(R)) /\\ PrintT(DOMAIN R) /\\ PrintT(ToString(R))",
+      "ASSUME LET R == Pair(2, 1) IN PrintT(ToString(R @@ [c |-> 3])) /\\ PrintT(ToString(R))",
+      "ASSUME LET R == Pair(2, 1) IN PrintT(ToString(TLCEval(R))) /\\ PrintT(ToString(R))",
+      "ASSUME LET R == Pair(2, 1) IN R \\in Int \\X Int",
+    ].join("\n");
+    const output = await checkPrinting(body, "CONSTANTS m1 = m1 m2 = m2");
+    expect([output.printed, output.result.violation?.message]).toEqual([
+      [
+        '"(m2 :> \\"a\\" @@ m1 :> \\"b\\")"',
+        "{m1, m2}",
+        '"(m1 :> \\"b\\" @@ m2 :> \\"a\\")"',
+        '"[a |-> 1, b |-> 2]"',
+        '{"b", "a"}',
+        '"[a |-> 1, b |-> 2]"',
+        '"[b |-> 2, a |-> 1, c |-> 3]"',
+        '"[b |-> 2, a |-> 1]"',
+        '"[b |-> 2, a |-> 1]"',
+        '"[b |-> 2, a |-> 1]"',
+      ],
+      "Attempted to check if non-tuple\n[b |-> 2, a |-> 1]\nis in the set of tuples:\n(Int \\X Int)",
+    ]);
+  });
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],

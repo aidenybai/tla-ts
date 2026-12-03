@@ -116,7 +116,7 @@ import {
   drainChargedSet,
   formatValue,
   getCardinality,
-  getDomain,
+  getDomainLikeTlc,
   getFunctionDomain,
   getIntervalElements,
   getIntervalSize,
@@ -496,7 +496,7 @@ export const getDomainOperator = (expression: Expression) => (value: Value) => {
       `Attempted to apply the operator DOMAIN to a non-function\n(${getKindString(value)})\n${describeRange(expression)}`,
     );
   }
-  return getDomain(value);
+  return getDomainLikeTlc(value);
 };
 
 export const getSubsetOperator =

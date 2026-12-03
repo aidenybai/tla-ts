@@ -6404,6 +6404,22 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("counts the tuple and the record a Bags operator reads, as TLC's toFcnRcd counts them", async () => {
+    const lines = await getCoverageLines(
+      '---- MODULE M ----\nEXTENDS Integers, Bags\nVARIABLE x\nInit == x = 0\nNext == x\' = 1 - x /\\ BagCardinality(<<1, 2>>) > 0 /\\ CopiesIn("a", [a |-> 1]) = 1\n====',
+      "INIT Init\nNEXT Next",
+    );
+    expect(lines?.at(-1)).toEqual([
+      "line 5, col 9 to line 5, col 18 of module M: 2",
+      "line 5, col 23 to line 5, col 50 of module M: 2",
+      "|line 5, col 23 to line 5, col 46 of module M: 2",
+      "||line 5, col 38 to line 5, col 45 of module M: 2:4",
+      "line 5, col 55 to line 5, col 82 of module M: 2",
+      "|line 5, col 55 to line 5, col 78 of module M: 2",
+      "||line 5, col 69 to line 5, col 77 of module M: 2:2",
+    ]);
+  });
+
   it.each([
     [
       "a next-state failure",

@@ -1459,6 +1459,8 @@ export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
     stopFirstAttempt();
     value.costModel.secondary[value.costModel.node] += value.range.length;
   }
+  // TLC's RecordValue#toFcnRcd normalizes the record in place.
+  if (value.kind === "Function" && value.functionClass === "record") value.writtenKeys = undefined;
   return toFiniteFunction(value);
 };
 
@@ -5724,6 +5726,14 @@ export const getDomain = (functionValue: Value): Value => {
   }
   set.flags |= VALUE_NORMALIZED;
   return set;
+};
+
+// TLC's FcnRcdValue#getDomain normalizes the function in place, unlike RecordValue#getDomain and the snapshot Bags#BagToSet reads.
+export const getDomainLikeTlc = (functionValue: FunctionValue | LazyFunctionValue) => {
+  if (functionValue.kind === "Function" && functionValue.functionClass === undefined) {
+    functionValue.writtenKeys = undefined;
+  }
+  return getDomain(functionValue);
 };
 
 const copyLazyFunction = (
