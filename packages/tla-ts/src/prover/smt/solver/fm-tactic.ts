@@ -26,7 +26,7 @@ import { RefVector } from "./ref-vector";
 import { UINT_MAX } from "./sat/clause";
 import { getPresent } from "../../../get-present";
 
-export interface FmOptions {
+interface FmOptions {
   isRealOnly: boolean;
   limit: number;
   cutoff1: number;

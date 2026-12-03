@@ -1,0 +1,163 @@
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { TlaConfigError } from "../../tla-ts/src/errors";
+import { fileSystem } from "../../tla-ts/src/file-system";
+import {
+  fetchNpmRepository,
+  getNpmFiles,
+  getNpmRepositories,
+  type NpmRepository,
+} from "../scripts/npm-corpus";
+
+describe("npm corpus manifest", () => {
+  const directory = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-manifest-"));
+  afterAll(() => fileSystem.rmSync(directory, { recursive: true, force: true }));
+
+  it("includes all 100 selected packages at pinned revisions", () => {
+    const repositories = getNpmRepositories();
+    const packages = repositories.flatMap((repository) => repository.packages);
+    expect(packages).toHaveLength(100);
+    expect(new Set(packages).size).toBe(100);
+    expect(packages).toContain("lru-cache");
+    expect(packages).toContain("immer");
+    expect(packages).toContain("@reduxjs/toolkit");
+    expect(repositories.every((repository) => /^[a-f0-9]{40}$/.test(repository.commit))).toBe(true);
+  });
+
+  it("checks shared monorepos once and retains each selected package", () => {
+    expect(getNpmRepositories("flat-cache")).toEqual(getNpmRepositories("file-entry-cache"));
+    expect(getNpmRepositories("flat-cache")[0].packages).toEqual([
+      "flat-cache",
+      "file-entry-cache",
+    ]);
+    expect(getNpmRepositories("http-proxy-agent")).toEqual(getNpmRepositories("https-proxy-agent"));
+  });
+
+  it("rejects an unknown package instead of running an empty suite", () => {
+    expect(() => getNpmRepositories("not-in-the-corpus")).toThrow(TlaConfigError);
+  });
+
+  it("rejects duplicate packages", () => {
+    const entry = {
+      name: "immer",
+      repository: "https://github.com/immerjs/immer.git",
+      commit: "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9",
+    };
+    const manifest = join(directory, "duplicates.json");
+    fileSystem.writeFileSync(manifest, JSON.stringify([entry, entry]));
+    expect(() => getNpmRepositories(undefined, manifest)).toThrow("Duplicate npm package: immer");
+  });
+
+  it.each(
+    [
+      [],
+      [{ name: "immer", repository: "https://github.com/immerjs/immer.git", commit: "main" }],
+      [
+        {
+          name: "../escape",
+          repository: "https://github.com/immerjs/immer.git",
+          commit: "0".repeat(40),
+        },
+      ],
+      [{ name: "immer", repository: "https://github.com/../escape.git", commit: "0".repeat(40) }],
+    ].map((entries) => ({ entries })),
+  )("rejects invalid manifest entries %j", (fixture) => {
+    const manifest = join(directory, "invalid.json");
+    fileSystem.writeFileSync(manifest, JSON.stringify(fixture.entries));
+    expect(() => getNpmRepositories(undefined, manifest)).toThrow(TlaConfigError);
+  });
+});
+
+describe("npm repository files", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-corpus-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+  const source = join(root, "source");
+  fileSystem.mkdirSync(source);
+  execFileSync("git", ["init", "--quiet", source]);
+  const files = [
+    "src/index.ts",
+    "test/index.test.js",
+    "examples/component.tsx",
+    "scripts/build.cjs",
+    "fixture/module.mts",
+    "fixture/module.cts",
+    "fixture/module.mjs",
+    "fixture/component.jsx",
+    "fixture/a file.js",
+    "index.d.ts",
+    "index.d.mts",
+    "index.d.cts",
+    "package.json",
+  ];
+  for (const file of files) {
+    fileSystem.mkdirSync(dirname(join(source, file)), { recursive: true });
+    fileSystem.writeFileSync(join(source, file), file === "package.json" ? "{}" : "");
+  }
+  execFileSync("git", ["add", "."], { cwd: source });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=Test",
+      "-c",
+      "user.email=test@example.com",
+      "commit",
+      "--quiet",
+      "-m",
+      "test",
+    ],
+    { cwd: source },
+  );
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: source,
+    encoding: "utf8",
+  }).trim();
+  const repository: NpmRepository = {
+    packages: ["fixture"],
+    repository: source,
+    commit,
+    directory: join(root, "checkout"),
+  };
+
+  it("fetches the pinned tree with tests, examples, scripts and every supported extension", async () => {
+    await fetchNpmRepository(repository);
+    fileSystem.writeFileSync(join(repository.directory, "untracked.js"), "");
+    expect(await getNpmFiles(repository)).toEqual([
+      "examples/component.tsx",
+      "fixture/a file.js",
+      "fixture/component.jsx",
+      "fixture/module.cts",
+      "fixture/module.mjs",
+      "fixture/module.mts",
+      "scripts/build.cjs",
+      "src/index.ts",
+      "test/index.test.js",
+    ]);
+    await fetchNpmRepository(repository);
+    expect(await getNpmFiles(repository)).toHaveLength(9);
+  });
+
+  it("rejects a checkout at a different revision", async () => {
+    await expect(
+      getNpmFiles({ ...repository, directory: source, commit: "0".repeat(40) }),
+    ).rejects.toThrow(TlaConfigError);
+  });
+
+  it("rejects changes to the pinned source", async () => {
+    const changed = { ...repository, directory: join(root, "changed") };
+    await fetchNpmRepository(changed);
+    fileSystem.writeFileSync(
+      join(changed.directory, "src/index.ts"),
+      "export const getValue = () => 1;",
+    );
+    await expect(getNpmFiles(changed)).rejects.toThrow();
+  });
+
+  it("rejects missing checkouts", async () => {
+    await expect(getNpmFiles({ ...repository, directory: join(root, "missing") })).rejects.toThrow(
+      TlaConfigError,
+    );
+  });
+});

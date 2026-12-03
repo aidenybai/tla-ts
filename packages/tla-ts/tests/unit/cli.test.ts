@@ -2667,7 +2667,7 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
       "Cannot find source file for module B imported in module M.",
     ],
   ])("%s", (_name, files, args, status, line) => {
-    const directory = mkdtempSync(join(FIXTURES, "monolith-"));
+    const directory = mkdtempSync(join(tmpdir(), "monolith-"));
     for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
     const result = runCliWith(directory, [...args, "M.tla"]);
     rmSync(directory, { recursive: true });
@@ -2956,7 +2956,7 @@ describe("the CLI fails to open a file as TLC does", () => {
     `Serialize(<<${payload}>>, "${path}", [format |-> "NDJSON", charset |-> "UTF-8", openOptions |-> <<${openOptions}>>])`;
 
   const runAssumption = (expression: string) => {
-    const directory = mkdtempSync(join(FIXTURES, "open-"));
+    const directory = mkdtempSync(join(tmpdir(), "open-"));
     writeFileSync(
       join(directory, "IOUtils.tla"),
       "---- MODULE IOUtils ----\nLOCAL INSTANCE Integers\nSerialize(value, dest, options) ==\n  CHOOSE r \\in [exitValue : Int, stdout : STRING, stderr : STRING] : TRUE\n====",
@@ -3055,7 +3055,7 @@ describe("the CLI fails to print an initial state through -view as TLC does", ()
   )(
     "reports %s failing on the state that a constraint failed on, under %j",
     (view, mode, error) => {
-      const directory = mkdtempSync(join(FIXTURES, "view-print-"));
+      const directory = mkdtempSync(join(tmpdir(), "view-print-"));
       writeFileSync(
         join(directory, "M.tla"),
         '---- MODULE M ----\nEXTENDS Naturals, TLC, Json\nVARIABLE x\nInit == x = 0\nNext == x\' = x\nBad == x \\in 1\nDivView == 1 \\div x\nEqualView == x = "a"\nJsonView == <<x, JsonDeserialize("missing.json")>>\n====\n',
@@ -3094,7 +3094,7 @@ it.each([
 ])(
   "lists the unassigned variables by name under %j, as TLC's TLCStateMut#getUnassigned does",
   (args, error) => {
-    const directory = mkdtempSync(join(FIXTURES, "unassigned-"));
+    const directory = mkdtempSync(join(tmpdir(), "unassigned-"));
     writeFileSync(
       join(directory, "U.tla"),
       "---- MODULE U ----\nEXTENDS TLC, TLCExt\nVARIABLES y, b, a\nInit == y = 0 /\\ b = 0 /\\ a = 0\nNext == y' = 1\nTraceInit == PrintT(Trace) /\\ y = 0 /\\ b = 0 /\\ a = 0\n====\n",
@@ -3571,7 +3571,7 @@ describe("the CLI gives TLCGet the system properties of its Java launch, as TLC'
     ["checks", unset, [], 0, [...unsetLines, "Model checking completed. No error has been found."]],
     ["simulates", unset, simulate, 0, [...unsetLines, "The number of states generated: 3"]],
   ])("when it %s with %j", (_mode, properties, modeArgs, status, lines) => {
-    const directory = mkdtempSync(join(FIXTURES, "properties-"));
+    const directory = mkdtempSync(join(tmpdir(), "properties-"));
     for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
     const result = runCliWith(directory, [
       ...properties,

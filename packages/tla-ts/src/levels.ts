@@ -94,7 +94,7 @@ interface InstancedDefinition extends ModuleLevels {
   source: OperatorLevels;
 }
 
-export interface ArgumentParam {
+interface ArgumentParam {
   operator: string;
   index: number;
   param: string;
@@ -207,7 +207,7 @@ export interface SectionMember {
   isRechecked: boolean;
 }
 
-export interface RecursiveSection {
+interface RecursiveSection {
   location: SourceLocation;
   members: SectionMember[];
 }

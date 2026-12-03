@@ -177,7 +177,7 @@ const getPartTables = (files: [name: string, text: string][]): PartTables => {
   };
 };
 
-export interface JsTlaTexts {
+interface JsTlaTexts {
   core: string;
   parts: [name: string, text: string][];
   modules: [name: string, text: string][];

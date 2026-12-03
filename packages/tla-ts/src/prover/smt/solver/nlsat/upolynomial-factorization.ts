@@ -15,7 +15,7 @@ export const DEFAULT_FACTOR_PARAMS: FactorParams = {
   maxSearchSize: UINT_MAX,
 };
 
-export interface UpolynomialFactors {
+interface UpolynomialFactors {
   constant: bigint;
   factors: bigint[][];
   degrees: number[];

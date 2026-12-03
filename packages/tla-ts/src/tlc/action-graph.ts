@@ -6,7 +6,7 @@ import { toJavaString } from "./summary";
 
 export type ActionStatistics = "basic" | "full";
 
-export interface ActionFlow {
+interface ActionFlow {
   statistics: ActionStatistics;
   actions: SpecAction[];
   initCount: number;

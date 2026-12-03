@@ -1,7 +1,7 @@
 import { formatName, getClosing } from "./format";
 import type { Axiom } from "./table";
 
-export interface Flattened {
+interface Flattened {
   symbol: string;
   kind: string;
   visit: string;

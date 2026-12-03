@@ -107,7 +107,7 @@ export interface ProgramRegion {
   definitions: string[];
 }
 
-export interface SpecializedProgram {
+interface SpecializedProgram {
   definitions: CodeDefinition[];
   regions: ProgramRegion[];
   words: Set<string>;

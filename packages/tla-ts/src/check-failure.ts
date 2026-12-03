@@ -31,7 +31,7 @@ export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[])
   output,
 });
 
-export interface ReplayFailure {
+interface ReplayFailure {
   callStack: Expression[];
   fingerprint: FingerprintFailure | undefined;
   replayError?: TlaEvaluationError;

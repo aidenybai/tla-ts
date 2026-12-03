@@ -3,31 +3,38 @@ import type { Bound, Definition, Expression } from "../../ast";
 import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import { printDefinition } from "../../printer";
-import { findUnnamedCommonJsExport, getCommonJsExports, getCommonJsFunctions } from "../context";
-import { getJsxText, parseFile, type Library } from "../program";
+import {
+  findUnnamedCommonJsExport,
+  getCommonJsExports,
+  getCommonJsFunctions,
+  isCast,
+} from "../context";
+import { getCompiledText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { frameModel, type StateVariable } from "./frame";
+import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
 import type { JsTlaRuntime } from "./prepare";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
 
-export interface JsTlaModel extends JsTlaSpec {
+interface JsTlaModel extends JsTlaSpec {
   isScript: false;
   variables: StateVariable[];
   notes: string[];
+  exportCounts: ExportCounts | undefined;
   frame: string;
 }
 
 const ENDLESS_STEPS = 20;
 
-export interface JsTlaScript {
+interface JsTlaScript {
   isScript: true;
   notes: string[];
+  exportCounts: ExportCounts | undefined;
   isAugmented: boolean;
 }
 
@@ -54,18 +61,52 @@ CalledValue(s, name) ==
   LET f == Get(exports.s, Val(exports), Str(SubSeq(name, 16, Len(name)))) IN
   IF IsAbrupt(f) \/ IsCallable(f.s, Val(f)) THEN f
   ELSE Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o ", which holds no function as the call reads it")
+\* What a call reads at path from r's value, and the value it read that from: [r, this].
+RECURSIVE PathRead(_, _, _)
+PathRead(r, this, path) ==
+  IF path = <<>> \/ IsAbrupt(r) THEN [r |-> r, this |-> this]
+  ELSE IF ~IsObject(Val(r)) THEN Assert(FALSE, "tla-ts can't read a constructor from a value that isn't an object")
+  ELSE PathRead(Get(r.s, Val(r), Str(Head(path))), Val(r), Tail(path))
+\* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
+\* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
+\* tasks it leaves.
+PathCall(s, path, isNew, args) ==
+  LET read == PathRead(BindingValue(s, Head(path)), Undefined, Tail(path))
+      f == read.r
+  IN IF IsAbrupt(f) THEN f ELSE
+  IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
+  ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
+  IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
 \* A call of the function that name names, and the jobs and tasks it leaves.
 ModelCall(s, name, args) ==
   LET f == CalledValue(s, name) IN
   IF IsAbrupt(f) THEN f ELSE
   LET r == Call(f.s, Val(f), Undefined, args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
+\* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
+\* program reads.
+IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
+\* The name of the constructor of what a step threw, as Node prints it before the message.
+ThrownErrorName(r) == UnitsToString(ThrownNameUnits(ThrownName(r.s, r.c.value)))
 \* The text of what a step threw: an error's message, as Node prints it, or the value as a string.
 ThrownText(r) ==
   LET v == r.c.value
       m == IF IsObject(v) THEN Get(r.s, v, SV("message")) ELSE Ok(r.s, Undefined)
       t == IF ~IsAbrupt(m) /\ IsString(Val(m)) THEN m ELSE ToStr(r.s, v)
   IN IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN UnitsToString(Val(t).value) ELSE "a value that isn't a string"
+\* The text of what a check's call threw, which names an error whose message Node writes.
+CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the message that Node writes" ELSE ThrownText(r)
+\* Whether a step threw an error that the engine raised itself, rather than one the program made.
+IsEngineError(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
+\* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
+\* of undefined or calling a value that isn't a function does, which the function's documentation,
+\* of the names in documented, doesn't say it throws.
+IsFault(r, documented) ==
+  IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented
+\* The text of an engine's error, as Node prints it: the error's name, then its message.
+EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
+\* The text of what a check's call threw, as a violation or a note shows it.
+OutcomeText(r) == IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r)
 Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
@@ -119,6 +160,11 @@ CheckCall(s, name, args) ==
 HoldsOf(s, name, args) == Val(Completed(CheckCall(s, name, args))) = True
 \* Whether a call of name returns, for a check that only calls it.
 ReturnsOf(s, name, args) == Completed(CheckCall(s, name, args)).c.type = "normal"
+\* Whether a call of name returns, for a check that only calls it, or throws an error other than a
+\* fault, which the check counts as no violation.
+FaultReturnsOf(s, name, args, documented) ==
+  LET r == CheckCall(s, name, args) IN
+  IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE TRUE
 UnsettledText(name) ==
   "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it returns false, and its return type may be a boolean but needn't be. Give it the return type boolean to check that it holds, or another type to check that it returns"
 \* Whether a call of name returns, for a check whose return type may be a boolean but needn't be,
@@ -253,6 +299,17 @@ const printExpression = (expression: Expression) =>
     location: expression.location,
   }).replace(/^X ==\s*/, "");
 
+const getDocumentedErrors = (node: ts.Node) =>
+  ts
+    .getJSDocCommentsAndTags(node)
+    .flatMap((doc) =>
+      [
+        ...doc
+          .getText()
+          .matchAll(/(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b/g),
+      ].map((match) => match[1]),
+    );
+
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
 const getSymmetricDefinitions = (symmetric: string[][]) => {
@@ -289,11 +346,23 @@ const getLoweredSteps = (names: string[]) => {
 const STEP_OF = String.raw`StepOf(s, name, converted) ==
   LET r == Completed(ModelCall(converted.s, name, converted.args)) IN
   IF r.s.written THEN {StepEnd(r.s)} ELSE {}
+\* A step that stops where it throws a fault, and leaves no state where it throws another error, as
+\* a check's call counts it as no violation.
+FaultActionOf(s, name, converted, documented) ==
+  LET r == ModelCall(converted.s, name, converted.args) IN
+  IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
 ChangedOf(s, r) == IF IsChanged(s, r) THEN {StepEnd(r.s)} ELSE {}
 \* A call of name that a check makes as a step, which stops where it throws, as the check does.
 CheckStepOf(s, name, args) == ChangedOf(s, Completed(ModelCall(s, name, args)))
+\* A call of name that a check makes as a step, which stops where it throws a fault, as the check
+\* does, and leaves no state where it throws another error, which the check notes.
+FaultStepOf(s, name, args, documented) ==
+  LET r == ModelCall(s, name, args) IN
+  IF r.c.type # "throw" THEN ChangedOf(s, r)
+  ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
@@ -301,6 +370,8 @@ SettledStepOf(s, name, args) ==
   IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r)`;
 
 type CheckKind =
+  | "FaultReturnsOf"
+  | "FaultStepOf"
   | "HoldsOf"
   | "ReturnsOf"
   | "SettledOf"
@@ -317,6 +388,8 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
     ReturnsOf: "TRUE",
     SettledOf: settled("TRUE"),
     CheckStepOf: changed,
+    FaultReturnsOf: "TRUE",
+    FaultStepOf: changed,
     SettledStepOf: settled(changed),
     AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1]]`,
   };
@@ -372,11 +445,11 @@ const MODEL_VALUES = new Map([
   ["Undefined", "TsUndefined"],
 ]);
 
-const renameModelValues = (expression: Expression): Expression =>
+const FRAME_VALUES = new Map([...MODEL_VALUES].map((entry) => [entry[1], entry[0]]));
+
+const renameModelValues = (expression: Expression, names = MODEL_VALUES): Expression =>
   JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
-    key === "name" && typeof value === "string" && MODEL_VALUES.has(value)
-      ? MODEL_VALUES.get(value)
-      : value,
+    key === "name" && typeof value === "string" && names.has(value) ? names.get(value) : value,
   );
 
 const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
@@ -437,7 +510,7 @@ interface Converter {
   lowered: string | undefined;
 }
 
-export interface ModelPlan {
+interface ModelPlan {
   isScript: false;
   code: string;
   isModule: boolean;
@@ -460,8 +533,9 @@ export const planModel = (
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound?: number,
   system = getHostSystem(),
+  isStrict = false,
 ): ModelPlan | JsTlaScript => {
-  const text = getJsxText(fileName, source, system);
+  const text = getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -500,7 +574,12 @@ export const planModel = (
   }
   const today = frameModel(source, fileName, library, runtime.names, setBound, LOCAL_NAMES, system);
   if (today.isScript) {
-    return { isScript: true, notes: today.notes, isAugmented: today.isAugmented };
+    return {
+      isScript: true,
+      notes: today.notes,
+      exportCounts: today.exportCounts,
+      isAugmented: today.isAugmented,
+    };
   }
   const module = today.source;
   const config = parseConfig(today.config);
@@ -518,6 +597,7 @@ export const planModel = (
       types: (ts.TypeNode | undefined)[];
       tags: Map<string, string>;
       node: ts.FunctionLikeDeclaration | ts.SignatureDeclaration;
+      documented: string[];
     }
   >();
   const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
@@ -568,13 +648,18 @@ export const planModel = (
         parameters: statement.parameters.map((parameter) => parameter.name.getText()),
         types: statement.parameters.map((parameter) => parameter.type),
         tags: getTags(statement),
+        documented: getDocumentedErrors(statement),
         node: statement,
       });
     }
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
+        const isHidden =
+          declaration.initializer !== undefined &&
+          declaration.type !== undefined &&
+          isCast(declaration.initializer);
         const functionNode =
-          getFunction(declaration.initializer) ??
+          (isHidden ? undefined : getFunction(declaration.initializer)) ??
           (declaration.initializer !== undefined &&
           declaration.type !== undefined &&
           ts.isFunctionTypeNode(declaration.type)
@@ -591,6 +676,7 @@ export const planModel = (
             parameters: functionNode.parameters.map((parameter) => parameter.name.getText()),
             types: functionNode.parameters.map((parameter) => parameter.type),
             tags: getTags(statement),
+            documented: getDocumentedErrors(statement),
             node: functionNode,
           });
         }
@@ -615,6 +701,7 @@ export const planModel = (
       parameters: found.node.parameters.map((parameter) => parameter.name.getText()),
       types: found.node.parameters.map((parameter) => parameter.type),
       tags: getTags(found.tagged),
+      documented: getDocumentedErrors(found.tagged),
       node: found.node,
     });
   }
@@ -687,9 +774,19 @@ export const planModel = (
   };
   const getConstructedCall = (domain: Expression, state: string) => {
     const constructed = getConstructed(domain);
-    const parts = (constructed?.bounds ?? []).map((bound) => getConverter(bound.set).name);
-    entries.add(constructed?.name ?? "");
-    return `${parts.map((part, index) => `e${index + 1} == ${part}(${index === 0 ? state : `e${index}.s`}, x.constructed.${constructed?.name}[${index + 1}])\n      `).join("")}r == ModelCall(${parts.length === 0 ? state : `e${parts.length}.s`}, ${getUnits(constructed?.name ?? "")}, <<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)`;
+    const parts = (constructed?.bounds ?? []).map(
+      (bound) => getConverter(renameModelValues(bound.set, FRAME_VALUES)).name,
+    );
+    const constructor = today.constructors.get(constructed?.name ?? "");
+    const path = constructor?.path ?? [constructed?.name ?? ""];
+    for (const part of path) entries.add(part);
+    const called = parts.length === 0 ? state : `e${parts.length}.s`;
+    const args = `<<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>`;
+    return `${parts.map((part, index) => `e${index + 1} == ${part}(${index === 0 ? state : `e${index}.s`}, x.constructed.${constructed?.name}[${index + 1}])\n      `).join("")}r == ${
+      path.length === 1 && constructor?.isNew !== true
+        ? `ModelCall(${called}, ${getUnits(path[0])}, ${args})`
+        : `PathCall(${called}, <<${path.map(getUnits).join(", ")}>>, ${constructor?.isNew === true ? "TRUE" : "FALSE"}, ${args})`
+    }`;
   };
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
@@ -782,6 +879,18 @@ export const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
+    if (isTagged(domain, "unknown")) {
+      const getCases = (values: string[]) =>
+        `CASE ${values.map((value, index) => `x.unknown = ${index + 1} -> ${value}`).join("\n    [] ")}`;
+      return lowerAs(
+        define(
+          "Convert",
+          (name) => `${name}(s, x) ==\n  ${getCases(UNKNOWN_VALUES.map((value) => value.value))}`,
+        ),
+        getCases(UNKNOWN_VALUES.map((value) => value.lowered)),
+      );
+    }
+    if (domain.kind === "SetFilter") return createConverter(domain.bound.set);
     if (getConstructed(domain) !== undefined) {
       return lowerAs(
         define(
@@ -1227,7 +1336,9 @@ export const planModel = (
     if (position >= 0) {
       boundConverters.set(
         `${application.name} ${position}`,
-        getConverter(bound.set, exported.get(application.name)?.types[position]).name,
+        isRestAt(application.name, position)
+          ? getSpreader(bound.set)
+          : getConverter(bound.set, exported.get(application.name)?.types[position]).name,
       );
     }
     return { ...bound, set: rewriteGuards(bound.set, application) };
@@ -1283,13 +1394,44 @@ export const planModel = (
   }
   const native =
     lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
+  const getDocumented = (name: string) =>
+    `{${(exported.get(name)?.documented ?? []).map((error) => JSON.stringify(error)).join(", ")}}`;
+  const hasRest = (name: string) =>
+    exported.get(name)?.node.parameters.at(-1)?.dotDotDotToken !== undefined;
+  const isRestAt = (name: string, index: number) =>
+    hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
+  const getSpreader = (domain: Expression) => {
+    const mapped =
+      domain.kind === "Apply" &&
+      domain.operator === "UNION" &&
+      domain.args[0].kind === "SetMap" &&
+      domain.args[0].expression.kind === "FunctionSet" &&
+      domain.args[0].expression.domain.kind === "Apply" &&
+      domain.args[0].expression.domain.operator === ".."
+        ? domain.args[0].expression
+        : undefined;
+    if (mapped === undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't spread a value of ${printExpression(domain)} to a rest parameter's arguments`,
+      );
+    }
+    return defineList(getConverter(mapped.range).name);
+  };
+  const getArgumentList = (name: string, total: number) => {
+    const isSpread = isRestAt(name, total - 1);
+    const values = Array.from(
+      { length: isSpread ? total - 1 : total },
+      (_value, index) => `e${index + 1}.v`,
+    );
+    return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
+  };
   const getNativeCall = (
     name: string,
     model: string,
     values: (index: number) => string,
     argumentsOf = name,
   ) => {
-    const operator = native?.getOperator(name);
+    const operator = hasRest(argumentsOf) ? undefined : native?.getOperator(name);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(`${argumentsOf} ${index}`);
@@ -1334,7 +1476,7 @@ export const planModel = (
           })
           .join(
             "\n      ",
-          )}\n  IN [s |-> e${parameters.length}.s, args |-> <<${parameters.map((_value, index) => `e${index + 1}.v`).join(", ")}>>]`;
+          )}\n  IN [s |-> e${parameters.length}.s, args |-> ${getArgumentList(action, parameters.length)}]`;
   };
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   for (const [action, bounds] of actions) {
@@ -1342,7 +1484,7 @@ export const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN StepOf(s, ${getBinding(action)}, converted)`,
+        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`,
     );
     const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`);
     const run =
@@ -1360,7 +1502,9 @@ export const planModel = (
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
     entries.add(bindings.get(name) ?? name);
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
-    const innerConverters = bounds.map((bound) => getConverter(bound.set).name);
+    const innerConverters = bounds.map((bound, index) =>
+      isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
+    );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
       boundConverters.set(`${name} ${index}`, converter);
@@ -1373,7 +1517,7 @@ export const planModel = (
     const operator = define(
       "Check",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, `StepStart(${getState("a[1]")})`, (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args)`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, `StepStart(${getState("a[1]")})`, (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args${kind === "FaultStepOf" || kind === "FaultReturnsOf" ? `, ${getDocumented(name)}` : ""})`,
     );
     const nativeCall = getNativeCall(name, "a[1]", (index) => `a[${index + 2}]`);
     const checked =
@@ -1433,7 +1577,7 @@ export const planModel = (
   const checkSteps: Expression[] = [];
   const defineCheckStep = (
     name: string,
-    kind: "CheckStepOf" | "SettledStepOf",
+    kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf",
     bounds: Bound[],
   ) => {
     const names = boundNames(bounds);
@@ -1482,12 +1626,22 @@ export const planModel = (
     const bounds = getBounds(name, body);
     const names = boundNames(bounds);
     const isSettled = today.unsettled.has(name);
-    const kind = isCallCheck(body) ? (isSettled ? "SettledOf" : "ReturnsOf") : "HoldsOf";
+    const kind = !isCallCheck(body)
+      ? "HoldsOf"
+      : isSettled
+        ? "SettledOf"
+        : isStrict
+          ? "ReturnsOf"
+          : "FaultReturnsOf";
     if (checkStepNames.has(name)) {
       if (isStateless) {
         defineAssumed(name, quantify(bounds, defineCheck(name, kind, bounds)(started, names)));
       }
-      defineCheckStep(name, isSettled ? "SettledStepOf" : "CheckStepOf", bounds);
+      defineCheckStep(
+        name,
+        isSettled ? "SettledStepOf" : isStrict ? "CheckStepOf" : "FaultStepOf",
+        bounds,
+      );
       return;
     }
     const check = defineCheck(name, kind, bounds);
@@ -1556,7 +1710,8 @@ export const planModel = (
     if (
       bounds.length > 0 &&
       native === undefined &&
-      bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`))
+      bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`)) &&
+      !hasRest(name)
     ) {
       const innerConverters = addCheckedFunction(name, bounds);
       const domains = bounds.map((bound) => getArgumentDomain(bound.set)).join(" \\X ");
@@ -1619,17 +1774,21 @@ export const planModel = (
         continue;
       }
       const calls = defineCalls(name, bounds);
+      const faults = isStrict
+        ? "t"
+        : `{v \\in t : IsFault(${calls}[v].thrown[1], ${getDocumented(name)})}`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${calls}[v].thrown # <<>>}\n  IN IF t = {} THEN <<>> ELSE <<ThrownText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])>>`,
+          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${calls}[v].thrown # <<>>}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(${JSON.stringify(`${bindings.get(name) ?? name} throws: `)} \\o ${outcome}[1])`;
+      const shownName = bindings.get(name) ?? name;
+      const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
-        defineCheckStep(name, "CheckStepOf", bounds);
+        defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);
       }
       defineAssumed(
         name,
@@ -1645,7 +1804,7 @@ export const planModel = (
       : define(
           "Returned",
           (operatorName) =>
-            `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>> IN\n  IF \\A i \\in DOMAIN ts : ts[i] = <<>> THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : ts[i] # <<>> /\\ \\A j \\in 1..(i - 1) : ts[j] = <<>>][1])`,
+            `${operatorName} ==\n  LET ts == <<${thrown.join(", ")}>>\n      IsFailed(i) == ts[i] # <<>> /\\ ts[i][2]\n  IN IF \\A i \\in DOMAIN ts : ~IsFailed(i) THEN TRUE\n  ELSE Assert(FALSE, ts[CHOOSE i \\in DOMAIN ts : IsFailed(i) /\\ \\A j \\in 1..(i - 1) : ~IsFailed(j)][1])`,
         );
   const shownNames = today.variables.map((innerVariable) => innerVariable.name);
   const defineStepCheck = (name: string) => {
@@ -1859,7 +2018,7 @@ export const planModel = (
       return {
         start: declaration.getStart(),
         end: declaration.getEnd(),
-        text: `${bindings.get(choice.name) ?? choice.name} = ${INITIAL}[${index}]`,
+        text: `${bindings.get(choice.name) ?? choice.name} = (globalThis as { ${INITIAL}?: unknown[] }).${INITIAL}?.[${index}]`,
       };
     })
     .concat(exports)
@@ -1980,6 +2139,7 @@ export const planModel = (
       isScript: false,
       variables: today.variables,
       notes,
+      exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
     };
   };
@@ -2020,8 +2180,18 @@ export const compileModelToJsTla = (
   isLowerable = true,
   setBound?: number,
   system = getHostSystem(),
+  isStrict = false,
 ): JsTlaModel | JsTlaScript => {
-  const plan = planModel(source, fileName, runtime, library, isLowerable, setBound, system);
+  const plan = planModel(
+    source,
+    fileName,
+    runtime,
+    library,
+    isLowerable,
+    setBound,
+    system,
+    isStrict,
+  );
   const augmented = plan.isAugmented ? [getAugmentedNote(fileName)] : [];
   if (plan.isScript) return { ...plan, notes: [...augmented, ...plan.notes] };
   const model = plan.finish(

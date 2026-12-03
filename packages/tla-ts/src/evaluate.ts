@@ -24,6 +24,7 @@ import { getKindString } from "./builtins";
 import {
   TlaInvariantError,
   isVirtualMachineError,
+  TlaAssertionError,
   TlaConfigError,
   TlaEvaluationError,
   TlaOutOfMemoryError,
@@ -203,7 +204,7 @@ export interface Closure {
 
 type Operator = Closure | Builtin | OperatorValue;
 
-export interface CodeSite {
+interface CodeSite {
   expression: Expression;
   evaluator: Evaluator | undefined;
   tail: TailStep | null | undefined;
@@ -311,6 +312,7 @@ export interface Environment {
   narrowDefinitions: ReadonlySet<Definition>;
   startupValues: (Value | undefined)[];
   deferredStartup: Set<Definition>;
+  startupErrors: (TlaAssertionError | undefined)[];
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
   enabledSubstitutions: WeakSet<Expression>;
@@ -1246,9 +1248,7 @@ const getDefinitionEvaluator = (definition: Definition, environment: Environment
           (body ??= compileDefinitionBody(definition, environment))(withScope(context, undefined))
       : (context) =>
           startupValues[definitionId] ??
-          (environment.deferredStartup.size === 0
-            ? undefined
-            : getStartupValue(definition, environment)) ??
+          getDeferredValue(definition, definitionId, environment) ??
           (body ??= compileDefinitionBody(definition, environment))(withScope(context, undefined));
   environment.definitionEvaluators.set(definition, evaluator);
   return evaluator;
@@ -1263,8 +1263,43 @@ export const getStartupValue = (definition: Definition, environment: Environment
     evaluateAtStartup(definition, definitionId, environment);
   } catch (error) {
     if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
+    keepStartupError(definition, definitionId, environment, error);
   }
   return environment.startupValues[definitionId];
+};
+
+const isStartupErrorRethrown = (environment: Environment) =>
+  environment.callStack === undefined && environment.coverage === undefined;
+
+const keepStartupError = (
+  definition: Definition,
+  definitionId: number,
+  environment: Environment,
+  error: unknown,
+) => {
+  // TLC evaluates a failed constant again at each reference, where printing a value such as a recursive function can change the message; an Assert of a string fails the same way.
+  if (
+    error instanceof TlaAssertionError &&
+    error.isStringMessage &&
+    isStartupErrorRethrown(environment) &&
+    !isImpureDefinition(definition, environment, "rethrown")
+  ) {
+    environment.startupErrors[definitionId] = error;
+  }
+};
+
+export const getDeferredValue = (
+  definition: Definition,
+  definitionId: number,
+  environment: Environment,
+) => {
+  const value =
+    environment.deferredStartup.size === 0 ? undefined : getStartupValue(definition, environment);
+  const failure = environment.startupErrors[definitionId];
+  if (value === undefined && failure !== undefined && isStartupErrorRethrown(environment)) {
+    throw failure;
+  }
+  return value;
 };
 
 export const getBodyLiteral = (body: Expression, environment: Environment): Value | undefined => {
@@ -1423,6 +1458,7 @@ export const evaluateStartupDefinitions = (
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
+        keepStartupError(definition, definitionId, environment, error);
       }
     }
   }

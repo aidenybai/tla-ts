@@ -1,0 +1,34 @@
+[
+  {
+    "package": "immutable",
+    "commit": "4c18997be6706ea9b817e23c19efa218c4068c89",
+    "file": "website/src/app/docs/[version]/TypeDefs.ts",
+    "kind": "fixed",
+    "note": "The CLI expanded existing route filenames containing brackets as glob patterns. Existing files now take precedence over pattern expansion. Regression tests compare passing and throwing scripts with Node.",
+    "source": "https://github.com/immutable-js/immutable-js/blob/4c18997be6706ea9b817e23c19efa218c4068c89/website/src/app/docs/%5Bversion%5D/TypeDefs.ts"
+  },
+  {
+    "package": "yocto-queue",
+    "commit": "b07eac099753833b29d06c614149904445739776",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The entry exports a default class. The checker does not infer constructor and method calls for it and reports that it cannot check any export. Importing the class alone does not exercise the queue.",
+    "source": "https://github.com/sindresorhus/yocto-queue/blob/b07eac099753833b29d06c614149904445739776/index.js"
+  },
+  {
+    "package": "lru-cache",
+    "commit": "2056b03da35a12d3a234ce1984202de6e3cadbf3",
+    "file": "src/diagnostics-channel.ts",
+    "kind": "unsupported",
+    "note": "The source imports channel and tracingChannel from node:diagnostics_channel. The checker does not model this builtin module, so it also stops when src/index.ts imports this source.",
+    "source": "https://github.com/isaacs/node-lru-cache/blob/2056b03da35a12d3a234ce1984202de6e3cadbf3/src/diagnostics-channel.ts"
+  },
+  {
+    "package": "immer",
+    "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9",
+    "file": "src/immer.ts",
+    "kind": "unsupported",
+    "note": "The source imports ./internal without an extension. Direct checking stops at this import. The upstream tests use Vitest and the release build uses tsup. Checking the source requires the upstream toolchain's module resolution.",
+    "source": "https://github.com/immerjs/immer/blob/b80ac34777bbab332d0aa3ded8dc81dc246c1eb9/src/immer.ts"
+  }
+]

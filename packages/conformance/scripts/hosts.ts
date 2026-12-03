@@ -73,7 +73,7 @@ export class MissingHostFileError extends Error {
   }
 }
 
-export interface Host {
+interface Host {
   tlc?: string[];
   tlapm?: string[];
   backend?: string[] | "oracle";

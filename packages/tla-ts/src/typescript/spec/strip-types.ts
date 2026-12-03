@@ -189,6 +189,16 @@ const isUninstantiated = (node: ts.Node): boolean => {
     : isUninstantiated(node.body);
 };
 
+export const hasNonErasableSyntax = (node: ts.Node): boolean =>
+  !isDeclare(node) &&
+  (ts.isEnumDeclaration(node) ||
+    (ts.isModuleDeclaration(node) && !isUninstantiated(node)) ||
+    (ts.isParameter(node) &&
+      ts.isConstructorDeclaration(node.parent) &&
+      node.parent.body !== undefined &&
+      (ts.getModifiers(node)?.length ?? 0) > 0) ||
+    (ts.forEachChild(node, hasNonErasableSyntax) ?? false));
+
 export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const text = sourceFile.text;
   const replacements: [number, number][] = [];

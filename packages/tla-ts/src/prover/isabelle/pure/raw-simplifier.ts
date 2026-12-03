@@ -47,7 +47,7 @@ interface MkRews {
   readonly mkEqTrue: (thm: Thm) => Thm | undefined;
 }
 
-export interface CongName {
+interface CongName {
   readonly isConst: boolean;
   readonly name: string;
 }

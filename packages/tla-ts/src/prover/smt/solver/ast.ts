@@ -343,7 +343,7 @@ export type SmtSymbol = string | number;
 export const getSymbolName = (symbol: SmtSymbol) =>
   typeof symbol === "number" ? `k!${symbol}` : symbol;
 
-export interface FuncDecl {
+interface FuncDecl {
   name: SmtSymbol;
   family: number;
   op: number;
@@ -362,7 +362,7 @@ export interface RecFunDef {
   vars: number[];
 }
 
-export interface RecFunCase {
+interface RecFunCase {
   pred: number;
   guards: number[];
   rhs: number;

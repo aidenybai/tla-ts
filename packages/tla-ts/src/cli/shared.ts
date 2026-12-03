@@ -35,7 +35,7 @@ interface InputPath {
 
 export const getInputPaths = (paths: string[]): InputPath[] =>
   paths.flatMap((argument): InputPath[] =>
-    GLOB_CHARACTERS.test(argument)
+    GLOB_CHARACTERS.test(argument) && !fileSystem.existsSync(argument)
       ? fileSystem
           .globSync(argument)
           .sort()

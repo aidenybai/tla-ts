@@ -23874,7 +23874,8 @@
       "runs": [
         {
           "name": "changes the state of another file (1)",
-          "status": "deadlock",
+          "status": "success",
+          "correction": "A module without state of its own checks its functions as calls, so step, which changes another file's state until the total reaches 3, ends the run there rather than in a deadlock, as Node's run ends.",
           "distinct": 4,
           "generated": 4,
           "stop": "tla-ts can't compile a module as a script"

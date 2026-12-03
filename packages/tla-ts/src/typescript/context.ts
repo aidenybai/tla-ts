@@ -23,6 +23,14 @@ export const isModuleFile = (file: ts.SourceFile) =>
 
 export type FunctionNode = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
 
+export const isCast = (node: ts.Expression): boolean =>
+  ts.isAsExpression(node) ||
+  ts.isTypeAssertionExpression(node) ||
+  ((ts.isParenthesizedExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isSatisfiesExpression(node)) &&
+    isCast(node.expression));
+
 export const skipCasts = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isNonNullExpression(node) ||
@@ -224,6 +232,23 @@ const isTypedCallable = (declaration: ts.VariableDeclaration) => {
       (ts.isTypeLiteralNode(type) && type.members.some(ts.isCallSignatureDeclaration)))
   );
 };
+
+export const hasExports = (sourceFile: ts.SourceFile) =>
+  getCommonJsExports(sourceFile).size > 0 ||
+  getCommonJsFunctions(sourceFile).length > 0 ||
+  findUnnamedCommonJsExport(sourceFile) !== undefined ||
+  sourceFile.statements.some(
+    (statement) =>
+      ts.isExportAssignment(statement) ||
+      (ts.isExportDeclaration(statement) &&
+        (statement.exportClause === undefined ||
+          !ts.isNamedExports(statement.exportClause) ||
+          statement.exportClause.elements.length > 0)) ||
+      (ts.canHaveModifiers(statement) &&
+        (ts.getModifiers(statement) ?? []).some(
+          (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+        )),
+  );
 
 export const isScript = (sourceFile: ts.SourceFile) =>
   getCommonJsExports(sourceFile).size === 0 &&

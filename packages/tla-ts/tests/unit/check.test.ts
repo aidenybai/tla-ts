@@ -18716,6 +18716,18 @@ describe("initial predicate and next-state relation match TLC", () => {
     expect(prints).toEqual(['"p"', '"p"']);
   });
 
+  it("evaluates a constant whose Assert of a string failed at startup once, where 2000 later constants read it", async () => {
+    const chain = Array.from({ length: 2000 }, (_value, index) => `F${index + 1} == F${index} + 1`);
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nF0 == IF Cardinality({n \\in 1..1000000 : n % 7 = 0}) > 0 THEN Assert(FALSE, "F0 fails") ELSE 0\n${chain.join("\n")}\nASSUME F2000 = 2000\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.violation?.message]).toEqual([
+      "assumption-violation",
+      'The first argument of Assert evaluated to FALSE; the second argument was:\n"F0 fails"',
+    ]);
+  });
+
   it("checks a constant invariant on each state when it calls an operator whose parameter is named like a variable, as TLC does", async () => {
     const result = await check({
       source:

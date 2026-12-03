@@ -559,7 +559,7 @@ export const getRangeChars = (manager: AstManager, expr: number) => {
   return [lo[0], hi[0]] as const;
 };
 
-export interface LoopBounds {
+interface LoopBounds {
   body: number;
   lo: number;
   hi: number;
@@ -678,7 +678,7 @@ export const canBeMember = (infos: ReInfoCache, seq: number, regex: number) => {
 const isCharLe = (manager: AstManager, expr: number) =>
   manager.getOp(expr) === OP_CHAR_LE && manager.getNumArgs(expr) === 2;
 
-export interface CharRange {
+interface CharRange {
   lo: number;
   hi: number;
   isNegated: boolean;

@@ -1,3 +1,4 @@
+import ts from "@typescript/typescript6";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -13,6 +14,23 @@ import {
 } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it.each([1, 2])(
+    "checks a literal route filename containing brackets with expected value %s",
+    (expected) => {
+      const directory = copyFixtures("passing");
+      const file = "routes/[slug]/page.ts";
+      mkdirSync(dirname(join(directory, file)), { recursive: true });
+      writeFileSync(
+        join(directory, file),
+        `const value = 1;\nif (value !== ${expected}) throw new Error("value " + value);\n`,
+      );
+      const node = runNode(directory, file);
+      const result = runCli(directory, [file]);
+      expect(getExit(result)).toEqual(getExit(node));
+      expect(result.status).toBe(expected === 1 ? 0 : 1);
+    },
+  );
+
   describe("loads the file that Node resolves a specifier to", () => {
     const PACKAGES = {
       "node_modules/conditions/package.json":
@@ -179,6 +197,12 @@ describe("the CLI with TypeScript files", () => {
         'import { two } from "./three.js";\nconsole.log(two);\n',
       ],
       [
+        "a .js name that no TypeScript source compiles to, from a TypeScript file",
+        "main.ts",
+        'import { two } from "./three.js";\nconsole.log(two);\n',
+        'import { two } from "./four.js";\nconsole.log(two);\n',
+      ],
+      [
         "a directory",
         "bundler/main.ts",
         'import { two } from "./dir";\nconsole.log(two);\n',
@@ -308,6 +332,103 @@ describe("the CLI with TypeScript files", () => {
       const directory = write("main.cjs", source);
       expect(runNode(directory, "main.cjs").status).toBe(0);
       expect(getExit(runCli(directory, ["main.cjs"]))).toEqual([0, ""]);
+    });
+  });
+
+  describe.each([
+    ["a .js name to its .ts source", "two.ts", "./two.js"],
+    ["a .mjs name to its .mts source", "two.mts", "./two.mjs"],
+    ["a .js name to its .tsx source", "two.tsx", "./two.js"],
+  ])("loads %s, as Node runs tsc's output", (_value, source, specifier) => {
+    const getRun = (two: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "nodenext", "jsx": "react-jsx", "strict": true, "outDir": "out" } }\n',
+        [source]: "export const two: number = 2;\n",
+        "main.ts": `import { two } from "${specifier}";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
+      };
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      const node = runNode(directory, "out/main.js");
+      const shown = getExit(node).map((part) =>
+        typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
+      );
+      return [shown, getExit(runCli(directory, ["main.ts"]))];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("2");
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("3");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: two");
+      expect(cli).toEqual(node);
+    });
+  });
+
+  describe("compiles TypeScript that Node can't strip as tsc does, where the project allows it", () => {
+    const getSource = (expected: string) =>
+      `enum Color {\n    Red,\n    Green = 4,\n    Blue\n}\nnamespace Shapes {\n    export const sides = 3;\n}\nclass Point {\n    constructor(public x: number, private readonly y: number) { }\n    sum() {\n        return this.x + this.y;\n    }\n}\nconst total = Color.Blue + Shapes.sides + new Point(1, 2).sum();\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\nexport {};\n`;
+    const write = (expected: string, options: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "outDir": "out"${options} } }\n`,
+      );
+      writeFileSync(join(directory, "main.ts"), getSource(expected));
+      return directory;
+    };
+    const getRun = (expected: string) => {
+      const directory = write(expected, "");
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      const shown = getExit(runNode(directory, "out/main.js")).map((part) =>
+        typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
+      );
+      return [shown, getExit(runCli(directory, ["main.ts"]))];
+    };
+
+    it("agrees with Node running tsc's output", () => {
+      const [node, cli] = getRun("11");
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("12");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: total 11");
+      expect(cli).toEqual(node);
+    });
+
+    it("stops as Node does where the project sets erasableSyntaxOnly", () => {
+      const directory = write("11", ', "erasableSyntaxOnly": true');
+      expect(runNode(directory, "main.ts").stderr).toContain(
+        "TypeScript enum is not supported in strip-only mode",
+      );
+      const result = runCli(directory, ["main.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("TypeScript enum is not supported in strip-only mode");
     });
   });
 
@@ -615,26 +736,74 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe.each([
+    [
+      "main.js",
+      "{}\n",
+      (two: string) => `export {};\nif (1 + 1 !== ${two}) throw new Error("two");\n`,
+    ],
+    [
+      "main.js",
+      '{ "type": "other" }\n',
+      (two: string) => `import "./dep.mjs";\nif (1 + 1 !== ${two}) throw new Error("two");\n`,
+    ],
+    [
+      "main.ts",
+      "{}\n",
+      (two: string) =>
+        `const n: number = 1;\nexport {};\nif (n + 1 !== ${two}) throw new Error("two");\n`,
+    ],
+  ])(
+    "prints the warning that Node prints where %s's package.json names no type",
+    (entry, manifest, getScript) => {
+      const getRun = (two: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
+        writeFileSync(join(directory, "package.json"), manifest);
+        writeFileSync(join(directory, entry), getScript(two));
+        const shown = (result: ReturnType<typeof runNode>) =>
+          getExit(result).map((part) =>
+            typeof part === "string" ? part.replace(/^\(node:\d+\) /, "(node) ") : part,
+          );
+        return [shown(runNode(directory, entry)), shown(runCli(directory, [entry]))];
+      };
+
+      it("agrees with Node", () => {
+        const [node, cli] = getRun("2");
+        expect(node[0]).toBe(0);
+        expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = getRun("3");
+        expect(node[0]).toBe(1);
+        expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\][^]*\nError: two\n/);
+        expect(cli).toEqual(node);
+      });
+    },
+  );
+
   it.each([
-    ["main.js", { "package.json": "{}\n", "main.js": "export {};\n" }],
-    ["main.js", { "package.json": '{ "type": "other" }\n', "main.js": 'import "./dep.mjs";\n' }],
-    ["main.ts", { "package.json": "{}\n", "main.ts": "const n: number = 1;\nexport { n };\n" }],
     ["main.mjs", { "package.json": "{}\n", "main.mjs": 'import "./dep.js";\n' }],
     ["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }],
-  ])("stops where Node warns that %s's package.json names no type", (entry, files) => {
-    const directory = copyFixtures("passing");
-    writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
-    writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
-    expect(runNode(directory, entry).stderr).toMatch(
-      /^\(node:\d+\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /,
-    );
-    const result = runCli(directory, [entry]);
-    expect(result.status).toBe(255);
-    expect(result.stderr).toMatch(
-      /tla-ts can't print the warning, with Node's process id, that Node prints where it reads \S+ as an ES module by its syntax, as \S+package\.json names no type\n$/,
-    );
-  });
+  ])(
+    "stops where Node warns that the package.json of a module that %s imports names no type",
+    (entry, files) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
+      writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      expect(runNode(directory, entry).stderr).toMatch(
+        /^\(node:\d+\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /,
+      );
+      const result = runCli(directory, [entry]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toMatch(
+        /tla-ts can't print the warning, with Node's process id, that Node prints where it reads \S+ as an ES module by its syntax, as \S+package\.json names no type\n$/,
+      );
+    },
+  );
 
   it.each([
     ["dep.js", { "package.json": "{}\n", "dep.js": "export const v = 1;\n" }],
@@ -679,7 +848,9 @@ describe("the CLI with TypeScript files", () => {
     ]);
     writeFileSync(join(directory, "a.cts"), getCode("exports.value"));
     expect(runNode(directory, "a.cts").status).toBe(0);
-    expect(getExit(runCli(directory, ["a.cts"]))).toEqual([0, ""]);
+    const result = runCli(directory, ["a.cts"]);
+    expect(getExit(result)).toEqual([75, ""]);
+    expect(result.stdout).toContain("tla-ts can't check any export of a.cts: ");
   });
 
   it("names an import of TypeScript by its own path where it stops in its code", () => {

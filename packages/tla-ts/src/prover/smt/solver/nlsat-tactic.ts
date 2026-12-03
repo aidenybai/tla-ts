@@ -50,7 +50,7 @@ const mkModel = (
   return model;
 };
 
-export interface NlsatOptions {
+interface NlsatOptions {
   seed: number;
   isFactoring: boolean;
   isShufflingVars: boolean;

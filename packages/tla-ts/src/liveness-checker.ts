@@ -71,7 +71,7 @@ interface Expansion {
   enabled: Uint8Array;
 }
 
-export interface EnabledTaker {
+interface EnabledTaker {
   position: number;
   atom: LiveAction;
 }
@@ -92,7 +92,7 @@ export interface PeriodicGraph {
   findViolation: () => Lasso | undefined;
 }
 
-export interface LiveGraph<State> extends PeriodicGraph {
+interface LiveGraph<State> extends PeriodicGraph {
   addInitialState: (index: number, state: State) => void;
   addState: (
     index: number,
@@ -103,7 +103,7 @@ export interface LiveGraph<State> extends PeriodicGraph {
   storeState: (pending: number, index: number) => void;
 }
 
-export interface SearchGraph<State> {
+interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   forEachActionSuccessors: (
     index: number,
@@ -119,7 +119,7 @@ interface Tracing {
   replay: Environment | undefined;
 }
 
-export interface LiveEvaluation<State> {
+interface LiveEvaluation<State> {
   holds: (position: number, state: State, next: State) => boolean;
   holdsStep?: (state: State, next: State, results: Int8Array) => void;
   isShared: boolean;

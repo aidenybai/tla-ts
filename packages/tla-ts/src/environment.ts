@@ -2598,6 +2598,7 @@ export const createEnvironment = (
       (_value, id): Value | undefined => options.base?.startupValues[id],
     ),
     deferredStartup: new Set(),
+    startupErrors: [],
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
     enabledSubstitutions,

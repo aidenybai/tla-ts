@@ -40,7 +40,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, !isHeap);
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, !isHeap, undefined, undefined, spec.isStrict);
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -184,9 +184,18 @@ const checkModel = (
     | "unprepared" = "canonical",
   mutation?: [string, string],
   operators?: string,
+  isStrict = true,
 ) =>
   new Promise<ModelResult>((resolve) => {
-    worker.postMessage({ id: pending.length, source, fileName, mode, mutation, operators });
+    worker.postMessage({
+      id: pending.length,
+      source,
+      fileName,
+      mode,
+      mutation,
+      operators,
+      isStrict,
+    });
     pending.push(resolve);
   });
 
@@ -998,6 +1007,27 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
           ),
         ),
       ).toEqual(STOPPED_ASSUMPTION);
+    });
+
+    describe("checks a call that only returns where the module declares a variable without a value", () => {
+      const getBody = (undone: string) =>
+        `export let name: "a" | "b" | undefined;\nexport const rename = (value: "a" | "b" | undefined) => {\n  name = value;\n};\nexport const undo = (value: 0 | 1) => {\n  if (${undone} !== value) throw new Error("undone");\n  return value;\n};\n`;
+
+      it("agrees with Node", async () => {
+        expect(getCounts(await innerCheck(getBody("flip(flip(value))")))).toEqual([
+          "success",
+          3,
+          12,
+        ]);
+      });
+
+      it("rejects another result", async () => {
+        const result = await innerCheck(getBody("flip(value)"));
+        expect([...getCounts(result), result.message?.includes("undone")]).toEqual([
+          ...STOPPED_ASSUMPTION,
+          true,
+        ]);
+      });
     });
 
     it("fails where a call that only returns throws for a value it takes", async () => {

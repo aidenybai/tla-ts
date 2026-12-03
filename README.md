@@ -287,6 +287,15 @@ pnpm --filter @tla-ts/conformance fetch-tlapm
 pnpm --filter @tla-ts/conformance conformance
 ```
 
+Run every tracked JavaScript and TypeScript source/test file from the 100 selected npm packages at pinned upstream revisions:
+
+```shell
+pnpm --filter @tla-ts/conformance fetch-npm
+pnpm --filter @tla-ts/conformance conformance:npm
+```
+
+Both commands accept `--package <name>`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
+
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 
 ```shell
@@ -297,3 +306,5 @@ pnpm --filter tla bench:corpus
 ## License
 
 MIT
+
+Thanks to [Tierney Cyren](https://bnb.im/) for donating the `tla` package name.

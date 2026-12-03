@@ -223,7 +223,7 @@ export const hasSeenFingerprint = (
   second: number,
 ) => findSeenSlot(slots, hash, first, second) >= 0;
 
-export interface SharedFingerprints {
+interface SharedFingerprints {
   slots: BigInt64Array<SharedArrayBuffer>;
   used: Int32Array<SharedArrayBuffer>;
 }

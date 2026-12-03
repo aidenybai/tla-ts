@@ -21,6 +21,7 @@ export interface TlcArguments {
   isLazyValueExpanded: boolean;
   isViewPrinted: boolean;
   isFramePrinted: boolean;
+  isStrictThrows: boolean;
   isShared: boolean;
   metadir: string | undefined;
   recoverDirectory: string | undefined;
@@ -60,7 +61,7 @@ export interface RuntimeInvariantTemplate {
   expression: string;
 }
 
-export interface TlcArgumentsError {
+interface TlcArgumentsError {
   kind: "command-line" | "uncaught";
   error: string;
   isTool: boolean;
@@ -220,6 +221,7 @@ const createDefaults = (): TlcArguments => ({
   isLazyValueExpanded: true,
   isViewPrinted: false,
   isFramePrinted: false,
+  isStrictThrows: false,
   isShared: false,
   metadir: undefined,
   recoverDirectory: undefined,
@@ -259,6 +261,9 @@ const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
   "-cleanup": () => {},
   "-frame": (parsed) => {
     parsed.isFramePrinted = true;
+  },
+  "-strictThrows": (parsed) => {
+    parsed.isStrictThrows = true;
   },
   "-shared": (parsed) => {
     parsed.isShared = true;

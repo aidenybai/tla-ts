@@ -64,7 +64,7 @@ export interface IntervalValue {
   high: number;
 }
 
-export interface InfiniteSetValue {
+interface InfiniteSetValue {
   kind: "InfiniteSet";
   name: "Nat" | "Int" | "STRING" | "Any";
 }
@@ -84,27 +84,27 @@ export interface SubsetValue extends LazySet, CostedSet {
   base: Value;
 }
 
-export interface FunctionSetValue extends LazySet, CostedSet {
+interface FunctionSetValue extends LazySet, CostedSet {
   kind: "FunctionSet";
   domain: Value;
   range: Value;
   hasFilter: boolean;
 }
 
-export interface RecordSetValue extends LazySet, CostedSet {
+interface RecordSetValue extends LazySet, CostedSet {
   kind: "RecordSet";
   names: string[];
   sets: Value[];
   hasFilter: boolean;
 }
 
-export interface ProductSetValue extends LazySet, CostedSet {
+interface ProductSetValue extends LazySet, CostedSet {
   kind: "ProductSet";
   factors: Value[];
   hasFilter: boolean;
 }
 
-export interface SequenceSetValue extends LazySet {
+interface SequenceSetValue extends LazySet {
   kind: "SequenceSet";
   base: Value;
 }
@@ -506,17 +506,21 @@ const getWrittenKeys = (functionValue: FunctionValue) =>
     ? undefined
     : functionValue.writtenKeys) ?? functionValue.domain;
 
+const getKeyPositions = (domain: Value[]) => {
+  const positions = new Map<Value, number>();
+  for (let index = 0; index < domain.length; index++) {
+    const key = domain[index];
+    if (!positions.has(key)) positions.set(key, index);
+  }
+  return positions;
+};
+
 export const getWrittenPairs = (functionValue: FunctionValue): [Value, Value][] => {
   const keys = getWrittenKeys(functionValue);
   const domain = functionValue.domain;
   const range = functionValue.range;
   if (keys === domain) return domain.map((key, index) => [key, range[index]]);
-  const positions = new Map<Value, number>();
-  for (let index = 0; index < domain.length; index++) {
-    const key = domain[index];
-
-    if (!positions.has(key)) positions.set(key, index);
-  }
+  const positions = getKeyPositions(domain);
   return keys.map((key) => [key, range[positions.get(key) ?? -1]]);
 };
 
@@ -728,7 +732,7 @@ const printing = { isExpanded: true, isViewPrinted: false };
 
 export const isLazyValueExpanded = () => printing.isExpanded;
 
-export interface ValueOptions {
+interface ValueOptions {
   version?: TlcVersion;
   maxSetSize?: number;
   isLazyValueExpanded?: boolean;
@@ -1184,7 +1188,7 @@ export const getFieldSlots = (field: string) => {
   return slots;
 };
 
-export type FunctionClass = "lambda" | "tuple" | "record";
+type FunctionClass = "lambda" | "tuple" | "record";
 
 export const setFunctionClass = (
   functionValue: FunctionValue,
@@ -2459,9 +2463,16 @@ export const createSortedPairsFunction = (pairs: [Value, Value][]) =>
 const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
   setWrittenPairsOrder(sortLikeFcnRcdValue(getPairKeys(pairs), getPairRange(pairs)), pairs);
 
-// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key's comparison shows.
+// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key holds a lazy set or a key's comparison shows.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
-  computeLikeTlcOnFailure(createSortedWrittenFunction, sortWrittenPairsLikeTlc, pairs, undefined);
+  pairs.some((pair) => hasLazyPart(pair[0]))
+    ? sortWrittenPairsLikeTlc(pairs)
+    : computeLikeTlcOnFailure(
+        createSortedWrittenFunction,
+        sortWrittenPairsLikeTlc,
+        pairs,
+        undefined,
+      );
 
 class IntervalElements extends Array<Value> {
   static override get [Symbol.species]() {
@@ -3719,7 +3730,7 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
   return false;
 };
 
-export interface ChargeTable {
+interface ChargeTable {
   values: WeakMap<object, number>;
   secondary: number[];
   costModels: ValueCostModel[];
@@ -6666,10 +6677,13 @@ const finishFunctionCopy = (
     value.writtenKeys = writtenKeys;
     return;
   }
-  const range = copier.copies.splice(copier.copies.length - value.range.length);
-  // TLC builds the copy unnormalized, so it sorts the copy again.
+  const copiedRange = copier.copies.splice(copier.copies.length - value.range.length);
+  // TLC copies the domain in the order it holds, which stays as written until its first normalize, and sorts the copy again.
   const isSettled = value.domain.every(isSettledValue);
-  const domain = isSettled ? value.domain : [...value.domain];
+  const keys = isSettled ? value.domain : getWrittenKeys(value);
+  const positions = keys === value.domain ? undefined : getKeyPositions(value.domain);
+  const domain = isSettled ? keys : [...keys];
+  const range = positions ? keys.map((key) => copiedRange[positions.get(key) ?? -1]) : copiedRange;
   if (!isSettled) sortPairsLikeFcnRcdValue(domain, range);
   const copied = { ...value, domain, range, writtenKeys };
   copier.copies.push(lazy ? { ...lazy, enumerated: copied } : copied);

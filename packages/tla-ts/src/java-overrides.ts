@@ -24,7 +24,7 @@ export interface JavaOverride {
   isMatched: boolean;
 }
 
-export interface ModuleOverrides {
+interface ModuleOverrides {
   values: Map<string, Value>;
   overrides: JavaOverride[];
 }

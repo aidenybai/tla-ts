@@ -261,6 +261,15 @@ export class TlaModuleError extends TlaEvaluationError {
   }
 }
 
+export class TlaAssertionError extends TlaModuleError {
+  isStringMessage: boolean;
+
+  constructor(message: string, isStringMessage: boolean) {
+    super(message, EXIT_STATUS.assertViolation);
+    this.isStringMessage = isStringMessage;
+  }
+}
+
 export class TlaNativeDifferenceError extends TlaError {
   constructor(message: string) {
     super(message);
