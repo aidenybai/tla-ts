@@ -653,6 +653,53 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("calls an export with the values that an imported module's constructor makes of an object with methods", () => {
+    const COUNTER =
+      "export interface Counter<A> {\n  readonly label: A;\n  next(): number;\n}\nexport const make = <A>(label: A, start: 0 | 1): Counter<A> => {\n  let count = start;\n  return { label, next: () => (count += 1) };\n};\n";
+    const getModel = (first: number) =>
+      `import * as Counter from "./counter.ts";\nexport const advance = (counter: Counter.Counter<string>): number => {\n  const first = counter.next();\n  const step = counter.next() - first;\n  const found = (counter.label === "b" && first === ${first} ? undefined : { step }) as { step: number };\n  return found.step;\n};\n`;
+    const NOTE = "tla-ts calls advance with Counter<string> := Counter.make(label, start)";
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { make } from "./counter.ts";
+          import { advance } from "./advance.ts";
+          const thrown = ["", "a", "b"].flatMap((label) => [0, 1].flatMap((start) => { try { advance(make(label, start)); return []; } catch (error) { return [error.constructor.name + ": " + error.message]; } }));
+          console.log(JSON.stringify(thrown));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+    const writeModel = (first: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+      writeFileSync(join(directory, "counter.ts"), COUNTER);
+      writeFileSync(join(directory, "advance.ts"), getModel(first));
+      return directory;
+    };
+
+    it("agrees with Node", () => {
+      const directory = writeModel(3);
+      expect(getThrown(directory)).toBe("[]");
+      const result = runCli(directory, ["advance.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(NOTE);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModel(2);
+      const fault = "TypeError: Cannot read properties of undefined (reading 'step')";
+      expect(getThrown(directory)).toBe(JSON.stringify([fault]));
+      const result = runCli(directory, ["advance.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(NOTE);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks state variables whose names TLA+ can't spell, as $ and _", () => {
     const getModel = (check: string) =>
       `let b = 0;\nlet $ = 0;\nlet _ = 10;\nexport const bump = () => {\n  if ($ >= 2) return;\n  $ += 1;\n  _ -= 1;\n};\nexport const isKept = () => ${check};\n`;

@@ -56,6 +56,22 @@ CalledValue(s, name) ==
   LET f == Get(exports.s, Val(exports), Str(SubSeq(name, 16, Len(name)))) IN
   IF IsAbrupt(f) \/ IsCallable(f.s, Val(f)) THEN f
   ELSE Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o ", which holds no function as the call reads it")
+\* What a call reads at path from r's value, and the value it read that from: [r, this].
+RECURSIVE PathRead(_, _, _)
+PathRead(r, this, path) ==
+  IF path = <<>> \/ IsAbrupt(r) THEN [r |-> r, this |-> this]
+  ELSE IF ~IsObject(Val(r)) THEN Assert(FALSE, "tla-ts can't read a constructor from a value that isn't an object")
+  ELSE PathRead(Get(r.s, Val(r), Str(Head(path))), Val(r), Tail(path))
+\* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
+\* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
+\* tasks it leaves.
+PathCall(s, path, isNew, args) ==
+  LET read == PathRead(BindingValue(s, Head(path)), Undefined, Tail(path))
+      f == read.r
+  IN IF IsAbrupt(f) THEN f ELSE
+  IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
+  ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
+  IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
 \* A call of the function that name names, and the jobs and tasks it leaves.
 ModelCall(s, name, args) ==
   LET f == CalledValue(s, name) IN
@@ -391,11 +407,11 @@ const MODEL_VALUES = new Map([
   ["Undefined", "TsUndefined"],
 ]);
 
-const renameModelValues = (expression: Expression): Expression =>
+const FRAME_VALUES = new Map([...MODEL_VALUES].map((entry) => [entry[1], entry[0]]));
+
+const renameModelValues = (expression: Expression, names = MODEL_VALUES): Expression =>
   JSON.parse(JSON.stringify(expression), (key, value: unknown) =>
-    key === "name" && typeof value === "string" && MODEL_VALUES.has(value)
-      ? MODEL_VALUES.get(value)
-      : value,
+    key === "name" && typeof value === "string" && names.has(value) ? names.get(value) : value,
   );
 
 const getNames = (node: unknown, names = new Set<string>()): Set<string> => {
@@ -712,9 +728,19 @@ export const planModel = (
   };
   const getConstructedCall = (domain: Expression, state: string) => {
     const constructed = getConstructed(domain);
-    const parts = (constructed?.bounds ?? []).map((bound) => getConverter(bound.set).name);
-    entries.add(constructed?.name ?? "");
-    return `${parts.map((part, index) => `e${index + 1} == ${part}(${index === 0 ? state : `e${index}.s`}, x.constructed.${constructed?.name}[${index + 1}])\n      `).join("")}r == ModelCall(${parts.length === 0 ? state : `e${parts.length}.s`}, ${getUnits(constructed?.name ?? "")}, <<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>)`;
+    const parts = (constructed?.bounds ?? []).map(
+      (bound) => getConverter(renameModelValues(bound.set, FRAME_VALUES)).name,
+    );
+    const constructor = today.constructors.get(constructed?.name ?? "");
+    const path = constructor?.path ?? [constructed?.name ?? ""];
+    for (const part of path) entries.add(part);
+    const called = parts.length === 0 ? state : `e${parts.length}.s`;
+    const args = `<<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>`;
+    return `${parts.map((part, index) => `e${index + 1} == ${part}(${index === 0 ? state : `e${index}.s`}, x.constructed.${constructed?.name}[${index + 1}])\n      `).join("")}r == ${
+      path.length === 1 && constructor?.isNew !== true
+        ? `ModelCall(${called}, ${getUnits(path[0])}, ${args})`
+        : `PathCall(${called}, <<${path.map(getUnits).join(", ")}>>, ${constructor?.isNew === true ? "TRUE" : "FALSE"}, ${args})`
+    }`;
   };
   const filterConstructed = (expression: Expression): Expression =>
     JSON.parse(JSON.stringify(expression), (_value, value: unknown) => {
@@ -807,6 +833,7 @@ export const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
+    if (domain.kind === "SetFilter") return createConverter(domain.bound.set);
     if (getConstructed(domain) !== undefined) {
       return lowerAs(
         define(
