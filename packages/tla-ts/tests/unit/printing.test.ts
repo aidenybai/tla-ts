@@ -880,6 +880,20 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it("sorts the copy PrintT makes of f @@ g from the order f @@ g is written in, as TLC's deepCopy does", async () => {
+    const sets = "LET V == {Pair(2, 1)} \\X {Pair(4, 3)} W == {Pair(2, 5)} \\X {Pair(4, 3)} IN ";
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      `ASSUME ${sets}PrintT(<<W>> :> 2 @@ <<V>> :> 1) /\\ PrintT(ToString(V)) /\\ PrintT(ToString(W))`,
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "( <<{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}>> :> 1 @@\n  <<{<<[b |-> 2, a |-> 5], [b |-> 4, a |-> 3]>>}>> :> 2 )",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      '"{<<[b |-> 2, a |-> 5], [b |-> 4, a |-> 3]>>}"',
+    ]);
+  });
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],
