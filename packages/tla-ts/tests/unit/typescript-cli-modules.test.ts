@@ -1,3 +1,4 @@
+import ts from "@typescript/typescript6";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -179,6 +180,12 @@ describe("the CLI with TypeScript files", () => {
         'import { two } from "./three.js";\nconsole.log(two);\n',
       ],
       [
+        "a .js name that no TypeScript source compiles to, from a TypeScript file",
+        "main.ts",
+        'import { two } from "./three.js";\nconsole.log(two);\n',
+        'import { two } from "./four.js";\nconsole.log(two);\n',
+      ],
+      [
         "a directory",
         "bundler/main.ts",
         'import { two } from "./dir";\nconsole.log(two);\n',
@@ -308,6 +315,49 @@ describe("the CLI with TypeScript files", () => {
       const directory = write("main.cjs", source);
       expect(runNode(directory, "main.cjs").status).toBe(0);
       expect(getExit(runCli(directory, ["main.cjs"]))).toEqual([0, ""]);
+    });
+  });
+
+  describe.each([
+    ["a .js name to its .ts source", "two.ts", "./two.js"],
+    ["a .mjs name to its .mts source", "two.mts", "./two.mjs"],
+  ])("loads %s, as Node runs tsc's output", (_value, source, specifier) => {
+    const getRun = (two: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "nodenext", "strict": true, "outDir": "out" } }\n',
+        [source]: "export const two: number = 2;\n",
+        "main.ts": `import { two } from "${specifier}";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
+      };
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      const node = runNode(directory, "out/main.js");
+      const shown = getExit(node).map((part) =>
+        typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
+      );
+      return [shown, getExit(runCli(directory, ["main.ts"]))];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("2");
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("3");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: two");
+      expect(cli).toEqual(node);
     });
   });
 
