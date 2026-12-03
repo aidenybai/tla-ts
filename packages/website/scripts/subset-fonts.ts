@@ -34,8 +34,8 @@ const FONTS = [
     fileName: "allo.woff2",
     source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
     text: TEXT,
-    weight: "400 900",
-    variationAxes: { wght: { min: 400, max: 900 } },
+    weight: "400 600",
+    variationAxes: { wght: { min: 400, max: 600 } },
     isInline: false,
   },
   {
