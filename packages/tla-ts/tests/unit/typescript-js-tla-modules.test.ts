@@ -1448,6 +1448,39 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
+  describe("runs a module whose code names arguments only as a property", () => {
+    const getInnerFiles = (expected: string) => ({
+      ...getFiles(
+        'const fields = require("./fields.js");\n      log.push(fields.arguments, fields.kind);',
+        expected,
+      ),
+      "fields.js": `const node = { arguments: [1, 2] };
+        exports.arguments = node.arguments.length;
+        exports.kind = typeof node.arguments;`,
+    });
+
+    it("agrees with Node", async () => {
+      expect((await checkModules(getInnerFiles("2,object"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModules(getInnerFiles("2,undefined"))).message).toContain(THREW);
+    });
+  });
+
+  it("stops at a module that reads the arguments of the function that Node wraps it in", async () => {
+    expect(
+      (
+        await checkModules({
+          ...getFiles('log.push(require("./count.js"));', "5"),
+          "count.js": "module.exports = arguments.length;",
+        })
+      ).message,
+    ).toContain(
+      "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
+    );
+  });
+
   describe("requires Node's util, which stops where the code uses more of it", () => {
     const main = `const util = require("util");
       log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length);`;
