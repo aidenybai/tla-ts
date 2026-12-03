@@ -76,6 +76,8 @@ describe("the CLI with TypeScript files", () => {
         '{ "compilerOptions": { "module": "preserve", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "noEmit": true } }\n',
       "bundler/other.js": "export const two = 2;\n",
       "bundler/dir/index.js": "export const two = 2;\n",
+      "flow.mjs": 'import typeof * as API from "./other.js";\n',
+      "bad.mjs": "export const three = 1 +* 2;\n",
     };
     const write = (file: string, source: string) => {
       const directory = copyFixtures("passing");
@@ -239,6 +241,18 @@ describe("the CLI with TypeScript files", () => {
         "bundler/main.ts",
         'import { two } from "./dir";\nconsole.log(two);\n',
         'import { two } from "../dir";\nconsole.log(two);\n',
+      ],
+      [
+        "a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./flow.mjs";\nimport "./missing.mjs";\n',
+        'import "./bad.mjs";\nimport "./missing.mjs";\n',
+      ],
+      [
+        "a file that isn't there, before a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./missing.mjs";\nimport "./flow.mjs";\n',
+        'import "./absent.mjs";\nimport "./flow.mjs";\n',
       ],
       [
         "a package's subpath that its exports don't name",
