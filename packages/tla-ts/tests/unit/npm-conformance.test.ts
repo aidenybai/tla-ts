@@ -57,6 +57,27 @@ describe("npm source file checking", () => {
     expect(result.note).toContain("ERR_MODULE_NOT_FOUND");
   });
 
+  it("records a missing inherited tsconfig as a setup failure", async () => {
+    const project = join(directory, "missing-config");
+    fileSystem.mkdirSync(project);
+    fileSystem.writeFileSync(join(project, "tsconfig.json"), '{"extends":"./missing.json"}');
+    fileSystem.writeFileSync(join(project, "main.tsx"), "const value = 1;\n");
+    const result = await checkNpmFile(project, "main.tsx");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.note).toContain("Cannot read file");
+    expect(result.note).toContain("missing.json");
+  });
+
+  it("records an unsupported directory import as a setup failure", async () => {
+    const project = join(directory, "directory-import");
+    fileSystem.mkdirSync(project);
+    fileSystem.writeFileSync(join(project, "index.js"), "export const value = 1;\n");
+    fileSystem.writeFileSync(join(project, "main.mjs"), 'import "./";\n');
+    const result = await checkNpmFile(project, "main.mjs");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.stderr).toContain("ERR_UNSUPPORTED_DIR_IMPORT");
+  });
+
   it("reports an exported call that throws instead of dropping the input", async () => {
     fileSystem.writeFileSync(
       join(directory, "throwing.ts"),
