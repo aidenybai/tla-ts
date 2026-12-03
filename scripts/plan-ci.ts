@@ -21,11 +21,40 @@ const TLA_TS_HOST_PATHS = new Set([
   "packages/conformance/scripts/tla-ts-backend.ts",
 ]);
 const RECORDING_SCRIPT = /^packages\/conformance\/scripts\/(generate|import-|record|coverage)/;
+const UNIT_TEST = /^packages\/tla-ts\/(tests\/unit\/[^/]+\.test\.ts)$/;
+const CORPUS = "tests/unit/typescript-js-tla-corpus.test.ts";
+const TEST_GROUPS: TestGroup[] = [
+  {
+    task: "test cli and js-tla",
+    environment: "JS_TLA_WORKERS=2 ",
+    files: [
+      "tests/unit/typescript-cli.test.ts",
+      "tests/unit/typescript-cli-models.test.ts",
+      "tests/unit/typescript-cli-modules.test.ts",
+      "tests/unit/typescript-cli-node.test.ts",
+      "tests/unit/typescript-js-tla.test.ts",
+    ],
+  },
+  { task: "test corpus 1/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 ", files: [CORPUS] },
+  { task: "test corpus 2/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 ", files: [CORPUS] },
+];
+const GROUPED_TESTS = TEST_GROUPS.flatMap((group) => group.files);
 
 interface Effects {
   isTesting: boolean;
   isConforming: boolean;
   isRecording: boolean;
+}
+
+interface TestGroup {
+  task: string;
+  environment: string;
+  files: string[];
+}
+
+interface TestJob {
+  task: string;
+  command: string;
 }
 
 interface SuitePlan {
@@ -104,9 +133,46 @@ const suiteDirectories = [
 const isTesting = isFull || effects.some((effect) => effect.isTesting);
 const isConforming = isFull || effects.some((effect) => effect.isConforming);
 const isRecording = isFull || effects.some((effect) => effect.isRecording);
+const changedTests =
+  changedPaths !== undefined &&
+  effects.every((effect, index) => !effect.isTesting || UNIT_TEST.test(changedPaths[index]))
+    ? changedPaths.flatMap((path) => path.match(UNIT_TEST)?.[1] ?? [])
+    : undefined;
+
+const getVitestCommand = (environment: string, args: string[]) =>
+  `${environment}pnpm --filter tla exec vp test run ${args.join(" ")}`;
+
+const getTestJobs = (files: string[] | undefined): TestJob[] => {
+  if (files === undefined)
+    return [
+      {
+        task: "test",
+        command: `${getVitestCommand(
+          "",
+          [...new Set(GROUPED_TESTS)].map((file) => `--exclude ${file}`),
+        )} && pnpm --filter @tla-ts/conformance test`,
+      },
+      ...TEST_GROUPS.map((group) => ({
+        task: group.task,
+        command: getVitestCommand(group.environment, group.files),
+      })),
+    ];
+  const ungrouped = files.filter((file) => !GROUPED_TESTS.includes(file));
+  return [
+    ...(ungrouped.length > 0 ? [{ task: "test", command: getVitestCommand("", ungrouped) }] : []),
+    ...TEST_GROUPS.flatMap((group) => {
+      const groupFiles = group.files.filter((file) => files.includes(file));
+      return groupFiles.length > 0
+        ? [{ task: group.task, command: getVitestCommand(group.environment, groupFiles) }]
+        : [];
+    }),
+  ];
+};
+
+const testJobs = isTesting ? getTestJobs(changedTests) : [];
 
 const plans = {
-  conformance: getSuitePlan(isConforming, suiteDirectories, 8, 4000),
+  conformance: getSuitePlan(isConforming, suiteDirectories, 12, 4000),
   tlc: getSuitePlan(
     isRecording,
     suiteDirectories.filter((directory) => directory.startsWith("tlc/")),
@@ -131,7 +197,7 @@ const summary = [
     ? "No base commit to compare with, so CI runs everything."
     : `${changedPaths.length} files changed since ${process.argv[2]}.`,
   "",
-  `- unit tests: ${isTesting ? "run" : "skip"}`,
+  `- unit tests: ${testJobs.length === 0 ? "skip" : testJobs.map((job) => job.task).join(", ")}${changedTests === undefined || testJobs.length === 0 ? "" : ", only the changed test files"}`,
   `- conformance: ${describePlan(plans.conformance)}`,
   `- TLC recordings: ${describePlan(plans.tlc)}`,
   `- tlapm recordings: ${describePlan(plans.tlapm)}`,
@@ -139,7 +205,7 @@ const summary = [
 console.log(summary);
 
 const outputs = [
-  `tests=${isTesting}`,
+  `test-jobs=${JSON.stringify(testJobs)}`,
   ...Object.entries(plans).flatMap((entry) => [
     `${entry[0]}-shards=${JSON.stringify(entry[1].shards)}`,
     `${entry[0]}-filters=${entry[1].filters}`,

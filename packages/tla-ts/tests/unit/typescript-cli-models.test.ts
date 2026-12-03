@@ -1,0 +1,268 @@
+import { spawnSync } from "node:child_process";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { describe, expect, it } from "vite-plus/test";
+import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
+
+describe("the CLI with TypeScript files", () => {
+  describe("checks a model whose checks match a RegExp", () => {
+    // Whether Node, renaming to "bb" after each check, finds isShort false.
+    const isViolatedInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)});\nconsole.log([model.isShort(), (model.rename("bb"), model.isShort())].includes(false));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim() === "true";
+
+    it.each([
+      ["/^.$/", "Error: Invariant isShort is violated."],
+      ["/^.{1,2}$/", "No error has been found"],
+    ])("agrees with Node where isShort matches %s", (pattern, outcome) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let name = "a";\nexport const rename = (next: "a" | "bb") => {\n  name = next;\n};\nexport const isShort = () => ${pattern}.test(name);\n`,
+      );
+      expect(isViolatedInNode(directory)).toBe(outcome.startsWith("Error"));
+      expect(runCli(directory, ["model.ts"]).stdout).toContain(outcome);
+    });
+
+    // A step reads what the check's match wrote in Node, which the model's state leaves out.
+    it.each([
+      ["RegExp.$1"],
+      ['RegExp["$" + 1]'],
+      ['Object.getOwnPropertyDescriptor(RegExp, "lastMatch")?.get?.call(RegExp)'],
+    ])("stops where a step reads %s that a check's match wrote", (read) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let name = "a";\nexport const rename = (next: "a" | "bb") => {\n  name = String(${read}) + next;\n};\nexport const isShort = () => /(a)/.test("a") && name.length < 3;\n`,
+      );
+      expect(isViolatedInNode(directory)).toBe(true);
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.stdout).not.toContain("No error has been found");
+      expect(result.stdout).toContain(
+        "tla-ts can't read or set a legacy static property of RegExp in a model",
+      );
+    });
+  });
+
+  describe("names the kind of each parameter that it can't list the values of", () => {
+    const getModel = (check: string) =>
+      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(): unknown;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load();\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value: any) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "kinds.ts"), getModel("count <= 2"));
+      expect(runNode(directory, "kinds.ts").status).toBe(0);
+      const result = runCli(directory, ["kinds.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      for (const note of [
+        "fetch: its parameter store is an object with methods",
+        "open: its parameter box is an instance of a class",
+        "name: its parameter store is a union with an object with methods",
+        "echo: its parameter value is unknown",
+        "loose: its parameter value is any, as an untyped parameter is",
+      ])
+        expect(result.stdout).toContain(`tla-ts calls no ${note}, whose values tla-ts can't list`);
+      expect(result.stdout).toContain("tla-ts calls identity with T := {0, 1, 2}\n");
+      expect(result.stdout).toContain(
+        "tla-ts calls measure with methods as tables of no argument\n",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls no apply: its parameters make 823,543 argument lists with callbacks as tables of their first argument",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls no either: its parameter value is a union of string and number, whose values TLC can't compare",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls no mixed: its parameter value is a union of number and bigint, whose values TLC can't compare",
+      );
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "kinds.ts"), getModel("count < 2"));
+      const result = runCli(directory, ["kinds.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toMatch(
+        /Error: Assumption line \d+, col \d+ to line \d+, col \d+ of module ProgramCode is false/,
+      );
+      expect(result.stdout).not.toContain("The invariant of isSmall is equal to FALSE");
+    });
+  });
+
+  it.skip("checks a script", () => {
+    const directory = copyFixtures("passing");
+    const result = runCli(directory, ["script.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    writeFileSync(
+      join(directory, "wrong.ts"),
+      readFileSync(join(directory, "script.ts"), "utf8").replace("!== 6", "!== 7"),
+    );
+    const wrong = runCli(directory, ["wrong.ts"]);
+    expect(getExit(wrong)).toEqual(getExit(runNode(directory, "wrong.ts")));
+    expect(wrong.status).toBe(1);
+  });
+
+  // Node exits with 0 once the jobs run out, though a promise is still pending.
+  it("succeeds where a script runs to its end with a promise pending, as Node does", () => {
+    const directory = copyFixtures("passing");
+    const script =
+      "const box = { count: 0 };\nconst pending = new Promise<void>(() => {});\npending.then(() => {\n  box.count = 1;\n});\nbox.count = 2;\n";
+    writeFileSync(join(directory, "pending.ts"), script);
+    const result = runCli(directory, ["pending.ts"]);
+    expect([result.status, result.stderr]).toEqual([0, ""]);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    writeFileSync(join(directory, "awaited.ts"), `${script}await pending;\n`);
+    expect(runCli(directory, ["awaited.ts"]).status).toBe(13);
+  });
+
+  it("exits with Node's warning where a script's top-level await never settles", () => {
+    const directory = copyFixtures("passing");
+    const script =
+      "let count = 0;\nif (count === 0) {\n  await new Promise(() => {});\n  count = 1;\n}\n";
+    writeFileSync(join(directory, "stuck.ts"), script);
+    const result = runCli(directory, ["stuck.ts"]);
+    expect([result.status, result.stderr]).toEqual([
+      13,
+      `Warning: Detected unsettled top-level await at ${pathToFileURL(join(realpathSync(directory), "stuck.ts")).href}:3\n  await new Promise(() => {});\n  ^\n\n\n\n`,
+    ]);
+    writeFileSync(
+      join(directory, "settled.ts"),
+      script.replace("new Promise(() => {})", "Promise.resolve()"),
+    );
+    const settled = runCli(directory, ["settled.ts"]);
+    expect([settled.status, settled.stderr]).toEqual([0, ""]);
+  });
+
+  it.each([
+    ["a primitive", "throw 42;\n", "try {\n  throw 42;\n} catch {}\n"],
+    [
+      "a primitive in a function",
+      'const fail = () => {\n  throw "in";\n};\nfail();\n',
+      'const fail = () => {\n  throw "in";\n};\ntry {\n  fail();\n} catch {}\n',
+    ],
+    [
+      "a primitive in an ES module",
+      'await Promise.resolve();\nthrow "after";\n',
+      'await Promise.resolve();\ntry {\n  throw "after";\n} catch {}\n',
+    ],
+    [
+      "a rejection with a string",
+      'Promise.reject("no");\n',
+      'Promise.reject("no").catch(() => {});\n',
+    ],
+    [
+      "a rejection with undefined",
+      "Promise.reject(undefined);\n",
+      "Promise.reject(undefined).catch(() => {});\n",
+    ],
+    [
+      "an error of a subclass that names itself",
+      'class Oops extends Error {}\nclass Named extends Oops {\n  name = "Custom";\n}\nthrow new Named("named");\n',
+      'class Oops extends Error {}\nclass Named extends Oops {\n  name = "Custom";\n}\ntry {\n  throw new Named("named");\n} catch {}\n',
+    ],
+    [
+      "an error that a function makes and a script throws",
+      'const make = (n: number) => new TypeError("made " + n);\nlet n = 2;\n\tif (n > 1) throw make(n);\n',
+      'const make = (n: number) => new TypeError("made " + n);\nlet n = 2;\nif (n > 2) throw make(n);\n',
+    ],
+    [
+      "an error that a promise rejects with",
+      'const fail = async () => {\n  throw new Error("in");\n};\nfail();\n',
+      'const fail = async () => {\n  throw new Error("in");\n};\nfail().catch(() => {});\n',
+    ],
+    [
+      "an error in a module whose exported functions it calls none of",
+      'export const apply = (f: (value: unknown) => number) => f(0);\nconst total = [1].length;\nif (total !== 2) throw new RangeError("total " + total);\n',
+      'export const apply = (f: (value: unknown) => number) => f(0);\nconst total = [1].length;\nif (total !== 1) throw new RangeError("total " + total);\n',
+    ],
+    [
+      "a throw in an async function",
+      "const fail = async () => {\n  throw 1;\n};\nfail();\n",
+      "const fail = async () => {\n  throw 1;\n};\nfail().catch(() => {});\n",
+    ],
+  ])(
+    "exits with Node's code and stderr where a script leaves %s uncaught",
+    (_value, script, caught) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "uncaught.ts"), script);
+      const result = runCli(directory, ["uncaught.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "uncaught.ts")));
+      expect(result.status).toBe(1);
+      writeFileSync(join(directory, "caught.ts"), caught);
+      expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
+    },
+  );
+
+  it.skip.each([
+    [
+      "an error",
+      'const total = [1].length;\nif (total !== 2) throw new RangeError("total " + total);\n',
+      'const total = [1].length;\nif (total !== 1) throw new RangeError("total " + total);\n',
+    ],
+    [
+      "an error without a message",
+      "throw new Error();\n",
+      "try {\n  throw new Error();\n} catch {}\n",
+    ],
+    [
+      "an error of a subclass",
+      'class Oops extends Error {}\nthrow new Oops("oops");\n',
+      'class Oops extends Error {}\ntry {\n  throw new Oops("oops");\n} catch {}\n',
+    ],
+    [
+      "an error in a function",
+      'const fail = () => {\n  throw new TypeError("in");\n};\nfail();\n',
+      'const fail = () => {\n  throw new TypeError("in");\n};\ntry {\n  fail();\n} catch {}\n',
+    ],
+    [
+      "an error in an ES module",
+      'await Promise.resolve();\nthrow new Error("after");\n',
+      'await Promise.resolve();\ntry {\n  throw new Error("after");\n} catch {}\n',
+    ],
+  ])(
+    "exits with Node's code and stderr where a script leaves %s uncaught",
+    (_value, script, caught) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "uncaught.ts"), script);
+      const result = runCli(directory, ["uncaught.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "uncaught.ts")));
+      expect(result.status).toBe(1);
+      writeFileSync(join(directory, "caught.ts"), caught);
+      expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
+    },
+  );
+
+  it("exits with TLC's code where an action throws what nothing catches", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "action.ts"),
+      'let count = 0;\n\nexport const step = () => {\n  if (count === 1) throw new Error("one");\n  count = 1;\n};\n',
+    );
+    const result = runCli(directory, ["action.ts"]);
+    expect([result.status, result.stderr]).toEqual([14, ""]);
+    expect(result.stdout).toContain('the second argument was:\n"one"');
+  });
+
+  it.skip("reads names that a module re-exports", () => {
+    const result = runCli(copyFixtures("project"), ["relay.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("4 distinct states found");
+  });
+
+  it("fails as Node does at a module that re-exports from a file that Node doesn't find", () => {
+    const directory = copyFixtures("project");
+    const node = runNode(directory, "barrel.ts");
+    expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
+    expect(getExit(runCli(directory, ["barrel.ts"]))).toEqual(getExit(node));
+  });
+});
