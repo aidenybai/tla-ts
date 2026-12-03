@@ -6720,7 +6720,8 @@ const writeValue = (
       writeText(writer, "(");
       for (let index = 0; index < pairs.length; index++) {
         if (index > 0) writeText(writer, " @@ ");
-        writeInner(writer, pairs[index][0], isStrict, isNormalized);
+        // TLC's FcnRcdValue#deepNormalize normalizes a function's values but not its keys.
+        writeInner(writer, pairs[index][0], isStrict, false);
         writeText(writer, " :> ");
         writeInner(writer, pairs[index][1], isStrict, isRangeNormalized);
       }
