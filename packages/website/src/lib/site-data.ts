@@ -11,6 +11,8 @@ export interface Source {
 export interface CompiledExample {
   fileName: string;
   typescript: Source;
+  /** A unit test of the example that tries one case, which the tour shows under the code. */
+  test: Source;
   sourceMarks: Mark[];
 }
 

@@ -14,6 +14,7 @@ interface MazeReplay {
 export const useMazeReplay = (
   search: Search | undefined,
   isPaused: boolean,
+  isBugHeld: boolean,
 ): MazeReplay | undefined => {
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [played, setPlayed] = useState(search);
@@ -36,13 +37,14 @@ export const useMazeReplay = (
     };
   }, [search]);
   const states = replay.states;
-  const isDone = isReduced || attempt >= states.length;
+  const count = isBugHeld ? states.filter((state) => !state.isFailing).length : states.length;
+  const isDone = isReduced || attempt >= count;
   useEffect(() => {
     if (isDone || isPaused) return;
     const moves = setInterval(() => setAttempt((current) => current + 1), TRY_MS);
     return () => clearInterval(moves);
   }, [isDone, isPaused]);
-  const triedCount = isDone ? states.length : attempt + 1;
+  const triedCount = isDone ? count : attempt + 1;
   const tried = states.at(triedCount - 1);
   if (tried === undefined) return undefined;
   const isBugShown = isDone && tried.isFailing;

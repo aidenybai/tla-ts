@@ -27,6 +27,13 @@ import type {
 const SITE_DATA = "virtual:site-data";
 const README_URL = new URL("../../README.md", import.meta.url);
 const EXAMPLE_PATHS = ["./src/examples/maze.ts"];
+const EXAMPLE_TEST = `test("the heart is safe", () => {
+  move("up");
+  move("up");
+  move("up");
+  expect(heartIsSafe()).toBe(true);
+});
+// ✓ 1 test passed`;
 const PLAYGROUND_PATHS = [
   "./src/examples/*.{ts,tsx}",
   "../tla-ts/tests/fixtures/typescript/examples/two-phase/*.ts",
@@ -72,6 +79,7 @@ const getExample = (
   return {
     fileName,
     typescript: highlight(innerTypescript, getSourceLanguage(fileName)),
+    test: highlight(EXAMPLE_TEST, "typescript"),
     sourceMarks: compileOnJsTla(innerTypescript, fileName).sourceMarks,
   };
 };
