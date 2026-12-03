@@ -997,6 +997,181 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
+  // Class and object literal definitions.
+  const definePropertyOrThrow = (target: N, key: N, descriptor: NDesc): Result => {
+    const defined = defineOwnProperty(target, key, descriptor);
+    if (defined === ABRUPT) return ABRUPT;
+    return defined === false ? crossing("ThrowTypeError", ["state"], "result", [STATE]) : true;
+  };
+  define("ToPropertyKeyThen", ["result"], "result", (result: Result) => {
+    if (result === ABRUPT) return ABRUPT;
+    const key = toKey(result as N);
+    return key ?? crossing("ToPropertyKey", ["state", "n"], "result", [STATE, result]);
+  });
+  define("MakeMethod", ["state", "n", "n"], "state", (_: unknown, f: N, home: N) => {
+    const id = getId(f);
+    heap().setSlots(
+      id,
+      updateFunction(heap().getSlots(id), ["home"], 0, () => toTla(home)),
+    );
+    return STATE;
+  });
+  // DefineElementOn(home, r, enumerable): a method's or accessor's property on its home.
+  const defineElementOn = (home: N, element: N, isEnumerable: boolean): Result => {
+    const record = toTla(element);
+    const key = fromTla(getFieldOf(record, "key"));
+    if (getType(key) === "private") return element;
+    const kind = getField(record, "kind");
+    const descriptor =
+      kind === "method"
+        ? dataDesc(fromTla(getFieldOf(record, "value")), true, isEnumerable, true)
+        : kind === "getter"
+          ? new NDesc(
+              ABSENT,
+              ABSENT,
+              fromTla(getFieldOf(record, "get")),
+              ABSENT,
+              isEnumerable,
+              true,
+            )
+          : new NDesc(
+              ABSENT,
+              ABSENT,
+              ABSENT,
+              fromTla(getFieldOf(record, "set")),
+              isEnumerable,
+              true,
+            );
+    return definePropertyOrThrow(home, key, descriptor) === ABRUPT ? ABRUPT : element;
+  };
+  define(
+    "DefineElementOn",
+    ["n", "result", "raw"],
+    "result",
+    (home: N, result: Result, isEnumerable: Value) =>
+      result === ABRUPT ? ABRUPT : defineElementOn(home, result as N, isEnumerable === true),
+  );
+  define(
+    "DefineElementsOn",
+    ["state", "n", "raw"],
+    "result",
+    (_: unknown, home: N, elements: Value) => {
+      for (const element of getList(elements)) {
+        if (defineElementOn(home, fromTla(element), false) === ABRUPT) return ABRUPT;
+      }
+      return EMPTY;
+    },
+  );
+  define(
+    "CreateMethodProperty",
+    ["state", "n", "n", "n"],
+    "result",
+    (_: unknown, target: N, key: N, value: N) =>
+      definePropertyOrThrow(target, key, dataDesc(value, true, false, true)),
+  );
+  // MakeConstructor(s, f, writable, prototype).
+  define(
+    "MakeConstructor",
+    ["state", "n", "raw", "n"],
+    "state",
+    (_: unknown, f: N, writable: Value, prototype: N) => {
+      const id = getId(f);
+      heap().setSlots(
+        id,
+        updateFunction(heap().getSlots(id), ["constructor"], 0, () => true),
+      );
+      let made = prototype;
+      if (prototype === EMPTY) {
+        const object = heap().allocObject(
+          intrinsic("ObjectPrototype"),
+          "ordinary",
+          registers.constants.makeNone([true]),
+        );
+        heap().putOwn(object, "constructor", dataDesc(f, writable === true, false, true));
+        made = heap().getRef(object);
+      }
+      heap().putOwn(id, "prototype", dataDesc(made, writable === true, false, false));
+      return STATE;
+    },
+  );
+  define(
+    "AddPrivateMethods",
+    ["state", "n", "raw"],
+    "result",
+    (_: unknown, target: N, methods: Value) =>
+      getList(methods).length === 0
+        ? EMPTY
+        : crossing("AddPrivateMethods", ["state", "n", "raw"], "result", [STATE, target, methods]),
+  );
+  define(
+    "StaticElementsEvaluation",
+    ["state", "n", "raw"],
+    "result",
+    (_: unknown, f: N, elements: Value) =>
+      getList(elements).length === 0
+        ? EMPTY
+        : crossing("StaticElementsEvaluation", ["state", "n", "raw"], "result", [
+            STATE,
+            f,
+            elements,
+          ]),
+  );
+  define(
+    "NewPrivateEnvironment",
+    ["state", "raw", "raw"],
+    "record",
+    (_: unknown, outer: Value, names: Value) => {
+      if (getList(names).length > 0) {
+        return crossing("NewPrivateEnvironment", ["state", "raw", "raw"], "record", [
+          STATE,
+          outer,
+          names,
+        ]);
+      }
+      heap().setField("privateCount", heap().getField("privateCount"));
+      return {
+        env: createRecord([
+          ["outer", outer],
+          ["names", registers.constants.emptyTuple],
+        ]),
+      };
+    },
+  );
+  define("NewDeclarativeEnvironment", ["state", "raw"], "record", (_: unknown, outer: Value) => ({
+    e: new Raw(allocDeclarative(getNumber(outer))),
+  }));
+  define(
+    "CreateImmutableBinding",
+    ["state", "raw", "units", "raw"],
+    "result",
+    (_: unknown, env: Value, name: string, strict: Value) => {
+      const id = getNumber(env);
+      if (!isDeclarative(id)) {
+        return crossing("CreateImmutableBinding", ["state", "raw", "raw", "raw"], "result", [
+          STATE,
+          env,
+          stringToUnits(name),
+          strict,
+        ]);
+      }
+      heap().setBinding(id, name, new NBinding(undefined, false, false, strict === true, false));
+      return EMPTY;
+    },
+  );
+  define(
+    "InitializeBinding",
+    ["state", "raw", "units", "n"],
+    "result",
+    (_: unknown, env: Value, name: string, value: N) =>
+      initializeBinding(getNumber(env), name, value)
+        ? EMPTY
+        : crossing("InitializeBinding", ["state", "raw", "raw", "n"], "result", [
+            STATE,
+            env,
+            stringToUnits(name),
+            value,
+          ]),
+  );
   // O(s, v) and SetO(s, v, o) of a whole record.
   define("O", ["state", "n"], "raw", (_: unknown, value: N) =>
     heap().getObjectRecord(getId(value)),
