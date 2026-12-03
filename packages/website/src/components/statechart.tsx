@@ -8,7 +8,7 @@ import {
 } from "@pierre/icons";
 import { memo, type PointerEvent, type ReactNode } from "react";
 import { cn } from "cn";
-import type { Box, PlacedCell, PlacedLink } from "../../../../skills/tla/layout";
+import type { Box, PlacedCell, PlacedLink } from "@/lib/statechart-layout";
 import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import {
   DOUBLE_CLICK_ZOOM,

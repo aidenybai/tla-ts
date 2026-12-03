@@ -17,7 +17,7 @@ import {
   type Box,
   type PlacedCell,
   type PlacedLink,
-} from "../../../../skills/tla/layout";
+} from "@/lib/statechart-layout";
 import { getSearchChart } from "@/lib/search-chart";
 import type { Search, SearchState } from "@/lib/search";
 
