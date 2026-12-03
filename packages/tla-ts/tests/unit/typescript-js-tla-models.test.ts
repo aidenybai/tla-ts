@@ -1009,6 +1009,27 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       ).toEqual(STOPPED_ASSUMPTION);
     });
 
+    describe("checks a call that only returns where the module declares a variable without a value", () => {
+      const getBody = (undone: string) =>
+        `export let name: "a" | "b" | undefined;\nexport const rename = (value: "a" | "b" | undefined) => {\n  name = value;\n};\nexport const undo = (value: 0 | 1) => {\n  if (${undone} !== value) throw new Error("undone");\n  return value;\n};\n`;
+
+      it("agrees with Node", async () => {
+        expect(getCounts(await innerCheck(getBody("flip(flip(value))")))).toEqual([
+          "success",
+          3,
+          12,
+        ]);
+      });
+
+      it("rejects another result", async () => {
+        const result = await innerCheck(getBody("flip(value)"));
+        expect([...getCounts(result), result.message?.includes("undone")]).toEqual([
+          ...STOPPED_ASSUMPTION,
+          true,
+        ]);
+      });
+    });
+
     it("fails where a call that only returns throws for a value it takes", async () => {
       const result = await innerCheck(
         'export const twice = (value: 0 | 1 | 2) => {\n  if (value === 2) throw new RangeError("two");\n  return flip(flip(value));\n};\n',
