@@ -1,8 +1,7 @@
 import { cn } from "cn";
 
-const OPEN_MS = 350;
 const LINE_GAP_MS = 400;
-const MASCOT = [" ▐▛███▜▌", "▝▜█████▛▘", "  ▘▘ ▝▝"];
+const MASCOT = [".#######.", ".# ### #.", "#########", ".#######.", ".#.#.#.#."];
 const LINES = [
   { kind: "prompt", text: "fix the bug tla-ts found" },
   { kind: "tool", name: "Bash", text: "tla check maze.ts" },
@@ -17,11 +16,16 @@ const LINES = [
 ] as const;
 
 export const AgentSession = () => (
-  <div className="w-full max-w-xl overflow-hidden rounded-xl bg-background p-4 text-left font-mono text-xs/5 shadow-raised sm:text-sm/6">
+  <div className="w-full overflow-hidden rounded-xl bg-background p-4 text-left font-mono text-xs/5 shadow-raised sm:text-sm/6">
     <div className="flex items-center gap-3">
-      <pre aria-hidden className="leading-none text-agent">
-        {MASCOT.join("\n")}
-      </pre>
+      <svg aria-hidden viewBox="0 0 9 5" shapeRendering="crispEdges" className="h-8 fill-agent">
+        {MASCOT.flatMap((row, y) =>
+          [...row].map(
+            (pixel, x) =>
+              pixel === "#" && <rect key={`${x} ${y}`} x={x} y={y} width={1} height={1} />,
+          ),
+        )}
+      </svg>
       <p className="text-muted-foreground">
         <span className="font-semibold text-foreground">Claude Code</span>
         <br />
@@ -32,9 +36,9 @@ export const AgentSession = () => (
       {LINES.map((line, index) => (
         <li
           key={index}
-          style={{ transitionDelay: `${OPEN_MS + index * LINE_GAP_MS}ms` }}
+          style={{ transitionDelay: `${index * LINE_GAP_MS}ms` }}
           className={cn(
-            "flex gap-2 transition-opacity duration-200 ease-out motion-reduce:transition-none starting:opacity-0",
+            "flex gap-2 opacity-0 transition-opacity duration-200 ease-out group-data-settled/panel:opacity-100 motion-reduce:transition-none",
             line.kind === "prompt" && "-mx-2 mb-2 rounded-sm bg-muted px-2 text-foreground",
             (line.kind === "tool" || line.kind === "reply") && "mt-2 text-foreground",
             line.kind === "result" && "pl-4 text-muted-foreground",

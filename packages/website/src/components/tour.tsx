@@ -31,6 +31,11 @@ const EDGE_PX = 12;
 const WRITE_DELAY_MS = 150;
 const INK_POINTS = 48;
 const DRAW_MS = 560;
+const GENIE_MS = 520;
+const GENIE_STRIPS = 40;
+const GENIE_FRAMES = 24;
+const GENIE_MOUTH_PX = 36;
+const GENIE_MOUTH_BOTTOM_PX = 44;
 const ARROW = "M42,30C28,33 13,25 10,4L3,14L10,4L19,11";
 const LETTER_MS = 26;
 
@@ -294,26 +299,108 @@ const TourCallout = (props: CalloutProps) => {
   );
 };
 
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+
+const smooth = (value: number) => value * value * (3 - 2 * value);
+
+const playGenie = (stage: HTMLElement, panel: HTMLElement, isOpening: boolean) => {
+  const stageBox = stage.getBoundingClientRect();
+  const box = panel.getBoundingClientRect();
+  const left = box.left - stageBox.left;
+  const top = box.top - stageBox.top;
+  const mouthTop = stageBox.height - GENIE_MOUTH_BOTTOM_PX;
+  const travel = mouthTop - top;
+  const stripHeight = box.height / GENIE_STRIPS;
+  const ghost = document.createElement("div");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.className =
+    "pointer-events-none absolute inset-x-0 top-0 overflow-hidden [&_*]:transition-none!";
+  ghost.style.height = `${mouthTop}px`;
+  const finished = Array.from({ length: GENIE_STRIPS }, (_strip, index) => {
+    const strip = document.createElement("div");
+    strip.className = "absolute origin-top-left overflow-hidden";
+    strip.style.left = `${left}px`;
+    strip.style.top = `${top + index * stripHeight}px`;
+    strip.style.width = `${box.width}px`;
+    strip.style.height = `${stripHeight + 1}px`;
+    const copy = panel.cloneNode(true);
+    if (copy instanceof HTMLElement) {
+      copy.style.visibility = "visible";
+      copy.style.width = `${box.width}px`;
+      copy.style.translate = `0 ${-index * stripHeight}px`;
+    }
+    strip.append(copy);
+    ghost.append(strip);
+    return strip.animate(
+      Array.from({ length: GENIE_FRAMES }, (_frame, frame) => {
+        const time = frame / (GENIE_FRAMES - 1);
+        const progress = isOpening ? 1 - smooth(time) : smooth(time);
+        const slide = smooth(clamp((progress - 0.2) / 0.8)) * travel;
+        const depth = clamp(((index + 0.5) * stripHeight + slide) / travel);
+        const pinch = smooth(clamp(progress / 0.45)) * smooth(depth);
+        const width = box.width + (GENIE_MOUTH_PX - box.width) * pinch;
+        const shift = (stageBox.width / 2 - GENIE_MOUTH_PX / 2 - left) * pinch;
+        return { transform: `translate(${shift}px, ${slide}px) scaleX(${width / box.width})` };
+      }),
+      { duration: GENIE_MS, fill: "both" },
+    ).finished;
+  });
+  stage.append(ghost);
+  return { ghost, finished: Promise.all(finished) };
+};
+
 interface PanelProps {
   isOpen: boolean;
   children: ReactNode;
 }
 
 const TourPanel = (props: PanelProps) => {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [hasOpened, setHasOpened] = useState(false);
-  if (props.isOpen && !hasOpened) setHasOpened(true);
+  const [isSettled, setIsSettled] = useState(false);
+  const isOpen = props.isOpen;
+  if (isOpen && !hasOpened) setHasOpened(true);
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const panel = panelRef.current;
+    if (!stage || !panel) return;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      panel.style.visibility = isOpen ? "visible" : "hidden";
+      setIsSettled(isOpen);
+      return;
+    }
+    const genie = playGenie(stage, panel, isOpen);
+    panel.style.visibility = "hidden";
+    let isLive = true;
+    void genie.finished.then(() => {
+      if (!isLive) return;
+      genie.ghost.remove();
+      if (isOpen) panel.style.visibility = "visible";
+      setIsSettled(isOpen);
+    });
+    return () => {
+      isLive = false;
+      genie.ghost.remove();
+    };
+  }, [isOpen, hasOpened]);
   if (!hasOpened) return null;
   return (
     <div
-      inert={!props.isOpen}
+      ref={stageRef}
+      inert={!isOpen}
       className={cn(
-        "absolute inset-0 grid origin-bottom place-items-center px-6",
-        props.isOpen
-          ? "pointer-events-auto motion-safe:animate-genie-in"
-          : "opacity-0 motion-safe:animate-genie-out",
+        "absolute inset-0 grid place-items-center px-6",
+        isOpen && "pointer-events-auto",
       )}
     >
-      {props.children}
+      <div
+        ref={panelRef}
+        data-settled={isSettled ? "" : undefined}
+        className="group/panel w-full max-w-xl"
+      >
+        {props.children}
+      </div>
     </div>
   );
 };
@@ -509,7 +596,7 @@ export const Tour = (props: TourProps) => {
           className={cn(
             "transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0",
             shown.step !== props.step && "opacity-0",
-            shown.step === props.step && props.steps[shown.step].place === "center" && "delay-300",
+            shown.step === props.step && props.steps[shown.step].place === "center" && "delay-500",
           )}
         >
           <TourCallout
