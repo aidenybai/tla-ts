@@ -219,7 +219,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["caught.ts"]);
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
-        "tla-ts calls no apply: its parameter f takes values it can't list: unknown isn't finite: ",
+        "tla-ts calls no apply: its parameter f takes values it can't list: (value: unknown) => number isn't finite: a callback's table takes only primitives as its first argument",
       );
       expect(result.stdout).toContain(
         "tla-ts can't check any export of caught.ts: it calls no function that it exports, for the reasons above\nFinished in ",

@@ -115,7 +115,7 @@ describe("the CLI with TypeScript files", () => {
         { cwd: directory, encoding: "utf8" },
       );
       expect(node.stderr).toContain("Error: measure largelarge");
-      const result = runCli(directory, ["measure.ts"]);
+      const result = runCli(directory, ["-strictThrows", "measure.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain('"measure largelarge"');
     });
@@ -285,11 +285,11 @@ describe("the CLI with TypeScript files", () => {
     it("counts the exports that it calls where it calls some", () => {
       const result = check(
         "partial.ts",
-        "export const flip = (flag: boolean) => !flag;\nexport const keep = (value: unknown) => value;\n",
+        "export const flip = (flag: boolean) => !flag;\nexport const keep = (value: never) => value;\n",
       );
       expect(getExit(result)).toEqual([0, ""]);
       expect(result.stdout).toContain(
-        "tla-ts calls no keep: its parameter value is unknown, whose values tla-ts can't list\n",
+        "tla-ts calls no keep: its parameter value takes values it can't list: never isn't finite",
       );
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
       expect(result.stdout).toContain(
