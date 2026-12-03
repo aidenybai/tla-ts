@@ -1747,6 +1747,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     (context: NativeValue, _loop: Value, value: NativeValue, result: Result) =>
       result === ABRUPT ? ABRUPT : iterate(context, value),
   );
+  define(
+    "LoopFrom",
+    ["state", "n", "raw", "n", "raw"],
+    "result",
+    (_state: unknown, context: NativeValue, loop: Value, value: NativeValue, count: Value) =>
+      count === 0
+        ? runLoop(natives, context, loop, value)
+        : crossing("LoopFrom", ["state", "n", "raw", "n", "raw"], "result", [
+            STATE,
+            context,
+            loop,
+            value,
+            count,
+          ]),
+  );
   define("ResultThen", ["n", "result"], "result", (value: NativeValue, result: Result) =>
     result === ABRUPT ? ABRUPT : value,
   );

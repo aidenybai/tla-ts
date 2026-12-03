@@ -688,3 +688,30 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(846), "off")));
   });
 });
+
+describe("runs a function's while loop natively", () => {
+  // The djb2 hash of Effect's Hash.string, whose while loop LoopFrom starts.
+  const getSource = (expected: number) =>
+    `const hashString = (text: string) => {
+  let hash = 5381;
+  let index = text.length;
+  while (index) hash = (hash * 33) ^ text.charCodeAt(--index);
+  return hash >>> 0;
+};
+const seed = hashString("effect");
+export const step = (n: 0 | 1) => {
+  const hash = hashString("ab" + n) % 1000;
+  if (hash !== ${expected} + n) throw new Error("wrong: " + hash + " " + seed);
+  return hash;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(726), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.crossings.filter((entry) => entry[0].endsWith("@ProgramCode"))).toEqual([]);
+    expect(getCrossed(native, ["LoopFrom"])).toEqual([]);
+    expect(native.message).toContain("wrong: 751");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(726), "off")));
+  });
+});
