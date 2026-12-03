@@ -10,6 +10,7 @@ import {
   getCommonJsExports,
   getCommonJsFunctions,
   getFunction,
+  hasExports,
   isPlain,
   skipCasts,
 } from "../context";
@@ -19,6 +20,11 @@ import type { ProgramSystem } from "../system";
 
 export interface StateVariable {
   name: string;
+}
+
+export interface ExportCounts {
+  called: number;
+  functions: number;
 }
 
 interface Declared {
@@ -1876,6 +1882,9 @@ export const frameModel = (
   ].join("\n");
   return {
     isScript: called.length === 0,
+    exportCounts: hasExports(sourceFile)
+      ? { called: called.length, functions: exported.length }
+      : undefined,
     isAugmented: program.isAugmented,
     text,
     source: parseModule(text),

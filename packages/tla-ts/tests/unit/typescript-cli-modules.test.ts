@@ -730,7 +730,9 @@ describe("the CLI with TypeScript files", () => {
     ]);
     writeFileSync(join(directory, "a.cts"), getCode("exports.value"));
     expect(runNode(directory, "a.cts").status).toBe(0);
-    expect(getExit(runCli(directory, ["a.cts"]))).toEqual([0, ""]);
+    const result = runCli(directory, ["a.cts"]);
+    expect(getExit(result)).toEqual([75, ""]);
+    expect(result.stdout).toContain("tla-ts can't check any export of a.cts: ");
   });
 
   it("names an import of TypeScript by its own path where it stops in its code", () => {

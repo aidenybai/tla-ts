@@ -218,10 +218,14 @@ describe("the CLI with TypeScript files", () => {
       );
       expect(runNode(directory, "options.ts").status).toBe(0);
       const result = runCli(directory, ["options.ts"]);
-      expect(result.status).toBe(0);
+      expect(result.status).toBe(75);
       expect(result.stdout).toMatch(
         /tla-ts calls no pick: its parameter options takes values it can't list: .* isn't finite: it has more than 1000000 values, which TLC lists at most/,
       );
+      expect(result.stdout).toContain(
+        "tla-ts can't check any export of options.ts: it calls no function that it exports, for the reasons above\n",
+      );
+      expect(result.stdout).not.toContain("No error has been found");
     });
 
     it("notes an export whose records' TLA+ is too long to write", () => {
@@ -232,7 +236,7 @@ describe("the CLI with TypeScript files", () => {
       );
       expect(runNode(directory, "flags.ts").status).toBe(0);
       const result = runCli(directory, ["flags.ts"]);
-      expect(result.status).toBe(0);
+      expect(result.status).toBe(75);
       expect(result.stdout).toContain("records' TLA+ would run past 1,000,000 characters");
     });
 
@@ -245,6 +249,62 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["options.ts"]);
       expect(result.status).not.toBe(0);
       expect(result.stdout).toContain('the second argument was:\n"pick f0,f1"');
+    });
+  });
+
+  describe("says what a check of a module's exports leaves unchecked", () => {
+    const check = (file: string, source: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), source);
+      expect(runNode(directory, file).status).toBe(0);
+      return runCli(directory, [file]);
+    };
+
+    it("checks no export of a module that exports no function by name", () => {
+      const result = check(
+        "kinds.ts",
+        'export type Kind = "a" | "b";\nexport declare const brand: unique symbol;\nconst label = (kind: Kind) => kind;\nexport default label;\n',
+      );
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "\ntla-ts can't check any export of kinds.ts: it calls only the functions that a module exports by name, and kinds.ts exports none\nFinished in ",
+      );
+      expect(result.stdout).not.toContain("No error has been found");
+    });
+
+    it("checks a script that exports nothing as Node runs it", () => {
+      const result = check(
+        "script.ts",
+        'export {};\nconst label = (kind: "a") => kind;\nlabel("a");\n',
+      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.stdout).not.toContain("tla-ts can't check");
+    });
+
+    it("counts the exports that it calls where it calls some", () => {
+      const result = check(
+        "partial.ts",
+        "export const flip = (flag: boolean) => !flag;\nexport const keep = (value: unknown) => value;\n",
+      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no keep: its parameter value is unknown, whose values tla-ts can't list\n",
+      );
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.stdout).toContain(
+        "\ntla-ts checks 1 of the 2 functions that partial.ts exports: the lines above say why it calls none of the others\nFinished in ",
+      );
+    });
+
+    it("counts nothing where it calls every export", () => {
+      const result = check(
+        "whole.ts",
+        "export const flip = (flag: boolean) => !flag;\nexport const same = (flag: boolean) => flag;\n",
+      );
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).not.toContain("tla-ts checks ");
+      expect(result.stdout).not.toContain("tla-ts calls no ");
     });
   });
 

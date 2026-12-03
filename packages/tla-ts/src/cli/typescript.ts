@@ -31,6 +31,7 @@ import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { ExportCounts } from "../typescript/spec/frame";
 
 export interface CompiledInput {
   path: string;
@@ -41,6 +42,7 @@ export interface CompiledInput {
   preparedModules: PreparedModule[];
   isScript: boolean;
   notes: string[];
+  exportCounts?: ExportCounts;
   frame?: string;
   base?: CheckBase;
   strings?: readonly string[];
@@ -306,7 +308,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { compileModelToJsTla } = await import("../typescript/spec/model");
-  const { isScript } = await import("../typescript/context");
+  const { hasExports, isScript } = await import("../typescript/context");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const { getJsxText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
@@ -417,6 +419,12 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
+    exportCounts:
+      model === undefined
+        ? hasExports(sourceFile)
+          ? { called: 0, functions: 0 }
+          : undefined
+        : model.exportCounts,
     frame: model?.isScript === false ? model.frame : undefined,
   };
 };
@@ -523,6 +531,7 @@ interface SharedFile {
   ownModule: string | undefined;
   isScript: boolean;
   notes: string[];
+  exportCounts: ExportCounts | undefined;
   frame?: string;
 }
 
@@ -620,6 +629,7 @@ export const compileSharedProgram = async (
           ownModule: SHARED_SCRIPT,
           isScript: true,
           notes: plan.notes,
+          exportCounts: plan.exportCounts,
         };
       }
       const target = fileSystem.realpathSync(path);
@@ -641,6 +651,7 @@ export const compileSharedProgram = async (
         ownModule: model.loadModule("ProgramModel"),
         isScript: false,
         notes: model.notes,
+        exportCounts: model.exportCounts,
         frame: model.frame,
       };
     });
@@ -768,6 +779,7 @@ export const compileSharedFiles = async (
             preparedModules,
             isScript: file.isScript,
             notes: file.notes,
+            exportCounts: file.exportCounts,
             frame: file.frame,
           },
     );

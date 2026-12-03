@@ -60,7 +60,7 @@ describe("the CLI with TypeScript files", () => {
       "a .js entry whose syntax makes it a module",
       "main.js",
       (expected: number) =>
-        `export const two = await Promise.resolve(2);\nif (two !== ${expected}) throw new Error("two " + two);\n`,
+        `export {};\nconst two = await Promise.resolve(2);\nif (two !== ${expected}) throw new Error("two " + two);\n`,
     ],
     [
       "a .js entry in a package of modules",
@@ -370,7 +370,9 @@ describe("the CLI with TypeScript files", () => {
         .map((check) =>
           check.includes("Model checking completed. No error has been found.")
             ? "pass"
-            : (/^Error: .*$/m.exec(check)?.[0] ?? check),
+            : check.includes(`tla-ts can't check any export of ${check.split("\n")[0]}: `)
+              ? "uncalled"
+              : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
 
     it("agrees with Node", () => {
@@ -382,8 +384,8 @@ describe("the CLI with TypeScript files", () => {
     });
 
     it.each([
-      ["runs", "", ["pass", "pass", "pass"]],
-      ["throws", 'if (seen === 3) throw new Error("shared");\n', ["pass", "fail", "pass"]],
+      ["runs", "", ["pass", "pass", "uncalled"]],
+      ["throws", 'if (seen === 3) throw new Error("shared");\n', ["pass", "fail", "uncalled"]],
     ])(
       "checks a module without calls where the shared program %s",
       (_kind, line, expected) => {
@@ -394,7 +396,9 @@ describe("the CLI with TypeScript files", () => {
         );
         const result = runCli(directory, ["-shared", "first.ts", "second.ts", "third.ts"]);
         expect(
-          getChecks(result.stdout).map((check) => (check === "pass" ? check : "fail")),
+          getChecks(result.stdout).map((check) =>
+            check === "pass" || check === "uncalled" ? check : "fail",
+          ),
         ).toEqual(expected);
       },
       120_000,
@@ -458,7 +462,9 @@ describe("the CLI with TypeScript files", () => {
         .map((check) =>
           check.includes("Model checking completed. No error has been found.")
             ? "pass"
-            : (/^Error: .*$/m.exec(check)?.[0] ?? check),
+            : check.includes(`tla-ts can't check any export of ${check.split("\n")[0]}: `)
+              ? "uncalled"
+              : (/^Error: .*$/m.exec(check)?.[0] ?? check),
         );
     const getAugmented = (output: string) =>
       [

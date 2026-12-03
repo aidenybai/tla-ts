@@ -225,6 +225,23 @@ const isTypedCallable = (declaration: ts.VariableDeclaration) => {
   );
 };
 
+export const hasExports = (sourceFile: ts.SourceFile) =>
+  getCommonJsExports(sourceFile).size > 0 ||
+  getCommonJsFunctions(sourceFile).length > 0 ||
+  findUnnamedCommonJsExport(sourceFile) !== undefined ||
+  sourceFile.statements.some(
+    (statement) =>
+      ts.isExportAssignment(statement) ||
+      (ts.isExportDeclaration(statement) &&
+        (statement.exportClause === undefined ||
+          !ts.isNamedExports(statement.exportClause) ||
+          statement.exportClause.elements.length > 0)) ||
+      (ts.canHaveModifiers(statement) &&
+        (ts.getModifiers(statement) ?? []).some(
+          (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
+        )),
+  );
+
 export const isScript = (sourceFile: ts.SourceFile) =>
   getCommonJsExports(sourceFile).size === 0 &&
   getCommonJsFunctions(sourceFile).length === 0 &&

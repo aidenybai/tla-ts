@@ -10,7 +10,7 @@ import { getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { frameModel, type StateVariable } from "./frame";
+import { frameModel, type ExportCounts, type StateVariable } from "./frame";
 import { foldNames } from "./library";
 import type { JsTlaRuntime } from "./prepare";
 import { getModuleFormat } from "./resolve";
@@ -20,6 +20,7 @@ export interface JsTlaModel extends JsTlaSpec {
   isScript: false;
   variables: StateVariable[];
   notes: string[];
+  exportCounts: ExportCounts | undefined;
   frame: string;
 }
 
@@ -28,6 +29,7 @@ const ENDLESS_STEPS = 20;
 export interface JsTlaScript {
   isScript: true;
   notes: string[];
+  exportCounts: ExportCounts | undefined;
   isAugmented: boolean;
 }
 
@@ -500,7 +502,12 @@ export const planModel = (
   }
   const today = frameModel(source, fileName, library, runtime.names, setBound, LOCAL_NAMES, system);
   if (today.isScript) {
-    return { isScript: true, notes: today.notes, isAugmented: today.isAugmented };
+    return {
+      isScript: true,
+      notes: today.notes,
+      exportCounts: today.exportCounts,
+      isAugmented: today.isAugmented,
+    };
   }
   const module = today.source;
   const config = parseConfig(today.config);
@@ -1980,6 +1987,7 @@ export const planModel = (
       isScript: false,
       variables: today.variables,
       notes,
+      exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
     };
   };

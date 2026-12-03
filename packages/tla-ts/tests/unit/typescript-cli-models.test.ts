@@ -181,11 +181,6 @@ describe("the CLI with TypeScript files", () => {
       'const fail = async () => {\n  throw new Error("in");\n};\nfail().catch(() => {});\n',
     ],
     [
-      "an error in a module whose exported functions it calls none of",
-      'export const apply = (f: (value: unknown) => number) => f(0);\nconst total = [1].length;\nif (total !== 2) throw new RangeError("total " + total);\n',
-      'export const apply = (f: (value: unknown) => number) => f(0);\nconst total = [1].length;\nif (total !== 1) throw new RangeError("total " + total);\n',
-    ],
-    [
       "a throw in an async function",
       "const fail = async () => {\n  throw 1;\n};\nfail();\n",
       "const fail = async () => {\n  throw 1;\n};\nfail().catch(() => {});\n",
@@ -202,6 +197,34 @@ describe("the CLI with TypeScript files", () => {
       expect(getExit(runCli(directory, ["caught.ts"]))).toEqual([0, ""]);
     },
   );
+
+  describe("checks no export of a module whose exported functions it calls none of", () => {
+    const getModule = (expected: number) =>
+      `export const apply = (f: (value: unknown) => number) => f(0);\nconst total = [1].length;\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
+
+    it("exits with Node's code and stderr where the module throws", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "uncaught.ts"), getModule(2));
+      const result = runCli(directory, ["uncaught.ts"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "uncaught.ts")));
+      expect(result.status).toBe(1);
+    });
+
+    it("says that it checks no export where Node runs the module", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "caught.ts"), getModule(1));
+      expect(runNode(directory, "caught.ts").status).toBe(0);
+      const result = runCli(directory, ["caught.ts"]);
+      expect(getExit(result)).toEqual([75, ""]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no apply: its parameter f takes values it can't list: unknown isn't finite: ",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts can't check any export of caught.ts: it calls no function that it exports, for the reasons above\nFinished in ",
+      );
+      expect(result.stdout).not.toContain("No error has been found");
+    });
+  });
 
   it.skip.each([
     [
