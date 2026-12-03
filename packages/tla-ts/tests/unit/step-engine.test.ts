@@ -1,0 +1,194 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { Worker } from "node:worker_threads";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+
+interface EngineResult {
+  status: string;
+  distinct: number;
+  generated: number;
+  message: string | undefined;
+  // How many calls the step engine ran natively, and why the others ran in JS.tla.
+  calls: number;
+  fallbacks: [string, number][];
+  // The operators that ran in JS.tla from native code, by how many times.
+  crossings: [string, number][];
+}
+
+// JS.tla's evaluation nests deeper than a test's stack, so checks run on one worker with a
+// 256 MB stack, which prepares JS.tla's runtime once for them all.
+const worker = new Worker(
+  `const { register } = require("node:module");
+  const { parentPort, workerData } = require("node:worker_threads");
+  // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
+  register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
+    next(specifier, context).catch((error) => (specifier.startsWith(".") ? next(specifier + ".ts", context).catch(() => next(specifier + "/index.ts", context)) : Promise.reject(error)));\`));
+  const loading = Promise.all([
+    import(workerData.source + "/parallel.ts"),
+    import(workerData.source + "/typescript/spec/model.ts"),
+    import(workerData.source + "/typescript/spec/prepare.ts"),
+    import(workerData.source + "/step-engine/index.ts"),
+  ]).then(([parallel, model, prepare, engine]) => ({
+    check: parallel.check,
+    compileModelToJsTla: model.compileModelToJsTla,
+    runtime: prepare.prepareRuntime(workerData.directory),
+    engine,
+  }));
+  loading.then(() => parentPort.postMessage({ id: -1 }));
+  parentPort.on("message", async (spec) => {
+    const loaded = await loading;
+    try {
+      const compiled = loaded.compileModelToJsTla(spec.source, "spec.ts", loaded.runtime, undefined, true);
+      const counts = loaded.engine.getStepEngineCounts();
+      counts.calls = 0;
+      counts.fallbacks.clear();
+      counts.crossings.clear();
+      loaded.engine.setStepEngineMode(spec.mode);
+      const result = await loaded.check({ ...compiled, workers: 1, onPrint: () => {} });
+      loaded.engine.setStepEngineMode("off");
+      parentPort.postMessage({
+        id: spec.id,
+        status: result.status,
+        distinct: result.distinctStates,
+        generated: result.generatedStates,
+        message: result.failure?.message ?? result.violation?.message,
+        calls: counts.calls,
+        fallbacks: [...counts.fallbacks],
+        crossings: [...counts.crossings],
+      });
+    } catch (error) {
+      loaded.engine.setStepEngineMode("off");
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, calls: 0, fallbacks: [], crossings: [] });
+    }
+  });`,
+  {
+    eval: true,
+    workerData: {
+      source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+      directory: join(import.meta.dirname, "../../ecmascript"),
+    },
+    resourceLimits: { stackSizeMb: 256 },
+  },
+);
+worker.unref();
+afterAll(() => worker.terminate());
+
+const pending: ((result: EngineResult) => void)[] = [];
+const ready = new Promise((resolve) => {
+  worker.on("message", (result: EngineResult & { id: number }) =>
+    result.id === -1 ? resolve(undefined) : pending[result.id](result),
+  );
+});
+// The worker prepares the runtime before the first check, which takes longer than a check.
+beforeAll(() => ready, 60_000);
+
+const checkModel = (source: string, mode: "off" | "on" | "differential") =>
+  new Promise<EngineResult>((resolve) => {
+    worker.postMessage({ id: pending.length, source, mode });
+    pending.push(resolve);
+  });
+
+const getCounts = (result: EngineResult) => [
+  result.status,
+  result.distinct,
+  result.generated,
+  result.message,
+];
+
+describe("runs a model's calls of program code natively", () => {
+  // Closures, objects, property reads and writes, nested calls, and a counter the steps change.
+  const getSource = (most: number) =>
+    `let count = 0;
+const make = (value: number) => ({ value, next: () => make(value + 1) });
+export const tick = (n: 0 | 1) => {
+  const item = make(count + n).next();
+  if (item.value > ${most}) throw new Error("too far: " + item.value);
+  count = item.value;
+  return count;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(3), "differential");
+    expect(native.calls).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+    expect(getCounts(await checkModel(getSource(3), "on"))).toEqual(getCounts(native));
+  });
+
+  it("stops where a call throws, as JS.tla does", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(native.calls).toBeGreaterThan(0);
+    expect(native.status).toBe("error");
+    expect(native.message).toContain("too far: 3");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("runs a loop's iterations natively", () => {
+  const getSource = (most: number) =>
+    `const items = [1, 2, 3];
+let total = 0;
+for (const item of items) total += item;
+export const sum = (n: 0 | 1) => {
+  let count = 0;
+  for (let index = 0; index < 3; index++) count += index;
+  for (const key in { a: 1, b: 2 }) count += key.length;
+  while (count < ${most}) count++;
+  if (count > 5) throw new Error("too many: " + count);
+  return count + total + n;
+};
+`;
+
+  it("agrees with JS.tla without running a loop in it", async () => {
+    const native = await checkModel(getSource(5), "differential");
+    expect(native.crossings.filter((entry) => entry[0].startsWith("Loop"))).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+
+  it("stops where a loop counts too far, as JS.tla does", async () => {
+    const native = await checkModel(getSource(6), "differential");
+    expect(native.message).toContain("too many: 6");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
+  });
+});
+
+describe("reads and writes properties as JS.tla does", () => {
+  // Prototype chains, an accessor, a property written on a frozen object, and a class with a
+  // getter, each through the engine's own [[Get]], [[Set]] and [[DefineOwnProperty]].
+  const getSource = (expected: number) =>
+    `const base = { shared: 1, get doubled() { return this.shared * 2; } };
+const frozen = Object.freeze({ fixed: 1 });
+class Counter {
+  count = 0;
+  get next() { return this.count + 1; }
+}
+export const step = (n: 0 | 1) => {
+  const child = Object.create(base);
+  child.own = n;
+  child.shared = child.shared + n;
+  const counter = new Counter();
+  counter.count = child.doubled;
+  let isRefused = false;
+  try {
+    (frozen as { fixed: number }).fixed = 2;
+  } catch {
+    isRefused = true;
+  }
+  if (counter.next + (isRefused ? 1 : 0) !== ${expected} + 2 * n) throw new Error("wrong: " + counter.next);
+  return counter.next;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(4), "differential");
+    expect(native.calls).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(5), "differential");
+    expect(native.message).toContain("wrong: 3");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+});

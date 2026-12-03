@@ -357,11 +357,18 @@ export const getPageHash = (page: CanonicalPage) => {
 const isPageHashReady = (page: CanonicalPage) =>
   page.hash !== UNREADY_HASH && page.hash !== UNFINGERPRINTABLE_HASH;
 
-const writePageRecord = (page: CanonicalPage, slot: number, record: Value) => {
+const writePageRecord = (page: CanonicalPage, slot: number, record: Value) =>
+  writePageRecords(page, [slot], [record]);
+
+// A page with records written at slots, as EXCEPTs that write one at a time leave it.
+export const writePageRecords = (page: CanonicalPage, slots: number[], values: Value[]) => {
   const writtenSlots = page.writtenSlots?.slice() ?? new Int32Array(PAGE_SIZE / 32);
-  writtenSlots[slot >> 5] |= 1 << (slot & 31);
   const records = page.records.slice();
-  records[slot] = record;
+  for (let index = 0; index < slots.length; index++) {
+    const slot = slots[index];
+    writtenSlots[slot >> 5] |= 1 << (slot & 31);
+    records[slot] = values[index];
+  }
   const written = new CanonicalPage(
     page.edges,
     page.locations,
@@ -5685,6 +5692,10 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
       )
     : undefined;
 };
+
+// The position of a key in a function's domain, or -1 where the domain lacks it.
+export const findKeyPosition = (functionValue: FunctionValue, argument: Value) =>
+  findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
 
 export const getKeyPosition = (functionValue: FunctionValue, argument: Value) => {
   const position = findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
