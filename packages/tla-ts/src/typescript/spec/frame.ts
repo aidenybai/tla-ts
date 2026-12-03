@@ -67,7 +67,13 @@ interface Constructor {
   path: readonly string[];
   module?: ReachedModule;
   isNew: boolean;
-  parameters: { name: string; type: ts.Type; node: ts.TypeNode | undefined; isRest: boolean }[];
+  parameters: {
+    name: string;
+    type: ts.Type;
+    node: ts.TypeNode | undefined;
+    isRest: boolean;
+    isOptional: boolean;
+  }[];
   returned: ts.Type;
   typeParameters: readonly ts.Type[];
 }
@@ -986,6 +992,7 @@ export const frameModel = (
           type: checker.getTypeOfSymbol(parameter),
           node: node?.type,
           isRest: node?.dotDotDotToken !== undefined,
+          isOptional: node !== undefined && checker.isOptionalParameter(node),
         };
       }),
       returned: signature.getReturnType(),
@@ -1020,6 +1027,7 @@ export const frameModel = (
                   type: parameter.type,
                   node: parameter.node.type,
                   isRest: parameter.node.dotDotDotToken !== undefined,
+                  isOptional: checker.isOptionalParameter(parameter.node),
                 })),
                 returned,
                 typeParameters: signature?.getTypeParameters() ?? [],
@@ -1192,35 +1200,53 @@ export const frameModel = (
     const getParts = (group: readonly Constructor[]) =>
       group.flatMap((constructor) => {
         const instantiation = getInstantiation(constructor, type);
-        if (
-          instantiation === undefined ||
-          !constructor.path.every((part) => isFieldName(part)) ||
-          constructor.parameters.some(
-            (parameter) => parameter.isRest || parameter.type.flags & ts.TypeFlags.Never,
-          )
-        ) {
+        if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
           return [];
         }
         const previous = new Map(
           [...instantiation.keys()].map((key) => [key, substitutions.get(key)] as const),
         );
         for (const entry of instantiation) substitutions.set(entry[0], entry[1]);
-        const taken = [...assumed];
-        constructing.push(type);
-        const domains = findDomains(
-          constructor.parameters.map((parameter) => parameter.type),
-          [...outer, type],
-          constructor.parameters.map((parameter) => parameter.node),
-        );
-        constructing.pop();
+        const getCalled = (count: number): { constructor: Constructor; domains: Domain[] }[] => {
+          const parameters = constructor.parameters.slice(0, count);
+          const last = parameters.at(-1);
+          const getShorter = () =>
+            last !== undefined && (last.isOptional || last.isRest) ? getCalled(count - 1) : [];
+          if (
+            parameters.some(
+              (parameter) => parameter.isRest || parameter.type.flags & ts.TypeFlags.Never,
+            )
+          ) {
+            return getShorter();
+          }
+          const taken = [...assumed];
+          constructing.push(type);
+          const domains = findDomains(
+            parameters.map((parameter) => parameter.type),
+            [...outer, type],
+            parameters.map((parameter) => parameter.node),
+          );
+          constructing.pop();
+          const shorter =
+            Array.isArray(domains) &&
+            domains.reduce((product, domain) => product * domain.size, 1) > setBound
+              ? getShorter()
+              : [];
+          if (Array.isArray(domains)) {
+            return shorter.length > 0
+              ? shorter
+              : [{ constructor: { ...constructor, parameters }, domains }];
+          }
+          assumed.clear();
+          for (const entry of taken) assumed.add(entry);
+          return getShorter();
+        };
+        const called = getCalled(constructor.parameters.length);
         for (const entry of previous) {
           if (entry[1] === undefined) substitutions.delete(entry[0]);
           else substitutions.set(entry[0], entry[1]);
         }
-        if (Array.isArray(domains)) return [{ constructor, domains }];
-        assumed.clear();
-        for (const entry of taken) assumed.add(entry);
-        return [];
+        return called;
       });
     const parts = constructorGroups.reduce<ReturnType<typeof getParts>>(
       (found, group) => (found.length > 0 ? found : getParts(group.get(symbol) ?? [])),

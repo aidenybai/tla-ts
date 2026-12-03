@@ -1025,6 +1025,51 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("constructs a value with a call that leaves out an optional parameter whose values tla-ts can't list", () => {
+    const writeModules = (read: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        "export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1, made?: Date): Box => ({ size, read: () => (made === undefined ? size : 0) });\n",
+      );
+      writeFileSync(
+        join(directory, "measure.ts"),
+        `import { makeBox, type Box } from "./box.ts";\nexport const empty = makeBox(0);\nexport const measure = (box: Box) => ${read}[box.read()].toFixed();\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { makeBox } from "./box.ts";
+          import { measure } from "./measure.ts";
+          for (const size of [0, 1]) { try { console.log(measure(makeBox(size))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("[10, 20]");
+      expect(runInNode(directory)).toBe("10\n20\n");
+      const result = runCli(directory, ["measure.ts"]);
+      expect(result.stdout).toContain("tla-ts calls measure with Box := makeBox(size)");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules("[10]");
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      expect(runInNode(directory)).toBe(`10\n${fault}\n`);
+      const result = runCli(directory, ["measure.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks no deadlock of a module, whose exports can always be called again", () => {
     const getModel = (read: string) =>
       `const cache = new Map<string, number>();\nexport const measure = (text: "a" | "b") => {\n  const cached = cache.get(text);\n  if (cached !== undefined) return cached${read};\n  cache.set(text, text.length);\n  return text.length;\n};\n`;
