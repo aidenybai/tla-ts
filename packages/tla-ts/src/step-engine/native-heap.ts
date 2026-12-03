@@ -451,6 +451,21 @@ export class NativeHeap {
     return id;
   }
 
+  // Alloc(s, o) of a whole record: the next id, its row the record's.
+  allocRecord(record: Value) {
+    if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
+    const id = this.allocObject(
+      fromTla(getFieldOf(record, "proto")),
+      getFieldOf(record, "class") as string,
+      getFieldOf(record, "slots"),
+    );
+    this.ext[id] = getFieldOf(record, "ext") === true;
+    this.privs[id] = getFieldOf(record, "privs");
+    this.propsTla[id] = getFieldOf(record, "props");
+    this.keysTla[id] = getFieldOf(record, "keys");
+    return id;
+  }
+
   // Environments.
 
   private faultEnvironment(id: number) {

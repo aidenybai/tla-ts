@@ -1080,22 +1080,22 @@ export const createNativePorts = (program: Program): NativePorts => {
       return { v: heap().getRef(id) };
     },
   );
+  // FunctionNameUnits(s, name).
+  const getFunctionName = (name: N) => {
+    if (typeof name === "string") return name;
+    if (!(name instanceof NSym)) return unitsToString(getFieldOf(toTla(name), "description"));
+    const description = lookup(heap().getField("syms"), name.id);
+    if (description === undefined) throw new TlaStepEngineFallback("a symbol beyond the state's");
+    return getField(description, "type") === "undefined"
+      ? ""
+      : `[${unitsToString(getFieldOf(description, "value"))}]`;
+  };
   define(
     "SetFunctionName",
     ["state", "n", "n", "raw"],
     "state",
     (_: unknown, f: N, name: N, prefix: Value) => {
-      let units: string;
-      if (typeof name === "string") units = name;
-      else if (name instanceof NSym) {
-        const description = lookup(heap().getField("syms"), name.id);
-        if (description === undefined)
-          throw new TlaStepEngineFallback("a symbol beyond the state's");
-        units =
-          getField(description, "type") === "undefined"
-            ? ""
-            : `[${unitsToString(getFieldOf(description, "value"))}]`;
-      } else units = unitsToString(getFieldOf(toTla(name), "description"));
+      const units = getFunctionName(name);
       const prefixText = unitsToString(prefix);
       heap().putOwn(
         getId(f),
@@ -1117,6 +1117,45 @@ export const createNativePorts = (program: Program): NativePorts => {
     const key = toKey(result as N);
     return key ?? crossing("ToPropertyKey", ["state", "n"], "result", [STATE, result]);
   });
+  define("MakeClassConstructor", ["state", "n"], "state", (_: unknown, f: N) => {
+    const id = getId(f);
+    heap().setSlots(
+      id,
+      updateFunction(heap().getSlots(id), ["classCtor"], 0, () => true),
+    );
+    return STATE;
+  });
+  // ClassParents(s, superclass): the prototype's parent and the constructor's, as a record.
+  define("ClassParents", ["state", "n"], "result", (_: unknown, superclass: N) => {
+    if (superclass === null) {
+      return createRecord([
+        ["proto", registers.constants.nullValue],
+        ["ctor", toTla(intrinsic("FunctionPrototype"))],
+      ]);
+    }
+    if (!isConstructor(superclass)) return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+    const proto = get(superclass, "prototype");
+    if (proto === ABRUPT) return ABRUPT;
+    if (!(proto instanceof NObj) && proto !== null) {
+      return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+    }
+    return createRecord([
+      ["proto", toTla(proto)],
+      ["ctor", toTla(superclass)],
+    ]);
+  });
+  define("FunctionNameUnits", ["state", "n"], "raw", (_: unknown, name: N) =>
+    stringToUnits(getFunctionName(name)),
+  );
+  // Alloc(s, o) of a whole record.
+  define("Alloc", ["state", "raw"], "record", (_: unknown, record: Value) => ({
+    v: heap().getRef(heap().allocRecord(record)),
+  }));
+  define("ToStr", ["state", "n"], "result", (_: unknown, value: N) =>
+    isSimple(value) || value === null || typeof value === "boolean"
+      ? String(value)
+      : crossing("ToStr", ["state", "n"], "result", [STATE, value]),
+  );
   define("MakeMethod", ["state", "n", "n"], "state", (_: unknown, f: N, home: N) => {
     const id = getId(f);
     heap().setSlots(

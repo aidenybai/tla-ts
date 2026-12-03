@@ -540,3 +540,55 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2 ** 41), "off")));
   });
 });
+
+describe("defines classes natively", () => {
+  // A derived class with a default constructor, one with its own, an anonymous class expression,
+  // and a template literal of their values.
+  const getSource = (expected: number) =>
+    `class Base {
+  x: number;
+  constructor(x: number) {
+    this.x = x;
+  }
+  describe() {
+    return \`base \${this.x}\`;
+  }
+}
+class Derived extends Base {}
+class Named extends Base {
+  constructor(x: number) {
+    super(x + 1);
+  }
+}
+const Anonymous = class extends Named {};
+export const step = (n: 0 | 1) => {
+  const made = [new Derived(n), new Named(n), new Anonymous(n)];
+  const total = made[0].x + made[1].x + made[2].x;
+  const text = \`\${made[1].describe()} \${total}\`;
+  if (total !== ${expected} + 3 * n) throw new Error("wrong: " + text);
+  return text;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, [
+        "MakeClassConstructor",
+        "ClassParents",
+        "FunctionNameUnits",
+        "Alloc@",
+        "ToStr",
+      ]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(1), "differential");
+    expect(native.message).toContain("wrong: base 1 2");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
+  });
+});
