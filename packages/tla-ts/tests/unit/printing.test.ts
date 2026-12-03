@@ -710,6 +710,24 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("compares the fields of two record sets in TLC's string order, as SetOfRcdsValue#equals stops at the first unequal field", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      'ASSUME PrintT([a : {1}, b : {1, 2}] = [a : {"x"}, b : {1}])',
+      'ASSUME PrintT([b : {1, 2}, a : {1}] = [b : {1}, a : {"x"}])',
+      "ASSUME LET V == [a : {1, 2}, b : {Pair(2, 1)}] IN PrintT(V = [a : {1}, b : {Pair(2, 1)}]) /\\ PrintT(ToString(V))",
+      "ASSUME PrintT([a : {1}, b : {1}] = [a : {1}, b : {1}])",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      "FALSE",
+      "FALSE",
+      '"{[b |-> [b |-> 2, a |-> 1], a |-> 1], [b |-> [b |-> 2, a |-> 1], a |-> 2]}"',
+      "TRUE",
+    ]);
+  });
+
   it("sorts inside a set that a comparison of records, tuples or functions converts, as their equals passes each value as the receiver", async () => {
     const body = [
       "Pair(b, a) == [a |-> a, b |-> b]",

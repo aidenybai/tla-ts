@@ -1318,16 +1318,11 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
     const charges = left.cost?.charges ?? right.cost?.charges;
     if (isEmptyLikeTlc(charges, left)) return isEmptyLikeTlc(charges, right);
     if (isEmptyLikeTlc(charges, right)) return false;
-    const getFields = (set: RecordSetValue) =>
-      set.names
-        .map((name, index): [string, Value] => [name, set.sets[index]])
-        .sort((first, second) => (first[0] < second[0] ? -1 : 1));
-    const otherFields = getFields(right);
     return (
       left.names.length === right.names.length &&
-      getFields(left).every(
-        (field, index) =>
-          field[0] === otherFields[index][0] && isReceiverEqual(field[1], otherFields[index][1]),
+      left.names.every(
+        (name, index) =>
+          name === right.names[index] && isReceiverEqual(left.sets[index], right.sets[index]),
       )
     );
   }
