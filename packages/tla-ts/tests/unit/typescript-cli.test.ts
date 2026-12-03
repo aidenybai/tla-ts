@@ -700,6 +700,45 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("calls an export of an unknown parameter with one value of each kind", () => {
+    const getModel = (guard: string) =>
+      `export const count = (value: unknown) =>\n  typeof value === "object"${guard} ? Object.keys(value as object).length : 0;\n`;
+    const NOTE = 'tla-ts calls count with unknown := undefined, null, 0, "", true, {}, []';
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { count } from "./count.ts";
+          const thrown = [undefined, null, 0, "", true, {}, []].flatMap((value) => { try { count(value); return []; } catch (error) { return [error.constructor.name + ": " + error.message]; } });
+          console.log(JSON.stringify(thrown));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "count.ts"), getModel(" && value !== null"));
+      expect(getThrown(directory)).toBe("[]");
+      const result = runCli(directory, ["count.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(NOTE);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "count.ts"), getModel(""));
+      const fault = "TypeError: Cannot convert undefined or null to object";
+      expect(getThrown(directory)).toBe(JSON.stringify([fault]));
+      const result = runCli(directory, ["count.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(NOTE);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks state variables whose names TLA+ can't spell, as $ and _", () => {
     const getModel = (check: string) =>
       `let b = 0;\nlet $ = 0;\nlet _ = 10;\nexport const bump = () => {\n  if ($ >= 2) return;\n  $ += 1;\n  _ -= 1;\n};\nexport const isKept = () => ${check};\n`;

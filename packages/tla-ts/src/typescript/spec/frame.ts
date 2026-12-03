@@ -1234,6 +1234,20 @@ export const frameModel = (
       if (!isUnlisted(domain)) assumed.add(`${checker.typeToString(type)} := ${domain.text}`);
       return domain;
     }
+    if (
+      type.flags & ts.TypeFlags.Unknown ||
+      (type.flags & ts.TypeFlags.Any && node?.kind === ts.SyntaxKind.AnyKeyword)
+    ) {
+      assumed.add(
+        `${checker.typeToString(type)} := ${UNKNOWN_VALUES.map((value) => value.label).join(", ")}`,
+      );
+      const index = names.getFresh("index");
+      return {
+        text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
+        size: UNKNOWN_VALUES.length,
+        isTagged: true,
+      };
+    }
     if (type.flags & ts.TypeFlags.Boolean) return { text: "BOOLEAN", size: 2 };
     if (type.isUnion()) {
       const members = isHeldOptional

@@ -10,7 +10,7 @@ import { getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { frameModel, type ExportCounts, type StateVariable } from "./frame";
+import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
 import type { JsTlaRuntime } from "./prepare";
 import { getModuleFormat } from "./resolve";
@@ -833,6 +833,17 @@ export const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
+    if (isTagged(domain, "unknown")) {
+      const getCases = (values: string[]) =>
+        `CASE ${values.map((value, index) => `x.unknown = ${index + 1} -> ${value}`).join("\n    [] ")}`;
+      return lowerAs(
+        define(
+          "Convert",
+          (name) => `${name}(s, x) ==\n  ${getCases(UNKNOWN_VALUES.map((value) => value.value))}`,
+        ),
+        getCases(UNKNOWN_VALUES.map((value) => value.lowered)),
+      );
+    }
     if (domain.kind === "SetFilter") return createConverter(domain.bound.set);
     if (getConstructed(domain) !== undefined) {
       return lowerAs(
