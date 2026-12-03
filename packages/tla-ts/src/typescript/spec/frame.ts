@@ -145,6 +145,8 @@ const MOST_CONSTRUCTED_DEPTH = 2;
 
 const MOST_PATH_LENGTH = 3;
 
+const MOST_NESTED_TYPES = 24;
+
 export const UNKNOWN_VALUES = [
   { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
   { label: "null", value: "[s |-> s, v |-> Null]", lowered: "Null" },
@@ -1311,6 +1313,9 @@ export const frameModel = (
     if (outer.includes(type)) {
       return { message: `${printType(type)} holds itself, so it has no end` };
     }
+    if (outer.length >= MOST_NESTED_TYPES) {
+      return { message: `its type nests more than ${MOST_NESTED_TYPES} types` };
+    }
     const path = [...outer, type];
     const substituted = substitutions.get(type);
     if (substituted !== undefined && substituted !== type) {
@@ -1471,22 +1476,41 @@ export const frameModel = (
     if (callback !== undefined) {
       const first = callback.getParameters().at(0);
       const declaration = first?.valueDeclaration;
-      if (declaration !== undefined && ts.isParameter(declaration) && declaration.dotDotDotToken) {
-        return getInfinite(
-          type,
-          "a callback whose first parameter is a rest parameter has no table",
-        );
-      }
       const keyType = first === undefined ? undefined : checker.getTypeOfSymbol(first);
-      const keys =
-        keyType === undefined ? { text: "{Undefined}", size: 1 } : findSizedDomain(keyType, path);
-      if (isUnlisted(keys)) return keys;
-      const keyKind = keyType === undefined ? "model" : getShape(keyType)?.kind;
-      if (!["model", "boolean", "number", "string"].includes(keyKind ?? "")) {
-        return getInfinite(type, "a callback's table takes only primitives as its first argument");
+      const keys = (() => {
+        if (
+          declaration !== undefined &&
+          ts.isParameter(declaration) &&
+          declaration.dotDotDotToken
+        ) {
+          return getInfinite(
+            type,
+            "a callback whose first parameter is a rest parameter has no table",
+          );
+        }
+        const keyDomain =
+          keyType === undefined ? { text: "{Undefined}", size: 1 } : findSizedDomain(keyType, path);
+        if (isUnlisted(keyDomain)) return keyDomain;
+        const keyKind = keyType === undefined ? "model" : getShape(keyType)?.kind;
+        return ["model", "boolean", "number", "string"].includes(keyKind ?? "")
+          ? keyDomain
+          : getInfinite(type, "a callback's table takes only primitives as its first argument");
+      })();
+      if (isUnlisted(keys) && checker.getTypePredicateOfSignature(callback) !== undefined) {
+        return keys;
       }
       const values = findSizedDomain(callback.getReturnType(), path);
       if (isUnlisted(values)) return values;
+      if (isUnlisted(keys)) {
+        assumed.add(
+          `${isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
+        );
+        const value = names.getFresh("value");
+        return {
+          text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
+          size: values.size,
+        };
+      }
       assumed.add(
         `${isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
       );

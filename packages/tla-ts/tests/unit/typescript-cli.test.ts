@@ -1115,6 +1115,83 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("calls a callback of an object as a function that returns one value", () => {
+    const getModule = (values: string) =>
+      `export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1): Box => ({ size, read: () => size });\nexport const apply = (box: Box, f: (box: Box) => 0 | 1) => ${values}[f(box)].toFixed();\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { apply, makeBox } from "./box.ts";
+          for (const value of [0, 1]) { try { console.log(apply(makeBox(0), () => value)); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), getModule("[1, 2]"));
+      expect(runInNode(directory)).toBe("1\n2\n");
+      const result = runCli(directory, ["box.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls apply with Box := makeBox(size); callbacks whose first argument no table keys as constants",
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), getModule("[1]"));
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      expect(runInNode(directory)).toBe(`1\n${fault}\n`);
+      const result = runCli(directory, ["box.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("stops listing a type whose methods nest new instances of it without end", () => {
+    const chain =
+      "export interface Chain<A> {\n  readonly value: A;\n  then<B>(f: (chain: Chain<A>) => Chain<B>): Chain<B>;\n}\nexport const read = (chain: Chain<0 | 1>) => chain.value;\n";
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "chain.ts"), chain);
+      expect(runNode(directory, "chain.ts").status).toBe(0);
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no read: its parameter chain is an object with methods, whose values tla-ts can't list",
+      );
+      expect(result.status).toBe(75);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "chain.ts"),
+        `${chain}export const first = (values: readonly (0 | 1)[]) => values[0].toFixed();\n`,
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      const thrown = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { first } from "./chain.ts";
+          try { first([]); } catch (error) { console.log(error.constructor.name + ": " + error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+      expect(thrown).toBe(`${fault}\n`);
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks no deadlock of a module, whose exports can always be called again", () => {
     const getModel = (read: string) =>
       `const cache = new Map<string, number>();\nexport const measure = (text: "a" | "b") => {\n  const cached = cache.get(text);\n  if (cached !== undefined) return cached${read};\n  cache.set(text, text.length);\n  return text.length;\n};\n`;

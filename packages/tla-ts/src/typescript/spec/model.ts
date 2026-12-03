@@ -405,6 +405,8 @@ const LOCAL_NAMES = new Set(
 
 const TABLE = "$tlaTsTable";
 
+const CONSTANT = "$tlaTsConstant";
+
 const isExpression = (node: object): node is Expression =>
   "kind" in node && typeof node.kind === "string";
 
@@ -435,7 +437,10 @@ const getConstructed = (domain: Expression) => {
 const holdsFunction = (node: unknown): boolean =>
   typeof node === "object" &&
   node !== null &&
-  ((isExpression(node) && (isTagged(node, "callback") || getConstructed(node) !== undefined)) ||
+  ((isExpression(node) &&
+    (isTagged(node, "callback") ||
+      isTagged(node, "constant") ||
+      getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
 
 const INITIAL = "$tlaTsInitial";
@@ -929,6 +934,21 @@ export const planModel = (
           "Convert",
           (name) =>
             `${name}(s, x) ==\n  LET keyOrder == SetToSeq(DOMAIN x.callback)\n      k == ${defineList(keys.name)}(s, keyOrder)\n      e == ${defineList(values.name)}(k.s, [i \\in DOMAIN keyOrder |-> x.callback[keyOrder[i]]])\n      ka == NewArray(e.s, k.args)\n      va == NewArray(ka.s, e.args)\n      r == Completed(ModelCall(va.s, ${getUnits(TABLE)}, <<ka.v, va.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+        ),
+        undefined,
+      );
+    }
+    if (isTagged(domain, "constant") && domain.kind === "SetMap") {
+      const value = getConverter(domain.bounds[0].set);
+      if (!entries.has(CONSTANT)) {
+        appended.push(`const ${CONSTANT} = (value) => () => value;`);
+        entries.add(CONSTANT);
+      }
+      return lowerAs(
+        define(
+          "Convert",
+          (name) =>
+            `${name}(s, x) ==\n  LET e == ${value.name}(s, x.constant)\n      r == Completed(ModelCall(e.s, ${getUnits(CONSTANT)}, <<e.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );

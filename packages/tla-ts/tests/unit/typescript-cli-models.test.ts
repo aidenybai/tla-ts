@@ -54,7 +54,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
-      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): unknown;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\n`;
+      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -202,7 +202,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("checks no export of a module whose exported functions it calls none of", () => {
     const getModule = (expected: number) =>
-      `export const apply = (f: (value: unknown) => number) => f(0);\nconst total = [1].length;\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
+      `export const apply = (f: (value: unknown) => value is number) => f(0);\nconst total = [1].length;\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
 
     it("exits with Node's code and stderr where the module throws", () => {
       const directory = copyFixtures("passing");
@@ -219,7 +219,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["caught.ts"]);
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
-        "tla-ts calls no apply: its parameter f takes values it can't list: (value: unknown) => number isn't finite: a callback's table takes only primitives as its first argument",
+        "tla-ts calls no apply: its parameter f takes values it can't list: (value: unknown) => value is number isn't finite: a callback's table takes only primitives as its first argument",
       );
       expect(result.stdout).toContain(
         "tla-ts can't check any export of caught.ts: it calls no function that it exports, for the reasons above\nFinished in ",
