@@ -687,6 +687,29 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts a record in UNION of set literals only when it is compared, as TLC's UnionValue#union compares each element with the ones before it", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME PrintT(ToString(UNION {{Pair(2, 1)}, {}}))",
+      "ASSUME PrintT(ToString(UNION {{Pair(2, 1)}}))",
+      "ASSUME LET W == UNION {{}, {Pair(2, 1)}} IN PrintT(ToString(W))",
+      "ASSUME PrintT(ToString(UNION {{<<Pair(2, 1), Pair(4, 3)>>}, {<<Pair(2, 5), Pair(4, 3)>>}}))",
+      "ASSUME PrintT(ToString(UNION {{<<Pair(2, 1), Pair(4, 3)>>, <<Pair(2, 5), Pair(4, 3)>>}}))",
+      "ASSUME LET P == Pair(2, 1) IN PrintT(ToString(UNION {{P}, {P}}))",
+      "ASSUME PrintT(ToString(UNION {{Pair(2, 1)}, {Pair(2, 1)}}))",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      '"{[a |-> 1, b |-> 2]}"',
+      '"{[a |-> 1, b |-> 2]}"',
+      '"{[a |-> 1, b |-> 2]}"',
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>, <<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}"',
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>, <<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}"',
+      '"{[b |-> 2, a |-> 1]}"',
+      '"{[b |-> 2, a |-> 1]}"',
+    ]);
+  });
+
   it("sorts inside a set that a comparison of records, tuples or functions converts, as their equals passes each value as the receiver", async () => {
     const body = [
       "Pair(b, a) == [a |-> a, b |-> b]",
