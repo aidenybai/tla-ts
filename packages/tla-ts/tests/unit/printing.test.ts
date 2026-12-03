@@ -767,6 +767,53 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("compares a product, record set or function set inside another value part by part, as TLC's equals sorts only the records it reaches", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME LET V == {1} \\X {Pair(2, 1)} IN PrintT(<<V>> = <<{1, 2} \\X {Pair(2, 1)}>>) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == {Pair(2, 1)} \\X {1, 2} IN PrintT(<<{Pair(2, 1)} \\X {1}>> = <<V>>) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == [a : {1}, c : {Pair(2, 1)}] IN PrintT([f |-> V] = [f |-> [a : {1, 2}, c : {Pair(2, 1)}]]) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == [{1} -> {Pair(2, 1)}] IN PrintT((1 :> V) = (1 :> [{1, 2} -> {Pair(2, 1)}])) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == {1} \\X {Pair(2, 1)} IN PrintT({<<V>>} = {<<{1, 2} \\X {Pair(2, 1)}>>}) /\\ PrintT(ToString(V))",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      '"{<<1, [a |-> 1, b |-> 2]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>, <<[b |-> 2, a |-> 1], 2>>}"',
+      "FALSE",
+      '"{[a |-> 1, c |-> [a |-> 1, b |-> 2]]}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2]>>}"',
+      "FALSE",
+      '"{<<1, [a |-> 1, b |-> 2]>>}"',
+    ]);
+  });
+
+  it.each([
+    '<<{1} \\X {1, 2}>> = <<{"x"} \\X {1}>>',
+    '<<{1} \\X {1, 2}>> # <<{"x"} \\X {1}>>',
+    '[f |-> {1} \\X {1, 2}] = [f |-> {"x"} \\X {1}]',
+    '(1 :> ({1} \\X {1, 2})) = (1 :> ({"x"} \\X {1}))',
+    '[s \\in {{1} \\X {1, 2}} |-> 0] = [s \\in {{"x"} \\X {1}} |-> 0]',
+    '{<<{1} \\X {1, 2}>>} = {<<{"x"} \\X {1}>>}',
+    '<<[a : {1}, b : {1, 2}]>> = <<[a : {"x"}, b : {1}]>>',
+    '<<[{1} -> {1, 2}]>> = <<[{"x"} -> {1}]>>',
+    '[i \\in {1} |-> {1} \\X {1, 2}] = <<{"x"} \\X {1}>>',
+  ])(
+    "fails on %s as TLC's equals does, which compares the parts of the sets inside before their sizes",
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nASSUME ${expression}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(
+        'Attempted to check equality of integer 1 with non-integer:\n"x"',
+      );
+    },
+  );
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],

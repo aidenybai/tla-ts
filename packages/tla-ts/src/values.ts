@@ -560,7 +560,7 @@ const hasCompoundKeys = (domain: Value[]) => {
 const isRecordMismatch = (left: Value[], right: Value[]) =>
   left.length > 0 && right.length > 0 && isRecordDomain(left) !== isRecordDomain(right);
 
-const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
+const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
   if (left.writtenKeys !== undefined) left.writtenKeys = undefined;
   if (right.writtenKeys !== undefined) right.writtenKeys = undefined;
   if (
@@ -580,7 +580,11 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
       const rightKey = rightDomain[index];
-      const keyComparison = compareValues(leftKey, rightKey);
+      const keyComparison = isEquality
+        ? valuesEqual(leftKey, rightKey)
+          ? 0
+          : 1
+        : compareValues(leftKey, rightKey);
       if (keyComparison === 0) continue;
       // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
       return isModelValue(leftKey) === isModelValue(rightKey)
@@ -596,7 +600,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
       ) {
         continue;
       }
-      compareWithItself(key, false);
+      compareWithItself(key, isEquality);
     }
   }
   const leftRange = left.range;
@@ -609,7 +613,11 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
     const valueComparison =
       typeof leftValue === "number" && typeof rightValue === "number"
         ? leftValue - rightValue
-        : compareValues(leftValue, rightValue);
+        : isEquality
+          ? valuesEqual(leftValue, rightValue)
+            ? 0
+            : 1
+          : compareValues(leftValue, rightValue);
     if (valueComparison !== 0) return valueComparison;
   }
   return 0;
@@ -637,7 +645,7 @@ const areSetsEqual = (left: SetValue, right: SetValue) => {
     const leftElement = leftElements[index];
     const rightElement = rightElements[index];
     const isEqual =
-      typeof leftElement === "object" && leftElement.kind !== "Function"
+      typeof leftElement === "object"
         ? valuesEqual(leftElement, rightElement)
         : compareValues(leftElement, rightElement) === 0;
     if (!isEqual) return false;
@@ -953,7 +961,8 @@ export const compareValues = (left: Value, right: Value): number => {
   if (typeof left === "object" && typeof right === "object") {
     const leftKind = left.kind;
     const rightKind = right.kind;
-    if (leftKind === "Function" && rightKind === "Function") return compareFunctions(left, right);
+    if (leftKind === "Function" && rightKind === "Function")
+      return compareFunctions(left, right, false);
     if (leftKind === "Set" && rightKind === "Set") return compareSets(left, right);
     if (leftKind === "Interval" && rightKind === "Interval") {
       const size = getIntervalSize(left.low, left.high);
@@ -1006,7 +1015,7 @@ export const compareValues = (left: Value, right: Value): number => {
         rightCharged ? toChargedSet(rightCharged, false, toArgumentSet) : toArgumentSet(right),
       );
     }
-    return compareFunctions(toFiniteFunction(left), toFiniteFunction(right));
+    return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), false);
   }
   if (typeof left === "number" && typeof right === "number") return left - right;
   if (typeof left === "string" && typeof right === "string") return compareStrings(left, right);
@@ -1280,7 +1289,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
     return compareValues(left, right) === 0;
   }
   if (left.kind === "Function" && right.kind === "Function")
-    return compareFunctions(left, right) === 0;
+    return compareFunctions(left, right, true) === 0;
   if (left.kind === "Set" && right.kind === "Set") return areSetsEqual(left, right);
   if (isEnumeratedSet(left) && isEnumeratedSet(right)) {
     return areSetsEqual(toFiniteSet(left), toFiniteSet(right));
