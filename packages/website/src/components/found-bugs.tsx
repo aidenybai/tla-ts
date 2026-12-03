@@ -1,5 +1,4 @@
 import { cn } from "cn";
-import { Tooltip } from "@/components/ui/tooltip";
 
 const DIFF_SQUARES = 5;
 
@@ -59,14 +58,6 @@ const BUGS = [
     summary: "Placeholder: one sentence on the bug TLA-ts found.",
   },
   {
-    project: "OpenTUI",
-    url: "https://github.com/anomalyco/opentui",
-    logo: { viewBox: "0 0 24 24", path: "M0 1.2v21.6h24V1.2Zm4.8 6h3.6v9.6H4.8Z" },
-    additions: 0,
-    deletions: 0,
-    summary: "Placeholder: one sentence on the bug TLA-ts found.",
-  },
-  {
     project: "TypeScript",
     url: "https://github.com/microsoft/TypeScript",
     logo: {
@@ -92,38 +83,33 @@ const ProjectLogo = (props: LogoProps) => (
   <svg
     aria-hidden
     viewBox={props.logo.viewBox}
-    className={cn("w-5 shrink-0 fill-current", props.className)}
+    className={cn("shrink-0 fill-current", props.className)}
   >
     <path d={props.logo.path} />
   </svg>
 );
 
+const PROJECTS = new Intl.ListFormat("en", { type: "conjunction" }).format(
+  BUGS.map((bug) => bug.project),
+);
+
 export const FoundBugs = () => (
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-    <span>Bugs found in:</span>
-    <ul className="-mx-1.5 flex flex-wrap items-center">
+  <a
+    href="#case-studies"
+    className="group flex w-fit items-center gap-3 rounded-full text-sm text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-solid focus-visible:outline-faint"
+  >
+    <span aria-hidden className="flex shrink-0 -space-x-1.5">
       {BUGS.map((bug) => (
-        <li key={bug.url}>
-          <Tooltip.Root>
-            <Tooltip.Trigger
-              render={
-                <a
-                  href={bug.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${bug.project} (opens in a new tab)`}
-                  className="flex h-8 items-center rounded-md px-1.5 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-faint pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center"
-                />
-              }
-            >
-              <ProjectLogo logo={bug.logo} className="h-4" />
-            </Tooltip.Trigger>
-            <Tooltip.Content side="bottom">{bug.project}</Tooltip.Content>
-          </Tooltip.Root>
-        </li>
+        <span
+          key={bug.url}
+          className="flex size-7 items-center justify-center rounded-full border bg-card text-foreground ring-2 ring-background"
+        >
+          <ProjectLogo logo={bug.logo} className="h-3 w-3.5" />
+        </span>
       ))}
-    </ul>
-  </div>
+    </span>
+    <span className="text-pretty">Found bugs in {PROJECTS}</span>
+  </a>
 );
 
 export const CaseStudies = () => (
@@ -133,7 +119,7 @@ export const CaseStudies = () => (
         key={bug.url}
         className="relative flex items-start gap-3 px-3 py-2 not-last:border-b sm:items-center has-[a:hover]:bg-muted/50"
       >
-        <ProjectLogo logo={bug.logo} className="mt-0.75 h-3.5 text-foreground sm:mt-0" />
+        <ProjectLogo logo={bug.logo} className="mt-0.75 h-3.5 w-5 text-foreground sm:mt-0" />
         <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:gap-3">
           <a
             href={bug.url}
