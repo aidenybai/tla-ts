@@ -4819,12 +4819,16 @@ export const findSortedIndex = (sortedValues: Value[], target: Value, compare = 
   return -1;
 };
 
+// TLC's UnionValue#union compares an element only with the ones added before it, never with itself.
+const compareDistinct = (left: Value, right: Value) =>
+  left === right ? 0 : compareValues(left, right);
+
 export const createUnsortedCopy = (set: SetValue, added: Value[]): SetValue => {
   const elements = set.elements;
   if (elements.length > getMaximumSetSize()) throw new TlaSetBoundError(getSetBoundMessage());
   const isAdded = Array.from({ length: elements.length }, () => false);
   const written = added.filter((element) => {
-    const index = findSortedIndex(elements, element);
+    const index = findSortedIndex(elements, element, compareDistinct);
     if (isAdded[index]) return false;
     isAdded[index] = true;
     return true;
