@@ -5551,6 +5551,40 @@ const findKeyIndexLikeTlc = (
   return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
 };
 
+// Where isElementOf(key, getDomain(f)) and then applyFunction(f, key) find key, by the same comparisons made once, or undefined where only they decide it like TLC.
+export const findDomainPosition = (functionValue: FunctionValue, key: Value) => {
+  if (
+    setTrace.sets !== undefined ||
+    setTrace.callStack !== undefined ||
+    isTypedModelValueCreated ||
+    functionValue instanceof CanonicalPage
+  ) {
+    return undefined;
+  }
+  const domain = functionValue.domain;
+  if (typeof key === "number") {
+    let low = 0;
+    let high = domain.length - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const probe = domain[middle];
+      if (typeof probe !== "number") return undefined;
+      if (probe === key) return middle;
+      if (probe < key) low = middle + 1;
+      else high = middle - 1;
+    }
+    return -1;
+  }
+  return typeof key === "object" && key.kind === "Function" && !(domain instanceof IntervalElements)
+    ? computeOnFailure<FunctionValue, Value, number | undefined>(
+        findDomainIndex,
+        () => undefined,
+        functionValue,
+        key,
+      )
+    : undefined;
+};
+
 export const getKeyPosition = (functionValue: FunctionValue, argument: Value) => {
   const position = findKeyIndexLikeTlc(functionValue, argument, describeMissingArgument);
   if (position === -1) {

@@ -38,7 +38,7 @@ const DEFINITIONS = [
   IF Val(r).type # "reference" THEN ThrowError(r.s, "ReferenceError") ELSE
   LET old == GetValue(r.s, Val(r)) IN
   IF IsAbrupt(old) THEN old ELSE
-  LET num == IF IsNumber(Val(old)) /\\ Val(old) # HostTime THEN old ELSE ToNumeric(old.s, Val(old)) IN
+  LET num == IF IsNumber(Val(old)) /\\ "host" \\notin DOMAIN Val(old) THEN old ELSE ToNumeric(old.s, Val(old)) IN
   IF IsAbrupt(num) THEN num ELSE
   LET v == Val(num)
       new == IF IsNumber(v)
@@ -1047,7 +1047,7 @@ const HOST_PATCHES = [
   {
     name: "MathBuiltin",
     from: `[] m = "random" -> MathRandom(s)`,
-    to: `[] m = "random" -> Assert(FALSE, "tla-ts can't run Math.random, whose value the host picks at random")`,
+    to: `[] m = "random" -> RandomCall(s)`,
   },
   {
     name: "DateConstructor",
@@ -1078,7 +1078,7 @@ const HOST_PATCHES = [
   {
     name: "SerializeJSONProperty",
     from: "[] IsNumber(v) -> Ok(t,",
-    to: `[] v = HostTime -> ${CLOCK_STOP}
+    to: `[] IsNumber(v) /\\ "host" \\in DOMAIN v -> HostValueStop(<<v>>)
        [] IsNumber(v) -> Ok(t,`,
   },
   {
@@ -1600,13 +1600,14 @@ const HOST_PATCHES = [
 export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
   [
     `HostTime == [type |-> "number", host |-> "clock"]`,
-    `HostTimeIn(values) == \\E i \\in DOMAIN values : values[i] = HostTime`,
+    `HostValueIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ "host" \\in DOMAIN values[i]`,
+    `HostValueStop(values) == IF \\E i \\in DOMAIN values : values[i] = HostTime THEN ${CLOCK_STOP} ELSE RandomReadStop`,
     ...HOST_TIME_READERS.map((reader) => {
       const definition = library.definitions.get(reader[0]);
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
         throw new TlaError(`JS.tla's ${reader[0]} no longer reads as the compiled spec patches it`);
       }
-      return `${definition.text.replace(" ==", ` ==\n  IF HostTimeIn(${reader[1]}) THEN ${CLOCK_STOP} ELSE`)}`;
+      return `${definition.text.replace(" ==", ` ==\n  IF HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`)}`;
     }),
   ]
     .map((text) => {

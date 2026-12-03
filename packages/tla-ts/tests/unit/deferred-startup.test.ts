@@ -7,6 +7,7 @@ Shown == PrintT("shown")
 Unread == Assert(FALSE, "unread")
 Pair == <<1, 2>>
 Failing == 1 \\div 0
+Endless == CHOOSE n \\in 1..2000000000 : n + 1 = 0
 ====`;
 
 const checkRuntime = async (init: string) => {
@@ -45,6 +46,10 @@ describe("constant definitions of a JS.tla spec", () => {
 
   it("gives the value of one whose evaluation it deferred to its read", async () => {
     expect((await checkRuntime("v = Pair /\\ Pair = <<1, 2>>")).status).toBe("success");
+  });
+
+  it("never evaluates one that it never reads, whose evaluation takes two billion steps", async () => {
+    expect((await checkRuntime("v = Pair")).status).toBe("success");
   });
 
   it("fails at the read of one whose evaluation fails", async () => {

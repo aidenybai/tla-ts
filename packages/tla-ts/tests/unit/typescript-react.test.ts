@@ -1,4 +1,14 @@
+import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
@@ -47,3 +57,54 @@ describe.each(["production", "development"])(
     });
   },
 );
+
+describe("renders and clicks a counter with React DOM's production client as Node runs it", () => {
+  const CLIENT = join(FIXTURES, "client");
+
+  const runClient = (after: string) => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-client-"));
+    try {
+      symlinkSync(join(import.meta.dirname, "../../node_modules"), join(directory, "node_modules"));
+      copyFileSync(join(CLIENT, "dom.ts"), join(directory, "dom.ts"));
+      copyFileSync(join(CLIENT, "tsconfig.json"), join(directory, "tsconfig.json"));
+      const source = readFileSync(join(CLIENT, "counter.tsx"), "utf8").replace(
+        'after !== "1"',
+        `after !== "${after}"`,
+      );
+      writeFileSync(join(directory, "counter.tsx"), source);
+      const environment = { ...process.env, NODE_ENV: "production" };
+      // Node runs TypeScript's react-jsx emit of the counter.
+      const node = spawnSync(process.execPath, ["--input-type=module"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: environment,
+        input: ts.transpileModule(source, {
+          compilerOptions: {
+            jsx: ts.JsxEmit.ReactJSX,
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ESNext,
+          },
+        }).outputText,
+      });
+      const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, "counter.tsx")], {
+        encoding: "utf8",
+        env: environment,
+      });
+      return { node: node.stdout + node.stderr, cli: cli.stdout + cli.stderr };
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
+  };
+
+  it("agrees with Node", () => {
+    const outputs = runClient("1");
+    expect(outputs.node).toBe("0 1\n");
+    expect(outputs.cli).toContain("Model checking completed. No error has been found.");
+  });
+
+  it("rejects another text after the click", () => {
+    const outputs = runClient("2");
+    expect(outputs.node).toContain("Error: rendered 0 then 1");
+    expect(outputs.cli).toContain("Error: rendered 0 then 1");
+  });
+});

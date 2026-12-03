@@ -19739,6 +19739,14 @@ describe("initial predicate and next-state relation match TLC", () => {
     },
   );
 
+  it("evaluates a LET definition again at each reference in an operator that an action applies, as TLC's Tool#getNextStates does", async () => {
+    const result = await checkBody(
+      "EXTENDS Naturals, FiniteSets\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nPick(a) == LET u == UNION {UNION {0..2, {1}}, {a}} w == u IN Cardinality(w) > 0 /\\ y' \\in w\nNext == Pick(7) /\\ UNCHANGED x",
+      "INIT Init\nNEXT Next",
+    );
+    expect(result.generatedStates).toBe(21);
+  });
+
   it.each([
     ["", undefined],
     [" with coverage", 1],

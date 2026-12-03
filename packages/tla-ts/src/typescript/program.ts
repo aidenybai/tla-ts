@@ -160,7 +160,7 @@ const createFile = (
 ) =>
   isJavaScriptFile(fileName)
     ? createJavaScriptFile(fileName, text, languageVersion, system)
-    : ts.createSourceFile(fileName, text, languageVersion, true);
+    : ts.createSourceFile(fileName, text, languageVersion);
 
 const resolveLiteral = (
   literal: ts.StringLiteralLike,
@@ -243,7 +243,8 @@ const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => (
 });
 
 export const getProjectCompilerOptions = (path: string, system: ProgramSystem) => {
-  const project = getProject(path, system);
+  const run = system.isHost ? runProjects?.get(path) : undefined;
+  const project = run === undefined ? getProject(path, system) : run.project;
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
@@ -533,11 +534,12 @@ export const createProgram = (
           system,
           { path, text: source },
         ).program;
+  const checker = program.getTypeChecker();
   const sourceFile = program.getSourceFile(path);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
   return {
     sourceFile,
-    checker: program.getTypeChecker(),
+    checker,
     options: program.getCompilerOptions(),
     isAugmented,
   };

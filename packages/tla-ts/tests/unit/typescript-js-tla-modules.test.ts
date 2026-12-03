@@ -125,6 +125,19 @@ if (result !== "${expected}") throw new Error(result);
 `;
 
 describe("compiles modules by specializing JS.tla", () => {
+  it("stops at a namespace's property that a string made from a draw keys", async () => {
+    const result = await checkModules({
+      "main.js": `import * as self from "./main.js";
+const key = "k" + Math.random().toString(36).slice(2);
+export const value = 1;
+if (self[key] === 1) throw new Error("observed");
+`,
+    });
+    expect(result.message).toContain(
+      "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random",
+    );
+  });
+
   describe("links imports to the live bindings of the modules that export them", () => {
     const getFiles = (expected: string) => ({
       "main.js": getMain(

@@ -23132,7 +23132,7 @@
           "source": "\n      let roll = 0;\n      export const reroll = () => {\n        if (roll !== 0) return;\n        roll = Math.random();\n      };\n      /** @noDeadlock */\n      export const isAboveMinimum = () => roll > -3;\n    ",
           "status": "invariant-violation",
           "trace": [{ "roll": "0" }, { "roll": "-3" }],
-          "stop": "tla-ts can't run Math.random, whose value the host picks at random"
+          "stop": "tla-ts can't keep a value made from Math.random in a model's lowered state yet"
         },
         {
           "name": "chooses any value of a method call on a value it can't compile",

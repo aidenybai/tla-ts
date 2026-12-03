@@ -422,6 +422,59 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("keeps a key made from Math.random in the state", () => {
+    const getSource = (operator: string) =>
+      `class FakeNode {\n  tag = "div";\n}\nconst node: any = new FakeNode();\nconst key = "__reactFiber$" + Math.random().toString(36).slice(2);\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    node[key] = count;\n    count += 1;\n  }\n};\nexport const isKeyed = () => count ${operator} 2 && (count === 0 || node[key] === count - 1);\n`;
+
+    it("agrees with Node", async () => {
+      expect(getCounts(await checkModel(getSource("<=")))).toEqual(["deadlock", 3, 3]);
+    });
+
+    it("rejects another result", async () => {
+      expect(getCounts(await checkModel(getSource("<")))).toEqual(["invariant-violation", 3, 3]);
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expect(getCounts(await checkModel(getSource("<="), "spec.ts", "compared"))).toEqual([
+        "deadlock",
+        3,
+        3,
+      ]);
+    });
+
+    it.each([
+      [
+        "a value made from Math.random",
+        'let key = "";\nexport const draw = () => {\n  key = Math.random().toString(36).slice(2);\n};\nexport const isText = () => typeof key === "string";\n',
+      ],
+      [
+        "an object with a key made from Math.random",
+        'let keys = {};\nexport const draw = () => {\n  keys = { ["k" + Math.random().toString(36).slice(2)]: 1 };\n};\nexport const isObject = () => typeof keys === "object";\n',
+      ],
+    ])("stops where a lowered state would keep %s", async (what, source) => {
+      expect((await checkModel(source)).message).toContain(
+        `tla-ts can't keep ${what} in a model's lowered state yet`,
+      );
+    });
+
+    it.each([
+      [
+        "a value made from Math.random",
+        "class Marker {}\nlet key: string | undefined = undefined;\nexport const draw = () => {\n  key = Math.random().toString(36).slice(2);\n};\nexport const isUnset = () => key === undefined && Marker !== undefined;\n",
+      ],
+      [
+        "an object with a key made from Math.random",
+        'class Marker {}\nlet keys = {};\nlet count = 0;\nexport const draw = () => {\n  keys = { ["k" + Math.random().toString(36).slice(2)]: 1 };\n  count = 1;\n};\nexport const isZero = () => count === 0 && Marker !== undefined;\n',
+      ],
+    ])("stops where a trace would show %s", async (what, source) => {
+      const result = await checkModel(source);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)?._ALIASEvalError).toContain(
+        `tla-ts can't show ${what}, which the host picks at random`,
+      );
+    });
+  });
+
   describe("keeps a typed array that a step writes", () => {
     const getSource = (operator: string) =>
       `const bytes = new Uint8Array(2);\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) {\n    bytes[count] = 1;\n    count += 1;\n  }\n};\nexport const isSmall = () => count ${operator} 2 && bytes[0] + bytes[1] === count;\n`;

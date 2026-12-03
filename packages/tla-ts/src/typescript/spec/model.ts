@@ -132,7 +132,9 @@ RECURSIVE Shown(_, _, _)
 ShownKey(k) == IF IsArrayIndex(k) THEN NumToInt(StrToNum(k.value)) ELSE UnitsToString(k.value)
 Shown(s, v, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  CASE v.type = "undefined" -> TsUndefined
+  CASE IsRandomValue(v) ->
+         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] v.type = "undefined" -> TsUndefined
     [] v.type = "null" -> TsNull
     [] v.type = "boolean" -> v.value
     [] v.type = "number" ->
@@ -152,6 +154,8 @@ Shown(s, v, depth) ==
                        keys == {Shown(s, entries[i].key, depth + 1) : i \in DOMAIN entries}
                    IN [k \in keys |-> Shown(s, entries[CHOOSE i \in DOMAIN entries : Shown(s, entries[i].key, depth + 1) = k].value, depth + 1)]
               [] o.class \in {"function", "builtin", "bound"} -> [function |-> UnitsToString(Val(ToStr(s, data(SV("name")))).value)]
+              [] "randomKeys" \in DOMAIN o ->
+                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
               [] OTHER ->
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [k \in {ShownKey(keys[i]) : i \in DOMAIN keys} |-> shown(keys[CHOOSE i \in DOMAIN keys : ShownKey(keys[i]) = k])]

@@ -2444,12 +2444,9 @@ export const hasReplayedConstant = (environment: Environment) =>
 
 export const hasReplayedStartupValue = (environment: Environment) =>
   [...environment.facts.ids.keys()].some((definition) => {
+    if (!isImpureDefinition(definition, environment, "replayed")) return false;
     const startup = getStartupValue(definition, environment);
-    return (
-      startup !== undefined &&
-      isImpureDefinition(definition, environment, "replayed") &&
-      hasLazyPart(startup)
-    );
+    return startup !== undefined && hasLazyPart(startup);
   });
 
 export const hasRepeatedEffects = (environment: Environment) =>

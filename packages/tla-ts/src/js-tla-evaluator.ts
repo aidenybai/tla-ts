@@ -55,6 +55,7 @@ import {
   createSortedRecord,
   createTuple,
   createWrittenRecord,
+  findDomainPosition,
   getFieldSlots,
   getFunctionDomain,
   getRecordShape,
@@ -607,6 +608,19 @@ const compileBuiltinCall = (
     return `inStrings(${compileExpression(unit, block, scope, args[0])}, ${addReference(unit, strings)}, ${builtin.name === "\\notin"})`;
   }
   const reference = addReference(unit, builtin);
+  const domain = args[1];
+  if (
+    (builtin.name === "\\in" || builtin.name === "\\notin") &&
+    args.length === 2 &&
+    domain.kind === "Apply" &&
+    domain.args.length === 1 &&
+    !isLocallyResolved(domain) &&
+    resolveGlobalOperator(domain.operator, environment)?.name === "DOMAIN" &&
+    isValueArgument(args[0]) &&
+    isValueArgument(domain.args[0])
+  ) {
+    return `inDomain(${compileExpression(unit, block, scope, args[0])}, ${compileExpression(unit, block, scope, domain.args[0])}, ${addReference(unit, getDomainOperator(domain))}, ${reference}, ${builtin.name === "\\notin"})`;
+  }
   if (args.every(isValueArgument)) {
     const values = args.map((argument) => compileExpression(unit, block, scope, argument));
     if (builtin.evaluateUnary !== undefined && values.length === 1) {
@@ -1164,6 +1178,21 @@ const createHelpers = () => ({
     (typeof value === "string"
       ? strings.includes(value)
       : isElementOf(value, createEnumeratedSet([...strings]))) !== isNegated,
+  inDomain: (
+    key: Value,
+    value: Value,
+    getDomain: (value: Value) => Value,
+    member: Builtin,
+    isNegated: boolean,
+  ) => {
+    const position =
+      typeof value === "object" && value.kind === "Function"
+        ? findDomainPosition(value, key)
+        : undefined;
+    return position === undefined
+      ? member.evaluate([key, getDomain(value)])
+      : (position !== -1) !== isNegated;
+  },
   bail: (): never => {
     throw BAIL;
   },

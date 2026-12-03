@@ -59,7 +59,8 @@ DataOf(o, k) == o.props[PropBucket(k)][k].value
 \* Whether a value is a symmetric value's string.
 IsSymmetric(v) == v.type = "string" /\ SymmetricOf(v.value) # Empty
 LowerValue(s, v, depth) ==
-  IF IsSymmetric(v) THEN [v |-> [type |-> "lsymmetric", value |-> SymmetricOf(v.value)], ids |-> <<>>]
+  IF IsRandomValue(v) THEN LowerStop("a value made from Math.random")
+  ELSE IF IsSymmetric(v) THEN [v |-> [type |-> "lsymmetric", value |-> SymmetricOf(v.value)], ids |-> <<>>]
   ELSE IF v.type # "object" THEN [v |-> v, ids |-> <<>>]
   ELSE IF depth > 64 THEN LowerStop("an object that holds itself")
   ELSE
@@ -68,6 +69,7 @@ LowerValue(s, v, depth) ==
          LET keys == OwnKeysOf(o)
              raw == [i \in DOMAIN keys |-> DataOf(o, keys[i])]
          IN IF \E i \in DOMAIN keys : ~IsString(keys[i]) THEN LowerStop("an object with a symbol key")
+            ELSE IF "randomKeys" \in DOMAIN o THEN LowerStop("an object with a key made from Math.random")
             ELSE IF o # WithDataProps(MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [none |-> TRUE]),
                                       [i \in DOMAIN keys |-> <<keys[i], raw[i]>>])
             THEN LowerStop("an object other than one of data properties")

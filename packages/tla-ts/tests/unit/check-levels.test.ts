@@ -3481,6 +3481,28 @@ describe("levels the constant definitions before a prepared module's other units
   });
 });
 
+describe("resolves the subexpressions of a prepared module's definitions after its plain ones", () => {
+  const checkPrepared = (assumption: string) => {
+    const text = `---- MODULE Tree ----\nEXTENDS Naturals\nInc(a) == a + 1\nBoth == Inc(1) = 2 /\\ Inc(2) = 4\nFirst == Both!1\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\nASSUME ${assumption}\n====`;
+    return check({
+      source: "---- MODULE M ----\nEXTENDS Tree\n====",
+      config: "INIT Init\nNEXT Next",
+      preparedModules: [
+        { name: "Tree", text, tokens: [], module: parseModule(text), levels: undefined },
+      ],
+    });
+  };
+
+  it("checks an assumption that selects a conjunct", async () => {
+    const result = await checkPrepared("First");
+    expect([result.status, result.distinctStates]).toEqual(["success", 1]);
+  });
+
+  it("rejects one that holds the other conjunct", async () => {
+    expect((await checkPrepared("Both")).status).toBe("assumption-violation");
+  });
+});
+
 describe("levels a prepared module's constant definitions up to one that passes an operator as the full checks do", () => {
   const checkPrepared = (assumption: string) => {
     const library = "---- MODULE Library ----\nEXTENDS Naturals\nInc(a) == a + 1\n====";

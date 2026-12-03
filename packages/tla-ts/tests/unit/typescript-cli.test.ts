@@ -77,6 +77,50 @@ describe("the CLI with TypeScript files", () => {
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
   });
 
+  describe("reads the types an export's parameters import from another file", () => {
+    const SHAPES = `export type Size = "small" | "large";\nexport interface Box {\n  readonly size: Size;\n}\nexport const area = (size: Size) => (size === "small" ? 1 : 4);\n`;
+    const getModel = (limit: number) =>
+      `import type { Box } from "./shapes.ts";\nimport { area } from "./shapes.ts";\nexport type { Size } from "./shapes.ts";\nexport const measure = (size: import("./shapes.ts").Size, box: Box["size"]) => {\n  if (area(size) + area(box) === ${limit}) throw new Error("measure " + size + box);\n  return area(size) + area(box);\n};\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shapes.ts"), SHAPES);
+      writeFileSync(join(directory, "measure.ts"), getModel(9));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { measure } from "./measure.ts"; measure("large", "large");',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      const result = runCli(directory, ["measure.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shapes.ts"), SHAPES);
+      writeFileSync(join(directory, "measure.ts"), getModel(8));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { measure } from "./measure.ts"; measure("large", "large");',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: measure largelarge");
+      const result = runCli(directory, ["measure.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain('"measure largelarge"');
+    });
+  });
+
   describe("calls an export only where its argument lists fit in a set", () => {
     const getModel = (last: number) =>
       `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;\ntype Small = 0 | 1 | 2 | 3 | 4;\nexport const pair = (a: Digit, b: Digit) => {\n  if (a === 9 && b === ${last}) throw new Error("pair " + a + b);\n  return a + b;\n};\nexport const triple = (a: Small, b: Small, c: Small) => {\n  throw new Error("triple " + a + b + c);\n};\n`;

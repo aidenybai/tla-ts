@@ -14,6 +14,7 @@ import {
   createFunction,
   createSortedRecord,
   createTuple,
+  findDomainPosition,
   getDomain,
   getFieldSlots,
   getPageRecord,
@@ -970,6 +971,21 @@ const getHeapEntry = (pages: Value | undefined, index: Value) =>
       )
     : undefined;
 
+const hasKey = (functionValue: FunctionValue, key: Value) => {
+  const position = findDomainPosition(functionValue, key);
+  return position === undefined ? isElementOf(key, getDomain(functionValue)) : position !== -1;
+};
+
+const getEntry = (functionValue: FunctionValue, key: Value) => {
+  const position = findDomainPosition(functionValue, key);
+  if (position === undefined) {
+    return isElementOf(key, getDomain(functionValue))
+      ? applyFunction(functionValue, key)
+      : undefined;
+  }
+  return position === -1 ? undefined : functionValue.range[position];
+};
+
 const getOwnDescriptor = (
   object: Value | undefined,
   key: Value | undefined,
@@ -979,11 +995,12 @@ const getOwnDescriptor = (
   const props = getField(object, "props");
   if (units === undefined || key === undefined || !isFunction(props)) return undefined;
   const bucket = getBucket(units);
-  const keys = isElementOf(bucket, getDomain(props)) ? applyFunction(props, bucket) : undefined;
+  const keys = getEntry(props, bucket);
   if (keys !== undefined && !isFunction(keys)) return undefined;
-  return keys !== undefined && isElementOf(key, getDomain(keys))
-    ? applyFunction(keys, key)
-    : absent;
+  return (
+    (keys === undefined ? undefined : getEntry(keys, key)) ??
+    (getField(object, "randomKeys") === undefined ? absent : undefined)
+  );
 };
 
 const ORDINARY_CLASSES = new Set(["ordinary", "immutableProto"]);
@@ -1033,9 +1050,7 @@ const putNewProp = (record: Value, key: Value, units: number[], descriptor: Valu
   if (!isFunction(props) || keys === undefined) return undefined;
   const bucket = getBucket(units);
   const pair = createFunction([[key, descriptor]]);
-  const bucketProps = isElementOf(bucket, getDomain(props))
-    ? applyFunction(props, bucket)
-    : undefined;
+  const bucketProps = getEntry(props, bucket);
   if (bucketProps !== undefined && !isFunction(bucketProps)) return undefined;
   const withProps = updateFunction(record, ["props"], 0, () =>
     bucketProps === undefined
@@ -1099,6 +1114,7 @@ const assignKeys = (
       isDataDescriptor(own, absent) !== true ||
       value === undefined ||
       isEqualLikeTlc(value, absent) ||
+      getField(value, "host") === "random" ||
       units === undefined ||
       getOwnDescriptor(target, key, absent) !== absent ||
       getField(target, "ext") !== true ||
@@ -1155,18 +1171,13 @@ const getHasBinding = (
   const bindings = getField(environment, "b");
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
     return isFunction(bindings)
-      ? createOk(
-          shapes,
-          state,
-          createBool(shapes, isElementOf(name, getDomain(bindings))),
-          constants.empty,
-        )
+      ? createOk(shapes, state, createBool(shapes, hasKey(bindings, name)), constants.empty)
       : undefined;
   }
   if (kind === "global") {
     const declarative = getField(getEnvironment(state, getField(environment, "declRec") ?? 0), "b");
     if (!isFunction(declarative)) return undefined;
-    if (isElementOf(name, getDomain(declarative))) {
+    if (hasKey(declarative, name)) {
       return createOk(shapes, state, createBool(shapes, true), constants.empty);
     }
     const objectEnvironment = getEnvironment(state, getField(environment, "objRec") ?? 0);
@@ -1209,11 +1220,8 @@ const getImportValue = (
   const name = getUnitsValue(getField(target, "name"));
   const bindings = getField(environment, "b");
   const binding =
-    name !== undefined &&
-    getField(environment, "kind") === "module" &&
-    isFunction(bindings) &&
-    isElementOf(name, getDomain(bindings))
-      ? applyFunction(bindings, name)
+    name !== undefined && getField(environment, "kind") === "module" && isFunction(bindings)
+      ? getEntry(bindings, name)
       : undefined;
   const value = getField(binding, "value");
   const type = getType(value);
@@ -1235,8 +1243,8 @@ const getBindingValue = (
   const kind = getField(environment, "kind");
   const bindings = getField(environment, "b");
   if (typeof kind === "string" && DECLARATIVE_KINDS.has(kind)) {
-    if (!isFunction(bindings) || !isElementOf(name, getDomain(bindings))) return undefined;
-    const binding = applyFunction(bindings, name);
+    const binding = isFunction(bindings) ? getEntry(bindings, name) : undefined;
+    if (binding === undefined) return undefined;
     const value = getField(binding, "value");
     const isModule = kind === "module";
     const type = getType(value);
@@ -1253,7 +1261,7 @@ const getBindingValue = (
     const declarativeEnvironment = getEnvironment(state, getField(environment, "declRec") ?? 0);
     const declarative = getField(declarativeEnvironment, "b");
     if (!isFunction(declarative) || declarativeEnvironment === undefined) return undefined;
-    const target = isElementOf(name, getDomain(declarative))
+    const target = hasKey(declarative, name)
       ? declarativeEnvironment
       : getEnvironment(state, getField(environment, "objRec") ?? 0);
     return target === undefined
@@ -1503,7 +1511,7 @@ const getIdentifierValue = (
     if (typeof kind !== "string" || !DECLARATIVE_KINDS.has(kind) || !isFunction(bindings)) {
       return undefined;
     }
-    if (isElementOf(name, getDomain(bindings))) {
+    if (hasKey(bindings, name)) {
       return getBindingValue(shapes, state, environment, name, constants);
     }
     const outer = getField(environment, "outer");
@@ -1664,7 +1672,7 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return createOk(shapes, state, shapes.type(["undefined"]), empty);
     }),
-    define("HostTimeIn", 1, (args) => {
+    define("HostValueIn", 1, (args) => {
       const values = getTuple(getValue(args[0]));
       if (values === undefined) return undefined;
       for (let index = 0; index < values.length; index++) {
