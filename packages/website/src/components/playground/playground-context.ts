@@ -117,7 +117,11 @@ export const usePlaygroundState = () => {
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || (event.key !== "Enter" && event.key !== "b")) return;
-      if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="menu"], [role="listbox"]')
+      )
+        return;
       event.preventDefault();
       if (event.key === "Enter") run();
       else usePlaygroundView.setState((view) => ({ isResultShown: !view.isResultShown }));
