@@ -33,7 +33,6 @@ const worker = new Worker(
     import(workerData.source + "/js-tla-canonical.ts"),
   ]).then(([parallel, values, model, prepare, canonical]) => ({
     check: parallel.check,
-    setCanonicalDifferential: canonical.setCanonicalDifferential,
     canonicalCounts: canonical.canonicalCounts,
     formatValue: values.formatValue,
     compileModelToJsTla: model.compileModelToJsTla,
@@ -50,7 +49,7 @@ const worker = new Worker(
       const isCompared = spec.mode === "compared";
       // A compared model also checks that each canonical form that keeps records as they are is
       // the one that renames every record anew.
-      loaded.setCanonicalDifferential(isCompared);
+      loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
       const mutate = (text, isMutated) =>
         isMutated ? text.replace(spec.mutation?.[0] ?? "", spec.mutation?.[1] ?? "") : text;
