@@ -43,6 +43,16 @@ describe("the CLI with TypeScript files", () => {
       "node_modules/sync/sync.js": 'export const where = "sync";\n',
       "node_modules/sync/node-import.mjs": 'export const where = "node-import";\n',
       "node_modules/sync/default.js": 'export const where = "default";\n',
+      "node_modules/outer/package.json":
+        '{ "name": "outer", "type": "module", "exports": { "types": "./index.d.ts", "default": "./index.js" } }\n',
+      "node_modules/outer/index.d.ts": "export declare const where: string;\n",
+      "node_modules/outer/index.js": 'export { where } from "inner";\n',
+      "node_modules/outer/node_modules/inner/package.json":
+        '{ "name": "inner", "type": "module", "exports": "./index.js" }\n',
+      "node_modules/outer/node_modules/inner/index.js": 'export const where = "nested";\n',
+      "node_modules/inner/package.json":
+        '{ "name": "inner", "type": "module", "exports": "./index.js" }\n',
+      "node_modules/inner/index.js": 'export const where = "top";\n',
       "dep.ts": "module.exports = 2;\n",
       "two.ts": "export const two = 2;\n",
       "other.js": "export const two = 2;\n",
@@ -75,6 +85,20 @@ describe("the CLI with TypeScript files", () => {
         (where: string) =>
           `const { where } = require("conditions");\nif (where !== "${where}") throw new Error(where);\n`,
         "node-require",
+      ],
+      [
+        "a package's exports by a condition that TypeScript doesn't take",
+        "main.mjs",
+        (where: string) =>
+          `import { where } from "sync";\nif (where !== "${where}") throw new Error(where);\n`,
+        "sync",
+      ],
+      [
+        "a package's dependency from its own node_modules, after the entry imports another copy",
+        "main.mts",
+        (where: string) =>
+          `import { where as top } from "inner";\nimport { where } from "outer";\nif (top !== "top" || where !== "${where}") throw new Error(where);\n`,
+        "nested",
       ],
       [
         "a require of a TypeScript file by its name",
@@ -154,13 +178,6 @@ describe("the CLI with TypeScript files", () => {
         'import { two } from "./Other.js";\nif (two !== 2) throw new Error("two");\n',
         1,
         "tla-ts can't load the module ./Other.js",
-      ],
-      [
-        "a package's exports by a condition that TypeScript doesn't take",
-        "main.mjs",
-        'import { where } from "sync";\nif (where !== "sync") throw new Error(where);\n',
-        0,
-        "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
       ],
     ])("stops at %s", (_value, file, source, nodeStatus, stop) => {
       const directory = write(file, source);

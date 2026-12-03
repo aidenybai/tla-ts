@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaLinkError, TlaStrippingError, TlaTypeScriptError } from "../../errors";
 import { createModulesParser, getNodeParses, rejectEarlyErrors } from "../early-errors";
 import { isDeadCode } from "../common-js";
-import { getCompiledText, getRunSourceFile, parseFile } from "../program";
+import { getCompiledText, getRunSourceFile, getTypedFile, parseFile } from "../program";
 import {
   createModuleResolver,
   getModuleFormat,
@@ -965,10 +965,11 @@ const loadFiles = (
         ts.isIdentifier(literal.parent.expression) &&
         literal.parent.expression.text === "require",
     );
+    const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
     if (
       resolved.file !== undefined &&
-      resolved.typeScriptFile !== undefined &&
-      getRealPath(resolved.file) !== getRealPath(resolved.typeScriptFile)
+      typed !== undefined &&
+      getRealPath(resolved.file) !== getRealPath(typed)
     ) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",

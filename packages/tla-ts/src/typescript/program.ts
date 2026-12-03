@@ -169,7 +169,7 @@ const resolveLiteral = (
   containingSourceFile: ts.SourceFile,
   isValue: boolean,
   options: ts.CompilerOptions,
-  host: ts.CompilerHost,
+  host: ts.ModuleResolutionHost,
   redirectedReference: ts.ResolvedProjectReference | undefined,
   system: ProgramSystem,
 ): { module: ts.ResolvedModuleWithFailedLookupLocations; isDeclared: boolean } => {
@@ -248,6 +248,25 @@ export const getProjectCompilerOptions = (path: string, system: ProgramSystem) =
   const project = run === undefined ? getProject(path, system) : run.project;
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
+
+/** The file whose types the program of a check of entry reads for the values an import brings. */
+export const getTypedFile = (
+  literal: ts.StringLiteralLike,
+  entry: string,
+  system: ProgramSystem,
+): string | undefined =>
+  isTypeImport(literal)
+    ? undefined
+    : resolveLiteral(
+        literal,
+        literal.getSourceFile().fileName,
+        literal.getSourceFile(),
+        true,
+        getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
+        system,
+        undefined,
+        system,
+      ).module.resolvedModule?.resolvedFileName;
 
 const emit = (path: string, text: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   const isNodeModule =
