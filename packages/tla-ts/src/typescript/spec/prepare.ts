@@ -8,7 +8,7 @@ import { tokenize } from "../../lexer";
 import { parseModuleTokens } from "../../parser";
 import { createCheckEnvironment } from "../../search";
 import { getParsedTexts, type PreparedModule } from "../../tlc/order";
-import { getPlainValues, getRankedStrings, readPlainValues, type Value } from "../../values";
+import { getPlainValues, getRankedStrings, PLAIN_VALUE_REVIVER, type Value } from "../../values";
 import { getPreparedFacts, noteLetOwners, type LetOwners } from "../../dependencies";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import { createModuleView, getViewTables } from "../../module-view";
@@ -19,13 +19,22 @@ import {
   type JsTlaFiles,
   type Family,
   getDependencies,
+  getJsTlaTextsHash,
   HOOKS,
   type Library,
   readJsTlaFiles,
+  readJsTlaTexts,
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
-import { type HostRealm, recordHostRealm } from "./realm";
+import {
+  getRealmQuery,
+  getRuntimeRealmKey,
+  type HostRealm,
+  type RealmQuery,
+  recordHostRealm,
+  type RuntimeRealm,
+} from "./realm";
 import type { JsTlaSpec } from "./compile";
 import {
   getHostDefinitions,
@@ -43,7 +52,7 @@ interface Stub {
 
 export interface Gate {
   group: string;
-  triggers: ReadonlySet<string>;
+  triggers: readonly string[];
   stubs: Stub[];
   reached: string[];
 }
@@ -60,11 +69,22 @@ export interface JsTlaRuntime {
   getExtension: (name: string) => PreparedModule | undefined;
 }
 
+export interface PreparedHost {
+  textsHash: string;
+  realmKey: string;
+  realmQuery: RealmQuery;
+  families: Family[];
+  gates: Gate[];
+  internalKeys: string[];
+  resumableSteps: string[];
+  graph: EncodedGraph;
+  extensions: EncodedGraph;
+}
+
 export interface JsTlaHost {
   files: JsTlaFiles;
   realm: HostRealm;
-  graph?: EncodedGraph;
-  extensions?: EncodedGraph;
+  prepared?: PreparedHost;
 }
 
 // TLC compares a record's fields in the rank of their names, so RootOrder ranks type first.
@@ -129,12 +149,12 @@ const prepare = (name: string, text: string): PreparedModule => {
 
 const files = { readFile: undefined, writeFile: undefined, makeDirectory: undefined };
 
-const getOverrides = (library: Library, realm: HostRealm) => {
+const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const overrides = getBaseOverrides(library, realm);
   return [...overrides, ...getMessageDefinitions(library, overrides, realm)];
 };
 
-const getBaseOverrides = (library: Library, realm: HostRealm) => [
+const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
   ...RUNTIME_DEFINITIONS,
   ...getHostDefinitions(library),
   ...getLocalDefinitions(library),
@@ -164,7 +184,7 @@ const getBaseOverrides = (library: Library, realm: HostRealm) => [
   },
 ];
 
-const getModuleTexts = (library: Library, realm: HostRealm) => [
+const getModuleTexts = (library: Library, realm: RuntimeRealm) => [
   ...library.modules,
   ["ESRuntime", assembleRuntime(library, getOverrides(library, realm), INTERPRETER)] as const,
 ];
@@ -262,9 +282,18 @@ export const prepareProgram = (
   return { ...prepared, tokens: [], levels: levels.get(prepared.module) };
 };
 
+interface LevelsHolder {
+  levels: OperatorLevels | undefined;
+}
+
+interface ValueHolder<Plain> {
+  value: Plain;
+}
+
 interface PreparedGraph<Plain = Value> {
-  modules: (Omit<PreparedModule, "tokens" | "values" | "letOwners"> & {
-    values: Map<Definition, Plain>;
+  modules: (Omit<PreparedModule, "tokens" | "levels" | "values" | "letOwners"> & {
+    levels: LevelsHolder[] | undefined;
+    values: Map<Definition, ValueHolder<Plain>>;
   })[];
 }
 
@@ -272,92 +301,90 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const plain = getPlainValues(entries.flat().map((entry) => entry[1]));
   let position = 0;
+  const holders = new Set<object>();
+  const hold = <Holder extends object>(holder: Holder) => {
+    holders.add(holder);
+    return holder;
+  };
   const graph: PreparedGraph<unknown> = {
     modules: modules.map((prepared, index) => ({
       name: prepared.name,
       text: prepared.text,
       module: prepared.module,
-      levels: prepared.levels,
+      levels: prepared.levels?.map((levels) => hold({ levels })),
       texts: prepared.texts,
-      values: new Map(entries[index].map((entry) => [entry[0], plain[position++]])),
+      values: new Map(
+        entries[index].map((entry) => [entry[0], hold({ value: plain[position++] })]),
+      ),
       facts: prepared.facts,
       hasLetInstances: prepared.hasLetInstances,
       viewTables: prepared.viewTables,
     })),
   };
   const definitions = new Set<object>(modules.flatMap((prepared) => prepared.module.definitions));
-  return encodeGraph(graph, (holder, key) => key === "body" && definitions.has(holder));
+  return encodeGraph(
+    graph,
+    (holder, key) =>
+      (key === "body" && definitions.has(holder)) ||
+      ((key === "levels" || key === "value") && holders.has(holder)),
+  );
 };
 
-const getGraphs = (library: Library, realm: HostRealm) => {
-  const runtime = prepareModules(getModuleTexts(library, realm));
-  return {
-    runtime: encodePreparedModules(runtime),
-    extensions: encodePreparedModules(prepareModules(EXTENSION_TEXTS, runtime, EXTENSIONS_PROGRAM)),
-  };
-};
+class DecodedValues extends Map<Definition, Value> {
+  readonly #holders: ReadonlyMap<Definition, ValueHolder<Value>>;
 
-// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
-const REFERENCE_NODE = "26";
-
-// Bun gives itself Node's version but has its own globals, so only Node records a realm.
-const recordNodeRealm = (library: Library) => {
-  const bun = globalThis.process?.versions.bun;
-  if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
-  return recordHostRealm(library);
-};
-
-const recordReferenceRealm = (library: Library) => {
-  const version = globalThis.process?.versions.node ?? "";
-  if (version.split(".")[0] !== REFERENCE_NODE) {
-    throw new TlaError(
-      `tla-ts can't record the host on Node ${version}; it needs Node ${REFERENCE_NODE}`,
-    );
+  constructor(holders: ReadonlyMap<Definition, ValueHolder<Value>>) {
+    super();
+    this.#holders = holders;
   }
-  return recordNodeRealm(library);
-};
 
-export const getRuntimeGraphs = (directory: string) => {
-  const library = createLibrary(readJsTlaFiles(directory));
-  return getGraphs(library, recordReferenceRealm(library));
-};
+  override get size() {
+    return this.#holders.size;
+  }
 
-export const recordJsTlaHost = (directory: string): JsTlaHost => {
-  const innerFiles = readJsTlaFiles(directory);
-  const library = createLibrary(innerFiles);
-  const realm = recordReferenceRealm(library);
-  const graphs = getGraphs(library, realm);
-  return { files: innerFiles, realm, graph: graphs.runtime, extensions: graphs.extensions };
-};
+  override has(definition: Definition) {
+    return this.#holders.has(definition);
+  }
 
-const RUNTIME_TABLES = '"tla-ts:js-tla-tables"';
-const RUNTIME_STREAM = "tla-ts:js-tla-stream";
-const EXTENSIONS_TABLES = '"tla-ts:js-tla-extensions-tables"';
-const EXTENSIONS_STREAM = "tla-ts:js-tla-extensions-stream";
+  override get(definition: Definition) {
+    return this.#holders.get(definition)?.value;
+  }
 
-const isGraphTables = (tables: unknown): tables is EncodedGraph["tables"] => Array.isArray(tables);
+  #getAll() {
+    const all = new Map<Definition, Value>();
+    for (const [definition, holder] of this.#holders) all.set(definition, holder.value);
+    return all;
+  }
+
+  override forEach(
+    callback: (value: Value, definition: Definition, map: Map<Definition, Value>) => void,
+  ) {
+    for (const [definition, value] of this.#getAll()) callback(value, definition, this);
+  }
+
+  override entries() {
+    return this.#getAll().entries();
+  }
+
+  override keys() {
+    return this.#holders.keys();
+  }
+
+  override values() {
+    return this.#getAll().values();
+  }
+
+  override [Symbol.iterator]() {
+    return this.entries();
+  }
+}
 
 const isPreparedGraph = (graph: unknown): graph is PreparedGraph =>
   typeof graph === "object" && graph !== null && "modules" in graph && Array.isArray(graph.modules);
 
-const readBundledGraph = (text: string, stream: string): EncodedGraph | undefined => {
-  const tables: unknown = JSON.parse(text);
-  return isGraphTables(tables) ? { tables, stream } : undefined;
-};
-
-const readPreparedModules = (
-  texts: readonly string[],
-  encoded: EncodedGraph | undefined,
-): PreparedModule[] | undefined => {
-  if (encoded === undefined) return undefined;
-  const graph = decodeGraph(encoded);
+const readPreparedModules = (encoded: EncodedGraph): PreparedModule[] => {
+  const graph = decodeGraph(encoded, PLAIN_VALUE_REVIVER);
   if (!isPreparedGraph(graph)) throw new TlaGraphError("A bundled graph holds no modules");
-  if (
-    graph.modules.length !== texts.length ||
-    graph.modules.some((prepared, index) => prepared.text !== texts[index])
-  ) {
-    return undefined;
-  }
   const letOwners: LetOwners = new WeakMap();
   for (const prepared of graph.modules) {
     for (const definition of prepared.module.definitions) {
@@ -390,53 +417,59 @@ const readPreparedModules = (
       });
     }
   }
-  const entries = graph.modules.map((prepared) => [...prepared.values]);
-  const values = readPlainValues(entries.flat().map((entry) => entry[1]));
-  let position = 0;
-  return graph.modules.map((prepared, index) => ({
-    ...prepared,
-    letOwners,
-    tokens: prepared.viewTables === undefined ? tokenize(prepared.text) : [],
-    values: new Map(entries[index].map((entry) => [entry[0], values[position++]])),
-  }));
+  return graph.modules.map((prepared) => {
+    const holders = prepared.levels;
+    const levels =
+      holders &&
+      Object.defineProperties<(OperatorLevels | undefined)[]>(
+        [],
+        Object.fromEntries(
+          holders.map((holder, index) => [
+            index,
+            { get: () => holder.levels, enumerable: true, configurable: true },
+          ]),
+        ),
+      );
+    const values = new DecodedValues(prepared.values);
+    return prepared.viewTables === undefined
+      ? {
+          ...prepared,
+          letOwners,
+          tokens: tokenize(prepared.text),
+          levels,
+          values: new Map(values),
+        }
+      : { ...prepared, letOwners, tokens: [], levels, values };
+  });
 };
 
-const prepareLibraryRuntime = (
+interface LibraryParts {
+  families: Family[];
+  gates: Gate[];
+  internalKeys: string[];
+  resumableSteps: string[];
+}
+
+interface RuntimeParts extends LibraryParts {
+  modules: PreparedModule[];
+  getExtensions: () => PreparedModule[];
+}
+
+const getLibraryParts = (
   library: Library,
-  hostRealm: HostRealm,
-  graph: EncodedGraph | undefined,
-  extensionsGraph: EncodedGraph | undefined,
-): JsTlaRuntime => {
-  const texts = getModuleTexts(library, hostRealm);
-  const modules =
-    readPreparedModules(
-      texts.map((entry) => entry[1]),
-      graph,
-    ) ?? prepareModules(texts);
-  let extensions: ReadonlyMap<string, PreparedModule> | undefined;
-  const getExtensions = () => {
-    extensions ??= new Map(
-      (
-        readPreparedModules(
-          EXTENSION_TEXTS.map((entry) => entry[1]),
-          extensionsGraph,
-        ) ?? prepareModules(EXTENSION_TEXTS, modules, EXTENSIONS_PROGRAM)
-      ).map((extension) => [extension.name, extension]),
-    );
-    return extensions;
-  };
-  const runtime = modules[modules.length - 1];
-  const overridden = new Set(getOverrides(library, hostRealm).map((override) => override.name));
-  const getView = createModuleView(runtime);
-  const realm = new Set(
-    getView(REALM_ROOTS).module.definitions.map((definition) => definition.name),
+  realm: RuntimeRealm,
+  runtime: PreparedModule,
+): LibraryParts => {
+  const overridden = new Set(getOverrides(library, realm).map((override) => override.name));
+  const realmNames = new Set(
+    createModuleView(runtime)(REALM_ROOTS).module.definitions.map((definition) => definition.name),
   );
   const stubs = [...library.definitions.values()].filter(
     (definition) =>
       library.triggers.has(definition.group) &&
       definition.isStateful &&
       !/^(?:Is|Has)[A-Z]/.test(definition.name) &&
-      !realm.has(definition.name),
+      !realmNames.has(definition.name),
   );
   const stubGroups = new Map(stubs.map((stub) => [stub.name, stub.group]));
   const dependencies = new Map(
@@ -462,10 +495,52 @@ const prepareLibraryRuntime = (
     });
   };
   return {
-    modules: modules.slice(0, -1),
-    getView,
+    families: library.families,
+    internalKeys: [...library.internalKeys],
+    resumableSteps: [
+      ...(library.definitions.get("ResumeFrame")?.text ?? "").matchAll(/frame\.step = "(\w+)"/g),
+    ]
+      .map((match) => match[1])
+      .filter((name) => !overridden.has(name)),
+    gates: [...library.triggers].map((entry) => ({
+      group: entry[0],
+      triggers: [...entry[1]],
+      stubs: stubs
+        .filter((stub) => stub.group === entry[0])
+        .map((stub) => ({ name: stub.name, arity: stub.arity })),
+      reached: getReachedStubs(entry[0]),
+    })),
+  };
+};
+
+const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => {
+  const modules = prepareModules(getModuleTexts(library, realm));
+  let extensions: PreparedModule[] | undefined;
+  return {
+    modules,
+    getExtensions: () =>
+      (extensions ??= prepareModules(EXTENSION_TEXTS, modules, EXTENSIONS_PROGRAM)),
+    ...getLibraryParts(library, realm, modules[modules.length - 1]),
+  };
+};
+
+const readPrepared = (prepared: PreparedHost): RuntimeParts => ({
+  modules: readPreparedModules(prepared.graph),
+  getExtensions: () => readPreparedModules(prepared.extensions),
+  families: prepared.families,
+  gates: prepared.gates,
+  internalKeys: prepared.internalKeys,
+  resumableSteps: prepared.resumableSteps,
+});
+
+const createJsTlaRuntime = (parts: RuntimeParts, realm: HostRealm): JsTlaRuntime => {
+  let extensions: ReadonlyMap<string, PreparedModule> | undefined;
+  const getView = createModuleView(parts.modules[parts.modules.length - 1]);
+  return {
+    modules: parts.modules.slice(0, -1),
+    getView: (names, leaves) => ({ ...getView(names, leaves), view: { names, leaves } }),
     names: new Set(
-      modules.flatMap((prepared) =>
+      parts.modules.flatMap((prepared) =>
         [
           ...prepared.module.constants,
           ...prepared.module.variables,
@@ -473,35 +548,146 @@ const prepareLibraryRuntime = (
         ].map((declared) => declared.name),
       ),
     ),
-    families: library.families,
-    internalKeys: library.internalKeys,
-    resumableSteps: new Set(
-      [...(library.definitions.get("ResumeFrame")?.text ?? "").matchAll(/frame\.step = "(\w+)"/g)]
-        .map((match) => match[1])
-        .filter((name) => !overridden.has(name)),
-    ),
-    gates: [...library.triggers].map((entry) => ({
-      group: entry[0],
-      triggers: entry[1],
-      stubs: stubs
-        .filter((stub) => stub.group === entry[0])
-        .map((stub) => ({ name: stub.name, arity: stub.arity })),
-      reached: getReachedStubs(entry[0]),
-    })),
-    realm: hostRealm,
-    getExtension: (name) => getExtensions().get(name),
+    families: parts.families,
+    internalKeys: new Set(parts.internalKeys),
+    resumableSteps: new Set(parts.resumableSteps),
+    gates: parts.gates,
+    realm,
+    getExtension: (name) => {
+      extensions ??= new Map(parts.getExtensions().map((extension) => [extension.name, extension]));
+      return extensions.get(name);
+    },
+  };
+};
+
+// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
+const REFERENCE_NODE = "26";
+
+// Bun gives itself Node's version but has its own globals, so only Node records a realm.
+const recordNodeRealm = (query: RealmQuery) => {
+  const bun = globalThis.process?.versions.bun;
+  if (bun !== undefined) throw new TlaError(`tla-ts can't record the host on Bun ${bun}`);
+  return recordHostRealm(query);
+};
+
+const prepareDirectory = (directory: string) => {
+  const innerFiles = readJsTlaFiles(directory);
+  const library = createLibrary(innerFiles);
+  const realmQuery = getRealmQuery(library);
+  const realm = recordNodeRealm(realmQuery);
+  return { files: innerFiles, realmQuery, realm, parts: prepareLibrary(library, realm) };
+};
+
+const getPreparedHost = (
+  directory: string,
+  prepared: ReturnType<typeof prepareDirectory>,
+): PreparedHost => {
+  const parts = prepared.parts;
+  const graph = encodePreparedModules(parts.modules);
+  return {
+    textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
+    realmKey: getRuntimeRealmKey(prepared.realm),
+    realmQuery: prepared.realmQuery,
+    families: parts.families,
+    gates: parts.gates,
+    internalKeys: parts.internalKeys,
+    resumableSteps: parts.resumableSteps,
+    graph,
+    extensions: encodePreparedModules(parts.getExtensions()),
+  };
+};
+
+export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
+  const version = globalThis.process?.versions.node ?? "";
+  if (version.split(".")[0] !== REFERENCE_NODE) {
+    throw new TlaError(
+      `tla-ts can't record the host on Node ${version}; it needs Node ${REFERENCE_NODE}`,
+    );
+  }
+  const prepared = prepareDirectory(directory);
+  return {
+    files: prepared.files,
+    realm: prepared.realm,
+    prepared: getPreparedHost(directory, prepared),
   };
 };
 
 export const prepareHostRuntime = (host: JsTlaHost) =>
-  prepareLibraryRuntime(createLibrary(host.files), host.realm, host.graph, host.extensions);
+  host.prepared !== undefined && host.prepared.realmKey === getRuntimeRealmKey(host.realm)
+    ? createJsTlaRuntime(readPrepared(host.prepared), host.realm)
+    : createJsTlaRuntime(prepareLibrary(createLibrary(host.files), host.realm), host.realm);
+
+const PREPARED_FILE = "js-tla-runtime.json";
+const STREAMS_FILE = "js-tla-runtime.streams";
+
+export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
+  const fileSystem = process.getBuiltinModule("node:fs");
+  const path = process.getBuiltinModule("node:path");
+  const texts = [prepared.graph, prepared.extensions].flatMap((graph) => [
+    graph.stream,
+    graph.bytes ?? "",
+  ]);
+  fileSystem.writeFileSync(
+    path.join(directory, PREPARED_FILE),
+    JSON.stringify({
+      ...prepared,
+      graph: { tables: prepared.graph.tables },
+      extensions: { tables: prepared.extensions.tables },
+      lengths: texts.map((text) => text.length),
+    }),
+  );
+  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), texts.join(""), "latin1");
+};
+
+const readPreparedHost = (): PreparedHost | undefined => {
+  const fileSystem = process.getBuiltinModule("node:fs");
+  const path = process.getBuiltinModule("node:path");
+  const getPath = (name: string) => path.join(import.meta.dirname, name);
+  if (!fileSystem.existsSync(getPath(PREPARED_FILE))) return undefined;
+  const written: PreparedHost & { lengths: number[] } = JSON.parse(
+    fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8"),
+  );
+  const streams = fileSystem.readFileSync(getPath(STREAMS_FILE), "latin1");
+  const starts = written.lengths.map((_length, index) =>
+    written.lengths.slice(0, index).reduce((sum, length) => sum + length, 0),
+  );
+  const getText = (index: number) =>
+    written.lengths[index] === 0
+      ? undefined
+      : streams.slice(starts[index], starts[index] + written.lengths[index]);
+  return {
+    ...written,
+    graph: { tables: written.graph.tables, stream: getText(0) ?? "", bytes: getText(1) },
+    extensions: {
+      tables: written.extensions.tables,
+      stream: getText(2) ?? "",
+      bytes: getText(3),
+    },
+  };
+};
 
 export const prepareRuntime = (directory: string) => {
-  const library = createLibrary(readJsTlaFiles(directory));
-  return prepareLibraryRuntime(
-    library,
-    recordNodeRealm(library),
-    readBundledGraph(RUNTIME_TABLES, RUNTIME_STREAM),
-    readBundledGraph(EXTENSIONS_TABLES, EXTENSIONS_STREAM),
+  const prepared = readPreparedHost();
+  if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
+    const realm = recordNodeRealm(prepared.realmQuery);
+    if (getRuntimeRealmKey(realm) === prepared.realmKey) {
+      return createJsTlaRuntime(readPrepared(prepared), realm);
+    }
+  }
+  const live = prepareDirectory(directory);
+  return createJsTlaRuntime(live.parts, live.realm);
+};
+
+export const prepareDifferentialRuntime = (directory: string) => {
+  const live = prepareDirectory(directory);
+  const built = readPreparedHost();
+  const difference = Object.entries(getPreparedHost(directory, live)).find(
+    (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),
   );
+  if (difference !== undefined) {
+    throw new TlaError(
+      `the runtime that the build prepared differs in its ${difference[0]} from the one prepared at run time`,
+    );
+  }
+  return createJsTlaRuntime(live.parts, live.realm);
 };

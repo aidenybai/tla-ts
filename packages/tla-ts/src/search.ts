@@ -952,6 +952,7 @@ export interface Search {
   isSymmetric: boolean;
   isViewed: boolean;
   isConstrained: boolean;
+  isLookupPure: boolean;
   isNextReplayed: boolean;
   isTraceRebuildShown: boolean;
   isImpure: () => boolean;
@@ -1197,7 +1198,7 @@ export const createCheckBase = (
   const specification = created.specification;
   const environment = specification.environment;
   environment.runtime.warn = (_code, text) => shown.push(text);
-  evaluateStartupDefinitions(specification.startupModules, environment);
+  evaluateStartupDefinitions(specification.startupModules, environment, undefined, false);
   const link = specification.linkedBase;
   const facts = environment.facts.base;
   const startup = specification.baseStartup;
@@ -1840,6 +1841,14 @@ export const createSearch = (
     isSymmetric: symmetryGroup !== undefined,
     isViewed: view !== undefined,
     isConstrained: constraints.length > 0 || actionConstraints.length > 0,
+    isLookupPure:
+      constraints.length === 0 &&
+      actionConstraints.length === 0 &&
+      possible.length === 0 &&
+      properties.actionProperties.length === 0 &&
+      view === undefined &&
+      symmetryGroup === undefined &&
+      !isFingerprintedLikeTlc,
     isNextReplayed:
       spec.next !== undefined &&
       (scopeExpressions === undefined ||

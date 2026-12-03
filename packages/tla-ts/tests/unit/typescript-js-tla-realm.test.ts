@@ -312,7 +312,7 @@ describe("prepare JS.tla's runtime from a recorded host as from Node's realm", (
           "-e",
           `${REGISTER}
           Promise.all([import(${JSON.stringify(`${source}/typescript/spec/library.ts`)}), import(${JSON.stringify(`${source}/typescript/spec/realm.ts`)})])
-            .then(([library, realm]) => realm.recordHostRealm(library.createLibrary(library.readJsTlaFiles(${JSON.stringify(directory)}))))
+            .then(([library, realm]) => realm.recordHostRealm(realm.getRealmQuery(library.createLibrary(library.readJsTlaFiles(${JSON.stringify(directory)})))))
             .then(() => console.log("recorded"));`,
         ],
         { encoding: "utf8" },

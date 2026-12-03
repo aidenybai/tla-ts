@@ -1,5 +1,5 @@
 import type { MessagePort } from "node:worker_threads";
-import { compileTypeScriptFile } from "./cli/typescript";
+import { getJsTlaRuntime } from "./compile";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
 import {
   CLAIM,
@@ -13,14 +13,20 @@ import {
   STOPPED,
   WORKER_GONE,
   WORKER_READY,
+  addTableObjects,
+  createObjectTable,
+  type ObjectTable,
   type WorkerResult,
   type WorkerStart,
   type WorkerUpdate,
 } from "./successor-workers";
+import { getStateHash, writeStateFingerprint } from "./fingerprints";
 import { forEachSuccessor, type Successor } from "./successors";
+import { installWorkerValues, readWorkerProgram } from "./typescript/spec/worker-program";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import {
   freezeStringOrder,
+  getFingerprintError,
   getModelValueCount,
   getRankedCount,
   getRankedStrings,
@@ -79,7 +85,7 @@ const work = async (data: WorkerData) => {
     notify(control, RESULTS);
     process.exit(0);
   };
-  const compiled = await compileTypeScriptFile(start.programPath, start.settings.maxSetSize);
+  const preparedModules = readWorkerProgram(start.program, await getJsTlaRuntime());
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
@@ -87,10 +93,11 @@ const work = async (data: WorkerData) => {
     start.config,
     {
       ...start.settings,
-      source: compiled.source,
-      loadModule: (name) => (modules.has(name) ? modules.get(name) : compiled.loadModule(name)),
+      source: start.source,
+      rankedStrings: start.strings,
+      loadModule: (name) => modules.get(name),
       loadClass: (name) => classes.get(name),
-      preparedModules: compiled.preparedModules,
+      preparedModules,
     },
     () => {
       isShown = true;
@@ -98,6 +105,7 @@ const work = async (data: WorkerData) => {
   );
   const specification = created.specification;
   const environment = specification.environment;
+  installWorkerValues(start.program, preparedModules, environment);
   reportStartup(specification, start.config, (progress) => {
     if (progress.kind === "warning") isShown = true;
   });
@@ -111,30 +119,28 @@ const work = async (data: WorkerData) => {
     specification.instanceActions,
   );
   const next = search.spec.next;
-  const ranked = getRankedStrings();
-  if (
-    next === undefined ||
-    ranked.length > start.strings.length ||
-    ranked.some((text, rank) => start.strings[rank] !== text)
-  ) {
-    return end();
-  }
-  for (const item of start.strings.slice(ranked.length)) rankString(item);
+  if (next === undefined || getRankedCount() > start.strings.length) return end();
   raiseValueFlags(start.flags);
   if (getValueFlags() !== start.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
-  const queued = new Map<number, { state: EncodedStates; level: number }>();
+  const queued = new Map<
+    number,
+    { state: Value[] | undefined; level: number; table: ObjectTable }
+  >();
+  let table = createObjectTable(-1);
   const receive = () => {
     let received = threads.receiveMessageOnPort(port);
     while (received) {
       const update: WorkerUpdate = received.message;
       for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
-      for (let offset = 0; offset < update.states.length; offset++)
-        queued.set(update.first + offset, {
-          state: update.states[offset],
-          level: update.levels[offset],
-        });
+      if (update.epoch !== table.epoch) table = createObjectTable(update.epoch);
+      for (let offset = 0; offset < update.states.length; offset++) {
+        const objectLists: object[][] = [];
+        const state = decode(update.states[offset], table.objects, objectLists)[0];
+        if (state !== undefined) addTableObjects(table, objectLists[0] ?? []);
+        queued.set(update.first + offset, { state, level: update.levels[offset], table });
+      }
       received = threads.receiveMessageOnPort(port);
     }
   };
@@ -169,10 +175,19 @@ const work = async (data: WorkerData) => {
     if (entry === undefined) return end();
     const flags = getValueFlags();
     const modelValueCount = getModelValueCount();
-    const objectLists: object[][] = [];
-    const parent: Value[] | undefined = decode(entry.state, [], objectLists)[0];
+    const parent = entry.state;
     if (parent === undefined) {
-      return send({ index, successors: undefined, actions: [], strings: [], marks: [], flags });
+      return send({
+        index,
+        epoch: entry.table.epoch,
+        successors: undefined,
+        hashes: undefined,
+        fingerprints: undefined,
+        actions: [],
+        strings: [],
+        marks: [],
+        flags,
+      });
     }
     const rankedCount = getRankedCount();
     freezeStringOrder();
@@ -208,13 +223,31 @@ const work = async (data: WorkerData) => {
       isOrdered &&
       getValueFlags() === flags &&
       getModelValueCount() === modelValueCount;
-    const encoder = createStateEncoder();
-    const numbers = new Map(objectLists[0]?.map((object, number) => [object, number]));
+    const numbers = entry.table.numbers;
+    const encoded: EncodedStates[] = [];
     const isEncoded =
-      isKept && successors.every((successor) => encoder.encode(successor.state, numbers));
+      isKept &&
+      successors.every((successor) => {
+        const encoder = createStateEncoder();
+        if (!encoder.encode(successor.state, numbers)) return false;
+        encoded.push(encoder.finish());
+        return true;
+      });
+    const hashes = new Int32Array(successors.length).fill(-1);
+    const fingerprints = new Int32Array(2 * successors.length);
+    if (isEncoded) {
+      for (const [position, successor] of successors.entries()) {
+        if (successor.state.some((value) => getFingerprintError(value) !== undefined)) continue;
+        hashes[position] = getStateHash(successor.state);
+        writeStateFingerprint(successor.state, fingerprints.subarray(2 * position));
+      }
+    }
     const result: WorkerResult = {
       index,
-      successors: isEncoded ? encoder.finish() : undefined,
+      epoch: entry.table.epoch,
+      successors: isEncoded ? encoded : undefined,
+      hashes: isEncoded ? hashes : undefined,
+      fingerprints: isEncoded ? fingerprints : undefined,
       actions: successors.map((successor) => successor.action),
       strings,
       marks,

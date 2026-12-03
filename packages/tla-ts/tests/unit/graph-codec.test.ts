@@ -11,7 +11,7 @@ import {
   getDomainInterval,
   getFunctionDomain,
   getPlainValues,
-  readPlainValues,
+  PLAIN_VALUE_REVIVER,
   toFiniteFunction,
   valuesEqual,
   type Value,
@@ -46,6 +46,17 @@ describe("graphs", () => {
   it("read back typed arrays", () => {
     const graph = [Int32Array.of(-1, 2), Uint32Array.of(2 ** 32 - 1), Uint8Array.of(0, 255)];
     expect(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(graph))))).toStrictEqual(graph);
+  });
+
+  it("read back long typed arrays as views of the graph's bytes", () => {
+    const long = Int32Array.from({ length: 5000 }, (_value, index) => index * 7919 - 2 ** 30);
+    const graph = [Uint8Array.from({ length: 1999 }, (_value, index) => index % 256), long, long];
+    const encoded = JSON.parse(JSON.stringify(encodeGraph(graph)));
+    expect(encoded.stream.length).toBeLessThan(100);
+    const decoded = readArray(decodeGraph(encoded));
+    expect(decoded).toStrictEqual(graph);
+    expect(decoded[1]).toBe(decoded[2]);
+    expect(decoded[1].buffer).toBe(decoded[0].buffer);
   });
 
   it("read back a deferred value as its property is first read, sharing what the rest holds", () => {
@@ -110,9 +121,14 @@ describe("values in a graph", () => {
     "text",
     true,
   ];
-  const read = readPlainValues(
-    readArray(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(getPlainValues(values)))))),
-  );
+  const readValues = (written: Value[]): Value[] =>
+    readArray(
+      decodeGraph(
+        JSON.parse(JSON.stringify(encodeGraph(getPlainValues(written)))),
+        PLAIN_VALUE_REVIVER,
+      ),
+    );
+  const read = readValues(values);
 
   it("read back equal, printed alike, and shared", () => {
     for (let index = 0; index < read.length; index++) {
@@ -135,12 +151,21 @@ describe("values in a graph", () => {
       getFunctionDomain({ kind: "Interval", low: 0, high: 2 }),
       [5, 6, 7],
     );
-    const [readFunction] = readPlainValues(
-      readArray(decodeGraph(JSON.parse(JSON.stringify(encodeGraph(getPlainValues([zeroBased])))))),
-    );
+    const [readFunction] = readValues([zeroBased]);
     expect([
       formatValue(readFunction),
       getDomainInterval(toFiniteFunction(readFunction).domain),
     ]).toEqual([formatValue(zeroBased), { kind: "Interval", low: 0, high: 2 }]);
+  });
+
+  it("keep a domain 1..n that values share as an interval wherever they hold it", () => {
+    const shared = readValues([createTuple([1, 2]), createTuple([3, 4])]);
+    for (const value of shared) {
+      expect(getDomainInterval(toFiniteFunction(value).domain)).toEqual({
+        kind: "Interval",
+        low: 1,
+        high: 2,
+      });
+    }
   });
 });

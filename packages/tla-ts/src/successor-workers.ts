@@ -4,6 +4,7 @@ import type { CliSettings } from "./search";
 import type { Successor } from "./successors";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
+import type { WorkerProgram } from "./typescript/spec/worker-program";
 import { CHECK_STACK_MB } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
@@ -43,7 +44,8 @@ export interface WorkerSettings extends Pick<
 > {}
 
 export interface WorkerStart {
-  programPath: string;
+  source: string;
+  program: WorkerProgram;
   config: ModelConfig;
   settings: WorkerSettings;
   modules: [string, string | undefined][];
@@ -54,8 +56,30 @@ export interface WorkerStart {
   window: number;
 }
 
+export interface ObjectTable {
+  epoch: number;
+  objects: object[];
+  numbers: Map<object, number>;
+}
+
+const MAX_TABLE_OBJECTS = 1 << 21;
+
+export const createObjectTable = (epoch: number): ObjectTable => ({
+  epoch,
+  objects: [],
+  numbers: new Map(),
+});
+
+export const addTableObjects = (table: ObjectTable, objects: readonly object[]) => {
+  for (const object of objects) {
+    table.numbers.set(object, table.objects.length);
+    table.objects.push(object);
+  }
+};
+
 export interface WorkerUpdate {
   first: number;
+  epoch: number;
   states: EncodedStates[];
   levels: number[];
   strings: string[];
@@ -64,7 +88,10 @@ export interface WorkerUpdate {
 
 export interface WorkerResult {
   index: number;
-  successors: EncodedStates | undefined;
+  epoch: number;
+  successors: EncodedStates[] | undefined;
+  hashes: Int32Array | undefined;
+  fingerprints: Int32Array | undefined;
   actions: (string | undefined)[];
   strings: string[];
   marks: number[];
@@ -76,8 +103,14 @@ export const notify = (control: Int32Array, word: number) => {
   Atomics.notify(control, word);
 };
 
+export type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
+
 export interface SuccessorWorkers {
-  take: (index: number) => ((onSuccessor: (successor: Successor) => boolean) => number) | undefined;
+  take: (
+    index: number,
+  ) =>
+    | ((onSuccessor: (successor: Successor) => boolean, isSeen?: IsSeenSuccessor) => number)
+    | undefined;
   stop: () => void;
 }
 
@@ -133,7 +166,8 @@ export const startSuccessorWorkers = (
   for (const port of ports) port.unref();
   const decode = createStateDecoder(states[first]?.length ?? 0);
   const results = new Map<number, WorkerResult>();
-  const publishedObjects = new Map<number, object[]>();
+  let table = createObjectTable(0);
+  let previousTable: ObjectTable | undefined;
   let published = first;
   let rankedCount = getRankedCount();
   let flags = getValueFlags();
@@ -145,8 +179,13 @@ export const startSuccessorWorkers = (
     if (end <= published && strings.length === 0 && !isFlagged) return;
     rankedCount += strings.length;
     flags = getValueFlags();
+    if (table.objects.length >= MAX_TABLE_OBJECTS) {
+      previousTable = table;
+      table = createObjectTable(table.epoch + 1);
+    }
     const update: WorkerUpdate = {
       first: published,
+      epoch: table.epoch,
       states: [],
       levels: [],
       strings,
@@ -154,7 +193,9 @@ export const startSuccessorWorkers = (
     };
     for (let position = published; position < end; position++) {
       const encoder = createStateEncoder();
-      if (encoder.encode(states[position])) publishedObjects.set(position, encoder.getObjects());
+      if (encoder.encode(states[position], table.numbers)) {
+        addTableObjects(table, encoder.getObjects());
+      }
       update.states.push(encoder.finish());
       update.levels.push(levels[position]);
     }
@@ -209,22 +250,40 @@ export const startSuccessorWorkers = (
       for (const resultIndex of results.keys()) {
         if (resultIndex < index) results.delete(resultIndex);
       }
-      const base = publishedObjects.get(index);
-      for (const position of publishedObjects.keys()) {
-        if (position <= index) publishedObjects.delete(position);
+      const base =
+        result?.epoch === table.epoch
+          ? table.objects
+          : result?.epoch === previousTable?.epoch
+            ? previousTable?.objects
+            : undefined;
+      if (result?.successors === undefined || result.flags !== getValueFlags() || !base) {
+        return undefined;
       }
-      if (result?.successors === undefined || result.flags !== getValueFlags()) return undefined;
-      const successors = decode(result.successors, base);
-      return (onSuccessor) => {
+      const successors = result.successors;
+      return (onSuccessor, isSeen) => {
         let ranked = 0;
         const rankUntil = (mark: number) => {
           for (; ranked < mark; ranked++) rankString(result.strings[ranked]);
         };
         for (let position = 0; position < successors.length; position++) {
           rankUntil(result.marks[position]);
+          const hash = result.hashes?.[position] ?? -1;
+          const fingerprints = result.fingerprints;
+          if (
+            isSeen !== undefined &&
+            fingerprints !== undefined &&
+            hash !== -1 &&
+            isSeen(hash, fingerprints[2 * position], fingerprints[2 * position + 1])
+          ) {
+            continue;
+          }
           const isStoppedThere = onSuccessor({
-            state: successors[position],
+            state: decode(successors[position], base)[0],
             action: result.actions[position],
+            fingerprint:
+              fingerprints !== undefined && hash !== -1
+                ? fingerprints.subarray(2 * position, 2 * position + 2)
+                : undefined,
           });
           if (isStoppedThere) return position + 1;
         }

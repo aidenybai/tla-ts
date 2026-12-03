@@ -1,5 +1,4 @@
 import ts from "@typescript/typescript6";
-import { type Expression, getChildren, type OperatorDefinition } from "../../ast";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import { getLocals, type Locals } from "./locals";
@@ -8,38 +7,44 @@ import {
   afterBlankLine,
   apply,
   boundIn,
-  type CodeDefinition,
+  CODE_KINDS,
+  codeUnits,
+  type CodeNode,
   defineOperator,
   dot,
   except,
   exceptAt,
   exists,
   functionOf,
+  getCodeStore,
+  getDefinitionArity,
+  getDefinitionName,
   ifThen,
+  installCodeStore,
   letIn,
   numeral,
   onLine,
   type Operand,
   parenthesized,
   pathTo,
-  printCodeExpression,
   recordOf,
   ref,
   setOf,
   string,
   subscript,
-  toExpression,
+  toCode,
   tuple,
   withInnerLines,
-} from "./code-tree";
+} from "./code-store";
+import { type CodeDefinition, printCode } from "./code-tree";
 import { getPatches, getSourceString } from "./units";
 
 interface Code {
-  (state: Operand, context: Operand): Expression;
+  (state: Operand, context: Operand): CodeNode;
 }
 
 interface ElementsCode {
-  (state: Operand, array: Operand, index: Operand): Expression;
+  (state: Operand, array: Operand, index: Operand): CodeNode;
 }
 
 interface Scope {
@@ -50,19 +55,19 @@ interface Scope {
 }
 
 interface NamedCode {
-  (state: Operand, context: Operand, name: Operand): Expression;
+  (state: Operand, context: Operand, name: Operand): CodeNode;
 }
 
 interface BindingCode {
-  (state: Operand, context: Operand, value: Operand, env: Operand): Expression;
+  (state: Operand, context: Operand, value: Operand, env: Operand): CodeNode;
 }
 
 interface PatternCode {
-  (state: Operand, context: Operand, value: Operand): Expression;
+  (state: Operand, context: Operand, value: Operand): CodeNode;
 }
 
 interface Step {
-  (rest: Expression): Expression;
+  (rest: CodeNode): CodeNode;
 }
 
 interface FunctionLike {
@@ -110,31 +115,41 @@ export interface SpecializedProgram {
   isAsync: boolean;
 }
 
-const getUnits = (text: string) =>
-  tuple(Array.from({ length: text.length }, (_value, index) => numeral(text.charCodeAt(index))));
-
-const getStr = (text: string) => apply("Str", [getUnits(text)]);
+const getStr = (text: string) => apply("Str", [codeUnits(text)]);
 
 const NO_STATE = "NoState";
 
-const isNaming = (expression: Expression, names: ReadonlySet<string>): boolean =>
-  (expression.kind === "Identifier" && names.has(expression.name)) ||
-  (expression.kind === "Apply" && names.has(expression.operator)) ||
-  (expression.kind === "FieldAccess" && names.has(expression.field)) ||
-  ((expression.kind === "Record" || expression.kind === "RecordSet") &&
-    expression.fields.some((field) => names.has(field.name))) ||
-  getChildren(expression).some((child) => isNaming(child, names));
+const isNaming = (node: CodeNode, names: ReadonlySet<string>): boolean => {
+  const store = getCodeStore();
+  const kind = store.kinds[node];
+  if (
+    (kind === CODE_KINDS.Identifier ||
+      kind === CODE_KINDS.Apply ||
+      kind === CODE_KINDS.FieldAccess ||
+      kind === CODE_KINDS.Field) &&
+    names.has(store.getName(node))
+  ) {
+    return true;
+  }
+  const count = store.counts[node];
+  for (let position = 0; position < count; position++) {
+    if (isNaming(store.getOperand(node, position), names)) return true;
+  }
+  return false;
+};
 
 const CONTEXT_NAMES = new Set([NO_STATE, "ctx"]);
 
 const getConstant = (code: Code) => {
   const result = code(NO_STATE, "ctx");
-  return result.kind === "Apply" &&
-    result.operator === "Ok" &&
-    result.args[0].kind === "Identifier" &&
-    result.args[0].name === NO_STATE &&
-    !isNaming(result.args[1], CONTEXT_NAMES)
-    ? result.args[1]
+  const store = getCodeStore();
+  if (store.kinds[result] !== CODE_KINDS.Apply || store.getName(result) !== "Ok") return undefined;
+  const state = store.getOperand(result, 0);
+  const value = store.getOperand(result, 1);
+  return store.kinds[state] === CODE_KINDS.Identifier &&
+    store.getName(state) === NO_STATE &&
+    !isNaming(value, CONTEXT_NAMES)
+    ? value
     : undefined;
 };
 
@@ -204,7 +219,7 @@ const letStep =
     );
 
 const chain = (steps: readonly Step[], last: Operand, indent = 2) =>
-  steps.reduceRight((rest, step) => step(onLine(rest, indent)), toExpression(last));
+  steps.reduceRight((rest, step) => step(onLine(rest, indent)), toCode(last));
 
 const getUnreachable = (message: string) => apply("Assert", ["FALSE", string(message)]);
 
@@ -254,9 +269,9 @@ const EQUALITY_OPERATORS = new Map([
   [ts.SyntaxKind.ExclamationEqualsToken, "!="],
 ]);
 
-const isTruthy = (value: Expression) => apply("ToBooleanValue", [value]);
-const isFalsy = (value: Expression) => apply("~", [apply("ToBooleanValue", [value])]);
-const isPresent = (value: Expression) => apply("~", [apply("IsNullish", [value])]);
+const isTruthy = (value: CodeNode) => apply("ToBooleanValue", [value]);
+const isFalsy = (value: CodeNode) => apply("~", [apply("ToBooleanValue", [value])]);
+const isPresent = (value: CodeNode) => apply("~", [apply("IsNullish", [value])]);
 
 const LOGICAL_TESTS = new Map([
   [ts.SyntaxKind.AmpersandAmpersandToken, isFalsy],
@@ -589,7 +604,7 @@ const getMayUseArguments = (node: ts.Node): boolean => {
 const getLex = (context: Operand) => {
   const expression = typeof context === "string" ? ref(context) : context;
   return dot(
-    typeof context === "string" || /^[\w.]+(?:\(.*\))?$/s.test(printCodeExpression(expression))
+    typeof context === "string" || /^[\w.]+(?:\(.*\))?$/s.test(printCode(expression))
       ? context
       : parenthesized(expression),
     "lex",
@@ -929,6 +944,7 @@ export const specialize = (
   internalKeys: ReadonlySet<string>,
   getEnvironmentVariable: (name: string) => string | undefined,
 ): SpecializedProgram => {
+  installCodeStore();
   const keptByWrapper = new Map<ts.Node, ReadonlySet<string>>();
   const occurrences = new Map<string, number>();
   const countNames = (node: ts.Node): void => {
@@ -975,14 +991,14 @@ export const specialize = (
       return throws.map((node, index) => [node, index + 1] as const);
     }),
   );
-  const definitions: CodeDefinition[] = [];
+  const definitions: CodeNode[] = [];
   const words = new Set<string>();
   const argumentCounts = new Set<ts.PropertyAccessExpression>();
   const identifiers = new Set<string>();
-  const codes: { id: number; definition?: OperatorDefinition }[] = [];
+  const codes: { id: number; definition?: CodeNode }[] = [];
   const bodies: Code[] = [];
   let isAsync = false;
-  const loops: { id: number; body?: Expression }[] = [];
+  const loops: { id: number; body?: CodeNode }[] = [];
   let count = 0;
   let templateSites = 0;
   const regions: ProgramRegion[] = [];
@@ -999,7 +1015,7 @@ export const specialize = (
     const compiled = compile();
     isInRegion = false;
     const added = [
-      ...definitions.slice(first.definition).map((definition) => definition.name),
+      ...definitions.slice(first.definition).map(getDefinitionName),
       ...codes.slice(first.code).map((code) => `Code${code.id}`),
       ...loops.slice(first.loop).map((loop) => `Loop${loop.id}`),
     ];
@@ -1041,7 +1057,7 @@ export const specialize = (
     getPrintedText(callee) !== undefined
       ? apply(call === "CallArgumentsAt" ? "CallNamedAt" : "NewNamedAt", [
           ...args,
-          getUnits(callee.getText()),
+          codeUnits(callee.getText()),
         ])
       : apply(call, args);
 
@@ -1064,8 +1080,8 @@ export const specialize = (
     id: number,
     isStrict: boolean,
     length: number,
-    sourceText: Expression,
-    naming: Expression,
+    sourceText: CodeNode,
+    naming: CodeNode,
     flavor: Flavor = "normal",
     isBare = false,
   ) => {
@@ -1098,7 +1114,7 @@ export const specialize = (
     if (literal.name !== undefined && literal.name !== "") {
       return recordOf([
         ["naming", string(kind)],
-        ["sfi", getUnits(literal.name)],
+        ["sfi", codeUnits(literal.name)],
         ["inferred", "Empty"],
       ]);
     }
@@ -1106,7 +1122,7 @@ export const specialize = (
     return recordOf([
       ["naming", string("anonymous")],
       ["sfi", tuple([])],
-      ["inferred", inferred === undefined ? "Empty" : getUnits(inferred)],
+      ["inferred", inferred === undefined ? "Empty" : codeUnits(inferred)],
     ]);
   };
 
@@ -1148,13 +1164,13 @@ export const specialize = (
     );
   };
 
-  const addDefinition = (definition: OperatorDefinition) => {
-    definitions.push({ name: definition.name, arity: definition.params.length, tree: definition });
+  const addDefinition = (definition: CodeNode) => {
+    definitions.push(definition);
   };
   const define = (prefix: string, parameters: string[], body: Operand) => {
     count += 1;
     const name = `${prefix}${count}`;
-    addDefinition(defineOperator(name, parameters, onLine(toExpression(body), 2)));
+    addDefinition(defineOperator(name, parameters, onLine(toCode(body), 2)));
     return name;
   };
   const defineCode = (prefix: string, body: Operand): Code => {
@@ -1175,7 +1191,7 @@ export const specialize = (
           tuple(
             declarations.map((declaration) =>
               recordOf([
-                ["names", tuple(declaration.names.map(getUnits))],
+                ["names", tuple(declaration.names.map(codeUnits))],
                 ["isConst", getBool(declaration.isConst)],
               ]),
             ),
@@ -1201,7 +1217,7 @@ export const specialize = (
       return recordOf([
         ["code", numeral(instantiations.length)],
         ["mode", string(entry.mode)],
-        ["name", getUnits(entry.name)],
+        ["name", codeUnits(entry.name)],
         ["slot", numeral(entry.slot)],
       ]);
     });
@@ -1232,14 +1248,14 @@ export const specialize = (
     const slot = scope.locals?.slots.get(node);
     return slot === undefined
       ? (state, context) =>
-          apply("ResolveBinding", [state, context, getUnits(node.text), getBool(scope.isStrict)])
+          apply("ResolveBinding", [state, context, codeUnits(node.text), getBool(scope.isStrict)])
       : (state) =>
           apply("Ok", [
             state,
             apply("LocalReference", [
               numeral(slot),
               getBool(scope.locals?.constant[slot - 1] ?? false),
-              getUnits(node.text),
+              codeUnits(node.text),
               getBool(scope.isStrict),
             ]),
           ]);
@@ -1389,8 +1405,8 @@ export const specialize = (
     if (args.length === 0) return (state) => apply("Ok", [state, tuple([])]);
     const steps: Step[] = [];
     let state = "s";
-    const parts: (Expression[] | string)[] = [];
-    const addValue = (item: Expression) => {
+    const parts: (CodeNode[] | string)[] = [];
+    const addValue = (item: CodeNode) => {
       const last = parts.at(-1);
       if (last === undefined || typeof last === "string") parts.push([item]);
       else last.push(item);
@@ -1504,7 +1520,7 @@ export const specialize = (
     if (ts.isIdentifier(callee) && callee.text === "eval") {
       throw new TlaTypeScriptError("tla-ts can't run eval", node);
     }
-    const getShortCircuit = (calleeValue: Expression, rest: Expression) =>
+    const getShortCircuit = (calleeValue: CodeNode, rest: CodeNode) =>
       node.questionDotToken === undefined
         ? rest
         : ifThen(
@@ -1592,7 +1608,7 @@ export const specialize = (
             apply("InitializeBoundName", [
               state,
               context,
-              getUnits(name.text),
+              codeUnits(name.text),
               bound,
               environment,
               getBool(strict),
@@ -1604,7 +1620,7 @@ export const specialize = (
     if (ts.isObjectBindingPattern(name)) {
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
-      const keys: Expression[] = [];
+      const keys: CodeNode[] = [];
       for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
@@ -1615,7 +1631,7 @@ export const specialize = (
           const units = getBoundNames(element.name)[0];
           push(
             `l${id}`,
-            apply("ResolveBindingIn", [state, "ctx", getUnits(units), "env", getBool(strict)]),
+            apply("ResolveBindingIn", [state, "ctx", codeUnits(units), "env", getBool(strict)]),
           );
           const objectState = state;
           steps.push(
@@ -1660,7 +1676,7 @@ export const specialize = (
             apply("ResolveBindingIn", [
               state,
               "ctx",
-              getUnits(element.name.text),
+              codeUnits(element.name.text),
               "env",
               getBool(strict),
             ]),
@@ -1700,7 +1716,7 @@ export const specialize = (
       for (const [index, element] of name.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
-        const step = ((): Expression => {
+        const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
               `n${id}`,
@@ -1709,7 +1725,7 @@ export const specialize = (
             );
           }
           if (element.dotDotDotToken !== undefined) {
-            const collect = (current: string, rest: Expression) =>
+            const collect = (current: string, rest: CodeNode) =>
               letIn(
                 [
                   defineOperator(
@@ -1740,7 +1756,7 @@ export const specialize = (
                 apply("ResolveBindingIn", [
                   `${previous}.s`,
                   "ctx",
-                  getUnits(element.name.text),
+                  codeUnits(element.name.text),
                   "env",
                   getBool(strict),
                 ]),
@@ -1772,7 +1788,7 @@ export const specialize = (
             const resolved = apply("ResolveBindingIn", [
               `${previous}.s`,
               "ctx",
-              getUnits(element.name.text),
+              codeUnits(element.name.text),
               "env",
               getBool(strict),
             ]);
@@ -1854,7 +1870,7 @@ export const specialize = (
     if (ts.isObjectLiteralExpression(node)) {
       steps.push((rest) => checked("c", apply("RequireObjectCoercible", ["s", "value"]), rest));
       let state = "c.s";
-      const keys: Expression[] = [];
+      const keys: CodeNode[] = [];
       for (const [index, property] of node.properties.entries()) {
         const id = index + 1;
         const push = (result: string, step: Operand) => {
@@ -1864,7 +1880,7 @@ export const specialize = (
         if (ts.isShorthandPropertyAssignment(property)) {
           const name = property.name.text;
           words.add(name);
-          push(`l${id}`, apply("ResolveBinding", [state, "ctx", getUnits(name), getBool(strict)]));
+          push(`l${id}`, apply("ResolveBinding", [state, "ctx", codeUnits(name), getBool(strict)]));
           push(`v${id}`, apply("GetValueProperty", [state, "value", getStr(name)]));
           push(
             `p${id}`,
@@ -1935,7 +1951,7 @@ export const specialize = (
       for (const [index, element] of node.elements.entries()) {
         const id = index + 1;
         const withIt = (result: Operand, it: Operand) => apply("WithIt", [result, it]);
-        const step = ((): Expression => {
+        const step = ((): CodeNode => {
           if (ts.isOmittedExpression(element)) {
             return checked(
               `n${id}`,
@@ -2073,10 +2089,10 @@ export const specialize = (
             apply("IdentifierValue", [
               state,
               getLex(context),
-              getUnits(node.text),
+              codeUnits(node.text),
               getBool(scope.isStrict),
             ])
-        : (state) => apply("LocalValue", [state, numeral(slot), getUnits(node.text)]);
+        : (state) => apply("LocalValue", [state, numeral(slot), codeUnits(node.text)]);
     }
     if (ts.isPropertyAccessExpression(node) && argumentCounts.has(node)) {
       return value(node.expression, scope);
@@ -2326,7 +2342,7 @@ export const specialize = (
         ? named(node.right, scope, getStr(target.text))
         : value(node.right, scope);
     const evaluated = left("s", "ctx");
-    const head = (rest: Expression) =>
+    const head = (rest: CodeNode) =>
       checked(
         "t",
         evaluated,
@@ -2343,7 +2359,7 @@ export const specialize = (
       );
     }
     // GetValue and PutValue each convert the key, as V8 does (§13.15.2).
-    const old = (rest: Expression) =>
+    const old = (rest: CodeNode) =>
       checked("old", apply("GetValue", ["t.s", apply("Val", ["t"])]), rest);
     const test = LOGICAL_TESTS.get(operator);
     if (test !== undefined) {
@@ -2384,12 +2400,12 @@ export const specialize = (
       : [template.head, ...template.templateSpans.map((span) => span.literal)];
     const cooked = parts.map((part) => {
       const flags: unknown = Reflect.get(part, "templateFlags");
-      return typeof flags === "number" && (flags & 2048) !== 0 ? ref("None") : getUnits(part.text);
+      return typeof flags === "number" && (flags & 2048) !== 0 ? ref("None") : codeUnits(part.text);
     });
     const raw = parts.map((part) => {
       const text = part.getText();
       const end = text.endsWith("${") ? text.length - 2 : text.length - 1;
-      return getUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
+      return codeUnits(text.slice(1, end).replace(/\r\n?/g, "\n"));
     });
     templateSites += 1;
     const args = argumentList(
@@ -2435,7 +2451,7 @@ export const specialize = (
   const template = (node: ts.TemplateExpression, scope: Scope): Code => {
     const steps: Step[] = [];
     let state = "s";
-    let text = getUnits(node.head.text);
+    let text = codeUnits(node.head.text);
     for (const [index, span] of node.templateSpans.entries()) {
       const name = `t${index + 1}`;
       const evaluated = value(span.expression, scope)(state, "ctx");
@@ -2445,7 +2461,7 @@ export const specialize = (
       );
       text = apply("\\o", [
         apply("\\o", [text, dot(apply("Val", [name]), "value")]),
-        getUnits(span.literal.text),
+        codeUnits(span.literal.text),
       ]);
       state = `${name}.s`;
     }
@@ -2529,7 +2545,7 @@ export const specialize = (
                   : apply("GetIteratorNamed", [
                       `${name}.s`,
                       apply("Val", [name]),
-                      getUnits(printed),
+                      codeUnits(printed),
                     ]),
                 rest,
               ),
@@ -2576,7 +2592,7 @@ export const specialize = (
     let state = "o.s";
     for (const [position, property] of node.properties.entries()) {
       const name = `p${position + 1}`;
-      const push = (result: Expression) => {
+      const push = (result: CodeNode) => {
         steps.push((rest) => checked(name, result, rest));
         state = `${name}.s`;
       };
@@ -2681,7 +2697,7 @@ export const specialize = (
   };
 
   const getPrivateName = (name: ts.PrivateIdentifier, state: Operand, context: Operand) =>
-    apply("ResolvePrivateIdentifier", [state, context, getUnits(name.text.slice(1))]);
+    apply("ResolvePrivateIdentifier", [state, context, codeUnits(name.text.slice(1))]);
 
   const classElement = (
     node:
@@ -2890,7 +2906,7 @@ export const specialize = (
                     apply("CreateImmutableBinding", [
                       "env.s",
                       "env.e",
-                      getUnits(node.name.text),
+                      codeUnits(node.name.text),
                       "FALSE",
                     ]),
                     "s",
@@ -2909,7 +2925,7 @@ export const specialize = (
               ],
               apply("Ok", [
                 dot(
-                  apply("InitializeBinding", ["s2", "env.e", getUnits(node.name.text), "f.v"]),
+                  apply("InitializeBinding", ["s2", "env.e", codeUnits(node.name.text), "f.v"]),
                   "s",
                 ),
                 "f.v",
@@ -3072,7 +3088,7 @@ export const specialize = (
                 apply("CreateBindings", [
                   "pe.s",
                   "env",
-                  tuple(parameterNames.map(getUnits)),
+                  tuple(parameterNames.map(codeUnits)),
                   getBool(isStrict),
                   getBool(hasDuplicates),
                 ]),
@@ -3085,7 +3101,7 @@ export const specialize = (
                 apply("CreateBindings", [
                   "s",
                   "env",
-                  tuple(parameterNames.filter((name) => !isLocal(name)).map(getUnits)),
+                  tuple(parameterNames.filter((name) => !isLocal(name)).map(codeUnits)),
                   getBool(isStrict),
                   getBool(hasDuplicates),
                 ]),
@@ -3101,7 +3117,7 @@ export const specialize = (
               : apply("CreateMappedArgumentsObjectOf", [
                   "s1",
                   "f",
-                  tuple(parameterNames.map(getUnits)),
+                  tuple(parameterNames.map(codeUnits)),
                   "args",
                   "env",
                 ]),
@@ -3208,7 +3224,7 @@ export const specialize = (
                 tuple(
                   varNames
                     .filter((name) => !parameterBindings.includes(name) && !isLocal(name))
-                    .map(getUnits),
+                    .map(codeUnits),
                 ),
                 "env",
                 "FALSE",
@@ -3227,11 +3243,11 @@ export const specialize = (
               apply("CreateVarBindings", [
                 "ve.s",
                 "ve.e",
-                tuple(varNames.map(getUnits)),
+                tuple(varNames.map(codeUnits)),
                 "env",
                 "TRUE",
                 setOf(
-                  parameterBindings.filter((name) => !functionNames.includes(name)).map(getUnits),
+                  parameterBindings.filter((name) => !functionNames.includes(name)).map(codeUnits),
                 ),
               ]),
             ],
@@ -3264,7 +3280,7 @@ export const specialize = (
             apply("CreateVarBindings", [
               "s4",
               "varEnv",
-              tuple(hoistedNames.map(getUnits)),
+              tuple(hoistedNames.map(codeUnits)),
               "varEnv",
               "FALSE",
               setOf([]),
@@ -3345,7 +3361,7 @@ export const specialize = (
       bodies.push(statementList(statements, scope));
     }
     const bodyNumber = bodies.length;
-    const getEvaluation = (state: string, context: string): Expression =>
+    const getEvaluation = (state: string, context: string): CodeNode =>
       isGenerator
         ? checked(
             "g",
@@ -3421,7 +3437,7 @@ export const specialize = (
                   apply("PlainInstantiation", [
                     "s",
                     "ctx",
-                    tuple(parameterNames.map(getUnits)),
+                    tuple(parameterNames.map(codeUnits)),
                     "args",
                     getBool(isStrict),
                   ]),
@@ -3617,7 +3633,7 @@ export const specialize = (
                       apply("CreateImmutableBinding", [
                         "env.s",
                         "env.e",
-                        getUnits(innerBinding),
+                        codeUnits(innerBinding),
                         "TRUE",
                       ]),
                       "s",
@@ -3632,7 +3648,7 @@ export const specialize = (
                 apply("NewPrivateEnvironment", [
                   "s0",
                   "ctx.priv",
-                  tuple(privateNames.map(getUnits)),
+                  tuple(privateNames.map(codeUnits)),
                 ]),
               ),
               6,
@@ -3873,7 +3889,7 @@ export const specialize = (
         "sb",
         innerBinding === undefined
           ? "sm.s"
-          : dot(apply("InitializeBinding", ["sm.s", "env.e", getUnits(innerBinding), "F"]), "s"),
+          : dot(apply("InitializeBinding", ["sm.s", "env.e", codeUnits(innerBinding), "F"]), "s"),
       ]),
     );
     const name = define(
@@ -3892,8 +3908,8 @@ export const specialize = (
   };
 
   const classElements = (
-    elements: ((state: string) => Expression)[],
-  ): ((state: string) => Expression) => {
+    elements: ((state: string) => CodeNode)[],
+  ): ((state: string) => CodeNode) => {
     if (elements.length > 64) {
       const middle = Math.ceil(elements.length / 2);
       const first = classElements(elements.slice(0, middle));
@@ -3916,7 +3932,7 @@ export const specialize = (
     return (initial) => {
       const steps = elements.map((getCode, index) => {
         const evaluated = getCode(index === 0 ? initial : `c${index}.s`);
-        return (rest: Expression) => checked(`c${index + 1}`, evaluated, rest);
+        return (rest: CodeNode) => checked(`c${index + 1}`, evaluated, rest);
       });
       const state = elements.length === 0 ? initial : `c${elements.length}.s`;
       return chain(
@@ -3945,7 +3961,7 @@ export const specialize = (
           apply("HoistedFunctionEvaluation", [
             state,
             context,
-            getUnits(node.name?.text ?? "*default*"),
+            codeUnits(node.name?.text ?? "*default*"),
           ]),
           apply("Ok", [state, "Empty"]),
         );
@@ -3973,7 +3989,7 @@ export const specialize = (
               : apply("InitializeBinding", [
                   "r.s",
                   "ctx.lex",
-                  getUnits(getDeclaredName(node)),
+                  codeUnits(getDeclaredName(node)),
                   apply("Val", ["r"]),
                 ]),
             apply("Ok", ["b.s", "Empty"]),
@@ -4036,7 +4052,7 @@ export const specialize = (
       return (state) =>
         apply("Abrupt", [
           state,
-          getCompletion(type, "Empty", label === undefined ? "Empty" : getUnits(label.text)),
+          getCompletion(type, "Empty", label === undefined ? "Empty" : codeUnits(label.text)),
         ]);
     }
     if (ts.isLabeledStatement(node)) {
@@ -4049,7 +4065,7 @@ export const specialize = (
       const code = isBreakable
         ? statement(inner, scope, [...labels, label])
         : statement(inner, scope, []);
-      return (state, context) => apply("LabelThen", [getUnits(label), code(state, context)]);
+      return (state, context) => apply("LabelThen", [codeUnits(label), code(state, context)]);
     }
     if (ts.isWhileStatement(node) || ts.isDoStatement(node) || ts.isForStatement(node))
       return loop(node, scope, labels);
@@ -4177,7 +4193,7 @@ export const specialize = (
       chain(
         results
           .slice(0, -1)
-          .map((result, index) => (rest: Expression) => checked(`q${index + 1}`, result, rest)),
+          .map((result, index) => (rest: CodeNode) => checked(`q${index + 1}`, result, rest)),
         results[results.length - 1],
       ),
     );
@@ -4225,7 +4241,7 @@ export const specialize = (
               : apply("BlockBindNames", [
                   state,
                   "ctx.lex",
-                  tuple(bound.map(getUnits)),
+                  tuple(bound.map(codeUnits)),
                   getBool(declaration.isConst),
                 ]),
             getSlots(declaration.nodes, scope),
@@ -4245,14 +4261,14 @@ export const specialize = (
             slot === undefined
               ? ifThen(
                   dot(
-                    subscript(dot(apply("E", [`${object}.s`, "ctx.lex"]), "b"), [getUnits(units)]),
+                    subscript(dot(apply("E", [`${object}.s`, "ctx.lex"]), "b"), [codeUnits(units)]),
                     "init",
                   ),
                   dot(
                     apply("SetMutableBinding", [
                       `${object}.s`,
                       "ctx.lex",
-                      getUnits(units),
+                      codeUnits(units),
                       apply("Val", [object]),
                       "FALSE",
                     ]),
@@ -4262,7 +4278,7 @@ export const specialize = (
                     apply("InitializeBinding", [
                       `${object}.s`,
                       "ctx.lex",
-                      getUnits(units),
+                      codeUnits(units),
                       apply("Val", [object]),
                     ]),
                     "s",
@@ -4292,7 +4308,7 @@ export const specialize = (
   ): Code => {
     const id = loops.length + 1;
     loops.push({ id });
-    const getLabels = () => setOf(labels.map(getUnits));
+    const getLabels = () => setOf(labels.map(codeUnits));
     const getLoop = (lets: Operand) =>
       recordOf([
         ["id", numeral(id)],
@@ -4300,7 +4316,7 @@ export const specialize = (
         ["lets", lets],
       ]);
     const body = statement(node.statement, scope, []);
-    const getIterationEnd = (rest: Expression) =>
+    const getIterationEnd = (rest: CodeNode) =>
       ifThen(
         apply("#", [apply("IterationEnd", ["b", "loop.labels", "v"]), "Empty"]),
         apply("IterationEnd", ["b", "loop.labels", "v"]),
@@ -4400,7 +4416,7 @@ export const specialize = (
       const names = getBound(getDeclaredNames(initializer), nodes, scope);
       const slots = getSlots(nodes, scope);
       const lets =
-        isConst(initializer) || !hasClosure(node) ? tuple([]) : tuple(names.map(getUnits));
+        isConst(initializer) || !hasClosure(node) ? tuple([]) : tuple(names.map(codeUnits));
       const declaration = declarationList(initializer, scope);
       if (names.length === 0) {
         return defineCode(
@@ -4422,7 +4438,7 @@ export const specialize = (
             apply("BlockBindNames", [
               "env.s",
               "env.e",
-              tuple(names.map(getUnits)),
+              tuple(names.map(codeUnits)),
               getBool(isConst(initializer)),
             ]),
             slots,
@@ -4471,7 +4487,7 @@ export const specialize = (
     loops.push({ id });
     const initializer = node.initializer;
     const body = statement(node.statement, scope, []);
-    let bind: Expression;
+    let bind: CodeNode;
     let tdz: string[] = [];
     let tdzSlots: number[] = [];
     if (ts.isVariableDeclarationList(initializer) && initializer.declarations.length === 0) {
@@ -4484,7 +4500,7 @@ export const specialize = (
         "ctx",
         apply("AssignToThen", [
           apply("Val", ["value"]),
-          apply("ResolveBinding", ["value.s", "ctx", getUnits("let"), "FALSE"]),
+          apply("ResolveBinding", ["value.s", "ctx", codeUnits("let"), "FALSE"]),
         ]),
       ]);
     } else if (ts.isVariableDeclarationList(initializer)) {
@@ -4524,7 +4540,7 @@ export const specialize = (
               apply("BlockBindNames", [
                 "env.s",
                 "env.e",
-                tuple(names.map(getUnits)),
+                tuple(names.map(codeUnits)),
                 getBool(isConst(initializer)),
               ]),
             ),
@@ -4630,7 +4646,7 @@ export const specialize = (
           : letIn(
               [defineOperator("env", [], apply("NewDeclarativeEnvironment", ["s", "ctx.lex"]))],
               expression(
-                apply("BlockBindNames", ["env.s", "env.e", tuple(tdz.map(getUnits)), "FALSE"]),
+                apply("BlockBindNames", ["env.s", "env.e", tuple(tdz.map(codeUnits)), "FALSE"]),
                 apply("WithLex", ["ctx", "env.e"]),
               ),
             );
@@ -4642,7 +4658,7 @@ export const specialize = (
           "ctx",
           recordOf([
             ["id", numeral(id)],
-            ["labels", setOf(labels.map(getUnits))],
+            ["labels", setOf(labels.map(codeUnits))],
             ["lets", tuple([])],
             ["it", "Empty"],
             [
@@ -4650,7 +4666,10 @@ export const specialize = (
               string(isEnumerate ? "enumerate" : isAwait ? "async-iterate" : "iterate"),
             ],
             ["iteratorKind", string(isAwait ? "async" : "sync")],
-            ["text", isEnumerate || isAwait || printed === undefined ? "Empty" : getUnits(printed)],
+            [
+              "text",
+              isEnumerate || isAwait || printed === undefined ? "Empty" : codeUnits(printed),
+            ],
           ]),
           head,
         ]),
@@ -4681,7 +4700,7 @@ export const specialize = (
       );
     }
     const order = clauses.map((_value, index) => index).filter((index) => index !== defaultIndex);
-    let search: Expression =
+    let search: CodeNode =
       defaultIndex === -1
         ? apply("Ok", ["s", "Undefined"])
         : apply(runs[defaultIndex], ["s", "ctx", "Undefined"]);
@@ -4767,7 +4786,7 @@ export const specialize = (
                       apply("BlockBindNames", [
                         "env.s",
                         "env.e",
-                        tuple(getBoundNames(parameter.name).map(getUnits)),
+                        tuple(getBoundNames(parameter.name).map(codeUnits)),
                         "FALSE",
                       ]),
                       "cctx",
@@ -4817,7 +4836,7 @@ export const specialize = (
       (rest) =>
         ifThen(
           exists(
-            [boundIn("n", setOf([...lexicalNames, ...dedupe(varScoped.names)].map(getUnits)))],
+            [boundIn("n", setOf([...lexicalNames, ...dedupe(varScoped.names)].map(codeUnits)))],
             apply("HasLexicalDeclaration", ["s", "env", "n"]),
           ),
           apply("ThrowError", ["s", string("SyntaxError")]),
@@ -4826,7 +4845,7 @@ export const specialize = (
       (rest) =>
         checked(
           "restricted",
-          apply("AnyRestrictedGlobal", ["s", "env", tuple(lexicalNames.map(getUnits))]),
+          apply("AnyRestrictedGlobal", ["s", "env", tuple(lexicalNames.map(codeUnits))]),
           ifThen(
             apply("Val", ["restricted"]),
             apply("ThrowError", ["restricted.s", string("SyntaxError")]),
@@ -4839,7 +4858,7 @@ export const specialize = (
           apply("CheckGlobalNames", [
             "restricted.s",
             "env",
-            tuple([...functionNames].reverse().map(getUnits)),
+            tuple([...functionNames].reverse().map(codeUnits)),
             "TRUE",
           ]),
           rest,
@@ -4850,7 +4869,7 @@ export const specialize = (
           apply("CheckGlobalNames", [
             "fnCheck.s",
             "env",
-            tuple(declaredVarNames.map(getUnits)),
+            tuple(declaredVarNames.map(codeUnits)),
             "FALSE",
           ]),
           rest,
@@ -4867,12 +4886,12 @@ export const specialize = (
             tuple(
               hoisted.map((declaration) =>
                 recordOf([
-                  ["name", getUnits(declaration.name?.text ?? "*default*")],
+                  ["name", codeUnits(declaration.name?.text ?? "*default*")],
                   ["site", numeral(getSite(declaration))],
                 ]),
               ),
             ),
-            setOf([...functionNames, ...declaredVarNames].map(getUnits)),
+            setOf([...functionNames, ...declaredVarNames].map(codeUnits)),
           ]),
           rest,
         ),
@@ -4885,7 +4904,7 @@ export const specialize = (
       const created = apply("CreateGlobalLexicalNames", [
         state,
         "env",
-        tuple(declaration.names.map(getUnits)),
+        tuple(declaration.names.map(codeUnits)),
         getBool(declaration.isConst),
       ]);
       steps.push((rest) => checked(`x${index + 1}`, created, rest));
@@ -4902,7 +4921,7 @@ export const specialize = (
           apply("CreateGlobalFunctionBinding", [
             `g${index + 1}.s`,
             "env",
-            getUnits(declaration.name?.text ?? "default"),
+            codeUnits(declaration.name?.text ?? "default"),
             apply("Val", [`g${index + 1}`]),
             "FALSE",
           ]),
@@ -4915,7 +4934,7 @@ export const specialize = (
     steps.push((rest) =>
       checked(
         "i",
-        apply("CreateGlobalVars", [varState, "env", tuple(declaredVarNames.map(getUnits))]),
+        apply("CreateGlobalVars", [varState, "env", tuple(declaredVarNames.map(codeUnits))]),
         rest,
       ),
     );
@@ -4930,9 +4949,9 @@ export const specialize = (
     file.targets.size === 0
       ? tuple([])
       : [...file.targets]
-          .map((target) => parenthesized(apply(":>", [getUnits(target[0]), numeral(target[1])])))
+          .map((target) => parenthesized(apply(":>", [codeUnits(target[0]), numeral(target[1])])))
           .reduce((left, right) => apply("@@", [left, right]));
-  const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(getUnits));
+  const getNames = (file: ProgramFile) => setOf((file.names ?? []).map(codeUnits));
   const getFailures = (file: ProgramFile) => {
     const failures = [...(file.failures ?? [])].filter(
       (failure) => file.targets.get(failure[0]) === 0,
@@ -4943,13 +4962,13 @@ export const specialize = (
           .map((failure) =>
             parenthesized(
               apply(":>", [
-                getUnits(failure[0]),
+                codeUnits(failure[0]),
                 recordOf([
-                  ["name", getUnits(failure[1].name)],
-                  ["code", getUnits(failure[1].code)],
-                  ["message", getUnits(failure[1].message)],
+                  ["name", codeUnits(failure[1].name)],
+                  ["code", codeUnits(failure[1].code)],
+                  ["message", codeUnits(failure[1].message)],
                   ["hasUrl", getBool(failure[1].url !== undefined)],
-                  ["url", getUnits(failure[1].url ?? "")],
+                  ["url", codeUnits(failure[1].url ?? "")],
                 ]),
               ]),
             ),
@@ -4968,14 +4987,16 @@ export const specialize = (
       }
       const attributes = (node.attributes?.elements ?? []).map((element) =>
         ts.isStringLiteral(element.value)
-          ? parenthesized(apply(":>", [getUnits(element.name.text), getUnits(element.value.text)]))
+          ? parenthesized(
+              apply(":>", [codeUnits(element.name.text), codeUnits(element.value.text)]),
+            )
           : undefined,
       );
       if (attributes.some((attribute) => attribute === undefined)) {
         throw new TlaTypeScriptError("tla-ts can't read this import attribute", node);
       }
       const request = recordOf([
-        ["specifier", getUnits(specifier.text)],
+        ["specifier", codeUnits(specifier.text)],
         [
           "attributes",
           attributes.length === 0
@@ -4985,12 +5006,12 @@ export const specialize = (
                 .reduce((left, right) => apply("@@", [left, right])),
         ],
       ]);
-      return { request, text: printCodeExpression(request) };
+      return { request, text: printCode(request) };
     };
-    const imports: Expression[] = [];
+    const imports: CodeNode[] = [];
     const importedNames: string[] = [];
-    const exports: Expression[] = [];
-    const requests: { request: Expression; text: string }[] = [];
+    const exports: CodeNode[] = [];
+    const requests: { request: CodeNode; text: string }[] = [];
     for (const innerStatement of statements) {
       if (
         ts.isImportEqualsDeclaration(innerStatement) ||
@@ -5014,18 +5035,18 @@ export const specialize = (
             innerStatement,
           );
         }
-        const getEntry = (importName: Expression, localName: string) => {
+        const getEntry = (importName: CodeNode, localName: string) => {
           importedNames.push(localName);
           return recordOf([
             ["request", request.request],
             ["isNamespace", "FALSE"],
             ["isSource", "FALSE"],
             ["importName", importName],
-            ["localName", getUnits(localName)],
+            ["localName", codeUnits(localName)],
           ]);
         };
         if (clause?.name !== undefined)
-          imports.push(getEntry(getUnits("default"), clause.name.text));
+          imports.push(getEntry(codeUnits("default"), clause.name.text));
         const bindings = clause?.namedBindings;
         if (bindings !== undefined && ts.isNamespaceImport(bindings)) {
           importedNames.push(bindings.name.text);
@@ -5036,14 +5057,14 @@ export const specialize = (
               ["isSource", "FALSE"],
               ["isDeferred", "FALSE"],
               ["importName", tuple([])],
-              ["localName", getUnits(bindings.name.text)],
+              ["localName", codeUnits(bindings.name.text)],
             ]),
           );
         }
         if (bindings !== undefined && ts.isNamedImports(bindings)) {
           for (const element of bindings.elements)
             imports.push(
-              getEntry(getUnits((element.propertyName ?? element.name).text), element.name.text),
+              getEntry(codeUnits((element.propertyName ?? element.name).text), element.name.text),
             );
         }
         continue;
@@ -5052,7 +5073,7 @@ export const specialize = (
         const request = getRequest(innerStatement);
         if (request !== undefined) requests.push(request);
         const innerClause = innerStatement.exportClause;
-        const getExportEntry = (exportName: Expression, kind: string, importName: Expression) =>
+        const getExportEntry = (exportName: CodeNode, kind: string, importName: CodeNode) =>
           apply("ExportEntry", [
             exportName,
             request?.request ?? "Empty",
@@ -5064,34 +5085,34 @@ export const specialize = (
           for (const element of innerClause.elements)
             exports.push(
               apply("LocalExport", [
-                getUnits(element.name.text),
-                getUnits((element.propertyName ?? element.name).text),
+                codeUnits(element.name.text),
+                codeUnits((element.propertyName ?? element.name).text),
               ]),
             );
         } else if (innerClause === undefined) {
           exports.push(getExportEntry(tuple([]), "star", tuple([])));
         } else if (ts.isNamespaceExport(innerClause)) {
-          exports.push(getExportEntry(getUnits(innerClause.name.text), "namespace", tuple([])));
+          exports.push(getExportEntry(codeUnits(innerClause.name.text), "namespace", tuple([])));
         } else {
           for (const element of innerClause.elements)
             exports.push(
               getExportEntry(
-                getUnits(element.name.text),
+                codeUnits(element.name.text),
                 "name",
-                getUnits((element.propertyName ?? element.name).text),
+                codeUnits((element.propertyName ?? element.name).text),
               ),
             );
         }
         continue;
       }
       if (ts.isExportAssignment(innerStatement)) {
-        exports.push(apply("LocalExport", [getUnits("default"), getUnits("*default*")]));
+        exports.push(apply("LocalExport", [codeUnits("default"), codeUnits("*default*")]));
         continue;
       }
       if (!isExported(innerStatement)) continue;
       if (ts.isVariableStatement(innerStatement)) {
         for (const name of getDeclaredNames(innerStatement.declarationList))
-          exports.push(apply("LocalExport", [getUnits(name), getUnits(name)]));
+          exports.push(apply("LocalExport", [codeUnits(name), codeUnits(name)]));
       } else if (
         ts.isFunctionDeclaration(innerStatement) ||
         ts.isClassDeclaration(innerStatement)
@@ -5099,8 +5120,8 @@ export const specialize = (
         const name = getDeclaredName(innerStatement);
         exports.push(
           apply("LocalExport", [
-            getUnits(hasModifier(innerStatement, ts.SyntaxKind.DefaultKeyword) ? "default" : name),
-            getUnits(name),
+            codeUnits(hasModifier(innerStatement, ts.SyntaxKind.DefaultKeyword) ? "default" : name),
+            codeUnits(name),
           ]),
         );
       } else {
@@ -5166,7 +5187,7 @@ export const specialize = (
               apply("CreateVarBindings", [
                 "s",
                 "env",
-                tuple(varNames.map(getUnits)),
+                tuple(varNames.map(codeUnits)),
                 "env",
                 "FALSE",
                 setOf([]),
@@ -5229,13 +5250,13 @@ export const specialize = (
             ["file", numeral(number)],
             ["kind", string("commonjs")],
             ["code", code],
-            ["filename", getUnits(file.path)],
-            ["dirname", getUnits(directory)],
+            ["filename", codeUnits(file.path)],
+            ["dirname", codeUnits(directory)],
             ["targets", getTargets(file)],
             ["names", getNames(file)],
             ["failures", getFailures(file)],
-            ["exportNames", tuple(file.exportNames.map(getUnits))],
-            ["missing", setOf([...(file.missingRequires ?? [])].map(getUnits))],
+            ["exportNames", tuple(file.exportNames.map(codeUnits))],
+            ["missing", setOf([...(file.missingRequires ?? [])].map(codeUnits))],
           ]),
         ),
       );
@@ -5294,7 +5315,7 @@ export const specialize = (
           ["file", numeral(number)],
           ["kind", string("json")],
           ["isValid", getBool(file.json !== undefined)],
-          ["text", getUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
+          ["text", codeUnits((file.json ?? "").replace(/^\uFEFF/, ""))],
         ]),
       ),
     );
@@ -5376,7 +5397,7 @@ export const specialize = (
         name,
         params,
         onLine(
-          toExpression(
+          toCode(
             innerCount === 0 ? getUnreachable(message) : getDispatch(id, 1, innerCount, getArm),
           ),
           2,
@@ -5503,10 +5524,11 @@ export const specialize = (
     ),
   ];
   return {
-    definitions: [
-      ...sourceDefinitions.map((tree) => ({ name: tree.name, arity: tree.params.length, tree })),
-      ...definitions,
-    ],
+    definitions: [...sourceDefinitions, ...definitions].map((definition): CodeDefinition => ({
+      name: getDefinitionName(definition),
+      arity: getDefinitionArity(definition),
+      code: definition,
+    })),
     regions,
     words,
     identifiers,

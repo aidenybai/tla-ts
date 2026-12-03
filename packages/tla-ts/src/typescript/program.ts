@@ -145,10 +145,12 @@ const parseLibrary = (
 export const createLibrary = (texts: ReadonlyMap<string, string>) =>
   parseLibrary(createLibraryHost(texts), texts);
 
-const DEFAULT_LIBRARY: Library =
-  ts.sys === undefined
-    ? { files: new Map(), texts: undefined }
-    : parseLibrary(ts.createCompilerHost(COMPILER_OPTIONS), undefined);
+let defaultLibrary: Library | undefined;
+const getDefaultLibrary = () =>
+  (defaultLibrary ??=
+    ts.sys === undefined
+      ? { files: new Map(), texts: undefined }
+      : parseLibrary(ts.createCompilerHost(COMPILER_OPTIONS), undefined));
 
 const createFile = (
   fileName: string,
@@ -285,6 +287,7 @@ export const shareParsedFiles = async <Result>(
   paths: readonly string[],
   run: () => Promise<Result>,
 ) => {
+  if (runPaths !== undefined) return run();
   runFiles = new Map();
   runPaths = [...new Set(paths.map((path) => path.replaceAll("\\", "/")))];
   try {
@@ -485,7 +488,7 @@ const getRunProgram = (path: string) => {
     const made = createRootsProgram(
       project.roots,
       project.project,
-      DEFAULT_LIBRARY,
+      getDefaultLibrary(),
       getHostSystem(),
     );
     project.program = {
@@ -514,10 +517,10 @@ export const parseFile = (path: string, text: string) =>
 export const createProgram = (
   source: string,
   path: string,
-  library: Library = DEFAULT_LIBRARY,
+  library: Library = getDefaultLibrary(),
   system = getHostSystem(),
 ) => {
-  const run = library === DEFAULT_LIBRARY && system.isHost ? getRunProgram(path) : undefined;
+  const run = library === defaultLibrary && system.isHost ? getRunProgram(path) : undefined;
   const runFile = run?.program.getSourceFile(path);
   const isAugmented = run?.augmented.has(path) === true;
   const program =

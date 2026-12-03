@@ -1,7 +1,22 @@
 import { TlaError } from "../../errors";
 import { CHARACTERS, joinInHalves } from "./units";
+import {
+  apply,
+  caseOf,
+  codeUnits,
+  defineOperator,
+  numeral,
+  onLine,
+  recordOf,
+  setOf,
+  string,
+  tuple,
+  withInnerLines,
+  type CodeNode,
+} from "./code-store";
+import type { CodeDefinition } from "./code-tree";
 import type { GeneratedDefinition, Library } from "./library";
-import type { HostRealm } from "./realm";
+import type { HostRealm, RuntimeRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
 import { DATE_FORMATS } from "../date-formats";
 import { REJECTED_TIME_ZONES, TIME_ZONE_DATA, TIME_ZONES } from "../time-zones";
@@ -1845,7 +1860,7 @@ const MESSAGE_PATCHES: { name: string; from: string; to: string; isEvery?: boole
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: HostRealm,
+  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const patched = new Map(overrides.map((definition) => [definition.name, definition]));
   const changed = new Map<string, GeneratedDefinition>();
@@ -2008,7 +2023,10 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (library: Library, realm: HostRealm): GeneratedDefinition[] => {
+export const getRealmDefinitions = (
+  library: Library,
+  realm: RuntimeRealm,
+): GeneratedDefinition[] => {
   const all = library.definitions.get("RealmProperties")?.text ?? "";
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
@@ -2048,7 +2066,10 @@ const getZoneNames = (text: string) =>
     ...[...match[1].matchAll(/\[!?([^\]=]+)\]/g)].map((annotation) => annotation[1]),
   ]);
 
-export const getHostTimeZone = (text: string, realm: HostRealm) => {
+export const getHostTimeZone = (
+  text: string,
+  realm: HostRealm,
+): Pick<CodeDefinition, "code" | "text"> => {
   const names = [...new Set(getZoneNames(text).map((name) => name.toLowerCase()))];
   const prefixes = names.filter((name) => /[/+-]$/.test(name));
   const supported =
@@ -2072,17 +2093,37 @@ export const getHostTimeZone = (text: string, realm: HostRealm) => {
   const getEntry = (key: string) => {
     const table = { ...TIME_ZONES[key], ...TIME_ZONE_DATA[TIME_ZONES[key].data] };
     const days = table.times.map((time) => Math.floor(time / 86400));
-    return `[found |-> "zone", id |-> ${getUnitsOf(table.id)}, primary |-> ${getUnitsOf(table.primary)}, offsets |-> <<${table.offsets.join(", ")}>>, days |-> <<${days.join(", ")}>>, seconds |-> <<${table.times.map((time, index) => time - days[index] * 86400).join(", ")}>>, isFinal |-> ${table.isFinal ? "TRUE" : "FALSE"}, rule |-> <<${table.rule.join(", ")}>>]`;
+    return recordOf([
+      ["found", string("zone")],
+      ["id", codeUnits(table.id)],
+      ["primary", codeUnits(table.primary)],
+      ["offsets", tuple(table.offsets.map(numeral))],
+      ["days", tuple(days.map(numeral))],
+      ["seconds", tuple(table.times.map((time, index) => numeral(time - days[index] * 86400)))],
+      ["isFinal", table.isFinal ? "TRUE" : "FALSE"],
+      ["rule", tuple(table.rule.map(numeral))],
+    ]);
   };
   const arms = [
-    ...entries.map((key) => `key = ${getUnitsOf(key)} -> ${getEntry(key)}`),
+    ...entries.map((key) => [apply("=", ["key", codeUnits(key)]), getEntry(key)] as const),
     ...(rejected.length === 0
       ? []
-      : [`key \\in {${rejected.map(getUnitsOf).join(", ")}} -> [found |-> "rejected"]`]),
+      : [
+          [
+            apply("\\in", ["key", setOf(rejected.map(codeUnits))]),
+            recordOf([["found", string("rejected")]]),
+          ] as const,
+        ]),
   ];
   return arms.length === 0
-    ? `HostTimeZone(key) == [found |-> "unknown"]`
-    : `HostTimeZone(key) ==\n  CASE ${arms.join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`;
+    ? { text: `HostTimeZone(key) == [found |-> "unknown"]` }
+    : {
+        code: defineOperator(
+          "HostTimeZone",
+          ["key"],
+          onLine(withInnerLines(caseOf(arms, recordOf([["found", string("unknown")]])), 4), 2),
+        ),
+      };
 };
 
 export const getHostDateFormat = (words: ReadonlySet<string>, realm: HostRealm) => {
@@ -2196,13 +2237,13 @@ export const getHostLocale = (
   answers: ReadonlySet<string>,
   literals: ReadonlySet<string>,
   realm: HostRealm,
-) => {
+): Pick<CodeDefinition, "code" | "text"> => {
   if (
     !["Intl", "toLocaleString", "localeCompare", "toLocaleLowerCase", "toLocaleUpperCase"].some(
       (word) => words.has(word),
     )
   )
-    return `HostLocale(tag) == [found |-> "unknown"]`;
+    return { text: `HostLocale(tag) == [found |-> "unknown"]` };
   const recorded = new Map(realm.recordedLocales.map((entry) => [entry.tag, entry]));
   const tags = [
     ...new Set([
@@ -2212,22 +2253,44 @@ export const getHostLocale = (
       ...[...answers].filter((answer) => /^[A-Za-z0-9-]{2,60}$/.test(answer)),
     ]),
   ].filter((tag) => realm.getLocale !== undefined || recorded.has(tag));
-  const entries = new Map<string, string>();
+  const entries = new Map<string, CodeNode>();
   for (const tag of tags) {
     const locale = realm.getLocale === undefined ? recorded.get(tag)?.locale : realm.getLocale(tag);
     if (locale === undefined) {
-      entries.set(tag, `[found |-> "invalid"]`);
+      entries.set(tag, recordOf([["found", string("invalid")]]));
       continue;
     }
-    const getSet = (services: string[]) =>
-      `{${services.map((service) => `"${service}"`).join(", ")}}`;
-    const entry = `[found |-> "locale", canonical |-> ${getUnitsOf(locale.canonical)}, lookup |-> ${getSet(locale.lookup)}, bestFit |-> ${getSet(locale.bestFit)}, differs |-> ${getSet(locale.differs)}]`;
+    const getSet = (services: string[]) => setOf(services.map(string));
+    const entry = recordOf([
+      ["found", string("locale")],
+      ["canonical", codeUnits(locale.canonical)],
+      ["lookup", getSet(locale.lookup)],
+      ["bestFit", getSet(locale.bestFit)],
+      ["differs", getSet(locale.differs)],
+    ]);
     entries.set(tag, entry);
     if (!entries.has(locale.canonical)) entries.set(locale.canonical, entry);
   }
   return entries.size === 0
-    ? `HostLocale(tag) == [found |-> "unknown"]`
-    : `HostLocale(tag) ==\n  CASE ${[...entries].map((pair) => `tag = ${getUnitsOf(pair[0])} -> ${pair[1]}`).join("\n    [] ")}\n    [] OTHER -> [found |-> "unknown"]`;
+    ? { text: `HostLocale(tag) == [found |-> "unknown"]` }
+    : {
+        code: defineOperator(
+          "HostLocale",
+          ["tag"],
+          onLine(
+            withInnerLines(
+              caseOf(
+                [...entries].map(
+                  (pair) => [apply("=", ["tag", codeUnits(pair[0])]), pair[1]] as const,
+                ),
+                recordOf([["found", string("unknown")]]),
+              ),
+              4,
+            ),
+            2,
+          ),
+        ),
+      };
 };
 
 export const getUnitsOf = (text: string) =>

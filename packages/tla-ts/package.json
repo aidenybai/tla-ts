@@ -56,7 +56,7 @@
     "access": "public"
   },
   "scripts": {
-    "build": "NODE_ENV=production vp pack && bun scripts/dist-graph.ts",
+    "build": "NODE_ENV=production vp pack && bun scripts/dist-runtime.ts",
     "dev": "NODE_ENV=development vp pack --watch",
     "prepack": "cp ../../README.md ../../LICENSE .",
     "prepublishOnly": "nr build",

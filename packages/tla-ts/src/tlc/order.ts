@@ -1,4 +1,5 @@
 import type { ViewTables } from "../module-view";
+import type { CodeRows } from "../typescript/spec/code-store";
 import {
   type Definition,
   type Expression,
@@ -91,8 +92,14 @@ export interface PreparedModule {
   letOwners?: LetOwners;
   /** @internal Whether a LET of the module instantiates a module, as the build found. */
   hasLetInstances?: boolean;
+  /** @internal The module's definitions whose literals are all TLC's integers, as a compile found. */
+  checkedLiterals?: ReadonlySet<Definition>;
   /** @internal The tables of the module's views, which the build records. */
   viewTables?: ViewTables;
+  /** @internal The names and leaves of a view of the runtime, which a check's worker views again. */
+  view?: { names: readonly string[]; leaves: readonly string[] };
+  /** @internal The code rows and text parts that ProgramCode was laid out from, for a worker. */
+  layout?: { rows: CodeRows; parts: readonly (string | number)[] };
 }
 
 interface ModuleUnit {

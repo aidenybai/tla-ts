@@ -8,7 +8,7 @@ const steps = [
   [
     process.execPath,
     "build",
-    "scripts/js-tla-graph.ts",
+    "scripts/js-tla-runtime.ts",
     "--target=node",
     "--packages=external",
     "--outdir",
@@ -17,7 +17,7 @@ const steps = [
   [
     "node",
     "--stack-size=4000",
-    join(OUT_DIRECTORY, "js-tla-graph.js"),
+    join(OUT_DIRECTORY, "js-tla-runtime.js"),
     join(PACKAGE_DIRECTORY, "dist"),
   ],
 ];

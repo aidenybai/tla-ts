@@ -1,8 +1,20 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { compileTypeScriptFile } from "../../src/cli/typescript";
+import { getJsTlaRuntime } from "../../src/compile";
+import { parseConfig } from "../../src/config";
 import { makeRecord } from "../../src/js-tla-canonical";
+import { createCheckEnvironment, reportStartup } from "../../src/search";
+import {
+  createWorkerProgram,
+  encodeWorkerModules,
+  installWorkerValues,
+  readWorkerProgram,
+} from "../../src/typescript/spec/worker-program";
+import { addTableObjects, createObjectTable } from "../../src/successor-workers";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
+import type { PreparedModule } from "../../src/tlc/order";
 import { DIST_CLI } from "./cli-harness";
 import {
   CanonicalPage,
@@ -13,6 +25,7 @@ import {
   createTuple,
   createWrittenRecord,
   formatValue,
+  getRankedStrings,
   type FunctionValue,
   getDomainInterval,
   getFunctionDomain,
@@ -163,6 +176,37 @@ describe("a worker's states", () => {
     ]);
   });
 
+  it("written against the table of earlier states read back as the states the search holds", () => {
+    const first = createParent();
+    const kept = toFunction(first[1]).range;
+    const second = [first[0], createTuple([kept[0], "changed", ...kept.slice(2)]), first[2]];
+    const searchTable = createObjectTable(0);
+    const workerTable = createObjectTable(0);
+    const read = [first, second].map((state) => {
+      const encoder = createStateEncoder();
+      expect(encoder.encode(state, searchTable.numbers)).toBe(true);
+      addTableObjects(searchTable, encoder.getObjects());
+      const encoded = encoder.finish();
+      const objectLists: object[][] = [];
+      const copy = createStateDecoder(state.length)(encoded, workerTable.objects, objectLists)[0];
+      addTableObjects(workerTable, objectLists[0] ?? []);
+      return { copy, words: encoded.words.length };
+    });
+    expect([
+      read.map((item) => item.copy.map(describeValue)),
+      read[1].copy[0] === read[0].copy[0],
+      read[1].copy[2] === read[0].copy[2],
+      read[1].words < read[0].words,
+      workerTable.objects.length,
+    ]).toEqual([
+      [first.map(describeValue), second.map(describeValue)],
+      true,
+      true,
+      true,
+      searchTable.objects.length,
+    ]);
+  });
+
   it("leave to the search a value that the worker can't write as it is", () => {
     const observed: LazyFunctionValue = {
       kind: "LazyFunction",
@@ -189,6 +233,58 @@ const getShown = (stdout: string) =>
     .split("\n")
     .filter((line) => !/^(?:Running |Starting\.\.\.|Progress\(|Finished in )/.test(line))
     .map((line) => line.replace(/ at \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.$/, "."));
+
+describe("a worker's program", () => {
+  it("lays out the program's code as the compile did", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const written = structuredClone(encodeWorkerModules(compiled.preparedModules));
+    const prepared = readWorkerProgram(
+      { ...written, valued: [], values: createStateEncoder().finish() },
+      await getJsTlaRuntime(),
+    );
+    const getCode = (modules: readonly PreparedModule[]) =>
+      modules.find((module) => module.name === "ProgramCode");
+    expect(written.modules.map((module) => module.kind)).toContain("layout");
+    expect(getCode(prepared)?.module).toEqual(getCode(compiled.preparedModules)?.module);
+    expect(getCode(prepared)?.checkedLiterals?.size).toBe(
+      getCode(compiled.preparedModules)?.checkedLiterals?.size,
+    );
+  });
+
+  it("starts the spec that the check started, with the values of its startup", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const settings = { source: compiled.source, loadModule: compiled.loadModule };
+    const written = encodeWorkerModules(compiled.preparedModules);
+    const check = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: compiled.preparedModules },
+      () => {},
+    );
+    reportStartup(check.specification, config, undefined);
+    const strings = getRankedStrings();
+    const program = structuredClone(
+      createWorkerProgram(written, compiled.preparedModules, check.specification.environment),
+    );
+    const prepared = readWorkerProgram(program, await getJsTlaRuntime());
+    const worker = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: prepared, rankedStrings: strings },
+      () => {},
+    );
+    installWorkerValues(program, prepared, worker.specification.environment);
+    reportStartup(worker.specification, config, undefined);
+    const getValues = (environment: typeof worker.specification.environment) =>
+      [...environment.facts.ids].flatMap((entry) => {
+        const value = environment.startupValues[entry[1]];
+        return value === undefined ? [] : [[entry[0].name, formatValue(value)]];
+      });
+    const values = getValues(check.specification.environment);
+    expect(program.valued.length).toBeGreaterThan(0);
+    expect(getValues(worker.specification.environment)).toEqual(values);
+    expect(getRankedStrings()).toEqual(strings);
+  });
+});
 
 describe("a check on several workers", () => {
   it("reports the states, the violation and its trace that one worker does", () => {

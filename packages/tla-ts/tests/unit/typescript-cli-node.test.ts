@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import { DIST_CLI } from "./cli-harness";
 import {
   copyFixtures,
   getExit,
@@ -583,6 +584,19 @@ describe("the CLI with TypeScript files", () => {
       },
       120_000,
     );
+  });
+
+  it("parses a large JSON array within a small heap", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "large.js"),
+      'var body = "0,";\nfor (var i = 0; i < 18; i++) body = body + body;\nvar parsed = JSON.parse("[" + body + "0]");\nif (parsed.length !== Math.pow(2, 18) + 1) throw new Error("length " + parsed.length);\n',
+    );
+    const run = spawnSync(process.execPath, ["--max-old-space-size=448", DIST_CLI, "large.js"], {
+      cwd: directory,
+      encoding: "utf8",
+    });
+    expect(getExit(run)).toEqual([0, ""]);
   });
 
   describe.each(["cjs", "mjs"])(

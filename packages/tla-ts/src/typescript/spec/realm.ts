@@ -1,5 +1,5 @@
 import type { Library } from "./library";
-import { printCodeExpression } from "./code-tree";
+import { printCode } from "./code-tree";
 import { getNumber } from "./specialize";
 
 interface HostLocale {
@@ -25,6 +25,14 @@ export interface HostRealm {
   recordedLocales: { tag: string; locale?: HostLocale }[];
 }
 
+export interface RuntimeRealm {
+  moduleGlobals: HostRealm["moduleGlobals"];
+  missingProperties: HostRealm["missingProperties"];
+  keyOrders: HostRealm["keyOrders"];
+}
+
+export const getRuntimeRealmKey = (realm: RuntimeRealm) =>
+  JSON.stringify([realm.moduleGlobals, realm.missingProperties, realm.keyOrders]);
 const RECORDED_LOCALE_TAGS = [
   "en-US",
   "en",
@@ -114,7 +122,7 @@ const getHostProperty = (
             ? "True"
             : "False"
           : typeof value === "number"
-            ? `Num(${printCodeExpression(getNumber(value))})`
+            ? `Num(${printCode(getNumber(value))})`
             : typeof value === "string"
               ? `Str(N(${JSON.stringify(value)}))`
               : undefined;
@@ -135,7 +143,43 @@ const getHostProperty = (
     : `[owner |-> "${owner}", name |-> N("${name}"), kind |-> "${kind}", value |-> ${primitive ?? "Undefined"}, isConstructor |-> ${getBoolean(isConstructor(value))}, isQuiet |-> ${getBoolean(owner === "GlobalObject" && QUIET_CONSTRUCTORS.has(name))}, isAccessor |-> ${getBoolean(isAccessor)}, writable |-> ${getBoolean(descriptor.writable === true)}, enumerable |-> ${getBoolean(descriptor.enumerable === true)}, configurable |-> ${getBoolean(descriptor.configurable === true)}]`;
 };
 
-export const recordHostRealm = (library: Library): HostRealm => {
+export interface RealmQuery {
+  properties: { owner: string; key: string }[];
+  keys: string[];
+  symbols: string[];
+  owners: string[];
+}
+
+export const getRealmQuery = (library: Library): RealmQuery => ({
+  properties: library.properties,
+  keys: [
+    ...new Set(
+      [...library.definitions.values()].flatMap((definition) =>
+        [...definition.text.matchAll(/\bSV\("([^"]+)"\)/g)].map((match) => match[1]),
+      ),
+    ),
+  ],
+  symbols: [
+    ...(
+      /WellKnownSymbols ==([^>]*)>>/.exec(
+        library.definitions.get("WellKnownSymbols")?.text ?? "",
+      )?.[1] ?? ""
+    ).matchAll(/"([^"]+)"/g),
+  ].map((match) => match[1]),
+  owners: [
+    ...new Set([
+      "GlobalObject",
+      ...library.properties.map((property) => property.owner),
+      ...[...library.definitions.values()].flatMap((definition) =>
+        [...definition.text.matchAll(/\b(?:IntrinsicObject|Ctor)\("([A-Za-z0-9_]+)"/g)].map(
+          (match) => match[1],
+        ),
+      ),
+    ]),
+  ],
+});
+
+export const recordHostRealm = (query: RealmQuery): HostRealm => {
   const scriptGlobal: object = process.getBuiltinModule("node:vm").runInNewContext("globalThis");
   const getHostObject = (owner: string): object | undefined => {
     if (owner === "GlobalObject") return scriptGlobal;
@@ -158,7 +202,7 @@ export const recordHostRealm = (library: Library): HostRealm => {
       : undefined;
   };
   const realmGlobals = new Set([
-    ...library.properties
+    ...query.properties
       .filter((property) => property.owner === "GlobalObject")
       .map((property) => property.key),
     "setTimeout",
@@ -175,18 +219,8 @@ export const recordHostRealm = (library: Library): HostRealm => {
     Object(process.getBuiltinModule("node:worker_threads").workerData),
     "mainGlobals",
   );
-  const known = new Set(
-    [...library.definitions.values()].flatMap((definition) =>
-      [...definition.text.matchAll(/\bSV\("([^"]+)"\)/g)].map((match) => match[1]),
-    ),
-  );
-  const symbols = [
-    ...(
-      /WellKnownSymbols ==([^>]*)>>/.exec(
-        library.definitions.get("WellKnownSymbols")?.text ?? "",
-      )?.[1] ?? ""
-    ).matchAll(/"([^"]+)"/g),
-  ].map((match) => match[1]);
+  const known = new Set(query.keys);
+  const symbols = query.symbols;
   const getLocale = (tag: string): HostLocale | undefined => {
     const canonical = (() => {
       try {
@@ -218,6 +252,7 @@ export const recordHostRealm = (library: Library): HostRealm => {
     };
   };
   const defaults = new Intl.DateTimeFormat().resolvedOptions();
+  let recordedLocales: HostRealm["recordedLocales"] | undefined;
   return {
     scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)),
     moduleGlobals: getHostOnlyGlobals(
@@ -232,7 +267,7 @@ export const recordHostRealm = (library: Library): HostRealm => {
         name === "localStorage" ? undefined : globalThis,
       ),
     })),
-    builtInProperties: [...new Set(library.properties.map((property) => property.owner))].flatMap(
+    builtInProperties: [...new Set(query.properties.map((property) => property.owner))].flatMap(
       (owner) => {
         const object = owner === "GlobalObject" ? undefined : getHostObject(owner);
         return object === undefined
@@ -251,23 +286,13 @@ export const recordHostRealm = (library: Library): HostRealm => {
               }));
       },
     ),
-    missingProperties: library.properties
+    missingProperties: query.properties
       .filter((property) => {
         const object = getHostObject(property.owner);
         return object !== undefined && !(property.key in object);
       })
       .map((property) => ({ owner: property.owner, key: property.key })),
-    keyOrders: [
-      ...new Set([
-        "GlobalObject",
-        ...library.properties.map((property) => property.owner),
-        ...[...library.definitions.values()].flatMap((definition) =>
-          [...definition.text.matchAll(/\b(?:IntrinsicObject|Ctor)\("([A-Za-z0-9_]+)"/g)].map(
-            (match) => match[1],
-          ),
-        ),
-      ]),
-    ].flatMap((owner) => {
+    keyOrders: query.owners.flatMap((owner) => {
       const object = getHostObject(owner);
       return object === undefined
         ? []
@@ -300,6 +325,9 @@ export const recordHostRealm = (library: Library): HostRealm => {
       }
     },
     getLocale,
-    recordedLocales: RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) })),
+    get recordedLocales() {
+      recordedLocales ??= RECORDED_LOCALE_TAGS.map((tag) => ({ tag, locale: getLocale(tag) }));
+      return recordedLocales;
+    },
   };
 };

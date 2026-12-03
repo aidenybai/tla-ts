@@ -2,6 +2,7 @@ import type { Definition, Expression, Module, ModuleUnit, SourceLocation } from 
 import type { Token } from "./lexer";
 import { parseModule } from "./parser";
 import { getParsedTexts, type ModuleTexts, type PreparedModule } from "./tlc/order";
+import type { Value } from "./values";
 
 const STAND_IN_BODY = parseModule(
   "---- MODULE StandIn ----\nStandIn == CHOOSE value \\in {} : TRUE\n====",
@@ -203,8 +204,7 @@ const readModule = (prepared: PreparedModule) => {
     parsed: unitTextsInOrder.flatMap((texts) => texts.parsed),
     strings: unitTextsInOrder.flatMap((texts) => texts.strings),
   };
-  const values = prepared.values ?? new Map();
-  const viewValues = new Map([...values].map((entry) => [getStandIn(entry[0]), entry[1]]));
+  const values = prepared.values ?? new Map<Definition, Value>();
   const unitTokenStarts = tables.unitTokenStarts;
   const getUnitTokens = (unit: number) =>
     isStoodIn[unit] === 1
@@ -226,7 +226,13 @@ const readModule = (prepared: PreparedModule) => {
     unitTextsInOrder,
     getUnitTokens,
     module,
-    values: viewValues,
+    getValues: (isKept: (location: SourceLocation) => boolean) =>
+      new Map(
+        prepared.module.definitions.flatMap((definition): [Definition, Value][] => {
+          const value = isKept(definition.location) ? values.get(definition) : undefined;
+          return value === undefined ? [] : [[getStandIn(definition), value]];
+        }),
+      ),
     facts: prepared.facts,
     letOwners: prepared.letOwners,
     allTexts,
@@ -282,10 +288,12 @@ export const createModuleView = (prepared: PreparedModule) => {
               keptUnits[unit] === 1 ? texts.strings : [],
             ),
           },
-      levels: tables.levels?.filter((_levels, position) =>
-        isKept(tables.module.definitions[position].location),
-      ),
-      values: tables.values,
+      levels:
+        tables.levels &&
+        tables.module.definitions.flatMap((definition, position) =>
+          isKept(definition.location) ? [tables.levels?.[position]] : [],
+        ),
+      values: tables.getValues(isKept),
       facts: tables.facts,
       letOwners: tables.letOwners,
       hasLetInstances: tables.hasLetInstances,

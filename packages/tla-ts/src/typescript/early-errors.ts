@@ -99,22 +99,27 @@ export const createModulesParser = () => {
   const host = globalThis.process;
   const threads = host?.getBuiltinModule?.("node:worker_threads");
   if (threads === undefined || host.versions.bun !== undefined) return undefined;
-  const worker = new threads.Worker(MODULES_WORKER, {
-    eval: true,
-    execArgv: ["--experimental-vm-modules", "--no-warnings"],
-  });
-  worker.unref();
+  let worker: InstanceType<typeof threads.Worker> | undefined;
+  const getWorker = () => {
+    if (worker !== undefined) return worker;
+    worker = new threads.Worker(MODULES_WORKER, {
+      eval: true,
+      execArgv: ["--experimental-vm-modules", "--no-warnings"],
+    });
+    worker.unref();
+    return worker;
+  };
   return {
     parse: (texts: readonly string[]) => {
       const channel = new threads.MessageChannel();
       const done = new Int32Array(new SharedArrayBuffer(4));
-      worker.postMessage({ texts, port: channel.port2, done }, [channel.port2]);
+      getWorker().postMessage({ texts, port: channel.port2, done }, [channel.port2]);
       Atomics.wait(done, 0, 0);
       const accepted: boolean[] = threads.receiveMessageOnPort(channel.port1)?.message ?? [];
       channel.port1.close();
       return accepted;
     },
-    close: () => void worker.terminate(),
+    close: () => void worker?.terminate(),
   };
 };
 

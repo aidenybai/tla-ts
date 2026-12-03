@@ -8,7 +8,20 @@ interface Token {
   isAfterLineBreak: boolean;
 }
 
-const KEPT = /[\t\v\f\uFEFF \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\n\r\u2028\u2029]/;
+const SyntaxKind = ts.SyntaxKind;
+
+const isKept = (unit: number) =>
+  (unit >= 0x09 && unit <= 0x0d) ||
+  unit === 0x20 ||
+  unit === 0xa0 ||
+  unit === 0x1680 ||
+  (unit >= 0x2000 && unit <= 0x200a) ||
+  unit === 0x2028 ||
+  unit === 0x2029 ||
+  unit === 0x202f ||
+  unit === 0x205f ||
+  unit === 0x3000 ||
+  unit === 0xfeff;
 
 const NEW_LINE = /[\n\r\u2028\u2029]/;
 
@@ -19,71 +32,71 @@ const getUtf8Length = (point: number) =>
   point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
 
 const PRECEDENCES = new Map([
-  [ts.SyntaxKind.AsteriskAsteriskToken, 15],
-  [ts.SyntaxKind.AsteriskToken, 14],
-  [ts.SyntaxKind.SlashToken, 14],
-  [ts.SyntaxKind.PercentToken, 14],
-  [ts.SyntaxKind.PlusToken, 13],
-  [ts.SyntaxKind.MinusToken, 13],
-  [ts.SyntaxKind.LessThanLessThanToken, 12],
-  [ts.SyntaxKind.GreaterThanGreaterThanToken, 12],
-  [ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken, 12],
-  [ts.SyntaxKind.LessThanToken, 11],
-  [ts.SyntaxKind.LessThanEqualsToken, 11],
-  [ts.SyntaxKind.GreaterThanToken, 11],
-  [ts.SyntaxKind.GreaterThanEqualsToken, 11],
-  [ts.SyntaxKind.InKeyword, 11],
-  [ts.SyntaxKind.InstanceOfKeyword, 11],
-  [ts.SyntaxKind.EqualsEqualsToken, 10],
-  [ts.SyntaxKind.ExclamationEqualsToken, 10],
-  [ts.SyntaxKind.EqualsEqualsEqualsToken, 10],
-  [ts.SyntaxKind.ExclamationEqualsEqualsToken, 10],
-  [ts.SyntaxKind.AmpersandToken, 9],
-  [ts.SyntaxKind.CaretToken, 8],
-  [ts.SyntaxKind.BarToken, 7],
-  [ts.SyntaxKind.AmpersandAmpersandToken, 6],
-  [ts.SyntaxKind.BarBarToken, 5],
-  [ts.SyntaxKind.QuestionQuestionToken, 4],
+  [SyntaxKind.AsteriskAsteriskToken, 15],
+  [SyntaxKind.AsteriskToken, 14],
+  [SyntaxKind.SlashToken, 14],
+  [SyntaxKind.PercentToken, 14],
+  [SyntaxKind.PlusToken, 13],
+  [SyntaxKind.MinusToken, 13],
+  [SyntaxKind.LessThanLessThanToken, 12],
+  [SyntaxKind.GreaterThanGreaterThanToken, 12],
+  [SyntaxKind.GreaterThanGreaterThanGreaterThanToken, 12],
+  [SyntaxKind.LessThanToken, 11],
+  [SyntaxKind.LessThanEqualsToken, 11],
+  [SyntaxKind.GreaterThanToken, 11],
+  [SyntaxKind.GreaterThanEqualsToken, 11],
+  [SyntaxKind.InKeyword, 11],
+  [SyntaxKind.InstanceOfKeyword, 11],
+  [SyntaxKind.EqualsEqualsToken, 10],
+  [SyntaxKind.ExclamationEqualsToken, 10],
+  [SyntaxKind.EqualsEqualsEqualsToken, 10],
+  [SyntaxKind.ExclamationEqualsEqualsToken, 10],
+  [SyntaxKind.AmpersandToken, 9],
+  [SyntaxKind.CaretToken, 8],
+  [SyntaxKind.BarToken, 7],
+  [SyntaxKind.AmpersandAmpersandToken, 6],
+  [SyntaxKind.BarBarToken, 5],
+  [SyntaxKind.QuestionQuestionToken, 4],
 ]);
 
 const ASI_HAZARDS = new Set([
-  ts.SyntaxKind.OpenParenToken,
-  ts.SyntaxKind.OpenBracketToken,
-  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
-  ts.SyntaxKind.PlusToken,
-  ts.SyntaxKind.MinusToken,
-  ts.SyntaxKind.SlashToken,
-  ts.SyntaxKind.SlashEqualsToken,
+  SyntaxKind.OpenParenToken,
+  SyntaxKind.OpenBracketToken,
+  SyntaxKind.NoSubstitutionTemplateLiteral,
+  SyntaxKind.PlusToken,
+  SyntaxKind.MinusToken,
+  SyntaxKind.SlashToken,
+  SyntaxKind.SlashEqualsToken,
 ]);
 
 const EXPRESSION_HAZARDS = new Set([
-  ts.SyntaxKind.OpenParenToken,
-  ts.SyntaxKind.OpenBracketToken,
-  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+  SyntaxKind.OpenParenToken,
+  SyntaxKind.OpenBracketToken,
+  SyntaxKind.NoSubstitutionTemplateLiteral,
 ]);
 
 const MODIFIER_FOLLOWERS = new Set([
-  ts.SyntaxKind.OpenBracketToken,
-  ts.SyntaxKind.OpenBraceToken,
-  ts.SyntaxKind.AsteriskToken,
-  ts.SyntaxKind.DotDotDotToken,
-  ts.SyntaxKind.PrivateIdentifier,
-  ts.SyntaxKind.StringLiteral,
-  ts.SyntaxKind.NumericLiteral,
-  ts.SyntaxKind.BigIntLiteral,
+  SyntaxKind.OpenBracketToken,
+  SyntaxKind.OpenBraceToken,
+  SyntaxKind.AsteriskToken,
+  SyntaxKind.DotDotDotToken,
+  SyntaxKind.PrivateIdentifier,
+  SyntaxKind.StringLiteral,
+  SyntaxKind.NumericLiteral,
+  SyntaxKind.BigIntLiteral,
 ]);
 
 const STRIPPED_MODIFIERS = new Set([
-  ts.SyntaxKind.ReadonlyKeyword,
-  ts.SyntaxKind.PublicKeyword,
-  ts.SyntaxKind.ProtectedKeyword,
-  ts.SyntaxKind.PrivateKeyword,
-  ts.SyntaxKind.OverrideKeyword,
+  SyntaxKind.ReadonlyKeyword,
+  SyntaxKind.PublicKeyword,
+  SyntaxKind.ProtectedKeyword,
+  SyntaxKind.PrivateKeyword,
+  SyntaxKind.OverrideKeyword,
 ]);
 
 const isWord = (kind: ts.SyntaxKind) =>
-  kind === ts.SyntaxKind.Identifier ||
-  (kind >= ts.SyntaxKind.FirstKeyword && kind <= ts.SyntaxKind.LastKeyword);
+  kind === SyntaxKind.Identifier ||
+  (kind >= SyntaxKind.FirstKeyword && kind <= SyntaxKind.LastKeyword);
 
 const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
   ts.canHaveModifiers(node) &&
@@ -97,13 +110,13 @@ const getModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
 const isDeclare = (node: ts.Node): boolean => {
   if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return true;
   if (ts.isModuleDeclaration(node)) {
-    return hasModifier(node, ts.SyntaxKind.DeclareKeyword) || ts.isStringLiteral(node.name);
+    return hasModifier(node, SyntaxKind.DeclareKeyword) || ts.isStringLiteral(node.name);
   }
   if (ts.isEnumDeclaration(node) || ts.isVariableStatement(node) || ts.isClassDeclaration(node)) {
-    return hasModifier(node, ts.SyntaxKind.DeclareKeyword);
+    return hasModifier(node, SyntaxKind.DeclareKeyword);
   }
   if (ts.isFunctionDeclaration(node)) {
-    return hasModifier(node, ts.SyntaxKind.DeclareKeyword) || node.body === undefined;
+    return hasModifier(node, SyntaxKind.DeclareKeyword) || node.body === undefined;
   }
   return false;
 };
@@ -144,8 +157,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   const getNextToken = (position: number): Token | undefined => {
     scanner.resetTokenState(position);
     const kind = scanner.scan();
-    if (kind === ts.SyntaxKind.EndOfFileToken) return undefined;
-    const isGreater = kind === ts.SyntaxKind.GreaterThanToken;
+    if (kind === SyntaxKind.EndOfFileToken) return undefined;
+    const isGreater = kind === SyntaxKind.GreaterThanToken;
     const rescanned = isGreater ? scanner.reScanGreaterToken() : kind;
     return {
       kind: rescanned,
@@ -160,7 +173,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       .getChildren(sourceFile)
       .find((child) => child.kind === kind && child.getStart(sourceFile) >= after);
     if (found === undefined)
-      throw new TlaTypeScriptError(`tla-ts can't find a ${ts.SyntaxKind[kind]}`, node);
+      throw new TlaTypeScriptError(`tla-ts can't find a ${SyntaxKind[kind]}`, node);
     return found;
   };
 
@@ -169,9 +182,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     const siblings = node.parent
       .getChildren(sourceFile)
       .flatMap((child) =>
-        child.kind === ts.SyntaxKind.SyntaxList ? child.getChildren(sourceFile) : [child],
+        child.kind === SyntaxKind.SyntaxList ? child.getChildren(sourceFile) : [child],
       )
-      .filter((child) => child.kind !== ts.SyntaxKind.JSDoc && child.end > child.pos);
+      .filter((child) => child.kind !== SyntaxKind.JSDoc && child.end > child.pos);
     const index = siblings.indexOf(node);
     if (index <= 0) return getPreviousToken(node.parent);
     const previous = siblings[index - 1];
@@ -186,7 +199,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     if (next === undefined || !next.isAfterLineBreak || !ASI_HAZARDS.has(next.kind)) return;
     const previous = getPreviousToken(node);
     if (previous === undefined) return;
-    if (previous.kind === ts.SyntaxKind.SemicolonToken) {
+    if (previous.kind === SyntaxKind.SemicolonToken) {
       overwrites.set(previous.getStart(sourceFile), ";");
       return;
     }
@@ -208,7 +221,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       const next = getNextToken(token.end);
       if (next === undefined || next.isAfterLineBreak) return;
       if (!isWord(next.kind) && !MODIFIER_FOLLOWERS.has(next.kind)) return;
-      if (token.kind !== ts.SyntaxKind.StaticKeyword) {
+      if (token.kind !== SyntaxKind.StaticKeyword) {
         if (!STRIPPED_MODIFIERS.has(token.kind)) return;
         replace(token.start, token.end);
       }
@@ -232,21 +245,21 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
 
   const replaceAnnotation = (node: ts.Node, type: ts.TypeNode | undefined) => {
     if (type === undefined) return;
-    const colon = getChildToken(node, ts.SyntaxKind.ColonToken);
+    const colon = getChildToken(node, SyntaxKind.ColonToken);
     replace(colon.getStart(sourceFile), type.end);
   };
 
   const replaceAngles = (node: ts.Node, list: ts.NodeArray<ts.Node> | undefined) => {
     if (list === undefined) return;
     const less = getNextLess(node, list);
-    const greater = getChildToken(node, ts.SyntaxKind.GreaterThanToken, list.end);
+    const greater = getChildToken(node, SyntaxKind.GreaterThanToken, list.end);
     replace(less, greater.end);
   };
 
   const getNextLess = (node: ts.Node, list: ts.NodeArray<ts.Node>) => {
     const less = node
       .getChildren(sourceFile)
-      .filter((child) => child.kind === ts.SyntaxKind.LessThanToken && child.end <= list.pos + 1)
+      .filter((child) => child.kind === SyntaxKind.LessThanToken && child.end <= list.pos + 1)
       .at(-1);
     if (less === undefined) throw new TlaTypeScriptError("tla-ts can't find a <", node);
     return less.getStart(sourceFile);
@@ -256,9 +269,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     if (node === undefined || !ts.isArrowFunction(node) || node.typeParameters === undefined) {
       return;
     }
-    if (hasModifier(node, ts.SyntaxKind.AsyncKeyword)) return;
+    if (hasModifier(node, SyntaxKind.AsyncKeyword)) return;
     const less = getNextLess(node, node.typeParameters);
-    const paren = getChildToken(node, ts.SyntaxKind.OpenParenToken).getStart(sourceFile);
+    const paren = getChildToken(node, SyntaxKind.OpenParenToken).getStart(sourceFile);
     if (!NEW_LINE.test(text.slice(less, paren))) return;
     overwrites.set(paren, " ");
     overwrites.set(less, "(");
@@ -279,8 +292,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     const basePrecedence = PRECEDENCES.get(base) ?? 0;
     if (nextPrecedence !== basePrecedence) return nextPrecedence > basePrecedence;
     return (
-      base === ts.SyntaxKind.AsteriskAsteriskToken ||
-      next.kind === ts.SyntaxKind.AsteriskAsteriskToken
+      base === SyntaxKind.AsteriskAsteriskToken || next.kind === SyntaxKind.AsteriskAsteriskToken
     );
   };
 
@@ -290,7 +302,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       const next = getNextToken(first.end);
       replace(
         first.getStart(sourceFile),
-        next?.kind === ts.SyntaxKind.CommaToken ? next.end : first.end,
+        next?.kind === SyntaxKind.CommaToken ? next.end : first.end,
       );
       for (const item of parameters.slice(1)) visit(item);
       return;
@@ -307,14 +319,14 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
 
   const visitClassMember = (node: ts.ClassElement) => {
     const isPrivate = node.name !== undefined && ts.isPrivateIdentifier(node.name);
-    const isStatic = hasModifier(node, ts.SyntaxKind.StaticKeyword);
+    const isStatic = hasModifier(node, SyntaxKind.StaticKeyword);
     const keyStart = node.name?.getStart(sourceFile) ?? node.getStart(sourceFile);
     const accessibility =
-      hasModifier(node, ts.SyntaxKind.PublicKeyword) ||
-      hasModifier(node, ts.SyntaxKind.PrivateKeyword) ||
-      hasModifier(node, ts.SyntaxKind.ProtectedKeyword);
-    const isOverride = hasModifier(node, ts.SyntaxKind.OverrideKeyword);
-    const isAbstract = hasModifier(node, ts.SyntaxKind.AbstractKeyword);
+      hasModifier(node, SyntaxKind.PublicKeyword) ||
+      hasModifier(node, SyntaxKind.PrivateKeyword) ||
+      hasModifier(node, SyntaxKind.ProtectedKeyword);
+    const isOverride = hasModifier(node, SyntaxKind.OverrideKeyword);
+    const isAbstract = hasModifier(node, SyntaxKind.AbstractKeyword);
     const start = getMemberStart(node);
     const isHazardKey =
       node.name !== undefined &&
@@ -332,7 +344,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       if (accessibility) {
         stripModifiers(
           node.getStart(sourceFile),
-          getChildToken(node, ts.SyntaxKind.ConstructorKeyword).getStart(sourceFile),
+          getChildToken(node, SyntaxKind.ConstructorKeyword).getStart(sourceFile),
         );
       }
       for (const parameter of node.parameters) {
@@ -371,7 +383,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (ts.isPropertyDeclaration(node)) {
-      if (hasModifier(node, ts.SyntaxKind.AccessorKeyword)) {
+      if (hasModifier(node, SyntaxKind.AccessorKeyword)) {
         if (isAbstract) {
           replaceNode(node);
           return;
@@ -384,11 +396,11 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         visit(node.initializer);
         return;
       }
-      if (!isPrivate && (hasModifier(node, ts.SyntaxKind.DeclareKeyword) || isAbstract)) {
+      if (!isPrivate && (hasModifier(node, SyntaxKind.DeclareKeyword) || isAbstract)) {
         replaceNode(node);
         return;
       }
-      const isReadonly = hasModifier(node, ts.SyntaxKind.ReadonlyKeyword);
+      const isReadonly = hasModifier(node, SyntaxKind.ReadonlyKeyword);
       const hasModifiers = isPrivate
         ? isReadonly || accessibility
         : isReadonly || isOverride || accessibility;
@@ -402,7 +414,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         ts.isIdentifier(node.name) &&
         ["get", "set", "static"].includes(node.name.text)
       ) {
-        overwrites.set(getChildToken(node, ts.SyntaxKind.ColonToken).getStart(sourceFile), ";");
+        overwrites.set(getChildToken(node, SyntaxKind.ColonToken).getStart(sourceFile), ";");
       }
       if (!isPrivate && !isStatic && hasModifiers && !hasDecorators(node) && isHazardKey) {
         overwrites.set(start, ";");
@@ -421,15 +433,14 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
   };
 
   const visitClass = (node: ts.ClassLikeDeclaration) => {
-    replaceToken(getModifier(node, ts.SyntaxKind.AbstractKeyword));
+    replaceToken(getModifier(node, SyntaxKind.AbstractKeyword));
     for (const clause of node.heritageClauses ?? []) {
-      if (clause.token === ts.SyntaxKind.ImplementsKeyword) replaceNode(clause);
+      if (clause.token === SyntaxKind.ImplementsKeyword) replaceNode(clause);
     }
     visitDecorators(node);
     replaceAngles(node, node.typeParameters);
     for (const clause of node.heritageClauses ?? []) {
-      if (clause.token === ts.SyntaxKind.ExtendsKeyword)
-        for (const item of clause.types) visit(item);
+      if (clause.token === SyntaxKind.ExtendsKeyword) for (const item of clause.types) visit(item);
     }
     for (const item of node.members) visitClassMember(item);
   };
@@ -462,14 +473,10 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     if (ts.isArrowFunction(node)) {
       if (node.typeParameters !== undefined) {
         const less = getNextLess(node, node.typeParameters);
-        const greater = getChildToken(
-          node,
-          ts.SyntaxKind.GreaterThanToken,
-          node.typeParameters.end,
-        );
+        const greater = getChildToken(node, SyntaxKind.GreaterThanToken, node.typeParameters.end);
         replace(less, greater.end);
         if (
-          hasModifier(node, ts.SyntaxKind.AsyncKeyword) &&
+          hasModifier(node, SyntaxKind.AsyncKeyword) &&
           NEW_LINE.test(text.slice(less, greater.end))
         ) {
           const paren = getNextToken(greater.end);
@@ -478,9 +485,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         }
       }
       if (node.type !== undefined) {
-        const colon = getChildToken(node, ts.SyntaxKind.ColonToken, node.parameters.end);
+        const colon = getChildToken(node, SyntaxKind.ColonToken, node.parameters.end);
         replace(colon.getStart(sourceFile), node.type.end);
-        const paren = getChildToken(node, ts.SyntaxKind.CloseParenToken, node.parameters.end);
+        const paren = getChildToken(node, SyntaxKind.CloseParenToken, node.parameters.end);
         const parenStart = paren.getStart(sourceFile);
         if (NEW_LINE.test(text.slice(parenStart, node.equalsGreaterThanToken.getStart()))) {
           replace(parenStart, paren.end);
@@ -523,8 +530,8 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       }
       rejectGetterParameters(node);
       if (ts.isGetAccessor(node) && ts.isObjectLiteralExpression(node.parent)) {
-        const open = getChildToken(node, ts.SyntaxKind.OpenParenToken);
-        const close = getChildToken(node, ts.SyntaxKind.CloseParenToken);
+        const open = getChildToken(node, SyntaxKind.OpenParenToken);
+        const close = getChildToken(node, SyntaxKind.CloseParenToken);
         replace(open.end, close.getStart(sourceFile));
         visit(node.name);
         replaceAnnotation(node, node.type);
@@ -594,7 +601,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       );
     }
     if (ts.isImportDeclaration(node)) {
-      if (node.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword) {
+      if (node.importClause?.phaseModifier === SyntaxKind.TypeKeyword) {
         replaceNode(node);
         fixAsi(node);
         return;
@@ -692,7 +699,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     if (ts.isIfStatement(node)) {
       for (const clause of [node.thenStatement, node.elseStatement]) {
         if (clause !== undefined && ts.isFunctionDeclaration(clause)) {
-          const keyword = getChildToken(clause, ts.SyntaxKind.FunctionKeyword);
+          const keyword = getChildToken(clause, SyntaxKind.FunctionKeyword);
           throw createStrippingError(
             "ERR_INVALID_TYPESCRIPT_SYNTAX",
             "Declaration is not allowed",
@@ -708,7 +715,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
       return;
     }
     if (ts.isWithStatement(node)) {
-      const keyword = getChildToken(node, ts.SyntaxKind.WithKeyword);
+      const keyword = getChildToken(node, SyntaxKind.WithKeyword);
       throw createStrippingError(
         "ERR_INVALID_TYPESCRIPT_SYNTAX",
         "The 'with' statement is not supported. All symbols in a 'with' block will have type 'any'.",
@@ -741,7 +748,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
     const next = getNextToken(specifier.end);
     replace(
       specifier.getStart(sourceFile),
-      next?.kind === ts.SyntaxKind.CommaToken ? next.end : specifier.end,
+      next?.kind === SyntaxKind.CommaToken ? next.end : specifier.end,
     );
   };
 
@@ -756,10 +763,9 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         .getChildren(sourceFile)
         .find(
           (child) =>
-            child.kind === ts.SyntaxKind.ModuleKeyword ||
-            child.kind === ts.SyntaxKind.NamespaceKeyword,
+            child.kind === SyntaxKind.ModuleKeyword || child.kind === SyntaxKind.NamespaceKeyword,
         );
-      if (keyword?.kind === ts.SyntaxKind.ModuleKeyword) {
+      if (keyword?.kind === SyntaxKind.ModuleKeyword) {
         throw new TlaTypeScriptError(
           "`module` keyword is not supported. Use `namespace` instead.",
           statement,
@@ -779,7 +785,7 @@ export const stripTypes = (sourceFile: ts.SourceFile): string => {
         units[index] = " ";
         units[index + 1] = "\uFEFF";
         index += 1;
-      } else if (!KEPT.test(text[index])) {
+      } else if (!isKept(point)) {
         units[index] = getBlank(point);
       }
     }

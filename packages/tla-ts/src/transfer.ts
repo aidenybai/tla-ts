@@ -36,7 +36,7 @@ const LIST_TAG = 14;
 const FUNCTION_CLASSES: FunctionValue["functionClass"][] = [undefined, "tuple", "record"];
 
 const SET_FIELD_COUNT = 6;
-const FUNCTION_FIELD_COUNT = 8;
+const FUNCTION_FIELD_COUNT = 9;
 
 const PENDING = {};
 

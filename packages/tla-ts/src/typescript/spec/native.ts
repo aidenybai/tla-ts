@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { printCodeExpression } from "./code-tree";
+import { printCode } from "./code-tree";
 import { getNumber } from "./specialize";
 import { getPresent } from "../../get-present";
 import { TlaInvariantError } from "../../errors";
@@ -720,7 +720,7 @@ export const getNativeFunctions = (
     }
     if (ts.isNumericLiteral(node)) {
       return {
-        text: getConstant(`Num(${printCodeExpression(getNumber(Number(node.text)))})`),
+        text: getConstant(`Num(${printCode(getNumber(Number(node.text)))})`),
         isFresh: false,
       };
     }

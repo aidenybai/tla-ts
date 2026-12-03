@@ -177,20 +177,43 @@ const getPartTables = (files: [name: string, text: string][]): PartTables => {
   };
 };
 
-export const readJsTlaFiles = (directory: string): JsTlaFiles => {
+export interface JsTlaTexts {
+  core: string;
+  parts: [name: string, text: string][];
+  modules: [name: string, text: string][];
+}
+
+export const readJsTlaTexts = (directory: string): JsTlaTexts => {
   const files = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const read = (...names: string[]) => files.readFileSync(path.join(directory, ...names), "utf8");
   return {
     core: read("JS.tla"),
-    tables: getPartTables(
-      files
-        .readdirSync(path.join(directory, "parts"))
-        .filter((name) => name.endsWith(".tla"))
-        .map((name) => [name, read("parts", name)]),
-    ),
+    parts: files
+      .readdirSync(path.join(directory, "parts"))
+      .filter((name) => name.endsWith(".tla"))
+      .map((name) => [name, read("parts", name)]),
     modules: ["ESNumber", "ESBigNat"].map((name) => [name, read(`${name}.tla`)]),
   };
+};
+
+export const getJsTlaTextsHash = (texts: JsTlaTexts) =>
+  [2166136261, 84696351]
+    .map((offset) => {
+      let hash = offset;
+      for (const text of [texts.core, ...[...texts.parts, ...texts.modules].flat()]) {
+        for (let index = 0; index < text.length; index++) {
+          hash = Math.imul(hash ^ text.charCodeAt(index), 16777619);
+        }
+        hash = Math.imul(hash ^ 0x10000, 16777619);
+      }
+      return (hash >>> 0).toString(16).padStart(8, "0");
+    })
+    .join("");
+
+export const readJsTlaFiles = (directory: string): JsTlaFiles => {
+  const texts = readJsTlaTexts(directory);
+  return { core: texts.core, tables: getPartTables(texts.parts), modules: texts.modules };
 };
 
 export const createLibrary = (files: JsTlaFiles): Library => {

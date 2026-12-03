@@ -21,7 +21,9 @@ const UINT8_ARRAY = 15;
 const DEFERRED = 16;
 const LOCAL = 17;
 const LOCATION = 18;
-const SMALL_START = 19;
+const BYTES = 19;
+const SMALL_START = 20;
+const BYTES_LENGTH = 1024;
 const SMALL_END = 1 << 28;
 
 const DIGITS = Array.from({ length: 65 }, (_value, index) => String.fromCharCode(35 + index))
@@ -39,6 +41,7 @@ export interface EncodedGraph {
     deferredShapes?: number[],
   ];
   stream: string;
+  bytes?: string;
 }
 
 type IsDeferred = (holder: object, key: string) => boolean;
@@ -61,6 +64,8 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const shapeIds = new Map<string, number>();
   const numbers: number[] = [];
   const stream: number[] = [];
+  const byteArrays: { offset: number; bytes: Uint8Array }[] = [];
+  let byteLength = 0;
   const counts = new Map<object, number>();
   const pending: unknown[] = [root];
   while (pending.length > 0) {
@@ -195,14 +200,23 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       value instanceof Uint32Array ||
       value instanceof Uint8Array
     ) {
-      stream.push(
+      const tag =
         value instanceof Int32Array
           ? INT32_ARRAY
           : value instanceof Uint32Array
             ? UINT32_ARRAY
-            : UINT8_ARRAY,
-        value.length,
-      );
+            : UINT8_ARRAY;
+      if (value.length >= BYTES_LENGTH) {
+        const offset = Math.ceil(byteLength / 4) * 4;
+        byteArrays.push({
+          offset,
+          bytes: new Uint8Array(value.buffer, value.byteOffset, value.byteLength),
+        });
+        byteLength = offset + value.byteLength;
+        stream.push(BYTES, tag, offset, value.length);
+        return;
+      }
+      stream.push(tag, value.length);
       for (let index = 0; index < value.length; index++) write(value[index]);
       return;
     }
@@ -238,6 +252,8 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     segmentStarts.push(stream.length);
     write(segments[segment]);
   }
+  const bytes = new Uint8Array(byteLength);
+  for (const array of byteArrays) bytes.set(array.bytes, array.offset);
   const digits: string[] = [];
   const starts: number[] = [];
   for (let index = 0; index < stream.length; index++) {
@@ -255,6 +271,7 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
         ? [strings, shapes, numbers]
         : [strings, shapes, numbers, starts, [...deferredShapes]],
     stream: digits.join(""),
+    ...(byteLength === 0 ? {} : { bytes: bytes.toBase64() }),
   };
 };
 
@@ -271,10 +288,28 @@ const isPositionTable = (value: unknown): value is PositionTable =>
   "lines" in value &&
   value.lines instanceof Int32Array;
 
-export const decodeGraph = (encoded: EncodedGraph): unknown => {
+export interface GraphReviver {
+  keys: readonly string[];
+  revive: (object: object) => unknown;
+}
+
+class Revived {
+  readonly object: object;
+  constructor(object: object) {
+    this.object = object;
+  }
+}
+
+export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unknown => {
   const [strings, shapes, numbers, segmentStarts = [], deferredShapes = []] = encoded.tables;
   const isDeferredShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) isDeferredShape[shape] = 1;
+  const revivedKeys = reviver?.keys.join("\n");
+  const isRevivedShape = Uint8Array.from(shapes, (keys, shape) =>
+    keys.join("\n") === revivedKeys && isDeferredShape[shape] === 0 ? 1 : 0,
+  );
+  const getRead = (value: unknown) =>
+    value instanceof Revived ? reviver?.revive(value.object) : value;
   const segmentValues: unknown[] = Array.from({ length: segmentStarts.length });
   const isDecoded = new Uint8Array(segmentStarts.length);
   const digits = encoded.stream;
@@ -288,6 +323,19 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
         `return {${keys.map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: read()`).join(", ")}};`,
       ),
   );
+  let bytes: ArrayBufferLike | undefined;
+  const fromBase64: ((text: string) => Uint8Array) | undefined = Reflect.get(
+    Uint8Array,
+    "fromBase64",
+  );
+  const getBytes = () => {
+    const text = encoded.bytes ?? "";
+    bytes ??= (
+      fromBase64?.call(Uint8Array, text) ??
+      Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
+    ).buffer;
+    return bytes;
+  };
   const shared: unknown[] = [];
   let local: unknown[] = shared;
   let position = 0;
@@ -320,9 +368,9 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
       case BIGINT:
         return BigInt(strings[next()]);
       case REFERENCE:
-        return shared[next()];
+        return getRead(shared[next()]);
       case LOCAL:
-        return local[next()];
+        return getRead(local[next()]);
       case DEFERRED:
         return new Deferred(next());
       case SHARED:
@@ -368,6 +416,19 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
         }
         return array;
       }
+      case BYTES: {
+        const arrayTag = next();
+        const offset = next();
+        const length = next();
+        const array =
+          arrayTag === INT32_ARRAY
+            ? new Int32Array(getBytes(), offset, length)
+            : arrayTag === UINT32_ARRAY
+              ? new Uint32Array(getBytes(), offset, length)
+              : new Uint8Array(getBytes(), offset, length);
+        if (isShared) local.push(array);
+        return array;
+      }
       case LOCATION: {
         const slots = local;
         const slot = slots.length;
@@ -384,6 +445,13 @@ export const decodeGraph = (encoded: EncodedGraph): unknown => {
       }
       case OBJECT: {
         const shape = next();
+        if (isRevivedShape[shape] === 1 && reviver !== undefined) {
+          const slot = local.length;
+          if (isShared) local.push(undefined);
+          const object = makers[shape](read);
+          if (isShared) local[slot] = new Revived(object);
+          return reviver.revive(object);
+        }
         if (!isShared && isDeferredShape[shape] === 0) return makers[shape](read);
         const keys = shapes[shape];
         const object: Record<string, unknown> = { ...templates[shape] };

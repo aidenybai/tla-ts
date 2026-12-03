@@ -17,8 +17,9 @@ import {
 } from "./ast";
 import type { ModuleOperator } from "./check";
 import type { ModelConfig } from "./config";
-import { generateEvaluator, generateOperator } from "./codegen";
+import { getEntryCode, generateOperator } from "./codegen";
 import { applyConfig, createScopedOverrides, type CopySource } from "./environment-config";
+import { createNativeCompiler } from "./js-tla-evaluator";
 import type { FileSystem } from "./json";
 import {
   createSanyError,
@@ -28,6 +29,7 @@ import {
   TlaEvaluationError,
   TlaSharedBaseError,
   TlaSyntaxError,
+  TlaTypeScriptError,
   type SanyError,
 } from "./errors";
 import {
@@ -365,6 +367,8 @@ const getProofInstances = (proof: Proof | undefined): Instance[] =>
         ...getProofInstances(step.proof),
       ])
     : [];
+
+const isCodeTreesChecked = globalThis.process?.env.TLA_TS_CODE_TREES !== undefined;
 
 // SANY keeps a bounded operator's body in its OpApplNode's args, which SpecProcessor#processConstants walks before the bounds.
 const getConstantChildren = (expression: Expression): Expression[] => {
@@ -734,9 +738,18 @@ export const createEnvironment = (
     }
     rejectDefinitionLiterals(getModuleConstantOrder(module), scope, true);
   };
+  // The definitions of each prepared module whose literals a compile found TLC's integers in.
+  const checkedLiterals = new Map<Module, ReadonlySet<Definition>>();
   const rejectModuleLiterals = (module: Module, enclosing: ReadonlyMap<string, Module>): void => {
     const scope = getModuleScope(module, enclosing);
-    rejectDefinitionLiterals(getModuleConstantOrder(module), scope, false);
+    const checked = checkedLiterals.get(module);
+    rejectDefinitionLiterals(
+      getModuleConstantOrder(module).filter(
+        (unit) => unit.kind === "Instance" || checked?.has(unit) !== true,
+      ),
+      scope,
+      false,
+    );
     for (const inner of module.modules) rejectModuleLiterals(inner, scope);
     rejectLiterals(
       [
@@ -758,7 +771,12 @@ export const createEnvironment = (
       return prepared.module;
     }
     // A prepared module that SANY's checks didn't accept links as a module read from its text does.
-    if (prepared !== undefined) return prepared.module;
+    if (prepared !== undefined) {
+      if (!isCodeTreesChecked && prepared.checkedLiterals !== undefined) {
+        checkedLiterals.set(prepared.module, prepared.checkedLiterals);
+      }
+      return prepared.module;
+    }
     const source =
       order.getLoadedSource(name) ??
       getSanyStandardModules(runtime.version).get(name) ??
@@ -1884,8 +1902,15 @@ export const createEnvironment = (
       return bound.has(name) || (boundLocation !== undefined && isBefore(boundLocation, location));
     };
     const isPreparedWithoutLetInstances =
-      acceptedModules.has(parsed) &&
+      order.getPreparedModule(parsed.name)?.module === parsed &&
       order.getPreparedModule(parsed.name)?.hasLetInstances === false;
+    if (
+      isPreparedWithoutLetInstances &&
+      isCodeTreesChecked &&
+      getLetInstanceExpansion(parsed, () => []) !== undefined
+    ) {
+      throw new TlaTypeScriptError(`tla-ts's compile found no LET instance in ${parsed.name}`);
+    }
     const subexpressions = createModuleSubexpressions(
       parsed,
       isPreparedWithoutLetInstances
@@ -2540,7 +2565,13 @@ export const createEnvironment = (
   });
   const environment: Environment = {
     runtime,
-    compiler: { generateEvaluator, generateOperator, compileEnabled, holdsComposition },
+    compiler: {
+      getEntryCode,
+      generateOperator,
+      compileEnabled,
+      holdsComposition,
+      ...createNativeCompiler(),
+    },
     definitions,
     theorems,
     rootKeys,
@@ -2562,6 +2593,7 @@ export const createEnvironment = (
       { length: facts.ids.size },
       (_value, id): Value | undefined => options.base?.startupValues[id],
     ),
+    deferredStartup: new Set(),
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
     enabledSubstitutions,
