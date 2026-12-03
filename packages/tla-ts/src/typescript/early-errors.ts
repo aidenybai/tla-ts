@@ -75,7 +75,7 @@ const getNodeParse = (sourceFile: ts.SourceFile) => {
     } catch (error) {
       if (!(error instanceof SyntaxError)) throw error;
       const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
-      return { error: { message: error.message, line: Number(line ?? 1) } };
+      return { error: { message: error.message, line: Number(line ?? 1), arrow: undefined } };
     }
   }
   const run = host
@@ -92,8 +92,25 @@ const getNodeParse = (sourceFile: ts.SourceFile) => {
   const line = /:(\d+)$/.exec(lines.find((inner) => /:\d+$/.test(inner)) ?? "")?.[1];
   return message === undefined
     ? undefined
-    : { error: { message: message.slice("SyntaxError: ".length), line: Number(line ?? 1) } };
+    : {
+        error: {
+          message: message.slice("SyntaxError: ".length),
+          line: Number(line ?? 1),
+          arrow: lines[3] === "" && lines[4] === message ? lines.slice(1, 3).join("\n") : undefined,
+        },
+      };
 };
+
+export const getModuleSyntaxError = (path: string, text: string) =>
+  getNodeParse(
+    ts.createSourceFile(
+      path,
+      text,
+      { languageVersion: ts.ScriptTarget.ESNext, impliedNodeFormat: ts.ModuleKind.ESNext },
+      false,
+      ts.ScriptKind.JS,
+    ),
+  )?.error;
 
 export const createModulesParser = () => {
   const host = globalThis.process;

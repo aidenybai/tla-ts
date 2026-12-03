@@ -6,7 +6,12 @@ import {
   TlaTypeScriptError,
   type TypelessModule,
 } from "../../errors";
-import { createModulesParser, getNodeParses, rejectEarlyErrors } from "../early-errors";
+import {
+  createModulesParser,
+  getModuleSyntaxError,
+  getNodeParses,
+  rejectEarlyErrors,
+} from "../early-errors";
 import { isDeadCode } from "../common-js";
 import { getCompiledText, getRunSourceFile, getTypedFile, parseFile } from "../program";
 import {
@@ -14,6 +19,7 @@ import {
   getModuleFormat,
   getTypelessManifest,
   hasModuleSyntax,
+  isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
 import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
@@ -591,7 +597,7 @@ const sortDefinitions = (definitions: readonly NamedDefinition[]) => {
   return { sorted, recursive };
 };
 
-const parseCode = (code: string, fileName: string, isModule: boolean) => {
+const parseCode = (code: string, fileName: string, isModule: boolean, isImported: boolean) => {
   const run = isModule ? getRunSourceFile(fileName, code) : undefined;
   const program =
     run === undefined
@@ -633,7 +639,24 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
   const error = (run?.errors ?? program?.getSyntacticDiagnostics(sourceFile))?.find(
     (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
   );
-  if (error !== undefined) {
+  if (
+    error !== undefined &&
+    (!isImported ||
+      /\.[cm]?tsx?$/.test(fileName) ||
+      !hasEarlyError(
+        ts.createSourceFile(
+          fileName,
+          code,
+          {
+            languageVersion: ts.ScriptTarget.ESNext,
+            impliedNodeFormat: isModule ? ts.ModuleKind.ESNext : ts.ModuleKind.CommonJS,
+          },
+          true,
+          ts.ScriptKind.JS,
+        ),
+        undefined,
+      ))
+  ) {
     throw new TlaTypeScriptError(
       ts.flattenDiagnosticMessageText(error.messageText, "\n"),
       sourceFile,
@@ -643,12 +666,19 @@ const parseCode = (code: string, fileName: string, isModule: boolean) => {
   return sourceFile;
 };
 
-const transpile = (source: string, fileName: string, isModule: boolean, wrapper = ["", ""]) => {
+const transpile = (
+  source: string,
+  fileName: string,
+  isModule: boolean,
+  wrapper = ["", ""],
+  isImported = false,
+) => {
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
   const sourceFile = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
     isModule,
+    isImported,
   );
   return {
     code: `${wrapper[0]}${isTypeScript ? stripTypes(sourceFile) : source}${wrapper[1]}`,
@@ -759,7 +789,7 @@ interface Linking {
   loaded: readonly ProgramFile[];
 }
 
-const getLinking = (files: readonly ProgramFile[]): Linking => {
+const getLinking = (files: readonly ProgramFile[], system: ProgramSystem): Linking => {
   const loaded: ProgramFile[] = [];
   if (files.every((file) => (file.failures?.size ?? 0) === 0 && file.warning === undefined)) {
     return { failure: "linked", loaded };
@@ -798,6 +828,24 @@ const getLinking = (files: readonly ProgramFile[]): Linking => {
         elements[0].name.text === "type" &&
         ts.isStringLiteral(elements[0].value) &&
         elements[0].value.text === "json";
+      if (
+        child?.isRejected === true &&
+        child.kind === "module" &&
+        elements.length === 0 &&
+        /\.m?js$/.test(child.path) &&
+        !isTypelessModule(child.path, system)
+      ) {
+        const error = getModuleSyntaxError(child.path, system.readFile(child.path) ?? "");
+        return error?.arrow === undefined
+          ? "unknown"
+          : {
+              name: "SyntaxError",
+              code: "",
+              message: error.message,
+              url: undefined,
+              stderr: `${process.getBuiltinModule("node:url").pathToFileURL(child.path).href}:${error.line}\n${error.arrow}\n\nSyntaxError: ${error.message}`,
+            };
+      }
       if (
         child === undefined ||
         child.isRejected === true ||
@@ -1209,6 +1257,7 @@ const loadFiles = (
       path,
       isInnerModule,
       kind === "commonjs" ? WRAPPER : undefined,
+      path !== entry,
     );
     const written = getSpecifiers(
       kind === "commonjs" && !/\.[cm]?ts$/.test(path)
@@ -1627,12 +1676,12 @@ export const compileToJsTla = (
       (isHostProcess(pruned.value) || !pruned.value.some((file) => file.kind === "commonjs"))
         ? pruned.value
         : load(false);
-    const linking = getLinking(loaded);
+    const linking = getLinking(loaded, system);
     const typeless = getTypelessModules(linking);
     const failure = linking.failure;
     if (typeof failure === "object" && failure.stderr !== undefined) {
       throw new TlaLinkError(
-        `tla-ts can't run a program whose graph of ES modules Node fails to link: ${failure.name} [${failure.code}]: ${failure.message}`,
+        `tla-ts can't run a program whose graph of ES modules Node fails to link: ${failure.name}${failure.code === "" ? "" : ` [${failure.code}]`}: ${failure.message}`,
         failure.stderr,
         [...typeless.values()],
       );
