@@ -316,8 +316,8 @@ const getCosts = (local: number[], overhead: number[]) => {
 };
 
 describe("the states a search lets its workers claim", () => {
-  it("are one, for the first worker, until it has expanded a state", () => {
-    expect(getClaimLimit(getCosts([900, 1100], []), 10, 64)).toBe(11);
+  it("are the search's and the one after it, for the first worker, until it has expanded a state", () => {
+    expect(getClaimLimit(getCosts([900, 1100], []), 10, 64)).toBe(12);
   });
 
   it("are a window while a worker's state costs it less than the search's own expansions", () => {
