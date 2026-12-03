@@ -361,6 +361,25 @@ describe("a worker's program", () => {
     );
   });
 
+  it("reads the compile's code rows in place and keeps no copy of them or of the layout", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const written = encodeWorkerModules(compiled.preparedModules);
+    const layout = written.modules.find((module) => module.kind === "layout");
+    const prepared = readWorkerProgram(
+      structuredClone({ ...written, valued: [], values: createStateEncoder().finish() }),
+      await getJsTlaRuntime(),
+    );
+    const code = prepared.find((module) => module.name === "ProgramCode");
+    expect(
+      layout?.kind === "layout" &&
+        [layout.rows.kinds, layout.rows.names, layout.rows.operands].map(
+          (rows) => rows.buffer instanceof SharedArrayBuffer,
+        ),
+    ).toEqual([true, true, true]);
+    expect(code?.layout).toBeUndefined();
+    expect(() => code?.text).toThrow("A check's worker doesn't hold its program's text.");
+  });
+
   it("starts the spec that the check started, with the values of its startup", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
