@@ -251,6 +251,37 @@ export const map = (self: 0 | 1 | 2, f: (a: 0 | 1 | 2) => 0 | 1 | 2) => {
   });
 });
 
+describe("writes a closure's bindings natively and reads the others from JS.tla's", () => {
+  const getSource = (most: number) =>
+    `const make = () => {
+  let first = 0;
+  let second = 10;
+  const third = 100;
+  return (n: 0 | 1) => {
+    first = (first + 1 + n) % 4;
+    if (n === 1) second = 30 - second;
+    if (first + second + third > ${most}) throw new Error("too far: " + (first + second + third));
+    return first + third;
+  };
+};
+const advance = make();
+export const step = (n: 0 | 1) => advance(n);
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(123), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(123), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(112), "differential");
+    expect(native.message).toContain("too far: 122");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(112), "off")));
+  });
+});
+
 describe("runs a module's top level natively", () => {
   const getSource = (most: number) =>
     `const table: Record<string, number> = {};

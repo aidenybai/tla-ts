@@ -34,7 +34,6 @@ import {
   NSym,
   stringToUnits,
   toTla,
-  unitsToString,
   type NativeValue,
   type NDesc,
   type NKey,
@@ -526,9 +525,8 @@ export class NativeHeap {
 
   getBinding(id: number, name: string): NBinding | undefined {
     if (this.kind[id] === undefined) this.faultEnvironment(id);
-    const bindings = this.bindings[id];
-    if (bindings !== undefined) return bindings.get(name);
-    if (!this.hasBindings[id]) return undefined;
+    const written = this.bindings[id]?.get(name);
+    if (written !== undefined || this.bindingsTla[id] === 0) return written;
     let reads = this.bindingReads[id];
     if (reads === undefined) {
       reads = new Map();
@@ -542,25 +540,19 @@ export class NativeHeap {
     return binding;
   }
 
-  private getBindings(id: number) {
-    let bindings = this.bindings[id];
-    if (bindings !== undefined) return bindings;
-    bindings = new Map();
-    const source = this.bindingsTla[id];
-    if (this.hasBindings[id]) {
-      if (!isFunctionValue(source)) throw new TlaStepEngineFallback("lazy bindings");
-      for (let index = 0; index < source.domain.length; index++) {
-        bindings.set(unitsToString(source.domain[index]), bindingFromTla(source.range[index]));
-      }
-    }
-    this.bindings[id] = bindings;
-    this.hasBindings[id] = true;
-    return bindings;
-  }
-
   setBinding(id: number, name: string, binding: NBinding) {
     if (this.kind[id] === undefined) this.faultEnvironment(id);
-    this.getBindings(id).set(name, binding);
+    let written = this.bindings[id];
+    if (written === undefined) {
+      const source = this.bindingsTla[id];
+      if (source !== 0 && !isFunctionValue(source)) {
+        throw new TlaStepEngineFallback("lazy bindings");
+      }
+      written = new Map();
+      this.bindings[id] = written;
+      this.hasBindings[id] = true;
+    }
+    written.set(name, binding);
     this.writeEnvironment(id);
   }
 
@@ -716,27 +708,21 @@ export class NativeHeap {
       if (names[index] === "kind" || names[index] === "outer") continue;
       if (values[index] !== getField(base, names[index])) set([names[index]], values[index]);
     }
-    const native = this.bindings[id];
+    const written = this.bindings[id];
     const source = this.bindingsTla[id];
-    if (native !== undefined && isFunctionValue(source)) {
+    if (written !== undefined && isFunctionValue(source)) {
       let bindings: Value = source;
-      const entries: [Value, Value][] = [];
-      for (const [name, binding] of native)
-        entries.push([stringToUnits(name), bindingToTla(binding)]);
-      const kept = entries.filter((entry) => lookup(source, entry[0]) !== undefined).length;
-      if (kept < source.domain.length) {
-        bindings = entries.length === 0 ? registers.constants.emptyTuple : createFunction(entries);
-      } else {
-        const added: [Value, Value][] = [];
-        for (const [name, binding] of entries) {
-          const found = lookup(source, name);
-          if (found === binding) continue;
-          if (found === undefined) added.push([name, binding]);
-          else bindings = updateFunction(bindings, [name], 0, () => binding);
-        }
-        if (added.length > 0)
-          bindings = combineFunctions(createFunction(added), getFunction(bindings));
+      const added: [Value, Value][] = [];
+      for (const [name, binding] of written) {
+        const key = stringToUnits(name);
+        const value = bindingToTla(binding);
+        const found = lookup(source, key);
+        if (found === value) continue;
+        if (found === undefined) added.push([key, value]);
+        else bindings = updateFunction(bindings, [key], 0, () => value);
       }
+      if (added.length > 0)
+        bindings = combineFunctions(createFunction(added), getFunction(bindings));
       if (bindings !== source) set(["b"], bindings);
     }
     return record;
