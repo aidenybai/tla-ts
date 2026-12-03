@@ -1056,7 +1056,7 @@ const loadFiles = (
     if (!warnings.has(path)) warnings.set(path, warning);
   };
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
-    const manifest = getTypelessManifest(path, text, system);
+    const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
     if (manifest === undefined) return;
     warn(
       path,
@@ -1098,10 +1098,7 @@ const loadFiles = (
         ),
       );
     }
-    if (path === entry) {
-      warnTypelessImport(path, text);
-      rejectEarlyErrors(sourceFile, nodeParse);
-    }
+    if (path === entry) rejectEarlyErrors(sourceFile, nodeParse);
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
     const directory = path.slice(0, path.lastIndexOf("/"));
     const candidates = isRejected

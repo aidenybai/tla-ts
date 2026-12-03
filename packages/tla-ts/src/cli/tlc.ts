@@ -874,6 +874,13 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                   ).compileTypeScriptFile(path, parsed.maxSetSize)))
                 : undefined;
               for (const note of compiled?.notes ?? []) console.log(note);
+              if (compiled?.typelessWarning !== undefined) {
+                process.emitWarning(compiled.typelessWarning, {
+                  code: "MODULE_TYPELESS_PACKAGE_JSON",
+                });
+                // HACK: Node prints a warning on its next tick, before the program's own output.
+                await new Promise((onTick) => process.nextTick(onTick));
+              }
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
               return await checkSpec(

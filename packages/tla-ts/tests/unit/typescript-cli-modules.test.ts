@@ -666,26 +666,74 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe.each([
+    [
+      "main.js",
+      "{}\n",
+      (two: string) => `export {};\nif (1 + 1 !== ${two}) throw new Error("two");\n`,
+    ],
+    [
+      "main.js",
+      '{ "type": "other" }\n',
+      (two: string) => `import "./dep.mjs";\nif (1 + 1 !== ${two}) throw new Error("two");\n`,
+    ],
+    [
+      "main.ts",
+      "{}\n",
+      (two: string) =>
+        `const n: number = 1;\nexport {};\nif (n + 1 !== ${two}) throw new Error("two");\n`,
+    ],
+  ])(
+    "prints the warning that Node prints where %s's package.json names no type",
+    (entry, manifest, getScript) => {
+      const getRun = (two: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
+        writeFileSync(join(directory, "package.json"), manifest);
+        writeFileSync(join(directory, entry), getScript(two));
+        const shown = (result: ReturnType<typeof runNode>) =>
+          getExit(result).map((part) =>
+            typeof part === "string" ? part.replace(/^\(node:\d+\) /, "(node) ") : part,
+          );
+        return [shown(runNode(directory, entry)), shown(runCli(directory, [entry]))];
+      };
+
+      it("agrees with Node", () => {
+        const [node, cli] = getRun("2");
+        expect(node[0]).toBe(0);
+        expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+        expect(cli).toEqual(node);
+      });
+
+      it("rejects another result", () => {
+        const [node, cli] = getRun("3");
+        expect(node[0]).toBe(1);
+        expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\][^]*\nError: two\n/);
+        expect(cli).toEqual(node);
+      });
+    },
+  );
+
   it.each([
-    ["main.js", { "package.json": "{}\n", "main.js": "export {};\n" }],
-    ["main.js", { "package.json": '{ "type": "other" }\n', "main.js": 'import "./dep.mjs";\n' }],
-    ["main.ts", { "package.json": "{}\n", "main.ts": "const n: number = 1;\nexport { n };\n" }],
     ["main.mjs", { "package.json": "{}\n", "main.mjs": 'import "./dep.js";\n' }],
     ["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }],
-  ])("stops where Node warns that %s's package.json names no type", (entry, files) => {
-    const directory = copyFixtures("passing");
-    writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
-    writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
-    expect(runNode(directory, entry).stderr).toMatch(
-      /^\(node:\d+\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /,
-    );
-    const result = runCli(directory, [entry]);
-    expect(result.status).toBe(255);
-    expect(result.stderr).toMatch(
-      /tla-ts can't print the warning, with Node's process id, that Node prints where it reads \S+ as an ES module by its syntax, as \S+package\.json names no type\n$/,
-    );
-  });
+  ])(
+    "stops where Node warns that the package.json of a module that %s imports names no type",
+    (entry, files) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dep.mjs"), "export const v = 1;\n");
+      writeFileSync(join(directory, "dep.js"), "export const v = 1;\n");
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      expect(runNode(directory, entry).stderr).toMatch(
+        /^\(node:\d+\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /,
+      );
+      const result = runCli(directory, [entry]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toMatch(
+        /tla-ts can't print the warning, with Node's process id, that Node prints where it reads \S+ as an ES module by its syntax, as \S+package\.json names no type\n$/,
+      );
+    },
+  );
 
   it.each([
     ["dep.js", { "package.json": "{}\n", "dep.js": "export const v = 1;\n" }],

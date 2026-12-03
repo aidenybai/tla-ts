@@ -42,6 +42,7 @@ export interface CompiledInput {
   preparedModules: PreparedModule[];
   isScript: boolean;
   notes: string[];
+  typelessWarning?: string;
   exportCounts?: ExportCounts;
   frame?: string;
   base?: CheckBase;
@@ -309,7 +310,8 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   const { compileToJsTla } = await import("../typescript/spec/compile");
   const { compileModelToJsTla } = await import("../typescript/spec/model");
   const { hasExports, isScript } = await import("../typescript/context");
-  const { getModuleFormat } = await import("../typescript/spec/resolve");
+  const { getModuleFormat, getTypelessManifest } = await import("../typescript/spec/resolve");
+  const { getHostSystem } = await import("../typescript/system");
   const { getJsxText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
@@ -323,6 +325,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     isModule || /\.[cm]?ts$/.test(path)
       ? pathToFileURL(fileSystem.realpathSync(path)).href
       : fileSystem.realpathSync(path);
+  const manifest = getTypelessManifest(fileSystem.realpathSync(path), text, getHostSystem());
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
@@ -419,6 +422,10 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
+    typelessWarning:
+      manifest === undefined
+        ? undefined
+        : `Module type of ${url} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${manifest}.`,
     exportCounts:
       model === undefined
         ? hasExports(sourceFile)
