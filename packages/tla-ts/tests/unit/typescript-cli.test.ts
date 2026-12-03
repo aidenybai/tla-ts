@@ -1070,6 +1070,51 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("constructs an object with the constructors of a type that extends its type", () => {
+    const writeModules = (read: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "scope.ts"),
+        "export interface Scope {\n  readonly size: number;\n  add(): void;\n}\nexport interface Closeable extends Scope {\n  close(): void;\n}\nexport const makeCloseable = (size: 0 | 1): Closeable => ({ size, add: () => {}, close: () => {} });\n",
+      );
+      writeFileSync(
+        join(directory, "read.ts"),
+        `import { makeCloseable, type Scope } from "./scope.ts";\nexport const opened = makeCloseable(0).size;\nexport const read = (scope: Scope) => ${read}[scope.size].toFixed();\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { makeCloseable } from "./scope.ts";
+          import { read } from "./read.ts";
+          for (const size of [0, 1]) { try { console.log(read(makeCloseable(size))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("[1, 2]");
+      expect(runInNode(directory)).toBe("1\n2\n");
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.stdout).toContain("tla-ts calls read with Scope := makeCloseable(size)");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules("[1]");
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      expect(runInNode(directory)).toBe(`1\n${fault}\n`);
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks no deadlock of a module, whose exports can always be called again", () => {
     const getModel = (read: string) =>
       `const cache = new Map<string, number>();\nexport const measure = (text: "a" | "b") => {\n  const cached = cache.get(text);\n  if (cached !== undefined) return cached${read};\n  cache.set(text, text.length);\n  return text.length;\n};\n`;

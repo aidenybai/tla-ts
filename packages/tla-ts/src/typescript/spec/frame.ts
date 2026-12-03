@@ -346,6 +346,9 @@ const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "message" 
 const isObjectType = (type: ts.Type): type is ts.ObjectType =>
   (type.flags & ts.TypeFlags.Object) !== 0;
 
+const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
+  isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
+
 const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
 
@@ -1130,11 +1133,15 @@ export const frameModel = (
     return declaration === undefined ? 0 : declaration.getStart();
   };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
+    if (getTarget(constructor.returned) !== getTarget(type)) {
+      return constructor.typeParameters.length === 0 &&
+        checker.isTypeAssignableTo(constructor.returned, type)
+        ? new Map<ts.Type, ts.Type>()
+        : undefined;
+    }
     const wanted = getTypeArguments(type);
     const given = getTypeArguments(constructor.returned);
-    if (getTarget(constructor.returned) !== getTarget(type) || given.length !== wanted.length) {
-      return undefined;
-    }
+    if (given.length !== wanted.length) return undefined;
     const declared = (getTarget(type)?.declarations ?? []).flatMap((declaration) =>
       ts.isInterfaceDeclaration(declaration) ||
       ts.isTypeAliasDeclaration(declaration) ||
@@ -1637,9 +1644,25 @@ export const frameModel = (
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
-  const constructorGroups = getConstructorGroups().map((group) =>
-    Map.groupBy(group, (constructor) => getTarget(constructor.returned)),
-  );
+  const getBases = (type: ts.Type): ts.Type[] => {
+    const target = isTypeReference(type) ? type.target : type;
+    return isInterfaceType(target)
+      ? checker.getBaseTypes(target).flatMap((base) => [base, ...getBases(base)])
+      : [];
+  };
+  const constructorGroups = getConstructorGroups().map((group) => {
+    const made = new Map<ts.Symbol | undefined, Constructor[]>();
+    for (const constructor of group) {
+      for (const target of new Set(
+        [constructor.returned, ...getBases(constructor.returned)].map(getTarget),
+      )) {
+        const known = made.get(target);
+        if (known === undefined) made.set(target, [constructor]);
+        else known.push(constructor);
+      }
+    }
+    return made;
+  });
   const getGuard = (
     statement: ts.Statement,
     parameters: Parameter[],
