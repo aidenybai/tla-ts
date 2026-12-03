@@ -145,13 +145,13 @@ const getVitestCommand = (environment: string, args: string[]) =>
 const getTestJobs = (files: string[] | undefined): TestJob[] => {
   if (files === undefined)
     return [
-      {
-        task: "test",
-        command: `${getVitestCommand(
-          "",
-          [...new Set(GROUPED_TESTS)].map((file) => `--exclude ${file}`),
-        )} && pnpm --filter @tla-ts/conformance test`,
-      },
+      ...[1, 2].map((shard) => ({
+        task: `test ${shard}/2`,
+        command: `${getVitestCommand("", [
+          `--shard=${shard}/2`,
+          ...[...new Set(GROUPED_TESTS)].map((file) => `--exclude ${file}`),
+        ])}${shard === 1 ? " && pnpm --filter @tla-ts/conformance test" : ""}`,
+      })),
       ...TEST_GROUPS.map((group) => ({
         task: group.task,
         command: getVitestCommand(group.environment, group.files),
