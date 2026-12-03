@@ -1,11 +1,11 @@
 import type { CheckOptions } from "./check";
 import type { ModelConfig } from "./config";
-import { addSeenFingerprint, createSeenFingerprints } from "./fingerprints";
+import { addSeenFingerprint, createSeenFingerprints, type SeenFingerprints } from "./fingerprints";
 import type { CliSettings } from "./search";
 import type { Successor } from "./successors";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "./transfer";
 import { getRankedCount, getRankedStrings, getValueFlags, rankString, type Value } from "./values";
-import type { WorkerProgram } from "./typescript/spec/worker-program";
+import type { WorkerProgram, WorkerValues } from "./typescript/spec/worker-program";
 import { CHECK_STACK_MB } from "./worker";
 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
@@ -17,7 +17,8 @@ export const SIGNAL = 3;
 export const RESULTS = 4;
 export const STOPPED = 5;
 export const SPREAD = 6;
-const FIRST_WORKER = 7;
+export const STARTED = 7;
+const FIRST_WORKER = 8;
 
 export const getStatusWord = (worker: number) => FIRST_WORKER + 2 * worker;
 export const getClaimWord = (worker: number) => FIRST_WORKER + 2 * worker + 1;
@@ -81,11 +82,25 @@ export interface WorkerStart {
   modules: [string, string | undefined][];
   classes: [string, Uint8Array | undefined][];
   strings: string[];
-  flags: number;
   control: Int32Array;
   window: number;
   seen: SharedArrayBuffer;
 }
+
+export interface WorkerStartup {
+  strings: string[];
+  flags: number;
+  values: WorkerValues;
+  modules: WorkerStart["modules"];
+  classes: WorkerStart["classes"];
+}
+
+export const extendStringOrder = (strings: readonly string[]) => {
+  const ranked = getRankedStrings();
+  if (ranked.some((text, rank) => text !== strings[rank])) return false;
+  for (let rank = ranked.length; rank < strings.length; rank++) rankString(strings[rank]);
+  return true;
+};
 
 export interface ObjectTable {
   epoch: number;
@@ -162,24 +177,27 @@ const getHeapLimitMb = () => {
   return v8 && Math.floor(v8.getHeapStatistics().heap_size_limit / 2 ** 20);
 };
 
-export const startSuccessorWorkers = (
-  start: Omit<WorkerStart, "control" | "window" | "strings" | "flags" | "seen">,
+export interface SuccessorLaunch {
+  start: (
+    startup: Omit<WorkerStartup, "strings" | "flags">,
+    states: readonly Value[][],
+    levels: readonly number[],
+    first: number,
+  ) => SuccessorWorkers;
+  stop: () => void;
+}
+
+export const launchSuccessorWorkers = (
+  start: Omit<WorkerStart, "control" | "window" | "strings" | "seen">,
   count: number,
-  states: readonly Value[][],
-  levels: readonly number[],
-  first: number,
-): SuccessorWorkers | undefined => {
+): SuccessorLaunch | undefined => {
   const threads = getWorkerThreads();
   const heapLimitMb = getHeapLimitMb();
   if (threads === undefined || heapLimitMb === undefined) return undefined;
   const window = WINDOW_PER_WORKER * count;
   const control = new Int32Array(new SharedArrayBuffer((FIRST_WORKER + 2 * count) * 4));
   for (let worker = 0; worker < count; worker++) control[getClaimWord(worker)] = -1;
-  control[CLAIM] = first;
-  control[PUBLISHED] = first;
-  control[LIMIT] = first;
   const seen = createSeenFingerprints();
-  let sentSeen = seen.slots;
   const channels = Array.from({ length: count }, () => new threads.MessageChannel());
   const ports = channels.map((channel) => channel.port1);
   const supervisor = new threads.Worker(new URL("./successor-worker.js", import.meta.url), {
@@ -189,7 +207,6 @@ export const startSuccessorWorkers = (
         control,
         window,
         strings: getRankedStrings(),
-        flags: getValueFlags(),
         seen: seen.slots.buffer,
       } satisfies WorkerStart,
       ports: channels.map((channel) => channel.port2),
@@ -200,6 +217,56 @@ export const startSuccessorWorkers = (
   });
   supervisor.unref();
   for (const port of ports) port.unref();
+  const stop = () => {
+    Atomics.store(control, STOPPED, 1);
+    notify(control, SIGNAL);
+    notify(control, STARTED);
+    void supervisor.terminate();
+  };
+  return {
+    start: (startup, states, levels, first) => {
+      const message: WorkerStartup = {
+        ...startup,
+        strings: getRankedStrings(),
+        flags: getValueFlags(),
+      };
+      for (const port of ports) port.postMessage(message);
+      control[CLAIM] = first;
+      control[PUBLISHED] = first;
+      control[LIMIT] = first;
+      notify(control, STARTED);
+      return startSuccessorWorkers(
+        { control, window, seen, ports, receive: threads.receiveMessageOnPort, stop },
+        states,
+        levels,
+        first,
+      );
+    },
+    stop,
+  };
+};
+
+interface LaunchedWorkers {
+  control: Int32Array;
+  window: number;
+  seen: SeenFingerprints;
+  ports: import("node:worker_threads").MessagePort[];
+  receive: WorkerThreads["receiveMessageOnPort"];
+  stop: () => void;
+}
+
+const startSuccessorWorkers = (
+  launched: LaunchedWorkers,
+  states: readonly Value[][],
+  levels: readonly number[],
+  first: number,
+): SuccessorWorkers => {
+  const control = launched.control;
+  const window = launched.window;
+  const seen = launched.seen;
+  const ports = launched.ports;
+  const count = ports.length;
+  let sentSeen = seen.slots;
   const decode = createStateDecoder(states[first]?.length ?? 0);
   const results = new Map<number, WorkerResult>();
   let table = createObjectTable(0);
@@ -248,11 +315,11 @@ export const startSuccessorWorkers = (
   };
   const drain = () => {
     for (const port of ports) {
-      let received = threads.receiveMessageOnPort(port);
+      let received = launched.receive(port);
       while (received) {
         const result: WorkerResult = received.message;
         results.set(result.index, result);
-        received = threads.receiveMessageOnPort(port);
+        received = launched.receive(port);
       }
     }
   };
@@ -354,9 +421,7 @@ export const startSuccessorWorkers = (
     stop: () => {
       if (isStopped) return;
       isStopped = true;
-      Atomics.store(control, STOPPED, 1);
-      notify(control, SIGNAL);
-      void supervisor.terminate();
+      launched.stop();
     },
   };
 };

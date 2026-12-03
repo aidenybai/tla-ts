@@ -12,14 +12,17 @@ import {
   RESULTS,
   SIGNAL,
   SPREAD,
+  STARTED,
   STOPPED,
   WORKER_GONE,
   WORKER_READY,
   addTableObjects,
   createObjectTable,
+  extendStringOrder,
   type ObjectTable,
   type WorkerResult,
   type WorkerStart,
+  type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
 import { getStateHash, hasSeenFingerprint, writeStateFingerprint } from "./fingerprints";
@@ -114,7 +117,14 @@ const work = async (data: WorkerData) => {
   );
   const specification = created.specification;
   const environment = specification.environment;
-  installWorkerValues(start.program, preparedModules, environment);
+  Atomics.wait(control, STARTED, 0);
+  const received = threads.receiveMessageOnPort(port);
+  if (Atomics.load(control, STOPPED) === 1 || received === undefined) return end();
+  const startup: WorkerStartup = received.message;
+  for (const entry of startup.modules) modules.set(entry[0], entry[1]);
+  for (const entry of startup.classes) classes.set(entry[0], entry[1]);
+  if (!extendStringOrder(startup.strings)) return end();
+  installWorkerValues(start.program, startup.values, preparedModules, environment);
   reportStartup(specification, start.config, (progress) => {
     if (progress.kind === "warning") isShown = true;
   });
@@ -128,9 +138,9 @@ const work = async (data: WorkerData) => {
     specification.instanceActions,
   );
   const next = search.spec.next;
-  if (next === undefined || getRankedCount() > start.strings.length) return end();
-  raiseValueFlags(start.flags);
-  if (getValueFlags() !== start.flags) return end();
+  if (next === undefined || getRankedCount() > startup.strings.length) return end();
+  raiseValueFlags(startup.flags);
+  if (getValueFlags() !== startup.flags) return end();
   const decode = createStateDecoder(environment.variables.length);
   const queued = new Map<
     number,

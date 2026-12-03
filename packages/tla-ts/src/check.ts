@@ -141,8 +141,12 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
-import { createWorkerProgram, encodeWorkerModules } from "./typescript/spec/worker-program";
+import {
+  launchSuccessorWorkers,
+  type SuccessorLaunch,
+  type SuccessorWorkers,
+} from "./successor-workers";
+import { encodeWorkerModules, encodeWorkerValues } from "./typescript/spec/worker-program";
 import {
   enumerateTypedFilter,
   holdsTypedAssumption,
@@ -454,9 +458,11 @@ export const checkSequentially = (
   const livenessDump = options.dump?.dot
     ? createLivenessDump(options.dump, options.writeFile, options.version)
     : undefined;
+  const launched: LaunchedWorkers = {};
   try {
     return searchStates(
       options,
+      launched,
       stateWriter,
       livenessDump,
       checkInParallel,
@@ -470,6 +476,7 @@ export const checkSequentially = (
     // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
     livenessDump?.close();
     stateWriter?.close();
+    launched.workers?.stop();
   }
 };
 
@@ -486,8 +493,13 @@ interface PeriodicWork {
   coverageCount: number;
 }
 
+interface LaunchedWorkers {
+  workers?: SuccessorLaunch;
+}
+
 const searchStates = (
   options: CheckOptions & CliSettings,
+  launched: LaunchedWorkers,
   stateWriter: StateWriter | undefined,
   livenessDump: LivenessDump | undefined,
   checkInParallel: ParallelCheck | undefined,
@@ -525,6 +537,40 @@ const searchStates = (
         },
     output.print,
   );
+  launched.workers =
+    workerModules !== undefined &&
+    typeof options.source === "string" &&
+    options.maxStoredValues === undefined &&
+    options.coverage === undefined &&
+    options.dump === undefined &&
+    !options.isContinued
+      ? launchSuccessorWorkers(
+          {
+            source: options.source,
+            program: workerModules,
+            config,
+            settings: {
+              seed: options.seed,
+              fingerprintPolynomial: options.fingerprintPolynomial,
+              isLazyValueExpanded: options.isLazyValueExpanded,
+              isViewPrinted: options.isViewPrinted,
+              maxSetSize: options.maxSetSize,
+              isTool: options.isTool,
+              traceSpec: options.traceSpec,
+              isSanyReported: options.isSanyReported,
+              isWarningEnabled: options.isWarningEnabled,
+              version: options.version,
+              moduleOperators: options.moduleOperators,
+              runtimeInvariants: options.runtimeInvariants,
+              hasUserFile: options.hasUserFile,
+              errorCodes: options.errorCodes,
+            },
+            modules: [...loadedModules],
+            classes: [...loadedClasses],
+          },
+          options.workers ?? 1,
+        )
+      : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
   const isTierBounded = options.maxSetSize === undefined;
@@ -1945,47 +1991,26 @@ const searchStates = (
     liveness?.isTakingSteps === true ||
     getDescription().isNextOverlapping;
   let isWorkerStartDue =
-    programPath !== undefined &&
-    options.maxStoredValues === undefined &&
-    coverage === undefined &&
-    options.dump === undefined &&
-    !options.isContinued &&
+    launched.workers !== undefined &&
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
+  if (!isWorkerStartDue) launched.workers?.stop();
   let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
-    const source = options.source;
-    if (workerModules === undefined || typeof source !== "string") return undefined;
-    return startSuccessorWorkers(
-      {
-        source,
-        program: createWorkerProgram(workerModules, options.preparedModules ?? [], environment),
-        config,
-        settings: {
-          seed: options.seed,
-          fingerprintPolynomial: options.fingerprintPolynomial,
-          isLazyValueExpanded: options.isLazyValueExpanded,
-          isViewPrinted: options.isViewPrinted,
-          maxSetSize: options.maxSetSize,
-          isTool: options.isTool,
-          traceSpec: options.traceSpec,
-          isSanyReported: options.isSanyReported,
-          isWarningEnabled: options.isWarningEnabled,
-          version: options.version,
-          moduleOperators: options.moduleOperators,
-          runtimeInvariants: options.runtimeInvariants,
-          hasUserFile: options.hasUserFile,
-          errorCodes: options.errorCodes,
+    return (
+      workerModules &&
+      launched.workers?.start(
+        {
+          values: encodeWorkerValues(workerModules, options.preparedModules ?? [], environment),
+          modules: [...loadedModules],
+          classes: [...loadedClasses],
         },
-        modules: [...loadedModules],
-        classes: [...loadedClasses],
-      },
-      options.workers ?? 1,
-      states,
-      depths,
-      index,
+        states,
+        depths,
+        index,
+      )
     );
   };
   const addGenerated = (count: number) => {
