@@ -27,13 +27,25 @@ const getProgramCode = (
   };
 };
 
-export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
-  const store = getCodeStore();
+export const layOutCode = (parts: readonly (string | CodeNode)[]) => {
   const laidOut = layOutStoredModule("ProgramCode", parts);
-  const code = getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
-    hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
-    checkedLiterals: store.isEveryNumberTlc() ? new Set(laidOut.trees) : undefined,
-    layout: { rows: store.getRows(), parts },
-  });
-  return { laidOut, ...code };
+  return {
+    laidOut,
+    facts: {
+      hasLetInstances: parts.some((part) => typeof part === "string" && /\bINSTANCE\b/.test(part)),
+      checkedLiterals: getCodeStore().isEveryNumberTlc() ? new Set(laidOut.trees) : undefined,
+    },
+  };
+};
+
+export const layOutProgramCode = (parts: readonly (string | CodeNode)[]) => {
+  const code = layOutCode(parts);
+  const laidOut = code.laidOut;
+  return {
+    laidOut,
+    ...getProgramCode(laidOut.module, laidOut.texts, laidOut.getText, {
+      ...code.facts,
+      layout: { rows: getCodeStore().getRows(), parts },
+    }),
+  };
 };

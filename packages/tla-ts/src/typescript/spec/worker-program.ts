@@ -4,9 +4,9 @@ import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
 import type { PreparedModule } from "../../tlc/order";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "../../transfer";
 import type { Value } from "../../values";
-import { type CodeRows, installCodeStore } from "./code-store";
+import { type CodeRows, installCodeStore, shareCodeRows } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
-import { layOutProgramCode } from "./program-code";
+import { layOutCode } from "./program-code";
 
 type WorkerModule =
   | { kind: "runtime"; name: string }
@@ -34,7 +34,7 @@ const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
   prepared.view !== undefined
     ? { kind: "view", names: prepared.view.names, leaves: prepared.view.leaves }
     : prepared.layout !== undefined
-      ? { kind: "layout", rows: prepared.layout.rows, parts: prepared.layout.parts }
+      ? { kind: "layout", rows: shareCodeRows(prepared.layout.rows), parts: prepared.layout.parts }
       : prepared.facts !== undefined
         ? { kind: "runtime", name: prepared.name }
         : { kind: "program" };
@@ -86,6 +86,14 @@ export const createWorkerProgram = (
   return { ...written, ...encodeValues(entries) };
 };
 
+const withoutText = (prepared: Omit<PreparedModule, "text" | "tokens">): PreparedModule => ({
+  ...prepared,
+  get text(): string {
+    throw new TlaError("A check's worker doesn't hold its program's text.");
+  },
+  tokens: [],
+});
+
 export const readWorkerProgram = (
   program: WorkerProgram,
   runtime: JsTlaRuntime,
@@ -98,7 +106,14 @@ export const readWorkerProgram = (
       return runtime.getView(workerModule.names, workerModule.leaves);
     if (workerModule.kind === "layout") {
       installCodeStore(workerModule.rows);
-      return layOutProgramCode(workerModule.parts).programCode;
+      const code = layOutCode(workerModule.parts);
+      return withoutText({
+        name: "ProgramCode",
+        module: code.laidOut.module,
+        levels: undefined,
+        texts: code.laidOut.texts,
+        ...code.facts,
+      });
     }
     if (workerModule.kind === "runtime") {
       const prepared =
@@ -109,14 +124,7 @@ export const readWorkerProgram = (
       }
       return prepared;
     }
-    const read = programs[next++];
-    return {
-      ...read,
-      get text(): string {
-        throw new TlaError("A check's worker doesn't hold its program's text.");
-      },
-      tokens: [],
-    };
+    return withoutText(programs[next++]);
   });
 };
 

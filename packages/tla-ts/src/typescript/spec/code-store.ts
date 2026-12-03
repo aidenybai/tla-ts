@@ -50,21 +50,40 @@ const grow = <Items extends Uint8Array | Uint16Array | Int32Array>(
 const createInts = (size: number) => new Int32Array(size);
 
 export interface CodeRows {
-  kinds: Uint8Array<ArrayBuffer>;
-  placements: Uint16Array<ArrayBuffer>;
-  names: Int32Array<ArrayBuffer>;
-  firsts: Int32Array<ArrayBuffer>;
-  counts: Int32Array<ArrayBuffer>;
-  operands: Int32Array<ArrayBuffer>;
+  kinds: Uint8Array;
+  placements: Uint16Array;
+  names: Int32Array;
+  firsts: Int32Array;
+  counts: Int32Array;
+  operands: Int32Array;
   texts: readonly string[];
 }
+
+const share = <Items extends Uint8Array | Uint16Array | Int32Array>(
+  items: Items,
+  create: (buffer: SharedArrayBuffer) => Items,
+) => {
+  const shared = create(new SharedArrayBuffer(items.byteLength));
+  shared.set(items);
+  return shared;
+};
+
+export const shareCodeRows = (rows: CodeRows): CodeRows => ({
+  kinds: share(rows.kinds, (buffer) => new Uint8Array(buffer)),
+  placements: share(rows.placements, (buffer) => new Uint16Array(buffer)),
+  names: share(rows.names, (buffer) => new Int32Array(buffer)),
+  firsts: share(rows.firsts, (buffer) => new Int32Array(buffer)),
+  counts: share(rows.counts, (buffer) => new Int32Array(buffer)),
+  operands: share(rows.operands, (buffer) => new Int32Array(buffer)),
+  texts: rows.texts,
+});
 export class CodeStore {
-  kinds = new Uint8Array(1 << 16);
-  placements = new Uint16Array(1 << 16);
-  names = new Int32Array(1 << 16);
-  firsts = new Int32Array(1 << 16);
-  counts = new Int32Array(1 << 16);
-  operands = new Int32Array(1 << 17);
+  kinds: Uint8Array = new Uint8Array(1 << 16);
+  placements: Uint16Array = new Uint16Array(1 << 16);
+  names: Int32Array = new Int32Array(1 << 16);
+  firsts: Int32Array = new Int32Array(1 << 16);
+  counts: Int32Array = new Int32Array(1 << 16);
+  operands: Int32Array = new Int32Array(1 << 17);
   size = 0;
   operandSize = 0;
   readonly texts: string[] = [];
