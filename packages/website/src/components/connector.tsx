@@ -173,20 +173,27 @@ export const Connector = (props: ConnectorProps) => {
       });
     };
     const observer = new ResizeObserver(schedule);
-    for (const element of container.querySelectorAll("[data-pane], [data-pane] > *"))
-      observer.observe(element);
-    const lineObserver = new MutationObserver(schedule);
-    for (const element of container.querySelectorAll("[data-pane]"))
-      lineObserver.observe(element, { childList: true, subtree: true });
-    const updateOnScroll = (event: Event) => {
-      if (event.target instanceof Element && event.target.matches("[data-pane]")) schedule();
+    const observePanes = () => {
+      observer.disconnect();
+      observer.observe(container);
+      for (const element of container.querySelectorAll("[data-pane], [data-pane] > *"))
+        observer.observe(element);
     };
-    container.addEventListener("scroll", updateOnScroll, { capture: true, passive: true });
+    observePanes();
+    const lineObserver = new MutationObserver((changes) => {
+      if (changes.every((change) => svgRef.current?.contains(change.target))) return;
+      observePanes();
+      schedule();
+    });
+    lineObserver.observe(container, { childList: true, subtree: true });
+    addEventListener("scroll", schedule, { capture: true, passive: true });
+    addEventListener("resize", schedule);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
       lineObserver.disconnect();
-      container.removeEventListener("scroll", updateOnScroll, { capture: true });
+      removeEventListener("scroll", schedule, { capture: true });
+      removeEventListener("resize", schedule);
     };
   }, [namesKey, outputLines]);
 

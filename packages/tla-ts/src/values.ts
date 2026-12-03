@@ -1243,6 +1243,29 @@ const cacheSet = (value: Value) => {
   if (isCacheableSet(value)) value.isCached = true;
 };
 
+const DEEPLY_NORMALIZED_KINDS = new Set<ObjectValue["kind"]>([
+  "Union",
+  "SetOperation",
+  "ProductSet",
+  "RecordSet",
+  "FunctionSet",
+  "Subset",
+]);
+
+const isDeeplyNormalizedSet = (value: Value): value is ConvertibleSetValue =>
+  typeof value === "object" && isLazySet(value) && DEEPLY_NORMALIZED_KINDS.has(value.kind);
+
+// TLC's convertAndCache deep-normalizes the set it keeps, which sorts the functions and records inside it in place.
+const normalizeCachedSet = (value: Value) => {
+  if (
+    isDeeplyNormalizedSet(value) &&
+    value.enumerated !== undefined &&
+    (value.enumerated.flags & VALUE_ENUMERATED_WITHIN) === 0
+  ) {
+    normalizeDeeply(value.enumerated);
+  }
+};
+
 export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left === right) {
     compareWithItself(left, true);
@@ -1258,6 +1281,9 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left.kind === "Function" && right.kind === "Function")
     return compareFunctions(left, right) === 0;
   if (left.kind === "Set" && right.kind === "Set") return areSetsEqual(left, right);
+  if (isEnumeratedSet(left) && isEnumeratedSet(right)) {
+    return areSetsEqual(toFiniteSet(left), toFiniteSet(right));
+  }
   // TLC's IntervalValue#equals sizes the argument only when the receiver is empty.
   if (left.kind === "Interval" && right.kind === "Interval") {
     return getIntervalSize(left.low, left.high) === 0
@@ -1329,7 +1355,9 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
   }
-  return compareValues(left, right) === 0;
+  const isEqual = compareValues(left, right) === 0;
+  normalizeCachedSet(left);
+  return isEqual;
 };
 
 const areSameEdges = (left: Int32Array, right: Int32Array, slot: number) => {
@@ -2135,6 +2163,10 @@ let isSortingLiteral = false;
 
 export const createEnumeratedSet = (elements: Value[]): SetValue | MixedSetValue => {
   if (isAscendingIntegers(elements)) return createSortedSet(elements);
+  // A lazy set that TLC's sort converts sorts what is inside it, so a literal holding one stays unsorted until an operation sorts it.
+  for (let index = 0; index < elements.length; index++) {
+    if (isDeeplyNormalizedSet(elements[index])) return { kind: "MixedSet", elements };
+  }
   const isOuterSorting = isSortingLiteral;
   isSortingLiteral = true;
   try {
@@ -3221,6 +3253,7 @@ const toCachedSet = (value: Value, isSortedRead?: boolean) => {
   }
   const set = toFiniteSet(value, isSortedRead);
   cacheSet(value);
+  normalizeCachedSet(value);
   return set;
 };
 

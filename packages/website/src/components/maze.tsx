@@ -33,6 +33,8 @@ interface MazeProps {
   search: Search | undefined;
   /** Holds the replay of the search on the path it is showing. */
   isPaused: boolean;
+  /** Stops the replay on the last path that keeps the rule, before it shows the bug. */
+  isBugHeld: boolean;
   isIntroHidden: boolean;
   /** Runs on each move the reader asks for, with where it left the robot. */
   onCall: (player: Square, isMoved: boolean) => void;
@@ -52,7 +54,7 @@ export const Maze = (props: MazeProps) => {
   const player = trail[trail.length - 1];
   const cameFrom = trail.at(-2);
   const hasBug = isSame(player, MAZE_HEART);
-  const replay = useMazeReplay(props.search, props.isPaused);
+  const replay = useMazeReplay(props.search, props.isPaused, props.isBugHeld);
   const isBugShown = replay ? replay.isBugShown : hasBug;
   const rootRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(rootRef, { amount: 0.5 });

@@ -26,6 +26,16 @@ const readFixture = (directory: string, name: string) => ({
   loadModule: getModuleLoader(directory),
 });
 
+const getPrintedLines = async (directory: string, name: string, isTyped: boolean) => {
+  const lines: string[] = [];
+  await check({
+    ...readFixture(directory, name),
+    maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
+    onPrint: (line) => lines.push(String(line)),
+  });
+  return lines;
+};
+
 const checkFixture = (
   name: string,
   isWarningEnabled: boolean,
@@ -970,15 +980,8 @@ describe("typed tier matches TLC", () => {
   });
 
   it("prints the set filters CarTalkPuzzle defines, as TLC does", async () => {
-    const getLines = async (isTyped: boolean) => {
-      const lines: string[] = [];
-      await check({
-        ...readFixture(join(FIXTURES, "car-talk"), "MCCarTalk"),
-        maxSetSize: isTyped ? undefined : INTERPRETED_SET_SIZE,
-        onPrint: (line) => lines.push(String(line)),
-      });
-      return lines;
-    };
+    const getLines = (isTyped: boolean) =>
+      getPrintedLines(join(FIXTURES, "car-talk"), "MCCarTalk", isTyped);
     const expected = [
       "{<<1, 3, 9>>}",
       [
@@ -999,6 +1002,12 @@ describe("typed tier matches TLC", () => {
     ];
     expect(await getLines(true)).toEqual(expected);
     expect(await getLines(false)).toEqual(expected);
+  });
+
+  it("prints a set filter through a definition that names it, as TLC does", async () => {
+    const expected = ["{<<1, 2, 3>>, <<1, 2, 4>>, <<1, 3, 4>>, <<2, 3, 4>>}"];
+    expect(await getPrintedLines(FIXTURES, "FilterAlias", true)).toEqual(expected);
+    expect(await getPrintedLines(FIXTURES, "FilterAlias", false)).toEqual(expected);
   });
 
   it.each([
