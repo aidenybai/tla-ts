@@ -340,8 +340,8 @@ describe("the states a search lets its workers claim", () => {
     expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64)).toBe(74);
   });
 
-  it("are none while a worker's state costs it more than the search's own expansions", () => {
-    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 64)).toBe(10);
+  it("are the search's and the one after it while a worker's state costs it more than the search's own expansions", () => {
+    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 64)).toBe(12);
   });
 });
 
