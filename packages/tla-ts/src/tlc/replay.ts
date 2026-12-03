@@ -311,7 +311,7 @@ const getPrimedVariable = (
     : undefined;
 };
 
-export const getComputation = (run: RunKind) =>
+const getComputation = (run: RunKind) =>
   run.isInit ? "initial states" : run.isEnabled ? "ENABLED" : "next states";
 
 const setRunExitCode = (run: RunKind, error: TlaEvaluationError) =>

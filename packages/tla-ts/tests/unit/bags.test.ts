@@ -30,6 +30,32 @@ describe("the Bags module matches TLC", () => {
     expect([result.generatedStates, result.distinctStates]).toEqual([0, 0]);
   });
 
+  it("sorts a record that it reads but not a function, as TLC's Bags#toFcnRcd converts a record and copies a function", async () => {
+    const printed: string[] = [];
+    await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS Integers, TLC, Bags",
+        "CONSTANTS m1, m2",
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        'ASSUME LET R == Pair(2, 1) IN PrintT(CopiesIn("a", R)) /\\ PrintT(ToString(R))',
+        "ASSUME LET R == Pair(2, 1) IN PrintT(BagToSet(R)) /\\ PrintT(ToString(R))",
+        "ASSUME LET F == (m2 :> 1 @@ m1 :> 2) IN PrintT(BagToSet(F)) /\\ PrintT(ToString(F))",
+        "====",
+      ].join("\n"),
+      config: "CONSTANTS m1 = m1 m2 = m2",
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual([
+      "1",
+      '"[b |-> 2, a |-> 1]"',
+      '{"b", "a"}',
+      '"[b |-> 2, a |-> 1]"',
+      "{m1, m2}",
+      '"(m2 :> 1 @@ m1 :> 2)"',
+    ]);
+  });
+
   it.each([
     [
       "test36",

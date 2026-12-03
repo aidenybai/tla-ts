@@ -7,7 +7,7 @@ import type { Claset } from "../classical";
 import type { RuleTemplate } from "./rules";
 import { blastAconv, varOccur, wkNorm, type BlastTerm, type ConstType, type VarRef } from "./term";
 
-export interface BlastData {
+interface BlastData {
   readonly trueprop: string;
   readonly equalityName: string;
   readonly notName: string;
@@ -44,7 +44,7 @@ export interface Branch {
   readonly lim: number;
 }
 
-export interface Choice {
+interface Choice {
   readonly ntrl: number;
   readonly nbrs: number;
   readonly token: object | undefined;

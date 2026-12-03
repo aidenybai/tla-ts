@@ -26,6 +26,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useRun } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
+import { AgentSession } from "./agent-session";
 import { Maze } from "./maze";
 import { useMazeCard } from "./maze-card";
 import { MAZE_HEART, MAZE_MAP, type Square } from "./maze-scene";
@@ -52,8 +53,9 @@ const TOUR_VIEWS: View[] = [
   "statechart",
   "statechart",
   "statechart",
+  "statechart",
 ];
-const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 6, 7]);
+const TOUR_PREVIEW_STEPS = new Set([0, 1, 2, 3, 4, 6, 7, 8]);
 const TOUR_KEY_SPANS = new Map([
   [1, [0, 3]],
   [2, [3, 6]],
@@ -84,7 +86,24 @@ const getHeartKeys = (start: Square) => {
 };
 const KEY_MS = 420;
 const FIRST_RESULT_STEP = 4;
+const BUG_STEP = 6;
 const GROW_MS = 115;
+
+const getMoveLines = (code: string) => {
+  const lines = code.split("\n");
+  const first = lines.findIndex((line) => line.startsWith("export const move")) + 1;
+  const isAfter = (index: number) => index >= first;
+  return {
+    first,
+    blocked: lines.findIndex((line, index) => isAfter(index) && line.endsWith("return;")) + 1,
+    last: lines.findIndex((line, index) => isAfter(index) && line === "};") + 1,
+  };
+};
+
+interface Call {
+  player: Square;
+  isMoved: boolean;
+}
 
 const getTourLines = (root: HTMLElement, first: number, last: number) =>
   [...root.querySelectorAll<HTMLElement>("[data-tour-zoom] [data-line]")].filter((line) => {
@@ -96,10 +115,15 @@ interface ExampleState {
   example: (typeof examples)[number];
   start: Square;
   setStart: (start: Square) => void;
+  /** The reader's last move, until the start changes. */
+  call: Call | undefined;
+  setCall: (call: Call) => void;
   tla: Source | undefined;
   view: View;
   setView: (view: View) => void;
   isRunning: boolean;
+  /** The check's own state, which the tour holds back from the result until its TLA+ step. */
+  runState: "idle" | "running" | "done";
   hasRun: boolean;
   isBugFound: boolean;
   findBug: () => void;
@@ -133,6 +157,7 @@ const ExampleRoot = (props: RootProps) => {
     () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
     [start],
   );
+  const [call, setCall] = useState<Call>();
   const [view, setView] = useState<View>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
@@ -204,6 +229,7 @@ const ExampleRoot = (props: RootProps) => {
     setView("typescript");
     setIsPreviewHidden(false);
     setStart({ ...start });
+    setCall(undefined);
     setIsRunWaiting(true);
     setFull(true);
     void voiceRef.current?.play().catch(() => undefined);
@@ -256,8 +282,11 @@ const ExampleRoot = (props: RootProps) => {
         start,
         setStart: (next) => {
           setStart(next);
+          setCall(undefined);
           runner.reset();
         },
+        call,
+        setCall,
         tla: compiled?.tla,
         view,
         setView: (next) => {
@@ -265,6 +294,7 @@ const ExampleRoot = (props: RootProps) => {
           if (next === "statechart" && runner.result === undefined && !isRunning) run();
         },
         isRunning,
+        runState: isBusy ? "running" : runner.result === undefined ? "idle" : "done",
         hasRun,
         isBugFound,
         findBug: () => setIsBugFound(true),
@@ -338,8 +368,6 @@ const ExampleHint = () => {
   );
 };
 
-const VIEW_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
-
 interface ChartProps {
   search: Search;
   colors: Record<string, string>;
@@ -368,6 +396,7 @@ const ExampleChart = (props: ChartProps) => {
       colors={props.colors}
       onHover={state.hoverState}
       card={mazeCard}
+      isBugFramed={(state.tourStep ?? 0) >= BUG_STEP}
     >
       <Statechart.Canvas shownCount={props.shownCount} />
       <Statechart.Controls />
@@ -415,7 +444,26 @@ const ExampleSource = (props: SourceProps) => {
     [example],
   );
   const search = state.result?.search;
-  const scrub = useStartScrub(example.typescript.code, state.start, state.setStart);
+  const call = state.result ? undefined : state.call;
+  const player = call?.player ?? state.start;
+  const played = useMemo(() => placeStart(example.typescript, player), [example, player]);
+  const scrub = useStartScrub(example.typescript.code, player, state.setStart);
+  const moveLines = useMemo(() => getMoveLines(example.typescript.code), [example]);
+  useEffect(() => {
+    if (!call || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const lastLine = call.isMoved ? moveLines.last : moveLines.blocked;
+    for (const line of scrollRef.current?.querySelectorAll<HTMLElement>("[data-line]") ?? []) {
+      const number = Number(line.dataset.line);
+      if (number >= moveLines.first && number <= lastLine)
+        line.animate(
+          [
+            { backgroundColor: "var(--muted)", boxShadow: "inset 2px 0 0 var(--foreground)" },
+            { backgroundColor: "transparent", boxShadow: "inset 2px 0 0 transparent" },
+          ],
+          { duration: 600, easing: "ease-out" },
+        );
+    }
+  }, [call, moveLines]);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [growth, setGrowth] = useState({ search, count: 0 });
   if (growth.search !== search) setGrowth({ search, count: 0 });
@@ -452,7 +500,7 @@ const ExampleSource = (props: SourceProps) => {
   return (
     <div className="w-full">
       <Code.Root
-        source={isCompiled ? tla : example.typescript}
+        source={isCompiled ? tla : played}
         rows={isCompiled ? rows : undefined}
         onToggleFold={(name) => setOpenFolds((open) => open.symmetricDifference(new Set([name])))}
         lineMarks={isCompiled ? lineMarks : sourceLineMarks}
@@ -463,33 +511,29 @@ const ExampleSource = (props: SourceProps) => {
         path={isCompiled ? state.path : undefined}
         onHoverState={state.hoverState}
         scrubLines={isCompiled ? undefined : scrub.lines}
+        morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
           <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:text-xs">
             <ToggleGroup.Root
               label="View"
+              variant="pill"
               value={state.view}
               isDisabled={state.isRunning}
               onValueChange={(value) =>
                 state.setView(VIEWS.find((view) => view === value) ?? "typescript")
               }
-              className="mr-1 -ml-1.5 rounded-lg"
+              className="mr-1 -ml-1.5"
             >
-              <ToggleGroup.Item value="typescript" className={VIEW_ITEM_CLASS_NAME}>
-                TypeScript
-              </ToggleGroup.Item>
-              <ToggleGroup.Item value="tla" className={VIEW_ITEM_CLASS_NAME}>
-                TLA+
-              </ToggleGroup.Item>
-              <ToggleGroup.Item value="statechart" className={VIEW_ITEM_CLASS_NAME}>
-                Statechart
-              </ToggleGroup.Item>
+              <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
+              <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
+              <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
             </ToggleGroup.Root>
             {state.result && <Verdict result={state.result} />}
           </output>
           <Code.Run
-            isRunning={state.isRunning}
-            isDone={state.result !== undefined}
+            isRunning={state.runState === "running"}
+            isDone={state.runState === "done"}
             isSuggested={state.isBugFound && !state.hasRun}
             onRun={state.press}
           />
@@ -507,7 +551,7 @@ const ExampleSource = (props: SourceProps) => {
             {search ? (
               <ExampleChart search={search} colors={colors} shownCount={growth.count} />
             ) : (
-              <Statechart.Skeleton />
+              <Statechart.Loading />
             )}
           </div>
         ) : (
@@ -549,10 +593,11 @@ const ExamplePreview = () => {
       )}
     >
       <Button
+        variant="ghost"
         aria-expanded={!isHidden}
         onClick={() => state.setIsPreviewHidden(!isHidden)}
         className={cn(
-          "h-8 w-full justify-between gap-3 rounded-none border-transparent bg-transparent px-2.5 text-xs not-disabled:active:scale-none max-sm:hidden",
+          "w-full justify-between gap-3 rounded-none text-xs motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
           isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
         )}
       >
@@ -575,7 +620,9 @@ const ExamplePreview = () => {
             <Maze
               start={state.start}
               search={search}
+              isPaused={state.isTourPaused}
               isIntroHidden={state.isFull}
+              onCall={(player, isMoved) => state.setCall({ player, isMoved })}
               onBugFound={state.findBug}
             />
           </div>
@@ -590,10 +637,9 @@ const ExampleTour = () => {
   const code = state.example.typescript.code;
   const tla = state.tla?.code;
   const steps = useMemo((): TourStep[] => {
-    const lines = code.split("\n");
-    const moveLine = lines.findIndex((line) => line.startsWith("export const move")) + 1;
-    const moveEnd = lines.findIndex((line, index) => index >= moveLine && line === "};") + 1;
-    const ruleLine = lines.findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
+    const moveLines = getMoveLines(code);
+    const ruleLine =
+      code.split("\n").findIndex((line) => line.startsWith("export const heartIsSafe")) + 1;
     const stepLine =
       (tla ?? "").split("\n").findIndex((line) => /^move(\(.*\))? ==/.test(line)) + 1;
     const getPreview = (root: HTMLElement) => [
@@ -612,46 +658,74 @@ const ExampleTour = () => {
         getTargets: getPreview,
       },
       {
-        note: "I could play it myself...",
-        startsAt: 2.45,
+        note: "I could play it myself",
+        startsAt: 2.7,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
       },
       {
-        note: "...or TLA-ts can try every move",
-        startsAt: 4.01,
+        note: "this function is a move",
+        startsAt: 4.15,
         place: "below",
         isZoomed: true,
-        getTargets: (root) => getTourLines(root, moveLine, moveEnd),
+        getTargets: (root) => getTourLines(root, moveLines.first, moveLines.last),
       },
       {
         note: "my rule: never reach the heart",
-        startsAt: 9,
+        startsAt: 6.15,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
-        note: "TLA+: a formal language for describing every state a program can be in",
-        startsAt: 12.93,
-        place: "beside",
+        note: "TLA-ts compiles your TypeScript into TLA+, a formal language for every state a program can be in",
+        startsAt: 10.2,
+        place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
-        note: "every state the game can reach",
-        startsAt: 21.06,
+        note: "useful because it checks every state the game can reach",
+        startsAt: 18.8,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a real bug! this path breaks my rule",
-        startsAt: 24.49,
+        startsAt: 22.2,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
+      },
+      {
+        note: "My coding agent fixes the bug and checks it again.",
+        panel: (
+          <AgentSession.Root title="Claude Code" directory="~/maze">
+            <AgentSession.Prompt>fix the bug tla-ts found</AgentSession.Prompt>
+            <AgentSession.Tool name="Bash" input="tla check maze.ts" />
+            <AgentSession.Result>Invariant heartIsSafe is violated.</AgentSession.Result>
+            <AgentSession.Tool name="Update" input="maze.ts" />
+            <AgentSession.Result>Updated maze.ts with 1 addition and 1 removal</AgentSession.Result>
+            <AgentSession.Change
+              line={3}
+              removed={'".......", "..#.#..", "..#o#..",'}
+              added={'".......", "..###..", "..#o#..",'}
+            />
+            <AgentSession.Tool name="Bash" input="tla check maze.ts" />
+            <AgentSession.Result>
+              Model checking completed. No error has been found.
+            </AgentSession.Result>
+            <AgentSession.Reply>
+              I closed the gap in the wall. The heart is safe in every state.
+            </AgentSession.Reply>
+          </AgentSession.Root>
+        ),
+        startsAt: 26.05,
+        place: "center",
+        isZoomed: false,
+        getTargets: (root) => [root],
       },
       {
         title: "TLA-ts",
@@ -662,7 +736,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 27.8,
+        startsAt: 30.7,
         place: "center",
         action: "Get started",
         isZoomed: false,

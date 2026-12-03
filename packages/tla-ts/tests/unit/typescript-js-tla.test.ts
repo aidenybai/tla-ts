@@ -13,8 +13,7 @@ interface ScriptResult {
   prints: string[];
 }
 
-const worker = new Worker(
-  `const { register } = require("node:module");
+const WORKER = `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
   // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
   register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
@@ -51,26 +50,56 @@ const worker = new Worker(
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, prints: [] });
     }
-  });`,
-  {
-    eval: true,
-    workerData: {
-      source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-      directory: join(import.meta.dirname, "../../ecmascript"),
-    },
-    resourceLimits: { stackSizeMb: 256 },
-  },
+  });`;
+
+const workers = Array.from(
+  { length: Number(process.env.JS_TLA_WORKERS ?? 1) },
+  () =>
+    new Worker(WORKER, {
+      eval: true,
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+      },
+      resourceLimits: { stackSizeMb: 256 },
+    }),
 );
-worker.unref();
-afterAll(() => worker.terminate());
+for (const worker of workers) worker.unref();
+afterAll(() => Promise.all(workers.map((worker) => worker.terminate())));
 
 const pending: ((result: ScriptResult) => void)[] = [];
-const ready = new Promise((resolve) => {
-  worker.on("message", (result: ScriptResult & { id: number }) =>
-    result.id === -1 ? resolve(undefined) : pending[result.id](result),
-  );
-});
+const idle: Worker[] = [];
+const queued: ((worker: Worker) => void)[] = [];
+const ready = Promise.all(
+  workers.map(
+    (worker) =>
+      new Promise((resolve) => {
+        worker.on("message", (result: ScriptResult & { id: number }) => {
+          (result.id === -1 ? resolve : pending[result.id])(result);
+          const post = queued.shift();
+          return post === undefined ? idle.push(worker) : post(worker);
+        });
+      }),
+  ),
+);
 beforeAll(() => ready);
+
+interface Spec {
+  source: string;
+  fileName: string;
+  isModule: boolean;
+  appended: string;
+  isTest262Host?: boolean;
+}
+
+const checkSpec = (spec: Spec) =>
+  new Promise<ScriptResult>((resolve) => {
+    const id = pending.length;
+    pending.push(resolve);
+    const post = (worker: Worker) => worker.postMessage({ ...spec, id });
+    const worker = idle.pop();
+    return worker === undefined ? queued.push(post) : post(worker);
+  });
 
 const checkScript = (
   source: string,
@@ -79,34 +108,21 @@ const checkScript = (
   fileName = "spec.ts",
   isTest262Host = false,
 ) =>
-  new Promise<ScriptResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source: `${isStrict ? '"use strict";' : ""}\n${source}`,
-      fileName,
-      isModule: false,
-      appended,
-      isTest262Host,
-    });
-    pending.push(resolve);
+  checkSpec({
+    source: `${isStrict ? '"use strict";' : ""}\n${source}`,
+    fileName,
+    isModule: false,
+    appended,
+    isTest262Host,
   });
 
 // Checks an ES module at fileName, the entry Node runs, as node /tla-ts/stack.ts would.
 const checkModule = (source: string, fileName = "/tla-ts/stack.ts") =>
-  new Promise<ScriptResult>((resolve) => {
-    worker.postMessage({
-      id: pending.length,
-      source,
-      fileName,
-      isModule: true,
-      appended: "",
-    });
-    pending.push(resolve);
-  });
+  checkSpec({ source, fileName, isModule: true, appended: "" });
 
 const THREW = "the script threw an exception";
 
-describe("compiles scripts by specializing JS.tla", () => {
+describe.concurrent("compiles scripts by specializing JS.tla", () => {
   describe("computes doubles, their powers and floors, and signed zeros", () => {
     const getSource = (expected: string) => `
       const values = [0.1, -2.5, 3, 2 ** 53 + 2, 1e-310];
@@ -4941,7 +4957,7 @@ if (view !== "${expected}") throw new Error(view);
   });
 });
 
-describe("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
+describe.concurrent("gives test262's host a $262 whose createRealm makes a new context's realm", () => {
   const DESCRIBE = `(global) => Reflect.ownKeys(global).map((key) => {
     const d = Reflect.getOwnPropertyDescriptor(global, key);
     return String(key) + ":" + ("value" in d ? typeof d.value : "accessor") + ":" + (d.writable ? "w" : "") + (d.enumerable ? "e" : "") + (d.configurable ? "c" : "");
@@ -5006,7 +5022,7 @@ describe("gives test262's host a $262 whose createRealm makes a new context's re
   });
 });
 
-describe("ports test262's harness includes", () => {
+describe.concurrent("ports test262's harness includes", () => {
   const readPort = (name: string) =>
     readFileSync(join(import.meta.dirname, "../conformance", name), "utf8");
   const getNodeError = (source: string) => {

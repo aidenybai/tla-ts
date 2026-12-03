@@ -24,6 +24,9 @@ import type { Search, SearchState } from "@/lib/search";
 const MOST_ZOOM = 2.5;
 const LEAST_ZOOM = 0.2;
 const LEAST_OPENING_ZOOM = 0.7;
+const SMOOTH_MS = 220;
+const FRAME_MS = 700;
+const FRAME_MARGIN_PX = 56;
 export const ZOOM_STEP = 1.25;
 export const DOUBLE_CLICK_ZOOM = 1.6;
 const KEY_ZOOM = 0.002;
@@ -102,6 +105,7 @@ export const useStatechartState = (
   colors: Record<string, string>,
   onHover: (stateId: string | undefined) => void,
   card: ChartCard | undefined,
+  isBugFramed: boolean,
 ) => {
   const cardWidth = card?.width;
   const cardHeight = card?.height;
@@ -199,13 +203,13 @@ export const useStatechartState = (
 
   const linkBoxes = useMemo(() => links.map(getLinkBox), [links]);
 
-  const applyView = (isSmooth: boolean) => {
+  const applyView = (isSmooth: boolean, duration = SMOOTH_MS) => {
     const surface = surfaceRef.current;
     const zoom = zoomRef.current;
     const root = rootRef.current;
     const view = viewRef.current;
     if (surface === null || zoom === null || root === null) return;
-    const transition = isSmooth ? "transform 220ms cubic-bezier(0.25, 1, 0.5, 1)" : "";
+    const transition = isSmooth ? `transform ${duration}ms cubic-bezier(0.25, 1, 0.5, 1)` : "";
     surface.style.transition = transition;
     zoom.style.transition = transition;
     surface.style.transform = `translate(${view.left}px, ${view.top}px)`;
@@ -260,6 +264,33 @@ export const useStatechartState = (
       top: Math.max(0, (root.clientHeight - height * scale) / 2),
     };
     applyView(isSmooth);
+  };
+  const frameBug = () => {
+    const root = rootRef.current;
+    const statesById = new Map(chart.states.map((state, index) => [state.id, index]));
+    const boxes: Box[] = [];
+    for (
+      let index = chart.roles.indexOf("failing");
+      index !== -1 && boxes.length < chart.states.length;
+      index = statesById.get(chart.states[index].parentId ?? "") ?? -1
+    )
+      boxes.push(getCardBox(layout.cells[index]));
+    if (root === null || boxes.length === 0) return;
+    const left = Math.min(...boxes.map((box) => box.left));
+    const right = Math.max(...boxes.map((box) => box.right));
+    const top = Math.min(...boxes.map((box) => box.top));
+    const bottom = Math.max(...boxes.map((box) => box.bottom));
+    const scale = Math.min(
+      1,
+      (root.clientWidth - 2 * FRAME_MARGIN_PX) / (right - left),
+      (root.clientHeight - 2 * FRAME_MARGIN_PX) / (bottom - top),
+    );
+    viewRef.current = {
+      scale,
+      left: root.clientWidth / 2 - ((left + right) / 2 - layout.left) * scale,
+      top: root.clientHeight / 2 - ((top + bottom) / 2 - layout.top) * scale,
+    };
+    applyView(true, FRAME_MS);
   };
   const zoomAt = (clientX: number, clientY: number, factor: number, isSmooth: boolean) => {
     const root = rootRef.current;
@@ -317,8 +348,14 @@ export const useStatechartState = (
       linkIndexes.add(focus.index);
       cellIndexes.add(link.fromIndex).add(link.toIndex);
     }
+    if (focus === undefined && isBugFramed)
+      for (const [index, link] of layout.links.entries()) {
+        if (!link.isOnBugPath) continue;
+        linkIndexes.add(index);
+        cellIndexes.add(link.fromIndex).add(link.toIndex);
+      }
     return { cells: [...cellIndexes], links: [...linkIndexes] };
-  }, [focus, layout]);
+  }, [focus, layout, isBugFramed]);
   const hover = (next: Focus | undefined) => {
     if (next?.kind === focus?.kind && next?.index === focus?.index) return;
     setFocus(next);
@@ -326,6 +363,9 @@ export const useStatechartState = (
   };
 
   const handleLayout = useEffectEvent(() => fitView(false, LEAST_OPENING_ZOOM));
+  const handleFrame = useEffectEvent(() => {
+    if (isBugFramed) frameBug();
+  });
   const handleResize = useEffectEvent(() => applyView(false));
   const handleWheel = useEffectEvent((event: WheelEvent) => {
     event.preventDefault();
@@ -346,6 +386,9 @@ export const useStatechartState = (
   useLayoutEffect(() => {
     handleLayout();
   }, [layout]);
+  useEffect(() => {
+    handleFrame();
+  }, [isBugFramed, layout]);
   useEffect(() => {
     const root = rootRef.current;
     if (root === null) return;

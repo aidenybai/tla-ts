@@ -1,4 +1,4 @@
-import { CaretLeft, CaretRight, Pause, Play, X } from "@phosphor-icons/react";
+import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
 import { getStroke } from "perfect-freehand";
 import {
   useEffect,
@@ -12,18 +12,26 @@ import {
 } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
+import { PlayPauseIcon } from "./play-pause-icon";
+import { VolumeIcon } from "./volume-icon";
 
 const ZOOM = 1.5;
 const BRACE_PX = 18;
 const NOTE_PX = 300;
 const NOTE_LETTER_PX = 11;
 const NOTE_LINE_PX = 32;
-const SIDE_ROOM_PX = 210;
 const BOARD_ROOM_PX = 150;
 const EDGE_PX = 12;
 const WRITE_DELAY_MS = 150;
 const INK_POINTS = 48;
 const DRAW_MS = 560;
+const GENIE_MS = 520;
+const GENIE_STRIPS = 40;
+const GENIE_FRAMES = 24;
+const GENIE_MOUTH_PX = 36;
+const GENIE_MOUTH_BOTTOM_PX = 44;
 const ARROW = "M42,30C28,33 13,25 10,4L3,14L10,4L19,11";
 const LETTER_MS = 26;
 
@@ -31,11 +39,13 @@ export interface TourStep {
   note: string;
   /** The second of the narration at which the step starts. */
   startsAt: number;
-  place: "beside" | "below" | "before" | "inside" | "center";
+  place: "below" | "before" | "inside" | "center";
   /** A heading over the note, on a step placed in the centre. */
   title?: string;
   /** The note with its links, on a step placed in the centre. */
   summary?: ReactNode;
+  /** A panel that a step placed in the centre opens in place of its heading and note. */
+  panel?: ReactNode;
   /** The label of a button that ends the tour. */
   action?: string;
   isZoomed: boolean;
@@ -198,13 +208,9 @@ const TourCallout = (props: CalloutProps) => {
   const bounds = props.bounds;
   const step = props.step;
   const place =
-    step.place === "beside"
-      ? bounds.rootWidth - bounds.right >= SIDE_ROOM_PX
-        ? "beside"
-        : "below"
-      : step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
-        ? "beside"
-        : step.place;
+    step.place === "before" && bounds.rootWidth - bounds.right >= BOARD_ROOM_PX
+      ? "beside"
+      : step.place;
   const width = bounds.right - bounds.left;
   const height = bounds.bottom - bounds.top;
   return (
@@ -260,8 +266,8 @@ const TourCallout = (props: CalloutProps) => {
           </div>
         </>
       )}
-      {place === "center" && (
-        <div className="pointer-events-auto absolute inset-0 grid place-items-center rounded-[18px] bg-card/90 px-6">
+      {place === "center" && !step.panel && (
+        <div className="pointer-events-auto absolute inset-0 grid place-items-center px-6">
           <div className="flex max-w-md flex-col items-center gap-6 text-center">
             <div className="flex flex-col items-center gap-3">
               <p className="font-pixel text-4xl text-foreground">{step.title}</p>
@@ -270,7 +276,7 @@ const TourCallout = (props: CalloutProps) => {
               </p>
             </div>
             {step.action && (
-              <Button variant="primary" onClick={props.onAction} className="h-10 px-4 text-base">
+              <Button variant="default" size="lg" onClick={props.onAction}>
                 {step.action}
               </Button>
             )}
@@ -289,12 +295,116 @@ const TourCallout = (props: CalloutProps) => {
   );
 };
 
+const clamp = (value: number) => Math.min(1, Math.max(0, value));
+
+const smooth = (value: number) => value * value * (3 - 2 * value);
+
+const playGenie = (stage: HTMLElement, panel: HTMLElement, isOpening: boolean) => {
+  const stageBox = stage.getBoundingClientRect();
+  const box = panel.getBoundingClientRect();
+  const left = box.left - stageBox.left;
+  const top = box.top - stageBox.top;
+  const mouthTop = stageBox.height - GENIE_MOUTH_BOTTOM_PX;
+  const travel = mouthTop - top;
+  const stripHeight = box.height / GENIE_STRIPS;
+  const ghost = document.createElement("div");
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.className =
+    "pointer-events-none absolute inset-x-0 top-0 overflow-hidden [&_*]:transition-none!";
+  ghost.style.height = `${mouthTop}px`;
+  const finished = Array.from({ length: GENIE_STRIPS }, (_strip, index) => {
+    const strip = document.createElement("div");
+    strip.className = "absolute origin-top-left overflow-hidden";
+    strip.style.left = `${left}px`;
+    strip.style.top = `${top + index * stripHeight}px`;
+    strip.style.width = `${box.width}px`;
+    strip.style.height = `${stripHeight + 1}px`;
+    const copy = panel.cloneNode(true);
+    if (copy instanceof HTMLElement) {
+      copy.style.visibility = "visible";
+      copy.style.width = `${box.width}px`;
+      copy.style.translate = `0 ${-index * stripHeight}px`;
+    }
+    strip.append(copy);
+    ghost.append(strip);
+    return strip.animate(
+      Array.from({ length: GENIE_FRAMES }, (_frame, frame) => {
+        const time = frame / (GENIE_FRAMES - 1);
+        const progress = isOpening ? 1 - smooth(time) : smooth(time);
+        const slide = smooth(clamp((progress - 0.2) / 0.8)) * travel;
+        const depth = clamp(((index + 0.5) * stripHeight + slide) / travel);
+        const pinch = smooth(clamp(progress / 0.45)) * smooth(depth);
+        const width = box.width + (GENIE_MOUTH_PX - box.width) * pinch;
+        const shift = (stageBox.width / 2 - GENIE_MOUTH_PX / 2 - left) * pinch;
+        return { transform: `translate(${shift}px, ${slide}px) scaleX(${width / box.width})` };
+      }),
+      { duration: GENIE_MS, fill: "both" },
+    ).finished;
+  });
+  stage.append(ghost);
+  return { ghost, finished: Promise.all(finished) };
+};
+
+interface PanelProps {
+  isOpen: boolean;
+  children: ReactNode;
+}
+
+const TourPanel = (props: PanelProps) => {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [hasOpened, setHasOpened] = useState(false);
+  const [isSettled, setIsSettled] = useState(false);
+  const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
+  const isOpen = props.isOpen;
+  if (isOpen && !hasOpened) setHasOpened(true);
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    const panel = panelRef.current;
+    if (!stage || !panel || isReduced) return;
+    const genie = playGenie(stage, panel, isOpen);
+    panel.style.visibility = "hidden";
+    let isLive = true;
+    void genie.finished.then(() => {
+      if (!isLive) return;
+      genie.ghost.remove();
+      if (isOpen) panel.style.visibility = "visible";
+      setIsSettled(isOpen);
+    });
+    return () => {
+      isLive = false;
+      genie.ghost.remove();
+    };
+  }, [isOpen, hasOpened, isReduced]);
+  if (!hasOpened) return null;
+  return (
+    <div
+      ref={stageRef}
+      inert={!isOpen}
+      className={cn(
+        "absolute inset-0 grid place-items-center px-6",
+        isOpen && "pointer-events-auto",
+      )}
+    >
+      <div
+        ref={panelRef}
+        data-settled={isSettled || (isReduced && isOpen) ? "" : undefined}
+        className={cn("group/panel w-full max-w-xl", isReduced && !isOpen && "invisible")}
+      >
+        {props.children}
+      </div>
+    </div>
+  );
+};
+
 interface Shown {
   step: number;
   bounds: Bounds;
 }
 
 const BOUNDS_KEYS = ["left", "top", "right", "bottom", "rootWidth"] as const;
+
+const MOVING_PROPERTIES = new Set(["transform", "translate", "scale", "width", "height"]);
 
 const waitForRest = async (root: HTMLElement, overlay: HTMLElement) => {
   await new Promise(requestAnimationFrame);
@@ -306,6 +416,9 @@ const waitForRest = async (root: HTMLElement, overlay: HTMLElement) => {
         animation.playState === "running" &&
         animation.effect instanceof KeyframeEffect &&
         animation.effect.getComputedTiming().endTime !== Infinity &&
+        animation.effect
+          .getKeyframes()
+          .some((frame) => Object.keys(frame).some((key) => MOVING_PROPERTIES.has(key))) &&
         !overlay.contains(animation.effect.target),
     );
   if (moving.length === 0) return;
@@ -333,6 +446,7 @@ export const Tour = (props: TourProps) => {
   const voiceRef = props.voiceRef;
   const measuredRef = useRef(0);
   const [shown, setShown] = useState<Shown>();
+  const [isMuted, setIsMuted] = useState(false);
   const isPaused = props.isPaused;
   const step = props.steps[props.step];
   const isLast = props.step === props.steps.length - 1;
@@ -375,15 +489,10 @@ export const Tour = (props: TourProps) => {
       zoom.style.transform = isZoomed
         ? `translate(${pointX * (1 - zoomBy)}px, ${view.top + view.height * 0.4 - base.top - zoomBy * pointY}px) scale(${zoomBy})`
         : "";
-      const isNoteBelow =
-        step.place === "below" ||
-        (step.place === "beside" &&
-          root.getBoundingClientRect().right - base.left - zoomBy * (plain.right - base.left) <
-            SIDE_ROOM_PX);
       const room =
         (BRACE_PX + 22 + Math.ceil((step.note.length * NOTE_LETTER_PX) / NOTE_PX) * NOTE_LINE_PX) /
         (zoomBy * (targets.at(0)?.currentCSSZoom ?? 1));
-      if (isZoomed && isNoteBelow)
+      if (isZoomed && step.place === "below")
         for (
           let pushed = targets.at(-1)?.nextElementSibling;
           pushed instanceof HTMLElement;
@@ -457,6 +566,21 @@ export const Tour = (props: TourProps) => {
       onKeyDown={(event) => event.key === "Escape" && props.onClose()}
       className="pointer-events-none absolute inset-0 z-20"
     >
+      <div
+        aria-hidden
+        className={cn(
+          "absolute inset-0 rounded-[18px] bg-card/90 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          props.steps[props.step].place !== "center" && "opacity-0",
+        )}
+      />
+      {props.steps.map(
+        (innerStep, index) =>
+          innerStep.panel && (
+            <TourPanel key={innerStep.startsAt} isOpen={props.step === index}>
+              {innerStep.panel}
+            </TourPanel>
+          ),
+      )}
       {shown && (
         <div
           key={`${shown.step} ${shown.bounds.left} ${shown.bounds.top}`}
@@ -464,6 +588,7 @@ export const Tour = (props: TourProps) => {
           className={cn(
             "transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0",
             shown.step !== props.step && "opacity-0",
+            shown.step === props.step && props.steps[shown.step].place === "center" && "delay-500",
           )}
         >
           <TourCallout
@@ -473,43 +598,53 @@ export const Tour = (props: TourProps) => {
           />
         </div>
       )}
-      <div
-        role="group"
-        aria-label="Tour"
-        className="pointer-events-auto absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-xl bg-card p-1 shadow-raised"
+      <ToolbarRoot
+        label="Tour"
+        orientation="horizontal"
+        className="pointer-events-auto absolute bottom-3 left-1/2 -translate-x-1/2"
       >
-        <Button
-          size="icon"
-          aria-label="Previous step"
-          disabled={props.step === 0}
-          onClick={() => showStep(props.step - 1)}
+        <ToolbarButton
+          label="Previous step"
+          isDisabled={props.step === 0}
+          onClick={() => {
+            voiceRef.current?.pause();
+            props.onPausedChange(true);
+            showStep(props.step - 1);
+          }}
         >
           <CaretLeft />
-        </Button>
-        <Button
-          size="icon"
-          aria-label={isPaused ? "Play" : "Pause"}
+        </ToolbarButton>
+        <ToolbarButton
+          label={isPaused ? "Play" : "Pause"}
           onClick={() => {
             if (isPaused) void voiceRef.current?.play().catch(() => undefined);
             else voiceRef.current?.pause();
             props.onPausedChange(!isPaused);
           }}
         >
-          {isPaused ? <Play weight="fill" /> : <Pause weight="fill" />}
-        </Button>
-        <span className="px-1.5 text-xs text-muted-foreground tabular-nums">
+          <PlayPauseIcon isPaused={isPaused} />
+        </ToolbarButton>
+        <ToolbarButton
+          label={isMuted ? "Turn the sound on" : "Turn the sound off"}
+          onClick={() => {
+            if (voiceRef.current) voiceRef.current.muted = !isMuted;
+            setIsMuted(!isMuted);
+          }}
+        >
+          <VolumeIcon isMuted={isMuted} />
+        </ToolbarButton>
+        <span className="px-1.5 text-xs whitespace-nowrap tabular-nums">
           {props.step + 1} / {props.steps.length}
         </span>
-        <Button
+        <ToolbarButton
           ref={nextRef}
-          size="icon"
-          aria-label={isLast ? "Finish the tour" : "Next step"}
+          label={isLast ? "Finish the tour" : "Next step"}
           onClick={() => (isLast ? props.onClose() : showStep(props.step + 1))}
           className={cn(isLast && "text-foreground")}
         >
           {isLast ? <X /> : <CaretRight />}
-        </Button>
-      </div>
+        </ToolbarButton>
+      </ToolbarRoot>
     </div>
   );
 };

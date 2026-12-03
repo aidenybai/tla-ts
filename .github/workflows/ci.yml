@@ -20,7 +20,7 @@ jobs:
       contents: read
       actions: read
     outputs:
-      tests: ${{ steps.plan.outputs.tests }}
+      test-jobs: ${{ steps.plan.outputs.test-jobs }}
       conformance-shards: ${{ steps.plan.outputs.conformance-shards }}
       conformance-filters: ${{ steps.plan.outputs.conformance-filters }}
     steps:
@@ -77,23 +77,13 @@ jobs:
   tests:
     name: ${{ matrix.task }}
     needs: plan
-    if: needs.plan.outputs.tests == 'true'
+    if: needs.plan.outputs.test-jobs != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # The unit tests of the three largest files run in jobs of their own, so that each job
-          # stays within the time limit.
-          - task: test
-            command: pnpm --filter tla exec vp test run --exclude tests/unit/typescript-js-tla-corpus.test.ts --exclude tests/unit/typescript-cli.test.ts --exclude tests/unit/typescript-js-tla.test.ts && pnpm --filter @tla-ts/conformance test
-          - task: test corpus
-            command: pnpm --filter tla exec vp test run tests/unit/typescript-js-tla-corpus.test.ts
-          - task: test cli
-            command: pnpm --filter tla exec vp test run tests/unit/typescript-cli.test.ts
-          - task: test js-tla
-            command: pnpm --filter tla exec vp test run tests/unit/typescript-js-tla.test.ts
+        include: ${{ fromJSON(needs.plan.outputs.test-jobs) }}
 
     steps:
       - uses: actions/checkout@v4

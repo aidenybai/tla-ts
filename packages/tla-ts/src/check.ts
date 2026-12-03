@@ -141,7 +141,12 @@ import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
 import { startSuccessorWorkers, type SuccessorWorkers } from "./successor-workers";
 import { createWorkerProgram, encodeWorkerModules } from "./typescript/spec/worker-program";
-import { holdsTypedAssumption, runTypedSearch, type TypedResult } from "./typed-tier";
+import {
+  enumerateTypedFilter,
+  holdsTypedAssumption,
+  runTypedSearch,
+  type TypedResult,
+} from "./typed-tier";
 import {
   createCanonicalizer,
   createModelValue,
@@ -221,19 +226,19 @@ export interface InitialStateViolation {
   state: Record<string, Value>;
 }
 
-export interface EvaluationWarning {
+interface EvaluationWarning {
   kind: "warning";
   code: number;
   text: string;
 }
 
-export interface ViolationProgress {
+interface ViolationProgress {
   kind: "violation";
   status: CheckStatus;
   violation: Violation;
 }
 
-export interface FailureProgress {
+interface FailureProgress {
   kind: "failure";
   failure: EvaluationFailure;
 }
@@ -468,6 +473,7 @@ export const checkSequentially = (
 
 export const PERIODIC_START = 3000;
 const WORKER_START_STATES = 64;
+const LONG_SEARCH_STATES = 50_000;
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const LIVENESS_RATIO = 0.2;
@@ -520,7 +526,15 @@ const searchStates = (
   );
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
-  reportStartup(specification, config, options.onProgress);
+  const isTierBounded = options.maxSetSize === undefined;
+  reportStartup(
+    specification,
+    config,
+    options.onProgress,
+    isTierBounded && options.coverage === undefined
+      ? (definition) => enumerateTypedFilter(specification.environment, definition)
+      : undefined,
+  );
   output.captureMessages(specification.environment.runtime, options.errorCodes);
   const coverage =
     options.coverage === undefined
@@ -626,7 +640,6 @@ const searchStates = (
     specification.runtimeInvariants,
     specification.instanceActions,
   );
-  const isTierBounded = options.maxSetSize === undefined;
   const findViolatedAssumption = () =>
     findAssumptionViolation(
       specification.assumptions,
@@ -1648,6 +1661,12 @@ const searchStates = (
     updateRuntimeRatio(periodic, clock.now() - checkedAt);
     return undefined;
   };
+  let isSearchLong = false;
+  const checkSearchLength = (generatedStates: number) => {
+    if (isSearchLong || generatedStates < LONG_SEARCH_STATES) return;
+    isSearchLong = true;
+    options.onLongSearch?.();
+  };
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
@@ -1682,6 +1701,7 @@ const searchStates = (
       },
       reportProgress: (generatedStates, distinctStates, queuedStates, depth) => {
         checkStored(distinctStates * (environment.variables.length + 1), distinctStates);
+        checkSearchLength(generatedStates);
         if (typedPeriodic === undefined || clock.now() < typedPeriodic.at) return;
         if (isPeriodic && typedGraph) findPeriodicViolation(typedPeriodic, typedGraph);
         options.onProgress?.({
@@ -1698,7 +1718,10 @@ const searchStates = (
       },
     });
   const parallel = typed === undefined ? checkInParallel?.(search, getDescription()) : undefined;
-  if (parallel) return parallel;
+  if (parallel) {
+    options.onLongSearch?.();
+    return parallel;
+  }
   const onInitialProgress = isTypedInitialReported ? undefined : options.onProgress;
   if (typed && !typed.deadlock && !typed.violation && !typed.lasso) {
     const statistics = {
@@ -2524,6 +2547,7 @@ const searchStates = (
       if (outcome) return outcome;
       outDegrees[getOutDegreeBucket()]++;
       newStateCount = 0;
+      checkSearchLength(runtime.generatedStates);
       if (hasPeriodicWork && clock.now() >= periodic.at) {
         runtime.setEveryWorkerRegister = setEveryWorkerRegister;
         const lasso =

@@ -22,7 +22,7 @@ import { Rational } from "./rational";
 import { isEmptySeq, mkConcatOf, mkSeqApp } from "./seq-decl-plugin";
 import type { SeqAxioms } from "./seq-axioms";
 
-export interface SeqLength {
+interface SeqLength {
   isKnown: boolean;
   value: Rational;
 }

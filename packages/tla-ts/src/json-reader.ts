@@ -1,6 +1,6 @@
 import { TlaEvaluationError } from "./errors";
 
-export interface JsonNumber {
+interface JsonNumber {
   literal: string;
 }
 

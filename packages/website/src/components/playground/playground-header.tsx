@@ -1,6 +1,7 @@
 import { CaretDown, GearSix } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { cn } from "cn";
+import { APPLE_PLATFORM } from "@/lib/utils";
 import { PLAYGROUND_EXAMPLES } from "@/lib/playground-examples";
 import { usePlaygroundView } from "@/lib/playground-view";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
@@ -12,12 +13,9 @@ import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-
-const APPLE_PLATFORM = /Mac|iPhone|iPad/;
+import { Tooltip } from "@/components/ui/tooltip";
 
 const SHORTCUT_SCRIPT = `if (!${APPLE_PLATFORM}.test(navigator.platform)) document.currentScript.previousElementSibling.querySelector("kbd").textContent = "Ctrl ↵";`;
-
-const MODE_ITEM_CLASS_NAME = "h-7 rounded-md px-2 text-xs";
 
 const PlaygroundMode = () => {
   const mode = usePlaygroundView((view) => view.mode);
@@ -25,16 +23,12 @@ const PlaygroundMode = () => {
   return (
     <ToggleGroup.Root
       label="View"
+      variant="pill"
       value={mode}
       onValueChange={(value) => setMode(value === "statechart" ? "statechart" : "code")}
-      className="rounded-lg"
     >
-      <ToggleGroup.Item value="code" className={MODE_ITEM_CLASS_NAME}>
-        Code
-      </ToggleGroup.Item>
-      <ToggleGroup.Item value="statechart" className={MODE_ITEM_CLASS_NAME}>
-        Statechart
-      </ToggleGroup.Item>
+      <ToggleGroup.Item value="code">Code</ToggleGroup.Item>
+      <ToggleGroup.Item value="statechart">Statechart</ToggleGroup.Item>
     </ToggleGroup.Root>
   );
 };
@@ -63,9 +57,19 @@ export const PlaygroundSettings = () => {
   const theme = useTheme();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger aria-label="Settings" className={cn(buttonVariants({ size: "icon" }))}>
-        <GearSix />
-      </DropdownMenu.Trigger>
+      <Tooltip.Root>
+        <Tooltip.Trigger
+          render={
+            <DropdownMenu.Trigger
+              aria-label="Settings"
+              className={cn(buttonVariants({ size: "icon" }))}
+            />
+          }
+        >
+          <GearSix />
+        </Tooltip.Trigger>
+        <Tooltip.Content>Settings</Tooltip.Content>
+      </Tooltip.Root>
       <DropdownMenu.Content align="end">
         <DropdownMenu.Item onClick={() => view.setIsArrowsShown(!view.isArrowsShown)}>
           {view.isArrowsShown ? "Hide arrows" : "Show arrows"}
@@ -91,7 +95,7 @@ export const PlaygroundFiles = () => {
   const isHydrated = useIsHydrated();
   return (
     <DropdownMenu.Root>
-      <DropdownMenu.Trigger className={cn(buttonVariants(), "min-w-0 shrink pr-2 text-foreground")}>
+      <DropdownMenu.Trigger className={cn(buttonVariants(), "min-w-0 shrink pe-2")}>
         <span suppressHydrationWarning className="truncate">
           {playground.fileName}
         </span>
@@ -123,15 +127,15 @@ export const PlaygroundRun = () => {
         ref={playground.runButtonRef}
         disabled={!playground.canRun && !playground.isRunning}
         aria-disabled={playground.isRunning}
+        aria-busy={playground.isRunning}
         variant={playground.isRunning ? "outline" : "success"}
         onClick={playground.run}
-        className="pl-2"
       >
         <RunIcon isRunning={playground.isRunning} isDone={false} />
         Run
         <kbd
           suppressHydrationWarning
-          className="font-sans opacity-65 max-sm:hidden pointer-coarse:hidden"
+          className="font-sans opacity-90 max-sm:hidden pointer-coarse:hidden"
         >
           {isHydrated && !APPLE_PLATFORM.test(navigator.platform) ? "Ctrl ↵" : "⌘↵"}
         </kbd>

@@ -120,7 +120,7 @@ import {
   getFieldSlots,
   getRecordShape,
   getShape,
-  getDomain,
+  getDomainLikeTlc,
   getFunctionDomain,
   getIntervalElements,
   getIntervalSize,
@@ -155,6 +155,7 @@ import {
   type LazyFunctionValue,
   type ObjectValue,
   type OperatorValue,
+  type SetValue,
   type Value,
   markNormalized,
   markStreamedSet,
@@ -235,7 +236,7 @@ export interface Thunk {
 }
 
 // Every binding of a kind has the same fields in the same order, so V8 sees one shape per kind.
-export interface ValueBinding {
+interface ValueBinding {
   kind: "Value";
   value: Value;
   argument: Expression | undefined;
@@ -251,7 +252,7 @@ export interface OperatorHead {
   isTotal: boolean;
 }
 
-export interface HeadRead {
+interface HeadRead {
   index: number;
   isKeptLazy: boolean;
 }
@@ -513,7 +514,7 @@ export const getDomainOperator = (expression: Expression) => (value: Value) => {
       `Attempted to apply the operator DOMAIN to a non-function\n(${getKindString(value)})\n${describeRange(expression)}`,
     );
   }
-  return getDomain(value);
+  return getDomainLikeTlc(value);
 };
 
 export const getSubsetOperator =
@@ -597,7 +598,7 @@ const describeNonTupleFilterElement = (pattern: TuplePattern, element: Value) =>
   `Attempted to check if the value:\n${prettyPrint(formatValue(element))}\nis an element of a set of ${pattern.names.length}-tuples.`;
 
 // Deviation from TLC: ContextEnumerator#nextElement rejects a function on 1..n bound to a tuple pattern, and Tool's {<<a, b>> \in S : P} and FcnLambdaValue#toFcnRcd fail to cast it to TupleValue.
-export const bindPattern = (
+const bindPattern = (
   scope: Scope | undefined,
   pattern: BoundPattern,
   value: Value,
@@ -1299,6 +1300,7 @@ const evaluateAtStartup = (
   definition: Definition,
   definitionId: number,
   environment: Environment,
+  enumerateCompiled?: StartupEnumerator,
 ) => {
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
@@ -1309,6 +1311,14 @@ const evaluateAtStartup = (
     normalizeDeeply(startup);
     return startup;
   });
+  if (
+    enumerateCompiled &&
+    typeof value === "object" &&
+    value.kind === "FilteredSet" &&
+    value.isPassObserved === undefined
+  ) {
+    value.enumerateCompiled = () => enumerateCompiled(definition);
+  }
   markNormalized(value);
   environment.startupValues[definitionId] = value;
 };
@@ -1369,9 +1379,12 @@ const createStartupShown = (environment: Environment) => {
   return isShown;
 };
 
+export type StartupEnumerator = (definition: Definition) => SetValue | undefined;
+
 export const evaluateStartupDefinitions = (
   modules: StartupModule[],
   environment: Environment,
+  enumerateCompiled?: StartupEnumerator,
   isDeferring = true,
 ) => {
   const isShown = createStartupShown(environment);
@@ -1404,7 +1417,7 @@ export const evaluateStartupDefinitions = (
         continue;
       }
       try {
-        evaluateAtStartup(definition, definitionId, environment);
+        evaluateAtStartup(definition, definitionId, environment, enumerateCompiled);
       } catch (error) {
         // TLC swallows whatever the definition throws, a stack overflow or an OutOfMemoryError included.
         if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
@@ -1943,7 +1956,7 @@ const bindArgumentValues = (
 
 export const TAIL_CALL_LIMIT = 1 << 20;
 
-export type TailStep =
+type TailStep =
   | {
       kind: "If";
       expression: Expression;

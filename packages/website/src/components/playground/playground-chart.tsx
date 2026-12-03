@@ -54,7 +54,7 @@ export const PlaygroundChart = () => {
   const result = playground.result;
   const search = result?.search;
   if (playground.error) return <ChartNote>{playground.error}</ChartNote>;
-  if (result === undefined) return <Statechart.Skeleton />;
+  if (result === undefined) return <Statechart.Loading />;
   if (search === undefined || search.listedStates.length === 0) {
     return (
       <ChartNote>

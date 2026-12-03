@@ -42,9 +42,9 @@ const ThemeSwitcherRoot = (props: RootProps) => {
   return (
     <ToggleGroup.Root
       label="Theme"
+      variant="outline"
       value={theme.theme}
       onValueChange={theme.setTheme}
-      className="rounded-lg"
     >
       {props.children}
     </ToggleGroup.Root>
@@ -58,7 +58,7 @@ interface OptionProps {
 }
 
 const ThemeSwitcherOption = (props: OptionProps) => (
-  <ToggleGroup.Item value={props.value} label={props.label} className="size-7 rounded-md">
+  <ToggleGroup.Item value={props.value} label={props.label}>
     {props.children}
   </ToggleGroup.Item>
 );

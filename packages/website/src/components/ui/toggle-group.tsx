@@ -1,10 +1,16 @@
+import { Toggle } from "@base-ui/react/toggle";
+import { cva } from "class-variance-authority";
 import { m } from "motion/react";
 import { useId, type ReactNode } from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
+import { Tooltip } from "./tooltip";
+
+type ToggleGroupVariant = "pill" | "outline";
 
 interface ToggleGroupState {
   value: string;
+  variant: ToggleGroupVariant;
   isDisabled: boolean;
   indicatorId: string;
   onValueChange: (value: string) => void;
@@ -12,10 +18,33 @@ interface ToggleGroupState {
 
 const toggleGroupContext = createPartsContext<ToggleGroupState>("ToggleGroup");
 
+const rootVariants = cva("flex w-fit shrink-0 items-center", {
+  variants: {
+    variant: {
+      pill: "rounded-full bg-muted p-0.5",
+      outline: "rounded-lg",
+    },
+  },
+});
+
+const itemVariants = cva(
+  "relative inline-flex h-7 shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-faint disabled:cursor-default forced-colors:aria-pressed:outline-2 forced-colors:aria-pressed:outline-solid forced-colors:aria-pressed:-outline-offset-2 forced-colors:aria-pressed:outline-[Highlight] pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  {
+    variants: {
+      variant: {
+        pill: "rounded-full px-2 text-xs text-foreground/80 hover:text-foreground aria-pressed:text-foreground disabled:not-aria-pressed:opacity-50 dark:text-muted-foreground dark:aria-pressed:text-foreground motion-safe:active:not-aria-pressed:scale-[0.985]",
+        outline:
+          "min-w-7 border border-s-0 border-input px-1.5 text-muted-foreground [--toggle-on:color-mix(in_oklch,var(--muted),var(--foreground)_8%)] first:rounded-s-lg first:border-s last:rounded-e-lg hover:bg-muted hover:text-foreground aria-pressed:bg-(--toggle-on) aria-pressed:text-foreground dark:[--toggle-on:var(--input)] pointer-coarse:min-w-11",
+      },
+    },
+  },
+);
+
 interface ToggleGroupProps {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
+  variant: ToggleGroupVariant;
   isDisabled?: boolean;
   className?: string;
   children: ReactNode;
@@ -27,6 +56,7 @@ const ToggleGroupRoot = (props: ToggleGroupProps) => {
     <toggleGroupContext.PartsContext
       value={{
         value: props.value,
+        variant: props.variant,
         isDisabled: props.isDisabled ?? false,
         indicatorId,
         onValueChange: props.onValueChange,
@@ -36,7 +66,7 @@ const ToggleGroupRoot = (props: ToggleGroupProps) => {
         role="group"
         aria-label={props.label}
         data-slot="toggle-group"
-        className={cn("flex w-fit shrink-0 items-center bg-muted p-0.5", props.className)}
+        className={cn(rootVariants({ variant: props.variant }), props.className)}
       >
         {props.children}
       </div>
@@ -47,36 +77,38 @@ const ToggleGroupRoot = (props: ToggleGroupProps) => {
 interface ToggleGroupItemProps {
   value: string;
   label?: string;
-  className?: string;
   children: ReactNode;
 }
 
 const ToggleGroupItem = (props: ToggleGroupItemProps) => {
   const group = toggleGroupContext.useParts();
+  const isPressed = group.value === props.value;
   return (
-    <button
-      type="button"
-      data-slot="toggle-group-item"
-      aria-pressed={group.value === props.value}
-      aria-label={props.label}
-      title={props.label}
-      disabled={group.isDisabled}
-      onClick={() => group.onValueChange(props.value)}
-      className={cn(
-        "relative flex cursor-pointer items-center justify-center text-faint outline-none transition-colors duration-150 ease-out hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default aria-pressed:text-foreground pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-2",
-        props.className,
-      )}
-    >
-      {group.value === props.value && (
-        <m.span
-          layoutId={group.indicatorId}
-          layoutDependency={group.value}
-          transition={{ type: "spring", duration: 0.3, bounce: 0 }}
-          className="absolute inset-0 rounded-[inherit] bg-raised shadow-raised"
-        />
-      )}
-      <span className="relative z-10 flex">{props.children}</span>
-    </button>
+    <Tooltip.Root disabled={props.label === undefined}>
+      <Tooltip.Trigger
+        render={
+          <Toggle
+            data-slot="toggle-group-item"
+            pressed={isPressed}
+            onPressedChange={() => group.onValueChange(props.value)}
+            disabled={group.isDisabled}
+            aria-label={props.label}
+            className={itemVariants({ variant: group.variant })}
+          />
+        }
+      >
+        {group.variant === "pill" && isPressed && (
+          <m.span
+            layoutId={group.indicatorId}
+            layoutDependency={group.value}
+            transition={{ type: "spring", duration: 0.25, bounce: 0 }}
+            className="absolute inset-0 rounded-full bg-background shadow-sm ring-1 ring-black/5 dark:bg-input dark:ring-white/10"
+          />
+        )}
+        <span className="relative flex">{props.children}</span>
+      </Tooltip.Trigger>
+      <Tooltip.Content>{props.label}</Tooltip.Content>
+    </Tooltip.Root>
   );
 };
 

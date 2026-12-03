@@ -2,6 +2,7 @@ import { X } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { Tooltip } from "@/components/ui/tooltip";
 
 interface ResultRootProps {
   isOpen: boolean;
@@ -28,14 +29,16 @@ interface ResultHeaderProps {
 const ResultHeader = (props: ResultHeaderProps) => (
   <header className="flex h-11 shrink-0 items-center justify-between border-b pr-1.5 pl-4">
     <h2 className="font-medium text-foreground">Result</h2>
-    <Button
-      size="icon"
-      aria-label="Hide result"
-      onClick={props.onClose}
-      className="border-transparent"
-    >
-      <X />
-    </Button>
+    <Tooltip.Root>
+      <Tooltip.Trigger
+        render={
+          <Button variant="ghost" size="icon" aria-label="Hide result" onClick={props.onClose} />
+        }
+      >
+        <X />
+      </Tooltip.Trigger>
+      <Tooltip.Content>Hide result</Tooltip.Content>
+    </Tooltip.Root>
   </header>
 );
 
@@ -75,7 +78,7 @@ interface ResultSkeletonProps {
 const ResultSkeleton = (props: ResultSkeletonProps) => (
   <div
     role="status"
-    className="flex animate-pulse flex-col gap-6 transition-opacity delay-150 duration-150 ease-out motion-reduce:animate-none starting:opacity-0"
+    className="shimmer flex flex-col gap-6 transition-opacity delay-150 duration-150 ease-out starting:opacity-0"
   >
     <span className="sr-only">Checking…</span>
     <div className="grid gap-2">

@@ -76,7 +76,7 @@ export interface EnabledTaker {
   atom: LiveAction;
 }
 
-export interface TraceViolation extends TraceLasso {
+interface TraceViolation extends TraceLasso {
   properties: string[];
   failures: TlaEvaluationError[];
 }

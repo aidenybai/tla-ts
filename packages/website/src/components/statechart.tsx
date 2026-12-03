@@ -2,7 +2,7 @@ import { Bug, CornersOut, FlagCheckered, Minus, Play, Plus } from "@phosphor-ico
 import { memo, type PointerEvent, type ReactNode } from "react";
 import { cn } from "cn";
 import type { Box, PlacedCell, PlacedLink } from "../../../../skills/statechart/layout";
-import { Button } from "@/components/ui/button";
+import { ToolbarButton, ToolbarRoot } from "@/components/ui/toolbar";
 import {
   DOUBLE_CLICK_ZOOM,
   getCardBox,
@@ -16,6 +16,7 @@ import {
 import type { ChartRole } from "@/lib/search-chart";
 import type { Search, SearchState } from "@/lib/search";
 import { createPartsContext } from "@/lib/utils";
+import { Spinner } from "@/components/ui/spinner";
 
 const MINIMAP_WIDTH_PX = 160;
 const MINIMAP_HEIGHT_PX = 100;
@@ -30,11 +31,19 @@ interface RootProps {
   onHover: (stateId: string | undefined) => void;
   /** Draws each state as a card of this size instead of its text. */
   card?: ChartCard;
+  /** Zooms out until the whole path to the failing state shows, and dims the rest. */
+  isBugFramed?: boolean;
   children: ReactNode;
 }
 
 const StatechartRoot = (props: RootProps) => {
-  const state = useStatechartState(props.search, props.colors, props.onHover, props.card);
+  const state = useStatechartState(
+    props.search,
+    props.colors,
+    props.onHover,
+    props.card,
+    props.isBugFramed ?? false,
+  );
   return (
     <statechartContext.PartsContext value={state}>
       <div
@@ -340,16 +349,18 @@ const StatechartCanvas = (props: CanvasProps) => {
 const StatechartControls = () => {
   const state = statechartContext.useParts();
   return (
-    <div data-chrome className="absolute bottom-3 left-3 flex cursor-auto flex-col gap-1">
-      <Button size="icon" aria-label="Zoom in" onClick={() => state.zoomFromCenter(ZOOM_STEP)}>
-        <Plus />
-      </Button>
-      <Button size="icon" aria-label="Zoom out" onClick={() => state.zoomFromCenter(1 / ZOOM_STEP)}>
-        <Minus />
-      </Button>
-      <Button size="icon" aria-label="Fit to view" onClick={() => state.fitView(true, 0)}>
-        <CornersOut />
-      </Button>
+    <div data-chrome className="absolute bottom-3 left-3 cursor-auto">
+      <ToolbarRoot label="Zoom" orientation="vertical">
+        <ToolbarButton label="Zoom in" onClick={() => state.zoomFromCenter(ZOOM_STEP)}>
+          <Plus />
+        </ToolbarButton>
+        <ToolbarButton label="Zoom out" onClick={() => state.zoomFromCenter(1 / ZOOM_STEP)}>
+          <Minus />
+        </ToolbarButton>
+        <ToolbarButton label="Fit to view" onClick={() => state.fitView(true, 0)}>
+          <CornersOut />
+        </ToolbarButton>
+      </ToolbarRoot>
     </div>
   );
 };
@@ -399,62 +410,15 @@ const StatechartMinimap = () => {
   );
 };
 
-const SKELETON_WIDTHS = [132, 156, 116];
-
-const StatechartSkeleton = () => (
-  <div role="status" className="relative grid size-full place-items-center">
+const StatechartLoading = () => (
+  <div role="status" className="grid size-full place-items-center">
     <span className="sr-only">Checking…</span>
-    <svg
-      aria-hidden
-      width={156}
-      height={276}
-      className="animate-pulse overflow-visible transition-opacity delay-150 duration-150 ease-out motion-reduce:animate-none starting:opacity-0"
-    >
-      <g className="fill-input stroke-input">
-        <circle cx={78} cy={0} r={4} className="stroke-none" />
-        <path d="M78,4V17" className="fill-none stroke-[1.5]" />
-        <path d="M73.5,17h9l-4.5,7z" className="stroke-none" />
-      </g>
-      {SKELETON_WIDTHS.map((width, index) => (
-        <g key={index} transform={`translate(0,${24 + index * 108})`}>
-          {index > 0 && (
-            <g className="fill-input stroke-input">
-              <path d="M78,-72V-7" strokeLinecap="round" className="fill-none stroke-[1.5]" />
-              <path d="M73.5,-7h9l-4.5,7z" className="stroke-none" />
-              <rect x={50} y={-48} width={56} height={16} className="fill-background stroke-none" />
-              <rect
-                x={56}
-                y={-44}
-                width={44}
-                height={8}
-                rx={2}
-                className="fill-border stroke-none"
-              />
-            </g>
-          )}
-          <rect
-            x={78 - width / 2}
-            width={width}
-            height={36}
-            rx={8}
-            className="fill-card stroke-border"
-          />
-          <rect
-            x={90 - width / 2}
-            y={14}
-            width={width * 0.6}
-            height={8}
-            rx={2}
-            className="fill-border"
-          />
-        </g>
-      ))}
-    </svg>
+    <Spinner className="size-5 text-muted-foreground transition-opacity delay-150 duration-150 ease-out starting:opacity-0" />
   </div>
 );
 
 export const Statechart = {
-  Skeleton: StatechartSkeleton,
+  Loading: StatechartLoading,
   Root: StatechartRoot,
   Canvas: StatechartCanvas,
   Controls: StatechartControls,

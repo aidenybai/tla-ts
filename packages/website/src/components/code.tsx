@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { createPartsContext } from "@/lib/utils";
+import { APPLE_PLATFORM, createPartsContext } from "@/lib/utils";
 import type { LineNote } from "@/lib/run-worker";
 import type { Search, SearchState } from "@/lib/search";
 import { getLineHoveredName } from "@/lib/line-marks";
@@ -13,6 +13,7 @@ import { CopyButton } from "./copy-button";
 import { RunIcon } from "./run-icon";
 import { SearchCell } from "./search-cell";
 import { Button } from "@/components/ui/button";
+import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
 
 const NO_MARKS: Mark[] = [];
@@ -42,6 +43,7 @@ interface CodeState {
   search: Search | undefined;
   path: SearchState[];
   onHoverState: (stateId: string | undefined) => void;
+  morphKey: string;
   scrubLines: number[];
 }
 
@@ -60,6 +62,8 @@ interface RootProps {
   path?: SearchState[];
   onHoverState?: (stateId: string | undefined) => void;
   /** Lines whose numbers can be dragged. Each carries `data-scrub`. */
+  /** Morphs the old tokens into the new ones when it changes. Defaults to the code. */
+  morphKey?: string;
   scrubLines?: number[];
   children: ReactNode;
 }
@@ -106,6 +110,7 @@ const CodeRoot = (props: RootProps) => {
         search: props.search,
         path: props.path ?? NO_PATH,
         onHoverState: props.onHoverState ?? (() => {}),
+        morphKey: props.morphKey ?? props.source.code,
         scrubLines: props.scrubLines ?? NO_LINES,
       }}
     >
@@ -125,7 +130,7 @@ const CodeContent = () => {
   const code = codeContext.useParts();
   const contentRef = useRef<HTMLElement>(null);
   const [hoveredName, setHoveredName] = useState<string>();
-  useTokenMorph(contentRef, code.source.code, code.colors);
+  useTokenMorph(contentRef, code.morphKey, code.colors);
   if (!code.isMultiline)
     return (
       <code className="min-w-0 flex-1 truncate font-mono text-[13px]/[1.7] text-foreground">
@@ -276,6 +281,7 @@ const CodeRun = (props: RunProps) => {
             aria-label={label}
             disabled={!isHydrated}
             aria-disabled={props.isRunning}
+            aria-busy={props.isRunning}
             onClick={() => !props.isRunning && props.onRun()}
             className={cn(
               props.isSuggested &&
@@ -287,7 +293,14 @@ const CodeRun = (props: RunProps) => {
       >
         <RunIcon isRunning={props.isRunning} isDone={props.isDone} />
       </Tooltip.Trigger>
-      <Tooltip.Content>{label}</Tooltip.Content>
+      <Tooltip.Content>
+        {label}
+        {isHydrated && !props.isRunning && (
+          <Kbd className="h-5 min-w-5 rounded-md border-0 bg-current/15 px-1 text-xs text-inherit">
+            {APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}
+          </Kbd>
+        )}
+      </Tooltip.Content>
     </Tooltip.Root>
   );
 };

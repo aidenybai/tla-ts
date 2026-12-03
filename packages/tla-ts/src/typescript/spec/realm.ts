@@ -2,7 +2,7 @@ import type { Library } from "./library";
 import { printCode } from "./code-tree";
 import { getNumber } from "./specialize";
 
-export interface HostLocale {
+interface HostLocale {
   canonical: string;
   lookup: string[];
   bestFit: string[];

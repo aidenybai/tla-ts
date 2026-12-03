@@ -3,7 +3,7 @@ import { useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { KeyCap } from "@/components/ui/key-cap";
+import { Kbd } from "@/components/ui/kbd";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
@@ -31,7 +31,11 @@ interface MazeProps {
   start: Square;
   /** A finished check, whose moves the board replays in place of the reader's. */
   search: Search | undefined;
+  /** Holds the replay of the search on the path it is showing. */
+  isPaused: boolean;
   isIntroHidden: boolean;
+  /** Runs on each move the reader asks for, with where it left the robot. */
+  onCall: (player: Square, isMoved: boolean) => void;
   onBugFound: () => void;
 }
 
@@ -48,7 +52,7 @@ export const Maze = (props: MazeProps) => {
   const player = trail[trail.length - 1];
   const cameFrom = trail.at(-2);
   const hasBug = isSame(player, MAZE_HEART);
-  const replay = useMazeReplay(props.search);
+  const replay = useMazeReplay(props.search, props.isPaused);
   const isBugShown = replay ? replay.isBugShown : hasBug;
   const rootRef = useRef<HTMLDivElement>(null);
   const isInView = useInView(rootRef, { amount: 0.5 });
@@ -58,6 +62,7 @@ export const Maze = (props: MazeProps) => {
     const from = hasBug ? start : player;
     const next = getNextSquare(from, direction);
     setTrail(hasBug ? [start, next] : isSame(next, from) ? trail : [...trail, next]);
+    props.onCall(next, !isSame(next, from));
     if (isSame(next, MAZE_HEART)) props.onBugFound();
   };
   useEffect(() => {
@@ -86,6 +91,7 @@ export const Maze = (props: MazeProps) => {
             cameFrom: undefined,
             yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
             trail,
+            echoes: [],
             reached: [],
             route: undefined,
             isHeartTaken: hasBug,
@@ -114,7 +120,7 @@ export const Maze = (props: MazeProps) => {
         >
           <span className="grid grid-cols-3 gap-1">
             {DIRECTIONS.map((direction) => (
-              <KeyCap
+              <Kbd
                 key={direction.name}
                 className={cn(
                   direction.name === "up" && "col-start-2",
@@ -122,7 +128,7 @@ export const Maze = (props: MazeProps) => {
                 )}
               >
                 {direction.glyph}
-              </KeyCap>
+              </Kbd>
             ))}
           </span>
         </button>
@@ -151,7 +157,7 @@ export const Maze = (props: MazeProps) => {
             aria-label={`Move ${direction.name}`}
             onClick={() => call(direction)}
             className={cn(
-              "size-11 text-base text-foreground after:hidden",
+              "size-11 text-base after:hidden",
               direction.name === "up" && "col-start-2",
               direction.name === "left" && "col-start-1",
             )}

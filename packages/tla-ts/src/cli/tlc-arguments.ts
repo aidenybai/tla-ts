@@ -126,7 +126,7 @@ interface TraceFormat {
   communityModule: string | undefined;
 }
 
-export interface CommunityTraceModule {
+interface CommunityTraceModule {
   format: string;
   module: string;
 }

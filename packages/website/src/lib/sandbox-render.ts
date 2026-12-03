@@ -354,8 +354,6 @@ const multiply = (first: Float32Array, second: Float32Array) => {
   return product;
 };
 
-export type Renderer = NonNullable<ReturnType<typeof createRenderer>>;
-
 export const createRenderer = (canvas: HTMLCanvasElement) => {
   const webgl = canvas.getContext("webgl2", {
     antialias: true,

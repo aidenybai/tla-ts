@@ -656,7 +656,7 @@ const walkApplyHead = (
   return false;
 };
 
-export const getOperatorHead = (closure: Closure, environment: Environment): OperatorHead => {
+const getOperatorHead = (closure: Closure, environment: Environment): OperatorHead => {
   const code = getOperatorCode(closure, environment);
   if (code.head !== undefined) return code.head;
   code.head = NO_HEAD;

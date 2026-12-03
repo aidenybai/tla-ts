@@ -91,6 +91,7 @@ import {
   toFiniteSet,
   type FunctionValue,
   type ModelValue,
+  type SetValue,
   type UnionValue,
   type Value,
 } from "./values";
@@ -281,12 +282,12 @@ export interface TypedResult {
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
 }
 
-export interface TypedPath {
+interface TypedPath {
   length: number;
   isPathState: (position: number, state: Value[]) => boolean;
 }
 
-export interface TypedLasso extends Lasso {
+interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 
@@ -1263,6 +1264,7 @@ interface Program {
   ways: Map<Definition, string>;
   isGuessing: boolean;
   level: { value: number };
+  isRunOnce: boolean;
 }
 
 interface Recursion {
@@ -1313,8 +1315,10 @@ const addConstant = (program: Program, plain: Plain) => {
 };
 
 // TLC streams a lazy set's duplicates, and binds a bound variable again to each.
-const hasStreamedDuplicates = (value: Value) =>
-  getStreamedElements(value).length !== getElements(value).length;
+const hasStreamedDuplicates = (value: Value): boolean =>
+  typeof value === "object" && value.kind === "FilteredSet" && value.isCached !== true
+    ? hasStreamedDuplicates(value.base)
+    : getStreamedElements(value).length !== getElements(value).length;
 
 const getConstantType = (program: Program, value: Value) => {
   const type = getValueType(value, program.plains);
@@ -2551,7 +2555,10 @@ const getSequenceLoop = (program: Program, name: string, elements: string, limit
 };
 
 const compileBound = (program: Program, setExpression: Expression, frame: Frame): SetLoop => {
-  if (isConstantExpression(program, setExpression, frame.scope)) {
+  if (
+    !(program.isRunOnce && setExpression.kind === "FunctionSet") &&
+    isConstantExpression(program, setExpression, frame.scope)
+  ) {
     const value = evaluateConstant(program, setExpression, frame.scope);
     if (typeof value === "object" && value.kind === "Interval") {
       const end = value.low + getIntervalSize(value.low, value.high);
@@ -3076,6 +3083,7 @@ const compileTable = (
   const binding = argument?.kind === "Identifier" ? frame.scope.get(argument.name) : undefined;
   const definition = getApplied(program, expression, frame);
   if (
+    program.isRunOnce ||
     expression.args.length !== 1 ||
     argument.kind !== "Identifier" ||
     binding?.kind !== "Code" ||
@@ -8801,6 +8809,7 @@ const createProgram = (
   plains: Plains,
   variableTypes: Type[],
   enabledTypes: Type[],
+  isRunOnce = false,
 ): Program => {
   typing.isSparse = plains.isSparse;
   typing.isVaried = plains.isVaried;
@@ -8824,6 +8833,7 @@ const createProgram = (
     ways: new Map(),
     isGuessing: plains.isGuessed,
     level: { value: 1 },
+    isRunOnce,
   };
 };
 
@@ -8901,31 +8911,50 @@ export const runTypedSearch = (
   return undefined;
 };
 
-export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
+const isCompiledConstant = (environment: Environment, expression: Expression) =>
   !isNonconstant(expression, environment) &&
   !isExpressionImpure([expression], environment, "any") &&
   !isExpressionImpure([expression], environment, "replayed") &&
   !hasReplayedConstant(environment) &&
-  !hasReplayedStartupValue(environment) &&
-  runPasses(environment, (plains): unknown => {
-    const program = createProgram(environment, plains, [], []);
-    const body = expectBool(
-      compileValue(program, expression, {
-        scope: new Map(),
-        primed: [],
-        variables: [],
-        isNext: false,
-      }),
-    ).emit();
-    const source = `let d, n, i, t, W, Y, E = [], e = 0;
+  !hasReplayedStartupValue(environment);
+
+const compileConstantExpression = (program: Program, expression: Expression) =>
+  compileValue(program, expression, { scope: new Map(), primed: [], variables: [], isNext: false });
+
+const runConstant = (program: Program, compiled: Compiled) => {
+  const body = compiled.emit();
+  const source = `let d, n, i, t, W, Y, E = [], e = 0;
   const U = new Int32Array(2);
   const C = new Int32Array(1);
   const T = new Int32Array(Q.length);
   const V = new Int32Array(R.length);
   ${program.comparers.functions.join("\n")}
   return ${body};`;
-    return runCode(program, source, [], []);
+  return runCode(program, source, [], []);
+};
+
+export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
+  isCompiledConstant(environment, expression) &&
+  runPasses(environment, (plains): unknown => {
+    const program = createProgram(environment, plains, [], [], true);
+    return runConstant(program, expectBool(compileConstantExpression(program, expression)));
   }) === true;
+
+export const enumerateTypedFilter = (
+  environment: Environment,
+  definition: Definition,
+): SetValue | undefined => {
+  if (definition.kind !== "Operator" || !isCompiledConstant(environment, definition.body)) {
+    return undefined;
+  }
+  const body = definition.body;
+  const value = runPasses(environment, (plains) => {
+    const program = createProgram(environment, plains, [], [], true);
+    const compiled = compileConstantExpression(program, body);
+    return createValueReader(compiled.type, plains)(runConstant(program, compiled));
+  });
+  return typeof value === "object" && value.kind === "Set" ? value : undefined;
+};
 
 const search = (environment: Environment, check: TypedCheck, plains: Plains): TypedResult => {
   const program = createProgram(

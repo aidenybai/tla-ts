@@ -11,7 +11,10 @@ interface MazeReplay {
   isBugShown: boolean;
 }
 
-export const useMazeReplay = (search: Search | undefined): MazeReplay | undefined => {
+export const useMazeReplay = (
+  search: Search | undefined,
+  isPaused: boolean,
+): MazeReplay | undefined => {
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [played, setPlayed] = useState(search);
   const [attempt, setAttempt] = useState(0);
@@ -21,33 +24,40 @@ export const useMazeReplay = (search: Search | undefined): MazeReplay | undefine
   }
   const replay = useMemo(() => {
     const checked = search?.checkedStates ?? [];
+    const statesById = new Map(checked.map((state) => [state.id, state]));
+    const states = [
+      ...checked.filter((state) => !state.isFailing),
+      ...checked.filter((state) => state.isFailing),
+    ];
     return {
-      states: [
-        ...checked.filter((state) => !state.isFailing),
-        ...checked.filter((state) => state.isFailing),
-      ],
-      statesById: new Map(checked.map((state) => [state.id, state])),
+      states,
+      statesById,
+      paths: states.map((state) => getPath(statesById, state.id).map(getStateSquare).toReversed()),
     };
   }, [search]);
   const states = replay.states;
   const isDone = isReduced || attempt >= states.length;
   useEffect(() => {
-    if (isDone) return;
+    if (isDone || isPaused) return;
     const moves = setInterval(() => setAttempt((current) => current + 1), TRY_MS);
     return () => clearInterval(moves);
-  }, [isDone]);
+  }, [isDone, isPaused]);
   const triedCount = isDone ? states.length : attempt + 1;
   const tried = states.at(triedCount - 1);
   if (tried === undefined) return undefined;
-  const player = getStateSquare(tried);
-  const cameFrom = getStateSquare(replay.statesById.get(tried.parentId ?? "") ?? tried);
-  const trail = getPath(replay.statesById, tried.id).map(getStateSquare).toReversed();
+  const isBugShown = isDone && tried.isFailing;
+  const trail = replay.paths[triedCount - 1];
+  const player = isBugShown ? getStateSquare(tried) : trail[0];
+  const cameFrom = isBugShown
+    ? getStateSquare(replay.statesById.get(tried.parentId ?? "") ?? tried)
+    : player;
   return {
     view: {
       player,
       cameFrom,
       yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
       trail: tried.isFailing ? [] : trail,
+      echoes: replay.paths.slice(0, triedCount - 1).map((path) => path.slice(-2)),
       reached: states
         .slice(0, triedCount)
         .map((state) => ({ ...getStateSquare(state), isFailing: state.isFailing })),
@@ -56,6 +66,6 @@ export const useMazeReplay = (search: Search | undefined): MazeReplay | undefine
       isStill: isReduced,
     },
     status: isDone ? undefined : `Trying move ${triedCount} of ${states.length}.`,
-    isBugShown: isDone && tried.isFailing,
+    isBugShown,
   };
 };

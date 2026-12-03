@@ -30,11 +30,21 @@ const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 
 export const TLC_JAR = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jar");
 
+export const TLC_ARCHIVE = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jsa");
+
+export const TLC_JAVA_OPTIONS = [
+  "-XX:+UseSerialGC",
+  "-XX:TieredStopAtLevel=1",
+  "-XX:-UsePerfData",
+  "-Xmx1g",
+  "-Xss2m",
+];
+
 export const WORKERS = Number(
   process.env.CONFORMANCE_WORKERS ?? Math.min(4, availableParallelism()),
 );
 
-const DETERMINISTIC_ARGUMENTS = [
+export const DETERMINISTIC_ARGUMENTS = [
   "-workers",
   "1",
   "-fp",
@@ -75,11 +85,10 @@ export const HOSTS = new Map<string, Host>([
     {
       tlc: [
         "java",
-        "-XX:+UseSerialGC",
-        "-XX:TieredStopAtLevel=1",
-        "-XX:-UsePerfData",
-        "-Xmx1g",
-        "-Xss2m",
+        ...TLC_JAVA_OPTIONS,
+        `-XX:SharedArchiveFile=${TLC_ARCHIVE}`,
+        // A JVM that can't use the archive warns on stdout, where TLC's transcript goes.
+        "-Xlog:cds*=off",
         "-cp",
         TLC_JAR,
         "tlc2.TLC",
