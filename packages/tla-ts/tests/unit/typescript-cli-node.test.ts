@@ -208,7 +208,7 @@ describe("the CLI with TypeScript files", () => {
   describe("runs Node's own path module", () => {
     const FACTS = `[path.join("a", "b/../c", "./d"), path.join("/x/", ".."), path.resolve("q"), path.sep, path.delimiter, path.dirname("/a/b/c.txt"), path.basename("/a/b/c.txt", ".txt"), path.extname("x.tar.gz"), path.relative("/a/b/c", "/a/d"), path.normalize("a//b/./c/.."), path.isAbsolute("x"), JSON.stringify(path.parse("/home/u/f.txt")), path.format({ dir: "/d", name: "n", ext: "e" }), path.posix === path, path.join.name, path.join.length, path.format.name, path.win32.join("a", "b"), path.win32.resolve("C:\\\\x", "..\\\\y"), path.toNamespacedPath("/x"), path.join.toString(), path._makeLong === path.toNamespacedPath].map(String).join("|")`;
     const getModule = (check: string) =>
-      `import path, { join, sep } from "node:path";\nif (join !== path.join || sep !== path.sep) throw new Error("path");\nconst facts = ${FACTS};\n${check}\n`;
+      `import path, { join, sep } from "node:path";\nimport * as namespace from "path";\nif (join !== path.join || sep !== path.sep || namespace.default !== path) throw new Error("path");\nconst facts = ${FACTS} + "|" + Object.keys(namespace).join();\n${check}\n`;
     const getScript = (check: string) =>
       `const path = require("path");\nif (path !== require("node:path")) throw new Error("path");\nconst facts = ${FACTS};\n${check}\n`;
 

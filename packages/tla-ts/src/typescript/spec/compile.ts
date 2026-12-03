@@ -968,6 +968,7 @@ const getPathFacade = (system: ProgramSystem) => {
   return {
     kind: "commonjs" as const,
     names,
+    isComplete: true,
     text: `"use strict";
 const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 const stop = () => process.getBuiltinModule("tla-ts:stop");
@@ -990,6 +991,10 @@ return module.exports;
 };
 
 // The module that stands for a built-in module of Node that a program loads, by the module's name.
+const PATH = "node:path";
+
+const COMMONJS_PATH = "node:path:commonjs";
+
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
   const names =
     name === "node:async_hooks"
@@ -997,21 +1002,29 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
       : name === "node:process"
         ? PROCESS_EXPORTS
         : undefined;
+  const path = name === PATH || name === COMMONJS_PATH ? getPathFacade(system) : undefined;
   return names !== undefined
     ? {
         kind: "module" as const,
         names,
+        isComplete: false,
         text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`,
       }
-    : name === "node:path"
-      ? getPathFacade(system)
-      : undefined;
+    : path === undefined || name === COMMONJS_PATH
+      ? path
+      : {
+          kind: "module" as const,
+          names: path.names,
+          isComplete: true,
+          text: `import path from ${JSON.stringify(COMMONJS_PATH)};\nexport default path;\nexport const { ${path.names.join(", ")} } = path;\n`,
+        };
 };
 
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
-  const name = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
-  const facade = getBuiltinFacade(name, system);
+  const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
+  const name = ts.isCallExpression(statement) && named === PATH ? COMMONJS_PATH : named;
+  const facade = getBuiltinFacade(name, system);
   if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
     return undefined;
   }
@@ -1027,7 +1040,7 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
     (ts.isExportDeclaration(statement) && exported === undefined) ||
     (exported !== undefined && ts.isNamespaceExport(exported));
   const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
-  if (isEvery || unmodeled !== undefined) {
+  if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
       literal,
@@ -1248,90 +1261,91 @@ const loadFiles = (
     const isDead = (call: ts.CallExpression) => isPruned && isDeadCode(call, false, system);
     const failures = new Map<string, ResolutionFailure>();
     const missingRequires = new Set<string>();
+    const isFacade = path.startsWith("node:");
     const targets = new Map(
-      [
-        ...(isRejected || path.startsWith("node:") ? [] : getSpecifiers(sourceFile, kind, isDead)),
-        ...candidates,
-      ].flatMap((specifierEntry) => {
-        const literal = requested.get(specifierEntry[0]);
-        const builtin =
-          literal !== undefined &&
-          (ts.isCallExpression(literal.parent)
-            ? kind === "commonjs" && !isImportCall(literal.parent)
-            : kind === "module")
-            ? getBuiltinSpecifier(literal, system)
-            : undefined;
-        if (builtin !== undefined) {
-          if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
-          return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
-        }
-        const found = literal === undefined ? undefined : resolve(literal);
-        const isRequired =
-          found === undefined &&
-          literal !== undefined &&
-          kind === "commonjs" &&
-          ts.isCallExpression(literal.parent) &&
-          !isImportCall(literal.parent);
-        if (isRequired && resolveModule(literal, true).failure !== undefined) {
-          missingRequires.add(specifierEntry[0]);
-        } else if (
-          isRequired &&
-          /^\.\.?\//.test(literal.text) &&
-          ts.findAncestor(literal, isConditional) === undefined
-        ) {
-          throw new TlaTypeScriptError(
-            `tla-ts can't load the module ${literal.text}`,
-            specifierEntry[1],
-          );
-        }
-        const missing =
-          found === undefined &&
-          literal !== undefined &&
-          (!ts.isCallExpression(literal.parent) || isImportCall(literal.parent))
-            ? resolveModule(literal, false)
-            : undefined;
-        if (missing?.failure !== undefined) failures.set(specifierEntry[0], missing.failure);
-        if (
-          literal !== undefined &&
-          isImportCall(literal.parent) &&
-          isOnlyImportCalled(sourceFile, specifierEntry[0]) &&
-          missing?.isMissing === true
-        ) {
-          return [[specifierEntry[0], 0] as const];
-        }
-        if (found === undefined || !/\.([cm]?[jt]sx?|json)$/.test(found)) return [];
-        const target = getRealPath(found);
-        const isRequire =
-          literal !== undefined &&
-          ts.isCallExpression(literal.parent) &&
-          !isImportCall(literal.parent);
-        const targetText = target.endsWith(".json")
-          ? undefined
-          : getCompiledText(target, readFile(target), system);
-        if (
-          isRequire &&
-          targetText !== undefined &&
-          getKind(target, targetText) === "commonjs" &&
-          hasModuleSyntax(target, targetText)
-        ) {
-          return [];
-        }
-        if (!isRequire && targetText !== undefined && !facades.has(path)) {
-          warnTypelessImport(target, targetText, specifierEntry[1]);
-        }
-        if (!numbers.has(target)) numbers.set(target, numbers.size + 1);
-        const facade = `${target}.facade.mjs`;
-        if (
-          kind === "commonjs" &&
-          !target.endsWith(".json") &&
-          !facades.has(facade) &&
-          getKind(target, getCompiledText(target, readFile(target), system)) === "module"
-        ) {
-          facades.set(facade, target);
-          numbers.set(facade, numbers.size + 1);
-        }
-        return [[specifierEntry[0], numbers.get(target) ?? 0] as const];
-      }),
+      [...(isRejected ? [] : getSpecifiers(sourceFile, kind, isDead)), ...candidates].flatMap(
+        (specifierEntry) => {
+          const literal = requested.get(specifierEntry[0]);
+          const builtin =
+            literal !== undefined &&
+            (ts.isCallExpression(literal.parent)
+              ? kind === "commonjs" && !isImportCall(literal.parent)
+              : kind === "module")
+              ? getBuiltinSpecifier(literal, system)
+              : undefined;
+          if (builtin !== undefined) {
+            if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
+            return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
+          }
+          if (isFacade) return [];
+          const found = literal === undefined ? undefined : resolve(literal);
+          const isRequired =
+            found === undefined &&
+            literal !== undefined &&
+            kind === "commonjs" &&
+            ts.isCallExpression(literal.parent) &&
+            !isImportCall(literal.parent);
+          if (isRequired && resolveModule(literal, true).failure !== undefined) {
+            missingRequires.add(specifierEntry[0]);
+          } else if (
+            isRequired &&
+            /^\.\.?\//.test(literal.text) &&
+            ts.findAncestor(literal, isConditional) === undefined
+          ) {
+            throw new TlaTypeScriptError(
+              `tla-ts can't load the module ${literal.text}`,
+              specifierEntry[1],
+            );
+          }
+          const missing =
+            found === undefined &&
+            literal !== undefined &&
+            (!ts.isCallExpression(literal.parent) || isImportCall(literal.parent))
+              ? resolveModule(literal, false)
+              : undefined;
+          if (missing?.failure !== undefined) failures.set(specifierEntry[0], missing.failure);
+          if (
+            literal !== undefined &&
+            isImportCall(literal.parent) &&
+            isOnlyImportCalled(sourceFile, specifierEntry[0]) &&
+            missing?.isMissing === true
+          ) {
+            return [[specifierEntry[0], 0] as const];
+          }
+          if (found === undefined || !/\.([cm]?[jt]sx?|json)$/.test(found)) return [];
+          const target = getRealPath(found);
+          const isRequire =
+            literal !== undefined &&
+            ts.isCallExpression(literal.parent) &&
+            !isImportCall(literal.parent);
+          const targetText = target.endsWith(".json")
+            ? undefined
+            : getCompiledText(target, readFile(target), system);
+          if (
+            isRequire &&
+            targetText !== undefined &&
+            getKind(target, targetText) === "commonjs" &&
+            hasModuleSyntax(target, targetText)
+          ) {
+            return [];
+          }
+          if (!isRequire && targetText !== undefined && !facades.has(path)) {
+            warnTypelessImport(target, targetText, specifierEntry[1]);
+          }
+          if (!numbers.has(target)) numbers.set(target, numbers.size + 1);
+          const facade = `${target}.facade.mjs`;
+          if (
+            kind === "commonjs" &&
+            !target.endsWith(".json") &&
+            !facades.has(facade) &&
+            getKind(target, getCompiledText(target, readFile(target), system)) === "module"
+          ) {
+            facades.set(facade, target);
+            numbers.set(facade, numbers.size + 1);
+          }
+          return [[specifierEntry[0], numbers.get(target) ?? 0] as const];
+        },
+      ),
     );
     files.push({
       sourceFile,
