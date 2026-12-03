@@ -267,13 +267,13 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
-  it("exits with TLC's code where an action throws what nothing catches", () => {
+  it("exits with TLC's code where an action throws what nothing catches, with -strictThrows", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "action.ts"),
       'let count = 0;\n\nexport const step = () => {\n  if (count === 1) throw new Error("one");\n  count = 1;\n};\n',
     );
-    const result = runCli(directory, ["action.ts"]);
+    const result = runCli(directory, ["-strictThrows", "action.ts"]);
     expect([result.status, result.stderr]).toEqual([14, ""]);
     expect(result.stdout).toContain('the second argument was:\n"one"');
   });

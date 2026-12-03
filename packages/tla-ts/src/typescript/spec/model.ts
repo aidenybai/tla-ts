@@ -160,6 +160,11 @@ CheckCall(s, name, args) ==
 HoldsOf(s, name, args) == Val(Completed(CheckCall(s, name, args))) = True
 \* Whether a call of name returns, for a check that only calls it.
 ReturnsOf(s, name, args) == Completed(CheckCall(s, name, args)).c.type = "normal"
+\* Whether a call of name returns, for a check that only calls it, or throws an error other than a
+\* fault, which the check counts as no violation.
+FaultReturnsOf(s, name, args, documented) ==
+  LET r == CheckCall(s, name, args) IN
+  IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE TRUE
 UnsettledText(name) ==
   "tla-ts can't tell whether " \o UnitsToString(name) \o " is an invariant: it returns false, and its return type may be a boolean but needn't be. Give it the return type boolean to check that it holds, or another type to check that it returns"
 \* Whether a call of name returns, for a check whose return type may be a boolean but needn't be,
@@ -352,6 +357,12 @@ FaultActionOf(s, name, converted, documented) ==
 ChangedOf(s, r) == IF IsChanged(s, r) THEN {StepEnd(r.s)} ELSE {}
 \* A call of name that a check makes as a step, which stops where it throws, as the check does.
 CheckStepOf(s, name, args) == ChangedOf(s, Completed(ModelCall(s, name, args)))
+\* A call of name that a check makes as a step, which stops where it throws a fault, as the check
+\* does, and leaves no state where it throws another error, which the check notes.
+FaultStepOf(s, name, args, documented) ==
+  LET r == ModelCall(s, name, args) IN
+  IF r.c.type # "throw" THEN ChangedOf(s, r)
+  ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
@@ -359,6 +370,8 @@ SettledStepOf(s, name, args) ==
   IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r)`;
 
 type CheckKind =
+  | "FaultReturnsOf"
+  | "FaultStepOf"
   | "HoldsOf"
   | "ReturnsOf"
   | "SettledOf"
@@ -375,6 +388,8 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
     ReturnsOf: "TRUE",
     SettledOf: settled("TRUE"),
     CheckStepOf: changed,
+    FaultReturnsOf: "TRUE",
+    FaultStepOf: changed,
     SettledStepOf: settled(changed),
     AssumedOf: String.raw`[thrown |-> <<>>, changed |-> n.w /\ n.m # a[1]]`,
   };
@@ -1502,7 +1517,7 @@ export const planModel = (
     const operator = define(
       "Check",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, `StepStart(${getState("a[1]")})`, (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args)`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, `StepStart(${getState("a[1]")})`, (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args${kind === "FaultStepOf" || kind === "FaultReturnsOf" ? `, ${getDocumented(name)}` : ""})`,
     );
     const nativeCall = getNativeCall(name, "a[1]", (index) => `a[${index + 2}]`);
     const checked =
@@ -1562,7 +1577,7 @@ export const planModel = (
   const checkSteps: Expression[] = [];
   const defineCheckStep = (
     name: string,
-    kind: "CheckStepOf" | "SettledStepOf",
+    kind: "CheckStepOf" | "FaultStepOf" | "SettledStepOf",
     bounds: Bound[],
   ) => {
     const names = boundNames(bounds);
@@ -1611,12 +1626,22 @@ export const planModel = (
     const bounds = getBounds(name, body);
     const names = boundNames(bounds);
     const isSettled = today.unsettled.has(name);
-    const kind = isCallCheck(body) ? (isSettled ? "SettledOf" : "ReturnsOf") : "HoldsOf";
+    const kind = !isCallCheck(body)
+      ? "HoldsOf"
+      : isSettled
+        ? "SettledOf"
+        : isStrict
+          ? "ReturnsOf"
+          : "FaultReturnsOf";
     if (checkStepNames.has(name)) {
       if (isStateless) {
         defineAssumed(name, quantify(bounds, defineCheck(name, kind, bounds)(started, names)));
       }
-      defineCheckStep(name, isSettled ? "SettledStepOf" : "CheckStepOf", bounds);
+      defineCheckStep(
+        name,
+        isSettled ? "SettledStepOf" : isStrict ? "CheckStepOf" : "FaultStepOf",
+        bounds,
+      );
       return;
     }
     const check = defineCheck(name, kind, bounds);
@@ -1763,7 +1788,7 @@ export const planModel = (
       const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
-        defineCheckStep(name, "CheckStepOf", bounds);
+        defineCheckStep(name, isStrict ? "CheckStepOf" : "FaultStepOf", bounds);
       }
       defineAssumed(
         name,

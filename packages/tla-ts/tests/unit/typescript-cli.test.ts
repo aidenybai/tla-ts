@@ -854,6 +854,84 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("notes a program's own throw in a later call of a check that changes the module's state", () => {
+    const getModel = (thrown: string) =>
+      `const createMemo = () => new Map<number, number>();\nconst memo = createMemo();\nexport const square = (n: 0 | 1 | 2) => {\n  memo.set(n, n * n);\n  if (n === 2) ${thrown};\n  return n * n;\n};\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { square } from "./memo.ts"; square(0); square(1); square(2);',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "memo.ts"), getModel('throw new Error("two " + memo.size)'));
+      expect(runInNode(directory).stderr).toContain("Error: two 3");
+      const result = runCli(directory, ["memo.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('"square throws (not a violation): two 1"');
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "memo.ts"),
+        getModel("return (undefined as unknown as { size: number }).size"),
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(runInNode(directory).stderr).toContain(fault);
+      const result = runCli(directory, ["memo.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("counts a program's own throw in a step or a check of a model with state as no violation", () => {
+    const getModel = (full: string) =>
+      `/** @noDeadlock */\nlet count = 0;\nexport const bump = (by: 0 | 1) => {\n  if (count >= 2) ${full};\n  count += by;\n};\nexport const read = (n: 0 | 1) => {\n  if (n === 1 && count === 2) throw new Error("read " + count);\n  return count;\n};\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { bump, read } from "./counter.ts";
+          bump(1); bump(1);
+          for (const call of [() => read(1), () => bump(1)]) { try { call(); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "counter.ts"), getModel('throw new Error("full " + count)'));
+      expect(runInNode(directory)).toBe("Error: read 2\nError: full 2\n");
+      const result = runCli(directory, ["counter.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("3 distinct states found");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "counter.ts"),
+        getModel("return (undefined as unknown as { n: number }).n"),
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'n')";
+      expect(runInNode(directory)).toBe(`Error: read 2\n${fault}\n`);
+      const result = runCli(directory, ["counter.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("calls an export by its declared type where a cast hides its function's own parameters", () => {
     const getModel = (read: string) =>
       `import { first } from "./first.ts";\nexport const pick: (items: readonly (0 | 1)[], index: 0 | 1) => number | undefined = ((...args: Array<any>) =>\n  args[0][args[1] + first]${read}) as any;\n`;
@@ -1077,7 +1155,7 @@ describe("the CLI with TypeScript files", () => {
     });
 
     it.each([["exports"], ["module.exports"]])(
-      "checks in every state a check that reads %s",
+      "checks in every state a check that reads %s, with -strictThrows",
       (target) => {
         const getChecked = (limit: number) =>
           getModel(
@@ -1097,11 +1175,13 @@ describe("the CLI with TypeScript files", () => {
         const directory = copyFixtures("passing");
         writeFileSync(join(directory, "model.cjs"), getChecked(2));
         expect(getThrownInNode(directory)).toBe("big");
-        const result = runCli(directory, ["model.cjs"]);
+        const result = runCli(directory, ["-strictThrows", "model.cjs"]);
         expect(result.stdout).toContain('the second argument was:\n"big"');
         writeFileSync(join(directory, "model.cjs"), getChecked(3));
         expect(getThrownInNode(directory)).toBe("nothing");
-        expect(runCli(directory, ["model.cjs"]).stdout).toContain("No error has been found");
+        expect(runCli(directory, ["-strictThrows", "model.cjs"]).stdout).toContain(
+          "No error has been found",
+        );
       },
     );
 
