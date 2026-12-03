@@ -152,6 +152,8 @@ export interface NativeObject {
   props: Value;
   // The buckets the step wrote, by bucket, each a map from a key's text to the property.
   buckets: Map<number, Map<string, Property>> | undefined;
+  // The descriptors of keys whose buckets the step hasn't written, as read from props, or null.
+  reads: Map<string, Value | null> | undefined;
   // The named keys in the order they were added, once the step adds or drops one.
   keys: Value[] | undefined;
   sourceKeys: Value;
@@ -173,6 +175,8 @@ export interface NativeEnvironment {
   values: Value[];
   sourceBindings: Value;
   bindings: Map<string, Binding> | undefined;
+  // The bindings read from the source's, by name, or null, while the step hasn't written them.
+  reads: Map<string, Value | null> | undefined;
   isDirty: boolean;
 }
 
@@ -212,6 +216,7 @@ const decodeObject = (id: number, source: FunctionValue): NativeObject => {
     privs: getFieldOf(source, "privs"),
     props: getFieldOf(source, "props"),
     buckets: undefined,
+    reads: undefined,
     keys: undefined,
     sourceKeys: getFieldOf(source, "keys"),
     isDirty: false,
@@ -241,6 +246,7 @@ const decodeEnvironment = (id: number, source: FunctionValue): NativeEnvironment
     values,
     sourceBindings,
     bindings: undefined,
+    reads: undefined,
     isDirty: false,
   };
   return environment;
@@ -447,6 +453,7 @@ export class EngineHeap {
       privs,
       props: empty,
       buckets: undefined,
+      reads: undefined,
       keys: undefined,
       sourceKeys: empty,
       isDirty: true,
@@ -461,8 +468,13 @@ export class EngineHeap {
     const bucket = getBucket(key);
     const written = object.buckets?.get(bucket);
     if (written !== undefined) return written.get(key)?.descriptor;
+    object.reads ??= new Map();
+    const read = object.reads.get(key);
+    if (read !== undefined) return read ?? undefined;
     const props = lookup(object.props, bucket);
-    return props === undefined ? undefined : lookup(props, keyValue);
+    const found = props === undefined ? undefined : lookup(props, keyValue);
+    object.reads.set(key, found ?? null);
+    return found;
   }
 
   private getWrittenBucket(object: NativeObject, bucket: number) {
@@ -546,9 +558,13 @@ export class EngineHeap {
   // A declarative environment's binding of a name, or undefined where it has none.
   getBinding(environment: NativeEnvironment, name: string, nameValue: Value): Value | undefined {
     if (environment.bindings !== undefined) return environment.bindings.get(name)?.record;
-    return environment.sourceBindings === 0
-      ? undefined
-      : lookup(environment.sourceBindings, nameValue);
+    if (environment.sourceBindings === 0) return undefined;
+    environment.reads ??= new Map();
+    const read = environment.reads.get(name);
+    if (read !== undefined) return read ?? undefined;
+    const found = lookup(environment.sourceBindings, nameValue);
+    environment.reads.set(name, found ?? null);
+    return found;
   }
 
   private getBindings(environment: NativeEnvironment) {
@@ -608,6 +624,7 @@ export class EngineHeap {
       values,
       sourceBindings: 0,
       bindings: hasBindings ? new Map() : undefined,
+      reads: undefined,
       isDirty: true,
     };
     this.environments[id] = environment;

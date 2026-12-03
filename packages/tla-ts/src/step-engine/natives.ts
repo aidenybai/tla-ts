@@ -13,6 +13,9 @@ import {
   callTla,
   crossInto,
   getCompiledCode,
+  getDefinition,
+  runDefinition,
+  type CompiledDefinition,
   resolveConstant,
   resolveHook,
   type Native,
@@ -85,8 +88,23 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     natives.set(`${name}@ESRuntime`, { params, kind, run });
   // The operator's compiled TLA+, or JS.tla where it doesn't compile, on the state as the native
   // port found it.
-  const cross = (name: string, params: Kind[], kind: Kind, args: unknown[]) =>
-    callOperator(program, `${name}@ESRuntime`, params, kind, args) as Result;
+  // Each operator's compiled definition, or null where it doesn't compile, by name, as the ports
+  // call each with the same kinds.
+  const operators = new Map<string, CompiledDefinition | null>();
+  const cross = (name: string, params: Kind[], kind: Kind, args: unknown[]): Result => {
+    let definition = operators.get(name);
+    if (definition === undefined) {
+      const compiled = getDefinition(program, `${name}@ESRuntime`, params);
+      definition =
+        compiled === null ? null : "run" in compiled ? compiled : (compiled.definition ?? null);
+      if (compiled === null || "run" in compiled) operators.set(name, definition);
+    }
+    return (
+      definition === null
+        ? crossInto(program, `${name}@ESRuntime`, params, kind, args)
+        : runDefinition(definition, params, args)
+    ) as Result;
+  };
 
   const constants = () => constantValues;
   const heap = () => registers.heap;
@@ -283,21 +301,19 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
 
   // The object model: own properties, prototypes, [[Get]] and [[HasProperty]] of the ordinary
   // classes, with the exotic ones through their compiled TLA+.
-  const compiled = (name: string, params: Kind[], kind: Kind, args: unknown[]) =>
-    callOperator(program, `${name}@ESRuntime`, params, kind, args) as Result;
   const getOwn = (object: NativeObject, key: Value) =>
     heap().getOwnProperty(object, getPropertyKey(key), key) ?? constants().absent;
   const OWN_CLASSES = new Set(["proxy", "string", "arguments", "typedArray", "namespace"]);
   define("GetOwnProperty", ["state", "value", "value"], "result", (args) => {
     const object = getObject(args[1] as Value);
     return OWN_CLASSES.has(object.objectClass)
-      ? compiled("GetOwnProperty", ["state", "value", "value"], "result", args)
+      ? cross("GetOwnProperty", ["state", "value", "value"], "result", args)
       : getOwn(object, args[2] as Value);
   });
   define("GetPrototypeOf", ["state", "value"], "result", (args) => {
     const object = getObject(args[1] as Value);
     return object.objectClass === "proxy"
-      ? compiled("GetPrototypeOf", ["state", "value"], "result", args)
+      ? cross("GetPrototypeOf", ["state", "value"], "result", args)
       : object.proto;
   });
   const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace"]);
@@ -306,7 +322,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     for (let current = start; ;) {
       const object = getObject(current);
       if (GET_EXOTIC.has(object.objectClass) || object.objectClass === "string") {
-        return compiled("GetV", ["state", "value", "value", "value"], "result", [
+        return cross("GetV", ["state", "value", "value", "value"], "result", [
           STATE,
           current,
           key,
@@ -327,7 +343,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       }
       const getter = getFieldOf(descriptor, "get");
       if (getType(getter) === "undefined") return constants().undefinedValue;
-      return compiled("Call", ["state", "value", "value", "value"], "result", [
+      return cross("Call", ["state", "value", "value", "value"], "result", [
         STATE,
         getter,
         receiver,
@@ -340,24 +356,20 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   );
   define("OrdinaryGet", ["state", "value", "value", "value"], "result", (args) =>
     getObject(args[1] as Value).objectClass === "string"
-      ? compiled("OrdinaryGet", ["state", "value", "value", "value"], "result", args)
+      ? cross("OrdinaryGet", ["state", "value", "value", "value"], "result", args)
       : getV(args[1] as Value, args[2] as Value, args[3] as Value),
   );
   define("Get", ["state", "value", "value"], "result", (args) =>
     getType(args[1] as Value) === "object"
       ? getV(args[1] as Value, args[2] as Value, args[1] as Value)
-      : compiled("Get", ["state", "value", "value"], "result", args),
+      : cross("Get", ["state", "value", "value"], "result", args),
   );
   // HasProperty(s, v, k) up the prototype chain of ordinary objects.
   const hasProperty = (start: Value, key: Value): Result => {
     for (let current = start; ;) {
       const object = getObject(current);
       if (GET_EXOTIC.has(object.objectClass) || object.objectClass === "string") {
-        return compiled("HasProperty", ["state", "value", "value"], "result", [
-          STATE,
-          current,
-          key,
-        ]);
+        return cross("HasProperty", ["state", "value", "value"], "result", [STATE, current, key]);
       }
       if (!isAbsent(getOwn(object, key))) return constants().trueValue;
       if (getType(object.proto) === "null") return constants().falseValue;
@@ -369,7 +381,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   );
   define("OrdinaryHasProperty", ["state", "value", "value"], "result", (args) =>
     getObject(args[1] as Value).objectClass === "string"
-      ? compiled("OrdinaryHasProperty", ["state", "value", "value"], "result", args)
+      ? cross("OrdinaryHasProperty", ["state", "value", "value"], "result", args)
       : hasProperty(args[1] as Value, args[2] as Value),
   );
   // [[DefineOwnProperty]] and [[Set]] of ordinary objects, where ValidateAndApply adds a property
@@ -445,7 +457,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     (DEFINE_EXOTIC.has(getObject(target).objectClass)
       ? undefined
       : defineOwn(target, key, descriptor)) ??
-    compiled("DefineOwnProperty", ["state", "value", "value", "value"], "result", [
+    cross("DefineOwnProperty", ["state", "value", "value", "value"], "result", [
       STATE,
       target,
       key,
@@ -457,7 +469,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     "result",
     (args) =>
       defineOwn(args[1] as Value, args[2] as Value, args[3] as Value) ??
-      compiled("OrdinaryDefineOwnProperty", ["state", "value", "value", "value"], "result", args),
+      cross("OrdinaryDefineOwnProperty", ["state", "value", "value", "value"], "result", args),
   );
   define("DefineOwnProperty", ["state", "value", "value", "value"], "result", (args) =>
     defineOwnProperty(args[1] as Value, args[2] as Value, args[3] as Value),
@@ -489,7 +501,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
         }
         const object = getObject(proto);
         if (SET_EXOTIC.has(object.objectClass)) {
-          return compiled("SetV", ["state", "value", "value", "value", "value"], "result", [
+          return cross("SetV", ["state", "value", "value", "value", "value"], "result", [
             STATE,
             proto,
             key,
@@ -523,7 +535,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       }
       break;
     }
-    return compiled(
+    return cross(
       "OrdinarySetWithOwnDescriptor",
       ["state", "value", "value", "value", "value", "value"],
       "result",
@@ -533,7 +545,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   const setV = (target: Value, key: Value, value: Value, receiver: Value): Result => {
     const object = getObject(target);
     if (SET_EXOTIC.has(object.objectClass)) {
-      return compiled("SetV", ["state", "value", "value", "value", "value"], "result", [
+      return cross("SetV", ["state", "value", "value", "value", "value"], "result", [
         STATE,
         target,
         key,
@@ -548,7 +560,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   );
   define("OrdinarySet", ["state", "value", "value", "value", "value"], "result", (args) =>
     getObject(args[1] as Value).objectClass === "string"
-      ? compiled("OrdinarySet", ["state", "value", "value", "value", "value"], "result", args)
+      ? cross("OrdinarySet", ["state", "value", "value", "value", "value"], "result", args)
       : setV(args[1] as Value, args[2] as Value, args[3] as Value, args[4] as Value),
   );
   define(
@@ -567,12 +579,12 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
   define("ToObject", ["state", "value"], "result", (args) =>
     getType(args[1] as Value) === "object"
       ? (args[1] as Value)
-      : compiled("ToObject", ["state", "value"], "result", args),
+      : cross("ToObject", ["state", "value"], "result", args),
   );
   define("HasBinding", ["state", "value", "value"], "result", (args) => {
     const environment = getEnvironment(args[1] as Value);
     if (!isDeclarative(environment)) {
-      return compiled("HasBinding", ["state", "value", "value"], "result", args);
+      return cross("HasBinding", ["state", "value", "value"], "result", args);
     }
     const name = args[2] as Value;
     return getBoolean(heap().getBinding(environment, getUnitsKey(name), name) !== undefined);
@@ -590,7 +602,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
         return getFieldOf(found, "value");
       }
     }
-    return compiled("GetBindingValue", ["state", "value", "value", "value"], "result", args);
+    return cross("GetBindingValue", ["state", "value", "value", "value"], "result", args);
   });
   // GetIdentifierReference(s, e, name, strict) through declarative environments, and from the
   // first other one through its compiled TLA+, as the TLA+ recurses to it.
@@ -612,7 +624,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       }
       id = environment.outer;
     }
-    return compiled("GetIdentifierReference", ["state", "value", "value", "value"], "result", [
+    return cross("GetIdentifierReference", ["state", "value", "value", "value"], "result", [
       STATE,
       id,
       name,
@@ -1142,7 +1154,7 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
       );
       return inFunctionRealm(f, callers, () => {
         const id = getFieldOf(object.slots, "id");
-        return callOperator(program, callBuiltinKey, BUILTIN_KINDS, "result", [
+        return callBuiltin([
           STATE,
           f,
           id,
@@ -1175,6 +1187,17 @@ export const createNatives = (program: Program, constantValues: Constants): Map<
     enterRealm(realmId);
     heap().setStateField("callers", callers);
     return result;
+  };
+  let builtinDefinition: CompiledDefinition | null | undefined;
+  const callBuiltin = (args: unknown[]) => {
+    if (builtinDefinition === undefined) {
+      const compiled = getDefinition(program, callBuiltinKey, BUILTIN_KINDS);
+      builtinDefinition =
+        compiled === null ? null : "run" in compiled ? compiled : compiled.definition;
+    }
+    return builtinDefinition === null || builtinDefinition === undefined
+      ? callOperator(program, callBuiltinKey, BUILTIN_KINDS, "result", args)
+      : runDefinition(builtinDefinition, BUILTIN_KINDS, args);
   };
   const callBuiltinKey =
     program.context.environment.substitutions.get("CallBuiltin@ESRuntime") ??

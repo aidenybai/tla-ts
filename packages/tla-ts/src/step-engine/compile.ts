@@ -700,6 +700,15 @@ export const callOperator = (
   const definition =
     compiled === null ? undefined : "run" in compiled ? compiled : compiled.definition;
   if (definition === undefined) return crossInto(program, key, kinds, kind, values);
+  return runDefinition(definition, kinds, values);
+};
+
+// A compiled definition run on values of kinds, each result followed by its completion.
+export const runDefinition = (
+  definition: CompiledDefinition,
+  kinds: Kind[],
+  values: unknown[],
+): unknown => {
   // eslint-disable-next-line unicorn/no-new-array
   const locals = new Array<unknown>(definition.slotCount);
   let slot = 0;
