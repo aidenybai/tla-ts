@@ -4,6 +4,7 @@ import { m } from "motion/react";
 import { useId, type ReactNode } from "react";
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
+import { Tooltip } from "./tooltip";
 
 type ToggleGroupVariant = "pill" | "outline";
 
@@ -83,25 +84,31 @@ const ToggleGroupItem = (props: ToggleGroupItemProps) => {
   const group = toggleGroupContext.useParts();
   const isPressed = group.value === props.value;
   return (
-    <Toggle
-      data-slot="toggle-group-item"
-      pressed={isPressed}
-      onPressedChange={() => group.onValueChange(props.value)}
-      disabled={group.isDisabled}
-      aria-label={props.label}
-      title={props.label}
-      className={itemVariants({ variant: group.variant })}
-    >
-      {group.variant === "pill" && isPressed && (
-        <m.span
-          layoutId={group.indicatorId}
-          layoutDependency={group.value}
-          transition={{ type: "spring", duration: 0.25, bounce: 0 }}
-          className="absolute inset-0 rounded-full bg-background shadow-sm ring-1 ring-black/5 dark:bg-input dark:ring-white/10"
-        />
-      )}
-      <span className="relative flex">{props.children}</span>
-    </Toggle>
+    <Tooltip.Root disabled={props.label === undefined}>
+      <Tooltip.Trigger
+        render={
+          <Toggle
+            data-slot="toggle-group-item"
+            pressed={isPressed}
+            onPressedChange={() => group.onValueChange(props.value)}
+            disabled={group.isDisabled}
+            aria-label={props.label}
+            className={itemVariants({ variant: group.variant })}
+          />
+        }
+      >
+        {group.variant === "pill" && isPressed && (
+          <m.span
+            layoutId={group.indicatorId}
+            layoutDependency={group.value}
+            transition={{ type: "spring", duration: 0.25, bounce: 0 }}
+            className="absolute inset-0 rounded-full bg-background shadow-sm ring-1 ring-black/5 dark:bg-input dark:ring-white/10"
+          />
+        )}
+        <span className="relative flex">{props.children}</span>
+      </Tooltip.Trigger>
+      <Tooltip.Content>{props.label}</Tooltip.Content>
+    </Tooltip.Root>
   );
 };
 
