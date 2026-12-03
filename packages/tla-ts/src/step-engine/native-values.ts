@@ -201,7 +201,7 @@ export const numberToTla = (number: number): Value => {
   return makeTyped(["number", makeNumber(["fin", number < 0, 0, createTuple(limbs), exponent])]);
 };
 
-const numberFromTla = (record: Value): number => {
+export const numberFromTla = (record: Value): number => {
   const kind = getField(record, "k");
   const isNegative = getField(record, "neg") === true;
   if (kind === "int") return getNumber(getField(record, "i"));

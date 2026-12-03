@@ -2,13 +2,15 @@ import { TlaStepEngineFallback } from "../errors";
 import {
   combineFunctions,
   createFunction,
+  createRecord,
   createSet,
+  createTuple,
   updateFunction,
   valuesEqual,
   type FunctionValue,
   type Value,
 } from "../values";
-import { callTla, getTlaDefinition, type Program } from "./compile";
+import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./compile";
 import { registers, STATE } from "./engine";
 import { getField, getFieldOf, getList, getNumber, lookup } from "./heap";
 import {
@@ -17,6 +19,7 @@ import {
   cross,
   loopContinues,
   runCode,
+  runInstantiate,
   runLoop,
   type NativePorts,
   type Port,
@@ -42,6 +45,8 @@ import {
   NObj,
   NRef,
   NSym,
+  numberFromTla,
+  numberToTla,
   Raw,
   stringToUnits,
   toList,
@@ -77,6 +82,13 @@ const MUTATORS = new Map([
 const heap = () => registers.nativeHeap;
 
 const NONE: unique symbol = Symbol("none");
+
+const isPrimitive = (value: N) =>
+  typeof value === "string" ||
+  typeof value === "number" ||
+  typeof value === "boolean" ||
+  value === undefined ||
+  value === null;
 
 // Whether a TLA+ tuple of code units is a string's.
 const isUnitsOf = (units: Value, text: string) => {
@@ -1029,6 +1041,209 @@ export const createNativePorts = (program: Program): NativePorts => {
       : crossing("Call", ["state", "n", "n", "n"], "result", [STATE, f, thisValue, args]);
   });
 
+  // CreatePerIterationEnvironment(s, ctx, lets): a copy of the loop's let bindings in a new
+  // environment, the rest in JS.tla from a binding that isn't initialized.
+  const createPerIteration = (ctx: N, lets: Value): Result => {
+    const names = getList(lets);
+    if (names.length === 0) return ctx;
+    const context = ctx as NCtx;
+    const last = context.lex;
+    if (!isDeclarative(last)) {
+      return crossing("CreatePerIterationEnvironment", ["state", "n", "raw"], "result", [
+        STATE,
+        ctx,
+        lets,
+      ]);
+    }
+    const environment = allocDeclarative(heap().getOuter(last));
+    for (let index = 0; index < names.length; index++) {
+      const name = unitsToString(names[index]);
+      const found = heap().getBinding(last, name);
+      if (found === undefined || !found.init) {
+        return crossing("CopyPerIterationBindings", ["state", "n", "raw", "raw", "raw"], "result", [
+          STATE,
+          ctx,
+          last,
+          environment,
+          createTuple(names.slice(index)),
+        ]);
+      }
+      heap().setBinding(environment, name, new NBinding(found.value, true, true, false, false));
+    }
+    return new NCtx(environment, context.var, context.priv, context.fn, context.gen);
+  };
+  define(
+    "CreatePerIterationEnvironment",
+    ["state", "n", "raw"],
+    "result",
+    (_: unknown, ctx: N, lets: Value) => createPerIteration(ctx, lets),
+  );
+  // InstantiateDeclarations(s, ctx, env, entries, i): each entry's function, bound by its mode.
+  define(
+    "InstantiateDeclarations",
+    ["state", "n", "raw", "raw", "raw"],
+    "state",
+    (_: unknown, ctx: N, env: Value, entries: Value, start: Value) => {
+      const list = getList(entries);
+      for (let index = getNumber(start); index <= list.length; index++) {
+        const entry = list[index - 1];
+        const made = runInstantiate(natives, ctx, getNumber(getField(entry, "code")));
+        const value = made === ABRUPT ? heap().completion.value : (made as N);
+        const mode = getField(entry, "mode");
+        if (mode === "local") {
+          localInitialize(getNumber(getField(entry, "slot")), value);
+          continue;
+        }
+        const units = getFieldOf(entry, "name");
+        const name = unitsToString(units);
+        const id = getNumber(env);
+        if (mode !== "mutable") {
+          if (!initializeBinding(id, name, value)) {
+            crossing("InitializeBinding", ["state", "raw", "raw", "n"], "result", [
+              STATE,
+              env,
+              units,
+              value,
+            ]);
+          }
+          continue;
+        }
+        const found = isDeclarative(id) ? heap().getBinding(id, name) : undefined;
+        if (found?.init === true && found.mutable) {
+          heap().setBinding(
+            id,
+            name,
+            new NBinding(value, true, true, found.strict, found.deletable),
+          );
+        } else {
+          crossing("SetMutableBinding", ["state", "raw", "raw", "n", "raw"], "result", [
+            STATE,
+            env,
+            units,
+            value,
+            false,
+          ]);
+        }
+      }
+      return STATE;
+    },
+  );
+  // The binary operators of numbers, and + of strings and other primitives, as JS evaluates them.
+  const applyBinary = (left: N, op: Value, right: N): N | typeof NONE => {
+    if (typeof left === "number" && typeof right === "number") {
+      switch (op) {
+        case "+":
+          return left + right;
+        case "-":
+          return left - right;
+        case "*":
+          return left * right;
+        case "/":
+          return left / right;
+        case "%":
+          return left % right;
+        case "<<":
+          return left << right;
+        case ">>":
+          return left >> right;
+        case ">>>":
+          return left >>> right;
+        case "&":
+          return left & right;
+        case "^":
+          return left ^ right;
+        case "|":
+          return left | right;
+        default:
+          return NONE;
+      }
+    }
+    if (
+      op === "+" &&
+      (typeof left === "string" || typeof right === "string") &&
+      isPrimitive(left) &&
+      isPrimitive(right)
+    ) {
+      return String(left) + String(right);
+    }
+    return NONE;
+  };
+  define(
+    "BinaryRightThen",
+    ["n", "raw", "result"],
+    "result",
+    (left: N, op: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      const value = applyBinary(left, op, result as N);
+      return value === NONE
+        ? crossing("BinaryRightThen", ["n", "raw", "result"], "result", [left, op, result])
+        : value;
+    },
+  );
+  define("UnaryThen", ["raw", "result"], "result", (op: Value, result: Result) => {
+    if (result === ABRUPT) return ABRUPT;
+    const value = result as N;
+    if (op === "!") return !toBoolean(value);
+    if (op === "void") return undefined;
+    if (typeof value === "number") {
+      if (op === "-") return -value;
+      if (op === "+") return value;
+      if (op === "~") return ~value;
+    }
+    return crossing("UnaryThen", ["raw", "result"], "result", [op, result]);
+  });
+  // TypeOf(s, v) of a native value, or undefined for another.
+  const typeOf = (value: N): string | undefined => {
+    if (value === null) return "object";
+    if (value instanceof NObj) {
+      if (value.id === isHtmlDdaId) return "undefined";
+      return isCallable(value) ? "function" : "object";
+    }
+    if (value instanceof NSym) return "symbol";
+    return isPrimitive(value) ? getType(value) : undefined;
+  };
+  define("TypeofThen", ["result"], "result", (result: Result) => {
+    if (result === ABRUPT) return ABRUPT;
+    const reference = result as N;
+    if (reference instanceof NRef && reference.base === UNRESOLVABLE) return "undefined";
+    const value = getValue(reference);
+    if (value === ABRUPT) return ABRUPT;
+    return typeOf(value as N) ?? crossing("TypeofThen", ["result"], "result", [value]);
+  });
+  // GetIteratorNamed(s, v, text) of an object whose @@iterator the native path calls.
+  const getIteratorNamed = (value: N, text: Value): Result => {
+    if (!(value instanceof NObj)) {
+      return crossing("GetIteratorNamed", ["state", "n", "raw"], "result", [STATE, value, text]);
+    }
+    const method = getV(value, iteratorSymbol, value);
+    if (method === ABRUPT) return ABRUPT;
+    if (!isCallable(method as N)) {
+      return crossing("GetIteratorNamed", ["state", "n", "raw"], "result", [STATE, value, text]);
+    }
+    const iterator = callFunction(method as N, value, []);
+    if (iterator === ABRUPT) return ABRUPT;
+    if (!(iterator instanceof NObj))
+      throw new TlaStepEngineFallback("an iterator that isn't an object");
+    const next = get(iterator, "next");
+    if (next === ABRUPT) return ABRUPT;
+    return createRecord([
+      ["kind", "js"],
+      ["iterator", toTla(iterator)],
+      ["next", toTla(next as N)],
+      ["done", false],
+    ]);
+  };
+  define("GetIteratorNamed", ["state", "n", "raw"], "result", (_: unknown, value: N, text: Value) =>
+    getIteratorNamed(value, text),
+  );
+  const iteratorSymbol = fromTla(
+    getGlobalValue(program, {
+      kind: "Identifier",
+      name: "SymIterator@ESRuntime",
+      location: { line: 0, column: 0 },
+    }),
+  ) as NSym;
+
   // Loops.
   const iterate = (ctx: N, value: N) =>
     abrupt(new NCompletion("iterate", value, registers.constants.empty, ctx));
@@ -1075,11 +1290,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (result === ABRUPT) return ABRUPT;
       const lets = getFieldOf(loop, "lets");
       if (getList(lets).length === 0) return runLoop(natives, ctx, loop, undefined);
-      const context = crossing("CreatePerIterationEnvironment", ["state", "n", "raw"], "result", [
-        STATE,
-        ctx,
-        lets,
-      ]);
+      const context = createPerIteration(ctx, lets);
       return context === ABRUPT ? ABRUPT : runLoop(natives, context as N, loop, undefined);
     },
   );
@@ -1097,11 +1308,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       ) {
         return crossing("ForInOfHeadThen", ["n", "raw", "result"], "result", [ctx, loop, result]);
       }
-      const it = crossing("GetIteratorNamed", ["state", "n", "raw"], "result", [
-        STATE,
-        result,
-        text,
-      ]);
+      const it = getIteratorNamed(result as N, text);
       if (it === ABRUPT) return ABRUPT;
       return runLoop(
         natives,
@@ -1222,6 +1429,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (builtin === "Array" && (method === "every" || method === "some" || method === "forEach")) {
       return visitArray(method, thisValue, first, second);
     }
+    if (builtin === "Array" && method === "values" && thisValue instanceof NObj) {
+      return heap().getRef(
+        heap().allocObject(
+          intrinsic("ArrayIteratorPrototype"),
+          "arrayIterator",
+          registers.constants.makeArrayIterator([
+            toTla(thisValue),
+            getFieldOf(numberToTla(0), "value"),
+            "value",
+            "suspended",
+          ]),
+        ),
+      );
+    }
+    if (builtin === "ArrayIterator" && method === "next") return arrayIteratorNext(thisValue);
     if (builtin === "Reflect" && method === "ownKeys" && first instanceof NObj) {
       const objectClass = heap().getClass(first.id);
       if (
@@ -1643,6 +1865,52 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (method === "some" && toBoolean(result as N)) return true;
     }
     return method === "every" ? true : method === "some" ? false : undefined;
+  };
+  const intrinsic = (name: string) =>
+    heap().getRef(getNumber(lookup(heap().getField("realm"), name)));
+  // ArrayIteratorNext(s, this) of an iterator over an array's values or keys.
+  const arrayIteratorNext = (target: N): Result | typeof NONE => {
+    if (!(target instanceof NObj) || heap().getClass(target.id) !== "arrayIterator") return NONE;
+    const slots = heap().getSlots(target.id);
+    const kind = getField(slots, "kind");
+    const isCompleted = getField(slots, "state") === "completed";
+    const iterated = fromTla(getFieldOf(slots, "iterated"));
+    if (kind !== "value" && kind !== "key") return NONE;
+    if (!isCompleted && !(iterated instanceof NObj && heap().getClass(iterated.id) === "array"))
+      return NONE;
+    let value: N = undefined;
+    let isDone = true;
+    if (!isCompleted) {
+      const length = heap().getOwn((iterated as NObj).id, "length");
+      const next = numberFromTla(getFieldOf(slots, "next"));
+      if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
+      if (next >= length.value) {
+        heap().setSlots(
+          target.id,
+          updateFunction(slots, ["state"], 0, () => "completed"),
+        );
+      } else {
+        heap().setSlots(
+          target.id,
+          updateFunction(slots, ["next"], 0, () => getFieldOf(numberToTla(next + 1), "value")),
+        );
+        isDone = false;
+        if (kind === "key") value = next;
+        else {
+          const found = getV(iterated as NObj, String(next), iterated);
+          if (found === ABRUPT) return ABRUPT;
+          value = found as N;
+        }
+      }
+    }
+    const result = heap().allocObject(
+      intrinsic("ObjectPrototype"),
+      "ordinary",
+      registers.constants.makeNone([true]),
+    );
+    heap().putOwn(result, "value", dataDesc(value, true, true, true));
+    heap().putOwn(result, "done", dataDesc(isDone, true, true, true));
+    return heap().getRef(result);
   };
   // ProgramCallBuiltin's CASE: the operator of each builtin's class.
   const builtinOperators = new Map<string, string>();

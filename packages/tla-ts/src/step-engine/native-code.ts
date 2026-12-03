@@ -1195,6 +1195,27 @@ export const getCode = (natives: NativePorts, id: number) => {
   return key === null ? null : getFragment(natives, key);
 };
 
+// InstantiateCode(s, ctx, id): the function a declaration makes, as Instantiate<id>(s, ctx).
+export const runInstantiate = (natives: NativePorts, ctx: N, id: number): unknown => {
+  const key = resolveDispatch(natives, "ProgramInstantiateCode@ProgramCode", [0, 0, id], id);
+  const fragment = key === null ? null : getFragment(natives, key);
+  if (fragment === null) {
+    return cross(
+      natives.program,
+      "ProgramInstantiateCode@ProgramCode",
+      ["state", "n", "raw"],
+      "result",
+      [STATE, ctx, id],
+    );
+  }
+  // eslint-disable-next-line unicorn/no-new-array
+  const locals = new Array<unknown>(fragment.slotCount);
+  locals[0] = STATE;
+  locals[1] = ctx;
+  locals[2] = id;
+  return fragment.run(locals);
+};
+
 export const runCode = (natives: NativePorts, id: number, f: N, ctx: N, args: N[]): unknown => {
   const fragment = getCode(natives, id);
   if (fragment === null) {

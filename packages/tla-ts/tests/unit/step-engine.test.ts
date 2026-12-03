@@ -332,3 +332,47 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
   });
 });
+
+describe("runs iteration, declarations and operators natively", () => {
+  // A for-of over an array, a let loop whose iterations copy their bindings, a hoisted function,
+  // and the binary, unary and typeof operators.
+  const getSource = (expected: number) =>
+    `export const step = (n: 0 | 1) => {
+  function scale(value: number) {
+    return value * 3;
+  }
+  const values = [1, 2, 3];
+  let total = 0;
+  for (const value of values) total += scale(value) % 4;
+  const readers: (() => number)[] = [];
+  for (let index = 0; index < 2; index++) readers.push(() => index);
+  total += readers[1]() - readers[0]() + -(-n) - n + (!(n > 5) ? 1 : 0) + (typeof scale === "function" ? 1 : 0);
+  const label = "total " + total + " of " + values.length;
+  if (total !== ${expected}) throw new Error(label);
+  return label;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(9), "differential");
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, [
+        "ArrayIteratorBuiltin",
+        "GetIteratorNamed",
+        "CreatePerIterationEnvironment",
+        "InstantiateDeclarations",
+        "BinaryRightThen",
+        "UnaryThen",
+        "TypeofThen",
+      ]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(9), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(10), "differential");
+    expect(native.message).toContain("total 9 of 3");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(10), "off")));
+  });
+});

@@ -59,6 +59,7 @@ export interface Constants {
   makeObjectRecord: Shape;
   makeNone: Shape;
   makeMadeBy: Shape;
+  makeArrayIterator: Shape;
   makeSlots: Shape;
 }
 
@@ -99,6 +100,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeObjectRecord: createShape(["proto", "ext", "props", "keys", "class", "slots", "privs"]),
     makeNone: createShape(["none"]),
     makeMadeBy: createShape(["none", "madeBy"]),
+    makeArrayIterator: createShape(["iterated", "next", "kind", "state"]),
     makeSlots: createShape([
       "realm",
       "kind",
