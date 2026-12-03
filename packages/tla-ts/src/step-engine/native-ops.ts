@@ -110,6 +110,16 @@ const PAD_MOST = 1 << 20;
 const ASCII = /^\p{ASCII}*$/u;
 const NUMBER_TESTS = new Set(["isFinite", "isInteger", "isNaN", "isSafeInteger"]);
 const MATH_EXACT = new Set(["abs", "ceil", "floor", "round", "sign", "trunc"]);
+const MATH_OTHERS = new Set([
+  "atan2",
+  "hypot",
+  "imul",
+  "max",
+  "min",
+  "pow",
+  "random",
+  "sumPrecise",
+]);
 
 const DESCRIPTOR_FIELDS = ["enumerable", "configurable", "value", "writable", "get", "set"];
 
@@ -1969,6 +1979,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "Math" && MATH_EXACT.has(method)) {
       return typeof first === "number" ? Math[method as "floor"](first) : NONE;
+    }
+    if (builtin === "Math" && !MATH_OTHERS.has(method) && typeof first === "number") {
+      return fromTla(
+        registers.constants.makeTyped([
+          "number",
+          callTla(program, "MathOf@ESRuntime", [method, getFieldOf(numberToTla(first), "value")]),
+        ]),
+      );
     }
     if (builtin === "Math" && (method === "max" || method === "min")) {
       return args.every((argument) => typeof argument === "number")

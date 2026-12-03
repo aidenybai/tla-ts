@@ -667,3 +667,24 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(12), "off")));
   });
 });
+
+describe("computes Math's functions without crossing into JS.tla", () => {
+  // Math.sin, whose value JS.tla computes as a pure operator, as Schema's top level reads it.
+  const getSource = (expected: number) =>
+    `const table: number[] = [];
+for (let index = 0; index < 4; index++) table[index] = Math.floor(Math.abs(Math.sin(index + 1)) * 1000);
+export const step = (n: 0 | 1) => {
+  const total = table[n] + Math.round(Math.sqrt(16)) + Math.trunc(Math.log(Math.E));
+  if (total !== ${expected}) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(846), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.message).toContain("wrong: 914");
+    expect(getCrossed(native, ["MathBuiltin"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(846), "off")));
+  });
+});
