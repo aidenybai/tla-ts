@@ -14,11 +14,21 @@ import {
   type Value,
 } from "../values";
 import { registers } from "./engine";
-import { createShape, getField, getFieldOf, getList, getNumber, lookup } from "./heap";
+import {
+  createShape,
+  getField,
+  getFieldOf,
+  getFunction,
+  getList,
+  getNumber,
+  getString,
+  lookup,
+} from "./heap";
 import {
   descriptorFromTla,
   fromTla,
   getBucket,
+  getPropertyKey,
   NCompletion,
   NObj,
   NSym,
@@ -283,7 +293,7 @@ export class NativeHeap {
     this.listObject(id);
     this.objectSource[id] = record;
     this.objectBase[id] = record;
-    this.objectClass[id] = getFieldOf(record, "class") as string;
+    this.objectClass[id] = getString(getFieldOf(record, "class"));
     this.proto[id] = fromTla(getFieldOf(record, "proto"));
     this.ext[id] = getFieldOf(record, "ext") === true;
     this.slots[id] = getFieldOf(record, "slots");
@@ -309,7 +319,7 @@ export class NativeHeap {
 
   getClass(id: number): string {
     if (this.objectClass[id] === undefined) this.fault(id);
-    return this.objectClass[id] as string;
+    return getString(this.objectClass[id]);
   }
 
   getProto(id: number): NativeValue {
@@ -359,7 +369,10 @@ export class NativeHeap {
     if (props !== undefined) {
       if (!isFunctionValue(props)) throw new TlaStepEngineFallback("a lazy bucket");
       for (let index = 0; index < props.domain.length; index++) {
-        written.set(fromTla(props.domain[index]) as NKey, descriptorFromTla(props.range[index]));
+        written.set(
+          getPropertyKey(fromTla(props.domain[index])),
+          descriptorFromTla(props.range[index]),
+        );
       }
     }
     buckets.set(bucket, written);
@@ -370,7 +383,7 @@ export class NativeHeap {
     if (this.objectClass[id] === undefined) this.fault(id);
     let keys = this.keys[id];
     if (keys === undefined) {
-      keys = getList(this.keysTla[id]).map((key) => fromTla(key) as NKey);
+      keys = getList(this.keysTla[id]).map((key) => getPropertyKey(fromTla(key)));
       this.keys[id] = keys;
     }
     return keys;
@@ -442,7 +455,7 @@ export class NativeHeap {
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
     const id = this.allocObject(
       fromTla(getFieldOf(record, "proto")),
-      getFieldOf(record, "class") as string,
+      getString(getFieldOf(record, "class")),
       getFieldOf(record, "slots"),
     );
     this.ext[id] = getFieldOf(record, "ext") === true;
@@ -466,7 +479,7 @@ export class NativeHeap {
     const values: Value[] = [];
     let bindings: Value = 0;
     for (let index = 0; index < record.domain.length; index++) {
-      const name = record.domain[index] as string;
+      const name = getString(record.domain[index]);
       if (name === "b") bindings = record.range[index];
       else {
         names.push(name);
@@ -475,7 +488,7 @@ export class NativeHeap {
     }
     this.environmentSource[id] = record;
     this.environmentBase[id] = record;
-    this.kind[id] = getFieldOf(record, "kind") as string;
+    this.kind[id] = getString(getFieldOf(record, "kind"));
     this.outer[id] = getNumber(getField(record, "outer"));
     this.environmentNames[id] = names;
     this.environmentValues[id] = values;
@@ -487,7 +500,7 @@ export class NativeHeap {
 
   getKind(id: number): string {
     if (this.kind[id] === undefined) this.faultEnvironment(id);
-    return this.kind[id] as string;
+    return getString(this.kind[id]);
   }
 
   getOuter(id: number): number {
@@ -588,7 +601,7 @@ export class NativeHeap {
   makeObject(id: number): Value {
     const base = this.objectBase[id];
     const record = base === undefined ? this.buildObject(id) : this.updateObject(id, base);
-    this.objectSource[id] = record as FunctionValue;
+    this.objectSource[id] = getFunction(record);
     return record;
   }
 
@@ -604,7 +617,7 @@ export class NativeHeap {
     if (this.slots[id] !== getField(base, "slots")) set(["slots"], this.slots[id]);
     if (this.privs[id] !== getField(base, "privs")) set(["privs"], this.privs[id]);
     if (this.objectClass[id] !== getField(base, "class"))
-      set(["class"], this.objectClass[id] as string);
+      set(["class"], getString(this.objectClass[id]));
     const keys = this.keys[id];
     if (keys !== undefined && !isSameKeys(keys, getList(this.keysTla[id]))) {
       set(["keys"], createTuple(keys.map(toTla)));
@@ -617,7 +630,7 @@ export class NativeHeap {
         const added =
           entries.length === 0 ? registers.constants.emptyTuple : createFunction(entries);
         record = updateFunction(record, ["props"], 0, (props) =>
-          combineFunctions(createFunction([[bucket, added]]), props as FunctionValue),
+          combineFunctions(createFunction([[bucket, added]]), getFunction(props)),
         );
         continue;
       }
@@ -636,7 +649,7 @@ export class NativeHeap {
           else bucketValue = updateFunction(bucketValue, [keyValue], 0, () => descriptor);
         }
         if (added.length > 0)
-          bucketValue = combineFunctions(createFunction(added), bucketValue as FunctionValue);
+          bucketValue = combineFunctions(createFunction(added), getFunction(bucketValue));
       }
       if (bucketValue !== source) set(["props", bucket], bucketValue);
     }
@@ -652,7 +665,8 @@ export class NativeHeap {
       const source = this.propsTla[id];
       if (isFunctionValue(source)) {
         for (let index = 0; index < source.domain.length; index++) {
-          if (!buckets.has(source.domain[index] as number)) {
+          const bucket = source.domain[index];
+          if (typeof bucket !== "number" || !buckets.has(bucket)) {
             pairs.push([source.domain[index], source.range[index]]);
           }
         }
@@ -670,7 +684,7 @@ export class NativeHeap {
       this.ext[id],
       props,
       keys === undefined ? this.keysTla[id] : createTuple(keys.map(toTla)),
-      this.objectClass[id] as string,
+      getString(this.objectClass[id]),
       this.slots[id],
       this.privs[id],
     ]);
@@ -683,7 +697,7 @@ export class NativeHeap {
       base === undefined || hasB !== this.hasBindings[id]
         ? this.buildEnvironment(id)
         : this.updateEnvironment(id, base);
-    this.environmentSource[id] = record as FunctionValue;
+    this.environmentSource[id] = getFunction(record);
     return record;
   }
 
@@ -692,7 +706,7 @@ export class NativeHeap {
     const set = (path: Value[], value: Value) => {
       record = updateFunction(record, path, 0, () => value);
     };
-    if (this.kind[id] !== getField(base, "kind")) set(["kind"], this.kind[id] as string);
+    if (this.kind[id] !== getField(base, "kind")) set(["kind"], getString(this.kind[id]));
     if (this.outer[id] !== getField(base, "outer")) set(["outer"], this.outer[id]);
     const names = this.environmentNames[id];
     const values = this.environmentValues[id];
@@ -719,7 +733,7 @@ export class NativeHeap {
           else bindings = updateFunction(bindings, [name], 0, () => binding);
         }
         if (added.length > 0)
-          bindings = combineFunctions(createFunction(added), bindings as FunctionValue);
+          bindings = combineFunctions(createFunction(added), getFunction(bindings));
       }
       if (bindings !== source) set(["b"], bindings);
     }
@@ -732,7 +746,7 @@ export class NativeHeap {
     const values = this.environmentValues[id].slice();
     const kindIndex = names.indexOf("kind");
     const outerIndex = names.indexOf("outer");
-    values[kindIndex] = this.kind[id] as string;
+    values[kindIndex] = getString(this.kind[id]);
     values[outerIndex] = this.outer[id];
     if (this.hasBindings[id]) {
       let bindings = this.bindingsTla[id];
@@ -781,7 +795,7 @@ export class NativeHeap {
     }
     if (this.isCallersRead) set("callers", getFrameTla(this.callers));
     for (const [name, value] of this.fields) set(name, value);
-    this.state = state as FunctionValue;
+    this.state = getFunction(state);
     this.objectPages = getList(getFieldOf(objectHeap, "pages"));
     this.environmentPages = getList(getFieldOf(environmentHeap, "pages"));
     this.baseObjectSize = this.objectSize;
@@ -902,7 +916,8 @@ export class NativeHeap {
         else if (isCanonicalPage(page)) page = appendRecords(page, appended);
         else page = createTuple(getList(page).concat(appended));
       }
-      out[index] = page as Value;
+      if (page === undefined) throw new TlaStepEngineFallback("a page that wasn't made");
+      out[index] = page;
     }
     const isSamePages =
       out.length === pages.length && out.every((page, index) => page === pages[index]);

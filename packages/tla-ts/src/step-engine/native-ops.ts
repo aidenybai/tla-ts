@@ -7,23 +7,26 @@ import {
   createTuple,
   updateFunction,
   valuesEqual,
-  type FunctionValue,
   type Value,
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
-import { getField, getFieldOf, getList, getNumber, lookup } from "./heap";
+import { getField, getFieldOf, getFunction, getList, getNumber, getString, lookup } from "./heap";
 import {
   ABRUPT,
   abrupt,
-  cross,
+  crossRecord,
+  crossResult,
+  crossState,
   loopContinues,
   runCode,
   runInstantiate,
   runLoop,
+  toObject,
   type NativePorts,
   type Port,
   type Rep,
+  type Slot,
 } from "./native-code";
 import { NBinding, NFrame } from "./native-heap";
 import {
@@ -43,6 +46,7 @@ import {
   NEnvBase,
   NLocalBase,
   NObj,
+  NRecord,
   NRef,
   NSym,
   numberFromTla,
@@ -57,7 +61,7 @@ import {
   type NKey,
 } from "./native-values";
 
-type Result = unknown;
+type Result = NativeValue | typeof ABRUPT;
 
 const DECLARATIVE = new Set(["declarative", "catch", "function", "module"]);
 const CALLABLE = new Set(["function", "builtin", "bound", "proxy", "wrapped"]);
@@ -108,8 +112,20 @@ const isUnitsOf = (units: Value, text: string) => {
 
 const PAD_MOST = 1 << 20;
 const ASCII = /^\p{ASCII}*$/u;
-const NUMBER_TESTS = new Set(["isFinite", "isInteger", "isNaN", "isSafeInteger"]);
-const MATH_EXACT = new Set(["abs", "ceil", "floor", "round", "sign", "trunc"]);
+const NUMBER_TESTS = new Map([
+  ["isFinite", Number.isFinite],
+  ["isInteger", Number.isInteger],
+  ["isNaN", Number.isNaN],
+  ["isSafeInteger", Number.isSafeInteger],
+]);
+const MATH_EXACT = new Map([
+  ["abs", Math.abs],
+  ["ceil", Math.ceil],
+  ["floor", Math.floor],
+  ["round", Math.round],
+  ["sign", Math.sign],
+  ["trunc", Math.trunc],
+]);
 const MATH_OTHERS = new Set([
   "atan2",
   "hypot",
@@ -146,16 +162,16 @@ const LOCALE_METHODS = new Set([
 export const createNativePorts = (program: Program): NativePorts => {
   const ports = new Map<string, Port>();
   const natives: NativePorts = { program, ports, fragments: new Map(), dispatch: new Map() };
-  const define = <Args extends never[]>(
-    name: string,
-    params: Rep[],
-    result: Rep,
-    run: (...args: Args) => unknown,
-  ) => ports.set(name, { params, ret: result, run });
-  const crossing = (name: string, reps: Rep[], result: Rep, args: unknown[]) =>
-    cross(program, `${name}@ESRuntime`, reps, result, args);
+  const define = (name: string, params: Rep[], result: Rep, run: (...args: never[]) => Slot) =>
+    ports.set(name, { params, ret: result, run });
+  const crossing = (name: string, reps: Rep[], args: Slot[]): Result =>
+    crossResult(program, `${name}@ESRuntime`, reps, args);
+  const crossingState = (name: string, reps: Rep[], args: Slot[]): typeof STATE =>
+    crossState(program, `${name}@ESRuntime`, reps, args);
+  const crossingRecord = (name: string, reps: Rep[], args: Slot[]) =>
+    crossRecord(program, `${name}@ESRuntime`, reps, args);
   const pure = (name: string, args: NativeValue[]) =>
-    callTla(program, `${name}@ESRuntime`, args.map(toTla)) as Value;
+    callTla(program, `${name}@ESRuntime`, args.map(toTla));
   const emptyTuple = () => registers.constants.emptyTuple;
   const isUninitialized = (value: NativeValue) => value === EMPTY;
 
@@ -211,18 +227,26 @@ export const createNativePorts = (program: Program): NativePorts => {
     !(reference.base instanceof NLocalBase) &&
     reference.base !== UNRESOLVABLE;
   define("IsPropertyReference", ["n"], "raw", (reference: NativeValue) =>
-    isPropertyReference(reference as NRef),
+    isPropertyReference(toRef(reference)),
   );
   define(
     "IsUnresolvableReference",
     ["n"],
     "raw",
-    (reference: NativeValue) => (reference as NRef).base === UNRESOLVABLE,
+    (reference: NativeValue) => toRef(reference).base === UNRESOLVABLE,
   );
   const getThisValue = (reference: NRef) =>
-    reference.this === EMPTY ? (reference.base as NativeValue) : reference.this;
-  define("GetThisValue", ["n"], "n", (reference: NativeValue) => getThisValue(reference as NRef));
+    reference.this === EMPTY ? reference.base : reference.this;
+  define("GetThisValue", ["n"], "n", (reference: NativeValue) => getThisValue(toRef(reference)));
 
+  const toCtx = (value: NativeValue) => {
+    if (!(value instanceof NCtx)) throw new TlaStepEngineFallback("a context that isn't one");
+    return value;
+  };
+  const toRef = (value: NativeValue) => {
+    if (!(value instanceof NRef)) throw new TlaStepEngineFallback("a reference that isn't one");
+    return value;
+  };
   const getId = (value: NativeValue) => {
     if (!(value instanceof NObj)) throw new TlaStepEngineFallback("an object that isn't one");
     return value.id;
@@ -241,7 +265,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     isKey(name) ? name : typeof name === "number" ? String(name) : undefined;
   const getV = (start: NObj, key: NativeValue, receiver: NativeValue): Result => {
     if (!isKey(key)) {
-      return crossing("GetV", ["state", "n", "n", "n"], "result", [STATE, start, key, receiver]);
+      return crossing("GetV", ["state", "n", "n", "n"], [STATE, start, key, receiver]);
     }
     for (let current = start; ;) {
       const objectClass = heap().getClass(current.id);
@@ -253,12 +277,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         (GET_EXOTIC.has(objectClass) && objectClass !== "string") ||
         (objectClass === "error" && key === "message")
       ) {
-        return crossing("GetV", ["state", "n", "n", "n"], "result", [
-          STATE,
-          current,
-          key,
-          receiver,
-        ]);
+        return crossing("GetV", ["state", "n", "n", "n"], [STATE, current, key, receiver]);
       }
       const descriptor =
         heap().getOwn(current.id, key) ??
@@ -271,12 +290,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       if (isData(descriptor)) return descriptor.value;
       if (descriptor.get === undefined) return undefined;
-      return crossing("Call", ["state", "n", "n", "n"], "result", [
-        STATE,
-        descriptor.get,
-        receiver,
-        [],
-      ]);
+      return crossing("Call", ["state", "n", "n", "n"], [STATE, descriptor.get, receiver, []]);
     }
   };
   const getStringIndex = (id: number, key: NKey) => {
@@ -312,7 +326,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const get = (target: NativeValue, key: NativeValue): Result =>
     target instanceof NObj
       ? getV(target, key, target)
-      : crossing("Get", ["state", "n", "n"], "result", [STATE, target, key]);
+      : crossing("Get", ["state", "n", "n"], [STATE, target, key]);
   define(
     "Get",
     ["state", "n", "n"],
@@ -436,12 +450,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (heap().getClass(id) === "array" && typeof key === "string" && getBucket(key) >= 0) {
       return (
         defineIndex(id, key, descriptor) ??
-        crossing("DefineOwnProperty", ["state", "n", "n", "n"], "result", [
-          STATE,
-          target,
-          key,
-          descriptor,
-        ])
+        crossing("DefineOwnProperty", ["state", "n", "n", "n"], [STATE, target, key, descriptor])
       );
     }
     const objectClass = heap().getClass(id);
@@ -449,12 +458,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       !DEFINE_EXOTIC.has(objectClass) || (objectClass === "array" && key !== "length");
     return (
       (!isOrdinary || !isKey(key) ? undefined : defineOwn(id, key, descriptor)) ??
-      crossing("DefineOwnProperty", ["state", "n", "n", "n"], "result", [
-        STATE,
-        target,
-        key,
-        descriptor,
-      ])
+      crossing("DefineOwnProperty", ["state", "n", "n", "n"], [STATE, target, key, descriptor])
     );
   };
   const createDataProperty = (target: NativeValue, key: NativeValue, value: NativeValue) =>
@@ -466,7 +470,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result => {
     const result = createDataProperty(target, key, value);
     if (result === ABRUPT) return ABRUPT;
-    if (result === false) return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+    if (result === false) return crossing("ThrowTypeError", ["state"], [STATE]);
     return true;
   };
   define(
@@ -499,12 +503,12 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (descriptor !== undefined) return descriptor.value;
         if (isKey(key)) return getV(value, key, value);
       }
-      if (isWrapped(value) && isKey(key)) return getV(toWrapper(value) as NObj, key, value);
-      return crossing("PropertyValue", ["state", "n", "n"], "result", [STATE, value, key]);
+      if (isWrapped(value) && isKey(key)) return getV(toObject(toWrapper(value)), key, value);
+      return crossing("PropertyValue", ["state", "n", "n"], [STATE, value, key]);
     },
   );
   define("ToObject", ["state", "n"], "result", (_state: unknown, value: NativeValue) =>
-    value instanceof NObj ? value : crossing("ToObject", ["state", "n"], "result", [STATE, value]),
+    value instanceof NObj ? value : crossing("ToObject", ["state", "n"], [STATE, value]),
   );
   define("OrdinaryObjectCreate", ["state", "n"], "result", (_state: unknown, proto: NativeValue) =>
     heap().getRef(heap().allocObject(proto, "ordinary", registers.constants.makeNone([true]))),
@@ -564,7 +568,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "raw", "units", "raw"],
     "result",
     (_state: unknown, start: Value, name: string, strict: Value) => {
-      for (let id = start as number; id !== 0;) {
+      for (let id = getNumber(start); id !== 0;) {
         const kind = heap().getKind(id);
         if (DECLARATIVE.has(kind)) {
           const found = heap().getBinding(id, name);
@@ -594,12 +598,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (!(global instanceof NObj) || hasOrdinaryProperty(global, name) !== true) break;
         return getV(global, name, global);
       }
-      return crossing("IdentifierValue", ["state", "raw", "raw", "raw"], "result", [
-        STATE,
-        start,
-        stringToUnits(name),
-        strict,
-      ]);
+      return crossing(
+        "IdentifierValue",
+        ["state", "raw", "raw", "raw"],
+        [STATE, start, stringToUnits(name), strict],
+      );
     },
   );
   const getIdentifierReference = (start: number, name: string, strict: Value): Result => {
@@ -611,19 +614,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       id = heap().getOuter(id);
     }
-    return crossing("GetIdentifierReference", ["state", "raw", "raw", "raw"], "result", [
-      STATE,
-      id,
-      stringToUnits(name),
-      strict,
-    ]);
+    return crossing(
+      "GetIdentifierReference",
+      ["state", "raw", "raw", "raw"],
+      [STATE, id, stringToUnits(name), strict],
+    );
   };
   define(
     "ResolveBinding",
     ["state", "n", "units", "raw"],
     "result",
     (_state: unknown, context: NativeValue, name: string, strict: Value) =>
-      getIdentifierReference((context as NCtx).lex, name, strict),
+      getIdentifierReference(toCtx(context).lex, name, strict),
   );
   const hasThisBinding = (id: number) => {
     const kind = heap().getKind(id);
@@ -643,11 +645,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "n"],
     "result",
     (_state: unknown, context: NativeValue) => {
-      const id = getThisEnvironment((context as NCtx).lex);
+      const id = getThisEnvironment(toCtx(context).lex);
       const kind = heap().getKind(id);
       if (kind === "module") return undefined;
       if (kind === "function" && heap().getEnvironmentField(id, "thisStatus") === "uninitialized") {
-        return crossing("GetThisBinding", ["state", "raw"], "result", [STATE, id]);
+        return crossing("GetThisBinding", ["state", "raw"], [STATE, id]);
       }
       return fromTla(heap().getEnvironmentField(id, "this"));
     },
@@ -693,14 +695,13 @@ export const createNativePorts = (program: Program): NativePorts => {
       paramEnv: Value,
       copy: Value,
       copied: Value,
-    ) => {
+    ): Slot => {
       const id = getNumber(environment);
       if (getList(names).length === 0) return STATE;
       if (copy === true || !isDeclarative(id)) {
-        return crossing(
+        return crossingState(
           "CreateVarBindings",
           ["state", "raw", "raw", "raw", "raw", "raw"],
-          "state",
           [STATE, environment, names, paramEnv, copy, copied],
         );
       }
@@ -750,7 +751,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       args: NativeValue,
       strict: Value,
     ) => {
-      const context = contextValue as NCtx;
+      const context = toCtx(contextValue);
       const lex = context.lex;
       createBindings(lex, names, false);
       const values = toList(args);
@@ -768,9 +769,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
       }
       if (strict === true)
-        return { ctx: new NCtx(lex, lex, context.priv, context.func, context.gen) };
+        return new NRecord({ ctx: new NCtx(lex, lex, context.priv, context.func, context.gen) });
       const environment = allocDeclarative(lex);
-      return { ctx: new NCtx(environment, lex, context.priv, context.func, context.gen) };
+      return new NRecord({
+        ctx: new NCtx(environment, lex, context.priv, context.func, context.gen),
+      });
     },
   );
   define(
@@ -787,14 +790,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) =>
       environment !== 0 && initializeBinding(getNumber(environment), name, value)
         ? EMPTY
-        : crossing("InitializeBoundName", ["state", "n", "raw", "n", "raw", "raw"], "result", [
-            STATE,
-            context,
-            stringToUnits(name),
-            value,
-            environment,
-            strict,
-          ]),
+        : crossing(
+            "InitializeBoundName",
+            ["state", "n", "raw", "n", "raw", "raw"],
+            [STATE, context, stringToUnits(name), value, environment, strict],
+          ),
   );
   define(
     "LocalInitialize",
@@ -823,8 +823,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const key = toKey(reference.name);
       if (key !== undefined) return getV(base, key, getThisValue(reference));
     } else if (isWrapped(base) && toKey(reference.name) !== undefined) {
-      const key = toKey(reference.name) as NKey;
-      return getV(toWrapper(base) as NObj, key, getThisValue(reference));
+      return getV(toObject(toWrapper(base)), toKey(reference.name), getThisValue(reference));
     } else if (base instanceof NEnvBase && typeof reference.name === "string") {
       const kind = heap().getKind(base.env);
       if (DECLARATIVE.has(kind)) {
@@ -838,13 +837,13 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
       }
     }
-    return crossing("GetValue", ["state", "n"], "result", [STATE, reference]);
+    return crossing("GetValue", ["state", "n"], [STATE, reference]);
   };
   define("GetValue", ["state", "n"], "result", (_state: unknown, reference: NativeValue) =>
     getValue(reference),
   );
   define("GetValueThen", ["result"], "result", (result: Result) =>
-    result === ABRUPT ? ABRUPT : getValue(result as NativeValue),
+    result === ABRUPT ? ABRUPT : getValue(result),
   );
   const putValue = (reference: NativeValue, value: NativeValue): Result => {
     if (reference instanceof NRef) {
@@ -867,10 +866,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         reference.this === EMPTY &&
         getOwnNamedData(base.id, name, SET_CLASSES)?.writable === true
       ) {
-        const descriptor = getOwnNamedData(base.id, name, SET_CLASSES) as NDesc;
+        const descriptor = getOwnNamedData(base.id, name, SET_CLASSES);
+        if (descriptor === undefined) throw new TlaStepEngineFallback("a property that went away");
         heap().putOwn(
           base.id,
-          name as string,
+          getString(name),
           new NDesc(
             value,
             descriptor.writable,
@@ -887,7 +887,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           const written = setV(base, key, value, getThisValue(reference));
           if (written === ABRUPT) return ABRUPT;
           return written === false && reference.strict
-            ? crossing("SetFailure", ["state", "n", "n"], "result", [STATE, base, key])
+            ? crossing("SetFailure", ["state", "n", "n"], [STATE, base, key])
             : EMPTY;
         }
       } else if (base instanceof NEnvBase && typeof name === "string" && isDeclarative(base.env)) {
@@ -902,7 +902,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
       }
     }
-    return crossing("PutValue", ["state", "n", "n"], "result", [STATE, reference, value]);
+    return crossing("PutValue", ["state", "n", "n"], [STATE, reference, value]);
   };
   define(
     "PutValue",
@@ -912,7 +912,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   );
   define("PutValueThen", ["n", "result"], "result", (reference: NativeValue, result: Result) => {
     if (result === ABRUPT) return ABRUPT;
-    return putValue(reference, result as NativeValue) === ABRUPT ? ABRUPT : result;
+    return putValue(reference, result) === ABRUPT ? ABRUPT : result;
   });
   const initializeReferenced = (reference: NRef, value: NativeValue): Result => {
     const base = reference.base;
@@ -920,29 +920,30 @@ export const createNativePorts = (program: Program): NativePorts => {
       localInitialize(base.slot, value);
       return EMPTY;
     }
-    const environment = (base as NEnvBase).env;
-    return initializeBinding(environment, reference.name as string, value)
+    if (!(base instanceof NEnvBase)) throw new TlaStepEngineFallback("a base of another kind");
+    const environment = base.env;
+    const name = getString(reference.name);
+    return initializeBinding(environment, name, value)
       ? EMPTY
-      : crossing("InitializeBinding", ["state", "raw", "raw", "n"], "result", [
-          STATE,
-          environment,
-          stringToUnits(reference.name as string),
-          value,
-        ]);
+      : crossing(
+          "InitializeBinding",
+          ["state", "raw", "raw", "n"],
+          [STATE, environment, stringToUnits(name), value],
+        );
   };
   define(
     "InitializeReferencedBinding",
     ["state", "n", "n"],
     "result",
     (_state: unknown, reference: NativeValue, value: NativeValue) =>
-      initializeReferenced(reference as NRef, value),
+      initializeReferenced(toRef(reference), value),
   );
   define(
     "InitializeReferencedThen",
     ["n", "result"],
     "result",
     (reference: NativeValue, result: Result) =>
-      result === ABRUPT ? ABRUPT : initializeReferenced(reference as NRef, result as NativeValue),
+      result === ABRUPT ? ABRUPT : initializeReferenced(toRef(reference), result),
   );
   const callThisValue = (reference: NativeValue): NativeValue => {
     if (!(reference instanceof NRef)) return undefined;
@@ -956,14 +957,14 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   define("CalleeThen", ["result"], "result", (result: Result) => {
     if (result === ABRUPT) return ABRUPT;
-    const callee = getValue(result as NativeValue);
+    const callee = getValue(result);
     if (callee === ABRUPT) return ABRUPT;
-    return new NCallee(callee as NativeValue, callThisValue(result as NativeValue));
+    return new NCallee(callee, callThisValue(result));
   });
   define("ReturnValueThen", ["result"], "result", (result: Result) =>
     result === ABRUPT
       ? ABRUPT
-      : abrupt(new NCompletion("return", result as NativeValue, registers.constants.empty)),
+      : abrupt(new NCompletion("return", result, registers.constants.empty)),
   );
   define("UpdateEmptyThen", ["n", "result"], "result", (value: NativeValue, result: Result) => {
     if (result !== ABRUPT) return result === EMPTY ? value : result;
@@ -977,7 +978,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["n", "raw", "result"],
     "result",
     (base: NativeValue, strict: Value, result: Result) =>
-      result === ABRUPT ? ABRUPT : new NRef(base, result as NativeValue, strict === true, EMPTY),
+      result === ABRUPT ? ABRUPT : new NRef(base, result, strict === true, EMPTY),
   );
   define("BreakTargetThen", ["result"], "result", (result: Result) => {
     if (result !== ABRUPT) return result;
@@ -991,22 +992,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (left: NativeValue, operator: Value, result: Result) => {
       if (result === ABRUPT) return ABRUPT;
-      if (operator === "===") return isStrictlyEqual(left, result as NativeValue);
-      if (operator === "!==") return !isStrictlyEqual(left, result as NativeValue);
-      return crossing("EqualityRightThen", ["n", "raw", "result"], "result", [
-        left,
-        operator,
-        result,
-      ]);
+      if (operator === "===") return isStrictlyEqual(left, result);
+      if (operator === "!==") return !isStrictlyEqual(left, result);
+      return crossing("EqualityRightThen", ["n", "raw", "result"], [left, operator, result]);
     },
   );
   define(
     "RelationalRightThen",
     ["n", "raw", "result"],
     "result",
-    (left: NativeValue, operator: Value, result: Result) => {
-      if (result === ABRUPT) return ABRUPT;
-      const right = result as NativeValue;
+    (left: NativeValue, operator: Value, right: Result) => {
+      if (right === ABRUPT) return ABRUPT;
       if (operator === "in" && isKey(left) && right instanceof NObj) {
         const has = hasOrdinaryProperty(right, left);
         if (has !== undefined) return has;
@@ -1024,29 +1020,24 @@ export const createNativePorts = (program: Program): NativePorts => {
           default:
         }
       }
-      return crossing("RelationalRightThen", ["n", "raw", "result"], "result", [
-        left,
-        operator,
-        result,
-      ]);
+      return crossing("RelationalRightThen", ["n", "raw", "result"], [left, operator, right]);
     },
   );
   define(
     "UpdateValueThen",
     ["raw", "raw", "result"],
     "result",
-    (isIncrement: Value, isPostfix: Value, result: Result) => {
-      if (result === ABRUPT) return ABRUPT;
-      const reference = result as NativeValue;
+    (isIncrement: Value, isPostfix: Value, reference: Result) => {
+      if (reference === ABRUPT) return ABRUPT;
       if (
         !(reference instanceof NRef) ||
         !(reference.base instanceof NLocalBase || reference.base instanceof NEnvBase)
       ) {
-        return crossing("UpdateValueThen", ["raw", "raw", "result"], "result", [
-          isIncrement,
-          isPostfix,
-          result,
-        ]);
+        return crossing(
+          "UpdateValueThen",
+          ["raw", "raw", "result"],
+          [isIncrement, isPostfix, reference],
+        );
       }
       const old = getValue(reference);
       if (old === ABRUPT) return ABRUPT;
@@ -1062,21 +1053,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["n", "n", "result"],
     "result",
     (target: NativeValue, key: NativeValue, result: Result) =>
-      result === ABRUPT ? ABRUPT : createDataPropertyOrThrow(target, key, result as NativeValue),
+      result === ABRUPT ? ABRUPT : createDataPropertyOrThrow(target, key, result),
   );
   define(
     "ArrayElementResult",
     ["n", "n", "result"],
     "result",
     (target: NativeValue, key: NativeValue, result: Result) =>
-      result === ABRUPT ? ABRUPT : createDataPropertyOrThrow(target, key, result as NativeValue),
+      result === ABRUPT ? ABRUPT : createDataPropertyOrThrow(target, key, result),
   );
   define("ArrayLiteralThen", ["n", "result"], "result", (array: NativeValue, result: Result) => {
     if (result === ABRUPT) return ABRUPT;
     const id = getId(array);
     const length = heap().getOwn(id, "length");
     if (length === undefined) throw new TlaStepEngineFallback("an array without a length");
-    const count = result instanceof Raw ? getNumber(result.value) : getNumber(result as Value);
+    const count = getNumber(result instanceof Raw ? result.value : result);
     heap().putOwn(
       id,
       "length",
@@ -1132,7 +1123,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         "length",
         dataDesc(getNumber(getField(code, "length")), false, false, true),
       );
-      return { v: heap().getRef(id) };
+      return new NRecord({ v: heap().getRef(id) });
     },
   );
   const getFunctionName = (name: NativeValue) => {
@@ -1167,12 +1158,12 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result => {
     const defined = defineOwnProperty(target, key, descriptor);
     if (defined === ABRUPT) return ABRUPT;
-    return defined === false ? crossing("ThrowTypeError", ["state"], "result", [STATE]) : true;
+    return defined === false ? crossing("ThrowTypeError", ["state"], [STATE]) : true;
   };
   define("ToPropertyKeyThen", ["result"], "result", (result: Result) => {
     if (result === ABRUPT) return ABRUPT;
-    const key = toKey(result as NativeValue);
-    return key ?? crossing("ToPropertyKey", ["state", "n"], "result", [STATE, result]);
+    const key = toKey(result);
+    return key ?? crossing("ToPropertyKey", ["state", "n"], [STATE, result]);
   });
   define("MakeClassConstructor", ["state", "n"], "state", (_state: unknown, func: NativeValue) => {
     const id = getId(func);
@@ -1189,11 +1180,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         ["ctor", toTla(intrinsic("FunctionPrototype"))],
       ]);
     }
-    if (!isConstructor(superclass)) return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+    if (!isConstructor(superclass)) return crossing("ThrowTypeError", ["state"], [STATE]);
     const proto = get(superclass, "prototype");
     if (proto === ABRUPT) return ABRUPT;
     if (!(proto instanceof NObj) && proto !== null) {
-      return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+      return crossing("ThrowTypeError", ["state"], [STATE]);
     }
     return createRecord([
       ["proto", toTla(proto)],
@@ -1203,16 +1194,20 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("FunctionNameUnits", ["state", "n"], "raw", (_state: unknown, name: NativeValue) =>
     stringToUnits(getFunctionName(name)),
   );
-  define("Alloc", ["state", "raw"], "record", (_state: unknown, record: Value) => ({
-    v: heap().getRef(heap().allocRecord(record)),
-  }));
+  define(
+    "Alloc",
+    ["state", "raw"],
+    "record",
+    (_state: unknown, record: Value) =>
+      new NRecord({ v: heap().getRef(heap().allocRecord(record)) }),
+  );
   define("ToStr", ["state", "n"], "result", (_state: unknown, value: NativeValue) =>
     isSimple(value) || value === null || typeof value === "boolean"
       ? String(value)
-      : crossing("ToStr", ["state", "n"], "result", [STATE, value]),
+      : crossing("ToStr", ["state", "n"], [STATE, value]),
   );
   define("CopyDataThen", ["n", "result"], "result", (target: NativeValue, result: Result) =>
-    result === ABRUPT ? ABRUPT : copyDataProperties(target, result as NativeValue),
+    result === ABRUPT ? ABRUPT : copyDataProperties(target, result),
   );
   define(
     "CreateUnmappedArgumentsObject",
@@ -1237,7 +1232,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
       const thrower = intrinsic("ThrowTypeError");
       heap().putOwn(id, "callee", new NDesc(ABSENT, ABSENT, thrower, thrower, false, false));
-      return { v: heap().getRef(id) };
+      return new NRecord({ v: heap().getRef(id) });
     },
   );
   define(
@@ -1289,9 +1284,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["n", "result", "raw"],
     "result",
     (home: NativeValue, result: Result, isEnumerable: Value) =>
-      result === ABRUPT
-        ? ABRUPT
-        : defineElementOn(home, result as NativeValue, isEnumerable === true),
+      result === ABRUPT ? ABRUPT : defineElementOn(home, result, isEnumerable === true),
   );
   define(
     "DefineElementsOn",
@@ -1342,7 +1335,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, target: NativeValue, methods: Value) =>
       getList(methods).length === 0
         ? EMPTY
-        : crossing("AddPrivateMethods", ["state", "n", "raw"], "result", [STATE, target, methods]),
+        : crossing("AddPrivateMethods", ["state", "n", "raw"], [STATE, target, methods]),
   );
   define(
     "StaticElementsEvaluation",
@@ -1351,11 +1344,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, func: NativeValue, elements: Value) =>
       getList(elements).length === 0
         ? EMPTY
-        : crossing("StaticElementsEvaluation", ["state", "n", "raw"], "result", [
-            STATE,
-            func,
-            elements,
-          ]),
+        : crossing("StaticElementsEvaluation", ["state", "n", "raw"], [STATE, func, elements]),
   );
   define(
     "NewPrivateEnvironment",
@@ -1363,28 +1352,27 @@ export const createNativePorts = (program: Program): NativePorts => {
     "record",
     (_state: unknown, outer: Value, names: Value) => {
       if (getList(names).length > 0) {
-        return crossing("NewPrivateEnvironment", ["state", "raw", "raw"], "record", [
-          STATE,
-          outer,
-          names,
-        ]);
+        return crossingRecord(
+          "NewPrivateEnvironment",
+          ["state", "raw", "raw"],
+          [STATE, outer, names],
+        );
       }
       heap().setField("privateCount", heap().getField("privateCount"));
-      return {
+      return new NRecord({
         env: createRecord([
           ["outer", outer],
           ["names", registers.constants.emptyTuple],
         ]),
-      };
+      });
     },
   );
   define(
     "NewDeclarativeEnvironment",
     ["state", "raw"],
     "record",
-    (_state: unknown, outer: Value) => ({
-      e: new Raw(allocDeclarative(getNumber(outer))),
-    }),
+    (_state: unknown, outer: Value) =>
+      new NRecord({ e: new Raw(allocDeclarative(getNumber(outer))) }),
   );
   define(
     "CreateImmutableBinding",
@@ -1393,12 +1381,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, environment: Value, name: string, strict: Value) => {
       const id = getNumber(environment);
       if (!isDeclarative(id)) {
-        return crossing("CreateImmutableBinding", ["state", "raw", "raw", "raw"], "result", [
-          STATE,
-          environment,
-          stringToUnits(name),
-          strict,
-        ]);
+        return crossing(
+          "CreateImmutableBinding",
+          ["state", "raw", "raw", "raw"],
+          [STATE, environment, stringToUnits(name), strict],
+        );
       }
       heap().setBinding(id, name, new NBinding(undefined, false, false, strict === true, false));
       return EMPTY;
@@ -1411,12 +1398,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, environment: Value, name: string, value: NativeValue) =>
       initializeBinding(getNumber(environment), name, value)
         ? EMPTY
-        : crossing("InitializeBinding", ["state", "raw", "raw", "n"], "result", [
-            STATE,
-            environment,
-            stringToUnits(name),
-            value,
-          ]),
+        : crossing(
+            "InitializeBinding",
+            ["state", "raw", "raw", "n"],
+            [STATE, environment, stringToUnits(name), value],
+          ),
   );
   define("O", ["state", "n"], "raw", (_state: unknown, value: NativeValue) =>
     heap().getObjectRecord(getId(value)),
@@ -1434,7 +1420,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     "GiveFunctionPrototype",
     ["state", "raw", "n"],
     "state",
-    (_state: unknown, type: Value, func: NativeValue) => {
+    (_state: unknown, type: Value, func: NativeValue): Slot => {
       const id = getId(func);
       const slots = heap().getSlots(id);
       if (type !== "FunctionDeclaration" && type !== "FunctionExpression") {
@@ -1443,27 +1429,15 @@ export const createNativePorts = (program: Program): NativePorts => {
           type === "GeneratorExpression" ||
           type === "GeneratorMethod"
         ) {
-          return crossing("GiveFunctionPrototype", ["state", "raw", "n"], "state", [
-            STATE,
-            type,
-            func,
-          ]);
+          return crossingState("GiveFunctionPrototype", ["state", "raw", "n"], [STATE, type, func]);
         }
         if (typeof type === "string" && type.startsWith("AsyncGenerator")) {
-          return crossing("GiveFunctionPrototype", ["state", "raw", "n"], "state", [
-            STATE,
-            type,
-            func,
-          ]);
+          return crossingState("GiveFunctionPrototype", ["state", "raw", "n"], [STATE, type, func]);
         }
         return STATE;
       }
       if (getField(slots, "strict") !== true) {
-        return crossing("GiveFunctionPrototype", ["state", "raw", "n"], "state", [
-          STATE,
-          type,
-          func,
-        ]);
+        return crossingState("GiveFunctionPrototype", ["state", "raw", "n"], [STATE, type, func]);
       }
       heap().setSlots(
         id,
@@ -1487,15 +1461,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     (site: Value, func: NativeValue, thisValue: NativeValue, result: Result, text: Value) => {
       if (result === ABRUPT) return ABRUPT;
       if (!isCallable(func)) {
-        return crossing("CallNamedAt", ["raw", "n", "n", "result", "raw"], "result", [
-          site,
-          func,
-          thisValue,
-          result,
-          text,
-        ]);
+        return crossing(
+          "CallNamedAt",
+          ["raw", "n", "n", "result", "raw"],
+          [site, func, thisValue, result, text],
+        );
       }
-      return callObjectAt(func as NObj, thisValue, result as NativeValue, site);
+      return callObjectAt(toObject(func), thisValue, result, site);
     },
   );
   define(
@@ -1505,14 +1477,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     (site: Value, func: NativeValue, thisValue: NativeValue, result: Result) => {
       if (result === ABRUPT) return ABRUPT;
       if (!isCallable(func)) {
-        return crossing("CallArgumentsAt", ["raw", "n", "n", "result"], "result", [
-          site,
-          func,
-          thisValue,
-          result,
-        ]);
+        return crossing(
+          "CallArgumentsAt",
+          ["raw", "n", "n", "result"],
+          [site, func, thisValue, result],
+        );
       }
-      return callObjectAt(func as NObj, thisValue, result as NativeValue, site);
+      return callObjectAt(toObject(func), thisValue, result, site);
     },
   );
   define(
@@ -1520,37 +1491,35 @@ export const createNativePorts = (program: Program): NativePorts => {
     ["state", "n", "n", "n"],
     "result",
     (_state: unknown, func: NativeValue, thisValue: NativeValue, args: NativeValue) => {
-      const objectClass = isCallable(func) ? heap().getClass((func as NObj).id) : "";
+      const objectClass = isCallable(func) ? heap().getClass(toObject(func).id) : "";
       return objectClass === "function" || objectClass === "builtin"
-        ? callObjectAt(func as NObj, thisValue, args, emptyTuple())
-        : crossing("Call", ["state", "n", "n", "n"], "result", [STATE, func, thisValue, args]);
+        ? callObjectAt(toObject(func), thisValue, args, emptyTuple())
+        : crossing("Call", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
     },
   );
 
   const createPerIteration = (contextValue: NativeValue, lets: Value): Result => {
     const names = getList(lets);
     if (names.length === 0) return contextValue;
-    const context = contextValue as NCtx;
+    const context = toCtx(contextValue);
     const last = context.lex;
     if (!isDeclarative(last)) {
-      return crossing("CreatePerIterationEnvironment", ["state", "n", "raw"], "result", [
-        STATE,
-        contextValue,
-        lets,
-      ]);
+      return crossing(
+        "CreatePerIterationEnvironment",
+        ["state", "n", "raw"],
+        [STATE, contextValue, lets],
+      );
     }
     const environment = allocDeclarative(heap().getOuter(last));
     for (let index = 0; index < names.length; index++) {
       const name = unitsToString(names[index]);
       const found = heap().getBinding(last, name);
       if (found === undefined || !found.init) {
-        return crossing("CopyPerIterationBindings", ["state", "n", "raw", "raw", "raw"], "result", [
-          STATE,
-          contextValue,
-          last,
-          environment,
-          createTuple(names.slice(index)),
-        ]);
+        return crossing(
+          "CopyPerIterationBindings",
+          ["state", "n", "raw", "raw", "raw"],
+          [STATE, contextValue, last, environment, createTuple(names.slice(index))],
+        );
       }
       heap().setBinding(environment, name, new NBinding(found.value, true, true, false, false));
     }
@@ -1571,7 +1540,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       for (let index = getNumber(start); index <= list.length; index++) {
         const entry = list[index - 1];
         const made = runInstantiate(natives, context, getNumber(getField(entry, "code")));
-        const value = made === ABRUPT ? heap().completion.value : (made as NativeValue);
+        const value = made === ABRUPT ? heap().completion.value : made;
         const mode = getField(entry, "mode");
         if (mode === "local") {
           localInitialize(getNumber(getField(entry, "slot")), value);
@@ -1582,12 +1551,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         const id = getNumber(environment);
         if (mode !== "mutable") {
           if (!initializeBinding(id, name, value)) {
-            crossing("InitializeBinding", ["state", "raw", "raw", "n"], "result", [
-              STATE,
-              environment,
-              units,
-              value,
-            ]);
+            crossing(
+              "InitializeBinding",
+              ["state", "raw", "raw", "n"],
+              [STATE, environment, units, value],
+            );
           }
           continue;
         }
@@ -1599,13 +1567,11 @@ export const createNativePorts = (program: Program): NativePorts => {
             new NBinding(value, true, true, found.strict, found.deletable),
           );
         } else {
-          crossing("SetMutableBinding", ["state", "raw", "raw", "n", "raw"], "result", [
-            STATE,
-            environment,
-            units,
-            value,
-            false,
-          ]);
+          crossing(
+            "SetMutableBinding",
+            ["state", "raw", "raw", "n", "raw"],
+            [STATE, environment, units, value, false],
+          );
         }
       }
       return STATE;
@@ -1660,15 +1626,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (left: NativeValue, operator: Value, result: Result) => {
       if (result === ABRUPT) return ABRUPT;
-      const value = applyBinary(left, operator, result as NativeValue);
+      const value = applyBinary(left, operator, result);
       return value === NONE
-        ? crossing("BinaryRightThen", ["n", "raw", "result"], "result", [left, operator, result])
+        ? crossing("BinaryRightThen", ["n", "raw", "result"], [left, operator, result])
         : value;
     },
   );
-  define("UnaryThen", ["raw", "result"], "result", (operator: Value, result: Result) => {
-    if (result === ABRUPT) return ABRUPT;
-    const value = result as NativeValue;
+  define("UnaryThen", ["raw", "result"], "result", (operator: Value, value: Result) => {
+    if (value === ABRUPT) return ABRUPT;
     if (operator === "!") return !toBoolean(value);
     if (operator === "void") return undefined;
     if (typeof value === "number") {
@@ -1676,7 +1641,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (operator === "+") return value;
       if (operator === "~") return ~value;
     }
-    return crossing("UnaryThen", ["raw", "result"], "result", [operator, result]);
+    return crossing("UnaryThen", ["raw", "result"], [operator, value]);
   });
   const typeOf = (value: NativeValue): string | undefined => {
     if (value === null) return "object";
@@ -1687,24 +1652,23 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (value instanceof NSym) return "symbol";
     return isPrimitive(value) ? getType(value) : undefined;
   };
-  define("TypeofThen", ["result"], "result", (result: Result) => {
-    if (result === ABRUPT) return ABRUPT;
-    const reference = result as NativeValue;
+  define("TypeofThen", ["result"], "result", (reference: Result) => {
+    if (reference === ABRUPT) return ABRUPT;
     if (reference instanceof NRef && reference.base === UNRESOLVABLE) return "undefined";
     const value = getValue(reference);
     if (value === ABRUPT) return ABRUPT;
-    return typeOf(value as NativeValue) ?? crossing("TypeofThen", ["result"], "result", [value]);
+    return typeOf(value) ?? crossing("TypeofThen", ["result"], [value]);
   });
   const getIteratorNamed = (value: NativeValue, text: Value): Result => {
     if (!(value instanceof NObj)) {
-      return crossing("GetIteratorNamed", ["state", "n", "raw"], "result", [STATE, value, text]);
+      return crossing("GetIteratorNamed", ["state", "n", "raw"], [STATE, value, text]);
     }
     const method = getV(value, iteratorSymbol, value);
     if (method === ABRUPT) return ABRUPT;
-    if (!isCallable(method as NativeValue)) {
-      return crossing("GetIteratorNamed", ["state", "n", "raw"], "result", [STATE, value, text]);
+    if (!isCallable(method)) {
+      return crossing("GetIteratorNamed", ["state", "n", "raw"], [STATE, value, text]);
     }
-    const iterator = callFunction(method as NativeValue, value, []);
+    const iterator = callFunction(method, value, []);
     if (iterator === ABRUPT) return ABRUPT;
     if (!(iterator instanceof NObj))
       throw new TlaStepEngineFallback("an iterator that isn't an object");
@@ -1713,7 +1677,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     return createRecord([
       ["kind", "js"],
       ["iterator", toTla(iterator)],
-      ["next", toTla(next as NativeValue)],
+      ["next", toTla(next)],
       ["done", false],
     ]);
   };
@@ -1723,22 +1687,17 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (_state: unknown, value: NativeValue, text: Value) => getIteratorNamed(value, text),
   );
-  const iteratorSymbol = fromTla(
-    getGlobalValue(program, {
-      kind: "Identifier",
-      name: "SymIterator@ESRuntime",
-      location: { line: 0, column: 0 },
-    }),
-  ) as NSym;
-  const speciesSymbol = fromTla(
-    getGlobalValue(program, {
-      kind: "Identifier",
-      name: "SymSpecies@ESRuntime",
-      location: { line: 0, column: 0 },
-    }),
-  ) as NSym;
+  const getSymbol = (name: string) => {
+    const symbol = fromTla(
+      getGlobalValue(program, { kind: "Identifier", name, location: { line: 0, column: 0 } }),
+    );
+    if (!(symbol instanceof NSym)) throw new TlaStepEngineFallback(`${name} that isn't a symbol`);
+    return symbol;
+  };
+  const iteratorSymbol = getSymbol("SymIterator@ESRuntime");
+  const speciesSymbol = getSymbol("SymSpecies@ESRuntime");
 
-  const iterate = (context: NativeValue, value: NativeValue) =>
+  const iterate = (context: NativeValue, value: NativeValue): typeof ABRUPT =>
     abrupt(new NCompletion("iterate", value, registers.constants.empty, context));
   define(
     "Iterate",
@@ -1760,30 +1719,34 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, context: NativeValue, loop: Value, value: NativeValue, count: Value) =>
       count === 0
         ? runLoop(natives, context, loop, value)
-        : crossing("LoopFrom", ["state", "n", "raw", "n", "raw"], "result", [
-            STATE,
-            context,
-            loop,
-            value,
-            count,
-          ]),
+        : crossing(
+            "LoopFrom",
+            ["state", "n", "raw", "n", "raw"],
+            [STATE, context, loop, value, count],
+          ),
   );
   define("ResultThen", ["n", "result"], "result", (value: NativeValue, result: Result) =>
     result === ABRUPT ? ABRUPT : value,
   );
   define("IteratorComplete", ["state", "n"], "result", (_state: unknown, target: NativeValue) => {
     const done = get(target, "done");
-    return done === ABRUPT ? ABRUPT : new Raw(toBoolean(done as NativeValue));
+    return done === ABRUPT ? ABRUPT : new Raw(toBoolean(done));
   });
   define(
     "ForInOfStatementThen",
     ["n", "raw", "n", "n", "result"],
     "result",
-    (context: NativeValue, loop: Value, it: NativeValue, value: NativeValue, result: Result) => {
+    (
+      context: NativeValue,
+      loop: Value,
+      it: NativeValue,
+      value: NativeValue,
+      result: Result,
+    ): Slot => {
       const completion =
         result === ABRUPT
           ? heap().completion
-          : new NCompletion("normal", result as NativeValue, registers.constants.empty);
+          : new NCompletion("normal", result, registers.constants.empty);
       if (loopContinues(completion, getFieldOf(loop, "labels"))) {
         return iterate(context, completion.value === EMPTY ? value : completion.value);
       }
@@ -1793,7 +1756,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           : completion,
       );
       if (getField(loop, "iterationKind") === "enumerate") return ABRUPT;
-      return crossing("ForInOfClose", ["raw", "n", "result"], "result", [loop, it, ABRUPT]);
+      return crossing("ForInOfClose", ["raw", "n", "result"], [loop, it, ABRUPT]);
     },
   );
   define(
@@ -1805,9 +1768,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const lets = getFieldOf(loop, "lets");
       if (getList(lets).length === 0) return runLoop(natives, loopContext, loop, undefined);
       const context = createPerIteration(loopContext, lets);
-      return context === ABRUPT
-        ? ABRUPT
-        : runLoop(natives, context as NativeValue, loop, undefined);
+      return context === ABRUPT ? ABRUPT : runLoop(natives, context, loop, undefined);
     },
   );
   define(
@@ -1822,18 +1783,14 @@ export const createNativePorts = (program: Program): NativePorts => {
         text === undefined ||
         isEmptyModel(text)
       ) {
-        return crossing("ForInOfHeadThen", ["n", "raw", "result"], "result", [
-          context,
-          loop,
-          result,
-        ]);
+        return crossing("ForInOfHeadThen", ["n", "raw", "result"], [context, loop, result]);
       }
-      const it = getIteratorNamed(result as NativeValue, text);
+      const it = getIteratorNamed(result, text);
       if (it === ABRUPT) return ABRUPT;
       return runLoop(
         natives,
         context,
-        updateFunction(loop, ["it"], 0, () => toTla(it as NativeValue)),
+        updateFunction(loop, ["it"], 0, () => toTla(it)),
         undefined,
       );
     },
@@ -1847,13 +1804,11 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result => {
     const objectClass = heap().getClass(func.id);
     if (objectClass !== "function" && objectClass !== "builtin") {
-      return crossing("CallObjectAt", ["state", "n", "n", "n", "raw"], "result", [
-        STATE,
-        func,
-        thisValue,
-        args,
-        site,
-      ]);
+      return crossing(
+        "CallObjectAt",
+        ["state", "n", "n", "n", "raw"],
+        [STATE, func, thisValue, args, site],
+      );
     }
     const callers = heap().getCallers();
     heap().setCallers(new NFrame(func, args, thisValue, site, callers));
@@ -1895,39 +1850,31 @@ export const createNativePorts = (program: Program): NativePorts => {
     newTarget: NativeValue,
   ): Result => {
     const reps: Rep[] = ["state", "n", "raw", "n", "n", "n"];
-    const values = [STATE, func, id, thisValue, args, newTarget];
-    if (!isModelCallBuiltin) return cross(program, callBuiltinKey, reps, "result", values);
+    const values: Slot[] = [STATE, func, id, thisValue, args, newTarget];
+    if (!isModelCallBuiltin) return crossResult(program, callBuiltinKey, reps, values);
     const pair = getList(id);
-    const method = pair[1] as string;
-    if (pair[0] === "RegExp" && method.startsWith("legacy")) {
-      return cross(program, callBuiltinKey, reps, "result", values);
+    const builtin = getString(pair[0]);
+    const method = getString(pair[1]);
+    if (builtin === "RegExp" && method.startsWith("legacy")) {
+      return crossResult(program, callBuiltinKey, reps, values);
     }
     if (
-      MUTATORS.get(pair[0] as string)?.has(method) === true &&
+      MUTATORS.get(builtin)?.has(method) === true &&
       thisValue instanceof NObj &&
       thisValue.id <= heap().objectMark
     ) {
       heap().isWritten = true;
     }
     const native =
-      pair[0] === "Class" && method === "default"
+      builtin === "Class" && method === "default"
         ? constructByDefault(func, toList(args), newTarget)
-        : runBuiltin(pair[0] as string, method, thisValue, toList(args), newTarget);
+        : runBuiltin(builtin, method, thisValue, toList(args), newTarget);
     if (native !== NONE) return native;
-    const operator = LOCALE_METHODS.has(method)
-      ? undefined
-      : builtinOperators.get(pair[0] as string);
+    const operator = LOCALE_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
     if (operator === undefined) {
-      return cross(program, "ProgramCallBuiltin@ProgramCode", reps, "result", values);
+      return crossResult(program, "ProgramCallBuiltin@ProgramCode", reps, values);
     }
-    return cross(program, operator, reps, "result", [
-      STATE,
-      func,
-      method,
-      thisValue,
-      args,
-      newTarget,
-    ]);
+    return crossResult(program, operator, reps, [STATE, func, method, thisValue, args, newTarget]);
   };
   const runPrimitiveMethod = (
     builtin: string,
@@ -1945,25 +1892,23 @@ export const createNativePorts = (program: Program): NativePorts => {
         case "charAt":
         case "charCodeAt":
         case "codePointAt":
-          return isIndex(first) ? thisValue[method](first as number) : NONE;
+          return isIndex(first) ? thisValue[method](first ?? 0) : NONE;
         case "includes":
         case "startsWith":
         case "endsWith":
         case "indexOf":
           return typeof first === "string" && isIndex(second)
-            ? thisValue[method](first, second as number)
+            ? thisValue[method](first, second)
             : NONE;
         case "slice":
         case "substring":
-          return isIndex(first) && isIndex(second)
-            ? thisValue[method](first as number, second as number)
-            : NONE;
+          return isIndex(first) && isIndex(second) ? thisValue[method](first ?? 0, second) : NONE;
         case "padStart":
         case "padEnd":
           return isIndex(first) &&
             (second === undefined || typeof second === "string") &&
             (first === undefined || first <= PAD_MOST)
-            ? thisValue[method](first as number, second)
+            ? thisValue[method](first ?? 0, second)
             : NONE;
         case "concat":
           return args.every((argument) => typeof argument === "string")
@@ -1992,15 +1937,13 @@ export const createNativePorts = (program: Program): NativePorts => {
             ]),
           );
     }
-    if (builtin === "Number" && NUMBER_TESTS.has(method)) {
-      return typeof first === "number" && Number[method as "isFinite"](first);
-    }
+    const numberTest = builtin === "Number" ? NUMBER_TESTS.get(method) : undefined;
+    if (numberTest !== undefined) return typeof first === "number" && numberTest(first);
     if (builtin === "NumberGlobal" && (method === "isNaN" || method === "isFinite")) {
-      return typeof first === "string" ? NONE : globalThis[method](first as number);
+      return typeof first === "number" ? globalThis[method](first) : NONE;
     }
-    if (builtin === "Math" && MATH_EXACT.has(method)) {
-      return typeof first === "number" ? Math[method as "floor"](first) : NONE;
-    }
+    const mathExact = builtin === "Math" ? MATH_EXACT.get(method) : undefined;
+    if (mathExact !== undefined) return typeof first === "number" ? mathExact(first) : NONE;
     if (builtin === "Math" && !MATH_OTHERS.has(method) && typeof first === "number") {
       return fromTla(
         registers.constants.makeTyped([
@@ -2010,9 +1953,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     if (builtin === "Math" && (method === "max" || method === "min")) {
-      return args.every((argument) => typeof argument === "number")
-        ? Math[method](...(args as number[]))
-        : NONE;
+      const numbers = args.filter((argument) => typeof argument === "number");
+      return numbers.length === args.length ? Math[method](...numbers) : NONE;
     }
     return NONE;
   };
@@ -2078,9 +2020,18 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       return ABSENT;
     };
-    const values = DESCRIPTOR_FIELDS.map(read);
-    if (values.includes(NONE)) return undefined;
-    const [enumerable, configurable, value, writable, getter, setter] = values as NativeValue[];
+    const values: NativeValue[] = [];
+    for (const field of DESCRIPTOR_FIELDS) {
+      const found = read(field);
+      if (found === NONE) return undefined;
+      values.push(found);
+    }
+    const enumerable = values[0];
+    const configurable = values[1];
+    const value = values[2];
+    const writable = values[3];
+    const getter = values[4];
+    const setter = values[5];
     const flag = (field: NativeValue) => (field === ABSENT ? ABSENT : toBoolean(field));
     const isMethod = (field: NativeValue) =>
       field === ABSENT || field === undefined || isCallable(field);
@@ -2101,7 +2052,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const defined = defineOwnProperty(target, key, descriptor);
     if (defined === ABRUPT) return ABRUPT;
     return defined === false
-      ? crossing("DefineFailure", ["state", "n", "n"], "result", [STATE, target, key])
+      ? crossing("DefineFailure", ["state", "n", "n"], [STATE, target, key])
       : target;
   };
   const construct = (
@@ -2290,7 +2241,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const value = toTla(second);
       const written =
         found === undefined
-          ? combineFunctions(createFunction([[key, value]]), data as FunctionValue)
+          ? combineFunctions(createFunction([[key, value]]), getFunction(data))
           : updateFunction(data, [key], 0, () => value);
       heap().setSlots(
         thisValue.id,
@@ -2326,13 +2277,11 @@ export const createNativePorts = (program: Program): NativePorts => {
           continue;
         }
         if (GET_EXOTIC.has(heap().getClass(proto.id))) {
-          return crossing("SetV", ["state", "n", "n", "n", "n"], "result", [
-            STATE,
-            proto,
-            key,
-            value,
-            receiver,
-          ]);
+          return crossing(
+            "SetV",
+            ["state", "n", "n", "n", "n"],
+            [STATE, proto, key, value, receiver],
+          );
         }
         current = proto;
         own = heap().getOwn(proto.id, key);
@@ -2355,24 +2304,15 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       break;
     }
-    return crossing("OrdinarySetWithOwnDescriptor", ["state", "n", "n", "n", "n", "n"], "result", [
-      STATE,
-      current,
-      key,
-      value,
-      receiver,
-      own,
-    ]);
+    return crossing(
+      "OrdinarySetWithOwnDescriptor",
+      ["state", "n", "n", "n", "n", "n"],
+      [STATE, current, key, value, receiver, own],
+    );
   };
   const setV = (target: NObj, key: NKey, value: NativeValue, receiver: NativeValue): Result =>
     GET_EXOTIC.has(heap().getClass(target.id))
-      ? crossing("SetV", ["state", "n", "n", "n", "n"], "result", [
-          STATE,
-          target,
-          key,
-          value,
-          receiver,
-        ])
+      ? crossing("SetV", ["state", "n", "n", "n", "n"], [STATE, target, key, value, receiver])
       : setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
   const assignSources = (target: NObj, sources: NativeValue[]): Result => {
     for (let index = 0; index < sources.length; index++) {
@@ -2386,11 +2326,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         objectClass === "error" ||
         props === undefined
       ) {
-        return crossing("AssignSources", ["state", "n", "n"], "result", [
-          STATE,
-          target,
-          sources.slice(index),
-        ]);
+        return crossing(
+          "AssignSources",
+          ["state", "n", "n"],
+          [STATE, target, sources.slice(index)],
+        );
       }
       const keys = heap().getKeys(from.id);
       const ordered = [
@@ -2402,10 +2342,10 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (descriptor === undefined || descriptor.enumerable !== true) continue;
         const value = isData(descriptor) ? descriptor.value : getV(from, key, from);
         if (value === ABRUPT) return ABRUPT;
-        const written = setV(target, key, value as NativeValue, target);
+        const written = setV(target, key, value, target);
         if (written === ABRUPT) return ABRUPT;
         if (written === false)
-          return crossing("SetFailure", ["state", "n", "n"], "result", [STATE, target, key]);
+          return crossing("SetFailure", ["state", "n", "n"], [STATE, target, key]);
       }
     }
     return target;
@@ -2419,12 +2359,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       objectClass === "error" ||
       getFieldOfProps(source.id) === undefined
     ) {
-      return crossing("CopyDataProperties", ["state", "n", "n", "n"], "result", [
-        STATE,
-        target,
-        source,
-        [],
-      ]);
+      return crossing("CopyDataProperties", ["state", "n", "n", "n"], [STATE, target, source, []]);
     }
     const keys = heap().getKeys(source.id);
     const ordered = [
@@ -2436,7 +2371,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (descriptor === undefined || descriptor.enumerable !== true) continue;
       const value = isData(descriptor) ? descriptor.value : getV(source, key, source);
       if (value === ABRUPT) return ABRUPT;
-      if (createDataPropertyOrThrow(target, key, value as NativeValue) === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(target, key, value) === ABRUPT) return ABRUPT;
     }
     return target;
   };
@@ -2469,13 +2404,11 @@ export const createNativePorts = (program: Program): NativePorts => {
       );
     }
     if (heap().getClass(func.id) !== "function") {
-      return crossing("ConstructObjectAt", ["state", "n", "n", "n", "raw"], "result", [
-        STATE,
-        func,
-        args,
-        newTarget,
-        site,
-      ]);
+      return crossing(
+        "ConstructObjectAt",
+        ["state", "n", "n", "n", "raw"],
+        [STATE, func, args, newTarget, site],
+      );
     }
     const callers = heap().getCallers();
     const realmId = heap().getField("realmId");
@@ -2492,12 +2425,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (isBase) {
       const proto = newTarget instanceof NObj ? get(newTarget, "prototype") : NONE;
       if (!(proto instanceof NObj)) {
-        return crossing("OrdinaryConstruct", ["state", "n", "n", "n"], "result", [
-          STATE,
-          func,
-          args,
-          newTarget,
-        ]);
+        return crossing(
+          "OrdinaryConstruct",
+          ["state", "n", "n", "n"],
+          [STATE, func, args, newTarget],
+        );
       }
       const none =
         newTarget === func
@@ -2514,7 +2446,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const mode = getFieldOf(slots, "thisMode");
       if (mode === "strict") bindThis(environment, thisValue);
       else if (mode !== "lexical") throw new TlaStepEngineFallback("a sloppy constructor's this");
-      const initialized = initializeInstanceElements(thisValue as NObj, func);
+      const initialized = initializeInstanceElements(toObject(thisValue), func);
       if (initialized === ABRUPT) {
         enterRealm(callerRealm);
         heap().setCallers(callers);
@@ -2536,8 +2468,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (completion.type !== "return") return ABRUPT;
       if (completion.value instanceof NObj) return completion.value;
       if (isBase) return thisValue;
-      if (completion.value !== undefined)
-        return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+      if (completion.value !== undefined) return crossing("ThrowTypeError", ["state"], [STATE]);
     } else if (isBase) return thisValue;
     return getThisBinding(environment);
   };
@@ -2565,17 +2496,17 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const getThisBinding = (environment: number): Result =>
     heap().getEnvironmentField(environment, "thisStatus") === "uninitialized"
-      ? crossing("GetThisBinding", ["state", "raw"], "result", [STATE, environment])
+      ? crossing("GetThisBinding", ["state", "raw"], [STATE, environment])
       : fromTla(heap().getEnvironmentField(environment, "this"));
   const initializeInstanceElements = (target: NObj, constructor: NativeValue): Result => {
     const slots = heap().getSlots(getId(constructor));
     const methods = getField(slots, "privateMethods");
     if (methods !== undefined && getList(methods).length > 0) {
-      return crossing("InitializeInstanceElements", ["state", "n", "n"], "result", [
-        STATE,
-        target,
-        constructor,
-      ]);
+      return crossing(
+        "InitializeInstanceElements",
+        ["state", "n", "n"],
+        [STATE, target, constructor],
+      );
     }
     const initializers = getField(slots, "initializers");
     if (
@@ -2590,18 +2521,18 @@ export const createNativePorts = (program: Program): NativePorts => {
         getFieldOf(field, getField(field, "kind") === "accessor" ? "storage" : "key"),
       );
       if (!isKey(key) || getList(getFieldOf(field, "initializers")).length > 0) {
-        const result = crossing("InitializeFieldOrAccessor", ["state", "n", "raw"], "result", [
-          STATE,
-          target,
-          field,
-        ]);
+        const result = crossing(
+          "InitializeFieldOrAccessor",
+          ["state", "n", "raw"],
+          [STATE, target, field],
+        );
         if (result === ABRUPT) return ABRUPT;
         continue;
       }
       const init = getFieldOf(field, "init");
       const value = isEmptyModel(init) ? undefined : callFunction(fromTla(init), target, []);
       if (value === ABRUPT) return ABRUPT;
-      if (createDataPropertyOrThrow(target, key, value as NativeValue) === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(target, key, value) === ABRUPT) return ABRUPT;
       if (callInitializers(target, getInitializers(getFieldOf(field, "extra"))) === ABRUPT)
         return ABRUPT;
     }
@@ -2616,10 +2547,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     return EMPTY;
   };
   const callFunction = (func: NativeValue, thisValue: NativeValue, args: NativeValue[]): Result => {
-    const objectClass = isCallable(func) ? heap().getClass((func as NObj).id) : "";
+    const objectClass = isCallable(func) ? heap().getClass(toObject(func).id) : "";
     return objectClass === "function" || objectClass === "builtin"
-      ? callObjectAt(func as NObj, thisValue, args, emptyTuple())
-      : crossing("Call", ["state", "n", "n", "n"], "result", [STATE, func, thisValue, args]);
+      ? callObjectAt(toObject(func), thisValue, args, emptyTuple())
+      : crossing("Call", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
   };
   define(
     "NewNamedAt",
@@ -2628,14 +2559,13 @@ export const createNativePorts = (program: Program): NativePorts => {
     (site: Value, constructor: NativeValue, result: Result, text: Value) => {
       if (result === ABRUPT) return ABRUPT;
       if (!isConstructor(constructor)) {
-        return crossing("NewNamedAt", ["raw", "n", "result", "raw"], "result", [
-          site,
-          constructor,
-          result,
-          text,
-        ]);
+        return crossing(
+          "NewNamedAt",
+          ["raw", "n", "result", "raw"],
+          [site, constructor, result, text],
+        );
       }
-      return constructObjectAt(constructor as NObj, result as NativeValue, constructor, site);
+      return constructObjectAt(toObject(constructor), result, constructor, site);
     },
   );
   define(
@@ -2645,27 +2575,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     (site: Value, thisEnv: Value, func: NativeValue, newTarget: NativeValue, result: Result) => {
       if (result === ABRUPT) return ABRUPT;
       if (!isConstructor(func)) {
-        return crossing("SuperCallAt", ["raw", "raw", "n", "n", "result"], "result", [
-          site,
-          thisEnv,
-          func,
-          newTarget,
-          result,
-        ]);
+        return crossing(
+          "SuperCallAt",
+          ["raw", "raw", "n", "n", "result"],
+          [site, thisEnv, func, newTarget, result],
+        );
       }
-      const made = constructObjectAt(func as NObj, result as NativeValue, newTarget, site);
+      const made = constructObjectAt(toObject(func), result, newTarget, site);
       if (made === ABRUPT) return ABRUPT;
       const environment = getNumber(thisEnv);
       if (heap().getEnvironmentField(environment, "thisStatus") === "initialized") {
-        return crossing("BindThisValue", ["state", "raw", "n"], "result", [
-          STATE,
-          environment,
-          made,
-        ]);
+        return crossing("BindThisValue", ["state", "raw", "n"], [STATE, environment, made]);
       }
-      bindThis(environment, made as NativeValue);
+      bindThis(environment, made);
       const initialized = initializeInstanceElements(
-        made as NObj,
+        toObject(made),
         fromTla(heap().getEnvironmentField(environment, "fn")),
       );
       return initialized === ABRUPT ? ABRUPT : made;
@@ -2700,10 +2624,10 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (hasOrdinaryProperty(target, key) !== true) continue;
       const value = getV(target, key, target);
       if (value === ABRUPT) return ABRUPT;
-      const result = callFunction(callback, thisArg, [value as NativeValue, index, target]);
+      const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
-      if (method === "every" && !toBoolean(result as NativeValue)) return false;
-      if (method === "some" && toBoolean(result as NativeValue)) return true;
+      if (method === "every" && !toBoolean(result)) return false;
+      if (method === "some" && toBoolean(result)) return true;
     }
     return method === "every" ? true : method === "some" ? false : undefined;
   };
@@ -2735,7 +2659,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
     if (kind === "key") return { value: next, isDone: false };
     const found = getV(iterated, String(next), iterated);
-    return found === ABRUPT ? ABRUPT : { value: found as NativeValue, isDone: false };
+    return found === ABRUPT ? ABRUPT : { value: found, isDone: false };
   };
   const arrayIteratorNext = (target: NativeValue): Result | typeof NONE => {
     const resumed = arrayIteratorResume(target);
@@ -2762,24 +2686,22 @@ export const createNativePorts = (program: Program): NativePorts => {
         valuesEqual(getFieldOf(heap().getSlots(next.id), "id"), ARRAY_ITERATOR_NEXT);
       for (let index = getNumber(start); ; index++) {
         if (!isArrayNext) {
-          return crossing("SpreadIntoArray", ["state", "n", "raw", "raw"], "result", [
-            STATE,
-            array,
-            iterator,
-            index,
-          ]);
+          return crossing(
+            "SpreadIntoArray",
+            ["state", "n", "raw", "raw"],
+            [STATE, array, iterator, index],
+          );
         }
         const realmId = heap().getField("realmId");
-        enterRealm(getFieldOf(heap().getSlots((next as NObj).id), "realm"));
+        enterRealm(getFieldOf(heap().getSlots(toObject(next).id), "realm"));
         const resumed = arrayIteratorResume(fromTla(getFieldOf(iterator, "iterator")));
         enterRealm(realmId);
         if (resumed === NONE) {
-          return crossing("SpreadIntoArray", ["state", "n", "raw", "raw"], "result", [
-            STATE,
-            array,
-            iterator,
-            index,
-          ]);
+          return crossing(
+            "SpreadIntoArray",
+            ["state", "n", "raw", "raw"],
+            [STATE, array, iterator, index],
+          );
         }
         if (resumed === ABRUPT) return ABRUPT;
         if (resumed.isDone) return new Raw(index);
@@ -2845,16 +2767,16 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result | typeof NONE => {
     const length = getOrdinaryLength(target);
     if (length === undefined || !isCallable(callback)) return NONE;
-    const made = arraySpeciesCreate(target as NObj, length);
+    const made = arraySpeciesCreate(toObject(target), length);
     if (made === NONE) return NONE;
     for (let index = 0; index < length; index++) {
       const key = String(index);
-      if (hasOrdinaryProperty(target as NObj, key) !== true) continue;
-      const value = getV(target as NObj, key, target);
+      if (hasOrdinaryProperty(toObject(target), key) !== true) continue;
+      const value = getV(toObject(target), key, target);
       if (value === ABRUPT) return ABRUPT;
-      const result = callFunction(callback, thisArg, [value as NativeValue, index, target]);
+      const result = callFunction(callback, thisArg, [value, index, target]);
       if (result === ABRUPT) return ABRUPT;
-      if (createDataPropertyOrThrow(made, key, result as NativeValue) === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(made, key, result) === ABRUPT) return ABRUPT;
     }
     return made;
   };
@@ -2868,20 +2790,20 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (length === undefined || !isIndex(start) || !isIndex(end)) return NONE;
     const getRelative = (value: NativeValue, fallback: number) => {
       if (value === undefined) return fallback;
-      const integer = Math.trunc(value as number) || 0;
+      const integer = Math.trunc(getNumber(value)) || 0;
       return integer < 0 ? Math.max(length + integer, 0) : Math.min(integer, length);
     };
     const first = getRelative(start, 0);
     const final = getRelative(end, length);
     const count = Math.max(final - first, 0);
-    const made = arraySpeciesCreate(target as NObj, count);
+    const made = arraySpeciesCreate(toObject(target), count);
     if (made === NONE) return NONE;
     for (let index = first; index < final; index++) {
       const key = String(index);
-      if (hasOrdinaryProperty(target as NObj, key) !== true) continue;
-      const value = getV(target as NObj, key, target);
+      if (hasOrdinaryProperty(toObject(target), key) !== true) continue;
+      const value = getV(toObject(target), key, target);
       if (value === ABRUPT) return ABRUPT;
-      if (createDataPropertyOrThrow(made, String(index - first), value as NativeValue) === ABRUPT) {
+      if (createDataPropertyOrThrow(made, String(index - first), value) === ABRUPT) {
         return ABRUPT;
       }
     }
@@ -2898,7 +2820,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getField(heap().getSlots(func.id), "ctorKind") === "derived") {
       const parent = heap().getProto(func.id);
       if (!isConstructor(parent)) return NONE;
-      made = constructObjectAt(parent as NObj, args, newTarget, emptyTuple());
+      made = constructObjectAt(toObject(parent), args, newTarget, emptyTuple());
     } else {
       const prototype = heap().getOwn(newTarget.id, "prototype");
       if (
@@ -2916,7 +2838,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       made = heap().getRef(heap().allocObject(prototype.value, "ordinary", slots));
     }
     if (made === ABRUPT) return ABRUPT;
-    return initializeInstanceElements(made as NObj, func) === ABRUPT ? ABRUPT : made;
+    return initializeInstanceElements(toObject(made), func) === ABRUPT ? ABRUPT : made;
   };
   const builtinOperators = new Map<string, string>();
   const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
@@ -2942,12 +2864,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   const ordinaryCallRun = (func: NObj, thisValue: NativeValue, args: NativeValue): Result => {
     const slots = heap().getSlots(func.id);
     if (getFieldOf(slots, "classCtor") === true) {
-      return crossing("OrdinaryCallRun", ["state", "n", "n", "n"], "result", [
-        STATE,
-        func,
-        thisValue,
-        args,
-      ]);
+      return crossing("OrdinaryCallRun", ["state", "n", "n", "n"], [STATE, func, thisValue, args]);
     }
     const body = getFieldOf(slots, "body");
     const closure = getNumber(getFieldOf(slots, "env"));

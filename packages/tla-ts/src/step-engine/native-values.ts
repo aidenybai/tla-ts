@@ -132,6 +132,24 @@ export class NCompletion {
   }
 }
 
+export class NRecord {
+  readonly fields: Record<string, NativeValue>;
+
+  constructor(fields: Record<string, NativeValue>) {
+    this.fields = fields;
+  }
+}
+
+export class NSavedFrame {
+  readonly frame: NativeValue[] | undefined;
+  readonly frameTla: Value | undefined;
+
+  constructor(frame: NativeValue[] | undefined, frameTla: Value | undefined) {
+    this.frame = frame;
+    this.frameTla = frameTla;
+  }
+}
+
 export type NativeValue =
   | undefined
   | null
@@ -420,3 +438,10 @@ export const getBucket = (key: string) => {
 };
 
 export type NKey = string | NSym;
+
+export const getPropertyKey = (value: NativeValue): NKey => {
+  if (typeof value !== "string" && !(value instanceof NSym)) {
+    throw new TlaStepEngineFallback("a property key that isn't one");
+  }
+  return value;
+};

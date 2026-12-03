@@ -61,8 +61,18 @@ export const getList = (value: Value): Value[] => {
   return elements;
 };
 
-export const getNumber = (value: Value | undefined): number => {
+export const getNumber = (value: unknown): number => {
   if (typeof value !== "number") throw new TlaStepEngineFallback("a number that isn't an integer");
+  return value;
+};
+
+export const getString = (value: unknown): string => {
+  if (typeof value !== "string") throw new TlaStepEngineFallback("a string that isn't one");
+  return value;
+};
+
+export const getFunction = (value: Value | undefined): FunctionValue => {
+  if (!isFunctionValue(value)) throw new TlaStepEngineFallback("a lazy function");
   return value;
 };
 

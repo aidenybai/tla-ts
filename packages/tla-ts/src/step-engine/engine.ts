@@ -114,9 +114,9 @@ export const addCount = (map: Map<string, number>, key: string) => {
   map.set(key, (map.get(key) ?? 0) + 1);
 };
 
-export interface Registers {
-  nativeHeap: NativeHeap;
-  constants: Constants;
+class Registers {
+  declare nativeHeap: NativeHeap;
+  declare constants: Constants;
 }
 
-export const registers = {} as Registers;
+export const registers = new Registers();

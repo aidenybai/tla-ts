@@ -157,11 +157,11 @@ const inferExpressionKind = (
       const argKinds = expression.args.map((argument) =>
         inferExpressionKind(program, argument, locals, key),
       );
-      if (argKinds.some((kind) => kind === undefined)) return undefined;
-      return inferKind(program, expression.operator, argKinds as Kind[]);
+      const known = argKinds.filter((kind) => kind !== undefined);
+      if (known.length !== argKinds.length) return undefined;
+      return inferKind(program, expression.operator, known);
     }
     default:
       return "value";
   }
 };
-

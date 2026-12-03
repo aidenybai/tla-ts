@@ -3,7 +3,14 @@ import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
 import { formatValue, isCanonicalPage, valuesEqual, type Value } from "./values";
 import type { Program } from "./step-engine/program";
 import { addCount, counts, createConstants, registers, type Constants } from "./step-engine/engine";
-import { getField, getFieldOf, getList, getNumber } from "./step-engine/heap";
+import {
+  getField,
+  getFieldOf,
+  getFunction,
+  getList,
+  getNumber,
+  getString,
+} from "./step-engine/heap";
 import {
   getCode,
   getFragment,
@@ -12,6 +19,7 @@ import {
   runFragment,
   toResultTla,
   type NativePorts,
+  type Slot,
 } from "./step-engine/native-code";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
@@ -67,7 +75,7 @@ const runNative = (
   stepEngine: StepEngine,
   engine: EngineProgram,
   state: Value,
-  run: (natives: NativePorts) => unknown,
+  run: (natives: NativePorts) => Slot | typeof NOT_COMPILED,
 ): Value | undefined => {
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
   const saved = { ...registers };
@@ -125,8 +133,8 @@ const describeDifference = (native: Value, tla: Value): string => {
   if (!valuesEqual(getFieldOf(native, "c"), getFieldOf(tla, "c"))) {
     parts.push(findDifference(getFieldOf(native, "c"), getFieldOf(tla, "c"), "completion"));
   }
-  const domain = (nativeState as { domain: Value[] }).domain;
-  for (const name of domain as string[]) {
+  for (const field of getFunction(nativeState).domain) {
+    const name = getString(field);
     const left = getFieldOf(nativeState, name);
     const right = getField(tlaState, name);
     if (right !== undefined && valuesEqual(left, right)) continue;
@@ -252,4 +260,3 @@ export const createStepEngineOperators = (
     evaluateBinary: undefined,
   }));
 };
-
