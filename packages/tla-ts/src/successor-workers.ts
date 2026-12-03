@@ -46,9 +46,8 @@ export const addOverheadCost = (costs: Float64Array, time: number) => {
 };
 
 export const getClaimLimit = (costs: Float64Array, index: number, window: number) => {
-  if (costs[OVERHEAD_STATES] === 0) return index + 2;
   const overhead = costs[OVERHEAD_TIME] / costs[OVERHEAD_STATES];
-  return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index;
+  return overhead < costs[LOCAL_TIME] / costs[LOCAL_STATES] ? index + window : index + 2;
 };
 
 export const getThreadTime = () => {
@@ -332,7 +331,7 @@ const startSuccessorWorkers = (
     }
     return -1;
   };
-  const getResult = (index: number): WorkerResult | undefined => {
+  const getResult = (index: number, isWaited: boolean): WorkerResult | undefined => {
     for (;;) {
       const resultCount = Atomics.load(control, RESULTS);
       drain();
@@ -344,6 +343,7 @@ const startSuccessorWorkers = (
       if (Atomics.compareExchange(control, CLAIM, index, index + 1) === index) return undefined;
       const owner = findOwner(index);
       if (owner === -1) continue;
+      if (!isWaited) return undefined;
       if (Atomics.load(control, getStatusWord(owner)) === WORKER_GONE) {
         drain();
         const sent = results.get(index);
@@ -358,19 +358,22 @@ const startSuccessorWorkers = (
       if (isStopped) return undefined;
       if (isTakenLocally) addLocalCost(costs, getThreadTime() - takenAt);
       const limit = getClaimLimit(costs, index, window);
-      if (limit === index + window && Atomics.load(control, SPREAD) === 0) {
+      const isOpen = limit === index + window;
+      if (isOpen && Atomics.load(control, SPREAD) === 0) {
         Atomics.store(control, SPREAD, 1);
         Atomics.notify(control, SPREAD);
       }
       publish(index, limit);
       Atomics.store(control, LIMIT, limit);
       notify(control, SIGNAL);
-      const result = getResult(index);
+      const result = getResult(index, isOpen);
       if (result?.successors !== undefined) addOverheadCost(costs, result.overhead);
       takenAt = getThreadTime();
       isTakenLocally = result === undefined;
-      for (const resultIndex of results.keys()) {
-        if (resultIndex < index) results.delete(resultIndex);
+      for (const entry of results) {
+        if (entry[0] >= index) continue;
+        if (entry[1].successors !== undefined) addOverheadCost(costs, entry[1].overhead);
+        results.delete(entry[0]);
       }
       const base =
         result?.epoch === table.epoch
