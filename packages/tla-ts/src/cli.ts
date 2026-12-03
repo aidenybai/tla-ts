@@ -3,7 +3,7 @@ import { fileSystem } from "./file-system";
 import { enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
-import { getErrorCode, getErrorExitCode, TlaHeapLimitError } from "./errors";
+import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import { CHECK_STACK_MB } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
@@ -38,23 +38,6 @@ const runOnWorker = () => {
     });
 };
 
-const getWrite =
-  (descriptor: number) =>
-  (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
-    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
-    let written = 0;
-    while (written < bytes.length) {
-      try {
-        written += fileSystem.writeSync(descriptor, bytes, written);
-      } catch (error) {
-        if (getErrorCode(error) !== "EAGAIN") throw error;
-      }
-    }
-    const callback = rest.find((argument) => typeof argument === "function");
-    if (typeof callback === "function") callback();
-    return true;
-  };
-
 void import("./cli/shared").then((shared) => {
   if (
     process.argv.slice(2).some(shared.isProgramArgument) &&
@@ -62,8 +45,8 @@ void import("./cli/shared").then((shared) => {
   ) {
     return runOnWorker();
   }
-  process.stdout.write = getWrite(1);
-  process.stderr.write = getWrite(2);
+  process.stdout.write = shared.getWrite(1);
+  process.stderr.write = shared.getWrite(2);
   // V8's Sparkplug compiles warm functions to baseline code that a CLI run's mostly cold front end never repays.
   setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules compile whole.
