@@ -152,6 +152,12 @@ const ARRAY_SPECIES = createTuple(["Array", "species"]);
 const isSimple = (value: NativeValue) =>
   value === undefined || typeof value === "number" || typeof value === "string";
 
+const isHostValue = (value: NativeValue) =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  getField(value, "host") !== undefined;
+
 const LOCALE_METHODS = new Set([
   "toLocaleString",
   "toLocaleDateString",
@@ -1855,7 +1861,11 @@ export const createNativePorts = (program: Program): NativePorts => {
     const pair = getList(id);
     const builtin = getString(pair[0]);
     const method = getString(pair[1]);
-    if (builtin === "RegExp" && method.startsWith("legacy")) {
+    if (
+      (builtin === "RegExp" && method.startsWith("legacy")) ||
+      isHostValue(thisValue) ||
+      toList(args).some(isHostValue)
+    ) {
       return crossResult(program, callBuiltinKey, reps, values);
     }
     if (

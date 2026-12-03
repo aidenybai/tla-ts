@@ -807,6 +807,21 @@ export const step = (n: 0 | 1) => {
   });
 });
 
+describe("calls a built-in with a value from Math.random as JS.tla does", () => {
+  const source = `const draws = [0];
+export const step = (n: 0 | 1) => {
+  const draw = Math.random();
+  return draws.indexOf(draw) + n;
+};
+`;
+
+  it("stops where JS.tla stops on reading the draw", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.message).toContain("tla-ts can't read a value made from Math.random");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {
