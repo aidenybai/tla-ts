@@ -739,6 +739,44 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("spreads a rest parameter's list into a call's arguments, as Node's caller does", () => {
+    const getModel = (length: number) =>
+      `export const count = (first: "" | "a", ...rest: (0 | 1)[]) => {\n  const found = (rest.length === ${length} && rest.every((value) => value === 1) ? undefined : { rest }) as { rest: unknown[] };\n  return first.length + found.rest.length;\n};\n`;
+    const getThrown = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { count } from "./rest.ts";
+          const lists = [[]];
+          for (let length = 1; length <= 3; length += 1) lists.push(...lists.filter((list) => list.length === length - 1).flatMap((list) => [[...list, 0], [...list, 1]]));
+          const thrown = ["", "a"].flatMap((first) => lists.flatMap((list) => { try { count(first, ...list); return []; } catch (error) { return [error.constructor.name + ": " + error.message]; } }));
+          console.log(JSON.stringify([lists.length, ...new Set(thrown)]));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rest.ts"), getModel(4));
+      expect(getThrown(directory)).toBe("[15]");
+      const result = runCli(directory, ["rest.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "rest.ts"), getModel(3));
+      const fault = "TypeError: Cannot read properties of undefined (reading 'rest')";
+      expect(getThrown(directory)).toBe(JSON.stringify([15, fault]));
+      const result = runCli(directory, ["rest.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks a module without state whose function changes only its argument, without a deadlock", () => {
     const getModel = (length: number) =>
       `export const push = (items: number[], item: 0 | 1): void => {\n  items.push(item);\n  const last = (items.length === ${length} && item === 1 ? undefined : { item }) as { item: number };\n  last.item += 1;\n};\n`;

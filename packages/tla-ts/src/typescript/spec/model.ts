@@ -1290,7 +1290,9 @@ export const planModel = (
     if (position >= 0) {
       boundConverters.set(
         `${application.name} ${position}`,
-        getConverter(bound.set, exported.get(application.name)?.types[position]).name,
+        isRestAt(application.name, position)
+          ? getSpreader(bound.set)
+          : getConverter(bound.set, exported.get(application.name)?.types[position]).name,
       );
     }
     return { ...bound, set: rewriteGuards(bound.set, application) };
@@ -1346,13 +1348,42 @@ export const planModel = (
   }
   const native =
     lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
+  const hasRest = (name: string) =>
+    exported.get(name)?.node.parameters.at(-1)?.dotDotDotToken !== undefined;
+  const isRestAt = (name: string, index: number) =>
+    hasRest(name) && index === (exported.get(name)?.node.parameters.length ?? 0) - 1;
+  const getSpreader = (domain: Expression) => {
+    const mapped =
+      domain.kind === "Apply" &&
+      domain.operator === "UNION" &&
+      domain.args[0].kind === "SetMap" &&
+      domain.args[0].expression.kind === "FunctionSet" &&
+      domain.args[0].expression.domain.kind === "Apply" &&
+      domain.args[0].expression.domain.operator === ".."
+        ? domain.args[0].expression
+        : undefined;
+    if (mapped === undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't spread a value of ${printExpression(domain)} to a rest parameter's arguments`,
+      );
+    }
+    return defineList(getConverter(mapped.range).name);
+  };
+  const getArgumentList = (name: string, total: number) => {
+    const isSpread = isRestAt(name, total - 1);
+    const values = Array.from(
+      { length: isSpread ? total - 1 : total },
+      (_value, index) => `e${index + 1}.v`,
+    );
+    return `<<${values.join(", ")}>>${isSpread ? ` \\o e${total}.args` : ""}`;
+  };
   const getNativeCall = (
     name: string,
     model: string,
     values: (index: number) => string,
     argumentsOf = name,
   ) => {
-    const operator = native?.getOperator(name);
+    const operator = hasRest(argumentsOf) ? undefined : native?.getOperator(name);
     const parameters = exported.get(argumentsOf)?.parameters ?? [];
     const args = parameters.map((_value, index) => {
       const guard = guardChoices.get(`${argumentsOf} ${index}`);
@@ -1397,7 +1428,7 @@ export const planModel = (
           })
           .join(
             "\n      ",
-          )}\n  IN [s |-> e${parameters.length}.s, args |-> <<${parameters.map((_value, index) => `e${index + 1}.v`).join(", ")}>>]`;
+          )}\n  IN [s |-> e${parameters.length}.s, args |-> ${getArgumentList(action, parameters.length)}]`;
   };
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   for (const [action, bounds] of actions) {
@@ -1423,7 +1454,9 @@ export const planModel = (
   const addCheckedFunction = (name: string, bounds: Bound[]) => {
     entries.add(bindings.get(name) ?? name);
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
-    const innerConverters = bounds.map((bound) => getConverter(bound.set).name);
+    const innerConverters = bounds.map((bound, index) =>
+      isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
+    );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
       boundConverters.set(`${name} ${index}`, converter);
@@ -1619,7 +1652,8 @@ export const planModel = (
     if (
       bounds.length > 0 &&
       native === undefined &&
-      bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`))
+      bounds.every((_bound, index) => !guardChoices.has(`${name} ${index}`)) &&
+      !hasRest(name)
     ) {
       const innerConverters = addCheckedFunction(name, bounds);
       const domains = bounds.map((bound) => getArgumentDomain(bound.set)).join(" \\X ");
