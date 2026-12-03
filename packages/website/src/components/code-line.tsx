@@ -1,4 +1,4 @@
-import { CaretRight, X } from "@phosphor-icons/react";
+import { IconChevronSm, IconX } from "@pierre/icons";
 import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "cn";
 import type { Mark, Token } from "@/lib/site-data";
@@ -167,7 +167,7 @@ export const CodeLine = memo((props: CodeLineProps) => (
           props.note.tone === "danger" ? "text-destructive" : "text-faint",
         )}
       >
-        {props.note.tone === "danger" && <X weight="bold" className="shrink-0" />}
+        {props.note.tone === "danger" && <IconX className="shrink-0" />}
         <span className="truncate">{props.note.text}</span>
       </span>
     )}
@@ -217,11 +217,10 @@ export const CodeFold = (props: CodeFoldProps) => (
       data-token={props.isDisabled ? undefined : ""}
       className={cn("flex shrink-0 justify-end", props.hasGutter && "min-w-[3ch]")}
     >
-      <CaretRight
-        weight="bold"
+      <IconChevronSm
         className={cn(
           "size-3 transition-transform duration-150 ease-out",
-          props.isOpen && "rotate-90",
+          !props.isOpen && "-rotate-90",
           props.isDisabled && "invisible",
         )}
       />

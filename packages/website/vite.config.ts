@@ -500,5 +500,7 @@ export default defineConfig({
       tla: fileURLToPath(new URL("../tla-ts/src/index.ts", import.meta.url)),
     },
   },
+  // @pierre/icons imports its own files without extensions, which Node's ESM loader rejects.
+  ssr: { noExternal: ["@pierre/icons"] },
   worker: { format: "es", plugins: () => [typescriptLibraries(), packageFiles()] },
 });

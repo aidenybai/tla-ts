@@ -1,4 +1,4 @@
-import { X } from "@phosphor-icons/react";
+import { IconX } from "@pierre/icons";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -35,7 +35,7 @@ const ResultHeader = (props: ResultHeaderProps) => (
           <Button variant="ghost" size="icon" aria-label="Hide result" onClick={props.onClose} />
         }
       >
-        <X />
+        <IconX />
       </Tooltip.Trigger>
       <Tooltip.Content>Hide result</Tooltip.Content>
     </Tooltip.Root>

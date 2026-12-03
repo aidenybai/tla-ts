@@ -1,4 +1,4 @@
-import { CaretDown, GearSix } from "@phosphor-icons/react";
+import { IconChevronSm, IconGear } from "@pierre/icons";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { APPLE_PLATFORM } from "@/lib/utils";
@@ -66,7 +66,7 @@ export const PlaygroundSettings = () => {
             />
           }
         >
-          <GearSix />
+          <IconGear />
         </Tooltip.Trigger>
         <Tooltip.Content>Settings</Tooltip.Content>
       </Tooltip.Root>
@@ -102,7 +102,7 @@ export const PlaygroundFiles = () => {
           {playground.fileName}
         </span>
         {!isHydrated && <script dangerouslySetInnerHTML={{ __html: SHARED_NAME_SCRIPT }} />}
-        <CaretDown className="size-3.5 text-faint" />
+        <IconChevronSm className="size-3.5 text-faint" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end">
         <DropdownMenu.RadioGroup
