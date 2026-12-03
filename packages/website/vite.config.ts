@@ -155,14 +155,7 @@ const getReference = (
         if (groups.code !== undefined) {
           return {
             kind: "code",
-            source: highlight(
-              groups.code,
-              groups.language === "ts"
-                ? "typescript"
-                : groups.language === "tla"
-                  ? "tlaplus"
-                  : "shellscript",
-            ),
+            source: highlight(groups.code, groups.language === "ts" ? "typescript" : "shellscript"),
           };
         }
         if (groups.heading !== undefined) return { kind: "heading", text: groups.heading };
