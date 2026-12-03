@@ -1,7 +1,11 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { DIST_CLI } from "./cli-harness";
 
 interface EngineResult {
   status: string;
@@ -713,5 +717,38 @@ export const step = (n: 0 | 1) => {
     expect(getCrossed(native, ["LoopFrom"])).toEqual([]);
     expect(native.message).toContain("wrong: 751");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(726), "off")));
+  });
+});
+
+describe("replays a failure in JS.tla", () => {
+  // A CommonJS top level whose initial state stops in JS.tla's Assert, which the engine reaches
+  // through a crossing. The CLI's replay of the failure prints the call stack it finds.
+  const source = `"use strict";
+function make() {
+  return Math.random();
+}
+var jitter = make();
+exports.step = function (n) {
+  return n + jitter;
+};
+`;
+  const runCli = (directory: string, mode: string) =>
+    spawnSync(process.execPath, [DIST_CLI, "-workers", "1", "-noGenerateSpecTE", "spec.js"], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+    })
+      .stdout.split("\n")
+      .filter((line) => !/^(Running|Starting|Finished in)/.test(line));
+
+  it("prints the call stack JS.tla's replay finds", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-step-engine-"));
+    writeFileSync(join(directory, "spec.js"), source);
+    const off = runCli(directory, "off");
+    const native = runCli(directory, "differential");
+    rmSync(directory, { recursive: true, force: true });
+    expect(off.join("\n")).toContain("tla-ts can't run Math.random");
+    expect(off.join("\n")).toContain("nested");
+    expect(native).toEqual(off);
   });
 });

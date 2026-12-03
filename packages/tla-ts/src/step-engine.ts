@@ -293,7 +293,12 @@ export const createStepEngineOperators = (
     arity: hook[1],
     evaluate: (args, context) => {
       const name = hook[0];
-      if (mode === "off" || isComparing || context === undefined) {
+      if (
+        mode === "off" ||
+        isComparing ||
+        context === undefined ||
+        context.environment.callStack !== undefined
+      ) {
         return callReplaced(name, args, context);
       }
       const isNested = hookDepth > 0;
