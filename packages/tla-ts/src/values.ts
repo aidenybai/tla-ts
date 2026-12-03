@@ -5060,8 +5060,17 @@ const isIntegerInSortedSet = (element: number, set: SetValue) => {
   return false;
 };
 
+const isInWrittenElements = (element: Value, members: Value[]) => {
+  for (let index = 0; index < members.length; index++) {
+    if (valuesEqual(members[index], element)) return true;
+  }
+  return false;
+};
+
 const isInSortedSet = (element: Value, set: SetValue) =>
-  findSortedIndex(set.elements, element) !== -1;
+  isNormalizedSet(set) || isScalarValue(element)
+    ? findSortedIndex(set.elements, element) !== -1
+    : isInWrittenElements(element, getWrittenElements(set));
 
 const isInSortedSetLikeTlc = (element: Value, set: SetValue) =>
   isNormalizedSet(set)

@@ -814,6 +814,50 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it("tests membership in a set literal against each member with its equals, as TLC's ValueVec#search does until the set is sorted", async () => {
+    const sets = "LET V == {Pair(2, 1)} \\X {Pair(4, 3)} W == {Pair(2, 5)} \\X {Pair(4, 3)} IN ";
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      `ASSUME ${sets}PrintT(<<W>> \\in {<<V>>}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT(<<V>> \\in {<<W>>}) /\\ PrintT(ToString(W))`,
+      `ASSUME ${sets}PrintT(<<W>> \\notin {<<V>>}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT({<<W>>} \\subseteq {<<V>>}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT([f |-> W] \\in {[f |-> V]}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT((1 :> W) \\in {(1 :> V)}) /\\ PrintT(ToString(V))`,
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}"',
+      "TRUE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+    ]);
+  });
+
+  it.each([
+    '<<{1} \\X {1, 2}>> \\in {<<{"x"} \\X {1}>>}',
+    '{<<{1} \\X {1, 2}>>} \\subseteq {<<{"x"} \\X {1}>>}',
+  ])(
+    "fails on %s as TLC's ValueVec#search does, which makes the member the receiver of equals",
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nASSUME ${expression}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(
+        'Attempted to check equality of string "x" with non-string:\n1',
+      );
+    },
+  );
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],
