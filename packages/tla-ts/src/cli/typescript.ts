@@ -312,11 +312,11 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
   const { hasExports, isScript } = await import("../typescript/context");
   const { getModuleFormat, getTypelessManifest } = await import("../typescript/spec/resolve");
   const { getHostSystem } = await import("../typescript/system");
-  const { getJsxText, parseFile } = await import("../typescript/program");
+  const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
   const source = fileSystem.readFileSync(path, "utf8");
-  const text = getJsxText(path, source);
+  const text = getCompiledText(path, source);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
@@ -347,7 +347,7 @@ const compileJsTlaEntry = async (path: string, setBound?: number): Promise<Compi
     }
     const fileText = isEntry
       ? text
-      : getJsxText(file.path, fileSystem.readFileSync(file.path, "utf8"));
+      : getCompiledText(file.path, fileSystem.readFileSync(file.path, "utf8"));
     const parsed = isEntry ? sourceFile : parseFile(file.path, fileText);
     const fileLines = isEntry
       ? lines
@@ -574,12 +574,12 @@ export const compileSharedProgram = async (
   const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
     await import("../typescript/spec/model");
   const { isScript } = await import("../typescript/context");
-  const { getJsxText, parseFile } = await import("../typescript/program");
+  const { getCompiledText, parseFile } = await import("../typescript/program");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const runtime = await getJsTlaRuntime();
   const plans = paths.map((path) => {
     const source = fileSystem.readFileSync(path, "utf8");
-    const text = getJsxText(path, source);
+    const text = getCompiledText(path, source);
     if (isScript(parseFile(path, text))) return undefined;
     try {
       const plan = planModel(source, path, runtime, undefined, true, setBound);

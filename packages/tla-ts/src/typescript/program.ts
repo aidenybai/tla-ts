@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { createJavaScriptFile, isJavaScriptFile, resolveModule } from "./common-js";
+import { hasNonErasableSyntax } from "./spec/strip-types";
 import { getHostSystem, type ProgramSystem } from "./system";
 
 const COMPILER_OPTIONS: ts.CompilerOptions = {
@@ -285,15 +286,42 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
   return emitted.outputText;
 };
 
-export const getJsxText = (path: string, text: string, system = getHostSystem()) => {
-  if (!/\.[jt]sx$/.test(path)) return text;
-  const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
-  if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
-    throw new TlaTypeScriptError(
-      `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
-    );
+const NON_ERASABLE_WORDS =
+  /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
+
+export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
+  if (/\.[jt]sx$/.test(path)) {
+    const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
+    if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
+      );
+    }
+    return emit(path, text, options, system);
   }
-  return emit(path, text, options, system);
+  if (
+    !/\.[cm]?ts$/.test(path) ||
+    /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path) ||
+    !NON_ERASABLE_WORDS.test(text) ||
+    !hasNonErasableSyntax(parseFile(path, text))
+  ) {
+    return text;
+  }
+  const options = getProject(path, system)?.options;
+  return options === undefined || options.erasableSyntaxOnly === true
+    ? text
+    : emit(
+        path,
+        text,
+        {
+          target: ts.ScriptTarget.ESNext,
+          module: ts.ModuleKind.Preserve,
+          verbatimModuleSyntax: true,
+          useDefineForClassFields: options.useDefineForClassFields,
+          experimentalDecorators: options.experimentalDecorators,
+        },
+        system,
+      );
 };
 
 let runFiles: Map<string, ts.SourceFile> | undefined;

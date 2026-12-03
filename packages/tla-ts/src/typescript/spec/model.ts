@@ -4,7 +4,7 @@ import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import { printDefinition } from "../../printer";
 import { findUnnamedCommonJsExport, getCommonJsExports, getCommonJsFunctions } from "../context";
-import { getJsxText, parseFile, type Library } from "../program";
+import { getCompiledText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
@@ -463,7 +463,7 @@ export const planModel = (
   setBound?: number,
   system = getHostSystem(),
 ): ModelPlan | JsTlaScript => {
-  const text = getJsxText(fileName, source, system);
+  const text = getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {

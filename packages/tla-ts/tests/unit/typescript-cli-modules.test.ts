@@ -362,6 +362,59 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("compiles TypeScript that Node can't strip as tsc does, where the project allows it", () => {
+    const getSource = (expected: string) =>
+      `enum Color {\n    Red,\n    Green = 4,\n    Blue\n}\nnamespace Shapes {\n    export const sides = 3;\n}\nclass Point {\n    constructor(public x: number, private readonly y: number) { }\n    sum() {\n        return this.x + this.y;\n    }\n}\nconst total = Color.Blue + Shapes.sides + new Point(1, 2).sum();\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\nexport {};\n`;
+    const write = (expected: string, options: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        `{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "outDir": "out"${options} } }\n`,
+      );
+      writeFileSync(join(directory, "main.ts"), getSource(expected));
+      return directory;
+    };
+    const getRun = (expected: string) => {
+      const directory = write(expected, "");
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      const shown = getExit(runNode(directory, "out/main.js")).map((part) =>
+        typeof part === "string" ? part.replaceAll("/out/main.js", "/main.ts") : part,
+      );
+      return [shown, getExit(runCli(directory, ["main.ts"]))];
+    };
+
+    it("agrees with Node running tsc's output", () => {
+      const [node, cli] = getRun("11");
+      expect(node).toEqual([0, ""]);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("12");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toContain("Error: total 11");
+      expect(cli).toEqual(node);
+    });
+
+    it("stops as Node does where the project sets erasableSyntaxOnly", () => {
+      const directory = write("11", ', "erasableSyntaxOnly": true');
+      expect(runNode(directory, "main.ts").stderr).toContain(
+        "TypeScript enum is not supported in strip-only mode",
+      );
+      const result = runCli(directory, ["main.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stderr).toContain("TypeScript enum is not supported in strip-only mode");
+    });
+  });
+
   it.skip("checks a file of a project with the project's tsconfig.json", () => {
     const result = runCli(copyFixtures("project"), ["counter.ts"]);
     expect(result.status).toBe(0);
