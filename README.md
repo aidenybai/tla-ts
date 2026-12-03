@@ -297,3 +297,5 @@ pnpm --filter tla bench:corpus
 ## License
 
 MIT
+
+Thanks to [Tierney Cyren](https://bnb.im/) for donating the `tla` package name.
