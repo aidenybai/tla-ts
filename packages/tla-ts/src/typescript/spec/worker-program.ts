@@ -42,9 +42,6 @@ const getWorkerModule = (prepared: PreparedModule): WorkerModule =>
         ? { kind: "runtime", name: prepared.name }
         : { kind: "program" };
 
-const isOwnModule = (workerModule: WorkerModule) =>
-  workerModule.kind === "layout" || workerModule.kind === "program";
-
 export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]): WorkerProgram => {
   const modules = preparedModules.map(getWorkerModule);
   const programs = preparedModules.filter((_prepared, index) => modules[index].kind === "program");
@@ -64,14 +61,10 @@ export const encodeWorkerModules = (preparedModules: readonly PreparedModule[]):
 };
 
 export const encodeWorkerValues = (
-  program: WorkerProgram,
   preparedModules: readonly PreparedModule[],
   environment: Environment,
-): WorkerValues => {
-  const programs = preparedModules.filter((_prepared, index) =>
-    isOwnModule(program.modules[index]),
-  );
-  const entries = programs.flatMap((prepared, moduleIndex) =>
+) => {
+  const entries = preparedModules.flatMap((prepared, moduleIndex) =>
     prepared.module.definitions.flatMap(
       (definition, definitionIndex): { key: [number, number]; value: Value }[] => {
         const id = environment.facts.ids.get(definition);
@@ -82,7 +75,11 @@ export const encodeWorkerValues = (
   );
   const encoder = createStateEncoder();
   const kept = encoder.encodeEach(entries.map((entry) => entry.value));
-  return { valued: kept.map((index) => entries[index].key), values: encoder.finish() };
+  const values: WorkerValues = {
+    valued: kept.map((index) => entries[index].key),
+    values: encoder.finish(),
+  };
+  return { values, objects: encoder.getObjects() };
 };
 
 const withoutText = (prepared: Omit<PreparedModule, "text" | "tokens">): PreparedModule => ({
@@ -128,18 +125,16 @@ export const readWorkerProgram = (
 };
 
 export const installWorkerValues = (
-  program: WorkerProgram,
   values: WorkerValues,
   preparedModules: readonly PreparedModule[],
   environment: Environment,
 ) => {
-  const programs = preparedModules.filter((_prepared, index) =>
-    isOwnModule(program.modules[index]),
-  );
-  const decoded = createStateDecoder(values.valued.length)(values.values)[0] ?? [];
+  const objectLists: object[][] = [];
+  const decoded = createStateDecoder(values.valued.length)(values.values, [], objectLists)[0] ?? [];
   for (const [index, key] of values.valued.entries()) {
-    const definition = programs[key[0]].module.definitions[key[1]];
+    const definition = preparedModules[key[0]].module.definitions[key[1]];
     const id = environment.facts.ids.get(definition);
     if (id !== undefined) environment.startupValues[id] = decoded[index];
   }
+  return objectLists[0] ?? [];
 };

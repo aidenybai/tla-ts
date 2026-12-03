@@ -124,7 +124,7 @@ const work = async (data: WorkerData) => {
   for (const entry of startup.modules) modules.set(entry[0], entry[1]);
   for (const entry of startup.classes) classes.set(entry[0], entry[1]);
   if (!extendStringOrder(startup.strings)) return end();
-  installWorkerValues(start.program, startup.values, preparedModules, environment);
+  const seeds = installWorkerValues(startup.values, preparedModules, environment);
   reportStartup(specification, start.config, (progress) => {
     if (progress.kind === "warning") isShown = true;
   });
@@ -155,7 +155,7 @@ const work = async (data: WorkerData) => {
       for (const item of update.strings) rankString(item);
       raiseValueFlags(update.flags);
       if (update.seen !== undefined) seenSlots = new Int32Array(update.seen);
-      if (update.epoch !== table.epoch) table = createObjectTable(update.epoch);
+      if (update.epoch !== table.epoch) table = createObjectTable(update.epoch, seeds);
       for (let offset = 0; offset < update.states.length; offset++) {
         const objectLists: object[][] = [];
         const state = decode(update.states[offset], table.objects, objectLists)[0];

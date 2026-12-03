@@ -1999,14 +1999,12 @@ const searchStates = (
   let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
+    const values = encodeWorkerValues(options.preparedModules ?? [], environment);
     return (
       workerModules &&
       launched.workers?.start(
-        {
-          values: encodeWorkerValues(workerModules, options.preparedModules ?? [], environment),
-          modules: [...loadedModules],
-          classes: [...loadedClasses],
-        },
+        { values: values.values, modules: [...loadedModules], classes: [...loadedClasses] },
+        values.objects,
         states,
         depths,
         index,

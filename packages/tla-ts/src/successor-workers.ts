@@ -110,10 +110,10 @@ export interface ObjectTable {
 
 const MAX_TABLE_OBJECTS = 1 << 21;
 
-export const createObjectTable = (epoch: number): ObjectTable => ({
+export const createObjectTable = (epoch: number, seeds: readonly object[] = []): ObjectTable => ({
   epoch,
-  objects: [],
-  numbers: new Map(),
+  objects: [...seeds],
+  numbers: new Map(seeds.map((object, number) => [object, number])),
 });
 
 export const addTableObjects = (table: ObjectTable, objects: readonly object[]) => {
@@ -180,6 +180,7 @@ const getHeapLimitMb = () => {
 export interface SuccessorLaunch {
   start: (
     startup: Omit<WorkerStartup, "strings" | "flags">,
+    seeds: readonly object[],
     states: readonly Value[][],
     levels: readonly number[],
     first: number,
@@ -224,7 +225,7 @@ export const launchSuccessorWorkers = (
     void supervisor.terminate();
   };
   return {
-    start: (startup, states, levels, first) => {
+    start: (startup, seeds, states, levels, first) => {
       const message: WorkerStartup = {
         ...startup,
         strings: getRankedStrings(),
@@ -237,6 +238,7 @@ export const launchSuccessorWorkers = (
       notify(control, STARTED);
       return startSuccessorWorkers(
         { control, window, seen, ports, receive: threads.receiveMessageOnPort, stop },
+        seeds,
         states,
         levels,
         first,
@@ -257,6 +259,7 @@ interface LaunchedWorkers {
 
 const startSuccessorWorkers = (
   launched: LaunchedWorkers,
+  seeds: readonly object[],
   states: readonly Value[][],
   levels: readonly number[],
   first: number,
@@ -269,7 +272,7 @@ const startSuccessorWorkers = (
   let sentSeen = seen.slots;
   const decode = createStateDecoder(states[first]?.length ?? 0);
   const results = new Map<number, WorkerResult>();
-  let table = createObjectTable(0);
+  let table = createObjectTable(0, seeds);
   let previousTable: ObjectTable | undefined;
   let published = first;
   let rankedCount = getRankedCount();
@@ -288,9 +291,9 @@ const startSuccessorWorkers = (
     sentSeen = seen.slots;
     rankedCount += strings.length;
     flags = getValueFlags();
-    if (table.objects.length >= MAX_TABLE_OBJECTS) {
+    if (table.objects.length >= seeds.length + MAX_TABLE_OBJECTS) {
       previousTable = table;
-      table = createObjectTable(table.epoch + 1);
+      table = createObjectTable(table.epoch + 1, seeds);
     }
     const update: WorkerUpdate = {
       first: from,
