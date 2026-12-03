@@ -997,6 +997,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
+  // O(s, v) and SetO(s, v, o) of a whole record.
+  define("O", ["state", "n"], "raw", (_: unknown, value: N) =>
+    heap().getObjectRecord(getId(value)),
+  );
+  define("SetO", ["state", "n", "raw"], "state", (_: unknown, value: N, record: Value) => {
+    heap().setObjectRecord(getId(value), record);
+    return STATE;
+  });
   // GiveFunctionPrototype(s, type, f) of a strict function: MakeConstructor's prototype object.
   define(
     "GiveFunctionPrototype",

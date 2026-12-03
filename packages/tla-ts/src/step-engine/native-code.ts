@@ -1,7 +1,7 @@
 import type { Definition, Expression } from "../ast";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
-import { createRecord, valuesEqual, type Value } from "../values";
+import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, inferKind, type Program } from "./compile";
 import { addCount, counts, registers, STATE, type Kind } from "./engine";
 import { getField, getFieldOf, getNumber } from "./heap";
@@ -56,6 +56,8 @@ interface Local {
 
 interface Unit {
   program: Program;
+  // The slot of @'s value while an EXCEPT's update compiles.
+  exceptAt?: number;
   natives: NativePorts;
   slotCount: number;
   version: number;
@@ -66,6 +68,8 @@ interface Unit {
 export interface Fragment {
   rep: Rep;
   slotCount: number;
+  // How many parameters it takes, the state first.
+  arity: number;
   run: Run;
 }
 
@@ -413,6 +417,31 @@ const compileTruth = (
       return isAnd;
     };
   }
+  // \E x \in S : P and \A x \in S : P over a constant set.
+  if (
+    (expression.kind === "Exists" || expression.kind === "Forall") &&
+    expression.bounds.length === 1 &&
+    expression.bounds[0].pattern.kind === "Name"
+  ) {
+    const set = compileExpression(unit, scope, expression.bounds[0].set);
+    const elements = set.constant?.value;
+    if (typeof elements !== "object" || elements.kind !== "Set") {
+      throw new TlaStepEngineFallback("a quantifier over another set");
+    }
+    const slot = unit.slotCount++;
+    const inner = new Map(scope);
+    inner.set(expression.bounds[0].pattern.name, { slot, rep: "raw", version: unit.version });
+    const body = compileTruth(unit, inner, expression.body);
+    const isExists = expression.kind === "Exists";
+    const values = elements.elements;
+    return (locals) => {
+      for (let index = 0; index < values.length; index++) {
+        locals[slot] = values[index];
+        if (body(locals) === isExists) return isExists;
+      }
+      return !isExists;
+    };
+  }
   if (expression.kind === "Identifier" && !isLocal(expression)) {
     if (expression.name === "TRUE") return () => true;
     if (expression.name === "FALSE") return () => false;
@@ -521,7 +550,37 @@ const compileExpression = (unit: Unit, scope: Map<string, Local>, expression: Ex
       const runs = codes.map((code) => convert(code, "n"));
       return { rep: "n", run: (locals) => runAll(runs, locals) };
     }
-    case "Record":
+    case "Record": {
+      if (
+        !JSON.stringify(expression).includes('"Local"') &&
+        !JSON.stringify(expression).includes('"ExceptAt"')
+      ) {
+        return raw(evaluate(expression, { ...unit.program.context, scope: undefined }));
+      }
+      const names = expression.fields.map((field) => field.name);
+      const runs = expression.fields.map((field) =>
+        convert(compileExpression(unit, scope, field.value), "raw"),
+      );
+      return {
+        rep: "raw",
+        run: (locals) =>
+          createRecord(names.map((name, index) => [name, runs[index](locals) as Value])),
+      };
+    }
+    case "FunctionApplication": {
+      if (expression.args.length !== 1) throw new TlaStepEngineFallback("a function of a tuple");
+      const target = convert(compileExpression(unit, scope, expression.function), "raw");
+      const arg = convert(compileExpression(unit, scope, expression.args[0]), "raw");
+      return {
+        rep: "raw",
+        run: (locals) => applyFunction(target(locals) as Value, arg(locals) as Value),
+      };
+    }
+    case "ExceptAt": {
+      const slot = unit.exceptAt;
+      if (slot === undefined) throw new TlaStepEngineFallback("an @ outside an EXCEPT");
+      return { rep: "raw", run: (locals) => locals[slot] };
+    }
     case "SetEnumeration":
       if (JSON.stringify(expression).includes('"Local"')) {
         throw new TlaStepEngineFallback(`a ${expression.kind} of locals`);
@@ -687,7 +746,7 @@ const compileFieldAccess = (
   // O(s, v).f and E(s, e).f, read from the heap's columns.
   if (
     inner.kind === "Apply" &&
-    (inner.operator === "O@ESRuntime" || inner.operator === "E@ESRuntime")
+    ((inner.operator === "O@ESRuntime" && field === "proto") || inner.operator === "E@ESRuntime")
   ) {
     const state = inner.args[0];
     if (
@@ -699,7 +758,6 @@ const compileFieldAccess = (
     convert(compileExpression(unit, scope, state), "state");
     if (inner.operator === "O@ESRuntime") {
       const target = convert(compileExpression(unit, scope, inner.args[1]), "n");
-      if (field !== "proto") throw new TlaStepEngineFallback(`an object's ${field}`);
       return {
         rep: "n",
         run: (locals) => registers.nativeHeap.getProto((target(locals) as NObj).id),
@@ -730,7 +788,18 @@ const compileFieldAccess = (
     }
     throw new TlaStepEngineFallback(`a result's ${field}`);
   }
-  if (record.rep === "state") throw new TlaStepEngineFallback(`a state's ${field}`);
+  if (record.rep === "state") {
+    if (field === "objs" || field === "envs" || field === "frame" || field === "callers") {
+      throw new TlaStepEngineFallback(`a state's ${field}`);
+    }
+    return {
+      rep: "raw",
+      run: (locals) => {
+        run(locals);
+        return registers.nativeHeap.getField(field);
+      },
+    };
+  }
   if (record.constant !== undefined) return raw(getFieldOf(record.constant.value, field));
   const isRaw = RAW_FIELDS.has(field);
   return {
@@ -852,6 +921,41 @@ const compileExcept = (
       },
     };
   }
+  // [r EXCEPT !.f.g = v, ...] of a TLA+ record, with @ the value a path held.
+  if (
+    (base.rep === "raw" || base.rep === "n") &&
+    updates.some((inner) =>
+      inner.path.some(
+        (step) => step.kind !== "Field" || !["lex", "var", "priv"].includes(step.name),
+      ),
+    )
+  ) {
+    if (updates.some((inner) => inner.path.some((step) => step.kind !== "Field"))) {
+      throw new TlaStepEngineFallback("an EXCEPT of another path");
+    }
+    const baseRun = convert(base, "raw");
+    const slot = unit.slotCount++;
+    const steps = updates.map((inner) => {
+      const saved = unit.exceptAt;
+      unit.exceptAt = slot;
+      const value = convert(compileExpression(unit, scope, inner.value), "raw");
+      unit.exceptAt = saved;
+      return { path: inner.path.map((step) => (step as { name: string }).name), value };
+    });
+    return {
+      rep: "raw",
+      run: (locals) => {
+        let record = baseRun(locals) as Value;
+        for (const step of steps) {
+          record = updateFunction(record, step.path, 0, (old) => {
+            locals[slot] = old;
+            return step.value(locals) as Value;
+          });
+        }
+        return record;
+      },
+    };
+  }
   // [ctx EXCEPT !.lex = e, !.var = e].
   if (base.rep === "n" || base.rep === "raw") {
     const baseRun = convert(base, "n");
@@ -860,7 +964,9 @@ const compileExcept = (
         throw new TlaStepEngineFallback("an EXCEPT of another path");
       }
       const name = inner.path[0].name;
-      if (name !== "lex" && name !== "var") throw new TlaStepEngineFallback(`an EXCEPT of ${name}`);
+      if (name !== "lex" && name !== "var" && name !== "priv") {
+        throw new TlaStepEngineFallback(`an EXCEPT of ${name}`);
+      }
       return { name, run: convert(compileExpression(unit, scope, inner.value), "raw") };
     });
     return {
@@ -870,11 +976,13 @@ const compileExcept = (
         if (!(ctx instanceof NCtx)) throw new TlaStepEngineFallback("an EXCEPT of another record");
         let lex = ctx.lex;
         let varEnv = ctx.var;
+        let priv = ctx.priv;
         for (const field of fields) {
           if (field.name === "lex") lex = field.run(locals) as number;
-          else varEnv = field.run(locals) as number;
+          else if (field.name === "var") varEnv = field.run(locals) as number;
+          else priv = field.run(locals) as Value;
         }
-        return new NCtx(lex, varEnv, ctx.priv, ctx.fn, ctx.gen);
+        return new NCtx(lex, varEnv, priv, ctx.fn, ctx.gen);
       },
     };
   }
@@ -1118,7 +1226,7 @@ export const getFragment = (natives: NativePorts, key: string): Fragment | null 
   const definition = getTlaDefinition(natives.program, key);
   if (definition?.kind !== "Operator") return null;
   // A placeholder of a fragment that calls itself, which a result's fragment is.
-  const placeholder: Fragment = { rep: "result", slotCount: 0, run: () => ABRUPT };
+  const placeholder: Fragment = { rep: "result", slotCount: 0, arity: 0, run: () => ABRUPT };
   natives.fragments.set(key, placeholder);
   let compiled: Fragment | null = null;
   try {
@@ -1140,6 +1248,7 @@ export const getFragment = (natives: NativePorts, key: string): Fragment | null 
   }
   placeholder.rep = compiled.rep;
   placeholder.slotCount = compiled.slotCount;
+  placeholder.arity = compiled.arity;
   placeholder.run = compiled.run;
   natives.fragments.set(key, placeholder);
   return placeholder;
@@ -1174,6 +1283,7 @@ const compileFragment = (
   return {
     rep: body.rep === "raw" ? "n" : body.rep,
     slotCount: unit.slotCount,
+    arity: definition.params.length,
     run:
       frameSlot === undefined && body.rep !== "raw"
         ? run
@@ -1193,6 +1303,22 @@ const compileFragment = (
 export const getCode = (natives: NativePorts, id: number) => {
   const key = resolveDispatch(natives, "ProgramCallCode@ProgramCode", [0, 0, 0, 0, id], id);
   return key === null ? null : getFragment(natives, key);
+};
+
+// The fragment that a hook of ProgramCode, a tree of IFs on an id its arguments hold, applies to
+// them, or null.
+export const getHookFragment = (natives: NativePorts, hook: string, args: Value[], id: number) => {
+  const key = resolveDispatch(natives, hook, args, id);
+  return key === null ? null : getFragment(natives, key);
+};
+
+// A fragment run on the heap's state and the leading arguments it takes.
+export const runFragment = (fragment: Fragment, args: N[]) => {
+  // eslint-disable-next-line unicorn/no-new-array
+  const locals = new Array<unknown>(fragment.slotCount);
+  locals[0] = STATE;
+  for (let index = 1; index < fragment.arity; index++) locals[index] = args[index - 1];
+  return fragment.run(locals);
 };
 
 // InstantiateCode(s, ctx, id): the function a declaration makes, as Instantiate<id>(s, ctx).

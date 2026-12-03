@@ -214,6 +214,7 @@ export const read = (key: "a" | "b") => table[key] + origin.x;
   it("agrees with JS.tla", async () => {
     const native = await checkModel(getSource(3), "differential");
     expect(getEntries(native, "Program")).toBeGreaterThan(0);
+    expect(native.crossings.filter((entry) => entry[0].endsWith("@ProgramCode"))).toEqual([]);
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
   });

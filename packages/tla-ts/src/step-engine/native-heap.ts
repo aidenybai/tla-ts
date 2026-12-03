@@ -274,7 +274,7 @@ export class NativeHeap {
     this.decodeObject(id, record);
   }
 
-  private decodeObject(id: number, record: FunctionValue) {
+  decodeObject(id: number, record: FunctionValue) {
     this.listObject(id);
     this.objectSource[id] = record;
     this.objectClass[id] = getFieldOf(record, "class") as string;
@@ -287,6 +287,20 @@ export class NativeHeap {
     this.buckets[id] = undefined;
     this.reads[id] = undefined;
     this.keys[id] = undefined;
+  }
+
+  // O(s, v): the object's record as the code left it.
+  getObjectRecord(id: number): Value {
+    if (this.objectClass[id] === undefined) this.fault(id);
+    return this.objectSource[id] ?? this.makeObject(id);
+  }
+
+  // SetO(s, v, o): the object's row decoded from a record, and written.
+  setObjectRecord(id: number, record: Value) {
+    if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
+    if (this.objectClass[id] === undefined) this.fault(id);
+    this.decodeObject(id, record);
+    this.writeObject(id);
   }
 
   getClass(id: number): string {
@@ -561,7 +575,7 @@ export class NativeHeap {
 
   // Materializing.
 
-  private makeObject(id: number): Value {
+  makeObject(id: number): Value {
     const emptyTuple = registers.constants.emptyTuple;
     let props = this.propsTla[id];
     const buckets = this.buckets[id];

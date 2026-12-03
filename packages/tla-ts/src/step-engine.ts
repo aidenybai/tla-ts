@@ -18,7 +18,15 @@ import {
 } from "./step-engine/engine";
 import { EngineHeap, getField, getFieldOf, getList, getNumber } from "./step-engine/heap";
 import { createNatives } from "./step-engine/natives";
-import { getCode, runCode, toResultTla, type NativePorts } from "./step-engine/native-code";
+import {
+  getCode,
+  getFragment,
+  getHookFragment,
+  runCode,
+  runFragment,
+  toResultTla,
+  type NativePorts,
+} from "./step-engine/native-code";
 import { NativeHeap } from "./step-engine/native-heap";
 import { createNativePorts } from "./step-engine/native-ops";
 import { fromTla } from "./step-engine/native-values";
@@ -135,8 +143,14 @@ const runEntry = (
 // How many native runs are running, each nested in a crossing of the one before.
 let nativeDepth = 0;
 
-const runNative = (engine: EngineProgram, args: Value[], context: Context): Value | undefined => {
-  const state = args[0];
+// A hook's call over native values, which run runs on the heap of the state, or undefined where
+// the engine falls back.
+const runNative = (
+  engine: EngineProgram,
+  state: Value,
+  context: Context,
+  run: (natives: NativePorts) => unknown,
+): Value | undefined => {
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
   const saved = { ...registers };
   nativeDepth++;
@@ -148,20 +162,10 @@ const runNative = (engine: EngineProgram, args: Value[], context: Context): Valu
     if (nativeDepth === 1) registers.nativeHeap = new NativeHeap(state);
     else saved.nativeHeap.rebase(state);
     engine.natives ??= createNativePorts(engine.program);
-    const id = getNumber(args[4]);
-    if (getCode(engine.natives, id) === null) {
-      addCount(counts.fallbacks, `native: code ${id} that doesn't compile`);
-      return undefined;
-    }
-    const result = runCode(
-      engine.natives,
-      id,
-      fromTla(args[1]),
-      fromTla(args[2]),
-      getList(args[3]).map(fromTla),
-    );
-    addCount(counts.entries, "ProgramCallCode");
-    return toResultTla(registers.nativeHeap.materialize(), result);
+    const result = run(engine.natives);
+    return result === NOT_COMPILED
+      ? undefined
+      : toResultTla(registers.nativeHeap.materialize(), result);
   } catch (error) {
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${error.message}`);
@@ -173,11 +177,39 @@ const runNative = (engine: EngineProgram, args: Value[], context: Context): Valu
   }
 };
 
+const NOT_COMPILED: unique symbol = Symbol("not compiled");
+
+// The ids that ProgramCode's hooks branch on: a call's code, a body's code, a module's file.
+const getHookId = (name: string, args: Value[]) =>
+  name === "ProgramCallCode"
+    ? getNumber(args[4])
+    : getNumber(getField(args[2], name === "ProgramRunBody" ? "code" : "file"));
+
+// A hook's call over native values: the fragment its tree of IFs applies, compiled.
+const runNativeHook = (engine: EngineProgram, name: string, args: Value[], context: Context) =>
+  runNative(engine, args[0], context, (natives) => {
+    const id = name === "Program" ? 0 : getHookId(name, args);
+    const fragment =
+      name === "Program"
+        ? getFragment(natives, "Program@ProgramCode")
+        : name === "ProgramCallCode"
+          ? getCode(natives, id)
+          : getHookFragment(natives, `${name}@ProgramCode`, args, id);
+    if (fragment === null) {
+      addCount(counts.fallbacks, `native: ${name} ${id} that doesn't compile`);
+      return NOT_COMPILED;
+    }
+    addCount(counts.entries, name);
+    return name === "ProgramCallCode"
+      ? runCode(natives, id, fromTla(args[1]), fromTla(args[2]), getList(args[3]).map(fromTla))
+      : runFragment(fragment, args.slice(1).map(fromTla));
+  });
+
 // A hook's call natively, or undefined where the engine falls back.
 const runHook = (name: string, args: Value[], context: Context): Value | undefined => {
   const engine = getProgram(context);
+  if (isNative) return runNativeHook(engine, name, args, context);
   if (name === "ProgramCallCode") {
-    if (isNative) return runNative(engine, args, context);
     const compiled = getCompiledCode(engine.program, args[4]);
     if (compiled !== undefined) return runEntry(name, engine, compiled, args.slice(0, 4), context);
     addCount(counts.fallbacks, "code that doesn't compile");
