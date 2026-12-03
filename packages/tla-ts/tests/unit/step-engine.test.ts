@@ -226,6 +226,9 @@ export const read = (key: "a" | "b") => table[key] + origin.x;
   });
 });
 
+const getCrossed = (result: EngineResult, names: string[]) =>
+  result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
+
 describe("runs a call over native values", () => {
   // Numbers at the edges of ESNumber's forms, strings of code units, closures over bindings, and
   // a for-of and a for loop, whose values the state keeps.
@@ -257,9 +260,6 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(18), "off")));
   });
 });
-
-const getCrossed = (result: EngineResult, names: string[]) =>
-  result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
 
 describe("constructs classes natively", () => {
   // A base class with fields and an initializer, and a derived class that calls super.
@@ -295,5 +295,40 @@ export const make = (n: 0 | 1) => {
     const native = await checkModel(getSource(4), "differential");
     expect(native.message).toContain("wrong: 2");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
+  });
+});
+
+describe("runs the builtins a step calls most natively", () => {
+  const getSource = (expected: number) =>
+    `const cache = new WeakMap<object, number>();
+const seen = new WeakSet<object>();
+const proto = { greet: () => "hi" };
+export const step = (n: 0 | 1) => {
+  const key = Object.create(proto);
+  cache.set(key, n + 1);
+  seen.add(key);
+  const merged = Object.assign({}, { a: n }, { b: cache.get(key) });
+  const keys = Reflect.ownKeys(merged);
+  const isAll = [1, 2, 3].every((value) => value > n);
+  const total = (cache.get(key) ?? 0) + keys.length + (isAll ? 1 : 0) + (seen.has(key) ? 1 : 0);
+  if (Object.getPrototypeOf(key) !== proto || !Object.hasOwn(merged, "b")) throw new Error("lost");
+  if (total !== ${expected}) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(5), "differential");
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, ["WeakMapBuiltin", "WeakSetBuiltin", "ObjectBuiltin", "ReflectBuiltin"]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(6), "differential");
+    expect(native.message).toContain("wrong: 5");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
   });
 });

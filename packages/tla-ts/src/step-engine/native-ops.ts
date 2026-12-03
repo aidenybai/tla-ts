@@ -1,6 +1,14 @@
 import { TlaStepEngineFallback } from "../errors";
-import { updateFunction, type Value } from "../values";
-import { callTla, type Program } from "./compile";
+import {
+  combineFunctions,
+  createFunction,
+  createSet,
+  updateFunction,
+  valuesEqual,
+  type FunctionValue,
+  type Value,
+} from "../values";
+import { callTla, getTlaDefinition, type Program } from "./compile";
 import { registers, STATE } from "./engine";
 import { getField, getFieldOf, getList, getNumber, lookup } from "./heap";
 import {
@@ -84,6 +92,13 @@ const isUnitsOf = (units: Value, text: string) => {
   }
   return true;
 };
+
+const LOCALE_METHODS = new Set([
+  "toLocaleString",
+  "toLocaleDateString",
+  "toLocaleTimeString",
+  "localeCompare",
+]);
 
 export const createNativePorts = (program: Program): NativePorts => {
   const ports = new Map<string, Port>();
@@ -1160,7 +1175,114 @@ export const createNativePorts = (program: Program): NativePorts => {
     ) {
       heap().isWritten = true;
     }
-    return cross(program, "ProgramCallBuiltin@ProgramCode", reps, "result", values);
+    const native = runBuiltin(pair[0] as string, method, thisValue, toList(args));
+    if (native !== NONE) return native;
+    const operator = LOCALE_METHODS.has(method)
+      ? undefined
+      : builtinOperators.get(pair[0] as string);
+    if (operator === undefined) {
+      return cross(program, "ProgramCallBuiltin@ProgramCode", reps, "result", values);
+    }
+    return cross(program, operator, reps, "result", [STATE, f, method, thisValue, args, undefined]);
+  };
+  // The builtins a step calls most, natively where their arguments are the common ones, or NONE.
+  const runBuiltin = (
+    builtin: string,
+    method: string,
+    thisValue: N,
+    args: N[],
+  ): Result | typeof NONE => {
+    const first = args.length > 0 ? args[0] : undefined;
+    const second = args.length > 1 ? args[1] : undefined;
+    if (builtin === "Object") {
+      if (
+        method === "getPrototypeOf" &&
+        first instanceof NObj &&
+        heap().getClass(first.id) !== "proxy"
+      ) {
+        return heap().getProto(first.id);
+      }
+      if (
+        method === "create" &&
+        (first instanceof NObj || first === null) &&
+        second === undefined
+      ) {
+        return heap().getRef(
+          heap().allocObject(first, "ordinary", registers.constants.makeNone([true])),
+        );
+      }
+      if (method === "assign" && first instanceof NObj) return assignSources(first, args.slice(1));
+      if (method === "hasOwn" && first instanceof NObj && isKey(second)) {
+        const objectClass = heap().getClass(first.id);
+        if (OWN_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
+        return heap().getOwn(first.id, second) !== undefined;
+      }
+      return NONE;
+    }
+    if (builtin === "Array" && (method === "every" || method === "some" || method === "forEach")) {
+      return visitArray(method, thisValue, first, second);
+    }
+    if (builtin === "Reflect" && method === "ownKeys" && first instanceof NObj) {
+      const objectClass = heap().getClass(first.id);
+      if (
+        GET_EXOTIC.has(objectClass) ||
+        objectClass === "error" ||
+        getFieldOfProps(first.id) === undefined
+      ) {
+        return NONE;
+      }
+      const keys = heap().getKeys(first.id);
+      const ordered = [
+        ...keys.filter((key) => typeof key === "string"),
+        ...keys.filter((key) => key instanceof NSym),
+      ];
+      const realm = heap().getField("realm");
+      const id = heap().allocObject(
+        heap().getRef(getNumber(lookup(realm, "ArrayPrototype"))),
+        "array",
+        registers.constants.makeNone([true]),
+      );
+      heap().putOwn(id, "length", dataDesc(0, true, false, false));
+      ordered.forEach((key, index) =>
+        heap().putOwn(id, String(index), dataDesc(key, true, true, true)),
+      );
+      heap().putOwn(id, "length", dataDesc(ordered.length, true, false, false));
+      return heap().getRef(id);
+    }
+    if (builtin !== "WeakMap" && builtin !== "WeakSet") return NONE;
+    if (!(thisValue instanceof NObj) || !(first instanceof NObj)) return NONE;
+    const isMap = builtin === "WeakMap";
+    if (heap().getClass(thisValue.id) !== (isMap ? "weakMap" : "weakSet")) return NONE;
+    const slots = heap().getSlots(thisValue.id);
+    const field = isMap ? "weakMapData" : "weakSetData";
+    const data = getFieldOf(slots, field);
+    const key = toTla(first);
+    if (isMap) {
+      const found = lookup(data, key);
+      if (method === "get") return found === undefined ? undefined : fromTla(found);
+      if (method === "has") return found !== undefined;
+      if (method !== "set") return NONE;
+      const value = toTla(second);
+      const written =
+        found === undefined
+          ? combineFunctions(createFunction([[key, value]]), data as FunctionValue)
+          : updateFunction(data, [key], 0, () => value);
+      heap().setSlots(
+        thisValue.id,
+        updateFunction(slots, [field], 0, () => written),
+      );
+      return thisValue;
+    }
+    if (typeof data !== "object" || data.kind !== "Set") return NONE;
+    const isMember = data.elements.some((element) => valuesEqual(element, key));
+    if (method === "has") return isMember;
+    if (method !== "add") return NONE;
+    const written = isMember ? data : createSet([...data.elements, key]);
+    heap().setSlots(
+      thisValue.id,
+      updateFunction(slots, [field], 0, () => written),
+    );
+    return thisValue;
   };
   // OrdinarySetWithOwnDescriptor(s, v, k, value, receiver, own), up the prototype chain.
   const setWithOwn = (
@@ -1229,6 +1351,55 @@ export const createNativePorts = (program: Program): NativePorts => {
           receiver,
         ])
       : setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
+  // AssignSources(s, to, sources) of ordinary sources of named keys.
+  const assignSources = (to: NObj, sources: N[]): Result => {
+    for (let index = 0; index < sources.length; index++) {
+      const from = sources[index];
+      if (from === undefined || from === null) continue;
+      const objectClass = from instanceof NObj ? heap().getClass(from.id) : "";
+      const props = from instanceof NObj ? getFieldOfProps(from.id) : undefined;
+      if (
+        !(from instanceof NObj) ||
+        GET_EXOTIC.has(objectClass) ||
+        objectClass === "error" ||
+        props === undefined
+      ) {
+        return crossing("AssignSources", ["state", "n", "n"], "result", [
+          STATE,
+          to,
+          sources.slice(index),
+        ]);
+      }
+      const keys = heap().getKeys(from.id);
+      const ordered = [
+        ...keys.filter((key) => typeof key === "string"),
+        ...keys.filter((key) => key instanceof NSym),
+      ];
+      for (const key of ordered) {
+        const descriptor = heap().getOwn(from.id, key);
+        if (descriptor === undefined || descriptor.enumerable !== true) continue;
+        const value = isData(descriptor) ? descriptor.value : getV(from, key, from);
+        if (value === ABRUPT) return ABRUPT;
+        const written = setV(to, key, value as N, to);
+        if (written === ABRUPT) return ABRUPT;
+        if (written === false)
+          return crossing("SetFailure", ["state", "n", "n"], "result", [STATE, to, key]);
+      }
+    }
+    return to;
+  };
+  // Whether an object's props hold only named keys, as the keys tuple lists them.
+  const getFieldOfProps = (id: number) => {
+    const props = heap().propsTla[id];
+    const buckets = heap().buckets[id];
+    const isNamedOnly =
+      typeof props === "object" &&
+      props.kind === "Function" &&
+      props.domain.every((bucket) => bucket === -1) &&
+      [...(buckets?.keys() ?? [])].every((bucket) => bucket === -1);
+    return isNamedOnly ? props : undefined;
+  };
+
   // Construction: new of a class or function, its fields, and super().
   const isConstructor = (value: N) =>
     value instanceof NObj &&
@@ -1445,6 +1616,46 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
+  // Array.prototype.every, some and forEach of an array whose chain is ordinary: VisitPresent's
+  // visit of each present index, which has nothing to do for an absent one.
+  const visitArray = (method: string, target: N, callback: N, thisArg: N): Result | typeof NONE => {
+    if (
+      !(target instanceof NObj) ||
+      heap().getClass(target.id) !== "array" ||
+      !isCallable(callback)
+    ) {
+      return NONE;
+    }
+    for (let current: N = target; current instanceof NObj; current = heap().getProto(current.id)) {
+      const objectClass = heap().getClass(current.id);
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return NONE;
+    }
+    const length = heap().getOwn(target.id, "length");
+    if (length === undefined || !isData(length) || typeof length.value !== "number") return NONE;
+    for (let index = 0; index < length.value; index++) {
+      const key = String(index);
+      if (hasOrdinaryProperty(target, key) !== true) continue;
+      const value = getV(target, key, target);
+      if (value === ABRUPT) return ABRUPT;
+      const result = callFunction(callback, thisArg, [value as N, index, target]);
+      if (result === ABRUPT) return ABRUPT;
+      if (method === "every" && !toBoolean(result as N)) return false;
+      if (method === "some" && toBoolean(result as N)) return true;
+    }
+    return method === "every" ? true : method === "some" ? false : undefined;
+  };
+  // ProgramCallBuiltin's CASE: the operator of each builtin's class.
+  const builtinOperators = new Map<string, string>();
+  const dispatch = getTlaDefinition(program, "ProgramCallBuiltin@ProgramCode");
+  const cases =
+    dispatch?.kind === "Operator" && dispatch.body.kind === "If"
+      ? dispatch.body.alternative
+      : undefined;
+  for (const arm of cases?.kind === "Case" ? cases.arms : []) {
+    const name = arm.condition.kind === "Apply" ? arm.condition.args[1] : undefined;
+    if (name?.kind === "String" && arm.body.kind === "Apply")
+      builtinOperators.set(name.value, arm.body.operator);
+  }
   // OrdinaryCall(s, f, this, args): the run, its tail calls, and FreeEnvs.
   const ordinaryCall = (f: NObj, thisValue: N, args: N): Result => {
     const size = heap().environmentSize;
