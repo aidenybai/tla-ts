@@ -1040,6 +1040,35 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  describe("fails as Node does at an import of an extensionless name from main.ts, whose package.json names no type", () => {
+    const getRun = (specifier: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), "{}\n");
+      writeFileSync(join(directory, "other.ts"), "export const two = 2;\n");
+      writeFileSync(
+        join(directory, "main.ts"),
+        `import { two } from "${specifier}";\nexport const isTwo = () => two === 2;\n`,
+      );
+      return [
+        getWarnedExit(runNode(directory, "main.ts")),
+        getWarnedExit(runCli(directory, ["main.ts"])),
+      ];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("./other");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\][^]*ERR_MODULE_NOT_FOUND/);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("./another");
+      expect(cli).toEqual(node);
+      expect(cli).not.toEqual(getRun("./other")[1]);
+    });
+  });
+
   describe.each([
     [
       "the entry's own package.json",
