@@ -11,7 +11,7 @@ const licenseBanner = `/**
  */`;
 
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-number,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,successor-workers,typescript-cli,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-react}.test.ts";
+  "tests/unit/{cli-snapshot,compile,ecmascript-number,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,shared-base,successor-workers,typescript-cli,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-react}.test.ts";
 
 export default defineConfig({
   pack: {
@@ -24,6 +24,8 @@ export default defineConfig({
       "parallel-worker": "./src/parallel-worker.ts",
       "prove-worker": "./src/prover/prove-worker.ts",
       "successor-worker": "./src/successor-worker.ts",
+      snapshot: "./src/cli/snapshot.ts",
+      "snapshot-start": "./src/cli/snapshot-start.ts",
     },
     format: ["esm", "cjs"],
     hash: false,

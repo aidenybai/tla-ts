@@ -1,0 +1,20 @@
+#!/bin/sh
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+  /*) self=$link ;;
+  *) self=${self%/*}/$link ;;
+  esac
+done
+dist=${self%/*}/../dist
+node=$(command -v node) || exit 127
+if [ -w "$dist" ] && { ! [ "$dist/snapshot.node" -ef "$node" ] || [ "$node" -nt "$dist/snapshot.blob" ] || [ "$dist/snapshot.cjs" -nt "$dist/snapshot.blob" ]; }; then
+  "$node" --snapshot-blob "$dist/snapshot.$$.blob" --build-snapshot "$dist/snapshot.cjs" "$dist/snapshot.$$.node" >/dev/null 2>&1 || : >"$dist/snapshot.$$.blob"
+  mv -f "$dist/snapshot.$$.blob" "$dist/snapshot.blob"
+  mv -f "$dist/snapshot.$$.node" "$dist/snapshot.node" 2>/dev/null
+fi
+if [ -s "$dist/snapshot.blob" ] && [ "$dist/snapshot.node" -ef "$node" ]; then
+  exec "$node" --snapshot-blob "$dist/snapshot.blob" -- "$dist/cli.js" "$@"
+fi
+exec "$node" "$dist/cli.js" "$@"

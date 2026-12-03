@@ -2,6 +2,7 @@ import { fileSystem } from "../file-system";
 import { delimiter, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  getErrorCode,
   getErrorExitCode,
   TlaConfigError,
   TlaError,
@@ -22,6 +23,23 @@ import {
 } from "../tlc/messages";
 
 const GLOB_CHARACTERS = /[*?[{]/;
+
+export const getWrite =
+  (descriptor: number) =>
+  (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
+    const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    let written = 0;
+    while (written < bytes.length) {
+      try {
+        written += fileSystem.writeSync(descriptor, bytes, written);
+      } catch (error) {
+        if (getErrorCode(error) !== "EAGAIN") throw error;
+      }
+    }
+    const callback = rest.find((argument) => typeof argument === "function");
+    if (typeof callback === "function") callback();
+    return true;
+  };
 
 export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
 

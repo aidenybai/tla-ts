@@ -24,9 +24,10 @@
     "url": "git+https://github.com/aidenybai/tla-ts.git"
   },
   "bin": {
-    "tla": "./dist/cli.js"
+    "tla": "./bin/tla"
   },
   "files": [
+    "bin",
     "dist",
     "ecmascript",
     "src",
