@@ -687,6 +687,177 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts a record in UNION of set literals only when it is compared, as TLC's UnionValue#union compares each element with the ones before it", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME PrintT(ToString(UNION {{Pair(2, 1)}, {}}))",
+      "ASSUME PrintT(ToString(UNION {{Pair(2, 1)}}))",
+      "ASSUME LET W == UNION {{}, {Pair(2, 1)}} IN PrintT(ToString(W))",
+      "ASSUME PrintT(ToString(UNION {{<<Pair(2, 1), Pair(4, 3)>>}, {<<Pair(2, 5), Pair(4, 3)>>}}))",
+      "ASSUME PrintT(ToString(UNION {{<<Pair(2, 1), Pair(4, 3)>>, <<Pair(2, 5), Pair(4, 3)>>}}))",
+      "ASSUME LET P == Pair(2, 1) IN PrintT(ToString(UNION {{P}, {P}}))",
+      "ASSUME PrintT(ToString(UNION {{Pair(2, 1)}, {Pair(2, 1)}}))",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      '"{[a |-> 1, b |-> 2]}"',
+      '"{[a |-> 1, b |-> 2]}"',
+      '"{[a |-> 1, b |-> 2]}"',
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>, <<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}"',
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>, <<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}"',
+      '"{[b |-> 2, a |-> 1]}"',
+      '"{[b |-> 2, a |-> 1]}"',
+    ]);
+  });
+
+  it("compares the fields of two record sets in TLC's string order, as SetOfRcdsValue#equals stops at the first unequal field", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      'ASSUME PrintT([a : {1}, b : {1, 2}] = [a : {"x"}, b : {1}])',
+      'ASSUME PrintT([b : {1, 2}, a : {1}] = [b : {1}, a : {"x"}])',
+      "ASSUME LET V == [a : {1, 2}, b : {Pair(2, 1)}] IN PrintT(V = [a : {1}, b : {Pair(2, 1)}]) /\\ PrintT(ToString(V))",
+      "ASSUME PrintT([a : {1}, b : {1}] = [a : {1}, b : {1}])",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      "FALSE",
+      "FALSE",
+      '"{[b |-> [b |-> 2, a |-> 1], a |-> 1], [b |-> [b |-> 2, a |-> 1], a |-> 2]}"',
+      "TRUE",
+    ]);
+  });
+
+  it("sorts inside a set that a comparison of records, tuples or functions converts, as their equals passes each value as the receiver", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT([f |-> W] = [f |-> {}]) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<W, 1>> = <<{}, 1>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<1, W>> = <<2, {}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT((1 :> W) = (1 :> {})) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == [x : {Pair(2, 1)}] IN PrintT(<<W>> = <<{}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == [{1} -> {Pair(2, 1)}] IN PrintT(<<W>> = <<{}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == SUBSET {Pair(2, 1)} IN PrintT(<<W>> = <<{}>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<{}>> = <<W>>) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<W>> \\in {<<{}>>}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(<<{}>> \\in {<<W>>}) /\\ PrintT(ToString(W))",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2], 1>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "FALSE",
+      '"{[x |-> [b |-> 2, a |-> 1]]}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1]>>}"',
+      "FALSE",
+      '"{{}, {[b |-> 2, a |-> 1]}}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2], 1>>}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2], 1>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+    ]);
+  });
+
+  it("compares a product, record set or function set inside another value part by part, as TLC's equals sorts only the records it reaches", async () => {
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME LET V == {1} \\X {Pair(2, 1)} IN PrintT(<<V>> = <<{1, 2} \\X {Pair(2, 1)}>>) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == {Pair(2, 1)} \\X {1, 2} IN PrintT(<<{Pair(2, 1)} \\X {1}>> = <<V>>) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == [a : {1}, c : {Pair(2, 1)}] IN PrintT([f |-> V] = [f |-> [a : {1, 2}, c : {Pair(2, 1)}]]) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == [{1} -> {Pair(2, 1)}] IN PrintT((1 :> V) = (1 :> [{1, 2} -> {Pair(2, 1)}])) /\\ PrintT(ToString(V))",
+      "ASSUME LET V == {1} \\X {Pair(2, 1)} IN PrintT({<<V>>} = {<<{1, 2} \\X {Pair(2, 1)}>>}) /\\ PrintT(ToString(V))",
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      '"{<<1, [a |-> 1, b |-> 2]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>, <<[b |-> 2, a |-> 1], 2>>}"',
+      "FALSE",
+      '"{[a |-> 1, c |-> [a |-> 1, b |-> 2]]}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2]>>}"',
+      "FALSE",
+      '"{<<1, [a |-> 1, b |-> 2]>>}"',
+    ]);
+  });
+
+  it.each([
+    '<<{1} \\X {1, 2}>> = <<{"x"} \\X {1}>>',
+    '<<{1} \\X {1, 2}>> # <<{"x"} \\X {1}>>',
+    '[f |-> {1} \\X {1, 2}] = [f |-> {"x"} \\X {1}]',
+    '(1 :> ({1} \\X {1, 2})) = (1 :> ({"x"} \\X {1}))',
+    '[s \\in {{1} \\X {1, 2}} |-> 0] = [s \\in {{"x"} \\X {1}} |-> 0]',
+    '{<<{1} \\X {1, 2}>>} = {<<{"x"} \\X {1}>>}',
+    '<<[a : {1}, b : {1, 2}]>> = <<[a : {"x"}, b : {1}]>>',
+    '<<[{1} -> {1, 2}]>> = <<[{"x"} -> {1}]>>',
+    '[i \\in {1} |-> {1} \\X {1, 2}] = <<{"x"} \\X {1}>>',
+  ])(
+    "fails on %s as TLC's equals does, which compares the parts of the sets inside before their sizes",
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nASSUME ${expression}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(
+        'Attempted to check equality of integer 1 with non-integer:\n"x"',
+      );
+    },
+  );
+
+  it("tests membership in a set literal against each member with its equals, as TLC's ValueVec#search does until the set is sorted", async () => {
+    const sets = "LET V == {Pair(2, 1)} \\X {Pair(4, 3)} W == {Pair(2, 5)} \\X {Pair(4, 3)} IN ";
+    const body = [
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      `ASSUME ${sets}PrintT(<<W>> \\in {<<V>>}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT(<<V>> \\in {<<W>>}) /\\ PrintT(ToString(W))`,
+      `ASSUME ${sets}PrintT(<<W>> \\notin {<<V>>}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT({<<W>>} \\subseteq {<<V>>}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT([f |-> W] \\in {[f |-> V]}) /\\ PrintT(ToString(V))`,
+      `ASSUME ${sets}PrintT((1 :> W) \\in {(1 :> V)}) /\\ PrintT(ToString(V))`,
+    ].join("\n");
+    const output = await checkPrinting(body);
+    expect(output.printed).toEqual([
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 5], [a |-> 3, b |-> 4]>>}"',
+      "TRUE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], [a |-> 3, b |-> 4]>>}"',
+    ]);
+  });
+
+  it.each([
+    '<<{1} \\X {1, 2}>> \\in {<<{"x"} \\X {1}>>}',
+    '{<<{1} \\X {1, 2}>>} \\subseteq {<<{"x"} \\X {1}>>}',
+  ])(
+    "fails on %s as TLC's ValueVec#search does, which makes the member the receiver of equals",
+    async (expression) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS TLC\nASSUME ${expression}\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(
+        'Attempted to check equality of string "x" with non-string:\n1',
+      );
+    },
+  );
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],

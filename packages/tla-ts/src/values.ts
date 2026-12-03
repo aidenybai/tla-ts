@@ -560,7 +560,7 @@ const hasCompoundKeys = (domain: Value[]) => {
 const isRecordMismatch = (left: Value[], right: Value[]) =>
   left.length > 0 && right.length > 0 && isRecordDomain(left) !== isRecordDomain(right);
 
-const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
+const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
   if (left.writtenKeys !== undefined) left.writtenKeys = undefined;
   if (right.writtenKeys !== undefined) right.writtenKeys = undefined;
   if (
@@ -580,7 +580,11 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
     for (let index = 0; index < leftDomain.length; index++) {
       const leftKey = leftDomain[index];
       const rightKey = rightDomain[index];
-      const keyComparison = compareValues(leftKey, rightKey);
+      const keyComparison = isEquality
+        ? valuesEqual(leftKey, rightKey)
+          ? 0
+          : 1
+        : compareValues(leftKey, rightKey);
       if (keyComparison === 0) continue;
       // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
       return isModelValue(leftKey) === isModelValue(rightKey)
@@ -596,7 +600,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
       ) {
         continue;
       }
-      compareWithItself(key, false);
+      compareWithItself(key, isEquality);
     }
   }
   const leftRange = left.range;
@@ -609,7 +613,11 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue) => {
     const valueComparison =
       typeof leftValue === "number" && typeof rightValue === "number"
         ? leftValue - rightValue
-        : compareValues(leftValue, rightValue);
+        : isEquality
+          ? valuesEqual(leftValue, rightValue)
+            ? 0
+            : 1
+          : compareValues(leftValue, rightValue);
     if (valueComparison !== 0) return valueComparison;
   }
   return 0;
@@ -637,7 +645,7 @@ const areSetsEqual = (left: SetValue, right: SetValue) => {
     const leftElement = leftElements[index];
     const rightElement = rightElements[index];
     const isEqual =
-      typeof leftElement === "object" && leftElement.kind !== "Function"
+      typeof leftElement === "object"
         ? valuesEqual(leftElement, rightElement)
         : compareValues(leftElement, rightElement) === 0;
     if (!isEqual) return false;
@@ -953,7 +961,8 @@ export const compareValues = (left: Value, right: Value): number => {
   if (typeof left === "object" && typeof right === "object") {
     const leftKind = left.kind;
     const rightKind = right.kind;
-    if (leftKind === "Function" && rightKind === "Function") return compareFunctions(left, right);
+    if (leftKind === "Function" && rightKind === "Function")
+      return compareFunctions(left, right, false);
     if (leftKind === "Set" && rightKind === "Set") return compareSets(left, right);
     if (leftKind === "Interval" && rightKind === "Interval") {
       const size = getIntervalSize(left.low, left.high);
@@ -1000,12 +1009,13 @@ export const compareValues = (left: Value, right: Value): number => {
         ? toChargedSet(leftCharged, true, toFiniteSet)
         : toFiniteSet(left);
       cacheSet(left);
+      normalizeCachedSet(left);
       return compareSets(
         leftSet,
         rightCharged ? toChargedSet(rightCharged, false, toArgumentSet) : toArgumentSet(right),
       );
     }
-    return compareFunctions(toFiniteFunction(left), toFiniteFunction(right));
+    return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), false);
   }
   if (typeof left === "number" && typeof right === "number") return left - right;
   if (typeof left === "string" && typeof right === "string") return compareStrings(left, right);
@@ -1279,7 +1289,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
     return compareValues(left, right) === 0;
   }
   if (left.kind === "Function" && right.kind === "Function")
-    return compareFunctions(left, right) === 0;
+    return compareFunctions(left, right, true) === 0;
   if (left.kind === "Set" && right.kind === "Set") return areSetsEqual(left, right);
   if (isEnumeratedSet(left) && isEnumeratedSet(right)) {
     return areSetsEqual(toFiniteSet(left), toFiniteSet(right));
@@ -1317,16 +1327,11 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
     const charges = left.cost?.charges ?? right.cost?.charges;
     if (isEmptyLikeTlc(charges, left)) return isEmptyLikeTlc(charges, right);
     if (isEmptyLikeTlc(charges, right)) return false;
-    const getFields = (set: RecordSetValue) =>
-      set.names
-        .map((name, index): [string, Value] => [name, set.sets[index]])
-        .sort((first, second) => (first[0] < second[0] ? -1 : 1));
-    const otherFields = getFields(right);
     return (
       left.names.length === right.names.length &&
-      getFields(left).every(
-        (field, index) =>
-          field[0] === otherFields[index][0] && isReceiverEqual(field[1], otherFields[index][1]),
+      left.names.every(
+        (name, index) =>
+          name === right.names[index] && isReceiverEqual(left.sets[index], right.sets[index]),
       )
     );
   }
@@ -1355,9 +1360,7 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left.kind === "Function" && isTupleAgainstObservedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
   }
-  const isEqual = compareValues(left, right) === 0;
-  normalizeCachedSet(left);
-  return isEqual;
+  return compareValues(left, right) === 0;
 };
 
 const areSameEdges = (left: Int32Array, right: Int32Array, slot: number) => {
@@ -4820,12 +4823,16 @@ export const findSortedIndex = (sortedValues: Value[], target: Value, compare = 
   return -1;
 };
 
+// TLC's UnionValue#union compares an element only with the ones added before it, never with itself.
+const compareDistinct = (left: Value, right: Value) =>
+  left === right ? 0 : compareValues(left, right);
+
 export const createUnsortedCopy = (set: SetValue, added: Value[]): SetValue => {
   const elements = set.elements;
   if (elements.length > getMaximumSetSize()) throw new TlaSetBoundError(getSetBoundMessage());
   const isAdded = Array.from({ length: elements.length }, () => false);
   const written = added.filter((element) => {
-    const index = findSortedIndex(elements, element);
+    const index = findSortedIndex(elements, element, compareDistinct);
     if (isAdded[index]) return false;
     isAdded[index] = true;
     return true;
@@ -5053,8 +5060,17 @@ const isIntegerInSortedSet = (element: number, set: SetValue) => {
   return false;
 };
 
+const isInWrittenElements = (element: Value, members: Value[]) => {
+  for (let index = 0; index < members.length; index++) {
+    if (valuesEqual(members[index], element)) return true;
+  }
+  return false;
+};
+
 const isInSortedSet = (element: Value, set: SetValue) =>
-  findSortedIndex(set.elements, element) !== -1;
+  isNormalizedSet(set) || isScalarValue(element)
+    ? findSortedIndex(set.elements, element) !== -1
+    : isInWrittenElements(element, getWrittenElements(set));
 
 const isInSortedSetLikeTlc = (element: Value, set: SetValue) =>
   isNormalizedSet(set)

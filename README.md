@@ -83,7 +83,84 @@ npx tla tlapm Module.tla
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 
+Name a TypeScript model that's separate from your code `[name].tla.ts`, such as `counter.tla.ts`.
+
 ## API
+
+### `let`
+
+```ts
+let balances = { alice: 2, bob: 2 };
+let bit: 0 | 1;
+```
+
+| Declaration     | Description                                             |
+| --------------- | ------------------------------------------------------- |
+| With a value    | A state variable that starts at the value               |
+| Without a value | A state variable that starts at every value of its type |
+
+Only a top-level `let` is state.
+
+### `export`
+
+```ts
+export const transfer = (from: "alice" | "bob", to: "alice" | "bob", amount: 1 | 2) => {
+  if (balances[from] < amount) return;
+  balances[from] -= amount;
+  balances[to] += amount;
+};
+
+export const noOverdraft = () => balances.alice >= 0 && balances.bob >= 0;
+```
+
+| Exported function                         | Description                                                                            |
+| ----------------------------------------- | -------------------------------------------------------------------------------------- |
+| Changes state                             | An action. TLA-ts calls it from every state, with every value of its parameters' types |
+| Takes no parameters and returns a boolean | An invariant. The check fails in a state where it returns `false`                      |
+| Returns any other value                   | A check. TLA-ts calls it in every state, and the check fails where it throws           |
+
+A call that returns without changing state isn't a step, so `if (…) return;` says when an action can run.
+
+### Types
+
+| Type                         | Values                    |
+| ---------------------------- | ------------------------- |
+| A union of literals          | Each literal              |
+| `boolean`                    | `true` and `false`        |
+| `number`                     | The integers from -3 to 3 |
+| `string`                     | `""`, `"a"` and `"b"`     |
+| `T[]`                        | Every array up to 3 long  |
+| An object or a tuple of them | Every combination         |
+
+### Tags
+
+```ts
+/** @fair */
+export const step = (by: 1 | 2) => {
+  if (count < 4) count += by;
+};
+
+/** @always */
+export const neverDecreases = (before: { count: number }) => count >= before.count;
+```
+
+| Tag                    | Description                                                                      |
+| ---------------------- | -------------------------------------------------------------------------------- |
+| `@initially`           | The model starts only in states where the function returns `true`                |
+| `@always`              | The function returns `true` for every step. It takes the state before the step   |
+| `@eventually`          | The function returns `true` at some point                                        |
+| `@alwaysEventually`    | The function returns `true` again and again, forever                             |
+| `@eventuallyAlways`    | From some point on, the function returns `true` forever                          |
+| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                    |
+| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do              |
+| `@terminating`         | The model may stop in states where the function returns `true`                   |
+| `@noDeadlock`          | The model may stop in any state. It goes on any top-level statement              |
+| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`             |
+| `@actionConstraint`    | TLA-ts skips steps where the function returns `false`. It takes the state before |
+| `@assume`              | TLA-ts checks the function once, before the search                               |
+| `@postcondition`       | TLA-ts checks the function once, after the search                                |
+| `@view`                | Two states are the same when the function returns the same value                 |
+| `@symmetric`           | Two states are the same when they only swap the strings of the tagged union type |
 
 ### `compile`
 

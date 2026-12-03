@@ -73,6 +73,7 @@ const CodeWords = memo((props: CodeWordsProps) => {
         data-scrub={isScrub ? word.column : undefined}
         role={isScrub ? "spinbutton" : undefined}
         tabIndex={isScrub ? 0 : undefined}
+        aria-label={isScrub ? word.region : undefined}
         aria-valuenow={isScrub ? Number(word.text) : undefined}
         data-region={word.region}
         data-tint={word.tint && ""}

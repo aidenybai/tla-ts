@@ -144,7 +144,7 @@ interface ExampleState {
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
   run: () => void;
-  /** Runs the check. The first press plays the tour instead, which runs it on the way. */
+  /** Plays the tour, which runs the check on the way. */
   press: () => void;
   tourStep: number | undefined;
   isFull: boolean;
@@ -177,7 +177,6 @@ const ExampleRoot = (props: RootProps) => {
   const [compiled, setCompiled] = useState<Precompiled>();
   const [isRunWaiting, setIsRunWaiting] = useState(false);
   const [tourStep, setTourStep] = useState<number>();
-  const [hasToured, setHasToured] = useState(false);
   const [isTourPaused, setIsTourPaused] = useState(false);
   const [heldHeight, setHeldHeight] = useState<number>();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -235,8 +234,6 @@ const ExampleRoot = (props: RootProps) => {
   };
   const press = () => {
     if (isRunning) return;
-    if (hasToured) return run();
-    setHasToured(true);
     setHasRun(true);
     setView("typescript");
     setIsPreviewHidden(false);
@@ -244,7 +241,10 @@ const ExampleRoot = (props: RootProps) => {
     setCall(undefined);
     setIsRunWaiting(true);
     setFull(true);
-    void voiceRef.current?.play().catch(() => undefined);
+    const voice = voiceRef.current;
+    if (!voice) return;
+    voice.currentTime = 0;
+    void voice.play().catch(() => undefined);
   };
   const handleFull = useEffectEvent(() => {
     const root = rootRef.current;
