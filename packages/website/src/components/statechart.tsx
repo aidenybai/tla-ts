@@ -1,4 +1,11 @@
-import { Bug, CornersOut, FlagCheckered, Minus, Play, Plus } from "@phosphor-icons/react";
+import {
+  IconBug,
+  IconFlagFill,
+  IconFullscreen,
+  IconMinus,
+  IconPlus,
+  IconTriangleFill,
+} from "@pierre/icons";
 import { memo, type PointerEvent, type ReactNode } from "react";
 import { cn } from "cn";
 import type { Box, PlacedCell, PlacedLink } from "../../../../skills/statechart/layout";
@@ -148,7 +155,9 @@ interface CellProps {
 }
 
 const ChartCell = memo((props: CellProps) => {
-  const Icon = { failing: Bug, start: Play, end: FlagCheckered, plain: undefined }[props.role];
+  const Icon = { failing: IconBug, start: IconTriangleFill, end: IconFlagFill, plain: undefined }[
+    props.role
+  ];
   const isFailing = props.role === "failing";
   return (
     <g
@@ -186,13 +195,12 @@ const ChartCell = memo((props: CellProps) => {
         ) : (
           <>
             {Icon && (
-              <Icon
+              <g
                 aria-hidden
-                x={10}
-                y={(props.cell.height - ICON_PX) / 2}
-                size={ICON_PX}
-                className={isFailing ? "text-destructive" : "text-faint"}
-              />
+                transform={`translate(10,${(props.cell.height - ICON_PX) / 2})${props.role === "start" ? ` rotate(90 ${ICON_PX / 2} ${ICON_PX / 2})` : ""}`}
+              >
+                <Icon size={ICON_PX} className={isFailing ? "text-destructive" : "text-faint"} />
+              </g>
             )}
             <text
               x={Icon ? 33 : 12}
@@ -352,13 +360,13 @@ const StatechartControls = () => {
     <div data-chrome className="absolute bottom-3 left-3 cursor-auto">
       <ToolbarRoot label="Zoom" orientation="vertical">
         <ToolbarButton label="Zoom in" onClick={() => state.zoomFromCenter(ZOOM_STEP)}>
-          <Plus />
+          <IconPlus />
         </ToolbarButton>
         <ToolbarButton label="Zoom out" onClick={() => state.zoomFromCenter(1 / ZOOM_STEP)}>
-          <Minus />
+          <IconMinus />
         </ToolbarButton>
         <ToolbarButton label="Fit to view" onClick={() => state.fitView(true, 0)}>
-          <CornersOut />
+          <IconFullscreen />
         </ToolbarButton>
       </ToolbarRoot>
     </div>

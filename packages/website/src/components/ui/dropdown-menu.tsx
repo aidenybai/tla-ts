@@ -1,4 +1,4 @@
-import { Check } from "@phosphor-icons/react";
+import { IconCheck } from "@pierre/icons";
 import { Menu } from "@base-ui/react/menu";
 import { cn } from "cn";
 
@@ -56,7 +56,7 @@ const DropdownMenuRadioItem = (props: Omit<Menu.RadioItem.Props, "className">) =
       className="grid size-5 shrink-0 place-items-center rounded-full border border-input text-primary-foreground group-data-checked/radio-item:border-transparent group-data-checked/radio-item:bg-primary"
     >
       <Menu.RadioItemIndicator className="grid">
-        <Check weight="bold" className="size-3" />
+        <IconCheck className="size-3" />
       </Menu.RadioItemIndicator>
     </span>
     {props.children}

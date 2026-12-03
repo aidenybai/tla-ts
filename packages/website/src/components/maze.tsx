@@ -1,4 +1,4 @@
-import { Bug } from "@phosphor-icons/react";
+import { IconBug } from "@pierre/icons";
 import { useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
@@ -136,7 +136,7 @@ export const Maze = (props: MazeProps) => {
         </button>
         {isBugShown && (
           <p className="absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-white shadow-raised motion-safe:animate-drop-in">
-            <Bug weight="fill" className="size-3" />
+            <IconBug className="size-3" />
             Bug found
           </p>
         )}

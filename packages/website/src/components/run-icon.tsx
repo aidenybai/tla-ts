@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, Play } from "@phosphor-icons/react";
+import { IconReload, IconTriangleFill } from "@pierre/icons";
 import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
@@ -29,9 +29,9 @@ export const RunIcon = (props: RunIconProps) => {
         {props.isRunning ? (
           <Spinner />
         ) : props.isDone ? (
-          <ArrowCounterClockwise className="size-4" />
+          <IconReload className="size-4" />
         ) : (
-          <Play weight="fill" className="size-3.5" />
+          <IconTriangleFill className="size-3 rotate-90" />
         )}
       </m.span>
     </AnimatePresence>

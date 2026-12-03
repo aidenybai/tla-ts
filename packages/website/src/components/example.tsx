@@ -1,4 +1,4 @@
-import { ArrowsOutSimple, Minus } from "@phosphor-icons/react";
+import { IconArrowsExpand, IconMinus } from "@pierre/icons";
 import {
   useEffect,
   useEffectEvent,
@@ -624,7 +624,7 @@ const ExamplePreview = () => {
         )}
       >
         Preview
-        {isHidden ? <ArrowsOutSimple /> : <Minus />}
+        {isHidden ? <IconArrowsExpand /> : <IconMinus />}
       </Button>
       <div
         className={cn(

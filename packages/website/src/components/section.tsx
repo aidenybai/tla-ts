@@ -1,4 +1,4 @@
-import { LinkSimple } from "@phosphor-icons/react";
+import { IconLink } from "@pierre/icons";
 import type { ReactNode } from "react";
 
 interface RootProps {
@@ -25,7 +25,7 @@ const SectionTitle = (props: TitleProps) => {
         aria-label="Link to this section"
         className="absolute top-1/2 -left-7 flex size-7 -translate-y-1/2 items-center text-faint opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden"
       >
-        <LinkSimple />
+        <IconLink />
       </a>
       {props.children}
     </h2>

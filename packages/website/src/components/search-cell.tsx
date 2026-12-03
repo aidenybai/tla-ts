@@ -1,4 +1,4 @@
-import { X } from "@phosphor-icons/react";
+import { IconX } from "@pierre/icons";
 import { memo } from "react";
 import { cn } from "cn";
 import type { Search, SearchState } from "@/lib/search";
@@ -62,7 +62,7 @@ export const SearchCell = (props: SearchCellProps) => {
               props.path.length > 0 && !props.path.includes(state) && "opacity-50",
             )}
           >
-            {state.isFailing && <X weight="bold" className="shrink-0" />}
+            {state.isFailing && <IconX className="shrink-0" />}
             <span className="truncate">
               {state.isFailing ? state.change : <ValueText text={state.change} />}
             </span>

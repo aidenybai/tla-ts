@@ -1,6 +1,5 @@
-import { Play } from "@phosphor-icons/react";
+import { IconBrandGithub, IconTriangleFill } from "@pierre/icons";
 import { Code } from "@/components/code";
-import { GitHubIcon } from "@/components/github-icon";
 import { BenchmarkChart } from "@/components/benchmark-chart";
 import { Example } from "@/components/example";
 import { Hero } from "@/components/hero";
@@ -29,11 +28,11 @@ const Page = () => (
             href="https://github.com/aidenybai/tla-ts"
             className={buttonVariants({ variant: "default" })}
           >
-            <GitHubIcon />
+            <IconBrandGithub aria-hidden data-icon="inline-start" className="size-4" />
             GitHub
           </a>
           <a href="/playground" className={buttonVariants()}>
-            <Play data-icon="inline-start" weight="fill" className="size-3" />
+            <IconTriangleFill data-icon="inline-start" className="size-2.5 rotate-90" />
             Playground
           </a>
         </div>

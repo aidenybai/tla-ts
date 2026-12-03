@@ -1,4 +1,4 @@
-import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
+import { IconChevronSm, IconX } from "@pierre/icons";
 import { getStroke } from "perfect-freehand";
 import {
   useEffect,
@@ -669,7 +669,7 @@ export const Tour = (props: TourProps) => {
             showStep(props.step - 1);
           }}
         >
-          <CaretLeft />
+          <IconChevronSm className="rotate-90" />
         </ToolbarButton>
         <ToolbarButton
           label={isPaused ? "Play" : "Pause"}
@@ -699,7 +699,7 @@ export const Tour = (props: TourProps) => {
           onClick={() => (isLast ? props.onClose() : showStep(props.step + 1))}
           className={cn(isLast && "text-foreground")}
         >
-          {isLast ? <X /> : <CaretRight />}
+          {isLast ? <IconX /> : <IconChevronSm className="-rotate-90" />}
         </ToolbarButton>
       </ToolbarRoot>
     </div>
