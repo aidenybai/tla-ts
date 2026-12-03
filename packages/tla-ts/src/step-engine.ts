@@ -19,20 +19,12 @@ import { fromTla } from "./step-engine/native-values";
 
 type Mode = "off" | "on" | "differential" | "differential-nested";
 
-const getModeOf = (text: string | undefined): Mode =>
-  text === "on" || text === "differential" || text === "differential-nested" ? text : "off";
+const MODE: Mode = ((text) =>
+  text === "on" || text === "differential" || text === "differential-nested" ? text : "off")(
+  globalThis.process?.env?.TLA_TS_STEP_ENGINE,
+);
 
-let mode = getModeOf(globalThis.process?.env?.TLA_TS_STEP_ENGINE);
-
-export const isStepEngineOn = () => mode !== "off";
-
-export const setStepEngineMode = (next: Mode) => {
-  mode = next;
-};
-
-let isComparing = false;
-
-let hookDepth = 0;
+export const IS_STEP_ENGINE_ON = MODE !== "off";
 
 interface EngineProgram {
   program: Program;
@@ -40,10 +32,15 @@ interface EngineProgram {
   natives: NativePorts | undefined;
 }
 
-const programs = new WeakMap<Environment, EngineProgram>();
+interface StepEngine {
+  programs: WeakMap<Environment, EngineProgram>;
+  isComparing: boolean;
+  hookDepth: number;
+  nativeDepth: number;
+}
 
-const getProgram = (context: Context): EngineProgram => {
-  const found = programs.get(context.environment);
+const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => {
+  const found = stepEngine.programs.get(context.environment);
   if (found !== undefined) return found;
   const program: Program = {
     context: { ...context, scope: undefined },
@@ -62,25 +59,22 @@ const getProgram = (context: Context): EngineProgram => {
     constants: createConstants(context.environment, getValue),
     natives: undefined,
   };
-  programs.set(context.environment, made);
+  stepEngine.programs.set(context.environment, made);
   return made;
 };
 
-let nativeDepth = 0;
-
 const runNative = (
+  stepEngine: StepEngine,
   engine: EngineProgram,
   state: Value,
-  context: Context,
   run: (natives: NativePorts) => unknown,
 ): Value | undefined => {
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
   const saved = { ...registers };
-  nativeDepth++;
+  stepEngine.nativeDepth++;
   try {
     registers.constants = engine.constants;
-    registers.context = context;
-    if (nativeDepth === 1) registers.nativeHeap = new NativeHeap(state);
+    if (stepEngine.nativeDepth === 1) registers.nativeHeap = new NativeHeap(state);
     else saved.nativeHeap.rebase(state);
     engine.natives ??= createNativePorts(engine.program);
     const result = run(engine.natives);
@@ -90,11 +84,11 @@ const runNative = (
   } catch (error) {
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${error.message}`);
-    if (nativeDepth > 1) saved.nativeHeap.discard();
+    if (stepEngine.nativeDepth > 1) saved.nativeHeap.discard();
     return undefined;
   } finally {
     Object.assign(registers, saved);
-    nativeDepth--;
+    stepEngine.nativeDepth--;
   }
 };
 
@@ -105,8 +99,8 @@ const getHookId = (name: string, args: Value[]) =>
     ? getNumber(args[4])
     : getNumber(getField(args[2], name === "ProgramRunBody" ? "code" : "file"));
 
-const runNativeHook = (engine: EngineProgram, name: string, args: Value[], context: Context) =>
-  runNative(engine, args[0], context, (natives) => {
+const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
+  runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
     const id = name === "Program" ? 0 : getHookId(name, args);
     const fragment =
       name === "Program"
@@ -208,38 +202,44 @@ const HOOKS: [string, number][] = [
 
 export const createStepEngineOperators = (
   callReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
-): Builtin[] =>
-  HOOKS.map((hook) => ({
+): Builtin[] => {
+  const stepEngine: StepEngine = {
+    programs: new WeakMap(),
+    isComparing: false,
+    hookDepth: 0,
+    nativeDepth: 0,
+  };
+  return HOOKS.map((hook) => ({
     kind: "Builtin",
     name: hook[0],
     arity: hook[1],
     evaluate: (args, context) => {
       const name = hook[0];
       if (
-        mode === "off" ||
-        isComparing ||
+        MODE === "off" ||
+        stepEngine.isComparing ||
         context === undefined ||
         context.environment.callStack !== undefined
       ) {
         return callReplaced(name, args, context);
       }
-      const isNested = hookDepth > 0;
-      hookDepth++;
+      const isNested = stepEngine.hookDepth > 0;
+      stepEngine.hookDepth++;
       let native: Value | undefined;
       try {
-        native = runNativeHook(getProgram(context), name, args, context);
+        native = runNativeHook(stepEngine, name, args, context);
       } finally {
-        hookDepth--;
+        stepEngine.hookDepth--;
       }
       if (native === undefined) return callReplaced(name, args, context);
-      if (mode === "on" || (mode === "differential" && isNested)) return native;
+      if (MODE === "on" || (MODE === "differential" && isNested)) return native;
       addCount(counts.entries, `${name} compared`);
-      isComparing = true;
+      stepEngine.isComparing = true;
       let tla: Value;
       try {
         tla = callReplaced(name, args, context);
       } finally {
-        isComparing = false;
+        stepEngine.isComparing = false;
       }
       if (!valuesEqual(native, tla)) {
         throw new TlaStepEngineDifferenceError(
@@ -251,5 +251,5 @@ export const createStepEngineOperators = (
     evaluateUnary: undefined,
     evaluateBinary: undefined,
   }));
+};
 
-export const getStepEngineCounts = () => counts;

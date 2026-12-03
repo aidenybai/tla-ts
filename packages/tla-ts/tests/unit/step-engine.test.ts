@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
-import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 
 interface EngineResult {
@@ -17,8 +17,11 @@ interface EngineResult {
   crossings: [string, number][];
 }
 
-const worker = new Worker(
-  `const { register } = require("node:module");
+type Mode = "off" | "on" | "differential" | "differential-nested";
+
+const createWorker = (mode: Mode) => {
+  const worker = new Worker(
+    `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
   // HACK: Node strips the types of tla-ts's sources, whose imports leave out the extension.
   register("data:text/javascript," + encodeURIComponent(\`export const resolve = (specifier, context, next) =>
@@ -27,25 +30,22 @@ const worker = new Worker(
     import(workerData.source + "/parallel.ts"),
     import(workerData.source + "/typescript/spec/model.ts"),
     import(workerData.source + "/typescript/spec/prepare.ts"),
-    import(workerData.source + "/step-engine.ts"),
+    import(workerData.source + "/step-engine/engine.ts"),
   ]).then(([parallel, model, prepare, engine]) => ({
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
-    engine,
+    counts: engine.counts,
   }));
-  loading.then(() => parentPort.postMessage({ id: -1 }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
+    const counts = loaded.counts;
+    counts.entries.clear();
+    counts.fallbacks.clear();
+    counts.crossings.clear();
     try {
       const compiled = loaded.compileModelToJsTla(spec.source, "spec.ts", loaded.runtime, undefined, true);
-      const counts = loaded.engine.getStepEngineCounts();
-      counts.entries.clear();
-      counts.fallbacks.clear();
-      counts.crossings.clear();
-      loaded.engine.setStepEngineMode(spec.mode);
       const result = await loaded.check({ ...compiled, workers: 1, onPrint: () => {} });
-      loaded.engine.setStepEngineMode("off");
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
@@ -57,35 +57,40 @@ const worker = new Worker(
         crossings: [...counts.crossings],
       });
     } catch (error) {
-      loaded.engine.setStepEngineMode("off");
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [] });
     }
   });`,
-  {
-    eval: true,
-    workerData: {
-      source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
-      directory: join(import.meta.dirname, "../../ecmascript"),
+    {
+      eval: true,
+      env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+      workerData: {
+        source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
+        directory: join(import.meta.dirname, "../../ecmascript"),
+      },
+      resourceLimits: { stackSizeMb: 256 },
     },
-    resourceLimits: { stackSizeMb: 256 },
-  },
-);
-worker.unref();
-afterAll(() => worker.terminate());
-
-const pending: ((result: EngineResult) => void)[] = [];
-const ready = new Promise((resolve) => {
-  worker.on("message", (result: EngineResult & { id: number }) =>
-    result.id === -1 ? resolve(undefined) : pending[result.id](result),
   );
-});
-beforeAll(() => ready, 60_000);
+  worker.unref();
+  const pending: ((result: EngineResult) => void)[] = [];
+  worker.on("message", (result: EngineResult & { id: number }) => pending[result.id](result));
+  return {
+    worker,
+    check: (source: string) =>
+      new Promise<EngineResult>((resolve) => {
+        worker.postMessage({ id: pending.length, source });
+        pending.push(resolve);
+      }),
+  };
+};
 
-const checkModel = (source: string, mode: "off" | "on" | "differential" | "differential-nested") =>
-  new Promise<EngineResult>((resolve) => {
-    worker.postMessage({ id: pending.length, source, mode });
-    pending.push(resolve);
-  });
+const workers = new Map<Mode, ReturnType<typeof createWorker>>();
+afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
+
+const checkModel = (source: string, mode: Mode) => {
+  const found = workers.get(mode) ?? createWorker(mode);
+  workers.set(mode, found);
+  return found.check(source);
+};
 
 const getEntries = (result: EngineResult, hook: string) =>
   result.entries.find((entry) => entry[0] === hook)?.[1] ?? 0;

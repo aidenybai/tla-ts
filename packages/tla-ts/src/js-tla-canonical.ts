@@ -2053,13 +2053,7 @@ export const canonicalCounts = {
 // Whether each CanonicalStateOf also renames every record anew and stops where the two differ in
 // value, hash, fingerprint, or a page's edges, which a test sets to check the incremental form
 // against the full one.
-let isDifferential = globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential";
-
-export const isStepDifferential = () => isDifferential;
-
-export const setCanonicalDifferential = (isEnabled: boolean) => {
-  isDifferential = isEnabled;
-};
+export const IS_STEP_DIFFERENTIAL = globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential";
 
 const areSameIntegers = (left: Int32Array, right: Int32Array) =>
   left.length === right.length && left.every((integer, index) => integer === right[index]);
@@ -2091,7 +2085,7 @@ export const JS_TLA_CANONICAL_OPERATORS = [
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
     const canonical = canonicalStateOf(state, initial, true);
-    if (!isDifferential) return canonical;
+    if (!IS_STEP_DIFFERENTIAL) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
       globalThis.process?.stderr?.write(

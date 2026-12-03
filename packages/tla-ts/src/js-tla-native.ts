@@ -1,7 +1,7 @@
 import type { Expression } from "./ast";
 import { TlaEvaluationError } from "./errors";
-import { isCheckKept, isStepDifferential } from "./js-tla-canonical";
-import { createStepEngineOperators, isStepEngineOn } from "./step-engine";
+import { isCheckKept, IS_STEP_DIFFERENTIAL } from "./js-tla-canonical";
+import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
   evaluate,
   getLazyArgument,
@@ -278,7 +278,7 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
   return [
     // The step engine replaces ProgramCode's hooks only in a check that runs it, so that one that doesn't
     // evaluates their TLA+ as it would without the engine.
-    ...(isStepEngineOn() ? createStepEngineOperators(callReplaced) : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
@@ -288,7 +288,7 @@ export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin
     // A model's CheckKept, which reads a page's records only where a step wrote them.
     define("CheckKept", 2, (args, context) => {
       const isKept = isCheckKept(args[0], args[1]);
-      if (isKept === undefined || !isStepDifferential()) return isKept;
+      if (isKept === undefined || !IS_STEP_DIFFERENTIAL) return isKept;
       if (callReplaced("CheckKept", args, context) !== isKept) {
         throw new TlaEvaluationError(
           "CheckKept's native result differs from its TLA+ definition's",

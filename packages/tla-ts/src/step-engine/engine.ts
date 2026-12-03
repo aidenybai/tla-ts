@@ -1,4 +1,4 @@
-import type { Context, Environment } from "../evaluate";
+import type { Environment } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { createTuple, isModelValue, type Value } from "../values";
 import { createShape, type Shape } from "./heap";
@@ -117,7 +117,6 @@ export const addCount = (map: Map<string, number>, key: string) => {
 export interface Registers {
   nativeHeap: NativeHeap;
   constants: Constants;
-  context: Context;
 }
 
 export const registers = {} as Registers;
