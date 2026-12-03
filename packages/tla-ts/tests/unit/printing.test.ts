@@ -617,6 +617,76 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it("sorts the functions and records inside a set that a comparison converts, as TLC's convertAndCache deep-normalizes the set it keeps", async () => {
+    const body = [
+      "CONSTANTS m1, m2",
+      "Pair(b, a) == [a |-> a, b |-> b]",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT(W = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {Pair(2, 1)} \\X {1} IN PrintT({} = W) /\\ PrintT(ToString(W))",
+      "ASSUME LET V == [y : {1}] W == [x : {Pair(2, 1)}] IN PrintT({V, W} = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET V == [y : {1}] W == [x : {Pair(2, 1)}] IN PrintT({W, V} = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET V == {r \\in [y : {1}] : PrintT(r)} W == [x : {Pair(2, 1)}] IN PrintT({V, W} = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET V == {r \\in [y : {1}] : PrintT(r)} W == [x : {Pair(2, 1)}] IN PrintT({W, V} = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == [{1} -> {(m2 :> 1 @@ m1 :> 2)}] IN PrintT(W = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {<<(m2 :> 1 @@ m1 :> 2)>>} \\cup ({1} \\X {2}) IN PrintT(W = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {<<(m2 :> 1 @@ m1 :> 2)>>} \\cup {<<1, 2>>} IN PrintT(W = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == SUBSET {(m2 :> 1 @@ m1 :> 2)} IN PrintT(W = {}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {x \\in {(m2 :> 1 @@ m1 :> 2)} : TRUE} IN PrintT(W = {}) /\\ PrintT(ToString(W))",
+    ].join("\n");
+    const output = await checkPrinting(body, "CONSTANTS m1 = m1 m2 = m2");
+    expect(output.printed).toEqual([
+      "FALSE",
+      '"{<<[b |-> 2, a |-> 1], 1>>}"',
+      "FALSE",
+      '"{<<[a |-> 1, b |-> 2], 1>>}"',
+      "FALSE",
+      '"{[x |-> [b |-> 2, a |-> 1]]}"',
+      "FALSE",
+      '"{[x |-> [a |-> 1, b |-> 2]]}"',
+      "[y |-> 1]",
+      "FALSE",
+      '"{[x |-> [b |-> 2, a |-> 1]]}"',
+      "[y |-> 1]",
+      "FALSE",
+      '"{[x |-> [a |-> 1, b |-> 2]]}"',
+      "FALSE",
+      '"{<<(m1 :> 2 @@ m2 :> 1)>>}"',
+      "FALSE",
+      '"{<<(m1 :> 2 @@ m2 :> 1)>>, <<1, 2>>}"',
+      "FALSE",
+      '"{<<(m2 :> 1 @@ m1 :> 2)>>, <<1, 2>>}"',
+      "FALSE",
+      '"{{}, {(m1 :> 2 @@ m2 :> 1)}}"',
+      "FALSE",
+      '"{(m2 :> 1 @@ m1 :> 2)}"',
+    ]);
+  });
+
+  it("sorts inside a set that a member test of an unsorted literal converts, as TLC's SetEnumValue#member compares each member until it finds the element", async () => {
+    const body = [
+      "CONSTANTS m1, m2",
+      "ASSUME LET W == {{}} \\X {(m2 :> 1 @@ m1 :> 2)} IN PrintT({} \\in {W, {}}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {{}} \\X {(m2 :> 1 @@ m1 :> 2)} IN PrintT({} \\in {W}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {{}} \\X {(m2 :> 1 @@ m1 :> 2)} IN PrintT({} \\in {{}, W}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {{}} \\X {(m2 :> 1 @@ m1 :> 2)} IN PrintT({{}} \\subseteq {W, {}}) /\\ PrintT(ToString(W))",
+      "ASSUME LET W == {{}} \\X {(m2 :> 1 @@ m1 :> 2)} S == {W, {}} IN PrintT(S = {}) /\\ PrintT({} \\in S) /\\ PrintT(ToString(W))",
+    ].join("\n");
+    const output = await checkPrinting(body, "CONSTANTS m1 = m1 m2 = m2");
+    expect(output.printed).toEqual([
+      "TRUE",
+      '"{<<{}, (m1 :> 2 @@ m2 :> 1)>>}"',
+      "FALSE",
+      '"{<<{}, (m1 :> 2 @@ m2 :> 1)>>}"',
+      "TRUE",
+      '"{<<{}, (m2 :> 1 @@ m1 :> 2)>>}"',
+      "TRUE",
+      '"{<<{}, (m1 :> 2 @@ m2 :> 1)>>}"',
+      "FALSE",
+      "TRUE",
+      '"{<<{}, (m2 :> 1 @@ m1 :> 2)>>}"',
+    ]);
+  });
+
   it.each([
     ["{F(1), F(2), F(3)}", ["2  0", "1  0", "3  0"]],
     ["{F(4), F(2), F(1), F(3), F(5)}", ["2  0", "4  0", "1  0", "3  0", "5  0"]],
