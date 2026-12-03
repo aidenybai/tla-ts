@@ -257,3 +257,43 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(18), "off")));
   });
 });
+
+const getCrossed = (result: EngineResult, names: string[]) =>
+  result.crossings.filter((entry) => names.some((name) => entry[0].startsWith(name)));
+
+describe("constructs classes natively", () => {
+  // A base class with fields and an initializer, and a derived class that calls super.
+  const getSource = (expected: number) =>
+    `class Base {
+  kind = "base";
+  count: number;
+  constructor(count: number) {
+    this.count = count;
+  }
+}
+class Derived extends Base {
+  extra = this.count * 2;
+  constructor(count: number) {
+    super(count + 1);
+  }
+}
+export const make = (n: 0 | 1) => {
+  const made = new Derived(n);
+  if (made.extra + made.count !== ${expected} + 3 * n) throw new Error("wrong: " + made.extra);
+  return [made.kind, made.count, made.extra];
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(3), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["NewNamedAt", "SuperCallAt", "ConstructObjectAt"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(4), "differential");
+    expect(native.message).toContain("wrong: 2");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
+  });
+});

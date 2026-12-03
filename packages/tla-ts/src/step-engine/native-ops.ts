@@ -1229,6 +1229,222 @@ export const createNativePorts = (program: Program): NativePorts => {
           receiver,
         ])
       : setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
+  // Construction: new of a class or function, its fields, and super().
+  const isConstructor = (value: N) =>
+    value instanceof NObj &&
+    CALLABLE.has(heap().getClass(value.id)) &&
+    getField(heap().getSlots(value.id), "constructor") === true;
+  // ConstructObjectAt(s, f, args, newTarget, site) of a function: PushFrame, OrdinaryConstruct
+  // and InCallerRealm.
+  const constructObjectAt = (f: NObj, args: N, newTarget: N, site: Value): Result => {
+    if (heap().getClass(f.id) !== "function") {
+      return crossing("ConstructObjectAt", ["state", "n", "n", "n", "raw"], "result", [
+        STATE,
+        f,
+        args,
+        newTarget,
+        site,
+      ]);
+    }
+    const callers = heap().getCallers();
+    const realmId = heap().getField("realmId");
+    heap().setCallers(new NFrame(f, args, newTarget, site, callers, true));
+    const result = ordinaryConstruct(f, toList(args), newTarget);
+    enterRealm(realmId);
+    heap().setCallers(callers);
+    return result;
+  };
+  const ordinaryConstruct = (f: NObj, args: N[], newTarget: N): Result => {
+    const slots = heap().getSlots(f.id);
+    const isBase = getField(slots, "ctorKind") === "base";
+    let thisValue: N = EMPTY;
+    if (isBase) {
+      const proto = newTarget instanceof NObj ? get(newTarget, "prototype") : NONE;
+      if (!(proto instanceof NObj)) {
+        return crossing("OrdinaryConstruct", ["state", "n", "n", "n"], "result", [
+          STATE,
+          f,
+          args,
+          newTarget,
+        ]);
+      }
+      const none =
+        newTarget === f
+          ? registers.constants.makeMadeBy([true, toTla(f)])
+          : registers.constants.makeNone([true]);
+      thisValue = heap().getRef(heap().allocObject(proto, "ordinary", none));
+    }
+    const callerRealm = heap().getField("realmId");
+    const callers = heap().getCallers();
+    enterRealm(getFieldOf(slots, "realm"));
+    const environment = newFunctionEnvironment(f, slots, newTarget);
+    const ctx = new NCtx(environment, environment, getFieldOf(slots, "priv"), f, null);
+    if (isBase) {
+      const mode = getFieldOf(slots, "thisMode");
+      if (mode === "strict") bindThis(environment, thisValue);
+      else if (mode !== "lexical") throw new TlaStepEngineFallback("a sloppy constructor's this");
+      const initialized = initializeInstanceElements(thisValue as NObj, f);
+      if (initialized === ABRUPT) {
+        enterRealm(callerRealm);
+        heap().setCallers(callers);
+        return ABRUPT;
+      }
+    }
+    const result = runCode(
+      natives,
+      getNumber(getFieldOf(getFieldOf(slots, "body"), "id")),
+      f,
+      ctx,
+      args,
+    );
+    enterRealm(callerRealm);
+    heap().setCallers(callers);
+    if (result === ABRUPT) {
+      const completion = heap().completion;
+      if (completion.type === "tailcall") throw new TlaStepEngineFallback("a tail call");
+      if (completion.type !== "return") return ABRUPT;
+      if (completion.value instanceof NObj) return completion.value;
+      if (isBase) return thisValue;
+      if (completion.value !== undefined)
+        return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+    } else if (isBase) return thisValue;
+    return getThisBinding(environment);
+  };
+  // NewFunctionEnvironment(s, f, newTarget).
+  const newFunctionEnvironment = (f: NObj, slots: Value, newTarget: N) => {
+    const constants = registers.constants;
+    const env = getNumber(getFieldOf(slots, "env"));
+    return heap().allocEnvironment(
+      "function",
+      env,
+      ["kind", "outer", "this", "thisStatus", "fn", "newTarget"],
+      [
+        "function",
+        env,
+        constants.undefinedValue,
+        getFieldOf(slots, "thisMode") === "lexical" ? "lexical" : "uninitialized",
+        toTla(f),
+        toTla(newTarget),
+      ],
+      true,
+    );
+  };
+  const bindThis = (environment: number, value: N) => {
+    heap().setEnvironmentField(environment, "this", toTla(value));
+    heap().setEnvironmentField(environment, "thisStatus", "initialized");
+  };
+  const getThisBinding = (environment: number): Result =>
+    heap().getEnvironmentField(environment, "thisStatus") === "uninitialized"
+      ? crossing("GetThisBinding", ["state", "raw"], "result", [STATE, environment])
+      : fromTla(heap().getEnvironmentField(environment, "this"));
+  // InitializeInstanceElements(s, o, constructor) without private methods, its fields each
+  // natively where it's a plain field and through JS.tla otherwise.
+  const initializeInstanceElements = (target: NObj, constructor: N): Result => {
+    const slots = heap().getSlots(getId(constructor));
+    const methods = getField(slots, "privateMethods");
+    if (methods !== undefined && getList(methods).length > 0) {
+      return crossing("InitializeInstanceElements", ["state", "n", "n"], "result", [
+        STATE,
+        target,
+        constructor,
+      ]);
+    }
+    const initializers = getField(slots, "initializers");
+    if (
+      callInitializers(target, initializers === undefined ? [] : getInitializers(initializers)) ===
+      ABRUPT
+    ) {
+      return ABRUPT;
+    }
+    const fields = getField(slots, "fields");
+    for (const field of fields === undefined ? [] : getList(fields)) {
+      const key = fromTla(
+        getFieldOf(field, getField(field, "kind") === "accessor" ? "storage" : "key"),
+      );
+      if (!isKey(key) || getList(getFieldOf(field, "initializers")).length > 0) {
+        const result = crossing("InitializeFieldOrAccessor", ["state", "n", "raw"], "result", [
+          STATE,
+          target,
+          field,
+        ]);
+        if (result === ABRUPT) return ABRUPT;
+        continue;
+      }
+      const init = getFieldOf(field, "init");
+      const value = isEmptyModel(init) ? undefined : callFunction(fromTla(init), target, []);
+      if (value === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(target, key, value as N) === ABRUPT) return ABRUPT;
+      if (callInitializers(target, getInitializers(getFieldOf(field, "extra"))) === ABRUPT)
+        return ABRUPT;
+    }
+    return EMPTY;
+  };
+  // InitializerList(s, list).
+  const getInitializers = (list: Value): N[] =>
+    isEmptyModel(list)
+      ? []
+      : toList(fromTla(getFieldOf(heap().getSlots(getId(fromTla(list))), "initializers")));
+  const callInitializers = (receiver: N, functions: N[]): Result => {
+    for (const f of functions) if (callFunction(f, receiver, []) === ABRUPT) return ABRUPT;
+    return EMPTY;
+  };
+  const callFunction = (f: N, thisValue: N, args: N[]): Result => {
+    const objectClass = isCallable(f) ? heap().getClass((f as NObj).id) : "";
+    return objectClass === "function" || objectClass === "builtin"
+      ? callObjectAt(f as NObj, thisValue, args, emptyTuple())
+      : crossing("Call", ["state", "n", "n", "n"], "result", [STATE, f, thisValue, args]);
+  };
+  define(
+    "NewNamedAt",
+    ["raw", "n", "result", "raw"],
+    "result",
+    (site: Value, constructor: N, result: Result, text: Value) => {
+      if (result === ABRUPT) return ABRUPT;
+      if (!isConstructor(constructor)) {
+        return crossing("NewNamedAt", ["raw", "n", "result", "raw"], "result", [
+          site,
+          constructor,
+          result,
+          text,
+        ]);
+      }
+      return constructObjectAt(constructor as NObj, result as N, constructor, site);
+    },
+  );
+  define(
+    "SuperCallAt",
+    ["raw", "raw", "n", "n", "result"],
+    "result",
+    (site: Value, thisEnv: Value, func: N, newTarget: N, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      if (!isConstructor(func)) {
+        return crossing("SuperCallAt", ["raw", "raw", "n", "n", "result"], "result", [
+          site,
+          thisEnv,
+          func,
+          newTarget,
+          result,
+        ]);
+      }
+      const made = constructObjectAt(func as NObj, result as N, newTarget, site);
+      if (made === ABRUPT) return ABRUPT;
+      const environment = getNumber(thisEnv);
+      if (heap().getEnvironmentField(environment, "thisStatus") === "initialized") {
+        return crossing("BindThisValue", ["state", "raw", "n"], "result", [
+          STATE,
+          environment,
+          made,
+        ]);
+      }
+      bindThis(environment, made as N);
+      const initialized = initializeInstanceElements(
+        made as NObj,
+        fromTla(heap().getEnvironmentField(environment, "fn")),
+      );
+      return initialized === ABRUPT ? ABRUPT : made;
+    },
+  );
+
   // OrdinaryCall(s, f, this, args): the run, its tail calls, and FreeEnvs.
   const ordinaryCall = (f: NObj, thisValue: N, args: N): Result => {
     const size = heap().environmentSize;
