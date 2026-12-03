@@ -28,16 +28,18 @@ export interface ExportCounts {
   functions: number;
 }
 
+type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
+
 interface Declared {
   name: string;
-  declaration: ts.FunctionDeclaration | ts.VariableDeclaration;
-  identifier: ts.Identifier;
+  declaration: ts.FunctionDeclaration | ts.VariableDeclaration | ts.ExportAssignment;
+  identifier: BindingNode;
 }
 
 interface Exported {
   name: string;
   declaration: ts.Node;
-  identifier: ts.Identifier;
+  identifier: BindingNode;
   node: FunctionNode | ts.SignatureDeclaration;
   body: ts.ConciseBody;
   tags: Map<string, string>;
@@ -62,6 +64,8 @@ interface Domain {
   size: number;
   isTagged?: boolean;
 }
+
+const getBindingName = (node: BindingNode) => (ts.isIdentifier(node) ? node.text : "*default*");
 
 interface Constructor {
   path: readonly string[];
@@ -415,10 +419,20 @@ export const frameModel = (
   const symmetric = getSymmetricTypes(sourceFile, checker);
   const declarations = sourceFile.statements.flatMap((statement): Declared[] => {
     if (ts.isFunctionDeclaration(statement) && statement.body !== undefined) {
-      if (statement.name === undefined) {
-        throw new TlaTypeScriptError("Name this function", statement);
-      }
-      return [{ name: statement.name.text, declaration: statement, identifier: statement.name }];
+      return [
+        {
+          name: statement.name?.text ?? "default",
+          declaration: statement,
+          identifier: statement.name ?? statement,
+        },
+      ];
+    }
+    if (
+      ts.isExportAssignment(statement) &&
+      statement.isExportEquals !== true &&
+      getFunction(statement)?.body !== undefined
+    ) {
+      return [{ name: "default", declaration: statement, identifier: statement }];
     }
     if (
       !ts.isVariableStatement(statement) ||
@@ -492,6 +506,10 @@ export const frameModel = (
     );
   };
   const bindings = new Map<string, string>();
+  for (const declared of declarations) {
+    if (!ts.isIdentifier(declared.identifier))
+      bindings.set(declared.name, getBindingName(declared.identifier));
+  }
   const getName = (declared: Declared, kind: string) => {
     if (
       kind === "state variable" &&
@@ -641,6 +659,7 @@ export const frameModel = (
       ? declaration.parent.parent
       : declaration;
     const isExported =
+      ts.isExportAssignment(declaration) ||
       (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
       (symbol !== undefined && listed.has(symbol));
     if (!isExported) return [];
@@ -1012,7 +1031,7 @@ export const frameModel = (
           ? []
           : [
               {
-                path: [definition.identifier.text],
+                path: [getBindingName(definition.identifier)],
                 isNew: false,
                 parameters: getParameters(definition).map((parameter) => ({
                   name: parameter.name,
@@ -2079,7 +2098,7 @@ export const frameModel = (
       exported.flatMap((definition) =>
         definition.signature === undefined
           ? []
-          : [[definition.identifier.text, definition.node] as const],
+          : [[getBindingName(definition.identifier), definition.node] as const],
       ),
     ),
     symmetric,

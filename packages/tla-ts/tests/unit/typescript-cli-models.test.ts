@@ -6,6 +6,86 @@ import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  describe.each([
+    ["a declaration", "export default function(value: 0 | 1) { BODY }"],
+    ["an arrow", "export default (value: 0 | 1) => { BODY };"],
+    ["a function expression", "export default (function(value: 0 | 1) { BODY });"],
+  ])("checks an anonymous default export written as %s", (_value, declaration) => {
+    it.each([1, 2])("agrees with Node for a throw on input %s", (thrown) => {
+      const directory = copyFixtures("passing");
+      const source = declaration.replace(
+        "BODY",
+        `if (value === ${thrown}) throw new Error("input"); return value + 1;`,
+      );
+      writeFileSync(join(directory, "model.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); console.log(JSON.stringify([0, 1].map((value) => { try { return model.default(value); } catch (error) { return error.message; } })));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(thrown === 1 ? '[1,"input"]' : "[1,2]");
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(thrown === 1 ? 10 : 0);
+      expect(result.stdout).toContain(
+        thrown === 1 ? "default throws: input" : "No error has been found",
+      );
+      expect(result.stdout).not.toContain("can't check any export");
+    });
+  });
+
+  it.each([1, 2])(
+    "explores the states an anonymous default export changes, bounded by %s",
+    (most) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let count = 0;\nexport default function() { if (count < 2) count++; }\nexport const isBounded = () => count <= ${most};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); model.default(); model.default(); console.log(model.isBounded());`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(String(most === 2));
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(most === 2 ? 11 : 12);
+      expect(result.stdout).toContain(
+        most === 2 ? "3 distinct states found" : "isBounded is violated",
+      );
+    },
+  );
+
+  it("keeps an anonymous default function's name when its module imports itself", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      'import call from "./model.ts";\nexport default function(value: 0 | 1) { if (call.name !== "default") throw new Error(call.name); return value; }\n',
+    );
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); model.default(0); model.default(1);`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(node.status).toBe(0);
+    const result = runCli(directory, ["-strictThrows", "model.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("No error has been found");
+  });
+
   describe("checks a model whose checks match a RegExp", () => {
     // Whether Node, renaming to "bb" after each check, finds isShort false.
     const isViolatedInNode = (directory: string) =>
