@@ -11,7 +11,12 @@ import {
 } from "../../src/fingerprints";
 import { getJsTlaRuntime } from "../../src/compile";
 import { parseConfig } from "../../src/config";
-import { makeRecord } from "../../src/js-tla-canonical";
+import {
+  createPlanLevels,
+  createSlotPlan,
+  getMadeKey,
+  makeRecord,
+} from "../../src/js-tla-canonical";
 import { createCheckEnvironment, reportStartup } from "../../src/search";
 import {
   encodeWorkerModules,
@@ -39,12 +44,16 @@ import {
   createSortedFunction,
   createTuple,
   createWrittenRecord,
+  EDGE_STARTS,
   formatValue,
   getRankedStrings,
   setStringOrder,
   type FunctionValue,
   getDomainInterval,
   getFunctionDomain,
+  getValueFingerprint,
+  getValueHash,
+  PAGE_SIZE,
   type LazyFunctionValue,
   type Value,
 } from "../../src/values";
@@ -59,6 +68,7 @@ const describeValue = (value: Value): unknown => {
       hash: value.hash,
       fingerprint: value.fingerprint,
       hashes: [...value.hashes],
+      fingerprints: [...value.fingerprints],
       locations: value.locations,
       sources: value.sources.map(describeValue),
       records: value.records.map((record) =>
@@ -121,6 +131,7 @@ const createPage = () => {
     records,
     [undefined, records[1]],
     Int32Array.from([7, 8]),
+    Int32Array.from([9, 10]),
     11,
     makeRecord,
     undefined,
@@ -150,6 +161,85 @@ const createParent = (): Value[] => {
     createTuple([shared, shared, lazy, "text"]),
   ];
 };
+
+const createLocatedPage = () => {
+  const ref = createRecord([
+    ["type", "object"],
+    ["id", 3],
+  ]);
+  const inner = createRecord([
+    ["x", 4],
+    ["y", 7],
+  ]);
+  const source = createRecord([
+    ["a", ref],
+    ["b", inner],
+    ["c", 9],
+  ]);
+  const getStep = (record: Value, field: string) => toFunction(record).domain.indexOf(field) << 1;
+  const plain = createRecord([["d", 1]]);
+  const first = EDGE_STARTS + PAGE_SIZE + 1;
+  const edges = new Int32Array(first + 2);
+  edges[EDGE_STARTS] = first;
+  edges[EDGE_STARTS + 1] = first + 2;
+  edges[first] = 12;
+  edges[first + 1] = -8;
+  const located = [0, 1, getStep(source, "a"), 1, 2, getStep(source, "b"), getStep(inner, "x")];
+  return new CanonicalPage(
+    edges,
+    [located, undefined],
+    [undefined, undefined],
+    [source, plain],
+    [undefined, plain],
+    Int32Array.from([0, 0]),
+    Int32Array.from([
+      getMadeKey(
+        createPlanLevels(),
+        edges,
+        first,
+        createSlotPlan(source, getValueHash(source), located),
+        1,
+      ),
+      getValueFingerprint(plain),
+    ]),
+    0,
+    makeRecord,
+    undefined,
+  );
+};
+
+describe("a page's fingerprint", () => {
+  it("is the fingerprint of the records it would make, which it leaves unmade", () => {
+    const page = createLocatedPage();
+    const made = createTuple([
+      createRecord([
+        [
+          "a",
+          createRecord([
+            ["type", "object"],
+            ["id", 12],
+          ]),
+        ],
+        [
+          "b",
+          createRecord([
+            ["x", 8],
+            ["y", 7],
+          ]),
+        ],
+        ["c", 9],
+      ]),
+      createRecord([["d", 1]]),
+    ]);
+    expect([getValueFingerprint(page), page.records[0]]).toEqual([
+      getValueFingerprint(made),
+      undefined,
+    ]);
+    expect(getValueFingerprint(createTuple(createLocatedPage().range))).toBe(
+      getValueFingerprint(made),
+    );
+  });
+});
 
 describe("a worker's states", () => {
   it("read back as the values the worker holds, flags, hashes, written order and pages too", () => {
