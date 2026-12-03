@@ -778,7 +778,19 @@ export const planModel = (
       (bound) => getConverter(renameModelValues(bound.set, FRAME_VALUES)).name,
     );
     const constructor = today.constructors.get(constructed?.name ?? "");
-    const path = constructor?.path ?? [constructed?.name ?? ""];
+    const reached = constructor?.module;
+    if (reached !== undefined && !entries.has(reached.binding)) {
+      if (!isModule) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't call ${constructor?.path.join(".")} of ${reached.specifier} from a file that Node runs as no ES module`,
+        );
+      }
+      appended.push(`import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};`);
+    }
+    const path = [
+      ...(reached === undefined ? [] : [reached.binding]),
+      ...(constructor?.path ?? [constructed?.name ?? ""]),
+    ];
     for (const part of path) entries.add(part);
     const called = parts.length === 0 ? state : `e${parts.length}.s`;
     const args = `<<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>`;

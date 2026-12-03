@@ -974,6 +974,57 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("constructs a value with the exports of a module that the checked file reaches only through another", () => {
+    const writeModules = (read: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "counter.ts"),
+        "export interface Counter {\n  readonly count: number;\n  next(): Counter;\n}\nexport const makeCounter = (count: 0 | 1): Counter => ({ count, next: () => makeCounter(1) });\n",
+      );
+      writeFileSync(
+        join(directory, "label.ts"),
+        'import { makeCounter } from "./counter.ts";\nexport const label = makeCounter(0).count === 0 ? "n" : "m";\n',
+      );
+      writeFileSync(
+        join(directory, "read.ts"),
+        `import type { Counter } from "./counter.ts";\nimport { label } from "./label.ts";\nexport const read = (counter: Counter) => \`\${label}\${${read}.next().count}\`;\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { makeCounter } from "./counter.ts";
+          import { read } from "./read.ts";
+          for (const count of [0, 1]) { try { console.log(read(makeCounter(count))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("counter");
+      expect(runInNode(directory)).toBe("n1\nn1\n");
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls read with Counter := import("./counter.ts").makeCounter(count)',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules("(counter.count === 1 ? undefined : counter)!");
+      const fault = "TypeError: Cannot read properties of undefined (reading 'next')";
+      expect(runInNode(directory)).toBe(`n1\n${fault}\n`);
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
   describe("checks no deadlock of a module, whose exports can always be called again", () => {
     const getModel = (read: string) =>
       `const cache = new Map<string, number>();\nexport const measure = (text: "a" | "b") => {\n  const cached = cache.get(text);\n  if (cached !== undefined) return cached${read};\n  cache.set(text, text.length);\n  return text.length;\n};\n`;

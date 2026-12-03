@@ -17,7 +17,7 @@ import {
 } from "../context";
 import { createNames } from "../names";
 import { createProgram, type Library } from "../program";
-import type { ProgramSystem } from "../system";
+import { getHostSystem } from "../system";
 
 export interface StateVariable {
   name: string;
@@ -58,8 +58,14 @@ interface Domain {
   isTagged?: boolean;
 }
 
+interface ReachedModule {
+  binding: string;
+  specifier: string;
+}
+
 interface Constructor {
   path: readonly string[];
+  module?: ReachedModule;
   isNew: boolean;
   parameters: { name: string; type: ts.Type; node: ts.TypeNode | undefined; isRest: boolean }[];
   returned: ts.Type;
@@ -377,7 +383,7 @@ export const frameModel = (
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound = getSetBound(),
   localNames: ReadonlySet<string> = new Set(),
-  system?: ProgramSystem,
+  system = getHostSystem(),
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -1059,7 +1065,55 @@ export const frameModel = (
         ...members,
       ];
     });
-    return [own, ...imported];
+    // The files that Node loads through the checked file's relative imports, nearest first.
+    const reached: ts.SourceFile[] = [];
+    const visit = (file: ts.SourceFile) => {
+      for (const statement of file.statements) {
+        const specifier =
+          (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+          (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+            ? statement.moduleSpecifier
+            : undefined;
+        const declaration =
+          specifier !== undefined &&
+          ts.isStringLiteral(specifier) &&
+          /^\.\.?\//.test(specifier.text)
+            ? checker.getSymbolAtLocation(specifier)?.valueDeclaration
+            : undefined;
+        if (
+          declaration !== undefined &&
+          ts.isSourceFile(declaration) &&
+          !declaration.isDeclarationFile &&
+          declaration !== sourceFile &&
+          !reached.includes(declaration)
+        ) {
+          reached.push(declaration);
+        }
+      }
+    };
+    visit(sourceFile);
+    for (const file of reached) visit(file);
+    // Node finds a module by its real path, from the real path of the file that imports it.
+    const getPath = (file: ts.SourceFile) =>
+      system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
+    const directory = getPath(sourceFile).slice(0, -1);
+    const modules = reached.map((file, index) => {
+      const target = getPath(file);
+      const shared = directory.findIndex((part, position) => target[position] !== part);
+      const common = shared === -1 ? directory.length : shared;
+      const steps = directory.length - common;
+      const module = {
+        binding: `$tlaTsModule${index}`,
+        specifier: `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`,
+      };
+      const symbol = checker.getSymbolAtLocation(file);
+      return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
+        .toSorted((left, right) => getPosition(left) - getPosition(right))
+        .flatMap((member) =>
+          getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),
+        );
+    });
+    return [own, ...imported, ...modules];
   };
   const getPosition = (symbol: ts.Symbol) => {
     const declaration = (
@@ -1113,7 +1167,9 @@ export const frameModel = (
       const field = count === 0 ? base : `${base}_${count}`;
       const known = constructors.get(field);
       return known === undefined ||
-        (known.isNew === constructor.isNew && known.path.join(".") === constructor.path.join("."))
+        (known.isNew === constructor.isNew &&
+          known.module?.binding === constructor.module?.binding &&
+          known.path.join(".") === constructor.path.join("."))
         ? field
         : getFree(count + 1);
     };
@@ -1167,12 +1223,12 @@ export const frameModel = (
         return [];
       });
     const parts = constructorGroups.reduce<ReturnType<typeof getParts>>(
-      (found, group) => (found.length > 0 ? found : getParts(group)),
+      (found, group) => (found.length > 0 ? found : getParts(group.get(symbol) ?? [])),
       [],
     );
     if (parts.length === 0) return undefined;
     const getLabel = (constructor: Constructor) =>
-      `${constructor.isNew ? "new " : ""}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
+      `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
     assumed.add(
       `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
     );
@@ -1555,7 +1611,9 @@ export const frameModel = (
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
-  const constructorGroups = getConstructorGroups();
+  const constructorGroups = getConstructorGroups().map((group) =>
+    Map.groupBy(group, (constructor) => getTarget(constructor.returned)),
+  );
   const getGuard = (
     statement: ts.Statement,
     parameters: Parameter[],
