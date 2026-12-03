@@ -408,3 +408,46 @@ describe("compares a run with JS.tla once, where nothing nests it", () => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
+
+describe("calls the methods of primitives natively", () => {
+  // Hex digits from Number.prototype.toString and padStart, as Effect's top levels compute them,
+  // and String methods and indexes of a module's strings, each through a wrapper ToObject makes.
+  const getSource = (expected: string) =>
+    `const hex: Record<number, string> = {};
+for (let index = 0; index < 20; index++) hex[index] = index.toString(16).padStart(2, "0");
+const word = "Effect";
+export const step = (n: 0 | 1) => {
+  const label =
+    hex[n + 10] + word.slice(1, 3) + word.charAt(n) + word.charCodeAt(n) + word.length + "ab"[n] +
+    (word.includes("ff") ? "!" : "?") + Math.floor((n + 3) / 2) + (Number.isInteger(n) ? "i" : "f") +
+    (1.5).toString(2);
+  if (n === 1 && label !== "${expected}") throw new Error("wrong: " + label);
+  return label;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource("0bfff1026b!2i1.1"), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, [
+        "GetValue",
+        "PropertyValue",
+        "GetV",
+        "StringBuiltin",
+        "NumberBuiltin",
+        "MathBuiltin",
+      ]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkModel(getSource("0bfff1026b!2i1.1"), "off")),
+    );
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource("0b"), "differential");
+    expect(native.message).toContain("wrong: 0bfff1026b!2i1.1");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("0b"), "off")));
+  });
+});

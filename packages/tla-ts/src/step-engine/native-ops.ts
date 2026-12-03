@@ -81,6 +81,13 @@ const MUTATORS = new Map([
 
 const heap = () => registers.nativeHeap;
 
+// Whether ToObject wraps a value in an object of its class.
+const isWrapped = (value: N) =>
+  typeof value === "string" ||
+  typeof value === "number" ||
+  typeof value === "boolean" ||
+  value instanceof NSym;
+
 const NONE: unique symbol = Symbol("none");
 
 const isPrimitive = (value: N) =>
@@ -104,6 +111,16 @@ const isUnitsOf = (units: Value, text: string) => {
   }
   return true;
 };
+
+// The most a native padStart or padEnd pads to, short of a string JavaScript can't hold.
+const PAD_MOST = 1 << 20;
+const ASCII = /^[\u0000-\u007f]*$/;
+const NUMBER_TESTS = new Set(["isFinite", "isInteger", "isNaN", "isSafeInteger"]);
+// The functions of Math whose results are exact, so JavaScript's are JS.tla's.
+const MATH_EXACT = new Set(["abs", "ceil", "floor", "round", "sign", "trunc"]);
+
+const isSimple = (value: N) =>
+  value === undefined || typeof value === "number" || typeof value === "string";
 
 const LOCALE_METHODS = new Set([
   "toLocaleString",
@@ -221,7 +238,10 @@ export const createNativePorts = (program: Program): NativePorts => {
         const value = getExport(current.id, key);
         if (value !== NONE) return value;
       }
-      if (GET_EXOTIC.has(objectClass) || (objectClass === "error" && key === "message")) {
+      if (
+        (GET_EXOTIC.has(objectClass) && objectClass !== "string") ||
+        (objectClass === "error" && key === "message")
+      ) {
         return crossing("GetV", ["state", "n", "n", "n"], "result", [
           STATE,
           current,
@@ -229,7 +249,9 @@ export const createNativePorts = (program: Program): NativePorts => {
           receiver,
         ]);
       }
-      const descriptor = heap().getOwn(current.id, key);
+      const descriptor =
+        heap().getOwn(current.id, key) ??
+        (objectClass === "string" ? getStringIndex(current.id, key) : undefined);
       if (descriptor === undefined) {
         const proto = heap().getProto(current.id);
         if (!(proto instanceof NObj)) return undefined;
@@ -245,6 +267,39 @@ export const createNativePorts = (program: Program): NativePorts => {
         [],
       ]);
     }
+  };
+  // StringGetOwnIndex(o, k): a String object's code unit at a canonical index within its data.
+  const getStringIndex = (id: number, key: NKey) => {
+    if (typeof key !== "string" || !/^(?:0|[1-9]\d*)$/.test(key)) return undefined;
+    const units = getList(getFieldOf(heap().getSlots(id), "data"));
+    const index = Number(key);
+    return index < units.length
+      ? dataDesc(String.fromCharCode(getNumber(units[index])), false, true, false)
+      : undefined;
+  };
+  // ToObject(s, v) of a string, number, boolean or symbol: StringCreate's String object, or
+  // AllocWrapper's object of the value's class.
+  const toWrapper = (value: N): NObj | undefined => {
+    if (typeof value === "string") {
+      const id = heap().allocObject(
+        intrinsic("StringPrototype"),
+        "string",
+        createRecord([["data", stringToUnits(value)]]),
+      );
+      heap().putOwn(id, "length", dataDesc(value.length, false, false, false));
+      return heap().getRef(id);
+    }
+    const objectClass =
+      typeof value === "number" || typeof value === "boolean"
+        ? typeof value
+        : value instanceof NSym
+          ? "symbol"
+          : undefined;
+    if (objectClass === undefined) return undefined;
+    const proto = `${objectClass[0].toUpperCase()}${objectClass.slice(1)}Prototype`;
+    return heap().getRef(
+      heap().allocObject(intrinsic(proto), objectClass, createRecord([["data", toTla(value)]])),
+    );
   };
   const get = (target: N, key: N): Result =>
     target instanceof NObj
@@ -387,6 +442,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (descriptor !== undefined) return descriptor.value;
       if (isKey(key)) return getV(value, key, value);
     }
+    if (isWrapped(value) && isKey(key)) return getV(toWrapper(value) as NObj, key, value);
     return crossing("PropertyValue", ["state", "n", "n"], "result", [STATE, value, key]);
   });
   define("ToObject", ["state", "n"], "result", (_: unknown, value: N) =>
@@ -688,6 +744,9 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (descriptor !== undefined) return descriptor.value;
       const key = toKey(reference.name);
       if (key !== undefined) return getV(base, key, getThisValue(reference));
+    } else if (isWrapped(base) && toKey(reference.name) !== undefined) {
+      const key = toKey(reference.name) as NKey;
+      return getV(toWrapper(base) as NObj, key, getThisValue(reference));
     } else if (base instanceof NEnvBase && typeof reference.name === "string") {
       const kind = heap().getKind(base.env);
       if (DECLARATIVE.has(kind)) {
@@ -1622,6 +1681,86 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return cross(program, operator, reps, "result", [STATE, f, method, thisValue, args, undefined]);
   };
+  // StringMethod, NumberBuiltin, NumberGlobalBuiltin and MathBuiltin where their receiver and
+  // arguments are numbers, strings and undefined, whose conversions JavaScript makes as JS.tla
+  // does, and their results are exact: JavaScript's own methods, of the same definitions. Else NONE.
+  const runPrimitiveMethod = (
+    builtin: string,
+    method: string,
+    thisValue: N,
+    args: N[],
+  ): Result | typeof NONE => {
+    if (!args.every(isSimple)) return NONE;
+    const first = args.length > 0 ? args[0] : undefined;
+    const second = args.length > 1 ? args[1] : undefined;
+    const isIndex = (value: N) => value === undefined || typeof value === "number";
+    if (builtin === "String" && typeof thisValue === "string") {
+      switch (method) {
+        case "at":
+        case "charAt":
+        case "charCodeAt":
+        case "codePointAt":
+          return isIndex(first) ? thisValue[method](first as number) : NONE;
+        case "includes":
+        case "startsWith":
+        case "endsWith":
+        case "indexOf":
+          return typeof first === "string" && isIndex(second)
+            ? thisValue[method](first, second as number)
+            : NONE;
+        case "slice":
+        case "substring":
+          return isIndex(first) && isIndex(second)
+            ? thisValue[method](first as number, second as number)
+            : NONE;
+        case "padStart":
+        case "padEnd":
+          return isIndex(first) &&
+            (second === undefined || typeof second === "string") &&
+            (first === undefined || first <= PAD_MOST)
+            ? thisValue[method](first as number, second)
+            : NONE;
+        case "concat":
+          return args.every((arg) => typeof arg === "string") ? thisValue.concat(...args) : NONE;
+        case "toLowerCase":
+        case "toUpperCase":
+        case "trim":
+        case "trimStart":
+        case "trimEnd":
+          return ASCII.test(thisValue) ? thisValue[method]() : NONE;
+        default:
+          return NONE;
+      }
+    }
+    if (builtin === "Number" && method === "toString" && typeof thisValue === "number") {
+      if (!isIndex(first)) return NONE;
+      const radix = first === undefined ? 10 : Math.trunc(first) || 0;
+      if (radix < 2 || radix > 36) return NONE;
+      return radix === 10 || Number.isSafeInteger(thisValue)
+        ? thisValue.toString(radix)
+        : unitsToString(
+            callTla(program, "NumToStringRadix@ESNumber", [
+              getFieldOf(numberToTla(thisValue), "value"),
+              radix,
+            ]),
+          );
+    }
+    if (builtin === "Number" && NUMBER_TESTS.has(method)) {
+      return typeof first === "number" && Number[method as "isFinite"](first);
+    }
+    if (builtin === "NumberGlobal" && (method === "isNaN" || method === "isFinite")) {
+      return typeof first === "string" ? NONE : globalThis[method](first as number);
+    }
+    if (builtin === "Math" && MATH_EXACT.has(method)) {
+      return typeof first === "number" ? Math[method as "floor"](first) : NONE;
+    }
+    if (builtin === "Math" && (method === "max" || method === "min")) {
+      return args.every((arg) => typeof arg === "number")
+        ? Math[method](...(args as number[]))
+        : NONE;
+    }
+    return NONE;
+  };
   // The builtins a step calls most, natively where their arguments are the common ones, or NONE.
   const runBuiltin = (
     builtin: string,
@@ -1631,6 +1770,8 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result | typeof NONE => {
     const first = args.length > 0 ? args[0] : undefined;
     const second = args.length > 1 ? args[1] : undefined;
+    const primitive = runPrimitiveMethod(builtin, method, thisValue, args);
+    if (primitive !== NONE) return primitive;
     if (builtin === "Object") {
       if (
         method === "getPrototypeOf" &&
