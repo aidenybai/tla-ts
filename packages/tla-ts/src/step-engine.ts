@@ -1,23 +1,9 @@
 import type { Builtin, Context, Environment } from "./evaluate";
 import { TlaStepEngineDifferenceError, TlaStepEngineFallback } from "./errors";
 import { formatValue, isCanonicalPage, valuesEqual, type Value } from "./values";
-import {
-  getCompiledCode,
-  resolveHook,
-  type CompiledDefinition,
-  type Program,
-} from "./step-engine/compile";
-import {
-  addCount,
-  counts,
-  createConstants,
-  registers,
-  STATE,
-  toCompletion,
-  type Constants,
-} from "./step-engine/engine";
-import { EngineHeap, getField, getFieldOf, getList, getNumber } from "./step-engine/heap";
-import { createNatives } from "./step-engine/natives";
+import type { Program } from "./step-engine/program";
+import { addCount, counts, createConstants, registers, type Constants } from "./step-engine/engine";
+import { getField, getFieldOf, getList, getNumber } from "./step-engine/heap";
 import {
   getCode,
   getFragment,
@@ -37,12 +23,6 @@ const getModeOf = (text: string | undefined): Mode =>
   text === "on" || text === "differential" || text === "differential-nested" ? text : "off";
 
 let mode = getModeOf(globalThis.process?.env?.TLA_TS_STEP_ENGINE);
-
-let isNative = globalThis.process?.env?.TLA_TS_STEP_ENGINE_VALUES !== "tla";
-
-export const setStepEngineNative = (isNext: boolean) => {
-  isNative = isNext;
-};
 
 export const isStepEngineOn = () => mode !== "off";
 
@@ -67,11 +47,7 @@ const getProgram = (context: Context): EngineProgram => {
   if (found !== undefined) return found;
   const program: Program = {
     context: { ...context, scope: undefined },
-    natives: new Map(),
-    definitions: new Map(),
-    compiling: new Map(),
     inferred: new Map(),
-    completionOnly: new Map(),
   };
   const getValue = (key: string) => {
     const definition = context.environment.definitions.get(key);
@@ -86,44 +62,8 @@ const getProgram = (context: Context): EngineProgram => {
     constants: createConstants(context.environment, getValue),
     natives: undefined,
   };
-  for (const [key, native] of createNatives(program, made.constants)) {
-    program.natives.set(key, native);
-  }
   programs.set(context.environment, made);
   return made;
-};
-
-const runEntry = (
-  name: string,
-  engine: EngineProgram,
-  compiled: CompiledDefinition,
-  values: Value[],
-  context: Context,
-): Value | undefined => {
-  const state = values[0];
-  if (typeof state !== "object" || state.kind !== "Function") return undefined;
-  const saved = { ...registers };
-  try {
-    registers.heap = new EngineHeap(state);
-    registers.constants = engine.constants;
-    registers.context = context;
-    // eslint-disable-next-line unicorn/no-new-array
-    const locals = new Array<unknown>(compiled.slotCount);
-    locals[0] = STATE;
-    for (let index = 1; index < values.length; index++) locals[index] = values[index];
-    const result = compiled.run(locals);
-    addCount(counts.entries, name);
-    return engine.constants.makeResult([
-      registers.heap.materialize(engine.constants.emptyTuple),
-      toCompletion(result as Value),
-    ]);
-  } catch (error) {
-    if (!(error instanceof TlaStepEngineFallback)) throw error;
-    addCount(counts.fallbacks, error.message);
-    return undefined;
-  } finally {
-    Object.assign(registers, saved);
-  }
 };
 
 let nativeDepth = 0;
@@ -183,24 +123,6 @@ const runNativeHook = (engine: EngineProgram, name: string, args: Value[], conte
       ? runCode(natives, id, fromTla(args[1]), fromTla(args[2]), getList(args[3]).map(fromTla))
       : runFragment(fragment, args.slice(1).map(fromTla));
   });
-
-const runHook = (name: string, args: Value[], context: Context): Value | undefined => {
-  const engine = getProgram(context);
-  if (isNative) return runNativeHook(engine, name, args, context);
-  if (name === "ProgramCallCode") {
-    const compiled = getCompiledCode(engine.program, args[4]);
-    if (compiled !== undefined) return runEntry(name, engine, compiled, args.slice(0, 4), context);
-    addCount(counts.fallbacks, "code that doesn't compile");
-    return undefined;
-  }
-  const resolved = resolveHook(engine.program, `${name}@ProgramCode`, [STATE, ...args.slice(1)]);
-  if (resolved !== undefined) {
-    const values = [args[0], ...(resolved.values.slice(1) as Value[])];
-    return runEntry(name, engine, resolved.compiled, values, context);
-  }
-  addCount(counts.fallbacks, `${name} that doesn't compile`);
-  return undefined;
-};
 
 const describeDifference = (native: Value, tla: Value): string => {
   const nativeState = getFieldOf(native, "s");
@@ -305,7 +227,7 @@ export const createStepEngineOperators = (
       hookDepth++;
       let native: Value | undefined;
       try {
-        native = runHook(name, args, context);
+        native = runNativeHook(getProgram(context), name, args, context);
       } finally {
         hookDepth--;
       }

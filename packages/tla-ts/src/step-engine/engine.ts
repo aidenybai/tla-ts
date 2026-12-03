@@ -1,27 +1,12 @@
 import type { Context, Environment } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
-import { createRecord, createTuple, isModelValue, updateFunction, type Value } from "../values";
-import { createShape, getField, getFieldOf, type EngineHeap, type Shape } from "./heap";
+import { createTuple, isModelValue, type Value } from "../values";
+import { createShape, type Shape } from "./heap";
 import type { NativeHeap } from "./native-heap";
 
-export const ABRUPT: unique symbol = Symbol("abrupt");
 export const STATE: unique symbol = Symbol("state");
 
 export type Kind = "value" | "state" | "result" | "record";
-
-export type StateRecord = Map<string, Value>;
-
-export class Extended {
-  readonly completion: Value;
-  readonly fields: StateRecord;
-
-  constructor(completion: Value, fields: StateRecord) {
-    this.completion = completion;
-    this.fields = fields;
-  }
-}
-
-export type Result = Value | typeof ABRUPT | Extended;
 
 export interface Constants {
   undefinedValue: Value;
@@ -130,102 +115,9 @@ export const addCount = (map: Map<string, number>, key: string) => {
 };
 
 export interface Registers {
-  heap: EngineHeap;
   nativeHeap: NativeHeap;
   constants: Constants;
   context: Context;
 }
 
 export const registers = {} as Registers;
-
-export const fromCompletion = (completion: Value): Value | typeof ABRUPT => {
-  if (getField(completion, "type") === "normal") {
-    if (!isEmpty(getFieldOf(completion, "target"))) {
-      throw new TlaStepEngineFallback("a normal completion with a target");
-    }
-    return getFieldOf(completion, "value");
-  }
-  registers.heap.completion = completion;
-  return ABRUPT;
-};
-
-export const toCompletion = (result: Result): Value =>
-  result === ABRUPT
-    ? registers.heap.completion
-    : result instanceof Extended
-      ? result.completion
-      : registers.constants.makeCompletion(["normal", result, registers.constants.empty]);
-
-export const fromResult = (record: Value): Result => {
-  if (typeof record !== "object" || record.kind !== "Function") {
-    throw new TlaStepEngineFallback("a result that isn't a record");
-  }
-  if (record.domain.length === 2) return fromCompletion(getFieldOf(record, "c"));
-  const fields: StateRecord = new Map();
-  for (let index = 0; index < record.domain.length; index++) {
-    const name = record.domain[index] as string;
-    if (name !== "s" && name !== "c") fields.set(name, record.range[index]);
-  }
-  return new Extended(getFieldOf(record, "c"), fields);
-};
-
-export const toResultRecord = (state: Value, result: Result): Value => {
-  if (!(result instanceof Extended)) {
-    return registers.constants.makeResult([state, toCompletion(result)]);
-  }
-  return createRecord([["s", state], ["c", result.completion], ...result.fields]);
-};
-
-export const isAbrupt = (result: Result) =>
-  result === ABRUPT ||
-  (result instanceof Extended && getField(result.completion, "type") !== "normal");
-
-export const getResultValue = (result: Result): Value =>
-  result === ABRUPT
-    ? getFieldOf(registers.heap.completion, "value")
-    : result instanceof Extended
-      ? getFieldOf(result.completion, "value")
-      : result;
-
-export const throwValue = (value: Value) => {
-  registers.heap.completion = registers.constants.makeCompletion([
-    "throw",
-    value,
-    registers.constants.empty,
-  ]);
-  return ABRUPT;
-};
-
-export const updateEmpty = (completion: Value, value: Value) =>
-  !isEmpty(getFieldOf(completion, "value"))
-    ? completion
-    : updateFunction(completion, ["value"], 0, () => value);
-
-const isModelOf = (value: Value, model: Value) =>
-  value === model ||
-  (typeof value === "object" &&
-    value.kind === "ModelValue" &&
-    typeof model === "object" &&
-    model.kind === "ModelValue" &&
-    value.name === model.name);
-
-export const isEmpty = (value: Value) => isModelOf(value, registers.constants.empty);
-
-export const isAbsent = (value: Value) => isModelOf(value, registers.constants.absent);
-
-export const getBoolean = (isTrue: boolean) =>
-  isTrue ? registers.constants.trueValue : registers.constants.falseValue;
-
-export const enterRealm = (id: Value) => {
-  const heap = registers.heap;
-  if (id === heap.getStateField("realmId")) return;
-  const realms = heap.getStateField("realms");
-  const realm =
-    typeof realms === "object" && realms.kind === "Function" && typeof id === "number"
-      ? realms.range[id - 1]
-      : undefined;
-  if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
-  heap.setStateField("realmId", id);
-  heap.setStateField("realm", getFieldOf(realm, "intrinsics"));
-  heap.setStateField("globalEnv", getFieldOf(realm, "globalEnv"));
-};

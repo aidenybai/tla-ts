@@ -10,7 +10,7 @@ import {
   type FunctionValue,
   type Value,
 } from "../values";
-import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./compile";
+import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
 import { getField, getFieldOf, getList, getNumber, lookup } from "./heap";
 import {

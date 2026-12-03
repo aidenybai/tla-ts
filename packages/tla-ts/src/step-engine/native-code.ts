@@ -2,7 +2,7 @@ import type { Definition, Expression } from "../ast";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { applyFunction, createRecord, updateFunction, valuesEqual, type Value } from "../values";
-import { callTla, getGlobalValue, getTlaDefinition, inferKind, type Program } from "./compile";
+import { callTla, getGlobalValue, getTlaDefinition, inferKind, type Program } from "./program";
 import { addCount, counts, registers, STATE, type Kind } from "./engine";
 import { getField, getFieldOf, getNumber } from "./heap";
 import {
