@@ -60,6 +60,11 @@ const Page = () => (
         </Example.Root>
       </Section.Root>
       <Section.Root>
+        <Section.Title>Case studies</Section.Title>
+        <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
+        <CaseStudies />
+      </Section.Root>
+      <Section.Root>
         <Section.Title>Install</Section.Title>
         <p className="text-pretty">Paste this prompt into your coding agent:</p>
         <Prompt text={prompt} />
@@ -73,11 +78,6 @@ const Page = () => (
         <p className="text-pretty">
           Or skip the install and run <InlineCode>npx tla [file].ts</InlineCode> directly.
         </p>
-      </Section.Root>
-      <Section.Root>
-        <Section.Title>Case studies</Section.Title>
-        <p className="text-pretty">TLA-ts found these bugs in popular TypeScript projects:</p>
-        <CaseStudies />
       </Section.Root>
       <Content sections={reference} />
       <Section.Root>
