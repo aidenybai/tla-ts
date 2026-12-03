@@ -777,6 +777,44 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("notes an engine's error that the function's JSDoc says it throws, and fails on another", () => {
+    const getModel = (documentation: string) =>
+      `${documentation}\nexport const divide = (a: bigint, b: bigint) => a / b;\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", 'import { divide } from "./divide.ts"; divide(1n, 0n);'],
+        { cwd: directory, encoding: "utf8" },
+      );
+
+    it.each([
+      ["a sentence", "/**\n * Divides a by b.\n *\n * Throws a `RangeError` when b is 0n.\n */"],
+      ["a @throws tag", "/**\n * @throws {RangeError} when b is 0n\n */"],
+    ])("agrees with Node where %s documents it", (_kind, documentation) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "divide.ts"), getModel(documentation));
+      expect(runInNode(directory).stderr).toContain("RangeError: Division by zero");
+      const result = runCli(directory, ["divide.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        '"divide throws (not a violation): RangeError: Division by zero"',
+      );
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "divide.ts"),
+        getModel("/**\n * @throws {TypeError} when a isn't a bigint\n */"),
+      );
+      expect(runInNode(directory).stderr).toContain("RangeError: Division by zero");
+      const result = runCli(directory, ["divide.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain('the second argument was:\n"RangeError: Division by zero"');
+    });
+  });
+
   describe("checks a module without state whose function changes only its argument, without a deadlock", () => {
     const getModel = (length: number) =>
       `export const push = (items: number[], item: 0 | 1): void => {\n  items.push(item);\n  const last = (items.length === ${length} && item === 1 ? undefined : { item }) as { item: number };\n  last.item += 1;\n};\n`;

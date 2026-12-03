@@ -96,16 +96,17 @@ ThrownText(r) ==
   IN IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN UnitsToString(Val(t).value) ELSE "a value that isn't a string"
 \* The text of what a check's call threw, which names an error whose message Node writes.
 CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the message that Node writes" ELSE ThrownText(r)
-\* Whether a step threw a fault: an error that the engine raised itself, rather than one that the
-\* program made, of a kind that marks a bug, as reading a property of undefined or calling a
-\* value that isn't a function does.
-IsFault(r) ==
-  /\ IsObject(r.c.value)
-  /\ O(r.s, r.c.value).class = "error"
-  /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
-  /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"}
-\* The text of a fault, as Node prints it: the error's name, then its message.
-FaultText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
+\* Whether a step threw an error that the engine raised itself, rather than one the program made.
+IsEngineError(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "engine" \in DOMAIN O(r.s, r.c.value).slots
+\* Whether a step threw a fault: an engine's error of a kind that marks a bug, as reading a property
+\* of undefined or calling a value that isn't a function does, which the function's documentation,
+\* of the names in documented, doesn't say it throws.
+IsFault(r, documented) ==
+  IsEngineError(r) /\ O(r.s, r.c.value).slots.engine \in {"TypeError", "RangeError", "ReferenceError"} \ documented
+\* The text of an engine's error, as Node prints it: the error's name, then its message.
+EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
+\* The text of what a check's call threw, as a violation or a note shows it.
+OutcomeText(r) == IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r)
 Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
@@ -293,6 +294,17 @@ const printExpression = (expression: Expression) =>
     location: expression.location,
   }).replace(/^X ==\s*/, "");
 
+const getDocumentedErrors = (node: ts.Node) =>
+  ts
+    .getJSDocCommentsAndTags(node)
+    .flatMap((doc) =>
+      [
+        ...doc
+          .getText()
+          .matchAll(/(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b/g),
+      ].map((match) => match[1]),
+    );
+
 const getSymmetricName = (set: number, index: number) => `TsSymmetric${set + 1}v${index + 1}`;
 
 const getSymmetricDefinitions = (symmetric: string[][]) => {
@@ -329,6 +341,12 @@ const getLoweredSteps = (names: string[]) => {
 const STEP_OF = String.raw`StepOf(s, name, converted) ==
   LET r == Completed(ModelCall(converted.s, name, converted.args)) IN
   IF r.s.written THEN {StepEnd(r.s)} ELSE {}
+\* A step that stops where it throws a fault, and leaves no state where it throws another error, as
+\* a check's call counts it as no violation.
+FaultActionOf(s, name, converted, documented) ==
+  LET r == ModelCall(converted.s, name, converted.args) IN
+  IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
 ChangedOf(s, r) == IF IsChanged(s, r) THEN {StepEnd(r.s)} ELSE {}
@@ -564,6 +582,7 @@ export const planModel = (
       types: (ts.TypeNode | undefined)[];
       tags: Map<string, string>;
       node: ts.FunctionLikeDeclaration | ts.SignatureDeclaration;
+      documented: string[];
     }
   >();
   const getFunction = (node: ts.Node | undefined): ts.FunctionLikeDeclaration | undefined =>
@@ -614,6 +633,7 @@ export const planModel = (
         parameters: statement.parameters.map((parameter) => parameter.name.getText()),
         types: statement.parameters.map((parameter) => parameter.type),
         tags: getTags(statement),
+        documented: getDocumentedErrors(statement),
         node: statement,
       });
     }
@@ -641,6 +661,7 @@ export const planModel = (
             parameters: functionNode.parameters.map((parameter) => parameter.name.getText()),
             types: functionNode.parameters.map((parameter) => parameter.type),
             tags: getTags(statement),
+            documented: getDocumentedErrors(statement),
             node: functionNode,
           });
         }
@@ -665,6 +686,7 @@ export const planModel = (
       parameters: found.node.parameters.map((parameter) => parameter.name.getText()),
       types: found.node.parameters.map((parameter) => parameter.type),
       tags: getTags(found.tagged),
+      documented: getDocumentedErrors(found.tagged),
       node: found.node,
     });
   }
@@ -1357,6 +1379,8 @@ export const planModel = (
   }
   const native =
     lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
+  const getDocumented = (name: string) =>
+    `{${(exported.get(name)?.documented ?? []).map((error) => JSON.stringify(error)).join(", ")}}`;
   const hasRest = (name: string) =>
     exported.get(name)?.node.parameters.at(-1)?.dotDotDotToken !== undefined;
   const isRestAt = (name: string, index: number) =>
@@ -1445,7 +1469,7 @@ export const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN StepOf(s, ${getBinding(action)}, converted)`,
+        `${name}(a) ==\n  LET s == StepStart(${getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`})`,
     );
     const nativeCall = getNativeCall(action, "a[1]", (index) => `a[${index + 2}]`);
     const run =
@@ -1725,11 +1749,13 @@ export const planModel = (
         continue;
       }
       const calls = defineCalls(name, bounds);
-      const faults = isStrict ? "t" : `{v \\in t : IsFault(${calls}[v].thrown[1])}`;
+      const faults = isStrict
+        ? "t"
+        : `{v \\in t : IsFault(${calls}[v].thrown[1], ${getDocumented(name)})}`;
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${calls}[v].thrown # <<>>}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "FaultText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<CheckText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
+          `${operatorName} ==\n  LET t == {v \\in DOMAIN ${calls} : ${calls}[v].thrown # <<>>}\n      f == ${faults}\n  IN IF f # {} THEN <<${isStrict ? "CheckText" : "OutcomeText"}(${calls}[CHOOSE v \\in f : TRUE].thrown[1]), TRUE>>\n     ELSE IF t = {} THEN <<>> ELSE <<OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1]), FALSE>>`,
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
