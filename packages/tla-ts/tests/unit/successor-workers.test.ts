@@ -14,8 +14,8 @@ import { parseConfig } from "../../src/config";
 import { makeRecord } from "../../src/js-tla-canonical";
 import { createCheckEnvironment, reportStartup } from "../../src/search";
 import {
-  createWorkerProgram,
   encodeWorkerModules,
+  encodeWorkerValues,
   installWorkerValues,
   readWorkerProgram,
 } from "../../src/typescript/spec/worker-program";
@@ -25,6 +25,7 @@ import {
   addTableObjects,
   createExpansionCosts,
   createObjectTable,
+  extendStringOrder,
   getClaimLimit,
 } from "../../src/successor-workers";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
@@ -40,6 +41,7 @@ import {
   createWrittenRecord,
   formatValue,
   getRankedStrings,
+  setStringOrder,
   type FunctionValue,
   getDomainInterval,
   getFunctionDomain,
@@ -315,6 +317,20 @@ const getCosts = (local: number[], overhead: number[]) => {
   return costs;
 };
 
+describe("the strings a worker ranks once its search has started", () => {
+  it("follow its own in the search's order, where its own are the search's first", () => {
+    setStringOrder(["a", "b"]);
+    expect(extendStringOrder(["a", "b", "c", "d"])).toBe(true);
+    expect(getRankedStrings()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("are none where it ranked a string the search hasn't, or out of the search's order", () => {
+    setStringOrder(["a", "c"]);
+    expect(extendStringOrder(["a", "b", "c"])).toBe(false);
+    expect(getRankedStrings()).toEqual(["a", "c"]);
+  });
+});
+
 describe("the states a search lets its workers claim", () => {
   it("are the search's and the one after it, for the first worker, until it has expanded a state", () => {
     expect(getClaimLimit(getCosts([900, 1100], []), 10, 64)).toBe(12);
@@ -348,10 +364,7 @@ describe("a worker's program", () => {
   it("lays out the program's code as the compile did", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const written = structuredClone(encodeWorkerModules(compiled.preparedModules));
-    const prepared = readWorkerProgram(
-      { ...written, valued: [], values: createStateEncoder().finish() },
-      await getJsTlaRuntime(),
-    );
+    const prepared = readWorkerProgram(written, await getJsTlaRuntime());
     const getCode = (modules: readonly PreparedModule[]) =>
       modules.find((module) => module.name === "ProgramCode");
     expect(written.modules.map((module) => module.kind)).toContain("layout");
@@ -365,10 +378,7 @@ describe("a worker's program", () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const written = encodeWorkerModules(compiled.preparedModules);
     const layout = written.modules.find((module) => module.kind === "layout");
-    const prepared = readWorkerProgram(
-      structuredClone({ ...written, valued: [], values: createStateEncoder().finish() }),
-      await getJsTlaRuntime(),
-    );
+    const prepared = readWorkerProgram(structuredClone(written), await getJsTlaRuntime());
     const code = prepared.find((module) => module.name === "ProgramCode");
     expect(
       layout?.kind === "layout" &&
@@ -392,25 +402,27 @@ describe("a worker's program", () => {
     );
     reportStartup(check.specification, config, undefined);
     const strings = getRankedStrings();
-    const program = structuredClone(
-      createWorkerProgram(written, compiled.preparedModules, check.specification.environment),
+    const values = structuredClone(
+      encodeWorkerValues(written, compiled.preparedModules, check.specification.environment),
     );
+    const program = structuredClone(written);
     const prepared = readWorkerProgram(program, await getJsTlaRuntime());
     const worker = createCheckEnvironment(
       config,
       { ...settings, preparedModules: prepared, rankedStrings: strings },
       () => {},
     );
-    installWorkerValues(program, prepared, worker.specification.environment);
+    installWorkerValues(program, values, prepared, worker.specification.environment);
     reportStartup(worker.specification, config, undefined);
     const getValues = (environment: typeof worker.specification.environment) =>
       [...environment.facts.ids].flatMap((entry) => {
         const value = environment.startupValues[entry[1]];
         return value === undefined ? [] : [[entry[0].name, formatValue(value)]];
       });
-    const values = getValues(check.specification.environment);
-    expect(program.valued.length).toBeGreaterThan(0);
-    expect(getValues(worker.specification.environment)).toEqual(values);
+    expect(values.valued.length).toBeGreaterThan(0);
+    expect(getValues(worker.specification.environment)).toEqual(
+      getValues(check.specification.environment),
+    );
     expect(getRankedStrings()).toEqual(strings);
   });
 });
