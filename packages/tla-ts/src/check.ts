@@ -1349,6 +1349,7 @@ const searchStates = (
     }
     return -1;
   };
+  // Deviation from TLC: ConcurrentTLCTrace#getTrace seeds RandomElement from the current state's fingerprint, so a VIEW that reads Trace makes TLC recurse until its stack overflows.
   runtime.getBehavior = (state) => {
     if (rebuiltInitLevel !== -1) return [state];
     const index =
