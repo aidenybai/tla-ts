@@ -25,15 +25,19 @@ const UNIT_TEST = /^packages\/tla-ts\/(tests\/unit\/[^/]+\.test\.ts)$/;
 const CORPUS = "tests/unit/typescript-js-tla-corpus.test.ts";
 const TEST_GROUPS: TestGroup[] = [
   {
-    task: "test cli and js-tla",
-    environment: "JS_TLA_WORKERS=2 ",
+    task: "test cli",
+    environment: "",
     files: [
       "tests/unit/typescript-cli.test.ts",
       "tests/unit/typescript-cli-models.test.ts",
       "tests/unit/typescript-cli-modules.test.ts",
       "tests/unit/typescript-cli-node.test.ts",
-      "tests/unit/typescript-js-tla.test.ts",
     ],
+  },
+  {
+    task: "test js-tla",
+    environment: "JS_TLA_WORKERS=4 ",
+    files: ["tests/unit/typescript-js-tla.test.ts"],
   },
   { task: "test corpus 1/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=0/2 ", files: [CORPUS] },
   { task: "test corpus 2/2", environment: "JS_TLA_WORKERS=4 CORPUS_SHARD=1/2 ", files: [CORPUS] },
