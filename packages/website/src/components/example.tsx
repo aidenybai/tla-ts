@@ -691,42 +691,42 @@ const ExampleTour = () => {
       },
       {
         note: "a test only checks one case",
-        startsAt: 3.95,
+        startsAt: 4.15,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, testLines.first, testLines.last),
       },
       {
         note: "this function is a move",
-        startsAt: 11,
+        startsAt: 11.3,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, moveLines.first, moveLines.last),
       },
       {
         note: "my rule: never reach the heart",
-        startsAt: 12.9,
+        startsAt: 13.25,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, ruleLine, ruleLine),
       },
       {
         note: "TLA-ts compiles your TypeScript into TLA+, a formal language for every state a program can be in",
-        startsAt: 16.6,
+        startsAt: 17.1,
         place: "below",
         isZoomed: true,
         getTargets: (root) => getTourLines(root, stepLine, stepLine),
       },
       {
-        note: "useful because it checks every state the game can reach",
-        startsAt: 24.8,
+        note: "TLA-ts checks every state, not just one case like a test",
+        startsAt: 25.35,
         place: "inside",
         isZoomed: false,
         getTargets: (root) => [...root.querySelectorAll("[data-tour-chart]")],
       },
       {
         note: "a real bug! this path breaks my rule",
-        startsAt: 28,
+        startsAt: 31.8,
         place: "before",
         isZoomed: false,
         getTargets: getPreview,
@@ -754,7 +754,7 @@ const ExampleTour = () => {
             </AgentSession.Reply>
           </AgentSession.Root>
         ),
-        startsAt: 31.55,
+        startsAt: 35.5,
         place: "center",
         isZoomed: false,
         getTargets: (root) => [root],
@@ -768,7 +768,7 @@ const ExampleTour = () => {
             <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
           </>
         ),
-        startsAt: 36.05,
+        startsAt: 40,
         place: "center",
         action: "Get started",
         isZoomed: false,
