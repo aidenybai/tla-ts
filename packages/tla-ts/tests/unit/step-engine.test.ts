@@ -362,6 +362,7 @@ describe("runs iteration, declarations and operators natively", () => {
         "GetIteratorNamed",
         "CreatePerIterationEnvironment",
         "InstantiateDeclarations",
+        "GiveFunctionPrototype",
         "BinaryRightThen",
         "UnaryThen",
         "TypeofThen",

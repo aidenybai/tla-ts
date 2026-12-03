@@ -997,6 +997,53 @@ export const createNativePorts = (program: Program): NativePorts => {
     },
   );
 
+  // GiveFunctionPrototype(s, type, f) of a strict function: MakeConstructor's prototype object.
+  define(
+    "GiveFunctionPrototype",
+    ["state", "raw", "n"],
+    "state",
+    (_: unknown, type: Value, f: N) => {
+      const id = getId(f);
+      const slots = heap().getSlots(id);
+      if (type !== "FunctionDeclaration" && type !== "FunctionExpression") {
+        if (
+          type === "GeneratorDeclaration" ||
+          type === "GeneratorExpression" ||
+          type === "GeneratorMethod"
+        ) {
+          return crossing("GiveFunctionPrototype", ["state", "raw", "n"], "state", [
+            STATE,
+            type,
+            f,
+          ]);
+        }
+        if (typeof type === "string" && type.startsWith("AsyncGenerator")) {
+          return crossing("GiveFunctionPrototype", ["state", "raw", "n"], "state", [
+            STATE,
+            type,
+            f,
+          ]);
+        }
+        return STATE;
+      }
+      if (getField(slots, "strict") !== true) {
+        return crossing("GiveFunctionPrototype", ["state", "raw", "n"], "state", [STATE, type, f]);
+      }
+      heap().setSlots(
+        id,
+        updateFunction(slots, ["constructor"], 0, () => true),
+      );
+      const prototype = heap().allocObject(
+        heap().getRef(getNumber(lookup(heap().getField("realm"), "ObjectPrototype"))),
+        "ordinary",
+        registers.constants.makeNone([true]),
+      );
+      heap().putOwn(prototype, "constructor", dataDesc(f, true, false, true));
+      heap().putOwn(id, "prototype", dataDesc(heap().getRef(prototype), true, false, false));
+      return STATE;
+    },
+  );
+
   // Calls.
   define(
     "CallNamedAt",
