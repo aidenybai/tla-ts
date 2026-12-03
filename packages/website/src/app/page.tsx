@@ -12,7 +12,6 @@ import { Test262Chart } from "@/components/test262-chart";
 import { InlineCode } from "@/components/ui/inline-code";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { Link } from "@/components/ui/link";
-import { cn } from "cn";
 import { install, prompt, reference } from "virtual:site-data";
 import { getTest262Percent, TEST262_RUNS } from "@/lib/test262";
 
@@ -28,13 +27,13 @@ const Page = () => (
         <div className="flex gap-2">
           <a
             href="https://github.com/aidenybai/tla-ts"
-            className={cn(buttonVariants({ variant: "primary" }), "pl-2")}
+            className={buttonVariants({ variant: "default" })}
           >
             <GitHubIcon />
             GitHub
           </a>
-          <a href="/playground" className={cn(buttonVariants(), "pl-2 text-foreground")}>
-            <Play weight="fill" className="size-3" />
+          <a href="/playground" className={buttonVariants()}>
+            <Play data-icon="inline-start" weight="fill" className="size-3" />
             Playground
           </a>
         </div>

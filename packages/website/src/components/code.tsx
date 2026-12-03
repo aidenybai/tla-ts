@@ -280,6 +280,7 @@ const CodeRun = (props: RunProps) => {
             aria-label={label}
             disabled={!isHydrated}
             aria-disabled={props.isRunning}
+            aria-busy={props.isRunning}
             onClick={() => !props.isRunning && props.onRun()}
             className={cn(
               props.isSuggested &&

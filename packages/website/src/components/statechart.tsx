@@ -16,7 +16,7 @@ import {
 import type { ChartRole } from "@/lib/search-chart";
 import type { Search, SearchState } from "@/lib/search";
 import { createPartsContext } from "@/lib/utils";
-import { Spinner } from "./spinner";
+import { Spinner } from "@/components/ui/spinner";
 
 const MINIMAP_WIDTH_PX = 160;
 const MINIMAP_HEIGHT_PX = 100;

@@ -3,7 +3,7 @@ import { useInView } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { KeyCap } from "@/components/ui/key-cap";
+import { Kbd } from "@/components/ui/kbd";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { Search } from "@/lib/search";
 import { MazeBoard } from "./maze-board";
@@ -120,7 +120,7 @@ export const Maze = (props: MazeProps) => {
         >
           <span className="grid grid-cols-3 gap-1">
             {DIRECTIONS.map((direction) => (
-              <KeyCap
+              <Kbd
                 key={direction.name}
                 className={cn(
                   direction.name === "up" && "col-start-2",
@@ -128,7 +128,7 @@ export const Maze = (props: MazeProps) => {
                 )}
               >
                 {direction.glyph}
-              </KeyCap>
+              </Kbd>
             ))}
           </span>
         </button>
@@ -157,7 +157,7 @@ export const Maze = (props: MazeProps) => {
             aria-label={`Move ${direction.name}`}
             onClick={() => call(direction)}
             className={cn(
-              "size-11 text-base text-foreground after:hidden",
+              "size-11 text-base after:hidden",
               direction.name === "up" && "col-start-2",
               direction.name === "left" && "col-start-1",
             )}
