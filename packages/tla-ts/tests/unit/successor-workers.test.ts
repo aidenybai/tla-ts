@@ -403,7 +403,7 @@ describe("a worker's program", () => {
     reportStartup(check.specification, config, undefined);
     const strings = getRankedStrings();
     const values = structuredClone(
-      encodeWorkerValues(written, compiled.preparedModules, check.specification.environment),
+      encodeWorkerValues(compiled.preparedModules, check.specification.environment).values,
     );
     const program = structuredClone(written);
     const prepared = readWorkerProgram(program, await getJsTlaRuntime());
@@ -412,7 +412,7 @@ describe("a worker's program", () => {
       { ...settings, preparedModules: prepared, rankedStrings: strings },
       () => {},
     );
-    installWorkerValues(program, values, prepared, worker.specification.environment);
+    installWorkerValues(values, prepared, worker.specification.environment);
     reportStartup(worker.specification, config, undefined);
     const getValues = (environment: typeof worker.specification.environment) =>
       [...environment.facts.ids].flatMap((entry) => {
@@ -424,6 +424,41 @@ describe("a worker's program", () => {
       getValues(check.specification.environment),
     );
     expect(getRankedStrings()).toEqual(strings);
+  });
+
+  it("reads a state that holds the runtime's initial state as the worker's own", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const settings = { source: compiled.source, loadModule: compiled.loadModule };
+    const written = encodeWorkerModules(compiled.preparedModules);
+    const check = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: compiled.preparedModules },
+      () => {},
+    );
+    reportStartup(check.specification, config, undefined);
+    const strings = getRankedStrings();
+    const encoded = encodeWorkerValues(compiled.preparedModules, check.specification.environment);
+    const program = structuredClone(written);
+    const prepared = readWorkerProgram(program, await getJsTlaRuntime());
+    const worker = createCheckEnvironment(
+      config,
+      { ...settings, preparedModules: prepared, rankedStrings: strings },
+      () => {},
+    );
+    const environment = worker.specification.environment;
+    const seeds = installWorkerValues(structuredClone(encoded.values), prepared, environment);
+    const getNamedValues = (inner: typeof environment) =>
+      new Map([...inner.facts.ids].map((entry) => [entry[0].name, inner.startupValues[entry[1]]]));
+    const searchValue = getNamedValues(check.specification.environment).get("InitialState");
+    const workerValue = getNamedValues(environment).get("InitialState");
+    const encoder = createStateEncoder();
+    expect(
+      searchValue !== undefined &&
+        encoder.encode([searchValue], createObjectTable(0, encoded.objects).numbers),
+    ).toBe(true);
+    const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds).objects)[0];
+    expect([workerValue !== undefined, read[0] === workerValue]).toEqual([true, true]);
   });
 });
 
