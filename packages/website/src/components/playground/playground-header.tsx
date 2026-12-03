@@ -1,4 +1,4 @@
-import { IconChevronSm, IconGear } from "@pierre/icons";
+import { IconGear } from "@pierre/icons";
 import type { ReactNode } from "react";
 import { cn } from "cn";
 import { APPLE_PLATFORM } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { useTheme } from "@/components/theme-switcher";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { DropdownMenu } from "@/components/ui/dropdown-menu";
+import { Select } from "@/components/ui/select";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -94,29 +95,24 @@ export const PlaygroundFiles = () => {
   const playground = usePlayground();
   const isHydrated = useIsHydrated();
   return (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger
-        className={cn(buttonVariants(), "min-w-0 shrink pe-2 pointer-coarse:min-w-9")}
-      >
+    <Select.Root
+      value={playground.fileName}
+      onValueChange={(fileName) => fileName !== null && playground.selectExample(fileName)}
+    >
+      <Select.Trigger aria-label="Example" className="min-w-0 shrink pointer-coarse:min-w-9">
         <span suppressHydrationWarning className="truncate">
           {playground.fileName}
         </span>
         {!isHydrated && <script dangerouslySetInnerHTML={{ __html: SHARED_NAME_SCRIPT }} />}
-        <IconChevronSm className="size-3.5 text-faint" />
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Content align="end">
-        <DropdownMenu.RadioGroup
-          value={playground.fileName}
-          onValueChange={(fileName) => playground.selectExample(String(fileName))}
-        >
-          {PLAYGROUND_EXAMPLES.map((example) => (
-            <DropdownMenu.RadioItem key={example.fileName} value={example.fileName}>
-              {example.fileName}
-            </DropdownMenu.RadioItem>
-          ))}
-        </DropdownMenu.RadioGroup>
-      </DropdownMenu.Content>
-    </DropdownMenu.Root>
+      </Select.Trigger>
+      <Select.Content>
+        {PLAYGROUND_EXAMPLES.map((example) => (
+          <Select.Item key={example.fileName} value={example.fileName}>
+            {example.fileName}
+          </Select.Item>
+        ))}
+      </Select.Content>
+    </Select.Root>
   );
 };
 
