@@ -16,13 +16,13 @@ import { getPresent } from "../../../../get-present";
 import { TlaInvariantError } from "../../../../errors";
 import type { ConstraintData } from "./th-solver";
 
-export interface QLit {
+interface QLit {
   readonly lhs: number;
   readonly rhs: number;
   readonly sign: boolean;
 }
 
-export class Binding {
+class Binding {
   next: Binding = this;
   prev: Binding = this;
 
@@ -33,7 +33,7 @@ export class Binding {
   ) {}
 }
 
-export class Clause {
+class Clause {
   watch = 0;
   bindings: Binding | null = null;
 

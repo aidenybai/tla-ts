@@ -26,7 +26,7 @@ import type { ProofContext } from "./method";
 import type { Cases, RuleCase } from "./rule-cases";
 import { checkProps } from "./type-check";
 
-export interface NameScope {
+interface NameScope {
   readonly consts: ReadonlyMap<string, ConstInfo>;
   readonly constNames: ReadonlyMap<string, string>;
 }

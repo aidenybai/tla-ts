@@ -2941,7 +2941,7 @@ const constrainConstants = (data: LevelData, analyzer: LevelAnalyzer) => {
   }
 };
 
-export const analyzeAssumeProve = (
+const analyzeAssumeProve = (
   assumeProve: AssumeProve,
   scope: Scope,
   analyzer: LevelAnalyzer,

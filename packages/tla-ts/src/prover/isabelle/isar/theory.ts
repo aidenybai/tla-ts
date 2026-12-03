@@ -22,7 +22,7 @@ export interface FactReference {
   readonly attributes: readonly AttributeSource[];
 }
 
-export interface Propp {
+interface Propp {
   readonly text: string;
   readonly patterns: readonly string[];
 }
@@ -33,7 +33,7 @@ export interface StatementPart {
   readonly props: readonly Propp[];
 }
 
-export type StatementElement =
+type StatementElement =
   | { readonly kind: "fixes"; readonly variables: readonly FixedVariable[] }
   | { readonly kind: "assumes"; readonly parts: readonly StatementPart[] };
 

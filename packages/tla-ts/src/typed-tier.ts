@@ -281,12 +281,12 @@ export interface TypedResult {
   forEachFingerprintRun: (visit: (run: BigInt64Array) => void) => void;
 }
 
-export interface TypedPath {
+interface TypedPath {
   length: number;
   isPathState: (position: number, state: Value[]) => boolean;
 }
 
-export interface TypedLasso extends Lasso {
+interface TypedLasso extends Lasso {
   states: { index: number; parent: number; isState: (state: Value[]) => boolean }[];
 }
 

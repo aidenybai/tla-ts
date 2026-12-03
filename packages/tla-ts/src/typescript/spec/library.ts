@@ -98,7 +98,7 @@ const EXTRA_TRIGGERS = new Map([
 
 const ITERATOR_PROTOTYPES = new Set(["IteratorPrototype", "AsyncIteratorPrototype"]);
 
-export interface PartTables {
+interface PartTables {
   groups: [name: string, group: string][];
   triggers: [group: string, words: string[]][];
   properties: { owner: string; key: string }[];

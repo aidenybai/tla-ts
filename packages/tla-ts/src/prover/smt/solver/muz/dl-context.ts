@@ -23,7 +23,7 @@ import { RuleSet } from "./dl-rule-set";
 import { RuleProperties } from "./rule-properties";
 
 export const ENGINE_DATALOG = 0;
-export const ENGINE_SPACER = 1;
+const ENGINE_SPACER = 1;
 export const ENGINE_BMC = 2;
 const ENGINE_QBMC = 3;
 const ENGINE_TAB = 4;

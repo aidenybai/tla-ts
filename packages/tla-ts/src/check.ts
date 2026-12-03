@@ -218,19 +218,19 @@ export interface InitialStateViolation {
   state: Record<string, Value>;
 }
 
-export interface EvaluationWarning {
+interface EvaluationWarning {
   kind: "warning";
   code: number;
   text: string;
 }
 
-export interface ViolationProgress {
+interface ViolationProgress {
   kind: "violation";
   status: CheckStatus;
   violation: Violation;
 }
 
-export interface FailureProgress {
+interface FailureProgress {
   kind: "failure";
   failure: EvaluationFailure;
 }

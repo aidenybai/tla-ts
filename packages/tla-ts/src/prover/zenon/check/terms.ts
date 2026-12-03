@@ -21,7 +21,7 @@ export interface RuleSpec {
   branches: Term[][];
 }
 
-export type Binding = number | { formula: Term; env: Env; operators?: Operators };
+type Binding = number | { formula: Term; env: Env; operators?: Operators };
 
 export type Env = Map<string, Binding>;
 
