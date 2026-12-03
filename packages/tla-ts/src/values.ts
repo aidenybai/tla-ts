@@ -2454,9 +2454,16 @@ export const createSortedPairsFunction = (pairs: [Value, Value][]) =>
 const sortWrittenPairsLikeTlc = (pairs: [Value, Value][]) =>
   setWrittenPairsOrder(sortLikeFcnRcdValue(getPairKeys(pairs), getPairRange(pairs)), pairs);
 
-// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key's comparison shows.
+// TLC's CombineFcn and Bags build the function unnormalized, and tla-ts runs the FcnRcdValue#sort of its first normalize here when a key holds a lazy set or a key's comparison shows.
 export const createWrittenFunction = (pairs: [Value, Value][]) =>
-  computeLikeTlcOnFailure(createSortedWrittenFunction, sortWrittenPairsLikeTlc, pairs, undefined);
+  pairs.some((pair) => hasLazyPart(pair[0]))
+    ? sortWrittenPairsLikeTlc(pairs)
+    : computeLikeTlcOnFailure(
+        createSortedWrittenFunction,
+        sortWrittenPairsLikeTlc,
+        pairs,
+        undefined,
+      );
 
 class IntervalElements extends Array<Value> {
   static override get [Symbol.species]() {
