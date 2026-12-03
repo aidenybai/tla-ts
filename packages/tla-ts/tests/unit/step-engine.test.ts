@@ -637,7 +637,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("constructs with default constructors natively", () => {
-  // A base class and a derived one without constructors, with fields, as Effect's errors are.
   const getSource = (expected: number) =>
     `class Plain {
   tag = "plain";
@@ -673,7 +672,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("computes Math's functions without crossing into JS.tla", () => {
-  // Math.sin, whose value JS.tla computes as a pure operator, as Schema's top level reads it.
   const getSource = (expected: number) =>
     `const table: number[] = [];
 for (let index = 0; index < 4; index++) table[index] = Math.floor(Math.abs(Math.sin(index + 1)) * 1000);
@@ -694,7 +692,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("runs a function's while loop natively", () => {
-  // The djb2 hash of Effect's Hash.string, whose while loop LoopFrom starts.
   const getSource = (expected: number) =>
     `const hashString = (text: string) => {
   let hash = 5381;
@@ -721,8 +718,6 @@ export const step = (n: 0 | 1) => {
 });
 
 describe("replays a failure in JS.tla", () => {
-  // A CommonJS top level whose initial state stops in JS.tla's Assert, which the engine reaches
-  // through a crossing. The CLI's replay of the failure prints the call stack it finds.
   const source = `"use strict";
 function make() {
   return Math.random();
