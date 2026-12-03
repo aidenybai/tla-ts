@@ -17,7 +17,7 @@ interface EngineResult {
   crossings: [string, number][];
 }
 
-type Mode = "off" | "on" | "differential" | "differential-nested";
+type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
 
 const createWorker = (mode: Mode) => {
   const worker = new Worker(
@@ -62,7 +62,12 @@ const createWorker = (mode: Mode) => {
   });`,
     {
       eval: true,
-      env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+      env: {
+        ...Object.fromEntries(
+          Object.entries(process.env).filter((entry) => entry[0] !== "TLA_TS_STEP_ENGINE"),
+        ),
+        ...(mode === "default" ? {} : { TLA_TS_STEP_ENGINE: mode }),
+      },
       workerData: {
         source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
         directory: join(import.meta.dirname, "../../ecmascript"),
@@ -127,6 +132,23 @@ export const tick = (n: 0 | 1) => {
     expect(native.status).toBe("error");
     expect(native.message).toContain("too far: 3");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+});
+
+describe("runs a TypeScript check's program code natively by default", () => {
+  const source = `let count = 0;
+export const tick = (n: 0 | 1) => {
+  count = [count, n].reduce((total, item) => total + item, 1);
+  if (count > 3) throw new Error("too far: " + count);
+  return count;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(source, "default");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.message).toContain("too far: 4");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
 

@@ -28,7 +28,7 @@ import { fromTla } from "./step-engine/native-values";
 type Mode = "off" | "on" | "differential" | "differential-nested";
 
 const MODE: Mode = ((text) =>
-  text === "on" || text === "differential" || text === "differential-nested" ? text : "off")(
+  text === "off" || text === "differential" || text === "differential-nested" ? text : "on")(
   globalThis.process?.env?.TLA_TS_STEP_ENGINE,
 );
 
