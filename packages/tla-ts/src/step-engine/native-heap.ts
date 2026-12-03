@@ -135,6 +135,8 @@ const bindingToTla = (binding: NBinding) => {
   return binding.tla;
 };
 
+const RANDOM_KEYS = "an object with a key made from Math.random";
+
 const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
   typeof value === "object" && value.kind === "Function";
 
@@ -289,6 +291,7 @@ export class NativeHeap {
   }
 
   decodeObject(id: number, record: FunctionValue) {
+    if (getField(record, "randomKeys") !== undefined) throw new TlaStepEngineFallback(RANDOM_KEYS);
     this.listObject(id);
     this.objectSource[id] = record;
     this.objectBase[id] = record;
@@ -454,6 +457,7 @@ export class NativeHeap {
 
   allocRecord(record: Value) {
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
+    if (getField(record, "randomKeys") !== undefined) throw new TlaStepEngineFallback(RANDOM_KEYS);
     const id = this.allocObject(
       fromTla(getFieldOf(record, "proto")),
       getString(getFieldOf(record, "class")),
