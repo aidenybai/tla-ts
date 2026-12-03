@@ -3979,11 +3979,13 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect((await checkScript(getSource(wrong))).message).toContain(THREW);
     });
 
-    it("compiles an enum and a namespace of a file of no project as tsc does", async () => {
-      const source =
-        "enum Color { Red = 2 }\nnamespace N { export const x = 1; }\nif (Color.Red + N.x !== RESULT) throw new Error();";
-      expect((await checkScript(source.replace("RESULT", "3"))).message).toBeUndefined();
-      expect((await checkScript(source.replace("RESULT", "4"))).message).toContain(THREW);
+    it("rejects an enum and a namespace as Node does", async () => {
+      expect((await checkScript("enum Color { Red }")).message).toContain(
+        "TypeScript enum is not supported in strip-only mode",
+      );
+      expect((await checkScript("namespace N { export const x = 1; }")).message).toContain(
+        "TypeScript namespace declaration is not supported in strip-only mode",
+      );
       expect((await checkScript("namespace N { export type T = 1; }")).message).toBeUndefined();
     });
 

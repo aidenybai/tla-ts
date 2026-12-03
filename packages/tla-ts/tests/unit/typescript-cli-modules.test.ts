@@ -451,40 +451,6 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
-  describe("compiles TypeScript that Node can't strip, of a file of no project, as tsc does by default", () => {
-    const getSource = (expected: string) =>
-      `enum Color {\n    Red,\n    Blue = 4\n}\nclass Point {\n    constructor(public x: number) { }\n}\nconst total = Color.Blue + new Point(2).x;\nif (total !== ${expected}) {\n    throw new Error("total " + total);\n}\nexport {};\n`;
-    const getRun = (expected: string) => {
-      const directory = join(copyFixtures("passing"), "app");
-      mkdirSync(directory);
-      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
-      writeFileSync(join(directory, "main.ts"), getSource(expected));
-      writeFileSync(
-        join(directory, "main.js"),
-        ts.transpileModule(getSource(expected), {
-          compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext },
-        }).outputText,
-      );
-      expect(runNode(directory, "main.ts").stderr).toContain("not supported in strip-only mode");
-      const shown = getExit(runNode(directory, "main.js")).map((part) =>
-        typeof part === "string" ? part.replaceAll("/main.js", "/main.ts") : part,
-      );
-      return [shown, getExit(runCli(directory, ["main.ts"]))];
-    };
-
-    it("agrees with Node running tsc's output", () => {
-      const [node, cli] = getRun("6");
-      expect(node).toEqual([0, ""]);
-      expect(cli).toEqual(node);
-    });
-
-    it("rejects another result", () => {
-      const [node, cli] = getRun("7");
-      expect(node[0]).toBe(1);
-      expect(cli).toEqual(node);
-    });
-  });
-
   describe("elides the imports and exports that tsc's emit elides, where the project doesn't keep them", () => {
     const getSource = (expected: string) =>
       `import { type Shape } from "shapes";\nimport { getSize, Size } from "./lib.js";\ninterface Point {\n    x: number;\n}\nconst size: Size = getSize();\nconst shape: Shape = "square";\nif (shape + size !== "${expected}") {\n    throw new Error(shape + size);\n}\nexport { Point };\n`;
