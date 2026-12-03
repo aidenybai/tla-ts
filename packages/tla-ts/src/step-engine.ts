@@ -16,8 +16,12 @@ import {
   toCompletion,
   type Constants,
 } from "./step-engine/engine";
-import { EngineHeap, getField, getFieldOf, getList } from "./step-engine/heap";
+import { EngineHeap, getField, getFieldOf, getList, getNumber } from "./step-engine/heap";
 import { createNatives } from "./step-engine/natives";
+import { getCode, runCode, toResultTla, type NativePorts } from "./step-engine/native-code";
+import { NativeHeap } from "./step-engine/native-heap";
+import { createNativePorts } from "./step-engine/native-ops";
+import { fromTla } from "./step-engine/native-values";
 
 // The step engine: a call of program code, CallCode, run natively over a mutable heap and
 // materialized as the state JS.tla reaches, with the same ids, pages and records. A call whose
@@ -32,6 +36,13 @@ const getModeOf = (text: string | undefined): Mode =>
 
 let mode = getModeOf(globalThis.process?.env?.TLA_TS_STEP_ENGINE);
 
+// Whether a call's code runs over native values rather than as closures over TLA+ values.
+let isNative = globalThis.process?.env?.TLA_TS_STEP_ENGINE_VALUES !== "tla";
+
+export const setStepEngineNative = (next: boolean) => {
+  isNative = next;
+};
+
 export const isStepEngineOn = () => mode !== "off";
 
 export const setStepEngineMode = (next: Mode) => {
@@ -44,6 +55,7 @@ let isComparing = false;
 interface EngineProgram {
   program: Program;
   constants: Constants;
+  natives: NativePorts | undefined;
 }
 
 const programs = new WeakMap<Environment, EngineProgram>();
@@ -67,7 +79,11 @@ const getProgram = (context: Context): EngineProgram => {
     if (value === undefined) throw new TlaStepEngineFallback(`no startup value of ${key}`);
     return value;
   };
-  const made = { program, constants: createConstants(context.environment, getValue) };
+  const made: EngineProgram = {
+    program,
+    constants: createConstants(context.environment, getValue),
+    natives: undefined,
+  };
   for (const [key, native] of createNatives(program, made.constants)) {
     program.natives.set(key, native);
   }
@@ -110,10 +126,53 @@ const runEntry = (
   }
 };
 
+// CallCode(s, f, ctx, args, id) over native values, or undefined where the engine falls back.
+// How many native runs are running, each nested in a crossing of the one before.
+let nativeDepth = 0;
+
+const runNative = (engine: EngineProgram, args: Value[], context: Context): Value | undefined => {
+  const state = args[0];
+  if (typeof state !== "object" || state.kind !== "Function") return undefined;
+  const saved = { ...registers };
+  nativeDepth++;
+  try {
+    registers.constants = engine.constants;
+    registers.context = context;
+    // A call inside a crossing of an outer native run reads on from the outer heap, which keeps
+    // the rows the crossing left as they were.
+    if (nativeDepth === 1) registers.nativeHeap = new NativeHeap(state);
+    else saved.nativeHeap.rebase(state);
+    engine.natives ??= createNativePorts(engine.program);
+    const id = getNumber(args[4]);
+    if (getCode(engine.natives, id) === null) {
+      addCount(counts.fallbacks, `native: code ${id} that doesn't compile`);
+      return undefined;
+    }
+    const result = runCode(
+      engine.natives,
+      id,
+      fromTla(args[1]),
+      fromTla(args[2]),
+      getList(args[3]).map(fromTla),
+    );
+    addCount(counts.entries, "ProgramCallCode");
+    return toResultTla(registers.nativeHeap.materialize(), result);
+  } catch (error) {
+    if (!(error instanceof TlaStepEngineFallback)) throw error;
+    addCount(counts.fallbacks, `native: ${error.message}`);
+    if (nativeDepth > 1) saved.nativeHeap.discard();
+    return undefined;
+  } finally {
+    Object.assign(registers, saved);
+    nativeDepth--;
+  }
+};
+
 // A hook's call natively, or undefined where the engine falls back.
 const runHook = (name: string, args: Value[], context: Context): Value | undefined => {
   const engine = getProgram(context);
   if (name === "ProgramCallCode") {
+    if (isNative) return runNative(engine, args, context);
     const compiled = getCompiledCode(engine.program, args[4]);
     if (compiled !== undefined) return runEntry(name, engine, compiled, args.slice(0, 4), context);
     addCount(counts.fallbacks, "code that doesn't compile");
@@ -134,9 +193,7 @@ const describeDifference = (native: Value, tla: Value): string => {
   const tlaState = getFieldOf(tla, "s");
   const parts: string[] = [];
   if (!valuesEqual(getFieldOf(native, "c"), getFieldOf(tla, "c"))) {
-    parts.push(
-      `completion: native ${formatValue(getFieldOf(native, "c"))}, JS.tla ${formatValue(getFieldOf(tla, "c"))}`,
-    );
+    parts.push(findDifference(getFieldOf(native, "c"), getFieldOf(tla, "c"), "completion"));
   }
   const domain = (nativeState as { domain: Value[] }).domain;
   for (const name of domain as string[]) {
@@ -171,7 +228,9 @@ const describeDifference = (native: Value, tla: Value): string => {
         )
           continue;
         parts.push(
-          `${name} ${page * 256 + slot + 1}: native ${leftRecord === undefined ? "none" : formatValue(leftRecord).slice(0, 2000)}, JS.tla ${rightRecord === undefined ? "none" : formatValue(rightRecord).slice(0, 2000)}`,
+          leftRecord === undefined || rightRecord === undefined
+            ? `${name} ${page * 256 + slot + 1}: native ${leftRecord === undefined ? "none" : formatValue(leftRecord).slice(0, 2000)}, JS.tla ${rightRecord === undefined ? "none" : formatValue(rightRecord).slice(0, 2000)}`
+            : findDifference(leftRecord, rightRecord, `${name} ${page * 256 + slot + 1}`),
         );
         break;
       }
@@ -181,6 +240,29 @@ const describeDifference = (native: Value, tla: Value): string => {
 };
 
 const getPageRecords = (page: Value) => (isCanonicalPage(page) ? page.range : getList(page));
+
+// The path to the first part of two values that differs, and the two parts there.
+const findDifference = (left: Value, right: Value, path: string): string => {
+  if (
+    typeof left === "object" &&
+    typeof right === "object" &&
+    left.kind === "Function" &&
+    right.kind === "Function" &&
+    left.domain.length === right.domain.length &&
+    left.domain.every((key, index) => valuesEqual(key, right.domain[index]))
+  ) {
+    for (let index = 0; index < left.domain.length; index++) {
+      if (!valuesEqual(left.range[index], right.range[index])) {
+        return findDifference(
+          left.range[index],
+          right.range[index],
+          `${path}[${formatValue(left.domain[index])}]`,
+        );
+      }
+    }
+  }
+  return `${path}: native ${formatValue(left).slice(0, 600)}, JS.tla ${formatValue(right).slice(0, 600)}`;
+};
 
 // The hooks of ProgramCode that the engine runs: the program, a call's code, a script's or module's
 // body, and a module's declarations.

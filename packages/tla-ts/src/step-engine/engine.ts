@@ -2,6 +2,7 @@ import type { Context, Environment } from "../evaluate";
 import { TlaStepEngineFallback } from "../errors";
 import { createRecord, createTuple, isModelValue, updateFunction, type Value } from "../values";
 import { createShape, getField, getFieldOf, type EngineHeap, type Shape } from "./heap";
+import type { NativeHeap } from "./native-heap";
 
 // The engine's registers while it runs a call: the heap of the state, the program, and the check's
 // context, which a crossing into JS.tla evaluates in. A crossing's TLA+ may call program code,
@@ -52,6 +53,12 @@ export interface Constants {
   makeCaller: Shape;
   makeContext: Shape;
   makeNumber: Shape;
+  makeLocalBase: Shape;
+  makeCallee: Shape;
+  makeType: Shape;
+  makeObjectRecord: Shape;
+  makeNone: Shape;
+  makeSlots: Shape;
 }
 
 export const createConstants = (environment: Environment, getValue: (name: string) => Value) => {
@@ -85,6 +92,30 @@ export const createConstants = (environment: Environment, getValue: (name: strin
     makeCaller: createShape(["f", "args", "next"]),
     makeContext: createShape(["lex", "var", "priv", "fn", "gen"]),
     makeNumber: createShape(["k", "neg", "i", "m", "e"]),
+    makeLocalBase: createShape(["type", "slot", "constant"]),
+    makeCallee: createShape(["f", "this"]),
+    makeType: createShape(["type"]),
+    makeObjectRecord: createShape(["proto", "ext", "props", "keys", "class", "slots", "privs"]),
+    makeNone: createShape(["none"]),
+    makeSlots: createShape([
+      "realm",
+      "kind",
+      "params",
+      "body",
+      "env",
+      "priv",
+      "thisMode",
+      "strict",
+      "home",
+      "ctorKind",
+      "classCtor",
+      "constructor",
+      "fields",
+      "privateMethods",
+      "initializers",
+      "initializerName",
+      "sourceText",
+    ]),
   } satisfies Constants;
 };
 
@@ -107,6 +138,7 @@ export const addCount = (map: Map<string, number>, key: string) => {
 
 export interface Registers {
   heap: EngineHeap;
+  nativeHeap: NativeHeap;
   constants: Constants;
   context: Context;
 }

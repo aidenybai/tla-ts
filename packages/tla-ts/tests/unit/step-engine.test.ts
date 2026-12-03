@@ -225,3 +225,35 @@ export const read = (key: "a" | "b") => table[key] + origin.x;
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
   });
 });
+
+describe("runs a call over native values", () => {
+  // Numbers at the edges of ESNumber's forms, strings of code units, closures over bindings, and
+  // a for-of and a for loop, whose values the state keeps.
+  const getSource = (most: number) =>
+    `const zero = -0;
+let last = 0;
+export const step = (n: 0 | 1) => {
+  const values = [zero, 0.1 * (n + 1), 2 ** 31 + n, Number.NaN, 1 / zero, "a\\u00e9" + n];
+  let total = 0;
+  for (const value of values) total += typeof value === "number" && value === value ? 1 : 0;
+  for (let index = 0; index < values.length; index++) total += index;
+  const tag = Object.is(values[0], -0) ? "negative zero" : "zero";
+  if (total > ${most}) throw new Error(tag + " " + total);
+  last = values[1] as number;
+  return [tag, last, values[2], values[5]];
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(getSource(20), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(20), "off")));
+  });
+
+  it("stops where JS.tla stops, with its message", async () => {
+    const native = await checkModel(getSource(18), "differential");
+    expect(native.message).toContain("negative zero 19");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(18), "off")));
+  });
+});

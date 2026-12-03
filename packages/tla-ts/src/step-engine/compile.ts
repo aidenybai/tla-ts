@@ -159,7 +159,10 @@ const getShortName = (key: string) => key.slice(0, key.indexOf("@") >>> 0);
 
 // A global name's value: a constant, a builtin of no arguments, or a definition of none, which
 // can't read a state.
-const getGlobalValue = (program: Program, expression: Expression & { kind: "Identifier" }) => {
+export const getGlobalValue = (
+  program: Program,
+  expression: Expression & { kind: "Identifier" },
+) => {
   const environment = program.context.environment;
   const constant = environment.constants.get(expression.name);
   if (constant !== undefined) return constant;
@@ -197,7 +200,7 @@ export const callTla = (program: Program, key: string, args: Value[]): Value => 
 };
 
 // The kind of what a definition returns from arguments of kinds, from the kinds of its tails.
-const inferKind = (program: Program, key: string, argKinds: Kind[]): Kind | undefined => {
+export const inferKind = (program: Program, key: string, argKinds: Kind[]): Kind | undefined => {
   const memo = `${key}(${argKinds.join(",")})`;
   if (program.inferred.has(memo)) return program.inferred.get(memo);
   program.inferred.set(memo, undefined);

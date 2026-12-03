@@ -1,0 +1,1289 @@
+import { TlaStepEngineFallback } from "../errors";
+import { updateFunction, type Value } from "../values";
+import { callTla, type Program } from "./compile";
+import { registers, STATE } from "./engine";
+import { getField, getFieldOf, getList, getNumber, lookup } from "./heap";
+import {
+  ABRUPT,
+  abrupt,
+  cross,
+  loopContinues,
+  runCode,
+  runLoop,
+  type NativePorts,
+  type Port,
+  type Rep,
+} from "./native-code";
+import { NBinding, NFrame } from "./native-heap";
+import {
+  ABSENT,
+  dataDesc,
+  EMPTY,
+  fromTla,
+  isEmptyModel,
+  getBucket,
+  getType,
+  isData,
+  isPlain,
+  NCallee,
+  NCompletion,
+  NCtx,
+  NDesc,
+  NEnvBase,
+  NLocalBase,
+  NObj,
+  NRef,
+  NSym,
+  Raw,
+  stringToUnits,
+  toList,
+  toTla,
+  unitsToString,
+  UNRESOLVABLE,
+  type N,
+  type NKey,
+} from "./native-values";
+
+// JS.tla's operators that the native path runs over native values, each a port of its TLA+ that
+// reaches the same heap and completion. A port handles the common cases and crosses into JS.tla
+// for the rest, from the state it was given, before it changed anything.
+
+type Result = unknown;
+
+const DECLARATIVE = new Set(["declarative", "catch", "function", "module"]);
+const CALLABLE = new Set(["function", "builtin", "bound", "proxy", "wrapped"]);
+const GET_EXOTIC = new Set(["proxy", "arguments", "typedArray", "namespace", "string"]);
+const OWN_EXOTIC = new Set(["proxy", "string", "arguments", "typedArray", "namespace"]);
+const DEFINE_EXOTIC = new Set(["proxy", "array", "string", "arguments", "typedArray", "namespace"]);
+const MUTATORS = new Map([
+  [
+    "Array",
+    new Set(["copyWithin", "fill", "pop", "push", "reverse", "shift", "sort", "splice", "unshift"]),
+  ],
+  ["Map", new Set(["clear", "delete", "set"])],
+  ["Set", new Set(["add", "clear", "delete"])],
+  ["WeakMap", new Set(["delete", "set"])],
+  ["WeakSet", new Set(["add", "delete"])],
+]);
+
+const heap = () => registers.nativeHeap;
+
+const NONE: unique symbol = Symbol("none");
+
+// Whether a TLA+ tuple of code units is a string's.
+const isUnitsOf = (units: Value, text: string) => {
+  if (
+    typeof units !== "object" ||
+    units.kind !== "Function" ||
+    units.domain.length !== text.length
+  ) {
+    return false;
+  }
+  for (let index = 0; index < text.length; index++) {
+    if (units.range[index] !== text.charCodeAt(index)) return false;
+  }
+  return true;
+};
+
+export const createNativePorts = (program: Program): NativePorts => {
+  const ports = new Map<string, Port>();
+  const natives: NativePorts = { program, ports, fragments: new Map(), dispatch: new Map() };
+  const define = <Args extends never[]>(
+    name: string,
+    params: Rep[],
+    ret: Rep,
+    run: (...args: Args) => unknown,
+  ) => ports.set(name, { params, ret, run });
+  const crossing = (name: string, reps: Rep[], ret: Rep, args: unknown[]) =>
+    cross(program, `${name}@ESRuntime`, reps, ret, args);
+  const pure = (name: string, args: N[]) =>
+    callTla(program, `${name}@ESRuntime`, args.map(toTla)) as Value;
+  const emptyTuple = () => registers.constants.emptyTuple;
+  const isUninitialized = (value: N) => value === EMPTY;
+
+  // Values.
+  const isStrictlyEqual = (left: N, right: N): boolean => {
+    if (!isPlain(left) || !isPlain(right)) return pure("IsStrictlyEqual", [left, right]) === true;
+    return left === right || (typeof left === "number" && left === right);
+  };
+  // IntrinsicIndex["IsHTMLDDA"], which the first realm's intrinsics are.
+  const isHtmlDdaId = (() => {
+    const realms = getList(heap().getField("realms"));
+    const found = lookup(getFieldOf(realms[0], "intrinsics"), "IsHTMLDDA");
+    return typeof found === "number" ? found : -1;
+  })();
+  const toBoolean = (value: N): boolean => {
+    switch (typeof value) {
+      case "undefined":
+        return false;
+      case "boolean":
+        return value;
+      case "number":
+        return value !== 0 && !Number.isNaN(value);
+      case "string":
+        return value.length > 0;
+      default:
+    }
+    if (value === null) return false;
+    if (value instanceof NObj) return value.id !== isHtmlDdaId;
+    if (value instanceof NSym) return true;
+    return pure("ToBooleanValue", [value]) === true;
+  };
+  define("IsObject", ["n"], "raw", (value: N) => value instanceof NObj);
+  define("IsNullish", ["n"], "raw", (value: N) => value === undefined || value === null);
+  define("IsSymbol", ["n"], "raw", (value: N) => value instanceof NSym);
+  define(
+    "IsPropertyKey",
+    ["n"],
+    "raw",
+    (value: N) => typeof value === "string" || value instanceof NSym,
+  );
+  define("ToBooleanValue", ["n"], "raw", toBoolean);
+  define("IsStrictlyEqual", ["n", "n"], "raw", isStrictlyEqual);
+  define("Bool", ["raw"], "n", (value: Value) => value === true);
+  define("IntV", ["raw"], "n", (value: Value) => getNumber(value));
+  define(
+    "Reference",
+    ["n", "n", "raw", "n"],
+    "n",
+    (base: N, name: N, strict: Value, thisValue: N) =>
+      new NRef(base, name, strict === true, thisValue),
+  );
+  define("EnvBase", ["raw"], "n", (env: Value) => new NEnvBase(getNumber(env)));
+  const isPropertyReference = (reference: NRef) =>
+    !(reference.base instanceof NEnvBase) &&
+    !(reference.base instanceof NLocalBase) &&
+    reference.base !== UNRESOLVABLE;
+  define("IsPropertyReference", ["n"], "raw", (reference: N) =>
+    isPropertyReference(reference as NRef),
+  );
+  define(
+    "IsUnresolvableReference",
+    ["n"],
+    "raw",
+    (reference: N) => (reference as NRef).base === UNRESOLVABLE,
+  );
+  const getThisValue = (reference: NRef) =>
+    reference.this === EMPTY ? (reference.base as N) : reference.this;
+  define("GetThisValue", ["n"], "n", (reference: N) => getThisValue(reference as NRef));
+
+  // Objects.
+  const getId = (value: N) => {
+    if (!(value instanceof NObj)) throw new TlaStepEngineFallback("an object that isn't one");
+    return value.id;
+  };
+  const isCallable = (value: N) => {
+    if (!(value instanceof NObj)) return false;
+    const objectClass = heap().getClass(value.id);
+    if (!CALLABLE.has(objectClass)) return false;
+    return objectClass !== "proxy" || getField(heap().getSlots(value.id), "callable") === true;
+  };
+  define("IsCallable", ["state", "n"], "raw", (_: unknown, value: N) => isCallable(value));
+  const isKey = (key: N): key is NKey => typeof key === "string" || key instanceof NSym;
+  // ToPropertyKey of a primitive the native path converts: a key, or a number's string.
+  const toKey = (name: N): NKey | undefined =>
+    isKey(name) ? name : typeof name === "number" ? String(name) : undefined;
+  // GetV(s, v, k, receiver) up the prototype chain of ordinary objects.
+  const getV = (start: NObj, key: N, receiver: N): Result => {
+    if (!isKey(key)) {
+      return crossing("GetV", ["state", "n", "n", "n"], "result", [STATE, start, key, receiver]);
+    }
+    for (let current = start; ;) {
+      const objectClass = heap().getClass(current.id);
+      if (objectClass === "namespace" && typeof key === "string") {
+        const value = getExport(current.id, key);
+        if (value !== NONE) return value;
+      }
+      if (GET_EXOTIC.has(objectClass) || (objectClass === "error" && key === "message")) {
+        return crossing("GetV", ["state", "n", "n", "n"], "result", [
+          STATE,
+          current,
+          key,
+          receiver,
+        ]);
+      }
+      const descriptor = heap().getOwn(current.id, key);
+      if (descriptor === undefined) {
+        const proto = heap().getProto(current.id);
+        if (!(proto instanceof NObj)) return undefined;
+        current = proto;
+        continue;
+      }
+      if (isData(descriptor)) return descriptor.value;
+      if (descriptor.get === undefined) return undefined;
+      return crossing("Call", ["state", "n", "n", "n"], "result", [
+        STATE,
+        descriptor.get,
+        receiver,
+        [],
+      ]);
+    }
+  };
+  const get = (target: N, key: N): Result =>
+    target instanceof NObj
+      ? getV(target, key, target)
+      : crossing("Get", ["state", "n", "n"], "result", [STATE, target, key]);
+  define("Get", ["state", "n", "n"], "result", (_: unknown, target: N, key: N) => get(target, key));
+  // OrdinaryDefineOwnProperty(s, v, k, d) where ValidateAndApply adds a property to an extensible
+  // object or writes a writable data property's value, else undefined.
+  const defineOwn = (id: number, key: NKey, descriptor: NDesc): Result | undefined => {
+    const current = heap().getOwn(id, key);
+    if (current === undefined) {
+      // SetO writes the object whether or not ValidateAndApply added the property.
+      if (!heap().isExtensible(id)) {
+        heap().writeObject(id);
+        return false;
+      }
+      const isAccessor = descriptor.get !== ABSENT || descriptor.set !== ABSENT;
+      heap().putOwn(
+        id,
+        key,
+        isAccessor
+          ? new NDesc(
+              ABSENT,
+              ABSENT,
+              descriptor.get === ABSENT ? undefined : descriptor.get,
+              descriptor.set === ABSENT ? undefined : descriptor.set,
+              descriptor.enumerable === true,
+              descriptor.configurable === true,
+            )
+          : dataDesc(
+              descriptor.value === ABSENT ? undefined : descriptor.value,
+              descriptor.writable === true,
+              descriptor.enumerable === true,
+              descriptor.configurable === true,
+            ),
+      );
+      return true;
+    }
+    const isValueOnly =
+      descriptor.value !== ABSENT &&
+      descriptor.writable === ABSENT &&
+      descriptor.get === ABSENT &&
+      descriptor.set === ABSENT &&
+      descriptor.enumerable === ABSENT &&
+      descriptor.configurable === ABSENT;
+    if (!isValueOnly || current.writable !== true) return undefined;
+    heap().putOwn(
+      id,
+      key,
+      new NDesc(
+        descriptor.value,
+        current.writable,
+        current.get,
+        current.set,
+        current.enumerable,
+        current.configurable,
+      ),
+    );
+    return true;
+  };
+  // ArrayDefineOwnProperty(s, v, k, d) of an index key, which may grow the length.
+  const defineIndex = (id: number, key: string, descriptor: NDesc): Result | undefined => {
+    const length = heap().getOwn(id, "length");
+    if (length === undefined || typeof length.value !== "number") return undefined;
+    const index = Number(key);
+    if (index >= length.value && length.writable === false) return false;
+    const defined = defineOwn(id, key, descriptor);
+    if (defined === undefined || defined === false) return defined;
+    if (index >= length.value) {
+      heap().putOwn(
+        id,
+        "length",
+        new NDesc(
+          index + 1,
+          length.writable,
+          length.get,
+          length.set,
+          length.enumerable,
+          length.configurable,
+        ),
+      );
+    }
+    return true;
+  };
+  const defineOwnProperty = (target: N, key: N, descriptor: NDesc): Result => {
+    const id = getId(target);
+    if (heap().getClass(id) === "array" && typeof key === "string" && getBucket(key) >= 0) {
+      return (
+        defineIndex(id, key, descriptor) ??
+        crossing("DefineOwnProperty", ["state", "n", "n", "n"], "result", [
+          STATE,
+          target,
+          key,
+          descriptor,
+        ])
+      );
+    }
+    return (
+      (DEFINE_EXOTIC.has(heap().getClass(id)) || !isKey(key)
+        ? undefined
+        : defineOwn(id, key, descriptor)) ??
+      crossing("DefineOwnProperty", ["state", "n", "n", "n"], "result", [
+        STATE,
+        target,
+        key,
+        descriptor,
+      ])
+    );
+  };
+  const createDataProperty = (target: N, key: N, value: N) =>
+    defineOwnProperty(target, key, dataDesc(value, true, true, true));
+  const createDataPropertyOrThrow = (target: N, key: N, value: N): Result => {
+    const result = createDataProperty(target, key, value);
+    if (result === ABRUPT) return ABRUPT;
+    if (result === false) return crossing("ThrowTypeError", ["state"], "result", [STATE]);
+    return true;
+  };
+  define(
+    "CreateDataProperty",
+    ["state", "n", "n", "n"],
+    "result",
+    (_: unknown, target: N, key: N, value: N) => createDataProperty(target, key, value),
+  );
+  define(
+    "CreateDataPropertyOrThrow",
+    ["state", "n", "n", "n"],
+    "result",
+    (_: unknown, target: N, key: N, value: N) => createDataPropertyOrThrow(target, key, value),
+  );
+  // OwnNamedData(o, k, exotic)'s descriptor, or undefined.
+  const getOwnNamedData = (id: number, key: N, exotic: Set<string>) => {
+    if (typeof key !== "string" || exotic.has(heap().getClass(id))) return undefined;
+    const descriptor = heap().getOwn(id, key);
+    return descriptor !== undefined && isData(descriptor) ? descriptor : undefined;
+  };
+  const SET_CLASSES = new Set([...GET_EXOTIC, "array"]);
+  define("PropertyValue", ["state", "n", "n"], "result", (_: unknown, value: N, key: N) => {
+    if (value instanceof NObj) {
+      const descriptor = getOwnNamedData(value.id, key, GET_EXOTIC);
+      if (descriptor !== undefined) return descriptor.value;
+      if (isKey(key)) return getV(value, key, value);
+    }
+    return crossing("PropertyValue", ["state", "n", "n"], "result", [STATE, value, key]);
+  });
+  define("ToObject", ["state", "n"], "result", (_: unknown, value: N) =>
+    value instanceof NObj ? value : crossing("ToObject", ["state", "n"], "result", [STATE, value]),
+  );
+  define("OrdinaryObjectCreate", ["state", "n"], "result", (_: unknown, proto: N) =>
+    heap().getRef(heap().allocObject(proto, "ordinary", registers.constants.makeNone([true]))),
+  );
+  define("ArrayCreate", ["state", "raw", "n"], "result", (_: unknown, length: Value, proto: N) => {
+    const id = heap().allocObject(proto, "array", registers.constants.makeNone([true]));
+    heap().putOwn(id, "length", dataDesc(getNumber(length), true, false, false));
+    return heap().getRef(id);
+  });
+
+  // Environments and bindings.
+  const isDeclarative = (id: number) => DECLARATIVE.has(heap().getKind(id));
+  // IdentifierValue(s, e, name, strict) through declarative environments and a global one's
+  // declarations, with the rest in JS.tla from where the walk started, which wrote nothing.
+  // The value of a module's import binding, the binding in the module it names, or NONE where
+  // JS.tla throws.
+  const getImported = (value: N): N | typeof NONE => {
+    const target = toTla(value);
+    const module = lookup(heap().getField("modules"), getFieldOf(target, "module"));
+    const env = module === undefined ? 0 : getNumber(getField(module, "env"));
+    if (env === 0 || heap().getKind(env) !== "module") return NONE;
+    const found = heap().getBinding(env, unitsToString(getFieldOf(target, "name")));
+    if (found === undefined) return NONE;
+    if (getType(found.value) === "import") return getImported(found.value);
+    return found.init ? found.value : NONE;
+  };
+  // NamespaceGet(s, v, k) of a module's local export, or NONE where JS.tla runs it.
+  const getExport = (id: number, name: string): N | typeof NONE => {
+    const slots = heap().getSlots(id);
+    if (getField(slots, "deferred") !== false || name === "then") return NONE;
+    if (!getList(getFieldOf(slots, "exports")).some((inner) => isUnitsOf(inner, name)))
+      return undefined;
+    const record = lookup(heap().getField("modules"), getFieldOf(slots, "module"));
+    if (record === undefined || getField(record, "kind") === "synthetic") return NONE;
+    const local = getList(getFieldOf(record, "localExports")).find((entry) =>
+      isUnitsOf(getFieldOf(entry, "exportName"), name),
+    );
+    const env = getNumber(getField(record, "env"));
+    if (local === undefined || env === 0 || heap().getKind(env) !== "module") return NONE;
+    const found = heap().getBinding(env, unitsToString(getFieldOf(local, "localName")));
+    if (found === undefined) return NONE;
+    if (getType(found.value) === "import") return getImported(found.value);
+    return found.init ? found.value : NONE;
+  };
+  // HasProperty(s, o, k) of ordinary objects up the chain, or undefined for an exotic one.
+  const hasOrdinaryProperty = (start: NObj, key: NKey): boolean | undefined => {
+    for (let current = start; ;) {
+      const objectClass = heap().getClass(current.id);
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return undefined;
+      if (heap().getOwn(current.id, key) !== undefined) return true;
+      const proto = heap().getProto(current.id);
+      if (!(proto instanceof NObj)) return false;
+      current = proto;
+    }
+  };
+  // IdentifierValue(s, e, name, strict) through declarative environments, imports, and a global
+  // one's declarations and object, with the rest in JS.tla from where the walk started, which
+  // wrote nothing.
+  define(
+    "IdentifierValue",
+    ["state", "raw", "units", "raw"],
+    "result",
+    (_: unknown, start: Value, name: string, strict: Value) => {
+      for (let id = start as number; id !== 0;) {
+        const kind = heap().getKind(id);
+        if (DECLARATIVE.has(kind)) {
+          const found = heap().getBinding(id, name);
+          if (found === undefined) {
+            id = heap().getOuter(id);
+            continue;
+          }
+          if (kind === "module" && getType(found.value) === "import") {
+            const imported = getImported(found.value);
+            if (imported === NONE) break;
+            return imported;
+          }
+          if (!found.init) break;
+          return found.value;
+        }
+        if (kind !== "global") break;
+        const declared = heap().getBinding(
+          getNumber(heap().getEnvironmentField(id, "declRec")),
+          name,
+        );
+        if (declared !== undefined) {
+          if (!declared.init) break;
+          return declared.value;
+        }
+        const objectEnv = getNumber(heap().getEnvironmentField(id, "objRec"));
+        const global = fromTla(heap().getEnvironmentField(objectEnv, "obj"));
+        if (!(global instanceof NObj) || hasOrdinaryProperty(global, name) !== true) break;
+        return getV(global, name, global);
+      }
+      return crossing("IdentifierValue", ["state", "raw", "raw", "raw"], "result", [
+        STATE,
+        start,
+        stringToUnits(name),
+        strict,
+      ]);
+    },
+  );
+  const getIdentifierReference = (start: number, name: string, strict: Value): Result => {
+    let id = start;
+    while (id !== 0) {
+      if (!isDeclarative(id)) break;
+      if (heap().getBinding(id, name) !== undefined) {
+        return new NRef(new NEnvBase(id), name, strict === true, EMPTY);
+      }
+      id = heap().getOuter(id);
+    }
+    return crossing("GetIdentifierReference", ["state", "raw", "raw", "raw"], "result", [
+      STATE,
+      id,
+      stringToUnits(name),
+      strict,
+    ]);
+  };
+  define(
+    "ResolveBinding",
+    ["state", "n", "units", "raw"],
+    "result",
+    (_: unknown, ctx: N, name: string, strict: Value) =>
+      getIdentifierReference((ctx as NCtx).lex, name, strict),
+  );
+  const hasThisBinding = (id: number) => {
+    const kind = heap().getKind(id);
+    if (kind === "function") return heap().getEnvironmentField(id, "thisStatus") !== "lexical";
+    return kind === "global" || kind === "module";
+  };
+  const getThisEnvironment = (start: number) => {
+    let id = start;
+    while (!hasThisBinding(id)) id = heap().getOuter(id);
+    return id;
+  };
+  define("GetThisEnvironment", ["state", "raw"], "raw", (_: unknown, start: Value) =>
+    getThisEnvironment(getNumber(start)),
+  );
+  define("ResolveThisBinding", ["state", "n"], "result", (_: unknown, ctx: N) => {
+    const id = getThisEnvironment((ctx as NCtx).lex);
+    const kind = heap().getKind(id);
+    if (kind === "module") return undefined;
+    if (kind === "function" && heap().getEnvironmentField(id, "thisStatus") === "uninitialized") {
+      return crossing("GetThisBinding", ["state", "raw"], "result", [STATE, id]);
+    }
+    return fromTla(heap().getEnvironmentField(id, "this"));
+  });
+  // InitializeBinding of a declarative environment, whose EXCEPT of a name it lacks changes
+  // nothing but still writes the environment; false for another environment.
+  const initializeBinding = (id: number, name: string, value: N) => {
+    if (!isDeclarative(id)) return false;
+    const found = heap().getBinding(id, name);
+    if (found === undefined) heap().writeEnvironment(id);
+    else
+      heap().setBinding(
+        id,
+        name,
+        new NBinding(value, found.mutable, true, found.strict, found.deletable),
+      );
+    return true;
+  };
+  const createBindings = (id: number, names: Value, hasDuplicates: boolean) => {
+    if (!isDeclarative(id))
+      throw new TlaStepEngineFallback("CreateBindings of another environment");
+    for (const units of getList(names)) {
+      const name = unitsToString(units);
+      if (heap().getBinding(id, name) !== undefined) continue;
+      heap().setBinding(id, name, new NBinding(undefined, true, hasDuplicates, false, false));
+    }
+  };
+  define(
+    "CreateBindings",
+    ["state", "raw", "raw", "raw", "raw"],
+    "state",
+    (_: unknown, env: Value, names: Value, __: Value, hasDuplicates: Value) => {
+      createBindings(getNumber(env), names, hasDuplicates === true);
+      return STATE;
+    },
+  );
+  define(
+    "CreateVarBindings",
+    ["state", "raw", "raw", "raw", "raw", "raw"],
+    "state",
+    (_: unknown, env: Value, names: Value, paramEnv: Value, copy: Value, copied: Value) => {
+      const id = getNumber(env);
+      if (getList(names).length === 0) return STATE;
+      if (copy === true || !isDeclarative(id)) {
+        return crossing(
+          "CreateVarBindings",
+          ["state", "raw", "raw", "raw", "raw", "raw"],
+          "state",
+          [STATE, env, names, paramEnv, copy, copied],
+        );
+      }
+      for (const units of getList(names)) {
+        const name = unitsToString(units);
+        heap().setBinding(id, name, new NBinding(undefined, true, false, false, false));
+        initializeBinding(id, name, undefined);
+      }
+      return STATE;
+    },
+  );
+  define(
+    "CreateLexicalDeclarations",
+    ["state", "raw", "raw", "raw"],
+    "state",
+    (_: unknown, env: Value, entries: Value, start: Value) => {
+      const id = getNumber(env);
+      if (!isDeclarative(id))
+        throw new TlaStepEngineFallback("declarations in another environment");
+      const list = getList(entries);
+      for (let index = getNumber(start); index <= list.length; index++) {
+        const entry = list[index - 1];
+        const isConst = getFieldOf(entry, "isConst") === true;
+        for (const units of getList(getFieldOf(entry, "names"))) {
+          heap().setBinding(
+            id,
+            unitsToString(units),
+            isConst
+              ? new NBinding(undefined, false, false, true, false)
+              : new NBinding(undefined, true, false, false, false),
+          );
+        }
+      }
+      return STATE;
+    },
+  );
+  const allocDeclarative = (outer: number) =>
+    heap().allocEnvironment("declarative", outer, ["kind", "outer"], ["declarative", outer], true);
+  define(
+    "PlainInstantiation",
+    ["state", "n", "raw", "n", "raw"],
+    "record",
+    (_: unknown, ctx: N, names: Value, args: N, strict: Value) => {
+      const context = ctx as NCtx;
+      const lex = context.lex;
+      createBindings(lex, names, false);
+      const values = toList(args);
+      getList(names).forEach((units, index) => {
+        if (
+          !initializeBinding(
+            lex,
+            unitsToString(units),
+            index < values.length ? values[index] : undefined,
+          )
+        ) {
+          throw new TlaStepEngineFallback("arguments bound in another environment");
+        }
+      });
+      if (strict === true)
+        return { ctx: new NCtx(lex, lex, context.priv, context.fn, context.gen) };
+      const environment = allocDeclarative(lex);
+      return { ctx: new NCtx(environment, lex, context.priv, context.fn, context.gen) };
+    },
+  );
+  define(
+    "InitializeBoundName",
+    ["state", "n", "units", "n", "raw", "raw"],
+    "result",
+    (_: unknown, ctx: N, name: string, value: N, env: Value, strict: Value) =>
+      env !== 0 && initializeBinding(getNumber(env), name, value)
+        ? EMPTY
+        : crossing("InitializeBoundName", ["state", "n", "raw", "n", "raw", "raw"], "result", [
+            STATE,
+            ctx,
+            stringToUnits(name),
+            value,
+            env,
+            strict,
+          ]),
+  );
+  define(
+    "LocalInitialize",
+    ["state", "raw", "n"],
+    "result",
+    (_: unknown, slot: Value, value: N) => {
+      localInitialize(getNumber(slot), value);
+      return EMPTY;
+    },
+  );
+  const localInitialize = (slot: number, value: N) => {
+    const frame = heap().getFrame();
+    if (slot >= 1 && slot <= frame.length) frame[slot - 1] = value;
+    heap().frameTla = undefined;
+  };
+
+  // References.
+  const getValue = (reference: N): Result => {
+    if (!(reference instanceof NRef)) return reference;
+    const base = reference.base;
+    if (base instanceof NLocalBase) {
+      const found = heap().getFrame()[base.slot - 1];
+      if (!isUninitialized(found)) return found;
+    } else if (base instanceof NObj) {
+      const descriptor = getOwnNamedData(base.id, reference.name, GET_EXOTIC);
+      if (descriptor !== undefined) return descriptor.value;
+      const key = toKey(reference.name);
+      if (key !== undefined) return getV(base, key, getThisValue(reference));
+    } else if (base instanceof NEnvBase && typeof reference.name === "string") {
+      const kind = heap().getKind(base.env);
+      if (DECLARATIVE.has(kind)) {
+        const found = heap().getBinding(base.env, reference.name);
+        if (
+          found !== undefined &&
+          found.init &&
+          !(kind === "module" && getType(found.value) === "import")
+        ) {
+          return found.value;
+        }
+      }
+    }
+    return crossing("GetValue", ["state", "n"], "result", [STATE, reference]);
+  };
+  define("GetValue", ["state", "n"], "result", (_: unknown, reference: N) => getValue(reference));
+  define("GetValueThen", ["result"], "result", (result: Result) =>
+    result === ABRUPT ? ABRUPT : getValue(result as N),
+  );
+  const putValue = (reference: N, value: N): Result => {
+    if (reference instanceof NRef) {
+      const base = reference.base;
+      const name = reference.name;
+      if (base instanceof NLocalBase) {
+        const frame = heap().getFrame();
+        if (
+          base.slot >= 1 &&
+          base.slot <= frame.length &&
+          !isUninitialized(frame[base.slot - 1]) &&
+          !base.constant
+        ) {
+          frame[base.slot - 1] = value;
+          heap().frameTla = undefined;
+          return EMPTY;
+        }
+      } else if (
+        base instanceof NObj &&
+        reference.this === EMPTY &&
+        getOwnNamedData(base.id, name, SET_CLASSES)?.writable === true
+      ) {
+        const descriptor = getOwnNamedData(base.id, name, SET_CLASSES) as NDesc;
+        heap().putOwn(
+          base.id,
+          name as string,
+          new NDesc(
+            value,
+            descriptor.writable,
+            descriptor.get,
+            descriptor.set,
+            descriptor.enumerable,
+            descriptor.configurable,
+          ),
+        );
+        return EMPTY;
+      } else if (base instanceof NObj) {
+        const key = toKey(name);
+        if (key !== undefined) {
+          const written = setV(base, key, value, getThisValue(reference));
+          if (written === ABRUPT) return ABRUPT;
+          return written === false && reference.strict
+            ? crossing("SetFailure", ["state", "n", "n"], "result", [STATE, base, key])
+            : EMPTY;
+        }
+      } else if (base instanceof NEnvBase && typeof name === "string" && isDeclarative(base.env)) {
+        const found = heap().getBinding(base.env, name);
+        if (found !== undefined && found.init && found.mutable) {
+          heap().setBinding(
+            base.env,
+            name,
+            new NBinding(value, true, true, found.strict, found.deletable),
+          );
+          return EMPTY;
+        }
+      }
+    }
+    return crossing("PutValue", ["state", "n", "n"], "result", [STATE, reference, value]);
+  };
+  define("PutValue", ["state", "n", "n"], "result", (_: unknown, reference: N, value: N) =>
+    putValue(reference, value),
+  );
+  define("PutValueThen", ["n", "result"], "result", (reference: N, result: Result) => {
+    if (result === ABRUPT) return ABRUPT;
+    return putValue(reference, result as N) === ABRUPT ? ABRUPT : result;
+  });
+  const initializeReferenced = (reference: NRef, value: N): Result => {
+    const base = reference.base;
+    if (base instanceof NLocalBase) {
+      localInitialize(base.slot, value);
+      return EMPTY;
+    }
+    const env = (base as NEnvBase).env;
+    return initializeBinding(env, reference.name as string, value)
+      ? EMPTY
+      : crossing("InitializeBinding", ["state", "raw", "raw", "n"], "result", [
+          STATE,
+          env,
+          stringToUnits(reference.name as string),
+          value,
+        ]);
+  };
+  define(
+    "InitializeReferencedBinding",
+    ["state", "n", "n"],
+    "result",
+    (_: unknown, reference: N, value: N) => initializeReferenced(reference as NRef, value),
+  );
+  define("InitializeReferencedThen", ["n", "result"], "result", (reference: N, result: Result) =>
+    result === ABRUPT ? ABRUPT : initializeReferenced(reference as NRef, result as N),
+  );
+  // CallThisValue(s, ref).
+  const callThisValue = (reference: N): N => {
+    if (!(reference instanceof NRef)) return undefined;
+    const base = reference.base;
+    if (base instanceof NLocalBase || base === UNRESOLVABLE) return undefined;
+    if (!(base instanceof NEnvBase)) return getThisValue(reference);
+    return heap().getKind(base.env) === "object" &&
+      heap().getEnvironmentField(base.env, "withEnv") === true
+      ? fromTla(heap().getEnvironmentField(base.env, "obj"))
+      : undefined;
+  };
+  define("CalleeThen", ["result"], "result", (result: Result) => {
+    if (result === ABRUPT) return ABRUPT;
+    const callee = getValue(result as N);
+    if (callee === ABRUPT) return ABRUPT;
+    return new NCallee(callee as N, callThisValue(result as N));
+  });
+  define("ReturnValueThen", ["result"], "result", (result: Result) =>
+    result === ABRUPT
+      ? ABRUPT
+      : abrupt(new NCompletion("return", result as N, registers.constants.empty)),
+  );
+  define("UpdateEmptyThen", ["n", "result"], "result", (value: N, result: Result) => {
+    if (result !== ABRUPT) return result === EMPTY ? value : result;
+    const completion = heap().completion;
+    return completion.value === EMPTY
+      ? abrupt(new NCompletion(completion.type, value, completion.target))
+      : ABRUPT;
+  });
+  define(
+    "MemberKeyThen",
+    ["n", "raw", "result"],
+    "result",
+    (base: N, strict: Value, result: Result) =>
+      result === ABRUPT ? ABRUPT : new NRef(base, result as N, strict === true, EMPTY),
+  );
+  define("BreakTargetThen", ["result"], "result", (result: Result) => {
+    if (result !== ABRUPT) return result;
+    const completion = heap().completion;
+    if (completion.type !== "break" || !isEmptyModel(completion.target)) return ABRUPT;
+    return completion.value === EMPTY ? undefined : completion.value;
+  });
+  define(
+    "EqualityRightThen",
+    ["n", "raw", "result"],
+    "result",
+    (left: N, op: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      if (op === "===") return isStrictlyEqual(left, result as N);
+      if (op === "!==") return !isStrictlyEqual(left, result as N);
+      return crossing("EqualityRightThen", ["n", "raw", "result"], "result", [left, op, result]);
+    },
+  );
+  define(
+    "RelationalRightThen",
+    ["n", "raw", "result"],
+    "result",
+    (left: N, op: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      const right = result as N;
+      if (op === "in" && isKey(left) && right instanceof NObj) {
+        const has = hasOrdinaryProperty(right, left);
+        if (has !== undefined) return has;
+      }
+      if (typeof left === "number" && typeof right === "number") {
+        switch (op) {
+          case "<":
+            return left < right;
+          case ">":
+            return left > right;
+          case "<=":
+            return left <= right;
+          case ">=":
+            return left >= right;
+          default:
+        }
+      }
+      return crossing("RelationalRightThen", ["n", "raw", "result"], "result", [left, op, result]);
+    },
+  );
+  define(
+    "UpdateValueThen",
+    ["raw", "raw", "result"],
+    "result",
+    (isIncrement: Value, isPostfix: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      const reference = result as N;
+      if (
+        !(reference instanceof NRef) ||
+        !(reference.base instanceof NLocalBase || reference.base instanceof NEnvBase)
+      ) {
+        return crossing("UpdateValueThen", ["raw", "raw", "result"], "result", [
+          isIncrement,
+          isPostfix,
+          result,
+        ]);
+      }
+      const old = getValue(reference);
+      if (old === ABRUPT) return ABRUPT;
+      if (typeof old !== "number")
+        throw new TlaStepEngineFallback("an update of a value that isn't a number");
+      const updated = isIncrement === true ? old + 1 : old - 1;
+      if (putValue(reference, updated) === ABRUPT) return ABRUPT;
+      return isPostfix === true ? old : updated;
+    },
+  );
+  define("CreateDataThen", ["n", "n", "result"], "result", (target: N, key: N, result: Result) =>
+    result === ABRUPT ? ABRUPT : createDataPropertyOrThrow(target, key, result as N),
+  );
+  define(
+    "ArrayElementResult",
+    ["n", "n", "result"],
+    "result",
+    (target: N, key: N, result: Result) =>
+      result === ABRUPT ? ABRUPT : createDataPropertyOrThrow(target, key, result as N),
+  );
+  define("ArrayLiteralThen", ["n", "result"], "result", (array: N, result: Result) => {
+    if (result === ABRUPT) return ABRUPT;
+    const id = getId(array);
+    const length = heap().getOwn(id, "length");
+    if (length === undefined) throw new TlaStepEngineFallback("an array without a length");
+    const count = result instanceof Raw ? getNumber(result.value) : getNumber(result as Value);
+    heap().putOwn(
+      id,
+      "length",
+      new NDesc(
+        count,
+        length.writable,
+        length.get,
+        length.set,
+        length.enumerable,
+        length.configurable,
+      ),
+    );
+    return array;
+  });
+
+  // Functions.
+  define(
+    "CodeFunctionCreate",
+    ["state", "n", "raw", "raw", "raw", "raw"],
+    "record",
+    (_: unknown, proto: N, code: Value, isLexicalThis: Value, env: Value, priv: Value) => {
+      const strict = getFieldOf(code, "strict");
+      const thisMode = isLexicalThis === true ? "lexical" : strict === true ? "strict" : "global";
+      const empty = registers.constants.empty;
+      const slots = registers.constants.makeSlots([
+        heap().getField("realmId"),
+        getFieldOf(code, "kind"),
+        emptyTuple(),
+        code,
+        env,
+        priv,
+        thisMode,
+        strict,
+        registers.constants.undefinedValue,
+        "base",
+        false,
+        false,
+        emptyTuple(),
+        emptyTuple(),
+        empty,
+        empty,
+        getFieldOf(code, "sourceText"),
+      ]);
+      const id = heap().allocObject(proto, "function", slots);
+      heap().putOwn(
+        id,
+        "length",
+        dataDesc(getNumber(getField(code, "length")), false, false, true),
+      );
+      return { v: heap().getRef(id) };
+    },
+  );
+  define(
+    "SetFunctionName",
+    ["state", "n", "n", "raw"],
+    "state",
+    (_: unknown, f: N, name: N, prefix: Value) => {
+      let units: string;
+      if (typeof name === "string") units = name;
+      else if (name instanceof NSym) {
+        const description = lookup(heap().getField("syms"), name.id);
+        if (description === undefined)
+          throw new TlaStepEngineFallback("a symbol beyond the state's");
+        units =
+          getField(description, "type") === "undefined"
+            ? ""
+            : `[${unitsToString(getFieldOf(description, "value"))}]`;
+      } else units = unitsToString(getFieldOf(toTla(name), "description"));
+      const prefixText = unitsToString(prefix);
+      heap().putOwn(
+        getId(f),
+        "name",
+        dataDesc(prefixText === "" ? units : `${prefixText} ${units}`, false, false, true),
+      );
+      return STATE;
+    },
+  );
+
+  // Calls.
+  define(
+    "CallNamedAt",
+    ["raw", "n", "n", "result", "raw"],
+    "result",
+    (site: Value, f: N, thisValue: N, result: Result, text: Value) => {
+      if (result === ABRUPT) return ABRUPT;
+      if (!isCallable(f)) {
+        return crossing("CallNamedAt", ["raw", "n", "n", "result", "raw"], "result", [
+          site,
+          f,
+          thisValue,
+          result,
+          text,
+        ]);
+      }
+      return callObjectAt(f as NObj, thisValue, result as N, site);
+    },
+  );
+  define(
+    "CallArgumentsAt",
+    ["raw", "n", "n", "result"],
+    "result",
+    (site: Value, f: N, thisValue: N, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      if (!isCallable(f)) {
+        return crossing("CallArgumentsAt", ["raw", "n", "n", "result"], "result", [
+          site,
+          f,
+          thisValue,
+          result,
+        ]);
+      }
+      return callObjectAt(f as NObj, thisValue, result as N, site);
+    },
+  );
+  // Call(s, f, this, args) of a function or builtin, as CallObject's site of none.
+  define("Call", ["state", "n", "n", "n"], "result", (_: unknown, f: N, thisValue: N, args: N) => {
+    const objectClass = isCallable(f) ? heap().getClass((f as NObj).id) : "";
+    return objectClass === "function" || objectClass === "builtin"
+      ? callObjectAt(f as NObj, thisValue, args, emptyTuple())
+      : crossing("Call", ["state", "n", "n", "n"], "result", [STATE, f, thisValue, args]);
+  });
+
+  // Loops.
+  const iterate = (ctx: N, value: N) =>
+    abrupt(new NCompletion("iterate", value, registers.constants.empty, ctx));
+  define(
+    "ForIncrementThen",
+    ["n", "raw", "n", "result"],
+    "result",
+    (ctx: N, _: Value, value: N, result: Result) =>
+      result === ABRUPT ? ABRUPT : iterate(ctx, value),
+  );
+  define("ResultThen", ["n", "result"], "result", (value: N, result: Result) =>
+    result === ABRUPT ? ABRUPT : value,
+  );
+  define("IteratorComplete", ["state", "n"], "result", (_: unknown, target: N) => {
+    const done = get(target, "done");
+    return done === ABRUPT ? ABRUPT : new Raw(toBoolean(done as N));
+  });
+  define(
+    "ForInOfStatementThen",
+    ["n", "raw", "n", "n", "result"],
+    "result",
+    (ctx: N, loop: Value, it: N, value: N, result: Result) => {
+      const completion =
+        result === ABRUPT
+          ? heap().completion
+          : new NCompletion("normal", result as N, registers.constants.empty);
+      if (loopContinues(completion, getFieldOf(loop, "labels"))) {
+        return iterate(ctx, completion.value === EMPTY ? value : completion.value);
+      }
+      abrupt(
+        completion.value === EMPTY
+          ? new NCompletion(completion.type, value, completion.target)
+          : completion,
+      );
+      if (getField(loop, "iterationKind") === "enumerate") return ABRUPT;
+      return crossing("ForInOfClose", ["raw", "n", "result"], "result", [loop, it, ABRUPT]);
+    },
+  );
+  define(
+    "ForDeclarationThen",
+    ["n", "raw", "result"],
+    "result",
+    (ctx: N, loop: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      const lets = getFieldOf(loop, "lets");
+      if (getList(lets).length === 0) return runLoop(natives, ctx, loop, undefined);
+      const context = crossing("CreatePerIterationEnvironment", ["state", "n", "raw"], "result", [
+        STATE,
+        ctx,
+        lets,
+      ]);
+      return context === ABRUPT ? ABRUPT : runLoop(natives, context as N, loop, undefined);
+    },
+  );
+  define(
+    "ForInOfHeadThen",
+    ["n", "raw", "result"],
+    "result",
+    (ctx: N, loop: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      const text = getField(loop, "text");
+      if (
+        getField(loop, "iterationKind") !== "iterate" ||
+        text === undefined ||
+        isEmptyModel(text)
+      ) {
+        return crossing("ForInOfHeadThen", ["n", "raw", "result"], "result", [ctx, loop, result]);
+      }
+      const it = crossing("GetIteratorNamed", ["state", "n", "raw"], "result", [
+        STATE,
+        result,
+        text,
+      ]);
+      if (it === ABRUPT) return ABRUPT;
+      return runLoop(
+        natives,
+        ctx,
+        updateFunction(loop, ["it"], 0, () => toTla(it as N)),
+        undefined,
+      );
+    },
+  );
+
+  // CallObjectAt(s, f, this, args, site) of a function or builtin: PushFrame, the call in its
+  // realm, and InCallerRealm.
+  const callObjectAt = (f: NObj, thisValue: N, args: N, site: Value): Result => {
+    const objectClass = heap().getClass(f.id);
+    if (objectClass !== "function" && objectClass !== "builtin") {
+      return crossing("CallObjectAt", ["state", "n", "n", "n", "raw"], "result", [
+        STATE,
+        f,
+        thisValue,
+        args,
+        site,
+      ]);
+    }
+    const callers = heap().getCallers();
+    heap().setCallers(new NFrame(f, args, thisValue, site, callers));
+    return inFunctionRealm(f, callers, () =>
+      objectClass === "builtin"
+        ? callBuiltin(f, getFieldOf(heap().getSlots(f.id), "id"), thisValue, args)
+        : ordinaryCall(f, thisValue, args),
+    );
+  };
+  const enterRealm = (id: Value) => {
+    if (id === heap().getField("realmId")) return;
+    const realms = heap().getField("realms");
+    const realm =
+      typeof realms === "object" && realms.kind === "Function" && typeof id === "number"
+        ? realms.range[id - 1]
+        : undefined;
+    if (realm === undefined) throw new TlaStepEngineFallback("a realm beyond the state's");
+    heap().setField("realmId", id);
+    heap().setField("realm", getFieldOf(realm, "intrinsics"));
+    heap().setField("globalEnv", getFieldOf(realm, "globalEnv"));
+  };
+  const inFunctionRealm = (f: NObj, callers: NFrame | Value, call: () => Result) => {
+    const realmId = heap().getField("realmId");
+    enterRealm(getFieldOf(heap().getSlots(f.id), "realm"));
+    const result = call();
+    enterRealm(realmId);
+    heap().setCallers(callers);
+    return result;
+  };
+  const callBuiltinKey =
+    program.context.environment.substitutions.get("CallBuiltin@ESRuntime") ??
+    "CallBuiltin@ESRuntime";
+  const isModelCallBuiltin = callBuiltinKey.startsWith("ModelCallBuiltin@");
+  // ModelCallBuiltin's write of a mutator's call on an object from before the step, then the
+  // builtin in JS.tla.
+  const callBuiltin = (f: NObj, id: Value, thisValue: N, args: N): Result => {
+    const reps: Rep[] = ["state", "n", "raw", "n", "n", "n"];
+    const values = [STATE, f, id, thisValue, args, undefined];
+    if (!isModelCallBuiltin) return cross(program, callBuiltinKey, reps, "result", values);
+    const pair = getList(id);
+    const method = pair[1] as string;
+    if (pair[0] === "RegExp" && method.startsWith("legacy")) {
+      return cross(program, callBuiltinKey, reps, "result", values);
+    }
+    if (
+      MUTATORS.get(pair[0] as string)?.has(method) === true &&
+      thisValue instanceof NObj &&
+      thisValue.id <= heap().objectMark
+    ) {
+      heap().isWritten = true;
+    }
+    return cross(program, "ProgramCallBuiltin@ProgramCode", reps, "result", values);
+  };
+  // OrdinarySetWithOwnDescriptor(s, v, k, value, receiver, own), up the prototype chain.
+  const setWithOwn = (
+    start: NObj,
+    key: NKey,
+    value: N,
+    receiver: N,
+    startOwn: NDesc | undefined,
+  ): Result => {
+    let current = start;
+    let own = startOwn;
+    for (;;) {
+      if (own === undefined) {
+        const proto = heap().getProto(current.id);
+        if (!(proto instanceof NObj)) {
+          own = dataDesc(undefined, true, true, true);
+          continue;
+        }
+        if (GET_EXOTIC.has(heap().getClass(proto.id))) {
+          return crossing("SetV", ["state", "n", "n", "n", "n"], "result", [
+            STATE,
+            proto,
+            key,
+            value,
+            receiver,
+          ]);
+        }
+        current = proto;
+        own = heap().getOwn(proto.id, key);
+        continue;
+      }
+      if (isData(own)) {
+        if (own.writable !== true) return false;
+        if (!(receiver instanceof NObj)) return false;
+        if (OWN_EXOTIC.has(heap().getClass(receiver.id))) break;
+        const existing = heap().getOwn(receiver.id, key);
+        if (existing === undefined)
+          return defineOwnProperty(receiver, key, dataDesc(value, true, true, true));
+        if (existing.get !== ABSENT || existing.set !== ABSENT || existing.writable !== true)
+          return false;
+        return defineOwnProperty(
+          receiver,
+          key,
+          new NDesc(value, ABSENT, ABSENT, ABSENT, ABSENT, ABSENT),
+        );
+      }
+      break;
+    }
+    return crossing("OrdinarySetWithOwnDescriptor", ["state", "n", "n", "n", "n", "n"], "result", [
+      STATE,
+      current,
+      key,
+      value,
+      receiver,
+      own,
+    ]);
+  };
+  // SetV(s, v, k, value, receiver) of an ordinary object.
+  const setV = (target: NObj, key: NKey, value: N, receiver: N): Result =>
+    GET_EXOTIC.has(heap().getClass(target.id))
+      ? crossing("SetV", ["state", "n", "n", "n", "n"], "result", [
+          STATE,
+          target,
+          key,
+          value,
+          receiver,
+        ])
+      : setWithOwn(target, key, value, receiver, heap().getOwn(target.id, key));
+  // OrdinaryCall(s, f, this, args): the run, its tail calls, and FreeEnvs.
+  const ordinaryCall = (f: NObj, thisValue: N, args: N): Result => {
+    const size = heap().environmentSize;
+    const result = ordinaryCallRun(f, thisValue, args);
+    if (result === ABRUPT && heap().completion.type === "tailcall") {
+      throw new TlaStepEngineFallback("a tail call");
+    }
+    if (!(heap().envsHeld > size || heap().environmentSize === size))
+      heap().truncateEnvironments(size);
+    return result;
+  };
+  const ordinaryCallRun = (f: NObj, thisValue: N, args: N): Result => {
+    const slots = heap().getSlots(f.id);
+    if (getFieldOf(slots, "classCtor") === true) {
+      return crossing("OrdinaryCallRun", ["state", "n", "n", "n"], "result", [
+        STATE,
+        f,
+        thisValue,
+        args,
+      ]);
+    }
+    const body = getFieldOf(slots, "body");
+    const env = getNumber(getFieldOf(slots, "env"));
+    const priv = getFieldOf(slots, "priv");
+    let ctx: NCtx;
+    if (getField(body, "bare") === true) ctx = new NCtx(env, env, priv, f, null);
+    else {
+      const mode = getFieldOf(slots, "thisMode");
+      if (mode !== "strict" && mode !== "lexical")
+        throw new TlaStepEngineFallback("a sloppy function's this");
+      const constants = registers.constants;
+      const environment = heap().allocEnvironment(
+        "function",
+        env,
+        ["kind", "outer", "this", "thisStatus", "fn", "newTarget"],
+        [
+          "function",
+          env,
+          constants.undefinedValue,
+          mode === "lexical" ? "lexical" : "uninitialized",
+          toTla(f),
+          constants.undefinedValue,
+        ],
+        true,
+      );
+      ctx = new NCtx(environment, environment, priv, f, null);
+      if (mode === "strict") {
+        heap().setEnvironmentField(environment, "this", toTla(thisValue));
+        heap().setEnvironmentField(environment, "thisStatus", "initialized");
+      }
+    }
+    const result = runCode(natives, getNumber(getFieldOf(body, "id")), f, ctx, toList(args));
+    if (result !== ABRUPT) return undefined;
+    const completion = heap().completion;
+    return completion.type === "return" ? completion.value : ABRUPT;
+  };
+  return natives;
+};
