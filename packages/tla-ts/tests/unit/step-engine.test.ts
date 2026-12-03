@@ -592,3 +592,39 @@ export const step = (n: 0 | 1) => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
   });
 });
+
+describe("spreads objects and makes arguments objects natively", () => {
+  // Object spread of named and symbol keys, and a function that reads its arguments object, as
+  // Effect's dual makes one.
+  const getSource = (expected: number) =>
+    `const tag = Symbol("tag");
+const defaults = { a: 1, [tag]: 5, b: 2 };
+const dual = (body: (a: number, b: number) => number) =>
+  function (this: unknown) {
+    return arguments.length + body(arguments[0], arguments[1]);
+  } as unknown as (a: number, b: number) => number;
+const count = dual((a, b) => a + b);
+export const step = (n: 0 | 1) => {
+  const merged = { ...defaults, b: n, ...{ c: 3 } };
+  const total = count(merged.a, merged.b) + merged.c + merged[tag];
+  if (total !== ${expected} + n) throw new Error("wrong: " + total);
+  return total;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(11), "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(
+      getCrossed(native, ["CopyDataThen", "CopyDataProperties", "CreateUnmappedArgumentsObject"]),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(11), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(10), "differential");
+    expect(native.message).toContain("wrong: 11");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(10), "off")));
+  });
+});

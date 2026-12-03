@@ -1156,6 +1156,27 @@ export const createNativePorts = (program: Program): NativePorts => {
       ? String(value)
       : crossing("ToStr", ["state", "n"], "result", [STATE, value]),
   );
+  define("CopyDataThen", ["n", "result"], "result", (target: N, result: Result) =>
+    result === ABRUPT ? ABRUPT : copyDataProperties(target, result as N),
+  );
+  // CreateUnmappedArgumentsObject(s, args): its length, the arguments by index, @@iterator, and
+  // callee's thrower.
+  define("CreateUnmappedArgumentsObject", ["state", "n"], "record", (_: unknown, args: N) => {
+    const list = toList(args);
+    const id = heap().allocObject(
+      intrinsic("ObjectPrototype"),
+      "ordinary",
+      createRecord([["argumentsData", true]]),
+    );
+    heap().putOwn(id, "length", dataDesc(list.length, true, false, true));
+    list.forEach((value, index) =>
+      heap().putOwn(id, String(index), dataDesc(value, true, true, true)),
+    );
+    heap().putOwn(id, iteratorSymbol, dataDesc(intrinsic("ArrayProto_values"), true, false, true));
+    const thrower = intrinsic("ThrowTypeError");
+    heap().putOwn(id, "callee", new NDesc(ABSENT, ABSENT, thrower, thrower, false, false));
+    return { v: heap().getRef(id) };
+  });
   define("MakeMethod", ["state", "n", "n"], "state", (_: unknown, f: N, home: N) => {
     const id = getId(f);
     heap().setSlots(
@@ -2240,6 +2261,38 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
     }
     return to;
+  };
+  // CopyDataProperties(s, target, source, <<>>) of a source of named keys whose class is ordinary:
+  // each enumerable own key's value, in OwnPropertyKeys' order, made a property of the target.
+  const copyDataProperties = (target: N, source: N): Result => {
+    if (source === undefined || source === null) return target;
+    const objectClass = source instanceof NObj ? heap().getClass(source.id) : "";
+    if (
+      !(source instanceof NObj) ||
+      GET_EXOTIC.has(objectClass) ||
+      objectClass === "error" ||
+      getFieldOfProps(source.id) === undefined
+    ) {
+      return crossing("CopyDataProperties", ["state", "n", "n", "n"], "result", [
+        STATE,
+        target,
+        source,
+        [],
+      ]);
+    }
+    const keys = heap().getKeys(source.id);
+    const ordered = [
+      ...keys.filter((key) => typeof key === "string"),
+      ...keys.filter((key) => key instanceof NSym),
+    ];
+    for (const key of ordered) {
+      const descriptor = heap().getOwn(source.id, key);
+      if (descriptor === undefined || descriptor.enumerable !== true) continue;
+      const value = isData(descriptor) ? descriptor.value : getV(source, key, source);
+      if (value === ABRUPT) return ABRUPT;
+      if (createDataPropertyOrThrow(target, key, value as N) === ABRUPT) return ABRUPT;
+    }
+    return target;
   };
   // Whether an object's props hold only named keys, as the keys tuple lists them.
   const getFieldOfProps = (id: number) => {
