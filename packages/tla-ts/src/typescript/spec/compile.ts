@@ -1108,10 +1108,11 @@ const loadFiles = (
     const candidates = isRejected
       ? []
       : (host.candidates ?? []).flatMap((candidate) => {
-          if (candidate.slice(0, candidate.lastIndexOf("/")) !== directory) return [];
+          const directoryEnd = candidate.lastIndexOf("/");
+          if (getRealPath(candidate.slice(0, directoryEnd)) !== directory) return [];
           const call = ts.createSourceFile(
             path,
-            `import(${JSON.stringify(`./${candidate.slice(directory.length + 1)}`)})`,
+            `import(${JSON.stringify(`./${candidate.slice(directoryEnd + 1)}`)})`,
             ts.ScriptTarget.ESNext,
             true,
           ).statements[0];
