@@ -6,7 +6,7 @@ import { isImpure, type Environment, type State } from "./evaluate";
 import { fingerprintModelState, getStateHash, isSameState } from "./fingerprints";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
-import { findMatchingSuccessor, type Successor } from "./successors";
+import type { Successor } from "./successors";
 import { isEvalException } from "./tlc/messages";
 import {
   createModelValue,
@@ -59,7 +59,6 @@ interface TraceContext {
   options: CheckOptions;
   environment: Environment;
   search: Search;
-  nextActions: SpecAction[];
   current: SearchPosition;
   states: Value[][];
   fingerprintStates: Value[][];
@@ -70,7 +69,11 @@ interface TraceContext {
   isTraceRebuilt: boolean;
   captureOutput: <Result>(rebuild: () => Result) => { result: Result; lines: OutputLine[] };
   forEachInitialState: (onState: (state: Value[]) => void) => void;
-  findUncoveredInitialState: (isMatch: (state: Value[]) => boolean) => Value[] | undefined;
+  findRebuiltInitialState: (isMatch: (state: Value[]) => boolean) => Value[] | undefined;
+  findRebuiltSuccessor: (
+    state: Value[],
+    isMatch: (successor: Successor) => boolean,
+  ) => Successor | undefined;
   findSuccessorAction: (
     state: Value[],
     isMatch: (successor: Successor) => boolean,
@@ -438,24 +441,12 @@ export const createTraceBuilder = (context: TraceContext) => {
       ...(traceFailure && { traceFailure }),
     };
   };
-  const findTraceSuccessor = (state: Value[], isMatch: (successor: Successor) => boolean) =>
-    captureOutput(() => {
-      for (const action of context.nextActions) {
-        const successor = findMatchingSuccessor(
-          action.expression,
-          state,
-          environment,
-          isMatch,
-          action.scope,
-        );
-        if (successor) return { ...successor, action: successor.action ?? action.name };
-      }
-      return undefined;
-    }).result;
   const findSuccessorWithFingerprint = (state: Value[], source: number, target: number) =>
     runWhileExpanding(source, () => {
       rebuildFrom(state, depths[source]);
-      return findTraceSuccessor(state, (candidate) => hasFingerprint(candidate.state, target));
+      return captureOutput(() =>
+        context.findRebuiltSuccessor(state, (candidate) => hasFingerprint(candidate.state, target)),
+      ).result;
     });
   const getPathStates = (path: number[], nextFailure: string) => {
     const registers = new Map(runtime.registers);
@@ -465,7 +456,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       const initial = captureOutput(() =>
         isReducing || isImpure(environment)
           ? runtime.runWithCurrentState(undefined, () =>
-              context.findUncoveredInitialState((state) => hasFingerprint(state, path[0])),
+              context.findRebuiltInitialState((state) => hasFingerprint(state, path[0])),
             )
           : states[path[0]],
       ).result;
