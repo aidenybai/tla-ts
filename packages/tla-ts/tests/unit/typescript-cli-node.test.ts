@@ -375,6 +375,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own stripVTControlCharacters for an import of it from node:util", () => {
+    const getModule = (check: string) =>
+      `import { stripVTControlCharacters } from "node:util";\nconst facts = [stripVTControlCharacters("\\u001B[31mred\\u001B[39m"), stripVTControlCharacters("plain"), stripVTControlCharacters("\\u001B]8;;http://x\\u0007link\\u001B]8;;\\u0007"), stripVTControlCharacters("\\u009B1;2mbold"), stripVTControlCharacters.name, stripVTControlCharacters.length].join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("strip.mjs", getModule, false);
+      expect(runNode(directory, "strip.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["strip.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("strip.mjs", getModule, true);
+      const result = runCli(directory, ["strip.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "strip.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops at an argument that Node rejects", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "strip.mjs"),
+        'import { stripVTControlCharacters } from "node:util";\nstripVTControlCharacters(1);\n',
+      );
+      expect(runNode(directory, "strip.mjs").stderr).toContain("ERR_INVALID_ARG_TYPE");
+      const result = runCli(directory, ["strip.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run a function of Node's built-in module on an argument that Node rejects",
+      );
+    });
+  });
+
   describe("imports Node's modules that read the host", () => {
     const getModule = (check: string) =>
       `import fs, { readFileSync, promises } from "node:fs";\nimport * as fsp from "node:fs/promises";\nimport { performance } from "node:perf_hooks";\nimport os from "os";\nimport { Worker } from "node:worker_threads";\nimport { spawn } from "node:child_process";\nconst facts = [typeof readFileSync, typeof fs, promises === fsp.default, fs.readFileSync === readFileSync, performance === globalThis.performance, typeof os.platform, fs.lchmod === undefined, typeof Worker, fsp.readFile === promises.readFile, typeof spawn].join();\n${check}\n`;
