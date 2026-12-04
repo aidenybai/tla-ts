@@ -86,7 +86,39 @@ const DATA_EXPORTS = new Set([
   "http2.constants",
   "_http_common.methods",
   "sqlite.constants",
+  "module.builtinModules",
 ]);
+
+const getModuleFunctions = () => {
+  const names: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:module")),
+    "builtinModules",
+  );
+  const builtins = Array.isArray(names) ? names.map(String) : [];
+  const schemeless = builtins.filter((name) => !name.startsWith("node:"));
+  const users = builtins.map((name) => name.replace(/^node:/, ""));
+  return new Map([
+    [
+      "module.isBuiltin",
+      `isBuiltin(id) {
+    return schemeless.has(id) || (typeof id === "string" && id.startsWith("node:") && users.has(id.slice(5)));
+  }`,
+    ],
+    [
+      "module.createRequire",
+      `createRequire(filenameOrURL) {
+    if (typeof filenameOrURL !== "string" || !(filenameOrURL.startsWith("/") || /^file:\\/\\/\\/[^?#%\\\\]*$/.test(filenameOrURL))) {
+      stop();
+    }
+    return stub("module.createRequire's require", function require() {});
+  }`,
+    ],
+    [
+      "",
+      `const schemeless = new Set(${JSON.stringify(schemeless)});\nconst users = new Set(${JSON.stringify(users)});`,
+    ],
+  ]);
+};
 
 const getPrimitiveText = (value: unknown) =>
   value === undefined || typeof value === "boolean"
@@ -174,6 +206,8 @@ export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => 
     }
     const owner = getOwner(value);
     const data = DATA_EXPORTS.has(`${label}.${key}`) ? getDataText(value) : undefined;
+    const exact = label === "module" ? getModuleFunctions().get(`${label}.${key}`) : undefined;
+    if (exact !== undefined) return { key, text: exact };
     const text =
       Reflect.get(globalThis, key) === value
         ? `get ${name}() { return globalThis[${name}]; }`
@@ -196,6 +230,7 @@ const stub = (name, target) => {
   const stop = () => process.getBuiltinModule(${JSON.stringify("tla-ts:can't:run Node's ")} + name + ${JSON.stringify(`, ${getReason(label)}`)});
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
 };
+${label === "module" ? (getModuleFunctions().get("") ?? "") : ""}
 const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
 const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:can't:run Node's ${label}, ${getReason(label)}`)});
 module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });

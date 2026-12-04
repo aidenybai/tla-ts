@@ -788,6 +788,25 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    it("runs Node's createRequire, isBuiltin and builtinModules of node:module, and stops at the require it makes", () => {
+      const getModules = (check: string) =>
+        `import { createRequire, isBuiltin, builtinModules } from "node:module";\nconst load = createRequire(import.meta.url);\nconst facts = [typeof load, isBuiltin("fs"), isBuiltin("node:fs/promises"), isBuiltin("node:test"), isBuiltin("test"), isBuiltin("node:internal/url"), isBuiltin(1), builtinModules.length, builtinModules.includes("node:sea"), Object.isFrozen(builtinModules), isBuiltin.name, isBuiltin.length].join();\n${check}\n`;
+      const directory = writeFacts("module.mjs", getModules, false);
+      expect(runNode(directory, "module.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["module.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("module.mjs", getModules, true);
+      expect(getExit(runCli(wrong, ["module.mjs"]))).toEqual(getExit(runNode(wrong, "module.mjs")));
+      writeFileSync(
+        join(directory, "load.mjs"),
+        'import { createRequire } from "node:module";\nconsole.log(createRequire(import.meta.url)("./module.mjs") !== undefined);\n',
+      );
+      const result = runCli(directory, ["load.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run Node's module.createRequire's require, which reads or changes the host",
+      );
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
