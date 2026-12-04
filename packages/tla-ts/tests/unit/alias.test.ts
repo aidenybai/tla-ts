@@ -153,6 +153,20 @@ describe("ALIAS matches TLC", () => {
   );
 
   it.each([
+    ["x < 1", ["1", "0"]],
+    ["x < 3", ["0", "0", "2", "2"]],
+  ])(
+    "evaluates the ALIAS of each state before the VIEW that StatePrinter fingerprints it through, as TLC does, for Inv == %s",
+    async (invariant, registers) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x' = x + 1\nInv == ${invariant}\nView == <<x, TLCSet(1, x)>>\nAlias == [x |-> x, g |-> TLCGet(1)]\n====`,
+        config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View\nALIAS Alias",
+      });
+      expect(result.violation?.trace.map((step) => formatValue(step.state.g))).toEqual(registers);
+    },
+  );
+
+  it.each([
     [
       "a lasso",
       "Next == x' = (x + 1) % 3 /\\ y' = y /\\ Count\nSpec == Init /\\ [][Next]_<<x, y>> /\\ WF_<<x, y>>(Next)\nProp == <>[](x = 0)",
