@@ -1183,9 +1183,89 @@ const getEventsFacade = (system: ProgramSystem) => {
 };
 
 // The module that stands for a built-in module of Node that a program loads, by the module's name.
+const PROXY_TRAPS = [
+  "apply",
+  "construct",
+  "defineProperty",
+  "deleteProperty",
+  "get",
+  "getOwnPropertyDescriptor",
+  "getPrototypeOf",
+  "has",
+  "isExtensible",
+  "ownKeys",
+  "preventExtensions",
+  "set",
+  "setPrototypeOf",
+];
+
+const THREAD_DEPENDENT_EXPORTS = new Set([
+  "isMainThread",
+  "isInternalThread",
+  "threadId",
+  "threadName",
+  "parentPort",
+  "workerData",
+  "resourceLimits",
+]);
+
+const getHostFacade = (id: string) => (system: ProgramSystem) => {
+  if (!system.isHost) return undefined;
+  const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  const values = Object.keys(host).map((key) => {
+    if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
+      return { key, text: undefined };
+    const value: unknown = Reflect.get(host, key);
+    const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
+    return {
+      key,
+      text:
+        value !== undefined && Reflect.get(globalThis, key) === value
+          ? `get ${key}() { return globalThis.${key}; }`
+          : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
+            ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
+            : typeof value === "function"
+              ? `${key}: ${stub}, function () {})`
+              : typeof value === "object" && value !== null
+                ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
+                : value === undefined
+                  ? `${key}: undefined`
+                  : undefined,
+    };
+  });
+  const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: names.length === values.length,
+    text: `"use strict";
+const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:host:" + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
+const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:host:${id}`)});
+module.exports = new Proxy({}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
+`,
+  };
+};
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:events", getEventsFacade],
+  ...[
+    "fs",
+    "fs/promises",
+    "os",
+    "perf_hooks",
+    "worker_threads",
+    "child_process",
+    "net",
+    "dns",
+    "dns/promises",
+    "http",
+    "https",
+  ].map((id) => [`node:${id}`, getHostFacade(id)] as const),
 ]);
 
 const getLibrary = (name: string) =>
@@ -1213,7 +1293,7 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
       : {
           kind: "module" as const,
           names: library.names,
-          isComplete: true,
+          isComplete: library.isComplete,
           text: `import library from ${JSON.stringify(`${name}:commonjs`)};\nexport default library;\nexport const { ${library.names.join(", ")} } = library;\n`,
         };
 };
