@@ -11,7 +11,7 @@ import {
 } from "../context";
 import { getCompiledText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
@@ -574,7 +574,7 @@ export const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      hostGlobals.some((name) => identifiers.has(name)));
+      hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
@@ -1433,6 +1433,12 @@ export const planModel = (
     isAsync || isModule || isCommonJs || !isLowerable || isRenamed
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+  const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
+    const condition = getExitCondition(statement);
+    return condition === undefined
+      ? []
+      : [{ name: `$tlaTsStart${index}`, statement, condition }];
+  });
   const variable = lowered === undefined ? "heap" : "model";
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
   const symmetricTypes =
@@ -1918,10 +1924,7 @@ export const planModel = (
     }
   }
   for (const name of config.actionConstraints) steps.push(`${name} == ${defineStepCheck(name)}`);
-  const initially = [...exported]
-    .filter((entry) => entry[1].tags.has("initially"))
-    .map((entry) => entry[0]);
-  for (const name of initially) entries.add(name);
+  for (const start of starts) entries.add(start.name);
   const view = config.view;
   if (view !== undefined) entries.add(view);
   const choose = choices.map((choice, index) => ({
@@ -1946,14 +1949,15 @@ export const planModel = (
         "",
       )}\n      m == ${choose.length === 0 ? "ModelInitial" : `[ModelInitial EXCEPT ${choose.map((choice, index) => `!.${choice.name} = l${index + 1}.v`).join(", ")}]`}\n  IN m`,
     `InitialHolds(m) ==\n  ${
-      initially.length === 0
+      starts.length === 0
         ? "TRUE"
-        : initially
-            .map((name) => {
-              const call = getNativeCall(name, "m", () => "");
-              return call === undefined
-                ? `HoldsOf(ModelState(m), ${getUnits(name)}, <<>>)`
-                : `(LET n == ${call} IN IF n.type = "bail" THEN HoldsOf(ModelState(m), ${getUnits(name)}, <<>>) ELSE n.v = True)`;
+        : starts
+            .map((start) => {
+              const holds = `HoldsOf(ModelState(m), ${getUnits(start.name)}, <<>>)`;
+              const operator = native?.getExpressionOperator(start.condition, []);
+              return operator === undefined
+                ? holds
+                : `(LET n == ${operator}(m, FALSE) IN IF n.type # "bail" /\\ n.v \\in {True, False} THEN n.v = False ELSE ${holds})`;
             })
             .join(" /\\ ")
     }`,
@@ -1967,9 +1971,9 @@ export const planModel = (
       )
       .join("")}${
       choose.length === 0
-        ? "\n      s == ModelStart(s0)"
-        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnits(INITIAL)}), choiceList.v))\n      s == ModelStart(g.s)`
-    }\n  IN IF ${initially.length === 0 ? "TRUE" : initially.map((name) => `HoldsOf(s, ${getUnits(name)}, <<>>)`).join(" /\\ ")} THEN {StepEnd(s)} ELSE {}`,
+        ? "\n      s == ModelLoad(s0)"
+        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnits(INITIAL)}), choiceList.v))\n      s == ModelLoad(g.s)`
+    }\n  IN IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE {}\n     ELSE {StepEnd(s)}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
     "InitialSet == ApplyTo(InitialStates, InitialState)",
@@ -2068,6 +2072,13 @@ export const planModel = (
       };
     })
     .concat(exports)
+    .concat(
+      starts.map((start) => ({
+        start: start.statement.getStart(),
+        end: start.statement.getEnd(),
+        text: `const ${start.name} = () => !(${start.condition.getText()});`,
+      })),
+    )
     .sort((left, right) => right.start - left.start)
     .reduce(
       (changed, change) => changed.slice(0, change.start) + change.text + changed.slice(change.end),
@@ -2099,7 +2110,8 @@ export const planModel = (
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       MODEL_DEFINITIONS,
-      `ModelStart(s) ==\n  LET started == ${start} IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
+      `ModelLoad(s) == ${start}`,
+      `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
             "StepEnd(s) == CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])",

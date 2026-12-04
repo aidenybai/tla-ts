@@ -24,7 +24,7 @@ Use the existing project dependency when available. Otherwise, run `npx tla`, or
 - Exported functions that change state are actions. The checker calls them with every value of their parameter types. A guard that returns without changing state disables that action for those inputs.
 - Exported functions with no parameters that return a boolean are invariants. A `false` result is a violation.
 - Use literal unions for explicit input bounds. The default domains are integers from -3 to 3 for `number`, `""`, `"a"`, and `"b"` for `string`, and arrays up to length 3. These input domains don't bound values computed by actions. Keep reachable state finite too.
-- Use explicit `@initially` predicates only for intended initial conditions. Never turn an invariant into an initial filter to make it pass.
+- Call `process.exit()` at the top level only to skip unintended initial states. Never turn an invariant into an initial filter to make it pass.
 - Use `@eventually`, `@alwaysEventually`, `@eventuallyAlways`, or `@leadsTo other` for temporal properties. Add `@fair` or `@strongFair` only when the implementation or environment provides that scheduling guarantee.
 - Call `process.exit()` in an action to mark expected end states. Don't disable deadlock checking to hide an unexpected stop.
 - State and action constraints restrict exploration. Keep them separate from properties being checked, and disclose their effect on the result.

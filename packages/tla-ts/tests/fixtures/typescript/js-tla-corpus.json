@@ -23259,8 +23259,8 @@
           "distinct": 3
         },
         {
-          "name": "starts only in states that satisfy an initial predicate",
-          "source": "\n      let low: 0 | 1 | 2;\n      let high: 0 | 1 | 2;\n      export const swap = () => {\n        [low, high] = [high, low];\n      };\n      /** @initially */\n      export const isOrdered = () => low < high;\n    ",
+          "name": "starts only in states where the module doesn't exit as it loads",
+          "source": "\n      let low!: 0 | 1 | 2;\n      let high!: 0 | 1 | 2;\n      if (low >= high) process.exit();\n      export const swap = () => {\n        [low, high] = [high, low];\n      };\n    ",
           "status": "success",
           "distinct": 6
         }

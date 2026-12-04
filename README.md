@@ -146,7 +146,6 @@ export const neverDecreases = (before: { count: number }) => count >= before.cou
 
 | Tag                    | Description                                                                      |
 | ---------------------- | -------------------------------------------------------------------------------- |
-| `@initially`           | The model starts only in states where the function returns `true`                |
 | `@always`              | The function returns `true` for every step. It takes the state before the step   |
 | `@eventually`          | The function returns `true` at some point                                        |
 | `@alwaysEventually`    | The function returns `true` again and again, forever                             |
