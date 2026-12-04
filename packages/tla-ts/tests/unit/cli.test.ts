@@ -962,6 +962,32 @@ describe("the CLI reports results like TLC", () => {
     ]);
   });
 
+  it("reports a temporal property violation whose behavior a VIEW keeps it from rebuilding, where TLC reports no error", () => {
+    const result = runCli("cli-output", "UnrecoveredViolation", ["-noGenerateSpecTE"]);
+    expect(result.status).toBe(75);
+    expect(getSteadyLines(result.stdout)).toEqual([
+      "Starting... (_)",
+      "Implied-temporal checking--satisfiability problem has 1 branches.",
+      "Computing initial states...",
+      "Finished computing initial states: 1 distinct state generated at _.",
+      "Error: Failed to recover the next state from its fingerprint.",
+      "Error: The behavior up to this point is:",
+      "State 1: <Initial predicate>",
+      "/\\ h = 0",
+      "/\\ x = 0",
+      "",
+      "State 2: <Next line 8, col 12 to line 8, col 28 of module UnrecoveredViolation>",
+      "/\\ h = 0",
+      "/\\ x = 2",
+      "",
+      "6 states generated, 4 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 2.",
+      "The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 3).",
+      "Finished in _ at (_)",
+      "",
+    ]);
+  });
+
   it.each([
     [
       "SetBoundRecords",
@@ -2073,6 +2099,7 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedLiveReplay.tla with UnfingerprintedLiveReplay.cfg",
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
+      "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
       "Checking UserFileLong.tla with UserFileLong.cfg",
