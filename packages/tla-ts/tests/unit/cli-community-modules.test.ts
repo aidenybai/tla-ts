@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { runCliWith } from "./cli-harness";
+import { createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const runTlc = (classPath: string[], spec: string, environment?: Record<string, string>) =>
-  runCliWith(
+  cli.runCliWith(
     "community-overrides",
     [...classPath, "tlc2.TLC", "-workers", "1", spec],
     undefined,

@@ -2,6 +2,7 @@ import ts from "@typescript/typescript6";
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -17,18 +18,25 @@ import { runStepsInNode } from "./node-steps";
 const FIXTURES = join(import.meta.dirname, "../fixtures/typescript/react");
 
 const checkInTlaTs = (file: string, nodeEnv: string) => {
-  const run = spawnSync(process.execPath, [DIST_CLI, join(FIXTURES, file)], {
-    encoding: "utf8",
-    env: { ...process.env, NODE_ENV: nodeEnv },
-  });
-  const output = run.stdout + run.stderr;
-  return {
-    verdict:
-      /^(Model checking completed\. No error has been found\.|Error: Invariant \w+ is violated\.)$/m.exec(
-        output,
-      )?.[1],
-    states: [...output.matchAll(/^State \d+:/gm)].length,
-  };
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-fixtures-"));
+  try {
+    cpSync(FIXTURES, directory, { recursive: true });
+    symlinkSync(join(import.meta.dirname, "../../node_modules"), join(directory, "node_modules"));
+    const run = spawnSync(process.execPath, [DIST_CLI, join(directory, file)], {
+      encoding: "utf8",
+      env: { ...process.env, NODE_ENV: nodeEnv },
+    });
+    const output = run.stdout + run.stderr;
+    return {
+      verdict:
+        /^(Model checking completed\. No error has been found\.|Error: Invariant \w+ is violated\.)$/m.exec(
+          output,
+        )?.[1],
+      states: [...output.matchAll(/^State \d+:/gm)].length,
+    };
+  } finally {
+    rmSync(directory, { recursive: true });
+  }
 };
 
 describe.each(["production", "development"])(
