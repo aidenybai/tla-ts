@@ -96,6 +96,8 @@ interface JsTlaSteps {
   entries: readonly string[];
   reads?: string;
   isTest262Host?: boolean;
+  // Defines Node's process where a script reads it, as a model that runs as a script needs.
+  hasProcess?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
@@ -1643,7 +1645,7 @@ export const compileToJsTla = (
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
       ].flatMap((property) => property.record ?? [])
-    : model.isTest262Host === true || !program.identifiers.has("process")
+    : model.hasProcess !== true || !program.identifiers.has("process")
       ? []
       : runtime.realm.moduleGlobals.flatMap((global) =>
           global.name === "process" && global.record !== undefined ? [global.record] : [],

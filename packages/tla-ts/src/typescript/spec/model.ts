@@ -2259,6 +2259,7 @@ export const compileModelToJsTla = (
       {
         steps: plan.getSteps(1),
         entries: [...plan.entries],
+        hasProcess: true,
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
