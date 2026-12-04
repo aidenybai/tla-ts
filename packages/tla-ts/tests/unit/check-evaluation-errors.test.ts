@@ -3562,6 +3562,23 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["(C :> 0)", "(m1 :> 0)"],
+    ['(C :> 0) @@ ("b" :> 0)', '(m1 :> 0 @@ "b" :> 0)'],
+  ])(
+    "prints a record in the order it was written as it fails to check it against %s, as TLC does",
+    async (other, printed) => {
+      const result = await checkModule(
+        `CONSTANTS C, D\nB == [b |-> 0]\nASSUME [a |-> 1, b |-> 0] = ${other}`,
+        "CONSTANTS C = m1 D = m2",
+      );
+      expect([result.status, result.violation?.message]).toEqual([
+        "assumption-violation",
+        `Attempted to check equality of record:\n[a |-> 1, b |-> 0]\nwith non-record\n${printed}`,
+      ]);
+    },
+  );
+
   it.each(['"a" \\in Nat', "1 \\in STRING", "{} \\in 1..4", "FALSE \\in Int"])(
     "rejects %s",
     async (membership) => {
