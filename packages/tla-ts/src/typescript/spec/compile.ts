@@ -1307,23 +1307,43 @@ ${code.join("")}export { stripVTControlCharacters };
 `;
 };
 
+const getUtilFacade = (system: ProgramSystem) => {
+  if (!system.isHost) return undefined;
+  const strip = getStripFunction(system);
+  const host: object = Object(process.getBuiltinModule("node:util"));
+  const stubbed = Object.keys(host).filter(
+    (key) => key !== "TextEncoder" && (key !== "stripVTControlCharacters" || strip === undefined),
+  );
+  return {
+    kind: "module" as const,
+    names: Object.keys(host),
+    isComplete: true,
+    text: `const host = process.getBuiltinModule("node:util");
+export const TextEncoder = host.TextEncoder;
+const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
+`,
+  };
+};
+
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
-  const strip = name === "node:util" ? getStripFunction(system) : undefined;
+  if (name === "node:util") return getUtilFacade(system);
   const names =
     name === "node:async_hooks"
       ? ["AsyncLocalStorage", "AsyncResource"]
       : name === "node:process"
         ? PROCESS_EXPORTS
-        : name === "node:util"
-          ? ["TextEncoder", ...(strip === undefined ? [] : ["stripVTControlCharacters"])]
-          : undefined;
+        : undefined;
   const library = getLibrary(name)?.(system);
   return names !== undefined
     ? {
         kind: "module" as const,
         names,
         isComplete: false,
-        text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.flatMap((inner) => (inner === "stripVTControlCharacters" ? [] : [`export const ${inner} = host.${inner};\n`])).join("")}${strip ?? ""}export default host;\n`,
+        text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`,
       }
     : library === undefined || name.endsWith(":commonjs")
       ? library
