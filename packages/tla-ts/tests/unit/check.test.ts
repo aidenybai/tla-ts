@@ -1130,6 +1130,36 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it.each([
+    [
+      "a function application",
+      "[n \\in {1, 2} |-> TRUE][s]",
+      "In applying the function\n<<TRUE, TRUE>>,\nthe first argument is:\n3which is not in its domain.\nline 6, col 40 to line 6, col 62 of module M",
+    ],
+    [
+      "an IF",
+      "IF s < 3 THEN TRUE ELSE s",
+      "In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 6, col 64 to line 6, col 64 of module M",
+    ],
+    [
+      "an operator",
+      "Op(s)",
+      "In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 4, col 34 to line 4, col 34 of module M",
+    ],
+  ])(
+    "runs %s in an action's \\A as an action on each element, as TLC's ActionItemList does",
+    async (_body, body, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(s) == IF s < 3 THEN TRUE ELSE s\nInit == x = 0\nNext == x = 0 /\\ (\\A s \\in {1, 2, 3} : ${body}) /\\ x' = 1\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}${message}`,
+      ]);
+    },
+  );
+
   it("runs every disjunct of an action before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [

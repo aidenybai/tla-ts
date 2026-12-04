@@ -1298,6 +1298,20 @@ const compileAction = (
     }
     case "Forall": {
       const body = getChildRunner(expression.body);
+      const isBodyGuard = isGuard(expression.body, environment, isInit);
+      const holdsElement = (
+        run: Run,
+        boundScope: Scope | undefined,
+        partial: State,
+        action: string | undefined,
+      ) => {
+        if (isBodyGuard) return holds(run, expression.body, getContext(run, boundScope, partial));
+        let isHeld = false;
+        body(run, boundScope, partial, action, true, () => {
+          isHeld = true;
+        });
+        return isHeld;
+      };
       const readLocals =
         !isInit &&
         getReadVariables(expression, environment) !== undefined &&
@@ -1324,7 +1338,7 @@ const compileAction = (
           for (let index = 0; index < count; index++) {
             const element = getElementAt(elements, index === 0 ? 0 : count - index);
             const boundScope = bindValue(scope, boundName, element);
-            if (!holds(run, expression.body, getContext(run, boundScope, partial))) return;
+            if (!holdsElement(run, boundScope, partial, action)) return;
           }
           onComplete(partial, action);
           return;
@@ -1337,7 +1351,7 @@ const compileAction = (
         const scopes = [...boundScopes.slice(0, 1), ...boundScopes.slice(1).reverse()];
         if (isBoundToValues) {
           const isSatisfied = scopes.every((boundScope) =>
-            holds(run, expression.body, getContext(run, boundScope, partial)),
+            holdsElement(run, boundScope, partial, action),
           );
           if (isSatisfied) onComplete(partial, action);
           return;
