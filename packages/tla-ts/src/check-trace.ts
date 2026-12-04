@@ -284,7 +284,7 @@ export const createTraceBuilder = (context: TraceContext) => {
         position + 1,
         // Deviation from TLC: printTrace gives ALIAS an empty Trace, or one without the lasso's prefix.
         () => {
-          if (isPathRebuilt) rebuildPath(path[position - 1]);
+          if (isPathRebuilt) rebuildPath(path[position - 1], steps[position].state);
           return steps.slice(0, position + 1).map((inner) => inner.state);
         },
       );
@@ -499,15 +499,21 @@ export const createTraceBuilder = (context: TraceContext) => {
     return path.reverse();
   };
   // Deviation from TLC: getTrace leaves a rebuilt state current and misses a random initial one.
-  const rebuildPath = (index: number) => {
+  const rebuildPath = (index: number, currentState = runtime.getCurrentState()) => {
     const path = getIndexPath(index);
     if (path.length === 0) return;
+    // Deviation from TLC: it fingerprints the current state to seed getTrace's random, so a VIEW that reads Trace recurses until its stack overflows.
+    const isSeeded = !search.isViewTraced;
+    // TLC's ConcurrentTLCTrace#getTrace swaps in a new random and back, and each seeds itself from the current state, which fingerprints it.
+    if (isSeeded) runtime.runWithCurrentState(currentState, runtime.getRandom);
     runtime.runWithNewRandom(() => {
-      rebuildInitialState(path[0], runtime.getCurrentState());
+      rebuildInitialState(path[0], currentState);
       for (let position = 1; position < path.length; position++) {
         const source = path[position - 1];
         findStepAction(source, states[source], context.fingerprintStates[path[position]], false);
       }
+      const rebuiltCurrent = path.length > 1 ? states[path[path.length - 2]] : currentState;
+      if (isSeeded) runtime.runWithCurrentState(rebuiltCurrent, runtime.getRandom);
     });
   };
   const getTrace = (index: number, lastSuccessor?: Successor, traceOptions: TraceOptions = {}) => {
