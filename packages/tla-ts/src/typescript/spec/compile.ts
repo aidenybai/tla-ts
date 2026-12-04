@@ -1165,7 +1165,9 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
       ? ["AsyncLocalStorage", "AsyncResource"]
       : name === "node:process"
         ? PROCESS_EXPORTS
-        : undefined;
+        : name === "node:util"
+          ? ["TextEncoder"]
+          : undefined;
   const library = getLibrary(name)?.(system);
   return names !== undefined
     ? {

@@ -636,6 +636,7 @@ const DEFINITIONS = [
                 ELSE OrdinaryObjectCreate(s, Null)
       proxy == StoppingProxy(target.s, Val(target), name, allowed)
   IN HoldModule(proxy.s, k, Val(proxy))`,
+  `UtilModule(s) == BuiltinModule(s, -1, N("util"), <<[trap |-> SV("get"), method |-> "utilGet"]>>, FALSE)`,
   `HoldModule(s, k, exports) ==
   LET module == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       made == CreateDataProperty(module.s, Val(module), SV("exports"), exports)
@@ -661,7 +662,7 @@ const DEFINITIONS = [
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
-  ELSE IF id \\in {SV("node:util"), SV("util")} THEN BuiltinModule(s, -1, N("util"), <<[trap |-> SV("get"), method |-> "utilGet"]>>, FALSE)
+  ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
   ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
   ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
@@ -1554,6 +1555,7 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run a function of Node's built-in module on an argument that Node rejects, as it formats the error with util.inspect")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
+         ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
          ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
