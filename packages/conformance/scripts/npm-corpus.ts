@@ -127,12 +127,22 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
   });
   return files.stdout
     .split("\0")
-    .filter((path) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) && !/\.d\.[cm]?ts$/.test(path))
+    .filter((path) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path))
     .sort();
 };
 
-export const checkNpmFile = (directory: string, file: string) =>
-  new Promise<FileResult>((resolve, reject) => {
+export const checkNpmFile = (directory: string, file: string) => {
+  if (/\.d\.[cm]?ts$/.test(file))
+    return Promise.resolve<FileResult>({
+      file,
+      kind: "incomplete",
+      exit: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      note: "The npm corpus does not verify TypeScript declaration contracts.",
+    });
+  return new Promise<FileResult>((resolve, reject) => {
     const child = spawn(
       process.execPath,
       [
@@ -186,3 +196,4 @@ export const checkNpmFile = (directory: string, file: string) =>
       });
     });
   });
+};

@@ -62,5 +62,61 @@
     "kind": "unsupported",
     "note": "The source imports ./internal without an extension. Direct checking stops at this import. The upstream tests use Vitest and the release build uses tsup. Checking the source requires the upstream toolchain's module resolution.",
     "source": "https://github.com/immerjs/immer/blob/b80ac34777bbab332d0aa3ded8dc81dc246c1eb9/src/immer.ts"
+  },
+  {
+    "package": "jotai",
+    "commit": "cee57633e01e301cf5a60226f073f9de37544d39",
+    "file": "src/vanilla/utils/atomWithLazy.ts",
+    "kind": "intractable",
+    "note": "Each call invokes atom(), which increments keyCount and exposes the result through the atom's toString(). Native Node confirms distinct IDs. Diagnostic exploration exceeded 280,000 distinct states before manual interruption. Exhaustive checking remains incomplete, with no added bounds or timeout.",
+    "source": "https://github.com/pmndrs/jotai/blob/cee57633e01e301cf5a60226f073f9de37544d39/src/vanilla/utils/atomWithLazy.ts"
+  },
+  {
+    "package": "jotai",
+    "commit": "cee57633e01e301cf5a60226f073f9de37544d39",
+    "file": "src/vanilla/utils/atomWithReducer.ts",
+    "kind": "intractable",
+    "note": "The factory invokes atom(), which increments the shared keyCount and exposes it through toString(). Native Node confirms distinct IDs. These observable values prevent merging the growing state sequence. Exhaustive checking remains incomplete.",
+    "source": "https://github.com/pmndrs/jotai/blob/cee57633e01e301cf5a60226f073f9de37544d39/src/vanilla/utils/atomWithReducer.ts"
+  },
+  {
+    "package": "jotai",
+    "commit": "cee57633e01e301cf5a60226f073f9de37544d39",
+    "file": "src/vanilla/utils/atomWithReset.ts",
+    "kind": "intractable",
+    "note": "The factory invokes atom(), which increments the shared keyCount and exposes it through toString(). Native Node confirms distinct IDs. These observable values prevent merging the growing state sequence. Exhaustive checking remains incomplete.",
+    "source": "https://github.com/pmndrs/jotai/blob/cee57633e01e301cf5a60226f073f9de37544d39/src/vanilla/utils/atomWithReset.ts"
+  },
+  {
+    "package": "minimatch",
+    "commit": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6",
+    "file": "benchmark/files.js",
+    "kind": "intractable",
+    "note": "Module initialization creates a Set containing 2,985,984 filenames. Native Node confirms that count. The original model check did not finish initialization. This finite computation remains intractable for the checker and has no passing verdict.",
+    "source": "https://github.com/isaacs/minimatch/blob/07a8e3dd983528cea7f9d7b47757f0e0edd17bc6/benchmark/files.js"
+  },
+  {
+    "package": "minimatch",
+    "commit": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6",
+    "file": "benchmark/gen-filenames.js",
+    "kind": "intractable",
+    "note": "The generation prefix creates 7,348,320 distinct filenames before writing filenames.json. Native Node confirms the count when evaluating that prefix. The model check did not finish initialization. Exhaustive checking remains incomplete, and the later filesystem operation remains unchecked.",
+    "source": "https://github.com/isaacs/minimatch/blob/07a8e3dd983528cea7f9d7b47757f0e0edd17bc6/benchmark/gen-filenames.js"
+  },
+  {
+    "package": "micro-memoize",
+    "commit": "d9572878b3db4041d3b68a9121e636f7a3eba953",
+    "file": "benchmark/trace-test.js",
+    "kind": "intractable",
+    "note": "The benchmark makes 18 naive Fibonacci(35) calls, totaling 537,492,654 recursive calls. Array and object variants also allocate arguments. Native Node completes the benchmark, but the model check did not finish initialization. It retains no passing verdict.",
+    "source": "https://github.com/planttheidea/micro-memoize/blob/d9572878b3db4041d3b68a9121e636f7a3eba953/benchmark/trace-test.js"
+  },
+  {
+    "package": "xstate",
+    "commit": "f228a72ac40df6739849b42382e742ae99308e84",
+    "file": "packages/xstate-store/src/alien.ts",
+    "kind": "intractable",
+    "note": "startBatch() and endBatch() change batchDepth, which getBatchDepth() exposes. Native Node confirms repeated positive and negative depths. Diagnostic exploration exceeded 18,000 distinct states before manual interruption. The growing numeric state space remains intractable, and some exports also have incomplete argument coverage.",
+    "source": "https://github.com/statelyai/xstate/blob/f228a72ac40df6739849b42382e742ae99308e84/packages/xstate-store/src/alien.ts"
   }
 ]

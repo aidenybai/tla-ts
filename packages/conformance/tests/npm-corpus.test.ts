@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vite-plus/test";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
 import {
+  checkNpmFile,
   fetchNpmRepository,
   getNpmFiles,
   getNpmRepositories,
@@ -131,13 +132,31 @@ describe("npm repository files", () => {
       "fixture/module.cts",
       "fixture/module.mjs",
       "fixture/module.mts",
+      "index.d.cts",
+      "index.d.mts",
+      "index.d.ts",
       "scripts/build.cjs",
       "src/index.ts",
       "test/index.test.js",
     ]);
     await fetchNpmRepository(repository);
-    expect(await getNpmFiles(repository)).toHaveLength(9);
+    expect(await getNpmFiles(repository)).toHaveLength(12);
   });
+
+  it.each(["index.d.ts", "index.d.mts", "index.d.cts"])(
+    "accounts for %s without claiming its declarations conform",
+    async (file) => {
+      expect(await checkNpmFile(source, file)).toEqual({
+        file,
+        kind: "incomplete",
+        exit: null,
+        signal: null,
+        stdout: "",
+        stderr: "",
+        note: "The npm corpus does not verify TypeScript declaration contracts.",
+      });
+    },
+  );
 
   it("rejects a checkout at a different revision", async () => {
     await expect(
