@@ -1566,6 +1566,20 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it("ranks a module's header and its lines of dashes and equal signs as written", async () => {
+    const printed: string[] = [];
+    await check({
+      source:
+        '------ MODULE M ------\nEXTENDS TLC, N\nVARIABLE x\nASSUME PrintT({"----", "M", "------ MODULE", "------", "N", "-----  MODULE", "-----", "======", "====="})\nASSUME PrintT(CHOOSE s \\in {"----", "M"} : TRUE)\nInit == x = 0\nNext == UNCHANGED x\n======\n-----  MODULE N -----\nZ == 1\n=====',
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual([
+      '{ "------ MODULE",\n  "M",\n  "------",\n  "N",\n  "======",\n  "-----  MODULE",\n  "-----",\n  "=====",\n  "----" }',
+      '"M"',
+    ]);
+  });
+
   it.each(["UnicodeStringFingerprint", "UnicodeRecordFingerprint", "UnicodeFunctionFingerprint"])(
     "merges states whose strings differ only above U+00FF like TLC's fingerprint in %s",
     async (name) => {
@@ -6519,6 +6533,24 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("counts the initial states a constraint keeps again when TLC reruns an initial state that fails to evaluate it, as Tool#isInModel does", async () => {
+    expect(
+      await getCoverageCounts(
+        'Init == x \\in {1, 0, 2}\nNext == x\' = x\nCon == x # 2 \\/ x + "a" = 2',
+        "INIT Init\nNEXT Next\nCONSTRAINT Con",
+      ),
+    ).toEqual(["6:6 6 2", "0:0 0", "4:4 6 6 2"]);
+  });
+
+  it("counts a new state of an action again when TLC reruns the expansion whose invariant fails to evaluate, as ModelChecker#isSeenState does", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 0\nPut(v) == x < 2 /\\ x' = x + 1 + 10 * v\nNext == \\E v \\in {0, 1} : Put(v)\nInv == x # 2 \\/ <<x>>[2] = 0",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual(["2:2 2", "4:7 6 7 6 7", "5 5 1"]);
+  });
+
   it.each([
     [
       "as TLC prints the trace",
@@ -6553,6 +6585,42 @@ ASSUME TLCFP(a) = -887695703
       expect(await getCoverageCounts(definitions, config)).toEqual(expected);
     },
   );
+
+  it.each([
+    [
+      "a successor",
+      "Init == x = 0 /\\ net = {}\nSend == x = 0 /\\ x' = 1 /\\ net' = net \\cup {[t |-> \"p\"]}\nRecv(m) == m \\in net /\\ x' = 2 /\\ net' = (net \\ {m}) \\cup {[t |-> \"a\"]}\nNext == Send \\/ \\E m \\in net : Recv(m)\nView == <<net>>",
+      [
+        "|line 4, col 24 to line 4, col 25 of module M: 3:1",
+        "||line 5, col 44 to line 5, col 56 of module M: 3:6",
+      ],
+    ],
+    [
+      "an initial state",
+      'Init == x = 0 /\\ net = {[t |-> "p"]}\nRecv(m) == m \\in net /\\ x\' = x + 1 /\\ net\' = (net \\ {m}) \\cup {[t |-> "a"]}\nNext == \\E m \\in net : Recv(m)\nView == <<x>>',
+      [
+        "|line 4, col 24 to line 4, col 36 of module M: 3:6",
+        "||line 5, col 63 to line 5, col 75 of module M: 6:6",
+      ],
+    ],
+  ])(
+    "charges the values of %s TLC rebuilds for a trace under a VIEW, as Tool#getState rebuilds it with the action's cost model",
+    async (_name, definitions, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, net\n${definitions}\nInv == x < 2\n====`,
+        "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.flat().filter((line) => /: \d+:\d+$/.test(line))).toEqual(expected);
+    },
+  );
+
+  it("charges the values of each state it expands, where TLC's DiskStateQueue drops the cost models of the states it spills to disk", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, s\nInit == x \\in 0..9000 /\\ s = {}\nNext == \\E m \\in s : x' = m /\\ s' = s\n====",
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.[0]).toContain("|line 4, col 30 to line 4, col 31 of module M: 9001:9001");
+  });
 
   it("counts the coverage of the step TLC fails to rebuild as it can't fingerprint the successor", async () => {
     expect(
@@ -17926,6 +17994,24 @@ ASSUME TLCFP(a) = -887695703
       ]);
     },
   );
+
+  it("lists the actions of the root module before those of a module it extends, as Location#compareTo orders module names by when SANY interns them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Zed ----\nEXTENDS Abc\nMine == x = 0 /\\ x' = 1\nInit == x = 0\nNext == Mine \\/ Theirs\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "Abc"
+          ? "---- MODULE Abc ----\nVARIABLE x\nTheirs == x = 1 /\\ x' = 0\n===="
+          : undefined,
+    });
+    expect(result.coverage?.relations.map((relation) => relation.label)).toEqual([
+      "Init line 4, col 1 to line 4, col 4 of module Zed",
+      "Mine line 3, col 1 to line 3, col 4 of module Zed",
+      "Theirs line 3, col 1 to line 3, col 6 of module Abc",
+    ]);
+  });
 
   it("locates an invariant a configuration substitutes with an INSTANCE's definition at the INSTANCE, as TLC does", async () => {
     const result = await checkThroughInstance("x", "INSTANCE Inner\nMyInv == TRUE", {

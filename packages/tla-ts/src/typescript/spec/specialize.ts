@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
-import { getLocals, type Locals } from "./locals";
+import { getLocals, isReference, type Locals } from "./locals";
 import type { ResolutionFailure } from "./resolve";
 import {
   afterBlankLine,
@@ -586,7 +586,7 @@ const isOperand = (node: ts.Expression) => {
 };
 
 const getMayUseArguments = (node: ts.Node): boolean => {
-  if (ts.isIdentifier(node)) return node.text === "arguments";
+  if (ts.isIdentifier(node)) return node.text === "arguments" && isReference(node);
   if (
     (ts.isFunctionLike(node) && !ts.isArrowFunction(node)) ||
     ts.isClassStaticBlockDeclaration(node)
@@ -4797,7 +4797,16 @@ export const specialize = (
                 ],
                 ifThen(apply("IsAbrupt", ["b"]), "b", catchBlock("b.s", "cctx")),
               );
-      steps.push(letStep(["c", ifThen(apply("=", ["r.c.type", string("throw")]), handler, "r")]));
+      steps.push(
+        letStep([
+          "c",
+          ifThen(
+            apply("=", ["r.c.type", string("throw")]),
+            ifThen(apply("IsExiting", ["r.s"]), "r", handler),
+            "r",
+          ),
+        ]),
+      );
     } else steps.push(letStep(["c", "r"]));
     return defineCode(
       "Try",
@@ -4805,10 +4814,14 @@ export const specialize = (
         steps,
         node.finallyBlock === undefined
           ? apply("UpdateEmptyThen", ["Undefined", "c"])
-          : apply("TryFinallyThen", [
-              "c.c",
-              block(node.finallyBlock.statements, scope)("c.s", "ctx"),
-            ]),
+          : ifThen(
+              apply("IsExiting", ["c.s"]),
+              apply("UpdateEmptyThen", ["Undefined", "c"]),
+              apply("TryFinallyThen", [
+                "c.c",
+                block(node.finallyBlock.statements, scope)("c.s", "ctx"),
+              ]),
+            ),
       ),
     );
   };

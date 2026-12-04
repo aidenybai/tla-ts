@@ -12,6 +12,20 @@ import {
   SOURCE_CLI,
 } from "./typescript-cli-harness";
 
+// A program that checks the facts that Node prints of it, or other facts.
+const writeFacts = (file: string, getText: (check: string) => string, isWrong: boolean) => {
+  const directory = copyFixtures("passing");
+  writeFileSync(join(directory, file), getText("console.log(facts);"));
+  const facts = runNode(directory, file).stdout.trim();
+  writeFileSync(
+    join(directory, file),
+    getText(
+      `if (facts !== ${JSON.stringify(isWrong ? `${facts}|` : facts)}) throw new Error(facts);`,
+    ),
+  );
+  return directory;
+};
+
 describe("the CLI with TypeScript files", () => {
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
@@ -136,6 +150,97 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).not.toBe(0);
       expect(result.stderr).toContain(
         "tla-ts can't import createHook of node:async_hooks, of which it models AsyncLocalStorage and AsyncResource",
+      );
+    });
+  });
+
+  describe("models the values of Node's process that each run of the program shares", () => {
+    const FACTS = `[process === globalThis.process, env === process.env, argv.length, argv[0] === process.execPath, argv[1], platform, process.arch, cwd(), cwd === process.cwd, cwd.name, cwd.length, "PATH" in env, env.PATH, "TLA_TS_ABSENT" in env, env.TLA_TS_ABSENT, process.version, process.versions.node, Object.getOwnPropertyDescriptor(process.versions, "node").writable, process.stdout.isTTY, process.stdout.columns, process.stderr.isTTY, process.exitCode].map(String).join("|")`;
+    const getModule = (check: string) =>
+      `import process from "node:process";\nimport { argv, cwd, env, platform } from "process";\nconst facts = ${FACTS};\n${check}\n`;
+    const getScript = (check: string) =>
+      `const process = require("node:process");\nif (process !== require("process") || process !== globalThis.process.getBuiltinModule("process")) throw new Error("process");\nconst { argv, cwd, env, platform } = process;\nconst facts = ${FACTS};\n${check}\n`;
+    describe.each([
+      ["an ES module's import", "facts.mjs", getModule],
+      ["a CommonJS module's require", "facts.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("keeps the process in the state of a model of a module's exports", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "platform.ts"),
+        'import process from "node:process";\nexport const isPlatform = (name: "linux" | "darwin"): boolean => process.platform === name;\n',
+      );
+      expect(runNode(directory, "platform.ts").status).toBe(0);
+      const result = runCli(directory, ["platform.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it.each(["pid", "uptime", "memoryUsage"])(
+      "stops at a read of process.%s, which differs from run to run",
+      (name) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "read.mjs"), `const read = process.${name};\n`);
+        expect(runNode(directory, "read.mjs").status).toBe(0);
+        const result = runCli(directory, ["read.mjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout + result.stderr).toContain(
+          `tla-ts can't read process.${name}, whose value differs from run to run`,
+        );
+      },
+    );
+  });
+
+  describe("runs Node's own path module", () => {
+    const FACTS = `[path.join("a", "b/../c", "./d"), path.join("/x/", ".."), path.resolve("q"), path.sep, path.delimiter, path.dirname("/a/b/c.txt"), path.basename("/a/b/c.txt", ".txt"), path.extname("x.tar.gz"), path.relative("/a/b/c", "/a/d"), path.normalize("a//b/./c/.."), path.isAbsolute("x"), JSON.stringify(path.parse("/home/u/f.txt")), path.format({ dir: "/d", name: "n", ext: "e" }), path.posix === path, path.join.name, path.join.length, path.format.name, path.win32.join("a", "b"), path.win32.resolve("C:\\\\x", "..\\\\y"), path.toNamespacedPath("/x"), path.join.toString(), path._makeLong === path.toNamespacedPath].map(String).join("|")`;
+    const getModule = (check: string) =>
+      `import path, { join, sep } from "node:path";\nimport * as namespace from "path";\nif (join !== path.join || sep !== path.sep || namespace.default !== path) throw new Error("path");\nconst facts = ${FACTS} + "|" + Object.keys(namespace).join();\n${check}\n`;
+    const getScript = (check: string) =>
+      `const path = require("path");\nif (path !== require("node:path")) throw new Error("path");\nconst facts = ${FACTS};\n${check}\n`;
+
+    describe.each([
+      ["an ES module's import", "path.mjs", getModule],
+      ["a CommonJS module's require", "path.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at an argument that Node rejects", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "join.mjs"),
+        'import path from "node:path";\npath.join("a", 1);\n',
+      );
+      expect(runNode(directory, "join.mjs").stderr).toContain("ERR_INVALID_ARG_TYPE");
+      const result = runCli(directory, ["join.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run a function of Node's built-in module on an argument that Node rejects",
       );
     });
   });

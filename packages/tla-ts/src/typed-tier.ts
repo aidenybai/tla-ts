@@ -337,6 +337,7 @@ const NULL_FIELD = "\u0000";
 const MAXIMUM_COMPARISONS = 8;
 const ATOM_BASE = 2 ** 32;
 const MAXIMUM_SUBSET_BASE = 20;
+const MAXIMUM_SELECTION_BITS = 30;
 const MAXIMUM_INSERTION_SORT = 16;
 const MAXIMUM_MOVES_PER_ELEMENT = 8;
 const MAXIMUM_SCANNED_KEYS = 16;
@@ -1466,6 +1467,13 @@ const isScalarType = (type: Type, plains: Plains) =>
   type.kind === "Opt" ||
   (type.kind === "Set" && isMask(type, plains));
 
+// TLC orders records of different fields by their number of fields, then by their names.
+const compareShapes = (left: string[], right: string[]) => {
+  if (left.length !== right.length) return Math.sign(left.length - right.length);
+  const index = left.findIndex((field, position) => field !== right[position]);
+  return index === -1 ? 0 : Math.sign(compareValues(left[index], right[index]));
+};
+
 const getComparerCode = (program: Program, type: Type): string => {
   const resolved = closeType(type);
   if (resolved.kind === "Set" && isMask(resolved, program.plains)) return "H.compareMasks";
@@ -1527,14 +1535,7 @@ const getComparerCode = (program: Program, type: Type): string => {
       ),
     );
     if (offset === 0) return chains[0];
-    // TLC orders records of different fields by their number of fields, then by their names.
-    const shapeOrder = orders.flatMap((left) =>
-      orders.map((right) => {
-        if (left.length !== right.length) return Math.sign(left.length - right.length);
-        const index = left.findIndex((field, position) => field !== right[position]);
-        return index === -1 ? 0 : Math.sign(compareValues(left[index], right[index]));
-      }),
-    );
+    const shapeOrder = orders.flatMap((left) => orders.map((right) => compareShapes(left, right)));
     const cases = chains.map((chain, tag) => `case ${tag}: ${chain}`);
     program.comparers.functions.push(`const ${name}s = [${shapeOrder.join(", ")}];`);
     return `if (l[0] !== r[0]) return ${name}s[l[0] * ${orders.length} + r[0]]; switch (l[0]) { ${cases.join(" ")} } return 0;`;
@@ -2438,10 +2439,19 @@ const getSubsetsCode = (program: Program, base: Compiled) =>
 
 const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
   getSetElement(base);
+  const isMasked = isMask(base.type, program.plains);
   return {
     element: base.type,
-    header: (name) => getIndexedLoop(program, name, getSubsetsCode(program, base)),
-    isBounded: true,
+    header: (name) => {
+      const items = getName(program, "a");
+      const count = getName(program, "u");
+      const all = getName(program, "m");
+      const size = getName(program, "k");
+      const selection = getName(program, "s");
+      const last = getName(program, "l");
+      return `for (let ${items} = ${isMasked ? `H.bits(${base.emit()})` : base.emit()}, ${count} = H.selectionCount(${items}), ${all} = (1 << ${count}) - 1, ${size} = 0, ${selection} = 0, ${last} = 0, ${name}; ${size} <= ${count} && ((${name} = H.${isMasked ? "subsetMask" : "subsetOf"}(${items}, ${selection})), true); ${selection} === ${last} ? (${size}++, ${last} = (1 << ${size}) - 1, ${selection} = ${last} << (${count} - ${size})) : (${selection} = H.nextSelection(${selection}, ${all})))`;
+    },
+    isBounded: false,
   };
 };
 
@@ -2615,6 +2625,13 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         domain: value,
       };
     }
+    if (
+      typeof value === "object" &&
+      value.kind === "Subset" &&
+      getSize(value) > MAXIMUM_CONSTANT_SET
+    ) {
+      return getSubsetBound(program, compileConstant(program, value.base));
+    }
     if (getSize(value) > MAXIMUM_CONSTANT_SET || hasStreamedDuplicates(value)) throw UNSUPPORTED;
     return { ...getConstantBound(program, getElements(value)), domain: value };
   }
@@ -2661,7 +2678,14 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         const values = resolved.shapes[shape].map((field) => loops[names.indexOf(field)].name);
         const record = resolved.shapes.length === 1 ? values : [shape, ...values];
         const innerOnce = getName(program, "o");
-        return `${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${innerOnce} = true; ${innerOnce}; ${innerOnce} = false)`;
+        const counted = getName(program, "o");
+        const sizes = loops.map((loop) => {
+          if (loop.domain !== undefined) return String(getSize(loop.domain));
+          const count = getName(program, "j");
+          return `(() => { let ${count} = 0; ${loop.header(getName(program, "e"))} ${count}++; return ${count}; })()`;
+        });
+        // TLC's Tool#contexts builds a set of records with toSetEnum, which fails past -maxSetSize before any record is tried.
+        return `for (let ${counted} = ${sizes.join(" * ")} <= ${getMaximumSetSize()} || H.deopt(); ${counted}; ${counted} = false) ${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${innerOnce} = true; ${innerOnce}; ${innerOnce} = false)`;
       },
       isBounded: false,
     };
@@ -6794,6 +6818,13 @@ const UNION: Kept = { isCommonKept: true, isLeftKept: true, isRightKept: true };
 const INTERSECTION: Kept = { isCommonKept: true, isLeftKept: false, isRightKept: false };
 const DIFFERENCE: Kept = { isCommonKept: false, isLeftKept: true, isRightKept: false };
 
+const getNextSelection = (selection: number, all: number) => {
+  const rest = ~selection & all;
+  const lowest = rest & -rest;
+  const ripple = rest + lowest;
+  return ~((((ripple ^ rest) >>> 2) / lowest) | ripple) & all;
+};
+
 const getSelections = (count: number) => {
   if (count > MAXIMUM_SUBSET_BASE || 2 ** count > getMaximumSetSize()) throw DEOPT;
   const all = (1 << count) - 1;
@@ -6803,14 +6834,29 @@ const getSelections = (count: number) => {
     let selection = last << (count - size);
     selections.push(selection);
     while (selection !== last) {
-      const rest = ~selection & all;
-      const lowest = rest & -rest;
-      const ripple = rest + lowest;
-      selection = ~((((ripple ^ rest) >>> 2) / lowest) | ripple) & all;
+      selection = getNextSelection(selection, all);
       selections.push(selection);
     }
   }
   return selections;
+};
+
+const getSubsetOf = (base: Plain[], selection: number) => {
+  const subset: Plain[] = [];
+  for (let rest = selection; rest !== 0;) {
+    const bit = 31 - Math.clz32(rest);
+    subset.push(base[base.length - 1 - bit]);
+    rest ^= 1 << bit;
+  }
+  return subset;
+};
+
+const getSubsetMask = (bits: number[], selection: number) => {
+  let subset = 0;
+  for (let rest = selection; rest !== 0; rest &= rest - 1) {
+    subset |= 1 << bits[bits.length - 1 - (31 - Math.clz32(rest & -rest))];
+  }
+  return subset;
 };
 
 const getBits = (mask: number) => {
@@ -6888,13 +6934,14 @@ const HELPERS = {
   hashBytes,
   EMPTY: Object.freeze([]),
   subsets: (base: Plain[]) =>
-    getSelections(base.length).map((selection) => {
-      const subset: Plain[] = [];
-      for (let index = 0; index < base.length; index++) {
-        if ((selection & (1 << (base.length - 1 - index))) !== 0) subset.push(base[index]);
-      }
-      return subset;
-    }),
+    getSelections(base.length).map((selection) => getSubsetOf(base, selection)),
+  subsetOf: getSubsetOf,
+  subsetMask: getSubsetMask,
+  nextSelection: getNextSelection,
+  selectionCount: (base: unknown[]) => {
+    if (base.length > MAXIMUM_SELECTION_BITS) throw DEOPT;
+    return base.length;
+  },
   bits: getBits,
   findSmallestImages: (sums: Int32Array, orbits: Orbits, tied: Int32Array) => {
     const order = orbits.order;
@@ -7023,13 +7070,7 @@ const HELPERS = {
   },
   subsetMasks: (mask: number) => {
     const bits = getBits(mask);
-    return getSelections(bits.length).map((selection) => {
-      let subset = 0;
-      for (let index = 0; index < bits.length; index++) {
-        if ((selection & (1 << (bits.length - 1 - index))) !== 0) subset |= 1 << bits[index];
-      }
-      return subset;
-    });
+    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
   },
 
   // TLC enumerates [low..high -> S] varying the last argument fastest.
@@ -7859,6 +7900,132 @@ const getImageCompareCode = (
   return `((${value}, ${against}) => { let c; ${chain.join(" ")} return 0; })(${code}, ${other})`;
 };
 
+interface KeyField {
+  kind: "Int" | "Bool" | "Str" | "Mix";
+  access: string;
+}
+
+interface KeyShape {
+  rank: number;
+  fields: KeyField[];
+}
+
+interface KeyedImage {
+  prepare: string;
+  compare: string;
+  take: string;
+}
+
+const getKeyFields = (fields: { type: Type; access: string }[]) => {
+  const keyFields: KeyField[] = [];
+  for (const field of fields) {
+    const kind = closeType(field.type).kind;
+    if (kind !== "Int" && kind !== "Bool" && kind !== "Str" && kind !== "Mix") return undefined;
+    keyFields.push({ kind, access: field.access });
+  }
+  return keyFields;
+};
+
+const getKeyShapes = (element: Type): KeyShape[] | undefined => {
+  const resolved = closeType(element);
+  if (resolved.kind === "Str" || resolved.kind === "Mix") {
+    return [{ rank: 0, fields: [{ kind: resolved.kind, access: "" }] }];
+  }
+  if (resolved.kind === "Tup" && isFixedTuple(resolved)) {
+    const fields = getKeyFields(
+      resolved.elements.map((innerType, position) => ({
+        type: innerType,
+        access: `[${position}]`,
+      })),
+    );
+    return fields && [{ rank: 0, fields }];
+  }
+  if (resolved.kind !== "Rec") return undefined;
+  const offset = resolved.shapes.length === 1 ? 0 : 1;
+  const orders = resolved.shapes.map((shape) =>
+    shape.toSorted((left, right) => compareValues(left, right)),
+  );
+  const shapes: KeyShape[] = [];
+  for (const [tag, order] of orders.entries()) {
+    const fields = getKeyFields(
+      order.map((name) => ({
+        type: getFieldType(resolved, name),
+        access: `[${offset + resolved.shapes[tag].indexOf(name)}]`,
+      })),
+    );
+    if (fields === undefined) return undefined;
+    shapes.push({
+      rank: orders.filter((other) => compareShapes(order, other) > 0).length,
+      fields,
+    });
+  }
+  return shapes;
+};
+
+const getKeyedImage = (program: Program, type: Type): KeyedImage | undefined => {
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Set" || isMask(resolved, program.plains)) return undefined;
+  const shapes = getKeyShapes(resolved.element);
+  if (shapes === undefined) return undefined;
+  const [
+    offset,
+    radix,
+    span,
+    keys,
+    smallestKeys,
+    keyedImage,
+    keyOf,
+    keyOfSmallest,
+    fill,
+    prepare,
+    compare,
+    take,
+  ] = Array.from({ length: 12 }, () => getName(program, "x"));
+  const radices = { Str: "R.length", Int: radix, Bool: "2", Mix: `(R.length + ${radix})` };
+  const getKey = (shape: KeyShape, getRank: (code: string) => string) =>
+    shape.fields.reduce((key, field, index) => {
+      const code = `e${field.access}`;
+      const digits = {
+        Str: getRank(code),
+        Int: `(${code} + ${offset})`,
+        Bool: `(${code} ? 1 : 0)`,
+        Mix: `((p) => (p >= ${ATOM_BASE} ? ${getRank(`p - ${ATOM_BASE}`)} : R.length + p + ${offset}))(${code})`,
+      };
+      return index === 0
+        ? digits[field.kind]
+        : `(${key}) * ${radices[field.kind]} + ${digits[field.kind]}`;
+    }, "0");
+  const getKeyOf = (parameters: string, getRank: (code: string) => string) =>
+    shapes.length === 1
+      ? `(${parameters}) => ${getKey(shapes[0], getRank)}`
+      : `(${parameters}) => { switch (e[0]) { ${shapes.map((shape, tag) => `${tag === shapes.length - 1 ? "default" : `case ${tag}`}: return ${shape.rank} * ${span} + ${getKey(shape, getRank)};`).join(" ")} } }`;
+  const scans = shapes.map((shape) =>
+    shape.fields
+      .filter((field) => field.kind === "Int" || field.kind === "Mix")
+      .map(
+        (field) =>
+          `{ const v = e${field.access}; ${field.kind === "Mix" ? `if (v < ${ATOM_BASE}) ` : ""}{ if (v < l) l = v; if (v > h) h = v; } }`,
+      )
+      .join(" "),
+  );
+  const scan = scans.every((code) => code === "")
+    ? ""
+    : `let l = Infinity, h = -Infinity; for (let j = 0; j < set.length; j++) { const e = set[j]; ${shapes.length === 1 ? scans[0] : `switch (e[0]) { ${scans.map((code, tag) => `case ${tag}: ${code} break;`).join(" ")} }`} } ${offset} = h < l ? 0 : -l; ${radix} = h < l ? 1 : h - l + 1;`;
+  const spans = shapes.map(
+    (shape) => shape.fields.map((field) => radices[field.kind]).join(" * ") || "1",
+  );
+  program.comparers.functions.push(
+    `let ${offset} = 0, ${radix} = 1, ${span} = 1, ${keys} = new Float64Array(16), ${smallestKeys} = new Float64Array(16), ${keyedImage} = -2;`,
+    `const ${keyOf} = ${getKeyOf("e, P", (code) => `R[P[${code}]]`)};`,
+    `const ${keyOfSmallest} = ${getKeyOf("e", (code) => `R[${code}]`)};`,
+    `const ${fill} = (K, set, P) => { let moves = 0; for (let j = 0; j < set.length; j++) { const key = ${keyOf}(set[j], P); let p = j; for (; p > 0 && key < K[p - 1]; p--) K[p] = K[p - 1]; K[p] = key; moves += j - p; if (moves > set.length * ${MAXIMUM_MOVES_PER_ELEMENT}) { for (let rest = j + 1; rest < set.length; rest++) K[rest] = ${keyOf}(set[rest], P); K.subarray(0, set.length).sort(); return; } } };`,
+    `const ${prepare} = (set) => { ${scan} ${span} = ${spans.length === 1 ? spans[0] : `Math.max(${spans.join(", ")})`}; if (${keys}.length < set.length) { ${keys} = new Float64Array(2 * set.length); ${smallestKeys} = new Float64Array(2 * set.length); } ${keyedImage} = -2; return ${span} * ${shapes.length} <= ${2 ** 53}; };`,
+    `const ${compare} = (set, P, G) => { if (${keyedImage} !== G) { if (G === -1) { for (let j = 0; j < set.length; j++) ${smallestKeys}[j] = ${keyOfSmallest}(set[j]); } else ${fill}(${smallestKeys}, set, A[G]); ${keyedImage} = G; } ${fill}(${keys}, set, P); for (let j = 0; j < set.length; j++) { const c = ${keys}[j] - ${smallestKeys}[j]; if (c !== 0) return c; } return 0; };`,
+    `const ${take} = (G) => { const K = ${keys}; ${keys} = ${smallestKeys}; ${smallestKeys} = K; ${keyedImage} = G; };`,
+  );
+  return { prepare, compare, take };
+};
+
 const isComparedInPlace = (program: Program, images: Images[], resolved: Type) =>
   resolved.kind === "Seq" ||
   resolved.kind === "Fn" ||
@@ -8575,23 +8742,43 @@ const compileSpec = (
       ? `if (${pending[index]} !== -1) { const G = ${pending[index]}; const P = A[G]; ${smallest[index]} = ${permute}; ${pending[index]} = -1; }`
       : "";
     const isBuilt = permute !== undefined && !isComparedInPlace(program, images, resolveType(type));
+    const keyed = isBuilt ? getKeyedImage(program, type) : undefined;
+    const isKeyed = keyed && getName(program, "x");
+    const builtComparison = getCompareCode(
+      program,
+      type,
+      `(${built} = ${permute})`,
+      smallest[index],
+    );
     const comparison = isBuilt
-      ? getCompareCode(program, type, `(${built} = ${permute})`, smallest[index])
+      ? keyed
+        ? `${isKeyed} ? ${keyed.compare}(v${index}, P, ${pending[index]}) : ${builtComparison}`
+        : builtComparison
       : getImageCompareCode(program, images, type, `v${index}`, smallest[index]);
     const choose = isBuilt
-      ? `${smallest[index]} = ${built};`
+      ? keyed
+        ? `if (${isKeyed}) { ${pending[index]} = G; ${keyed.take}(G); } else ${smallest[index]} = ${built};`
+        : `${smallest[index]} = ${built};`
       : permute
         ? `${pending[index]} = G;`
         : "";
-    return { comparison, build, choose, note: permute ? `${pending[index]} = G;` : "" };
+    return {
+      comparison,
+      build,
+      buildBeforeCompare: keyed ? `if (!${isKeyed}) { ${build} }` : build,
+      choose,
+      note: permute ? `${pending[index]} = G;` : "",
+      prepare: keyed ? `const ${isKeyed} = ${keyed.prepare}(v${index});` : "",
+    };
   });
   const smallestCode = `${smallest.map((name, index) => `${name} = v${index}; ${pending[index]} = -1;`).join(" ")}
+      ${imageComparisons.map((item) => item.prepare).join(" ")}
       let ${built};
       images: for (let G = 0; G < A.length; G++) {
         const P = A[G];
         let c = 0;
         let k = -1;
-        compare: { ${imageComparisons.map((item, position) => `${item.build} c = ${item.comparison}; if (c > 0) continue images; if (c < 0) { k = ${position}; ${item.choose} break compare; }`).join(" ")} }
+        compare: { ${imageComparisons.map((item, position) => `${item.buildBeforeCompare} c = ${item.comparison}; if (c > 0) continue images; if (c < 0) { k = ${position}; ${item.choose} break compare; }`).join(" ")} }
         switch (k) { ${imageComparisons.map((_value, position) => `case ${position}: ${imageComparisons[position + 1]?.note ?? ""}`).join(" ")} }
       }
       ${imageComparisons.map((item) => item.build).join(" ")}`;

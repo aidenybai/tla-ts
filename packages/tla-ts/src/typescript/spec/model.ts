@@ -11,7 +11,7 @@ import {
 } from "../context";
 import { getCompiledText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
-import { getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
@@ -67,6 +67,7 @@ PathRead(r, this, path) ==
   IF path = <<>> \/ IsAbrupt(r) THEN [r |-> r, this |-> this]
   ELSE IF ~IsObject(Val(r)) THEN Assert(FALSE, "tla-ts can't read a constructor from a value that isn't an object")
   ELSE PathRead(Get(r.s, Val(r), Str(Head(path))), Val(r), Tail(path))
+NotExited(r) == IF IsExiting(r.s) THEN Assert(FALSE, "tla-ts can't check a function that calls process.exit") ELSE r
 \* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
 \* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
 \* tasks it leaves.
@@ -76,13 +77,15 @@ PathCall(s, path, isNew, args) ==
   IN IF IsAbrupt(f) THEN f ELSE
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
-  IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
-\* A call of the function that name names, and the jobs and tasks it leaves.
-ModelCall(s, name, args) ==
+  NotExited(IF IsAbrupt(r) THEN r ELSE ModelSettle(r))
+\* A call of the function that name names, and the jobs and tasks it leaves, which may exit the
+\* process.
+ActionCall(s, name, args) ==
   LET f == CalledValue(s, name) IN
   IF IsAbrupt(f) THEN f ELSE
   LET r == Call(f.s, Val(f), Undefined, args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
+ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -343,14 +346,22 @@ const getLoweredSteps = (names: string[]) => {
   ];
 };
 
-const STEP_OF = String.raw`StepOf(s, name, converted) ==
-  LET r == Completed(ModelCall(converted.s, name, converted.args)) IN
-  IF r.s.written THEN {StepEnd(r.s)} ELSE {}
+const STEP_OF = String.raw`\* The step of an action whose call from s exits the process in state e: s again, where the program
+\* ends.
+ExitStep(s, e) ==
+  IF e.exitCode # 0 THEN ExitCodeStop(e)
+  ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
+  ELSE {StepEnd(s)}
+StepOf(s, name, converted) ==
+  LET r == ActionCall(converted.s, name, converted.args) IN
+  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+  ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {}
 \* A step that stops where it throws a fault, and leaves no state where it throws another error, as
 \* a check's call counts it as no violation.
 FaultActionOf(s, name, converted, documented) ==
-  LET r == ModelCall(converted.s, name, converted.args) IN
-  IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+  LET r == ActionCall(converted.s, name, converted.args) IN
+  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+  ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
   ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
@@ -405,6 +416,8 @@ const LOCAL_NAMES = new Set(
 
 const TABLE = "$tlaTsTable";
 
+const CONSTANT = "$tlaTsConstant";
+
 const isExpression = (node: object): node is Expression =>
   "kind" in node && typeof node.kind === "string";
 
@@ -435,7 +448,10 @@ const getConstructed = (domain: Expression) => {
 const holdsFunction = (node: unknown): boolean =>
   typeof node === "object" &&
   node !== null &&
-  ((isExpression(node) && (isTagged(node, "callback") || getConstructed(node) !== undefined)) ||
+  ((isExpression(node) &&
+    (isTagged(node, "callback") ||
+      isTagged(node, "constant") ||
+      getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
 
 const INITIAL = "$tlaTsInitial";
@@ -558,7 +574,7 @@ export const planModel = (
           !statement.isTypeOnly),
     ) ||
     (getModuleFormat(fileName, text, system) === "module" &&
-      hostGlobals.some((name) => identifiers.has(name)));
+      hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
@@ -791,7 +807,19 @@ export const planModel = (
       (bound) => getConverter(renameModelValues(bound.set, FRAME_VALUES)).name,
     );
     const constructor = today.constructors.get(constructed?.name ?? "");
-    const path = constructor?.path ?? [constructed?.name ?? ""];
+    const reached = constructor?.module;
+    if (reached !== undefined && !entries.has(reached.binding)) {
+      if (!isModule) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't call ${constructor?.path.join(".")} of ${reached.specifier} from a file that Node runs as no ES module`,
+        );
+      }
+      appended.push(`import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};`);
+    }
+    const path = [
+      ...(reached === undefined ? [] : [reached.binding]),
+      ...(constructor?.path ?? [constructed?.name ?? ""]),
+    ];
     for (const part of path) entries.add(part);
     const called = parts.length === 0 ? state : `e${parts.length}.s`;
     const args = `<<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>`;
@@ -930,6 +958,21 @@ export const planModel = (
           "Convert",
           (name) =>
             `${name}(s, x) ==\n  LET keyOrder == SetToSeq(DOMAIN x.callback)\n      k == ${defineList(keys.name)}(s, keyOrder)\n      e == ${defineList(values.name)}(k.s, [i \\in DOMAIN keyOrder |-> x.callback[keyOrder[i]]])\n      ka == NewArray(e.s, k.args)\n      va == NewArray(ka.s, e.args)\n      r == Completed(ModelCall(va.s, ${getUnits(TABLE)}, <<ka.v, va.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+        ),
+        undefined,
+      );
+    }
+    if (isTagged(domain, "constant") && domain.kind === "SetMap") {
+      const value = getConverter(domain.bounds[0].set);
+      if (!entries.has(CONSTANT)) {
+        appended.push(`const ${CONSTANT} = (value) => () => value;`);
+        entries.add(CONSTANT);
+      }
+      return lowerAs(
+        define(
+          "Convert",
+          (name) =>
+            `${name}(s, x) ==\n  LET e == ${value.name}(s, x.constant)\n      r == Completed(ModelCall(e.s, ${getUnits(CONSTANT)}, <<e.v>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -1358,11 +1401,7 @@ export const planModel = (
   };
 
   const next = definitions.get("Next");
-  const terminating = [...exported]
-    .filter((entry) => entry[1].tags.has("terminating"))
-    .map((entry) => entry[0]);
   const findApplied = (expression: Expression): void => {
-    if (expression.kind === "Identifier" && terminating.includes(expression.name)) return;
     if (expression.kind === "Apply" && exported.has(expression.operator)) {
       actionParameters.set(
         expression.operator,
@@ -1394,6 +1433,10 @@ export const planModel = (
     isAsync || isModule || isCommonJs || !isLowerable || isRenamed
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
+  const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
+    const condition = getExitCondition(statement);
+    return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
+  });
   const variable = lowered === undefined ? "heap" : "model";
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
   const symmetricTypes =
@@ -1623,7 +1666,7 @@ export const planModel = (
         rewrittenNext !== undefined &&
         definition?.kind === "Operator" &&
         isCallCheck(definition.body) &&
-        ![...config.constraints, ...config.postconditions, ...terminating].includes(name)
+        !config.constraints.includes(name)
       );
     }),
   );
@@ -1661,7 +1704,6 @@ export const planModel = (
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
-  for (const item of config.postconditions) defineInvariant(item);
   const thrown: string[] = [];
   const changes: string[] = [];
   const argumentDomains = new Map<string, string>();
@@ -1878,13 +1920,7 @@ export const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't check the property ${name} on JS.tla yet`);
     }
   }
-  for (const name of config.actionConstraints) steps.push(`${name} == ${defineStepCheck(name)}`);
-  const initially = [...exported]
-    .filter((entry) => entry[1].tags.has("initially"))
-    .map((entry) => entry[0]);
-  for (const name of initially) entries.add(name);
-  const view = config.view;
-  if (view !== undefined) entries.add(view);
+  for (const start of starts) entries.add(start.name);
   const choose = choices.map((choice, index) => ({
     ...choice,
     bound: `v${index + 1}`,
@@ -1907,14 +1943,15 @@ export const planModel = (
         "",
       )}\n      m == ${choose.length === 0 ? "ModelInitial" : `[ModelInitial EXCEPT ${choose.map((choice, index) => `!.${choice.name} = l${index + 1}.v`).join(", ")}]`}\n  IN m`,
     `InitialHolds(m) ==\n  ${
-      initially.length === 0
+      starts.length === 0
         ? "TRUE"
-        : initially
-            .map((name) => {
-              const call = getNativeCall(name, "m", () => "");
-              return call === undefined
-                ? `HoldsOf(ModelState(m), ${getUnits(name)}, <<>>)`
-                : `(LET n == ${call} IN IF n.type = "bail" THEN HoldsOf(ModelState(m), ${getUnits(name)}, <<>>) ELSE n.v = True)`;
+        : starts
+            .map((start) => {
+              const holds = `HoldsOf(ModelState(m), ${getUnits(start.name)}, <<>>)`;
+              const operator = native?.getExpressionOperator(start.condition, []);
+              return operator === undefined
+                ? holds
+                : `(LET n == ${operator}(m, FALSE) IN IF n.type # "bail" /\\ n.v \\in {True, False} THEN n.v = False ELSE ${holds})`;
             })
             .join(" /\\ ")
     }`,
@@ -1928,9 +1965,9 @@ export const planModel = (
       )
       .join("")}${
       choose.length === 0
-        ? "\n      s == ModelStart(s0)"
-        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnits(INITIAL)}), choiceList.v))\n      s == ModelStart(g.s)`
-    }\n  IN IF ${initially.length === 0 ? "TRUE" : initially.map((name) => `HoldsOf(s, ${getUnits(name)}, <<>>)`).join(" /\\ ")} THEN {StepEnd(s)} ELSE {}`,
+        ? "\n      s == ModelLoad(s0)"
+        : `\n      choiceList == NewArray(c${choose.length}.s, <<${choose.map((_value, index) => `c${index + 1}.v`).join(", ")}>>)\n      g == Completed(CreateDataPropertyOrThrow(choiceList.s, Intrinsic(choiceList.s, "GlobalObject"), Str(${getUnits(INITIAL)}), choiceList.v))\n      s == ModelLoad(g.s)`
+    }\n  IN IF IsExiting(s) THEN IF s.exitCode # 0 THEN ExitCodeStop(s) ELSE {}\n     ELSE {StepEnd(s)}`,
     `InitialStates(s) ==\n  UNION {ApplyTo(InitialChoice, <<s${choose.map((choice) => `, ${choice.bound}`).join("")}>>) : ${choose.length === 0 ? "x \\in {0}" : choose.map((choice) => `${choice.bound} \\in ${choice.set}`).join(", ")}}`,
     // The initial states are a constant, which TLC and tla-ts evaluate once, as they start.
     "InitialSet == ApplyTo(InitialStates, InitialState)",
@@ -1948,7 +1985,6 @@ export const planModel = (
         : [...loweredInitialSteps, ...initialSteps.slice(2)]),
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
-    for (const item of terminating) defineInvariant(item);
     steps.push(
       printText({
         ...next,
@@ -1967,14 +2003,6 @@ export const planModel = (
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
     steps.push(printText({ ...spec, body: rewriteGuards(spec.body) }));
-  }
-  if (view !== undefined) {
-    const operator = define(
-      "View",
-      (name) =>
-        `${name}(s) == LET r == Completed(ModelCall(${getState("s")}, ${getUnits(view)}, <<>>)) IN Shown(r.s, Val(r), 0)`,
-    );
-    steps.push(`${view} == ApplyTo(${operator}, ${variable})`);
   }
   const shown = today.variables.map(
     (innerVariable) => bindings.get(innerVariable.name) ?? innerVariable.name,
@@ -2030,6 +2058,13 @@ export const planModel = (
       };
     })
     .concat(exports)
+    .concat(
+      starts.map((start) => ({
+        start: start.statement.getStart(),
+        end: start.statement.getEnd(),
+        text: `const ${start.name} = () => !(${start.condition.getText()});`,
+      })),
+    )
     .sort((left, right) => right.start - left.start)
     .reduce(
       (changed, change) => changed.slice(0, change.start) + change.text + changed.slice(change.end),
@@ -2061,7 +2096,8 @@ export const planModel = (
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       MODEL_DEFINITIONS,
-      `ModelStart(s) == ${start}`,
+      `ModelLoad(s) == ${start}`,
+      `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
             "StepEnd(s) == CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])",
@@ -2102,9 +2138,6 @@ export const planModel = (
       ...config.properties.map((name) => `PROPERTY ${name}`),
       ...config.constraints.map((name) => `CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
-      ...config.actionConstraints.map((name) => `ACTION_CONSTRAINT ${name}`),
-      ...config.postconditions.map((name) => `POSTCONDITION ${name}`),
-      ...(view === undefined ? [] : [`VIEW ${view}`]),
       ...symmetric.flatMap((values, set) =>
         values.map(
           (_value, index) =>
@@ -2211,6 +2244,7 @@ export const compileModelToJsTla = (
       {
         steps: plan.getSteps(1),
         entries: [...plan.entries],
+        hasProcess: true,
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,

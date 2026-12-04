@@ -1,5 +1,4 @@
 // A port of MCMajority.tla from tlaplus/Examples.
-/** @noDeadlock */
 type Value = "A" | "B" | "C";
 type BoundedSeq =
   | []
@@ -46,3 +45,5 @@ export const inv = () =>
   cnt <= occurrencesBefore(cand, i) &&
   2 * (occurrencesBefore(cand, i) - cnt) <= i - cnt &&
   [...values].every((value) => value === cand || 2 * occurrencesBefore(value, i) <= i - cnt);
+
+export const stop = () => process.exit();

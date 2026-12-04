@@ -425,8 +425,14 @@ const checkSpec = async (
     return EXIT_STATUS.error;
   }
   if (config instanceof TlaConfigError) return printFailure(config);
-  // A script ends where Node's process would exit, rather than where it deadlocks.
-  if (!args.isDeadlockChecked || compiled?.isScript) config.checkDeadlock = false;
+  // A script ends where Node's process exits, and a module's exports can always be called again.
+  if (
+    !args.isDeadlockChecked ||
+    compiled?.isScript ||
+    (compiled !== undefined && !args.isModuleDeadlockChecked)
+  ) {
+    config.checkDeadlock = false;
+  }
   const traceSpec = getTraceSpecLocation(
     args,
     version,
@@ -550,7 +556,7 @@ const checkSpec = async (
         coverage: args.coverage,
         isSanyReported: true,
         isSanyAccepted: report !== undefined,
-        parsedSources: deferredSany?.shareModules(),
+        parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&
           ((hasWarnings) => {

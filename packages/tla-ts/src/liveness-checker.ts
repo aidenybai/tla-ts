@@ -68,6 +68,7 @@ export interface LivenessChecker {
 interface Expansion {
   state: Value[] | undefined;
   isTaken: boolean;
+  hasFailedStep: boolean;
   enabled: Uint8Array;
 }
 
@@ -590,11 +591,13 @@ export const createLivenessChecker = (
   const expansion: Expansion = {
     state: undefined,
     isTaken: false,
+    hasFailedStep: false,
     enabled: new Uint8Array(liveAtoms.length),
   };
   const startExpansion = (state: Value[]) => {
     if (expansion.state === state) return;
     expansion.state = state;
+    expansion.hasFailedStep = false;
     expansion.enabled.fill(0);
   };
   const graph = createLiveGraph(
@@ -643,6 +646,7 @@ export const createLivenessChecker = (
       expansion.isTaken =
         isExpanded &&
         replay === undefined &&
+        !expansion.hasFailedStep &&
         successors.every((successor) => successor.action !== undefined);
       const result = traceWith(replay, () =>
         graph.addState(index, state, successors, replay !== undefined),
@@ -653,10 +657,17 @@ export const createLivenessChecker = (
     isTakingSteps: takers.some((taken) => taken.length > 0),
     takeStep: (state, next, action) => {
       startExpansion(state);
-      for (const taker of enabledTakers.get(action) ?? []) {
-        if (!isUnchangedStep(taker.atom, state, next, environment)) {
-          expansion.enabled[taker.position] = 1;
+      if (expansion.hasFailedStep) return;
+      try {
+        for (const taker of enabledTakers.get(action) ?? []) {
+          if (!isUnchangedStep(taker.atom, state, next, environment)) {
+            expansion.enabled[taker.position] = 1;
+          }
         }
+      } catch (error) {
+        // TLC compares a fair action's subscript in Worker#doNextCheckLiveness, after the expansion, so addState fails there.
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        expansion.hasFailedStep = true;
       }
     },
     storeState: graph.storeState,

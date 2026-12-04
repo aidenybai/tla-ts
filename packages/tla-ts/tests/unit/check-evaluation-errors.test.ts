@@ -3562,6 +3562,23 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it.each([
+    ["(C :> 0)", "(m1 :> 0)"],
+    ['(C :> 0) @@ ("b" :> 0)', '(m1 :> 0 @@ "b" :> 0)'],
+  ])(
+    "prints a record in the order it was written as it fails to check it against %s, as TLC does",
+    async (other, printed) => {
+      const result = await checkModule(
+        `CONSTANTS C, D\nB == [b |-> 0]\nASSUME [a |-> 1, b |-> 0] = ${other}`,
+        "CONSTANTS C = m1 D = m2",
+      );
+      expect([result.status, result.violation?.message]).toEqual([
+        "assumption-violation",
+        `Attempted to check equality of record:\n[a |-> 1, b |-> 0]\nwith non-record\n${printed}`,
+      ]);
+    },
+  );
+
   it.each(['"a" \\in Nat', "1 \\in STRING", "{} \\in 1..4", "FALSE \\in Int"])(
     "rejects %s",
     async (membership) => {
@@ -5117,6 +5134,21 @@ describe("evaluation errors match TLC", () => {
         "ASSUME ~\\A s \\in SUBSET (1..40) : Cardinality(s) < 1",
         "ASSUME (CHOOSE s \\in SUBSET (1..40) : Cardinality(s) = 1) = {1}",
         "ASSUME (CHOOSE s \\in SUBSET (1..32) : Cardinality(s) = 2 /\\ 5 \\in s) = {1, 5}",
+      ].join("\n"),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.violation).toBeUndefined();
+  });
+
+  it("quantifies over a power set too large to build in an operator it calls again, like TLC", async () => {
+    const result = await checkModule(
+      [
+        "Some(n) == \\E s \\in SUBSET (1..40) : Cardinality(s) = 1 /\\ n \\in s",
+        "All(n) == \\A s \\in SUBSET (1..40) : Cardinality(s) < n",
+        "Pick(n) == CHOOSE s \\in SUBSET (1..40) : n \\in s",
+        "ASSUME Some(1) /\\ Some(2) /\\ Some(3)",
+        "ASSUME ~All(1) /\\ ~All(2) /\\ ~All(3)",
+        "ASSUME Pick(1) = {1} /\\ Pick(2) = {2} /\\ Pick(3) = {3}",
       ].join("\n"),
     );
     expect(result.failure).toBeUndefined();

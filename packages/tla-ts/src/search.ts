@@ -1597,9 +1597,18 @@ export const createSearch = (
     coverage && covered
       ? runAtCoverageNode(coverage, covered.node, () => holdsLikeTlc(covered.expression, context))
       : holdsLikeTlc(expression, context);
+  const holdsReplayedConstraint = (
+    covered: CoveredCheck | undefined,
+    expression: Expression,
+    context: Context,
+  ) => {
+    const isHeld = holdsReplayed(covered, expression, context);
+    if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
+    return isHeld;
+  };
   const isInReplayedModel = (state: Value[], next: State, tracing: Environment) => {
     const isStateInModel = constraintPredicates.every((constraint) =>
-      holdsReplayed(
+      holdsReplayedConstraint(
         coveredConstraintChecks.get(constraint.predicate),
         constraint.predicate,
         getContext(tracing, next, undefined, constraint.scope),
@@ -1608,7 +1617,7 @@ export const createSearch = (
     if (!isStateInModel) return false;
     trackPossible(statePossible, runtime, getContext(tracing, next, undefined));
     const isInModel = actionConstraints.every((constraint, index) =>
-      holdsReplayed(
+      holdsReplayedConstraint(
         coveredActionConstraints[index],
         constraint.expression,
         getContext(tracing, state, next, constraint.scope),
@@ -2008,10 +2017,10 @@ export const createSearch = (
         scope: Scope | undefined,
       ) => holdsReplayed(covered, expression, getContext(tracing, state, undefined, scope));
       const isInModel = constraintPredicates.every((constraint) =>
-        holdsIn(
+        holdsReplayedConstraint(
           coveredConstraintChecks.get(constraint.predicate),
           constraint.predicate,
-          constraint.scope,
+          getContext(tracing, state, undefined, constraint.scope),
         ),
       );
       if (isInModel) {

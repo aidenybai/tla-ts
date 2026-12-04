@@ -36,6 +36,7 @@ export interface TlcArguments {
   isTool: boolean;
   isContinued: boolean;
   isDeadlockChecked: boolean;
+  isModuleDeadlockChecked: boolean;
   isWarningEnabled: boolean;
   isTraceSpecForced: boolean;
   isTraceSpecDisabled: boolean;
@@ -236,6 +237,7 @@ const createDefaults = (): TlcArguments => ({
   isTool: false,
   isContinued: false,
   isDeadlockChecked: true,
+  isModuleDeadlockChecked: false,
   isWarningEnabled: true,
   isTraceSpecForced: false,
   isTraceSpecDisabled: false,
@@ -257,6 +259,9 @@ const SWITCHES: Record<string, (parsed: TlcArguments) => void> = {
   },
   "-deadlock": (parsed) => {
     parsed.isDeadlockChecked = false;
+  },
+  "-checkDeadlock": (parsed) => {
+    parsed.isModuleDeadlockChecked = true;
   },
   "-cleanup": () => {},
   "-frame": (parsed) => {

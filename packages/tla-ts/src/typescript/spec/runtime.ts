@@ -434,7 +434,7 @@ const DEFINITIONS = [
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
-                 [] p.kind = "process" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "processGet"]>>)
+                 [] p.kind = "process" -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "performance" ->
@@ -493,6 +493,8 @@ const DEFINITIONS = [
   `ReadOptions(s, options, keys) ==
   IF keys = <<>> THEN Ok(s, Empty) ELSE
   LET r == Get(s, options, Head(keys)) IN IF IsAbrupt(r) THEN r ELSE ReadOptions(r.s, options, Tail(keys))`,
+  `ExitCodeStop(s) == Assert(FALSE, "the program exits with code " \\o ToString(s.exitCode))`,
+  `ProgramEnd(r) == IF ~IsExiting(r.s) THEN r ELSE IF r.s.exitCode # 0 THEN ExitCodeStop(r.s) ELSE Ok(r.s, Undefined)`,
   `HostStop(name) == Assert(FALSE, "tla-ts can't run the host's " \\o UnitsText(name) \\o ", which JS.tla leaves out")`,
   `UnitsText(units) ==
   IF units = <<>> THEN "" ELSE (CHOOSE c \\in DOMAIN CharacterUnits : CharacterUnits[c] = Head(units)) \\o UnitsText(Tail(units))`,
@@ -567,10 +569,51 @@ const DEFINITIONS = [
       hrtime == StoppingProxy(hrtimeTarget.s, hrtimeTarget.v, N("process.hrtime"),
                               <<[trap |-> SV("get"), method |-> "hrtimeGet", data |-> Val(bigint)]>>)
       o == OrdinaryObjectCreate(hrtime.s, Intrinsic(s, "ObjectPrototype"))
-      withHrtime == CreateDataProperty(o.s, Val(o), SV("hrtime"), Val(hrtime))
-      load == HostMethod(withHrtime.s, N("getBuiltinModule"), 1, TRUE, N("getBuiltinModule"), "getBuiltinModule", Empty)
+      proxy == StoppingProxy(o.s, Val(o), N("process"), <<[trap |-> SV("get"), method |-> "processGet"]>>)
+      withHrtime == CreateDataProperty(proxy.s, Val(o), SV("hrtime"), Val(hrtime))
+      load == HostMethod(withHrtime.s, N("getBuiltinModule"), 1, TRUE, N("getBuiltinModule"), "getBuiltinModule", Val(proxy))
       made == CreateDataProperty(load.s, Val(o), SV("getBuiltinModule"), Val(load))
-  IN Ok(made.s, Val(o))`,
+      exit == HostMethod(made.s, N("exit"), 1, FALSE, N("process.exit"), "processExit", Empty)
+      withExit == CreateDataProperty(exit.s, Val(o), SV("exit"), Val(exit))
+  IN IF HostProcess("known") THEN ProcessFacts(withExit.s, Val(o), Val(proxy)) ELSE Ok(withExit.s, Val(proxy))`,
+  // The process that Node gives a program it runs where the check runs.
+  `ProcessFacts(s, o, proxy) ==
+  LET argv == CreateArrayFromList(s, <<Str(HostProcess("execPath")), Str(HostProcess("entry"))>>)
+      envTarget == OrdinaryObjectCreate(argv.s, Null)
+      env == StoppingProxy(envTarget.s, Val(envTarget), N("process.env"),
+                           <<[trap |-> SV("get"), method |-> "envGet"], [trap |-> SV("has"), method |-> "envHas"]>>)
+      versions == OrdinaryObjectCreate(env.s, Intrinsic(s, "ObjectPrototype"))
+      cwd == HostMethod(DefineReadOnly(versions.s, Val(versions), HostProcess("versions")), N("wrappedCwd"), 0, TRUE,
+                        N("process.cwd"), "processCwd", Empty)
+      stdout == HostStream(cwd.s, N("stdout"))
+      stderr == HostStream(stdout.s, N("stderr"))
+      d == DefineDataProperties(stderr.s, o,
+             <<<<N("argv"), Val(argv)>>, <<N("env"), Val(env)>>, <<N("platform"), Str(HostProcess("platform"))>>,
+               <<N("arch"), Str(HostProcess("arch"))>>, <<N("version"), Str(HostProcess("version"))>>,
+               <<N("versions"), Val(versions)>>, <<N("cwd"), Val(cwd)>>, <<N("execPath"), Str(HostProcess("execPath"))>>,
+               <<N("stdout"), Val(stdout)>>, <<N("stderr"), Val(stderr)>>, <<N("exitCode"), Undefined>>>>)
+  IN IF IsAbrupt(d) THEN d ELSE Ok(d.s, proxy)`,
+  `DefineReadOnly(s, o, pairs) ==
+  IF pairs = <<>> THEN s ELSE
+  DefineReadOnly(DefinePropertyOrThrow(s, o, Str(Head(pairs)[1]), DataDesc(Str(Head(pairs)[2]), FALSE, TRUE, TRUE)).s, o, Tail(pairs))`,
+  `HostStream(s, name) ==
+  LET target == OrdinaryObjectCreate(s, Null)
+  IN StoppingProxy(target.s, Val(target), N("process.") \\o name, <<[trap |-> SV("get"), method |-> "streamGet", data |-> name]>>)`,
+  `ProcessKeys ==
+  {SV("argv"), SV("env"), SV("platform"), SV("arch"), SV("version"), SV("versions"), SV("cwd"), SV("execPath"),
+   SV("stdout"), SV("stderr"), SV("exitCode")}`,
+  `VaryingProcessKeys ==
+  {SV("pid"), SV("ppid"), SV("uptime"), SV("memoryUsage"), SV("cpuUsage"), SV("threadCpuUsage"), SV("resourceUsage"),
+   SV("availableMemory"), SV("constrainedMemory")}`,
+  `RequireProcess(s) ==
+  LET own == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("process")) IN
+  IF own = Absent \\/ ~IsAccessorDescriptor(own) \\/ ~IsObject(own.get) \\/ O(s, own.get).class # "builtin"
+     \\/ O(s, own.get).slots.id # <<"Module", "hostGlobal">>
+  THEN HostStop(N("process")) ELSE Ok(s, O(s, own.get).slots.data)`,
+  `EnvironmentEntry(key) ==
+  LET env == HostProcess("env")
+      found == {i \\in DOMAIN env : env[i][1] = key.value}
+  IN IF found = {} THEN [isSet |-> FALSE] ELSE [isSet |-> TRUE, value |-> env[CHOOSE i \\in found : TRUE][2]]`,
   `AsyncHooksModule(s) ==
   IF 0 \\in DOMAIN s.required THEN Get(s, s.required[0].module, SV("exports")) ELSE
   LET run == HostMethod(s, N("runInAsyncScope"), 2, FALSE, N("AsyncResource"), "asyncRun", Empty)
@@ -625,6 +668,7 @@ const DEFINITIONS = [
   ELSE IF id \\in {SV("node:util"), SV("util")} THEN BuiltinModule(s, -1, N("util"), <<[trap |-> SV("get"), method |-> "utilGet"]>>, FALSE)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
   ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
+  ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
   ELSE IF ~IsString(id) THEN Assert(FALSE, "tla-ts can't require a module other than a file that a string names")
   ELSE IF id.value \\in ModuleNode(referrer).missing THEN RequireNotFound(s, referrer, id.value)
   ELSE IF id.value \\notin DOMAIN ModuleNode(referrer).targets
@@ -677,13 +721,15 @@ const STACK_DEFINITIONS = [
      IF IsAbrupt(i) THEN i ELSE Ok(i.s, Val(result))`,
   `CallObjectAt(s, f, this, args, site) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
     [] OTHER -> CallObject(s, f, this, args)`,
   `ConstructObjectAt(s, f, args, newTarget, site) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, site), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
@@ -1206,12 +1252,14 @@ const HOST_PATCHES = [
   },
   {
     name: "CallObject",
-    from: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
+    from: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
-    to: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
+    to: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
@@ -1219,13 +1267,15 @@ const HOST_PATCHES = [
   },
   {
     name: "ConstructObject",
-    from: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    from: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
     [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))`,
-    to: `  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+    to: `  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
@@ -1501,11 +1551,39 @@ const HOST_PATCHES = [
     [] m = "hostEvaluate" -> ModuleEvaluate(s, NumToSmallInt(Arg(args, 1).value))
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
-         IF Arg(args, 2) \\notin {SV("getBuiltinModule"), SV("hrtime")} THEN HostStop(N("process")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
+         IF Arg(args, 2) \\in {SV("getBuiltinModule"), SV("hrtime"), SV("exit")} \\/ (HostProcess("known") /\\ Arg(args, 2) \\in ProcessKeys)
+         THEN Get(s, Arg(args, 1), Arg(args, 2))
+         ELSE IF Arg(args, 2) \\in VaryingProcessKeys
+         THEN Assert(FALSE, "tla-ts can't read process." \\o UnitsText(Arg(args, 2).value) \\o ", whose value differs from run to run")
+         ELSE HostStop(N("process"))
+    [] m = "processExit" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
+             code == Arg(Val(list), 1)
+         IN IF IsAbrupt(list) THEN list
+            ELSE IF code \\in {Undefined, Null} THEN Exited([list.s EXCEPT !.exitCode = 0])
+            ELSE IF ~IsNumber(code) \\/ \\A i \\in 0..255 : code # IntV(i) THEN HostStop(N("process.exit"))
+            ELSE Exited([list.s EXCEPT !.exitCode = CHOOSE i \\in 0..255 : code = IntV(i)])
     [] m = "getBuiltinModule" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
+         ELSE IF Arg(Val(list), 1) \\in {SV("node:process"), SV("process")} THEN Ok(list.s, data)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:stop")
+         THEN Assert(FALSE, "tla-ts can't run a function of Node's built-in module on an argument that Node rejects, as it formats the error with util.inspect")
          ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
+    [] m \\in {"envGet", "envHas"} ->
+         IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
+         LET entry == EnvironmentEntry(Arg(args, 2)) IN
+         IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE
+         LET inherited == HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2)) IN
+         IF Val(inherited) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
+    [] m = "streamGet" ->
+         LET stream == IF data = N("stdout") THEN HostProcess("stdout") ELSE HostProcess("stderr") IN
+         CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined)
+           [] Arg(args, 2) \\in {SV("columns"), SV("rows")} /\\ ~stream.isTTY -> Ok(s, Undefined)
+           [] Arg(args, 2) = SV("columns") /\\ stream.columns >= 0 -> Ok(s, IntV(stream.columns))
+           [] Arg(args, 2) = SV("rows") /\\ stream.rows >= 0 -> Ok(s, IntV(stream.rows))
+           [] OTHER -> HostStop(N("process.") \\o data)
+    [] m = "processCwd" -> Ok(s, Str(HostProcess("cwd")))
     [] m = "asyncHooksGet" ->
          IF Arg(args, 2) \\notin {SV("AsyncResource"), SV("AsyncLocalStorage")} THEN HostStop(N("async_hooks")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "asyncLocalStorageConstruct" ->

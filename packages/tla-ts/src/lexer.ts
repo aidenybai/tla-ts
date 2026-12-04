@@ -625,8 +625,10 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     if (code === CODE_DASH && source.startsWith("----", index)) {
       const length = skipWhile(source, index, (next) => next === "-") - index;
       const keyword = skipWhile(source, index + length, (next) => next === " ");
-      lexer.pushToken("Separator", "----", length);
-      if (!source.startsWith("MODULE", keyword)) continue;
+      const isHeader = source.startsWith("MODULE", keyword);
+      const image = source.slice(index, isHeader ? keyword + 6 : index + length);
+      lexer.pushToken("Separator", "----", length, image === "----" ? undefined : image);
+      if (!isHeader) continue;
       // SANY and tlapm lex a module header through MODULE, so a name may follow it without a space.
       moduleDepth++;
       lexer.advanceOver(keyword - lexer.index);
@@ -635,7 +637,12 @@ export const tokenize = (source: string, isTlapm = false): Token[] => {
     }
     if (code === CODE_EQUALS && source.startsWith("====", index)) {
       const length = skipWhile(source, index, (next) => next === "=") - index;
-      lexer.pushToken("ModuleEnd", "====", length);
+      lexer.pushToken(
+        "ModuleEnd",
+        "====",
+        length,
+        length === 4 ? undefined : source.slice(index, index + length),
+      );
       moduleDepth--;
       if (moduleDepth <= 0) break;
       continue;

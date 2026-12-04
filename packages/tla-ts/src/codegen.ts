@@ -73,6 +73,8 @@ import {
   createWrittenRecord,
   getCardinality,
   getFunctionDomain,
+  getLazySubsetAt,
+  getLazySubsetCount,
   getRecordShape,
   isElementOf,
   isBeyondSetBound,
@@ -187,6 +189,8 @@ const createGeneratedHelpers = () => ({
   writtenRecord: createWrittenRecord,
   equal: isEqualLikeTlc,
   enumerate: getQuantifierElements,
+  lazySubsetCount: getLazySubsetCount,
+  lazySubsetAt: getLazySubsetAt,
   choiceElements: getChoiceElements,
   noChoice: (expression: Expression & { kind: "Choose" }): never => {
     throw createNoChoiceError(expression);
@@ -331,8 +335,9 @@ const generateHelper = (
 const generateLoop = (generator: Generator, list: string, element: string, code: string) => {
   const position = createLocal(generator);
   const low = createLocal(generator);
+  const subsets = createLocal(generator);
   const size = createLocal(generator);
-  return `for (let ${position} = 0, ${low} = ${list}.low, ${size} = ${low} === undefined ? ${list}.length : ${list}.high - ${low} + 1; ${position} < ${size}; ${position}++) { const ${element} = ${low} === undefined ? ${list}[${position}] : ${low} + ${position}; ${code} }`;
+  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${code} }`;
 };
 
 const generateQuantifier = (

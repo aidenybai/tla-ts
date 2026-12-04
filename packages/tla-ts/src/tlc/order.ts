@@ -257,7 +257,12 @@ class TokenList {
 
 const listTokens = (tokens: Token[]) => {
   const kinds = new Uint8Array(tokens.length);
-  const texts = tokens.map((token) => token.text);
+  // SANY interns a module's header through MODULE, and each line of dashes or equal signs, as written.
+  const texts = tokens.map((token) =>
+    token.kind === "Separator" || token.kind === "ModuleEnd"
+      ? (token.spelling ?? token.text)
+      : token.text,
+  );
   const lines = new Int32Array(tokens.length);
   const columns = new Int32Array(tokens.length);
   for (let index = 0; index < tokens.length; index++) {

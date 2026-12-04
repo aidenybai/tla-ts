@@ -386,10 +386,10 @@ CaseClauseThen(ctx, rest, v, r) ==
 
 \* The try statement (§14.15).
 TryBlockThen(ctx, n, r) ==
-  IF Has(n.Catch) /\ r.c.type = "throw" THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
+  IF Has(n.Catch) /\ r.c.type = "throw" /\ ~IsExiting(r.s) THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
   ELSE TryCatchThen(ctx, n, r)
 TryCatchThen(ctx, n, r) ==
-  IF ~Has(n.Finally) THEN UpdateEmptyThen(Undefined, r)
+  IF ~Has(n.Finally) \/ IsExiting(r.s) THEN UpdateEmptyThen(Undefined, r)
   ELSE TryFinallyThen(r.c, EvaluateBlock(r.s, ctx, n.Finally.StatementList))
 TryFinallyThen(c, r) == IF IsAbrupt(r) THEN UpdateEmptyThen(Undefined, r) ELSE Abrupt(r.s, UpdateEmpty(c, Undefined))
 
