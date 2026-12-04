@@ -399,7 +399,7 @@ const getNativeOutcome = (kind: CheckKind, name: string) => {
 const LOCAL_NAMES = new Set(
   (
     "listHead listRest listValues keyOrder choiceList converted constructed before s0 ka va ts " +
-    "a e f g i j k m n r s t v x"
+    "a c e f g i j k m n r s t v x"
   ).split(" "),
 );
 
@@ -782,10 +782,16 @@ export const planModel = (
     for (const part of path) entries.add(part);
     const called = parts.length === 0 ? state : `e${parts.length}.s`;
     const args = `<<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>`;
-    return `${parts.map((part, index) => `e${index + 1} == ${part}(${index === 0 ? state : `e${index}.s`}, x.constructed.${constructed?.name}[${index + 1}])\n      `).join("")}r == ${
+    const runner = constructor?.runner;
+    for (const part of runner ?? []) entries.add(part);
+    const call =
       path.length === 1 && constructor?.isNew !== true
         ? `ModelCall(${called}, ${getUnits(path[0])}, ${args})`
-        : `PathCall(${called}, <<${path.map(getUnits).join(", ")}>>, ${constructor?.isNew === true ? "TRUE" : "FALSE"}, ${args})`
+        : `PathCall(${called}, <<${path.map(getUnits).join(", ")}>>, ${constructor?.isNew === true ? "TRUE" : "FALSE"}, ${args})`;
+    return `${parts.map((part, index) => `e${index + 1} == ${part}(${index === 0 ? state : `e${index}.s`}, x.constructed.${constructed?.name}[${index + 1}])\n      `).join("")}${
+      runner === undefined
+        ? `r == ${call}`
+        : `c == ${call}\n      r == IF IsAbrupt(c) THEN c ELSE PathCall(c.s, <<${runner.map(getUnits).join(", ")}>>, FALSE, <<Val(c)>>)`
     }`;
   };
   const filterConstructed = (expression: Expression): Expression =>

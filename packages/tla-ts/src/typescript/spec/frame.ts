@@ -64,6 +64,7 @@ interface Constructor {
   parameters: { name: string; type: ts.Type; node: ts.TypeNode | undefined; isRest: boolean }[];
   returned: ts.Type;
   typeParameters: readonly ts.Type[];
+  runner: readonly string[] | undefined;
 }
 
 interface WrittenMember {
@@ -1025,6 +1026,7 @@ export const frameModel = (
       }),
       returned: signature.getReturnType(),
       typeParameters: signature.getTypeParameters() ?? [],
+      runner: undefined,
     });
     const constructSignatures = type.getConstructSignatures();
     return [
@@ -1058,6 +1060,7 @@ export const frameModel = (
                 })),
                 returned,
                 typeParameters: signature?.getTypeParameters() ?? [],
+                runner: undefined,
               },
             ];
       }),
@@ -1100,7 +1103,37 @@ export const frameModel = (
         ...members,
       ];
     });
-    return [own, ...imported];
+    const groups = [own, ...imported];
+    const runners = groups.flat().filter((constructor) => {
+      const parameter = constructor.parameters.at(0);
+      return (
+        !constructor.isNew &&
+        constructor.parameters.length === 1 &&
+        parameter !== undefined &&
+        !parameter.isRest &&
+        constructor.typeParameters.includes(constructor.returned) &&
+        getTypeArguments(parameter.type).at(0) === constructor.returned
+      );
+    });
+    const getRun = (constructor: Constructor): Constructor[] => {
+      const given = getTypeArguments(constructor.returned);
+      const runner = runners.find((candidate) => {
+        const taken = candidate.parameters[0].type;
+        return (
+          getTarget(taken) === getTarget(constructor.returned) &&
+          getTypeArguments(taken).length === given.length &&
+          getTypeArguments(taken).every(
+            (argument, position) =>
+              candidate.typeParameters.includes(argument) ||
+              checker.isTypeAssignableTo(given[position], argument),
+          )
+        );
+      });
+      return runner === undefined || given.length === 0
+        ? []
+        : [{ ...constructor, returned: given[0], runner: runner.path }];
+    };
+    return groups.map((group) => [...group, ...group.flatMap(getRun)]);
   };
   const getPosition = (symbol: ts.Symbol) => {
     const declaration = (
@@ -1149,12 +1182,14 @@ export const frameModel = (
   const substitutions = new Map<ts.Type, ts.Type>();
   const constructors = new Map<string, Constructor>();
   const getField = (constructor: Constructor) => {
-    const base = `${constructor.isNew ? "new_" : ""}${constructor.path.join("_")}`;
+    const base = `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
     const getFree = (count: number): string => {
       const field = count === 0 ? base : `${base}_${count}`;
       const known = constructors.get(field);
       return known === undefined ||
-        (known.isNew === constructor.isNew && known.path.join(".") === constructor.path.join("."))
+        (known.isNew === constructor.isNew &&
+          known.path.join(".") === constructor.path.join(".") &&
+          known.runner?.join(".") === constructor.runner?.join("."))
         ? field
         : getFree(count + 1);
     };
@@ -1212,8 +1247,10 @@ export const frameModel = (
       [],
     );
     if (parts.length === 0) return undefined;
-    const getLabel = (constructor: Constructor) =>
-      `${constructor.isNew ? "new " : ""}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
+    const getLabel = (constructor: Constructor) => {
+      const call = `${constructor.isNew ? "new " : ""}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
+      return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
+    };
     assumed.add(
       `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
     );

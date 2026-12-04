@@ -52,6 +52,43 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("builds a parameter's values by passing what a constructor returns through a function that unwraps it", () => {
+    const BOX =
+      "export interface Box<A> {\n  readonly value: A;\n}\nexport const of = <A,>(value: A): Box<A> => ({ value });\nexport const run = <A,>(box: Box<A>): A => box.value;\n";
+    const getModel = (bound: number) =>
+      `import * as Box from "./box.ts";\nexport interface Counter {\n  count: number;\n  bump(): void;\n}\nexport const makeCounter = (start: 0 | 1): Box.Box<Counter> =>\n  Box.of({ count: start, bump() {} });\nlet total = 0;\nexport const set = (counter: Counter) => {\n  total = counter.count;\n};\nexport const isSmall = () => total < ${bound};\n`;
+    const getRun = (bound: number) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), BOX);
+      writeFileSync(join(directory, "counter.ts"), getModel(bound));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const Box = await import(${JSON.stringify(pathToFileURL(join(directory, "box.ts")).href)});\nconst model = await import(${JSON.stringify(pathToFileURL(join(directory, "counter.ts")).href)});\nconsole.log([0, 1].some((start) => (model.set(Box.run(model.makeCounter(start))), !model.isSmall())));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout.trim();
+      return { node, cli: runCli(directory, ["counter.ts"]) };
+    };
+
+    it("agrees with Node", () => {
+      const result = getRun(2);
+      expect(result.node).toBe("false");
+      expect(result.cli.stdout).toContain(
+        "tla-ts calls set with Counter := Box.run(makeCounter(start))\n",
+      );
+      expect(result.cli.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const result = getRun(1);
+      expect(result.node).toBe("true");
+      expect(result.cli.stdout).toContain("Error: Invariant isSmall is violated.");
+    });
+  });
+
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
       `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): unknown;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = (value: PromiseLike<number>) => value !== null;\n`;
