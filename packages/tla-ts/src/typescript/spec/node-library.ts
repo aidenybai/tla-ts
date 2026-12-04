@@ -16,18 +16,6 @@ const PROCESS_EXPORTS = [
   "versions",
 ];
 
-const CHARACTER_CODES = new Map([
-  ["CHAR_UPPERCASE_A", 65],
-  ["CHAR_LOWERCASE_A", 97],
-  ["CHAR_UPPERCASE_Z", 90],
-  ["CHAR_LOWERCASE_Z", 122],
-  ["CHAR_DOT", 46],
-  ["CHAR_FORWARD_SLASH", 47],
-  ["CHAR_BACKWARD_SLASH", 92],
-  ["CHAR_COLON", 58],
-  ["CHAR_QUESTION_MARK", 63],
-]);
-
 const PRIMORDIAL_OWNERS = [
   "Array",
   "Boolean",
@@ -98,125 +86,145 @@ const getNodeSource = (id: string, system: ProgramSystem) => {
 };
 
 const VALIDATORS = `{
-    validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
-    validateFunction: (value) => { if (typeof value !== "function") stop(); },
-    validateString: (value) => { if (typeof value !== "string") stop(); },
-    validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
-    validateNumber: (value, name, min = undefined, max) => {
-      if (typeof value !== "number") stop();
-      if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
-    },
-    validateInteger: (value, name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) => {
-      if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) stop();
-    },
-    validateAbortSignal: (signal) => {
-      if (signal !== undefined && (signal === null || typeof signal !== "object" || !("aborted" in signal))) stop();
-    },
-  }`;
+  validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
+  validateFunction: (value) => { if (typeof value !== "function") stop(); },
+  validateString: (value) => { if (typeof value !== "string") stop(); },
+  validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
+  validateNumber: (value, name, min = undefined, max) => {
+    if (typeof value !== "number") stop();
+    if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
+  },
+  validateInteger: (value, name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) => {
+    if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) stop();
+  },
+  validateAbortSignal: (signal) => {
+    if (signal !== undefined && (signal === null || typeof signal !== "object" || !("aborted" in signal))) stop();
+  },
+}`;
 
-// Node's own lib/<id>.js, which runs on the primordials and the internal modules it requires.
-const getLibraryFacade = (id: string, source: string, internal: string) => {
+const STUBS = new Map([
+  ["internal/validators", VALIDATORS],
+  [
+    "internal/util",
+    `{
+  isWindows: false,
+  getLazy: () => stop,
+  kEmptyObject: Object.freeze({ __proto__: null }),
+  spliceOne: (list, index) => {
+    for (; index + 1 < list.length; index++) list[index] = list[index + 1];
+    list.pop();
+  },
+}`,
+  ],
+  ["internal/util/inspect", "{ inspect: stop, identicalSequenceRange: stop }"],
+  [
+    "internal/errors",
+    `{
+  AbortError: leave,
+  codes: { ERR_INVALID_ARG_TYPE: stop, ERR_UNHANDLED_ERROR: stop },
+  genericNodeError: stop,
+  kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
+}`,
+  ],
+  ["internal/events/abort_listener", "{ addAbortListener: leave }"],
+  [
+    "internal/event_target",
+    `{
+  isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
+  kEvents: Symbol("kEvents"),
+  kResistStopPropagation: Symbol("kResistStopPropagation"),
+}`,
+  ],
+  [
+    "async_hooks",
+    `{
+  AsyncResource: class AsyncResource {
+    constructor() {
+      leave();
+    }
+  },
+}`,
+  ],
+]);
+
+const SOURCES = new Set(["internal/constants"]);
+
+const PUBLIC_SOURCES = new Set(["path", "events"]);
+
+const INTERNAL = "node:tla-ts/";
+
+interface NodeFacade {
+  kind: "commonjs" | "module";
+  names: string[];
+  isComplete: boolean;
+  text: string;
+}
+
+const HELPERS = `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function leave() { process.getBuiltinModule("tla-ts:leave"); }`;
+
+const getRequired = (name: string) =>
+  STUBS.has(name) || SOURCES.has(name)
+    ? `${INTERNAL}${name}`
+    : PUBLIC_SOURCES.has(name)
+      ? `node:${name}`
+      : undefined;
+
+// Node's own lib/<id>.js, which runs on the primordials and the modules it requires.
+const getSourceText = (id: string, system: ProgramSystem) => {
+  const source = getNodeSource(id, system);
+  if (source === undefined) return undefined;
   const primordials = getDestructured(source, "primordials").map(getPrimordial);
   if (primordials.some((primordial) => primordial === undefined)) return undefined;
-  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
-  return {
-    kind: "commonjs" as const,
-    names,
-    isComplete: true,
-    text: `"use strict";
-const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
-function stop() { process.getBuiltinModule("tla-ts:stop"); }
-function leave() { process.getBuiltinModule("tla-ts:leave"); }
+  const modules = [
+    ...new Set([...source.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1])),
+  ].flatMap((name) => {
+    const target = getRequired(name);
+    return target === undefined
+      ? []
+      : [`${JSON.stringify(name)}: () => require(${JSON.stringify(target)})`];
+  });
+  return `"use strict";
+${HELPERS}
 const primordials = { ${primordials.join(", ")} };
-const internal = {
-${internal}
-};
-module.exports = ((require, module) => {
+const modules = { ${modules.join(", ")} };
+((require) => {
 ${source}
-return module.exports;
-})((name) => (Object.hasOwn(internal, name) ? internal[name] : leave()), { exports: {} });
-0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});
-`,
-  };
+})((name) => (Object.hasOwn(modules, name) ? modules[name]() : leave()));
+`;
 };
 
-const getPathFacade = (system: ProgramSystem) => {
-  const source = getNodeSource("path", system);
-  if (source === undefined) return undefined;
-  const constants = getDestructured(source, "require\\('internal/constants'\\)");
-  const requires = [...source.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
-  if (
-    constants.some((name) => !CHARACTER_CODES.has(name)) ||
-    requires.some(
-      (name) =>
-        ![
-          "internal/constants",
-          "internal/validators",
-          "internal/util",
-          "internal/fs/glob",
-        ].includes(name),
-    )
-  ) {
-    return undefined;
-  }
-  return getLibraryFacade(
-    "path",
-    source,
-    `  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
-  "internal/validators": ${VALIDATORS},
-  "internal/util": { isWindows: false, getLazy: () => stop },`,
-  );
+export const getInternalFacade = (path: string, system: ProgramSystem) => {
+  const id = path.slice(INTERNAL.length);
+  const stub = STUBS.get(id);
+  const text =
+    !path.startsWith(INTERNAL) || !system.isHost
+      ? undefined
+      : stub !== undefined
+        ? `"use strict";
+${HELPERS}
+module.exports = new Proxy(${stub}, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });
+`
+        : SOURCES.has(id)
+          ? getSourceText(id, system)
+          : undefined;
+  return text === undefined ? undefined : { kind: "commonjs" as const, text };
 };
 
-const EVENTS_INTERNALS = `  "internal/util": {
-    kEmptyObject: Object.freeze({ __proto__: null }),
-    spliceOne: (list, index) => {
-      for (; index + 1 < list.length; index++) list[index] = list[index + 1];
-      list.pop();
-    },
-  },
-  "internal/util/inspect": { inspect: stop, identicalSequenceRange: stop },
-  "internal/errors": {
-    AbortError: leave,
-    codes: { ERR_INVALID_ARG_TYPE: stop, ERR_UNHANDLED_ERROR: stop },
-    genericNodeError: stop,
-    kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
-  },
-  "internal/validators": ${VALIDATORS},
-  "internal/events/abort_listener": { addAbortListener: leave },
-  "internal/event_target": {
-    isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
-    kEvents: Symbol("kEvents"),
-    kResistStopPropagation: Symbol("kResistStopPropagation"),
-  },
-  async_hooks: {
-    AsyncResource: class AsyncResource {
-      constructor() {
-        leave();
-      }
-    },
-  },`;
+export const isInternalSpecifier = (text: string) => text.startsWith(INTERNAL);
 
-const EVENTS_REQUIRES = [
-  "internal/util",
-  "internal/util/inspect",
-  "internal/errors",
-  "internal/validators",
-  "internal/events/abort_listener",
-  "internal/event_target",
-  "internal/fixed_queue",
-  "internal/events/symbols",
-  "async_hooks",
-];
-
-const getEventsFacade = (system: ProgramSystem) => {
-  const source = getNodeSource("events", system);
-  return source === undefined ||
-    [...source.matchAll(/require\('([^']+)'\)/g)].some(
-      (match) => !EVENTS_REQUIRES.includes(match[1]),
-    )
+const getPublicSource = (id: string) => (system: ProgramSystem) => {
+  const text = getSourceText(id, system);
+  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
+  return text === undefined
     ? undefined
-    : getLibraryFacade("events", source, EVENTS_INTERNALS);
+    : {
+        kind: "commonjs" as const,
+        names,
+        isComplete: true,
+        text: `${text}0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});\n`,
+      };
 };
 
 // The module that stands for a built-in module of Node that a program loads, by the module's name.
@@ -290,9 +298,8 @@ module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}
   };
 };
 
-export const LIBRARIES = new Map([
-  ["node:path", getPathFacade],
-  ["node:events", getEventsFacade],
+export const LIBRARIES = new Map<string, (system: ProgramSystem) => NodeFacade | undefined>([
+  ...[...PUBLIC_SOURCES].map((id) => [`node:${id}`, getPublicSource(id)] as const),
   ...[
     "fs",
     "fs/promises",

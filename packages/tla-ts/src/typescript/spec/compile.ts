@@ -79,7 +79,12 @@ import {
 } from "./specialize";
 import { stripTypes } from "./strip-types";
 import { getHostIntl } from "./intl";
-import { getBuiltinFacade, LIBRARIES } from "./node-library";
+import {
+  getBuiltinFacade,
+  getInternalFacade,
+  isInternalSpecifier,
+  LIBRARIES,
+} from "./node-library";
 import { suspendDefinitions } from "./suspend";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
@@ -1070,7 +1075,9 @@ const loadFiles = (
   const facades = new Map<string, string>();
   const prepare = (path: string) => {
     const original = facades.get(path);
-    const builtin = path.startsWith("node:") ? getBuiltinFacade(path, system) : undefined;
+    const builtin = path.startsWith("node:")
+      ? (getBuiltinFacade(path, system) ?? getInternalFacade(path, system))
+      : undefined;
     const text =
       builtin !== undefined
         ? builtin.text
@@ -1202,6 +1209,14 @@ const loadFiles = (
               : kind === "module")
               ? getBuiltinSpecifier(literal, system)
               : undefined;
+          const internal =
+            isFacade && literal !== undefined && isInternalSpecifier(literal.text)
+              ? literal.text
+              : undefined;
+          if (internal !== undefined) {
+            if (!numbers.has(internal)) numbers.set(internal, numbers.size + 1);
+            return [[specifierEntry[0], numbers.get(internal) ?? 0] as const];
+          }
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
             return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
