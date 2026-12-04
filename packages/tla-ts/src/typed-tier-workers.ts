@@ -80,7 +80,8 @@ export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
     },
     send: (worker, chunk) => {
       pending[worker]++;
-      workers[worker].worker.postMessage(chunk, [chunk.bytes.buffer]);
+      // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
+      workers[worker].worker.postMessage(chunk);
     },
     getPending: (worker) => pending[worker],
     receive: (first, onWait) => {

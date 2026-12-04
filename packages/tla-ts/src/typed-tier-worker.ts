@@ -14,7 +14,8 @@ const serve = (data: TypedWorkerData) => {
     }
     if (expand === undefined) return;
     const result = expand(message);
-    data.port.postMessage(result, [result.records.buffer, result.bytes.buffer]);
+    // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
+    data.port.postMessage(result);
     Atomics.add(data.control, 0, 1);
     Atomics.notify(data.control, 0);
   });
