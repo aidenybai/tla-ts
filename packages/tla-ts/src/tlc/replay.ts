@@ -1457,7 +1457,7 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
   actions: Action[],
   state: Value[],
   environment: Environment,
-  onState: (state: Value[], action: Action) => void,
+  onState: (state: Value[], action: Action, node: number) => void,
 ) => {
   if (actions.some((action) => LITERAL_KINDS.has(action.expression.kind))) return;
   const coverage = environment.coverage;
@@ -1466,7 +1466,8 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
     const node = action.node ?? -1;
     walkSuccessors(action, node, state, environment, (next) => successors.push(next));
     if (coverage && node !== -1) coverage.primary[node] += successors.length;
-    for (let index = 0; index < successors.length; index++) onState(successors[index], action);
+    for (let index = 0; index < successors.length; index++)
+      onState(successors[index], action, node);
   }
 };
 

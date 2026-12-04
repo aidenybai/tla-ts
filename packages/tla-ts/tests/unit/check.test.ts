@@ -6533,6 +6533,24 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it("counts the initial states a constraint keeps again when TLC reruns an initial state that fails to evaluate it, as Tool#isInModel does", async () => {
+    expect(
+      await getCoverageCounts(
+        'Init == x \\in {1, 0, 2}\nNext == x\' = x\nCon == x # 2 \\/ x + "a" = 2',
+        "INIT Init\nNEXT Next\nCONSTRAINT Con",
+      ),
+    ).toEqual(["6:6 6 2", "0:0 0", "4:4 6 6 2"]);
+  });
+
+  it("counts a new state of an action again when TLC reruns the expansion whose invariant fails to evaluate, as ModelChecker#isSeenState does", async () => {
+    expect(
+      await getCoverageCounts(
+        "Init == x = 0\nPut(v) == x < 2 /\\ x' = x + 1 + 10 * v\nNext == \\E v \\in {0, 1} : Put(v)\nInv == x # 2 \\/ <<x>>[2] = 0",
+        "INIT Init\nNEXT Next\nINVARIANT Inv",
+      ),
+    ).toEqual(["2:2 2", "4:7 6 7 6 7", "5 5 1"]);
+  });
+
   it.each([
     [
       "as TLC prints the trace",
