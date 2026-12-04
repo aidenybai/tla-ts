@@ -44,7 +44,7 @@ const createWorker = (mode: Mode) => {
     counts.fallbacks.clear();
     counts.crossings.clear();
     try {
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true);
+      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, undefined, true, undefined, undefined, true);
       const result = await loaded.check({ ...compiled, workers: 1, onPrint: () => {} });
       parentPort.postMessage({
         id: spec.id,
