@@ -59,6 +59,16 @@ describe("graphs", () => {
     expect(decoded[1].buffer).toBe(decoded[0].buffer);
   });
 
+  it("read back long typed arrays from raw bytes that start anywhere in a buffer", () => {
+    const long = Int32Array.from({ length: 5000 }, (_value, index) => index * 7919 - 2 ** 30);
+    const graph = [long, Uint8Array.from({ length: 1999 }, (_value, index) => index % 256)];
+    const encoded = encodeGraph(graph);
+    const raw = Buffer.from(String(encoded.bytes), "base64");
+    const held = new Uint8Array(raw.length + 1);
+    held.set(raw, 1);
+    expect(decodeGraph({ ...encoded, bytes: held.subarray(1) })).toStrictEqual(graph);
+  });
+
   it("read back a deferred value as its property is first read, sharing what the rest holds", () => {
     const shared = { line: 1 };
     const inner = { shared, list: [shared] };

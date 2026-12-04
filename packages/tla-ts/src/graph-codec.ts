@@ -43,7 +43,7 @@ export interface EncodedGraph {
     poolIds: number[],
   ];
   stream: string;
-  bytes?: string;
+  bytes?: string | Uint8Array;
 }
 
 type IsDeferred = (holder: object, key: string) => boolean;
@@ -343,10 +343,12 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
     "fromBase64",
   );
   const getBytes = () => {
-    const text = encoded.bytes ?? "";
+    const given = encoded.bytes ?? "";
     bytes ??= (
-      fromBase64?.call(Uint8Array, text) ??
-      Uint8Array.from(atob(text), (character) => character.charCodeAt(0))
+      typeof given !== "string"
+        ? given.slice()
+        : (fromBase64?.call(Uint8Array, given) ??
+          Uint8Array.from(atob(given), (character) => character.charCodeAt(0)))
     ).buffer;
     return bytes;
   };
