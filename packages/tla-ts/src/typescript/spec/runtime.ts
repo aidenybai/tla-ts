@@ -557,6 +557,19 @@ const DEFINITIONS = [
   `IsHostView(s, receiver, target) ==
   IsObject(receiver) /\\ O(s, receiver).class = "proxy" /\\ O(s, receiver).slots.target = target`,
   `IsHostCode(s, o) == O(s, o).class = "builtin" /\\ O(s, o).slots.id[1] = "Module"`,
+  `TypeCode(s, v) ==
+  IF ~IsObject(v) THEN 0 ELSE
+  LET o == O(s, v) IN
+  CASE o.class = "function" -> CASE o.slots.kind = "async" -> 11 [] o.slots.kind = "generator" -> 12
+                                 [] o.slots.kind = "asyncGenerator" -> 13 [] OTHER -> 10
+    [] o.class = "arrayBuffer" -> IF o.slots.shared THEN 36 ELSE 35
+    [] o.class = "map" -> 20 [] o.class = "set" -> 21 [] o.class = "weakMap" -> 22 [] o.class = "weakSet" -> 23
+    [] o.class = "mapIterator" -> 24 [] o.class = "setIterator" -> 25 [] o.class = "date" -> 26
+    [] o.class = "regexp" -> 27 [] o.class = "promise" -> 28 [] o.class = "proxy" -> 29 [] o.class = "error" -> 30
+    [] o.class = "arguments" \\/ (o.class = "ordinary" /\\ "argumentsData" \\in DOMAIN o.slots) -> 31 [] o.class = "namespace" -> 32 [] o.class = "generator" -> 33
+    [] o.class = "asyncGenerator" -> 34 [] o.class = "number" -> 37 [] o.class = "string" -> 38
+    [] o.class = "boolean" -> 39 [] o.class = "symbol" -> 40 [] o.class = "bigint" -> 41
+    [] OTHER -> 1`,
   `HostFunction(s, name) ==
   LET stop == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 0, <<>>, FALSE, name, s.realmId))
   IN ProxyCreate(stop.s, stop.v, s.hostHandler)`,
@@ -1557,6 +1570,7 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 14, Len(Arg(Val(list), 1).value))))
          ELSE IF IsString(Arg(Val(list), 1)) /\\ Len(Arg(Val(list), 1).value) > 17 /\\ SubSeq(Arg(Val(list), 1).value, 1, 17) = N("tla-ts:unmodeled:")
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:type") THEN Ok(list.s, IntV(TypeCode(list.s, Arg(Val(list), 2))))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)

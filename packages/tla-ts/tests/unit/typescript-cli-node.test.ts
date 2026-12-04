@@ -331,6 +331,46 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own util/types module, on the internal slots of each value", () => {
+    const FACTS = `[
+  types.isDate(new Date()), types.isDate({}), types.isRegExp(/x/), types.isRegExp(RegExp.prototype),
+  types.isMap(new Map()), types.isMap(new Proxy(new Map(), {})), types.isProxy(new Proxy({}, {})),
+  types.isSet(new Set()), types.isWeakMap(new WeakMap()), types.isWeakSet(new WeakSet()),
+  types.isPromise(Promise.resolve()), types.isPromise({ then() {} }), types.isNativeError(new (class extends Error {})()),
+  types.isNativeError(Object.create(Error.prototype)), types.isAsyncFunction(async () => {}),
+  types.isAsyncFunction(async function* () {}), types.isGeneratorFunction(function* () {}),
+  types.isGeneratorObject((function* () {})()), types.isArgumentsObject((function () { return arguments; })()),
+  types.isArgumentsObject([]), types.isBoxedPrimitive(Object(1n)), types.isNumberObject(Object(1)),
+  types.isStringObject(new String("")), types.isSymbolObject(Object(Symbol())), types.isBooleanObject(new Boolean()),
+  types.isArrayBuffer(new ArrayBuffer(1)), types.isAnyArrayBuffer(new ArrayBuffer(1)), types.isUint8Array(new Uint8Array(1)),
+  types.isTypedArray([]), types.isDataView(new DataView(new ArrayBuffer(1))), types.isMapIterator(new Map().keys()),
+  types.isSetIterator(new Set().values()), types.isExternal({}), Object.keys(types).join(), JSON.stringify(types.isDate.name),
+  types.isDate.length, typeof types.isDate.prototype, String(types.isDate), types.isUint8Array.name,
+].join("|")`;
+    const getModule = (check: string) =>
+      `import types from "node:util/types";\nimport * as named from "util/types";\nconst facts = ${FACTS} + "|" + types.isModuleNamespaceObject(named) + "|" + (types === named.default);\n${check}\n`;
+    const getScript = (check: string) =>
+      `const types = require("util/types");\nif (types !== require("node:util/types")) throw new Error("types");\nconst facts = ${FACTS};\n${check}\n`;
+
+    describe.each([
+      ["an ES module's import", "types.mjs", getModule],
+      ["a CommonJS module's require", "types.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];

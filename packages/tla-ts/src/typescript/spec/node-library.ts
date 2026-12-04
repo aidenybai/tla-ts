@@ -298,9 +298,61 @@ const STUBS = new Map([
   ],
 ]);
 
-const SOURCES = new Set(["internal/constants", "internal/querystring", "internal/url"]);
+const SOURCES = new Set([
+  "internal/constants",
+  "internal/querystring",
+  "internal/url",
+  "internal/util/types",
+]);
 
-const BODIES = new Map([["binding/url", URL_BINDING]]);
+const TYPE_CHECKS = new Map([
+  ["isExternal", "false"],
+  ["isDate", "code === 26"],
+  ["isArgumentsObject", "code === 31"],
+  ["isBigIntObject", "code === 41"],
+  ["isBooleanObject", "code === 39"],
+  ["isNumberObject", "code === 37"],
+  ["isStringObject", "code === 38"],
+  ["isSymbolObject", "code === 40"],
+  ["isNativeError", "code === 30"],
+  ["isRegExp", "code === 27"],
+  ["isAsyncFunction", "code === 11 || code === 13"],
+  ["isGeneratorFunction", "code === 12 || code === 13"],
+  ["isGeneratorObject", "code === 33 || code === 34"],
+  ["isPromise", "code === 28"],
+  ["isMap", "code === 20"],
+  ["isSet", "code === 21"],
+  ["isMapIterator", "code === 24"],
+  ["isSetIterator", "code === 25"],
+  ["isWeakMap", "code === 22"],
+  ["isWeakSet", "code === 23"],
+  ["isArrayBuffer", "code === 35"],
+  ["isSharedArrayBuffer", "code === 36"],
+  ["isProxy", "code === 29"],
+  ["isModuleNamespaceObject", "code === 32"],
+  ["isAnyArrayBuffer", "code === 35 || code === 36"],
+  ["isBoxedPrimitive", "code >= 37 && code <= 41"],
+]);
+
+const getTypesBinding = () => {
+  const keys = Object.keys(
+    Object(Reflect.get(Object(process.getBuiltinModule("node:util")), "types")),
+  );
+  const checks = keys.slice(0, keys.indexOf("isArrayBufferView"));
+  return `const native = (check) => {
+  const bound = Function.prototype.bind.call(check, undefined);
+  Reflect.defineProperty(bound, "name", { value: "" });
+  return bound;
+};
+const getCode = (value) => process.getBuiltinModule("tla-ts:type", value);
+module.exports = { ${checks.map((name) => `${name}: native((...values) => { const code = getCode(values[0]); return ${TYPE_CHECKS.get(name) ?? "leave()"}; })`).join(", ")} };
+`;
+};
+
+const BODIES = new Map([
+  ["binding/url", () => URL_BINDING],
+  ["binding/types", getTypesBinding],
+]);
 
 const SETUPS = new Map([["internal/url", "module.exports.installObjectURLMethods();\n"]]);
 
@@ -311,6 +363,7 @@ const PUBLIC_SOURCES = new Set([
   "events",
   "querystring",
   "url",
+  "util/types",
 ]);
 
 const INTERNAL = "node:tla-ts/";
@@ -420,7 +473,7 @@ ${SETUPS.get(id) ?? ""}`;
 export const getInternalFacade = (path: string, system: ProgramSystem) => {
   const id = path.slice(INTERNAL.length);
   const stub = STUBS.get(id);
-  const body = BODIES.get(id);
+  const body = BODIES.get(id)?.();
   const text =
     !path.startsWith(INTERNAL) || !system.isHost
       ? undefined
