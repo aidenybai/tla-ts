@@ -130,7 +130,9 @@ type ComponentStep =
   | { kind: "call"; name: string; args: unknown[] }
   | { kind: "renderHook"; name: string; args: unknown[] }
   | { kind: "mount"; name: string; props?: Record<string, unknown> }
-  | { kind: "fire"; event: string; holds: string };
+  | { kind: "fire"; event: string; holds?: string }
+  | { kind: "view" }
+  | { kind: "wait" };
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const COMPONENTS = join(FIXTURES, "components");
@@ -139,6 +141,7 @@ describe("checks the React components a file exports as React renders them in No
     file: string,
     steps: ComponentStep[],
     replaced: [string, string][] = [],
+    nodeEnv = "production",
   ) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-components-"));
     try {
@@ -164,7 +167,7 @@ describe("checks the React components a file exports as React renders them in No
         join(directory, "driver.mjs"),
         `${DRIVER_IMPORT.replace(DOM_MODULE, "./dom.mjs")}${DRIVER_CODE}\nexport { ${Object.values(DRIVER).join(", ")} };\n`,
       );
-      const environment = { ...process.env, NODE_ENV: "production" };
+      const environment = { ...process.env, NODE_ENV: nodeEnv };
       const node = spawnSync(process.execPath, ["--input-type=module"], {
         cwd: directory,
         encoding: "utf8",
@@ -177,10 +180,12 @@ for (const step of ${JSON.stringify(steps)}) {
     else if (step.kind === "call") exported[step.name](...step.args);
     else if (step.kind === "renderHook") driver.${DRIVER.renderHook}(exported[step.name], ...step.args);
     else if (step.kind === "mount") driver.${DRIVER.mount}(exported[step.name], step.props);
+    else if (step.kind === "view") console.log(driver.${DRIVER.view}()[1]);
+    else if (step.kind === "wait") await new Promise((resolve) => setTimeout(resolve, 1000));
     else {
       const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+)(?: (.*))?$/).slice(1);
       driver.${DRIVER.fire}(kind, label, value === undefined ? "" : JSON.parse(value));
-      console.log(\`\${step.event}: \${step.holds} is \${exported[step.holds]()}\`);
+      if (step.holds !== undefined) console.log(\`\${step.event}: \${step.holds} is \${exported[step.holds]()}\`);
     }
   } catch (error) {
     console.log(\`\${step.name} throws: \${error.name}: \${error.message}\`);
@@ -445,4 +450,196 @@ for (const step of ${JSON.stringify(steps)}) {
       rmSync(directory, { recursive: true });
     }
   });
+
+  const CLOCK = "tla-ts can't read the host's clock, whose time each run reads anew";
+
+  const TALLY: ComponentStep[] = [
+    { kind: "mount", name: "Tally" },
+    ...Array.from({ length: 3 }, (): ComponentStep => ({
+      kind: "fire",
+      event: "click button 2",
+      holds: "staysSmall",
+    })),
+  ];
+
+  it("keeps state that useReducer, useRef, useMemo and useCallback keep", () => {
+    const outcome = checkComponents("reducer.tsx", TALLY);
+    expect(outcome.node).toEqual([
+      "click button 2: staysSmall is true",
+      "click button 2: staysSmall is true",
+      "click button 2: staysSmall is false",
+    ]);
+    expect(outcome.events).toEqual([
+      "mount Tally",
+      "click button 2",
+      "click button 2",
+      "click button 2",
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant staysSmall is violated.");
+  });
+
+  it("accepts a reducer that counts around", () => {
+    const outcome = checkComponents("reducer.tsx", TALLY, [
+      ["count + 1", "(count + 1) % 3"],
+      ['dispatch("reset")', 'dispatch("add")'],
+    ]);
+    expect(outcome.node).toEqual(
+      Array.from({ length: 3 }, () => "click button 2: staysSmall is true"),
+    );
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const THEMED: ComponentStep[] = [
+    { kind: "mount", name: "Themed" },
+    { kind: "fire", event: "click button 1", holds: "staysLight" },
+  ];
+
+  it("reads a context that a Provider in the tree gives", () => {
+    const outcome = checkComponents("context.tsx", THEMED);
+    expect(outcome.node).toEqual(["click button 1: staysLight is false"]);
+    expect(outcome.events).toEqual(["mount Themed", "click button 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant staysLight is violated.");
+  });
+
+  it("reads the context's default without the Provider", () => {
+    const outcome = checkComponents("context.tsx", THEMED, [
+      ["<Theme.Provider value={theme}>", "<>"],
+      ["</Theme.Provider>", "</>"],
+    ]);
+    expect(outcome.node).toEqual(["click button 1: staysLight is true"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const LOGGED: ComponentStep[] = [
+    { kind: "mount", name: "Logged" },
+    { kind: "fire", event: "click button 1", holds: "notYetLaid" },
+  ];
+
+  it("runs a layout effect within the commit that flushSync makes", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED);
+    expect(outcome.node).toEqual(["click button 1: notYetLaid is false"]);
+    expect(outcome.events).toEqual(["mount Logged", "click button 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant notYetLaid is violated.");
+  });
+
+  it("runs a layout effect without dependencies at the mount alone", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED, [["}, [count]);", "}, []);"]]);
+    expect(outcome.node).toEqual(["click button 1: notYetLaid is true"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const BOTH: ComponentStep[] = [
+    { kind: "mount", name: "Logged" },
+    { kind: "fire", event: "click button 1", holds: "notYetBoth" },
+  ];
+
+  it("stops at the clock that React's scheduler reads to schedule a passive effect", () => {
+    const outcome = checkComponents("effects.tsx", BOTH);
+    expect(outcome.node).toEqual(["click button 1: notYetBoth is false"]);
+    expect(outcome.stop).toBe(CLOCK);
+  });
+
+  it("runs the effect within the commit where it's a layout effect", () => {
+    const outcome = checkComponents("effects.tsx", BOTH, [
+      ["  useEffect(() => {", "  useLayoutEffect(() => {"],
+      ["import { useEffect, useLayoutEffect", "import { useLayoutEffect"],
+    ]);
+    expect(outcome.node).toEqual(["click button 1: notYetBoth is false"]);
+    expect(outcome.verdict).toBe("Error: Invariant notYetBoth is violated.");
+  });
+
+  const ROTATING: ComponentStep[] = [
+    { kind: "mount", name: "Rotating" },
+    { kind: "fire", event: "click button 6", holds: "neverStartsWithC" },
+    { kind: "fire", event: "click button 6", holds: "neverStartsWithC" },
+  ];
+
+  it("moves keyed items of memo, forwardRef and Fragment components", () => {
+    const outcome = checkComponents("lists.tsx", ROTATING);
+    expect(outcome.node).toEqual([
+      "click button 6: neverStartsWithC is true",
+      "click button 6: neverStartsWithC is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Rotating", "click button 6", "click button 6"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverStartsWithC is violated.");
+  });
+
+  it("accepts a list that keeps its order", () => {
+    const outcome = checkComponents("lists.tsx", ROTATING, [
+      ["[...items.slice(1), items[0]]", "[...items]"],
+    ]);
+    expect(outcome.node).toEqual([
+      "click button 6: neverStartsWithC is true",
+      "click button 6: neverStartsWithC is true",
+    ]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const DISCLOSURE: ComponentStep[] = [
+    { kind: "mount", name: "Disclosure", props: { title: "Help" } },
+    { kind: "fire", event: "click button 2", holds: "neverAsks" },
+  ];
+
+  it("renders what a condition shows", () => {
+    const outcome = checkComponents("toggle.tsx", DISCLOSURE);
+    expect(outcome.node).toEqual(["click button 2: neverAsks is false"]);
+    expect(outcome.events).toEqual(['mount Disclosure {"title":"Help"}', "click button 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverAsks is violated.");
+  });
+
+  it("accepts a condition that never shows it", () => {
+    const outcome = checkComponents("toggle.tsx", DISCLOSURE, [
+      ["{isOpen && <p>", "{false && <p>"],
+    ]);
+    expect(outcome.node).toEqual(["click button 2: neverAsks is true"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const GUARDED: ComponentStep[] = [
+    { kind: "mount", name: "Guarded" },
+    { kind: "fire", event: "click button 2", holds: "neverCaught" },
+  ];
+
+  it("stops at the V8 stack that React reads to describe an error a boundary catches", () => {
+    const outcome = checkComponents("boundary.tsx", GUARDED);
+    expect(outcome.node.filter((line) => line.startsWith("click"))).toEqual([
+      "click button 2: neverCaught is false",
+    ]);
+    expect(outcome.stop).toBe("tla-ts can't tell the position V8 gives this frame");
+  });
+
+  it("accepts the boundary's children where none throws", () => {
+    const outcome = checkComponents("boundary.tsx", GUARDED, [
+      ["isArmed ? <Bomb /> : <p>idle</p>", "isArmed ? <p>armed</p> : <p>idle</p>"],
+      ["setIsArmed(true)", "setIsArmed(!isArmed)"],
+    ]);
+    expect(outcome.node).toEqual(["click button 2: neverCaught is true"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const PAGE: ComponentStep[] = [
+    { kind: "mount", name: "Page" },
+    { kind: "view" },
+    { kind: "wait" },
+    { kind: "view" },
+  ];
+
+  it("stops at the clock that React's scheduler reads to retry a lazy component", () => {
+    const outcome = checkComponents("lazy.tsx", PAGE);
+    expect(outcome.node).toEqual(["<p>loading</p>", "<p>loaded</p>"]);
+    expect(outcome.stop).toBe(CLOCK);
+  });
+
+  it("renders the page that needs no Suspense", () => {
+    const outcome = checkComponents("lazy.tsx", PAGE, [["<Loaded />", "<p>loaded</p>"]]);
+    expect(outcome.node).toEqual(["<p>loaded</p>", "<p>loaded</p>"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("stops at the performance API that React DOM's development build reads", () => {
+    const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
+  });
+
 });
