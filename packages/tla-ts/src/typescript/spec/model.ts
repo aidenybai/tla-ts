@@ -1435,9 +1435,7 @@ export const planModel = (
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
     const condition = getExitCondition(statement);
-    return condition === undefined
-      ? []
-      : [{ name: `$tlaTsStart${index}`, statement, condition }];
+    return condition === undefined ? [] : [{ name: `$tlaTsStart${index}`, statement, condition }];
   });
   const variable = lowered === undefined ? "heap" : "model";
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
