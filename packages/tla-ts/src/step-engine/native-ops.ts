@@ -1853,6 +1853,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     program.context.environment.substitutions.get("CallBuiltin@ESRuntime") ??
     "CallBuiltin@ESRuntime";
   const isModelCallBuiltin = callBuiltinKey.startsWith("ModelCallBuiltin@");
+  const isProgramCallBuiltin =
+    isModelCallBuiltin || callBuiltinKey.startsWith("ProgramCallBuiltin@");
   const callBuiltin = (
     func: NObj,
     id: Value,
@@ -1862,7 +1864,7 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result => {
     const reps: Rep[] = ["state", "n", "raw", "n", "n", "n"];
     const values: Slot[] = [STATE, func, id, thisValue, args, newTarget];
-    if (!isModelCallBuiltin) return crossResult(program, callBuiltinKey, reps, values);
+    if (!isProgramCallBuiltin) return crossResult(program, callBuiltinKey, reps, values);
     const pair = getList(id);
     const builtin = getString(pair[0]);
     const method = getString(pair[1]);
@@ -1874,6 +1876,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       return crossResult(program, callBuiltinKey, reps, values);
     }
     if (
+      isModelCallBuiltin &&
       MUTATORS.get(builtin)?.has(method) === true &&
       thisValue instanceof NObj &&
       thisValue.id <= heap().objectMark
