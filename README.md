@@ -157,10 +157,8 @@ export const neverDecreases = (before: { count: number }) => count >= before.cou
 | `@noDeadlock`          | The model may stop in any state. It goes on any top-level statement              |
 | `@constraint`          | TLA-ts doesn't search past states where the function returns `false`             |
 | `@actionConstraint`    | TLA-ts skips steps where the function returns `false`. It takes the state before |
-| `@assume`              | TLA-ts checks the function once, before the search                               |
 | `@postcondition`       | TLA-ts checks the function once, after the search                                |
 | `@view`                | Two states are the same when the function returns the same value                 |
-| `@symmetric`           | Two states are the same when they only swap the strings of the tagged union type |
 
 ### `compile`
 

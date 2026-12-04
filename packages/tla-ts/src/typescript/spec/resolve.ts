@@ -642,7 +642,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
       !system.directoryExists(named) &&
       typeScriptFile?.replace(/\.([cm]?)tsx?$/, ".$1js") === named
     ) {
-      return { file: typeScriptFile, typeScriptFile, isMissing: false, failure: undefined };
+      return { file: typeScriptFile, isMissing: false, failure: undefined };
     }
     const withNode =
       module === undefined
@@ -663,7 +663,6 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
           : undefined;
     return {
       file,
-      typeScriptFile,
       isMissing: node?.isMissing === true,
       failure: withNode?.failure,
     };

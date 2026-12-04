@@ -1225,18 +1225,72 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  describe("checks an assumption that reads the state in the initial states only", () => {
+  describe("checks a function that reads no state as an invariant", () => {
+    const getSource = (limit: number) => `
+      const LIMIT = ${limit};
+      let count = 0;
+      export const step = () => {
+        count = 1 - count;
+      };
+      export const isPositive = () => LIMIT > 0;
+    `;
+
+    it("holds where the constants satisfy it", async () => {
+      expect(getCounts(await checkModel(getSource(1)))).toEqual(["success", 2, 3]);
+    });
+
+    it("fails in the initial state where they don't", async () => {
+      expect(getCounts(await checkModel(getSource(0)))).toEqual(["invariant-violation", 1, 1]);
+    });
+  });
+
+  describe("checks each chosen initial state with a throw at the top of the module", () => {
+    const getSource = (start: number) => `
+      let value!: 0 | 1;
+      if (value === ${start}) throw new Error("starts at ${start}");
+      export const step = () => {
+        value = 0;
+      };
+    `;
+
+    it("fails where a chosen initial state throws", async () => {
+      expect((await checkModel(getSource(1))).message).toContain('"starts at 1"');
+    });
+
+    it("finds Node's states where none does", async () => {
+      const explored = await exploreInNode(getSource(2), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expect(getCounts(await checkModel(getSource(2)))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  it("asks to remove @always from a function without parameters, which an invariant checks", async () => {
+    const result = await checkModel(`
+      let count = 0;
+      export const step = () => {
+        count = 1 - count;
+      };
+      /** @always */
+      export const isBit = () => count <= 1;
+    `);
+    expect(result.message).toContain("Remove @always");
+  });
+
+  describe("checks the initial state with a throw at the top of the module", () => {
     const getSource = (length: number) => `
       interface Box {
         items: number[];
       }
       let state: Box = { items: [] };
+      if (state.items.length !== ${length}) throw new Error("not fresh");
       export const add = (value: 0 | 1) => {
         const list = state.items;
         if (list.length < 2) list.push(value);
       };
-      /** @assume */
-      export const isFresh = () => state.items.length === ${length};
     `;
 
     it("holds where the initial state satisfies it", async () => {
@@ -1244,7 +1298,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("fails where the initial state doesn't", async () => {
-      expect(getCounts(await checkModel(getSource(1)))).toEqual(["invariant-violation", 1, 1]);
+      expect((await checkModel(getSource(1))).message).toContain('"not fresh"');
     });
   });
 
@@ -1522,7 +1576,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   });
 
   describe("lowers the values an initial state chooses without making them on the heap", () => {
-    const source = `
+    const symmetric = `
       type Key = "a" | "b";
       let slot!: { owner: Key | null; count: 0 | 1 };
       let pair!: [Key, boolean];
@@ -1534,6 +1588,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       };
       export const isPaired = () => pair.length === 2 && slot.count <= 1;
     `;
+    const source = `${symmetric}\nconst first: Key = "a";\n`;
 
     it("gives what lowering the converted objects gives, as TLC counts", async () => {
       const counts = ["deadlock", 864, 891];
@@ -1547,6 +1602,12 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "(x) == IntV(1 - x)",
       ]);
       expect(result.message).toContain("the lowered converter differs");
+    });
+
+    it("keeps one of each two states that swap the keys, where no step names a key", async () => {
+      const counts = ["deadlock", 432, 891];
+      expect(getCounts(await checkModel(symmetric, "spec.ts", "lowered"))).toEqual(counts);
+      expect(getCounts(await checkModel(symmetric))).toEqual(counts);
     });
   });
 
@@ -1996,7 +2057,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         mark = mark === "a" ? "b" : "a";
       };
 
-      /** @always */
       export const isBounded = () =>
         isDone({ mark: "b", limit: 2, turn: turn + 2, cells: [true] }) === (true as boolean) &&
         !isDone({ cells: cells.map((cell) => !cell), turn: 0, "mark": mark, limit: 1 });
@@ -2147,7 +2207,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         held.values().every((count) => count >= 0 && count <= 1) &&
         held.keys().find(() => true) === 1;
 
-      /** @always */
       export const isOrdered = () =>
         held.values().some(isLaterFull) === (held.get(2) === 1 || held.get(3) === 1) &&
         held.values().some(isFull) === [1, 2, 3].some((slot) => held.get(slot as Slot) === 1);
@@ -2327,7 +2386,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         (seen.size === 0 || !seen.isDisjointFrom(keys)) &&
         seen.symmetricDifference(keys).size + seen.size === 2;
 
-      /** @always */
       export const isShort = () => queue.length <= 2;
     `;
 
@@ -2465,7 +2523,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
           (x) => r - 1 <= wt - x && wt <= x * r && hasSolution([x, ...seq], wt - x),
         );
       };
-      /** @assume */
       export const isSolvable = () => hasSolution([], w);
     `;
     it("gives what JS.tla gives in every call, as TLC does", async () => {
@@ -2589,13 +2646,12 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
   });
 
-  describe("checks an assumption of a lowered model in its lowered start state", () => {
+  describe("checks an invariant that reads no state in a lowered model's start state", () => {
     const getSource = (floor: number) => `
       let count = 0;
       export const step = () => {
         count = 1 - count;
       };
-      /** @assume */
       export const isLikeJavaScript = () =>
         Math.trunc(-7 / 2) === -3 && Math.floor(-7 / 2) === ${floor} && \`\${"a"}-\${1}\` === "a-1";
     `;
@@ -2605,7 +2661,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
 
     it("rejects another result", async () => {
-      expect((await checkModel(getSource(-3))).status).toBe("assumption-violation");
+      expect((await checkModel(getSource(-3))).status).toBe("invariant-violation");
     });
   });
 
@@ -2632,7 +2688,66 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
   });
 
-  describe("checks the port of SimpleAllocator.tla under its symmetry as tla-ts checks the original", () => {
+  describe("checks a model up to the permutations of a type whose values no step tells apart", () => {
+    it("keeps the symmetry of the resources where the program names a client, as TLC does", async () => {
+      const source = `
+        type Client = "c1" | "c2";
+        type Resource = "r1" | "r2";
+        /** @noDeadlock */
+        let held: Resource | undefined = undefined;
+        let by: Client | undefined = undefined;
+        export const take = (client: Client, resource: Resource) => {
+          if (held !== undefined) return;
+          held = resource;
+          by = client === "c1" ? "c1" : client;
+        };
+      `;
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it.each([
+      ["names a value", '"a" | "b"', 'first !== "b"'],
+      ["reads a value's text", '"a" | "bb"', "first.length === 1"],
+      ["compares a value", '"a" | "c"', 'first > "b"'],
+      ["spreads a value", '"a" | "bb"', "[...first].length === 1"],
+      ["formats a value", '"a" | "bb"', "`${first}`.length === 1"],
+      ["calls a function on a value", '"a" | "b"', "Number.parseInt(first, 36) !== 11"],
+    ])(
+      "finds the violation where the program %s, which a symmetry would skip",
+      async (_value, type, condition) => {
+        const source = `
+          type Name = ${type};
+          /** @noDeadlock */
+          let first: Name | undefined = undefined;
+          export const pick = (name: Name) => {
+            if (first !== undefined) return;
+            first = name;
+          };
+          export const isFirst = () => first === undefined || ${condition};
+        `;
+        expect((await checkModel(source)).status).toBe("invariant-violation");
+      },
+    );
+
+    it("checks every state of a model with a temporal property, which TLC can't reduce", async () => {
+      const source = `
+        type Name = "a" | "b";
+        /** @noDeadlock */
+        let first: Name | undefined = undefined;
+        /** @fair */
+        export const pick = (name: Name) => {
+          if (first !== undefined) return;
+          first = name;
+        };
+        /** @eventually */
+        export const isPicked = () => first !== undefined;
+      `;
+      const result = await checkModel(source);
+      expect([result.status, result.distinct]).toEqual(["success", 3]);
+    });
+  });
+
+  describe("checks the port of SimpleAllocator.tla under the symmetry it finds, as tla-ts checks the original", () => {
     const directory = join(import.meta.dirname, "../fixtures/typescript/simple-allocator");
     const path = join(directory, "simple-allocator.ts");
     const source = readFileSync(path, "utf8");
@@ -2654,40 +2769,5 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       const result = await checkModel(source.replace(" || !given.isDisjointFrom(taken)", ""), path);
       expect(result.message).toContain('"two clients hold a resource"');
     });
-
-    it.each([
-      [
-        "names a value",
-        "if (unsat[c].size",
-        'if (c === "c1" || unsat[c].size',
-        'names the value "c1"',
-      ],
-      [
-        "reads a value's text",
-        "if (unsat[c].size",
-        "if (c.length > 2 || unsat[c].size",
-        "reads a property",
-      ],
-      [
-        "iterates a Set",
-        "  taken = taken.union(given);",
-        "  for (const r of given) taken.add(r);",
-        "iterates",
-      ],
-      ["destructures a Set", "  taken = taken.union(given);", "  const [r] = given;", "iterates"],
-      [
-        "calls a function that reads text",
-        "if (unsat[c].size",
-        "if (Number(c) === 0 || unsat[c].size",
-        "calls a function",
-      ],
-    ])(
-      "stops where the program %s, which tells the values apart",
-      async (_value, from, target, reason) => {
-        const result = await checkModel(source.replace(from, target), path);
-        expect(result.status).toBe("stopped");
-        expect(result.message).toContain(`tla-ts can't check a symmetric model that ${reason}`);
-      },
-    );
   });
 });

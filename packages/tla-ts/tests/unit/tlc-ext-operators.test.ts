@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, TlaConfigError } from "../../src";
-import { runCliWith } from "./cli-harness";
+import { createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const DIRECTORY = join(import.meta.dirname, "../fixtures/tlc-ext");
 
@@ -74,7 +76,7 @@ describe("TLCExt operators match TLC", () => {
   it("names the action of each successor it asks about in a depth-first search", () => {
     const ask = (line: number) =>
       `Extend behavior of length 1 with a "Next" step [<Action line ${line}, col 12 to line ${line}, col 45 of module PickAsk>]? (Yes/no/explored/states/diff):`;
-    const result = runCliWith("tlc-ext", ["-dfid", "2", "PickAsk.tla"], "y\nn\n");
+    const result = cli.runCliWith("tlc-ext", ["-dfid", "2", "PickAsk.tla"], "y\nn\n");
     expect(result.stdout.split("\n").filter((line) => line.startsWith("Extend"))).toEqual([
       ask(8),
       ask(9),

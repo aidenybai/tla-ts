@@ -514,6 +514,7 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Intl DateTimeFormat.boundFormat",
   "Intl NumberFormat.boundFormat",
   "Intl Collator.boundCompare",
+  "Module getBuiltinModule",
 ]);
 
 const BUILTIN_SLOTS = ["constructor", "data", "id", "initialName", "realm"];
@@ -548,6 +549,7 @@ const NAMED_BUILTINS = new Set([
   "Module hostMethodGet",
   "Module hostQuietConstructor",
   "Module require",
+  "Module streamGet",
   "RegExp constructor",
 ]);
 

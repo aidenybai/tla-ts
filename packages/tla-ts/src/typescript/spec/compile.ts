@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaLinkError, TlaStrippingError, TlaTypeScriptError } from "../../errors";
 import { createModulesParser, getNodeParses, rejectEarlyErrors } from "../early-errors";
 import { isDeadCode } from "../common-js";
-import { getCompiledText, getRunSourceFile, parseFile } from "../program";
+import { getCompiledText, getRunSourceFile, getTypedFile, parseFile } from "../program";
 import {
   createModuleResolver,
   getModuleFormat,
@@ -11,7 +11,7 @@ import {
   isTypelessModule,
   type ResolutionFailure,
 } from "./resolve";
-import { getHostSystem, type ProgramSystem } from "../system";
+import { getHostSystem, type HostProcess, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare";
@@ -890,13 +890,144 @@ const getWrapperNames = (names: ReadonlySet<string>) => [
   ...["default", "module.exports"].filter((name) => !names.has(name)),
 ];
 
-const ASYNC_HOOKS = "node:async_hooks";
-const ASYNC_HOOKS_NAMES = ["AsyncLocalStorage", "AsyncResource"];
-const ASYNC_HOOKS_FACADE = `const hooks = process.getBuiltinModule(${JSON.stringify(ASYNC_HOOKS)});\n${ASYNC_HOOKS_NAMES.map((name) => `export const ${name} = hooks.${name};\n`).join("")}export default hooks;\n`;
+const LIST_FORMAT = new Intl.ListFormat("en");
 
-const getAsyncHooksSpecifier = (literal: ts.StringLiteralLike) => {
-  if (literal.text !== ASYNC_HOOKS && literal.text !== "async_hooks") return undefined;
+const PROCESS_EXPORTS = [
+  "arch",
+  "argv",
+  "cwd",
+  "env",
+  "execPath",
+  "exitCode",
+  "getBuiltinModule",
+  "hrtime",
+  "platform",
+  "stderr",
+  "stdout",
+  "version",
+  "versions",
+];
+
+const CHARACTER_CODES = new Map([
+  ["CHAR_UPPERCASE_A", 65],
+  ["CHAR_LOWERCASE_A", 97],
+  ["CHAR_UPPERCASE_Z", 90],
+  ["CHAR_LOWERCASE_Z", 122],
+  ["CHAR_DOT", 46],
+  ["CHAR_FORWARD_SLASH", 47],
+  ["CHAR_BACKWARD_SLASH", 92],
+  ["CHAR_COLON", 58],
+  ["CHAR_QUESTION_MARK", 63],
+]);
+
+const PRIMORDIAL_OWNERS = ["Array", "Function", "String"];
+
+const getDestructured = (source: string, from: string) =>
+  [...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(/\w+/g)].map(
+    (match) => match[0],
+  );
+
+const getPrimordial = (name: string) => {
+  const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(`${inner}Prototype`));
+  const method = owner === undefined ? "" : name.slice(owner.length + "Prototype".length);
+  const key = method.charAt(0).toLowerCase() + method.slice(1);
+  const prototype: unknown =
+    owner === undefined ? undefined : Reflect.get(globalThis, owner)?.prototype;
+  return owner !== undefined && typeof Reflect.get(Object(prototype), key) === "function"
+    ? `${name}: uncurryThis(${owner}.prototype.${key})`
+    : undefined;
+};
+
+// Node's own lib/path.js, which runs on the primordials, constants, and validators it requires.
+const getPathFacade = (system: ProgramSystem) => {
+  const binding: unknown = system.isHost ? Reflect.get(process, "binding") : undefined;
+  const source: unknown =
+    typeof binding === "function"
+      ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), "path")
+      : undefined;
+  if (typeof source !== "string" || process.platform === "win32") return undefined;
+  const primordials = getDestructured(source, "primordials").map(getPrimordial);
+  const constants = getDestructured(source, "require\\('internal/constants'\\)");
+  const requires = [...source.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
+  const names = Object.keys(process.getBuiltinModule("node:path"));
+  if (
+    primordials.some((primordial) => primordial === undefined) ||
+    constants.some((name) => !CHARACTER_CODES.has(name)) ||
+    requires.some(
+      (name) =>
+        ![
+          "internal/constants",
+          "internal/validators",
+          "internal/util",
+          "internal/fs/glob",
+        ].includes(name),
+    )
+  ) {
+    return undefined;
+  }
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+const stop = () => process.getBuiltinModule("tla-ts:stop");
+const primordials = { ${primordials.join(", ")} };
+const internal = {
+  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
+  "internal/validators": {
+    validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
+    validateString: (value) => { if (typeof value !== "string") stop(); },
+  },
+  "internal/util": { isWindows: false, getLazy: () => stop },
+};
+module.exports = ((require, module) => {
+${source}
+return module.exports;
+})((name) => internal[name], { exports: {} });
+0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});
+`,
+  };
+};
+
+// The module that stands for a built-in module of Node that a program loads, by the module's name.
+const PATH = "node:path";
+
+const COMMONJS_PATH = "node:path:commonjs";
+
+const getBuiltinFacade = (name: string, system: ProgramSystem) => {
+  const names =
+    name === "node:async_hooks"
+      ? ["AsyncLocalStorage", "AsyncResource"]
+      : name === "node:process"
+        ? PROCESS_EXPORTS
+        : undefined;
+  const path = name === PATH || name === COMMONJS_PATH ? getPathFacade(system) : undefined;
+  return names !== undefined
+    ? {
+        kind: "module" as const,
+        names,
+        isComplete: false,
+        text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`,
+      }
+    : path === undefined || name === COMMONJS_PATH
+      ? path
+      : {
+          kind: "module" as const,
+          names: path.names,
+          isComplete: true,
+          text: `import path from ${JSON.stringify(COMMONJS_PATH)};\nexport default path;\nexport const { ${path.names.join(", ")} } = path;\n`,
+        };
+};
+
+const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
+  const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
+  const name = ts.isCallExpression(statement) && named === PATH ? COMMONJS_PATH : named;
+  const facade = getBuiltinFacade(name, system);
+  if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
+    return undefined;
+  }
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
   const bindings = clause?.namedBindings;
   const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
@@ -908,14 +1039,14 @@ const getAsyncHooksSpecifier = (literal: ts.StringLiteralLike) => {
     (bindings !== undefined && ts.isNamespaceImport(bindings)) ||
     (ts.isExportDeclaration(statement) && exported === undefined) ||
     (exported !== undefined && ts.isNamespaceExport(exported));
-  const unmodeled = names.find((name) => name !== "default" && !ASYNC_HOOKS_NAMES.includes(name));
-  if (isEvery || unmodeled !== undefined) {
+  const unmodeled = names.find((inner) => inner !== "default" && !facade.names.includes(inner));
+  if ((isEvery && !facade.isComplete) || unmodeled !== undefined) {
     throw new TlaTypeScriptError(
-      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${ASYNC_HOOKS_NAMES.join(" and ")}`,
+      `tla-ts can't import ${unmodeled ?? "every export"} of ${literal.text}, of which it models ${LIST_FORMAT.format(facade.names)}`,
       literal,
     );
   }
-  return ASYNC_HOOKS;
+  return name;
 };
 
 const loadFiles = (
@@ -965,10 +1096,11 @@ const loadFiles = (
         ts.isIdentifier(literal.parent.expression) &&
         literal.parent.expression.text === "require",
     );
+    const typed = resolved.file === undefined ? undefined : getTypedFile(literal, fileName, system);
     if (
       resolved.file !== undefined &&
-      resolved.typeScriptFile !== undefined &&
-      getRealPath(resolved.file) !== getRealPath(resolved.typeScriptFile)
+      typed !== undefined &&
+      getRealPath(resolved.file) !== getRealPath(typed)
     ) {
       throw new TlaTypeScriptError(
         "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
@@ -1014,16 +1146,17 @@ const loadFiles = (
   const facades = new Map<string, string>();
   const prepare = (path: string) => {
     const original = facades.get(path);
+    const builtin = path.startsWith("node:") ? getBuiltinFacade(path, system) : undefined;
     const text =
-      path === ASYNC_HOOKS
-        ? ASYNC_HOOKS_FACADE
+      builtin !== undefined
+        ? builtin.text
         : original !== undefined
           ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
           : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
-      path === ASYNC_HOOKS
-        ? "module"
+      builtin !== undefined
+        ? builtin.kind
         : path !== entry
           ? getKind(path, text)
           : isScript
@@ -1059,9 +1192,13 @@ const loadFiles = (
     if (path === entry) throw warning;
     if (!warnings.has(path)) warnings.set(path, warning);
   };
+  // Node warns once for each package.json, where it first reads a module of it.
+  const entryManifest = system.fileExists(entry)
+    ? getTypelessManifest(entry, source, system)
+    : undefined;
   const warnTypelessImport = (path: string, text: string, node?: ts.Node) => {
     const manifest = path === entry ? undefined : getTypelessManifest(path, text, system);
-    if (manifest === undefined) return;
+    if (manifest === undefined || manifest === entryManifest) return;
     warn(
       path,
       new TlaTypeScriptError(
@@ -1128,18 +1265,23 @@ const loadFiles = (
     const isDead = (call: ts.CallExpression) => isPruned && isDeadCode(call, false, system);
     const failures = new Map<string, ResolutionFailure>();
     const missingRequires = new Set<string>();
+    const isFacade = path.startsWith("node:");
     const targets = new Map(
       [...(isRejected ? [] : getSpecifiers(sourceFile, kind, isDead)), ...candidates].flatMap(
         (specifierEntry) => {
           const literal = requested.get(specifierEntry[0]);
           const builtin =
-            literal !== undefined && kind === "module" && !ts.isCallExpression(literal.parent)
-              ? getAsyncHooksSpecifier(literal)
+            literal !== undefined &&
+            (ts.isCallExpression(literal.parent)
+              ? kind === "commonjs" && !isImportCall(literal.parent)
+              : kind === "module")
+              ? getBuiltinSpecifier(literal, system)
               : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
             return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
           }
+          if (isFacade) return [];
           const found = literal === undefined ? undefined : resolve(literal);
           const isRequired =
             found === undefined &&
@@ -1318,6 +1460,31 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           ? system.resolvePath(file.path)
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
+
+const PROCESS_WORD = /\bprocess\b/;
+
+const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
+  const host = files.some((file) => PROCESS_WORD.test(file.sourceFile.text))
+    ? system.getProcess()
+    : undefined;
+  if (host === undefined) return `HostProcess(key) == IF key = "known" THEN FALSE ELSE Empty`;
+  const getPairs = (pairs: readonly [string, string][]) =>
+    `<<${pairs.map((pair) => `<<${getUnitsOf(pair[0])}, ${getUnitsOf(pair[1])}>>`).join(", ")}>>`;
+  const getStream = (stream: HostProcess["stdout"]) =>
+    `[isTTY |-> ${stream.isTTY ? "TRUE" : "FALSE"}, columns |-> ${stream.columns ?? -1}, rows |-> ${stream.rows ?? -1}]`;
+  return `HostProcess(key) ==
+  CASE key = "known" -> TRUE
+    [] key = "execPath" -> ${getUnitsOf(host.execPath)}
+    [] key = "entry" -> ${getUnitsOf(entry)}
+    [] key = "platform" -> ${getUnitsOf(host.platform)}
+    [] key = "arch" -> ${getUnitsOf(host.arch)}
+    [] key = "version" -> ${getUnitsOf(host.version)}
+    [] key = "cwd" -> ${getUnitsOf(host.cwd)}
+    [] key = "versions" -> ${getPairs(host.versions)}
+    [] key = "env" -> ${getPairs(host.env)}
+    [] key = "stdout" -> ${getStream(host.stdout)}
+    [] key = "stderr" -> ${getStream(host.stderr)}`;
+};
 
 const getHostParseDate = (
   text: string,
@@ -1584,6 +1751,11 @@ export const compileToJsTla = (
       name: "HostFileLocation",
       arity: 1,
       text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostProcess",
+      arity: 1,
+      text: getHostProcess(files, system.resolvePath(fileName), system),
     },
     {
       name: "HostFilePath",

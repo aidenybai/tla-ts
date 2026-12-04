@@ -10,7 +10,7 @@ const isNested = (node: ts.Node) => ts.isFunctionLike(node) || ts.isClassLike(no
 
 const isType = (node: ts.Node) => ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node);
 
-const isReference = (node: ts.Identifier) => {
+export const isReference = (node: ts.Identifier) => {
   const parent = node.parent;
   return !(
     (ts.isPropertyAccessExpression(parent) && parent.name === node) ||

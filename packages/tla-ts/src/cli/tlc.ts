@@ -663,6 +663,8 @@ const checkSpec = async (
       }
       // V8's TurboFan compiles the checker's generated functions at a cost that a short search never repays.
       setFlagsFromString("--turbo-filter=-*");
+      // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
+      if ((args.workers ?? 1) > 1) setFlagsFromString("--sparkplug");
       const result = await check({ ...options, onLongSearch: optimizeEverywhere }).finally(
         optimizeEverywhere,
       );

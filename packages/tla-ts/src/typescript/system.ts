@@ -19,6 +19,24 @@ const matchFiles: (
   realpath: (path: string) => string,
 ) => string[] = Reflect.get(ts, "matchFiles");
 
+interface HostStream {
+  isTTY: boolean;
+  columns: number | undefined;
+  rows: number | undefined;
+}
+
+export interface HostProcess {
+  execPath: string;
+  platform: string;
+  arch: string;
+  version: string;
+  cwd: string;
+  env: [string, string][];
+  versions: [string, string][];
+  stdout: HostStream;
+  stderr: HostStream;
+}
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
@@ -38,7 +56,34 @@ export interface ProgramSystem {
   resolvePath: (path: string) => string;
   getCurrentDirectory: () => string;
   getEnvironmentVariable: (name: string) => string | undefined;
+  // The process that Node gives a program it runs here, or undefined where no Node runs it.
+  getProcess: () => HostProcess | undefined;
 }
+
+const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStream => {
+  const isTTY = process.getBuiltinModule("node:tty").isatty(descriptor);
+  return {
+    isTTY,
+    columns: isTTY ? stream.columns : undefined,
+    rows: isTTY ? stream.rows : undefined,
+  };
+};
+
+const getHostProcess = (): HostProcess => ({
+  execPath: process.execPath,
+  platform: process.platform,
+  arch: process.arch,
+  version: process.version,
+  cwd: process.cwd(),
+  env: Object.entries(process.env).flatMap((entry): [string, string][] =>
+    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+  ),
+  versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
+    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
+  ),
+  stdout: getHostStream(1, process.stdout),
+  stderr: getHostStream(2, process.stderr),
+});
 
 export const getHostSystem = (): ProgramSystem => {
   const system = ts.sys;
@@ -54,6 +99,7 @@ export const getHostSystem = (): ProgramSystem => {
     resolvePath: system.resolvePath,
     getCurrentDirectory: system.getCurrentDirectory,
     getEnvironmentVariable: (name) => process.env[name],
+    getProcess: getHostProcess,
   };
 };
 
@@ -111,5 +157,6 @@ export const createMemorySystem = (
     resolvePath: resolveFromRoot,
     getCurrentDirectory: () => "/",
     getEnvironmentVariable: (name) => (name === "NODE_ENV" ? "production" : undefined),
+    getProcess: () => undefined,
   };
 };

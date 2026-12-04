@@ -169,7 +169,7 @@ const resolveLiteral = (
   containingSourceFile: ts.SourceFile,
   isValue: boolean,
   options: ts.CompilerOptions,
-  host: ts.CompilerHost,
+  host: ts.ModuleResolutionHost,
   redirectedReference: ts.ResolvedProjectReference | undefined,
   system: ProgramSystem,
 ): { module: ts.ResolvedModuleWithFailedLookupLocations; isDeclared: boolean } => {
@@ -219,9 +219,27 @@ const getProject = (path: string, system: ProgramSystem) => {
       : ts.getParsedCommandLineOfConfigFile(
           configPath,
           {},
-          { ...system, onUnRecoverableConfigFileDiagnostic: () => {} },
+          {
+            ...system,
+            onUnRecoverableConfigFileDiagnostic: (error) => {
+              throw new TlaTypeScriptError(
+                ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+                error.file,
+                error.start,
+              );
+            },
+          },
         );
-  return project?.fileNames.includes(file) ? project : undefined;
+  if (!project?.fileNames.includes(file)) return undefined;
+  const error = ts.getConfigFileParsingDiagnostics(project)[0];
+  if (error !== undefined) {
+    throw new TlaTypeScriptError(
+      ts.flattenDiagnosticMessageText(error.messageText, "\n"),
+      error.file,
+      error.start,
+    );
+  }
+  return project;
 };
 
 const getProjectOptions = (options: ts.CompilerOptions): ts.CompilerOptions => ({
@@ -249,6 +267,25 @@ export const getProjectCompilerOptions = (path: string, system: ProgramSystem) =
   return project === undefined ? undefined : getProjectOptions(project.options);
 };
 
+/** The file whose types the program of a check of entry reads for the values an import brings. */
+export const getTypedFile = (
+  literal: ts.StringLiteralLike,
+  entry: string,
+  system: ProgramSystem,
+): string | undefined =>
+  isTypeImport(literal)
+    ? undefined
+    : resolveLiteral(
+        literal,
+        literal.getSourceFile().fileName,
+        literal.getSourceFile(),
+        true,
+        getProjectCompilerOptions(entry, system) ?? COMPILER_OPTIONS,
+        system,
+        undefined,
+        system,
+      ).module.resolvedModule?.resolvedFileName;
+
 const emit = (path: string, text: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   const isNodeModule =
     options.module !== undefined &&
@@ -269,6 +306,8 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
       outFile: undefined,
       declaration: false,
       emitDeclarationOnly: false,
+      isolatedDeclarations: false,
+      ignoreDeprecations: "6.0",
       ...(isModule
         ? { module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler }
         : {}),
@@ -289,6 +328,167 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
 const NON_ERASABLE_WORDS =
   /\b(?:enum|namespace|module|public|private|protected|readonly|override)\b/;
 
+const getModuleNodes = (statement: ts.Statement): ts.Node[] => {
+  const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
+  const bindings = clause?.namedBindings;
+  const exported = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+  return [
+    statement,
+    ...(clause?.name === undefined ? [] : [clause.name]),
+    ...(bindings === undefined
+      ? []
+      : ts.isNamespaceImport(bindings)
+        ? [bindings]
+        : bindings.elements),
+    ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
+  ];
+};
+
+const isStrippedModuleStatement = (statement: ts.Statement) =>
+  (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+  (ts.isExportDeclaration(statement) && !statement.isTypeOnly) ||
+  ts.isExportAssignment(statement);
+
+const isTypeOnlySpecifier = (node: ts.Node) =>
+  (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
+
+const hasCrossFileExport = (path: string, text: string) => {
+  const statements = parseFile(path, text).statements.filter(isStrippedModuleStatement);
+  const imported = new Set(
+    statements
+      .filter(ts.isImportDeclaration)
+      .flatMap(getModuleNodes)
+      .flatMap((node) =>
+        ts.isIdentifier(node)
+          ? [node.text]
+          : ts.isNamespaceImport(node) || (ts.isImportSpecifier(node) && !node.isTypeOnly)
+            ? [node.name.text]
+            : [],
+      ),
+  );
+  return statements.some((statement) => {
+    const isReexport = ts.isExportDeclaration(statement) && statement.moduleSpecifier !== undefined;
+    const clause = ts.isExportDeclaration(statement) ? statement.exportClause : undefined;
+    return (
+      (isReexport && (clause === undefined || ts.isNamespaceExport(clause))) ||
+      (ts.isExportAssignment(statement) &&
+        ts.isIdentifier(statement.expression) &&
+        imported.has(statement.expression.text)) ||
+      getModuleNodes(statement).some(
+        (node) =>
+          ts.isExportSpecifier(node) &&
+          !node.isTypeOnly &&
+          (isReexport || imported.has((node.propertyName ?? node.name).text)),
+      )
+    );
+  });
+};
+
+const emitInProject = (path: string, options: ts.CompilerOptions, system: ProgramSystem) => {
+  if (!system.isHost) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't tell which exports of ${path} tsc keeps without the host's files, as its project sets neither isolatedModules nor verbatimModuleSyntax`,
+    );
+  }
+  const program = ts.createProgram({
+    rootNames: [path],
+    options: {
+      ...options,
+      noEmit: false,
+      noEmitOnError: false,
+      outDir: undefined,
+      outFile: undefined,
+      rootDir: undefined,
+      declaration: false,
+      declarationMap: false,
+      emitDeclarationOnly: false,
+      sourceMap: false,
+      inlineSourceMap: false,
+      composite: false,
+      incremental: false,
+    },
+  });
+  const written: string[] = [];
+  program.emit(program.getSourceFile(path), (name, text) => {
+    if (/\.[cm]?js$/.test(name)) written.push(text);
+  });
+  const output = written.at(0);
+  if (output === undefined)
+    throw new TlaTypeScriptError(`tla-ts can't run ${path}, of which tsc emits nothing`);
+  return output;
+};
+
+const getKey = (node: ts.Node) => `${node.kind}@${node.pos}`;
+
+const isElided = (path: string, text: string) => {
+  const kept = new Set<string>();
+  ts.transpileModule(text, {
+    fileName: path,
+    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve },
+    transformers: {
+      after: [
+        () => (file) => {
+          for (const node of file.statements.flatMap(getModuleNodes)) {
+            kept.add(getKey(ts.getOriginalNode(node)));
+          }
+          return file;
+        },
+      ],
+    },
+  });
+  return parseFile(path, text)
+    .statements.filter(
+      (statement) =>
+        isStrippedModuleStatement(statement) &&
+        !(
+          ts.isExportDeclaration(statement) &&
+          statement.moduleSpecifier === undefined &&
+          statement.exportClause !== undefined &&
+          ts.isNamedExports(statement.exportClause) &&
+          statement.exportClause.elements.length === 0
+        ),
+    )
+    .flatMap(getModuleNodes)
+    .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
+};
+
+const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
+  const options = getProject(path, system)?.options;
+  if (options === undefined) return text;
+  const isStrippable =
+    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
+  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
+  const isElidable =
+    options.verbatimModuleSyntax !== true &&
+    /\b(?:import|export)\b/.test(text) &&
+    ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
+      module: ts.ModuleKind.NodeNext,
+    }) !== ts.ModuleKind.CommonJS;
+  if (isStrippable && !isElidable) return text;
+  if (
+    options.isolatedModules !== true &&
+    options.verbatimModuleSyntax !== true &&
+    hasCrossFileExport(path, text)
+  ) {
+    return emitInProject(path, options, system);
+  }
+  return isStrippable && !isElided(path, text)
+    ? text
+    : emit(
+        path,
+        text,
+        {
+          target: ts.ScriptTarget.ESNext,
+          module: ts.ModuleKind.Preserve,
+          verbatimModuleSyntax: options.verbatimModuleSyntax,
+          useDefineForClassFields: options.useDefineForClassFields,
+          experimentalDecorators: options.experimentalDecorators,
+        },
+        system,
+      );
+};
+
 export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
   if (/\.[jt]sx$/.test(path)) {
     const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
@@ -299,29 +499,9 @@ export const getCompiledText = (path: string, text: string, system = getHostSyst
     }
     return emit(path, text, options, system);
   }
-  if (
-    !/\.[cm]?ts$/.test(path) ||
-    /\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path) ||
-    !NON_ERASABLE_WORDS.test(text) ||
-    !hasNonErasableSyntax(parseFile(path, text))
-  ) {
-    return text;
-  }
-  const options = getProject(path, system)?.options;
-  return options === undefined || options.erasableSyntaxOnly === true
-    ? text
-    : emit(
-        path,
-        text,
-        {
-          target: ts.ScriptTarget.ESNext,
-          module: ts.ModuleKind.Preserve,
-          verbatimModuleSyntax: true,
-          useDefineForClassFields: options.useDefineForClassFields,
-          experimentalDecorators: options.experimentalDecorators,
-        },
-        system,
-      );
+  return /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path)
+    ? compileTypeScript(path, text, system)
+    : text;
 };
 
 let runFiles: Map<string, ts.SourceFile> | undefined;

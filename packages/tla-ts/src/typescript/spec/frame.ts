@@ -28,21 +28,28 @@ export interface ExportCounts {
   functions: number;
 }
 
+type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
+
 interface Declared {
   name: string;
-  declaration: ts.FunctionDeclaration | ts.VariableDeclaration;
-  identifier: ts.Identifier;
+  declaration: ts.FunctionDeclaration | ts.VariableDeclaration | ts.ExportAssignment;
+  identifier: BindingNode;
 }
 
 interface Exported {
   name: string;
   declaration: ts.Node;
-  identifier: ts.Identifier;
+  identifier: BindingNode;
   node: FunctionNode | ts.SignatureDeclaration;
   body: ts.ConciseBody;
   tags: Map<string, string>;
   signature?: { value: ts.Signature; note: string };
   label?: string;
+}
+
+export interface SymmetricType {
+  name: string;
+  values: string[];
 }
 
 interface Parameter {
@@ -62,6 +69,8 @@ interface ReachedModule {
   binding: string;
   specifier: string;
 }
+
+const getBindingName = (node: BindingNode) => (ts.isIdentifier(node) ? node.text : "*default*");
 
 interface Constructor {
   path: readonly string[];
@@ -107,7 +116,6 @@ const PREDICATE_TAGS = new Map([
   ["actionConstraint", "ACTION_CONSTRAINTS"],
   ["view", "VIEW"],
   ["postcondition", "POSTCONDITIONS"],
-  ["assume", "ASSUME"],
 ]);
 
 const VALUE_TAGS = new Set([
@@ -119,7 +127,7 @@ const VALUE_TAGS = new Set([
   "terminating",
 ]);
 
-const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "symmetric", "noDeadlock"]);
+const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "noDeadlock"]);
 
 const MUTATING_METHODS = new Set([
   "push",
@@ -424,13 +432,23 @@ export const frameModel = (
   const tags = new Map<ts.Node, Map<string, string>>(
     sourceFile.statements.map((statement) => [statement, getTags(statement)]),
   );
-  const symmetric = getSymmetricSets(sourceFile, tags, checker);
+  const symmetric = getSymmetricTypes(sourceFile, checker);
   const declarations = sourceFile.statements.flatMap((statement): Declared[] => {
     if (ts.isFunctionDeclaration(statement) && statement.body !== undefined) {
-      if (statement.name === undefined) {
-        throw new TlaTypeScriptError("Name this function", statement);
-      }
-      return [{ name: statement.name.text, declaration: statement, identifier: statement.name }];
+      return [
+        {
+          name: statement.name?.text ?? "default",
+          declaration: statement,
+          identifier: statement.name ?? statement,
+        },
+      ];
+    }
+    if (
+      ts.isExportAssignment(statement) &&
+      statement.isExportEquals !== true &&
+      getFunction(statement)?.body !== undefined
+    ) {
+      return [{ name: "default", declaration: statement, identifier: statement }];
     }
     if (
       !ts.isVariableStatement(statement) ||
@@ -504,6 +522,10 @@ export const frameModel = (
     );
   };
   const bindings = new Map<string, string>();
+  for (const declared of declarations) {
+    if (!ts.isIdentifier(declared.identifier))
+      bindings.set(declared.name, getBindingName(declared.identifier));
+  }
   const getName = (declared: Declared, kind: string) => {
     if (
       kind === "state variable" &&
@@ -653,6 +675,7 @@ export const frameModel = (
       ? declaration.parent.parent
       : declaration;
     const isExported =
+      ts.isExportAssignment(declaration) ||
       (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
       (symbol !== undefined && listed.has(symbol));
     if (!isExported) return [];
@@ -981,6 +1004,20 @@ export const frameModel = (
   const getTarget = (type: ts.Type) => type.aliasSymbol ?? type.getSymbol();
   const getTypeArguments = (type: ts.Type) =>
     type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
+  const isSameExpansion = (left: ts.Type, right: ts.Type): boolean => {
+    if (left === right) return true;
+    if (left.flags & right.flags & ts.TypeFlags.TypeParameter) {
+      return left.getSymbol() === right.getSymbol();
+    }
+    const leftArguments = getTypeArguments(left);
+    const rightArguments = getTypeArguments(right);
+    return (
+      leftArguments.length > 0 &&
+      leftArguments.length === rightArguments.length &&
+      getTarget(left) === getTarget(right) &&
+      leftArguments.every((argument, index) => isSameExpansion(argument, rightArguments[index]))
+    );
+  };
   const getCandidates = (path: readonly string[], symbol: ts.Symbol): Constructor[] => {
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
@@ -1025,7 +1062,7 @@ export const frameModel = (
           ? []
           : [
               {
-                path: [definition.identifier.text],
+                path: [getBindingName(definition.identifier)],
                 isNew: false,
                 parameters: getParameters(definition).map((parameter) => ({
                   name: parameter.name,
@@ -1310,7 +1347,7 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    if (outer.includes(type)) {
+    if (outer.some((outerType) => isSameExpansion(outerType, type))) {
       return { message: `${printType(type)} holds itself, so it has no end` };
     }
     if (outer.length >= MOST_NESTED_TYPES) {
@@ -2044,6 +2081,12 @@ export const frameModel = (
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
     }
+    if (tag === "always" && node.parameters.length === 0) {
+      throw new TlaTypeScriptError(
+        "Remove @always: tla-ts checks an exported function without parameters in every state",
+        node,
+      );
+    }
     if (
       hasPreviousState &&
       (node.parameters.length > 1 ||
@@ -2074,7 +2117,7 @@ export const frameModel = (
       list("PROPERTIES", definition.name);
     }
     if (tag === "always") {
-      define(node.parameters.length === 0 ? "[](TRUE)" : "[][TRUE]_vars");
+      define("[][TRUE]_vars");
       list("PROPERTIES", definition.name);
     }
     if (tag === "terminating") {
@@ -2084,13 +2127,7 @@ export const frameModel = (
     const section = PREDICATE_TAGS.get(tag);
     if (section !== undefined) {
       define("TRUE");
-      list(
-        section === "ASSUME" &&
-          readsState(definition.declaration, new Set([definition.declaration]))
-          ? "INVARIANTS"
-          : section,
-        definition.name,
-      );
+      list(section, definition.name);
     }
   };
   const unsettled = new Set<string>();
@@ -2205,7 +2242,7 @@ export const frameModel = (
       exported.flatMap((definition) =>
         definition.signature === undefined
           ? []
-          : [[definition.identifier.text, definition.node] as const],
+          : [[getBindingName(definition.identifier), definition.node] as const],
       ),
     ),
     symmetric,
@@ -2243,39 +2280,13 @@ const SYMMETRIC_OPERATORS = new Set([
   ts.SyntaxKind.CommaToken,
 ]);
 
-const getSymmetricSets = (
+const findAsymmetry = (
   sourceFile: ts.SourceFile,
-  tags: ReadonlyMap<ts.Node, Map<string, string>>,
   checker: ts.TypeChecker,
+  types: readonly SymmetricType[],
+  shouldCheckTypes: boolean,
 ) => {
-  const createSymmetryError = (node: ts.Node, what: string) =>
-    new TlaTypeScriptError(`tla-ts can't check a symmetric model ${what}`, node);
-  const sets = sourceFile.statements.flatMap((statement) => {
-    if (tags.get(statement)?.has("symmetric") !== true) return [];
-    if (!ts.isTypeAliasDeclaration(statement))
-      throw createSymmetryError(statement, "whose tag isn't on a type");
-    const members = ts.isUnionTypeNode(statement.type) ? statement.type.types : [statement.type];
-    const values = members.map((member) => {
-      const isName =
-        ts.isLiteralTypeNode(member) &&
-        ts.isStringLiteral(member.literal) &&
-        /^[A-Za-z_$][\w$]*$/.test(member.literal.text) &&
-        !(member.literal.text in Object.prototype);
-      if (!isName)
-        throw createSymmetryError(
-          member,
-          "whose symmetric type isn't a union of names that no object has",
-        );
-      return member.literal.text;
-    });
-    if (values.length < 2)
-      throw createSymmetryError(statement, "whose symmetric type has one value");
-    return [values];
-  });
-  if (sets.length === 0) return sets;
-  const named = new Set(sets.flat());
-  if (named.size !== sets.flat().length)
-    throw createSymmetryError(sourceFile, "whose symmetric types share a value");
+  const named = new Set(types.flatMap((type) => type.values));
   const isWide = (type: ts.Type) =>
     (type.isUnion() ? type.types : [type]).some(
       (inner) =>
@@ -2337,10 +2348,10 @@ const getSymmetricSets = (
     const texts = node.properties.map((property) =>
       ts.isPropertyAssignment(property) ? property.initializer.getText() : undefined,
     );
-    return sets.some(
-      (values) =>
-        keys.length === values.length &&
-        values.every((value) => keys.includes(value)) &&
+    return types.some(
+      (type) =>
+        keys.length === type.values.length &&
+        type.values.every((value) => keys.includes(value)) &&
         texts.every((text) => text !== undefined && text === texts[0]),
     );
   };
@@ -2377,86 +2388,101 @@ const getSymmetricSets = (
       ),
     );
   };
-  const visit = (node: ts.Node, isTopLevel: boolean): void => {
-    if (ts.isTypeNode(node) || ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) {
-      return;
-    }
-    if (ts.isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node)) {
-      return;
-    }
+  const visit = (node: ts.Node, isTopLevel: boolean): ts.Node | undefined => {
     if (
-      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-      named.has(node.text)
+      ts.isTypeNode(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      (ts.isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node))
     ) {
-      throw createSymmetryError(node, `that names the value "${node.text}" of a symmetric type`);
+      return undefined;
     }
-    if (ts.isIdentifier(node) && named.has(node.text) && isNameOf(node)) {
-      throw createSymmetryError(node, `that names the value "${node.text}" of a symmetric type`);
-    }
-    if (ts.isExpression(node) && isWide(checker.getTypeAtLocation(node))) {
-      throw createSymmetryError(node, "with a value that may be any string");
-    }
-    if (
-      ts.isForInStatement(node) ||
-      ts.isForOfStatement(node) ||
-      ts.isSpreadElement(node) ||
-      ts.isSpreadAssignment(node) ||
-      ts.isArrayBindingPattern(node) ||
-      (ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        ts.isArrayLiteralExpression(node.left)) ||
-      (ts.isYieldExpression(node) && node.asteriskToken !== undefined) ||
-      ts.isTemplateExpression(node) ||
-      ts.isTaggedTemplateExpression(node)
-    ) {
-      throw createSymmetryError(node, "that iterates, spreads, or formats a value");
-    }
-    if (
-      ts.isBinaryExpression(node) &&
-      !SYMMETRIC_OPERATORS.has(node.operatorToken.kind) &&
-      (isStringy(node.left) || isStringy(node.right))
-    ) {
-      throw createSymmetryError(
-        node,
-        "that compares, converts, or joins a value that may be a string",
-      );
-    }
-    if (
-      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-      node.operator !== ts.SyntaxKind.ExclamationToken &&
-      isStringy(node.operand)
-    ) {
-      throw createSymmetryError(node, "that converts a value that may be a string");
-    }
-    if (
-      (ts.isPropertyAccessExpression(node) && isStringy(node.expression)) ||
-      (ts.isElementAccessExpression(node) &&
-        isStringy(node.argumentExpression) &&
-        isIndexed(node.expression))
-    ) {
-      throw createSymmetryError(
-        node,
-        "that reads a property of a value by a string that may name it otherwise",
-      );
-    }
-    if (
-      (ts.isCallExpression(node) &&
-        !isModuleFunction(node.expression) &&
-        !isSymmetricMethod(node.expression)) ||
-      (ts.isNewExpression(node) &&
-        !(
-          ts.isIdentifier(node.expression) &&
-          (node.expression.text === "Set" || node.expression.text === "Map")
-        ))
-    ) {
-      throw createSymmetryError(node, "that calls a function that may read an order or a text");
-    }
-    ts.forEachChild(node, (child) =>
-      visit(child, isTopLevel && !ts.isFunctionLike(child) && !ts.isClassLike(child)),
-    );
+    const isAsymmetric =
+      ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+        named.has(node.text)) ||
+      (ts.isIdentifier(node) && named.has(node.text) && isNameOf(node)) ||
+      (shouldCheckTypes &&
+        ((ts.isExpression(node) && isWide(checker.getTypeAtLocation(node))) ||
+          ts.isForInStatement(node) ||
+          ts.isForOfStatement(node) ||
+          ts.isSpreadElement(node) ||
+          ts.isSpreadAssignment(node) ||
+          ts.isArrayBindingPattern(node) ||
+          (ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            ts.isArrayLiteralExpression(node.left)) ||
+          (ts.isYieldExpression(node) && node.asteriskToken !== undefined) ||
+          ts.isTemplateExpression(node) ||
+          ts.isTaggedTemplateExpression(node) ||
+          (ts.isBinaryExpression(node) &&
+            !SYMMETRIC_OPERATORS.has(node.operatorToken.kind) &&
+            (isStringy(node.left) || isStringy(node.right))) ||
+          ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+            node.operator !== ts.SyntaxKind.ExclamationToken &&
+            isStringy(node.operand)) ||
+          (ts.isPropertyAccessExpression(node) && isStringy(node.expression)) ||
+          (ts.isElementAccessExpression(node) &&
+            isStringy(node.argumentExpression) &&
+            isIndexed(node.expression)) ||
+          (ts.isCallExpression(node) &&
+            !isModuleFunction(node.expression) &&
+            !isSymmetricMethod(node.expression)) ||
+          (ts.isNewExpression(node) &&
+            !(
+              ts.isIdentifier(node.expression) &&
+              (node.expression.text === "Set" || node.expression.text === "Map")
+            ))));
+    return isAsymmetric
+      ? node
+      : ts.forEachChild(node, (child) =>
+          visit(child, isTopLevel && !ts.isFunctionLike(child) && !ts.isClassLike(child)),
+        );
   };
-  for (const statement of sourceFile.statements) visit(statement, true);
-  return sets;
+  return ts.forEachChild(sourceFile, (statement) => visit(statement, true));
+};
+
+const getUnnamedTypes = (
+  sourceFile: ts.SourceFile,
+  checker: ts.TypeChecker,
+  types: readonly SymmetricType[],
+): readonly SymmetricType[] => {
+  if (types.length === 0) return types;
+  const found = findAsymmetry(sourceFile, checker, types, false);
+  if (found === undefined) {
+    return findAsymmetry(sourceFile, checker, types, true) === undefined ? types : [];
+  }
+  const named = ts.isIdentifier(found) || ts.isStringLiteralLike(found) ? found.text : undefined;
+  return getUnnamedTypes(
+    sourceFile,
+    checker,
+    types.filter((type) => !type.values.some((value) => value === named)),
+  );
+};
+
+const getSymmetricTypes = (sourceFile: ts.SourceFile, checker: ts.TypeChecker) => {
+  const candidates = sourceFile.statements.flatMap((statement): SymmetricType[] => {
+    if (!ts.isTypeAliasDeclaration(statement) || !ts.isUnionTypeNode(statement.type)) return [];
+    const values = statement.type.types.flatMap((member) =>
+      ts.isLiteralTypeNode(member) &&
+      ts.isStringLiteral(member.literal) &&
+      /^[A-Za-z_$][\w$]*$/.test(member.literal.text) &&
+      !(member.literal.text in Object.prototype)
+        ? [member.literal.text]
+        : [],
+    );
+    return new Set(values).size === statement.type.types.length
+      ? [{ name: statement.name.text, values }]
+      : [];
+  });
+  const counts = new Map<string, number>();
+  for (const value of candidates.flatMap((type) => type.values)) {
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return getUnnamedTypes(
+    sourceFile,
+    checker,
+    candidates.filter((type) => type.values.every((value) => counts.get(value) === 1)),
+  );
 };
 
 const getCounted = (
