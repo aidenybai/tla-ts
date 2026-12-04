@@ -197,6 +197,17 @@ export const getCommonJsFunctions = (sourceFile: ts.SourceFile) =>
       : [];
   });
 
+export const getModuleExportsFunction = (sourceFile: ts.SourceFile) => {
+  const whole = getCommonJsAssignments(sourceFile).findLast(
+    (assignment) => assignment.name === undefined,
+  );
+  const left = whole?.left;
+  const node = getFunction(whole?.right);
+  return left === undefined || !ts.isPropertyAccessExpression(left) || node?.body === undefined
+    ? undefined
+    : { left, node, body: node.body, statement: left.parent.parent };
+};
+
 export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
   const called = new Set<ts.Node>(
     getCommonJsFunctions(sourceFile).map((exported) => exported.node),
@@ -212,7 +223,7 @@ export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
     [...getCommonJsProperties(sourceFile).values()].find((property) => isUncalled(property.value))
       ?.left ??
     (whole !== undefined &&
-    (ts.isFunctionLike(whole.right) ||
+    ((ts.isFunctionLike(whole.right) && getModuleExportsFunction(sourceFile) === undefined) ||
       (ts.isObjectLiteralExpression(whole.right) &&
         whole.right.properties.some(
           (property) =>
@@ -274,6 +285,7 @@ export const hasExports = (sourceFile: ts.SourceFile) =>
   getCommonJsFunctions(sourceFile).length > 0 ||
   findUnnamedCommonJsExport(sourceFile) !== undefined ||
   getDefaultFunctionName(sourceFile) !== undefined ||
+  getModuleExportsFunction(sourceFile) !== undefined ||
   sourceFile.statements.some(
     (statement) =>
       ts.isExportAssignment(statement) ||
@@ -292,6 +304,7 @@ export const isScript = (sourceFile: ts.SourceFile) =>
   getCommonJsFunctions(sourceFile).length === 0 &&
   findUnnamedCommonJsExport(sourceFile) === undefined &&
   getDefaultFunctionName(sourceFile) === undefined &&
+  getModuleExportsFunction(sourceFile) === undefined &&
   sourceFile.statements.every(
     (statement) =>
       !(ts.isExportAssignment(statement) && getFunction(statement)?.body !== undefined) &&

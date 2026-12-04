@@ -74,12 +74,26 @@ describe("the CLI with TypeScript files", () => {
 
   describe.each([
     [
-      "module.exports",
+      "module.exports = step",
       "model.cjs",
       "/** @param {0 | 1} value */\nfunction step(value) { BODY }\nmodule.exports = step;\n",
     ],
-    ["export default", "model.ts", "function step(value: 0 | 1) { BODY }\nexport default step;\n"],
-  ])("checks a function that %s names", (_value, file, declaration) => {
+    [
+      "export default step",
+      "model.ts",
+      "function step(value: 0 | 1) { BODY }\nexport default step;\n",
+    ],
+    [
+      "module.exports = function",
+      "model.cjs",
+      "/** @param {0 | 1} value */\nmodule.exports = function (value) { BODY };\n",
+    ],
+    [
+      "module.exports = an arrow",
+      "model.cjs",
+      "/** @param {0 | 1} value */\nmodule.exports = (value) => { BODY };\n",
+    ],
+  ])("checks the function of %s", (_value, file, declaration) => {
     it.each([1, 2])("agrees with Node for a count bounded by %s", (most) => {
       const directory = copyFixtures("passing");
       writeFileSync(

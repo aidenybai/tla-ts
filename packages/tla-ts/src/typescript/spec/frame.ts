@@ -11,6 +11,7 @@ import {
   getCommonJsFunctions,
   getDefaultFunctionName,
   getFunction,
+  getModuleExportsFunction,
   hasExports,
   isCast,
   isPlain,
@@ -30,7 +31,11 @@ export interface ExportCounts {
   functions: number;
 }
 
-type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
+type BindingNode =
+  | ts.Identifier
+  | ts.FunctionDeclaration
+  | ts.ExportAssignment
+  | ts.PropertyAccessExpression;
 
 interface Declared {
   name: string;
@@ -72,7 +77,12 @@ interface ReachedModule {
   specifier: string;
 }
 
-const getBindingName = (node: BindingNode) => (ts.isIdentifier(node) ? node.text : "*default*");
+const getBindingName = (node: BindingNode) =>
+  ts.isIdentifier(node)
+    ? node.text
+    : ts.isPropertyAccessExpression(node)
+      ? "module.exports"
+      : "*default*";
 
 interface Constructor {
   path: readonly string[];
@@ -723,7 +733,23 @@ export const frameModel = (
         ]
       : [];
   });
-  const exported = [...boundExported, ...getCommonJsFunctions(sourceFile).map(getPropertyExport)];
+  const moduleExportsFunction = getModuleExportsFunction(sourceFile);
+  const exported = [
+    ...boundExported,
+    ...getCommonJsFunctions(sourceFile).map(getPropertyExport),
+    ...(moduleExportsFunction === undefined
+      ? []
+      : [
+          {
+            name: "module.exports",
+            declaration: moduleExportsFunction.node,
+            identifier: moduleExportsFunction.left,
+            node: moduleExportsFunction.node,
+            body: moduleExportsFunction.body,
+            tags: getTags(moduleExportsFunction.statement),
+          },
+        ]),
+  ];
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
     return localNames.has(name) ? getExportName(base) : name;
