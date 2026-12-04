@@ -666,4 +666,28 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.stop).toBe("tla-ts can't run the host's performance, which JS.tla leaves out");
   });
 
+  const MARK = ["red", "blue"].flatMap((tone) =>
+    [{ tone }, { key: "a", tone }].map((props): ComponentStep => ({
+      kind: "render",
+      name: "Mark",
+      props,
+    })),
+  );
+
+  it("renders a component whose props type declares React's key", () => {
+    const outcome = checkComponents("mark.tsx", MARK);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects a component that reads the key React keeps from it", () => {
+    const outcome = checkComponents("mark.tsx", MARK, [
+      ["useState(props.tone)", "useState(props.key!.length)"],
+    ]);
+    const thrown = "Mark throws: TypeError: Cannot read properties of undefined (reading 'length')";
+    expect(outcome.node).toEqual([thrown, thrown, thrown, thrown]);
+    expect(outcome.thrown).toEqual([thrown]);
+    expect(outcome.verdict).toBeUndefined();
+  });
 });

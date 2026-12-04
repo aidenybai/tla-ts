@@ -416,8 +416,7 @@ export const createComponentReader = (checker: ts.TypeChecker, sourceFile: ts.So
         ((type.flags & ts.TypeFlags.Object) !== 0 &&
           !checker.isArrayType(type) &&
           !checker.isTupleType(type) &&
-          type.getCallSignatures().length === 0 &&
-          type.getProperty("key") === undefined);
+          type.getCallSignatures().length === 0);
   const holdsElement = (type: ts.Type): boolean =>
     types !== undefined &&
     (type.isUnion()
