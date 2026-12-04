@@ -878,11 +878,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 : undefined;
               for (const note of compiled?.notes ?? []) console.log(note);
               if (compiled?.typelessWarning !== undefined) {
-                process.emitWarning(compiled.typelessWarning, {
-                  code: "MODULE_TYPELESS_PACKAGE_JSON",
-                });
-                // HACK: Node prints a warning on its next tick, before the program's own output.
-                await new Promise((onTick) => process.nextTick(onTick));
+                printNodeWarning("MODULE_TYPELESS_PACKAGE_JSON", compiled.typelessWarning);
               }
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
@@ -914,6 +910,15 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const checked =
     group !== undefined && group.count > 1 ? await checkHeldBack(checkGroup) : await checkGroup();
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
+};
+
+// Node shows the --trace-warnings hint once per process, and each checked file stands for its own process.
+const printNodeWarning = (code: string, message: string) => {
+  if (Reflect.get(process, "noProcessWarnings") === true || process.env.NODE_NO_WARNINGS === "1")
+    return;
+  console.error(
+    `(node:${process.pid}) [${code}] Warning: ${message}\n(Use \`${basename(process.argv0 || "node", ".exe")} --trace-warnings ...\` to show where the warning was created)`,
+  );
 };
 
 const createMissingFilePrinter174 = (

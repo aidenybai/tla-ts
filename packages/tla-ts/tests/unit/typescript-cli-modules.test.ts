@@ -853,6 +853,17 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it("prints Node's warning, with its hint, for each file of a run whose package.json names no type", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), "{}\n");
+    const files = ["first.js", "second.js"];
+    for (const file of files) writeFileSync(join(directory, file), "export {};\n");
+    const getShown = (stderr: string) => stderr.replace(/^\(node:\d+\) /gm, "(node) ");
+    expect(getShown(runCli(directory, files).stderr)).toBe(
+      getShown(files.map((file) => runNode(directory, file).stderr).join("")),
+    );
+  });
+
   it.each([
     ["main.mjs", { "package.json": "{}\n", "main.mjs": 'import "./dep.js";\n' }],
     ["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }],
