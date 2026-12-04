@@ -1,5 +1,6 @@
 import type { ProgramSystem } from "../system";
 import { getHostFacade, HOST_MODULES, PROXY_TRAPS } from "./node-host";
+import { BUFFER_BINDING } from "./node-buffer";
 import { getShakenSource } from "./node-shake";
 import { URL_BINDING } from "./node-url";
 
@@ -221,7 +222,6 @@ const STUBS = new Map([
   ["binding/encoding_binding", "{ toASCII: leave }"],
   ["binding/blob", "{}"],
   ["binding/icu", "{ icuErrName: leave, transcode: leave }"],
-  ["buffer", '{ Buffer: unmodeled("Buffer", function Buffer() {}) }'],
   [
     "internal/errors",
     `{
@@ -264,6 +264,7 @@ const STUBS = new Map([
 
 const SOURCES = new Set([
   "internal/assert",
+  "internal/buffer",
   "internal/constants",
   "internal/querystring",
   "internal/url",
@@ -353,9 +354,15 @@ module.exports = new Proxy({
 const getConstantsBinding = () =>
   `module.exports = { os: { signals: { __proto__: null, ...${getHostData(Reflect.get(Object(Reflect.get(Object(process.getBuiltinModule("node:os")), "constants")), "signals"))} } } };\n`;
 
+const getBufferBinding = () => {
+  const host: object = Object(Reflect.apply(Reflect.get(process, "binding"), process, ["buffer"]));
+  return `${BUFFER_BINDING}module.exports = new Proxy({ ...binding, kMaxLength: ${Reflect.get(host, "kMaxLength")}, kStringMaxLength: ${Reflect.get(host, "kStringMaxLength")} }, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });\n`;
+};
+
 const BODIES = new Map([
   ["binding/url", () => URL_BINDING],
   ["binding/util", getUtilBinding],
+  ["binding/buffer", getBufferBinding],
   ["binding/constants", getConstantsBinding],
   [
     "binding/string_decoder",
@@ -370,7 +377,18 @@ const BODIES = new Map([
   ["binding/types", getTypesBinding],
 ]);
 
-const SETUPS = new Map([["internal/url", "module.exports.installObjectURLMethods();\n"]]);
+const SETUPS = new Map([
+  ["internal/url", "module.exports.installObjectURLMethods();\n"],
+  [
+    "buffer",
+    `for (const name of ["allocUnsafe", "allocUnsafeSlow"]) {
+  module.exports.Buffer[name] = new Proxy(module.exports.Buffer[name], {
+    apply: () => process.getBuiltinModule("tla-ts:can't:give the bytes of memory that Node's Buffer." + name + " leaves as it finds them"),
+  });
+}
+`,
+  ],
+]);
 
 const PUBLIC_SOURCES = new Set([
   "path",
@@ -380,6 +398,7 @@ const PUBLIC_SOURCES = new Set([
   "querystring",
   "url",
   "util/types",
+  "buffer",
 ]);
 
 const INTERNAL = "node:tla-ts/";

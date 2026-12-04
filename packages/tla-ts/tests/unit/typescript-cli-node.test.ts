@@ -371,6 +371,54 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own buffer module", () => {
+    const FACTS = `[
+  text.toString("hex"), text.toString("base64"), text.length, Buffer.byteLength("\\u{1F600}"), text.toString(),
+  Buffer.from("aGk=", "base64").toString(), Buffer.from("ff0g", "hex").toString("hex"), Buffer.concat([text, Buffer.from([1, 2])]).toString("hex"),
+  text.indexOf("llo"), text.lastIndexOf(0x6c), text.includes("z"), Buffer.compare(text, Buffer.from("h")), text.equals(Buffer.from(text)),
+  text.readUInt16BE(0), text.readInt32LE(1), Buffer.alloc(5, "ab").toString(), Buffer.from("\\ud800").toString("hex"),
+  Buffer.from([0xe2, 0x82]).toString(), JSON.stringify(Buffer.from([1, 2])), Buffer.isBuffer(text), Buffer.isEncoding("UCS-2"),
+  text.subarray(1, 3).toString("latin1"), text.slice(-3).toString("ucs2"), Buffer.from("\\u00e9", "latin1").toString("base64url"),
+  text instanceof Uint8Array, Object.getPrototypeOf(Buffer) === Uint8Array,
+].join("|")`;
+    const getModule = (check: string) =>
+      `import { Buffer, isUtf8, isAscii, kMaxLength } from "node:buffer";\nimport * as all from "buffer";\nconst text = Buffer.from("h\\u00e9llo \\u{1F600}");\nconst facts = ${FACTS} + "|" + [isUtf8(text), isAscii(text), typeof kMaxLength, Object.keys(all).join(), all.Buffer === Buffer, typeof all.Blob].join();\n${check}\n`;
+    const getScript = (check: string) =>
+      `const { Buffer, constants } = require("buffer");\nif (require("node:buffer").Buffer !== Buffer) throw new Error("buffer");\nconst text = Buffer.from("h\\u00e9llo \\u{1F600}");\nconst facts = ${FACTS} + "|" + Object.keys(constants).join();\n${check}\n`;
+
+    describe.each([
+      ["an ES module's import", "buffer.mjs", getModule],
+      ["a CommonJS module's require", "buffer.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at Buffer.allocUnsafe, whose bytes are whatever the host's memory held", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "unsafe.mjs"),
+        'import { Buffer } from "node:buffer";\nconsole.log(Buffer.allocUnsafe(4).length);\n',
+      );
+      expect(runNode(directory, "unsafe.mjs").stdout).toBe("4\n");
+      const result = runCli(directory, ["unsafe.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't give the bytes of memory that Node's Buffer.allocUnsafe leaves as it finds them",
+      );
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];
