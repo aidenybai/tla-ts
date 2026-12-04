@@ -12,6 +12,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
+import {
+  DOM_MODEL,
+  DOM_MODULE,
+  DRIVER,
+  DRIVER_CODE,
+  DRIVER_IMPORT,
+} from "../../src/typescript/spec/react";
 import { DIST_CLI } from "./cli-harness";
 import { runStepsInNode } from "./node-steps";
 
@@ -117,23 +124,28 @@ describe("renders and clicks a counter with React DOM's production client as Nod
   });
 });
 
-type ComponentCall =
-  | { kind: "render"; name: string; props: Record<string, unknown> }
-  | { kind: "call"; name: string; args: unknown[] };
+type ComponentStep =
+  | { kind: "render"; name: string; props?: Record<string, unknown> }
+  | { kind: "call"; name: string; args: unknown[] }
+  | { kind: "mount"; name: string; props?: Record<string, unknown> }
+  | { kind: "fire"; event: string; holds: string };
 
-describe("renders the React components a file exports as react-dom/server does in Node", () => {
+describe("checks the React components a file exports as React renders them in Node", () => {
   const COMPONENTS = join(FIXTURES, "components");
 
   const checkComponents = (
     file: string,
-    calls: ComponentCall[],
-    replaced: [string, string] = ["", ""],
+    steps: ComponentStep[],
+    replaced: [string, string][] = [],
   ) => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-components-"));
     try {
       symlinkSync(join(import.meta.dirname, "../../node_modules"), join(directory, "node_modules"));
       copyFileSync(join(COMPONENTS, "tsconfig.json"), join(directory, "tsconfig.json"));
-      const source = readFileSync(join(COMPONENTS, file), "utf8").replace(...replaced);
+      const source = replaced.reduce(
+        (text, pair) => text.replace(...pair),
+        readFileSync(join(COMPONENTS, file), "utf8"),
+      );
       writeFileSync(join(directory, file), source);
       writeFileSync(
         join(directory, "component.mjs"),
@@ -145,20 +157,30 @@ describe("renders the React components a file exports as react-dom/server does i
           },
         }).outputText,
       );
+      writeFileSync(join(directory, "dom.mjs"), DOM_MODEL);
+      writeFileSync(
+        join(directory, "driver.mjs"),
+        `${DRIVER_IMPORT.replace(DOM_MODULE, "./dom.mjs")}${DRIVER_CODE}\nexport { ${Object.values(DRIVER).join(", ")} };\n`,
+      );
       const environment = { ...process.env, NODE_ENV: "production" };
       const node = spawnSync(process.execPath, ["--input-type=module"], {
         cwd: directory,
         encoding: "utf8",
         env: environment,
-        input: `import { createElement } from "react";
-import { renderToString } from "react-dom/server";
+        input: `const driver = await import("./driver.mjs");
 const exported = await import("./component.mjs");
-for (const call of ${JSON.stringify(calls)}) {
+for (const step of ${JSON.stringify(steps)}) {
   try {
-    if (call.kind === "render") renderToString(createElement(exported[call.name], call.props));
-    else exported[call.name](...call.args);
+    if (step.kind === "render") driver.${DRIVER.render}(exported[step.name], step.props);
+    else if (step.kind === "call") exported[step.name](...step.args);
+    else if (step.kind === "mount") driver.${DRIVER.mount}(exported[step.name], step.props);
+    else {
+      const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+)(?: (.*))?$/).slice(1);
+      driver.${DRIVER.fire}(kind, label, value === undefined ? "" : JSON.parse(value));
+      console.log(\`\${step.event}: \${step.holds} is \${exported[step.holds]()}\`);
+    }
   } catch (error) {
-    console.log(\`\${call.name} throws: \${error.name}: \${error.message}\`);
+    console.log(\`\${step.name} throws: \${error.name}: \${error.message}\`);
   }
 }`,
       });
@@ -171,14 +193,23 @@ for (const call of ${JSON.stringify(calls)}) {
         node: (node.stdout + node.stderr).split("\n").filter((line) => line !== ""),
         notes: output.split("\n").filter((line) => line.startsWith("tla-ts ")),
         thrown: [...output.matchAll(/^"(\w+ throws.*)"$/gm)].map((match) => match[1]),
-        isPassing: output.includes("Model checking completed. No error has been found."),
+        stop: /^"(tla-ts can't[^"]*)"$/m.exec(output)?.[1],
+        events: [...output.matchAll(/^\/\\ event = "((?:[^"\\]|\\.)*)"$/gm)].map((match) =>
+          JSON.parse(`"${match[1]}"`),
+        ),
+        verdict:
+          /^(Model checking completed\. No error has been found\.|Error: Invariant \w+ is violated\.)$/m.exec(
+            output,
+          )?.[1],
       };
     } finally {
       rmSync(directory, { recursive: true });
     }
   };
 
-  const COUNTER = [0, 1].map((start): ComponentCall => ({
+  const PASSING = "Model checking completed. No error has been found.";
+
+  const COUNTER = [0, 1].map((start): ComponentStep => ({
     kind: "render",
     name: "Counter",
     props: { start },
@@ -188,26 +219,26 @@ for (const call of ${JSON.stringify(calls)}) {
     expect(checkComponents("counter.tsx", COUNTER)).toEqual({
       node: [],
       notes: [
-        "tla-ts renders Counter as a React component with react-dom/server's renderToString, for each props value of { start: 0 | 1; }",
+        "tla-ts renders Counter as a React component with react-dom/server's renderToString, for each props value of { start: 0 | 1; }, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it",
       ],
       thrown: [],
-      isPassing: true,
+      events: [],
+      verdict: PASSING,
     });
   });
 
   it("rejects a component that reads the state a hook leaves unset", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [
-      "useState(() => ({ value: start }))",
-      "useState<{ value: number }>()",
+      ["useState(() => ({ value: start }))", "useState<{ value: number }>()"],
     ]);
     const thrown =
       "Counter throws: TypeError: Cannot read properties of undefined (reading 'value')";
     expect(outcome.node).toEqual([thrown, thrown]);
     expect(outcome.thrown).toEqual([thrown]);
-    expect(outcome.isPassing).toBe(false);
+    expect(outcome.verdict).toBeUndefined();
   });
 
-  const GREETING = ["ada", "lin", "max"].map((id): ComponentCall => ({
+  const GREETING = ["ada", "lin", "max"].map((id): ComponentStep => ({
     kind: "render",
     name: "Greeting",
     props: { id },
@@ -219,20 +250,19 @@ for (const call of ${JSON.stringify(calls)}) {
       "Greeting throws: TypeError: Cannot read properties of undefined (reading 'first')";
     expect(outcome.node).toEqual([thrown]);
     expect(outcome.thrown).toEqual([thrown]);
-    expect(outcome.isPassing).toBe(false);
+    expect(outcome.verdict).toBeUndefined();
   });
 
   it("accepts the component once its render guards the read", () => {
     const outcome = checkComponents("greeting.tsx", GREETING, [
-      "people[id].first",
-      'people[id]?.first ?? "you"',
+      ["people[id].first", 'people[id]?.first ?? "you"'],
     ]);
     expect(outcome.node).toEqual([]);
     expect(outcome.thrown).toEqual([]);
-    expect(outcome.isPassing).toBe(true);
+    expect(outcome.verdict).toBe(PASSING);
   });
 
-  const GATE = ["open", "closed"].map((mode): ComponentCall => ({
+  const GATE = ["open", "closed"].map((mode): ComponentStep => ({
     kind: "render",
     name: "Gate",
     props: { mode },
@@ -242,45 +272,124 @@ for (const call of ${JSON.stringify(calls)}) {
     const outcome = checkComponents("gate.tsx", GATE);
     expect(outcome.node).toEqual(["Gate throws: Error: the gate is closed"]);
     expect(outcome.thrown).toEqual(["Gate throws (not a violation): the gate is closed"]);
-    expect(outcome.isPassing).toBe(true);
+    expect(outcome.verdict).toBe(PASSING);
   });
 
   it("rejects the component where the engine throws in its place", () => {
     const outcome = checkComponents("gate.tsx", GATE, [
-      'throw new Error("the gate is closed")',
-      "(mode as unknown as { close(): void }).close()",
+      ['throw new Error("the gate is closed")', "(mode as unknown as { close(): void }).close()"],
     ]);
     const thrown = "Gate throws: TypeError: mode.close is not a function";
     expect(outcome.node).toEqual([thrown]);
     expect(outcome.thrown).toEqual([thrown]);
-    expect(outcome.isPassing).toBe(false);
+    expect(outcome.verdict).toBeUndefined();
   });
 
-  const BADGE: ComponentCall[] = [
-    { kind: "render", name: "Badge", props: {} },
-    ...[0, 1, 2].map((count): ComponentCall => ({ kind: "call", name: "plural", args: [count] })),
+  const BADGE: ComponentStep[] = [
+    { kind: "render", name: "Badge" },
+    ...[0, 1, 2].map((count): ComponentStep => ({ kind: "call", name: "plural", args: [count] })),
   ];
 
   it("calls a function that isn't a component as before", () => {
     expect(checkComponents("badge.tsx", BADGE)).toEqual({
       node: [],
       notes: [
-        "tla-ts renders Badge as a React component with react-dom/server's renderToString, with no props",
+        "tla-ts renders Badge as a React component with react-dom/server's renderToString, with no props, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it",
       ],
       thrown: [],
-      isPassing: true,
+      events: [],
+      verdict: PASSING,
     });
   });
 
   it("rejects the function where a call of it throws", () => {
     const outcome = checkComponents("badge.tsx", BADGE, [
-      '["none", "one", "many"]',
-      '["none", "one"]',
+      ['["none", "one", "many"]', '["none", "one"]'],
     ]);
     const thrown =
       "plural throws: TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
     expect(outcome.node).toEqual([thrown]);
     expect(outcome.thrown).toEqual([thrown]);
-    expect(outcome.isPassing).toBe(false);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  const PRESSES: ComponentStep[] = [
+    { kind: "mount", name: "Counter", props: { step: 1 } },
+    ...Array.from({ length: 3 }, (): ComponentStep => ({
+      kind: "fire",
+      event: "click button 1",
+      holds: "fewPresses",
+    })),
+  ];
+
+  it("gives the clicks after which a click handler breaks an invariant", () => {
+    const outcome = checkComponents("clicks.tsx", PRESSES);
+    expect(outcome.node).toEqual([
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is false",
+    ]);
+    expect(outcome.events).toEqual([
+      'mount Counter {"step":1}',
+      "click button 1",
+      "click button 1",
+      "click button 1",
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant fewPresses is violated.");
+  });
+
+  it("accepts the clicks of a handler that keeps the invariant", () => {
+    const outcome = checkComponents("clicks.tsx", PRESSES, [
+      ["presses += 1;", "if (presses < 2) presses += 1;"],
+    ]);
+    expect(outcome.node).toEqual([
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+    ]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("stops where the clicks never lead back to a state", () => {
+    const outcome = checkComponents("clicks.tsx", PRESSES, [
+      ["presses += 1;", "if (presses < 2) presses += 1;"],
+      ["(count + step) % 3", "count + step"],
+    ]);
+    expect(outcome.node).toEqual([
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+    ]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events",
+    );
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  const SEARCH: ComponentStep[] = [
+    { kind: "mount", name: "Search" },
+    { kind: "fire", event: 'change input 2 "b"', holds: "neverSendsB" },
+    { kind: "fire", event: "submit form 1", holds: "neverSendsB" },
+  ];
+
+  it("gives the change and the submit after which a form breaks an invariant", () => {
+    const outcome = checkComponents("search.tsx", SEARCH);
+    expect(outcome.node).toEqual([
+      'change input 2 "b": neverSendsB is true',
+      "submit form 1: neverSendsB is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Search", 'change input 2 "b"', "submit form 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("accepts a form that sends only what its handler keeps", () => {
+    const outcome = checkComponents("search.tsx", SEARCH, [
+      ["sent = query;", 'sent = query === "b" ? "" : query;'],
+    ]);
+    expect(outcome.node).toEqual([
+      'change input 2 "b": neverSendsB is true',
+      "submit form 1: neverSendsB is true",
+    ]);
+    expect(outcome.verdict).toBe(PASSING);
   });
 });

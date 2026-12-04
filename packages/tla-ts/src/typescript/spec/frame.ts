@@ -1986,8 +1986,8 @@ export const frameModel = (
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined) ??
-      (isComponent && react?.hasReactServer !== true
-        ? "it's a React component, and react or react-dom/server, whose renderToString renders one, doesn't resolve from its file"
+      (isComponent && react?.isMountable !== true
+        ? "it's a React component, which tla-ts renders only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server"
         : undefined);
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
@@ -1995,13 +1995,14 @@ export const frameModel = (
       ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
+    const shownName = bindings.get(definition.name) ?? definition.name;
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent ? "renders" : "calls"} no ${definition.name}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
-        `tla-ts renders ${definition.name} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}`,
+        `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
       );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
@@ -2146,7 +2147,8 @@ export const frameModel = (
       )}`,
     );
     list(
-      readsState(definition.declaration, new Set([definition.declaration]))
+      !components.has(definition) &&
+        readsState(definition.declaration, new Set([definition.declaration]))
         ? "INVARIANTS"
         : "ASSUME",
       definition.name,
