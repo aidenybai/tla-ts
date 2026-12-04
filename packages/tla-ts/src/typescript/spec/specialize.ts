@@ -3,6 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { isProcessDeclared } from "../common-js";
 import { getLocals, isReference, type Locals } from "./locals";
 import type { ResolutionFailure } from "./resolve";
+import { findSourcePosition, type SourcePositions } from "./tsx";
 import {
   afterBlankLine,
   apply,
@@ -104,6 +105,8 @@ export interface ProgramFile {
   // A warning that names Node's process id, which Node prints as it loads the file.
   warning?: FileWarning;
   names?: readonly string[];
+  // The positions that Node gives the frames of a file that a source map maps, as it does under tsx.
+  positions?: SourcePositions;
 }
 
 export interface ProgramRegion {
@@ -1050,11 +1053,21 @@ export const specialize = (
       position.line === 0 && files[file - 1].kind === "commonjs"
         ? sourceFile.text.indexOf("{ ") + 2
         : 0;
-    return tuple([
-      numeral(file),
-      numeral(position.line + 1),
-      numeral(position.character + 1 - wrapper),
-    ]);
+    const positions = files[file - 1].positions;
+    if (positions === undefined) {
+      return tuple([
+        numeral(file),
+        numeral(position.line + 1),
+        numeral(position.character + 1 - wrapper),
+      ]);
+    }
+    const entry =
+      positions.kind === "mapped"
+        ? findSourcePosition(positions.mappings, position.line, position.character - wrapper)
+        : undefined;
+    return entry?.sourceLine === undefined || entry.sourceColumn === undefined
+      ? tuple([])
+      : tuple([numeral(file), numeral(entry.sourceLine + 1), numeral(entry.sourceColumn + 1)]);
   };
 
   const getPrintedText = (node: ts.Expression) =>

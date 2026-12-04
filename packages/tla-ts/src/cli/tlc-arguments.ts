@@ -5,6 +5,7 @@ import { parseJavaDouble } from "../java-string";
 import type { ActionStatistics } from "../tlc/action-graph";
 import { MAXIMUM_INTEGER } from "../values";
 import { getErrorCode } from "../errors";
+import type { Runner } from "../typescript/system";
 
 export interface TlcArguments {
   specs: string[];
@@ -22,6 +23,8 @@ export interface TlcArguments {
   isViewPrinted: boolean;
   isFramePrinted: boolean;
   isStrictThrows: boolean;
+  /** The runner whose loading of modules a check of a program follows, which -runtime names. */
+  runtime: Runner | undefined;
   isShared: boolean;
   metadir: string | undefined;
   recoverDirectory: string | undefined;
@@ -223,6 +226,7 @@ const createDefaults = (): TlcArguments => ({
   isViewPrinted: false,
   isFramePrinted: false,
   isStrictThrows: false,
+  runtime: undefined,
   isShared: false,
   metadir: undefined,
   recoverDirectory: undefined,
@@ -342,6 +346,15 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
         return "Error: Failed to create user output log file.";
       }
       parsed.userFile = path;
+    },
+  },
+  "-runtime": {
+    missing: "Error: expect node or tsx for -runtime option.",
+    apply: (parsed, runtime) => {
+      if (runtime !== "node" && runtime !== "tsx") {
+        return `Error: expect node or tsx for -runtime option. But encountered ${runtime}`;
+      }
+      parsed.runtime = runtime;
     },
   },
   "-lncheck": {

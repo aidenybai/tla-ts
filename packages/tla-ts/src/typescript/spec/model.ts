@@ -580,7 +580,8 @@ export const planModel = (
   system = getHostSystem(),
   isStrict = false,
 ): ModelPlan | JsTlaScript => {
-  const text = getCompiledText(fileName, source, system);
+  // A model reads the source that tsx compiles as it reads the TypeScript whose types Node strips.
+  const text = system.runner === "tsx" ? source : getCompiledText(fileName, source, system);
   const file = parseFile(fileName, text);
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
