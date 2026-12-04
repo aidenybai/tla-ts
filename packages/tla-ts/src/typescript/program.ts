@@ -534,16 +534,26 @@ const createRootsProgram = (
   return { program, imports };
 };
 
+const getRunnableProject = (path: string, system: ProgramSystem) => {
+  try {
+    return { project: getProject(path, system) };
+  } catch (error) {
+    if (!(error instanceof TlaTypeScriptError)) throw error;
+    return undefined;
+  }
+};
+
 const getRunProjects = (paths: readonly string[]) => {
   const system = getHostSystem();
-  const projects = paths.map((path) => getProject(path, system));
-  const groups = Map.groupBy(paths.keys(), (index) =>
-    String(projects[index]?.options.configFilePath ?? ""),
+  const projects = paths.map((path) => getRunnableProject(path, system));
+  const runnable = [...paths.keys()].filter((index) => projects[index] !== undefined);
+  const groups = Map.groupBy(runnable, (index) =>
+    String(projects[index]?.project?.options.configFilePath ?? ""),
   );
   return new Map(
     [...groups.values()].flatMap((indices) => {
       const project = {
-        project: projects[indices[0]],
+        project: projects[indices[0]]?.project,
         roots: indices.map((index) => paths[index]),
       };
       return indices.map((index) => [paths[index], project] as const);

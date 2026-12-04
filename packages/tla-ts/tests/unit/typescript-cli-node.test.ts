@@ -36,6 +36,36 @@ describe("the CLI with TypeScript files", () => {
     ).toHaveLength(3);
   });
 
+  it("checks a file of its run as it checks it alone where another file's project fails to load", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+    mkdirSync(join(directory, "broken"));
+    writeFileSync(
+      join(directory, "broken", "tsconfig.json"),
+      '{ "extends": "missing-base/tsconfig.json" }\n',
+    );
+    writeFileSync(join(directory, "broken", "main.ts"), "export {};\n");
+    writeFileSync(join(directory, "plain.ts"), "export {};\n");
+    const getShown = (result: ReturnType<typeof runCli>) =>
+      [result.status, result.stdout, result.stderr].map((part) =>
+        typeof part === "string"
+          ? part
+              .replace(/\[pid: \d+\]/g, "[pid]")
+              .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "DATE")
+              .replace(/Finished in \S+ at/g, "Finished in T at")
+          : part,
+      );
+    const alone = ["plain.ts", "broken/main.ts"].map((file) =>
+      getShown(runCli(directory, ["-seed", "1", "-fp", "0", file])),
+    );
+    expect(alone[1][2]).toContain("missing-base/tsconfig.json");
+    const run = getShown(
+      runCli(directory, ["-seed", "1", "-fp", "0", "plain.ts", "broken/main.ts"]),
+    );
+    expect(run[1]).toBe(`Checking plain.ts\n${alone[0][1]}\nChecking main.ts\n${alone[1][1]}`);
+    expect(run[2]).toBe(`${alone[0][2]}${alone[1][2]}`);
+  });
+
   it("writes each file's transcript as a run of that file alone prints it", () => {
     const directory = copyFixtures("passing");
     const files = {
