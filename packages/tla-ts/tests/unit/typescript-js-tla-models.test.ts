@@ -2913,6 +2913,23 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       );
     });
 
+    it.each([
+      [
+        "actionConstraint",
+        "Remove @actionConstraint: return from the action without changing the state where the step can't happen",
+      ],
+      ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
+      ["view", "Remove @view: tla-ts tells states apart by every variable"],
+    ])("asks to remove @%s", async (tag, message) => {
+      const result = await checkModel(
+        getSource("return;").replace(
+          "export const finish",
+          `/** @${tag} */\nexport const isPaying = () => phase === "paying";\nexport const finish`,
+        ),
+      );
+      expect(result.message).toContain(message);
+    });
+
     it("asks to remove @initially", async () => {
       const result = await checkModel(
         getSource("return;").replace(

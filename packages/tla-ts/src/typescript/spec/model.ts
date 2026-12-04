@@ -1666,7 +1666,7 @@ export const planModel = (
         rewrittenNext !== undefined &&
         definition?.kind === "Operator" &&
         isCallCheck(definition.body) &&
-        ![...config.constraints, ...config.postconditions].includes(name)
+        !config.constraints.includes(name)
       );
     }),
   );
@@ -1704,7 +1704,6 @@ export const planModel = (
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
-  for (const item of config.postconditions) defineInvariant(item);
   const thrown: string[] = [];
   const changes: string[] = [];
   const argumentDomains = new Map<string, string>();
@@ -1921,10 +1920,7 @@ export const planModel = (
       throw new TlaTypeScriptError(`tla-ts can't check the property ${name} on JS.tla yet`);
     }
   }
-  for (const name of config.actionConstraints) steps.push(`${name} == ${defineStepCheck(name)}`);
   for (const start of starts) entries.add(start.name);
-  const view = config.view;
-  if (view !== undefined) entries.add(view);
   const choose = choices.map((choice, index) => ({
     ...choice,
     bound: `v${index + 1}`,
@@ -2007,14 +2003,6 @@ export const planModel = (
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
     steps.push(printText({ ...spec, body: rewriteGuards(spec.body) }));
-  }
-  if (view !== undefined) {
-    const operator = define(
-      "View",
-      (name) =>
-        `${name}(s) == LET r == Completed(ModelCall(${getState("s")}, ${getUnits(view)}, <<>>)) IN Shown(r.s, Val(r), 0)`,
-    );
-    steps.push(`${view} == ApplyTo(${operator}, ${variable})`);
   }
   const shown = today.variables.map(
     (innerVariable) => bindings.get(innerVariable.name) ?? innerVariable.name,
@@ -2150,9 +2138,6 @@ export const planModel = (
       ...config.properties.map((name) => `PROPERTY ${name}`),
       ...config.constraints.map((name) => `CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
-      ...config.actionConstraints.map((name) => `ACTION_CONSTRAINT ${name}`),
-      ...config.postconditions.map((name) => `POSTCONDITION ${name}`),
-      ...(view === undefined ? [] : [`VIEW ${view}`]),
       ...symmetric.flatMap((values, set) =>
         values.map(
           (_value, index) =>
