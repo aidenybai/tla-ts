@@ -606,31 +606,83 @@ export const frameModel = (
     }
     return ts.forEachChild(node, (child) => writesState(child, visited) || undefined) ?? false;
   };
-  const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
+  const isModuleObject = (node: ts.Identifier) =>
+    (node.text === "exports" || node.text === "module") &&
+    !(getSymbol(node)?.declarations ?? []).some(
+      (declaration) =>
+        ts.isVariableDeclaration(declaration) ||
+        ts.isParameter(declaration) ||
+        ts.isBindingElement(declaration) ||
+        ts.isFunctionDeclaration(declaration) ||
+        ts.isClassDeclaration(declaration),
+    );
+  const readsState = (
+    node: ts.Node,
+    visited: Set<ts.Node>,
+    isState = (symbol: ts.Symbol) => stateSymbols.has(symbol),
+  ): boolean => {
     if (ts.isIdentifier(node)) {
       const symbol = getSymbol(node);
-      if (symbol !== undefined && stateSymbols.has(symbol)) return true;
-      if (
-        (node.text === "exports" || node.text === "module") &&
-        !(symbol?.declarations ?? []).some(
-          (declaration) =>
-            ts.isVariableDeclaration(declaration) ||
-            ts.isParameter(declaration) ||
-            ts.isBindingElement(declaration) ||
-            ts.isFunctionDeclaration(declaration) ||
-            ts.isClassDeclaration(declaration),
-        )
-      ) {
-        return true;
-      }
+      if (symbol !== undefined && isState(symbol)) return true;
+      if (isModuleObject(node)) return true;
       const declaration = getTopLevelDeclaration(symbol);
       if (declaration !== undefined && !visited.has(declaration)) {
         visited.add(declaration);
-        if (readsState(declaration, visited)) return true;
+        if (readsState(declaration, visited, isState)) return true;
       }
     }
-    return ts.forEachChild(node, (child) => readsState(child, visited) || undefined) ?? false;
+    return (
+      ts.forEachChild(node, (child) => readsState(child, visited, isState) || undefined) ?? false
+    );
   };
+  const isPrimitiveLiteral = (node: ts.Expression): boolean =>
+    ts.isStringLiteral(node) ||
+    ts.isNumericLiteral(node) ||
+    ts.isBigIntLiteral(node) ||
+    ts.isNoSubstitutionTemplateLiteral(node) ||
+    node.kind === ts.SyntaxKind.TrueKeyword ||
+    node.kind === ts.SyntaxKind.FalseKeyword ||
+    node.kind === ts.SyntaxKind.NullKeyword ||
+    (ts.isPrefixUnaryExpression(node) && isPrimitiveLiteral(node.operand));
+  const usesModuleObjectInFunction = (node: ts.Node, isInFunction: boolean): boolean =>
+    ts.isIdentifier(node)
+      ? isInFunction && isModuleObject(node)
+      : (ts.forEachChild(
+          node,
+          (child) =>
+            usesModuleObjectInFunction(child, isInFunction || ts.isFunctionLike(node)) || undefined,
+        ) ?? false);
+  const isModuleObjectChanged = usesModuleObjectInFunction(sourceFile, false);
+  const mayHoldState = (symbol: ts.Symbol) =>
+    stateSymbols.has(symbol) ||
+    (symbol.declarations ?? []).some((declaration) => {
+      if (
+        ts.isImportSpecifier(declaration) ||
+        ts.isImportClause(declaration) ||
+        ts.isNamespaceImport(declaration) ||
+        ts.isImportEqualsDeclaration(declaration)
+      ) {
+        return true;
+      }
+      if (declaration.getSourceFile() !== sourceFile) return false;
+      if (ts.isClassDeclaration(declaration)) return ts.isSourceFile(declaration.parent);
+      if (
+        !ts.isVariableDeclaration(declaration) ||
+        !ts.isVariableStatement(declaration.parent.parent) ||
+        !ts.isSourceFile(declaration.parent.parent.parent)
+      ) {
+        return false;
+      }
+      const initializer =
+        declaration.initializer === undefined ? undefined : skipCasts(declaration.initializer);
+      return (
+        initializer !== undefined &&
+        !ts.isArrowFunction(initializer) &&
+        !ts.isFunctionExpression(initializer) &&
+        !isPrimitiveLiteral(initializer) &&
+        !isLiteralObject(symbol)
+      );
+    });
   const helpers = declarations.filter((declared) => !isLet(declared));
   const commonJsLocals = new Set(getCommonJsExports(sourceFile).values());
   const defaultName = getDefaultFunctionName(sourceFile);
@@ -2208,7 +2260,9 @@ export const frameModel = (
     if (
       definition.node.parameters.length > 0 ||
       returnType === undefined ||
-      (returnType.flags & ts.TypeFlags.BooleanLike) === 0
+      (returnType.flags & ts.TypeFlags.BooleanLike) === 0 ||
+      (!isModuleObjectChanged &&
+        !readsState(definition.declaration, new Set([definition.declaration]), mayHoldState))
     ) {
       translateCall(definition);
       continue;

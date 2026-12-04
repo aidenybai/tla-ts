@@ -158,5 +158,21 @@
     "kind": "unsupported",
     "note": "package.json sets \"type\": \"commonjs\", so Node compiles this file of export declarations as CommonJS, warns that it failed to load the ES module, and throws SyntaxError: Unexpected token 'export'. The checker removed the export keywords and passed the file. It now keeps them for a file that Node loads as CommonJS, and stops, as for the package's other sources, because the warning names Node's process id.",
     "source": "https://github.com/pmndrs/zustand/blob/e76346b36c1e29e4de747996748fda3b22cda6d9/src/vanilla/shallow.ts"
+  },
+  {
+    "package": "lodash",
+    "commit": "4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86",
+    "file": "stubFalse.js",
+    "kind": "fixed",
+    "note": "stubFalse takes no parameters and returns false. The checker checked it as an invariant and reported a violation in the initial state, where Node returns false without error. A zero-argument boolean export is now an invariant only where it reads state that the module can change, such as a let, an object that module code writes, a class or an import. stubFalse reads none, so the checker calls it as a function.",
+    "source": "https://github.com/lodash/lodash/blob/4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86/stubFalse.js"
+  },
+  {
+    "package": "http-proxy-agent",
+    "commit": "890a2080267b35f5accfa3ee0edd165f158a3c4d",
+    "file": "packages/pac-resolver/src/dateRange.ts",
+    "kind": "fixed",
+    "note": "dateRange is a stub that returns false. The checker reported a violation of the invariant dateRange in the initial state. It reads no state that the module can change, so the checker now calls it as a function, as Node does.",
+    "source": "https://github.com/TooTallNate/proxy-agents/blob/890a2080267b35f5accfa3ee0edd165f158a3c4d/packages/pac-resolver/src/dateRange.ts"
   }
 ]

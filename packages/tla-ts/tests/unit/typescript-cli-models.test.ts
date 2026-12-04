@@ -119,6 +119,61 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each([
+    {
+      title: "calls a predicate that reads no state, as lodash's stubFalse",
+      getSource: (isWrong: boolean) =>
+        `export function stubFalse(): boolean {\n  ${isWrong ? 'throw new Error("stub")' : "return false"};\n}\n`,
+      script: "console.log(String(model.stubFalse()));",
+      node: ["false", "stub"],
+      cli: [
+        [0, "No error has been found"],
+        [75, "tla-ts calls no stubFalse: every call of it throws"],
+      ],
+    },
+    {
+      title: "checks a predicate over a module's flag in every state",
+      getSource: (isWrong: boolean) =>
+        `let isOn = false;\nexport const turnOn = () => {\n  isOn = ${isWrong ? "true" : "false"};\n};\nexport const isOff = (): boolean => !isOn;\n`,
+      script: "model.turnOn(); console.log(String(model.isOff()));",
+      node: ["true", "false"],
+      cli: [
+        [0, "No error has been found"],
+        [12, "Invariant isOff is violated"],
+      ],
+    },
+    {
+      title: "checks the README's counter in every state",
+      getSource: (isWrong: boolean) =>
+        `let count = 0;\nexport const increment = () => {\n  ${isWrong ? "count += 1" : "count = (count + 1) % 3"};\n};\nexport const small = () => count < 3;\n`,
+      script: "[1, 2, 3].forEach(() => model.increment()); console.log(String(model.small()));",
+      node: ["true", "false"],
+      cli: [
+        [0, "No error has been found"],
+        [12, "Invariant small is violated"],
+      ],
+    },
+  ])("$title", (row) => {
+    it.each([false, true])("agrees with Node where the variant is wrong: %s", (isWrong) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), row.getSource(isWrong));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); try { ${row.script} } catch (error) { console.log(error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(row.node[Number(isWrong)]);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      const [status, text] = row.cli[Number(isWrong)];
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(text);
+    });
+  });
+
   it.each([1, 2])(
     "explores the states an anonymous default export changes, bounded by %s",
     (most) => {

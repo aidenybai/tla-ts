@@ -212,10 +212,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(getCounts(await checkModel(getSource(3)))).toEqual(["success", 0, 0]);
     });
 
-    it("rejects another result", async () => {
-      const result = await checkModel(getSource(4));
-      expect(result.status).toBe("assumption-violation");
-      expect(result.message ?? "").not.toContain("The invariant of isTotal is equal to FALSE");
+    it("calls a check that reads no state where it returns false, as Node does", async () => {
+      expect(getCounts(await checkModel(getSource(4)))).toEqual(["success", 0, 0]);
     });
   });
 
@@ -885,7 +883,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("keeps the handler of the host's objects in the state", () => {
     const getSource = (innerCheck: string) =>
-      `Function.prototype.box = { get: () => "wrong" };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isDecoder = () => ${innerCheck};\n`;
+      `Function.prototype.box = { get: () => "wrong" };\nlet count = 0;\nexport const tick = () => {\n  if (count < 2) count += 1;\n};\nexport const isDecoder = () => count >= 0 && ${innerCheck};\n`;
 
     it("agrees with Node", async () => {
       expect(
@@ -1225,7 +1223,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  describe("checks a function that reads no state as an invariant", () => {
+  describe("calls a function that reads only constants instead of checking it as an invariant", () => {
     const getSource = (limit: number) => `
       const LIMIT = ${limit};
       let count = 0;
@@ -1235,12 +1233,12 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       export const isPositive = () => LIMIT > 0;
     `;
 
-    it("holds where the constants satisfy it", async () => {
+    it("calls it where it returns true", async () => {
       expect(getCounts(await checkModel(getSource(1)))).toEqual(["success", 2, 3]);
     });
 
-    it("fails in the initial state where they don't", async () => {
-      expect(getCounts(await checkModel(getSource(0)))).toEqual(["invariant-violation", 1, 1]);
+    it("calls it where it returns false, as Node does", async () => {
+      expect(getCounts(await checkModel(getSource(0)))).toEqual(["success", 2, 3]);
     });
   });
 
@@ -2506,9 +2504,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  describe("checks a model without state natively, in the state its top level leaves", () => {
+  describe("checks a model whose state no step changes natively, in the state its top level leaves", () => {
     const source = `
-      const w = 4;
+      let w = 4;
       const n = 2;
       const getRange = (low: number, high: number) =>
         Array.from({ length: high - low + 1 }, (_, index) => low + index);
@@ -2526,7 +2524,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     `;
     it("gives what JS.tla gives in every call, as TLC does", async () => {
       for (const mode of ["native", "lowered", "raw"] as const) {
-        expect(getCounts(await checkModel(source, "spec.ts", mode))).toEqual(["success", 0, 0]);
+        expect(getCounts(await checkModel(source, "spec.ts", mode))).toEqual(["success", 1, 1]);
       }
     });
 
@@ -2535,7 +2533,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "IN IF i = 0 THEN True ELSE IF rs[i].type",
         "IN IF i = 0 THEN False ELSE IF rs[i].type",
       ]);
-      expect(result.status).toBe("assumption-violation");
+      expect(result.message).toContain("the native call differs from JS.tla's");
     });
   });
 
@@ -2645,13 +2643,14 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
   });
 
-  describe("checks an invariant that reads no state in a lowered model's start state", () => {
+  describe("checks JavaScript's arithmetic in a lowered model's invariant", () => {
     const getSource = (floor: number) => `
       let count = 0;
       export const step = () => {
         count = 1 - count;
       };
       export const isLikeJavaScript = () =>
+        count >= 0 &&
         Math.trunc(-7 / 2) === -3 && Math.floor(-7 / 2) === ${floor} && \`\${"a"}-\${1}\` === "a-1";
     `;
 
