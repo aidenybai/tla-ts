@@ -151,8 +151,16 @@ const getCompiledCode = (path: string) => {
   return code;
 };
 
-const isTransformError = (error: unknown) =>
-  error instanceof Error && error.name === "TransformError";
+const compileWithTsx = <Result>(path: string, compile: () => Result) => {
+  try {
+    return compile();
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== "TransformError") throw error;
+    throw new TlaTypeScriptError(
+      `tla-ts can't print the error that tsx's esbuild throws as it compiles ${path}`,
+    );
+  }
+};
 
 export const loadWithTsx = (file: string, text: string, system: ProgramSystem): TsxModule => {
   const path = system.realpath(system.resolvePath(file));
@@ -173,11 +181,8 @@ export const loadWithTsx = (file: string, text: string, system: ProgramSystem): 
   });
   const loaded = (() => {
     try {
-      return runWithTsx(system, "tsx/esm/api", () => loadModule(path, text));
-    } catch (error) {
-      if (!isTransformError(error)) throw error;
-      throw new TlaTypeScriptError(
-        `tla-ts can't print the error that tsx's esbuild throws as it compiles ${path}`,
+      return compileWithTsx(path, () =>
+        runWithTsx(system, "tsx/esm/api", () => loadModule(path, text)),
       );
     } finally {
       provided.deregister();
@@ -188,11 +193,26 @@ export const loadWithTsx = (file: string, text: string, system: ProgramSystem): 
   if (loaded?.format !== "commonjs") {
     throw new TlaTypeScriptError(`tla-ts can't run ${path}, which tsx loads as ${loaded?.format}`);
   }
-  const code = runWithTsx(system, "tsx/cjs/api", () => getCompiledCode(path));
-  if (code !== system.readFile(path) || /\.[cm]?tsx?$/.test(path)) {
-    throw new TlaTypeScriptError(`tla-ts can't run ${path} as tsx's CommonJS loader compiles it`);
+  const code = compileWithTsx(path, () =>
+    runWithTsx(system, "tsx/cjs/api", () => getCompiledCode(path)),
+  );
+  const own = system.readFile(path);
+  if (code === own && !/\.[cm]?tsx?$/.test(path)) return { kind: "commonjs", text };
+  if (typeof code !== "string" || code === own) {
+    throw new TlaTypeScriptError(`tla-ts can't run ${path}, whose types tsx leaves Node to strip`);
   }
-  return { kind: "commonjs", text };
+  if (text !== own) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't run other text of ${path}, which tsx's CommonJS loader reads from the file`,
+    );
+  }
+  // tsx's CommonJS loader makes this export of an ES module a module's exports, as Node does.
+  if (code.includes('"module.exports"')) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't run ${path}, of which tsx's CommonJS loader may export a "module.exports" export`,
+    );
+  }
+  return { kind: "commonjs", text: code };
 };
 
 const decodeVlq = (mappings: string, start: number) => {

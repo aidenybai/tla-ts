@@ -198,6 +198,7 @@ const WELL_KNOWN_PROTOTYPES = [
 interface NodeFile {
   number: number;
   url: string;
+  isMapped: boolean;
   lines: ReadonlyMap<number, string>;
   sites: ReadonlyMap<number, string>;
 }
@@ -280,12 +281,12 @@ NodeErrorText(s, v) ==
       start == StringIndexOf(improved, N("\n    at"), pos)
   IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
-\* first frame of its stack, in a line of a file's code that FileLines holds, or Empty.
-NodeErrorSource(s, v) ==
+\* first frame of its stack, in a line that FileLines holds of one of the files shown, or Empty.
+NodeErrorSource(s, v, shown) ==
   LET o == O(s, v) IN
   IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, <<>>, [NoFrames EXCEPT !.isText = FALSE]) IN
-  IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines
+  IF w.count # 1 \/ w.positions[1] = <<>> \/ w.positions[1][1] \notin DOMAIN FileLines \/ w.positions[1][1] \notin shown
      \/ FileLines[w.positions[1][1]] = Empty \/ w.positions[1][2] \notin DOMAIN FileLines[w.positions[1][1]]
      \/ FileLines[w.positions[1][1]][w.positions[1][2]] = Empty THEN Empty ELSE
   LET f == w.positions[1][1]
@@ -350,6 +351,7 @@ const getJsTlaScriptSteps = (
 ThrowSiteLocation(site) ==
   CASE ${files.flatMap((file) => [...file.sites].map((entry) => `site = <<${file.number}, ${entry[0]}>> -> ${getTlaString(entry[1])}\n    [] `)).join("")}OTHER -> Empty
 FileUrls == ${getByFile((file) => getUnits(file.url))}
+MappedFiles == {${files.flatMap((file) => (file.isMapped ? [file.number] : [])).join(", ")}}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
 UnitCharacters == ${getFunction(characters.filter((character) => character.length === 1).map((character) => `${character.charCodeAt(0)} :> ${getTlaString(character)}`))}
@@ -417,7 +419,11 @@ NodeUncaughtText(r) ==
       v == r.c.value
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
-      source == IF IsObject(v) /\\ where # Empty /\\ where.kind \\in {"module", "rejection"} THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
+      source == CASE ~IsObject(v) \\/ where = Empty -> Empty
+                  [] where.kind \\in {"module", "rejection"} -> NodeText(NodeErrorSource(r.s, v, DOMAIN FileLines))
+                  \\* Node shows where an error that a file of a source map throws was made.
+                  [] where.kind = "throw" /\\ where.site[1] \\in MappedFiles -> NodeText(NodeErrorSource(r.s, v, MappedFiles))
+                  [] OTHER -> Empty
   IN CASE ${
     hasMissingRequires
       ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
@@ -428,7 +434,7 @@ NodeUncaughtText(r) ==
       : ""
   }where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
        [] where = Empty \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
-       [] IsObject(v) /\\ where.kind \\in {"module", "rejection"} /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
+       [] IsObject(v) /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
        [] IsObject(v) -> ${stop}
        [] where.kind = "module" -> ${getTlaString(`\n${MODULE_UNCAUGHT_LOCATION}\n`)} \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
@@ -518,6 +524,7 @@ const compileJsTlaEntry = async (
         {
           number: index + 1,
           url: fileSystem.realpathSync(file.path),
+          isMapped: file.positions.kind === "mapped",
           lines: new Map(
             file.positions.kind === "mapped" && isSplit
               ? original
@@ -558,6 +565,7 @@ const compileJsTlaEntry = async (
       {
         number: index + 1,
         url: fileUrl,
+        isMapped: false,
         lines: new Map(
           fileLines.flatMap((line, position) =>
             isEntry || line.includes("Error") ? [[position + 1, line] as const] : [],

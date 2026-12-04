@@ -66,6 +66,25 @@ describe("the CLI with -runtime tsx", () => {
         "main.ts": `import legacy, { count } from "./legacy.cjs";\nif (legacy.name !== "legacy" || count !== ${expected}) throw new Error("count " + count);\n`,
       }),
     ],
+    [
+      "a file of a package of no type, which tsx compiles to CommonJS",
+      6,
+      (expected: number) => ({
+        "package.json": "{}\n",
+        "helper.ts": "export default (value: number) => value * 3;\n",
+        "main.ts": `import triple from "./helper";\nenum Kind { One = 1, Two }\nconst check = (value: number) => {\n  if (value !== ${expected}) throw new RangeError("six " + value);\n};\ncheck(triple(Kind.Two));\n`,
+      }),
+    ],
+    [
+      "an ES module that imports a file that tsx compiles to CommonJS",
+      2,
+      (expected: number) => ({
+        "lib/package.json": "{}\n",
+        "lib/helper.ts":
+          "export const two: number = 2;\nexport default (value: number) => value * 3;\n",
+        "main.ts": `import triple, { two } from "./lib/helper.ts";\nimport * as all from "./lib/helper.ts";\nconst shape = [typeof triple, Object.keys(all).sort().join()].join("|");\nif (shape !== "object|default,module.exports,two" || two !== ${expected}) throw new Error(shape);\n`,
+      }),
+    ],
   ])("runs %s as tsx does", (_value, expected, getFiles) => {
     it("agrees with tsx", () => {
       const directory = writeProject(getFiles(expected));
@@ -96,6 +115,7 @@ describe("the CLI with -runtime tsx", () => {
   it.each([
     [
       "an error's stack",
+      0,
       "can't write a frame as Node does by the source map of its file",
       {
         "main.ts":
@@ -103,16 +123,14 @@ describe("the CLI with -runtime tsx", () => {
       },
     ],
     [
-      "a file that tsx compiles to CommonJS",
-      "can't run",
-      {
-        "package.json": '{ "type": "commonjs" }\n',
-        "main.ts": "const total: number = 2;\nif (total !== 2) throw new Error(String(total));\n",
-      },
+      "a primitive that a file that tsx compiles to CommonJS throws",
+      1,
+      "can't print what Node prints for this uncaught exception",
+      { "package.json": "{}\n", "main.ts": 'const total: number = 2;\nthrow "total " + total;\n' },
     ],
-  ])("stops at %s, which it can't print as tsx does", (_value, stop, files) => {
+  ])("stops at %s, which it can't print as tsx does", (_value, status, stop, files) => {
     const directory = writeProject(files);
-    expect(runTsx(directory, "main.ts").status).toBe(0);
+    expect(runTsx(directory, "main.ts").status).toBe(status);
     const result = runCli(directory, ["-runtime", "tsx", "main.ts"]);
     expect(`${result.stdout}${result.stderr}`).toContain(`tla-ts ${stop}`);
     expect(result.status).not.toBe(0);
