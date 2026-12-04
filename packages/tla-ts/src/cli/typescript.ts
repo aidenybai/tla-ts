@@ -318,20 +318,20 @@ const compileJsTlaEntry = async (
   const { hasExports, isScript } = await import("../typescript/context");
   const { getModuleFormat, getTypelessManifest } = await import("../typescript/spec/resolve");
   const { getHostSystem } = await import("../typescript/system");
-  const { getCompiledText, parseFile } = await import("../typescript/program");
+  const { getCompiledText, parseCompiledText } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
   const source = fileSystem.readFileSync(path, "utf8");
-  const text = getCompiledText(path, source);
-  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
+  const sourceFile = parseCompiledText(path, source);
+  const text = sourceFile.text;
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
-  const isModule = getModuleFormat(path, text) === "module";
+  const isModule = getModuleFormat(path, sourceFile) === "module";
   const url =
     isModule || /\.[cm]?ts$/.test(path)
       ? pathToFileURL(fileSystem.realpathSync(path)).href
       : fileSystem.realpathSync(path);
-  const manifest = getTypelessManifest(fileSystem.realpathSync(path), text, getHostSystem());
+  const manifest = getTypelessManifest(fileSystem.realpathSync(path), sourceFile, getHostSystem());
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
@@ -351,27 +351,40 @@ const compileJsTlaEntry = async (
     ) {
       return [];
     }
-    const fileText = isEntry
-      ? text
-      : getCompiledText(file.path, fileSystem.readFileSync(file.path, "utf8"));
-    const parsed = isEntry ? sourceFile : parseFile(file.path, fileText);
+    const isModuleFile = isEntry ? isModule : file.kind === "module";
+    const isTypeScript = /\.[cm]?ts$/.test(file.path);
+    const fileSource = isEntry ? text : fileSystem.readFileSync(file.path, "utf8");
+    const parsed = isEntry
+      ? sourceFile
+      : isModuleFile && !isTypeScript
+        ? undefined
+        : parseCompiledText(file.path, fileSource);
     const fileLines = isEntry
       ? lines
-      : (/\.[cm]?ts$/.test(file.path) ? stripTypes(parsed) : fileText).split(
-          /\r\n|[\n\r\u2028\u2029]/,
-        );
+      : (parsed === undefined
+          ? getCompiledText(file.path, fileSource)
+          : isTypeScript
+            ? stripTypes(parsed)
+            : parsed.text
+        ).split(/\r\n|[\n\r\u2028\u2029]/);
     const fileUrl = isEntry
       ? url
-      : file.kind === "module" || /\.[cm]?ts$/.test(file.path)
+      : isModuleFile || isTypeScript
         ? pathToFileURL(fileSystem.realpathSync(file.path)).href
         : fileSystem.realpathSync(file.path);
-    const throws: ThrowStatement[] = [];
-    const collect = (node: Node): void => {
-      if (ts.isThrowStatement(node)) throws.push(node);
-      ts.forEachChild(node, collect);
+    const getSites = (parsedFile: SourceFile) => {
+      const throws: ThrowStatement[] = [];
+      const collect = (node: Node): void => {
+        if (ts.isThrowStatement(node)) throws.push(node);
+        ts.forEachChild(node, collect);
+      };
+      collect(parsedFile);
+      const getFileLocation = getLocationIn(fileUrl, fileLines, parsedFile);
+      return throws.flatMap((statement, position) => {
+        const location = getFileLocation(statement);
+        return location === undefined ? [] : [[position + 1, location] as const];
+      });
     };
-    collect(parsed);
-    const getFileLocation = getLocationIn(fileUrl, fileLines, parsed);
     return [
       {
         number: index + 1,
@@ -381,14 +394,7 @@ const compileJsTlaEntry = async (
             isEntry || line.includes("Error") ? [[position + 1, line] as const] : [],
           ),
         ),
-        sites: new Map(
-          (isEntry ? isModule : file.kind === "module")
-            ? []
-            : throws.flatMap((statement, position) => {
-                const location = getFileLocation(statement);
-                return location === undefined ? [] : [[position + 1, location] as const];
-              }),
-        ),
+        sites: new Map(isModuleFile || parsed === undefined ? [] : getSites(parsed)),
       },
     ];
   };
@@ -419,6 +425,7 @@ const compileJsTlaEntry = async (
         setBound,
         undefined,
         isStrictThrows,
+        sourceFile,
       );
   const isScriptFile = model === undefined || model.isScript;
   const spec =
@@ -596,13 +603,13 @@ export const compileSharedProgram = async (
   const { getAugmentedNote, getModelConstants, planModel, SHARED_MODEL_DEFINITIONS } =
     await import("../typescript/spec/model");
   const { isScript } = await import("../typescript/context");
-  const { getCompiledText, parseFile } = await import("../typescript/program");
+  const { parseCompiledText } = await import("../typescript/program");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
   const runtime = await getJsTlaRuntime();
   const plans = paths.map((path) => {
     const source = fileSystem.readFileSync(path, "utf8");
-    const text = getCompiledText(path, source);
-    if (isScript(parseFile(path, text))) return undefined;
+    const file = parseCompiledText(path, source);
+    if (isScript(file)) return undefined;
     try {
       const plan = planModel(
         source,
@@ -613,8 +620,9 @@ export const compileSharedProgram = async (
         setBound,
         undefined,
         isStrictThrows,
+        file,
       );
-      if (plan.isScript) return getModuleFormat(path, text) === "module" ? plan : undefined;
+      if (plan.isScript) return getModuleFormat(path, file) === "module" ? plan : undefined;
       return plan.isShareable ? plan : undefined;
     } catch (error) {
       if (!(error instanceof TlaError) && !isStackOverflow(error)) throw error;

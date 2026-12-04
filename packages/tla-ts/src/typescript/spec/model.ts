@@ -9,7 +9,7 @@ import {
   getCommonJsFunctions,
   isCast,
 } from "../context";
-import { getCompiledText, parseFile, type Library } from "../program";
+import { parseCompiledText, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
 import { getNativeFunctions, isIndexKey } from "./native";
@@ -550,9 +550,9 @@ export const planModel = (
   setBound?: number,
   system = getHostSystem(),
   isStrict = false,
+  file = parseCompiledText(fileName, source, system),
 ): ModelPlan | JsTlaScript => {
-  const text = getCompiledText(fileName, source, system);
-  const file = parseFile(fileName, text);
+  const text = file.text;
   const identifiers = new Set<string>();
   const collect = (node: ts.Node): void => {
     if (ts.isIdentifier(node)) identifiers.add(node.text);
@@ -563,6 +563,7 @@ export const planModel = (
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
+  const moduleFormat = getModuleFormat(fileName, text, system);
   const isModule =
     file.statements.some(
       (statement) =>
@@ -573,17 +574,13 @@ export const planModel = (
           statement.moduleSpecifier !== undefined &&
           !statement.isTypeOnly),
     ) ||
-    (getModuleFormat(fileName, text, system) === "module" &&
+    (moduleFormat === "module" &&
       hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
   const isCommonJs =
-    (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
-    getModuleFormat(fileName, text, system) === "commonjs";
-  const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs"
-      ? findUnnamedCommonJsExport(file)
-      : undefined;
+    (commonJsExports.size > 0 || commonJsFunctions.length > 0) && moduleFormat === "commonjs";
+  const unnamed = moduleFormat === "commonjs" ? findUnnamedCommonJsExport(file) : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
@@ -2222,6 +2219,7 @@ export const compileModelToJsTla = (
   setBound?: number,
   system = getHostSystem(),
   isStrict = false,
+  file = parseCompiledText(fileName, source, system),
 ): JsTlaModel | JsTlaScript => {
   const plan = planModel(
     source,
@@ -2232,6 +2230,7 @@ export const compileModelToJsTla = (
     setBound,
     system,
     isStrict,
+    file,
   );
   const augmented = plan.isAugmented ? [getAugmentedNote(fileName)] : [];
   if (plan.isScript) return { ...plan, notes: [...augmented, ...plan.notes] };
