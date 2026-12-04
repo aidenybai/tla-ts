@@ -636,6 +636,30 @@ for (const step of ${JSON.stringify(steps)}) {
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  const LATER: ComponentStep[] = [
+    { kind: "mount", name: "Later" },
+    { kind: "fire", event: "click button 1" },
+    { kind: "view" },
+    { kind: "wait" },
+    { kind: "view" },
+  ];
+
+  it("stops at an event whose handler starts a timer", () => {
+    const outcome = checkComponents("timer.tsx", LATER);
+    expect(outcome.node).toEqual(["<button>hidden</button>", "<button>shown</button>"]);
+    expect(outcome.stop).toBe(
+      "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after",
+    );
+  });
+
+  it("fires the events of a handler that toggles its state at once", () => {
+    const outcome = checkComponents("timer.tsx", LATER, [
+      ["setTimeout(() => setIsShown(true), 0)", "setIsShown(!isShown)"],
+    ]);
+    expect(outcome.node).toEqual(["<button>shown</button>", "<button>shown</button>"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("stops at the performance API that React DOM's development build reads", () => {
     const outcome = checkComponents("counter.tsx", COUNTER, [], "development");
     expect(outcome.node).toEqual([]);

@@ -97,8 +97,20 @@ HelperCall(s, name, helper, args) ==
 ActionCall(s, name, args) ==
   HelperCall(s, name, CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>, args)
 ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
+TimerStop == Assert(FALSE, "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after")
+\* A call of the driver's function that helper names with args, which stops where the call, or the
+\* jobs and tasks it leaves, start a timer, and the jobs and tasks it leaves.
+DriverCall(s, helper, args) ==
+  LET g == BindingValue(s, helper) IN IF IsAbrupt(g) THEN g ELSE
+  LET r == Call(g.s, Val(g), Undefined, args) IN
+  IF IsAbrupt(r) THEN r ELSE IF Val(r) = True THEN TimerStop ELSE
+  LET t == ModelSettle(r) IN
+  IF IsAbrupt(t) THEN t ELSE
+  LET c == ModelCall(t.s, N("${DRIVER.timed}"), <<>>) IN
+  IF IsAbrupt(c) THEN c ELSE IF Val(c) = True THEN TimerStop ELSE t
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
-MountCall(s, name, args) == NotExited(HelperCall(s, name, N("${DRIVER.mount}"), args))
+MountCall(s, name, args) ==
+  LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -2032,7 +2044,7 @@ export const planModel = (
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET s == StepStart(a[1]) IN\n  ${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getUnits(DRIVER.fire)}, [s |-> s, args |-> <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>]${isStrict ? "" : ", {}"})`,
+        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnits(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN ${isStrict ? "Assert(FALSE, ThrownText(r))" : "IF IsFault(r, {}) THEN Assert(FALSE, OutcomeText(r)) ELSE {}"}\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
     );
     const targets = define(
       "Targets",

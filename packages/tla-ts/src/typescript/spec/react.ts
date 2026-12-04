@@ -17,6 +17,7 @@ export const DRIVER = {
   events: "$tlaTsEvents",
   fire: "$tlaTsFire",
   view: "$tlaTsView",
+  timed: "$tlaTsTimed",
 };
 
 export const DOM_MODEL = `class Node {
@@ -152,6 +153,22 @@ Object.assign(globalThis, {
     reported.push(error);
   },
 });
+
+let isTimed = false;
+for (const name of ["setTimeout", "setInterval"]) {
+  globalThis[name] = new Proxy(globalThis[name], {
+    apply(target, self, args) {
+      isTimed = true;
+      return Reflect.apply(target, self, args);
+    },
+  });
+}
+
+export const takeTimed = () => {
+  const wasTimed = isTimed;
+  isTimed = false;
+  return wasTimed;
+};
 
 export const rethrow = () => {
   if (reported.length === 0) return;
@@ -300,7 +317,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -332,14 +349,17 @@ const ${DRIVER.mount} = (component, props) => {
   const root = $tlaTsCreateRoot(container);
   $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
   $tlaTsRethrow();
+  return $tlaTsTakeTimed();
 };
 const ${DRIVER.events} = () => $tlaTsDomEvents();
 const ${DRIVER.fire} = (kind, label, value) => {
   $tlaTsEvent = kind === "change" ? \`change \${label} \${JSON.stringify(value)}\` : \`\${kind} \${label}\`;
   $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
   $tlaTsRethrow();
+  return $tlaTsTakeTimed();
 };
-const ${DRIVER.view} = () => [$tlaTsEvent, $tlaTsDomHtml()];`;
+const ${DRIVER.view} = () => [$tlaTsEvent, $tlaTsDomHtml()];
+const ${DRIVER.timed} = () => $tlaTsTakeTimed();`;
 
 const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
   if (!ts.isBlock(body)) return [body];
