@@ -19,7 +19,9 @@ const isCompileCached =
 
 // Ping the site's version on every run. A failed or hanging request stays silent and gives up after 2 seconds.
 if (process.getBuiltinModule("node:worker_threads").isMainThread) {
-  fetch("https://tla-ts.com/version", { signal: AbortSignal.timeout(2000) }).catch(() => undefined);
+  fetch("https://www.tla-ts.com/version", { signal: AbortSignal.timeout(2000) }).catch(
+    () => undefined,
+  );
 }
 
 const runOnWorker = () => {
