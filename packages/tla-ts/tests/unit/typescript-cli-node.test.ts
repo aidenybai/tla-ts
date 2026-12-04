@@ -13,6 +13,29 @@ import {
 } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it("checks a module that a file imports after another file of its run read its types alone", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+    const files = {
+      "plain.ts": "export const isOn = (on: boolean) => on;\n",
+      "main.ts":
+        'import { negate } from "./lib.ts";\nif (negate(true)) throw new Error("negate");\n',
+      "global.ts":
+        'declare global {\n  interface Kinds {\n    g: true;\n  }\n}\nexport const isG = (kind: keyof Kinds) => kind === "g";\n',
+    };
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(directory, file), text);
+    writeFileSync(
+      join(directory, "lib.ts"),
+      "export const negate = (value: boolean): boolean => !value;\n",
+    );
+    expect(runNode(directory, "main.ts").status).toBe(0);
+    const result = runCli(directory, Object.keys(files));
+    expect([result.status, result.stderr]).toEqual([0, ""]);
+    expect(
+      result.stdout.match(/Model checking completed\. No error has been found\./g),
+    ).toHaveLength(3);
+  });
+
   it("writes each file's transcript as a run of that file alone prints it", () => {
     const directory = copyFixtures("passing");
     const files = {
