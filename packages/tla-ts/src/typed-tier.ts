@@ -2661,7 +2661,14 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         const values = resolved.shapes[shape].map((field) => loops[names.indexOf(field)].name);
         const record = resolved.shapes.length === 1 ? values : [shape, ...values];
         const innerOnce = getName(program, "o");
-        return `${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${innerOnce} = true; ${innerOnce}; ${innerOnce} = false)`;
+        const counted = getName(program, "o");
+        const sizes = loops.map((loop) => {
+          if (loop.domain !== undefined) return String(getSize(loop.domain));
+          const count = getName(program, "j");
+          return `(() => { let ${count} = 0; ${loop.header(getName(program, "e"))} ${count}++; return ${count}; })()`;
+        });
+        // TLC's Tool#contexts builds a set of records with toSetEnum, which fails past -maxSetSize before any record is tried.
+        return `for (let ${counted} = ${sizes.join(" * ")} <= ${getMaximumSetSize()} || H.deopt(); ${counted}; ${counted} = false) ${nested.map((loop) => loop.header(loop.name)).join(" ")} for (let ${name} = [${record.join(", ")}], ${innerOnce} = true; ${innerOnce}; ${innerOnce} = false)`;
       },
       isBounded: false,
     };

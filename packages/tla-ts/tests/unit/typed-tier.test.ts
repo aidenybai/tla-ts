@@ -1192,6 +1192,49 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "x' = IF \\E r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a = 1 THEN 1 ELSE 2",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = IF \\A r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a > 0 THEN 1 ELSE 2",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = (CHOOSE r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : TRUE).a",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "\\E r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a = 1 /\\ x' = 1",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = IF \\E r \\in [a : 1 .. 1000, b : 1 .. 1000 + x] : r.a = 1 THEN 1 ELSE 2",
+      false,
+      [2, 2, 2],
+      undefined,
+    ],
+  ])(
+    "builds the set of records in %s before it tries one, as TLC's toSetEnum does up to -maxSetSize",
+    async (step, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE RecordBound ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ ${step}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
     const results = await Promise.all(
       [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
