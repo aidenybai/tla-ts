@@ -12,6 +12,7 @@ export const DOM_MODULE = "tla-ts:dom";
 
 export const DRIVER = {
   render: "$tlaTsRender",
+  renderHook: "$tlaTsRenderHook",
   mount: "$tlaTsMount",
   events: "$tlaTsEvents",
   fire: "$tlaTsFire",
@@ -306,6 +307,16 @@ import { flushSync as $tlaTsFlushSync } from "react-dom";
 import { createRoot as $tlaTsCreateRoot } from "react-dom/client";
 import { renderToString as $tlaTsRenderToString } from "react-dom/server";
 const ${DRIVER.render} = (component, props) => $tlaTsRenderToString($tlaTsCreateElement(component, props));
+const ${DRIVER.renderHook} = (hook, ...args) => {
+  let result;
+  $tlaTsRenderToString(
+    $tlaTsCreateElement(() => {
+      result = hook(...args);
+      return null;
+    }),
+  );
+  return result;
+};
 let $tlaTsEvent = "";
 const $tlaTsShow = (value) => {
   try {

@@ -92,8 +92,10 @@ HelperCall(s, name, helper, args) ==
   LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
 \* A call of the function that name names, or, where it names a React component, a render of it
-\* with the props args, as react-dom/server's renderToString renders it.
-ActionCall(s, name, args) == HelperCall(s, name, IF name \in RenderedComponents THEN N("${DRIVER.render}") ELSE <<>>, args)
+\* with the props args, as react-dom/server's renderToString renders it, or, where it names a React
+\* hook, a render of a component that calls it with args.
+ActionCall(s, name, args) ==
+  HelperCall(s, name, CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>, args)
 ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) == NotExited(HelperCall(s, name, N("${DRIVER.mount}"), args))
@@ -769,8 +771,9 @@ export const planModel = (
   }
   const steps: string[] = [];
   const isMounting = today.components.size > 0;
-  const appended = isMounting ? [DRIVER_CODE] : [];
-  const entries = new Set(isMounting ? Object.values(DRIVER) : []);
+  const isDriven = isMounting || today.hooks.size > 0;
+  const appended = isDriven ? [DRIVER_CODE] : [];
+  const entries = new Set(isDriven ? Object.values(DRIVER) : []);
   let count = 0;
   const define = (prefix: string, innerText: (name: string) => string) => {
     count += 1;
@@ -1455,7 +1458,7 @@ export const planModel = (
   const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
-    isAsync || isModule || isCommonJs || !isLowerable || isRenamed || isMounting
+    isAsync || isModule || isCommonJs || !isLowerable || isRenamed || isDriven
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -1868,7 +1871,7 @@ export const planModel = (
       }
       defineAssumed(
         name,
-        isStateless || today.components.has(name)
+        isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
           : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
       );
@@ -2191,6 +2194,7 @@ export const planModel = (
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
+      `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
       MODEL_DEFINITIONS,
       `ModelLoad(s) == ${start}`,
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
@@ -2285,7 +2289,7 @@ export const planModel = (
   };
   return {
     isScript: false,
-    code: isMounting
+    code: isDriven
       ? `${DRIVER_IMPORT}${augmented}`
       : isModule || isCommonJs
         ? augmented
@@ -2295,7 +2299,7 @@ export const planModel = (
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
     isAugmented: today.isAugmented,
-    hasDomModel: isMounting,
+    hasDomModel: isDriven,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],

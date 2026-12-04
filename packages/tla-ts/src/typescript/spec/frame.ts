@@ -1836,7 +1836,7 @@ export const frameModel = (
       }),
     );
   const isStepExport = (definition: Exported) => {
-    if (variables.length === 0 || components.has(definition)) return false;
+    if (variables.length === 0 || components.has(definition) || hooks.has(definition)) return false;
     if (writesState(definition.body, new Set())) return true;
     const returnType = getReturnType(definition);
     return (
@@ -1966,10 +1966,25 @@ export const frameModel = (
       );
     }),
   );
+  const importsReact = sourceFile.statements.some(
+    (statement) =>
+      ts.isImportDeclaration(statement) &&
+      ts.isStringLiteral(statement.moduleSpecifier) &&
+      statement.moduleSpecifier.text === "react",
+  );
+  const hooks = new Set(
+    exported.filter(
+      (definition) =>
+        importsReact &&
+        !components.has(definition) &&
+        /^use[A-Z0-9]/.test(bindings.get(definition.name) ?? definition.name),
+    ),
+  );
   const called = exported.filter((definition) => {
     if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
     const isComponent = components.has(definition);
+    const isHook = hooks.has(definition);
     const fitting = RUNGS.find((candidate) => {
       rung = candidate;
       return (
@@ -1986,8 +2001,8 @@ export const frameModel = (
       (fitting === undefined
         ? `its parameters make ${count.toLocaleString("en-US")} argument lists with ${taken.join("; ")}, more than the ${INSTANTIATED_LISTS.toLocaleString("en-US")} it calls with values in place of a type`
         : undefined) ??
-      (isComponent && react?.isMountable !== true
-        ? "it's a React component, which tla-ts renders only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server"
+      ((isComponent || isHook) && react?.isMountable !== true
+        ? `it's a React ${isComponent ? "component" : "hook, which only a component's render calls"}, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server`
         : undefined);
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
@@ -1998,11 +2013,15 @@ export const frameModel = (
     const shownName = bindings.get(definition.name) ?? definition.name;
     if (reason !== undefined)
       notes.push(
-        `tla-ts ${isComponent ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
+        `tla-ts ${isComponent || isHook ? `renders no ${shownName}` : `calls no ${definition.name}`}${signatureText}: ${reason}`,
       );
     else if (isComponent)
       notes.push(
         `tla-ts renders ${shownName} as a React component with react-dom/server's renderToString, ${props === undefined ? "with no props" : `for each props value of ${printType(props.type)}`}${taking}, then mounts each that renders with react-dom/client and fires each click, change and submit a user can make on it`,
+      );
+    else if (isHook)
+      notes.push(
+        `tla-ts renders ${shownName} as a React hook, in a component that calls it${definition.node.parameters.length === 0 ? "" : " with each argument list"}, with react-dom/server's renderToString${signatureText}${taking}`,
       );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${definition.name}${signatureText}${taking}`);
@@ -2148,6 +2167,7 @@ export const frameModel = (
     );
     list(
       !components.has(definition) &&
+        !hooks.has(definition) &&
         readsState(definition.declaration, new Set([definition.declaration]))
         ? "INVARIANTS"
         : "ASSUME",
@@ -2216,6 +2236,10 @@ export const frameModel = (
     }
     if (steps.includes(definition)) {
       translateStep(definition);
+      continue;
+    }
+    if (hooks.has(definition)) {
+      translateCall(definition);
       continue;
     }
     const returnType = getReturnType(definition);
@@ -2321,6 +2345,9 @@ export const frameModel = (
     endlessCount: endless?.getText(),
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
+    ),
+    hooks: new Set(
+      called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
   };
 };

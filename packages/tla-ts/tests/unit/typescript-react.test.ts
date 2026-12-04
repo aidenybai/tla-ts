@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
   cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -127,6 +128,7 @@ describe("renders and clicks a counter with React DOM's production client as Nod
 type ComponentStep =
   | { kind: "render"; name: string; props?: Record<string, unknown> }
   | { kind: "call"; name: string; args: unknown[] }
+  | { kind: "renderHook"; name: string; args: unknown[] }
   | { kind: "mount"; name: string; props?: Record<string, unknown> }
   | { kind: "fire"; event: string; holds: string };
 
@@ -173,6 +175,7 @@ for (const step of ${JSON.stringify(steps)}) {
   try {
     if (step.kind === "render") driver.${DRIVER.render}(exported[step.name], step.props);
     else if (step.kind === "call") exported[step.name](...step.args);
+    else if (step.kind === "renderHook") driver.${DRIVER.renderHook}(exported[step.name], ...step.args);
     else if (step.kind === "mount") driver.${DRIVER.mount}(exported[step.name], step.props);
     else {
       const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+)(?: (.*))?$/).slice(1);
@@ -391,5 +394,55 @@ for (const step of ${JSON.stringify(steps)}) {
       "submit form 1: neverSendsB is true",
     ]);
     expect(outcome.verdict).toBe(PASSING);
+  });
+
+  const THEME: ComponentStep[] = [
+    { kind: "call", name: "useIsDark", args: [] },
+    { kind: "renderHook", name: "useIsDark", args: [] },
+  ];
+
+  it("renders a hook in a component that calls it, where a plain call throws", () => {
+    expect(checkComponents("theme.ts", THEME)).toEqual({
+      node: ["useIsDark throws: TypeError: Cannot read properties of null (reading 'use')"],
+      notes: [
+        "tla-ts renders useIsDark as a React hook, in a component that calls it, with react-dom/server's renderToString",
+      ],
+      thrown: [],
+      events: [],
+      verdict: PASSING,
+    });
+  });
+
+  it("rejects a hook whose render reads a field of undefined", () => {
+    const outcome = checkComponents("theme.ts", THEME, [["({ isDark: false })", "(undefined)"]]);
+    expect(outcome.node).toEqual([
+      "useIsDark throws: TypeError: Cannot read properties of null (reading 'use')",
+      "useIsDark throws: TypeError: Cannot read properties of undefined (reading 'isDark')",
+    ]);
+    expect(outcome.thrown).toEqual([
+      "useIsDark throws: TypeError: Cannot read properties of undefined (reading 'isDark')",
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("calls no hook of a project without react-dom", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-components-"));
+    try {
+      mkdirSync(join(directory, "node_modules"));
+      symlinkSync(
+        join(import.meta.dirname, "../../node_modules/react"),
+        join(directory, "node_modules/react"),
+      );
+      copyFileSync(join(COMPONENTS, "theme.ts"), join(directory, "theme.ts"));
+      const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, "theme.ts")], {
+        encoding: "utf8",
+        env: { ...process.env, NODE_ENV: "production" },
+      });
+      expect(cli.stdout + cli.stderr).toContain(
+        "tla-ts renders no useIsDark: it's a React hook, which only a component's render calls, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server",
+      );
+    } finally {
+      rmSync(directory, { recursive: true });
+    }
   });
 });
