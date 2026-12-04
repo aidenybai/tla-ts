@@ -23138,7 +23138,7 @@
           "name": "chooses any value of a method call on a value it can't compile",
           "source": "\n      let time = 0;\n      export const tick = () => {\n        if (time !== 0) return;\n        time = new Date().getTime();\n      };\n      export const stop = () => process.exit();\n      export const isAboveMinimum = () => time > -3;\n    ",
           "status": "invariant-violation",
-          "stop": "tla-ts can't read the host's clock, whose time each run reads anew"
+          "stop": "tla-ts can't keep a time the host's clock gives in a model's lowered state yet"
         }
       ]
     },
