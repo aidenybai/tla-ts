@@ -341,6 +341,40 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("imports Node's util as Node does", () => {
+    const getModule = (length: number) =>
+      `import util, { TextEncoder as Encoder } from "node:util";\nif (util !== process.getBuiltinModule("util") || Encoder !== TextEncoder) throw new Error("util");\nif (new util.TextEncoder().encode("ab").length !== ${length}) throw new Error("length");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "util.mjs"), getModule(2));
+      expect(runNode(directory, "util.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["util.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "util.mjs"), getModule(3));
+      const result = runCli(directory, ["util.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "util.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops at an import of a name that it doesn't model", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "types.mjs"),
+        'import { types } from "node:util";\nconsole.log(types.isDate(1));\n',
+      );
+      expect(runNode(directory, "types.mjs").status).toBe(0);
+      const result = runCli(directory, ["types.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't import types of node:util, of which it models TextEncoder",
+      );
+    });
+  });
+
   describe("requires Node's crypto and stream as Node does", () => {
     const getScript = (type: string) =>
       `const crypto = require("crypto");\nconst stream = require("stream");\nif (crypto !== require("node:crypto") || stream !== require("node:stream")) throw new Error("same");\nif (typeof crypto !== "object" || typeof stream !== "${type}") throw new Error("type");\n`;
