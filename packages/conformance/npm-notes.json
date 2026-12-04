@@ -150,5 +150,13 @@
     "kind": "incomplete",
     "note": "The entry exports an anonymous function with module.exports = function (val, options). The checker stopped with tla-ts can't check a function that module.exports sets without a binding that names it. It now calls the function that module.exports holds, as a program that requires the module calls it. Its parameter val is a string or a number, whose values TLC can't compare, so the file reports that it checks no export.",
     "source": "https://github.com/vercel/ms/blob/1c6264b795492e8fdecbc82cb8802fcfbfc08d26/index.js"
+  },
+  {
+    "package": "zustand",
+    "commit": "e76346b36c1e29e4de747996748fda3b22cda6d9",
+    "file": "src/vanilla/shallow.ts",
+    "kind": "unsupported",
+    "note": "package.json sets \"type\": \"commonjs\", so Node compiles this file of export declarations as CommonJS, warns that it failed to load the ES module, and throws SyntaxError: Unexpected token 'export'. The checker removed the export keywords and passed the file. It now keeps them for a file that Node loads as CommonJS, and stops, as for the package's other sources, because the warning names Node's process id.",
+    "source": "https://github.com/pmndrs/zustand/blob/e76346b36c1e29e4de747996748fda3b22cda6d9/src/vanilla/shallow.ts"
   }
 ]

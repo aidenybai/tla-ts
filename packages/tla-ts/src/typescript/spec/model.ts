@@ -565,6 +565,7 @@ export const planModel = (
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
+  const format = getModuleFormat(fileName, text, system);
   const isModule =
     file.statements.some(
       (statement) =>
@@ -576,7 +577,7 @@ export const planModel = (
           statement.moduleSpecifier !== undefined &&
           !statement.isTypeOnly),
     ) ||
-    (getModuleFormat(fileName, text, system) === "module" &&
+    (format === "module" &&
       hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
@@ -587,11 +588,8 @@ export const planModel = (
       commonJsFunctions.length > 0 ||
       moduleExportsFunction !== undefined ||
       defaultName !== undefined) &&
-    getModuleFormat(fileName, text, system) === "commonjs";
-  const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs"
-      ? findUnnamedCommonJsExport(file)
-      : undefined;
+    format === "commonjs";
+  const unnamed = format === "commonjs" ? findUnnamedCommonJsExport(file) : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
@@ -2048,7 +2046,7 @@ export const planModel = (
     ts.isVariableStatement(statement) ? statement.declarationList.declarations : [],
   );
   const exports = file.statements.flatMap((statement) =>
-    isModule
+    isModule || format === "commonjs"
       ? []
       : ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined
         ? [{ start: statement.getStart(), end: statement.getEnd(), text: "" }]
@@ -2206,8 +2204,8 @@ export const planModel = (
   };
   return {
     isScript: false,
-    code: isModule || isCommonJs ? augmented : `"use strict";\n${augmented}`,
-    isModule: isModule || isCommonJs,
+    code: isModule || format === "commonjs" ? augmented : `"use strict";\n${augmented}`,
+    isModule: isModule || format === "commonjs",
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
