@@ -2131,13 +2131,14 @@ const searchStates = (
       isExpanded,
     );
     if (!liveness || !accepted) return undefined;
-    // Deviation from TLC: under -continue, TLC's LiveCheck throws an InvariantViolatedException after it reports the property, which its Worker reports as unexpected.
+    // Deviation from TLC: LiveCheck#printErrorTrace sets printedLivenessErrorStack before it rebuilds the behavior, so Worker#doNextCheckLiveness drops a failure to rebuild it and TLC reports no error.
     const steps = traces.getPathSteps(accepted);
     const properties = getViolatedProperties(
       liveness,
       steps.map((step) => step.state),
       steps.length - 1,
     );
+    // Deviation from TLC: under -continue, TLC's LiveCheck throws an InvariantViolatedException after it reports the property, which its Worker reports as unexpected.
     return reportViolation("property-violation", {
       name: properties[0],
       properties,
