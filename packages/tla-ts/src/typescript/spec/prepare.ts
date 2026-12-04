@@ -23,7 +23,6 @@ import {
   HOOKS,
   type Library,
   readJsTlaFiles,
-  readJsTlaTexts,
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
@@ -588,7 +587,7 @@ const getPreparedHost = (
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
   return {
-    textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
+    textsHash: getJsTlaTextsHash(directory),
     realmKey: getRuntimeRealmKey(prepared.realm),
     realmQuery: prepared.realmQuery,
     families: parts.families,
@@ -671,7 +670,7 @@ const readPreparedHost = (): PreparedHost | undefined => {
 
 export const prepareRuntime = (directory: string) => {
   const prepared = readPreparedHost();
-  if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
+  if (prepared?.textsHash === getJsTlaTextsHash(directory)) {
     const realm = recordNodeRealm(prepared.realmQuery);
     if (getRuntimeRealmKey(realm) === prepared.realmKey) {
       return createJsTlaRuntime(readPrepared(prepared), realm);

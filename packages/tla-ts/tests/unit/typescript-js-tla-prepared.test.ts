@@ -1,8 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  cpSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { getJsTlaTextsHash } from "../../src/typescript/spec/library";
 
 const PACKAGE = join(import.meta.dirname, "../..");
 
@@ -86,5 +96,38 @@ describe("check the build's runtime against the one prepared at run time", () =>
     expect(run.stderr).toContain(
       "the runtime that the build prepared differs in its gates from the one prepared at run time",
     );
+  });
+});
+
+describe("tell the texts the build prepared the runtime for from others", () => {
+  const copyTexts = () => {
+    const copy = mkdtempSync(join(tmpdir(), "tla-ts-texts-"));
+    copies.push(copy);
+    cpSync(join(PACKAGE, "ecmascript"), copy, { recursive: true });
+    return copy;
+  };
+
+  it("gives the same texts the same hash", () => {
+    expect(getJsTlaTextsHash(copyTexts())).toBe(getJsTlaTextsHash(join(PACKAGE, "ecmascript")));
+  });
+
+  it("gives a changed part another hash", () => {
+    const copy = copyTexts();
+    const hash = getJsTlaTextsHash(copy);
+    const part = readdirSync(join(copy, "parts")).filter((name) => name.endsWith(".tla"))[0];
+    appendFileSync(join(copy, "parts", part), "\n");
+    expect(getJsTlaTextsHash(copy)).not.toBe(hash);
+  });
+
+  it("gives text that moves from one module to the next another hash", () => {
+    const copy = copyTexts();
+    const hash = getJsTlaTextsHash(copy);
+    const number = readFileSync(join(copy, "ESNumber.tla"), "utf8");
+    writeFileSync(join(copy, "ESNumber.tla"), number.slice(0, -1));
+    writeFileSync(
+      join(copy, "ESBigNat.tla"),
+      `${number.slice(-1)}${readFileSync(join(copy, "ESBigNat.tla"), "utf8")}`,
+    );
+    expect(getJsTlaTextsHash(copy)).not.toBe(hash);
   });
 });
