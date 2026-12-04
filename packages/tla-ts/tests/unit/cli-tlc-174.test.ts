@@ -2,14 +2,15 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { FIXTURES } from "./check-harness";
-import { getToolSequence, JAR_174, runCliWith } from "./cli-harness";
+import { getToolSequence, JAR_174, createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const tlcArgs = ["tlc2.TLC", "-tool", "-workers", "1", "-fp", "0"];
 
 describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path", () => {
   const check174 = (name: string) =>
-    runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
+    cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, "-lncheck", "final", `${name}.tla`]);
 
   it("reports the depth and outdegree after an invariant violation, labels actions without their parameters, and doesn't warn about a constant invariant", () => {
     const result = check174("Climb");
@@ -147,7 +148,7 @@ describe("the CLI checks a spec like TLC 1.7.4 when its jar is on the class path
     const result = check174("Lost");
     expect(result.status).toBe(150);
     expect(result.stderr).toBe(
-      `File does not exist: ${join(FIXTURES, "tlc-174", "Gone.tla")} while looking in these directories: jar:file:${pathToFileURL(JAR_174).pathname}!/tla2sany/StandardModules/\n`,
+      `File does not exist: ${join(cli.fixtures, "tlc-174", "Gone.tla")} while looking in these directories: jar:file:${pathToFileURL(JAR_174).pathname}!/tla2sany/StandardModules/\n`,
     );
     expect(result.stdout).toContain(
       "Unknown location\n\nCannot find source file for module Gone imported in module Lost.\n",
@@ -159,23 +160,27 @@ describe("the CLI reproduces the TLC that -Dtla-ts.tlc names without a jar", () 
   it.each(["Climb", "Cycle", "Aliased"])(
     "checks %s like TLC 1.7.4 with its jar on the class path",
     (name) => {
-      const withJar = runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, `${name}.tla`]);
-      const withProperty = runCliWith("tlc-174", ["-Dtla-ts.tlc=1.7.4", ...tlcArgs, `${name}.tla`]);
+      const withJar = cli.runCliWith("tlc-174", ["-cp", JAR_174, ...tlcArgs, `${name}.tla`]);
+      const withProperty = cli.runCliWith("tlc-174", [
+        "-Dtla-ts.tlc=1.7.4",
+        ...tlcArgs,
+        `${name}.tla`,
+      ]);
       expect(withProperty.status).toBe(withJar.status);
       expect(getToolSequence(withProperty.stdout)).toEqual(getToolSequence(withJar.stdout));
     },
   );
 
   it("leaves the jar out of the directories it looked for a missing module in", () => {
-    const result = runCliWith("tlc-174", ["-Dtla-ts.tlc=1.7.4", ...tlcArgs, "Lost.tla"]);
+    const result = cli.runCliWith("tlc-174", ["-Dtla-ts.tlc=1.7.4", ...tlcArgs, "Lost.tla"]);
     expect(result.status).toBe(150);
     expect(result.stderr).toBe(
-      `File does not exist: ${join(FIXTURES, "tlc-174", "Gone.tla")} while looking in these directories: \n`,
+      `File does not exist: ${join(cli.fixtures, "tlc-174", "Gone.tla")} while looking in these directories: \n`,
     );
   });
 
   it("exports XML like TLC 1.7.4's XMLExporter", () => {
-    const result = runCliWith("xml-export", [
+    const result = cli.runCliWith("xml-export", [
       "-Dtla-ts.tlc=1.7.4",
       "tla2sany.xml.XMLExporter",
       "-o",
@@ -183,12 +188,12 @@ describe("the CLI reproduces the TLC that -Dtla-ts.tlc names without a jar", () 
     ]);
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(
-      readFileSync(join(FIXTURES, "xml-export", "Counted.1.7.4.xml"), "utf8"),
+      readFileSync(join(cli.fixtures, "xml-export", "Counted.1.7.4.xml"), "utf8"),
     );
   });
 
   it("takes the TLC it names over that of the jar", () => {
-    const run = (args: string[]) => runCliWith("tlc-174", [...args, ...tlcArgs, "Cycle.tla"]);
+    const run = (args: string[]) => cli.runCliWith("tlc-174", [...args, ...tlcArgs, "Cycle.tla"]);
     const master = run(["-cp", JAR_174, "-Dtla-ts.tlc=master"]);
     expect(getToolSequence(master.stdout)).toEqual(getToolSequence(run([]).stdout));
     expect(getToolSequence(master.stdout)).not.toEqual(

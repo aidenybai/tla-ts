@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { FIXTURES } from "./check-harness";
-import { JAR_174, runCliWith } from "./cli-harness";
+import { JAR_174, createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const XML_EXPORT_FAILURES = [
   [
@@ -150,7 +151,7 @@ const XML_EXPORT_FAILURES = [
 ] as const;
 
 const exportXml = (args: string[]) =>
-  runCliWith("xml-export", ["tla2sany.xml.XMLExporter", "-o", ...args]);
+  cli.runCliWith("xml-export", ["tla2sany.xml.XMLExporter", "-o", ...args]);
 
 describe("the CLI exports XML like SANY's XMLExporter", () => {
   it.each(XML_EXPORT_FAILURES)("fails on %s", (file, code, lines) => {
@@ -163,13 +164,17 @@ describe("the CLI exports XML like SANY's XMLExporter", () => {
   it("writes the XML that XMLExporter writes, with SANY's UIDs in the order of its HashMap", () => {
     const result = exportXml(["Numbered.tla"]);
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe(readFileSync(join(FIXTURES, "xml-export", "Numbered.xml"), "utf8"));
+    expect(result.stdout).toBe(
+      readFileSync(join(cli.fixtures, "xml-export", "Numbered.xml"), "utf8"),
+    );
   });
 
   it("writes the XML of the root module alone, unboxed and on one line, as XMLExporter does", () => {
     const result = exportXml(["-t", "-r", "-u", "Commented.tla"]);
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe(readFileSync(join(FIXTURES, "xml-export", "Commented.xml"), "utf8"));
+    expect(result.stdout).toBe(
+      readFileSync(join(cli.fixtures, "xml-export", "Commented.xml"), "utf8"),
+    );
   });
 
   it("prints its usage for -help, and with an error for an argument it does not know", () => {
@@ -193,7 +198,7 @@ describe("the CLI exports XML like SANY's XMLExporter", () => {
   });
 
   it("names the file of a root module it cannot find and where it looked", () => {
-    const directory = join(FIXTURES, "xml-export");
+    const directory = join(cli.fixtures, "xml-export");
     const result = exportXml(["-I", "nested", "Missing"]);
     expect(result.status).toBe(2);
     expect(result.stderr.split("\n").slice(0, 7)).toEqual([
@@ -209,7 +214,7 @@ describe("the CLI exports XML like SANY's XMLExporter", () => {
 });
 
 const exportXml174 = (args: string[]) =>
-  runCliWith("xml-export", ["-cp", JAR_174, "tla2sany.xml.XMLExporter", ...args]);
+  cli.runCliWith("xml-export", ["-cp", JAR_174, "tla2sany.xml.XMLExporter", ...args]);
 
 const getXmlExporterException = (exception: string, line: number) =>
   `Exception in thread "main" ${exception}\n\tat tla2sany.xml.XMLExporter.main(XMLExporter.java:${line})\n`;
@@ -221,7 +226,7 @@ describe("the CLI exports XML like TLC 1.7.4's XMLExporter when its jar is on th
     const result = exportXml174(["-o", "Counted.tla"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toBe(
-      readFileSync(join(FIXTURES, "xml-export", "Counted.1.7.4.xml"), "utf8"),
+      readFileSync(join(cli.fixtures, "xml-export", "Counted.1.7.4.xml"), "utf8"),
     );
     expect(result.stderr).toBe(
       "Semantic processing of module Naturals\nSemantic processing of module Counted\n",
@@ -247,7 +252,7 @@ describe("the CLI exports XML like TLC 1.7.4's XMLExporter when its jar is on th
   });
 
   it("names the last file it looked for of a module it cannot find", () => {
-    const directory = join(FIXTURES, "xml-export");
+    const directory = join(cli.fixtures, "xml-export");
     expect(exportXml174(["Missing.tla"])).toMatchObject({
       status: 0,
       stdout: "",
