@@ -1001,38 +1001,114 @@ const CHARACTER_CODES = new Map([
   ["CHAR_QUESTION_MARK", 63],
 ]);
 
-const PRIMORDIAL_OWNERS = ["Array", "Function", "String"];
+const PRIMORDIAL_OWNERS = [
+  "Array",
+  "Boolean",
+  "Error",
+  "Function",
+  "Number",
+  "Object",
+  "Promise",
+  "Reflect",
+  "String",
+  "Symbol",
+];
 
 const getDestructured = (source: string, from: string) =>
   [...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(/\w+/g)].map(
     (match) => match[0],
   );
 
+// Node's primordials: a global, an uncurried method of its prototype, or a static member, bound for Promise.
 const getPrimordial = (name: string) => {
-  const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(`${inner}Prototype`));
-  const method = owner === undefined ? "" : name.slice(owner.length + "Prototype".length);
-  const key = method.charAt(0).toLowerCase() + method.slice(1);
-  const prototype: unknown =
-    owner === undefined ? undefined : Reflect.get(globalThis, owner)?.prototype;
-  return owner !== undefined && typeof Reflect.get(Object(prototype), key) === "function"
-    ? `${name}: uncurryThis(${owner}.prototype.${key})`
+  if (name === "AsyncIteratorPrototype") {
+    return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
+  }
+  if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
+  const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(inner));
+  if (owner === undefined) return undefined;
+  if (name === owner) return `${name}: ${owner}`;
+  const isPrototype = name.startsWith(`${owner}Prototype`);
+  const member = name.slice(owner.length + (isPrototype ? "Prototype".length : 0));
+  const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
+  const holder: unknown = Reflect.get(globalThis, owner);
+  const value: unknown = Reflect.get(
+    Object(isPrototype ? Reflect.get(Object(holder), "prototype") : holder),
+    key,
+  );
+  if (isPrototype) {
+    return typeof value === "function"
+      ? `${name}: uncurryThis(${owner}.prototype.${key})`
+      : undefined;
+  }
+  if (typeof value === "function") {
+    return owner === "Promise"
+      ? `${name}: ${owner}.${key}.bind(${owner})`
+      : `${name}: ${owner}.${key}`;
+  }
+  return typeof value === "number" || typeof value === "symbol"
+    ? `${name}: ${owner}.${key}`
     : undefined;
 };
 
-// Node's own lib/path.js, which runs on the primordials, constants, and validators it requires.
-const getPathFacade = (system: ProgramSystem) => {
+const getNodeSource = (id: string, system: ProgramSystem) => {
   const binding: unknown = system.isHost ? Reflect.get(process, "binding") : undefined;
   const source: unknown =
     typeof binding === "function"
-      ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), "path")
+      ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
       : undefined;
-  if (typeof source !== "string" || process.platform === "win32") return undefined;
+  return typeof source === "string" && process.platform !== "win32" ? source : undefined;
+};
+
+const VALIDATORS = `{
+    validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
+    validateFunction: (value) => { if (typeof value !== "function") stop(); },
+    validateString: (value) => { if (typeof value !== "string") stop(); },
+    validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
+    validateNumber: (value, name, min = undefined, max) => {
+      if (typeof value !== "number") stop();
+      if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
+    },
+    validateInteger: (value, name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) => {
+      if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) stop();
+    },
+    validateAbortSignal: (signal) => {
+      if (signal !== undefined && (signal === null || typeof signal !== "object" || !("aborted" in signal))) stop();
+    },
+  }`;
+
+// Node's own lib/<id>.js, which runs on the primordials and the internal modules it requires.
+const getLibraryFacade = (id: string, source: string, internal: string) => {
   const primordials = getDestructured(source, "primordials").map(getPrimordial);
+  if (primordials.some((primordial) => primordial === undefined)) return undefined;
+  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+const primordials = { ${primordials.join(", ")} };
+const internal = {
+${internal}
+};
+module.exports = ((require, module) => {
+${source}
+return module.exports;
+})((name) => (Object.hasOwn(internal, name) ? internal[name] : leave()), { exports: {} });
+0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});
+`,
+  };
+};
+
+const getPathFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("path", system);
+  if (source === undefined) return undefined;
   const constants = getDestructured(source, "require\\('internal/constants'\\)");
   const requires = [...source.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
-  const names = Object.keys(process.getBuiltinModule("node:path"));
   if (
-    primordials.some((primordial) => primordial === undefined) ||
     constants.some((name) => !CHARACTER_CODES.has(name)) ||
     requires.some(
       (name) =>
@@ -1046,35 +1122,74 @@ const getPathFacade = (system: ProgramSystem) => {
   ) {
     return undefined;
   }
-  return {
-    kind: "commonjs" as const,
-    names,
-    isComplete: true,
-    text: `"use strict";
-const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
-const stop = () => process.getBuiltinModule("tla-ts:stop");
-const primordials = { ${primordials.join(", ")} };
-const internal = {
-  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
-  "internal/validators": {
-    validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
-    validateString: (value) => { if (typeof value !== "string") stop(); },
-  },
-  "internal/util": { isWindows: false, getLazy: () => stop },
+  return getLibraryFacade(
+    "path",
+    source,
+    `  "internal/constants": { ${constants.map((name) => `${name}: ${CHARACTER_CODES.get(name)}`).join(", ")} },
+  "internal/validators": ${VALIDATORS},
+  "internal/util": { isWindows: false, getLazy: () => stop },`,
+  );
 };
-module.exports = ((require, module) => {
-${source}
-return module.exports;
-})((name) => internal[name], { exports: {} });
-0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});
-`,
-  };
+
+const EVENTS_INTERNALS = `  "internal/util": {
+    kEmptyObject: Object.freeze({ __proto__: null }),
+    spliceOne: (list, index) => {
+      for (; index + 1 < list.length; index++) list[index] = list[index + 1];
+      list.pop();
+    },
+  },
+  "internal/util/inspect": { inspect: stop, identicalSequenceRange: stop },
+  "internal/errors": {
+    AbortError: leave,
+    codes: { ERR_INVALID_ARG_TYPE: stop, ERR_UNHANDLED_ERROR: stop },
+    genericNodeError: stop,
+    kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
+  },
+  "internal/validators": ${VALIDATORS},
+  "internal/events/abort_listener": { addAbortListener: leave },
+  "internal/event_target": {
+    isEventTarget: (obj) => obj?.constructor?.[Symbol.for("nodejs.event_target")],
+    kEvents: Symbol("kEvents"),
+    kResistStopPropagation: Symbol("kResistStopPropagation"),
+  },
+  async_hooks: {
+    AsyncResource: class AsyncResource {
+      constructor() {
+        leave();
+      }
+    },
+  },`;
+
+const EVENTS_REQUIRES = [
+  "internal/util",
+  "internal/util/inspect",
+  "internal/errors",
+  "internal/validators",
+  "internal/events/abort_listener",
+  "internal/event_target",
+  "internal/fixed_queue",
+  "internal/events/symbols",
+  "async_hooks",
+];
+
+const getEventsFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("events", system);
+  return source === undefined ||
+    [...source.matchAll(/require\('([^']+)'\)/g)].some(
+      (match) => !EVENTS_REQUIRES.includes(match[1]),
+    )
+    ? undefined
+    : getLibraryFacade("events", source, EVENTS_INTERNALS);
 };
 
 // The module that stands for a built-in module of Node that a program loads, by the module's name.
-const PATH = "node:path";
+const LIBRARIES = new Map([
+  ["node:path", getPathFacade],
+  ["node:events", getEventsFacade],
+]);
 
-const COMMONJS_PATH = "node:path:commonjs";
+const getLibrary = (name: string) =>
+  LIBRARIES.get(name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name);
 
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
   const names =
@@ -1083,7 +1198,7 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
       : name === "node:process"
         ? PROCESS_EXPORTS
         : undefined;
-  const path = name === PATH || name === COMMONJS_PATH ? getPathFacade(system) : undefined;
+  const library = getLibrary(name)?.(system);
   return names !== undefined
     ? {
         kind: "module" as const,
@@ -1091,20 +1206,20 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
         isComplete: false,
         text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`,
       }
-    : path === undefined || name === COMMONJS_PATH
-      ? path
+    : library === undefined || name.endsWith(":commonjs")
+      ? library
       : {
           kind: "module" as const,
-          names: path.names,
+          names: library.names,
           isComplete: true,
-          text: `import path from ${JSON.stringify(COMMONJS_PATH)};\nexport default path;\nexport const { ${path.names.join(", ")} } = path;\n`,
+          text: `import library from ${JSON.stringify(`${name}:commonjs`)};\nexport default library;\nexport const { ${library.names.join(", ")} } = library;\n`,
         };
 };
 
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
-  const name = ts.isCallExpression(statement) && named === PATH ? COMMONJS_PATH : named;
+  const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
   if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
     return undefined;
