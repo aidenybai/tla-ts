@@ -2239,6 +2239,7 @@ const searchStates = (
       }
     });
   const expandState = (index: number, liveSuccessors: LiveSuccessor[]) => {
+    // Deviation from TLC: DiskStateQueue reads the states it spills to disk back without their values' cost models, so TLC charges nothing to those values.
     const state = states[index];
     const source = stateWriter && getGraphState(state, depths[index]);
     const writeUnsatisfied =
