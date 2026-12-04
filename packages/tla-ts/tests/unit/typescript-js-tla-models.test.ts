@@ -2770,4 +2770,115 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       expect(result.message).toContain('"two clients hold a resource"');
     });
   });
+
+  describe("ends the program where an action calls process.exit", () => {
+    const getSource = (finish: string) => `
+      let phase: "paying" | "paid" | "failed" = "paying";
+      export const pay = () => {
+        if (phase !== "paying") return;
+        phase = "paid";
+      };
+      export const decline = () => {
+        if (phase !== "paying") return;
+        phase = "failed";
+      };
+      export const finish = () => {
+        if (phase === "paying") return;
+        ${finish}
+      };
+    `;
+
+    it("checks a model that exits in every end state, as @terminating did", async () => {
+      expect(getCounts(await checkModel(getSource("process.exit();")))).toEqual(["success", 3, 5]);
+    });
+
+    it("reports a deadlock where no action exits", async () => {
+      const result = await checkModel(getSource(`if (phase === "paid") process.exit(0);`));
+      expect([...getCounts(result), result.trace]).toEqual([
+        "deadlock",
+        3,
+        4,
+        [{ phase: '"paying"' }, { phase: '"failed"' }],
+      ]);
+    });
+
+    it("runs neither the catch nor the finally of a try", async () => {
+      const source = getSource(`try {
+          process.exit(0);
+        } catch {
+          phase = "paying";
+        } finally {
+          phase = "paying";
+        }`);
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it("runs no code after an async function that exits", async () => {
+      const source = getSource(`void (async () => process.exit(0))();
+        phase = "paying";`);
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it("runs no job after the job that exits", async () => {
+      const source = getSource(`void (async () => {
+          await null;
+          process.exit(0);
+        })();
+        void Promise.resolve().then(() => {
+          phase = "paying";
+        });`);
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it("stops where an action exits with a code other than 0", async () => {
+      const result = await checkModel(getSource(`process.exit(phase === "paid" ? 0 : 1);`));
+      expect(result.message).toContain('"the program exits with code 1"');
+    });
+
+    it("stops where an action changes the state and then exits", async () => {
+      const result = await checkModel(getSource(`phase = "paying";\nprocess.exit(0);`));
+      expect(result.message).toContain(
+        '"tla-ts can\'t model an action that changes the state and then calls process.exit"',
+      );
+    });
+
+    it("stops where a check exits", async () => {
+      const result = await checkModel(`
+        let count = 0;
+        export const step = () => {
+          if (count < 2) count++;
+        };
+        export const isSmall = () => {
+          if (count === 2) process.exit(0);
+          return true;
+        };
+      `);
+      expect(result.message).toContain('"tla-ts can\'t check a function that calls process.exit"');
+    });
+
+    it("stops where the module exits as it loads", async () => {
+      const result = await checkModel(`
+        let count = 0;
+        export const step = () => {
+          if (count < 2) count++;
+        };
+        process.exit(0);
+      `);
+      expect(result.message).toContain(
+        '"tla-ts can\'t check a model that calls process.exit as it loads"',
+      );
+    });
+
+    it("asks to remove @terminating", async () => {
+      const result = await checkModel(
+        getSource("return;").replace(
+          "export const finish",
+          '/** @terminating */\nexport const isFinished = () => phase !== "paying";\nexport const finish',
+        ),
+      );
+      expect(result.message).toContain(
+        "Remove @terminating: call process.exit() in an action where the model may stop",
+      );
+    });
+  });
 });

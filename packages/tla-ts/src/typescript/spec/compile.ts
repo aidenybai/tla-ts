@@ -1676,7 +1676,7 @@ export const compileToJsTla = (
           "RunProgram(s) ==",
           "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
         )
-      : run;
+      : `${run.replace("RunProgram(s) == ", "RunProgram(s) == ProgramEnd(")})`;
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
     runtime.realm.getLocale === undefined ? new Set<string>() : program.words,

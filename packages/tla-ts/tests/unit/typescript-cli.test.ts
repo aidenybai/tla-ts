@@ -48,6 +48,29 @@ describe("the CLI with TypeScript files", () => {
     120_000,
   );
 
+  it("exits with the code of a script's process.exit, which runs no finally, as Node does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "exit.ts"),
+      'try {\n  process.exit(3);\n} finally {\n  throw new Error("finally");\n}\n',
+    );
+    const result = runCli(directory, ["exit.ts"]);
+    expect(getExit(result)).toEqual(getExit(runNode(directory, "exit.ts")));
+    expect(result.status).toBe(3);
+  });
+
+  it("passes a script that calls process.exit(0) in a job before a timer throws, as Node does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "exit.ts"),
+      'void (async () => {\n  await null;\n  process.exit(0);\n})();\nsetTimeout(() => {\n  throw new Error("late");\n}, 0);\n',
+    );
+    expect(runNode(directory, "exit.ts").status).toBe(0);
+    const result = runCli(directory, ["exit.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+  });
+
   it("checks a TypeScript file without writing the TLA+ spec and config it compiles to", () => {
     const directory = copyFixtures("passing");
     const files = readdirSync(directory);

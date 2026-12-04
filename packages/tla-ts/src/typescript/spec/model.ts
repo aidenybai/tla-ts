@@ -67,6 +67,7 @@ PathRead(r, this, path) ==
   IF path = <<>> \/ IsAbrupt(r) THEN [r |-> r, this |-> this]
   ELSE IF ~IsObject(Val(r)) THEN Assert(FALSE, "tla-ts can't read a constructor from a value that isn't an object")
   ELSE PathRead(Get(r.s, Val(r), Str(Head(path))), Val(r), Tail(path))
+NotExited(r) == IF IsExiting(r.s) THEN Assert(FALSE, "tla-ts can't check a function that calls process.exit") ELSE r
 \* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
 \* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
 \* tasks it leaves.
@@ -76,13 +77,15 @@ PathCall(s, path, isNew, args) ==
   IN IF IsAbrupt(f) THEN f ELSE
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
-  IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
-\* A call of the function that name names, and the jobs and tasks it leaves.
-ModelCall(s, name, args) ==
+  NotExited(IF IsAbrupt(r) THEN r ELSE ModelSettle(r))
+\* A call of the function that name names, and the jobs and tasks it leaves, which may exit the
+\* process.
+ActionCall(s, name, args) ==
   LET f == CalledValue(s, name) IN
   IF IsAbrupt(f) THEN f ELSE
   LET r == Call(f.s, Val(f), Undefined, args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
+ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -343,14 +346,22 @@ const getLoweredSteps = (names: string[]) => {
   ];
 };
 
-const STEP_OF = String.raw`StepOf(s, name, converted) ==
-  LET r == Completed(ModelCall(converted.s, name, converted.args)) IN
-  IF r.s.written THEN {StepEnd(r.s)} ELSE {}
+const STEP_OF = String.raw`\* The step of an action whose call from s exits the process in state e: s again, where the program
+\* ends.
+ExitStep(s, e) ==
+  IF e.exitCode # 0 THEN ExitCodeStop(e)
+  ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
+  ELSE {StepEnd(s)}
+StepOf(s, name, converted) ==
+  LET r == ActionCall(converted.s, name, converted.args) IN
+  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+  ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {}
 \* A step that stops where it throws a fault, and leaves no state where it throws another error, as
 \* a check's call counts it as no violation.
 FaultActionOf(s, name, converted, documented) ==
-  LET r == ModelCall(converted.s, name, converted.args) IN
-  IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+  LET r == ActionCall(converted.s, name, converted.args) IN
+  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+  ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
   ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
@@ -1390,11 +1401,7 @@ export const planModel = (
   };
 
   const next = definitions.get("Next");
-  const terminating = [...exported]
-    .filter((entry) => entry[1].tags.has("terminating"))
-    .map((entry) => entry[0]);
   const findApplied = (expression: Expression): void => {
-    if (expression.kind === "Identifier" && terminating.includes(expression.name)) return;
     if (expression.kind === "Apply" && exported.has(expression.operator)) {
       actionParameters.set(
         expression.operator,
@@ -1655,7 +1662,7 @@ export const planModel = (
         rewrittenNext !== undefined &&
         definition?.kind === "Operator" &&
         isCallCheck(definition.body) &&
-        ![...config.constraints, ...config.postconditions, ...terminating].includes(name)
+        ![...config.constraints, ...config.postconditions].includes(name)
       );
     }),
   );
@@ -1980,7 +1987,6 @@ export const planModel = (
         : [...loweredInitialSteps, ...initialSteps.slice(2)]),
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
-    for (const item of terminating) defineInvariant(item);
     steps.push(
       printText({
         ...next,
@@ -2093,7 +2099,7 @@ export const planModel = (
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       MODEL_DEFINITIONS,
-      `ModelStart(s) == ${start}`,
+      `ModelStart(s) ==\n  LET started == ${start} IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
             "StepEnd(s) == CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])",

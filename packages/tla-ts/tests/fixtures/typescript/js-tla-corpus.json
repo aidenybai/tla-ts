@@ -23207,8 +23207,8 @@
           "status": "success"
         },
         {
-          "name": "reports a deadlock only outside the end states where phase === \"paid\"",
-          "source": "\n      let phase: \"paying\" | \"paid\" | \"failed\" = \"paying\";\n      export const pay = () => {\n        if (phase !== \"paying\") return;\n        phase = \"paid\";\n      };\n      export const decline = () => {\n        if (phase !== \"paying\") return;\n        phase = \"failed\";\n      };\n      /** @terminating */\n      export const isFinished = () => phase === \"paid\";\n    ",
+          "name": "reports a deadlock only outside the states where an action exits as phase === \"paid\"",
+          "source": "\n      let phase: \"paying\" | \"paid\" | \"failed\" = \"paying\";\n      export const pay = () => {\n        if (phase !== \"paying\") return;\n        phase = \"paid\";\n      };\n      export const decline = () => {\n        if (phase !== \"paying\") return;\n        phase = \"failed\";\n      };\n      export const finish = () => {\n        if (phase === \"paid\") process.exit();\n      };\n    ",
           "status": "deadlock",
           "distinct": 3
         },
@@ -23253,8 +23253,8 @@
           "status": "liveness-violation"
         },
         {
-          "name": "reports a deadlock only outside the end states where phase !== \"paying\"",
-          "source": "\n      let phase: \"paying\" | \"paid\" | \"failed\" = \"paying\";\n      export const pay = () => {\n        if (phase !== \"paying\") return;\n        phase = \"paid\";\n      };\n      export const decline = () => {\n        if (phase !== \"paying\") return;\n        phase = \"failed\";\n      };\n      /** @terminating */\n      export const isFinished = () => phase !== \"paying\";\n    ",
+          "name": "reports a deadlock only outside the states where an action exits as phase !== \"paying\"",
+          "source": "\n      let phase: \"paying\" | \"paid\" | \"failed\" = \"paying\";\n      export const pay = () => {\n        if (phase !== \"paying\") return;\n        phase = \"paid\";\n      };\n      export const decline = () => {\n        if (phase !== \"paying\") return;\n        phase = \"failed\";\n      };\n      export const finish = () => {\n        if (phase !== \"paying\") process.exit();\n      };\n    ",
           "status": "success",
           "distinct": 3
         },

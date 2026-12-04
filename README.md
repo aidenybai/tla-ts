@@ -153,7 +153,6 @@ export const neverDecreases = (before: { count: number }) => count >= before.cou
 | `@eventuallyAlways`    | From some point on, the function returns `true` forever                          |
 | `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                    |
 | `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do              |
-| `@terminating`         | The model may stop in states where the function returns `true`                   |
 | `@noDeadlock`          | The model may stop in any state. It goes on any top-level statement              |
 | `@constraint`          | TLA-ts doesn't search past states where the function returns `false`             |
 | `@actionConstraint`    | TLA-ts skips steps where the function returns `false`. It takes the state before |

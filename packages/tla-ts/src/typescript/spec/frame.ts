@@ -2076,6 +2076,12 @@ export const frameModel = (
   };
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
+    if (tag === "terminating") {
+      throw new TlaTypeScriptError(
+        "Remove @terminating: call process.exit() in an action where the model may stop",
+        node,
+      );
+    }
     const hasPreviousState = tag === "always" || tag === "actionConstraint";
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
@@ -2119,10 +2125,6 @@ export const frameModel = (
     if (tag === "always") {
       define("[][TRUE]_vars");
       list("PROPERTIES", definition.name);
-    }
-    if (tag === "terminating") {
-      define("TRUE");
-      next.push(`${definition.name} /\\ UNCHANGED vars`);
     }
     const section = PREDICATE_TAGS.get(tag);
     if (section !== undefined) {

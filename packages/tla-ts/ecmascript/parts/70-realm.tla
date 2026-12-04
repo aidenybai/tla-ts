@@ -186,7 +186,8 @@ InitialState ==
              canSuspend |-> TRUE,
              waiters |-> <<>>,
              disposables |-> <<>>,
-             out |-> <<>>]
+             out |-> <<>>,
+             exitCode |-> Empty]
   IN AddRealmProperties(s0, RealmProperties)
 
 \* The context that script code of the current realm runs in, outside any private environment.
