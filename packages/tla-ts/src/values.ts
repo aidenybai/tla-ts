@@ -569,20 +569,34 @@ const hasCompoundKeys = (domain: Value[]) => {
 const isRecordMismatch = (left: Value[], right: Value[]) =>
   left.length > 0 && right.length > 0 && isRecordDomain(left) !== isRecordDomain(right);
 
+// TLC's RecordValue#equals and #compareTo fail on a value that doesn't convert to a record before they normalize the record.
+const compareWrittenLikeTlc = (
+  left: FunctionValue,
+  right: FunctionValue,
+  leftWrittenKeys: Value[] | undefined,
+  rightWrittenKeys: Value[] | undefined,
+) => {
+  left.writtenKeys = leftWrittenKeys;
+  right.writtenKeys = rightWrittenKeys;
+  return compareLikeTlc(left, right);
+};
+
 const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality: boolean) => {
-  if (left.writtenKeys !== undefined) left.writtenKeys = undefined;
-  if (right.writtenKeys !== undefined) right.writtenKeys = undefined;
+  const leftWrittenKeys = left.writtenKeys;
+  const rightWrittenKeys = right.writtenKeys;
+  if (leftWrittenKeys !== undefined) left.writtenKeys = undefined;
+  if (rightWrittenKeys !== undefined) right.writtenKeys = undefined;
   if (
     (left.costModel !== undefined || right.costModel !== undefined) &&
     left.functionClass !== right.functionClass
   ) {
-    return compareLikeTlc(left, right);
+    return compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys);
   }
   const leftDomain = left.domain;
   const rightDomain = right.domain;
   if (leftDomain.length !== rightDomain.length) {
     return isRecordMismatch(leftDomain, rightDomain)
-      ? compareLikeTlc(left, right)
+      ? compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys)
       : leftDomain.length - rightDomain.length;
   }
   if (leftDomain !== rightDomain && !(getShape(left) > 0 && getShape(left) === getShape(right))) {
@@ -598,7 +612,7 @@ const compareFunctions = (left: FunctionValue, right: FunctionValue, isEquality:
       // TLC compares a model value key with a tuple's or record's keys as an integer or a string, which fails.
       return isModelValue(leftKey) === isModelValue(rightKey)
         ? keyComparison
-        : compareLikeTlc(left, right);
+        : compareWrittenLikeTlc(left, right, leftWrittenKeys, rightWrittenKeys);
     }
   } else if (hasCompoundKeys(leftDomain)) {
     for (let index = 0; index < leftDomain.length; index++) {
