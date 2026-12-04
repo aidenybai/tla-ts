@@ -12,7 +12,7 @@ describe("npm source file checking", () => {
   it("passes an explored model", async () => {
     fileSystem.writeFileSync(
       join(directory, "passing.ts"),
-      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count <= 2;\n/** @terminating */\nexport const isDone = () => count === 2;\n",
+      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count <= 2;\nexport const finish = () => { if (count === 2) process.exit(); };\n",
     );
     const result = await checkNpmFile(directory, "passing.ts");
     expect(result.kind).toBe("pass");

@@ -77,7 +77,8 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
 RunJobs(s) ==
-  IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
+  IF IsExiting(s) THEN Exited(s)
+  ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
   ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
        IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)

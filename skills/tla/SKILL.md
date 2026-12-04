@@ -26,7 +26,7 @@ Use the existing project dependency when available. Otherwise, run `npx tla`, or
 - Use literal unions for explicit input bounds. The default domains are integers from -3 to 3 for `number`, `""`, `"a"`, and `"b"` for `string`, and arrays up to length 3. These input domains don't bound values computed by actions. Keep reachable state finite too.
 - Use explicit `@initially` predicates only for intended initial conditions. Never turn an invariant into an initial filter to make it pass.
 - Use `@eventually`, `@alwaysEventually`, `@eventuallyAlways`, or `@leadsTo other` for temporal properties. Add `@fair` or `@strongFair` only when the implementation or environment provides that scheduling guarantee.
-- Use `@terminating` to identify expected end states. Don't disable deadlock checking to hide an unexpected stop.
+- Call `process.exit()` in an action to mark expected end states. Don't disable deadlock checking to hide an unexpected stop.
 - State and action constraints restrict exploration. Keep them separate from properties being checked, and disclose their effect on the result.
 
 ## Run and investigate
