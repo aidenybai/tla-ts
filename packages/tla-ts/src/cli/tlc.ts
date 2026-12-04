@@ -556,7 +556,7 @@ const checkSpec = async (
         coverage: args.coverage,
         isSanyReported: true,
         isSanyAccepted: report !== undefined,
-        parsedSources: deferredSany?.shareModules(),
+        parsedSources: sany?.shareModules(),
         onFrontEnd:
           deferredSany &&
           ((hasWarnings) => {
