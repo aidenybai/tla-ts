@@ -112,12 +112,7 @@ const TEMPORAL_TAGS = new Map([
   ["eventuallyAlways", (value: string) => `<>[](${value})`],
 ]);
 
-const PREDICATE_TAGS = new Map([
-  ["constraint", "CONSTRAINTS"],
-  ["actionConstraint", "ACTION_CONSTRAINTS"],
-  ["view", "VIEW"],
-  ["postcondition", "POSTCONDITIONS"],
-]);
+const PREDICATE_TAGS = new Map([["constraint", "CONSTRAINTS"]]);
 
 const VALUE_TAGS = new Set([
   ...TEMPORAL_TAGS.keys(),
@@ -136,6 +131,12 @@ const REMOVED_TAGS = new Map([
     "noDeadlock",
     "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
   ],
+  [
+    "actionConstraint",
+    "Remove @actionConstraint: return from the action without changing the state where the step can't happen",
+  ],
+  ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
+  ["view", "Remove @view: tla-ts tells states apart by every variable"],
 ]);
 
 const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair"]);
@@ -2101,7 +2102,7 @@ export const frameModel = (
   };
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
-    const hasPreviousState = tag === "always" || tag === "actionConstraint";
+    const hasPreviousState = tag === "always";
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
@@ -2186,9 +2187,6 @@ export const frameModel = (
     list("INVARIANTS", definition.name);
   }
   rung = RUNGS[0];
-  if ((sections.get("VIEW") ?? []).length > 1) {
-    throw new TlaTypeScriptError("Tag only one function @view");
-  }
   const endless = findEndlessCount(sourceFile, checker, steps, (target) => {
     const symbol = ts.isIdentifier(target) ? getSymbol(target) : undefined;
     const declaration = symbol?.valueDeclaration;

@@ -144,18 +144,15 @@ export const step = (by: 1 | 2) => {
 export const neverDecreases = (before: { count: number }) => count >= before.count;
 ```
 
-| Tag                    | Description                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------- |
-| `@always`              | The function returns `true` for every step. It takes the state before the step   |
-| `@eventually`          | The function returns `true` at some point                                        |
-| `@alwaysEventually`    | The function returns `true` again and again, forever                             |
-| `@eventuallyAlways`    | From some point on, the function returns `true` forever                          |
-| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                    |
-| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do              |
-| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`             |
-| `@actionConstraint`    | TLA-ts skips steps where the function returns `false`. It takes the state before |
-| `@postcondition`       | TLA-ts checks the function once, after the search                                |
-| `@view`                | Two states are the same when the function returns the same value                 |
+| Tag                    | Description                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------ |
+| `@always`              | The function returns `true` for every step. It takes the state before the step |
+| `@eventually`          | The function returns `true` at some point                                      |
+| `@alwaysEventually`    | The function returns `true` again and again, forever                           |
+| `@eventuallyAlways`    | From some point on, the function returns `true` forever                        |
+| `@leadsTo other`       | After the function returns `true`, `other` returns `true` too                  |
+| `@fair`, `@strongFair` | TLA-ts ignores runs that could call the action forever but never do            |
+| `@constraint`          | TLA-ts doesn't search past states where the function returns `false`           |
 
 ### `compile`
 

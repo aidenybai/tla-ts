@@ -27,7 +27,7 @@ Use the existing project dependency when available. Otherwise, run `npx tla`, or
 - Call `process.exit()` at the top level only to skip unintended initial states. Never turn an invariant into an initial filter to make it pass.
 - Use `@eventually`, `@alwaysEventually`, `@eventuallyAlways`, or `@leadsTo other` for temporal properties. Add `@fair` or `@strongFair` only when the implementation or environment provides that scheduling guarantee.
 - Call `process.exit()` in an action to mark expected end states. Don't disable deadlock checking to hide an unexpected stop.
-- State and action constraints restrict exploration. Keep them separate from properties being checked, and disclose their effect on the result.
+- State constraints restrict exploration. Keep them separate from properties being checked, and disclose their effect on the result.
 
 ## Run and investigate
 
