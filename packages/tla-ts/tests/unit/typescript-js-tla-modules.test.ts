@@ -1448,6 +1448,39 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
+  describe("runs a module whose code names arguments only as a property", () => {
+    const getInnerFiles = (expected: string) => ({
+      ...getFiles(
+        'const fields = require("./fields.js");\n      log.push(fields.arguments, fields.kind);',
+        expected,
+      ),
+      "fields.js": `const node = { arguments: [1, 2] };
+        exports.arguments = node.arguments.length;
+        exports.kind = typeof node.arguments;`,
+    });
+
+    it("agrees with Node", async () => {
+      expect((await checkModules(getInnerFiles("2,object"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkModules(getInnerFiles("2,undefined"))).message).toContain(THREW);
+    });
+  });
+
+  it("stops at a module that reads the arguments of the function that Node wraps it in", async () => {
+    expect(
+      (
+        await checkModules({
+          ...getFiles('log.push(require("./count.js"));', "5"),
+          "count.js": "module.exports = arguments.length;",
+        })
+      ).message,
+    ).toContain(
+      "tla-ts can't read the arguments of the function that Node wraps a CommonJS module in",
+    );
+  });
+
   describe("requires Node's util, which stops where the code uses more of it", () => {
     const main = `const util = require("util");
       log.push(util === require("node:util"), util.TextEncoder === TextEncoder, new util.TextEncoder().encode("é").length);`;
@@ -1675,9 +1708,9 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
 
     it("stops at another use of process", async () => {
-      expect((await checkModules(getFiles("log.push(process.argv);", ""))).message).toContain(
-        "tla-ts can't run the host's process",
-      );
+      expect(
+        (await checkModules(getFiles("log.push(typeof process.nextTick);", ""))).message,
+      ).toContain("tla-ts can't run the host's process");
     });
   });
 
@@ -1948,18 +1981,40 @@ describe("loads each kind of file as Node does", () => {
     });
   });
 
-  it("stops at an import of a .js file beside a TypeScript file of its name", async () => {
+  describe("loads the .js file that a JavaScript file's import names beside a TypeScript file of its name", () => {
+    const check = (kind: string) =>
+      checkEntry(
+        {
+          "package.json": '{ "type": "module" }',
+          "lib.ts": 'export const kind: string = "ts";',
+          "lib.js": 'export const kind = "js";',
+          "main.js": `import { kind } from "./lib.js";\nif (kind !== "${kind}") throw new Error(kind);\n`,
+        },
+        "main.js",
+      );
+
+    it("agrees with Node", async () => {
+      const result = await check("js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("reports the program's throw", async () => {
+      expect((await check("ts")).message).toContain(THREW);
+    });
+  });
+
+  it("stops at a TypeScript file's import of a .js file beside a TypeScript file of its name", async () => {
     const result = await checkEntry(
       {
         "package.json": '{ "type": "module" }',
         "lib.ts": 'export const kind: string = "ts";',
         "lib.js": 'export const kind = "js";',
-        "main.js": 'import { kind } from "./lib.js";\nif (kind !== "ts") throw new Error(kind);\n',
+        "main.ts": 'import { kind } from "./lib.js";\nif (kind !== "js") throw new Error(kind);\n',
       },
-      "main.js",
+      "main.ts",
     );
     expect([result.node, result.message]).toEqual([
-      1,
+      0,
       expect.stringContaining(
         "tla-ts can't read the types of a module that Node loads from another file than TypeScript reads",
       ),
