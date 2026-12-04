@@ -19,6 +19,10 @@ describe("the CLI with TypeScript files", () => {
       "pass.js": "export {};\n",
       "throw.js": 'throw new RangeError("thrown");\n',
       "equals.ts": 'import path = require("node:path");\nexport {};\n',
+      "a.ts":
+        'declare global {\n  interface Kinds {\n    a: true;\n  }\n}\nexport const isA = (kind: keyof Kinds) => kind === "a";\n',
+      "b.ts":
+        'declare global {\n  interface Kinds {\n    b: true;\n  }\n}\nexport const isB = (kind: keyof Kinds) => kind === "b";\n',
     };
     for (const [file, text] of Object.entries(files)) writeFileSync(join(directory, file), text);
     const names = Object.keys(files);

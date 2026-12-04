@@ -801,7 +801,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const exitCodes: number[] = [];
   const userFile = parsed.userFile;
   const shareFiles = async <Result>(programPaths: readonly string[], run: () => Promise<Result>) =>
-    programPaths.length > 1
+    programPaths.length > 1 && parsed.transcripts === undefined
       ? (await import("../typescript/program")).shareParsedFiles(programPaths, run)
       : run();
   const isShared =
