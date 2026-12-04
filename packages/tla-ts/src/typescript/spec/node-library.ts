@@ -1,5 +1,6 @@
 import type { ProgramSystem } from "../system";
 import { getHostFacade, HOST_MODULES, PROXY_TRAPS } from "./node-host";
+import { getShakenSource } from "./node-shake";
 import { URL_BINDING } from "./node-url";
 
 const PROCESS_EXPORTS = [
@@ -201,59 +202,7 @@ const getNodeSource = (id: string, system: ProgramSystem) => {
   return typeof source === "string" && process.platform !== "win32" ? source : undefined;
 };
 
-const VALIDATORS = `{
-  validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
-  validateFunction: (value) => { if (typeof value !== "function") stop(); },
-  validateString: (value) => { if (typeof value !== "string") stop(); },
-  kValidateObjectAllowNullable: 1,
-  kValidateObjectAllowArray: 2,
-  kValidateObjectAllowFunction: 4,
-  kValidateObjectAllowObjects: 6,
-  kValidateObjectAllowObjectsAndNull: 7,
-  validateObject: (value, name, options = 0) => {
-    if ((options & 1) === 0 && value === null) stop();
-    if ((options & 2) === 0 && Array.isArray(value)) stop();
-    if (typeof value !== "object" && ((options & 4) === 0 || typeof value !== "function")) stop();
-  },
-  validateNumber: (value, name, min = undefined, max) => {
-    if (typeof value !== "number") stop();
-    if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
-  },
-  validateInteger: (value, name, min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAFE_INTEGER) => {
-    if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) stop();
-  },
-  validateAbortSignal: (signal) => {
-    if (signal !== undefined && (signal === null || typeof signal !== "object" || !("aborted" in signal))) stop();
-  },
-}`;
-
 const STUBS = new Map([
-  ["internal/validators", VALIDATORS],
-  [
-    "internal/util",
-    `{
-  isWindows: false,
-  getLazy: () => stop,
-  kEmptyObject: Object.freeze({ __proto__: null }),
-  kEnumerableProperty: Object.freeze({ __proto__: null, enumerable: true }),
-  getConstructorOf: (obj) => {
-    while (obj) {
-      const descriptor = Object.getOwnPropertyDescriptor(obj, "constructor");
-      if (descriptor !== undefined && typeof descriptor.value === "function" && descriptor.value.name !== "") {
-        return descriptor.value;
-      }
-      obj = Object.getPrototypeOf(obj);
-    }
-    return null;
-  },
-  removeColors: (str) => String.prototype.replace.call(str, /\\u001b\\[\\d\\d?m/g, ""),
-  SideEffectFreeRegExpPrototypeSymbolReplace: leave,
-  spliceOne: (list, index) => {
-    for (; index + 1 < list.length; index++) list[index] = list[index + 1];
-    list.pop();
-  },
-}`,
-  ],
   [
     "internal/util/inspect",
     `{
@@ -263,18 +212,33 @@ const STUBS = new Map([
   ],
   ["internal/process/per_thread", "{ platform: process.platform }"],
   ["internal/worker/js_transferable", "{ markTransferMode: () => {} }"],
-  ["buffer", '{ Buffer: unmodeled("Buffer", function Buffer() {}) }'],
+  ["internal/options", "{ getOptionValue: leave }"],
+  [
+    "internal/v8/startup_snapshot",
+    "{ namespace: { addDeserializeCallback: leave, isBuildingSnapshot: () => false } }",
+  ],
   ["binding/url_pattern", '{ URLPattern: unmodeled("URLPattern", function URLPattern() {}) }'],
   ["binding/encoding_binding", "{ toASCII: leave }"],
-  ["binding/util", "{ isInsideNodeModules: leave }"],
   ["binding/blob", "{}"],
+  ["binding/icu", "{ icuErrName: leave, transcode: leave }"],
+  ["buffer", '{ Buffer: unmodeled("Buffer", function Buffer() {}) }'],
   [
     "internal/errors",
     `{
   AbortError: leave,
-  codes: new Proxy({}, { get: () => stop }),
+  codes: new Proxy({}, { get: () => failure }),
   genericNodeError: stop,
+  hideStackFrames: (fn) => {
+    function wrappedFn(...args) {
+      return Reflect.apply(fn, this, args);
+    }
+    wrappedFn.withoutStackTrace = fn;
+    return wrappedFn;
+  },
+  isErrorStackTraceLimitWritable: leave,
   kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
+  overrideStackTrace: new WeakMap(),
+  uvErrmapGet: leave,
 }`,
   ],
   ["internal/events/abort_listener", "{ addAbortListener: leave }"],
@@ -299,10 +263,13 @@ const STUBS = new Map([
 ]);
 
 const SOURCES = new Set([
+  "internal/assert",
   "internal/constants",
   "internal/querystring",
   "internal/url",
+  "internal/util",
   "internal/util/types",
+  "internal/validators",
 ]);
 
 const TYPE_CHECKS = new Map([
@@ -349,8 +316,57 @@ module.exports = { ${checks.map((name) => `${name}: native((...values) => { cons
 `;
 };
 
+const getHostData = (value: unknown) => JSON.stringify(value);
+
+const getUtilBinding = () => {
+  const functions = [...PUBLIC_SOURCES].flatMap((id) => {
+    const host: object = Object(process.getBuiltinModule(`node:${id}`));
+    return Object.keys(host).filter((key) => typeof Reflect.get(host, key) === "function");
+  });
+  return `const lazyFunctions = new Set(${getHostData([...new Set(functions)])});
+module.exports = new Proxy({
+  constants: { ALL_PROPERTIES: 0, ONLY_ENUMERABLE: 2 },
+  constructSharedArrayBuffer: leave,
+  getOwnNonIndexProperties: leave,
+  guessHandleType: leave,
+  isInsideNodeModules: leave,
+  sleep: leave,
+  defineLazyProperties: (target, id, keys, enumerable = true) => {
+    for (const key of keys) {
+      Reflect.defineProperty(target, key, {
+        value: unmodeled(key, lazyFunctions.has(key) ? function () {} : {}),
+        writable: true,
+        enumerable,
+        configurable: true,
+      });
+    }
+  },
+  privateSymbols: {
+    arrow_message_private_symbol: Symbol("arrow_message_private_symbol"),
+    decorated_private_symbol: Symbol("decorated_private_symbol"),
+    untransferable_object_private_symbol: Symbol("untransferable_object_private_symbol"),
+  },
+}, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });
+`;
+};
+
+const getConstantsBinding = () =>
+  `module.exports = { os: { signals: { __proto__: null, ...${getHostData(Reflect.get(Object(Reflect.get(Object(process.getBuiltinModule("node:os")), "constants")), "signals"))} } } };\n`;
+
 const BODIES = new Map([
   ["binding/url", () => URL_BINDING],
+  ["binding/util", getUtilBinding],
+  ["binding/constants", getConstantsBinding],
+  [
+    "binding/string_decoder",
+    () =>
+      `module.exports = { encodings: ["ascii", "utf8", "base64", "utf16le", "latin1", "hex", "buffer", "base64url"] };\n`,
+  ],
+  [
+    "binding/config",
+    () =>
+      `module.exports = { hasIntl: ${getHostData(Reflect.get(Object(Reflect.apply(Reflect.get(process, "binding"), process, ["config"])), "hasIntl"))} };\n`,
+  ],
   ["binding/types", getTypesBinding],
 ]);
 
@@ -429,6 +445,8 @@ const makeSafe = (unsafe, safe, next) => {
   Object.freeze(safe);
   return safe;
 };
+const failure = function () { stop(); };
+failure.HideStackFramesError = failure;
 function unmodeled(name, target) {
   const stop = () => process.getBuiltinModule("tla-ts:unmodeled:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
@@ -442,9 +460,20 @@ const getRequired = (name: string) =>
       : undefined;
 
 // Node's own lib/<id>.js, which runs on the primordials and the modules it requires.
+const SHAKEN = new Set(["internal/util", "internal/validators"]);
+
+const getRoots = (id: string, system: ProgramSystem) => [
+  ...new Set(
+    [...SOURCES, ...PUBLIC_SOURCES].flatMap((other) =>
+      getDestructured(getNodeSource(other, system) ?? "", `require\\('${id}'\\)`),
+    ),
+  ),
+];
+
 const getSourceText = (id: string, system: ProgramSystem) => {
-  const source = getNodeSource(id, system);
-  if (source === undefined) return undefined;
+  const original = getNodeSource(id, system);
+  if (original === undefined) return undefined;
+  const source = SHAKEN.has(id) ? getShakenSource(original, getRoots(id, system)) : original;
   const primordials = getDestructured(source, "primordials").map(getPrimordial);
   if (primordials.some((primordial) => primordial === undefined)) return undefined;
   const getTable = (pattern: RegExp, prefix: string) =>
@@ -526,8 +555,7 @@ const getStripFunction = (system: ProgramSystem) => {
   return code.some((part) => part === undefined) ||
     primordials.some((primordial) => primordial === undefined)
     ? undefined
-    : `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
-function stop() { process.getBuiltinModule("tla-ts:stop"); }
+    : `${HELPERS}
 const { ${primordials.map((primordial) => primordial?.split(":")[0]).join(", ")} } = { ${primordials.join(", ")} };
 const validateString = (value) => { if (typeof value !== "string") stop(); };
 ${code.join("")}export { stripVTControlCharacters };
