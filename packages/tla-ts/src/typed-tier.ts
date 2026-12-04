@@ -60,6 +60,7 @@ import {
 } from "./evaluate";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
+import { createTypedWorkers, type TypedWorkers } from "./typed-tier-workers";
 import {
   extendFingerprint,
   FINGERPRINT_CODE,
@@ -259,6 +260,7 @@ interface TypedCheck {
   liveness: Solution[] | undefined;
   actions: SpecAction[] | undefined;
   livenessCheck: "default" | "final" | "off";
+  workers: number;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
@@ -1221,7 +1223,34 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
       : `${code.function(String(projection.length))} ${projection.map((item, index) => `${code.integer(String(index + 1))} ${getProjectionCode(item)}`).join(" ")}`;
   const body = order.map(getProjectionCode).join("\n");
   const tables = getFingerprintTables();
-  const fingerprint: (state: Plain[]) => void = new Function(
+  const fingerprinterCode = {
+    source: `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
+    tables,
+    atoms,
+    domains,
+    zeroRuns: getZeroRunTables(runs, longest),
+  };
+  return {
+    fingerprint: runFingerprinter(fingerprinterCode, fallbacks, words),
+    words,
+    code: fallbacks.length === 0 ? fingerprinterCode : undefined,
+  };
+};
+
+interface FingerprinterCode {
+  source: string;
+  tables: ReturnType<typeof getFingerprintTables>;
+  atoms: Int32Array;
+  domains: Int32Array[];
+  zeroRuns: Int32Array[];
+}
+
+const runFingerprinter = (
+  code: FingerprinterCode,
+  fallbacks: ((plain: Plain) => void)[],
+  words: Int32Array,
+): ((state: Plain[]) => void) =>
+  new Function(
     "H0",
     "H1",
     "H2",
@@ -1236,25 +1265,23 @@ const createStateFingerprinter = (types: Type[], order: Projection[], plains: Pl
     "W",
     "H",
     "Z",
-    `${[...functions].map((entry) => `const ${entry[1]} = (q) => { let h = W[1], l = W[0], m, g; ${entry[0]} W[0] = l; W[1] = h; };`).join("\n")} return (s) => { let h = ${tables.initialHigh}, l = ${tables.initialLow}, m, g; ${body} W[0] = l; W[1] = h; };`,
+    code.source,
   )(
-    tables.H0,
-    tables.H1,
-    tables.H2,
-    tables.H3,
-    tables.L0,
-    tables.L1,
-    tables.L2,
-    tables.L3,
-    atoms,
-    domains,
+    code.tables.H0,
+    code.tables.H1,
+    code.tables.H2,
+    code.tables.H3,
+    code.tables.L0,
+    code.tables.L1,
+    code.tables.L2,
+    code.tables.L3,
+    code.atoms,
+    code.domains,
     fallbacks,
     words,
     HELPERS,
-    getZeroRunTables(runs, longest),
+    code.zeroRuns,
   );
-  return { fingerprint, words };
-};
 
 interface Program {
   environment: Environment;
@@ -7989,7 +8016,42 @@ interface CompiledSpec {
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.
   represent: (state: Plain[]) => Plain[];
+  code: SpecCode;
 }
+
+const isInModel = (compiled: CompiledSpec, state: Plain[], parent?: Plain[]) => {
+  const constraints = compiled.constraints;
+  for (let index = 0; index < constraints.length; index++) {
+    if (!constraints[index](state, parent)) return false;
+  }
+  if (parent === undefined) return true;
+  const actionConstraints = compiled.actionConstraints;
+  for (let index = 0; index < actionConstraints.length; index++) {
+    if (!actionConstraints[index](parent, state)) return false;
+  }
+  return true;
+};
+
+const holdsInvariants = (compiled: CompiledSpec, state: Plain[], parent?: Plain[]) => {
+  for (const invariant of compiled.invariants) if (!invariant(state, parent)) return false;
+  return true;
+};
+
+const hashState = (
+  compiled: CompiledSpec,
+  isEncoded: boolean,
+  state: Plain[],
+  arena: Arena,
+  hash: Int32Array,
+) => {
+  if (isEncoded) {
+    compiled.hash(state, arena, hash);
+    return;
+  }
+  compiled.writeKey(state, arena);
+  hashWords(arena.words, arena.start >> 2, arena.size >> 2, hash);
+  arena.size = arena.start;
+};
 
 const getBoundValues = (program: Program, scope: Scope | undefined) => {
   const bound = new Map<string, BoundValue>();
@@ -8695,23 +8757,57 @@ const compileSpec = (
     moved,
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
-  return { ...runCode(program, source, atoms, preimages), liveBindings };
+  const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
+  return { ...runSource(code, program.level), liveBindings, code };
 };
 
-const runCode = (program: Program, source: string, atoms: Int32Array[], preimages: Int32Array[]) =>
-  new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", "J", source)(
-    program.constants,
-    program.constantSets,
-    program.bitmaps,
-    getRanks(program.plains.values),
-    program.indexes,
-    program.lookups,
-    atoms,
-    preimages,
-    new Int32Array(program.plains.values.length),
-    getFullOrbits(preimages),
+interface CodeInputs {
+  constants: Plain[];
+  constantSets: Map<number, Plain[]>[];
+  bitmaps: Uint8Array[];
+  ranks: Int32Array;
+  indexes: Int32Array[];
+  lookups: Map<number, { key: Plain; position: number }[]>[];
+  atoms: Int32Array[];
+  preimages: Int32Array[];
+  valueCount: number;
+}
+
+interface SpecCode {
+  source: string;
+  inputs: CodeInputs;
+}
+
+const getCodeInputs = (
+  program: Program,
+  atoms: Int32Array[],
+  preimages: Int32Array[],
+): CodeInputs => ({
+  constants: program.constants,
+  constantSets: program.constantSets,
+  bitmaps: program.bitmaps,
+  ranks: getRanks(program.plains.values),
+  indexes: program.indexes,
+  lookups: program.lookups,
+  atoms,
+  preimages,
+  valueCount: program.plains.values.length,
+});
+
+const runSource = (code: SpecCode, level: { value: number }) =>
+  new Function("K", "S", "B", "R", "D", "L", "A", "Q", "Z", "M", "H", "J", code.source)(
+    code.inputs.constants,
+    code.inputs.constantSets,
+    code.inputs.bitmaps,
+    code.inputs.ranks,
+    code.inputs.indexes,
+    code.inputs.lookups,
+    code.inputs.atoms,
+    code.inputs.preimages,
+    new Int32Array(code.inputs.valueCount),
+    getFullOrbits(code.inputs.preimages),
     HELPERS,
-    program.level,
+    level,
   );
 
 interface Orbits {
@@ -8819,6 +8915,18 @@ interface StateTable {
   mask: number;
 }
 
+const growTable = (table: StateTable) => {
+  const old = table.slots;
+  table.slots = new Int32Array(old.length * 2);
+  table.mask = table.mask * 2 + 1;
+  for (let position = 0; position < old.length; position += 3) {
+    if (old[position + 2] === 0) continue;
+    let slot = old[position] & table.mask;
+    while (table.slots[slot * 3 + 2] !== 0) slot = (slot + 1) & table.mask;
+    table.slots.set(old.subarray(position, position + 3), slot * 3);
+  }
+};
+
 const createProgram = (
   environment: Environment,
   plains: Plains,
@@ -8919,8 +9027,16 @@ export const runTypedSearch = (
   const lazyFunctions = environment.startupValues.flatMap((value) =>
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
-  const result = runPasses(environment, (plains) => search(environment, check, plains));
-  if (result !== undefined) return result;
+  const workers =
+    check.workers > 1 && check.liveness === undefined
+      ? createTypedWorkers(check.workers)
+      : undefined;
+  try {
+    const result = runPasses(environment, (plains) => search(environment, check, plains, workers));
+    if (result !== undefined) return result;
+  } finally {
+    workers?.stop();
+  }
   // The interpreter searches again from the start, where TLC hasn't enumerated a lazy function yet.
   for (const value of lazyFunctions) value.enumerated = undefined;
   return undefined;
@@ -8945,7 +9061,7 @@ const runConstant = (program: Program, compiled: Compiled) => {
   const V = new Int32Array(R.length);
   ${program.comparers.functions.join("\n")}
   return ${body};`;
-  return runCode(program, source, [], []);
+  return runSource({ source, inputs: getCodeInputs(program, [], []) }, program.level);
 };
 
 export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
@@ -8968,7 +9084,138 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
-const search = (environment: Environment, check: TypedCheck, plains: Plains): TypedResult => {
+export interface TypedWorkerProgram {
+  code: SpecCode;
+  fingerprinter: FingerprinterCode | undefined;
+  isEncoded: boolean;
+  isImaged: boolean;
+  isDeadlockChecked: boolean;
+}
+
+export interface TypedChunk {
+  kind: "chunk";
+  first: number;
+  count: number;
+  depth: number;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
+export interface TypedChunkResult {
+  first: number;
+  isFailed: boolean;
+  records: Int32Array<ArrayBuffer>;
+  bytes: Uint8Array<ArrayBuffer>;
+}
+
+const CHUNK_STATES = 512;
+const MAXIMUM_PENDING_CHUNKS = 4;
+const MAXIMUM_UNMERGED_CHUNKS = 64;
+
+export const createChunkExpander = (worker: TypedWorkerProgram) => {
+  const level = { value: 1 };
+  const compiled: CompiledSpec = runSource(worker.code, level);
+  const words = new Int32Array(2);
+  const fingerprint = worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words);
+  const scratch = createArena();
+  const hash = new Int32Array(2);
+  const records: Words = { data: new Int32Array(1 << 12), size: 0 };
+  const bytes: Bytes = { data: new Uint8Array(1 << 16), size: 0 };
+  const sent: StateTable = { slots: new Int32Array(3 << 14), mask: (1 << 14) - 1 };
+  let sentCount = 0;
+  let parent: Plain[] = [];
+  let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
+  let successors = 0;
+  let sentStates = 0;
+  let isFailed = false;
+  const isSent = (low: number, high: number) => {
+    const slots = sent.slots;
+    for (let slot = low & sent.mask; ; slot = (slot + 1) & sent.mask) {
+      if (slots[slot * 3 + 2] === 0) {
+        slots[slot * 3] = low;
+        slots[slot * 3 + 1] = high;
+        slots[slot * 3 + 2] = 1;
+        if (++sentCount * 4 > (sent.mask + 1) * 3) growTable(sent);
+        return false;
+      }
+      if (slots[slot * 3] === low && slots[slot * 3 + 1] === high) return true;
+    }
+  };
+  const emit = (successor: Plain[], isUnchanged: boolean) => {
+    if (isFailed) return;
+    successors++;
+    if (holdsActionProperties !== undefined && !holdsActionProperties(successor)) {
+      isFailed = true;
+      return;
+    }
+    const isOutOfModel = !isInModel(compiled, successor, parent);
+    if (isOutOfModel || isUnchanged) {
+      if (isOutOfModel && !holdsInvariants(compiled, successor, parent)) isFailed = true;
+      return;
+    }
+    hashState(compiled, worker.isEncoded, successor, scratch, hash);
+    if (isSent(hash[0], hash[1])) return;
+    if (!holdsInvariants(compiled, successor, parent)) {
+      isFailed = true;
+      return;
+    }
+    compiled.encode(successor, scratch);
+    const length = scratch.size - scratch.start;
+    while (bytes.size + length > bytes.data.length) growBytes(bytes);
+    const data = bytes.data;
+    const encoded = scratch.data;
+    for (let offset = 0; offset < length; offset++) {
+      data[bytes.size + offset] = encoded[scratch.start + offset];
+    }
+    bytes.size += length;
+    scratch.size = scratch.start;
+    sentStates++;
+    pushWord(records, length);
+    pushWord(records, hash[0]);
+    pushWord(records, hash[1]);
+  };
+  return (chunk: TypedChunk): TypedChunkResult => {
+    records.size = 0;
+    bytes.size = 0;
+    isFailed = false;
+    const cursor = { data: chunk.bytes, position: 0 };
+    try {
+      for (let offset = 0; offset < chunk.count && !isFailed; offset++) {
+        const state = compiled.decode(cursor);
+        if (fingerprint) fingerprint(worker.isImaged ? compiled.represent(state) : state);
+        level.value = chunk.depth + 1;
+        parent = state;
+        holdsActionProperties = compiled.actionProperties?.(state);
+        compiled.composed[0] = 0;
+        successors = 0;
+        sentStates = 0;
+        const head = records.size;
+        pushWord(records, words[0]);
+        pushWord(records, words[1]);
+        pushWord(records, 0);
+        pushWord(records, 0);
+        compiled.next(state, emit);
+        if (successors === 0 && worker.isDeadlockChecked) isFailed = true;
+        records.data[head + 2] = compiled.composed[0] + successors;
+        records.data[head + 3] = sentStates;
+      }
+    } catch {
+      isFailed = true;
+    }
+    return {
+      first: chunk.first,
+      isFailed,
+      records: records.data.slice(0, records.size),
+      bytes: bytes.data.slice(0, bytes.size),
+    };
+  };
+};
+
+const search = (
+  environment: Environment,
+  check: TypedCheck,
+  plains: Plains,
+  workers: TypedWorkers | undefined,
+): TypedResult => {
   const program = createProgram(
     environment,
     plains,
@@ -9064,44 +9311,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   const keyHash = new Int32Array(2);
   const statistics = { generated: 0, distinct: 0, depth: 0 };
   const outDegrees = Array.from({ length: OUT_DEGREE_BUCKETS }, () => 0);
-  const isInModel = (state: Plain[], parent?: Plain[]) => {
-    const constraints = compiled.constraints;
-    for (let index = 0; index < constraints.length; index++) {
-      if (!constraints[index](state, parent)) return false;
-    }
-    if (parent === undefined) return true;
-    const actionConstraints = compiled.actionConstraints;
-    for (let index = 0; index < actionConstraints.length; index++) {
-      if (!actionConstraints[index](parent, state)) return false;
-    }
-    return true;
-  };
-  const holdsInvariants = (state: Plain[], parent?: Plain[]) => {
-    for (const invariant of compiled.invariants) if (!invariant(state, parent)) return false;
-    return true;
-  };
   let holdsActionProperties: ((next: Plain[]) => boolean) | undefined;
   const violations: { state: Plain[]; queued: number; composed: number }[] = [];
-  const grow = () => {
-    const old = table.slots;
-    table.slots = new Int32Array(old.length * 2);
-    table.mask = table.mask * 2 + 1;
-    for (let position = 0; position < old.length; position += 3) {
-      if (old[position + 2] === 0) continue;
-      let slot = old[position] & table.mask;
-      while (table.slots[slot * 3 + 2] !== 0) slot = (slot + 1) & table.mask;
-      table.slots.set(old.subarray(position, position + 3), slot * 3);
-    }
-  };
-  const hashState = (state: Plain[]) => {
-    if (isEncoded) {
-      compiled.hash(state, keys, keyHash);
-      return;
-    }
-    compiled.writeKey(state, keys);
-    hashWords(keys.words, keys.start >> 2, keys.size >> 2, keyHash);
-    keys.size = keys.start;
-  };
   const findState = (isAdded: boolean) => {
     const low = keyHash[0];
     const high = keyHash[1];
@@ -9113,7 +9324,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
         slots[slot * 3] = low;
         slots[slot * 3 + 1] = high;
         slots[slot * 3 + 2] = statistics.distinct + 1;
-        if (++statistics.distinct * 4 > (table.mask + 1) * 3) grow();
+        if (++statistics.distinct * 4 > (table.mask + 1) * 3) growTable(table);
         return -1;
       }
       if (slots[slot * 3] === low && slots[slot * 3 + 1] === high) return entry - 1;
@@ -9132,17 +9343,22 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
         program.plains,
       )
     : fingerprinter;
-  const addFingerprint = (state: Plain[]) => {
-    stateFingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
-    const high = stateFingerprinter.words[1];
+  const addFingerprintWords = (low: number, high: number) => {
     const bucket = fingerprints[(high >>> 24) ^ 128];
     const offset = bucket.size % FINGERPRINT_PAGE_SIZE;
     if (offset === 0) bucket.pages.push(new Int32Array(FINGERPRINT_PAGE_SIZE));
     const page = bucket.pages[bucket.pages.length - 1];
-    page[offset] = stateFingerprinter.words[0];
+    page[offset] = low;
     page[offset + 1] = high;
     bucket.size += 2;
   };
+  const addFingerprint = (state: Plain[]) => {
+    stateFingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
+    addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
+  };
+  const workerFingerprinter = check.isFingerprinted ? stateFingerprinter.code : undefined;
+  let pool = check.isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
+  let isPoolLoaded = false;
   let isFingerprintedOnRead = false;
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
@@ -9160,9 +9376,9 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
   };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
     statistics.generated++;
-    if (!isInModel(state, parent)) return -1;
+    if (!isInModel(compiled, state, parent)) return -1;
     if (isUnchanged) return expanding.index;
-    hashState(state);
+    hashState(compiled, isEncoded, state, keys, keyHash);
     const found = findState(true);
     if (found !== -1) return found;
     if (check.liveness) addLiveFingerprint(state);
@@ -9216,8 +9432,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       program.level.value = depth + path.length;
       const found: Plain[][] = [];
       states((state) => {
-        if (found.length > 0 || !isInModel(state, parent)) return;
-        hashState(state);
+        if (found.length > 0 || !isInModel(compiled, state, parent)) return;
+        hashState(compiled, isEncoded, state, keys, keyHash);
         if (findState(false) === target) found.push(state);
       });
       return found[0];
@@ -9253,8 +9469,8 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
           const successors: LiveSuccessor<Plain[]>[] = [];
           program.level.value = getDepth(index) + 1;
           compiled.next(state, (successor) => {
-            if (!isInModel(successor, state)) return;
-            hashState(successor);
+            if (!isInModel(compiled, successor, state)) return;
+            hashState(compiled, isEncoded, successor, keys, keyHash);
             const innerIndex = findState(false);
             if (innerIndex === -1) throw DEOPT;
             successors.push({ index: innerIndex, state: successor });
@@ -9277,7 +9493,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       const distinct = statistics.distinct;
       const stateIndex = visit(state);
       const isNew = statistics.distinct > distinct;
-      if ((isNew || stateIndex === -1) && !holdsInvariants(state)) throw DEOPT;
+      if ((isNew || stateIndex === -1) && !holdsInvariants(compiled, state)) throw DEOPT;
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
@@ -9330,7 +9546,7 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       statistics.depth = Math.max(statistics.depth, level.depth + 1);
     }
     const isViolated =
-      ((isNew || index === -1) && !holdsInvariants(successor, expanding.state)) ||
+      ((isNew || index === -1) && !holdsInvariants(compiled, successor, expanding.state)) ||
       (holdsActionProperties !== undefined && !holdsActionProperties(successor));
     if (isViolated) {
       violations.push({
@@ -9381,6 +9597,156 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
       }
     },
   });
+  const searchInWorkers = (first: number, active: TypedWorkers) => {
+    if (check.isFingerprinted && !isFingerprintedOnRead) {
+      addFingerprints(0, reader.position);
+      isFingerprintedOnRead = true;
+    }
+    const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
+    const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
+    const cursor = { data: reader.data, position: reader.position };
+    for (let page = reader.page; starts.size < statistics.distinct - first;) {
+      if (cursor.position === keys.ends[page]) {
+        page++;
+        cursor.data = keys.pages[page];
+        cursor.position = 0;
+      }
+      pushWord(starts, cursor.position);
+      pushWord(pageIndexes, page);
+      compiled.decode(cursor);
+    }
+    const startDepth = first < level.end ? level.depth : level.depth + 1;
+    const levelStarts =
+      first < level.end && level.end < statistics.distinct ? [first, level.end] : [first];
+    const chunks = new Map<number, number>();
+    let base = first;
+    let dispatched = first;
+    let dispatchLevel = 0;
+    let recycled = reader.page;
+    const dispatch = (isForced: boolean) => {
+      while (dispatched < statistics.distinct && chunks.size < MAXIMUM_UNMERGED_CHUNKS) {
+        let worker = 0;
+        for (let other = 1; other < active.count; other++) {
+          if (active.getPending(other) < active.getPending(worker)) worker = other;
+        }
+        if (active.getPending(worker) >= MAXIMUM_PENDING_CHUNKS) return;
+        while (
+          dispatchLevel + 1 < levelStarts.length &&
+          levelStarts[dispatchLevel + 1] <= dispatched
+        ) {
+          dispatchLevel++;
+        }
+        const levelEnd =
+          dispatchLevel + 1 < levelStarts.length
+            ? levelStarts[dispatchLevel + 1]
+            : statistics.distinct;
+        const size = isForced
+          ? Math.min(CHUNK_STATES, Math.ceil((levelEnd - dispatched) / active.count))
+          : CHUNK_STATES;
+        const chunkPage = pageIndexes.data[dispatched - base];
+        let end = dispatched + 1;
+        while (
+          end < levelEnd &&
+          end - dispatched < size &&
+          pageIndexes.data[end - base] === chunkPage
+        ) {
+          end++;
+        }
+        if (!isForced && end - dispatched < size && end === statistics.distinct) return;
+        const byteEnd =
+          end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
+            ? starts.data[end - base]
+            : chunkPage === keys.pages.length - 1
+              ? keys.size
+              : keys.ends[chunkPage];
+        active.send(worker, {
+          kind: "chunk",
+          first: dispatched,
+          count: end - dispatched,
+          depth: startDepth + dispatchLevel,
+          bytes: keys.pages[chunkPage].slice(starts.data[dispatched - base], byteEnd),
+        });
+        chunks.set(dispatched, end);
+        dispatched = end;
+      }
+    };
+    let merged = first;
+    while (merged < statistics.distinct) {
+      dispatch(merged === dispatched);
+      const chunkEnd = chunks.get(merged);
+      if (chunkEnd === undefined) break;
+      const result = active.receive(merged, () => dispatch(false));
+      chunks.delete(merged);
+      if (result.isFailed) break;
+      const records = result.records;
+      const bytes = result.bytes;
+      let record = 0;
+      let byte = 0;
+      for (let index = merged; index < chunkEnd; index++) {
+        if (index === level.end) {
+          depthEnds.push(level.end);
+          level.depth++;
+          level.end = statistics.distinct;
+        }
+        if (workerFingerprinter) addFingerprintWords(records[record], records[record + 1]);
+        statistics.generated += records[record + 2];
+        const sentStates = records[record + 3];
+        record += 4;
+        let newStates = 0;
+        for (let sent = 0; sent < sentStates; sent++) {
+          const length = records[record++];
+          keyHash[0] = records[record++];
+          keyHash[1] = records[record++];
+          if (findState(true) === -1) {
+            keys.start = keys.size;
+            if (keys.size + Math.max(length, RESERVED_BYTES) > keys.data.length) addPage(keys);
+            const data = keys.data;
+            for (let offset = 0; offset < length; offset++) {
+              data[keys.size + offset] = bytes[byte + offset];
+            }
+            pushWord(starts, keys.size);
+            pushWord(pageIndexes, keys.pages.length - 1);
+            keys.size += length;
+            newStates++;
+            statistics.depth = Math.max(statistics.depth, level.depth + 1);
+            if (startDepth + levelStarts.length === level.depth + 1) {
+              levelStarts.push(statistics.distinct - 1);
+            }
+          }
+          byte += length;
+        }
+        outDegrees[Math.min(newStates, OUT_DEGREE_BUCKETS - 1)]++;
+        if (isPathKept) pushFinds(finds, newStates);
+        if ((index & 63) === 63) {
+          check.reportProgress?.(
+            statistics.generated,
+            statistics.distinct,
+            Math.max(statistics.distinct - index - 2, 0),
+            statistics.depth,
+          );
+        }
+      }
+      merged = chunkEnd;
+      if (merged - base > starts.size >> 1) {
+        starts.data.copyWithin(0, merged - base, starts.size);
+        pageIndexes.data.copyWithin(0, merged - base, pageIndexes.size);
+        starts.size -= merged - base;
+        pageIndexes.size -= merged - base;
+        base = merged;
+      }
+      const mergedPage =
+        merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
+      for (; recycled < mergedPage; recycled++) {
+        keys.spares.push(keys.pages[recycled]);
+        keys.pages[recycled] = EMPTY_PAGE;
+      }
+    }
+    active.stop();
+    reader.page = recycled;
+    reader.data = keys.pages[recycled];
+    reader.position = merged < statistics.distinct ? starts.data[merged - base] : keys.size;
+    return merged;
+  };
   for (let index = 0; index < statistics.distinct; index++) {
     if (index === level.end) {
       depthEnds.push(level.end);
@@ -9440,6 +9806,21 @@ const search = (environment: Environment, check: TypedCheck, plains: Plains): Ty
         Math.max(statistics.distinct - index - 2, 0),
         statistics.depth,
       );
+      if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
+        if (!isPoolLoaded) {
+          pool.load({
+            code: compiled.code,
+            fingerprinter: workerFingerprinter,
+            isEncoded,
+            isImaged,
+            isDeadlockChecked: check.isDeadlockChecked,
+          });
+          isPoolLoaded = true;
+        } else if (pool.isReady()) {
+          index = searchInWorkers(index + 1, pool) - 1;
+          pool = undefined;
+        }
+      }
     }
   }
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
