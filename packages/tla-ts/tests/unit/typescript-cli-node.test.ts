@@ -245,6 +245,62 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own events module", () => {
+    const FACTS = `(() => {
+  const seen = [];
+  class Bus extends EventEmitter {}
+  const bus = new Bus();
+  const add = (a, b) => seen.push(a + b);
+  bus.on("x", add);
+  bus.prependListener("x", () => seen.push("first"));
+  bus.once("x", () => seen.push("once"));
+  seen.push(bus.emit("x", 1, 2), bus.emit("x", 3, 4), bus.emit("y"), bus.listenerCount("x"));
+  bus.off("x", add);
+  bus.on("error", (error) => seen.push(error.message));
+  bus.emit("error", new Error("boom"));
+  seen.push(bus.eventNames().join(), bus.rawListeners("x").length, bus.getMaxListeners(), Object.keys(bus).join());
+  bus.removeAllListeners();
+  seen.push(bus.eventNames().length, EventEmitter.defaultMaxListeners, typeof EventEmitter.once, bus instanceof EventEmitter);
+  return seen.map(String).join("|");
+})()`;
+    const getModule = (check: string) =>
+      `import events, { EventEmitter } from "node:events";\nimport * as namespace from "events";\nif (EventEmitter !== events || namespace.default !== events) throw new Error("events");\nconst facts = ${FACTS} + "|" + Object.keys(namespace).join();\n${check}\n`;
+    const getScript = (check: string) =>
+      `const EventEmitter = require("events");\nif (EventEmitter !== require("node:events").EventEmitter) throw new Error("events");\nconst facts = ${FACTS};\n${check}\n`;
+
+    describe.each([
+      ["an ES module's import", "events.mjs", getModule],
+      ["a CommonJS module's require", "events.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("stops at an 'error' event that no listener handles", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "error.mjs"),
+        'import { EventEmitter } from "node:events";\nnew EventEmitter().emit("error", new Error("boom"));\n',
+      );
+      expect(runNode(directory, "error.mjs").stderr).toContain("Error: boom");
+      const result = runCli(directory, ["error.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
+      );
+    });
+  });
+
   describe("requires Node's async_hooks as Node does", () => {
     const getScript = (operator: string) =>
       `const first = require("node:async_hooks");\nconst second = process.getBuiltinModule("async_hooks");\nif ((first === second && first === require("async_hooks")) ${operator} true) throw new Error("hooks");\n`;

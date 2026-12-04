@@ -1552,6 +1552,8 @@ const HOST_PATCHES = [
          ELSE IF Arg(Val(list), 1) \\in {SV("node:process"), SV("process")} THEN Ok(list.s, data)
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:stop")
          THEN Assert(FALSE, "tla-ts can't run a function of Node's built-in module on an argument that Node rejects, as it formats the error with util.inspect")
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
+         THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
