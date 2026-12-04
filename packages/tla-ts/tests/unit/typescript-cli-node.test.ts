@@ -375,6 +375,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("imports Node's modules that read the host", () => {
+    const getModule = (check: string) =>
+      `import fs, { readFileSync, promises } from "node:fs";\nimport * as fsp from "node:fs/promises";\nimport { performance } from "node:perf_hooks";\nimport os from "os";\nimport { Worker } from "node:worker_threads";\nimport { spawn } from "node:child_process";\nconst facts = [typeof readFileSync, typeof fs, promises === fsp.default, fs.readFileSync === readFileSync, performance === globalThis.performance, typeof os.platform, fs.lchmod === undefined, typeof Worker, fsp.readFile === promises.readFile, typeof spawn].join();\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("host.mjs", getModule, false);
+      expect(runNode(directory, "host.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["host.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("host.mjs", getModule, true);
+      const result = runCli(directory, ["host.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "host.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops where a program reads the host", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "read.mjs"),
+        'import { readFileSync } from "node:fs";\nreadFileSync("read.mjs");\n',
+      );
+      expect(runNode(directory, "read.mjs").status).toBe(0);
+      const result = runCli(directory, ["read.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run Node's fs.readFileSync, which reads or changes the host",
+      );
+    });
+  });
+
   describe("requires Node's crypto and stream as Node does", () => {
     const getScript = (type: string) =>
       `const crypto = require("crypto");\nconst stream = require("stream");\nif (crypto !== require("node:crypto") || stream !== require("node:stream")) throw new Error("same");\nif (typeof crypto !== "object" || typeof stream !== "${type}") throw new Error("type");\n`;
