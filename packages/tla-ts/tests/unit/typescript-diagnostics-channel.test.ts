@@ -419,6 +419,81 @@ if (!(await import("./channel.mjs")).result) throw new Error("builtin");
   expect(getExit(runCli(directory, ["entry.mjs"]))).toEqual([0, ""]);
 });
 
+it.each([
+  [
+    "subscriber",
+    `const publisher = channel("exit-subscriber");
+publisher.subscribe(exit);
+publisher.subscribe(unreachable);
+publisher.publish();`,
+  ],
+  [
+    "traceSync callback",
+    `const tracing = tracingChannel("exit-sync");
+tracing.subscribe({start() {}, error: unreachable, end: unreachable});
+tracing.traceSync(exit, Object.freeze({}));`,
+  ],
+  [
+    "tracePromise callback",
+    `const tracing = tracingChannel("exit-promise");
+tracing.subscribe({start() {}, error: unreachable, end: unreachable});
+await tracing.tracePromise(exit, Object.freeze({}));`,
+  ],
+])("preserves process.exit inside a diagnostics %s", (_description, source) => {
+  const directory = copyFixtures("passing");
+  writeFileSync(
+    join(directory, "exit.mjs"),
+    `import { channel, tracingChannel } from "node:diagnostics_channel";
+const exit = () => process.exit(0);
+const unreachable = () => { throw new Error("ran after exit"); };
+${source}
+unreachable();
+`,
+  );
+  expect(runNode(directory, "exit.mjs").status).toBe(0);
+  expect(getExit(runCli(directory, ["exit.mjs"]))).toEqual([0, ""]);
+});
+
+it.each([
+  [
+    "cached inactive subscribe",
+    `let published = "";
+const subscribe = publisher.subscribe;
+publisher.subscribe(() => { published += "first"; });
+subscribe.call(publisher, () => { published += "second"; });
+publisher.publish();
+if (published !== "second") throw new Error(published);`,
+  ],
+  [
+    "cached active publish",
+    `const subscriber = () => {};
+publisher.subscribe(subscriber);
+const publish = publisher.publish;
+publisher.unsubscribe(subscriber);
+try {
+  publish.call(publisher);
+  throw new Error("published without subscribers");
+} catch (error) {
+  if (!(error instanceof TypeError)) throw error;
+}`,
+  ],
+])("reports unsupported behavior for %s", (description, source) => {
+  const directory = copyFixtures("passing");
+  writeFileSync(
+    join(directory, "cached.mjs"),
+    `import { channel } from "node:diagnostics_channel";
+const publisher = channel("cached");
+${source}
+`,
+  );
+  expect(runNode(directory, "cached.mjs").status).toBe(0);
+  const result = runCli(directory, ["cached.mjs"]);
+  expect(result.status).not.toBe(0);
+  expect(`${result.stdout}\n${result.stderr}`).toContain(
+    `tla-ts can't run the host's diagnostics_channel ${description}`,
+  );
+});
+
 it.each(["diagnostics_channel", "node:diagnostics_channel"])(
   "stops before exposing the partial dynamic namespace of %s",
   (name) => {

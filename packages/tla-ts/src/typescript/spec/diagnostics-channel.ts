@@ -147,7 +147,8 @@ export const DIAGNOSTICS_DEFINITIONS = [
   `DiagnosticsPublishFrom(s, subscribers, data, name, index) ==
   IF index > Len(subscribers) THEN Ok(s, Undefined) ELSE
   LET result == Call(s, subscribers[index], Undefined, <<data, name>>) IN
-  IF IsAbrupt(result) THEN HostStop(N("diagnostics_channel subscriber's uncaught exception"))
+  IF IsExiting(result.s) THEN result
+  ELSE IF IsAbrupt(result) THEN HostStop(N("diagnostics_channel subscriber's uncaught exception"))
   ELSE DiagnosticsPublishFrom(result.s, subscribers, data, name, index + 1)`,
   `DiagnosticsTracingChannel(s, module, name) ==
   IF ~IsString(name) THEN HostStop(N("diagnostics_channel.tracingChannel")) ELSE
@@ -182,12 +183,13 @@ export const DIAGNOSTICS_DEFINITIONS = [
   IN IF IsAbrupt(result) THEN result
      ELSE DiagnosticsTraceSubscriptions(result.s, target, handlers, Tail(names), isAdding, didRemove /\\ (isAdding \\/ Val(result) = True))`,
   `DiagnosticsTraceError(s, target, context, result) ==
+  IF IsExiting(s) THEN result ELSE
   LET made == Set(s, context, SV("error"), result.c.value, TRUE) IN
   IF IsAbrupt(made) THEN made ELSE
   LET published == DiagnosticsPublish(made.s, O(s, DiagnosticsRead(s, target, SV("error"))).slots.target, context)
   IN IF IsAbrupt(published) THEN published ELSE Abrupt(published.s, result.c)`,
   `DiagnosticsTraceFinish(s, target, context, result, shouldEnd) ==
-  IF ~shouldEnd THEN result ELSE
+  IF ~shouldEnd \\/ IsExiting(s) THEN result ELSE
   LET published == DiagnosticsPublish(s, O(s, DiagnosticsRead(s, target, SV("end"))).slots.target, context)
   IN IF IsAbrupt(published) THEN published ELSE [result EXCEPT !.s = published.s]`,
   `DiagnosticsTrace(s, target, args, isPromise) ==
@@ -282,10 +284,16 @@ export const DIAGNOSTICS_DISPATCH = `
          IF IsAbrupt(list) THEN list ELSE
          CASE m = "diagnosticsInactivePublish" -> Ok(list.s, Undefined)
            [] m = "diagnosticsInactiveUnsubscribe" -> Ok(list.s, False)
-           [] m = "diagnosticsInactiveSubscribe" -> DiagnosticsSubscribe(list.s, target, Arg(Val(list), 1), TRUE)
+            [] m = "diagnosticsInactiveSubscribe" ->
+                 IF DiagnosticsRead(list.s, target, SV("active")) = True
+                 THEN HostStop(N("diagnostics_channel cached inactive subscribe"))
+                 ELSE DiagnosticsSubscribe(list.s, target, Arg(Val(list), 1), TRUE)
            [] m = "diagnosticsActiveSubscribe" -> DiagnosticsSubscribe(list.s, target, Arg(Val(list), 1), FALSE)
            [] m = "diagnosticsActiveUnsubscribe" -> DiagnosticsUnsubscribe(list.s, target, Arg(Val(list), 1))
-           [] OTHER -> DiagnosticsPublish(list.s, target, Arg(Val(list), 1))
+            [] OTHER ->
+                 IF DiagnosticsRead(list.s, target, SV("active")) = False
+                 THEN HostStop(N("diagnostics_channel cached active publish"))
+                 ELSE DiagnosticsPublish(list.s, target, Arg(Val(list), 1))
     [] m \\in {"diagnosticsTraceSubscribe", "diagnosticsTraceUnsubscribe", "diagnosticsTraceSync", "diagnosticsTracePromise"} ->
          IF ~DiagnosticsReceiver(s, Arg(args, 2), data, N("diagnostics_channel.TracingChannel")) THEN HostStop(N("diagnostics_channel.TracingChannel")) ELSE
          LET target == O(s, Arg(args, 2)).slots.target
