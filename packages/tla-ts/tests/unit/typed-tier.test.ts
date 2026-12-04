@@ -684,7 +684,6 @@ describe("typed tier matches TLC", () => {
     ["PagedTorus", 105801, 52900, 1.1e-13],
     ["GridMarks", 147457, 49152, 1e-13],
     ["LongNames", 115201, 57600, 2.5e-13],
-    ["PackedImages", 133645, 22274, 9.4e-12],
   ])(
     "finds the fingerprint distance TLC reports in %s, as the interpreter does",
     async (name, generatedStates, distinctStates, probability) => {
@@ -701,6 +700,12 @@ describe("typed tier matches TLC", () => {
       expect(getActualProbability(typed.fingerprintDistance ?? 0n)).toBe(probability);
     },
   );
+
+  it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
+    const result = await checkFixture("PackedImages", false);
+    expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);
+    expect(getActualProbability(result.fingerprintDistance ?? 0n)).toBe(9.4e-12);
+  });
 
   it("reports the initial states computed so far, as the interpreter does", async () => {
     const getCounts = async (isTyped: boolean) => {
