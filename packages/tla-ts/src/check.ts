@@ -1689,6 +1689,7 @@ const searchStates = (
       isDeadlockChecked: config.checkDeadlock,
       isFingerprinted: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
+      workers: options.workers ?? 1,
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;

@@ -553,6 +553,37 @@ describe("check with workers matches TLC", () => {
   });
 });
 
+const TOGGLES =
+  "---- MODULE Toggles ----\nEXTENDS Naturals\nVARIABLE f\nInit == f = [i \\in 1..16 |-> 0]\nNext == \\E i \\in 1..16 : f[i] = 0 /\\ f' = [f EXCEPT ![i] = 1]\nNotAllSet == \\E i \\in 1..16 : f[i] = 0\n====";
+
+const checkToggles = (config: string, workers: number) =>
+  tlaTs.check({ source: TOGGLES, config, workers });
+
+describe("compiled checks on several workers", () => {
+  it("explore the states TLC explores", async () => {
+    const result = await checkToggles("INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE", 4);
+    expect([result.status, ...getCounts(result)]).toEqual(["success", 524289, 65536, 17]);
+  });
+
+  it("report the violation, its trace and the states one worker reports", async () => {
+    const config = "INIT Init\nNEXT Next\nINVARIANT NotAllSet";
+    const one = await checkToggles(config, 1);
+    const several = await checkToggles(config, 4);
+    expect(several).toEqual(one);
+    expect([several.violation?.trace.length, ...getCounts(several), several.queuedStates]).toEqual([
+      17, 524274, 65536, 17, 15,
+    ]);
+  });
+
+  it("report the deadlock and its trace that one worker reports", async () => {
+    const config = "INIT Init\nNEXT Next";
+    const one = await checkToggles(config, 1);
+    const several = await checkToggles(config, 4);
+    expect(several).toEqual(one);
+    expect([several.status, ...getCounts(several)]).toEqual(["deadlock", 524289, 65536, 17]);
+  });
+});
+
 describe("the shared fingerprint table", () => {
   it("reaches a worker whole when it holds 4 GiB", () => {
     const table = {
