@@ -353,6 +353,7 @@ const createUnsafeArrayBuffer = (size) => new ArrayBuffer(size);
 const arrayBufferAlignedOffset = () => 0;
 const binding = {
   byteLengthUtf8: getUtf8Length,
+  byteLengthUtf8Fast: () => -1,
   compare,
   compareOffset,
   copy,
