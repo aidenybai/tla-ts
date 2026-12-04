@@ -315,7 +315,6 @@ interface NodeFacade {
   text: string;
 }
 
-
 const HELPERS = `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 const applyBind = Function.prototype.bind.bind(Function.prototype.apply);
 function stop() { process.getBuiltinModule("tla-ts:stop"); }

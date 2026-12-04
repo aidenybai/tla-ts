@@ -558,6 +558,18 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    it("imports the values of node:worker_threads that Node gives its main thread", () => {
+      const getThread = (check: string) =>
+        `import { parentPort, isMainThread, isInternalThread, threadId, threadName, workerData, resourceLimits, SHARE_ENV } from "node:worker_threads";\nimport * as threads from "node:worker_threads";\nconst facts = [parentPort, isMainThread, isInternalThread, threadId, JSON.stringify(threadName), workerData, JSON.stringify(resourceLimits), resourceLimits === threads.resourceLimits, SHARE_ENV === Symbol.for("nodejs.worker_threads.SHARE_ENV"), threads.parentPort].join();\n${check}\n`;
+      const directory = writeFacts("thread.mjs", getThread, false);
+      expect(runNode(directory, "thread.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["thread.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("thread.mjs", getThread, true);
+      const result = runCli(wrong, ["thread.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "thread.mjs")));
+      expect(result.status).toBe(1);
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

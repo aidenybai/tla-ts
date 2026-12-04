@@ -68,14 +68,14 @@ const getReason = (label: string) =>
 
 const WARNING_MODULES = new Set(["node:_tls_common", "node:_tls_wrap", "node:wasi", "node:ffi"]);
 
-const THREAD_DEPENDENT_EXPORTS = new Set([
-  "isMainThread",
-  "isInternalThread",
-  "threadId",
-  "threadName",
-  "parentPort",
-  "workerData",
-  "resourceLimits",
+const MAIN_THREAD_VALUES = new Map([
+  ["isMainThread", "true"],
+  ["isInternalThread", "false"],
+  ["threadId", "0"],
+  ["threadName", '""'],
+  ["parentPort", "null"],
+  ["workerData", "null"],
+  ["resourceLimits", "{}"],
 ]);
 
 const DATA_EXPORTS = new Set([
@@ -161,11 +161,13 @@ export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => 
   const host = getHost(moduleName);
   const label = moduleName.slice("node:".length);
   const values = Object.keys(host).map((key) => {
-    if (label === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key)) {
-      return { key, text: undefined };
-    }
-    const value: unknown = Reflect.get(host, key);
     const name = JSON.stringify(key);
+    const main = label === "worker_threads" ? MAIN_THREAD_VALUES.get(key) : undefined;
+    if (main !== undefined) return { key, text: `${name}: ${main}` };
+    const value: unknown = Reflect.get(host, key);
+    const symbolKey = typeof value === "symbol" ? Symbol.keyFor(value) : undefined;
+    if (symbolKey !== undefined)
+      return { key, text: `${name}: Symbol.for(${JSON.stringify(symbolKey)})` };
     if ((typeof value !== "object" && typeof value !== "function") || value === null) {
       const primitive = getPrimitiveText(value);
       return { key, text: primitive === undefined ? undefined : `${name}: ${primitive}` };
