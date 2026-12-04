@@ -802,7 +802,7 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const exitCodes: number[] = [];
   const userFile = parsed.userFile;
   const shareFiles = async <Result>(programPaths: readonly string[], run: () => Promise<Result>) =>
-    programPaths.length > 1 && parsed.transcripts === undefined
+    programPaths.length > 1
       ? (await import("../typescript/program")).shareParsedFiles(programPaths, run)
       : run();
   const isShared =
@@ -878,6 +878,9 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                     await import("./typescript")
                   ).compileTypeScriptFile(path, parsed.maxSetSize, parsed.isStrictThrows)))
                 : undefined;
+              if (compiled?.isAugmented === true && parsed.transcripts === undefined) {
+                console.log((await import("../typescript/spec/model")).getAugmentedNote(path));
+              }
               for (const note of compiled?.notes ?? []) console.log(note);
               if (compiled?.typelessWarning !== undefined) {
                 printNodeWarning(

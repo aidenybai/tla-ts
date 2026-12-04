@@ -27,6 +27,7 @@ interface JsTlaModel extends JsTlaSpec {
   notes: string[];
   exportCounts: ExportCounts | undefined;
   frame: string;
+  isAugmented: boolean;
 }
 
 const ENDLESS_STEPS = 20;
@@ -2149,6 +2150,7 @@ export const planModel = (
       notes,
       exportCounts: today.exportCounts,
       frame: `${today.text}\n${today.config}`,
+      isAugmented: today.isAugmented,
     };
   };
   return {
@@ -2200,9 +2202,8 @@ export const compileModelToJsTla = (
     system,
     isStrict,
   );
-  const augmented = plan.isAugmented ? [getAugmentedNote(fileName)] : [];
-  if (plan.isScript) return { ...plan, notes: [...augmented, ...plan.notes] };
-  const model = plan.finish(
+  if (plan.isScript) return plan;
+  return plan.finish(
     compileToJsTla(
       plan.code,
       fileName,
@@ -2218,5 +2219,4 @@ export const compileModelToJsTla = (
       system,
     ),
   );
-  return { ...model, notes: [...augmented, ...model.notes] };
 };

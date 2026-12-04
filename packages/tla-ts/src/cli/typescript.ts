@@ -42,6 +42,8 @@ export interface CompiledInput {
   preparedModules: PreparedModule[];
   isScript: boolean;
   notes: string[];
+  // Whether the file reads its types in a program of its own, as another file of its run augments them.
+  isAugmented?: boolean;
   typelessWarning?: string;
   exportCounts?: ExportCounts;
   frame?: string;
@@ -435,6 +437,7 @@ const compileJsTlaEntry = async (
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
+    isAugmented: model?.isAugmented,
     typelessWarning:
       manifest === undefined
         ? undefined
