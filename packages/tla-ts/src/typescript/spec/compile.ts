@@ -75,6 +75,7 @@ import {
 import { stripTypes } from "./strip-types";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
+import { DIAGNOSTICS_NAMES } from "./diagnostics-channel";
 
 // The URL of a file's absolute path, as Node's pathToFileURL gives it, where Node runs.
 const pathToFileURL = (path: string) =>
@@ -997,14 +998,17 @@ const PATH = "node:path";
 
 const COMMONJS_PATH = "node:path:commonjs";
 
-const ASYNC_HOOKS = "node:async_hooks";
-const ASYNC_HOOKS_NAMES = ["AsyncLocalStorage", "AsyncResource"];
+const REQUIRE_FACADES = new Map([
+  ["node:async_hooks", ["AsyncLocalStorage", "AsyncResource"]],
+  ["node:diagnostics_channel", DIAGNOSTICS_NAMES],
+]);
 
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
-  if (name === ASYNC_HOOKS) {
+  const requiredNames = REQUIRE_FACADES.get(name);
+  if (requiredNames !== undefined) {
     return {
       kind: "commonjs" as const,
-      names: ASYNC_HOOKS_NAMES,
+      names: requiredNames,
       isComplete: false,
       text: `module.exports = require(${JSON.stringify(name)});\n`,
     };
@@ -1035,7 +1039,7 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
   const facade = getBuiltinFacade(name, system);
   if (
     facade === undefined ||
-    (ts.isCallExpression(statement) && (facade.kind === "module" || name === ASYNC_HOOKS))
+    (ts.isCallExpression(statement) && (facade.kind === "module" || REQUIRE_FACADES.has(name)))
   ) {
     return undefined;
   }
@@ -1252,6 +1256,16 @@ const loadFiles = (
     }
     if (path === entry) rejectEarlyErrors(sourceFile, nodeParse);
     const isRejected = path !== entry && kind !== "script" && hasEarlyError(sourceFile, nodeParse);
+    const staticBuiltins = new Map<string, string>();
+    if (!isRejected && kind === "module") {
+      for (const statement of sourceFile.statements) {
+        if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+        const literal = statement.moduleSpecifier;
+        if (literal === undefined || !ts.isStringLiteralLike(literal)) continue;
+        const builtin = getBuiltinSpecifier(literal, system);
+        if (builtin !== undefined) staticBuiltins.set(literal.text, builtin);
+      }
+    }
     const directory = path.slice(0, path.lastIndexOf("/"));
     const candidates = isRejected
       ? []
@@ -1283,11 +1297,11 @@ const loadFiles = (
           const literal = requested.get(specifierEntry[0]);
           const builtin =
             literal !== undefined &&
-            (ts.isCallExpression(literal.parent)
-              ? kind === "commonjs" && !isImportCall(literal.parent)
-              : kind === "module")
+            kind === "commonjs" &&
+            ts.isCallExpression(literal.parent) &&
+            !isImportCall(literal.parent)
               ? getBuiltinSpecifier(literal, system)
-              : undefined;
+              : staticBuiltins.get(specifierEntry[0]);
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
             return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];
@@ -1362,6 +1376,7 @@ const loadFiles = (
         },
       ),
     );
+    const requiredNames = REQUIRE_FACADES.get(path);
     files.push({
       sourceFile,
       path,
@@ -1370,8 +1385,8 @@ const loadFiles = (
       failures,
       missingRequires,
       exportNames:
-        path === ASYNC_HOOKS
-          ? ["default", ...ASYNC_HOOKS_NAMES]
+        requiredNames !== undefined
+          ? ["default", ...requiredNames]
           : kind === "commonjs"
             ? getWrapperNames(preparse(path, text))
             : [],
@@ -1788,7 +1803,7 @@ export const compileToJsTla = (
     {
       name: "HostBuiltinFile",
       arity: 1,
-      text: `HostBuiltinFile(file) == file = ${files.findIndex((file) => file.path === ASYNC_HOOKS) + 1}`,
+      text: `HostBuiltinFile(file) == file \\in {${files.flatMap((file, index) => (REQUIRE_FACADES.has(file.path) ? [index + 1] : [])).join(", ")}}`,
     },
     {
       name: "HostFilePath",

@@ -1,3 +1,5 @@
+import { DIAGNOSTICS_OBJECT_METHODS } from "./diagnostics-channel";
+
 export const CANONICAL_MODULE = String.raw`---- MODULE ESCanonical ----
 EXTENDS ESRuntime
 \* The objects that a value refers to beyond the r.objects of the realm, and the environments
@@ -40,7 +42,8 @@ ObjectDataBuiltins ==
    <<"Module", "hrtimeGet">>, <<"Module", "asyncResourceGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>, <<"Module", "abortControllerGet">>,
    <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
-   <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}
+   <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>,
+   ${DIAGNOSTICS_OBJECT_METHODS.map((method) => `<<"Module", "${method}">>`).join(", ")}}
 \* The host's AsyncResource constructor, whose data is a record of the functions run and destroy.
 AsyncResourceBuiltin == <<"Module", "asyncResource">>
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
