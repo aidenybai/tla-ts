@@ -1242,10 +1242,16 @@ export const frameModel = (
         for (const entry of taken) assumed.add(entry);
         return [];
       });
-    const parts = constructorGroups.reduce<ReturnType<typeof getParts>>(
-      (found, group) => (found.length > 0 ? found : getParts(group)),
-      [],
-    );
+    const getGroupParts = (isRun: boolean) =>
+      constructorGroups.reduce<ReturnType<typeof getParts>>(
+        (found, group) =>
+          found.length > 0
+            ? found
+            : getParts(group.filter((constructor) => (constructor.runner !== undefined) === isRun)),
+        [],
+      );
+    const direct = getGroupParts(false);
+    const parts = direct.length > 0 ? direct : getGroupParts(true);
     if (parts.length === 0) return undefined;
     const getLabel = (constructor: Constructor) => {
       const call = `${constructor.isNew ? "new " : ""}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
