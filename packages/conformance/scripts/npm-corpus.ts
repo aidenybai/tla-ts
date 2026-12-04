@@ -132,6 +132,7 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
 };
 
 export const checkNpmFile = (directory: string, file: string) => {
+  const isWpt = file.startsWith("test/web-platform-tests/wpt/");
   if (/\.d\.[cm]?ts$/.test(file))
     return Promise.resolve<FileResult>({
       file,
@@ -140,7 +141,7 @@ export const checkNpmFile = (directory: string, file: string) => {
       signal: null,
       stdout: "",
       stderr: "",
-      note: "The npm corpus does not verify TypeScript declaration contracts.",
+      note: `The npm corpus does not verify TypeScript declaration contracts.${isWpt ? " WPT browser harness and environment remain unverified." : ""}`,
     });
   return new Promise<FileResult>((resolve, reject) => {
     const child = spawn(
@@ -166,33 +167,37 @@ export const checkNpmFile = (directory: string, file: string) => {
       const diagnostic =
         lines.find((line) => /tla-ts can't|tla-ts checks \d+ of/.test(line)) ??
         lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line));
+      const kind =
+        exit === null
+          ? "crash"
+          : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
+            ? "incomplete"
+            : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
+                  error,
+                ) ||
+                /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
+                  error,
+                )
+              ? "setup-failure"
+              : /tla-ts can't/.test(`${text}\n${error}`)
+                ? "unsupported"
+                : exit !== 0
+                  ? "failure"
+                  : "pass";
+      const note =
+        signal !== null
+          ? `The checker exited on ${signal}.`
+          : (diagnostic ?? (exit === 0 ? undefined : `The checker exited with code ${exit}.`));
       resolve({
         file,
-        kind:
-          exit === null
-            ? "crash"
-            : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
-              ? "incomplete"
-              : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
-                    error,
-                  ) ||
-                  /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
-                    error,
-                  )
-                ? "setup-failure"
-                : /tla-ts can't/.test(`${text}\n${error}`)
-                  ? "unsupported"
-                  : exit !== 0
-                    ? "failure"
-                    : "pass",
+        kind: isWpt && kind === "pass" ? "incomplete" : kind,
         exit,
         signal,
         stdout: text,
         stderr: error,
-        note:
-          signal !== null
-            ? `The checker exited on ${signal}.`
-            : (diagnostic ?? (exit === 0 ? undefined : `The checker exited with code ${exit}.`)),
+        note: isWpt
+          ? `${note === undefined ? "" : `${note} `}Standalone Node model result: ${kind}. WPT browser harness and environment remain unverified.`
+          : note,
       });
     });
   });

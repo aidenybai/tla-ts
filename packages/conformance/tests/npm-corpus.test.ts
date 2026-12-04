@@ -181,6 +181,80 @@ describe("npm repository files", () => {
   });
 });
 
+describe("npm WPT browser coverage", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-wpt-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+
+  it.each([
+    { name: "empty", source: "" },
+    { name: "passing", source: 'if (1 + 1 !== 2) throw new Error("arithmetic");\n' },
+  ])("does not claim browser conformance for an $name standalone WPT script", async (fixture) => {
+    const file = `test/web-platform-tests/wpt/${fixture.name}.js`;
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), fixture.source);
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("incomplete");
+    expect(result.exit).toBe(0);
+    expect(result.signal).toBeNull();
+    expect(result.stdout).toContain("No error has been found.");
+    expect(result.stderr).toBe("");
+    expect(result.note).toBe(
+      "Standalone Node model result: pass. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it("preserves a WPT script's failing Node result and diagnostic", async () => {
+    const file = "test/web-platform-tests/wpt/throwing.js";
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), 'throw new Error("WPT fixture failure");\n');
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("failure");
+    expect(result.exit).toBe(1);
+    expect(result.signal).toBeNull();
+    expect(result.stderr).toContain("Error: WPT fixture failure");
+    expect(result.note).toContain("Error: WPT fixture failure");
+    expect(result.note).toContain(
+      "Standalone Node model result: failure. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it("retains unsupported browser APIs as unsupported", async () => {
+    const file = "test/web-platform-tests/wpt/browser.js";
+    fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+    fileSystem.writeFileSync(join(root, file), "document.createElement('div');\n");
+    const result = await checkNpmFile(root, file);
+    expect(result.kind).toBe("unsupported");
+    expect(result.exit).not.toBe(0);
+    expect(result.note).toContain("tla-ts can't");
+    expect(result.note).toContain(
+      "Standalone Node model result: unsupported. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it("retains declaration preflight coverage within WPT", async () => {
+    const result = await checkNpmFile(root, "test/web-platform-tests/wpt/types.d.ts");
+    expect(result.kind).toBe("incomplete");
+    expect(result.exit).toBeNull();
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toBe("");
+    expect(result.note).toBe(
+      "The npm corpus does not verify TypeScript declaration contracts. WPT browser harness and environment remain unverified.",
+    );
+  });
+
+  it.each(["standalone.js", "test/web-platform-tests/wpt-other/standalone.js"])(
+    "keeps a standalone pass outside WPT at %s",
+    async (file) => {
+      fileSystem.mkdirSync(dirname(join(root, file)), { recursive: true });
+      fileSystem.writeFileSync(join(root, file), "");
+      const result = await checkNpmFile(root, file);
+      expect(result.kind).toBe("pass");
+      expect(result.exit).toBe(0);
+      expect(result.note).toBeUndefined();
+    },
+  );
+});
+
 describe("npm repository submodules", () => {
   const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-submodules-"));
   afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
