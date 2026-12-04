@@ -917,7 +917,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("counts a program's own throw in a step or a check of a model with state as no violation", () => {
     const getModel = (full: string) =>
-      `/** @noDeadlock */\nlet count = 0;\nexport const bump = (by: 0 | 1) => {\n  if (count >= 2) ${full};\n  count += by;\n};\nexport const read = (n: 0 | 1) => {\n  if (n === 1 && count === 2) throw new Error("read " + count);\n  return count;\n};\n`;
+      `export const stop = () => process.exit();\nlet count = 0;\nexport const bump = (by: 0 | 1) => {\n  if (count >= 2) ${full};\n  count += by;\n};\nexport const read = (n: 0 | 1) => {\n  if (n === 1 && count === 2) throw new Error("read " + count);\n  return count;\n};\n`;
     const runInNode = (directory: string) =>
       spawnSync(
         process.execPath,
