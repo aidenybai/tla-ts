@@ -204,13 +204,6 @@ const getNodeSource = (id: string, system: ProgramSystem) => {
 };
 
 const STUBS = new Map([
-  [
-    "internal/util/inspect",
-    `{
-  inspect: Object.assign(function inspect() { stop(); }, { custom: Symbol.for("nodejs.util.inspect.custom") }),
-  identicalSequenceRange: stop,
-}`,
-  ],
   ["internal/process/per_thread", "{ platform: process.platform }"],
   ["internal/worker/js_transferable", "{ markTransferMode: () => {} }"],
   ["internal/options", "{ getOptionValue: leave }"],
@@ -221,12 +214,20 @@ const STUBS = new Map([
   ["binding/url_pattern", '{ URLPattern: unmodeled("URLPattern", function URLPattern() {}) }'],
   ["binding/encoding_binding", "{ toASCII: leave }"],
   ["binding/blob", "{}"],
-  ["binding/icu", "{ icuErrName: leave, transcode: leave }"],
+  ["binding/icu", "{ icuErrName: leave, transcode: leave, getStringWidth: leave }"],
+  ["internal/bootstrap/realm", "{ BuiltinModule: { exists: leave } }"],
+  [
+    "internal/trace_events",
+    "{ categoryEnabledChecker: () => () => false, trace: leave, nodeTraceEventCategory: leave, kAsyncBegin: leave, kAsyncEnd: leave, kTraceInstant: leave }",
+  ],
   [
     "internal/errors",
     `{
   AbortError: leave,
+  ErrnoException: failure,
+  ExceptionWithHostPort: failure,
   codes: new Proxy({}, { get: () => failure }),
+  isStackOverflowError: leave,
   genericNodeError: stop,
   hideStackFrames: (fn) => {
     function wrappedFn(...args) {
@@ -265,6 +266,10 @@ const STUBS = new Map([
 const SOURCES = new Set([
   "internal/assert",
   "internal/buffer",
+  "internal/streams/utils",
+  "internal/util/comparisons",
+  "internal/util/debuglog",
+  "internal/util/inspect",
   "internal/constants",
   "internal/querystring",
   "internal/url",
@@ -324,18 +329,39 @@ const getUtilBinding = () => {
     const host: object = Object(process.getBuiltinModule(`node:${id}`));
     return Object.keys(host).filter((key) => typeof Reflect.get(host, key) === "function");
   });
+  const globals = [...PUBLIC_SOURCES].flatMap((id) => {
+    const host: object = Object(process.getBuiltinModule(`node:${id}`));
+    return Object.keys(host).filter(
+      (key) =>
+        Reflect.get(host, key) !== undefined &&
+        Reflect.get(host, key) === Reflect.get(globalThis, key),
+    );
+  });
   return `const lazyFunctions = new Set(${getHostData([...new Set(functions)])});
+const globals = new Set(${getHostData([...new Set(globals)])});
 module.exports = new Proxy({
-  constants: { ALL_PROPERTIES: 0, ONLY_ENUMERABLE: 2 },
+  constants: { ALL_PROPERTIES: 0, ONLY_ENUMERABLE: 2, SKIP_SYMBOLS: 16, kPending: 0, kFulfilled: 1, kRejected: 2 },
+  getOwnNonIndexProperties: (object, filter) =>
+    Reflect.ownKeys(object).filter(
+      (key) =>
+        (typeof key === "symbol"
+          ? (filter & 16) === 0
+          : !/^(?:0|[1-9][0-9]*)$/.test(key) || Number(key) >= 4294967295) &&
+        ((filter & 2) === 0 || Object.prototype.propertyIsEnumerable.call(object, key)),
+    ),
+  getProxyDetails: (value) => (process.getBuiltinModule("tla-ts:type", value) === 29 ? leave() : undefined),
+  getPromiseDetails: leave,
+  previewEntries: leave,
+  getConstructorName: leave,
+  getExternalValue: leave,
   constructSharedArrayBuffer: leave,
-  getOwnNonIndexProperties: leave,
   guessHandleType: leave,
   isInsideNodeModules: leave,
   sleep: leave,
   defineLazyProperties: (target, id, keys, enumerable = true) => {
     for (const key of keys) {
       Reflect.defineProperty(target, key, {
-        value: unmodeled(key, lazyFunctions.has(key) ? function () {} : {}),
+        value: globals.has(key) ? globalThis[key] : unmodeled(key, lazyFunctions.has(key) ? function () {} : {}),
         writable: true,
         enumerable,
         configurable: true,
@@ -379,6 +405,7 @@ const BODIES = new Map([
 
 const SETUPS = new Map([
   ["internal/url", "module.exports.installObjectURLMethods();\n"],
+  ["internal/util/debuglog", "module.exports.initializeDebugEnv(process.env.NODE_DEBUG);\n"],
   [
     "buffer",
     `for (const name of ["allocUnsafe", "allocUnsafeSlow"]) {
@@ -399,6 +426,7 @@ const PUBLIC_SOURCES = new Set([
   "url",
   "util/types",
   "buffer",
+  "util",
 ]);
 
 const INTERNAL = "node:tla-ts/";
@@ -479,14 +507,20 @@ const getRequired = (name: string) =>
       : undefined;
 
 // Node's own lib/<id>.js, which runs on the primordials and the modules it requires.
-const SHAKEN = new Set(["internal/util", "internal/validators"]);
+const SHAKEN = new Set([
+  "internal/util",
+  "internal/validators",
+  "internal/util/inspect",
+  "internal/util/debuglog",
+]);
 
 const getRoots = (id: string, system: ProgramSystem) => [
-  ...new Set(
-    [...SOURCES, ...PUBLIC_SOURCES].flatMap((other) =>
+  ...new Set([
+    ...[...SOURCES, ...PUBLIC_SOURCES].flatMap((other) =>
       getDestructured(getNodeSource(other, system) ?? "", `require\\('${id}'\\)`),
     ),
-  ),
+    ...[...(SETUPS.get(id) ?? "").matchAll(/module\.exports\.(\w+)/g)].map((match) => match[1]),
+  ]),
 ];
 
 const getSourceText = (id: string, system: ProgramSystem) => {
@@ -542,13 +576,17 @@ export const isInternalSpecifier = (text: string) => text.startsWith(INTERNAL);
 
 const getPublicSource = (id: string) => (system: ProgramSystem) => {
   const text = getSourceText(id, system);
-  const names = Object.keys(Object(process.getBuiltinModule(`node:${id}`)));
+  const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  const keys = Object.keys(host);
+  const names = keys.filter(
+    (key) => !("get" in Object(Reflect.getOwnPropertyDescriptor(host, key))),
+  );
   return text === undefined
     ? undefined
     : {
         kind: "commonjs" as const,
         names,
-        isComplete: true,
+        isComplete: names.length === keys.length,
         text: `${text}0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});\n`,
       };
 };
@@ -561,50 +599,7 @@ export const LIBRARIES = new Map<string, (system: ProgramSystem) => NodeFacade |
 const getLibrary = (name: string) =>
   LIBRARIES.get(name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name);
 
-// Node's own stripVTControlCharacters from lib/internal/util/inspect.js, on the primordials it reads.
-const getStripFunction = (system: ProgramSystem) => {
-  const source = getNodeSource("internal/util/inspect", system) ?? "";
-  const code = [
-    /\nconst ansi = new RegExp\([\s\S]*?\n\);\n/.exec(source)?.[0],
-    /\nfunction stripVTControlCharacters\(str\) \{\n[\s\S]*?\n\}\n/.exec(source)?.[0],
-  ];
-  const primordials = [
-    ...new Set(code.join("").match(/\b(?:String|RegExp)Prototype\w+/g) ?? []),
-  ].map(getPrimordial);
-  return code.some((part) => part === undefined) ||
-    primordials.some((primordial) => primordial === undefined)
-    ? undefined
-    : `${HELPERS}
-const { ${primordials.map((primordial) => primordial?.split(":")[0]).join(", ")} } = { ${primordials.join(", ")} };
-const validateString = (value) => { if (typeof value !== "string") stop(); };
-${code.join("")}export { stripVTControlCharacters };
-`;
-};
-
-const getUtilFacade = (system: ProgramSystem) => {
-  if (!system.isHost) return undefined;
-  const strip = getStripFunction(system);
-  const host: object = Object(process.getBuiltinModule("node:util"));
-  const stubbed = Object.keys(host).filter(
-    (key) => key !== "TextEncoder" && (key !== "stripVTControlCharacters" || strip === undefined),
-  );
-  return {
-    kind: "module" as const,
-    names: Object.keys(host),
-    isComplete: true,
-    text: `const host = process.getBuiltinModule("node:util");
-export const TextEncoder = host.TextEncoder;
-const stub = (name, target) => {
-  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
-};
-${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
-`,
-  };
-};
-
 export const getBuiltinFacade = (name: string, system: ProgramSystem) => {
-  if (name === "node:util") return getUtilFacade(system);
   const names =
     name === "node:async_hooks"
       ? ["AsyncLocalStorage", "AsyncResource"]

@@ -1402,6 +1402,18 @@ const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
           : pathToFileURL(system.resolvePath(file.path)).href,
       );
 
+const getHostBuiltinFile = (files: readonly ProgramFile[]) => {
+  const cases = files.flatMap((file, index) => {
+    const name = /^node:(.+):commonjs$/.exec(file.path)?.[1];
+    if (name === undefined) return [];
+    const names = isNodeModule(name) ? [`node:${name}`, name] : [`node:${name}`];
+    return [
+      `name \\in {${names.map((inner) => `Str(${getUnitsOf(inner)})`).join(", ")}} -> ${index + 1}`,
+    ];
+  });
+  return `HostBuiltinFile(name) ==\n  CASE ${[...cases, "OTHER -> 0"].join("\n    [] ")}`;
+};
+
 const PROCESS_WORD = /\bprocess\b/;
 
 const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) => {
@@ -1692,6 +1704,11 @@ export const compileToJsTla = (
       name: "HostFileLocation",
       arity: 1,
       text: `HostFileLocation(file) ==\n  CASE ${files.map((file, index) => `file = ${index + 1} -> ${getHostFileLocation(file, system)}`).join("\n    [] ")}`,
+    },
+    {
+      name: "HostBuiltinFile",
+      arity: 1,
+      text: getHostBuiltinFile(files),
     },
     {
       name: "HostProcess",

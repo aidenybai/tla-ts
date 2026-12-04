@@ -283,6 +283,7 @@ export const HOOKS = new Map([
   ["ResumeCode", "args, r"],
   ["HostTimeZone", "key"],
   ["HostFileLocation", "file"],
+  ["HostBuiltinFile", "name"],
   ["HostFilePath", "file"],
   ["HostProcess", "key"],
   ["HostEntryFrames", "file"],

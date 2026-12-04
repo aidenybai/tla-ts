@@ -508,11 +508,6 @@ const DEFINITIONS = [
   IF u[k] >= 55296 /\\ u[k] <= 56319 /\\ k < Len(u) /\\ u[k + 1] >= 56320 /\\ u[k + 1] <= 57343
   THEN Utf8Bytes(u, k + 2, acc \\o UTF8Encode((u[k] - 55296) * 1024 + u[k + 1] - 56320 + 65536))
   ELSE Utf8Bytes(u, k + 1, acc \\o UTF8Encode(IF u[k] >= 55296 /\\ u[k] <= 57343 THEN 65533 ELSE u[k]))`,
-  `IsHostConstructor(s, v, name) ==
-  /\\ IsObject(v) /\\ O(s, v).class = "proxy"
-  /\\ IsObject(O(s, v).slots.target) /\\ "id" \\in DOMAIN O(s, O(s, v).slots.target).slots
-  /\\ O(s, O(s, v).slots.target).slots.id = <<"Module", "hostQuietConstructor">>
-  /\\ O(s, O(s, v).slots.target).slots.data = name`,
   `IsHostObject(s, v, name) ==
   /\\ IsObject(v) /\\ O(s, v).class = "proxy" /\\ IsObject(O(s, v).slots.target)
   /\\ O(s, O(s, v).slots.target).slots = [hostName |-> name]`,
@@ -649,7 +644,6 @@ const DEFINITIONS = [
                 ELSE OrdinaryObjectCreate(s, Null)
       proxy == StoppingProxy(target.s, Val(target), name, allowed)
   IN HoldModule(proxy.s, k, Val(proxy))`,
-  `UtilModule(s) == BuiltinModule(s, -1, N("util"), <<[trap |-> SV("get"), method |-> "utilGet"]>>, FALSE)`,
   `HoldModule(s, k, exports) ==
   LET module == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
       made == CreateDataProperty(module.s, Val(module), SV("exports"), exports)
@@ -675,7 +669,6 @@ const DEFINITIONS = [
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
-  ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
   ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
   ELSE IF id \\in {SV("node:stream"), SV("stream")} THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
   ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
@@ -1573,7 +1566,7 @@ const HOST_PATCHES = [
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:type") THEN Ok(list.s, IntV(TypeCode(list.s, Arg(Val(list), 2))))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
-         ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
+         ELSE IF HostBuiltinFile(Arg(Val(list), 1)) # 0 THEN RequireFile(list.s, HostBuiltinFile(Arg(Val(list), 1)), 0)
          ELSE IF Arg(Val(list), 1) \\notin {SV("node:async_hooks"), SV("async_hooks")} THEN HostStop(N("getBuiltinModule")) ELSE AsyncHooksModule(list.s)
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
@@ -1598,10 +1591,6 @@ const HOST_PATCHES = [
          THEN HostStop(N("AsyncLocalStorage")) ELSE
          LET instance == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("AsyncLocalStorage")])) IN
          StoppingProxy(instance.s, instance.v, N("AsyncLocalStorage"), <<>>)
-    [] m = "utilGet" ->
-         LET own == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("TextEncoder")) IN
-         IF Arg(args, 2) # SV("TextEncoder") \\/ own = Absent \\/ ~IsDataDescriptor(own) \\/ ~IsHostConstructor(s, own.value, N("TextEncoder"))
-         THEN HostStop(N("util")) ELSE Ok(s, own.value)
     [] m = "asyncResourceClassGet" ->
          IF Arg(args, 2) \\notin {SV("name"), SV("length")} THEN HostStop(N("AsyncResource")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "asyncResourceConstruct" ->

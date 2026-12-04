@@ -419,6 +419,66 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own util module", () => {
+    const FACTS = `[
+  util.format("%s|%d|%i|%f|%j|%o|%O|%%|%c", "a", 42.5, 42.5, "1.5", { a: [1] }, [1, { b: 2 }], { c: "d" }, "color"),
+  util.format(1, "two", { three: 3 }, [4], null, undefined, Symbol("s"), 5n),
+  util.inspect({ a: 1, b: "x", c: [1, 2, { d: new Map([[1, { e: 2 }]]) }], f: new Set(["g"]), h: () => {} }),
+  util.inspect(["a".repeat(12), "b".repeat(12)], { breakLength: 20 }),
+  util.inspect({ deep: { er: { est: { nested: 1 } } } }, { depth: 1 }),
+  util.inspect(Array.from({ length: 8 }, (_value, index) => index * 1000)),
+  util.inspect(new Date(0)), util.inspect(/re/g), util.inspect(-0), util.inspect("q'uo\\"te"), util.inspect(new Uint8Array([1, 2])),
+  util.inspect({ [util.inspect.custom]: () => "CUSTOM" }), util.inspect(class Point {}), util.inspect(async function load() {}),
+  util.isDeepStrictEqual({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] }), util.isDeepStrictEqual([1], ["1"]),
+  util.isDeepStrictEqual(new Map([[1, 2]]), new Map([[1, 2]])), util.isDeepStrictEqual(new Set([NaN]), new Set([NaN])),
+  util.types.isPromise(Promise.resolve()), util.types === types, util.stripVTControlCharacters("\\u001B[1mx\\u001B[22m"),
+  util.toUSVString("a\\ud800"), util.inherits.length, util.TextEncoder === TextEncoder, typeof util.promisify.custom,
+  util.promisify((value, callback) => callback(null, value)).length, util.deprecate(() => 1, "gone").name,
+  Object.keys(util).length,
+].join("|")`;
+    const PROMISED = `util.promisify((value, callback) => callback(null, value + 1))(1).then((value) => [facts, value, util.callbackify(async () => 2).length].join("|"))`;
+    const getModule = (check: string) =>
+      `import util, { types, format } from "node:util";\nconst facts = ${FACTS} + "|" + (format === util.format) + "|" + (process.getBuiltinModule("node:util") === util);\nconst all = await ${PROMISED};\n${check.replaceAll("facts", "all")}\n`;
+    const getScript = (check: string) =>
+      `const util = require("util");\nconst types = require("util/types");\nif (util !== require("node:util") || util !== process.getBuiltinModule("util")) throw new Error("util");\nconst facts = ${FACTS};\n${PROMISED}.then((all) => {\n${check.replaceAll("facts", "all")}\n});\n`;
+
+    describe.each([
+      ["an ES module's import", "util.mjs", getModule],
+      ["a CommonJS module's require", "util.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it.each([
+      [
+        "a null-prototype object, whose constructor V8 names",
+        "util.inspect(Object.create(null));",
+        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
+      ],
+    ])("stops at %s", (_name, call, message) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "stop.mjs"),
+        `import util from "node:util";\n${call}\nconsole.log("ok");\n`,
+      );
+      expect(runNode(directory, "stop.mjs").stdout).toBe("ok\n");
+      const result = runCli(directory, ["stop.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(message);
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];
@@ -563,13 +623,13 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "types.mjs"),
-        'import { types } from "node:util";\nconsole.log(types.isDate(1));\n',
+        'import { parseArgs } from "node:util";\nconsole.log(typeof parseArgs({ args: [] }));\n',
       );
       expect(runNode(directory, "types.mjs").status).toBe(0);
       const result = runCli(directory, ["types.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't run Node's util.types, which it doesn't model yet",
+        "tla-ts can't run Node's parseArgs, which it doesn't model yet",
       );
     });
   });
