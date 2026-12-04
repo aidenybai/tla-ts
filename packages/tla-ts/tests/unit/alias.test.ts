@@ -274,6 +274,19 @@ describe("ALIAS matches TLC", () => {
     },
   );
 
+  it("fingerprints the current state as it swaps the random for each Trace that the postcondition's alias rebuilds, as TLC's ConcurrentTLCTrace#getTrace does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' = x + 1\nView == <<x, PrintT(<<"view", x>>)>>\nAlias == [x |-> x, t |-> Len(Trace)]\n====',
+      config: "INIT Init\nNEXT Next\nVIEW View\nALIAS Alias",
+      onPrint: () => {},
+    });
+    expect([result.status, result.violation?.traceOutput]).toEqual([
+      "deadlock",
+      [3, 0, 1, 2, 1, 1, 0, 1, 2, 0, 1, 0].map((value) => `<<"view", ${value}>>`),
+    ]);
+  });
+
   it("reseeds from the violating state after rebuilding a one-step trace for the postcondition, as TLC's TLCTrace#getTrace leaves the state printTrace made current", async () => {
     const result = await check({
       source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES x\nvars == <<x>>\nPow2[k \\in 0..4] == IF k = 0 THEN 1 ELSE 2 * Pow2[k - 1]\nInit == x = 0\nInc == x < 3 /\\ x' = x + 1\nDone == x = 3 /\\ UNCHANGED vars\nNext == Inc \\/ Done\nSpec == Init /\\ [][Next]_vars\nProp == [][x' # 1]_vars\nView == <<x, IF x = 3 THEN Pow2[8] ELSE 0, TLCSet(1, x), PrintT(<<"view", x, TLCGet(1)>>)>>\nAlias == [x |-> x, p |-> PrintT(<<"alias", x, x'>>)]\n====`,

@@ -955,6 +955,7 @@ export interface Search {
   isLookupPure: boolean;
   isNextReplayed: boolean;
   isTraceRebuildShown: boolean;
+  isViewTraced: boolean;
   isImpure: () => boolean;
   getTypedChecks: (liveness: Solution[] | undefined) =>
     | {
@@ -1875,6 +1876,8 @@ export const createSearch = (
         environment,
         "replayed",
       ),
+    isViewTraced:
+      view !== undefined && isExpressionImpure([view.expression], environment, "traced"),
     isImpure: () => {
       const checkScopes = [
         ...invariants,
