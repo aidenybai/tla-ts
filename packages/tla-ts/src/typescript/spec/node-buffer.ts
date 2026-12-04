@@ -388,4 +388,103 @@ const binding = {
   arrayBufferAlignedOffset,
   setDetachKey: () => {},
 };
+const DECODER_ENCODINGS = ["ascii", "utf8", "base64", "ucs2", "latin1", "hex", "buffer", "base64url"];
+const makeString = (bytes, start, end, encoding) => slice(encoding === "ucs2" ? "ucs2" : encoding)(bytes, start, end);
+const decode = (stateBuffer, chunk) => {
+  const state = getBytes(stateBuffer);
+  const encoding = DECODER_ENCODINGS[state[6]];
+  const data = getBytes(chunk);
+  let offset = 0;
+  let nread = data.length;
+  if (encoding !== "utf8" && encoding !== "ucs2" && encoding !== "base64" && encoding !== "base64url") {
+    return makeString(data, 0, nread, encoding);
+  }
+  let prepend;
+  let body;
+  if (state[4] > 0) {
+    if (encoding === "utf8") {
+      for (let index = 0; index < nread && index < state[4]; ++index) {
+        if ((data[index] & 0xc0) !== 0x80) {
+          state[4] = 0;
+          state.set(data.subarray(0, index), state[5]);
+          state[5] += index;
+          offset += index;
+          nread -= index;
+          break;
+        }
+      }
+    }
+    const found = Math.min(nread, state[4]);
+    state.set(data.subarray(offset, offset + found), state[5]);
+    offset += found;
+    nread -= found;
+    state[4] -= found;
+    state[5] += found;
+    if (state[4] === 0) {
+      prepend = makeString(state, 0, state[5], encoding);
+      state[5] = 0;
+    }
+  }
+  if (nread === 0) {
+    body = prepend ?? "";
+    prepend = undefined;
+  } else {
+    if (encoding === "utf8" && data[offset + nread - 1] & 0x80) {
+      for (let index = nread - 1; ; --index) {
+        state[5]++;
+        if ((data[offset + index] & 0xc0) === 0x80) {
+          if (state[5] >= 4 || index === 0) {
+            state[5] = 0;
+            break;
+          }
+        } else {
+          const lead = data[offset + index];
+          if ((lead & 0xe0) === 0xc0) state[4] = 2;
+          else if ((lead & 0xf0) === 0xe0) state[4] = 3;
+          else if ((lead & 0xf8) === 0xf0) state[4] = 4;
+          else {
+            state[5] = 0;
+            break;
+          }
+          if (state[5] >= state[4]) {
+            state[4] = 0;
+            state[5] = 0;
+          }
+          state[4] -= state[5];
+          break;
+        }
+      }
+    } else if (encoding === "ucs2") {
+      if (nread % 2 === 1) {
+        state[5] = 1;
+        state[4] = 1;
+      } else if ((data[offset + nread - 1] & 0xfc) === 0xd8) {
+        state[5] = 2;
+        state[4] = 2;
+      }
+    } else if (encoding === "base64" || encoding === "base64url") {
+      state[5] = nread % 3;
+      if (state[5] > 0) state[4] = 3 - state[5];
+    }
+    if (state[5] > 0) {
+      nread -= state[5];
+      state.set(data.subarray(offset + nread, offset + nread + state[5]), 0);
+    }
+    body = nread > 0 ? makeString(data, offset, offset + nread, encoding) : "";
+  }
+  return prepend === undefined ? body : prepend + body;
+};
+const flush = (stateBuffer) => {
+  const state = getBytes(stateBuffer);
+  const encoding = DECODER_ENCODINGS[state[6]];
+  if (encoding === "ucs2" && state[5] % 2 === 1) {
+    state[4]--;
+    state[5]--;
+  }
+  if (state[5] === 0) return "";
+  const text = makeString(state, 0, state[5], encoding);
+  state[4] = 0;
+  state[5] = 0;
+  return text;
+};
 `;

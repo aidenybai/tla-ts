@@ -479,6 +479,32 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own string_decoder module", () => {
+    const FACTS = `(() => {
+  const seen = [];
+  for (const encoding of ["utf8", "utf16le", "base64", "hex", "latin1"]) {
+    const decoder = new StringDecoder(encoding);
+    seen.push(decoder.write(Buffer.from([0xe2, 0x82])), decoder.write(Buffer.from([0xac, 0x41, 0xf0])), decoder.lastNeed, decoder.lastTotal, decoder.end(Buffer.from([0x9f])));
+  }
+  return seen.map((value) => (typeof value === "string" ? Array.from({ length: value.length }, (_value, index) => value.charCodeAt(index)).join(".") : value)).join("|");
+})()`;
+    const getModule = (check: string) =>
+      `import { StringDecoder } from "node:string_decoder";\nimport { Buffer } from "node:buffer";\nconst facts = ${FACTS};\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("decoder.mjs", getModule, false);
+      expect(runNode(directory, "decoder.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["decoder.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("decoder.mjs", getModule, true);
+      const result = runCli(directory, ["decoder.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "decoder.mjs")));
+      expect(result.status).toBe(1);
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];
