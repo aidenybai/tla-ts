@@ -1312,7 +1312,9 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
   const names = [
     ...(bindings !== undefined && ts.isNamedImports(bindings) ? bindings.elements : []),
     ...(exported !== undefined && ts.isNamedExports(exported) ? exported.elements : []),
-  ].map((element) => (element.propertyName ?? element.name).text);
+  ]
+    .filter((element) => !element.isTypeOnly)
+    .map((element) => (element.propertyName ?? element.name).text);
   const isEvery =
     (bindings !== undefined && ts.isNamespaceImport(bindings)) ||
     (ts.isExportDeclaration(statement) && exported === undefined) ||

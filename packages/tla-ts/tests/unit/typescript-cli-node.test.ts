@@ -392,6 +392,17 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    it("leaves out the names that an import of them takes only as types, as Node does", () => {
+      const getTyped = (check: string) =>
+        `import { readFile, type FileHandle } from "node:fs/promises";\nconst handle: FileHandle | undefined = undefined;\nconst facts = [typeof readFile, handle].join();\n${check}\n`;
+      const directory = writeFacts("types.mts", getTyped, false);
+      expect(runNode(directory, "types.mts").status).toBe(0);
+      expect(getExit(runCli(directory, ["types.mts"]))).toEqual([0, ""]);
+      const wrong = writeFacts("types.mts", getTyped, true);
+      expect(getExit(runCli(wrong, ["types.mts"]))).toEqual(getExit(runNode(wrong, "types.mts")));
+      expect(runCli(wrong, ["types.mts"]).status).toBe(1);
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
