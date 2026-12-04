@@ -87,16 +87,18 @@ export const fetchNpmRepository = async (repository: NpmRepository) => {
       cwd: repository.directory,
     });
   }
-  if (fileSystem.existsSync(join(repository.directory, ".git/index"))) {
-    const revision = await executeFile("git", ["rev-parse", "HEAD"], {
+  const revision = fileSystem.existsSync(join(repository.directory, ".git/index"))
+    ? await executeFile("git", ["rev-parse", "HEAD"], { cwd: repository.directory })
+    : undefined;
+  if (revision?.stdout.trim() !== repository.commit) {
+    await executeFile("git", ["fetch", "--quiet", "--depth", "1", "origin", repository.commit], {
       cwd: repository.directory,
     });
-    if (revision.stdout.trim() === repository.commit) return;
+    await executeFile("git", ["checkout", "--quiet", "--detach", repository.commit], {
+      cwd: repository.directory,
+    });
   }
-  await executeFile("git", ["fetch", "--quiet", "--depth", "1", "origin", repository.commit], {
-    cwd: repository.directory,
-  });
-  await executeFile("git", ["checkout", "--quiet", "--detach", repository.commit], {
+  await executeFile("git", ["submodule", "update", "--init", "--recursive", "--depth", "1"], {
     cwd: repository.directory,
   });
 };
@@ -109,8 +111,17 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
   });
   if (revision.stdout.trim() !== repository.commit)
     throw new TlaConfigError(`Wrong revision for ${repository.packages.join(", ")}`);
-  await executeFile("git", ["diff", "--quiet", "HEAD", "--"], { cwd: repository.directory });
-  const files = await executeFile("git", ["ls-files", "-z"], {
+  const submodules = await executeFile("git", ["submodule", "status", "--recursive"], {
+    cwd: repository.directory,
+  });
+  if (/^[-+U]/m.test(submodules.stdout))
+    throw new TlaConfigError(
+      `Missing or incorrect npm submodule revision. Run \`pnpm --filter @tla-ts/conformance fetch-npm\` first.\n${submodules.stdout.trim()}`,
+    );
+  await executeFile("git", ["diff", "--quiet", "--ignore-submodules=none", "HEAD", "--"], {
+    cwd: repository.directory,
+  });
+  const files = await executeFile("git", ["ls-files", "--recurse-submodules", "-z"], {
     cwd: repository.directory,
     maxBuffer: 64 * 1024 * 1024,
   });
