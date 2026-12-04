@@ -844,9 +844,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             version,
           });
     return shareFiles(programPaths, async () => {
+      const transcripts = parsed.transcripts;
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
-        if (index > 0) console.log("");
+        if (index > 0 && transcripts === undefined) console.log("");
         const printer = createMessagePrinter({
           isTool: parsed.isTool,
           isWarningEnabled: parsed.isWarningEnabled,
@@ -859,10 +860,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ? undefined
               : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
         });
-        exitCodes.push(
-          await reportErrors(async () => {
+        const checkPath = () =>
+          reportErrors(async () => {
             const isTypeScript = isProgramPath(path);
-            if (paths.length > 1) {
+            if (paths.length > 1 && transcripts === undefined) {
               console.log(
                 isTypeScript
                   ? `Checking ${basename(path)}`
@@ -901,7 +902,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 ? new TlaStackLimitError(CHECK_STACK_MB)
                 : createStackOverflowError();
             }
-          }, printer),
+          }, printer);
+        exitCodes.push(
+          transcripts === undefined
+            ? await checkPath()
+            : await writeTranscript(join(transcripts, `${index}.json`), checkPath),
         );
       }
       return exitCodes;
@@ -919,6 +924,32 @@ const printNodeWarning = (code: string, message: string) => {
   console.error(
     `(node:${process.pid}) [${code}] Warning: ${message}\n(Use \`${basename(process.argv0 || "node", ".exe")} --trace-warnings ...\` to show where the warning was created)`,
   );
+};
+
+const writeTranscript = async (path: string, checkPath: () => Promise<number>) => {
+  const writes = { stdout: process.stdout.write, stderr: process.stderr.write };
+  let stdout = "";
+  let stderr = "";
+  const getCapture =
+    (isError: boolean) =>
+    (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
+      const text = typeof chunk === "string" ? chunk : Buffer.from(chunk).toString();
+      if (isError) stderr += text;
+      else stdout += text;
+      const callback = rest.find((argument) => typeof argument === "function");
+      if (typeof callback === "function") callback();
+      return true;
+    };
+  process.stdout.write = getCapture(false);
+  process.stderr.write = getCapture(true);
+  try {
+    const exit = await checkPath();
+    fileSystem.writeFileSync(path, JSON.stringify({ stdout, stderr, exit }));
+    return exit;
+  } finally {
+    process.stdout.write = writes.stdout;
+    process.stderr.write = writes.stderr;
+  }
 };
 
 const createMissingFilePrinter174 = (

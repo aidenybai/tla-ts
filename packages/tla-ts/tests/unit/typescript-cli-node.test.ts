@@ -13,6 +13,36 @@ import {
 } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  it("writes each file's transcript as a run of that file alone prints it", () => {
+    const directory = copyFixtures("passing");
+    const files = {
+      "pass.js": "export {};\n",
+      "throw.js": 'throw new RangeError("thrown");\n',
+      "equals.ts": 'import path = require("node:path");\nexport {};\n',
+    };
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(directory, file), text);
+    const names = Object.keys(files);
+    const transcripts = join(directory, "transcripts");
+    mkdirSync(transcripts);
+    const getShown = (text: string) =>
+      text
+        .replace(/\[pid: \d+\]/g, "[pid]")
+        .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "time")
+        .replace(/Finished in \S+ at/g, "Finished at");
+    const options = ["-seed", "1", "-fp", "0"];
+    const run = runCli(directory, [...names, ...options, "-transcripts", transcripts]);
+    expect([run.stdout, run.stderr]).toEqual(["", ""]);
+    for (const [index, name] of names.entries()) {
+      const alone = runCli(directory, [name, ...options]);
+      const transcript = JSON.parse(readFileSync(join(transcripts, `${index}.json`), "utf8"));
+      expect([getShown(transcript.stdout), transcript.stderr, transcript.exit]).toEqual([
+        getShown(alone.stdout),
+        alone.stderr,
+        alone.status,
+      ]);
+    }
+  });
+
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
       `${Array.from({ length: 3000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;

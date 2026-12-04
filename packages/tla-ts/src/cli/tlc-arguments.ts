@@ -45,6 +45,8 @@ export interface TlcArguments {
   suppressedCodes: number[];
   errorCodes: number[];
   userFile: string | undefined;
+  /** Write each input's stdout, stderr and exit code to <n>.json here instead of printing them. */
+  transcripts: string | undefined;
   invariants: RuntimeInvariantTemplate[];
   moduleOperators: ModuleOperator[];
   communityTraceModules: CommunityTraceModule[];
@@ -245,6 +247,7 @@ const createDefaults = (): TlcArguments => ({
   suppressedCodes: [],
   errorCodes: [],
   userFile: undefined,
+  transcripts: undefined,
   invariants: [],
   moduleOperators: [],
   communityTraceModules: [],
@@ -337,6 +340,12 @@ const VALUE_FLAGS: Record<string, ValueFlag> = {
         return "Error: Failed to create user output log file.";
       }
       parsed.userFile = path;
+    },
+  },
+  "-transcripts": {
+    missing: "Error: expected a directory for -transcripts option.",
+    apply: (parsed, directory) => {
+      parsed.transcripts = directory;
     },
   },
   "-lncheck": {
