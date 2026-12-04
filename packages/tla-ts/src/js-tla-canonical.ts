@@ -479,6 +479,23 @@ const PLAIN_CLASSES = new Set([
 
 const VIEW_CLASSES = new Set(["typedArray", "dataView"]);
 
+const INTL_CLASSES = new Set([
+  "intlCollator",
+  "intlDateTimeFormat",
+  "intlDisplayNames",
+  "intlDurationFormat",
+  "intlListFormat",
+  "intlLocale",
+  "intlNumberFormat",
+  "intlPluralRules",
+  "intlRelativeTimeFormat",
+  "intlSegmenter",
+  "intlSegments",
+  "intlSegmentIterator",
+]);
+
+const INTL_SLOTS = ["boundFormat", "boundCompare", "segmenter"];
+
 const OBJECT_DATA_BUILTINS = new Set([
   "Promise resolveFunction",
   "Promise rejectFunction",
@@ -494,6 +511,9 @@ const OBJECT_DATA_BUILTINS = new Set([
   "Module abortControllerGet",
   "Module messageChannelConstruct",
   "Module messagePortGet",
+  "Intl DateTimeFormat.boundFormat",
+  "Intl NumberFormat.boundFormat",
+  "Intl Collator.boundCompare",
   "Module getBuiltinModule",
 ]);
 
@@ -587,6 +607,10 @@ const slotRefs = (object: Value, realm: Realm, refs: number[], path: Path) => {
     fieldRefs(slots, "setData", realm, refs, path, valueRefs);
   } else if (VIEW_CLASSES.has(objectClass)) {
     fieldRefs(slots, "buffer", realm, refs, path, maybeRef);
+  } else if (INTL_CLASSES.has(objectClass)) {
+    for (const field of INTL_SLOTS) {
+      if (hasField(slots, field)) fieldRefs(slots, field, realm, refs, path, maybeRef);
+    }
   } else if (objectClass === "proxy") {
     fieldRefs(slots, "target", realm, refs, path, maybeRef);
     fieldRefs(slots, "handler", realm, refs, path, maybeRef);
@@ -1038,6 +1062,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     trace: (trace: Value) => toRecord(trace, [["dropped", true]]),
   };
   const viewChanges = { buffer: renameMaybe };
+  const intlChanges = Object.fromEntries(INTL_SLOTS.map((field) => [field, renameMaybe]));
   const functionChanges = {
     env: renameEnvironment,
     home: renameMaybe,
@@ -1050,6 +1075,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     const slots = get(object, "slots");
     if (PLAIN_CLASSES.has(objectClass)) return except(slots, plainChanges);
     if (VIEW_CLASSES.has(objectClass)) return except(slots, viewChanges);
+    if (INTL_CLASSES.has(objectClass)) return except(slots, intlChanges);
     switch (objectClass) {
       case "function":
         return except(slots, functionChanges);
