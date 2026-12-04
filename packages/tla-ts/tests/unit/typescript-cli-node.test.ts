@@ -505,6 +505,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own os module, on the values of the host that each run shares", () => {
+    const getModule = (check: string) =>
+      `import os from "node:os";\nimport * as named from "os";\nconst facts = [JSON.stringify(os.EOL), os.devNull, os.arch(), \`\${os.arch}\`, os.platform(), os.type(), os.release(), os.version(), os.machine(), os.endianness(), os.homedir(), \`\${os.hostname}\`, os.tmpdir(), os.totalmem(), os.availableParallelism(), os.availableParallelism.name, Object.keys(named).join(), JSON.stringify(os.constants.signals), Object.isFrozen(os.constants.signals), Object.getPrototypeOf(os.constants.priority)].map(String).join("|");\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("os.mjs", getModule, false);
+      expect(runNode(directory, "os.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["os.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("os.mjs", getModule, true);
+      const result = runCli(directory, ["os.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "os.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops at a value that differs from run to run", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "free.mjs"),
+        'import os from "node:os";\nconsole.log(os.freemem() > 0);\n',
+      );
+      expect(runNode(directory, "free.mjs").stdout).toBe("true\n");
+      const result = runCli(directory, ["free.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't read os.freemem, whose value differs from run to run",
+      );
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];

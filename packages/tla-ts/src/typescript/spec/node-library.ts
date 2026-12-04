@@ -377,8 +377,63 @@ module.exports = new Proxy({
 `;
 };
 
+const getNullPrototypeText = (value: unknown): string =>
+  typeof value === "object" && value !== null
+    ? `{ __proto__: null, ${Object.entries(value)
+        .map((entry) => `${JSON.stringify(entry[0])}: ${getNullPrototypeText(entry[1])}`)
+        .join(", ")} }`
+    : JSON.stringify(value);
+
+const getHostOs = (): object => Object(process.getBuiltinModule("node:os"));
+
 const getConstantsBinding = () =>
-  `module.exports = { os: { signals: { __proto__: null, ...${getHostData(Reflect.get(Object(Reflect.get(Object(process.getBuiltinModule("node:os")), "constants")), "signals"))} } } };\n`;
+  `module.exports = { os: ${getNullPrototypeText(Reflect.get(getHostOs(), "constants"))} };\n`;
+
+const OS_VARYING = new Map([
+  ["getCPUs", "os.cpus"],
+  ["getFreeMem", "os.freemem"],
+  ["getInterfaceAddresses", "os.networkInterfaces"],
+  ["getLoadAvg", "os.loadavg"],
+  ["getPriority", "os.getPriority"],
+  ["getUptime", "os.uptime"],
+  ["getUserInfo", "os.userInfo"],
+  ["setPriority", "os.setPriority"],
+]);
+
+const OS_EXPOSED = new Map([
+  ["getAvailableParallelism", "availableParallelism"],
+  ["getFreeMem", "freemem"],
+  ["getTotalMem", "totalmem"],
+]);
+
+const getOsBinding = () => {
+  const host = getHostOs();
+  const call = (name: string): unknown => Reflect.apply(Reflect.get(host, name), host, []);
+  const shared = new Map([
+    ["getAvailableParallelism", call("availableParallelism")],
+    ["getHomeDirectory", call("homedir")],
+    ["getHostname", call("hostname")],
+    ["getOSInformation", [call("type"), call("version"), call("release"), call("machine")]],
+    ["getTotalMem", call("totalmem")],
+  ]);
+  const getName = (key: string) => {
+    const exposed = OS_EXPOSED.get(key);
+    return exposed === undefined
+      ? key
+      : String(Reflect.get(Object(Reflect.get(host, exposed)), "name"));
+  };
+  return `const native = (name, call) => {
+  const bound = Function.prototype.bind.call(call, undefined);
+  Reflect.defineProperty(bound, "name", { value: name });
+  return bound;
+};
+module.exports = {
+  isBigEndian: ${call("endianness") === "BE"},
+  ${[...shared].map((entry) => `${entry[0]}: native(${JSON.stringify(getName(entry[0]))}, () => ${JSON.stringify(entry[1])})`).join(",\n  ")},
+  ${[...OS_VARYING].map((entry) => `${entry[0]}: native(${JSON.stringify(getName(entry[0]))}, () => process.getBuiltinModule(${JSON.stringify(`tla-ts:can't:read ${entry[1]}, whose value differs from run to run`)}))`).join(",\n  ")},
+};
+`;
+};
 
 const getBufferBinding = () => {
   const host: object = Object(Reflect.apply(Reflect.get(process, "binding"), process, ["buffer"]));
@@ -387,6 +442,12 @@ const getBufferBinding = () => {
 
 const BODIES = new Map([
   ["binding/url", () => URL_BINDING],
+  ["binding/os", getOsBinding],
+  [
+    "binding/credentials",
+    () =>
+      `module.exports = { getTempDir: () => ${JSON.stringify(Reflect.apply(Reflect.get(getHostOs(), "tmpdir"), getHostOs(), []))} };\n`,
+  ],
   ["binding/util", getUtilBinding],
   ["binding/buffer", getBufferBinding],
   ["binding/constants", getConstantsBinding],
@@ -428,6 +489,7 @@ const PUBLIC_SOURCES = new Set([
   "buffer",
   "util",
   "string_decoder",
+  "os",
 ]);
 
 const INTERNAL = "node:tla-ts/";
@@ -593,8 +655,8 @@ const getPublicSource = (id: string) => (system: ProgramSystem) => {
 };
 
 export const LIBRARIES = new Map<string, (system: ProgramSystem) => NodeFacade | undefined>([
-  ...[...PUBLIC_SOURCES].map((id) => [`node:${id}`, getPublicSource(id)] as const),
   ...HOST_MODULES.map((name) => [name, getHostFacade(name)] as const),
+  ...[...PUBLIC_SOURCES].map((id) => [`node:${id}`, getPublicSource(id)] as const),
 ]);
 
 const getLibrary = (name: string) =>
