@@ -304,7 +304,14 @@ const BODIES = new Map([["binding/url", URL_BINDING]]);
 
 const SETUPS = new Map([["internal/url", "module.exports.installObjectURLMethods();\n"]]);
 
-const PUBLIC_SOURCES = new Set(["path", "events", "querystring", "url"]);
+const PUBLIC_SOURCES = new Set([
+  "path",
+  "path/posix",
+  "path/win32",
+  "events",
+  "querystring",
+  "url",
+]);
 
 const INTERNAL = "node:tla-ts/";
 

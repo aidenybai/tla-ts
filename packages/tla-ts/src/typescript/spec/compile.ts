@@ -1050,7 +1050,7 @@ const loadFiles = (
     const analysis = parseCommonJs(text);
     const innerNames = new Set(analysis.exports);
     preparsed.set(path, innerNames);
-    for (const reexport of analysis.reexports) {
+    for (const reexport of path.startsWith("node:") ? [] : analysis.reexports) {
       const call = ts.createSourceFile(
         path,
         `require(${JSON.stringify(reexport)})`,

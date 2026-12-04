@@ -230,6 +230,18 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    it("imports node:path/posix and node:path/win32 as Node does", () => {
+      const getPaths = (check: string) =>
+        `import posix, { join } from "node:path/posix";\nimport win32 from "path/win32";\nimport path from "node:path";\nconst facts = [posix === path.posix, win32 === path.win32, join === path.join, win32.join("a", "b"), posix.sep].join();\n${check}\n`;
+      const directory = writeFacts("paths.mjs", getPaths, false);
+      expect(runNode(directory, "paths.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["paths.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("paths.mjs", getPaths, true);
+      const result = runCli(wrong, ["paths.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "paths.mjs")));
+      expect(result.status).toBe(1);
+    });
+
     it("stops at an argument that Node rejects", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
