@@ -1228,8 +1228,11 @@ const getHostFacade = (id: string) => (system: ProgramSystem) => {
               ? `${key}: ${stub}, function () {})`
               : typeof value === "object" && value !== null
                 ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
-                : value === undefined
-                  ? `${key}: undefined`
+                : value === undefined ||
+                    typeof value === "string" ||
+                    typeof value === "number" ||
+                    typeof value === "boolean"
+                  ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
                   : undefined,
     };
   });

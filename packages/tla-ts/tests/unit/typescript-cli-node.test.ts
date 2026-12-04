@@ -403,6 +403,18 @@ describe("the CLI with TypeScript files", () => {
       expect(runCli(wrong, ["types.mts"]).status).toBe(1);
     });
 
+    it("imports the constants of a module that reads the host, as Node does", () => {
+      const getConstants = (check: string) =>
+        `import { EOL, devNull } from "node:os";\nimport * as dns from "node:dns";\nconst facts = [JSON.stringify(EOL), devNull, dns.NODATA, Object.keys(dns).length].join();\n${check}\n`;
+      const directory = writeFacts("constants.mjs", getConstants, false);
+      expect(runNode(directory, "constants.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["constants.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("constants.mjs", getConstants, true);
+      const result = runCli(wrong, ["constants.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "constants.mjs")));
+      expect(result.status).toBe(1);
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
