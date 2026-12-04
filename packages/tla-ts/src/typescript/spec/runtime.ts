@@ -433,7 +433,8 @@ const DEFINITIONS = [
                   [] OTHER -> LET a == Alloc(stop.s, MakeObject(Null, "ordinary", [hostName |-> p.name])) IN Ok(a.s, a.v)
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
-                 [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
+                 [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"],
+                                                                                    [trap |-> SV("getOwnPropertyDescriptor"), method |-> "consoleOwn"]>>)
                  [] p.kind = "process" -> Ok(target.s, Val(target))
                  [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
@@ -1463,11 +1464,12 @@ const HOST_PATCHES = [
     [] m = "performanceNow" ->
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
          THEN HostStop(N("performance.now")) ELSE Ok(s, HostTime)
-    [] m = "consoleGet" ->
+    [] m \\in {"consoleGet", "consoleOwn"} ->
          IF Arg(args, 2) \\notin {SV("log"), SV("info"), SV("debug"), SV("warn"), SV("error"), SV("timeStamp"),
                                   SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
          THEN Assert(FALSE, "tla-ts can't use the host's console other than to write primitives and createTask")
-         ELSE Get(s, Arg(args, 1), Arg(args, 2))
+         ELSE IF m = "consoleGet" THEN Get(s, Arg(args, 1), Arg(args, 2))
+         ELSE FromPropertyDescriptor(s, OrdinaryGetOwnProperty(O(s, Arg(args, 1)), Arg(args, 2)))
     [] m = "messageChannelConstruct" ->
          IF ~IsHostView(s, Arg(args, 3), Arg(args, 1)) THEN HostStop(N("MessageChannel")) ELSE MessageChannelObject(s, data)
     [] m = "messageChannelGet" ->

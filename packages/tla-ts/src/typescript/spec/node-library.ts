@@ -670,10 +670,34 @@ const getPublicSource = (id: string) => (system: ProgramSystem) => {
       };
 };
 
+const CONSOLE_METHODS = [
+  "log",
+  "info",
+  "debug",
+  "warn",
+  "error",
+  "timeStamp",
+  "group",
+  "groupCollapsed",
+  "groupEnd",
+  "createTask",
+];
+
+const getConsoleFacade = (system: ProgramSystem) =>
+  system.isHost
+    ? {
+        kind: "commonjs" as const,
+        names: CONSOLE_METHODS,
+        isComplete: false,
+        text: `"use strict";\nmodule.exports = console;\n0 && (${CONSOLE_METHODS.map((name) => `exports.${name} = 0`).join(", ")});\n`,
+      }
+    : undefined;
+
 export const LIBRARIES = new Map<string, (system: ProgramSystem) => NodeFacade | undefined>([
   ...HOST_MODULES.map((name) => [name, getHostFacade(name)] as const),
   ...[...PUBLIC_SOURCES].map((id) => [`node:${id}`, getPublicSource(id)] as const),
   ...["node:v8", "node:diagnostics_channel"].map((name) => [name, getHostFacade(name)] as const),
+  ["node:console", getConsoleFacade],
 ]);
 
 const getLibrary = (name: string) =>

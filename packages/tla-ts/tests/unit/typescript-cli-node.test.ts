@@ -573,6 +573,36 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("gives the global console for an import or require of node:console, as Node does", () => {
+    describe.each([
+      [
+        "an ES module's import",
+        "console.mjs",
+        (check: string) =>
+          `import console2, { log } from "node:console";\nconst facts = [console2 === console, log === console.log, typeof console2.warn].join();\n${check}\n`,
+      ],
+      [
+        "a CommonJS module's require",
+        "console.cjs",
+        (check: string) =>
+          `const console2 = require("console");\nconst facts = [console2 === console, console2.log === console.log, console2 === require("node:console")].join();\n${check}\n`,
+      ],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];
