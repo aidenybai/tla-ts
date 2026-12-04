@@ -23,7 +23,6 @@ import {
   HOOKS,
   type Library,
   readJsTlaFiles,
-  readJsTlaTexts,
 } from "./library";
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
@@ -328,7 +327,8 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
     graph,
     (holder, key) =>
       (key === "body" && definitions.has(holder)) ||
-      ((key === "levels" || key === "value") && holders.has(holder)),
+      ((key === "levels" || key === "value") && holders.has(holder)) ||
+      key === "unitTextsInOrder",
   );
 };
 
@@ -587,7 +587,7 @@ const getPreparedHost = (
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
   return {
-    textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
+    textsHash: getJsTlaTextsHash(directory),
     realmKey: getRuntimeRealmKey(prepared.realm),
     realmQuery: prepared.realmQuery,
     families: parts.families,
@@ -625,9 +625,11 @@ const STREAMS_FILE = "js-tla-runtime.streams";
 export const writePreparedHost = (directory: string, prepared: PreparedHost) => {
   const fileSystem = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
-  const texts = [prepared.graph, prepared.extensions].flatMap((graph) => [
-    graph.stream,
-    graph.bytes ?? "",
+  const parts = [prepared.graph, prepared.extensions].flatMap((graph) => [
+    Buffer.from(graph.stream, "latin1"),
+    typeof graph.bytes === "string"
+      ? Buffer.from(graph.bytes, "base64")
+      : (graph.bytes ?? new Uint8Array(0)),
   ]);
   fileSystem.writeFileSync(
     path.join(directory, PREPARED_FILE),
@@ -635,10 +637,10 @@ export const writePreparedHost = (directory: string, prepared: PreparedHost) => 
       ...prepared,
       graph: { tables: prepared.graph.tables },
       extensions: { tables: prepared.extensions.tables },
-      lengths: texts.map((text) => text.length),
+      lengths: parts.map((part) => part.length),
     }),
   );
-  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), texts.join(""), "latin1");
+  fileSystem.writeFileSync(path.join(directory, STREAMS_FILE), Buffer.concat(parts));
 };
 
 const readPreparedHost = (): PreparedHost | undefined => {
@@ -649,28 +651,30 @@ const readPreparedHost = (): PreparedHost | undefined => {
   const written: PreparedHost & { lengths: number[] } = JSON.parse(
     fileSystem.readFileSync(getPath(PREPARED_FILE), "utf8"),
   );
-  const streams = fileSystem.readFileSync(getPath(STREAMS_FILE), "latin1");
+  const streams = fileSystem.readFileSync(getPath(STREAMS_FILE));
   const starts = written.lengths.map((_length, index) =>
     written.lengths.slice(0, index).reduce((sum, length) => sum + length, 0),
   );
   const getText = (index: number) =>
+    streams.toString("latin1", starts[index], starts[index] + written.lengths[index]);
+  const getBytes = (index: number) =>
     written.lengths[index] === 0
       ? undefined
-      : streams.slice(starts[index], starts[index] + written.lengths[index]);
+      : new Uint8Array(streams.buffer, streams.byteOffset + starts[index], written.lengths[index]);
   return {
     ...written,
-    graph: { tables: written.graph.tables, stream: getText(0) ?? "", bytes: getText(1) },
+    graph: { tables: written.graph.tables, stream: getText(0), bytes: getBytes(1) },
     extensions: {
       tables: written.extensions.tables,
-      stream: getText(2) ?? "",
-      bytes: getText(3),
+      stream: getText(2),
+      bytes: getBytes(3),
     },
   };
 };
 
 export const prepareRuntime = (directory: string) => {
   const prepared = readPreparedHost();
-  if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
+  if (prepared?.textsHash === getJsTlaTextsHash(directory)) {
     const realm = recordNodeRealm(prepared.realmQuery);
     if (getRuntimeRealmKey(realm) === prepared.realmKey) {
       return createJsTlaRuntime(readPrepared(prepared), realm);
@@ -683,8 +687,12 @@ export const prepareRuntime = (directory: string) => {
 export const prepareDifferentialRuntime = (directory: string) => {
   const live = prepareDirectory(directory);
   const built = readPreparedHost();
+  const getJson = (value: unknown) =>
+    JSON.stringify(value, (_key, item: unknown) =>
+      item instanceof Uint8Array ? Buffer.from(item).toString("base64") : item,
+    );
   const difference = Object.entries(getPreparedHost(directory, live)).find(
-    (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),
+    (entry) => getJson(entry[1]) !== getJson(built && Reflect.get(built, entry[0])),
   );
   if (difference !== undefined) {
     throw new TlaError(

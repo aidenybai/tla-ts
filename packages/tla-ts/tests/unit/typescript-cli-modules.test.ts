@@ -970,6 +970,33 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it("prints Node's DEP0128 for each file of a run that requires a package whose main is missing", () => {
+    const directory = copyFixtures("passing");
+    mkdirSync(join(directory, "pkg"));
+    writeFileSync(join(directory, "package.json"), '{ "type": "commonjs" }\n');
+    writeFileSync(join(directory, "pkg", "package.json"), '{ "main": "missing.js" }\n');
+    writeFileSync(join(directory, "pkg", "index.js"), "module.exports = 1;\n");
+    const files = ["first.js", "second.js"];
+    for (const file of files) {
+      writeFileSync(join(directory, file), 'if (require("./pkg") !== 1) throw new Error("pkg");\n');
+    }
+    const getShown = (stderr: string) => stderr.replace(/^\(node:\d+\) /gm, "(node) ");
+    const node = files.map((file) => runNode(directory, file).stderr).join("");
+    expect(node).toContain("[DEP0128]");
+    expect(getShown(runCli(directory, files).stderr)).toBe(getShown(node));
+  });
+
+  it("prints Node's warning, with its hint, for each file of a run whose package.json names no type", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), "{}\n");
+    const files = ["first.js", "second.js"];
+    for (const file of files) writeFileSync(join(directory, file), "export {};\n");
+    const getShown = (stderr: string) => stderr.replace(/^\(node:\d+\) /gm, "(node) ");
+    expect(getShown(runCli(directory, files).stderr)).toBe(
+      getShown(files.map((file) => runNode(directory, file).stderr).join("")),
+    );
+  });
+
   it.each([
     ["main.mjs", { "package.json": "{}\n", "main.mjs": 'import "./dep.js";\n' }],
     ["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }],

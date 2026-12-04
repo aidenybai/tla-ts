@@ -59,6 +59,16 @@ describe("graphs", () => {
     expect(decoded[1].buffer).toBe(decoded[0].buffer);
   });
 
+  it("read back long typed arrays from raw bytes that start anywhere in a buffer", () => {
+    const long = Int32Array.from({ length: 5000 }, (_value, index) => index * 7919 - 2 ** 30);
+    const graph = [long, Uint8Array.from({ length: 1999 }, (_value, index) => index % 256)];
+    const encoded = encodeGraph(graph);
+    const raw = Buffer.from(String(encoded.bytes), "base64");
+    const held = new Uint8Array(raw.length + 1);
+    held.set(raw, 1);
+    expect(decodeGraph({ ...encoded, bytes: held.subarray(1) })).toStrictEqual(graph);
+  });
+
   it("read back a deferred value as its property is first read, sharing what the rest holds", () => {
     const shared = { line: 1 };
     const inner = { shared, list: [shared] };
@@ -77,6 +87,26 @@ describe("graphs", () => {
     expect(decoded.first.body).toBe(decoded.first.body);
     decoded.second.body = { shared, nested: { name: "d", body: [] } };
     expect(decoded.second.body.nested.name).toBe("d");
+  });
+
+  it("read an object that deferred values share only as the first of them is read", () => {
+    const shared = { kind: "Shared", low: 1, high: 2 };
+    const graph = { first: { body: [shared] }, second: { body: { shared } } };
+    const revived: object[] = [];
+    const decoded = decodeGraph(
+      JSON.parse(JSON.stringify(encodeGraph(graph, (_holder, key) => key === "body"))),
+      {
+        keys: ["kind", "low", "high"],
+        revive: (object) => {
+          revived.push(object);
+          return object;
+        },
+      },
+    );
+    expect(revived).toHaveLength(0);
+    deepStrictEqual(decoded, graph);
+    expect(revived).not.toHaveLength(0);
+    expect(decoded.first.body[0]).toBe(decoded.second.body.shared);
   });
 
   it("read back a module's locations, with the module's positions once", () => {

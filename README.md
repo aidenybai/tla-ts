@@ -286,7 +286,7 @@ pnpm --filter @tla-ts/conformance fetch-npm
 pnpm --filter @tla-ts/conformance conformance:npm
 ```
 
-Both commands accept `--package <name>`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
+Both commands accept `--package <name>`. `conformance:npm` checks up to 64 of a repository's files in one CLI run and reads each file's result from `-transcripts`. Install each upstream project's dependencies before checking it. Results in `packages/conformance/.results/npm` include failure notes and incomplete export coverage. Known gaps are in `packages/conformance/npm-notes.json`. Checks use finite input domains and report thrown exceptions.
 
 Rerun the benchmarks with `TLA2TOOLS_JAR` set to the path of `tla2tools.jar`:
 

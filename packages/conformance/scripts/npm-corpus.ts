@@ -1,4 +1,5 @@
 import { execFile, spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { TlaConfigError } from "../../tla-ts/src/errors";
@@ -131,69 +132,124 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
     .sort();
 };
 
-export const checkNpmFile = (directory: string, file: string) => {
-  if (/\.d\.[cm]?ts$/.test(file))
-    return Promise.resolve<FileResult>({
-      file,
-      kind: "incomplete",
-      exit: null,
-      signal: null,
-      stdout: "",
-      stderr: "",
-      note: "The npm corpus does not verify TypeScript declaration contracts.",
-    });
-  return new Promise<FileResult>((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      [
-        "--stack-size=8000",
-        join(import.meta.dirname, "../../tla-ts/dist/cli.js"),
-        "-strictThrows",
-        ...DETERMINISTIC_ARGUMENTS,
-        file,
-      ],
-      { cwd: directory, stdio: ["ignore", "pipe", "pipe"] },
-    );
-    const stdout: Buffer[] = [];
-    const stderr: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-    child.on("error", reject);
-    child.on("close", (exit, signal) => {
-      const text = Buffer.concat(stdout).toString();
-      const error = Buffer.concat(stderr).toString();
-      const lines = `${text}\n${error}`.split("\n");
-      const diagnostic =
-        lines.find((line) => /tla-ts can't|tla-ts checks \d+ of/.test(line)) ??
-        lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line));
-      resolve({
-        file,
-        kind:
-          exit === null
-            ? "crash"
-            : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
-              ? "incomplete"
-              : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
-                    error,
-                  ) ||
-                  /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
-                    error,
-                  )
-                ? "setup-failure"
-                : /tla-ts can't/.test(`${text}\n${error}`)
-                  ? "unsupported"
-                  : exit !== 0
-                    ? "failure"
-                    : "pass",
-        exit,
-        signal,
-        stdout: text,
-        stderr: error,
-        note:
-          signal !== null
-            ? `The checker exited on ${signal}.`
-            : (diagnostic ?? (exit === 0 ? undefined : `The checker exited with code ${exit}.`)),
-      });
-    });
-  });
+const DECLARATION_RESULT = {
+  kind: "incomplete",
+  exit: null,
+  signal: null,
+  stdout: "",
+  stderr: "",
+  note: "The npm corpus does not verify TypeScript declaration contracts.",
+} as const;
+
+const isDeclaration = (file: string) => /\.d\.[cm]?ts$/.test(file);
+
+const getFileResult = (
+  file: string,
+  exit: number | null,
+  signal: string | null,
+  text: string,
+  error: string,
+): FileResult => {
+  const lines = `${text}\n${error}`.split("\n");
+  const diagnostic =
+    lines.find((line) => /tla-ts can't|tla-ts checks \d+ of/.test(line)) ??
+    lines.find((line) => /^(?:Error\b|Tla\w*Error:)/.test(line));
+  return {
+    file,
+    kind:
+      exit === null
+        ? "crash"
+        : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
+          ? "incomplete"
+          : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
+                error,
+              ) ||
+              /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
+                error,
+              )
+            ? "setup-failure"
+            : /tla-ts can't/.test(`${text}\n${error}`)
+              ? "unsupported"
+              : exit !== 0
+                ? "failure"
+                : "pass",
+    exit,
+    signal,
+    stdout: text,
+    stderr: error,
+    note:
+      signal !== null
+        ? `The checker exited on ${signal}.`
+        : (diagnostic ?? (exit === 0 ? undefined : `The checker exited with code ${exit}.`)),
+  };
+};
+
+const runChecker = (directory: string, args: readonly string[]) =>
+  new Promise<{ exit: number | null; signal: string | null; stdout: string; stderr: string }>(
+    (resolve, reject) => {
+      const child = spawn(
+        process.execPath,
+        [
+          "--stack-size=8000",
+          join(import.meta.dirname, "../../tla-ts/dist/cli.js"),
+          "-strictThrows",
+          ...DETERMINISTIC_ARGUMENTS,
+          ...args,
+        ],
+        { cwd: directory, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      const stdout: Buffer[] = [];
+      const stderr: Buffer[] = [];
+      child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+      child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+      child.on("error", reject);
+      child.on("close", (exit, signal) =>
+        resolve({
+          exit,
+          signal,
+          stdout: Buffer.concat(stdout).toString(),
+          stderr: Buffer.concat(stderr).toString(),
+        }),
+      );
+    },
+  );
+
+export const checkNpmFile = async (directory: string, file: string): Promise<FileResult> => {
+  if (isDeclaration(file)) return { file, ...DECLARATION_RESULT };
+  const run = await runChecker(directory, [file]);
+  return getFileResult(file, run.exit, run.signal, run.stdout, run.stderr);
+};
+
+const isTranscript = (value: unknown): value is { stdout: string; stderr: string; exit: number } =>
+  typeof value === "object" &&
+  value !== null &&
+  "stdout" in value &&
+  typeof value.stdout === "string" &&
+  "stderr" in value &&
+  typeof value.stderr === "string" &&
+  "exit" in value &&
+  typeof value.exit === "number";
+
+export const checkNpmFiles = async (directory: string, files: readonly string[]) => {
+  const checked = files.filter((file) => !isDeclaration(file));
+  const transcripts = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-"));
+  try {
+    if (checked.length > 0) await runChecker(directory, [...checked, "-transcripts", transcripts]);
+    const results: FileResult[] = [];
+    for (const file of files) {
+      const path = join(transcripts, `${checked.indexOf(file)}.json`);
+      const transcript: unknown =
+        !isDeclaration(file) && fileSystem.existsSync(path)
+          ? JSON.parse(fileSystem.readFileSync(path, "utf8"))
+          : undefined;
+      results.push(
+        isTranscript(transcript)
+          ? getFileResult(file, transcript.exit, null, transcript.stdout, transcript.stderr)
+          : await checkNpmFile(directory, file),
+      );
+    }
+    return results;
+  } finally {
+    fileSystem.rmSync(transcripts, { recursive: true, force: true });
+  }
 };

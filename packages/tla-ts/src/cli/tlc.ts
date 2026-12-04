@@ -1,6 +1,7 @@
 import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { printNodeWarning } from "../typescript/node-warnings";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
 import { parseConfig } from "../config";
@@ -850,9 +851,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
             version,
           });
     return shareFiles(programPaths, async () => {
+      const transcripts = parsed.transcripts;
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
-        if (index > 0) console.log("");
+        if (index > 0 && transcripts === undefined) console.log("");
         const printer = createMessagePrinter({
           isTool: parsed.isTool,
           isWarningEnabled: parsed.isWarningEnabled,
@@ -865,10 +867,10 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
               ? undefined
               : (text) => fileSystem.appendFileSync(userFile, `${text}\n`),
         });
-        exitCodes.push(
-          await reportErrors(async () => {
+        const checkPath = () =>
+          reportErrors(async () => {
             const isTypeScript = isProgramPath(path);
-            if (paths.length > 1) {
+            if (paths.length > 1 && transcripts === undefined) {
               console.log(
                 isTypeScript
                   ? `Checking ${basename(path)}`
@@ -882,13 +884,19 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                     await import("./typescript")
                   ).compileTypeScriptFile(path, parsed.maxSetSize, parsed.isStrictThrows)))
                 : undefined;
+              if (compiled?.isAugmented === true && parsed.transcripts === undefined) {
+                console.log((await import("../typescript/spec/model")).getAugmentedNote(path));
+              }
               for (const note of compiled?.notes ?? []) console.log(note);
               if (compiled?.typelessWarning !== undefined) {
-                process.emitWarning(compiled.typelessWarning, {
-                  code: "MODULE_TYPELESS_PACKAGE_JSON",
-                });
-                // HACK: Node prints a warning on its next tick, before the program's own output.
-                await new Promise((onTick) => process.nextTick(onTick));
+                printNodeWarning(
+                  {
+                    type: "Warning",
+                    code: "MODULE_TYPELESS_PACKAGE_JSON",
+                    message: compiled.typelessWarning,
+                  },
+                  false,
+                );
               }
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
@@ -911,7 +919,11 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 ? new TlaStackLimitError(CHECK_STACK_MB)
                 : createStackOverflowError();
             }
-          }, printer),
+          }, printer);
+        exitCodes.push(
+          transcripts === undefined
+            ? await checkPath()
+            : await writeTranscript(join(transcripts, `${index}.json`), checkPath),
         );
       }
       return exitCodes;
@@ -920,6 +932,32 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const checked =
     group !== undefined && group.count > 1 ? await checkHeldBack(checkGroup) : await checkGroup();
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
+};
+
+const writeTranscript = async (path: string, checkPath: () => Promise<number>) => {
+  const writes = { stdout: process.stdout.write, stderr: process.stderr.write };
+  let stdout = "";
+  let stderr = "";
+  const getCapture =
+    (isError: boolean) =>
+    (chunk: string | Uint8Array, ...rest: unknown[]): boolean => {
+      const text = typeof chunk === "string" ? chunk : Buffer.from(chunk).toString();
+      if (isError) stderr += text;
+      else stdout += text;
+      const callback = rest.find((argument) => typeof argument === "function");
+      if (typeof callback === "function") callback();
+      return true;
+    };
+  process.stdout.write = getCapture(false);
+  process.stderr.write = getCapture(true);
+  try {
+    const exit = await checkPath();
+    fileSystem.writeFileSync(path, JSON.stringify({ stdout, stderr, exit }));
+    return exit;
+  } finally {
+    process.stdout.write = writes.stdout;
+    process.stderr.write = writes.stderr;
+  }
 };
 
 const createMissingFilePrinter174 = (

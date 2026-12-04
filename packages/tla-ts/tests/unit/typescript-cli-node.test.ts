@@ -27,6 +27,93 @@ const writeFacts = (file: string, getText: (check: string) => string, isWrong: b
 };
 
 describe("the CLI with TypeScript files", () => {
+  it("checks a module that a file imports after another file of its run read its types alone", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+    const files = {
+      "plain.ts": "export const isOn = (on: boolean) => on;\n",
+      "main.ts":
+        'import { negate } from "./lib.ts";\nif (negate(true)) throw new Error("negate");\n',
+      "global.ts":
+        'declare global {\n  interface Kinds {\n    g: true;\n  }\n}\nexport const isG = (kind: keyof Kinds) => kind === "g";\n',
+    };
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(directory, file), text);
+    writeFileSync(
+      join(directory, "lib.ts"),
+      "export const negate = (value: boolean): boolean => !value;\n",
+    );
+    expect(runNode(directory, "main.ts").status).toBe(0);
+    const result = runCli(directory, Object.keys(files));
+    expect([result.status, result.stderr]).toEqual([0, ""]);
+    expect(
+      result.stdout.match(/Model checking completed\. No error has been found\./g),
+    ).toHaveLength(3);
+  });
+
+  it("checks a file of its run as it checks it alone where another file's project fails to load", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "package.json"), '{"type":"module"}');
+    mkdirSync(join(directory, "broken"));
+    writeFileSync(
+      join(directory, "broken", "tsconfig.json"),
+      '{ "extends": "missing-base/tsconfig.json" }\n',
+    );
+    writeFileSync(join(directory, "broken", "main.ts"), "export {};\n");
+    writeFileSync(join(directory, "plain.ts"), "export {};\n");
+    const getShown = (result: ReturnType<typeof runCli>) =>
+      [result.status, result.stdout, result.stderr].map((part) =>
+        typeof part === "string"
+          ? part
+              .replace(/\[pid: \d+\]/g, "[pid]")
+              .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "DATE")
+              .replace(/Finished in \S+ at/g, "Finished in T at")
+          : part,
+      );
+    const alone = ["plain.ts", "broken/main.ts"].map((file) =>
+      getShown(runCli(directory, ["-seed", "1", "-fp", "0", file])),
+    );
+    expect(alone[1][2]).toContain("missing-base/tsconfig.json");
+    const run = getShown(
+      runCli(directory, ["-seed", "1", "-fp", "0", "plain.ts", "broken/main.ts"]),
+    );
+    expect(run[1]).toBe(`Checking plain.ts\n${alone[0][1]}\nChecking main.ts\n${alone[1][1]}`);
+    expect(run[2]).toBe(`${alone[0][2]}${alone[1][2]}`);
+  });
+
+  it("writes each file's transcript as a run of that file alone prints it", () => {
+    const directory = copyFixtures("passing");
+    const files = {
+      "pass.js": "export {};\n",
+      "throw.js": 'throw new RangeError("thrown");\n',
+      "equals.ts": 'import path = require("node:path");\nexport {};\n',
+      "a.ts":
+        'declare global {\n  interface Kinds {\n    a: true;\n  }\n}\nexport const isA = (kind: keyof Kinds) => kind === "a";\n',
+      "b.ts":
+        'declare global {\n  interface Kinds {\n    b: true;\n  }\n}\nexport const isB = (kind: keyof Kinds) => kind === "b";\n',
+    };
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(directory, file), text);
+    const names = Object.keys(files);
+    const transcripts = join(directory, "transcripts");
+    mkdirSync(transcripts);
+    const getShown = (text: string) =>
+      text
+        .replace(/\[pid: \d+\]/g, "[pid]")
+        .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "time")
+        .replace(/Finished in \S+ at/g, "Finished at");
+    const options = ["-seed", "1", "-fp", "0"];
+    const run = runCli(directory, [...names, ...options, "-transcripts", transcripts]);
+    expect([run.stdout, run.stderr]).toEqual(["", ""]);
+    for (const [index, name] of names.entries()) {
+      const alone = runCli(directory, [name, ...options]);
+      const transcript = JSON.parse(readFileSync(join(transcripts, `${index}.json`), "utf8"));
+      expect([getShown(transcript.stdout), transcript.stderr, transcript.exit]).toEqual([
+        getShown(alone.stdout),
+        alone.stderr,
+        alone.status,
+      ]);
+    }
+  });
+
   describe("parses a file of a long chain of JSDoc types as Node does", () => {
     const getScript = (expected: number) =>
       `${Array.from({ length: 3000 }, (_value, index) => `/** @typedef {Kind${index + 1} | ${index}} Kind${index} */`).join("\n")}\n/** @typedef {3000} Kind3000 */\n/** @type {Kind0} */\nconst kind = [0].length - 1;\nif (kind !== ${expected}) throw new RangeError("kind " + kind);\n`;

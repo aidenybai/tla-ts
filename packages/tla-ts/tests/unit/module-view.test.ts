@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { OperatorLevels } from "../../src/levels";
 import { tokenize } from "../../src/lexer";
-import { createModuleView } from "../../src/module-view";
+import { createModuleView, getViewTables } from "../../src/module-view";
 import { parseModuleTokens } from "../../src/parser";
 
 const TEXT = `---- MODULE Prepared ----
@@ -56,5 +56,23 @@ describe("make a view of a prepared module", () => {
     expect(() => createModuleView(getPrepared())(["Read", "LeftOut"])).toThrow(
       "a view read LeftOut's levels",
     );
+  });
+});
+
+describe("make a view of a prepared module that brings its texts", () => {
+  it("reads no unit's texts", () => {
+    const prepared = getPrepared();
+    const tables = getViewTables(prepared);
+    const view = createModuleView({
+      ...prepared,
+      texts: { parsed: ["Kept"], strings: [] },
+      viewTables: {
+        ...tables,
+        get unitTextsInOrder(): typeof tables.unitTextsInOrder {
+          throw new Error("a view read the texts of each unit");
+        },
+      },
+    })(["Read"]);
+    expect(view.texts).toEqual({ parsed: ["Kept"], strings: [] });
   });
 });

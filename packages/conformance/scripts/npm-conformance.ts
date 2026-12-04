@@ -2,9 +2,11 @@ import { join } from "node:path";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
 import { runPool, WORKERS } from "./hosts";
-import { checkNpmFile, getNpmFiles, getNpmRepositories } from "./npm-corpus";
+import { checkNpmFiles, getNpmFiles, getNpmRepositories } from "./npm-corpus";
 import { getNpmConformanceOptions } from "./npm-options";
 import { appendNpmResult, createNpmJournal, writeNpmReport } from "./npm-report";
+
+const BATCH_SIZE = 64;
 
 const runNpmConformance = async () => {
   const options = getNpmConformanceOptions(process.argv.slice(2));
@@ -45,8 +47,15 @@ const runNpmConformance = async () => {
   });
 
   const tasks = runs
-    .flatMap((run) => run.files.map((file, index) => ({ run, file, index })))
+    .flatMap((run) =>
+      Array.from({ length: Math.ceil(run.files.length / BATCH_SIZE) }, (_value, index) => ({
+        run,
+        files: run.files.slice(index * BATCH_SIZE, (index + 1) * BATCH_SIZE),
+        index,
+      })),
+    )
     .sort((left, right) => left.index - right.index);
+  const totalFiles = runs.reduce((total, run) => total + run.files.length, 0);
   const writeSummary = () =>
     fileSystem.writeFileSync(
       join(output, "summary.json"),
@@ -58,9 +67,9 @@ const runNpmConformance = async () => {
           completedRepositories: runs.filter(
             (run) => run.journal.entries.length === run.files.length,
           ).length,
-          totalFiles: tasks.length,
+          totalFiles,
           completedFiles,
-          isComplete: completedFiles === tasks.length,
+          isComplete: completedFiles === totalFiles,
           counts: Object.fromEntries(
             [...counts].sort((left, right) => left[0].localeCompare(right[0])),
           ),
@@ -70,23 +79,24 @@ const runNpmConformance = async () => {
       )}\n`,
     );
   writeSummary();
-  console.log(`Checking ${tasks.length} source/test files across ${runs.length} repositories`);
+  console.log(`Checking ${totalFiles} source/test files across ${runs.length} repositories`);
   await runPool(tasks, WORKERS, async (task) => {
     const run = task.run;
-    const result = await checkNpmFile(run.repository.directory, task.file);
-    appendNpmResult(run.journal, result);
-    completedFiles++;
-    counts.set(result.kind, (counts.get(result.kind) ?? 0) + 1);
-    if (result.kind !== "pass") failedFiles++;
-    console.log(
-      `[${completedFiles}/${tasks.length}] ${result.kind} ${run.repository.packages[0]}/${task.file}`,
-    );
+    for (const result of await checkNpmFiles(run.repository.directory, task.files)) {
+      appendNpmResult(run.journal, result);
+      completedFiles++;
+      counts.set(result.kind, (counts.get(result.kind) ?? 0) + 1);
+      if (result.kind !== "pass") failedFiles++;
+      console.log(
+        `[${completedFiles}/${totalFiles}] ${result.kind} ${run.repository.packages[0]}/${result.file}`,
+      );
+    }
     if (run.journal.entries.length === run.files.length) writeNpmReport(run.report, run.journal);
     writeSummary();
   });
 
   console.log(
-    `${tasks.length - failedFiles}/${tasks.length} files passed across ${repositories.length} repositories`,
+    `${totalFiles - failedFiles}/${totalFiles} files passed across ${repositories.length} repositories`,
   );
   process.exitCode = failedFiles === 0 ? 0 : 1;
 };
