@@ -134,5 +134,13 @@
     "kind": "fixed",
     "note": "_freeGlobal.js reads Node's global, which the model gave as an object that stops on use, so every lodash module that requires _root.js stopped with tla-ts can't run the host's global. Node's global is a writable, enumerable, configurable data property of globalThis that holds globalThis itself. The model now gives the realm's global object there.",
     "source": "https://github.com/lodash/lodash/blob/4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86/_freeGlobal.js"
+  },
+  {
+    "package": "lodash",
+    "commit": "4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86",
+    "file": "chunk.js",
+    "kind": "incomplete",
+    "note": "Each lodash module declares one function and exports it with module.exports = name. The checker ran such a file as a script and passed it without calling the export. It now calls a function that module.exports or export default names, as it calls a named export. chunk's parameter array is an object with methods, whose values the checker can't list, so the file reports that it checks no export.",
+    "source": "https://github.com/lodash/lodash/blob/4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86/chunk.js"
   }
 ]

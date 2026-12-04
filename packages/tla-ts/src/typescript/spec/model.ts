@@ -7,6 +7,7 @@ import {
   findUnnamedCommonJsExport,
   getCommonJsExports,
   getCommonJsFunctions,
+  getDefaultFunctionName,
   isCast,
 } from "../context";
 import { getCompiledText, parseFile, type Library } from "../program";
@@ -578,8 +579,9 @@ export const planModel = (
       hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
+  const defaultName = getDefaultFunctionName(file);
   const isCommonJs =
-    (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
+    (commonJsExports.size > 0 || commonJsFunctions.length > 0 || defaultName !== undefined) &&
     getModuleFormat(fileName, text, system) === "commonjs";
   const unnamed =
     getModuleFormat(fileName, text, system) === "commonjs"
@@ -631,6 +633,7 @@ export const planModel = (
           ? getFunction(node.expression)
           : undefined;
   const listed = new Set([
+    ...(defaultName === undefined ? [] : [defaultName.text]),
     ...commonJsExports.values(),
     ...file.statements.flatMap((statement) =>
       ts.isExportDeclaration(statement) &&
@@ -718,8 +721,8 @@ export const planModel = (
     commonJsFunctions.find(
       (commonJsFunction) =>
         !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
-    )?.name ??
-    "";
+    )?.name;
+  const commonJsValue = `Val(Get(s, s.required[1].module, Str(${getUnits("exports")})))`;
   for (const name of today.properties) {
     const found = commonJsFunctions.find(
       (commonJsFunction) => commonJsFunction.name === (bindings.get(name) ?? name),
@@ -2094,7 +2097,7 @@ export const planModel = (
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, ${innerFile}>>]).env)`
         : isCommonJs
-          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
+          ? `ModelContext(s) ==\n  LET f == ${commonJsExported === undefined ? commonJsValue : `Val(Get(s, ${commonJsValue}, Str(${getUnits(commonJsExported)})))`} IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports${commonJsExported === undefined ? "" : `.${commonJsExported}`} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       MODEL_DEFINITIONS,
       `ModelLoad(s) == ${start}`,

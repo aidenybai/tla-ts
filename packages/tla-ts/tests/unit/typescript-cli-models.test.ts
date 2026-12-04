@@ -72,6 +72,39 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each([
+    [
+      "module.exports",
+      "model.cjs",
+      "/** @param {0 | 1} value */\nfunction step(value) { BODY }\nmodule.exports = step;\n",
+    ],
+    ["export default", "model.ts", "function step(value: 0 | 1) { BODY }\nexport default step;\n"],
+  ])("checks a function that %s names", (_value, file, declaration) => {
+    it.each([1, 2])("agrees with Node for a count bounded by %s", (most) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, file),
+        `let count = 0;\n${declaration.replace("BODY", `count = Math.min(count + value, 2); if (count > ${most}) throw new Error("count");`)}`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, file)).href)}); console.log(JSON.stringify([1, 1, 1].map((value) => { try { return model.default(value) ?? null; } catch (error) { return error.message; } })));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(most === 1 ? '[null,"count","count"]' : "[null,null,null]");
+      const result = runCli(directory, ["-strictThrows", file]);
+      expect(result.status).toBe(most === 1 ? 14 : 0);
+      expect(result.stdout).toContain(
+        most === 1 ? 'the second argument was:\n"count"' : "3 distinct states found",
+      );
+    });
+  });
+
   it.each([1, 2])(
     "explores the states an anonymous default export changes, bounded by %s",
     (most) => {

@@ -9,6 +9,7 @@ import {
   type FunctionNode,
   getCommonJsExports,
   getCommonJsFunctions,
+  getDefaultFunctionName,
   getFunction,
   hasExports,
   isCast,
@@ -622,7 +623,10 @@ export const frameModel = (
   };
   const helpers = declarations.filter((declared) => !isLet(declared));
   const commonJsLocals = new Set(getCommonJsExports(sourceFile).values());
+  const defaultName = getDefaultFunctionName(sourceFile);
+  const defaultSymbol = defaultName === undefined ? undefined : getSymbol(defaultName);
   const listed = new Set([
+    ...(defaultSymbol === undefined ? [] : [defaultSymbol]),
     ...declarations.flatMap((declared) => {
       const symbol = getSymbol(declared.identifier);
       return commonJsLocals.has(declared.name) && symbol !== undefined ? [symbol] : [];
