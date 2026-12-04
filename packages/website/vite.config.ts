@@ -416,9 +416,15 @@ const EMPTY_ROOT = '<div id="root"></div>';
 const STYLESHEET = /<link rel="stylesheet"[^>]*href="\/([^"]+\.css)"[^>]*>/;
 const PRELOADED_FONTS = ["allo.woff2", "open-mono.woff2"];
 
+const VERSION_FILE = "version.txt";
+
+const getVersion = () =>
+  `${JSON.parse(readFileSync(new URL("../tla-ts/package.json", import.meta.url), "utf8")).version}\n`;
+
 const pages = (): Plugin => ({
   name: "pages",
   generateBundle() {
+    this.emitFile({ type: "asset", fileName: VERSION_FILE, source: getVersion() });
     this.emitFile({
       type: "asset",
       fileName: "sitemap.xml",
@@ -426,6 +432,10 @@ const pages = (): Plugin => ({
     });
   },
   configureServer(server) {
+    server.middlewares.use("/version", (_request, response) => {
+      response.setHeader("Content-Type", "text/plain; charset=utf-8");
+      response.end(getVersion());
+    });
     server.middlewares.use((request, _response, next) => {
       const route = request.url?.replace(/\/$/, "");
       if (route !== undefined && ROUTES.includes(route)) request.url = `${route}.html`;
