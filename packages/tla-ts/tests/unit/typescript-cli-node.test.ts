@@ -807,6 +807,25 @@ describe("the CLI with TypeScript files", () => {
       );
     });
 
+    it("imports node:v8 and node:diagnostics_channel, and stops at their use", () => {
+      const getModules = (check: string) =>
+        `import v8 from "node:v8";\nimport { channel } from "node:diagnostics_channel";\nconst facts = [typeof v8.getHeapStatistics, typeof channel].join();\n${check}\n`;
+      const directory = writeFacts("v8.mjs", getModules, false);
+      expect(runNode(directory, "v8.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["v8.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("v8.mjs", getModules, true);
+      expect(getExit(runCli(wrong, ["v8.mjs"]))).toEqual(getExit(runNode(wrong, "v8.mjs")));
+      writeFileSync(
+        join(directory, "heap.mjs"),
+        'import v8 from "node:v8";\nconsole.log(v8.getHeapStatistics().total_heap_size > 0);\n',
+      );
+      const result = runCli(directory, ["heap.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
+      );
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

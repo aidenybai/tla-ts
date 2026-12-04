@@ -657,6 +657,7 @@ const getPublicSource = (id: string) => (system: ProgramSystem) => {
 export const LIBRARIES = new Map<string, (system: ProgramSystem) => NodeFacade | undefined>([
   ...HOST_MODULES.map((name) => [name, getHostFacade(name)] as const),
   ...[...PUBLIC_SOURCES].map((id) => [`node:${id}`, getPublicSource(id)] as const),
+  ...["node:v8", "node:diagnostics_channel"].map((name) => [name, getHostFacade(name)] as const),
 ]);
 
 const getLibrary = (name: string) =>
