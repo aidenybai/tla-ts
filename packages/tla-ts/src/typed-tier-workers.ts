@@ -23,7 +23,7 @@ export interface TypedWorkers {
   isReady: () => boolean;
   send: (worker: number, chunk: TypedChunk) => void;
   getPending: (worker: number) => number;
-  receive: (first: number, onWait: () => void) => TypedChunkResult;
+  receive: (first: number, onWait: () => boolean) => TypedChunkResult;
   stop: () => void;
 }
 
@@ -93,8 +93,7 @@ export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
           results.delete(first);
           return result;
         }
-        onWait();
-        Atomics.wait(control, 0, seen);
+        if (!onWait()) Atomics.wait(control, 0, seen);
       }
     },
     stop: () => {

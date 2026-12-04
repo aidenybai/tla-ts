@@ -9175,7 +9175,7 @@ export const runTypedSearch = (
   );
   const workers =
     check.workers > 1 && check.liveness === undefined
-      ? createTypedWorkers(check.workers)
+      ? createTypedWorkers(check.workers - 1)
       : undefined;
   try {
     const result = runPasses(environment, (plains) => search(environment, check, plains, workers));
@@ -9257,11 +9257,33 @@ const CHUNK_STATES = 512;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
+interface ChunkFingerprinter {
+  fingerprint: (state: Plain[]) => void;
+  words: Int32Array;
+}
+
 export const createChunkExpander = (worker: TypedWorkerProgram) => {
   const level = { value: 1 };
   const compiled: CompiledSpec = runSource(worker.code, level);
   const words = new Int32Array(2);
-  const fingerprint = worker.fingerprinter && runFingerprinter(worker.fingerprinter, [], words);
+  return getChunkExpander(
+    compiled,
+    level,
+    worker.fingerprinter && {
+      fingerprint: runFingerprinter(worker.fingerprinter, [], words),
+      words,
+    },
+    worker,
+  );
+};
+
+const getChunkExpander = (
+  compiled: CompiledSpec,
+  level: { value: number },
+  fingerprinter: ChunkFingerprinter | undefined,
+  worker: Pick<TypedWorkerProgram, "isEncoded" | "isImaged" | "isDeadlockChecked">,
+) => {
+  const words = fingerprinter?.words ?? new Int32Array(2);
   const scratch = createArena();
   const hash = new Int32Array(2);
   const records: Words = { data: new Int32Array(1 << 12), size: 0 };
@@ -9327,7 +9349,7 @@ export const createChunkExpander = (worker: TypedWorkerProgram) => {
     try {
       for (let offset = 0; offset < chunk.count && !isFailed; offset++) {
         const state = compiled.decode(cursor);
-        if (fingerprint) fingerprint(worker.isImaged ? compiled.represent(state) : state);
+        fingerprinter?.fingerprint(worker.isImaged ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
         parent = state;
         holdsActionProperties = compiled.actionProperties?.(state);
@@ -9765,10 +9787,58 @@ const search = (
     const levelStarts =
       first < level.end && level.end < statistics.distinct ? [first, level.end] : [first];
     const chunks = new Map<number, number>();
+    const expanded = new Map<number, TypedChunkResult>();
+    const expandChunk = getChunkExpander(
+      compiled,
+      program.level,
+      workerFingerprinter && stateFingerprinter,
+      { isEncoded, isImaged, isDeadlockChecked: check.isDeadlockChecked },
+    );
     let base = first;
     let dispatched = first;
     let dispatchLevel = 0;
     let recycled = reader.page;
+    const takeChunk = (isForced: boolean): TypedChunk | undefined => {
+      while (
+        dispatchLevel + 1 < levelStarts.length &&
+        levelStarts[dispatchLevel + 1] <= dispatched
+      ) {
+        dispatchLevel++;
+      }
+      const levelEnd =
+        dispatchLevel + 1 < levelStarts.length
+          ? levelStarts[dispatchLevel + 1]
+          : statistics.distinct;
+      const size = isForced
+        ? Math.min(CHUNK_STATES, Math.ceil((levelEnd - dispatched) / (active.count + 1)))
+        : CHUNK_STATES;
+      const chunkPage = pageIndexes.data[dispatched - base];
+      let end = dispatched + 1;
+      while (
+        end < levelEnd &&
+        end - dispatched < size &&
+        pageIndexes.data[end - base] === chunkPage
+      ) {
+        end++;
+      }
+      if (!isForced && end - dispatched < size && end === statistics.distinct) return undefined;
+      const byteEnd =
+        end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
+          ? starts.data[end - base]
+          : chunkPage === keys.pages.length - 1
+            ? keys.size
+            : keys.ends[chunkPage];
+      const chunk: TypedChunk = {
+        kind: "chunk",
+        first: dispatched,
+        count: end - dispatched,
+        depth: startDepth + dispatchLevel,
+        bytes: keys.pages[chunkPage].slice(starts.data[dispatched - base], byteEnd),
+      };
+      chunks.set(dispatched, end);
+      dispatched = end;
+      return chunk;
+    };
     const dispatch = (isForced: boolean) => {
       while (dispatched < statistics.distinct && chunks.size < MAXIMUM_UNMERGED_CHUNKS) {
         let worker = 0;
@@ -9776,52 +9846,32 @@ const search = (
           if (active.getPending(other) < active.getPending(worker)) worker = other;
         }
         if (active.getPending(worker) >= MAXIMUM_PENDING_CHUNKS) return;
-        while (
-          dispatchLevel + 1 < levelStarts.length &&
-          levelStarts[dispatchLevel + 1] <= dispatched
-        ) {
-          dispatchLevel++;
-        }
-        const levelEnd =
-          dispatchLevel + 1 < levelStarts.length
-            ? levelStarts[dispatchLevel + 1]
-            : statistics.distinct;
-        const size = isForced
-          ? Math.min(CHUNK_STATES, Math.ceil((levelEnd - dispatched) / active.count))
-          : CHUNK_STATES;
-        const chunkPage = pageIndexes.data[dispatched - base];
-        let end = dispatched + 1;
-        while (
-          end < levelEnd &&
-          end - dispatched < size &&
-          pageIndexes.data[end - base] === chunkPage
-        ) {
-          end++;
-        }
-        if (!isForced && end - dispatched < size && end === statistics.distinct) return;
-        const byteEnd =
-          end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
-            ? starts.data[end - base]
-            : chunkPage === keys.pages.length - 1
-              ? keys.size
-              : keys.ends[chunkPage];
-        active.send(worker, {
-          kind: "chunk",
-          first: dispatched,
-          count: end - dispatched,
-          depth: startDepth + dispatchLevel,
-          bytes: keys.pages[chunkPage].slice(starts.data[dispatched - base], byteEnd),
-        });
-        chunks.set(dispatched, end);
-        dispatched = end;
+        const chunk = takeChunk(isForced);
+        if (chunk === undefined) return;
+        active.send(worker, chunk);
       }
+    };
+    const expandWhileWaiting = () => {
+      dispatch(false);
+      if (
+        expanded.size >= MAXIMUM_PENDING_CHUNKS ||
+        dispatched === statistics.distinct ||
+        chunks.size >= MAXIMUM_UNMERGED_CHUNKS
+      ) {
+        return false;
+      }
+      const chunk = takeChunk(false);
+      if (chunk === undefined) return false;
+      expanded.set(chunk.first, expandChunk(chunk));
+      return true;
     };
     let merged = first;
     while (merged < statistics.distinct) {
       dispatch(merged === dispatched);
       const chunkEnd = chunks.get(merged);
       if (chunkEnd === undefined) break;
-      const result = active.receive(merged, () => dispatch(false));
+      const result = expanded.get(merged) ?? active.receive(merged, expandWhileWaiting);
+      expanded.delete(merged);
       chunks.delete(merged);
       if (result.isFailed) break;
       const records = result.records;
@@ -9952,7 +10002,7 @@ const search = (
         Math.max(statistics.distinct - index - 2, 0),
         statistics.depth,
       );
-      if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * pool.count) {
+      if (pool && statistics.distinct - index - 1 >= CHUNK_STATES * check.workers) {
         if (!isPoolLoaded) {
           pool.load({
             code: compiled.code,
