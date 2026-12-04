@@ -603,6 +603,36 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own constants module, whose crypto part depends on whether crypto loaded first", () => {
+    describe.each([
+      [
+        "an ES module's import",
+        "constants.mjs",
+        (check: string) =>
+          `import constants from "node:constants";\nconst facts = [Object.keys(constants).length, constants.O_RDONLY, constants.SIGINT, constants.RTLD_LAZY, Object.isFrozen(constants), constants.defaultCipherList].join();\n${check}\n`,
+      ],
+      [
+        "a CommonJS module's require after crypto's",
+        "constants.cjs",
+        (check: string) =>
+          `const crypto = require("crypto");\nconst constants = require("constants");\nconst facts = [Object.keys(constants).length, typeof constants.defaultCipherList, typeof crypto].join();\n${check}\n`,
+      ],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];

@@ -397,8 +397,28 @@ const getNullPrototypeText = (value: unknown): string =>
 
 const getHostOs = (): object => Object(process.getBuiltinModule("node:os"));
 
-const getConstantsBinding = () =>
-  `module.exports = { os: ${getNullPrototypeText(Reflect.get(getHostOs(), "constants"))} };\n`;
+const getConstantsBinding = () => {
+  const getConstants = (name: string): object =>
+    Object(Reflect.get(Object(process.getBuiltinModule(name)), "constants"));
+  const crypto = getConstants("node:crypto");
+  const cryptoData = Object.fromEntries(
+    Object.keys(crypto)
+      .filter((key) => key !== "defaultCipherList")
+      .map((key) => [key, Reflect.get(crypto, key)]),
+  );
+  return `const crypto = ${getNullPrototypeText(cryptoData)};
+module.exports = {
+  os: ${getNullPrototypeText(getConstants("node:os"))},
+  fs: ${getNullPrototypeText(getConstants("node:fs"))},
+  get crypto() {
+    if (process.getBuiltinModule("tla-ts:loaded", "crypto") && !Object.hasOwn(crypto, "defaultCipherList")) {
+      Reflect.defineProperty(crypto, "defaultCipherList", { value: ${JSON.stringify(Reflect.get(crypto, "defaultCipherList"))}, writable: true, enumerable: true, configurable: true });
+    }
+    return crypto;
+  },
+};
+`;
+};
 
 const OS_VARYING = new Map([
   ["getCPUs", "os.cpus"],
@@ -503,6 +523,7 @@ const PUBLIC_SOURCES = new Set([
   "os",
   "assert",
   "assert/strict",
+  "constants",
 ]);
 
 const INTERNAL = "node:tla-ts/";

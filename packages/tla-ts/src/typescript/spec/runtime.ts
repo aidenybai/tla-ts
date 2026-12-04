@@ -1573,6 +1573,9 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:type") THEN Ok(list.s, IntV(TypeCode(list.s, Arg(Val(list), 2))))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:captureStackTrace") THEN CaptureStackTo(list.s, Arg(Val(list), 2), Arg(Val(list), 3))
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:loaded")
+         THEN Ok(list.s, Bool(\\/ HostBuiltinFile(Arg(Val(list), 2)) # 0 /\\ HostBuiltinFile(Arg(Val(list), 2)) \\in DOMAIN list.s.required
+                              \\/ Arg(Val(list), 2) = SV("crypto") /\\ -2 \\in DOMAIN list.s.required))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF HostBuiltinFile(Arg(Val(list), 1)) # 0 THEN RequireFile(list.s, HostBuiltinFile(Arg(Val(list), 1)), 0)
