@@ -27,6 +27,7 @@ import {
 import { KEY_SEPARATOR } from "../resolve";
 import type { CheckBase } from "../search";
 import type { TlcVersion } from "../tlc/version";
+import { getClockRuns } from "../typescript/spec/clock";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
 import { getPatchedUnits } from "../typescript/spec/units";
@@ -300,9 +301,10 @@ NodeUncaughtText(r) ==
             ${getTlaString(`${UNHANDLED_REJECTION_LOCATION}\n\n${UNHANDLED_REJECTION_PREFIX}"`)} \\o text \\o ${getTlaString(`"${UNHANDLED_REJECTION_SUFFIX}`)}
        [] where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> "\\n" \\o ThrowSiteLocation(where.site) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
        [] OTHER -> ${stop}
+${getClockRuns("ApplyTo(RunProgram, t)")}
 Init ==
-  LET r == ApplyTo(RunProgram, InitialState) IN
-  /\\ IF r.c.type = "throw" THEN Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
+  /\\ \\A r \\in ClockRuns(<<>>, InitialState) :
+       IF r.c.type = "throw" THEN ClockTrace(r.s) /\\ Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
   /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
 };

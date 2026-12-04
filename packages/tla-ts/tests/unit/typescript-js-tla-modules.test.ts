@@ -1013,12 +1013,17 @@ describe("reads the clock that a program gives in place of the host's", () => {
   });
 
   it.each([
-    "const host = performance; globalThis.performance = { now: () => 0 }; host.now() > 0;",
-    "Date.now = () => 0; new Date().getTime() > 0;",
-  ])("stops where %s reads the host's clock", async (code) => {
-    expect((await checkModules({ "main.js": code })).message).toContain(
-      "tla-ts can't read the host's clock",
-    );
+    'const host = performance; globalThis.performance = { now: () => -1 }; if (host.now() < 0) throw new Error("before");',
+    'Date.now = () => 0; const time = new Date().getTime(); if (time + 1 === time) throw new Error("same");',
+  ])("runs %s, which reads the host's clock", async (code) => {
+    expect((await checkModules({ "main.js": code })).message).toBeUndefined();
+  });
+
+  it.each([
+    'const host = performance; globalThis.performance = { now: () => -1 }; if (host.now() >= 0) throw new Error("after");',
+    'Date.now = () => 0; if (new Date().getTime() !== 0) throw new Error("nonzero");',
+  ])("rejects %s, which reads the host's clock", async (code) => {
+    expect((await checkModules({ "main.js": code })).message).toContain(THREW);
   });
 
   it.each(["performance.mark", "performance.timeOrigin = 0", "Object.create(performance).now = 0"])(

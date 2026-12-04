@@ -451,7 +451,8 @@ for (const step of ${JSON.stringify(steps)}) {
     }
   });
 
-  const CLOCK = "tla-ts can't read the host's clock, whose time each run reads anew";
+  const CLOCK =
+    "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way";
 
   const TALLY: ComponentStep[] = [
     { kind: "mount", name: "Tally" },
