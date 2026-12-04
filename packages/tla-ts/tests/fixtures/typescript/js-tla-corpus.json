@@ -22995,7 +22995,7 @@
         },
         {
           "name": "inlines a helper that changes state",
-          "source": "\n      /** @noDeadlock */\n      let count = 0;\n      const bump = () => {\n        count++;\n      };\n      export const step = () => {\n        if (count >= 4) return;\n        bump();\n        bump();\n      };\n      export const isEven = () => count % 2 === 0;\n    ",
+          "source": "\n      export const stop = () => process.exit();\n      let count = 0;\n      const bump = () => {\n        count++;\n      };\n      export const step = () => {\n        if (count >= 4) return;\n        bump();\n        bump();\n      };\n      export const isEven = () => count % 2 === 0;\n    ",
           "status": "success",
           "distinct": 3,
           "generated": 3
@@ -23054,7 +23054,7 @@
     },
     {
       "name": "bounds",
-      "source": "\n      let total = 0;\n      export const add = (amount: number) => {\n        if (total !== 0) return;\n        total = amount;\n      };\n      /** @noDeadlock */\n      export const isAboveMinimum = () => total > -3;\n    ",
+      "source": "\n      let total = 0;\n      export const add = (amount: number) => {\n        if (total !== 0) return;\n        total = amount;\n      };\n      export const stop = () => process.exit();\n      export const isAboveMinimum = () => total > -3;\n    ",
       "runs": [
         {
           "name": "chooses a number from -3 to 3",
@@ -23063,14 +23063,14 @@
         },
         {
           "name": "chooses a string from three",
-          "source": "\n      let names = new Set<string>();\n      export const add = (name: string) => {\n        names.add(name);\n      };\n      /** @noDeadlock */\n      export const isSmall = () => names.size < 3;\n    ",
+          "source": "\n      let names = new Set<string>();\n      export const add = (name: string) => {\n        names.add(name);\n      };\n      export const stop = () => process.exit();\n      export const isSmall = () => names.size < 3;\n    ",
           "status": "invariant-violation",
           "distinct": 11,
           "correction": "Today's compiler found 8 distinct states, as it kept a Set without its insertion order; a search of the module in Node finds 11, as JS.tla does."
         },
         {
           "name": "starts an array at every length up to 3",
-          "source": "\n      let bits!: (0 | 1)[];\n      /** @noDeadlock */\n      export const isShort = () => bits.length <= 3;\n    ",
+          "source": "\n      let bits!: (0 | 1)[];\n      export const stop = () => process.exit();\n      export const isShort = () => bits.length <= 3;\n    ",
           "status": "success",
           "distinct": 15,
           "generated": 15
@@ -23129,14 +23129,14 @@
         },
         {
           "name": "chooses any value of the call's type in an action",
-          "source": "\n      let roll = 0;\n      export const reroll = () => {\n        if (roll !== 0) return;\n        roll = Math.random();\n      };\n      /** @noDeadlock */\n      export const isAboveMinimum = () => roll > -3;\n    ",
+          "source": "\n      let roll = 0;\n      export const reroll = () => {\n        if (roll !== 0) return;\n        roll = Math.random();\n      };\n      export const stop = () => process.exit();\n      export const isAboveMinimum = () => roll > -3;\n    ",
           "status": "invariant-violation",
           "trace": [{ "roll": "0" }, { "roll": "-3" }],
           "stop": "tla-ts can't keep a value made from Math.random in a model's lowered state yet"
         },
         {
           "name": "chooses any value of a method call on a value it can't compile",
-          "source": "\n      let time = 0;\n      export const tick = () => {\n        if (time !== 0) return;\n        time = new Date().getTime();\n      };\n      /** @noDeadlock */\n      export const isAboveMinimum = () => time > -3;\n    ",
+          "source": "\n      let time = 0;\n      export const tick = () => {\n        if (time !== 0) return;\n        time = new Date().getTime();\n      };\n      export const stop = () => process.exit();\n      export const isAboveMinimum = () => time > -3;\n    ",
           "status": "invariant-violation",
           "stop": "tla-ts can't read the host's clock, whose time each run reads anew"
         }
@@ -23193,7 +23193,7 @@
     },
     {
       "name": "tags",
-      "source": "\n    /** @noDeadlock */\n    let count = 0;\n    /** @fair */\n    export const tick = () => {\n      if (count >= 3) return;\n      count++;\n    };\n    /** @eventually */\n    export const reachesThree = () => count === 3;\n  ",
+      "source": "\n    export const stop = () => process.exit();\n    let count = 0;\n    /** @fair */\n    export const tick = () => {\n      if (count >= 3) return;\n      count++;\n    };\n    /** @eventually */\n    export const reachesThree = () => count === 3;\n  ",
       "runs": [
         { "name": "checks eventually with weak fairness (1)", "status": "success" },
         {
@@ -23225,7 +23225,7 @@
         },
         {
           "name": "reads the description after a @leadsTo target",
-          "source": "\n      /** @noDeadlock */\n      let count: 0 | 1 | 2 = 0;\n      /** @fair */\n      export const increment = () => {\n        if (count === 2) return;\n        count = count === 0 ? 1 : 2;\n      };\n      const isDone = () => count === 2;\n      /**\n       * @leadsTo isDone\n       * Counting always reaches two.\n       */\n      export const isCounting = () => count < 2;\n    ",
+          "source": "\n      export const stop = () => process.exit();\n      let count: 0 | 1 | 2 = 0;\n      /** @fair */\n      export const increment = () => {\n        if (count === 2) return;\n        count = count === 0 ? 1 : 2;\n      };\n      const isDone = () => count === 2;\n      /**\n       * @leadsTo isDone\n       * Counting always reaches two.\n       */\n      export const isCounting = () => count < 2;\n    ",
           "status": "success"
         },
         {

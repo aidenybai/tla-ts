@@ -15,6 +15,7 @@ import {
   isPlain,
   skipCasts,
 } from "../context";
+import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
 import { createProgram, type Library } from "../program";
 import { getHostSystem } from "../system";
@@ -121,10 +122,8 @@ const PREDICATE_TAGS = new Map([
 const VALUE_TAGS = new Set([
   ...TEMPORAL_TAGS.keys(),
   ...PREDICATE_TAGS.keys(),
-  "initially",
   "always",
   "leadsTo",
-  "terminating",
 ]);
 
 const REMOVED_TAGS = new Map([
@@ -133,9 +132,13 @@ const REMOVED_TAGS = new Map([
     "Remove @initially: call process.exit() at the top level where the model may not start",
   ],
   ["terminating", "Remove @terminating: call process.exit() in an action where the model may stop"],
+  [
+    "noDeadlock",
+    "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
+  ],
 ]);
 
-const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "noDeadlock"]);
+const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair"]);
 
 const MUTATING_METHODS = new Set([
   "push",
@@ -243,6 +246,8 @@ const getTags = (node: ts.Node) =>
   new Map(
     ts.getJSDocTags(node).flatMap((tag): [string, string][] => {
       const name = tag.tagName.text;
+      const removal = REMOVED_TAGS.get(name);
+      if (removal !== undefined) throw new TlaTypeScriptError(removal, tag);
       if (!KNOWN_TAGS.has(name)) {
         if ([...KNOWN_TAGS].some((known) => isOneTypoApart(name, known))) {
           throw new TlaTypeScriptError(`Unknown tag: @${name}`, tag);
@@ -1920,7 +1925,19 @@ export const frameModel = (
     taken.some((entry) => !entry.startsWith("arrays up to length"));
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
+  const isExiting = !isProcessDeclared(sourceFile);
+  const exits = exported.filter((definition) => {
+    const body = definition.body;
+    return (
+      isExiting &&
+      definition.node.parameters.length === 0 &&
+      (ts.isBlock(body)
+        ? body.statements.length === 1 && isProcessExit(body.statements[0])
+        : isProcessExit(body))
+    );
+  });
   const called = exported.filter((definition) => {
+    if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
     const fitting = RUNGS.find((candidate) => {
       rung = candidate;
@@ -2084,8 +2101,6 @@ export const frameModel = (
   };
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
-    const removal = REMOVED_TAGS.get(tag);
-    if (removal !== undefined) throw new TlaTypeScriptError(removal, node);
     const hasPreviousState = tag === "always" || tag === "actionConstraint";
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
@@ -2224,9 +2239,7 @@ export const frameModel = (
         ? []
         : [entry[0], ...entry[1].map((name) => `  ${name}`)],
     ),
-    ...([...tags.values()].some((statementTags) => statementTags.has("noDeadlock"))
-      ? ["CHECK_DEADLOCK FALSE"]
-      : []),
+    ...(exits.length > 0 ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
   return {
     isScript: called.length === 0,
@@ -2293,6 +2306,7 @@ const findAsymmetry = (
   shouldCheckTypes: boolean,
 ) => {
   const named = new Set(types.flatMap((type) => type.values));
+  const isExiting = !isProcessDeclared(sourceFile);
   const isWide = (type: ts.Type) =>
     (type.isUnion() ? type.types : [type]).some(
       (inner) =>
@@ -2399,7 +2413,8 @@ const findAsymmetry = (
       ts.isTypeNode(node) ||
       ts.isTypeAliasDeclaration(node) ||
       ts.isInterfaceDeclaration(node) ||
-      (ts.isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node))
+      (ts.isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node)) ||
+      (isExiting && isProcessExit(node))
     ) {
       return undefined;
     }

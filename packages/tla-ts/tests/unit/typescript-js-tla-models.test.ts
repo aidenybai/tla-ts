@@ -1449,7 +1449,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("drops what a step leaves behind and numbers the rest as the heap's graph does", () => {
     const getSource = (bound: number) => `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let items: number[] = [];
       let steps = 0;
       export const add = (item: 1 | 2) => {
@@ -1482,7 +1482,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("tells no array that a step emptied from one never filled", () => {
     const getSource = (pops: string) => `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let q: number[] = [];
       export const push = () => {
         if (q.length > 0) return;
@@ -1635,7 +1635,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("computes a model's initial states once, as a constant", () => {
     const source = `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let count!: 0 | 1 | 2;
       if (count > 1) process.exit();
       export const step = () => {
@@ -2442,7 +2442,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let x: 0 | 1 = 0;
       let y: 0 | 1 = 0;
       ${tag}
@@ -2692,7 +2692,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       const source = `
         type Client = "c1" | "c2";
         type Resource = "r1" | "r2";
-        /** @noDeadlock */
+        export const stop = () => process.exit();
         let held: Resource | undefined = undefined;
         let by: Client | undefined = undefined;
         export const take = (client: Client, resource: Resource) => {
@@ -2716,7 +2716,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       async (_value, type, condition) => {
         const source = `
           type Name = ${type};
-          /** @noDeadlock */
+          export const stop = () => process.exit();
           let first: Name | undefined = undefined;
           export const pick = (name: Name) => {
             if (first !== undefined) return;
@@ -2731,7 +2731,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     it("checks every state of a model with a temporal property, which TLC can't reduce", async () => {
       const source = `
         type Name = "a" | "b";
-        /** @noDeadlock */
+        export const stop = () => process.exit();
         let first: Name | undefined = undefined;
         /** @fair */
         export const pick = (name: Name) => {
@@ -2857,7 +2857,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
 
     it("skips the starts where the module exits as it loads", async () => {
       const result = await checkModel(`
-        /** @noDeadlock */
+        export const stop = () => process.exit();
         let count!: 0 | 1 | 2;
         if (count === 2) process.exit();
         let other = 0;
@@ -2871,7 +2871,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
 
     it("exits where the module loads, before later bindings change the state", async () => {
       const result = await checkModel(`
-        /** @noDeadlock */
+        export const stop = () => process.exit();
         let count = 0;
         if (count === 1) process.exit();
         let moved = (count = 1);
@@ -2904,6 +2904,13 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
         };
       `);
       expect(result.message).toContain('"the program exits with code 1"');
+    });
+
+    it("asks to remove @noDeadlock", async () => {
+      const result = await checkModel(`/** @noDeadlock */\n${getSource("return;")}`);
+      expect(result.message).toContain(
+        "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
+      );
     });
 
     it("asks to remove @initially", async () => {

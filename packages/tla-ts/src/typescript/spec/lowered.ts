@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { isProcessDeclared } from "../common-js";
+import { isProcessDeclared, isProcessExit } from "../common-js";
 import { foldNames } from "./library";
 
 export const LOWERED_DEFINITIONS =
@@ -162,18 +162,7 @@ export const getExitCondition = (statement: ts.Statement) => {
   if (!ts.isIfStatement(statement) || statement.elseStatement !== undefined) return undefined;
   const branch = statement.thenStatement;
   const body = ts.isBlock(branch) && branch.statements.length === 1 ? branch.statements[0] : branch;
-  if (!ts.isExpressionStatement(body) || !ts.isCallExpression(body.expression)) return undefined;
-  const call = body.expression;
-  return ts.isPropertyAccessExpression(call.expression) &&
-    ts.isIdentifier(call.expression.expression) &&
-    call.expression.expression.text === "process" &&
-    call.expression.name.text === "exit" &&
-    (call.arguments.length === 0 ||
-      (call.arguments.length === 1 &&
-        ts.isNumericLiteral(call.arguments[0]) &&
-        call.arguments[0].text === "0"))
-    ? statement.expression
-    : undefined;
+  return isProcessExit(body) ? statement.expression : undefined;
 };
 
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
