@@ -18,6 +18,7 @@ import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
 import type { JsTlaRuntime } from "./prepare";
+import { getReactProject, getRenderHelper, RENDER } from "./react";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
 
@@ -78,12 +79,13 @@ PathCall(s, path, isNew, args) ==
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
   NotExited(IF IsAbrupt(r) THEN r ELSE ModelSettle(r))
-\* A call of the function that name names, and the jobs and tasks it leaves, which may exit the
-\* process.
+\* A call of the function that name names, or, where it names a React component, a render of it
+\* with the props args, and the jobs and tasks it leaves, which may exit the process.
 ActionCall(s, name, args) ==
-  LET f == CalledValue(s, name) IN
-  IF IsAbrupt(f) THEN f ELSE
-  LET r == Call(f.s, Val(f), Undefined, args) IN
+  LET f == CalledValue(s, name)
+      g == IF IsAbrupt(f) \/ name \notin RenderedComponents THEN f ELSE BindingValue(f.s, N("${RENDER}"))
+  IN IF IsAbrupt(g) THEN g ELSE
+  LET r == Call(g.s, Val(g), Undefined, IF name \in RenderedComponents THEN <<Val(f)>> \o args ELSE args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
 ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
@@ -593,7 +595,16 @@ export const planModel = (
       unnamed,
     );
   }
-  const today = frameModel(source, fileName, library, runtime.names, setBound, LOCAL_NAMES, system);
+  const today = frameModel(
+    source,
+    fileName,
+    library,
+    runtime.names,
+    setBound,
+    LOCAL_NAMES,
+    system,
+    getReactProject(file, fileName, isCommonJs, system),
+  );
   if (today.isScript) {
     return {
       isScript: true,
@@ -747,8 +758,8 @@ export const planModel = (
     exported.set(name, found);
   }
   const steps: string[] = [];
-  const appended: string[] = [];
-  const entries = new Set<string>();
+  const appended = today.components.size === 0 ? [] : [getRenderHelper(isCommonJs)];
+  const entries = new Set(today.components.size === 0 ? [] : [RENDER]);
   let count = 0;
   const define = (prefix: string, innerText: (name: string) => string) => {
     count += 1;
@@ -2098,6 +2109,7 @@ export const planModel = (
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
+      `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
       MODEL_DEFINITIONS,
       `ModelLoad(s) == ${start}`,
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
