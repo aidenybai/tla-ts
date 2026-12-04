@@ -104,7 +104,6 @@ const PREDICATE_TAGS = new Map([
   ["actionConstraint", "ACTION_CONSTRAINTS"],
   ["view", "VIEW"],
   ["postcondition", "POSTCONDITIONS"],
-  ["assume", "ASSUME"],
 ]);
 
 const VALUE_TAGS = new Set([
@@ -1951,6 +1950,12 @@ export const frameModel = (
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
     }
+    if (tag === "always" && node.parameters.length === 0) {
+      throw new TlaTypeScriptError(
+        "Remove @always: tla-ts checks an exported function without parameters in every state",
+        node,
+      );
+    }
     if (
       hasPreviousState &&
       (node.parameters.length > 1 ||
@@ -1981,7 +1986,7 @@ export const frameModel = (
       list("PROPERTIES", definition.name);
     }
     if (tag === "always") {
-      define(node.parameters.length === 0 ? "[](TRUE)" : "[][TRUE]_vars");
+      define("[][TRUE]_vars");
       list("PROPERTIES", definition.name);
     }
     if (tag === "terminating") {
@@ -1991,13 +1996,7 @@ export const frameModel = (
     const section = PREDICATE_TAGS.get(tag);
     if (section !== undefined) {
       define("TRUE");
-      list(
-        section === "ASSUME" &&
-          readsState(definition.declaration, new Set([definition.declaration]))
-          ? "INVARIANTS"
-          : section,
-        definition.name,
-      );
+      list(section, definition.name);
     }
   };
   const unsettled = new Set<string>();
