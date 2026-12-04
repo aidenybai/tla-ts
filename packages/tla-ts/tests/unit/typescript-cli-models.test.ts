@@ -38,6 +38,40 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each([
+    ["a named default function", "export default function check(value: 0 | 1) { BODY }"],
+    [
+      "a default class",
+      "export default class Box {}\nexport function check(value: 0 | 1) { BODY }",
+    ],
+  ])("checks a module that exports %s", (_value, declaration) => {
+    it.each([1, 2])("agrees with Node for a throw on input %s", (thrown) => {
+      const directory = copyFixtures("passing");
+      const source = declaration.replace(
+        "BODY",
+        `if (value === ${thrown}) throw new Error("input"); return value + 1;`,
+      );
+      writeFileSync(join(directory, "model.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); const check = model.default.name === "check" ? model.default : model.check; console.log(JSON.stringify([0, 1].map((value) => { try { return check(value); } catch (error) { return error.message; } })));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(thrown === 1 ? '[1,"input"]' : "[1,2]");
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(thrown === 1 ? 10 : 0);
+      expect(result.stdout).toContain(
+        thrown === 1 ? "check throws: input" : "No error has been found",
+      );
+    });
+  });
+
   it.each([1, 2])(
     "explores the states an anonymous default export changes, bounded by %s",
     (most) => {

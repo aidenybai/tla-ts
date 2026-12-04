@@ -118,5 +118,13 @@
     "kind": "intractable",
     "note": "startBatch() and endBatch() change batchDepth, which getBatchDepth() exposes. Native Node confirms repeated positive and negative depths. Diagnostic exploration exceeded 18,000 distinct states before manual interruption. The growing numeric state space remains intractable, and some exports also have incomplete argument coverage.",
     "source": "https://github.com/statelyai/xstate/blob/f228a72ac40df6739849b42382e742ae99308e84/packages/xstate-store/src/alien.ts"
+  },
+  {
+    "package": "p-queue",
+    "commit": "7f272ab5ff2254c0dc2537b7977e88ede1cd55e8",
+    "file": "source/lower-bound.ts",
+    "kind": "fixed",
+    "note": "The file exports a named default function and nothing else. The model treated it as a script and removed the export keyword, leaving default function, which TypeScript rejected with 'export' expected. Node runs the file without error. A named default function or class now makes the model a module, as an anonymous default export already did.",
+    "source": "https://github.com/sindresorhus/p-queue/blob/7f272ab5ff2254c0dc2537b7977e88ede1cd55e8/source/lower-bound.ts"
   }
 ]
