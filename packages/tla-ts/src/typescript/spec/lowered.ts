@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { isProcessDeclared } from "../common-js";
 import { foldNames } from "./library";
 
 export const LOWERED_DEFINITIONS =
@@ -157,17 +158,74 @@ const HEAP_CLASSES = new Set([
   "Intl",
 ]);
 
+export const getExitCondition = (statement: ts.Statement) => {
+  if (!ts.isIfStatement(statement) || statement.elseStatement !== undefined) return undefined;
+  const branch = statement.thenStatement;
+  const body = ts.isBlock(branch) && branch.statements.length === 1 ? branch.statements[0] : branch;
+  if (!ts.isExpressionStatement(body) || !ts.isCallExpression(body.expression)) return undefined;
+  const call = body.expression;
+  return ts.isPropertyAccessExpression(call.expression) &&
+    ts.isIdentifier(call.expression.expression) &&
+    call.expression.expression.text === "process" &&
+    call.expression.name.text === "exit" &&
+    (call.arguments.length === 0 ||
+      (call.arguments.length === 1 &&
+        ts.isNumericLiteral(call.arguments[0]) &&
+        call.arguments[0].text === "0"))
+    ? statement.expression
+    : undefined;
+};
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const functions = new Set<string>();
   const bindings: { name: string; initializer: ts.Expression | undefined }[] = [];
   const isFunction = (node: ts.Expression | undefined) =>
     node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+  const isExiting = !isProcessDeclared(file);
+  const undeclared = new Set(
+    file.statements.flatMap((statement) =>
+      ts.isVariableStatement(statement)
+        ? statement.declarationList.declarations.flatMap((declaration) =>
+            ts.isIdentifier(declaration.name) ? [declaration.name.text] : [],
+          )
+        : [],
+    ),
+  );
+  const bodies = new Map<string, ts.Node>();
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
+      bodies.set(statement.name.text, statement);
+    }
+    if (ts.isVariableStatement(statement)) {
+      for (const declaration of statement.declarationList.declarations) {
+        if (ts.isIdentifier(declaration.name) && isFunction(declaration.initializer)) {
+          bodies.set(declaration.name.text, declaration);
+        }
+      }
+    }
+  }
+  let isGuarded = false;
+  const visited = new Set<ts.Node>();
+  const isReadingUndeclared = (node: ts.Node): boolean => {
+    if (ts.isIdentifier(node) && undeclared.has(node.text)) return true;
+    const body = ts.isIdentifier(node) ? bodies.get(node.text) : undefined;
+    if (body !== undefined && !visited.has(body)) {
+      visited.add(body);
+      if (isReadingUndeclared(body)) return true;
+    }
+    return ts.forEachChild(node, isReadingUndeclared) ?? false;
+  };
   for (const statement of file.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
       functions.add(statement.name.text);
       continue;
     }
     if (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) continue;
+    const condition = isExiting ? getExitCondition(statement) : undefined;
+    if (condition !== undefined && !isReadingUndeclared(condition)) {
+      isGuarded = true;
+      continue;
+    }
     if (
       !ts.isVariableStatement(statement) ||
       (statement.declarationList.flags & ts.NodeFlags.BlockScoped) === 0 ||
@@ -182,10 +240,12 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
     for (const declaration of statement.declarationList.declarations) {
       if (!ts.isIdentifier(declaration.name)) return undefined;
       const name = declaration.name.text;
+      undeclared.delete(name);
       if (isFunction(declaration.initializer)) {
         if (!isConst) return undefined;
         functions.add(name);
       } else {
+        if (isGuarded) return undefined;
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || TLA_WORDS.has(name)) return undefined;
         bindings.push({ name, initializer: declaration.initializer });
       }

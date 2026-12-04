@@ -127,6 +127,14 @@ const VALUE_TAGS = new Set([
   "terminating",
 ]);
 
+const REMOVED_TAGS = new Map([
+  [
+    "initially",
+    "Remove @initially: call process.exit() at the top level where the model may not start",
+  ],
+  ["terminating", "Remove @terminating: call process.exit() in an action where the model may stop"],
+]);
+
 const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "noDeadlock"]);
 
 const MUTATING_METHODS = new Set([
@@ -2076,12 +2084,8 @@ export const frameModel = (
   };
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
-    if (tag === "terminating") {
-      throw new TlaTypeScriptError(
-        "Remove @terminating: call process.exit() in an action where the model may stop",
-        node,
-      );
-    }
+    const removal = REMOVED_TAGS.get(tag);
+    if (removal !== undefined) throw new TlaTypeScriptError(removal, node);
     const hasPreviousState = tag === "always" || tag === "actionConstraint";
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {

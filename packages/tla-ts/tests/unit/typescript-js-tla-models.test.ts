@@ -1637,8 +1637,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     const source = `
       /** @noDeadlock */
       let count!: 0 | 1 | 2;
-      /** @initially */
-      export const isSmall = () => count <= 1;
+      if (count > 1) process.exit();
       export const step = () => {
         if (count === 0) return;
         count -= 1;
@@ -1657,7 +1656,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(getCounts(result)).toEqual(["success", 2, 2]);
     });
 
-    it("keeps the initial states that hold each @initially check", async () => {
+    it("keeps the initial states where the module doesn't exit as it loads", async () => {
       const result = await checkModel(source, "spec.ts", "canonical", [
         "InitialHolds(m) ==\n  ",
         "InitialHolds(m) ==\n  TRUE \\/ ",
@@ -2856,16 +2855,66 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       expect(result.message).toContain('"tla-ts can\'t check a function that calls process.exit"');
     });
 
-    it("stops where the module exits as it loads", async () => {
+    it("skips the starts where the module exits as it loads", async () => {
       const result = await checkModel(`
-        let count = 0;
+        /** @noDeadlock */
+        let count!: 0 | 1 | 2;
+        if (count === 2) process.exit();
+        let other = 0;
         export const step = () => {
-          if (count < 2) count++;
+          if (count === 0) return;
+          count -= 1;
         };
-        process.exit(0);
       `);
+      expect(getCounts(result)).toEqual(["success", 2, 3]);
+    });
+
+    it("exits where the module loads, before later bindings change the state", async () => {
+      const result = await checkModel(`
+        /** @noDeadlock */
+        let count = 0;
+        if (count === 1) process.exit();
+        let moved = (count = 1);
+        export const step = () => {
+          if (count === 1) return;
+          count = 1;
+        };
+      `);
+      expect(getCounts(result)).toEqual(["success", 1, 1]);
+    });
+
+    it("stops where the module exits through a function it hasn't declared yet", async () => {
+      const result = await checkModel(`
+        let count!: 0 | 1;
+        if (isLarge()) process.exit();
+        const isLarge = () => count === 1;
+        export const step = () => {
+          if (count === 1) count = 0;
+        };
+      `);
+      expect(result.message).toContain("\"Cannot access 'isLarge' before initialization\"");
+    });
+
+    it("stops where the module exits with a code other than 0 as it loads", async () => {
+      const result = await checkModel(`
+        let count!: 0 | 1;
+        if (count === 1) process.exit(1);
+        export const step = () => {
+          if (count === 1) count = 0;
+        };
+      `);
+      expect(result.message).toContain('"the program exits with code 1"');
+    });
+
+    it("asks to remove @initially", async () => {
+      const result = await checkModel(
+        getSource("return;").replace(
+          "export const finish",
+          '/** @initially */\nexport const isPaying = () => phase === "paying";\nexport const finish',
+        ),
+      );
       expect(result.message).toContain(
-        '"tla-ts can\'t check a model that calls process.exit as it loads"',
+        "Remove @initially: call process.exit() at the top level where the model may not start",
       );
     });
 

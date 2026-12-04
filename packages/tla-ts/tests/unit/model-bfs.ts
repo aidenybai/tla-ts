@@ -19,7 +19,6 @@ interface Explored {
 interface Step {
   name: string;
   domains: (unknown[] | { guard: string })[];
-  isTerminating: boolean;
 }
 
 const MUTATORS = new Map<string, Set<string>>([
@@ -179,11 +178,7 @@ const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
       }
       return visit(expression.body, inner);
     }
-    if (expression.kind === "And" && expression.operands[0].kind === "Identifier") {
-      return [{ name: expression.operands[0].name, domains: [], isTerminating: true }];
-    }
-    if (expression.kind === "Identifier")
-      return [{ name: expression.name, domains: [], isTerminating: false }];
+    if (expression.kind === "Identifier") return [{ name: expression.name, domains: [] }];
     if (expression.kind === "Apply") {
       return [
         {
@@ -198,7 +193,6 @@ const getSteps = (next: Expression, guards: Map<string, string>): Step[] => {
               ? { guard }
               : getValues(set);
           }),
-          isTerminating: false,
         },
       ];
     }
@@ -326,6 +320,18 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
         text: "(globalThis.__tlaTsWrote(), ",
       });
       edits.push({ start: node.getEnd(), end: node.getEnd(), text: ")" });
+    }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "process" &&
+      node.name.text === "exit"
+    ) {
+      edits.push({
+        start: node.expression.getStart(),
+        end: node.expression.getEnd(),
+        text: "globalThis.__tlaTsProcess",
+      });
     }
     ts.forEachChild(node, visit);
   };
@@ -503,14 +509,20 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
       isAssumed: tags.some((entry) => entry[0] === name && entry[1] === "assume"),
     };
   });
-  const initially = tags.filter((entry) => entry[1] === "initially").map((entry) => entry[0]);
   type Module = Record<string, (...args: unknown[]) => unknown>;
-  const loaded = new Map<string, Module>();
+  const exit = new Error("process.exit");
+  Reflect.set(globalThis, "__tlaTsProcess", {
+    exit: () => {
+      throw exit;
+    },
+  });
   const load = async (choice: unknown[], index: number) => {
     Reflect.set(globalThis, "__tlaTsInitial", choice);
-    const module: Module = await import(`${pathToFileURL(path).href}?choice=${index}`);
-    loaded.set(String(index), module);
-    return module;
+    const imported: Promise<Module> = import(`${pathToFileURL(path).href}?choice=${index}`);
+    return imported.catch((error: unknown) => {
+      if (error === exit) return undefined;
+      throw error;
+    });
   };
   const states = new Map<string, { state: unknown; level: number; module: Module }>();
   const queue: string[] = [];
@@ -544,6 +556,7 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
   );
   for (const [index, choice] of choicesProduct.entries()) {
     const module = await load(choice, index);
+    if (module === undefined) continue;
     if (!assumptions.every((name) => module[name]() !== false)) {
       return { status: "assumption-violation", generatedStates: 0, distinctStates: 0, depth: 0 };
     }
@@ -551,7 +564,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     if (names.length === 0 && steps.length === 0) {
       return { status: "success", generatedStates: 0, distinctStates: 0, depth: 0 };
     }
-    if (!initially.every((name) => module[name]() === true)) continue;
     generated += 1;
     const state = copy(module.__tlaTsGet(), targets);
     if (add(state, 1, module) !== undefined && !holds(module, true)) {
@@ -569,14 +581,6 @@ export const exploreModel = async (source: string, fileName: string): Promise<Ex
     if (entry === undefined) continue;
     let successors = 0;
     for (const step of steps) {
-      if (step.isTerminating) {
-        restore(entry.module, entry.state);
-        if (entry.module[step.name]() === true) {
-          generated += 1;
-          successors += 1;
-        }
-        continue;
-      }
       const getArguments = (position: number, chosen: unknown[]): unknown[][] => {
         if (position === step.domains.length) return [chosen];
         const domain = step.domains[position];
