@@ -978,6 +978,7 @@ const PRIMORDIAL_OWNERS = [
   "Object",
   "Promise",
   "Reflect",
+  "RegExp",
   "String",
   "Symbol",
 ];
@@ -1000,6 +1001,15 @@ const getPrimordial = (name: string) => {
   const member = name.slice(owner.length + (isPrototype ? "Prototype".length : 0));
   const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
   const holder: unknown = Reflect.get(globalThis, owner);
+  const symbolKey = key.startsWith("symbol") ? key.charAt(6).toLowerCase() + key.slice(7) : "";
+  const symbol: unknown = Reflect.get(Symbol, symbolKey);
+  if (
+    isPrototype &&
+    typeof symbol === "symbol" &&
+    typeof Reflect.get(Object(Reflect.get(Object(holder), "prototype")), symbol) === "function"
+  ) {
+    return `${name}: uncurryThis(${owner}.prototype[Symbol.${symbolKey}])`;
+  }
   const value: unknown = Reflect.get(
     Object(isPrototype ? Reflect.get(Object(holder), "prototype") : holder),
     key,
@@ -1244,14 +1254,36 @@ const LIBRARIES = new Map([
 const getLibrary = (name: string) =>
   LIBRARIES.get(name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name);
 
+// Node's own stripVTControlCharacters from lib/internal/util/inspect.js, on the primordials it reads.
+const getStripFunction = (system: ProgramSystem) => {
+  const source = getNodeSource("internal/util/inspect", system) ?? "";
+  const code = [
+    /\nconst ansi = new RegExp\([\s\S]*?\n\);\n/.exec(source)?.[0],
+    /\nfunction stripVTControlCharacters\(str\) \{\n[\s\S]*?\n\}\n/.exec(source)?.[0],
+  ];
+  const primordials = [
+    ...new Set(code.join("").match(/\b(?:String|RegExp)Prototype\w+/g) ?? []),
+  ].map(getPrimordial);
+  return code.some((part) => part === undefined) ||
+    primordials.some((primordial) => primordial === undefined)
+    ? undefined
+    : `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+const { ${primordials.map((primordial) => primordial?.split(":")[0]).join(", ")} } = { ${primordials.join(", ")} };
+const validateString = (value) => { if (typeof value !== "string") stop(); };
+${code.join("")}export { stripVTControlCharacters };
+`;
+};
+
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
+  const strip = name === "node:util" ? getStripFunction(system) : undefined;
   const names =
     name === "node:async_hooks"
       ? ["AsyncLocalStorage", "AsyncResource"]
       : name === "node:process"
         ? PROCESS_EXPORTS
         : name === "node:util"
-          ? ["TextEncoder"]
+          ? ["TextEncoder", ...(strip === undefined ? [] : ["stripVTControlCharacters"])]
           : undefined;
   const library = getLibrary(name)?.(system);
   return names !== undefined
@@ -1259,7 +1291,7 @@ const getBuiltinFacade = (name: string, system: ProgramSystem) => {
         kind: "module" as const,
         names,
         isComplete: false,
-        text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.map((inner) => `export const ${inner} = host.${inner};\n`).join("")}export default host;\n`,
+        text: `const host = process.getBuiltinModule(${JSON.stringify(name)});\n${names.flatMap((inner) => (inner === "stripVTControlCharacters" ? [] : [`export const ${inner} = host.${inner};\n`])).join("")}${strip ?? ""}export default host;\n`,
       }
     : library === undefined || name.endsWith(":commonjs")
       ? library
