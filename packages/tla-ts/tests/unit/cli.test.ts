@@ -13,16 +13,21 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { FIXTURES } from "./check-harness";
-import { DIST_CLI, getToolSequence, runCliWith } from "./cli-harness";
+import { DIST_CLI, getToolSequence, createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const runCli = (directory: string, name: string, args: string[] = []) =>
-  runCliWith(directory, [`${name}.tla`, ...args]);
+  cli.runCliWith(directory, [`${name}.tla`, ...args]);
 
 const runCliWithUserFile = (directory: string, args: string[], input?: string) => {
   const userDirectory = mkdtempSync(join(tmpdir(), "user-file-"));
   const path = join(userDirectory, "user.txt");
-  const result = runCliWith(directory, [...args, "-noGenerateSpecTE", "-userFile", path], input);
+  const result = cli.runCliWith(
+    directory,
+    [...args, "-noGenerateSpecTE", "-userFile", path],
+    input,
+  );
   const written = readFileSync(path, "utf8");
   rmSync(userDirectory, { recursive: true });
   return { result, written };
@@ -1187,7 +1192,7 @@ describe("the CLI reports results like TLC", () => {
     const result = runCli("tlc-continue", name, ["-continue"]);
     expect(result.status).toBe(12);
     expect(getSteadyLines(result.stdout)).toEqual(
-      readFileSync(join(FIXTURES, "tlc-continue", `${name}.out`), "utf8").split("\n"),
+      readFileSync(join(cli.fixtures, "tlc-continue", `${name}.out`), "utf8").split("\n"),
     );
   });
 
@@ -1197,7 +1202,7 @@ describe("the CLI reports results like TLC", () => {
       const result = runCli("tlc-continue", name, ["-continue"]);
       expect(result.status).toBe(75);
       expect(getSteadyLines(result.stdout)).toEqual(
-        readFileSync(join(FIXTURES, "tlc-continue", `${name}.out`), "utf8").split("\n"),
+        readFileSync(join(cli.fixtures, "tlc-continue", `${name}.out`), "utf8").split("\n"),
       );
     },
   );
@@ -1206,9 +1211,10 @@ describe("the CLI reports results like TLC", () => {
     const result = runCli("tlc-continue", "ContinueInvariantFailure", ["-continue"]);
     expect(result.status).toBe(76);
     expect(getSteadyLines(result.stdout)).toEqual(
-      readFileSync(join(FIXTURES, "tlc-continue", "ContinueInvariantFailure.out"), "utf8").split(
-        "\n",
-      ),
+      readFileSync(
+        join(cli.fixtures, "tlc-continue", "ContinueInvariantFailure.out"),
+        "utf8",
+      ).split("\n"),
     );
   });
 
@@ -1285,8 +1291,8 @@ describe("the CLI reports results like TLC", () => {
   });
 
   it("names a spec given by an absolute path by its file name, as TLC runs from its directory", () => {
-    const directory = join(FIXTURES, "cli-output");
-    const result = runCliWith("cli-output", [
+    const directory = join(cli.fixtures, "cli-output");
+    const result = cli.runCliWith("cli-output", [
       "-config",
       "Success.cfg",
       join(directory, "Missing.tla"),
@@ -1299,7 +1305,7 @@ describe("the CLI reports results like TLC", () => {
   });
 
   it("reports its version and runtime, then the files SANY parses, the modules it analyzes and the modules it lints", () => {
-    const directory = join(FIXTURES, "cli-output");
+    const directory = join(cli.fixtures, "cli-output");
     const args = [
       "-Djava.io.tmpdir=/tmp",
       "-cp",
@@ -1313,7 +1319,7 @@ describe("the CLI reports results like TLC", () => {
       "0",
       "Success",
     ];
-    const result = runCliWith("cli-output", args);
+    const result = cli.runCliWith("cli-output", args);
     const lines = result.stdout.split("\n");
     expect(lines[0]).toMatch(/^TLC2 Version \d+\.\d+\.\d+ \(rev: tla-ts\)$/);
     expect(lines[1]).toMatch(
@@ -1344,9 +1350,10 @@ describe("the CLI reports results like TLC", () => {
       "Linting of module Success",
     ]);
     // Deviation from TLC: TLC names its copies of the standard modules at random, and tla-ts the same way each run.
-    expect(runCliWith("cli-output", args).stdout.split("\n")[3]).toBe(lines[3]);
+    expect(cli.runCliWith("cli-output", args).stdout.split("\n")[3]).toBe(lines[3]);
     expect(
-      runCliWith("cli-output", [...args, "-noTE"])
+      cli
+        .runCliWith("cli-output", [...args, "-noTE"])
         .stdout.split("\n")
         .slice(4, 7),
     ).toEqual([
@@ -1361,7 +1368,7 @@ describe("the CLI reports results like TLC", () => {
     ["LetClash", "line 3, col 31 to line 3, col 35"],
     ["Exempt", undefined],
   ])("lints %s as SANY does", (name, location) => {
-    const output = runCliWith("sany-lint", ["-noTE", `${name}.tla`]).stdout;
+    const output = cli.runCliWith("sany-lint", ["-noTE", `${name}.tla`]).stdout;
     const warning =
       location === undefined
         ? ""
@@ -1373,30 +1380,36 @@ describe("the CLI reports results like TLC", () => {
 
   it("reports the JVM's default offheap memory when it simulates or searches depth first", () => {
     expect(
-      runCliWith("cli-output", ["-simulate", "num=1", "-seed", "7", "Success"]).stdout.split(
-        "\n",
-      )[1],
+      cli
+        .runCliWith("cli-output", ["-simulate", "num=1", "-seed", "7", "Success"])
+        .stdout.split("\n")[1],
     ).toMatch(
       /^Running Random Simulation with seed 7 with 1 worker on \d+ cores with \d+MB heap and 64MB offheap memory \[pid: \d+\] \(.+, Node\.js .+\)\.$/,
     );
     expect(
-      runCliWith("cli-output", ["-dfid", "3", "-fp", "0", "-seed", "0", "Success"]).stdout.split(
-        "\n",
-      )[1],
+      cli
+        .runCliWith("cli-output", ["-dfid", "3", "-fp", "0", "-seed", "0", "Success"])
+        .stdout.split("\n")[1],
     ).toMatch(
       /^Running depth-first search Model-Checking with fp 0 and seed 0 with 1 worker on \d+ cores with \d+MB heap and 64MB offheap memory \[pid: \d+\] \(.+, Node\.js .+\)\.$/,
     );
   });
 
   it("simulates with the seed it draws without -seed and without -aril, as TLC does", () => {
-    const stdout = runCliWith("cli-output", ["-simulate", "num=1", "-aril", "5", "Success"]).stdout;
+    const stdout = cli.runCliWith("cli-output", [
+      "-simulate",
+      "num=1",
+      "-aril",
+      "5",
+      "Success",
+    ]).stdout;
     const seed = stdout.match(/^Running Random Simulation with seed (-?\d+) /m)?.[1];
     expect(stdout).toContain(`\nSimulation using seed ${seed} and aril 0\n`);
   });
 
   it("draws a polynomial and a seed for each spec it checks without -fp and -seed, as each TLC run does", () => {
     const banners = [
-      ...runCliWith("tlc-spec", ["*.tla"]).stdout.matchAll(/ with fp (\d+) and seed (-?\d+) /g),
+      ...cli.runCliWith("tlc-spec", ["*.tla"]).stdout.matchAll(/ with fp (\d+) and seed (-?\d+) /g),
     ];
     expect(banners).toHaveLength(5);
     expect(new Set(banners.map((banner) => banner[1])).size).toBeGreaterThan(1);
@@ -1405,7 +1418,7 @@ describe("the CLI reports results like TLC", () => {
 
   it("reports the coverage of a simulation, again with its last progress, and of a depth-first search", () => {
     const getCoverage = (args: string[]) => {
-      const lines = getSteadyLines(runCliWith("cli-output", [...args, "Coverage"]).stdout);
+      const lines = getSteadyLines(cli.runCliWith("cli-output", [...args, "Coverage"]).stdout);
       const start = lines.findIndex((line) => line.startsWith("The coverage statistics"));
       return lines.slice(
         start,
@@ -1616,7 +1629,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
     `Extend behavior of length ${length} with a "Next" step [<Action line ${line}, col 12 to line ${line}, col 41 of module PickExplored>]? (Yes/no/explored/states/diff):`;
 
   it("shows the states or their difference and asks again until an answer extends the behavior or not", () => {
-    const result = runCliWith("tlc-ext", ["PickAsk.tla"], "s\nd\nzz\nN\ny\n \nno\nYes\n\n");
+    const result = cli.runCliWith("tlc-ext", ["PickAsk.tla"], "s\nd\nzz\nN\ny\n \nno\nYes\n\n");
     expect(result.status).toBe(0);
     expect(getPickLines(result.stdout)).toEqual([
       ask(1, 8),
@@ -1656,7 +1669,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
       ask(3, 9),
     ]);
     expect(run.written).toBe("");
-    const suppressed = runCliWith(
+    const suppressed = cli.runCliWith(
       "tlc-ext",
       ["PickAsk.tla", "-suppressMessages", "20000"],
       answers,
@@ -1673,7 +1686,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("marks a successor explored, which TLC neither checks nor asks about again", () => {
-    const result = runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ne\n");
+    const result = cli.runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ne\n");
     expect(result.status).toBe(0);
     expect(getSteadyLines(result.stdout)).toEqual([
       "Starting... (_)",
@@ -1699,7 +1712,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("asks nothing after an invariant violation, as TLC has seen the successor that violates it", () => {
-    const result = runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ny\ny\n");
+    const result = cli.runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ny\ny\n");
     expect(result.status).toBe(12);
     expect(getSteadyLines(result.stdout)).toEqual([
       "Starting... (_)",
@@ -1737,7 +1750,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   ])(
     "counts the states of each branch's graph for the temporal check of %s like TLC",
     (config, checking) => {
-      const result = runCliWith(
+      const result = cli.runCliWith(
         "tlc-ext",
         ["PickExplored.tla", "-config", `${config}.cfg`],
         "y\ny\ne\n",
@@ -1753,7 +1766,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   );
 
   it("counts the successors TLC generates again to find the action of a step in the coverage", () => {
-    const result = runCliWith(
+    const result = cli.runCliWith(
       "tlc-ext",
       ["PickAsk.tla", "-coverage", "1", "-fp", "0"],
       "y\n".repeat(7),
@@ -1781,7 +1794,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("estimates fewer distinct values of a variable where two of their fingerprints share a register, as TLC does", () => {
-    const result = runCliWith(
+    const result = cli.runCliWith(
       "tlc-ext",
       ["PickAsk.tla", "-coverage", "1", "-fp", "39"],
       "y\n".repeat(7),
@@ -1793,7 +1806,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
   });
 
   it("counts the successors the behavior graph generates again in the coverage, also after a violation", () => {
-    const result = runCliWith(
+    const result = cli.runCliWith(
       "tlc-ext",
       ["PickExplored.tla", "-coverage", "1", "-fp", "0"],
       "y\ny\ny\n",
@@ -1824,7 +1837,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
 
   it("tells a simulation it can't mark a state explored and asks again", () => {
     const lines = getPickLines(
-      runCliWith(
+      cli.runCliWith(
         "tlc-ext",
         ["-simulate", "num=1", "-seed", "1", "-depth", "2", "PickAsk.tla"],
         "e\ny\nn\n",
@@ -1840,8 +1853,15 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
 
   it("evaluates the guard of a partial successor in a simulation, which remembers no states", () => {
     const lines = getPickLines(
-      runCliWith("tlc-ext", ["-simulate", "num=1", "-seed", "1", "-depth", "3", "PickGuard.tla"])
-        .stdout,
+      cli.runCliWith("tlc-ext", [
+        "-simulate",
+        "num=1",
+        "-seed",
+        "1",
+        "-depth",
+        "3",
+        "PickGuard.tla",
+      ]).stdout,
     );
     expect(lines).toEqual(['"guard"', '"guard"', '"guard"']);
   });
@@ -1849,7 +1869,7 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
 
 describe("the CLI checks an invariant of -inv in a module of its own like TLC", () => {
   const runInvariants = (name: string, args: string[]) =>
-    runCliWith("runtime-invariants", [`${name}.tla`, "-noGenerateSpecTE", ...args]);
+    cli.runCliWith("runtime-invariants", [`${name}.tla`, "-noGenerateSpecTE", ...args]);
 
   it("leaves the invariant out of the coverage statistics", () => {
     const result = runInvariants("InvParameterizedTest", [
@@ -2020,7 +2040,7 @@ describe("the CLI checks an invariant of -inv in a module of its own like TLC", 
 
 describe("the CLI takes several specs and globs", () => {
   it("checks each spec a glob matches and exits with the first failure", () => {
-    const result = runCliWith("cli-output", ["*.tla"]);
+    const result = cli.runCliWith("cli-output", ["*.tla"]);
     expect(result.status).toBe(10);
     expect(getCheckedSpecs(result.stdout)).toEqual([
       "Checking AssumptionFalse.tla with AssumptionFalse.cfg",
@@ -2063,7 +2083,7 @@ describe("the CLI takes several specs and globs", () => {
   });
 
   it("skips a module a glob matches when it has no configuration", () => {
-    const result = runCliWith("tlc-spec", ["*.tla"]);
+    const result = cli.runCliWith("tlc-spec", ["*.tla"]);
     expect(result.status).toBe(0);
     expect(getCheckedSpecs(result.stdout)).toEqual([
       "Checking Inst.tla with Inst.cfg",
@@ -2076,13 +2096,13 @@ describe("the CLI takes several specs and globs", () => {
 
   it("checks the spec beside a configuration", () => {
     const [, , lines] = TLC_REPORTS.find((report) => report[0] === "Success") ?? [];
-    const result = runCliWith("cli-output", ["Success.cfg"]);
+    const result = cli.runCliWith("cli-output", ["Success.cfg"]);
     expect(result.status).toBe(0);
     expect(getSteadyLines(result.stdout)).toEqual([...(lines ?? []), ""]);
   });
 
   it("rejects -config with a glob of several specs", () => {
-    const result = runCliWith("cli-output", ["Lasso*.tla", "-config", "Success.cfg"]);
+    const result = cli.runCliWith("cli-output", ["Lasso*.tla", "-config", "Success.cfg"]);
     expect(result.status).toBe(1);
     expect(result.stderr).toBe(
       "Error: -config applies to one specification, but several were given.\n",
@@ -2090,7 +2110,12 @@ describe("the CLI takes several specs and globs", () => {
   });
 
   it("rejects -config with several specs as TLC does", () => {
-    const result = runCliWith("cli-output", ["Lasso.tla", "Success.tla", "-config", "Success.cfg"]);
+    const result = cli.runCliWith("cli-output", [
+      "Lasso.tla",
+      "Success.tla",
+      "-config",
+      "Success.cfg",
+    ]);
     expect(result.status).toBe(1);
     expect(result.stdout).toContain(
       "Error: more than one input files: Lasso and Success.tla\nUsage: java tlc2.TLC [-help] [-option] inputfile",
@@ -2544,16 +2569,16 @@ describe("the CLI reports where an EXCEPT warning that -messagesAsErrors names f
     ]);
     expect(result.status).toBe(75);
     expect(getSteadyLines(result.stdout)).toEqual(
-      readFileSync(join(FIXTURES, "warning-errors", `${name}.out`), "utf8").split("\n"),
+      readFileSync(join(cli.fixtures, "warning-errors", `${name}.out`), "utf8").split("\n"),
     );
   });
 });
 
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {
   const getError = (args: string[]) => {
-    const lines = runCliWith("tool-output", ["ActionConstraintValue.tla", ...args]).stdout.split(
-      "\n",
-    );
+    const lines = cli
+      .runCliWith("tool-output", ["ActionConstraintValue.tla", ...args])
+      .stdout.split("\n");
     return lines.slice(
       lines.findIndex((line) => line.startsWith("Error: ")),
       lines.indexOf("Error: The behavior up to this point is:"),
@@ -2669,7 +2694,7 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
   ])("%s", (_name, files, args, status, line) => {
     const directory = mkdtempSync(join(tmpdir(), "monolith-"));
     for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
-    const result = runCliWith(directory, [...args, "M.tla"]);
+    const result = cli.runCliWith(directory, [...args, "M.tla"]);
     rmSync(directory, { recursive: true });
     expect([result.status, result.stdout]).toEqual([status, expect.stringContaining(line)]);
   });
@@ -2678,7 +2703,7 @@ describe("the CLI reads a monolith's configs and modules like TLC", () => {
 describe("the CLI checks a spec's recursion on Node's main thread as deep as TLC does", () => {
   const runBuiltCli = (args: string[]) =>
     spawnSync(process.execPath, [join(import.meta.dirname, "../../dist/cli.js"), ...args], {
-      cwd: join(FIXTURES, "cli-stack"),
+      cwd: join(cli.fixtures, "cli-stack"),
       encoding: "utf8",
     });
 
@@ -2795,7 +2820,7 @@ describe("the CLI prints a file it parses through a link or an unnormalized path
     ],
   ])("%s", (_name, directory, getArgs, getLines) => {
     const base = createFiles();
-    const result = runCliWith(join(base, directory), [
+    const result = cli.runCliWith(join(base, directory), [
       ...getArgs(base),
       "-metadir",
       `${base}/meta`,
@@ -2806,7 +2831,11 @@ describe("the CLI prints a file it parses through a link or an unnormalized path
 
   it("prints the real path of a monolith's module that it extracts under a linked metadir", () => {
     const base = createFiles();
-    const result = runCliWith(base, ["-metadir", `${base}/metalink/m`, `${base}/mono/Mono.tla`]);
+    const result = cli.runCliWith(base, [
+      "-metadir",
+      `${base}/metalink/m`,
+      `${base}/mono/Mono.tla`,
+    ]);
     rmSync(base, { recursive: true });
     expect(getParsedFiles(result.stdout, base)).toEqual([
       `${base}/mono/Mono.tla`,
@@ -2886,7 +2915,7 @@ describe("the CLI searches for a module where TLC's SimpleFilenameToStream does"
       "lib/Lib.tla": '---- MODULE Lib ----\nB == "lib"\n====',
     };
     for (const entry of Object.entries(files)) writeFileSync(join(base, entry[0]), entry[1]);
-    const result = runCliWith(join(base, directory), [
+    const result = cli.runCliWith(join(base, directory), [
       ...(isLibraryPassed ? [`-DTLA-Library=${base}/lib`, "tlc2.TLC"] : []),
       path.startsWith("/") ? `${base}${path}` : path,
       "-metadir",
@@ -2908,7 +2937,7 @@ describe("the CLI requires the CommunityModules module of a -dumpTrace format be
     if (isIoUtilsPresent) {
       writeFileSync(join(directory, "IOUtils.tla"), "---- MODULE IOUtils ----\n====");
     }
-    const result = runCliWith(directory, [...args, "-metadir", join(directory, "meta"), "M"]);
+    const result = cli.runCliWith(directory, [...args, "-metadir", join(directory, "meta"), "M"]);
     rmSync(directory, { recursive: true });
     return result;
   };
@@ -2968,7 +2997,7 @@ describe("the CLI fails to open a file as TLC does", () => {
       `---- MODULE M ----\nEXTENDS Integers, TLC, Json, IOUtils\nVARIABLE x\nASSUME PrintT(${expression})\nInit == x = 0\nNext == x' = x\n====`,
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next");
-    const result = runCliWith(directory, ["M.tla"]);
+    const result = cli.runCliWith(directory, ["M.tla"]);
     rmSync(directory, { recursive: true });
     return result;
   };
@@ -3064,7 +3093,7 @@ describe("the CLI fails to print an initial state through -view as TLC does", ()
         join(directory, "M.cfg"),
         `INIT Init\nNEXT Next\nCONSTRAINT Bad\nVIEW ${view}\n`,
       );
-      const result = runCliWith(directory, ["-view", ...mode, "M.tla"]);
+      const result = cli.runCliWith(directory, ["-view", ...mode, "M.tla"]);
       rmSync(directory, { recursive: true });
       expect([result.status, result.stdout]).toEqual([
         255,
@@ -3101,7 +3130,7 @@ it.each([
     );
     writeFileSync(join(directory, "U.cfg"), "INIT Init\nNEXT Next\n");
     writeFileSync(join(directory, "Trace.cfg"), "INIT TraceInit\nNEXT Next\n");
-    const result = runCliWith(directory, [...args, "U.tla"]);
+    const result = cli.runCliWith(directory, [...args, "U.tla"]);
     rmSync(directory, { recursive: true });
     expect([
       result.status,
@@ -3176,7 +3205,7 @@ describe("the CLI checks with -workers as TLC does with one worker", () => {
     ]);
     expect(result.status).toBe(status);
     expect(getSteadyLines(result.stdout)).toEqual(
-      readFileSync(join(FIXTURES, "tier-workers", `${config}.out`), "utf8").split("\n"),
+      readFileSync(join(cli.fixtures, "tier-workers", `${config}.out`), "utf8").split("\n"),
     );
   });
 });
@@ -3206,7 +3235,7 @@ describe("the CLI checks deeply nested values, as TLC does", () => {
   });
 });
 
-const TRACE_SPEC_FIXTURES = join(FIXTURES, "trace-spec");
+const TRACE_SPEC_FIXTURES = join(cli.fixtures, "trace-spec");
 
 const GENERATED_DATE = /\\\* Generated on .*$/;
 
@@ -3322,7 +3351,7 @@ describe("the CLI ends -simulate -continue with the status of its violations", (
     "exits with the status of %s/%s's violations and prints no second summary, where TLC exits 0 and repeats it",
     (directory, name, count, args, status, progress) => {
       const run = runCopiedFixture(
-        join(FIXTURES, directory),
+        join(cli.fixtures, directory),
         name,
         ["-simulate", count, ...args, "-continue", "-noGenerateSpecTE"],
         [],
@@ -3345,7 +3374,7 @@ describe("the CLI ends -simulate -continue with the status of its violations", (
     "exits with the status of the first violation under seed %s, as the model checker does",
     (seed, errors, status) => {
       const run = runCopiedFixture(
-        join(FIXTURES, "tlc-continue"),
+        join(cli.fixtures, "tlc-continue"),
         "MixedErrors",
         ["-simulate", "num=3", "-depth", "5", "-seed", seed, "-continue", "-noGenerateSpecTE"],
         [],
@@ -3360,7 +3389,7 @@ describe("the CLI ends -simulate -continue with the status of its violations", (
 
 describe("the CLI writes the action graph of -simulate stats=, as TLC does", () => {
   it.each(["basic", "full"])("writes TLC's %s graph of Mutex's behaviors", (statistics) => {
-    const fixtures = join(FIXTURES, "mutex");
+    const fixtures = join(cli.fixtures, "mutex");
     const run = runCopiedFixture(
       fixtures,
       "Mutex",
@@ -3374,7 +3403,7 @@ describe("the CLI writes the action graph of -simulate stats=, as TLC does", () 
   });
 
   it("labels an unnamed action by its location and leaves an unnamed initial predicate unfilled", () => {
-    const fixtures = join(FIXTURES, "action-graph");
+    const fixtures = join(cli.fixtures, "action-graph");
     const run = runCopiedFixture(
       fixtures,
       "UnnamedActions",
@@ -3410,7 +3439,7 @@ describe("the CLI writes the action graph of -simulate stats=, as TLC does", () 
   ])(
     "reports both failed writes under %s %j and goes on, as TLC does",
     (options, mode, expected) => {
-      const fixtures = join(FIXTURES, "mutex");
+      const fixtures = join(cli.fixtures, "mutex");
       const directory = mkdtempSync(join(tmpdir(), "action-graph-"));
       copyFileSync(join(fixtures, "Mutex.tla"), join(directory, "Mutex.tla"));
       copyFileSync(join(fixtures, "Mutex.cfg"), join(directory, "Mutex.cfg"));
@@ -3444,7 +3473,7 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
   it("writes each behavior that ends without an error, numbered among all behaviors and without stuttering", () => {
     const behaviors = ["t_0_0", "t_0_1", "t_0_2", "t_0_3", "t_0_4", "t_0_5"];
     const run = runCopiedFixture(
-      join(FIXTURES, "behavior-file"),
+      join(cli.fixtures, "behavior-file"),
       "Behaviors",
       ["-simulate", "num=6,file=t", "-depth", "8", "-seed", "3", "-continue"],
       behaviors,
@@ -3460,7 +3489,7 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
 
   it("learns from each whole behavior under sched=rl, where TLC's RLSimulationWorker throws a NullPointerException", () => {
     const run = runCopiedFixture(
-      join(FIXTURES, "behavior-file"),
+      join(cli.fixtures, "behavior-file"),
       "Learning",
       ["-simulate", "sched=rl,num=8,file=t", "-depth", "8", "-seed", "1"],
       ["t_0_0"],
@@ -3478,7 +3507,7 @@ describe("the CLI writes the behaviors of -simulate file=, as TLC does", () => {
 
   it("reports a behavior it can't write as TLC's FileNotFoundException", () => {
     const run = runCopiedFixture(
-      join(FIXTURES, "mutex"),
+      join(cli.fixtures, "mutex"),
       "Mutex",
       ["-simulate", "num=2,file=nodir/tr", "-depth", "2", "-seed", "0"],
       [],
@@ -3528,7 +3557,7 @@ describe("the CLI checks a spec when -Djava.io.tmpdir is missing", () => {
     writeFileSync(join(base, "M.tla"), getModule(extendees));
     writeFileSync(join(base, "M.cfg"), "INIT Init\nNEXT Next");
     const temporary = join(base, "missing");
-    const result = runCliWith(base, [
+    const result = cli.runCliWith(base, [
       `-Djava.io.tmpdir=${temporary}`,
       ...properties,
       "tlc2.TLC",
@@ -3573,7 +3602,7 @@ describe("the CLI gives TLCGet the system properties of its Java launch, as TLC'
   ])("when it %s with %j", (_mode, properties, modeArgs, status, lines) => {
     const directory = mkdtempSync(join(tmpdir(), "properties-"));
     for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
-    const result = runCliWith(directory, [
+    const result = cli.runCliWith(directory, [
       ...properties,
       "tlc2.TLC",
       "-workers",
@@ -3599,7 +3628,7 @@ describe("the CLI leaves a missing -Djava.io.tmpdir uncreated, as TLC does", () 
     );
     writeFileSync(join(base, "M.cfg"), "INIT Init\nNEXT Next");
     const temporary = join(base, "missing");
-    const result = runCliWith(base, [`-Djava.io.tmpdir=${temporary}`, "tlc2.TLC", "M.tla"]);
+    const result = cli.runCliWith(base, [`-Djava.io.tmpdir=${temporary}`, "tlc2.TLC", "M.tla"]);
     const isCreated = existsSync(temporary);
     rmSync(base, { recursive: true });
     expect([result.status, isCreated]).toEqual([0, false]);

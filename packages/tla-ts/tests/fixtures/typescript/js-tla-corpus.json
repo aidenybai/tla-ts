@@ -23042,8 +23042,8 @@
           "name": "adds and deletes Map entries",
           "source": "\n      type Key = \"a\" | \"b\";\n      let owners = new Map<Key, 0 | 1>();\n      export const own = (key: Key, value: 0 | 1) => {\n        owners.set(key, value);\n      };\n      export const remove = (key: Key) => {\n        if (!owners.has(key)) return;\n        owners.delete(key);\n      };\n      export const isSmall = () => owners.size <= 2;\n    ",
           "status": "success",
-          "distinct": 13,
-          "correction": "Today's compiler found 9 distinct states, as it kept a Map without its insertion order; a search of the module in Node finds 13, as JS.tla does."
+          "distinct": 6,
+          "correction": "Today's compiler found 9 distinct states, as it kept a Map without its insertion order; a search of the module in Node finds 13. No step names a Key or reads the Map's order, so tla-ts keeps 6: one for each set of entries, up to swapping a and b."
         },
         {
           "name": "matches JavaScript's remainder, division, and strings",
@@ -23232,8 +23232,8 @@
           "name": "reduces states with a symmetric type (1)",
           "source": "\n          \n          type Proc = \"p1\" | \"p2\";\n          let busy = new Set<Proc>();\n          export const start = (proc: Proc) => {\n            busy.add(proc);\n          };\n        ",
           "status": "success",
-          "distinct": 5,
-          "correction": "Without @symmetric, today's compiler found 4 distinct states, as it kept a Set without its insertion order; a search of the module in Node finds 5, as JS.tla does."
+          "distinct": 3,
+          "correction": "Without @symmetric, today's compiler found 4 distinct states, as it kept a Set without its insertion order; a search of the module in Node finds 5. No step names a Proc or reads the Set's order, so tla-ts finds the symmetry itself and keeps 3, as with the tag."
         },
         {
           "name": "reduces states with a symmetric type (2)",
@@ -23244,7 +23244,8 @@
         {
           "name": "checks assumptions before the search",
           "source": "\n      const LIMIT = 0;\n      let count = 0;\n      export const step = () => {\n        count = 1 - count;\n      };\n      /** @assume */\n      export const isPositive = () => LIMIT > 0;\n    ",
-          "status": "assumption-violation"
+          "status": "invariant-violation",
+          "correction": "Today's compiler checked isPositive once, before the search. tla-ts has no @assume tag, so it checks isPositive as an invariant, which fails in the initial state."
         },
         {
           "name": "passes the state before a step as a value",
@@ -23432,19 +23433,20 @@
           "name": "checks an assumption in the initial state only (1)",
           "replace": [
             "1;\n",
-            "2;\n    \n        /** @assume */\n        export const isFresh = () => state.items.length === 0;\n  "
+            "2;\n    \n        if (state.items.length !== 0) throw new Error(\"not fresh\");\n  "
           ],
-          "status": "deadlock"
+          "status": "deadlock",
+          "correction": "Today's compiler tagged isFresh @assume. tla-ts has no @assume tag, so a throw at the top of the module checks the initial state."
         },
         {
           "name": "checks an assumption in the initial state only (2)",
           "replace": [
             "1;\n",
-            "2;\n    \n        /** @assume */\n        export const isFresh = () => state.items.length === 1;\n  "
+            "2;\n    \n        if (state.items.length !== 1) throw new Error(\"not fresh\");\n  "
           ],
-          "status": "invariant-violation",
-          "distinct": 1,
-          "generated": 1
+          "status": "error",
+          "failure": ["not fresh"],
+          "correction": "Today's compiler tagged isFresh @assume and reported an invariant violation. tla-ts has no @assume tag, so a throw at the top of the module checks the initial state and fails the check with its message."
         },
         {
           "name": "drops the objects that nothing reaches any more, so the states stay finite",

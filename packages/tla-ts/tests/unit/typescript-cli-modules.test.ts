@@ -541,6 +541,75 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each([
+    ["isolated declarations", { declaration: true, isolatedDeclarations: true }],
+    ["Node10 resolution", { moduleResolution: "node" }],
+    ["downlevel iteration", { downlevelIteration: true }],
+    ["a base URL", { baseUrl: "." }],
+    ["disabled ES module interop", { esModuleInterop: false }],
+  ])("compiles JSX in a project with %s", (_value, options) => {
+    it.each(["p(1)", "p(2)"])("agrees with Node for expected value %s", (expected) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: {
+            jsx: "react",
+            jsxFactory: "h",
+            module: "esnext",
+            target: "esnext",
+            ...options,
+          },
+          include: ["*"],
+        }),
+      );
+      writeFileSync(
+        join(directory, "view.tsx"),
+        `const h = (type: string, props: unknown, ...children: unknown[]): string => type + "(" + children.join(",") + ")";\nconst view: string = <p>{1}</p>;\nif (view !== "${expected}") throw new Error(view);\n`,
+      );
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      const node = runNode(directory, "view.js");
+      expect(node.status).toBe(expected === "p(1)" ? 0 : 1);
+      expect(getExit(runCli(directory, ["view.tsx"]))).toEqual(
+        getExit(node).map((part) =>
+          typeof part === "string" ? part.replaceAll("/view.js", "/view.tsx") : part,
+        ),
+      );
+    });
+  });
+
+  it.each([
+    ["a missing inherited config", '{"extends":"./missing.json","include":["main.tsx"]}'],
+    ["an invalid compiler option", '{"compilerOptions":{"jsx":"invalid"}}'],
+    ["invalid JSON", '{"compilerOptions":{"jsx":"react"'],
+  ])("reports TypeScript's config diagnostic for %s", (_value, config) => {
+    const directory = join(copyFixtures("passing"), "app");
+    mkdirSync(directory);
+    writeFileSync(join(directory, "main.tsx"), "const value = 1;\n");
+    const configPath = join(directory, "tsconfig.json");
+    writeFileSync(configPath, config);
+    const project = ts.getParsedCommandLineOfConfigFile(
+      configPath,
+      {},
+      { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+    );
+    if (project === undefined) throw new Error("no project");
+    const diagnostic = ts.getConfigFileParsingDiagnostics(project)[0];
+    expect(diagnostic).toBeDefined();
+    const result = runCli(directory, ["main.tsx"]);
+    expect(result.status).toBe(255);
+    expect(result.stderr).toContain(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
+    writeFileSync(configPath, '{"compilerOptions":{"jsx":"react"}}');
+    expect(getExit(runCli(directory, ["main.tsx"]))).toEqual([0, ""]);
+  });
+
   it.skip("checks a file of a project with the project's tsconfig.json", () => {
     const result = runCli(copyFixtures("project"), ["counter.ts"]);
     expect(result.status).toBe(0);

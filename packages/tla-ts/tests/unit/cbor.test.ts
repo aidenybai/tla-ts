@@ -3,12 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { FIXTURES } from "./check-harness";
-import { runCliWith } from "./cli-harness";
+import { createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const runCbor = (classPath: string[], args: string[], paths: string[]) => {
   const directory = mkdtempSync(join(tmpdir(), "cbor-"));
   cpSync(join(FIXTURES, "cbor"), directory, { recursive: true });
-  const result = runCliWith(directory, [
+  const result = cli.runCliWith(directory, [
     ...classPath,
     "tlc2.TLC",
     "-workers",

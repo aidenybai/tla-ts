@@ -1566,6 +1566,20 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it("ranks a module's header and its lines of dashes and equal signs as written", async () => {
+    const printed: string[] = [];
+    await check({
+      source:
+        '------ MODULE M ------\nEXTENDS TLC, N\nVARIABLE x\nASSUME PrintT({"----", "M", "------ MODULE", "------", "N", "-----  MODULE", "-----", "======", "====="})\nASSUME PrintT(CHOOSE s \\in {"----", "M"} : TRUE)\nInit == x = 0\nNext == UNCHANGED x\n======\n-----  MODULE N -----\nZ == 1\n=====',
+      config: "INIT Init\nNEXT Next",
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual([
+      '{ "------ MODULE",\n  "M",\n  "------",\n  "N",\n  "======",\n  "-----  MODULE",\n  "-----",\n  "=====",\n  "----" }',
+      '"M"',
+    ]);
+  });
+
   it.each(["UnicodeStringFingerprint", "UnicodeRecordFingerprint", "UnicodeFunctionFingerprint"])(
     "merges states whose strings differ only above U+00FF like TLC's fingerprint in %s",
     async (name) => {
@@ -18248,6 +18262,25 @@ ASSUME TLCFP(a) = -887695703
             : undefined,
       });
       expect(formatCoverage(result)?.at(-2)).toEqual(lines);
+    },
+  );
+
+  it.each([
+    ["(1 :> 0)", "[x \\in 1..1 |-> 0]", "UNCHANGED <<f, g>>", "(a :> 0) # g"],
+    ["(2 :> 0)", "[x \\in 2..2 |-> 0]", "g' = [g EXCEPT ![a] = 1] /\\ UNCHANGED f", "TRUE"],
+  ])(
+    "keeps g = %s apart from the equal f = %s in a state, as TLC keeps its array of keys",
+    async (keyedFunction, intervalFunction, next, invariant) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT a\nVARIABLES f, g\nInit == f = ${intervalFunction} /\\ g = ${keyedFunction}\nNext == ${next}\nInv == ${invariant}\n====`,
+        config: "CONSTANT a = a\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.message,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual(["success", undefined, 2, 1]);
     },
   );
 });

@@ -550,6 +550,8 @@ export const planModel = (
   const isModule =
     file.statements.some(
       (statement) =>
+        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+        (ts.isFunctionDeclaration(statement) && statement.name === undefined) ||
         (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
         (ts.isExportDeclaration(statement) &&
           statement.moduleSpecifier !== undefined &&
@@ -641,16 +643,27 @@ export const planModel = (
       );
     if (
       ts.isFunctionDeclaration(statement) &&
-      statement.name !== undefined &&
-      (isExported || listed.has(statement.name.text))
+      (isExported || (statement.name !== undefined && listed.has(statement.name.text)))
     ) {
-      exported.set(statement.name.text, {
+      exported.set(statement.name?.text ?? "*default*", {
         parameters: statement.parameters.map((parameter) => parameter.name.getText()),
         types: statement.parameters.map((parameter) => parameter.type),
         tags: getTags(statement),
         documented: getDocumentedErrors(statement),
         node: statement,
       });
+    }
+    if (ts.isExportAssignment(statement) && statement.isExportEquals !== true) {
+      const node = getFunction(statement.expression);
+      if (node !== undefined) {
+        exported.set("*default*", {
+          parameters: node.parameters.map((parameter) => parameter.name.getText()),
+          types: node.parameters.map((parameter) => parameter.type),
+          tags: getTags(statement),
+          documented: getDocumentedErrors(statement),
+          node,
+        });
+      }
     }
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
@@ -1383,15 +1396,12 @@ export const planModel = (
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const variable = lowered === undefined ? "heap" : "model";
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
-  const symmetric = today.symmetric;
-  if (symmetric.length > 0 && lowered === undefined) {
-    throw new TlaTypeScriptError(
-      "tla-ts can't check a symmetric model whose state JS.tla keeps on its heap yet",
-    );
+  const symmetricTypes =
+    lowered === undefined || config.properties.length > 0 ? [] : today.symmetric;
+  for (const type of symmetricTypes) {
+    notes.push(`tla-ts checks the model up to permutations of ${type.name}`);
   }
-  if (symmetric.length > 0 && config.properties.length > 0) {
-    throw new TlaTypeScriptError("tla-ts can't check a symmetric model's temporal properties");
-  }
+  const symmetric = symmetricTypes.map((type) => type.values);
   const native =
     lowered === undefined || symmetric.length > 0 ? undefined : getNativeFunctions(file, lowered);
   const getDocumented = (name: string) =>
@@ -1613,7 +1623,6 @@ export const planModel = (
         rewrittenNext !== undefined &&
         definition?.kind === "Operator" &&
         isCallCheck(definition.body) &&
-        exported.get(name)?.tags.has("assume") !== true &&
         ![...config.constraints, ...config.postconditions, ...terminating].includes(name)
       );
     }),
@@ -1648,10 +1657,7 @@ export const planModel = (
     if (isStateless && config.invariants.includes(name)) {
       defineAssumed(name, quantify(bounds, check(started, names)));
     }
-    const holds = quantify(bounds, check(variable, names));
-    steps.push(
-      `${name} == ${exported.get(name)?.tags.has("assume") === true ? `TLCGet("level") > 1 \\/ ${holds}` : holds}`,
-    );
+    steps.push(`${name} == ${quantify(bounds, check(variable, names))}`);
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
@@ -1784,7 +1790,8 @@ export const planModel = (
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const shownName = bindings.get(name) ?? name;
+      const binding = bindings.get(name);
+      const shownName = binding === "*default*" ? "default" : (binding ?? name);
       const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
@@ -1887,7 +1894,8 @@ export const planModel = (
   }));
   const settle =
     "ModelSettle(r) == LET t == SettleJobs(r.s) IN IF IsAbrupt(t) THEN t ELSE [t EXCEPT !.c = r.c]";
-  const isChoiceLowered = choose.every((choice) => choice.lowered !== undefined);
+  const isChoiceLowered =
+    symmetric.length === 0 && choose.every((choice) => choice.lowered !== undefined);
   const loweredInitialSteps = [
     `InitialModel(a) ==\n  LET s0 == ModelBase${choose
       .map((choice, index) =>

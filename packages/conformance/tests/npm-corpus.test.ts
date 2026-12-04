@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vite-plus/test";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
 import {
+  checkNpmFile,
   fetchNpmRepository,
   getNpmFiles,
   getNpmRepositories,
@@ -131,13 +132,31 @@ describe("npm repository files", () => {
       "fixture/module.cts",
       "fixture/module.mjs",
       "fixture/module.mts",
+      "index.d.cts",
+      "index.d.mts",
+      "index.d.ts",
       "scripts/build.cjs",
       "src/index.ts",
       "test/index.test.js",
     ]);
     await fetchNpmRepository(repository);
-    expect(await getNpmFiles(repository)).toHaveLength(9);
+    expect(await getNpmFiles(repository)).toHaveLength(12);
   });
+
+  it.each(["index.d.ts", "index.d.mts", "index.d.cts"])(
+    "accounts for %s without claiming its declarations conform",
+    async (file) => {
+      expect(await checkNpmFile(source, file)).toEqual({
+        file,
+        kind: "incomplete",
+        exit: null,
+        signal: null,
+        stdout: "",
+        stderr: "",
+        note: "The npm corpus does not verify TypeScript declaration contracts.",
+      });
+    },
+  );
 
   it("rejects a checkout at a different revision", async () => {
     await expect(
@@ -159,5 +178,120 @@ describe("npm repository files", () => {
     await expect(getNpmFiles({ ...repository, directory: join(root, "missing") })).rejects.toThrow(
       TlaConfigError,
     );
+  });
+});
+
+describe("npm repository submodules", () => {
+  const root = fileSystem.mkdtempSync(join(tmpdir(), "tla-ts-npm-submodules-"));
+  afterAll(() => fileSystem.rmSync(root, { recursive: true, force: true }));
+  const sources = [join(root, "leaf"), join(root, "nested"), join(root, "source")];
+  for (let index = 0; index < sources.length; index++) {
+    const directory = sources[index];
+    execFileSync("git", ["init", "--quiet", directory]);
+    fileSystem.writeFileSync(join(directory, "index.ts"), "export const getValue = () => 1;");
+    execFileSync("git", ["add", "index.ts"], { cwd: directory });
+    if (index > 0)
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "protocol.file.allow=always",
+          "submodule",
+          "add",
+          "--quiet",
+          sources[index - 1],
+          "test fixtures",
+        ],
+        { cwd: directory },
+      );
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "--quiet",
+        "-m",
+        "test",
+      ],
+      { cwd: directory },
+    );
+  }
+  const source = sources[2];
+  const commit = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: source,
+    encoding: "utf8",
+  }).trim();
+  const createCheckout = (name: string) => {
+    const directory = join(root, name);
+    execFileSync("git", [
+      "-c",
+      "protocol.file.allow=always",
+      "clone",
+      "--quiet",
+      "--recurse-submodules",
+      source,
+      directory,
+    ]);
+    return { packages: ["fixture"], repository: source, commit, directory };
+  };
+
+  it("includes tracked files in nested submodules", async () => {
+    expect(await getNpmFiles(createCheckout("complete"))).toEqual([
+      "index.ts",
+      "test fixtures/index.ts",
+      "test fixtures/test fixtures/index.ts",
+    ]);
+  });
+
+  it("rejects an uninitialized nested submodule", async () => {
+    const repository = createCheckout("missing");
+    execFileSync("git", ["submodule", "deinit", "--quiet", "test fixtures"], {
+      cwd: join(repository.directory, "test fixtures"),
+    });
+    await expect(getNpmFiles(repository)).rejects.toThrow(TlaConfigError);
+  });
+
+  it("initializes submodules even when the root already has the pinned revision", async () => {
+    const repository = createCheckout("initialize");
+    execFileSync("git", ["submodule", "deinit", "--quiet", "test fixtures"], {
+      cwd: repository.directory,
+    });
+    await fetchNpmRepository(repository);
+    expect(await getNpmFiles(repository)).toHaveLength(3);
+  });
+
+  it("rejects changes inside a nested submodule", async () => {
+    const repository = createCheckout("modified");
+    execFileSync("git", ["config", "submodule.test fixtures.ignore", "all"], {
+      cwd: repository.directory,
+    });
+    fileSystem.writeFileSync(
+      join(repository.directory, "test fixtures/test fixtures/index.ts"),
+      "export const getValue = () => 2;",
+    );
+    await expect(getNpmFiles(repository)).rejects.toThrow();
+  });
+
+  it("rejects a submodule at the wrong revision", async () => {
+    const repository = createCheckout("wrong-revision");
+    execFileSync(
+      "git",
+      [
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.com",
+        "commit",
+        "--allow-empty",
+        "--quiet",
+        "-m",
+        "different revision",
+      ],
+      { cwd: join(repository.directory, "test fixtures") },
+    );
+    await expect(getNpmFiles(repository)).rejects.toThrow(TlaConfigError);
   });
 });

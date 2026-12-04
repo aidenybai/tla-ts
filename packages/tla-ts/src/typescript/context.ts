@@ -50,7 +50,9 @@ const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined =>
     ? node
     : node !== undefined && ts.isVariableDeclaration(node) && node.initializer !== undefined
       ? getAnyFunction(skipCasts(node.initializer))
-      : undefined;
+      : node !== undefined && ts.isExportAssignment(node) && node.isExportEquals !== true
+        ? getAnyFunction(skipCasts(node.expression))
+        : undefined;
 
 export const getFunction = (node: ts.Node | undefined) => {
   const found = getAnyFunction(node);
@@ -256,6 +258,7 @@ export const isScript = (sourceFile: ts.SourceFile) =>
   findUnnamedCommonJsExport(sourceFile) === undefined &&
   sourceFile.statements.every(
     (statement) =>
+      !(ts.isExportAssignment(statement) && getFunction(statement)?.body !== undefined) &&
       !(
         ts.isExportDeclaration(statement) &&
         statement.moduleSpecifier === undefined &&
