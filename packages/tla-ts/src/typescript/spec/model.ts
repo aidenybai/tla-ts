@@ -13,6 +13,7 @@ import {
 import { getCompiledText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
 import { getExitCondition, getLoweredBindings, LOWERED_DEFINITIONS } from "./lowered";
+import { getClockRuns } from "./clock";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
@@ -114,6 +115,7 @@ DriverCall(s, helper, args) ==
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
+${getClockRuns("ActionCall(t, call.name, call.args)")}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -218,6 +220,7 @@ Shown(s, v, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
   CASE IsRandomValue(v) ->
          Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
+    [] IsClock(v) -> ClockStop
     [] v.type = "undefined" -> TsUndefined
     [] v.type = "null" -> TsNull
     [] v.type = "boolean" -> v.value
@@ -375,45 +378,43 @@ const getLoweredSteps = (names: string[]) => {
     `ModelBase == CanonicalState([ModelRun EXCEPT !.envs = HeapSet(@, ModelEnv, ${reset("E(ModelRun, ModelEnv)")}), !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])`,
     `ModelInitial == [${names.map((name) => `${name} |-> LowerValue(ModelRun, E(ModelRun, ModelEnv).b[${getUnits(name)}].value, 0).v`).join(", ")}]`,
     `ModelState(m) ==\n  LET ${names.map((name, index) => `v${index + 1} == MaterializeValue(${index === 0 ? "ModelBase" : `v${index}.s`}, m.${name})`).join("\n      ")}\n  IN [v${names.length}.s EXCEPT !.envs = HeapSet(@, ModelEnv, [E(v${names.length}.s, ModelEnv) EXCEPT ${names.map((name, index) => `!.b[${getUnits(name)}].value = v${index + 1}.v`).join(", ")}])]`,
-    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnits(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
+    `LowerModel(s) ==\n  LET env == E(s, ModelEnv)\n      ${names.map((name, index) => `l${index + 1} == LowerValue(s, env.b[${getUnits(name)}].value, 0)`).join("\n      ")}\n      ids == ${names.map((_value, index) => `l${index + 1}.ids`).join(" \\o ")}\n  IN IF s.time.nodes # ModelBase.time.nodes THEN LowerStop("a time the host's clock gives")\n     ELSE IF Cardinality(Range(ids)) # Len(ids) THEN LowerStop("an object that two places hold")\n     ELSE IF ~BaseKept(ModelBase, ModelEnv, s, ${reset("env")}) THEN LowerStop("a change outside the module's bindings")\n     ELSE [${names.map((name, index) => `${name} |-> l${index + 1}.v`).join(", ")}]`,
     "StepEnd(s) == LowerModel(s)",
     "StartState(s) == ModelStart(s)",
   ];
 };
 
-const STEP_OF = String.raw`\* The step of an action whose call from s exits the process in state e: s again, where the program
+const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([name |-> name, args |-> args], s)
+\* The step of an action whose call from s exits the process in state e: s again, where the program
 \* ends.
 ExitStep(s, e) ==
   IF e.exitCode # 0 THEN ExitCodeStop(e)
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
   ELSE {StepEnd(s)}
 StepOf(s, name, converted) ==
-  LET r == ActionCall(converted.s, name, converted.args) IN
-  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-  ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {}
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+         ELSE IF Completed(r).s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* A step that stops where it throws a fault, and leaves no state where it throws another error, as
 \* a check's call counts it as no violation.
 FaultActionOf(s, name, converted, documented) ==
-  LET r == ActionCall(converted.s, name, converted.args) IN
-  IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
-  ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
-  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s)
+         ELSE IF r.c.type = "throw" THEN IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+         ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* The state that a check's call r, from s, leaves as a step, which a driver that calls the check
 \* reaches whatever it returns: none where the call changes nothing that a later call may read.
 ChangedOf(s, r) == IF IsChanged(s, r) THEN {StepEnd(r.s)} ELSE {}
 \* A call of name that a check makes as a step, which stops where it throws, as the check does.
-CheckStepOf(s, name, args) == ChangedOf(s, Completed(ModelCall(s, name, args)))
+CheckStepOf(s, name, args) == UNION {ChangedOf(s, Completed(NotExited(r))) : r \in ModelRuns(s, name, args)}
 \* A call of name that a check makes as a step, which stops where it throws a fault, as the check
 \* does, and leaves no state where it throws another error, which the check notes.
 FaultStepOf(s, name, args, documented) ==
-  LET r == ModelCall(s, name, args) IN
-  IF r.c.type # "throw" THEN ChangedOf(s, r)
-  ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {}
+  UNION {LET r == NotExited(x) IN
+         IF r.c.type # "throw" THEN ChangedOf(s, r)
+         ELSE IF IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r)) ELSE {} : x \in ModelRuns(s, name, args)}
 \* A call as a step of a check whose return type may be a boolean, which stops where it returns
 \* false, as SettledOf does.
 SettledStepOf(s, name, args) ==
-  LET r == Completed(ModelCall(s, name, args)) IN
-  IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r)`;
+  UNION {LET r == Completed(NotExited(x)) IN IF Val(r) = False THEN Assert(FALSE, UnsettledText(name)) ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
 
 type CheckKind =
   | "FaultReturnsOf"
@@ -2284,7 +2285,7 @@ export const planModel = (
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
       ...(lowered === undefined
         ? [
-            "StepEnd(s) == CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])",
+            "StepEnd(s) == ClockStepEnd(CanonicalState([s EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
