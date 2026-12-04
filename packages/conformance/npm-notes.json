@@ -126,5 +126,13 @@
     "kind": "fixed",
     "note": "The file exports a named default function and nothing else. The model treated it as a script and removed the export keyword, leaving default function, which TypeScript rejected with 'export' expected. Node runs the file without error. A named default function or class now makes the model a module, as an anonymous default export already did.",
     "source": "https://github.com/sindresorhus/p-queue/blob/7f272ab5ff2254c0dc2537b7977e88ede1cd55e8/source/lower-bound.ts"
+  },
+  {
+    "package": "lodash",
+    "commit": "4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86",
+    "file": "_root.js",
+    "kind": "fixed",
+    "note": "_freeGlobal.js reads Node's global, which the model gave as an object that stops on use, so every lodash module that requires _root.js stopped with tla-ts can't run the host's global. Node's global is a writable, enumerable, configurable data property of globalThis that holds globalThis itself. The model now gives the realm's global object there.",
+    "source": "https://github.com/lodash/lodash/blob/4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86/_freeGlobal.js"
   }
 ]

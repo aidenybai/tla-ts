@@ -400,6 +400,26 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each(["global.cjs", "global.mjs"])("reads Node's global in %s as Node does", (file) => {
+    const getScript = (isExpected: boolean) =>
+      `const descriptor = Object.getOwnPropertyDescriptor(globalThis, "global");\nif (descriptor.value !== globalThis || !descriptor.writable || !descriptor.enumerable || !descriptor.configurable) throw new Error("descriptor");\nglobal.answer = 42;\nif ((typeof answer === "number" && global.Object === Object) !== ${isExpected}) throw new Error("answer");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), getScript(true));
+      expect(runNode(directory, file).status).toBe(0);
+      expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), getScript(false));
+      const result = runCli(directory, [file]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+      expect(result.status).toBe(1);
+    });
+  });
+
   describe("reads Node's performance as Node does", () => {
     const getScript = (kind: string) =>
       `const isClock = typeof performance === "object" && typeof performance.now === "${kind}";\nif (!isClock) throw new Error("clock");\nconst start = performance.now();\nif (typeof start !== "number") throw new Error("start");\n`;

@@ -64,6 +64,7 @@ const HOST_TIMERS = ["setInterval", "setImmediate", "queueMicrotask"];
 
 const MODELED_GLOBALS = new Set([
   "console",
+  "global",
   "process",
   "performance",
   "queueMicrotask",
