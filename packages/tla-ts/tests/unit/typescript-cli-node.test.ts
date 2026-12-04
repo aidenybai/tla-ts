@@ -360,7 +360,18 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
-    it("stops at an import of a name that it doesn't model", () => {
+    it("fails as Node does where an import of a name that it doesn't model precedes a file that isn't there", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "missing.mjs"),
+        'import { promisify } from "node:util";\nimport "./absent.mjs";\nconsole.log(promisify);\n',
+      );
+      const node = runNode(directory, "missing.mjs");
+      expect(node.stderr).toContain("ERR_MODULE_NOT_FOUND");
+      expect(getExit(runCli(directory, ["missing.mjs"]))).toEqual(getExit(node));
+    });
+
+    it("stops where a program uses a name that it doesn't model", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "types.mjs"),
@@ -370,7 +381,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["types.mjs"]);
       expect([0, 1]).not.toContain(result.status);
       expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't import types of node:util, of which it models TextEncoder",
+        "tla-ts can't run Node's util.types, which it doesn't model yet",
       );
     });
   });
