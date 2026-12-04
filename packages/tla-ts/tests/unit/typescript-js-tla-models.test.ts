@@ -1225,7 +1225,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  describe("checks a function that reads no state once, before the search", () => {
+  describe("checks a function that reads no state as an invariant", () => {
     const getSource = (limit: number) => `
       const LIMIT = ${limit};
       let count = 0;
@@ -1239,8 +1239,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(getCounts(await checkModel(getSource(1)))).toEqual(["success", 2, 3]);
     });
 
-    it("fails as an assumption where they don't", async () => {
-      expect(getCounts(await checkModel(getSource(0)))).toEqual(["assumption-violation", 0, 0]);
+    it("fails in the initial state where they don't", async () => {
+      expect(getCounts(await checkModel(getSource(0)))).toEqual(["invariant-violation", 1, 1]);
     });
   });
 
@@ -2600,7 +2600,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
   });
 
-  describe("checks an assumption of a lowered model in its lowered start state", () => {
+  describe("checks an invariant that reads no state in a lowered model's start state", () => {
     const getSource = (floor: number) => `
       let count = 0;
       export const step = () => {
@@ -2615,7 +2615,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
 
     it("rejects another result", async () => {
-      expect((await checkModel(getSource(-3))).status).toBe("assumption-violation");
+      expect((await checkModel(getSource(-3))).status).toBe("invariant-violation");
     });
   });
 

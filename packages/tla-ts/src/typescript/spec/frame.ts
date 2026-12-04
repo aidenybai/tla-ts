@@ -1894,13 +1894,6 @@ export const frameModel = (
       ),
     );
   };
-  const listCheck = (definition: Exported) =>
-    list(
-      readsState(definition.declaration, new Set([definition.declaration]))
-        ? "INVARIANTS"
-        : "ASSUME",
-      definition.name,
-    );
   const translateCall = (definition: Exported) => {
     const parameters = declareParameters(definition);
     predicates.push(
@@ -1910,7 +1903,12 @@ export const frameModel = (
         "LET result == TRUE IN result = result",
       )}`,
     );
-    listCheck(definition);
+    list(
+      readsState(definition.declaration, new Set([definition.declaration]))
+        ? "INVARIANTS"
+        : "ASSUME",
+      definition.name,
+    );
   };
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
@@ -2000,7 +1998,7 @@ export const frameModel = (
       continue;
     }
     predicates.push(`${definition.name} == TRUE`);
-    listCheck(definition);
+    list("INVARIANTS", definition.name);
   }
   rung = RUNGS[0];
   if ((sections.get("VIEW") ?? []).length > 1) {
