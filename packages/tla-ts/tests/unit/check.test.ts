@@ -6586,6 +6586,34 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it.each([
+    [
+      "a successor",
+      "Init == x = 0 /\\ net = {}\nSend == x = 0 /\\ x' = 1 /\\ net' = net \\cup {[t |-> \"p\"]}\nRecv(m) == m \\in net /\\ x' = 2 /\\ net' = (net \\ {m}) \\cup {[t |-> \"a\"]}\nNext == Send \\/ \\E m \\in net : Recv(m)\nView == <<net>>",
+      [
+        "|line 4, col 24 to line 4, col 25 of module M: 3:1",
+        "||line 5, col 44 to line 5, col 56 of module M: 3:6",
+      ],
+    ],
+    [
+      "an initial state",
+      'Init == x = 0 /\\ net = {[t |-> "p"]}\nRecv(m) == m \\in net /\\ x\' = x + 1 /\\ net\' = (net \\ {m}) \\cup {[t |-> "a"]}\nNext == \\E m \\in net : Recv(m)\nView == <<x>>',
+      [
+        "|line 4, col 24 to line 4, col 36 of module M: 3:6",
+        "||line 5, col 63 to line 5, col 75 of module M: 6:6",
+      ],
+    ],
+  ])(
+    "charges the values of %s TLC rebuilds for a trace under a VIEW, as Tool#getState rebuilds it with the action's cost model",
+    async (_name, definitions, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, net\n${definitions}\nInv == x < 2\n====`,
+        "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+      );
+      expect(lines?.flat().filter((line) => /: \d+:\d+$/.test(line))).toEqual(expected);
+    },
+  );
+
   it("counts the coverage of the step TLC fails to rebuild as it can't fingerprint the successor", async () => {
     expect(
       await getCoverageCounts(

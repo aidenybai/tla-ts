@@ -5,6 +5,8 @@ import {
   createCoverage,
   createCoverageEnvironment,
   getCoverageReport,
+  runUncounted,
+  type Coverage,
   type CoverageReport,
 } from "./coverage";
 import {
@@ -740,28 +742,59 @@ const searchStates = (
     if (coverage) coverage.primary[action.node] += complete + incomplete;
     return successor;
   };
+  const findCoveredSuccessor = (
+    activeCoverage: Coverage,
+    action: CoveredAction,
+    state: Value[],
+    isMatch: (successor: Successor) => boolean,
+  ) => {
+    const generated: (Successor | TlaIncompleteSuccessorError)[] = [];
+    walkCoveredSuccessors(
+      activeCoverage,
+      action,
+      state,
+      environment,
+      (successor) => generated.push({ state: successor, action: action.name }),
+      (partial, name) => {
+        generated.push(createIncompleteSuccessorError([...partial], name, environment));
+      },
+    );
+    return findGeneratedMatch(generated, isMatch);
+  };
   // TLC generates the successors of each action again, which its coverage counts.
   const findSuccessorAction = (state: Value[], isMatch: (successor: Successor) => boolean) =>
     coverage
-      ? coverageActions.find((item) => {
-          const generated: (Successor | TlaIncompleteSuccessorError)[] = [];
-          walkCoveredSuccessors(
-            coverage,
-            item,
-            state,
-            environment,
-            (successor) => generated.push({ state: successor, action: item.name }),
-            (partial, name) => {
-              generated.push(createIncompleteSuccessorError([...partial], name, environment));
-            },
-          );
-          return findGeneratedMatch(generated, isMatch) !== undefined;
-        })
+      ? coverageActions.find(
+          (item) => findCoveredSuccessor(coverage, item, state, isMatch) !== undefined,
+        )
       : nextActions.find(
           (item) =>
             findMatchingSuccessor(item.expression, state, environment, isMatch, item.scope) !==
             undefined,
         );
+  // TLC's Tool#getState rebuilds a trace's states with each action's cost model, which their values keep.
+  const findRebuiltSuccessor = (state: Value[], isMatch: (successor: Successor) => boolean) => {
+    if (coverage) {
+      return runUncounted(coverage, () => {
+        for (const action of coverageActions) {
+          const successor = findCoveredSuccessor(coverage, action, state, isMatch);
+          if (successor) return successor;
+        }
+        return undefined;
+      });
+    }
+    for (const action of nextActions) {
+      const successor = findMatchingSuccessor(
+        action.expression,
+        state,
+        environment,
+        isMatch,
+        action.scope,
+      );
+      if (successor) return { ...successor, action: successor.action ?? action.name };
+    }
+    return undefined;
+  };
   runtime.getSuccessorAction = (state, next) =>
     findSuccessorAction(state, (successor) =>
       successor.state.every((value, index) => isSameValue(value, next[index])),
@@ -1079,15 +1112,25 @@ const searchStates = (
       rebuiltInitLevel = -1;
     }
   };
-  const findUncoveredInitialState = (isMatch: (state: Value[]) => boolean) => {
+  const getReplayedInitialStates = () => {
+    const initialStates: Value[][] = [];
+    replayCoveredInitialStates((state) => {
+      initialStates.push(state);
+    });
+    return initialStates;
+  };
+  const findRebuiltInitialState = (isMatch: (state: Value[]) => boolean) => {
     const init = spec.init;
-    return init === undefined
-      ? undefined
-      : rebuildInit(() => {
-          const initialStates = getInitialStates(init, environment, spec.scope);
-          rebuiltInitLevel = 1;
-          return initialStates.find(isMatch);
-        });
+    if (init === undefined) return undefined;
+    return runUncounted(coverage, () =>
+      rebuildInit(() => {
+        const initialStates = coverage
+          ? getReplayedInitialStates()
+          : getInitialStates(init, environment, spec.scope);
+        rebuiltInitLevel = 1;
+        return initialStates.find(isMatch);
+      }),
+    );
   };
   const forEachSpecInitialState = (onState: (state: Value[]) => void) => {
     const onRebuiltState = (state: Value[]) => {
@@ -1298,7 +1341,6 @@ const searchStates = (
     options,
     environment,
     search,
-    nextActions,
     current,
     states,
     fingerprintStates,
@@ -1309,7 +1351,8 @@ const searchStates = (
     isTraceRebuilt,
     captureOutput,
     forEachInitialState: forEachSpecInitialState,
-    findUncoveredInitialState,
+    findRebuiltInitialState,
+    findRebuiltSuccessor,
     findSuccessorAction,
   });
   const getPath = (index: number) => {
