@@ -997,13 +997,19 @@ const PATH = "node:path";
 
 const COMMONJS_PATH = "node:path:commonjs";
 
+const ASYNC_HOOKS = "node:async_hooks";
+const ASYNC_HOOKS_NAMES = ["AsyncLocalStorage", "AsyncResource"];
+
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
-  const names =
-    name === "node:async_hooks"
-      ? ["AsyncLocalStorage", "AsyncResource"]
-      : name === "node:process"
-        ? PROCESS_EXPORTS
-        : undefined;
+  if (name === ASYNC_HOOKS) {
+    return {
+      kind: "commonjs" as const,
+      names: ASYNC_HOOKS_NAMES,
+      isComplete: false,
+      text: `module.exports = require(${JSON.stringify(name)});\n`,
+    };
+  }
+  const names = name === "node:process" ? PROCESS_EXPORTS : undefined;
   const path = name === PATH || name === COMMONJS_PATH ? getPathFacade(system) : undefined;
   return names !== undefined
     ? {
@@ -1027,7 +1033,10 @@ const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSyste
   const statement = literal.parent;
   const name = ts.isCallExpression(statement) && named === PATH ? COMMONJS_PATH : named;
   const facade = getBuiltinFacade(name, system);
-  if (facade === undefined || (ts.isCallExpression(statement) && facade.kind === "module")) {
+  if (
+    facade === undefined ||
+    (ts.isCallExpression(statement) && (facade.kind === "module" || name === ASYNC_HOOKS))
+  ) {
     return undefined;
   }
   const clause = ts.isImportDeclaration(statement) ? statement.importClause : undefined;
@@ -1360,7 +1369,12 @@ const loadFiles = (
       targets,
       failures,
       missingRequires,
-      exportNames: kind === "commonjs" ? getWrapperNames(preparse(path, text)) : [],
+      exportNames:
+        path === ASYNC_HOOKS
+          ? ["default", ...ASYNC_HOOKS_NAMES]
+          : kind === "commonjs"
+            ? getWrapperNames(preparse(path, text))
+            : [],
       isRejected,
       names:
         candidates.length === 0 ? [] : process.getBuiltinModule("node:fs").readdirSync(directory),
@@ -1770,6 +1784,11 @@ export const compileToJsTla = (
       name: "HostProcess",
       arity: 1,
       text: getHostProcess(files, system.resolvePath(fileName), system),
+    },
+    {
+      name: "HostBuiltinFile",
+      arity: 1,
+      text: `HostBuiltinFile(file) == file = ${files.findIndex((file) => file.path === ASYNC_HOOKS) + 1}`,
     },
     {
       name: "HostFilePath",

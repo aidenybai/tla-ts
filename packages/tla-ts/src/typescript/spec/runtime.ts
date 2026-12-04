@@ -267,23 +267,23 @@ const DEFINITIONS = [
     [] rec.status = "evaluated" -> IF rec.error = Empty THEN Ok(s, value) ELSE ThrowValue(s, rec.error)
     [] OTHER ->
          LET r == RequireFile(s, rec.node.file, 0)
-             set == IF IsAbrupt(r) THEN r ELSE SetCommonJsExports(r.s, rec.env, Val(r), rec.node.exportNames)
+             set == IF IsAbrupt(r) THEN r ELSE SetCommonJsExports(r.s, rec.env, Val(r), rec.node.exportNames, HostBuiltinFile(rec.node.file))
          IN IF IsAbrupt(set) THEN Abrupt(SetModule(set.s, m, [status |-> "evaluated", error |-> set.c.value]), set.c)
             ELSE Ok(SetModule(set.s, m, [status |-> "evaluated"]), value)`,
-  `SetCommonJsExports(s, env, exports, names) ==
+  `SetCommonJsExports(s, env, exports, names, isBuiltin) ==
   IF names = <<>> THEN Ok(s, Empty) ELSE
   LET name == Head(names) IN
   IF name \\in {N("default"), N("module.exports")}
-  THEN SetCommonJsExports(SetMutableBinding(s, env, name, exports, TRUE).s, env, exports, Tail(names))
+  THEN SetCommonJsExports(SetMutableBinding(s, env, name, exports, TRUE).s, env, exports, Tail(names), isBuiltin)
   ELSE LET o == ToObject(s, exports) IN
        IF IsAbrupt(o) THEN o ELSE
-       LET own == HasOwnProperty(o.s, Val(o), Str(name)) IN
+       LET own == IF isBuiltin THEN Ok(o.s, True) ELSE HasOwnProperty(o.s, Val(o), Str(name)) IN
        IF IsAbrupt(own) THEN own
-       ELSE IF Val(own) = False THEN SetCommonJsExports(own.s, env, exports, Tail(names)) ELSE
+       ELSE IF Val(own) = False THEN SetCommonJsExports(own.s, env, exports, Tail(names), isBuiltin) ELSE
        LET v == Get(own.s, Val(o), Str(name))
            bound == IF IsAbrupt(v) THEN SetMutableBinding(v.s, env, name, Undefined, TRUE)
                     ELSE SetMutableBinding(v.s, env, name, Val(v), TRUE)
-       IN SetCommonJsExports(bound.s, env, exports, Tail(names))`,
+       IN SetCommonJsExports(bound.s, env, exports, Tail(names), isBuiltin)`,
   `BindExportNames(s, env, names) ==
   IF names = <<>> THEN s ELSE
   BindExportNames(InitializeBinding(CreateMutableBinding(s, env, Head(names), FALSE).s, env, Head(names), Undefined).s, env, Tail(names))`,
@@ -1512,7 +1512,8 @@ const HOST_PATCHES = [
          LET referrer == ModuleNode(NumToSmallInt(Arg(args, 1).value))
              specifier == Arg(args, 2).value
              name == SubSeq(specifier, 3, Len(specifier))
-         IN IF specifier \\notin DOMAIN referrer.targets /\\
+         IN IF specifier \\in {N("async_hooks"), N("node:async_hooks")} THEN HostStop(N("async_hooks namespace"))
+         ELSE IF specifier \\notin DOMAIN referrer.targets /\\
                ~(/\\ referrer.names # {} /\\ Len(specifier) > 2 /\\ specifier[1] = 46 /\\ specifier[2] = 47
                  /\\ name \\notin referrer.names \\cup {<<46>>, <<46, 46>>}
                  /\\ \\A i \\in DOMAIN name : name[i] \\in 33..126 \\ {35, 37, 47, 63, 92})
