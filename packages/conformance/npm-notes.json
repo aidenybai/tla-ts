@@ -88,6 +88,22 @@
     "source": "https://github.com/isaacs/node-lru-cache/blob/2056b03da35a12d3a234ce1984202de6e3cadbf3/src/diagnostics-channel.ts"
   },
   {
+    "package": "rfdc",
+    "commit": "29ea53f8ccc618495b40cfafba475952b62be847",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The CommonJS entry exports a clone factory. The standalone check does not call the factory or exercise the returned clone function.",
+    "source": "https://github.com/davidmarkclements/rfdc/blob/29ea53f8ccc618495b40cfafba475952b62be847/index.js"
+  },
+  {
+    "package": "rfdc",
+    "commit": "29ea53f8ccc618495b40cfafba475952b62be847",
+    "file": "default.js",
+    "kind": "incomplete",
+    "note": "The file initializes and exports the default clone function. The standalone check does not call that function.",
+    "source": "https://github.com/davidmarkclements/rfdc/blob/29ea53f8ccc618495b40cfafba475952b62be847/default.js"
+  },
+  {
     "package": "immer",
     "commit": "b80ac34777bbab332d0aa3ded8dc81dc246c1eb9",
     "file": "src/immer.ts",
