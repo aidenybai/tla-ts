@@ -33,6 +33,7 @@ import {
   getChargedSet,
   getEnumeratedDomainSize,
   getDrawnSet,
+  getLazySubsetCount,
   getStreamedElements,
   getValueNode,
   isChargedMember,
@@ -46,6 +47,7 @@ import {
   someStreamedElement,
   type CostedSetValue,
   type IntervalValue,
+  type LazySubsets,
   type SetOperationValue,
   type SetValue,
   type SubsetValue,
@@ -1691,13 +1693,17 @@ const chargePrintedSize = (coverage: Coverage, set: Value) => {
 export const createChargedEnumerator = (
   coverage: Coverage,
   set: Value,
-  list: Value[] | IntervalValue,
+  list: Value[] | IntervalValue | LazySubsets,
   isNormalized: boolean,
 ) =>
   createEnumerator(
     coverage,
     set,
-    Array.isArray(list) ? list.length : list.high - list.low + 1,
+    Array.isArray(list)
+      ? list.length
+      : list.kind === "LazySubsets"
+        ? getLazySubsetCount(list)
+        : list.high - list.low + 1,
     isNormalized,
   );
 
@@ -1715,7 +1721,7 @@ const chargeBindings = (enumerators: ChargedEnumerator[]) => {
 interface ListedBound {
   kind: "Listed";
   value: Value;
-  elements: Value[] | IntervalValue;
+  elements: Value[] | IntervalValue | LazySubsets;
 }
 
 interface DrainedBound {
@@ -1730,7 +1736,7 @@ export const getChargedBound = (
   coverage: Coverage,
   value: Value,
   isNormalized: boolean,
-  getElements: () => Value[] | IntervalValue,
+  getElements: () => Value[] | IntervalValue | LazySubsets,
 ): ChargedBound => {
   const drained = isNormalized ? drainChargedSet(coverage, value, false) : undefined;
   return drained === undefined

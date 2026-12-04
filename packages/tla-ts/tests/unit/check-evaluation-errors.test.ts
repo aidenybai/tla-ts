@@ -5140,6 +5140,21 @@ describe("evaluation errors match TLC", () => {
     expect(result.violation).toBeUndefined();
   });
 
+  it("quantifies over a power set too large to build in an operator it calls again, like TLC", async () => {
+    const result = await checkModule(
+      [
+        "Some(n) == \\E s \\in SUBSET (1..40) : Cardinality(s) = 1 /\\ n \\in s",
+        "All(n) == \\A s \\in SUBSET (1..40) : Cardinality(s) < n",
+        "Pick(n) == CHOOSE s \\in SUBSET (1..40) : n \\in s",
+        "ASSUME Some(1) /\\ Some(2) /\\ Some(3)",
+        "ASSUME ~All(1) /\\ ~All(2) /\\ ~All(3)",
+        "ASSUME Pick(1) = {1} /\\ Pick(2) = {2} /\\ Pick(3) = {3}",
+      ].join("\n"),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.violation).toBeUndefined();
+  });
+
   it("fails on a state holding a set it can't enumerate to fingerprint, like TLC", async () => {
     const results = await Promise.all(
       [
