@@ -6,6 +6,10 @@ export const DIAGNOSTICS_NAMES = [
   "unsubscribe",
 ];
 
+export const DIAGNOSTICS_TRACE_EVENTS = ["start", "end", "asyncStart", "asyncEnd", "error"];
+
+const TRACE_EVENT_KEYS = DIAGNOSTICS_TRACE_EVENTS.map((name) => `SV("${name}")`).join(", ");
+
 export const DIAGNOSTICS_OBJECT_METHODS = [
   "diagnosticsChannel",
   "diagnosticsHasSubscribers",
@@ -155,7 +159,7 @@ export const DIAGNOSTICS_DEFINITIONS = [
   LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("diagnostics_channel.TracingChannel")]))
       made == CreateDataProperty(target.s, target.v, SV("module"), module)
       channels == DiagnosticsTraceChannels(made.s, module, target.v, N("tracing:") \\o name.value \\o <<58>>,
-                                           <<SV("start"), SV("end"), SV("asyncStart"), SV("asyncEnd"), SV("error")>>)
+                                            <<${TRACE_EVENT_KEYS}>>)
   IN StoppingProxy(channels.s, target.v, N("diagnostics_channel.TracingChannel"), <<[trap |-> SV("get"), method |-> "diagnosticsTraceGet"]>>)`,
   `DiagnosticsTraceChannels(s, module, target, prefix, names) ==
   IF names = <<>> THEN Ok(s, target) ELSE
@@ -163,7 +167,7 @@ export const DIAGNOSTICS_DEFINITIONS = [
       made == CreateDataProperty(channel.s, target, Head(names), Val(channel))
   IN DiagnosticsTraceChannels(made.s, module, target, prefix, Tail(names))`,
   `DiagnosticsTraceHasSubscribers(s, target) ==
-  \\E name \\in {SV("start"), SV("end"), SV("asyncStart"), SV("asyncEnd"), SV("error")} :
+  \\E name \\in {${TRACE_EVENT_KEYS}} :
     DiagnosticsRead(s, O(s, DiagnosticsRead(s, target, name)).slots.target, SV("active")) = True`,
   `DiagnosticsTraceSubscriptions(s, target, handlers, names, isAdding, didRemove) ==
   IF names = <<>> THEN Ok(s, IF isAdding THEN Undefined ELSE Bool(didRemove)) ELSE
@@ -258,7 +262,7 @@ export const DIAGNOSTICS_DISPATCH = `
              module == DiagnosticsRead(s, target, SV("module")) IN
          IF ~IsHostView(s, Arg(args, 3), target) THEN HostStop(N("diagnostics_channel.TracingChannel"))
          ELSE IF Arg(args, 2) = SV("hasSubscribers") THEN Ok(s, Bool(DiagnosticsTraceHasSubscribers(s, target)))
-         ELSE IF Arg(args, 2) \\in {SV("start"), SV("end"), SV("asyncStart"), SV("asyncEnd"), SV("error")} THEN Ok(s, OrdinaryGetOwnProperty(O(s, target), Arg(args, 2)).value)
+          ELSE IF Arg(args, 2) \\in {${TRACE_EVENT_KEYS}} THEN Ok(s, OrdinaryGetOwnProperty(O(s, target), Arg(args, 2)).value)
          ELSE IF Arg(args, 2) \\in {SV("subscribe"), SV("unsubscribe"), SV("traceSync"), SV("tracePromise")}
          THEN Get(s, DiagnosticsRead(s, module, SV("traceMethods")), Arg(args, 2))
          ELSE HostStop(N("diagnostics_channel.TracingChannel"))
@@ -297,6 +301,6 @@ export const DIAGNOSTICS_DISPATCH = `
              list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE
          IF m \\in {"diagnosticsTraceSubscribe", "diagnosticsTraceUnsubscribe"}
-         THEN DiagnosticsTraceSubscriptions(list.s, target, Arg(Val(list), 1), <<SV("start"), SV("end"), SV("asyncStart"), SV("asyncEnd"), SV("error")>>, m = "diagnosticsTraceSubscribe", TRUE)
+          THEN DiagnosticsTraceSubscriptions(list.s, target, Arg(Val(list), 1), <<${TRACE_EVENT_KEYS}>>, m = "diagnosticsTraceSubscribe", TRUE)
          ELSE DiagnosticsTrace(list.s, target, Val(list), m = "diagnosticsTracePromise")
     [] m \\in {"diagnosticsPromiseResolve", "diagnosticsPromiseReject"} -> DiagnosticsPromiseResult(s, data, Arg(args, 1), m = "diagnosticsPromiseReject")`;

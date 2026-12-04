@@ -419,6 +419,36 @@ if (!(await import("./channel.mjs")).result) throw new Error("builtin");
   expect(getExit(runCli(directory, ["entry.mjs"]))).toEqual([0, ""]);
 });
 
+it.each([true, false])(
+  "calls trace handlers named only in subscriptions with matching=%s",
+  (isMatching) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "trace.mjs"),
+      `import { tracingChannel } from "node:diagnostics_channel";
+const tracing = tracingChannel("handlers");
+let events = "";
+tracing.subscribe({
+  start() { events += "1"; },
+  end() { events += "2"; },
+  asyncStart() { events += "3"; },
+  asyncEnd: () => { events += "4"; },
+  error() { events += "5"; },
+});
+tracing.traceSync(() => {});
+await tracing.tracePromise(async () => {});
+try { tracing.traceSync(() => { throw "failed"; }); } catch (error) {
+  if (error !== "failed") throw error;
+}
+if ((events === "121234152") !== ${isMatching}) throw new Error("handlers: " + events);
+`,
+    );
+    const native = runNode(directory, "trace.mjs");
+    expect(native.status).toBe(isMatching ? 0 : 1);
+    expect(getExit(runCli(directory, ["trace.mjs"]))).toEqual(getExit(native));
+  },
+);
+
 it.each([
   [
     "subscriber",
@@ -463,7 +493,7 @@ const publisher = channel("cached");
 let published = "";
 const subscribe = publisher.subscribe;
 publisher.subscribe(() => { published += "first"; });
-subscribe.call(publisher, () => { published += "second"; });
+Reflect.apply(subscribe, publisher, [() => { published += "second"; }]);
 publisher.publish();
 if (published !== "second") throw new Error(published);
 `,
@@ -486,7 +516,7 @@ const subscriber = () => { throw new Error("inactive subscriber"); };
 publisher.subscribe(subscriber);
 const publish = publisher.publish;
 publisher.unsubscribe(subscriber);
-publish.call(publisher);
+Reflect.apply(publish, publisher, []);
 `,
   );
   expect(runNode(directory, "cached.mjs").status).toBe(0);
