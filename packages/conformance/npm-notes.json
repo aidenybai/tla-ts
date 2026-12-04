@@ -174,5 +174,13 @@
     "kind": "fixed",
     "note": "dateRange is a stub that returns false. The checker reported a violation of the invariant dateRange in the initial state. It reads no state that the module can change, so the checker now calls it as a function, as Node does.",
     "source": "https://github.com/TooTallNate/proxy-agents/blob/890a2080267b35f5accfa3ee0edd165f158a3c4d/packages/pac-resolver/src/dateRange.ts"
+  },
+  {
+    "package": "lodash",
+    "commit": "4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86",
+    "file": "_nodeUtil.js",
+    "kind": "unsupported",
+    "note": "lodash's UMD probe reads module.nodeType, which Node's Module doesn't hold, and calls module.require('util'). The model stopped on any key of module other than exports. It now gives undefined for a key that Node's Module lacks, calls module.require as require from the same module, and stops only on the keys that Node's Module holds. The 16 lodash files that stopped there, and benchmarks in eventemitter2, fast-json-stable-stringify and ws, now stop where they use Node's util or Buffer.",
+    "source": "https://github.com/lodash/lodash/blob/4f0b76e2eca13de1c1fe8b4305abc1f7d63f4b86/_nodeUtil.js"
   }
 ]
