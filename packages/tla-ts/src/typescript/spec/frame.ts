@@ -969,6 +969,20 @@ export const frameModel = (
   const getTarget = (type: ts.Type) => type.aliasSymbol ?? type.getSymbol();
   const getTypeArguments = (type: ts.Type) =>
     type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
+  const isSameExpansion = (left: ts.Type, right: ts.Type): boolean => {
+    if (left === right) return true;
+    if (left.flags & right.flags & ts.TypeFlags.TypeParameter) {
+      return left.getSymbol() === right.getSymbol();
+    }
+    const leftArguments = getTypeArguments(left);
+    const rightArguments = getTypeArguments(right);
+    return (
+      leftArguments.length > 0 &&
+      leftArguments.length === rightArguments.length &&
+      getTarget(left) === getTarget(right) &&
+      leftArguments.every((argument, index) => isSameExpansion(argument, rightArguments[index]))
+    );
+  };
   const getCandidates = (path: readonly string[], symbol: ts.Symbol): Constructor[] => {
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
@@ -1224,7 +1238,7 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    if (outer.includes(type)) {
+    if (outer.some((outerType) => isSameExpansion(outerType, type))) {
       return { message: `${printType(type)} holds itself, so it has no end` };
     }
     const path = [...outer, type];
