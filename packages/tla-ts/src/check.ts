@@ -863,43 +863,49 @@ const searchStates = (
         search.properties.liveness.length > 0
           ? createReplayedSuccessorSet(tracing.callStack, search.getTlcOrder())
           : undefined;
-      replaySuccessors(coverage ? coverageActions : nextActions, state, tracing, (next, action) => {
-        const addFingerprint = () => {
-          const replayed = addReplayed(next);
-          if (source) {
-            stateWriter?.writeSuccessor(
-              source,
-              getGraphState(next, depths[index] + 1),
-              !replayed.isUnseen,
-              isNamingEdges ? getGraphAction(action) : undefined,
-            );
-          }
-          addLiveSuccessor?.(next, search.toTlcFingerprint(replayed.fingerprintState));
-          return replayed.isUnseen;
-        };
-        const distinctStates = runtime.distinctStates;
-        const isGoingOn = search.checkReplayedSuccessor(
-          state,
-          next,
-          tracing,
-          addFingerprint,
-          (violation) => {
-            if (!options.isContinued) return false;
-            output.getCapturedLines()?.push({
-              kind: "violation",
-              status: violation.status,
-              violation: {
-                name: violation.name,
-                ...getViolationTrace(index, { state: next, action: action.name }, true),
-                loopStart: undefined,
-              },
-            });
-            return true;
-          },
-        );
-        if (!isGoingOn) throw STOP_REPLAY;
-        runtime.queueSize += runtime.distinctStates - distinctStates;
-      });
+      replaySuccessors(
+        coverage ? coverageActions : nextActions,
+        state,
+        tracing,
+        (next, action, node) => {
+          const addFingerprint = () => {
+            const replayed = addReplayed(next);
+            if (coverage && replayed.isUnseen) coverage.secondary[node]++;
+            if (source) {
+              stateWriter?.writeSuccessor(
+                source,
+                getGraphState(next, depths[index] + 1),
+                !replayed.isUnseen,
+                isNamingEdges ? getGraphAction(action) : undefined,
+              );
+            }
+            addLiveSuccessor?.(next, search.toTlcFingerprint(replayed.fingerprintState));
+            return replayed.isUnseen;
+          };
+          const distinctStates = runtime.distinctStates;
+          const isGoingOn = search.checkReplayedSuccessor(
+            state,
+            next,
+            tracing,
+            addFingerprint,
+            (violation) => {
+              if (!options.isContinued) return false;
+              output.getCapturedLines()?.push({
+                kind: "violation",
+                status: violation.status,
+                violation: {
+                  name: violation.name,
+                  ...getViolationTrace(index, { state: next, action: action.name }, true),
+                  loopStart: undefined,
+                },
+              });
+              return true;
+            },
+          );
+          if (!isGoingOn) throw STOP_REPLAY;
+          runtime.queueSize += runtime.distinctStates - distinctStates;
+        },
+      );
     });
   const tlcFingerprints: number[] = [];
   if (search.properties.liveness.length > 0) {
