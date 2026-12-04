@@ -1216,7 +1216,7 @@ const stub = (name, target) => {
 };
 const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
 const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:host:${id}`)});
-module.exports = new Proxy({}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
+module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
 `,
   };
 };
@@ -1236,6 +1236,8 @@ const LIBRARIES = new Map([
     "dns/promises",
     "http",
     "https",
+    "module",
+    "tty",
   ].map((id) => [`node:${id}`, getHostFacade(id)] as const),
 ]);
 

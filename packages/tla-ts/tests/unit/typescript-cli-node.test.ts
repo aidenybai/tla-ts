@@ -415,6 +415,18 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
+    it("imports node:module, whose exports are a function, and node:tty, as Node does", () => {
+      const getModules = (check: string) =>
+        `import Module, { createRequire, builtinModules } from "node:module";\nimport { isatty } from "node:tty";\nconst facts = [typeof Module, typeof createRequire, Array.isArray(builtinModules), typeof isatty].join();\n${check}\n`;
+      const directory = writeFacts("modules.mjs", getModules, false);
+      expect(runNode(directory, "modules.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["modules.mjs"]))).toEqual([0, ""]);
+      const wrong = writeFacts("modules.mjs", getModules, true);
+      const result = runCli(wrong, ["modules.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
+      expect(result.status).toBe(1);
+    });
+
     it("stops where a program reads the host", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
