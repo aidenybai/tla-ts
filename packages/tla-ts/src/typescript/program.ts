@@ -352,8 +352,8 @@ const isStrippedModuleStatement = (statement: ts.Statement) =>
 const isTypeOnlySpecifier = (node: ts.Node) =>
   (ts.isImportSpecifier(node) || ts.isExportSpecifier(node)) && node.isTypeOnly;
 
-const hasCrossFileExport = (path: string, text: string) => {
-  const statements = parseFile(path, text).statements.filter(isStrippedModuleStatement);
+const hasCrossFileExport = (file: ts.SourceFile) => {
+  const statements = file.statements.filter(isStrippedModuleStatement);
   const imported = new Set(
     statements
       .filter(ts.isImportDeclaration)
@@ -420,9 +420,9 @@ const emitInProject = (path: string, options: ts.CompilerOptions, system: Progra
 
 const getKey = (node: ts.Node) => `${node.kind}@${node.pos}`;
 
-const isElided = (path: string, text: string) => {
+const isElided = (path: string, parsed: ts.SourceFile) => {
   const kept = new Set<string>();
-  ts.transpileModule(text, {
+  ts.transpileModule(parsed.text, {
     fileName: path,
     compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve },
     transformers: {
@@ -436,8 +436,8 @@ const isElided = (path: string, text: string) => {
       ],
     },
   });
-  return parseFile(path, text)
-    .statements.filter(
+  return parsed.statements
+    .filter(
       (statement) =>
         isStrippedModuleStatement(statement) &&
         !(
@@ -452,11 +452,15 @@ const isElided = (path: string, text: string) => {
     .some((node) => !isTypeOnlySpecifier(node) && !kept.has(getKey(node)));
 };
 
-const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
+const compileTypeScript = (
+  path: string,
+  text: string,
+  system: ProgramSystem,
+  getFile: () => ts.SourceFile,
+) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
-  const isStrippable =
-    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  const isStrippable = !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(getFile());
   // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
   if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   const isElidable =
@@ -469,11 +473,11 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
   if (
     options.isolatedModules !== true &&
     options.verbatimModuleSyntax !== true &&
-    hasCrossFileExport(path, text)
+    hasCrossFileExport(getFile())
   ) {
     return emitInProject(path, options, system);
   }
-  return isStrippable && !isElided(path, text)
+  return isStrippable && !isElided(path, getFile())
     ? text
     : emit(
         path,
@@ -489,19 +493,34 @@ const compileTypeScript = (path: string, text: string, system: ProgramSystem) =>
       );
 };
 
-export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
-  if (/\.[jt]sx$/.test(path)) {
-    const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
-    if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
-      throw new TlaTypeScriptError(
-        `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
-      );
-    }
-    return emit(path, text, options, system);
+const emitJsx = (path: string, text: string, system: ProgramSystem) => {
+  const options = getProject(path, system)?.options ?? { jsx: ts.JsxEmit.ReactJSX };
+  if (options.jsx === ts.JsxEmit.Preserve || options.jsx === ts.JsxEmit.ReactNative) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't run ${path}, whose tsconfig.json leaves its JSX for another tool to compile`,
+    );
   }
-  return /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path)
-    ? compileTypeScript(path, text, system)
+  return emit(path, text, options, system);
+};
+
+const isTypeScriptSource = (path: string) =>
+  /\.[cm]?ts$/.test(path) && !/\.d\.(?:[^/]*\.)?[cm]?ts$/.test(path);
+
+export const getCompiledText = (path: string, text: string, system = getHostSystem()) => {
+  if (/\.[jt]sx$/.test(path)) return emitJsx(path, text, system);
+  let file: ts.SourceFile | undefined;
+  return isTypeScriptSource(path)
+    ? compileTypeScript(path, text, system, () => (file ??= parseFile(path, text)))
     : text;
+};
+
+export const parseCompiledText = (path: string, text: string, system = getHostSystem()) => {
+  if (/\.[jt]sx$/.test(path)) return parseFile(path, emitJsx(path, text, system));
+  const file = parseFile(path, text);
+  const compiled = isTypeScriptSource(path)
+    ? compileTypeScript(path, text, system, () => file)
+    : text;
+  return compiled === text ? file : parseFile(path, compiled);
 };
 
 let runFiles: Map<string, ts.SourceFile> | undefined;

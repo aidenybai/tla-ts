@@ -698,17 +698,23 @@ const hasImportsTarget = (value: unknown): boolean =>
     ? value.startsWith("#")
     : typeof value === "object" && value !== null && Object.values(value).some(hasImportsTarget);
 
-export const hasModuleSyntax = (path: string, text: string) =>
+export const hasModuleSyntax = (path: string, source: string | ts.SourceFile) =>
   containsModuleSyntax(
     path,
-    /\.[cm]?ts$/.test(path)
-      ? stripTypes(ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS))
-      : text,
+    !/\.[cm]?ts$/.test(path)
+      ? typeof source === "string"
+        ? source
+        : source.text
+      : stripTypes(
+          typeof source === "string"
+            ? ts.createSourceFile(path, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TS)
+            : source,
+        ),
   );
 
 export const getModuleFormat = (
   path: string,
-  text: string,
+  source: string | ts.SourceFile,
   system = getHostSystem(),
 ): "module" | "commonjs" => {
   const absolute = system.resolvePath(path);
@@ -717,16 +723,20 @@ export const getModuleFormat = (
     ? "module"
     : /\.c[jt]s$/.test(absolute) || getPackageType(absolute, system) !== undefined
       ? "commonjs"
-      : hasModuleSyntax(absolute, text)
+      : hasModuleSyntax(absolute, source)
         ? "module"
         : "commonjs";
 };
 
-export const getTypelessManifest = (path: string, text: string, system: ProgramSystem) => {
+export const getTypelessManifest = (
+  path: string,
+  source: string | ts.SourceFile,
+  system: ProgramSystem,
+) => {
   const absolute = system.resolvePath(path);
   return /\.[jt]s$/.test(absolute) &&
     isTypelessModule(absolute, system) &&
-    hasModuleSyntax(absolute, text)
+    hasModuleSyntax(absolute, source)
     ? getPackageManifest(absolute, system)
     : undefined;
 };

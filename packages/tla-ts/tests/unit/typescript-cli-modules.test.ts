@@ -440,6 +440,27 @@ describe("the CLI with TypeScript files", () => {
       expect(cli).toEqual(node);
     });
 
+    it("agrees with Node where a module it compiles throws", () => {
+      const directory = write("11", ', "rewriteRelativeImportExtensions": true');
+      writeFileSync(
+        join(directory, "color.ts"),
+        `export enum Color {\n    Red,\n    Green = 4,\n    Blue\n}\nexport const check = (value: number) => {\n    if (value !== Color.Blue) {\n        throw new Error("color " + value);\n    }\n};\n`,
+      );
+      writeFileSync(join(directory, "main.ts"), 'import { check } from "./color.ts";\ncheck(6);\n');
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      expect(ts.createProgram(project.fileNames, project.options).emit().emitSkipped).toBe(false);
+      const node = getExit(runNode(directory, "out/main.js")).map((part) =>
+        typeof part === "string" ? part.replace(/\/out\/(\w+)\.js/g, "/$1.ts") : part,
+      );
+      expect(node[0]).toBe(1);
+      expect(getExit(runCli(directory, ["main.ts"]))).toEqual(node);
+    });
+
     it("stops as Node does where the project sets erasableSyntaxOnly", () => {
       const directory = write("11", ', "erasableSyntaxOnly": true');
       expect(runNode(directory, "main.ts").stderr).toContain(
