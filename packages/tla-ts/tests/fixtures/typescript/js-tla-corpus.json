@@ -23303,7 +23303,8 @@
         {
           "name": "calls in an invariant a function that shares an object it changes (2)",
           "source": "const getShared = () => {\n  const first = { value: 1 };\n  const second = first;\n  second.value = 2;\n  return first.value;\n};\nlet count = 0;\nexport const tick = () => {\n  count = 1 - count;\n};\nexport const isCorrect = () => getShared() === 1;",
-          "status": "invariant-violation"
+          "status": "assumption-violation",
+          "correction": "Today's compiler checked isCorrect as an invariant. It reads no state, so tla-ts checks it once, before the search."
         },
         {
           "name": "fails the check where an action writes past the end of an array",
@@ -23432,19 +23433,20 @@
           "name": "checks an assumption in the initial state only (1)",
           "replace": [
             "1;\n",
-            "2;\n    \n        /** @assume */\n        export const isFresh = () => state.items.length === 0;\n  "
+            "2;\n    \n        if (state.items.length !== 0) throw new Error(\"not fresh\");\n  "
           ],
-          "status": "deadlock"
+          "status": "deadlock",
+          "correction": "Today's compiler tagged isFresh @assume. tla-ts has no @assume tag, so a throw at the top of the module checks the initial state."
         },
         {
           "name": "checks an assumption in the initial state only (2)",
           "replace": [
             "1;\n",
-            "2;\n    \n        /** @assume */\n        export const isFresh = () => state.items.length === 1;\n  "
+            "2;\n    \n        if (state.items.length !== 1) throw new Error(\"not fresh\");\n  "
           ],
-          "status": "invariant-violation",
-          "distinct": 1,
-          "generated": 1
+          "status": "error",
+          "failure": ["not fresh"],
+          "correction": "Today's compiler tagged isFresh @assume and reported an invariant violation. tla-ts has no @assume tag, so a throw at the top of the module checks the initial state and fails the check with its message."
         },
         {
           "name": "drops the objects that nothing reaches any more, so the states stay finite",

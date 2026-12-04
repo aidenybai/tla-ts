@@ -1610,7 +1610,6 @@ export const planModel = (
         rewrittenNext !== undefined &&
         definition?.kind === "Operator" &&
         isCallCheck(definition.body) &&
-        exported.get(name)?.tags.has("assume") !== true &&
         ![...config.constraints, ...config.postconditions, ...terminating].includes(name)
       );
     }),
@@ -1645,10 +1644,7 @@ export const planModel = (
     if (isStateless && config.invariants.includes(name)) {
       defineAssumed(name, quantify(bounds, check(started, names)));
     }
-    const holds = quantify(bounds, check(variable, names));
-    steps.push(
-      `${name} == ${exported.get(name)?.tags.has("assume") === true ? `TLCGet("level") > 1 \\/ ${holds}` : holds}`,
-    );
+    steps.push(`${name} == ${quantify(bounds, check(variable, names))}`);
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);

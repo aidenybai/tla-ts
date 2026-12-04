@@ -100,7 +100,6 @@ const PREDICATE_TAGS = new Map([
   ["actionConstraint", "ACTION_CONSTRAINTS"],
   ["view", "VIEW"],
   ["postcondition", "POSTCONDITIONS"],
-  ["assume", "ASSUME"],
 ]);
 
 const VALUE_TAGS = new Set([
@@ -1895,6 +1894,13 @@ export const frameModel = (
       ),
     );
   };
+  const listCheck = (definition: Exported) =>
+    list(
+      readsState(definition.declaration, new Set([definition.declaration]))
+        ? "INVARIANTS"
+        : "ASSUME",
+      definition.name,
+    );
   const translateCall = (definition: Exported) => {
     const parameters = declareParameters(definition);
     predicates.push(
@@ -1904,12 +1910,7 @@ export const frameModel = (
         "LET result == TRUE IN result = result",
       )}`,
     );
-    list(
-      readsState(definition.declaration, new Set([definition.declaration]))
-        ? "INVARIANTS"
-        : "ASSUME",
-      definition.name,
-    );
+    listCheck(definition);
   };
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
@@ -1917,6 +1918,12 @@ export const frameModel = (
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
+    }
+    if (tag === "always" && node.parameters.length === 0) {
+      throw new TlaTypeScriptError(
+        "Remove @always: tla-ts checks an exported function without parameters in every state",
+        node,
+      );
     }
     if (
       hasPreviousState &&
@@ -1948,7 +1955,7 @@ export const frameModel = (
       list("PROPERTIES", definition.name);
     }
     if (tag === "always") {
-      define(node.parameters.length === 0 ? "[](TRUE)" : "[][TRUE]_vars");
+      define("[][TRUE]_vars");
       list("PROPERTIES", definition.name);
     }
     if (tag === "terminating") {
@@ -1958,13 +1965,7 @@ export const frameModel = (
     const section = PREDICATE_TAGS.get(tag);
     if (section !== undefined) {
       define("TRUE");
-      list(
-        section === "ASSUME" &&
-          readsState(definition.declaration, new Set([definition.declaration]))
-          ? "INVARIANTS"
-          : section,
-        definition.name,
-      );
+      list(section, definition.name);
     }
   };
   const unsettled = new Set<string>();
@@ -1999,7 +2000,7 @@ export const frameModel = (
       continue;
     }
     predicates.push(`${definition.name} == TRUE`);
-    list("INVARIANTS", definition.name);
+    listCheck(definition);
   }
   rung = RUNGS[0];
   if ((sections.get("VIEW") ?? []).length > 1) {
