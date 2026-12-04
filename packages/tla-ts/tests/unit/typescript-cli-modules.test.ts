@@ -744,6 +744,28 @@ describe("the CLI with TypeScript files", () => {
   });
 
   it.each([
+    { literal: "0144", value: 100, message: "Octal literals are not allowed in strict mode." },
+    {
+      literal: "089",
+      value: 89,
+      message: "Decimals with leading zeros are not allowed in strict mode.",
+    },
+  ])("reads $literal as Node does in sloppy and strict JavaScript", (number) => {
+    const directory = copyFixtures("passing");
+    const source = `if (${number.literal} !== ${number.value}) throw new Error("number");\n`;
+    writeFileSync(join(directory, "legacy.cjs"), source);
+    expect(runNode(directory, "legacy.cjs").status).toBe(0);
+    expect(getExit(runCli(directory, ["legacy.cjs"]))).toEqual([0, ""]);
+
+    writeFileSync(join(directory, "strict.cjs"), `"use strict";\n${source}`);
+    expect(runNode(directory, "strict.cjs").stderr).toContain(`SyntaxError: ${number.message}`);
+    expect(getExit(runCli(directory, ["strict.cjs"]))).toEqual([
+      255,
+      `TlaTypeScriptError: strict.cjs:2:1 SyntaxError: ${number.message}\n`,
+    ]);
+  });
+
+  it.each([
     ["main.js", { "package.json": '{ "type": "commonjs" }\n', "main.js": 'import "./dep.cjs";\n' }],
     ["main.cjs", { "main.cjs": "export const v = 1;\n" }],
     ["main.cts", { "main.cts": "const n: number = 1;\nexport { n };\n" }],
