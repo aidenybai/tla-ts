@@ -300,36 +300,15 @@ export const createTraceBuilder = (context: TraceContext) => {
       isPrintFingerprinted && rebuilt > 1
         ? getViewOutput(steps[rebuilt - 2].state, rebuilt - 1, true)
         : [];
-    const prefixAliases = isAliasedInTurn
-      ? prefixActions.slice(aliasLag).map((_step, position) => getAlias(alias, position))
-      : [];
-    const knownActions = steps.slice(rebuiltFirst).map((_step, offset) => {
-      const position = rebuiltFirst + offset;
-      const step = findTraceAction(position);
-      return {
-        ...step,
-        aliased:
-          isAliasedInTurn && !step.result.error ? getAlias(alias, position - aliasLag) : undefined,
-      };
-    });
-    const lastAliases = isAliasedInTurn && isLasso ? [getAlias(alias, last)] : [];
-    const inTurnAliases = isAliasedInTurn
-      ? [
-          ...prefixAliases,
-          ...knownActions.flatMap((step) => (step.aliased ? [step.aliased] : [])),
-          ...lastAliases,
-        ]
-      : undefined;
-    const stepActions = [...prefixActions, ...knownActions];
-    const outputs = stepActions.map((step) => step.lines);
-    const failed = stepActions[last].result.error;
     // TLC's StatePrinter fingerprints the state it prints. With an ALIAS, that state binds each variable to the alias's field of its name, and StatePrinter skips it unless the fields name every variable.
-    const getPrintedFingerprint = (position: number) => {
+    const getPrintedFingerprint = (
+      position: number,
+      aliased: Record<string, Value> | undefined,
+    ) => {
       if (!isPrintFingerprinted || (position === 0 && rebuilt > 0)) {
         return { error: undefined, lines: [] };
       }
       const state = steps[position].state;
-      const aliased = inTurnAliases?.[position].result;
       if (
         aliased !== undefined &&
         !environment.variables.every((name) => Object.hasOwn(aliased, name))
@@ -345,14 +324,43 @@ export const createTraceBuilder = (context: TraceContext) => {
         lines: fingerprinted.lines,
       };
     };
-    const viewOutputs = (failed ? steps.slice(0, last) : steps).map((_step, position) => {
+    const prefixPrinted = prefixActions.map((_step, position) => {
+      const aliased =
+        isAliasedInTurn && position >= aliasLag ? getAlias(alias, position - aliasLag) : undefined;
+      const fingerprinted = getPrintedFingerprint(position, aliased?.result);
+      return {
+        aliased,
+        view: { rebuilt: [], printed: fingerprinted.lines, error: fingerprinted.error },
+      };
+    });
+    const knownActions = steps.slice(rebuiltFirst).map((_step, offset) => {
+      const position = rebuiltFirst + offset;
       const rebuiltOutput =
         isPrintFingerprinted && position === rebuilt && rebuilt > 0
           ? getViewOutput(steps[position].state, position + 1)
           : [];
-      const fingerprinted = getPrintedFingerprint(position);
-      return { rebuilt: rebuiltOutput, printed: fingerprinted.lines, error: fingerprinted.error };
+      const step = findTraceAction(position);
+      if (step.result.error) return { ...step, aliased: undefined, view: undefined };
+      const aliased = isAliasedInTurn ? getAlias(alias, position - aliasLag) : undefined;
+      const fingerprinted = getPrintedFingerprint(position, aliased?.result);
+      return {
+        ...step,
+        aliased,
+        view: { rebuilt: rebuiltOutput, printed: fingerprinted.lines, error: fingerprinted.error },
+      };
     });
+    const lastAliases = isAliasedInTurn && isLasso ? [getAlias(alias, last)] : [];
+    const inTurnAliases = isAliasedInTurn
+      ? [...prefixPrinted, ...knownActions]
+          .flatMap((step) => (step.aliased ? [step.aliased] : []))
+          .concat(lastAliases)
+      : undefined;
+    const stepActions = [...prefixActions, ...knownActions];
+    const outputs = stepActions.map((step) => step.lines);
+    const failed = stepActions[last].result.error;
+    const viewOutputs = [...prefixPrinted, ...knownActions].flatMap((step) =>
+      step.view ? [step.view] : [],
+    );
     const printFailure =
       known === 2 && traceOptions.isRebuildFailureKept ? viewOutputs[last]?.error : undefined;
     const traceFailure = failed
