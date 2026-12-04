@@ -129,7 +129,7 @@ const getPrimordial = (name: string) => {
   if (name === "IteratorPrototype") {
     return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf([][Symbol.iterator]()))`;
   }
-  if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
+  if (name === "ErrorCaptureStackTrace") return `${name}: captureStackTrace`;
   if (name === "uncurryThis") return `${name}: uncurryThis`;
   if (GLOBAL_PRIMORDIALS.has(name) && Reflect.has(globalThis, name)) return `${name}: ${name}`;
   const unsafe = SAFE_PRIMORDIALS.get(name);
@@ -237,7 +237,13 @@ const STUBS = new Map([
     wrappedFn.withoutStackTrace = fn;
     return wrappedFn;
   },
-  isErrorStackTraceLimitWritable: leave,
+  isErrorStackTraceLimitWritable: () => {
+    const desc = Object.getOwnPropertyDescriptor(Error, "stackTraceLimit");
+    if (desc === undefined) {
+      return Object.isExtensible(Error);
+    }
+    return Object.prototype.hasOwnProperty.call(desc, "writable") ? desc.writable : desc.set !== undefined;
+  },
   kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
   overrideStackTrace: new WeakMap(),
   uvErrmapGet: leave,
@@ -561,6 +567,9 @@ const makeSafe = (unsafe, safe, next) => {
   Object.freeze(safe.prototype);
   Object.freeze(safe);
   return safe;
+};
+const captureStackTrace = (error, constructorOpt) => {
+  process.getBuiltinModule("tla-ts:captureStackTrace", error, constructorOpt);
 };
 const failure = function () { stop(); };
 failure.HideStackFramesError = failure;

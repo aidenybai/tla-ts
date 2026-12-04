@@ -554,18 +554,22 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(1);
     });
 
-    it("stops where an assertion fails, as Node reads the failing call's source text for its message", () => {
-      const directory = copyFixtures("passing");
-      writeFileSync(
-        join(directory, "fail.mjs"),
-        'import assert from "node:assert";\nassert.strictEqual(1, 2);\n',
-      );
-      expect(runNode(directory, "fail.mjs").stderr).toContain("ERR_ASSERTION");
-      const result = runCli(directory, ["fail.mjs"]);
-      expect([0, 1]).not.toContain(result.status);
-      expect(result.stdout + result.stderr).toContain(
-        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
-      );
+    describe("throws Node's own AssertionError where an assertion fails", () => {
+      const getFailures = (check: string) =>
+        `import assert from "node:assert";\nconst seen = [];\nconst record = (error) => seen.push(error.name, error.code, error.message, error.generatedMessage, error.operator, error instanceof assert.AssertionError, Object.keys(error).join());\ntry { assert.strictEqual(1, 2); } catch (error) { record(error); }\ntry { assert.deepStrictEqual({ a: 1 }, { a: 2 }); } catch (error) { record(error); }\ntry { assert.ok(false, "msg"); } catch (error) { record(error); }\ntry { assert.notStrictEqual(1, 1); } catch (error) { record(error); }\ntry { assert.throws(() => {}); } catch (error) { record(error); }\nfunction check() {\n  assert.equal(1, 2);\n}\ntry { check(); } catch (error) { seen.push(error.stack.split("\\n").slice(0, 2).join("~").replace(/ \\(.*/, "")); }\nconst facts = seen.map(String).join("|").replaceAll("\\n", "~");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("failures.mjs", getFailures, false);
+        expect(runNode(directory, "failures.mjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["failures.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("failures.mjs", getFailures, true);
+        const result = runCli(directory, ["failures.mjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "failures.mjs")));
+        expect(result.status).toBe(1);
+      });
     });
   });
 

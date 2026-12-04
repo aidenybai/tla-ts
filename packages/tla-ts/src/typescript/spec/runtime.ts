@@ -760,6 +760,12 @@ const STACK_DEFINITIONS = [
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
       trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
   IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  `CaptureStackTo(s, o, f) ==
+  IF ~IsObject(o) \\/ O(s, o).class # "error" \\/ ~IsCallable(s, f)
+  THEN Assert(FALSE, "tla-ts can't capture a stack as V8's Error.captureStackTrace does for this object") ELSE
+  LET trace == [callers |-> s.callers, target |-> f, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId]
+      slots == [i \\in DOMAIN O(s, o).slots \\ {"stack"} |-> O(s, o).slots[i]]
+  IN Ok(InstallStack(SetO(s, o, [O(s, o) EXCEPT !.slots = [trace |-> trace] @@ slots]), o), Undefined)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
   Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, <<>>, NoFrames).lines)))`,
@@ -1564,6 +1570,7 @@ const HOST_PATCHES = [
          ELSE IF IsString(Arg(Val(list), 1)) /\\ Len(Arg(Val(list), 1).value) > 17 /\\ SubSeq(Arg(Val(list), 1).value, 1, 17) = N("tla-ts:unmodeled:")
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:type") THEN Ok(list.s, IntV(TypeCode(list.s, Arg(Val(list), 2))))
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:captureStackTrace") THEN CaptureStackTo(list.s, Arg(Val(list), 2), Arg(Val(list), 3))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
          ELSE IF HostBuiltinFile(Arg(Val(list), 1)) # 0 THEN RequireFile(list.s, HostBuiltinFile(Arg(Val(list), 1)), 0)
