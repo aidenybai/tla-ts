@@ -1,6 +1,7 @@
 import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { tmpdir } from "node:os";
+import { printNodeWarning } from "../typescript/node-warnings";
 import { setFlagsFromString } from "node:v8";
 import type { CheckOptions, ModuleOperator, CheckStatus } from "../check";
 import { parseConfig } from "../config";
@@ -879,7 +880,14 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
                 : undefined;
               for (const note of compiled?.notes ?? []) console.log(note);
               if (compiled?.typelessWarning !== undefined) {
-                printNodeWarning("MODULE_TYPELESS_PACKAGE_JSON", compiled.typelessWarning);
+                printNodeWarning(
+                  {
+                    type: "Warning",
+                    code: "MODULE_TYPELESS_PACKAGE_JSON",
+                    message: compiled.typelessWarning,
+                  },
+                  false,
+                );
               }
               if (parsed.isFramePrinted && compiled?.frame !== undefined)
                 console.log(compiled.frame);
@@ -915,15 +923,6 @@ export const checkSpecs = async (args: string[], java: JavaProperties) => {
   const checked =
     group !== undefined && group.count > 1 ? await checkHeldBack(checkGroup) : await checkGroup();
   return checked.find((exitCode) => exitCode !== EXIT_STATUS.success) ?? EXIT_STATUS.success;
-};
-
-// Node shows the --trace-warnings hint once per process, and each checked file stands for its own process.
-const printNodeWarning = (code: string, message: string) => {
-  if (Reflect.get(process, "noProcessWarnings") === true || process.env.NODE_NO_WARNINGS === "1")
-    return;
-  console.error(
-    `(node:${process.pid}) [${code}] Warning: ${message}\n(Use \`${basename(process.argv0 || "node", ".exe")} --trace-warnings ...\` to show where the warning was created)`,
-  );
 };
 
 const writeTranscript = async (path: string, checkPath: () => Promise<number>) => {

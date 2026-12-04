@@ -3,6 +3,7 @@ import { TlaTypeScriptError } from "../../errors";
 import { containsModuleSyntax } from "../early-errors";
 import { isNodeModule } from "../common-js";
 import { getProjectCompilerOptions } from "../program";
+import { type NodeWarning, printNodeWarning } from "../node-warnings";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { stripTypes } from "./strip-types";
 
@@ -612,6 +613,36 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     options,
   );
   const module = system.isHost ? getNodeModule() : undefined;
+  // HACK: Node keeps the paths require.resolve finds for its process, and finding one again emits no DEP0128.
+  const pathCache: unknown = module === undefined ? undefined : Reflect.get(module, "_pathCache");
+  if (typeof pathCache === "object" && pathCache !== null) {
+    for (const key of Object.keys(pathCache)) Reflect.deleteProperty(pathCache, key);
+  }
+  let isHintShown = false;
+  const resolveWithNodeWarnings = (
+    nodeModule: NonNullable<typeof module>,
+    specifier: string,
+    containingFile: string,
+    isRequire: boolean,
+  ) => {
+    const emitWarning = process.emitWarning;
+    const warnings: NodeWarning[] = [];
+    Reflect.set(process, "emitWarning", (warning: unknown, type: unknown, code: unknown) => {
+      warnings.push({
+        type: typeof type === "string" ? type : "Warning",
+        code: typeof code === "string" ? code : undefined,
+        message: String(warning),
+      });
+    });
+    try {
+      return resolveWithNode(nodeModule, specifier, containingFile, isRequire);
+    } finally {
+      process.emitWarning = emitWarning;
+      for (const warning of warnings) {
+        if (printNodeWarning(warning, isHintShown)) isHintShown = true;
+      }
+    }
+  };
   return (literal: ts.StringLiteralLike, isRequire: boolean) => {
     const specifier = literal.text;
     const containingFile = literal.getSourceFile().fileName;
@@ -647,7 +678,7 @@ export const createModuleResolver = (entry: string, system: ProgramSystem) => {
     const withNode =
       module === undefined
         ? undefined
-        : resolveWithNode(module, specifier, containingFile, isRequire);
+        : resolveWithNodeWarnings(module, specifier, containingFile, isRequire);
     const node =
       withNode ??
       (!system.isHost && !/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)
