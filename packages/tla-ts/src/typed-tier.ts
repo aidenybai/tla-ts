@@ -337,6 +337,7 @@ const NULL_FIELD = "\u0000";
 const MAXIMUM_COMPARISONS = 8;
 const ATOM_BASE = 2 ** 32;
 const MAXIMUM_SUBSET_BASE = 20;
+const MAXIMUM_SELECTION_BITS = 30;
 const MAXIMUM_INSERTION_SORT = 16;
 const MAXIMUM_MOVES_PER_ELEMENT = 8;
 const MAXIMUM_SCANNED_KEYS = 16;
@@ -2438,10 +2439,19 @@ const getSubsetsCode = (program: Program, base: Compiled) =>
 
 const getSubsetBound = (program: Program, base: Compiled): SetLoop => {
   getSetElement(base);
+  const isMasked = isMask(base.type, program.plains);
   return {
     element: base.type,
-    header: (name) => getIndexedLoop(program, name, getSubsetsCode(program, base)),
-    isBounded: true,
+    header: (name) => {
+      const items = getName(program, "a");
+      const count = getName(program, "u");
+      const all = getName(program, "m");
+      const size = getName(program, "k");
+      const selection = getName(program, "s");
+      const last = getName(program, "l");
+      return `for (let ${items} = ${isMasked ? `H.bits(${base.emit()})` : base.emit()}, ${count} = H.selectionCount(${items}), ${all} = (1 << ${count}) - 1, ${size} = 0, ${selection} = 0, ${last} = 0, ${name}; ${size} <= ${count} && ((${name} = H.${isMasked ? "subsetMask" : "subsetOf"}(${items}, ${selection})), true); ${selection} === ${last} ? (${size}++, ${last} = (1 << ${size}) - 1, ${selection} = ${last} << (${count} - ${size})) : (${selection} = H.nextSelection(${selection}, ${all})))`;
+    },
+    isBounded: false,
   };
 };
 
@@ -2614,6 +2624,13 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
         isBounded: end - value.low <= getMaximumSetSize(),
         domain: value,
       };
+    }
+    if (
+      typeof value === "object" &&
+      value.kind === "Subset" &&
+      getSize(value) > MAXIMUM_CONSTANT_SET
+    ) {
+      return getSubsetBound(program, compileConstant(program, value.base));
     }
     if (getSize(value) > MAXIMUM_CONSTANT_SET || hasStreamedDuplicates(value)) throw UNSUPPORTED;
     return { ...getConstantBound(program, getElements(value)), domain: value };
@@ -6801,6 +6818,13 @@ const UNION: Kept = { isCommonKept: true, isLeftKept: true, isRightKept: true };
 const INTERSECTION: Kept = { isCommonKept: true, isLeftKept: false, isRightKept: false };
 const DIFFERENCE: Kept = { isCommonKept: false, isLeftKept: true, isRightKept: false };
 
+const getNextSelection = (selection: number, all: number) => {
+  const rest = ~selection & all;
+  const lowest = rest & -rest;
+  const ripple = rest + lowest;
+  return ~((((ripple ^ rest) >>> 2) / lowest) | ripple) & all;
+};
+
 const getSelections = (count: number) => {
   if (count > MAXIMUM_SUBSET_BASE || 2 ** count > getMaximumSetSize()) throw DEOPT;
   const all = (1 << count) - 1;
@@ -6810,14 +6834,27 @@ const getSelections = (count: number) => {
     let selection = last << (count - size);
     selections.push(selection);
     while (selection !== last) {
-      const rest = ~selection & all;
-      const lowest = rest & -rest;
-      const ripple = rest + lowest;
-      selection = ~((((ripple ^ rest) >>> 2) / lowest) | ripple) & all;
+      selection = getNextSelection(selection, all);
       selections.push(selection);
     }
   }
   return selections;
+};
+
+const getSubsetOf = (base: Plain[], selection: number) => {
+  const subset: Plain[] = [];
+  for (let index = 0; index < base.length; index++) {
+    if ((selection & (1 << (base.length - 1 - index))) !== 0) subset.push(base[index]);
+  }
+  return subset;
+};
+
+const getSubsetMask = (bits: number[], selection: number) => {
+  let subset = 0;
+  for (let index = 0; index < bits.length; index++) {
+    if ((selection & (1 << (bits.length - 1 - index))) !== 0) subset |= 1 << bits[index];
+  }
+  return subset;
 };
 
 const getBits = (mask: number) => {
@@ -6895,13 +6932,14 @@ const HELPERS = {
   hashBytes,
   EMPTY: Object.freeze([]),
   subsets: (base: Plain[]) =>
-    getSelections(base.length).map((selection) => {
-      const subset: Plain[] = [];
-      for (let index = 0; index < base.length; index++) {
-        if ((selection & (1 << (base.length - 1 - index))) !== 0) subset.push(base[index]);
-      }
-      return subset;
-    }),
+    getSelections(base.length).map((selection) => getSubsetOf(base, selection)),
+  subsetOf: getSubsetOf,
+  subsetMask: getSubsetMask,
+  nextSelection: getNextSelection,
+  selectionCount: (base: unknown[]) => {
+    if (base.length > MAXIMUM_SELECTION_BITS) throw DEOPT;
+    return base.length;
+  },
   bits: getBits,
   findSmallestImages: (sums: Int32Array, orbits: Orbits, tied: Int32Array) => {
     const order = orbits.order;
@@ -7030,13 +7068,7 @@ const HELPERS = {
   },
   subsetMasks: (mask: number) => {
     const bits = getBits(mask);
-    return getSelections(bits.length).map((selection) => {
-      let subset = 0;
-      for (let index = 0; index < bits.length; index++) {
-        if ((selection & (1 << (bits.length - 1 - index))) !== 0) subset |= 1 << bits[index];
-      }
-      return subset;
-    });
+    return getSelections(bits.length).map((selection) => getSubsetMask(bits, selection));
   },
 
   // TLC enumerates [low..high -> S] varying the last argument fastest.

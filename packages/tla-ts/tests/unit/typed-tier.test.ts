@@ -1235,6 +1235,39 @@ describe("typed tier matches TLC", () => {
     },
   );
 
+  it.each([
+    ["x = 0 /\\ \\E s \\in SUBSET (1 .. 20) : Cardinality(s) = 20 /\\ x' = 1", [2, 2, 2]],
+    ["x = 0 /\\ x' = IF \\E s \\in SUBSET (1 .. 21) : 21 \\in s THEN 1 ELSE 2", [2, 2, 2]],
+    [
+      "x = 0 /\\ (CHOOSE s \\in SUBSET (1 .. 21) : Cardinality(s) = 2) = {1, 2} /\\ x' = 1",
+      [2, 2, 2],
+    ],
+    [
+      "x < 2 /\\ x' = x + Cardinality(CHOOSE s \\in SUBSET (1 .. 20 + x) : 20 + x \\in s)",
+      [3, 3, 3],
+    ],
+  ])(
+    "walks the subsets of a power set past -maxSetSize in TLC's order without building it: %s",
+    async (step, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE SubsetBound ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${step}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
+
+  it("draws initial states from a power set past -maxSetSize without building it", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE InitialSubset ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x \\in SUBSET (1 .. 20) /\\ Cardinality(x) = 19\nNext == UNCHANGED x\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
+  });
+
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
     const results = await Promise.all(
       [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
