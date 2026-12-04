@@ -38,6 +38,142 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each([
+    ["a named default function", "export default function check(value: 0 | 1) { BODY }"],
+    [
+      "a default class",
+      "export default class Box {}\nexport function check(value: 0 | 1) { BODY }",
+    ],
+  ])("checks a module that exports %s", (_value, declaration) => {
+    it.each([1, 2])("agrees with Node for a throw on input %s", (thrown) => {
+      const directory = copyFixtures("passing");
+      const source = declaration.replace(
+        "BODY",
+        `if (value === ${thrown}) throw new Error("input"); return value + 1;`,
+      );
+      writeFileSync(join(directory, "model.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); const check = model.default.name === "check" ? model.default : model.check; console.log(JSON.stringify([0, 1].map((value) => { try { return check(value); } catch (error) { return error.message; } })));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(thrown === 1 ? '[1,"input"]' : "[1,2]");
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.stderr).toBe("");
+      expect(result.status).toBe(thrown === 1 ? 10 : 0);
+      expect(result.stdout).toContain(
+        thrown === 1 ? "check throws: input" : "No error has been found",
+      );
+    });
+  });
+
+  describe.each([
+    [
+      "module.exports = step",
+      "model.cjs",
+      "/** @param {0 | 1} value */\nfunction step(value) { BODY }\nmodule.exports = step;\n",
+    ],
+    [
+      "export default step",
+      "model.ts",
+      "function step(value: 0 | 1) { BODY }\nexport default step;\n",
+    ],
+    [
+      "module.exports = function",
+      "model.cjs",
+      "/** @param {0 | 1} value */\nmodule.exports = function (value) { BODY };\n",
+    ],
+    [
+      "module.exports = an arrow",
+      "model.cjs",
+      "/** @param {0 | 1} value */\nmodule.exports = (value) => { BODY };\n",
+    ],
+  ])("checks the function of %s", (_value, file, declaration) => {
+    it.each([1, 2])("agrees with Node for a count bounded by %s", (most) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, file),
+        `let count = 0;\n${declaration.replace("BODY", `count = Math.min(count + value, 2); if (count > ${most}) throw new Error("count");`)}`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, file)).href)}); console.log(JSON.stringify([1, 1, 1].map((value) => { try { return model.default(value) ?? null; } catch (error) { return error.message; } })));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(most === 1 ? '[null,"count","count"]' : "[null,null,null]");
+      const result = runCli(directory, ["-strictThrows", file]);
+      expect(result.status).toBe(most === 1 ? 14 : 0);
+      expect(result.stdout).toContain(
+        most === 1 ? 'the second argument was:\n"count"' : "3 distinct states found",
+      );
+    });
+  });
+
+  describe.each([
+    {
+      title: "calls a predicate that reads no state, as lodash's stubFalse",
+      getSource: (isWrong: boolean) =>
+        `export function stubFalse(): boolean {\n  ${isWrong ? 'throw new Error("stub")' : "return false"};\n}\n`,
+      script: "console.log(String(model.stubFalse()));",
+      node: ["false", "stub"],
+      cli: [
+        [0, "No error has been found"],
+        [75, "tla-ts calls no stubFalse: every call of it throws"],
+      ],
+    },
+    {
+      title: "checks a predicate over a module's flag in every state",
+      getSource: (isWrong: boolean) =>
+        `let isOn = false;\nexport const turnOn = () => {\n  isOn = ${isWrong ? "true" : "false"};\n};\nexport const isOff = (): boolean => !isOn;\n`,
+      script: "model.turnOn(); console.log(String(model.isOff()));",
+      node: ["true", "false"],
+      cli: [
+        [0, "No error has been found"],
+        [12, "Invariant isOff is violated"],
+      ],
+    },
+    {
+      title: "checks the README's counter in every state",
+      getSource: (isWrong: boolean) =>
+        `let count = 0;\nexport const increment = () => {\n  ${isWrong ? "count += 1" : "count = (count + 1) % 3"};\n};\nexport const small = () => count < 3;\n`,
+      script: "[1, 2, 3].forEach(() => model.increment()); console.log(String(model.small()));",
+      node: ["true", "false"],
+      cli: [
+        [0, "No error has been found"],
+        [12, "Invariant small is violated"],
+      ],
+    },
+  ])("$title", (row) => {
+    it.each([false, true])("agrees with Node where the variant is wrong: %s", (isWrong) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "model.ts"), row.getSource(isWrong));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); try { ${row.script} } catch (error) { console.log(error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout.trim()).toBe(row.node[Number(isWrong)]);
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      const [status, text] = row.cli[Number(isWrong)];
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain(text);
+    });
+  });
+
   it.each([1, 2])(
     "explores the states an anonymous default export changes, bounded by %s",
     (most) => {

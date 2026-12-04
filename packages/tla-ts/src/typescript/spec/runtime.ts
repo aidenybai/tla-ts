@@ -398,6 +398,11 @@ const DEFINITIONS = [
   LET esModule == Get(s, exports, SV("__esModule")) IN
   IF IsAbrupt(esModule) \\/ ToBooleanValue(Val(esModule)) THEN IF IsAbrupt(esModule) THEN esModule ELSE Ok(esModule.s, exports)
   ELSE Assert(FALSE, "tla-ts can't give the exports of a CommonJS module in a cycle the prototype that Node gives them")`,
+  `ModuleRequire(s) ==
+  IF s.moduleRequire # Empty THEN Ok(s, s.moduleRequire) ELSE
+  LET target == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "hostStop">>, 1, <<>>, TRUE, N("require"), s.realmId))
+      f == StoppingProxy(target.s, target.v, N("require"), <<[trap |-> SV("apply"), method |-> "moduleRequireApply"]>>)
+  IN Ok([f.s EXCEPT !.moduleRequire = Val(f)], Val(f))`,
   `StoppingProxy(s, target, name, allowed) ==
   LET handler == OrdinaryObjectCreate(s, Null)
       stop == CreateBuiltinFunction(handler.s, <<"Module", "hostStop">>, 0, <<>>, name)
@@ -426,12 +431,13 @@ const DEFINITIONS = [
                                               <<"Module", IF p.isQuiet THEN "hostQuietConstructor" ELSE "hostStop">>, 0, <<>>,
                                               p.isConstructor, p.name, s.realmId))
               IN Ok(a.s, a.v)
-      target == CASE p.kind = "function" -> stop
+      target == CASE p.kind \\in {"function", "global"} -> stop
                   [] p.kind = "console" -> ConsoleObject(stop.s)
                   [] p.kind = "process" -> ProcessObject(stop.s)
                   [] p.kind = "performance" -> PerformanceObject(stop.s)
                   [] OTHER -> LET a == Alloc(stop.s, MakeObject(Null, "ordinary", [hostName |-> p.name])) IN Ok(a.s, a.v)
       value == CASE p.kind = "value" -> Ok(target.s, p.value)
+                 [] p.kind = "global" -> Ok(target.s, Intrinsic(s, p.owner))
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind = "process" -> Ok(target.s, Val(target))
@@ -1417,8 +1423,17 @@ const HOST_PATCHES = [
     to: `    [] m = "importEvaluated" -> ResolveImport(s, data)
     [] m = "require" -> Require(s, data, Arg(args, 1))
     [] m = "moduleExportsGet" ->
-         IF Arg(args, 2) # SV("exports") THEN Assert(FALSE, "tla-ts can't use a CommonJS module's module other than for module.exports")
-         ELSE Get(s, Arg(args, 1), SV("exports"))
+         IF Arg(args, 2) = SV("exports") THEN Get(s, Arg(args, 1), SV("exports"))
+         ELSE IF Arg(args, 2) = SV("require") THEN ModuleRequire(s)
+         ELSE IF Arg(args, 2) \\in HostModuleKeys \\cup {SV("__proto__")}
+         THEN Assert(FALSE, "tla-ts can't use a CommonJS module's module other than for module.exports and module.require")
+         ELSE Get(s, Arg(args, 1), Arg(args, 2))
+    [] m = "moduleRequireApply" ->
+         LET ids == IF IsObject(Arg(args, 2)) /\\ O(s, Arg(args, 2)).class = "proxy"
+                    THEN {k \\in DOMAIN s.required : s.required[k].module = O(s, Arg(args, 2)).slots.target} ELSE {}
+             list == CreateListFromArrayLike(s, Arg(args, 3), "all")
+         IN IF ids = {} THEN Assert(FALSE, "tla-ts can't call module.require other than as a method of its module")
+            ELSE IF IsAbrupt(list) THEN list ELSE Require(list.s, CHOOSE k \\in ids : TRUE, Arg(Val(list), 1))
     [] m = "moduleExportsSet" ->
          IF Arg(args, 2) # SV("exports") THEN Assert(FALSE, "tla-ts can't use a CommonJS module's module other than for module.exports")
          ELSE ResultThen(True, Set(s, Arg(args, 1), SV("exports"), Arg(args, 3), TRUE))
@@ -2120,6 +2135,11 @@ export const getRealmDefinitions = (
             `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
         )
         .join(",\n  ")}>>`,
+    },
+    {
+      name: "HostModuleKeys",
+      arity: 0,
+      text: `HostModuleKeys == {${realm.moduleKeys.map((key) => `Str(${getUnitsOf(key)})`).join(", ")}}`,
     },
     {
       name: "HostRealmProperties",

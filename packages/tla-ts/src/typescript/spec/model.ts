@@ -7,6 +7,8 @@ import {
   findUnnamedCommonJsExport,
   getCommonJsExports,
   getCommonJsFunctions,
+  getDefaultFunctionName,
+  getModuleExportsFunction,
   isCast,
 } from "../context";
 import { getCompiledText, parseFile, type Library } from "../program";
@@ -51,14 +53,14 @@ UnitsToString(units) ==
 \* The value that the module binds to name.
 BindingValue(s, name) == GetValue(s, Val(ResolveBinding(s, ModelContext(s), name, TRUE)))
 \* The function that a call of name calls: the one that the module binds to name, or, where name
-\* is module.exports. and a key, the one that module.exports holds at the key in the call's state,
-\* as a program that requires the module reads it there.
+\* is module.exports, or module.exports. and a key, the one that module.exports holds, or holds at
+\* the key, in the call's state, as a program that requires the module reads it there.
 CalledValue(s, name) ==
-  IF Len(name) <= 15 \/ SubSeq(name, 1, 15) # N("module.exports.") THEN BindingValue(s, name) ELSE
+  IF name # N("module.exports") /\ (Len(name) <= 15 \/ SubSeq(name, 1, 15) # N("module.exports.")) THEN BindingValue(s, name) ELSE
   IF 1 \notin DOMAIN s.required THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o " in a file that Node runs as no CommonJS module") ELSE
   LET exports == Get(s, s.required[1].module, SV("exports")) IN
   IF IsAbrupt(exports) THEN exports ELSE
-  LET f == Get(exports.s, Val(exports), Str(SubSeq(name, 16, Len(name)))) IN
+  LET f == IF name = N("module.exports") THEN exports ELSE Get(exports.s, Val(exports), Str(SubSeq(name, 16, Len(name)))) IN
   IF IsAbrupt(f) \/ IsCallable(f.s, Val(f)) THEN f
   ELSE Assert(FALSE, "tla-ts can't call " \o UnitsToString(name) \o ", which holds no function as the call reads it")
 \* What a call reads at path from r's value, and the value it read that from: [r, this].
@@ -563,27 +565,31 @@ export const planModel = (
     ...runtime.realm.scriptGlobals,
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
+  const format = getModuleFormat(fileName, text, system);
   const isModule =
     file.statements.some(
       (statement) =>
         (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        (ts.isFunctionDeclaration(statement) && statement.name === undefined) ||
+        ((ts.isFunctionDeclaration(statement) || ts.isClassDeclaration(statement)) &&
+          (ts.getCombinedModifierFlags(statement) & ts.ModifierFlags.Default) !== 0) ||
         (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
         (ts.isExportDeclaration(statement) &&
           statement.moduleSpecifier !== undefined &&
           !statement.isTypeOnly),
     ) ||
-    (getModuleFormat(fileName, text, system) === "module" &&
+    (format === "module" &&
       hostGlobals.some((name) => name !== "process" && identifiers.has(name)));
   const commonJsExports = getCommonJsExports(file);
   const commonJsFunctions = getCommonJsFunctions(file);
+  const moduleExportsFunction = getModuleExportsFunction(file);
+  const defaultName = getDefaultFunctionName(file);
   const isCommonJs =
-    (commonJsExports.size > 0 || commonJsFunctions.length > 0) &&
-    getModuleFormat(fileName, text, system) === "commonjs";
-  const unnamed =
-    getModuleFormat(fileName, text, system) === "commonjs"
-      ? findUnnamedCommonJsExport(file)
-      : undefined;
+    (commonJsExports.size > 0 ||
+      commonJsFunctions.length > 0 ||
+      moduleExportsFunction !== undefined ||
+      defaultName !== undefined) &&
+    format === "commonjs";
+  const unnamed = format === "commonjs" ? findUnnamedCommonJsExport(file) : undefined;
   if (unnamed !== undefined) {
     throw new TlaTypeScriptError(
       `tla-ts can't check a function that ${unnamed.getText()} sets without a binding that names it, as exports.name = name names one`,
@@ -630,6 +636,7 @@ export const planModel = (
           ? getFunction(node.expression)
           : undefined;
   const listed = new Set([
+    ...(defaultName === undefined ? [] : [defaultName.text]),
     ...commonJsExports.values(),
     ...file.statements.flatMap((statement) =>
       ts.isExportDeclaration(statement) &&
@@ -712,13 +719,24 @@ export const planModel = (
       }
     }
   }
+  if (moduleExportsFunction !== undefined) {
+    exported.set("module.exports", {
+      parameters: moduleExportsFunction.node.parameters.map((parameter) =>
+        parameter.name.getText(),
+      ),
+      types: moduleExportsFunction.node.parameters.map((parameter) => parameter.type),
+      tags: getTags(moduleExportsFunction.statement),
+      documented: getDocumentedErrors(moduleExportsFunction.statement),
+      node: moduleExportsFunction.node,
+    });
+  }
   const commonJsExported =
     [...commonJsExports].find((entry) => exported.has(entry[1]))?.[0] ??
     commonJsFunctions.find(
       (commonJsFunction) =>
         !ts.isFunctionExpression(commonJsFunction.node) || commonJsFunction.node.name === undefined,
-    )?.name ??
-    "";
+    )?.name;
+  const commonJsValue = `Val(Get(s, s.required[1].module, Str(${getUnits("exports")})))`;
   for (const name of today.properties) {
     const found = commonJsFunctions.find(
       (commonJsFunction) => commonJsFunction.name === (bindings.get(name) ?? name),
@@ -2028,7 +2046,7 @@ export const planModel = (
     ts.isVariableStatement(statement) ? statement.declarationList.declarations : [],
   );
   const exports = file.statements.flatMap((statement) =>
-    isModule
+    isModule || format === "commonjs"
       ? []
       : ts.isExportDeclaration(statement) && statement.moduleSpecifier === undefined
         ? [{ start: statement.getStart(), end: statement.getEnd(), text: "" }]
@@ -2093,7 +2111,7 @@ export const planModel = (
       isModule
         ? `ModelContext(s) == ModuleContext(ModuleAt(s, s.moduleIds[<<s.realmId, ${innerFile}>>]).env)`
         : isCommonJs
-          ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
+          ? `ModelContext(s) ==\n  LET f == ${commonJsExported === undefined ? commonJsValue : `Val(Get(s, ${commonJsValue}, Str(${getUnits(commonJsExported)})))`} IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports${commonJsExported === undefined ? "" : `.${commonJsExported}`} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
       MODEL_DEFINITIONS,
       `ModelLoad(s) == ${start}`,
@@ -2186,8 +2204,8 @@ export const planModel = (
   };
   return {
     isScript: false,
-    code: isModule || isCommonJs ? augmented : `"use strict";\n${augmented}`,
-    isModule: isModule || isCommonJs,
+    code: isModule || format === "commonjs" ? augmented : `"use strict";\n${augmented}`,
+    isModule: isModule || format === "commonjs",
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,

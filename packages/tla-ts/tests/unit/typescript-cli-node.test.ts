@@ -400,6 +400,79 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe.each(["global.cjs", "global.mjs"])("reads Node's global in %s as Node does", (file) => {
+    const getScript = (isExpected: boolean) =>
+      `const descriptor = Object.getOwnPropertyDescriptor(globalThis, "global");\nif (descriptor.value !== globalThis || !descriptor.writable || !descriptor.enumerable || !descriptor.configurable) throw new Error("descriptor");\nglobal.answer = 42;\nif ((typeof answer === "number" && global.Object === Object) !== ${isExpected}) throw new Error("answer");\n`;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), getScript(true));
+      expect(runNode(directory, file).status).toBe(0);
+      expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, file), getScript(false));
+      const result = runCli(directory, [file]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+      expect(result.status).toBe(1);
+    });
+  });
+
+  describe("probes a CommonJS module's module as lodash does, as Node does", () => {
+    const getScript = (isExpected: boolean) =>
+      `const freeModule = typeof module == "object" && module && !module.nodeType && module;\nif (!freeModule || freeModule.exports !== exports || typeof module.require !== "function") throw new Error("module");\nif (module.require === require || module.require !== module.require) throw new Error("require");\nif ((freeModule.require("node:util") === require("node:util") && String(module) === "[object Object]") !== ${isExpected}) throw new Error("answer");\n`;
+    const writeProbe = (directory: string, script: string) =>
+      writeFileSync(join(directory, "probe.cjs"), script);
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeProbe(directory, getScript(true));
+      expect(runNode(directory, "probe.cjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["probe.cjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeProbe(directory, getScript(false));
+      const result = runCli(directory, ["probe.cjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "probe.cjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each(["id", "paths", "parent", "constructor", "__proto__"])(
+      "stops where the program reads module.%s, which Node's Module holds",
+      (key) => {
+        const directory = copyFixtures("passing");
+        writeProbe(
+          directory,
+          `if (module[${JSON.stringify(key)}] === undefined) throw new Error("undefined");\n`,
+        );
+        expect(runNode(directory, "probe.cjs").status).toBe(0);
+        const result = runCli(directory, ["probe.cjs"]);
+        expect(result.status).not.toBe(0);
+        expect(result.stdout + result.stderr).toContain(
+          "tla-ts can't use a CommonJS module's module other than for module.exports and module.require",
+        );
+      },
+    );
+
+    it("stops where the program calls module.require without its module", () => {
+      const directory = copyFixtures("passing");
+      writeProbe(
+        directory,
+        'const load = module.require;\nif (load("node:util") !== require("node:util")) throw new Error("load");\n',
+      );
+      expect(runNode(directory, "probe.cjs").status).toBe(0);
+      const result = runCli(directory, ["probe.cjs"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't call module.require other than as a method of its module",
+      );
+    });
+  });
+
   describe("reads Node's performance as Node does", () => {
     const getScript = (kind: string) =>
       `const isClock = typeof performance === "object" && typeof performance.now === "${kind}";\nif (!isClock) throw new Error("clock");\nconst start = performance.now();\nif (typeof start !== "number") throw new Error("start");\n`;

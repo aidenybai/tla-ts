@@ -23244,8 +23244,8 @@
         {
           "name": "checks assumptions before the search",
           "source": "\n      const LIMIT = 0;\n      let count = 0;\n      export const step = () => {\n        count = 1 - count;\n      };\n      /** @assume */\n      export const isPositive = () => LIMIT > 0;\n    ",
-          "status": "invariant-violation",
-          "correction": "Today's compiler checked isPositive once, before the search. tla-ts has no @assume tag, so it checks isPositive as an invariant, which fails in the initial state."
+          "status": "success",
+          "correction": "Today's compiler checked isPositive once, before the search. tla-ts has no @assume tag, and isPositive reads no state that the module can change, so tla-ts calls it as a function instead of checking it as an invariant."
         },
         {
           "name": "passes the state before a step as a value",
@@ -23304,7 +23304,8 @@
         {
           "name": "calls in an invariant a function that shares an object it changes (2)",
           "source": "const getShared = () => {\n  const first = { value: 1 };\n  const second = first;\n  second.value = 2;\n  return first.value;\n};\nlet count = 0;\nexport const tick = () => {\n  count = 1 - count;\n};\nexport const isCorrect = () => getShared() === 1;",
-          "status": "invariant-violation"
+          "status": "success",
+          "correction": "Today's compiler checked isCorrect as an invariant. isCorrect reads no state that the module can change, so tla-ts calls it as a function, which returns false without a failure."
         },
         {
           "name": "fails the check where an action writes past the end of an array",

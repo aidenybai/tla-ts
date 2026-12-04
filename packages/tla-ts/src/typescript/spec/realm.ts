@@ -16,6 +16,7 @@ export interface HostRealm {
   // The realm's properties that the host lacks, such as proposals engine262 has and Node doesn't.
   missingProperties: { owner: string; key: string }[];
   keyOrders: { owner: string; keys: (string | number)[] }[];
+  moduleKeys: string[];
   locale: string;
   timeZone: string;
   zoneName: string;
@@ -29,10 +30,11 @@ export interface RuntimeRealm {
   moduleGlobals: HostRealm["moduleGlobals"];
   missingProperties: HostRealm["missingProperties"];
   keyOrders: HostRealm["keyOrders"];
+  moduleKeys: HostRealm["moduleKeys"];
 }
 
 export const getRuntimeRealmKey = (realm: RuntimeRealm) =>
-  JSON.stringify([realm.moduleGlobals, realm.missingProperties, realm.keyOrders]);
+  JSON.stringify([realm.moduleGlobals, realm.missingProperties, realm.keyOrders, realm.moduleKeys]);
 const RECORDED_LOCALE_TAGS = [
   "en-US",
   "en",
@@ -64,6 +66,7 @@ const HOST_TIMERS = ["setInterval", "setImmediate", "queueMicrotask"];
 
 const MODELED_GLOBALS = new Set([
   "console",
+  "global",
   "process",
   "performance",
   "queueMicrotask",
@@ -252,6 +255,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     };
   };
   const defaults = new Intl.DateTimeFormat().resolvedOptions();
+  const Module = process.getBuiltinModule("node:module").Module;
   let recordedLocales: HostRealm["recordedLocales"] | undefined;
   return {
     scriptGlobals: getHostOnlyGlobals(Object.getOwnPropertyNames(scriptGlobal)),
@@ -307,6 +311,12 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
             },
           ];
     }),
+    moduleKeys: [
+      ...Object.getOwnPropertyNames(new Module("")),
+      // Node's Module.prototype.load sets paths, which the constructor leaves out.
+      "paths",
+      ...Object.getOwnPropertyNames(Module.prototype),
+    ],
     locale: defaults.locale,
     timeZone: defaults.timeZone,
     zoneName: / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "",

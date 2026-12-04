@@ -197,6 +197,17 @@ export const getCommonJsFunctions = (sourceFile: ts.SourceFile) =>
       : [];
   });
 
+export const getModuleExportsFunction = (sourceFile: ts.SourceFile) => {
+  const whole = getCommonJsAssignments(sourceFile).findLast(
+    (assignment) => assignment.name === undefined,
+  );
+  const left = whole?.left;
+  const node = getFunction(whole?.right);
+  return left === undefined || !ts.isPropertyAccessExpression(left) || node?.body === undefined
+    ? undefined
+    : { left, node, body: node.body, statement: left.parent.parent };
+};
+
 export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
   const called = new Set<ts.Node>(
     getCommonJsFunctions(sourceFile).map((exported) => exported.node),
@@ -212,7 +223,7 @@ export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
     [...getCommonJsProperties(sourceFile).values()].find((property) => isUncalled(property.value))
       ?.left ??
     (whole !== undefined &&
-    (ts.isFunctionLike(whole.right) ||
+    ((ts.isFunctionLike(whole.right) && getModuleExportsFunction(sourceFile) === undefined) ||
       (ts.isObjectLiteralExpression(whole.right) &&
         whole.right.properties.some(
           (property) =>
@@ -222,6 +233,40 @@ export const findUnnamedCommonJsExport = (sourceFile: ts.SourceFile) => {
       ? whole.left
       : undefined)
   );
+};
+
+export const getDefaultFunctionName = (sourceFile: ts.SourceFile) => {
+  const whole = getCommonJsAssignments(sourceFile).findLast(
+    (assignment) => assignment.name === undefined,
+  );
+  const assigned = sourceFile.statements.findLast(
+    (statement): statement is ts.ExportAssignment =>
+      ts.isExportAssignment(statement) && statement.isExportEquals !== true,
+  );
+  const value =
+    whole !== undefined
+      ? ts.isIdentifier(whole.target)
+        ? undefined
+        : whole.right
+      : assigned === undefined
+        ? undefined
+        : skipCasts(assigned.expression);
+  if (value === undefined || !ts.isIdentifier(value)) return undefined;
+  const isUnnamed = (node: FunctionNode | undefined) =>
+    node?.body !== undefined && (!ts.isFunctionExpression(node) || node.name === undefined);
+  const isFunction = sourceFile.statements.some((statement) =>
+    ts.isVariableStatement(statement)
+      ? statement.declarationList.declarations.some(
+          (declaration) =>
+            ts.isIdentifier(declaration.name) &&
+            declaration.name.text === value.text &&
+            isUnnamed(getFunction(declaration)),
+        )
+      : ts.isFunctionDeclaration(statement) &&
+        statement.name?.text === value.text &&
+        isUnnamed(getFunction(statement)),
+  );
+  return isFunction ? value : undefined;
 };
 
 const isTypedCallable = (declaration: ts.VariableDeclaration) => {
@@ -239,6 +284,8 @@ export const hasExports = (sourceFile: ts.SourceFile) =>
   getCommonJsExports(sourceFile).size > 0 ||
   getCommonJsFunctions(sourceFile).length > 0 ||
   findUnnamedCommonJsExport(sourceFile) !== undefined ||
+  getDefaultFunctionName(sourceFile) !== undefined ||
+  getModuleExportsFunction(sourceFile) !== undefined ||
   sourceFile.statements.some(
     (statement) =>
       ts.isExportAssignment(statement) ||
@@ -256,6 +303,8 @@ export const isScript = (sourceFile: ts.SourceFile) =>
   getCommonJsExports(sourceFile).size === 0 &&
   getCommonJsFunctions(sourceFile).length === 0 &&
   findUnnamedCommonJsExport(sourceFile) === undefined &&
+  getDefaultFunctionName(sourceFile) === undefined &&
+  getModuleExportsFunction(sourceFile) === undefined &&
   sourceFile.statements.every(
     (statement) =>
       !(ts.isExportAssignment(statement) && getFunction(statement)?.body !== undefined) &&

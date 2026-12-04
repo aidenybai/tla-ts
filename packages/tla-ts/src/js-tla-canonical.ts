@@ -993,6 +993,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     objectRef(get(pair.entry, "module"), realm, roots, rootPath);
   maybeRef(get(state, "hostHandler"), realm, roots, rootPath);
   maybeRef(get(state, "hostImport"), realm, roots, rootPath);
+  maybeRef(get(state, "moduleRequire"), realm, roots, rootPath);
   for (const item of roots) reach(item);
   let head = 0;
   const walkReached = () => {
@@ -1493,6 +1494,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     required: (inner) => mapRange(inner, (entry) => except(entry, { module: renameValue })),
     hostHandler: renameMaybe,
     hostImport: renameMaybe,
+    moduleRequire: renameMaybe,
     modules: (inner) =>
       isEveryModuleRefKept
         ? inner

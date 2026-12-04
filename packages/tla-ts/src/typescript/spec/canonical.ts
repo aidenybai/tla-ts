@@ -261,7 +261,7 @@ CanonicalStateOf(s, initial) ==
                \o ConcatMap(SortInts(DOMAIN s.templates), LAMBDA k : ObjectRef(s.templates[k], r))
                \o ConcatMap(s.modules, LAMBDA m : ModuleRefs(m, r))
                \o ConcatMap(SortInts(DOMAIN s.required), LAMBDA k : ObjectRef(s.required[k].module, r))
-               \o MaybeRef(s.hostHandler, r) \o MaybeRef(s.hostImport, r)
+               \o MaybeRef(s.hostHandler, r) \o MaybeRef(s.hostImport, r) \o MaybeRef(s.moduleRequire, r)
       walk == CanonicalClosure(s, CanonicalWalk(s, roots, [number |-> <<>>, order |-> <<>>, objects |-> 0, environments |-> 0], r), r)
       number == walk.number
       objects == SelectSeq(walk.order, LAMBDA n : n > 0)
@@ -278,6 +278,7 @@ CanonicalStateOf(s, initial) ==
         !.required = [k \in DOMAIN @ |-> [@[k] EXCEPT !.module = RenameValue(@, number, r)]],
         !.hostHandler = RenameMaybe(@, number, r),
         !.hostImport = RenameMaybe(@, number, r),
+        !.moduleRequire = RenameMaybe(@, number, r),
         !.hoisted = {<<RenameEnvironment(pair[1], number, r), pair[2]>> : pair \in {p \in @ : p[1] <= r.environments \/ -p[1] \in DOMAIN number}},
         !.out = <<>>]
 ====

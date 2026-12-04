@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -857,6 +858,20 @@ describe("the CLI with TypeScript files", () => {
     ["main.cjs", { "main.cjs": "export const v = 1;\n" }],
     ["main.cts", { "main.cts": "const n: number = 1;\nexport { n };\n" }],
     ["main.mjs", { "main.mjs": 'import "./dep.cjs";\n', "dep.cjs": "await 1;\n" }],
+    [
+      "check.ts",
+      {
+        "package.json": '{ "type": "commonjs" }\n',
+        "check.ts": "export function check(value: 0 | 1) {\n  return value;\n}\n",
+      },
+    ],
+    [
+      "check.cjs",
+      {
+        "check.cjs":
+          "/** @param {0 | 1} value */\nexport function check(value) {\n  return value;\n}\n",
+      },
+    ],
   ])(
     "stops where Node warns that it failed to load %s's ES module syntax as CommonJS",
     (entry, files) => {
@@ -870,6 +885,36 @@ describe("the CLI with TypeScript files", () => {
       expect(result.status).toBe(255);
       expect(result.stderr).toMatch(
         /^TlaTypeScriptError: tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module \S+ as CommonJS\n$/,
+      );
+    },
+  );
+
+  it.each(["module", "commonjs"])(
+    "checks a file of exported functions as Node loads it where its package's type is %s",
+    (type) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), `{ "type": "${type}" }\n`);
+      writeFileSync(
+        join(directory, "check.ts"),
+        'export function check(value: 0 | 1) {\n  if (value === 1) throw new Error("one");\n  return value;\n}\n',
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "-e",
+          'import("./check.ts").then((model) => model.check(1), (error) => console.log(error.name));',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stdout).toBe(type === "module" ? "" : "SyntaxError\n");
+      expect(node.stderr).toContain(
+        type === "module" ? "Error: one" : "Failed to load the ES module",
+      );
+      const result = runCli(directory, ["-strictThrows", "check.ts"]);
+      expect(`${result.stdout}${result.stderr}`).toContain(
+        type === "module"
+          ? "check throws: one"
+          : "tla-ts can't print the warning, with Node's process id, that Node prints where it fails to load the ES module",
       );
     },
   );
