@@ -18250,6 +18250,25 @@ ASSUME TLCFP(a) = -887695703
       expect(formatCoverage(result)?.at(-2)).toEqual(lines);
     },
   );
+
+  it.each([
+    ["(1 :> 0)", "[x \\in 1..1 |-> 0]", "UNCHANGED <<f, g>>", "(a :> 0) # g"],
+    ["(2 :> 0)", "[x \\in 2..2 |-> 0]", "g' = [g EXCEPT ![a] = 1] /\\ UNCHANGED f", "TRUE"],
+  ])(
+    "keeps g = %s apart from the equal f = %s in a state, as TLC keeps its array of keys",
+    async (keyedFunction, intervalFunction, next, invariant) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, TLC\nCONSTANT a\nVARIABLES f, g\nInit == f = ${intervalFunction} /\\ g = ${keyedFunction}\nNext == ${next}\nInv == ${invariant}\n====`,
+        config: "CONSTANT a = a\nINIT Init\nNEXT Next\nINVARIANT Inv",
+      });
+      expect([
+        result.status,
+        result.violation?.message,
+        result.generatedStates,
+        result.distinctStates,
+      ]).toEqual(["success", undefined, 2, 1]);
+    },
+  );
 });
 
 describe("f @@ g matches TLC", () => {

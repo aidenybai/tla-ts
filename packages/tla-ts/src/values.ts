@@ -1481,7 +1481,11 @@ const createSameValueCheck = (isClassSensitive: boolean) => {
       );
     if (left.kind === "Function" && right.kind === "Function")
       return (
-        (!isClassSensitive || left.functionClass === right.functionClass) &&
+        // TLC's equals, compareTo and EXCEPT treat a function over an interval apart from one over an array of the same keys.
+        (!isClassSensitive ||
+          (left.functionClass === right.functionClass &&
+            (left.domain === right.domain ||
+              isIntervalDomain(left.domain) === isIntervalDomain(right.domain)))) &&
         (left.hash === 0 || right.hash === 0 || left.hash === right.hash) &&
         areSameValues(left.domain, right.domain) &&
         ((left.flags & right.flags & VALUE_PAGE) !== 0 &&
