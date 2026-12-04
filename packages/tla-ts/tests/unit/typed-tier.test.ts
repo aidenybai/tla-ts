@@ -461,6 +461,21 @@ describe("typed tier matches TLC", () => {
     ]);
   });
 
+  it("reports TLC's error ordering a function on an interval with one on model values", async () => {
+    const result = await checkFixture("MixedKeyOrder", true);
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare integer with non-integer\nm1.",
+    ]);
+  });
+
+  it("compiles functions on integer and model value keys that it compares, as TLC compares them", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyMaps"))).toEqual({
+      isTierDeclined: false,
+      counts: [16, 16, 4],
+    });
+  });
+
   it.each([
     [
       "MismatchedFilter",

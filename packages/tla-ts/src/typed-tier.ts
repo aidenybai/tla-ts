@@ -672,15 +672,27 @@ const isRecursive = (record: RecType) => {
   return record.shapes.length > 1 && getInnerTypes(record).some(isReaching);
 };
 
+const isMixedKeyed = (type: Type): type is MapType =>
+  type.kind === "Map" && resolveType(type.keys.element).kind === "Mix";
+
+const rejectMixedKeys = (type: Type) => {
+  const visited = new Set<Type>();
+  const visit = (inner: Type) => {
+    const resolved = resolveType(inner);
+    if (visited.has(resolved)) return;
+    visited.add(resolved);
+    if (isMixedKeyed(resolved)) throw UNSUPPORTED;
+    for (const innerType of getInnerTypes(resolved)) visit(innerType);
+  };
+  visit(type);
+};
+
 const MAXIMUM_TYPE_DEPTH = 100;
 
 const closeType = (type: Type, path: Type[] = []): Type => {
   const resolved = resolveType(type);
   if (resolved.kind === "Lambda") throw UNSUPPORTED;
   if (resolved.kind === "Rec" && resolved.shapes.length === 0) throw UNSUPPORTED;
-  if (resolved.kind === "Map" && resolveType(resolved.keys.element).kind === "Mix") {
-    throw UNSUPPORTED;
-  }
   if (resolved.kind === "Var") {
     const integer = createInt();
     resolved.target = integer;
@@ -1403,6 +1415,11 @@ const getCompareCode = (program: Program, type: Type, left: string, right: strin
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
+  if (isMixedKeyed(resolved)) {
+    rejectMixedKeys(resolved.values);
+    return `H.sameMixedKeyed(${left}, ${right})`;
+  }
+  rejectMixedKeys(resolved);
   const element =
     resolved.kind === "Fn"
       ? resolved.range
@@ -1462,10 +1479,12 @@ const getComparerCode = (program: Program, type: Type): string => {
     }
     // TLC orders functions by their domains, which it orders as sets, and then by their values.
     if (resolved.kind === "Map") {
-      return getChain([
-        { type: resolved.keys, position: 0 },
-        { type: resolved.values, position: 1 },
-      ]);
+      return `${isMixedKeyed(resolved) ? "if (H.isKeyClash(l[0], r[0])) H.deopt(); " : ""}${getChain(
+        [
+          { type: resolved.keys, position: 0 },
+          { type: resolved.values, position: 1 },
+        ],
+      )}`;
     }
     if (resolved.kind !== "Rec") return `return ${getCompareCode(program, resolved, "l", "r")};`;
     const offset = resolved.shapes.length === 1 ? 0 : 1;
@@ -4724,6 +4743,7 @@ const compileBuiltin = (
           type: createBool(),
           emit: () => {
             const resolved = closeType(other.type);
+            rejectMixedKeys(resolved);
             const plain = toPlain(tuple, resolved, program.plains);
             if (
               (resolved.kind !== "Seq" && resolved.kind !== "Tup") ||
@@ -6379,6 +6399,10 @@ const isSame = (left: Plain, right: Plain): boolean => {
   return true;
 };
 
+// TLC fails to compare a function on an interval with one of as many keys whose domain holds a model value, which sorts first, and compares functions on other domains.
+const isKeyClash = (left: number[], right: number[]) =>
+  left.length === right.length && left.length > 0 && left[0] >= ATOM_BASE !== right[0] >= ATOM_BASE;
+
 // TLC's SubSeq(s, m, n) is <<>> when m > n, and fails unless m and n are positions of s otherwise.
 const getSubSeqLength = (target: Plain[], start: number, end: number) => {
   if (start > end) return 0;
@@ -7014,6 +7038,9 @@ const HELPERS = {
     return sequences;
   },
   same: isSame,
+  isKeyClash,
+  sameMixedKeyed: (left: [number[], Plain[]], right: [number[], Plain[]]) =>
+    isKeyClash(left[0], right[0]) ? HELPERS.deopt() : isSame(left, right),
   sameScalars: (left: Plain[], right: Plain[]) => {
     if (left === right) return true;
     if (left.length !== right.length) return false;
@@ -8479,7 +8506,7 @@ const compileSpec = (
   );
   const pending = program.variableTypes.map(() => getName(program, "g"));
   const built = getName(program, "b");
-  const imageComparisons = check.variableOrder.map((index) => {
+  const imageComparisons = (images.length === 0 ? [] : check.variableOrder).map((index) => {
     const type = program.variableTypes[index];
     const permute = getPermuteCode(program, images, type, `v${index}`);
     const build = permute
