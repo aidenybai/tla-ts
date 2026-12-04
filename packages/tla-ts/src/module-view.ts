@@ -199,10 +199,9 @@ const readModule = (prepared: PreparedModule) => {
       unit.kind === "Definition" ? { ...unit, definition: getStandIn(unit.definition) } : unit,
     ),
   };
-  const unitTextsInOrder = tables.unitTextsInOrder;
   const allTexts = prepared.texts ?? {
-    parsed: unitTextsInOrder.flatMap((texts) => texts.parsed),
-    strings: unitTextsInOrder.flatMap((texts) => texts.strings),
+    parsed: tables.unitTextsInOrder.flatMap((texts) => texts.parsed),
+    strings: tables.unitTextsInOrder.flatMap((texts) => texts.strings),
   };
   const values = prepared.values ?? new Map<Definition, Value>();
   const unitTokenStarts = tables.unitTokenStarts;
@@ -223,7 +222,9 @@ const readModule = (prepared: PreparedModule) => {
     lineUnits,
     unitTexts: unitLines.map((lines) => lines.join("\n")),
     unitBlanks: unitLines.map((lines) => "\n".repeat(lines.length - 1)),
-    unitTextsInOrder,
+    get unitTextsInOrder() {
+      return tables.unitTextsInOrder;
+    },
     getUnitTokens,
     module,
     getValues: (isKept: (location: SourceLocation) => boolean) =>

@@ -328,7 +328,8 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
     graph,
     (holder, key) =>
       (key === "body" && definitions.has(holder)) ||
-      ((key === "levels" || key === "value") && holders.has(holder)),
+      ((key === "levels" || key === "value") && holders.has(holder)) ||
+      key === "unitTextsInOrder",
   );
 };
 
