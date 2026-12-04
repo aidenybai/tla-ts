@@ -573,6 +573,112 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("imports every other module of Node that reads the host, with the data that each run shares", () => {
+    const FACTS = `[fs.constants === fsp.constants, fs.constants.O_RDONLY, Object.getOwnPropertyDescriptor(fs.constants, "O_RDONLY").writable, Object.getPrototypeOf(fs.constants), http.STATUS_CODES[418], http.METHODS.join(" "), Object.isFrozen(http.METHODS), agent.Agent === http.Agent, server.STATUS_CODES === http.STATUS_CODES, test.it === test, test.test === test, test.describe === test.suite, typeof test, typeof test.mock, dns.promises === dnsPromises, typeof vm.Script, typeof cluster.fork, cluster.isPrimary, sqlite.constants.SQLITE_CHANGESET_ABORT, sqlite.DatabaseSync === sqlite.Database, http2.constants.HTTP2_HEADER_STATUS, typeof tls.connect, typeof domain.create, typeof repl.start, typeof inspector.open, typeof dgram.createSocket, typeof sea.isSea, typeof reporters.spec, typeof traceEvents.createTracing, typeof https.request, typeof childProcess.spawn].join()`;
+    const MODULES = [
+      ["fs", "node:fs"],
+      ["fsp", "fs/promises"],
+      ["http", "http"],
+      ["agent", "_http_agent"],
+      ["server", "node:_http_server"],
+      ["test", "node:test"],
+      ["dns", "dns"],
+      ["dnsPromises", "node:dns/promises"],
+      ["vm", "vm"],
+      ["cluster", "cluster"],
+      ["sqlite", "node:sqlite"],
+      ["http2", "http2"],
+      ["tls", "tls"],
+      ["domain", "domain"],
+      ["repl", "repl"],
+      ["inspector", "inspector/promises"],
+      ["dgram", "dgram"],
+      ["sea", "node:sea"],
+      ["reporters", "node:test/reporters"],
+      ["traceEvents", "trace_events"],
+      ["https", "https"],
+      ["childProcess", "child_process"],
+    ];
+    const getModule = (check: string) =>
+      `${MODULES.map((module) => `import ${module[0]} from "${module[1]}";\n`).join("")}const facts = ${FACTS};\n${check}\n`;
+    const getScript = (check: string) =>
+      `${MODULES.map((module) => `const ${module[0]} = require("${module[1]}");\n`).join("")}const facts = ${FACTS};\n${check}\n`;
+
+    describe.each([
+      ["an ES module's import", "host.mjs", getModule],
+      ["a CommonJS module's require", "host.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it("loads a package that has the name of a module that only Node's scheme names", () => {
+      const getPackage = (check: string) =>
+        `import test from "test";\nconst facts = [test.isPackage].join();\n${check}\n`;
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "node_modules/test"), { recursive: true });
+      writeFileSync(join(directory, "node_modules/test/index.js"), "exports.isPackage = true;\n");
+      writeFileSync(
+        join(directory, "package.mjs"),
+        getPackage('if (facts !== "true") throw new Error(facts);'),
+      );
+      expect(runNode(directory, "package.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["package.mjs"]))).toEqual([0, ""]);
+      writeFileSync(
+        join(directory, "package.mjs"),
+        getPackage('if (facts !== "") throw new Error(facts);'),
+      );
+      const result = runCli(directory, ["package.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "package.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it.each([
+      [
+        'import vm from "node:vm";\nnew vm.Script("1");\n',
+        "tla-ts can't run Node's vm.Script, which runs code that a string holds",
+      ],
+      [
+        'const { test } = require("node:test");\ntest("first", () => {});\n',
+        "tla-ts can't run Node's test, which times its tests with the host's clock",
+      ],
+      [
+        'import domain from "node:domain";\ndomain.createDomain();\n',
+        "tla-ts can't run Node's domain.createDomain, which changes how Node handles a program's errors",
+      ],
+      [
+        'import { spawnSync } from "node:child_process";\nspawnSync("true");\n',
+        "tla-ts can't run Node's child_process.spawnSync, which reads or changes the host",
+      ],
+      [
+        'import { WASI } from "node:wasi";\nconsole.log(typeof WASI);\n',
+        "tla-ts can't print the warning, with Node's process id, that Node prints where a program loads node:wasi",
+      ],
+      [
+        'require("_tls_wrap");\n',
+        "tla-ts can't print the warning, with Node's process id, that Node prints where a program loads node:_tls_wrap",
+      ],
+    ])("stops at %j", (text, message) => {
+      const directory = copyFixtures("passing");
+      const file = text.includes("require") ? "stop.cjs" : "stop.mjs";
+      writeFileSync(join(directory, file), text);
+      expect(runNode(directory, file).status).toBe(0);
+      const result = runCli(directory, [file]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(message);
+    });
+  });
+
   describe("requires Node's crypto and stream as Node does", () => {
     const getScript = (type: string) =>
       `const crypto = require("crypto");\nconst stream = require("stream");\nif (crypto !== require("node:crypto") || stream !== require("node:stream")) throw new Error("same");\nif (typeof crypto !== "object" || typeof stream !== "${type}") throw new Error("type");\n`;

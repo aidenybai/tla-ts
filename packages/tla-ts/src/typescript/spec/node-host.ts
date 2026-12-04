@@ -1,0 +1,202 @@
+import { TlaTypeScriptError } from "../../errors";
+import type { ProgramSystem } from "../system";
+
+export const PROXY_TRAPS = [
+  "apply",
+  "construct",
+  "defineProperty",
+  "deleteProperty",
+  "get",
+  "getOwnPropertyDescriptor",
+  "getPrototypeOf",
+  "has",
+  "isExtensible",
+  "ownKeys",
+  "preventExtensions",
+  "set",
+  "setPrototypeOf",
+];
+
+export const HOST_MODULES = [
+  "node:fs",
+  "node:fs/promises",
+  "node:os",
+  "node:perf_hooks",
+  "node:worker_threads",
+  "node:child_process",
+  "node:cluster",
+  "node:dgram",
+  "node:net",
+  "node:dns",
+  "node:dns/promises",
+  "node:tls",
+  "node:http",
+  "node:https",
+  "node:http2",
+  "node:inspector",
+  "node:inspector/promises",
+  "node:repl",
+  "node:trace_events",
+  "node:vm",
+  "node:domain",
+  "node:module",
+  "node:tty",
+  "node:_http_agent",
+  "node:_http_client",
+  "node:_http_common",
+  "node:_http_incoming",
+  "node:_http_outgoing",
+  "node:_http_server",
+  "node:_tls_common",
+  "node:_tls_wrap",
+  "node:test",
+  "node:test/reporters",
+  "node:sqlite",
+  "node:sea",
+  "node:wasi",
+  "node:ffi",
+];
+
+const getReason = (label: string) =>
+  label === "vm"
+    ? "which runs code that a string holds"
+    : label === "domain"
+      ? "which changes how Node handles a program's errors"
+      : label.startsWith("test")
+        ? "which times its tests with the host's clock"
+        : "which reads or changes the host";
+
+const WARNING_MODULES = new Set(["node:_tls_common", "node:_tls_wrap", "node:wasi", "node:ffi"]);
+
+const THREAD_DEPENDENT_EXPORTS = new Set([
+  "isMainThread",
+  "isInternalThread",
+  "threadId",
+  "threadName",
+  "parentPort",
+  "workerData",
+  "resourceLimits",
+]);
+
+const DATA_EXPORTS = new Set([
+  "fs.constants",
+  "os.constants",
+  "http.METHODS",
+  "http.STATUS_CODES",
+  "http2.constants",
+  "_http_common.methods",
+  "sqlite.constants",
+]);
+
+const getPrimitiveText = (value: unknown) =>
+  value === undefined || typeof value === "boolean"
+    ? String(value)
+    : typeof value === "string"
+      ? JSON.stringify(value)
+      : typeof value === "number"
+        ? Object.is(value, -0)
+          ? "-0"
+          : Number.isFinite(value)
+            ? String(value)
+            : `${value}`.replace("Infinity", "(1 / 0)").replace("NaN", "(0 / 0)")
+        : undefined;
+
+const getDataText = (value: unknown): string | undefined => {
+  if (value === null) return "null";
+  if (typeof value !== "object") return getPrimitiveText(value);
+  const prototype: unknown = Reflect.getPrototypeOf(value);
+  const isArray = Array.isArray(value);
+  if (prototype !== (isArray ? Array.prototype : Object.prototype) && prototype !== null) {
+    return undefined;
+  }
+  const properties = Reflect.ownKeys(value)
+    .filter((key) => !isArray || key !== "length")
+    .map((key) => {
+      const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+      const text = descriptor === undefined ? undefined : getDataText(descriptor.value);
+      return typeof key !== "string" ||
+        descriptor === undefined ||
+        !("value" in descriptor) ||
+        text === undefined
+        ? undefined
+        : `${JSON.stringify(key)}: { value: ${text}, writable: ${descriptor.writable}, enumerable: ${descriptor.enumerable}, configurable: ${descriptor.configurable} }`;
+    });
+  if (properties.some((property) => property === undefined)) return undefined;
+  const base = isArray ? "[]" : prototype === null ? "{ __proto__: null }" : "{}";
+  const text = `Object.defineProperties(${base}, { ${properties.join(", ")} })`;
+  return Object.isFrozen(value)
+    ? `Object.freeze(${text})`
+    : Object.isSealed(value)
+      ? `Object.seal(${text})`
+      : Object.isExtensible(value)
+        ? text
+        : `Object.preventExtensions(${text})`;
+};
+
+// A worker thread, where the check runs, can't load Node's trace_events.
+const getHost = (name: string): object =>
+  name === "node:trace_events"
+    ? { createTracing: () => undefined, getEnabledCategories: () => undefined }
+    : Object(process.getBuiltinModule(name));
+
+const getOwner = (value: unknown) => {
+  const names = HOST_MODULES.filter((name) => !WARNING_MODULES.has(name));
+  const whole = names.find((name) => getHost(name) === value);
+  if (whole !== undefined) return { name: whole, key: undefined };
+  for (const name of names) {
+    const host = getHost(name);
+    const key = Object.keys(host).find((inner) => Reflect.get(host, inner) === value);
+    if (key !== undefined) return { name, key };
+  }
+  return undefined;
+};
+
+export const getHostFacade = (moduleName: string) => (system: ProgramSystem) => {
+  if (!system.isHost) return undefined;
+  if (WARNING_MODULES.has(moduleName)) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't print the warning, with Node's process id, that Node prints where a program loads ${moduleName}`,
+    );
+  }
+  const host = getHost(moduleName);
+  const label = moduleName.slice("node:".length);
+  const values = Object.keys(host).map((key) => {
+    if (label === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key)) {
+      return { key, text: undefined };
+    }
+    const value: unknown = Reflect.get(host, key);
+    const name = JSON.stringify(key);
+    if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+      const primitive = getPrimitiveText(value);
+      return { key, text: primitive === undefined ? undefined : `${name}: ${primitive}` };
+    }
+    const owner = getOwner(value);
+    const data = DATA_EXPORTS.has(`${label}.${key}`) ? getDataText(value) : undefined;
+    const text =
+      Reflect.get(globalThis, key) === value
+        ? `get ${name}() { return globalThis[${name}]; }`
+        : owner?.name === moduleName && owner.key === undefined
+          ? `get ${name}() { return module.exports; }`
+          : owner !== undefined && (owner.name !== moduleName || owner.key !== key)
+            ? `get ${name}() { return require(${JSON.stringify(owner.name)})${owner.key === undefined ? "" : `[${JSON.stringify(owner.key)}]`}; }`
+            : data !== undefined
+              ? `${name}: ${data}`
+              : `${name}: stub(${JSON.stringify(`${label}.${key}`)}, ${typeof value === "function" ? "function () {}" : Array.isArray(value) ? "[]" : "{}"})`;
+    return { key, text };
+  });
+  const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  return {
+    kind: "commonjs" as const,
+    names,
+    isComplete: names.length === values.length,
+    text: `"use strict";
+const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule(${JSON.stringify("tla-ts:can't:run Node's ")} + name + ${JSON.stringify(`, ${getReason(label)}`)});
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
+const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:can't:run Node's ${label}, ${getReason(label)}`)});
+module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
+`,
+  };
+};

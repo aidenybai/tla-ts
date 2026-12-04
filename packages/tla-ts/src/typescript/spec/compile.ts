@@ -6,7 +6,7 @@ import {
   getNodeParses,
   rejectEarlyErrors,
 } from "../early-errors";
-import { isDeadCode } from "../common-js";
+import { isDeadCode, isNodeModule } from "../common-js";
 import { getCompiledText, getRunSourceFile, getTypedFile, parseFile } from "../program";
 import {
   createModuleResolver,
@@ -948,6 +948,7 @@ const getWrapperNames = (names: ReadonlySet<string>) => [
 const LIST_FORMAT = new Intl.ListFormat("en");
 
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
+  if (!isNodeModule(literal.text)) return undefined;
   const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const statement = literal.parent;
   const name = ts.isCallExpression(statement) && LIBRARIES.has(named) ? `${named}:commonjs` : named;
