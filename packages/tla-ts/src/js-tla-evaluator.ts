@@ -58,6 +58,8 @@ import {
   findDomainPosition,
   getFieldSlots,
   getFunctionDomain,
+  getLazySubsetAt,
+  getLazySubsetCount,
   getRecordShape,
   getValueHash,
   hasShapedNames,
@@ -826,8 +828,9 @@ const getVersion = (unit: Unit) => JSON.stringify(unit.registry.environment.runt
 const compileLoop = (unit: Unit, list: string, element: string, body: string) => {
   const position = createName(unit);
   const low = createName(unit);
+  const subsets = createName(unit);
   const size = createName(unit);
-  return `for (let ${position} = 0, ${low} = ${list}.low, ${size} = ${low} === undefined ? ${list}.length : ${list}.high - ${low} + 1; ${position} < ${size}; ${position}++) { const ${element} = ${low} === undefined ? ${list}[${position}] : ${low} + ${position}; ${body} }`;
+  return `for (let ${position} = 0, ${low} = ${list}.low, ${subsets} = ${low} === undefined && !Array.isArray(${list}), ${size} = ${low} !== undefined ? ${list}.high - ${low} + 1 : ${subsets} ? lazySubsetCount(${list}) : ${list}.length; ${position} < ${size}; ${position}++) { const ${element} = ${low} !== undefined ? ${low} + ${position} : ${subsets} ? lazySubsetAt(${list}, ${position}) : ${list}[${position}]; ${body} }`;
 };
 
 const getBoundName = (pattern: { kind: "Name"; name: string } | { kind: "Tuple" }) => {
@@ -1221,6 +1224,8 @@ const createHelpers = () => ({
     throw createCaseExhaustedError(expression);
   },
   enumerate: getQuantifierElements,
+  lazySubsetCount: getLazySubsetCount,
+  lazySubsetAt: getLazySubsetAt,
   choiceElements: getChoiceElements,
   noChoice: (expression: Expression & { kind: "Choose" }): never => {
     throw createNoChoiceError(expression);

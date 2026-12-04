@@ -2752,8 +2752,11 @@ const getEmptiness = (value: Value): boolean | undefined => {
   }
 };
 
-const getCartesianProduct = (lists: Value[][], isBounded: boolean) => {
-  const total = lists.reduce((product, list) => product * list.length, 1);
+const getListLength = (list: Value[] | LazySubsets) =>
+  Array.isArray(list) ? list.length : getLazySubsetCount(list);
+
+const getCartesianProduct = (lists: (Value[] | LazySubsets)[], isBounded: boolean) => {
+  const total = lists.reduce((product, list) => product * getListLength(list), 1);
   if (isBounded && total > getMaximumSetSize()) {
     // TLC's toSetEnum doesn't catch the -maxSetSize failure, so the set it enumerates adds no frame.
     setTrace.sets?.pop();
@@ -2763,10 +2766,14 @@ const getCartesianProduct = (lists: Value[][], isBounded: boolean) => {
   const combinations: Value[][] = [];
   const positions = lists.map(() => 0);
   for (let count = 0; count < total; count++) {
-    combinations.push(lists.map((list, index) => list[positions[index]]));
+    combinations.push(
+      lists.map((list, index) =>
+        Array.isArray(list) ? list[positions[index]] : getLazySubsetAt(list, positions[index]),
+      ),
+    );
     for (let index = lists.length - 1; index >= 0; index--) {
       positions[index]++;
-      if (positions[index] < lists[index].length) break;
+      if (positions[index] < getListLength(lists[index])) break;
       positions[index] = 0;
     }
   }
@@ -2786,7 +2793,15 @@ const advanceCombination = (indices: number[], length: number) => {
   return false;
 };
 
-export const getLazySubsets = (value: Value): Value[] | undefined => {
+export interface LazySubsets {
+  kind: "LazySubsets";
+  base: Value[];
+  costNode: number | undefined;
+  cursor: number;
+  indices: number[];
+}
+
+export const getLazySubsets = (value: Value): LazySubsets | undefined => {
   if (typeof value !== "object" || value.kind !== "Subset" || isOverriddenSet(value.base)) {
     return undefined;
   }
@@ -2795,36 +2810,28 @@ export const getLazySubsets = (value: Value): Value[] | undefined => {
   const base = toFiniteSet(value.base).elements;
   sets?.pop();
   if (base.length <= MAXIMUM_BUILT_SUBSET_BASE) return undefined;
-  const costNode = value.cost?.node;
-  let cursorIndex = -1;
-  let indices = [0];
-  const getSubset = (index: number) => {
-    if (index <= cursorIndex) cursorIndex = -1;
-    while (cursorIndex < index) {
-      if (cursorIndex === -1) indices = [];
-      else if (!advanceCombination(indices, base.length)) {
-        indices = Array.from({ length: indices.length + 1 }, (_value, position) => position);
-      }
-      cursorIndex++;
-    }
-    const subset = createSortedSet(indices.map((baseIndex) => base[baseIndex]));
-    return costNode === undefined ? subset : { ...subset, costNode };
-  };
-  const length = 2 ** base.length;
-  const isIndex = (property: string | symbol) =>
-    typeof property === "string" && /^\d+$/.test(property) && Number(property) < length;
-  return new Proxy<Value[]>([], {
-    get: (target, property, receiver) => {
-      if (property === "length") return length;
-      return isIndex(property)
-        ? getSubset(Number(property))
-        : Reflect.get(target, property, receiver);
-    },
-    has: (target, property) => isIndex(property) || Reflect.has(target, property),
-  });
+  return { kind: "LazySubsets", base, costNode: value.cost?.node, cursor: -1, indices: [] };
 };
 
-const someSubset = (
+export const getLazySubsetCount = (subsets: LazySubsets) => 2 ** subsets.base.length;
+
+export const getLazySubsetAt = (subsets: LazySubsets, index: number): SetValue => {
+  if (index <= subsets.cursor) subsets.cursor = -1;
+  while (subsets.cursor < index) {
+    if (subsets.cursor === -1) subsets.indices = [];
+    else if (!advanceCombination(subsets.indices, subsets.base.length)) {
+      subsets.indices = Array.from(
+        { length: subsets.indices.length + 1 },
+        (_value, position) => position,
+      );
+    }
+    subsets.cursor++;
+  }
+  const subset = createSortedSet(subsets.indices.map((baseIndex) => subsets.base[baseIndex]));
+  return subsets.costNode === undefined ? subset : { ...subset, costNode: subsets.costNode };
+};
+
+export const someSubset = (
   base: Value[],
   visit: (subset: SetValue) => boolean,
   costNode: number | undefined,
@@ -2875,10 +2882,10 @@ const describeUnenumerableComponent = (value: RecordSetValue | ProductSetValue, 
 
 const getComponentElements = (
   value: RecordSetValue | ProductSetValue,
-  getElements: (set: Value) => Value[],
+  getElements: (set: Value) => Value[] | LazySubsets,
 ) => {
   const sets = value.kind === "RecordSet" ? value.sets : value.factors;
-  const lists: Value[][] = [];
+  const lists: (Value[] | LazySubsets)[] = [];
   for (let index = 0; index < sets.length; index++) {
     const set = sets[index];
     if (isOverriddenSet(set)) {
@@ -2886,7 +2893,7 @@ const getComponentElements = (
     }
     markSortedSet(set);
     const elements = getElements(set);
-    if (elements.length === 0) return [[]];
+    if (getListLength(elements) === 0) return [[]];
     lists.push(elements);
   }
   return lists;
@@ -3093,7 +3100,7 @@ const collectUnboundedSet = (
 // TLC streams SUBSET S into a product it collects, so the product fails past -maxSetSize before SUBSET S overflows.
 const getCollectedComponent = (set: Value) => {
   const subsets = getLazySubsets(set);
-  return subsets !== undefined && subsets.length > getMaximumSetSize()
+  return subsets !== undefined && getLazySubsetCount(subsets) > getMaximumSetSize()
     ? subsets
     : getUnboundedElements(set);
 };
