@@ -218,7 +218,11 @@ NodeErrorSource(s, v) ==
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
           \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
 
-const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string | undefined) => {
+const getJsTlaScriptSteps = (
+  files: readonly NodeFile[],
+  unsettledText: string | undefined,
+  isCommonJs: boolean,
+) => {
   const getUnits = (text: string) =>
     `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
   const getLineUnits = (line: string) => {
@@ -303,7 +307,14 @@ NodeUncaughtText(r) ==
 Init ==
   LET r == ApplyTo(RunProgram, InitialState) IN
   /\\ IF r.c.type = "throw" THEN Assert(FALSE, NodeUncaughtText(r)) ELSE TRUE
-  /\\ programDone = TRUE
+${
+  isCommonJs
+    ? `  /\\ IF IsExiting(r.s) \\/ 1 \\notin DOMAIN r.s.required THEN TRUE ELSE
+       LET exported == OrdinaryGetOwnProperty(O(r.s, r.s.required[1].module), ${foldNames('SV("exports")')}) IN
+       Assert(~IsCallable(r.s, exported.value), "tla-ts can't check any export of a CommonJS entry whose module.exports is callable")
+`
+    : ""
+}  /\\ programDone = TRUE
 Next == UNCHANGED programDone`;
 };
 
@@ -425,7 +436,12 @@ const compileJsTlaEntry = async (
     model !== undefined && !model.isScript
       ? model
       : compileToJsTla(source, path, runtime, true, {
-          steps: (files) => getJsTlaScriptSteps(files.flatMap(getNodeFile), unsettledText),
+          steps: (files) =>
+            getJsTlaScriptSteps(
+              files.flatMap(getNodeFile),
+              unsettledText,
+              files[0].kind === "commonjs",
+            ),
           entries: [],
         });
   return {
