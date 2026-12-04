@@ -6614,6 +6614,14 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("charges the values of each state it expands, where TLC's DiskStateQueue drops the cost models of the states it spills to disk", async () => {
+    const lines = await getCoverageLines(
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, s\nInit == x \\in 0..9000 /\\ s = {}\nNext == \\E m \\in s : x' = m /\\ s' = s\n====",
+      "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    );
+    expect(lines?.[0]).toContain("|line 4, col 30 to line 4, col 31 of module M: 9001:9001");
+  });
+
   it("counts the coverage of the step TLC fails to rebuild as it can't fingerprint the successor", async () => {
     expect(
       await getCoverageCounts(
