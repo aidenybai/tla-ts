@@ -6843,16 +6843,18 @@ const getSelections = (count: number) => {
 
 const getSubsetOf = (base: Plain[], selection: number) => {
   const subset: Plain[] = [];
-  for (let index = 0; index < base.length; index++) {
-    if ((selection & (1 << (base.length - 1 - index))) !== 0) subset.push(base[index]);
+  for (let rest = selection; rest !== 0;) {
+    const bit = 31 - Math.clz32(rest);
+    subset.push(base[base.length - 1 - bit]);
+    rest ^= 1 << bit;
   }
   return subset;
 };
 
 const getSubsetMask = (bits: number[], selection: number) => {
   let subset = 0;
-  for (let index = 0; index < bits.length; index++) {
-    if ((selection & (1 << (bits.length - 1 - index))) !== 0) subset |= 1 << bits[index];
+  for (let rest = selection; rest !== 0; rest &= rest - 1) {
+    subset |= 1 << bits[bits.length - 1 - (31 - Math.clz32(rest & -rest))];
   }
   return subset;
 };
