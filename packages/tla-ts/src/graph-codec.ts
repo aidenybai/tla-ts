@@ -37,8 +37,10 @@ export interface EncodedGraph {
     strings: string[],
     shapes: string[][],
     numbers: number[],
-    segments?: number[],
-    deferredShapes?: number[],
+    segments: number[],
+    deferredShapes: number[],
+    poolStarts: number[],
+    poolIds: number[],
   ];
   stream: string;
   bytes?: string;
@@ -243,9 +245,14 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
       }
     }
   };
-  stream.push(pool.length);
-  for (let index = 0; index < pool.length; index++) write(pool[index]);
-  write(root);
+  const poolStarts: number[] = [];
+  const poolIds: number[] = [];
+  for (let index = 0; index <= pool.length; index++) {
+    poolStarts.push(stream.length);
+    poolIds.push(sharedIds.size);
+    write(index < pool.length ? pool[index] : root);
+  }
+  poolIds.push(sharedIds.size);
   isSegment = true;
   for (let segment = 0; segment < segments.length; segment++) {
     localIds = new Map();
@@ -255,10 +262,11 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
   const bytes = new Uint8Array(byteLength);
   for (const array of byteArrays) bytes.set(array.bytes, array.offset);
   const digits: string[] = [];
+  const marks = [...poolStarts, ...segmentStarts];
   const starts: number[] = [];
   for (let index = 0; index < stream.length; index++) {
     const value = stream[index];
-    if (index === segmentStarts[starts.length]) starts.push(digits.length);
+    if (index === marks[starts.length]) starts.push(digits.length);
     for (let rest = value; ; rest = Math.floor(rest / 32)) {
       const isLast = rest < 32;
       digits.push(DIGITS[(rest % 32) + (isLast ? 0 : 32)]);
@@ -266,10 +274,15 @@ export const encodeGraph = (root: unknown, isDeferred: IsDeferred = () => false)
     }
   }
   return {
-    tables:
-      segments.length === 0
-        ? [strings, shapes, numbers]
-        : [strings, shapes, numbers, starts, [...deferredShapes]],
+    tables: [
+      strings,
+      shapes,
+      numbers,
+      starts.slice(poolStarts.length),
+      [...deferredShapes],
+      starts.slice(0, poolStarts.length),
+      poolIds,
+    ],
     stream: digits.join(""),
     ...(byteLength === 0 ? {} : { bytes: bytes.toBase64() }),
   };
@@ -301,7 +314,8 @@ class Revived {
 }
 
 export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unknown => {
-  const [strings, shapes, numbers, segmentStarts = [], deferredShapes = []] = encoded.tables;
+  const [strings, shapes, numbers, segmentStarts, deferredShapes, poolStarts, poolIds] =
+    encoded.tables;
   const isDeferredShape = new Uint8Array(shapes.length);
   for (const shape of deferredShapes) isDeferredShape[shape] = 1;
   const revivedKeys = reviver?.keys.join("\n");
@@ -336,8 +350,9 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
     ).buffer;
     return bytes;
   };
-  const shared: unknown[] = [];
-  let local: unknown[] = shared;
+  const shared: unknown[] = Array.from({ length: poolIds[poolIds.length - 1] });
+  let local = shared;
+  let localSize = 0;
   let position = 0;
   const next = () => {
     let digit = DIGIT_VALUES[digits.charCodeAt(position++)];
@@ -368,7 +383,7 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       case BIGINT:
         return BigInt(strings[next()]);
       case REFERENCE:
-        return getRead(shared[next()]);
+        return getRead(getShared(next()));
       case LOCAL:
         return getRead(local[next()]);
       case DEFERRED:
@@ -378,14 +393,14 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       case ARRAY: {
         const length = next();
         const array: unknown[] = [];
-        if (isShared) local.push(array);
+        if (isShared) local[localSize++] = array;
         for (let index = 0; index < length; index++) array.push(read());
         return array;
       }
       case MAP: {
         const size = next();
         const map = new Map<unknown, unknown>();
-        if (isShared) local.push(map);
+        if (isShared) local[localSize++] = map;
         for (let index = 0; index < size; index++) {
           const key = read();
           map.set(key, read());
@@ -395,7 +410,7 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       case SET: {
         const size = next();
         const set = new Set<unknown>();
-        if (isShared) local.push(set);
+        if (isShared) local[localSize++] = set;
         for (let index = 0; index < size; index++) set.add(read());
         return set;
       }
@@ -409,7 +424,7 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
             : tag === UINT32_ARRAY
               ? new Uint32Array(length)
               : new Uint8Array(length);
-        if (isShared) local.push(array);
+        if (isShared) local[localSize++] = array;
         for (let index = 0; index < length; index++) {
           const element = next();
           array[index] = element >= SMALL_START ? element - SMALL_START : numbers[next()];
@@ -426,13 +441,13 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
             : arrayTag === UINT32_ARRAY
               ? new Uint32Array(getBytes(), offset, length)
               : new Uint8Array(getBytes(), offset, length);
-        if (isShared) local.push(array);
+        if (isShared) local[localSize++] = array;
         return array;
       }
       case LOCATION: {
         const slots = local;
-        const slot = slots.length;
-        if (isShared) slots.push(undefined);
+        const slot = localSize;
+        if (isShared) localSize++;
         const line = Number(read());
         const column = Number(read());
         const table = read();
@@ -446,8 +461,8 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       case OBJECT: {
         const shape = next();
         if (isRevivedShape[shape] === 1 && reviver !== undefined) {
-          const slot = local.length;
-          if (isShared) local.push(undefined);
+          const slot = localSize;
+          if (isShared) localSize++;
           const object = makers[shape](read);
           if (isShared) local[slot] = new Revived(object);
           return reviver.revive(object);
@@ -455,7 +470,7 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         if (!isShared && isDeferredShape[shape] === 0) return makers[shape](read);
         const keys = shapes[shape];
         const object: Record<string, unknown> = { ...templates[shape] };
-        if (isShared) local.push(object);
+        if (isShared) local[localSize++] = object;
         for (const key of keys) {
           const value = read();
           if (value instanceof Deferred) defer(object, key, value.segment);
@@ -473,12 +488,15 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
         if (isDecoded[segment] === 0) {
           const outerPosition = position;
           const outerLocal = local;
+          const outerSize = localSize;
           position = segmentStarts[segment];
           local = [];
+          localSize = 0;
           segmentValues[segment] = read();
           isDecoded[segment] = 1;
           position = outerPosition;
           local = outerLocal;
+          localSize = outerSize;
         }
         return segmentValues[segment];
       },
@@ -493,7 +511,30 @@ export const decodeGraph = (encoded: EncodedGraph, reviver?: GraphReviver): unkn
       enumerable: true,
       configurable: true,
     });
-  const poolSize = next();
-  for (let index = 0; index < poolSize; index++) read();
+  const getShared = (id: number) => {
+    if (shared[id] === undefined) readPoolEntry(id);
+    return shared[id];
+  };
+  const readPoolEntry = (id: number) => {
+    let low = 0;
+    let high = poolStarts.length - 2;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (poolIds[middle] <= id) low = middle;
+      else high = middle - 1;
+    }
+    const outerPosition = position;
+    const outerLocal = local;
+    const outerSize = localSize;
+    position = poolStarts[low];
+    local = shared;
+    localSize = poolIds[low];
+    read();
+    position = outerPosition;
+    local = outerLocal;
+    localSize = outerSize;
+  };
+  position = poolStarts[poolStarts.length - 1];
+  localSize = poolIds[poolIds.length - 2];
   return read();
 };

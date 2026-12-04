@@ -79,6 +79,26 @@ describe("graphs", () => {
     expect(decoded.second.body.nested.name).toBe("d");
   });
 
+  it("read an object that deferred values share only as the first of them is read", () => {
+    const shared = { kind: "Shared", low: 1, high: 2 };
+    const graph = { first: { body: [shared] }, second: { body: { shared } } };
+    const revived: object[] = [];
+    const decoded = decodeGraph(
+      JSON.parse(JSON.stringify(encodeGraph(graph, (_holder, key) => key === "body"))),
+      {
+        keys: ["kind", "low", "high"],
+        revive: (object) => {
+          revived.push(object);
+          return object;
+        },
+      },
+    );
+    expect(revived).toHaveLength(0);
+    deepStrictEqual(decoded, graph);
+    expect(revived).not.toHaveLength(0);
+    expect(decoded.first.body[0]).toBe(decoded.second.body.shared);
+  });
+
   it("read back a module's locations, with the module's positions once", () => {
     const module = parseModule("---- MODULE M ----\nA == 1 + 2\nB == <<A, A>>\n====\n");
     const encoded = encodeGraph(module);
