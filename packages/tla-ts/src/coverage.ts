@@ -26,6 +26,7 @@ import { describeNode } from "./describe-expression";
 import { getJavaHashCode } from "./java-hash";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import {
+  compareValues,
   createSetOperation,
   drainChargedSet,
   getCardinality,
@@ -1998,7 +1999,7 @@ const KIND_ORDER: CoverageKind[] = ["init", "next", "invariant", "constraint", "
 
 const compareRanges = (left: SourceRange | undefined, right: SourceRange | undefined) => {
   if (!left || !right) return left ? 1 : right ? -1 : 0;
-  if (left.module !== right.module) return left.module < right.module ? -1 : 1;
+  if (left.module !== right.module) return compareValues(left.module, right.module);
   return (
     left.start.line - right.start.line ||
     left.start.column - right.start.column ||

@@ -17941,6 +17941,24 @@ ASSUME TLCFP(a) = -887695703
     },
   );
 
+  it("lists the actions of the root module before those of a module it extends, as Location#compareTo orders module names by when SANY interns them", async () => {
+    const result = await check({
+      source:
+        "---- MODULE Zed ----\nEXTENDS Abc\nMine == x = 0 /\\ x' = 1\nInit == x = 0\nNext == Mine \\/ Theirs\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      loadModule: (name) =>
+        name === "Abc"
+          ? "---- MODULE Abc ----\nVARIABLE x\nTheirs == x = 1 /\\ x' = 0\n===="
+          : undefined,
+    });
+    expect(result.coverage?.relations.map((relation) => relation.label)).toEqual([
+      "Init line 4, col 1 to line 4, col 4 of module Zed",
+      "Mine line 3, col 1 to line 3, col 4 of module Zed",
+      "Theirs line 3, col 1 to line 3, col 6 of module Abc",
+    ]);
+  });
+
   it("locates an invariant a configuration substitutes with an INSTANCE's definition at the INSTANCE, as TLC does", async () => {
     const result = await checkThroughInstance("x", "INSTANCE Inner\nMyInv == TRUE", {
       config: "SPECIFICATION Spec\nINVARIANT MyInv\nCONSTANT MyInv <- Inv\nCHECK_DEADLOCK FALSE",
