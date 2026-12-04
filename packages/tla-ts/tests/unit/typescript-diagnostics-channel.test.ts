@@ -454,44 +454,43 @@ unreachable();
   expect(getExit(runCli(directory, ["exit.mjs"]))).toEqual([0, ""]);
 });
 
-it.each([
-  [
-    "cached inactive subscribe",
-    `let published = "";
-const subscribe = publisher.subscribe;
-publisher.subscribe(() => { published += "first"; });
-subscribe.call(publisher, () => { published += "second"; });
-publisher.publish();
-if (published !== "second") throw new Error(published);`,
-  ],
-  [
-    "cached active publish",
-    `const subscriber = () => {};
-publisher.subscribe(subscriber);
-const publish = publisher.publish;
-publisher.unsubscribe(subscriber);
-try {
-  publish.call(publisher);
-  throw new Error("published without subscribers");
-} catch (error) {
-  if (!(error instanceof TypeError)) throw error;
-}`,
-  ],
-])("reports unsupported behavior for %s", (description, source) => {
+it("stops when a cached inactive subscribe resets an active channel", () => {
   const directory = copyFixtures("passing");
   writeFileSync(
     join(directory, "cached.mjs"),
     `import { channel } from "node:diagnostics_channel";
 const publisher = channel("cached");
-${source}
+let published = "";
+const subscribe = publisher.subscribe;
+publisher.subscribe(() => { published += "first"; });
+subscribe.call(publisher, () => { published += "second"; });
+publisher.publish();
+if (published !== "second") throw new Error(published);
 `,
   );
   expect(runNode(directory, "cached.mjs").status).toBe(0);
   const result = runCli(directory, ["cached.mjs"]);
   expect(result.status).not.toBe(0);
   expect(`${result.stdout}\n${result.stderr}`).toContain(
-    `tla-ts can't run the host's diagnostics_channel ${description}`,
+    "tla-ts can't run the host's diagnostics_channel cached inactive subscribe",
   );
+});
+
+it("allows a cached active publish on a channel that is now inactive", () => {
+  const directory = copyFixtures("passing");
+  writeFileSync(
+    join(directory, "cached.mjs"),
+    `import { channel } from "node:diagnostics_channel";
+const publisher = channel("cached");
+const subscriber = () => { throw new Error("inactive subscriber"); };
+publisher.subscribe(subscriber);
+const publish = publisher.publish;
+publisher.unsubscribe(subscriber);
+publish.call(publisher);
+`,
+  );
+  expect(runNode(directory, "cached.mjs").status).toBe(0);
+  expect(getExit(runCli(directory, ["cached.mjs"]))).toEqual([0, ""]);
 });
 
 it.each(["diagnostics_channel", "node:diagnostics_channel"])(

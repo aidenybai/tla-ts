@@ -288,12 +288,9 @@ export const DIAGNOSTICS_DISPATCH = `
                  IF DiagnosticsRead(list.s, target, SV("active")) = True
                  THEN HostStop(N("diagnostics_channel cached inactive subscribe"))
                  ELSE DiagnosticsSubscribe(list.s, target, Arg(Val(list), 1), TRUE)
-           [] m = "diagnosticsActiveSubscribe" -> DiagnosticsSubscribe(list.s, target, Arg(Val(list), 1), FALSE)
-           [] m = "diagnosticsActiveUnsubscribe" -> DiagnosticsUnsubscribe(list.s, target, Arg(Val(list), 1))
-            [] OTHER ->
-                 IF DiagnosticsRead(list.s, target, SV("active")) = False
-                 THEN HostStop(N("diagnostics_channel cached active publish"))
-                 ELSE DiagnosticsPublish(list.s, target, Arg(Val(list), 1))
+            [] m = "diagnosticsActiveSubscribe" -> DiagnosticsSubscribe(list.s, target, Arg(Val(list), 1), FALSE)
+            [] m = "diagnosticsActiveUnsubscribe" -> DiagnosticsUnsubscribe(list.s, target, Arg(Val(list), 1))
+            [] OTHER -> DiagnosticsPublish(list.s, target, Arg(Val(list), 1))
     [] m \\in {"diagnosticsTraceSubscribe", "diagnosticsTraceUnsubscribe", "diagnosticsTraceSync", "diagnosticsTracePromise"} ->
          IF ~DiagnosticsReceiver(s, Arg(args, 2), data, N("diagnostics_channel.TracingChannel")) THEN HostStop(N("diagnostics_channel.TracingChannel")) ELSE
          LET target == O(s, Arg(args, 2)).slots.target
