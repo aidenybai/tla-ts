@@ -245,6 +245,80 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own url and querystring modules", () => {
+    const FACTS = `[
+  pathToFileURL("/tmp/a b#c%d").href,
+  new URL("../x?y#z", "http://u:p@Example.COM:8080/a/b").href,
+  new URL("https://h.com:443/p").port,
+  new URL("http://h/").origin,
+  new URL("file:///a/%41").pathname,
+  URL.canParse("nope"),
+  String(URL.parse("x:", "y")),
+  URL.canParse("/a", "http://h"),
+  new URL("http://0x7f.1/").host,
+  new URL("http://h/?a=1&b=2&a=3").searchParams.getAll("a").join(),
+  new URLSearchParams({ q: "a b", r: "\\u00e9" }).toString(),
+  JSON.stringify({ u: new URL("http://h/p") }),
+  String(new URL("HTTP://H/../A")),
+  Object.keys(URL).join(),
+  url.URL === URL,
+  querystring.stringify({ a: [1, 2], b: "c d" }),
+  JSON.stringify(querystring.parse("a=1&a=2&b=%20")),
+  (() => {
+    try {
+      new URL("nope");
+    } catch (error) {
+      return [error instanceof TypeError, error.code, error.input, error.message, Object.keys(error).join()].join();
+    }
+  })(),
+].map(String).join("|")`;
+    const getModule = (check: string) =>
+      `import url, { fileURLToPath, pathToFileURL, URL, URLSearchParams } from "node:url";\nimport * as namespace from "url";\nimport querystring from "node:querystring";\nconst facts = ${FACTS} + "|" + fileURLToPath(import.meta.url).endsWith("url.mjs") + "|" + (namespace.default === url) + "|" + Object.keys(namespace).join();\n${check}\n`;
+    const getScript = (check: string) =>
+      `const url = require("url");\nconst querystring = require("querystring");\nif (url !== require("node:url") || querystring !== require("node:querystring")) throw new Error("url");\nconst { pathToFileURL, URL, URLSearchParams } = url;\nconst facts = ${FACTS} + "|" + url.fileURLToPath(pathToFileURL(__filename));\n${check}\n`;
+
+    describe.each([
+      ["an ES module's import", "url.mjs", getModule],
+      ["a CommonJS module's require", "url.cjs", getScript],
+    ])("of %s", (_name, file, getText) => {
+      it("agrees with Node", () => {
+        const directory = writeFacts(file, getText, false);
+        expect(runNode(directory, file).status).toBe(0);
+        expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts(file, getText, true);
+        const result = runCli(directory, [file]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, file)));
+        expect(result.status).toBe(1);
+      });
+    });
+
+    it.each([
+      [
+        "a URL whose host is an IPv6 address",
+        'new URL("http://[::1]/");',
+        "tla-ts can't run Node's URL parser on this URL, which it doesn't model yet",
+      ],
+      [
+        "url.parse, which asks V8 whether its caller is a package's",
+        'url.parse("http://x.com/");',
+        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
+      ],
+    ])("stops at %s", (_name, call, message) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "stop.mjs"),
+        `import url, { URL } from "node:url";\n${call}\nconsole.log(url.URL === URL);\n`,
+      );
+      expect(runNode(directory, "stop.mjs").stdout).toBe("true\n");
+      const result = runCli(directory, ["stop.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(message);
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];

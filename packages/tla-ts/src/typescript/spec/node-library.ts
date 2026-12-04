@@ -1,4 +1,5 @@
 import type { ProgramSystem } from "../system";
+import { URL_BINDING } from "./node-url";
 
 const PROCESS_EXPORTS = [
   "arch",
@@ -17,62 +18,176 @@ const PROCESS_EXPORTS = [
 ];
 
 const PRIMORDIAL_OWNERS = [
+  "AggregateError",
   "Array",
+  "ArrayBuffer",
+  "BigInt",
+  "BigInt64Array",
+  "BigUint64Array",
   "Boolean",
+  "DataView",
+  "Date",
   "Error",
+  "EvalError",
+  "FinalizationRegistry",
+  "Float16Array",
+  "Float32Array",
+  "Float64Array",
   "Function",
+  "Int16Array",
+  "Int32Array",
+  "Int8Array",
+  "JSON",
+  "Map",
+  "Math",
   "Number",
   "Object",
   "Promise",
+  "RangeError",
+  "ReferenceError",
   "Reflect",
   "RegExp",
+  "Set",
   "String",
   "Symbol",
-];
+  "SyntaxError",
+  "TypeError",
+  "TypedArray",
+  "URIError",
+  "Uint16Array",
+  "Uint32Array",
+  "Uint8Array",
+  "Uint8ClampedArray",
+  "WeakMap",
+  "WeakRef",
+  "WeakSet",
+].sort((left, right) => right.length - left.length);
+
+const VARARGS_METHODS = new Set([
+  "ArrayOf",
+  "ArrayPrototypePush",
+  "ArrayPrototypeUnshift",
+  "MathHypot",
+  "MathMax",
+  "MathMin",
+  "StringFromCharCode",
+  "StringFromCodePoint",
+  "StringPrototypeConcat",
+  "TypedArrayOf",
+]);
+
+const GLOBAL_PRIMORDIALS = new Set([
+  "Proxy",
+  "escape",
+  "unescape",
+  "decodeURI",
+  "decodeURIComponent",
+  "encodeURI",
+  "encodeURIComponent",
+  "globalThis",
+  "isFinite",
+  "isNaN",
+  "parseFloat",
+  "parseInt",
+]);
+
+const SAFE_PRIMORDIALS = new Map([
+  ["SafeMap", "Map"],
+  ["SafeSet", "Set"],
+  ["SafeWeakMap", "WeakMap"],
+  ["SafeWeakSet", "WeakSet"],
+  ["SafeWeakRef", "WeakRef"],
+  ["SafeFinalizationRegistry", "FinalizationRegistry"],
+]);
 
 const getDestructured = (source: string, from: string) =>
-  [...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(/\w+/g)].map(
-    (match) => match[0],
-  );
+  (new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "")
+    .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "")
+    .split(",")
+    .flatMap((entry) => /^\s*(\w+)/.exec(entry)?.[1] ?? []);
 
-// Node's primordials: a global, an uncurried method of its prototype, or a static member, bound for Promise.
+const getMemberText = (holder: unknown, member: string) => {
+  const symbolKey = member.startsWith("Symbol")
+    ? member.charAt(6).toLowerCase() + member.slice(7)
+    : "";
+  const symbol: unknown = Reflect.get(Symbol, symbolKey);
+  if (typeof symbol === "symbol" && Reflect.has(Object(holder), symbol)) {
+    return { text: `[Symbol.${symbolKey}]`, key: symbol };
+  }
+  const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
+  return Reflect.has(Object(holder), key) ? { text: `.${key}`, key } : undefined;
+};
+
+// Node's primordials, as lib/internal/per_context/primordials.js makes them from the globals.
 const getPrimordial = (name: string) => {
   if (name === "AsyncIteratorPrototype") {
     return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
   }
+  if (name === "IteratorPrototype") {
+    return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf([][Symbol.iterator]()))`;
+  }
   if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
+  if (name === "uncurryThis") return `${name}: uncurryThis`;
+  if (GLOBAL_PRIMORDIALS.has(name) && Reflect.has(globalThis, name)) return `${name}: ${name}`;
+  const unsafe = SAFE_PRIMORDIALS.get(name);
+  if (unsafe !== undefined) {
+    const next =
+      unsafe === "Map" || unsafe === "Set"
+        ? `, uncurryThis(Reflect.getPrototypeOf(new ${unsafe}()[Symbol.iterator]()).next)`
+        : "";
+    return `${name}: makeSafe(${unsafe}, class ${name} extends ${unsafe} {}${next})`;
+  }
+  if (name === "SafeArrayIterator" || name === "SafeStringIterator") {
+    const owner = name === "SafeArrayIterator" ? "Array" : "String";
+    return `${name}: createSafeIterator(uncurryThis(${owner}.prototype[Symbol.iterator]), uncurryThis(Reflect.getPrototypeOf(${owner}.prototype[Symbol.iterator].call(${owner === "Array" ? "[]" : '""'})).next))`;
+  }
   const owner = PRIMORDIAL_OWNERS.find((inner) => name.startsWith(inner));
   if (owner === undefined) return undefined;
-  if (name === owner) return `${name}: ${owner}`;
+  const ownerText = owner === "TypedArray" ? "Reflect.getPrototypeOf(Int8Array)" : owner;
+  const ownerValue: unknown =
+    owner === "TypedArray" ? Reflect.getPrototypeOf(Int8Array) : Reflect.get(globalThis, owner);
+  if (name === owner) return `${name}: ${ownerText}`;
+  if (name === `${owner}Prototype`) return `${name}: ${ownerText}.prototype`;
   const isPrototype = name.startsWith(`${owner}Prototype`);
-  const member = name.slice(owner.length + (isPrototype ? "Prototype".length : 0));
-  const key = /^[A-Z_]+$/.test(member) ? member : member.charAt(0).toLowerCase() + member.slice(1);
-  const holder: unknown = Reflect.get(globalThis, owner);
-  const symbolKey = key.startsWith("symbol") ? key.charAt(6).toLowerCase() + key.slice(7) : "";
-  const symbol: unknown = Reflect.get(Symbol, symbolKey);
-  if (
-    isPrototype &&
-    typeof symbol === "symbol" &&
-    typeof Reflect.get(Object(Reflect.get(Object(holder), "prototype")), symbol) === "function"
-  ) {
-    return `${name}: uncurryThis(${owner}.prototype[Symbol.${symbolKey}])`;
-  }
-  const value: unknown = Reflect.get(
-    Object(isPrototype ? Reflect.get(Object(holder), "prototype") : holder),
-    key,
+  const isApply = VARARGS_METHODS.has(name.slice(0, -"Apply".length));
+  const member = name.slice(
+    owner.length + (isPrototype ? "Prototype".length : 0),
+    isApply ? -"Apply".length : undefined,
   );
-  if (isPrototype) {
-    return typeof value === "function"
-      ? `${name}: uncurryThis(${owner}.prototype.${key})`
+  const holder: unknown = isPrototype ? Reflect.get(Object(ownerValue), "prototype") : ownerValue;
+  const holderText = isPrototype ? `${ownerText}.prototype` : ownerText;
+  const accessor = /^[GS]et[A-Z]/.test(member) ? getMemberText(holder, member.slice(3)) : undefined;
+  const descriptor =
+    accessor === undefined
+      ? undefined
+      : Reflect.getOwnPropertyDescriptor(Object(holder), accessor.key);
+  if (isPrototype && accessor !== undefined && descriptor !== undefined) {
+    const part = member.startsWith("Get") ? "get" : "set";
+    return typeof descriptor[part] === "function"
+      ? `${name}: uncurryThis(present(Reflect.getOwnPropertyDescriptor(${holderText}, ${accessor.text.startsWith("[") ? accessor.text.slice(1, -1) : JSON.stringify(accessor.text.slice(1))})?.${part}))`
       : undefined;
   }
+  const found = getMemberText(holder, member);
+  if (found === undefined) return undefined;
+  const value: unknown = Reflect.get(Object(holder), found.key);
+  if (isPrototype) {
+    return typeof value !== "function"
+      ? undefined
+      : isApply
+        ? `${name}: applyBind(present(${holderText}${found.text}))`
+        : `${name}: uncurryThis(present(${holderText}${found.text}))`;
+  }
   if (typeof value === "function") {
-    return owner === "Promise"
-      ? `${name}: ${owner}.${key}.bind(${owner})`
-      : `${name}: ${owner}.${key}`;
+    return isApply
+      ? `${name}: applyBind(present(${ownerText}${found.text}), ${ownerText})`
+      : owner === "Promise"
+        ? `${name}: present(${ownerText}${found.text}).bind(${ownerText})`
+        : owner === "TypedArray"
+          ? `${name}: uncurryThis(present(${ownerText}${found.text}))`
+          : `${name}: present(${ownerText}${found.text})`;
   }
   return typeof value === "number" || typeof value === "symbol"
-    ? `${name}: ${owner}.${key}`
+    ? `${name}: ${ownerText}${found.text}`
     : undefined;
 };
 
@@ -89,7 +204,16 @@ const VALIDATORS = `{
   validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
   validateFunction: (value) => { if (typeof value !== "function") stop(); },
   validateString: (value) => { if (typeof value !== "string") stop(); },
-  validateObject: (value) => { if (value === null || typeof value !== "object" || Array.isArray(value)) stop(); },
+  kValidateObjectAllowNullable: 1,
+  kValidateObjectAllowArray: 2,
+  kValidateObjectAllowFunction: 4,
+  kValidateObjectAllowObjects: 6,
+  kValidateObjectAllowObjectsAndNull: 7,
+  validateObject: (value, name, options = 0) => {
+    if ((options & 1) === 0 && value === null) stop();
+    if ((options & 2) === 0 && Array.isArray(value)) stop();
+    if (typeof value !== "object" && ((options & 4) === 0 || typeof value !== "function")) stop();
+  },
   validateNumber: (value, name, min = undefined, max) => {
     if (typeof value !== "number") stop();
     if ((min != null && value < min) || (max != null && value > max) || ((min != null || max != null) && Number.isNaN(value))) stop();
@@ -110,18 +234,44 @@ const STUBS = new Map([
   isWindows: false,
   getLazy: () => stop,
   kEmptyObject: Object.freeze({ __proto__: null }),
+  kEnumerableProperty: Object.freeze({ __proto__: null, enumerable: true }),
+  getConstructorOf: (obj) => {
+    while (obj) {
+      const descriptor = Object.getOwnPropertyDescriptor(obj, "constructor");
+      if (descriptor !== undefined && typeof descriptor.value === "function" && descriptor.value.name !== "") {
+        return descriptor.value;
+      }
+      obj = Object.getPrototypeOf(obj);
+    }
+    return null;
+  },
+  removeColors: (str) => String.prototype.replace.call(str, /\\u001b\\[\\d\\d?m/g, ""),
+  SideEffectFreeRegExpPrototypeSymbolReplace: leave,
   spliceOne: (list, index) => {
     for (; index + 1 < list.length; index++) list[index] = list[index + 1];
     list.pop();
   },
 }`,
   ],
-  ["internal/util/inspect", "{ inspect: stop, identicalSequenceRange: stop }"],
+  [
+    "internal/util/inspect",
+    `{
+  inspect: Object.assign(function inspect() { stop(); }, { custom: Symbol.for("nodejs.util.inspect.custom") }),
+  identicalSequenceRange: stop,
+}`,
+  ],
+  ["internal/process/per_thread", "{ platform: process.platform }"],
+  ["internal/worker/js_transferable", "{ markTransferMode: () => {} }"],
+  ["buffer", '{ Buffer: unmodeled("Buffer", function Buffer() {}) }'],
+  ["binding/url_pattern", '{ URLPattern: unmodeled("URLPattern", function URLPattern() {}) }'],
+  ["binding/encoding_binding", "{ toASCII: leave }"],
+  ["binding/util", "{ isInsideNodeModules: leave }"],
+  ["binding/blob", "{}"],
   [
     "internal/errors",
     `{
   AbortError: leave,
-  codes: { ERR_INVALID_ARG_TYPE: stop, ERR_UNHANDLED_ERROR: stop },
+  codes: new Proxy({}, { get: () => stop }),
   genericNodeError: stop,
   kEnhanceStackBeforeInspector: Symbol("kEnhanceStackBeforeInspector"),
 }`,
@@ -147,9 +297,13 @@ const STUBS = new Map([
   ],
 ]);
 
-const SOURCES = new Set(["internal/constants"]);
+const SOURCES = new Set(["internal/constants", "internal/querystring", "internal/url"]);
 
-const PUBLIC_SOURCES = new Set(["path", "events"]);
+const BODIES = new Map([["binding/url", URL_BINDING]]);
+
+const SETUPS = new Map([["internal/url", "module.exports.installObjectURLMethods();\n"]]);
+
+const PUBLIC_SOURCES = new Set(["path", "events", "querystring", "url"]);
 
 const INTERNAL = "node:tla-ts/";
 
@@ -160,12 +314,83 @@ interface NodeFacade {
   text: string;
 }
 
+const PROXY_TRAPS = [
+  "apply",
+  "construct",
+  "defineProperty",
+  "deleteProperty",
+  "get",
+  "getOwnPropertyDescriptor",
+  "getPrototypeOf",
+  "has",
+  "isExtensible",
+  "ownKeys",
+  "preventExtensions",
+  "set",
+  "setPrototypeOf",
+];
+
 const HELPERS = `const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+const applyBind = Function.prototype.bind.bind(Function.prototype.apply);
 function stop() { process.getBuiltinModule("tla-ts:stop"); }
-function leave() { process.getBuiltinModule("tla-ts:leave"); }`;
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+const present = (value) => (value === undefined ? leave() : value);
+const createSafeIterator = (factory, next) => {
+  class SafeIterator {
+    constructor(iterable) {
+      this._iterator = factory(iterable);
+    }
+    next() {
+      return next(this._iterator);
+    }
+    [Symbol.iterator]() {
+      return this;
+    }
+  }
+  Object.setPrototypeOf(SafeIterator.prototype, null);
+  Object.freeze(SafeIterator.prototype);
+  Object.freeze(SafeIterator);
+  return SafeIterator;
+};
+const copyProps = (src, dest) => {
+  for (const key of Reflect.ownKeys(src)) {
+    if (!Reflect.getOwnPropertyDescriptor(dest, key)) {
+      Reflect.defineProperty(dest, key, { __proto__: null, ...Reflect.getOwnPropertyDescriptor(src, key) });
+    }
+  }
+};
+const makeSafe = (unsafe, safe, next) => {
+  if (next) {
+    const dummy = new unsafe();
+    for (const key of Reflect.ownKeys(unsafe.prototype)) {
+      if (!Reflect.getOwnPropertyDescriptor(safe.prototype, key)) {
+        const desc = Reflect.getOwnPropertyDescriptor(unsafe.prototype, key);
+        if (typeof desc.value === "function" && desc.value.length === 0 && Function.prototype.call.call(desc.value, dummy)?.next === next) {
+          const createIterator = uncurryThis(desc.value);
+          const SafeIterator = createSafeIterator(createIterator, next);
+          desc.value = function () {
+            return new SafeIterator(this);
+          };
+        }
+        Reflect.defineProperty(safe.prototype, key, { __proto__: null, ...desc });
+      }
+    }
+  } else {
+    copyProps(unsafe.prototype, safe.prototype);
+  }
+  copyProps(unsafe, safe);
+  Object.setPrototypeOf(safe.prototype, null);
+  Object.freeze(safe.prototype);
+  Object.freeze(safe);
+  return safe;
+};
+function unmodeled(name, target) {
+  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:" + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+}`;
 
 const getRequired = (name: string) =>
-  STUBS.has(name) || SOURCES.has(name)
+  STUBS.has(name) || SOURCES.has(name) || BODIES.has(name)
     ? `${INTERNAL}${name}`
     : PUBLIC_SOURCES.has(name)
       ? `node:${name}`
@@ -177,27 +402,33 @@ const getSourceText = (id: string, system: ProgramSystem) => {
   if (source === undefined) return undefined;
   const primordials = getDestructured(source, "primordials").map(getPrimordial);
   if (primordials.some((primordial) => primordial === undefined)) return undefined;
-  const modules = [
-    ...new Set([...source.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1])),
-  ].flatMap((name) => {
-    const target = getRequired(name);
-    return target === undefined
-      ? []
-      : [`${JSON.stringify(name)}: () => require(${JSON.stringify(target)})`];
-  });
+  const getTable = (pattern: RegExp, prefix: string) =>
+    [...new Set([...source.matchAll(pattern)].map((match) => match[1]))].flatMap((name) => {
+      const target = getRequired(`${prefix}${name}`);
+      return target === undefined
+        ? []
+        : [`${JSON.stringify(name)}: () => require(${JSON.stringify(target)})`];
+    });
+  const modules = getTable(/require\('([^']+)'\)/g, "");
+  const bindings = getTable(/internalBinding\('([^']+)'\)/g, "binding/");
   return `"use strict";
 ${HELPERS}
 const primordials = { ${primordials.join(", ")} };
 const modules = { ${modules.join(", ")} };
-((require) => {
+const bindings = { ${bindings.join(", ")} };
+((require, internalBinding) => {
 ${source}
-})((name) => (Object.hasOwn(modules, name) ? modules[name]() : leave()));
-`;
+})(
+  (name) => (Object.hasOwn(modules, name) ? modules[name]() : leave()),
+  (name) => (Object.hasOwn(bindings, name) ? bindings[name]() : leave()),
+);
+${SETUPS.get(id) ?? ""}`;
 };
 
 export const getInternalFacade = (path: string, system: ProgramSystem) => {
   const id = path.slice(INTERNAL.length);
   const stub = STUBS.get(id);
+  const body = BODIES.get(id);
   const text =
     !path.startsWith(INTERNAL) || !system.isHost
       ? undefined
@@ -206,9 +437,11 @@ export const getInternalFacade = (path: string, system: ProgramSystem) => {
 ${HELPERS}
 module.exports = new Proxy(${stub}, { get: (target, key) => (Object.hasOwn(target, key) ? target[key] : leave()) });
 `
-        : SOURCES.has(id)
-          ? getSourceText(id, system)
-          : undefined;
+        : body !== undefined
+          ? `"use strict";\n${HELPERS}\n${body}`
+          : SOURCES.has(id)
+            ? getSourceText(id, system)
+            : undefined;
   return text === undefined ? undefined : { kind: "commonjs" as const, text };
 };
 
@@ -226,23 +459,6 @@ const getPublicSource = (id: string) => (system: ProgramSystem) => {
         text: `${text}0 && (${names.map((name) => `exports.${name} = 0`).join(", ")});\n`,
       };
 };
-
-// The module that stands for a built-in module of Node that a program loads, by the module's name.
-const PROXY_TRAPS = [
-  "apply",
-  "construct",
-  "defineProperty",
-  "deleteProperty",
-  "get",
-  "getOwnPropertyDescriptor",
-  "getPrototypeOf",
-  "has",
-  "isExtensible",
-  "ownKeys",
-  "preventExtensions",
-  "set",
-  "setPrototypeOf",
-];
 
 const THREAD_DEPENDENT_EXPORTS = new Set([
   "isMainThread",
