@@ -1354,10 +1354,20 @@ export const frameModel = (
         }
         return called;
       });
-    const parts = constructorGroups.reduce<ReturnType<typeof getParts>>(
-      (found, group) => (found.length > 0 ? found : getParts(group.get(symbol) ?? [])),
-      [],
-    );
+    const getGroupParts = (isRun: boolean) =>
+      constructorGroups.reduce<ReturnType<typeof getParts>>(
+        (found, group) =>
+          found.length > 0
+            ? found
+            : getParts(
+                (group.get(symbol) ?? []).filter(
+                  (constructor) => (constructor.runner !== undefined) === isRun,
+                ),
+              ),
+        [],
+      );
+    const direct = getGroupParts(false);
+    const parts = direct.length > 0 ? direct : getGroupParts(true);
     if (parts.length === 0) return undefined;
     const getLabel = (constructor: Constructor) => {
       const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;

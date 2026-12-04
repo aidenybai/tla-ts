@@ -197,6 +197,18 @@ describe("the CLI with TypeScript files", () => {
       expect(result.node).toBe("true");
       expect(result.cli.stdout).toContain("Error: Invariant isSmall is violated.");
     });
+
+    it("takes a constructor that returns the type itself where one exists", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), BOX);
+      writeFileSync(
+        join(directory, "counter.ts"),
+        `${getModel(2)}export const newCounter = (start: 0): Counter => ({ count: start, bump() {} });\n`,
+      );
+      const result = runCli(directory, ["counter.ts"]);
+      expect(result.stdout).toContain("tla-ts calls set with Counter := newCounter(start)\n");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
   });
 
   describe("names the kind of each parameter that it can't list the values of", () => {
