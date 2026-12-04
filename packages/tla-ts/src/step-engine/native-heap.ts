@@ -207,6 +207,8 @@ export class NativeHeap {
   isEnvironmentListed: boolean[] = [];
   dirtyEnvironments: number[] = [];
   isEnvironmentDirty: boolean[] = [];
+  objectPageSeen: Value[] = [];
+  environmentPageSeen: Value[] = [];
 
   constructor(state: FunctionValue) {
     this.state = state;
@@ -227,6 +229,62 @@ export class NativeHeap {
     this.objectMark = getNumber(getField(mark, "objects"));
     this.environmentMark = getNumber(getField(mark, "environments"));
     this.fields.clear();
+  }
+
+  private checkObject(id: number) {
+    const page = (id - 1) >> PAGE_BITS;
+    if (this.objectPageSeen[page] !== this.objectPages[page]) this.validateObjectPage(page);
+    if (this.objectClass[id] === undefined) this.fault(id);
+  }
+
+  private validateObjectPage(page: number) {
+    const current = this.objectPages[page];
+    this.objectPageSeen[page] = current;
+    const rows = this.objectRows[page];
+    if (rows === undefined) return;
+    for (let index = 0; index < rows.length; index++) {
+      const id = rows[index];
+      const slot = (id - 1) & (PAGE_SIZE - 1);
+      if (
+        this.objectClass[id] !== undefined &&
+        (id > this.objectSize ||
+          (id <= this.baseObjectSize &&
+            (current === undefined ||
+              slot >= getPageLength(current) ||
+              getRecordAt(current, slot) !== this.objectSource[id])))
+      ) {
+        this.objectClass[id] = undefined;
+      }
+    }
+  }
+
+  private checkEnvironment(id: number) {
+    const page = (id - 1) >> PAGE_BITS;
+    if (this.environmentPageSeen[page] !== this.environmentPages[page]) {
+      this.validateEnvironmentPage(page);
+    }
+    if (this.kind[id] === undefined) this.faultEnvironment(id);
+  }
+
+  private validateEnvironmentPage(page: number) {
+    const current = this.environmentPages[page];
+    this.environmentPageSeen[page] = current;
+    const rows = this.environmentRows[page];
+    if (rows === undefined) return;
+    for (let index = 0; index < rows.length; index++) {
+      const id = rows[index];
+      const slot = (id - 1) & (PAGE_SIZE - 1);
+      if (
+        this.kind[id] !== undefined &&
+        (id > this.environmentSize ||
+          (id <= this.baseEnvironmentSize &&
+            (current === undefined ||
+              slot >= getPageLength(current) ||
+              getRecordAt(current, slot) !== this.environmentSource[id])))
+      ) {
+        this.kind[id] = undefined;
+      }
+    }
   }
 
   private listObject(id: number) {
@@ -308,39 +366,39 @@ export class NativeHeap {
   }
 
   getObjectRecord(id: number): Value {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     return this.objectSource[id] ?? this.makeObject(id);
   }
 
   setObjectRecord(id: number, record: Value) {
     if (!isFunctionValue(record)) throw new TlaStepEngineFallback("an object that isn't a record");
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     this.decodeObject(id, record);
     this.writeObject(id);
   }
 
   getClass(id: number): string {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     return getString(this.objectClass[id]);
   }
 
   getProto(id: number): NativeValue {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     return this.proto[id];
   }
 
   getSlots(id: number): Value {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     return this.slots[id];
   }
 
   isExtensible(id: number) {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     return this.ext[id];
   }
 
   getOwn(id: number, key: NKey): NDesc | undefined {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.buckets[id]?.get(bucket);
     if (written !== undefined) return written.get(key);
@@ -384,7 +442,7 @@ export class NativeHeap {
   }
 
   getKeys(id: number): NKey[] {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     let keys = this.keys[id];
     if (keys === undefined) {
       keys = getList(this.keysTla[id]).map((key) => getPropertyKey(fromTla(key)));
@@ -394,7 +452,7 @@ export class NativeHeap {
   }
 
   putOwn(id: number, key: NKey, descriptor: NDesc) {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.getWrittenBucket(id, bucket);
     if (!written.has(key) && bucket === NAMED) this.getKeys(id).push(key);
@@ -403,7 +461,7 @@ export class NativeHeap {
   }
 
   dropOwn(id: number, key: NKey) {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     const bucket = typeof key === "string" ? getBucket(key) : NAMED;
     const written = this.getWrittenBucket(id, bucket);
     if (written.delete(key) && bucket === NAMED) {
@@ -424,7 +482,7 @@ export class NativeHeap {
   }
 
   writeObject(id: number) {
-    if (this.objectClass[id] === undefined) this.fault(id);
+    this.checkObject(id);
     this.objectSource[id] = undefined;
     if (this.isObjectDirty[id] !== true) {
       this.isObjectDirty[id] = true;
@@ -504,17 +562,17 @@ export class NativeHeap {
   }
 
   getKind(id: number): string {
-    if (this.kind[id] === undefined) this.faultEnvironment(id);
+    this.checkEnvironment(id);
     return getString(this.kind[id]);
   }
 
   getOuter(id: number): number {
-    if (this.kind[id] === undefined) this.faultEnvironment(id);
+    this.checkEnvironment(id);
     return this.outer[id];
   }
 
   getEnvironmentField(id: number, name: string): Value {
-    if (this.kind[id] === undefined) this.faultEnvironment(id);
+    this.checkEnvironment(id);
     const index = this.environmentNames[id].indexOf(name);
     if (index === -1) throw new TlaStepEngineFallback(`an environment without ${name}`);
     return this.environmentValues[id][index];
@@ -528,7 +586,7 @@ export class NativeHeap {
   }
 
   getBinding(id: number, name: string): NBinding | undefined {
-    if (this.kind[id] === undefined) this.faultEnvironment(id);
+    this.checkEnvironment(id);
     const written = this.bindings[id]?.get(name);
     if (written !== undefined || this.bindingsTla[id] === 0) return written;
     let reads = this.bindingReads[id];
@@ -545,7 +603,7 @@ export class NativeHeap {
   }
 
   setBinding(id: number, name: string, binding: NBinding) {
-    if (this.kind[id] === undefined) this.faultEnvironment(id);
+    this.checkEnvironment(id);
     let written = this.bindings[id];
     if (written === undefined) {
       const source = this.bindingsTla[id];
@@ -561,7 +619,7 @@ export class NativeHeap {
   }
 
   writeEnvironment(id: number) {
-    if (this.kind[id] === undefined) this.faultEnvironment(id);
+    this.checkEnvironment(id);
     this.environmentSource[id] = undefined;
     if (this.isEnvironmentDirty[id] !== true) {
       this.isEnvironmentDirty[id] = true;
@@ -802,39 +860,7 @@ export class NativeHeap {
 
   rebase(state: Value) {
     if (!isFunctionValue(state)) throw new TlaStepEngineFallback("a state that isn't a record");
-    const oldObjectPages = this.objectPages;
-    const oldEnvironmentPages = this.environmentPages;
     this.readState(state);
-    const objectPages = this.objectPages;
-    for (let page = 0; page < this.objectRows.length; page++) {
-      if (objectPages[page] === oldObjectPages[page]) continue;
-      for (const id of this.objectRows[page] ?? []) {
-        const slot = (id - 1) & (PAGE_SIZE - 1);
-        if (
-          this.objectClass[id] !== undefined &&
-          (id > this.objectSize ||
-            slot >= getPageLength(objectPages[page]) ||
-            getRecordAt(objectPages[page], slot) !== this.objectSource[id])
-        ) {
-          this.objectClass[id] = undefined;
-        }
-      }
-    }
-    const environmentPages = this.environmentPages;
-    for (let page = 0; page < this.environmentRows.length; page++) {
-      if (environmentPages[page] === oldEnvironmentPages[page]) continue;
-      for (const id of this.environmentRows[page] ?? []) {
-        const slot = (id - 1) & (PAGE_SIZE - 1);
-        if (
-          this.kind[id] !== undefined &&
-          (id > this.environmentSize ||
-            slot >= getPageLength(environmentPages[page]) ||
-            getRecordAt(environmentPages[page], slot) !== this.environmentSource[id])
-        ) {
-          this.kind[id] = undefined;
-        }
-      }
-    }
     if (getFieldOf(state, "frame") !== this.frameTla) this.frame = undefined;
     const callers = getFieldOf(state, "callers");
     if (!this.isCallersRead || callers !== getFrameTla(this.callers)) {
