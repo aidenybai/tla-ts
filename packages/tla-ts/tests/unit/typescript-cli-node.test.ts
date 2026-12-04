@@ -537,6 +537,38 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("runs Node's own assert module where its assertions hold", () => {
+    const getModule = (check: string) =>
+      `import assert, { strictEqual, deepStrictEqual } from "node:assert";\nimport strict from "node:assert/strict";\nassert(1);\nassert.ok("x");\nstrictEqual(1, 1);\ndeepStrictEqual({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] });\nassert.notStrictEqual(1, 2);\nassert.throws(() => {\n  throw new TypeError("e");\n}, TypeError);\nassert.match("abc", /b/);\nconst facts = [Object.keys(assert).join(), strict === assert.strict, typeof assert.AssertionError].join();\n${check}\n`;
+
+    it("agrees with Node", () => {
+      const directory = writeFacts("assert.mjs", getModule, false);
+      expect(runNode(directory, "assert.mjs").status).toBe(0);
+      expect(getExit(runCli(directory, ["assert.mjs"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", () => {
+      const directory = writeFacts("assert.mjs", getModule, true);
+      const result = runCli(directory, ["assert.mjs"]);
+      expect(getExit(result)).toEqual(getExit(runNode(directory, "assert.mjs")));
+      expect(result.status).toBe(1);
+    });
+
+    it("stops where an assertion fails, as Node reads the failing call's source text for its message", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "fail.mjs"),
+        'import assert from "node:assert";\nassert.strictEqual(1, 2);\n',
+      );
+      expect(runNode(directory, "fail.mjs").stderr).toContain("ERR_ASSERTION");
+      const result = runCli(directory, ["fail.mjs"]);
+      expect([0, 1]).not.toContain(result.status);
+      expect(result.stdout + result.stderr).toContain(
+        "tla-ts can't run this part of Node's built-in module, which reads Node's internals",
+      );
+    });
+  });
+
   describe("runs Node's own events module", () => {
     const FACTS = `(() => {
   const seen = [];

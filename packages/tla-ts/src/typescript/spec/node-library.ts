@@ -216,6 +216,7 @@ const STUBS = new Map([
   ["binding/blob", "{}"],
   ["binding/icu", "{ icuErrName: leave, transcode: leave, getStringWidth: leave }"],
   ["internal/bootstrap/realm", "{ BuiltinModule: { exists: leave } }"],
+  ["internal/errors/error_source", "{ getErrorSourceExpression: leave }"],
   [
     "internal/trace_events",
     "{ categoryEnabledChecker: () => () => false, trace: leave, nodeTraceEventCategory: leave, kAsyncBegin: leave, kAsyncEnd: leave, kTraceInstant: leave }",
@@ -265,6 +266,10 @@ const STUBS = new Map([
 
 const SOURCES = new Set([
   "internal/assert",
+  "internal/assert/assertion_error",
+  "internal/assert/myers_diff",
+  "internal/assert/utils",
+  "internal/util/colors",
   "internal/buffer",
   "internal/streams/utils",
   "internal/util/comparisons",
@@ -490,6 +495,8 @@ const PUBLIC_SOURCES = new Set([
   "util",
   "string_decoder",
   "os",
+  "assert",
+  "assert/strict",
 ]);
 
 const INTERNAL = "node:tla-ts/";
