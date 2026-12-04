@@ -4036,17 +4036,10 @@ const guessFunction = (program: Program, type: Type) => {
   unify(type, createMap());
 };
 
-const isInDomain = (type: FnType, domain: Value | undefined) => {
-  if (domain === undefined || getSize(domain) > type.domain.length) return false;
-  const keys = new Set(type.domain);
-  return getElements(domain).every((element) => keys.has(element));
-};
-
 const compileApplication = (
   program: Program,
   functionCode: Compiled,
   argument: Compiled,
-  domain?: Value,
 ): Compiled => {
   const type = resolveType(functionCode.type);
   if (type.kind === "Tup") {
@@ -4063,11 +4056,9 @@ const compileApplication = (
       type: type.range,
       emit: () => {
         const map = getMap(type);
-        if (map) return getLookupCode(program, map, functionCode.emit(), argument.emit());
-        const index = getIndexCode(program, type, argument.emit());
-        return isInDomain(type, domain)
-          ? `(${functionCode.emit()})[${index}]`
-          : `((${functionCode.emit()})[${index}] ?? H.deopt())`;
+        return map
+          ? getLookupCode(program, map, functionCode.emit(), argument.emit())
+          : `((${functionCode.emit()})[${getIndexCode(program, type, argument.emit())}] ?? H.deopt())`;
       },
     };
   }
@@ -5258,13 +5249,10 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           isInfallible: () => isPresent() && isInfallible(target),
         };
       }
-      const argument = getArgument(expression.args, expression.location);
-      const binding = argument.kind === "Identifier" ? frame.scope.get(argument.name) : undefined;
       return compileApplication(
         program,
         target,
-        compileValue(program, argument, frame),
-        binding?.kind === "Code" ? binding.domain : undefined,
+        compileValue(program, getArgument(expression.args, expression.location), frame),
       );
     }
     case "FunctionConstruction": {
