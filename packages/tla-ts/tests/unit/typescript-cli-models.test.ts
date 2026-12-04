@@ -58,10 +58,11 @@ describe("the CLI with TypeScript files", () => {
       expect(node.status).toBe(0);
       expect(node.stdout.trim()).toBe(String(most === 2));
       const result = runCli(directory, ["model.ts"]);
-      expect(result.status).toBe(most === 2 ? 11 : 12);
+      expect(result.status).toBe(most === 2 ? 0 : 12);
       expect(result.stdout).toContain(
         most === 2 ? "3 distinct states found" : "isBounded is violated",
       );
+      expect(runCli(directory, ["-checkDeadlock", "model.ts"]).status).toBe(most === 2 ? 11 : 12);
     },
   );
 
