@@ -32,6 +32,14 @@
     "source": "https://github.com/reduxjs/reselect/blob/73e20494780057cd44f2debc143eb7ef6178e19a/website/src/components/ExternalLinks.tsx"
   },
   {
+    "package": "zod",
+    "commit": "b500a2ee95134f81d74da7911d7378dd2853d042",
+    "file": "packages/zod/src/v4/locales/en.ts",
+    "kind": "fixed",
+    "note": "The locale factory exports an anonymous default function. The frame previously rejected it with Name this function. Default function declarations, arrows, and function expressions now use the module's existing default binding and are called by the checker. This file completes its export check after the fix.",
+    "source": "https://github.com/colinhacks/zod/blob/b500a2ee95134f81d74da7911d7378dd2853d042/packages/zod/src/v4/locales/en.ts"
+  },
+  {
     "package": "yocto-queue",
     "commit": "b07eac099753833b29d06c614149904445739776",
     "file": "index.js",

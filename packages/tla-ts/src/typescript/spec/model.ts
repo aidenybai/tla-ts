@@ -550,6 +550,8 @@ export const planModel = (
   const isModule =
     file.statements.some(
       (statement) =>
+        (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
+        (ts.isFunctionDeclaration(statement) && statement.name === undefined) ||
         (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
         (ts.isExportDeclaration(statement) &&
           statement.moduleSpecifier !== undefined &&
@@ -641,16 +643,27 @@ export const planModel = (
       );
     if (
       ts.isFunctionDeclaration(statement) &&
-      statement.name !== undefined &&
-      (isExported || listed.has(statement.name.text))
+      (isExported || (statement.name !== undefined && listed.has(statement.name.text)))
     ) {
-      exported.set(statement.name.text, {
+      exported.set(statement.name?.text ?? "*default*", {
         parameters: statement.parameters.map((parameter) => parameter.name.getText()),
         types: statement.parameters.map((parameter) => parameter.type),
         tags: getTags(statement),
         documented: getDocumentedErrors(statement),
         node: statement,
       });
+    }
+    if (ts.isExportAssignment(statement) && statement.isExportEquals !== true) {
+      const node = getFunction(statement.expression);
+      if (node !== undefined) {
+        exported.set("*default*", {
+          parameters: node.parameters.map((parameter) => parameter.name.getText()),
+          types: node.parameters.map((parameter) => parameter.type),
+          tags: getTags(statement),
+          documented: getDocumentedErrors(statement),
+          node,
+        });
+      }
     }
     if (ts.isVariableStatement(statement)) {
       for (const declaration of statement.declarationList.declarations) {
@@ -1781,7 +1794,8 @@ export const planModel = (
       );
       thrown.push(outcome);
       const changed = `(\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
-      const shownName = bindings.get(name) ?? name;
+      const binding = bindings.get(name);
+      const shownName = binding === "*default*" ? "default" : (binding ?? name);
       const printed = `IF ${outcome} = <<>> THEN TRUE ELSE PrintT(IF ${outcome}[2] THEN ${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}[1] ELSE ${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}[1])`;
       if (isStateless) {
         changes.push(changed);
