@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
 import { runPool, WORKERS } from "./hosts";
-import { checkNpmFile, getNpmFiles, getNpmRepositories } from "./npm-corpus";
+import { checkNpmFile, getNpmCoverageNotes, getNpmFiles, getNpmRepositories } from "./npm-corpus";
 import { getNpmConformanceOptions } from "./npm-options";
 import { appendNpmResult, createNpmJournal, writeNpmReport } from "./npm-report";
 
@@ -32,6 +32,7 @@ const runNpmConformance = async () => {
     run.files = files;
   });
 
+  const getCoverageNotes = getNpmCoverageNotes();
   const runs = prepared.map((run) => {
     fileSystem.rmSync(run.report, { force: true });
     return {
@@ -39,6 +40,7 @@ const runNpmConformance = async () => {
       files: run.files,
       report: run.report,
       journal: createNpmJournal(run.report.replace(/\.json$/, ".jsonl"), run.repository, run.files),
+      coverage: getCoverageNotes(run.repository),
     };
   });
 
@@ -71,7 +73,11 @@ const runNpmConformance = async () => {
   console.log(`Checking ${tasks.length} source/test files across ${runs.length} repositories`);
   await runPool(tasks, WORKERS, async (task) => {
     const run = task.run;
-    const result = await checkNpmFile(run.repository.directory, task.file);
+    const result = await checkNpmFile(
+      run.repository.directory,
+      task.file,
+      run.coverage.get(task.file),
+    );
     appendNpmResult(run.journal, result);
     completedFiles++;
     counts.set(result.kind, (counts.get(result.kind) ?? 0) + 1);

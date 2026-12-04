@@ -48,6 +48,38 @@
     "source": "https://github.com/sindresorhus/yocto-queue/blob/b07eac099753833b29d06c614149904445739776/index.js"
   },
   {
+    "package": "nanoevents",
+    "commit": "5f33bc60bbb5fa8b5b39d1959f777b72b2258b36",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The export check calls createNanoEvents. It does not exercise the returned emitter's on and emit methods.",
+    "source": "https://github.com/ai/nanoevents/blob/5f33bc60bbb5fa8b5b39d1959f777b72b2258b36/index.js"
+  },
+  {
+    "package": "nanoevents",
+    "commit": "5f33bc60bbb5fa8b5b39d1959f777b72b2258b36",
+    "file": "test/types.ts",
+    "kind": "incomplete",
+    "note": "The runtime check does not verify the TypeScript contracts that the upstream check-dts command checks.",
+    "source": "https://github.com/ai/nanoevents/blob/5f33bc60bbb5fa8b5b39d1959f777b72b2258b36/test/types.ts"
+  },
+  {
+    "package": "fast-deep-equal",
+    "commit": "d807ffc5013e710deb1c63d463a03f729bcd144d",
+    "file": "spec/es6tests.js",
+    "kind": "incomplete",
+    "note": "The file defines test cases. spec/index.spec.js supplies the equality implementation and invokes each case. The standalone check does not exercise these assertions.",
+    "source": "https://github.com/epoberezkin/fast-deep-equal/blob/d807ffc5013e710deb1c63d463a03f729bcd144d/spec/index.spec.js#L9-L27"
+  },
+  {
+    "package": "fast-deep-equal",
+    "commit": "d807ffc5013e710deb1c63d463a03f729bcd144d",
+    "file": "spec/tests.js",
+    "kind": "incomplete",
+    "note": "The file defines test cases. spec/index.spec.js supplies the equality implementation and invokes each case. The standalone check does not exercise these assertions.",
+    "source": "https://github.com/epoberezkin/fast-deep-equal/blob/d807ffc5013e710deb1c63d463a03f729bcd144d/spec/index.spec.js#L9-L27"
+  },
+  {
     "package": "lru-cache",
     "commit": "2056b03da35a12d3a234ce1984202de6e3cadbf3",
     "file": "src/diagnostics-channel.ts",
