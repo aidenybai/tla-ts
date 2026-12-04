@@ -1393,7 +1393,7 @@ const ENTRY_MODULE_FRAMES = [
 ];
 
 const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
-  file.kind === "script"
+  file.kind === "script" || (file.kind !== "host" && file.path.startsWith("node:"))
     ? "Empty"
     : getUnitsOf(
         file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)

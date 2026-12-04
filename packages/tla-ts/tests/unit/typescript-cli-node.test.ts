@@ -301,6 +301,20 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  it("stops at the stack of an error that a listener of Node's events module throws", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "stack.mjs"),
+      'import { EventEmitter } from "node:events";\nconst bus = new EventEmitter();\nbus.on("x", () => {\n  throw new Error("boom");\n});\nlet stack = "";\ntry {\n  bus.emit("x");\n} catch (error) {\n  stack = error.stack;\n}\nif (!stack.includes("(node:events:")) throw new Error(stack);\n',
+    );
+    expect(runNode(directory, "stack.mjs").status).toBe(0);
+    const result = runCli(directory, ["stack.mjs"]);
+    expect([0, 1]).not.toContain(result.status);
+    expect(result.stdout + result.stderr).toContain(
+      "tla-ts can't tell the location Node gives this file",
+    );
+  });
+
   describe("requires Node's async_hooks as Node does", () => {
     const getScript = (operator: string) =>
       `const first = require("node:async_hooks");\nconst second = process.getBuiltinModule("async_hooks");\nif ((first === second && first === require("async_hooks")) ${operator} true) throw new Error("hooks");\n`;
