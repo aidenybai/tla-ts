@@ -246,14 +246,15 @@ export const CORE_OPERATORS: Builtin[] = [
               if (!isSorted) union.writtenElements = [...written, ...added];
               return union;
             }
-            if (merged === finiteLeft) return merged;
-            setNormalized(merged, isNormalizedReducible(finiteLeft));
+            if (merged === leftSet && isNormalizedSet(leftSet)) return merged;
+            const kept = merged === leftSet ? createSortedSet(merged.elements) : merged;
+            setNormalized(kept, isNormalizedReducible(finiteLeft));
             if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
-              merged.writtenElements = leftSet.writtenElements.filter((element) =>
-                isElementOf(element, merged),
+              kept.writtenElements = leftSet.writtenElements.filter((element) =>
+                isElementOf(element, kept),
               );
             }
-            return merged;
+            return kept;
           },
           (reducibleLeft, reducibleRight) =>
             combineReducible(operator, reducibleLeft, reducibleRight),

@@ -113,6 +113,7 @@ import {
   createSortedFunction,
   createSortedRecord,
   createNormalizedSet,
+  markSortedSet,
   createWrittenRecord,
   createTuple,
   drainChargedSet,
@@ -4021,6 +4022,7 @@ const compileSetComprehension = (
       const base = set(context);
       if (!isReducibleSet(base)) return filterLazily(base, context, coverage?.current);
       const kept: Value[] = [];
+      markSortedSet(base);
       const elements = base.kind === "Interval" ? base : toFiniteSet(base).elements;
       const size = Array.isArray(elements) ? elements.length : elements.high - elements.low + 1;
       for (let position = 0; position < size; position++) {

@@ -880,6 +880,50 @@ describe("printing matches TLC", () => {
     },
   );
 
+  it("searches a set literal by halves once \\subseteq has sorted it, as TLC's SetEnumValue#member does", async () => {
+    const printed: string[] = [];
+    await check({
+      source: [
+        "---- MODULE M ----",
+        "EXTENDS FiniteSets, TLC",
+        "CONSTANTS m1, m2",
+        "ASSUME LET V == {(m2 :> 1 @@ m1 :> 1), (m2 :> 1 @@ m1 :> 0)}",
+        "           W == {[za |-> 0, zb |-> 0], [za |-> 0, zb |-> 1], [za |-> 1, zb |-> 0]}",
+        "       IN PrintT(W \\subseteq V) /\\ PrintT(Cardinality(V \\cap W))",
+        "====",
+      ].join("\n"),
+      config: "CONSTANTS m1 = m1 m2 = m2",
+      onPrint: (text) => printed.push(text),
+    });
+    expect(printed).toEqual(["FALSE", "0"]);
+  });
+
+  const sortedSearch = 'Attempted to compare string "b" with non-string:\n2';
+  const writtenSearch = 'Attempted to check equality of integer 2 with non-integer:\n"b"';
+  it.each([
+    ["\\E x \\in S : x = 0", sortedSearch],
+    ["Cardinality(S) = 2", sortedSearch],
+    ["Cardinality([a : S]) = 2", sortedSearch],
+    ["Cardinality([S -> {1}]) = 1", writtenSearch],
+    ["Cardinality([{1} -> S]) = 2", sortedSearch],
+    ["Cardinality({x \\in S : TRUE}) = 2", sortedSearch],
+    ["Cardinality(UNION {S, {5}}) = 3", writtenSearch],
+    ["(CHOOSE x \\in S : TRUE) \\in Nat", sortedSearch],
+    ["S = {0, 2}", sortedSearch],
+    ["S \\subseteq {0, 2}", sortedSearch],
+    ["{0, 2} \\subseteq S", writtenSearch],
+    ["\\A r \\in S \\ {5} : TRUE", writtenSearch],
+  ])(
+    'searches S == {2, 0} for "b" after %s as TLC does, by halves only once TLC has sorted S',
+    async (expression, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S\n====`,
+        config: "",
+      });
+      expect(result.violation?.message).toBe(message);
+    },
+  );
+
   it("sorts the copy PrintT makes of f @@ g from the order f @@ g is written in, as TLC's deepCopy does", async () => {
     const sets = "LET V == {Pair(2, 1)} \\X {Pair(4, 3)} W == {Pair(2, 5)} \\X {Pair(4, 3)} IN ";
     const body = [
