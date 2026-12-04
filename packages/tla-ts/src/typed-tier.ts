@@ -2632,8 +2632,15 @@ const compileBound = (program: Program, setExpression: Expression, frame: Frame)
     ) {
       return getSubsetBound(program, compileConstant(program, value.base));
     }
-    if (getSize(value) > MAXIMUM_CONSTANT_SET || hasStreamedDuplicates(value)) throw UNSUPPORTED;
-    return { ...getConstantBound(program, getElements(value)), domain: value };
+    const isStreamedOnce =
+      program.isRunOnce &&
+      typeof value === "object" &&
+      value.kind === "FilteredSet" &&
+      getSize(value.base) > MAXIMUM_CONSTANT_SET;
+    if (!isStreamedOnce) {
+      if (getSize(value) > MAXIMUM_CONSTANT_SET || hasStreamedDuplicates(value)) throw UNSUPPORTED;
+      return { ...getConstantBound(program, getElements(value)), domain: value };
+    }
   }
   const table =
     setExpression.kind === "Apply" ? compileTable(program, setExpression, frame) : undefined;
