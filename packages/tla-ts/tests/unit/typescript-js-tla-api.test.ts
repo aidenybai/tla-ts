@@ -341,6 +341,24 @@ describe("compile and check a model whose actions Node runs", () => {
   });
 });
 
+describe("leave a module's deadlocks unchecked on a browser's worker, as the CLI does", () => {
+  const getSource = (invariant: string) =>
+    `let done = false;\n\nexport const finish = () => {\n  if (done) throw new Error("twice");\n  done = true;\n};\n${invariant}`;
+
+  it("agrees with the CLI", async () => {
+    expect(await getBrowserOutcome(getSource(""), "once.ts", true)).toMatchObject({
+      status: "success",
+      distinctStates: 2,
+    });
+  });
+
+  it("rejects another result", async () => {
+    expect(
+      await getBrowserOutcome(getSource("\nexport const open = () => !done;\n"), "once.ts", true),
+    ).toMatchObject({ status: "invariant-violation", name: "open" });
+  });
+});
+
 describe("compile a program on a browser's worker, which has no files", () => {
   const getSource = (limit: string) =>
     `${limit}\n\nlet count = 0;\n\nexport const increment = () => {\n  if (count < limit) count += 1;\n};\n\nexport const reset = () => {\n  count = 0;\n};\n\nexport const bounded = () => count <= 2;\n`;
