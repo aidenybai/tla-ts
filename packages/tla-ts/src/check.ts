@@ -537,39 +537,41 @@ const searchStates = (
         },
     output.print,
   );
-  launched.workers =
+  const source = options.source;
+  const launchWorkers =
     workerModules !== undefined &&
-    typeof options.source === "string" &&
+    typeof source === "string" &&
     options.maxStoredValues === undefined &&
     options.coverage === undefined &&
     options.dump === undefined &&
     !options.isContinued
-      ? launchSuccessorWorkers(
-          {
-            source: options.source,
-            program: workerModules,
-            config,
-            settings: {
-              seed: options.seed,
-              fingerprintPolynomial: options.fingerprintPolynomial,
-              isLazyValueExpanded: options.isLazyValueExpanded,
-              isViewPrinted: options.isViewPrinted,
-              maxSetSize: options.maxSetSize,
-              isTool: options.isTool,
-              traceSpec: options.traceSpec,
-              isSanyReported: options.isSanyReported,
-              isWarningEnabled: options.isWarningEnabled,
-              version: options.version,
-              moduleOperators: options.moduleOperators,
-              runtimeInvariants: options.runtimeInvariants,
-              hasUserFile: options.hasUserFile,
-              errorCodes: options.errorCodes,
+      ? () =>
+          launchSuccessorWorkers(
+            {
+              source,
+              program: workerModules,
+              config,
+              settings: {
+                seed: options.seed,
+                fingerprintPolynomial: options.fingerprintPolynomial,
+                isLazyValueExpanded: options.isLazyValueExpanded,
+                isViewPrinted: options.isViewPrinted,
+                maxSetSize: options.maxSetSize,
+                isTool: options.isTool,
+                traceSpec: options.traceSpec,
+                isSanyReported: options.isSanyReported,
+                isWarningEnabled: options.isWarningEnabled,
+                version: options.version,
+                moduleOperators: options.moduleOperators,
+                runtimeInvariants: options.runtimeInvariants,
+                hasUserFile: options.hasUserFile,
+                errorCodes: options.errorCodes,
+              },
+              modules: [...loadedModules],
+              classes: [...loadedClasses],
             },
-            modules: [...loadedModules],
-            classes: [...loadedClasses],
-          },
-          options.workers ?? 1,
-        )
+            options.workers ?? 1,
+          )
       : undefined;
   const specification = created.specification;
   specification.environment.runtime.pause = options.onPause ?? (() => {});
@@ -1995,14 +1997,14 @@ const searchStates = (
     liveness?.isTakingSteps === true ||
     getDescription().isNextOverlapping;
   let isWorkerStartDue =
-    launched.workers !== undefined &&
+    launchWorkers !== undefined &&
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
-  if (!isWorkerStartDue) launched.workers?.stop();
   let successorWorkers: SuccessorWorkers | undefined;
   const startWorkers = (index: number) => {
     isWorkerStartDue = false;
+    launched.workers = launchWorkers?.();
     const values = encodeWorkerValues(options.preparedModules ?? [], environment);
     return (
       workerModules &&
