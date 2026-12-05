@@ -1130,6 +1130,91 @@ IsTwo == x \\in {2, 3}
     ]);
   });
 
+  it.each([
+    [
+      "a function application",
+      "[n \\in {1, 2} |-> TRUE][s]",
+      "In applying the function\n<<TRUE, TRUE>>,\nthe first argument is:\n3which is not in its domain.\nline 6, col 40 to line 6, col 62 of module M",
+    ],
+    [
+      "an IF",
+      "IF s < 3 THEN TRUE ELSE s",
+      "In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 6, col 64 to line 6, col 64 of module M",
+    ],
+    [
+      "an operator",
+      "Op(s)",
+      "In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 4, col 34 to line 4, col 34 of module M",
+    ],
+  ])(
+    "runs %s in an action's \\A as an action on each element, as TLC's ActionItemList does",
+    async (_body, body, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nOp(s) == IF s < 3 THEN TRUE ELSE s\nInit == x = 0\nNext == x = 0 /\\ (\\A s \\in {1, 2, 3} : ${body}) /\\ x' = 1\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}${message}`,
+      ]);
+    },
+  );
+
+  it.each([
+    [
+      "x = 0",
+      "x = 0 /\\ (\\E s \\in {3} : LET t == s IN IF t < 3 THEN TRUE ELSE t) /\\ x' = 1",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 5, col 43 to line 5, col 43 of module M`,
+      "5:43-5:43",
+    ],
+    [
+      "x = 0",
+      "x = 0 /\\ (LET t == x + 3 IN t # 5 /\\ t) /\\ x' = 1",
+      `${UNEXPECTED_EXCEPTION}In computing next states, TLC expected a boolean expression,\nbut instead found 3.\nline 5, col 28 to line 5, col 32 of module M`,
+      "5:28-5:32",
+    ],
+    [
+      "LET t == 3 + 0 IN t # 5 /\\ t",
+      "UNCHANGED x",
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found 3.\nline 4, col 18 to line 4, col 22 of module M",
+      "4:18-4:22",
+    ],
+  ])(
+    "enters a LET definition again at each use in Init %s and Next %s, as TLC's getInitStates and getNextStates do",
+    async (init, next, message, innermost) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      const range = result.failure?.callStack?.at(-1)?.location.range;
+      expect([
+        result.status,
+        result.failure?.message,
+        range && `${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`,
+      ]).toEqual(["error", message, innermost]);
+    },
+  );
+
+  it.each([
+    ["by default", undefined],
+    ["on the interpreter", 1000000],
+  ])(
+    "checks an action's \\A over 20,000 elements %s, where TLC's ActionItemList overflows its stack",
+    async (_tier, maxSetSize) => {
+      const result = await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ (\\A i \\in 1 .. 20000 : i > 0) /\\ x' = 1\n====",
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        maxSetSize,
+      });
+      expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+        "success",
+        2,
+        2,
+      ]);
+    },
+  );
+
   it("runs every disjunct of an action before a label that doesn't match like TLC", async () => {
     const result = await check({
       source: [
@@ -1368,6 +1453,20 @@ IsTwo == x \\in {2, 3}
       ]);
     },
   );
+
+  it("walks the subsets of a large power set backwards for an action's \\A on the interpreter, in TLC's order", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == \\/ x = 0 /\\ (\\A s \\in SUBSET (1 .. 21) : Cardinality(s) \\in {0, 19, 20, 21}) /\\ x' = 1\n        \\/ x = 0 /\\ x' = 2\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      maxSetSize: 1000000,
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      2,
+    ]);
+  });
 
   it.each([
     ["by default", "Init == y = 1 .. 3\nNext == y' = {1, 2, 3}", undefined],

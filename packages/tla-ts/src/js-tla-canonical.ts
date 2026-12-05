@@ -16,11 +16,13 @@ import {
   ENTRY_CLASS_BITS,
   formatValue,
   getEntryContribution,
+  getEntryFingerprintOf,
   getKeyPosition,
   getNumberHash,
   getPageHash,
   getPageRecord,
   getSequenceElements,
+  getValueFingerprint,
   getValueHash,
   isCanonical,
   isCanonicalPage,
@@ -209,16 +211,23 @@ const renameRef = (value: Value, number: number) => {
 };
 
 const ID_HASH = getValueHash("id");
+const ID_FINGERPRINT = getValueFingerprint("id");
 
-const getRefBaseHash = (value: Value) => {
+const getRefBase = (value: Value) => {
   const renamed = toFiniteFunction(
     isPlainOf(value, "record") && value.domain.length === 2 ? value : renameRef(value, 0),
   );
   const id = renamed.range[findFieldIndex(renamed.domain, "id")];
-  return (getValueHash(renamed) - getEntryContribution(ID_HASH, getValueHash(id))) | 0;
+  return {
+    hash: (getValueHash(renamed) - getEntryContribution(ID_HASH, getValueHash(id))) | 0,
+    fingerprint:
+      (getValueFingerprint(renamed) -
+        getEntryFingerprintOf(ID_FINGERPRINT, getValueFingerprint(id))) |
+      0,
+  };
 };
 
-const getCommonSteps = (located: number[], previousAt: number, offset: number) => {
+const getCommonSteps = (located: readonly number[], previousAt: number, offset: number) => {
   if (previousAt === -1) return 0;
   const limit = Math.min(located[previousAt + 1], located[offset + 1]) - 1;
   let common = 0;
@@ -227,19 +236,40 @@ const getCommonSteps = (located: number[], previousAt: number, offset: number) =
   return common;
 };
 
-const createHashPlan = (source: Value, hash: number, located: number[]) => {
-  let size = 1;
+const PLAN_LEVEL = 6;
+const PLAN_LEAF = 8;
+
+export const createSlotPlan = (source: Value, hash: number, located: readonly number[]) => {
+  let size = 2;
   for (
     let offset = 0, previousAt = -1;
     offset < located.length;
     offset += 2 + located[offset + 1]
   ) {
-    size += 7 + 3 * (located[offset + 1] - 1 - getCommonSteps(located, previousAt, offset));
+    size +=
+      3 +
+      PLAN_LEAF +
+      PLAN_LEVEL * (located[offset + 1] - 1 - getCommonSteps(located, previousAt, offset));
     previousAt = offset;
   }
   const plan = new Int32Array(size);
   plan[0] = hash;
-  let planAt = 1;
+  plan[1] = getValueFingerprint(source);
+  let planAt = 2;
+  const pushEntry = (key: Value, value: Value) => {
+    const keyHash = getValueHash(key);
+    const valueHash = getValueHash(value);
+    const keyFingerprint = getValueFingerprint(key);
+    const valueFingerprint = getValueFingerprint(value);
+    return [
+      keyHash,
+      valueHash,
+      getEntryContribution(keyHash, valueHash),
+      keyFingerprint,
+      valueFingerprint,
+      getEntryFingerprintOf(keyFingerprint, valueFingerprint),
+    ];
+  };
   for (
     let offset = 0, previousAt = -1;
     offset < located.length;
@@ -255,25 +285,106 @@ const createHashPlan = (source: Value, hash: number, located: number[]) => {
       const position = located[offset + 2 + level] >> 1;
       const inner = holder.range[position];
       if (level >= common) {
-        const keyHash = getValueHash(holder.domain[position]);
-        const innerHash = getValueHash(inner);
-        plan[planAt++] = keyHash;
-        plan[planAt++] = innerHash;
-        plan[planAt++] = getEntryContribution(keyHash, innerHash);
+        plan.set(pushEntry(holder.domain[position], inner), planAt);
+        planAt += PLAN_LEVEL;
       }
       holder = toFiniteFunction(inner);
     }
     const position = located[offset + 2 + depth] >> 1;
     const leaf = holder.range[position];
-    const keyHash = getValueHash(holder.domain[position]);
-    const leafHash = getValueHash(leaf);
-    plan[planAt++] = keyHash;
-    plan[planAt++] = leafHash;
-    plan[planAt++] = getEntryContribution(keyHash, leafHash);
-    plan[planAt++] = typeof leaf === "object" ? getRefBaseHash(leaf) : 0;
+    const entry = pushEntry(holder.domain[position], leaf);
+    const base = typeof leaf === "object" ? getRefBase(leaf) : undefined;
+    plan.set(
+      [
+        entry[0],
+        entry[1],
+        entry[2],
+        base?.hash ?? 0,
+        entry[3],
+        entry[4],
+        entry[5],
+        base?.fingerprint ?? 0,
+      ],
+      planAt,
+    );
+    planAt += PLAN_LEAF;
     previousAt = offset;
   }
   return plan;
+};
+
+export interface PlanLevels {
+  keys: Int32Array;
+  bases: Int32Array;
+  entries: Int32Array;
+  values: Int32Array;
+}
+
+export const createPlanLevels = (): PlanLevels => ({
+  keys: new Int32Array(0),
+  bases: new Int32Array(0),
+  entries: new Int32Array(0),
+  values: new Int32Array(0),
+});
+
+const closePlanLevel = (
+  levels: PlanLevels,
+  level: number,
+  combine: (key: number, value: number) => number,
+) => {
+  const values = levels.values;
+  if (values[level] === levels.bases[level]) return;
+  values[level - 1] =
+    (values[level - 1] - levels.entries[level] + combine(levels.keys[level], values[level])) | 0;
+};
+
+const HASH_PART = 0;
+const FINGERPRINT_PART = 1;
+
+export const getMadeKey = (
+  levels: PlanLevels,
+  renamedEdges: Int32Array,
+  first: number,
+  plan: Int32Array,
+  part: typeof HASH_PART | typeof FINGERPRINT_PART,
+) => {
+  if (plan.length > levels.values.length) {
+    levels.keys = new Int32Array(plan.length);
+    levels.bases = new Int32Array(plan.length);
+    levels.entries = new Int32Array(plan.length);
+    levels.values = new Int32Array(plan.length);
+  }
+  const keys = levels.keys;
+  const bases = levels.bases;
+  const entries = levels.entries;
+  const values = levels.values;
+  const combine = part === HASH_PART ? getEntryContribution : getEntryFingerprintOf;
+  const idKey = part === HASH_PART ? ID_HASH : ID_FINGERPRINT;
+  values[0] = plan[part];
+  let open = 0;
+  for (let offset = 2; offset < plan.length;) {
+    const target = renamedEdges[first + plan[offset]];
+    for (let left = plan[offset + 1]; left > 0; left--, open--)
+      closePlanLevel(levels, open, combine);
+    const entered = plan[offset + 2];
+    offset += 3;
+    for (let index = 0; index < entered; index++, offset += PLAN_LEVEL) {
+      open++;
+      keys[open] = plan[offset + 3 * part];
+      bases[open] = plan[offset + 3 * part + 1];
+      entries[open] = plan[offset + 3 * part + 2];
+      values[open] = bases[open];
+    }
+    const leaf = offset + 4 * part;
+    offset += PLAN_LEAF;
+    const number = target > 0 ? target : -target;
+    const numberKey = part === HASH_PART ? getNumberHash(number) : getValueFingerprint(number);
+    const next = target > 0 ? (plan[leaf + 3] + combine(idKey, numberKey)) | 0 : numberKey;
+    if (next === plan[leaf + 1]) continue;
+    values[open] = (values[open] - plan[leaf + 2] + combine(plan[leaf], next)) | 0;
+  }
+  for (; open > 0; open--) closePlanLevel(levels, open, combine);
+  return values[0];
 };
 
 export const makeRecord = (page: CanonicalPage, slot: number): Value => {
@@ -320,11 +431,15 @@ export const makeRecord = (page: CanonicalPage, slot: number): Value => {
     : markCanonical(createChangedFunction(root, openRanges[0]));
 };
 
+const getFingerprintOf = (value: Value, hash: number) =>
+  isUnfingerprintableHash(hash) ? 0 : getValueFingerprint(value);
+
 interface Slots {
   records: (Value | undefined)[];
   sources: Value[];
   plans: (Int32Array | undefined)[];
   hashes: Int32Array;
+  fingerprints: Int32Array;
   isInPlace: Uint8Array;
   count: number;
 }
@@ -337,6 +452,7 @@ const createSlots = (size: number): Slots => ({
   // eslint-disable-next-line unicorn/no-new-array
   plans: new Array<Int32Array | undefined>(size),
   hashes: new Int32Array(size),
+  fingerprints: new Int32Array(size),
   isInPlace: new Uint8Array(size),
   count: 0,
 });
@@ -347,10 +463,12 @@ const pushSlot = (
   source: Value,
   plan: Int32Array | undefined,
   hash: number,
+  fingerprint: number,
   isInPlace: boolean,
 ) => {
   const offset = slots.count++;
   slots.hashes[offset] = hash;
+  slots.fingerprints[offset] = fingerprint;
   slots.isInPlace[offset] = isInPlace ? 1 : 0;
   slots.records[offset] = record;
   slots.sources[offset] = source;
@@ -1469,51 +1587,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   let pageAt = EDGE_NODES;
   const getLocated = (node: number, isByRecord: boolean, page: CanonicalPage | undefined) =>
     isByRecord ? walkedLocations.get(node) : page?.locations[getSlot(node)];
-  let levelKeys = new Int32Array(0);
-  let levelBases = new Int32Array(0);
-  let levelEntries = new Int32Array(0);
-  let levelHashes = new Int32Array(0);
-  const closeHashLevel = (level: number) => {
-    if (levelHashes[level] === levelBases[level]) return;
-    levelHashes[level - 1] =
-      (levelHashes[level - 1] -
-        levelEntries[level] +
-        getEntryContribution(levelKeys[level], levelHashes[level])) |
-      0;
-  };
-  const getMadeHash = (renamedEdges: Int32Array, first: number, plan: Int32Array) => {
-    if (plan.length > levelHashes.length) {
-      levelKeys = new Int32Array(plan.length);
-      levelBases = new Int32Array(plan.length);
-      levelEntries = new Int32Array(plan.length);
-      levelHashes = new Int32Array(plan.length);
-    }
-    levelHashes[0] = plan[0];
-    let open = 0;
-    for (let offset = 1; offset < plan.length; offset += 4) {
-      const target = renamedEdges[first + plan[offset]];
-      for (let left = plan[offset + 1]; left > 0; left--, open--) closeHashLevel(open);
-      const entered = plan[offset + 2];
-      offset += 3;
-      for (let index = 0; index < entered; index++, offset += 3) {
-        open++;
-        levelKeys[open] = plan[offset];
-        levelBases[open] = plan[offset + 1];
-        levelEntries[open] = plan[offset + 2];
-        levelHashes[open] = plan[offset + 1];
-      }
-      const numberHash = getNumberHash(target > 0 ? target : -target);
-      const next =
-        target > 0
-          ? (plan[offset + 3] + getEntryContribution(ID_HASH, numberHash)) | 0
-          : numberHash;
-      if (next === plan[offset + 1]) continue;
-      levelHashes[open] =
-        (levelHashes[open] - plan[offset + 2] + getEntryContribution(plan[offset], next)) | 0;
-    }
-    for (; open > 0; open--) closeHashLevel(open);
-    return levelHashes[0];
-  };
+  const planLevels = createPlanLevels();
   let isEveryPositionKept = true;
   const getRecord = (node: number) => (node > 0 ? getObject(node) : getEnvironment(-node));
   const keepSlot = (
@@ -1524,7 +1598,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   ) => {
     if (page === undefined) {
       const record = getRecord(node);
-      pushSlot(slots, record, record, undefined, getValueHash(record), isInPlace);
+      const hash = getValueHash(record);
+      pushSlot(slots, record, record, undefined, hash, getFingerprintOf(record, hash), isInPlace);
       return;
     }
     const slot = getSlot(node);
@@ -1534,6 +1609,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       page.sources[slot],
       page.plans[slot],
       page.hashes[slot],
+      page.fingerprints[slot],
       isInPlace,
     );
   };
@@ -1545,16 +1621,18 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   ) => {
     const hash = plan === undefined ? getValueHash(source) : plan[0];
     if (located === undefined || isUnfingerprintableHash(hash)) {
-      pushSlot(slots, undefined, source, plan, hash, false);
+      pushSlot(slots, undefined, source, plan, hash, getFingerprintOf(source, hash), false);
       return;
     }
-    const sourcePlan = plan ?? createHashPlan(source, hash, located);
+    const sourcePlan = plan ?? createSlotPlan(source, hash, located);
+    const start = pageScratch[EDGE_STARTS + slots.count];
     pushSlot(
       slots,
       undefined,
       source,
       sourcePlan,
-      getMadeHash(pageScratch, pageScratch[EDGE_STARTS + slots.count], sourcePlan),
+      getMadeKey(planLevels, pageScratch, start, sourcePlan, HASH_PART),
+      getMadeKey(planLevels, pageScratch, start, sourcePlan, FINGERPRINT_PART),
       false,
     );
   };
@@ -1604,7 +1682,16 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     const isEveryEdgeUnmoved = (flags & EDGES_UNMOVED) !== 0;
     const keptWeakMap = page === undefined && node > 0 ? getKeptWeakMap(node) : undefined;
     if (keptWeakMap !== undefined) {
-      pushSlot(slots, keptWeakMap, keptWeakMap, undefined, getValueHash(keptWeakMap), isInPlace);
+      const weakMapHash = getValueHash(keptWeakMap);
+      pushSlot(
+        slots,
+        keptWeakMap,
+        keptWeakMap,
+        undefined,
+        weakMapHash,
+        getFingerprintOf(keptWeakMap, weakMapHash),
+        isInPlace,
+      );
       return;
     }
     if (page !== undefined && page.records[slot] === undefined) {
@@ -1637,7 +1724,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     isEveryPositionKept = true;
     const renamed = markCanonical(renameRecord(record));
     if (!isEveryPositionKept) walkedLocations.set(node, undefined);
-    pushSlot(slots, renamed, renamed, undefined, getValueHash(renamed), false);
+    const hash = getValueHash(renamed);
+    pushSlot(slots, renamed, renamed, undefined, hash, getFingerprintOf(renamed, hash), false);
   };
   const isPageInPlace = (walk: HeapWalk, first: number, count: number, previous: CanonicalPage) => {
     const isRealmPage =
@@ -1777,6 +1865,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         slots.sources,
         slots.records,
         slots.hashes,
+        slots.fingerprints,
         0,
         makeRecord,
         undefined,

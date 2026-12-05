@@ -31,6 +31,12 @@ export const isCast = (node: ts.Expression): boolean =>
     ts.isSatisfiesExpression(node)) &&
     isCast(node.expression));
 
+export const isObjectType = (type: ts.Type): type is ts.ObjectType =>
+  (type.flags & ts.TypeFlags.Object) !== 0;
+
+export const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
+  isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
+
 export const skipCasts = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isNonNullExpression(node) ||
@@ -44,7 +50,7 @@ export const isPlain = (node: FunctionNode) =>
   node.asteriskToken === undefined &&
   !(node.modifiers ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
 
-const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined =>
+export const getAnyFunction = (node: ts.Node | undefined): FunctionNode | undefined =>
   node !== undefined &&
   (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node))
     ? node
@@ -271,7 +277,7 @@ export const isScript = (sourceFile: ts.SourceFile) =>
         !(ts.isVariableStatement(statement)
           ? statement.declarationList.declarations.some(
               (declaration) =>
-                getFunction(declaration)?.body !== undefined || isTypedCallable(declaration),
+                getAnyFunction(declaration)?.body !== undefined || isTypedCallable(declaration),
             )
-          : getFunction(statement)?.body !== undefined)),
+          : getAnyFunction(statement)?.body !== undefined)),
   );

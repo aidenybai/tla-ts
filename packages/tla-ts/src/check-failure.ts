@@ -43,6 +43,7 @@ export interface FailureOptions {
   initialState?: Value[];
   outDegrees?: number[];
   callStack?: Expression[];
+  isReplaySkipped?: boolean;
   fingerprint?: FingerprintFailure;
   replayError?: TlaEvaluationError;
   traceFailure?: TraceFailure;
@@ -70,7 +71,8 @@ export const getFailureExitCode = (
   failureOptions: FailureOptions,
   is174: boolean,
 ) => {
-  const isReplayed = failureOptions.callStack !== undefined;
+  const isReplayed =
+    failureOptions.callStack !== undefined || failureOptions.isReplaySkipped === true;
   switch (failureOptions.phase) {
     case "initial":
       if (isReplayed) return EXIT_STATUS.specEvaluationFailure;

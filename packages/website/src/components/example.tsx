@@ -364,7 +364,9 @@ const ExampleHint = () => {
         state.hasRun && "opacity-0",
       )}
     >
-      <span className="mb-3">Click me!</span>
+      <span className="mb-3 w-[2.95em] min-w-0 shrink-0 text-right whitespace-nowrap">
+        Click me!
+      </span>
       <svg
         viewBox="0 0 40 40"
         fill="none"

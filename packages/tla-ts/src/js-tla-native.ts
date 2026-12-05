@@ -594,26 +594,27 @@ const PLUS = 43;
 const MINUS = 45;
 
 const BN_BASE = 32768;
-const LIMB = BigInt(BN_BASE);
-const MAX_MANTISSA = 2n ** 53n;
+const MAX_MANTISSA = 2 ** 53;
 
 const getMantissa = (limbs: Value[]) => {
   if (limbs.length === 0 || limbs.at(-1) === 0) return undefined;
-  if (!limbs.every((limb) => typeof limb === "number" && Number.isInteger(limb) && limb >= 0)) {
-    return undefined;
+  let total = 0;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    const limb = limbs[index];
+    if (typeof limb !== "number" || !Number.isInteger(limb) || limb < 0 || limb >= BN_BASE) {
+      return undefined;
+    }
+    total = total * BN_BASE + limb;
   }
-  return limbs.reduceRight(
-    (total: bigint | undefined, limb) =>
-      total === undefined || typeof limb !== "number" || limb >= BN_BASE
-        ? undefined
-        : total * LIMB + BigInt(limb),
-    0n,
-  );
+  return total;
 };
+
+const getBitLength = (integer: number) =>
+  integer < 2 ** 32 ? 32 - Math.clz32(integer) : 64 - Math.clz32(Math.floor(integer / 2 ** 32));
 
 interface Finite {
   isNegative: boolean;
-  mantissa: bigint;
+  mantissa: number;
   exponent: number;
 }
 
@@ -631,51 +632,56 @@ const getFinite = (value: Value | undefined): Finite | undefined => {
       return undefined;
     if (Math.abs(integer) >= INT_LIMIT || isNegative !== integer < 0) return undefined;
     if (limbs.length > 0 || exponent !== 0) return undefined;
-    const magnitude = BigInt(Math.abs(integer));
-    const zeros = getTrailingZeros(magnitude);
-    return { isNegative, mantissa: magnitude >> BigInt(zeros), exponent: zeros };
+    const magnitude = Math.abs(integer);
+    const zeros = 31 - Math.clz32(magnitude & -magnitude);
+    return { isNegative, mantissa: magnitude / 2 ** zeros, exponent: zeros };
   }
   const mantissa = getMantissa(limbs);
-  if (kind !== "fin" || integer !== 0 || mantissa === undefined || mantissa % 2n === 0n) {
+  if (kind !== "fin" || integer !== 0 || mantissa === undefined || mantissa % 2 === 0) {
     return undefined;
   }
   if (!Number.isInteger(exponent) || mantissa > MAX_MANTISSA || exponent < -1074) return undefined;
-  if (exponent + mantissa.toString(2).length > 1024) return undefined;
-  if (exponent >= 0 && exponent + mantissa.toString(2).length <= 30) return undefined;
+  if (exponent + getBitLength(mantissa) > 1024) return undefined;
+  if (exponent >= 0 && exponent + getBitLength(mantissa) <= 30) return undefined;
   return { isNegative, mantissa, exponent };
 };
 
-const getTrailingZeros = (value: bigint) => {
-  let zeros = 0;
-  for (let rest = value; rest % 2n === 0n; rest /= 2n) zeros++;
-  return zeros;
+const getDouble = (finite: Finite) =>
+  (finite.isNegative ? -1 : 1) * finite.mantissa * 2 ** finite.exponent;
+
+const getDoubleValue = (value: Value | undefined) => {
+  const kind = getField(value, "k");
+  if ((kind !== "int" && kind !== "nzero") || getField(value, "i") !== 0) {
+    const finite = getFinite(value);
+    return finite === undefined ? undefined : getDouble(finite);
+  }
+  const isNegative = getField(value, "neg");
+  const isZero =
+    isNegative === (kind === "nzero") &&
+    getTuple(getField(value, "m"))?.length === 0 &&
+    getField(value, "e") === 0;
+  return isZero ? (isNegative ? -0 : 0) : undefined;
 };
 
-const getDouble = (finite: Finite) =>
-  (finite.isNegative ? -1 : 1) * Number(finite.mantissa) * 2 ** finite.exponent;
-
 const createNumberRecord = (shapes: Shapes, value: number) => {
-  if (!Number.isFinite(value) || value === 0) return undefined;
+  if (!Number.isFinite(value)) return undefined;
+  if (Object.is(value, -0)) return shapes.number(["nzero", true, 0, createTuple([]), 0]);
   if (Number.isInteger(value) && Math.abs(value) < INT_LIMIT) {
     return shapes.number(["int", value < 0, value, createTuple([]), 0]);
   }
-  const view = new DataView(new ArrayBuffer(8));
-  view.setFloat64(0, value);
-  const bits = view.getBigUint64(0);
-  const biasedExponent = Number((bits >> 52n) & 0x7ffn);
-  const fraction = bits & ((1n << 52n) - 1n);
-  const significand = biasedExponent === 0 ? fraction : fraction | (1n << 52n);
-  const zeros = getTrailingZeros(significand);
+  let mantissa = Math.abs(value);
+  let exponent = 0;
+  while (!Number.isInteger(mantissa)) {
+    mantissa *= 2;
+    exponent--;
+  }
+  while (mantissa % 2 === 0) {
+    mantissa /= 2;
+    exponent++;
+  }
   const limbs: Value[] = [];
-  for (let rest = significand >> BigInt(zeros); rest > 0n; rest /= LIMB)
-    limbs.push(Number(rest % LIMB));
-  return shapes.number([
-    "fin",
-    value < 0,
-    0,
-    createTuple(limbs),
-    Math.max(biasedExponent, 1) - 1075 + zeros,
-  ]);
+  for (let rest = mantissa; rest > 0; rest = Math.floor(rest / BN_BASE)) limbs.push(rest % BN_BASE);
+  return shapes.number(["fin", value < 0, 0, createTuple(limbs), exponent]);
 };
 
 const defineFinite = (
@@ -685,18 +691,22 @@ const defineFinite = (
   compute: (left: number, right: number) => number,
 ) =>
   define(name, 2, (args) => {
-    const left = getFinite(getValue(args[0]));
-    const right = getFinite(getValue(args[1]));
+    const left = getDoubleValue(getValue(args[0]));
+    const right = getDoubleValue(getValue(args[1]));
     return left === undefined || right === undefined
       ? undefined
-      : createNumberRecord(shapes, compute(getDouble(left), getDouble(right)));
+      : createNumberRecord(shapes, compute(left, right));
   });
 
 const getPower = (base: Finite, power: number) => {
-  const mantissa = base.mantissa ** BigInt(power);
+  const mantissa = BigInt(base.mantissa) ** BigInt(power);
   const exponent = base.exponent * power;
-  if (mantissa > MAX_MANTISSA || exponent < -1074 || exponent > 1023) return undefined;
-  return getDouble({ isNegative: base.isNegative && power % 2 === 1, mantissa, exponent });
+  if (mantissa > BigInt(MAX_MANTISSA) || exponent < -1074 || exponent > 1023) return undefined;
+  return getDouble({
+    isNegative: base.isNegative && power % 2 === 1,
+    mantissa: Number(mantissa),
+    exponent,
+  });
 };
 
 export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] => {
@@ -719,6 +729,7 @@ export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] =
       return shapes.number(["int", integer < 0, integer, createTuple([]), 0]);
     }),
     defineFinite(define, shapes, "NumAdd", (left, right) => left + right),
+    defineFinite(define, shapes, "NumSubtract", (left, right) => left - right),
     defineFinite(define, shapes, "NumMultiply", (left, right) => left * right),
     defineFinite(define, shapes, "NumDivide", (left, right) => left / right),
     defineFinite(define, shapes, "NumRemainder", (left, right) => left % right),
@@ -727,9 +738,9 @@ export const createEsNumberOperators = (callReplaced: CallReplaced): Builtin[] =
       const power = getField(getValue(args[1]), "i");
       if (base === undefined || getField(getValue(args[1]), "k") !== "int") return undefined;
       if (typeof power !== "number" || power < 1 || power > 2200) return undefined;
-      const magnitude = base.exponent >= 0 ? base.mantissa << BigInt(base.exponent) : base.mantissa;
       const isInt = getField(getValue(args[0]), "k") === "int";
-      if (power * (isInt ? magnitude : base.mantissa).toString(2).length > 2200) return undefined;
+      const bitLength = getBitLength(base.mantissa) + (isInt ? base.exponent : 0);
+      if (power * bitLength > 2200) return undefined;
       const result = getPower(base, power);
       return result === undefined ? undefined : createNumberRecord(shapes, result);
     }),
@@ -1750,7 +1761,37 @@ export const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] 
       }
       return 0;
     }),
+    define("CodeUnitsOfRuns", 2, (args) => {
+      const starts = getTuple(getValue(args[0]));
+      const ends = getTuple(getValue(args[1]));
+      return starts === undefined || ends === undefined
+        ? undefined
+        : getCodeUnitsOfRuns(starts, ends);
+    }),
   ];
+};
+
+const getCodeUnitsOfRuns = (starts: Value[], ends: Value[]) => {
+  if (ends.length === 0 || starts.length < ends.length) return undefined;
+  if (!isIntegers(starts) || !isIntegers(ends)) return undefined;
+  const units = Array.from<number>({ length: ends[ends.length - 1] });
+  let first = 0;
+  for (let run = 0; run < ends.length; run++) {
+    const end = ends[run];
+    const start = starts[run];
+    if (end <= first) return undefined;
+    for (let offset = 0; offset < end - first; offset++) {
+      const codePoint = start + Math.floor(offset / 2) - 65536;
+      units[first + offset] =
+        start < 65536
+          ? start + offset
+          : offset % 2 === 0
+            ? 55296 + Math.floor(codePoint / 1024)
+            : 56320 + (codePoint % 1024);
+    }
+    first = end;
+  }
+  return createTuple(units);
 };
 
 const COMPARED_TYPES = new Set([

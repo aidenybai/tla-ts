@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
 import {
   copyFixtures,
@@ -12,6 +13,11 @@ import {
   runNode,
   runNodeOnJsx,
 } from "./typescript-cli-harness";
+
+const getWarnedExit = (result: ReturnType<typeof runNode>) =>
+  getExit(result).map((part) =>
+    typeof part === "string" ? part.replace(/^\(node:\d+\) /gm, "(node) ") : part,
+  );
 
 // Node's exit running tsc's output of a project's main.ts, and the CLI's checking main.ts.
 const runTscOutput = (directory: string) => {
@@ -76,6 +82,8 @@ describe("the CLI with TypeScript files", () => {
         '{ "compilerOptions": { "module": "preserve", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "noEmit": true } }\n',
       "bundler/other.js": "export const two = 2;\n",
       "bundler/dir/index.js": "export const two = 2;\n",
+      "flow.mjs": 'import typeof * as API from "./other.js";\n',
+      "bad.mjs": "export const three = 1 +* 2;\n",
     };
     const write = (file: string, source: string) => {
       const directory = copyFixtures("passing");
@@ -147,18 +155,51 @@ describe("the CLI with TypeScript files", () => {
     it.each([
       [
         "a require of a TypeScript file without its extension",
-        "main.cjs",
         'const two = require("./dep");\nif (two !== 2) throw new Error("two");\n',
-        1,
-        "tla-ts can't print what Node prints for this uncaught exception",
       ],
+      ["a require of a file that isn't there", 'const missing = require("./missing.cjs");\n'],
       [
-        "a require of a file that isn't there",
-        "main.cjs",
-        'const missing = require("./missing.cjs");\n',
-        1,
-        "tla-ts can't print what Node prints for this uncaught exception",
+        "a rethrow of a missing module error",
+        'try { require("./missing.cjs"); } catch (error) { throw error; }\n',
       ],
+    ])("prints Node's error for %s", (_value, source) => {
+      const directory = write("main.cjs", source);
+      const node = runNode(directory, "main.cjs");
+      const result = runCli(directory, ["main.cjs"]);
+      expect(node.status).toBe(1);
+      expect(result.status).toBe(node.status);
+      expect(result.stderr).toBe(node.stderr);
+    });
+
+    it("prints the nested require stack for the request that actually fails", () => {
+      const directory = write("main.cjs", 'require("./child.cjs");\n');
+      for (const request of ["./missing.cjs", "./another.cjs"]) {
+        writeFileSync(join(directory, "child.cjs"), `require(${JSON.stringify(request)});\n`);
+        const node = runNode(directory, "main.cjs");
+        const result = runCli(directory, ["main.cjs"]);
+        expect(node.status).toBe(1);
+        expect(result.status).toBe(node.status);
+        expect(result.stderr).toBe(node.stderr);
+        expect(result.stderr).toContain(`Cannot find module '${request}'`);
+      }
+    });
+
+    it("does not print the original module error after its code changes", () => {
+      const directory = write(
+        "main.cjs",
+        'try { require("./missing.cjs"); } catch (error) { error.code = "changed"; throw error; }\n',
+      );
+      const node = runNode(directory, "main.cjs");
+      const result = runCli(directory, ["main.cjs"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("code: 'changed'");
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't print what Node prints for this uncaught exception",
+      );
+    });
+
+    it.each([
       [
         "a function's require of a file that isn't there, which it runs",
         "main.cjs",
@@ -239,6 +280,18 @@ describe("the CLI with TypeScript files", () => {
         "bundler/main.ts",
         'import { two } from "./dir";\nconsole.log(two);\n',
         'import { two } from "../dir";\nconsole.log(two);\n',
+      ],
+      [
+        "a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./flow.mjs";\nimport "./missing.mjs";\n',
+        'import "./bad.mjs";\nimport "./missing.mjs";\n',
+      ],
+      [
+        "a file that isn't there, before a module whose syntax TypeScript and Node reject",
+        "main.mjs",
+        'import "./missing.mjs";\nimport "./flow.mjs";\n',
+        'import "./absent.mjs";\nimport "./flow.mjs";\n',
       ],
       [
         "a package's subpath that its exports don't name",
@@ -325,6 +378,14 @@ describe("the CLI with TypeScript files", () => {
         "./missing.cjs",
         "/missing.cjs",
       ],
+      ["the entry, by a package's name,", "main.cjs", "", "absent", "absent/lib"],
+      [
+        "a module that the entry requires, by a package's name,",
+        "main.cjs",
+        'require("./lib.cjs");\n',
+        "absent",
+        "@scope/absent",
+      ],
     ])(
       "throws Node's error where %s requires a file that isn't there",
       (_value, file, main, specifier, other) => {
@@ -364,6 +425,49 @@ describe("the CLI with TypeScript files", () => {
       const directory = write("main.cjs", source);
       expect(runNode(directory, "main.cjs").status).toBe(0);
       expect(getExit(runCli(directory, ["main.cjs"]))).toEqual([0, ""]);
+    });
+  });
+
+  describe("loads a specifier that a bundler project's tsconfig paths map, as Vite's build with those paths runs it", () => {
+    const getRun = (two: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, "src/lib"), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "strict": true, "paths": { "@/*": ["./src/*"] } } }\n',
+        "src/lib/two.ts": "export const two: number = 2;\n",
+        "main.ts": `import { two } from "@/lib/two";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
+      };
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      return directory;
+    };
+
+    const runBuild = async (directory: string) => {
+      await build({
+        root: directory,
+        logLevel: "silent",
+        configFile: false,
+        resolve: { tsconfigPaths: true },
+        build: { ssr: "main.ts", outDir: "out" },
+      });
+      return runNode(directory, "out/main.js");
+    };
+
+    it("agrees with Node", async () => {
+      const directory = getRun("2");
+      expect(getExit(await runBuild(directory))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", async () => {
+      const directory = getRun("3");
+      const node = await runBuild(directory);
+      const cli = runCli(directory, ["main.ts"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("Error: two");
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Error: two");
     });
   });
 
@@ -854,10 +958,23 @@ describe("the CLI with TypeScript files", () => {
 
   it.each([
     ["main.js", { "package.json": '{ "type": "commonjs" }\n', "main.js": 'import "./dep.cjs";\n' }],
-    ["main.cjs", { "main.cjs": "export const v = 1;\n" }],
-    ["main.cts", { "main.cts": "const n: number = 1;\nexport { n };\n" }],
-    ["main.mjs", { "main.mjs": 'import "./dep.cjs";\n', "dep.cjs": "await 1;\n" }],
+    ["main.cjs", { "main.cjs": "const v = 1;\n\texport { v };\n" }],
+    ["main.cts", { "main.cts": "const n: number = 1;\nexport const m: number = n;\n" }],
+    ["main.cjs", { "main.cjs": "#!/usr/bin/env node\nconst v = `\n${1}`; export default v;\n" }],
+    ["main.cjs", { "main.cjs": "await 1;\n" }],
   ])(
+    "fails as Node does where it fails to load %s's ES module syntax as CommonJS",
+    (entry, files) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dep.cjs"), "exports.v = 1;\n");
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const node = runNode(directory, entry);
+      expect(node.stderr).toMatch(/^\(node:\d+\) Warning: Failed to load the ES module: /);
+      expect(getWarnedExit(runCli(directory, [entry]))).toEqual(getWarnedExit(node));
+    },
+  );
+
+  it.each([["main.mjs", { "main.mjs": 'import "./dep.cjs";\n', "dep.cjs": "await 1;\n" }]])(
     "stops where Node warns that it failed to load %s's ES module syntax as CommonJS",
     (entry, files) => {
       const directory = copyFixtures("passing");
@@ -970,10 +1087,101 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
-  it.each([
-    ["main.mjs", { "package.json": "{}\n", "main.mjs": 'import "./dep.js";\n' }],
-    ["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }],
-  ])(
+  describe("fails as Node does at an import of an extensionless name from main.ts, whose package.json names no type", () => {
+    const getRun = (specifier: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), "{}\n");
+      writeFileSync(join(directory, "other.ts"), "export const two = 2;\n");
+      writeFileSync(
+        join(directory, "main.ts"),
+        `import { two } from "${specifier}";\nexport const isTwo = () => two === 2;\n`,
+      );
+      return [
+        getWarnedExit(runNode(directory, "main.ts")),
+        getWarnedExit(runCli(directory, ["main.ts"])),
+      ];
+    };
+
+    it("agrees with Node", () => {
+      const [node, cli] = getRun("./other");
+      expect(node[0]).toBe(1);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\][^]*ERR_MODULE_NOT_FOUND/);
+      expect(cli).toEqual(node);
+    });
+
+    it("rejects another result", () => {
+      const [node, cli] = getRun("./another");
+      expect(cli).toEqual(node);
+      expect(cli).not.toEqual(getRun("./other")[1]);
+    });
+  });
+
+  describe.each([
+    [
+      "the entry's own package.json",
+      {
+        "package.json": "{}\n",
+        "main.js":
+          'import "./sub/near.js";\nimport { v } from "./dep.js";\nif (v !== 1) throw new Error("v");\n',
+        "sub/near.js": 'import "./far.js";\n',
+      },
+      ["sub/far.js", "dep.js"],
+    ],
+    [
+      "another package.json, once for it, where it loads its first module",
+      {
+        "main.mjs":
+          'import "./a.mjs";\nimport { v } from "./lib/dep.js";\nif (v !== 1) throw new Error("v");\n',
+        "a.mjs": 'import "./lib/first.js";\nimport "./other/far.js";\n',
+        "lib/package.json": "{}\n",
+        "lib/first.js": "export {};\n",
+        "other/package.json": "{}\n",
+      },
+      ["other/far.js", "lib/dep.js"],
+    ],
+  ])("links as Node does where a module of %s names no type", (_value, files, modules) => {
+    const getRun = (missing: string) => {
+      const directory = copyFixtures("passing");
+      const written = Object.entries(files).concat(
+        modules.flatMap((name) => (name === missing ? [] : [[name, "export const v = 1;\n"]])),
+      );
+      for (const [name, text] of written) {
+        mkdirSync(dirname(join(directory, name)), { recursive: true });
+        writeFileSync(join(directory, name), text);
+      }
+      const entry = Object.keys(files).find((name) => name.startsWith("main.")) ?? "";
+      return [getWarnedExit(runNode(directory, entry)), getWarnedExit(runCli(directory, [entry]))];
+    };
+
+    it.each(modules)("fails as Node does where %s isn't there", (missing) => {
+      const [node, cli] = getRun(missing);
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("runs as Node does where every module is there", () => {
+      const [node, cli] = getRun("");
+      expect(node[0]).toBe(0);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+      expect(cli).toEqual(node);
+    });
+  });
+
+  it.each(["dep.js", "dep/"])(
+    "fails as Node does where an entry of no type imports %s, which isn't there",
+    (specifier) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), "{}\n");
+      mkdirSync(join(directory, "dep"));
+      writeFileSync(join(directory, "dep/index.js"), "export const v = 1;\n");
+      writeFileSync(join(directory, "main.js"), `import { v } from "./${specifier}";\n`);
+      const node = runNode(directory, "main.js");
+      expect(node.stderr).toMatch(/\nError \[ERR_(MODULE_NOT_FOUND|UNSUPPORTED_DIR_IMPORT)\]: /);
+      expect(getWarnedExit(runCli(directory, ["main.js"]))).toEqual(getWarnedExit(node));
+    },
+  );
+
+  it.each([["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }]])(
     "stops where Node warns that the package.json of a module that %s imports names no type",
     (entry, files) => {
       const directory = copyFixtures("passing");

@@ -1,8 +1,8 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
 import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
-import { availableParallelism, totalmem } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
@@ -19,10 +19,12 @@ import { getJsTlaRuntime } from "../compile";
 import { parseConfig } from "../config";
 import {
   isStackOverflow,
+  TlaCommonJsLoadError,
   TlaError,
   TlaLinkError,
   TlaSharedBaseError,
   TlaStrippingError,
+  type TypelessModule,
 } from "../errors";
 import { KEY_SEPARATOR } from "../resolve";
 import type { CheckBase } from "../search";
@@ -33,6 +35,11 @@ import { getPatchedUnits } from "../typescript/spec/units";
 import type { ProgramFile } from "../typescript/spec/specialize";
 import type { ExportCounts } from "../typescript/spec/frame";
 
+interface NodeWarning {
+  message: string;
+  code: string | undefined;
+}
+
 export interface CompiledInput {
   path: string;
   specPath: string;
@@ -42,7 +49,7 @@ export interface CompiledInput {
   preparedModules: PreparedModule[];
   isScript: boolean;
   notes: string[];
-  typelessWarning?: string;
+  warnings?: readonly NodeWarning[];
   exportCounts?: ExportCounts;
   frame?: string;
   base?: CheckBase;
@@ -72,6 +79,73 @@ const isNodeText = (text: string) =>
 const getTlaString = (text: string) =>
   `"${text.replace(/["\\\n\t]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
 
+const MISSING_REQUIRE_PREFIX =
+  "tla-ts can't print Node's CommonJS error without its loader frames\n";
+
+const getMissingRequireText = (text: string) => {
+  if (
+    process.env.NODE_OPTIONS ||
+    process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument))
+  ) {
+    return undefined;
+  }
+  const separator = text.indexOf("\n\n");
+  const [position, request, ...requireStack] = (
+    separator === -1 ? text : text.slice(0, separator)
+  ).split("\n");
+  const location = separator === -1 ? undefined : text.slice(separator + 2);
+  if (!/^\d+:\d+$/.test(position) || !request || requireStack.length === 0) return undefined;
+
+  const directory = fileSystem.mkdtempSync(
+    join(fileSystem.realpathSync(tmpdir()), "tla-ts-require-"),
+  );
+  const entry = join(directory, "entry.cjs");
+  try {
+    fileSystem.writeFileSync(entry, 'require("./missing.cjs");\n', { flag: "wx" });
+    const reference = process
+      .getBuiltinModule("node:child_process")
+      .spawnSync(process.execPath, [entry], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+    if (reference.status !== 1) return undefined;
+    const lines = reference.stderr.split("\n");
+    const frames = lines.filter((line) => line.startsWith("    at "));
+    const wrapper = frames.at(-2);
+    const compile = frames.at(-1);
+    if (
+      !/^node:internal\/modules\/cjs\/loader:\d+$/.test(lines[0]) ||
+      frames.length !== 10 ||
+      wrapper !== `    at Object.<anonymous> (${entry}:1:1)` ||
+      !compile?.startsWith("    at Module._compile (node:internal/modules/cjs/loader:")
+    ) {
+      return undefined;
+    }
+    const error = new Error(
+      `Cannot find module '${request}'\nRequire stack:\n${requireStack.map((path) => `- ${path}`).join("\n")}`,
+    );
+    Object.defineProperty(error, "stack", {
+      value: [
+        `Error: ${error.message}`,
+        ...frames.slice(0, -2),
+        `    at Object.<anonymous> (${requireStack[0]}:${position})`,
+        compile.replace(/ \{$/, ""),
+      ].join("\n"),
+      configurable: true,
+      writable: true,
+    });
+    Object.assign(error, { code: "MODULE_NOT_FOUND", requireStack });
+    const inspect = process.getBuiltinModule("node:util").inspect;
+    return `${location ?? lines.slice(0, 3).join("\n")}\n\n${inspect(error, {
+      colors: false,
+      customInspect: false,
+      depth: Math.max(inspect.defaultOptions.depth ?? 2, 5),
+    })}\n\nNode.js ${process.version}\n`;
+  } finally {
+    fileSystem.rmSync(directory, { recursive: true, force: true });
+  }
+};
+
 export const getNodeExit = (message: string) => {
   const quoted = message
     .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
@@ -80,6 +154,10 @@ export const getNodeExit = (message: string) => {
   const text = quoted
     .slice(0, -1)
     .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+  if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
+    const stderr = getMissingRequireText(text.slice(MISSING_REQUIRE_PREFIX.length));
+    return stderr === undefined ? undefined : { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr };
+  }
   const exited = /^the program exits with code (\d+)$/.exec(text);
   if (exited !== null) return { code: Number(exited[1]), stderr: "" };
   if (text.startsWith(UNSETTLED_AWAIT_WARNING)) {
@@ -218,7 +296,11 @@ NodeErrorSource(s, v) ==
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
           \o [i \in 1..(column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32] \o <<94>>`;
 
-const getJsTlaScriptSteps = (files: readonly NodeFile[], unsettledText: string | undefined) => {
+const getJsTlaScriptSteps = (
+  files: readonly NodeFile[],
+  unsettledText: string | undefined,
+  hasMissingRequires: boolean,
+) => {
   const getUnits = (text: string) =>
     `<<${Array.from({ length: text.length }, (_value, index) => text.charCodeAt(index)).join(", ")}>>`;
   const getLineUnits = (line: string) => {
@@ -284,13 +366,66 @@ IsNodeText(units) ==
   \\/ Head(units) \\in DOMAIN UnitCharacters /\\ IsNodeText(Tail(units))
 NodeText(units) == IF units # Empty /\\ IsNodeText(units) THEN UnitsToText(units) ELSE Empty
 ${foldNames(ERROR_TEXT)}
+${
+  hasMissingRequires
+    ? `RECURSIVE JoinRequireFields(_)
+JoinRequireFields(fields) ==
+  IF fields = <<>> THEN "" ELSE "\\n" \\o UnitsToText(Head(fields)) \\o JoinRequireFields(Tail(fields))
+${foldNames(`NodeRequireErrorUnchanged(s, v, where) ==
+  LET o == O(s, v)
+      stack == OrdinaryGetOwnProperty(o, SV("stack"))
+      message == OrdinaryGetOwnProperty(o, SV("message"))
+      code == OrdinaryGetOwnProperty(o, SV("code"))
+      paths == OrdinaryGetOwnProperty(o, SV("requireStack"))
+  IN IF o.class # "error" \\/ o.proto # Intrinsic(s, "ErrorPrototype")
+        \\/ "stack" \\in DOMAIN o.slots \\/ "trace" \\in DOMAIN o.slots
+        \\/ OwnKeysOf(o) # <<SV("stack"), SV("message"), SV("code"), SV("requireStack")>>
+        \\/ ~IsAccessorDescriptor(stack)
+        \\/ ~IsDataDescriptor(message) \\/ ~IsDataDescriptor(code) \\/ ~IsDataDescriptor(paths) THEN FALSE
+     ELSE IF code # DataDesc(SV("MODULE_NOT_FOUND"), TRUE, TRUE, TRUE)
+             \\/ stack.get # O(s, Intrinsic(s, "ErrorPrototype")).slots.stackGet
+             \\/ message # DataDesc(Str(N("Cannot find module '") \\o where.request \\o <<39, 10>>
+                   \\o N("Require stack:") \\o RequireStackText(where.paths)), TRUE, FALSE, TRUE)
+             \\/ paths # DataDesc(paths.value, TRUE, TRUE, TRUE) \\/ ~IsObject(paths.value) THEN FALSE
+     ELSE LET a == O(s, paths.value)
+          IN a.class = "array" /\\ a.proto = Intrinsic(s, "ArrayPrototype")
+             /\\ NodeDataGet(s, paths.value, SV("constructor")) = Intrinsic(s, "Array")
+             /\\ NodeDataGet(s, paths.value, SymToStringTag) = Undefined
+             /\\ Len(OwnKeysOf(a)) = Len(where.paths) + 1
+             /\\ OrdinaryGetOwnProperty(a, SV("length")).value = IntV(Len(where.paths))
+             /\\ (\\A i \\in DOMAIN where.paths :
+                   OrdinaryGetOwnProperty(a, Str(NumToString(NumFromInt(i - 1)))) =
+                   DataDesc(Str(where.paths[i]), TRUE, TRUE, TRUE))
+NodeMissingRequireText(s, v, where, location) ==
+  IF where.site = <<>>
+     \\/ NodeDataGet(s, Intrinsic(s, "GlobalObject"), SV("Error")) # Intrinsic(s, "Error")
+     \\/ NodeDataGet(s, Intrinsic(s, "Error"), SV("prepareStackTrace")) # Undefined
+     \\/ NodeDataGet(s, v, SV("name")) # SV("Error")
+     \\/ NodeDataGet(s, v, SV("constructor")) # Intrinsic(s, "Error")
+     \\/ NodeDataGet(s, v, SymToStringTag) # Undefined
+     \\/ (location # Empty /\\ ~NodeRequireErrorUnchanged(s, v, where)) THEN ${stop}
+  ELSE LET data == <<where.request>> \\o where.paths
+       IN IF \\E i \\in DOMAIN data : ~IsNodeText(data[i]) \\/ NodeIncludes(data[i], <<10>>)
+          THEN ${stop}
+          ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[2]) \\o ":" \\o ToString(where.site[3])
+               \\o JoinRequireFields(data) \\o (IF location = Empty THEN "" ELSE "\\n\\n" \\o location)`)}`
+    : ""
+}
 NodeUncaughtText(r) ==
   LET where == r.c.target
       v == r.c.value
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
       source == IF IsObject(v) /\\ where # Empty /\\ where.kind \\in {"module", "rejection"} THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
-  IN CASE where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
+  IN CASE ${
+    hasMissingRequires
+      ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
+       [] where # Empty /\\ where.kind = "throw" /\\ IsObject(v) /\\ "requireFailure" \\in DOMAIN O(r.s, v).slots
+          /\\ ThrowSiteLocation(where.site) # Empty ->
+            NodeMissingRequireText(r.s, v, O(r.s, v).slots.requireFailure, ThrowSiteLocation(where.site))
+       [] `
+      : ""
+  }where # Empty /\\ where.kind = "unsettled" -> ${unsettledText === undefined ? stop : getTlaString(unsettledText)}
        [] where = Empty \\/ (IsObject(v) /\\ errorText = Empty) \\/ (~IsObject(v) /\\ text = Empty) -> ${stop}
        [] IsObject(v) /\\ where.kind \\in {"module", "rejection"} /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
@@ -307,6 +442,23 @@ Init ==
 Next == UNCHANGED programDone`;
 };
 
+const getTypelessWarnings = async (
+  path: string,
+  text: string,
+  modules: readonly TypelessModule[],
+): Promise<NodeWarning[]> => {
+  const { getTypelessManifest } = await import("../typescript/spec/resolve");
+  const { getHostSystem } = await import("../typescript/system");
+  const realPath = fileSystem.realpathSync(path);
+  const manifest = getTypelessManifest(realPath, text, getHostSystem());
+  return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
+    (module) => ({
+      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
+      code: "MODULE_TYPELESS_PACKAGE_JSON",
+    }),
+  );
+};
+
 const compileJsTlaEntry = async (
   path: string,
   setBound?: number,
@@ -314,10 +466,9 @@ const compileJsTlaEntry = async (
 ): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla } = await import("../typescript/spec/compile");
-  const { compileModelToJsTla } = await import("../typescript/spec/model");
-  const { hasExports, isScript } = await import("../typescript/context");
-  const { getModuleFormat, getTypelessManifest } = await import("../typescript/spec/resolve");
-  const { getHostSystem } = await import("../typescript/system");
+  const { isScript } = await import("../typescript/context");
+  const { getExportCounts } = await import("../typescript/spec/frame");
+  const { getModuleFormat } = await import("../typescript/spec/resolve");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
@@ -331,7 +482,6 @@ const compileJsTlaEntry = async (
     isModule || /\.[cm]?ts$/.test(path)
       ? pathToFileURL(fileSystem.realpathSync(path)).href
       : fileSystem.realpathSync(path);
-  const manifest = getTypelessManifest(fileSystem.realpathSync(path), text, getHostSystem());
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
@@ -410,7 +560,7 @@ const compileJsTlaEntry = async (
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
   const model = isScript(sourceFile)
     ? undefined
-    : compileModelToJsTla(
+    : (await import("../typescript/spec/model")).compileModelToJsTla(
         source,
         path,
         runtime,
@@ -425,7 +575,12 @@ const compileJsTlaEntry = async (
     model !== undefined && !model.isScript
       ? model
       : compileToJsTla(source, path, runtime, true, {
-          steps: (files) => getJsTlaScriptSteps(files.flatMap(getNodeFile), unsettledText),
+          steps: (files) =>
+            getJsTlaScriptSteps(
+              files.flatMap(getNodeFile),
+              unsettledText,
+              files.some((file) => (file.missingRequires?.size ?? 0) > 0),
+            ),
           entries: [],
         });
   return {
@@ -437,16 +592,8 @@ const compileJsTlaEntry = async (
     preparedModules: spec.preparedModules,
     isScript: isScriptFile,
     notes: model?.notes ?? [],
-    typelessWarning:
-      manifest === undefined
-        ? undefined
-        : `Module type of ${url} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${manifest}.`,
-    exportCounts:
-      model === undefined
-        ? hasExports(sourceFile)
-          ? { called: 0, functions: 0 }
-          : undefined
-        : model.exportCounts,
+    warnings: await getTypelessWarnings(path, text, spec.typelessModules),
+    exportCounts: getExportCounts(sourceFile, model),
     frame: model?.isScript === false ? model.frame : undefined,
   };
 };
@@ -513,22 +660,63 @@ export const getProgramWorkers = (compiled: CompiledInput) => {
     : 1;
 };
 
+const compileLinkFailure = async (path: string, error: TlaLinkError) => {
+  const { getCompiledText } = await import("../typescript/program");
+  const warnings = await getTypelessWarnings(
+    path,
+    getCompiledText(path, fileSystem.readFileSync(path, "utf8")),
+    error.typelessModules,
+  );
+  return { ...(await compileNodeExit(path, error.stderr)), warnings };
+};
+
+const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadError) => {
+  const ts = (await import("@typescript/typescript6")).default;
+  const { getCompiledText } = await import("../typescript/program");
+  const { stripTypes } = await import("../typescript/spec/strip-types");
+  const { getCommonJsErrorSource } = await import("../typescript/early-errors");
+  const realPath = fileSystem.realpathSync(path);
+  const text = getCompiledText(path, fileSystem.readFileSync(path, "utf8"));
+  const source = getCommonJsErrorSource(
+    realPath,
+    /\.[cm]?ts$/.test(path)
+      ? stripTypes(ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true))
+      : text,
+  );
+  if (source === undefined || !isNodeText(source)) throw error;
+  return {
+    ...(await compileNodeExit(path, source)),
+    warnings: [
+      {
+        message: `Failed to load the ES module: ${realPath}. Make sure to set "type": "module" in the nearest package.json file or use the .mjs extension.`,
+        code: undefined,
+      },
+    ],
+  };
+};
+
 export const compileTypeScriptFile = (
   path: string,
   setBound?: number,
   isStrictThrows = false,
 ): Promise<CompiledInput> =>
-  import("../typescript/program")
-    .then((program) =>
-      program.shareParsedFiles([path], () => compileJsTlaEntry(path, setBound, isStrictThrows)),
-    )
-    .catch((error: unknown) =>
-      error instanceof TlaStrippingError
-        ? compileRejection(path, error)
-        : error instanceof TlaLinkError && isNodeText(error.stderr)
-          ? compileNodeExit(path, error.stderr)
-          : Promise.reject(error),
-    );
+  import("../typescript/program").then((program) => {
+    const realPath = fileSystem.realpathSync(path);
+    const resolvedPath = realPath === resolve(path) ? path : realPath;
+    return program
+      .shareParsedFiles([resolvedPath], () =>
+        compileJsTlaEntry(resolvedPath, setBound, isStrictThrows),
+      )
+      .catch((error: unknown) =>
+        error instanceof TlaStrippingError
+          ? compileRejection(resolvedPath, error)
+          : error instanceof TlaLinkError && isNodeText(error.stderr)
+            ? compileLinkFailure(resolvedPath, error)
+            : error instanceof TlaCommonJsLoadError
+              ? compileCommonJsLoadFailure(resolvedPath, error)
+              : Promise.reject(error),
+      );
+  });
 
 const SHARED_STEPS = `SharedRun == ApplyTo(RunProgram, InitialState)
 SharedThrew == SharedRun.c.type = "throw"`;
@@ -647,6 +835,15 @@ export const compileSharedProgram = async (
         reads: models.flatMap((plan) => [plan.reads, plan.getSteps(1)]).join("\n"),
       },
     );
+    const typeless = spec.typelessModules[0];
+    if (typeless !== undefined) {
+      return {
+        kind: "alone",
+        shown: [
+          `tla-ts checks each file alone [program-stops]: tla-ts can't print the warning, with Node's process id, that Node prints where it reads ${typeless.path} as an ES module by its syntax, as ${typeless.manifest} names no type`,
+        ],
+      };
+    }
     const code = spec.loadModule("ProgramCode") ?? "";
     if (code.length > budget) return { kind: "oversize", characters: code.length };
     const shown = paths.flatMap((path, index) =>

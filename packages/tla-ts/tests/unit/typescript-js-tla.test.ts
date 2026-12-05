@@ -4683,6 +4683,16 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       expect((await checkScript(getSource(",got!"))).message).toContain(THREW);
     });
 
+    it("runs a function of an object that a call takes, which reads it by a name it makes", async () => {
+      const getSource = (expected: string) => `
+        const call = (handlers: Record<string, () => string>, name: string) => handlers["on" + name]();
+        const result = call({ onSubmit: () => "sent" }, "Submit");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      expect((await checkScript(getSource("sent"))).message).toBeUndefined();
+      expect((await checkScript(getSource("sent!"))).message).toContain(THREW);
+    });
+
     it("stops where the script reaches it by a name it makes", async () => {
       expect(
         (await checkScript('function unused() { return 1; } (globalThis as any)["un" + "used"]();'))
