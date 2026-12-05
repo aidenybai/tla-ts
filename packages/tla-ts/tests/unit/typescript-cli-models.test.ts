@@ -9,13 +9,14 @@ describe("the CLI with TypeScript files", () => {
   it.each([
     ["Number.isNaN", 2],
     ["Number.isNaN || ((value: unknown) => value !== value)", 1],
+    ["((present: boolean) => present ? Number.isNaN : undefined)(true)", 1],
   ])("checks a function called through %s", (initializer, thrown) => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "alias.ts"),
       `const isNotANumber = ${initializer};
 export const checkValue = (value: 0 | 1) => {
-  if (isNotANumber(value) || value === ${thrown}) throw "checked " + value;
+  if (isNotANumber?.(value) || value === ${thrown}) throw "checked " + value;
   return value;
 };`,
     );

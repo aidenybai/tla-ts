@@ -2260,7 +2260,10 @@ export const frameModel = (
           return false;
         }
         const type = checker.getTypeAtLocation(declaration.initializer);
-        return type.getCallSignatures().length > 0 || type.getConstructSignatures().length > 0;
+        return (type.isUnion() ? type.types : [type]).some(
+          (member) =>
+            member.getCallSignatures().length > 0 || member.getConstructSignatures().length > 0,
+        );
       }),
     notes,
     bindings,
