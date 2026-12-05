@@ -1507,21 +1507,25 @@ export const frameModel = (
       (declaration) => declaration.getSourceFile().isDeclarationFile,
     );
   const getDateDomain = (type: ts.Type): Domain => {
-    const field = getField({
-      path: ["Date"],
-      isNew: true,
-      parameters: [
-        {
-          name: "value",
-          type: checker.getStringType(),
-          node: undefined,
-          isRest: false,
-          isOptional: false,
-        },
-      ],
-      returned: type,
-      typeParameters: [],
-    }, type);
+    const field = getField(
+      {
+        path: ["Date"],
+        isNew: true,
+        parameters: [
+          {
+            name: "value",
+            type: checker.getStringType(),
+            node: undefined,
+            isRest: false,
+            isOptional: false,
+          },
+        ],
+        returned: type,
+        typeParameters: [],
+        runner: undefined,
+      },
+      type,
+    );
     assumed.add(
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
@@ -1652,9 +1656,9 @@ export const frameModel = (
         isMethod,
       );
       if (!Array.isArray(others)) return others;
-      const getUnionShape = (tagged: readonly ts.Type[]) =>
+      const getUnionShape = (taggedTypes: readonly ts.Type[]) =>
         type.types
-          .map((member) => (tagged.includes(member) ? TAGGED_SHAPE : getShape(member)))
+          .map((member) => (taggedTypes.includes(member) ? TAGGED_SHAPE : getShape(member)))
           .reduce((left, right) => left && right && unifyShapes(left, right));
       const constructed = otherTypes.flatMap((inner, index) =>
         others[index].isTagged === true ? [inner.member] : [],
@@ -1666,7 +1670,7 @@ export const frameModel = (
           (inner, index) =>
             others[index].isTagged === true || TAGGED_KINDS.has(getValueKind(inner.member)),
         );
-      const listed = isTaggable
+      const tagged = isTaggable
         ? others.map((other, index) => {
             const kind = getValueKind(otherTypes[index].member);
             if (other.isTagged === true || kind === "bigint") return other;
@@ -1691,11 +1695,11 @@ export const frameModel = (
       return {
         text: [
           ...(enumerated.length > 0 ? [`{${enumerated.join(", ")}}`] : []),
-          ...listed.map((other) => other.text),
+          ...tagged.map((other) => other.text),
         ]
           .map((domain) => `(${domain})`)
           .join(" \\cup "),
-        size: listed.reduce((size, other) => size + other.size, enumerated.length),
+        size: tagged.reduce((size, other) => size + other.size, enumerated.length),
       };
     }
     const literal = getLiteral(type);
@@ -1706,7 +1710,10 @@ export const frameModel = (
       return { text: `{[bigint |-> ${integer}] : ${integer} \\in -3..3}`, size: 7 };
     }
     if (type.flags & ts.TypeFlags.String) {
-      return { text: `{${STRING_VALUES.map(formatString).join(", ")}}`, size: STRING_VALUES.length };
+      return {
+        text: `{${STRING_VALUES.map(formatString).join(", ")}}`,
+        size: STRING_VALUES.length,
+      };
     }
     if (
       ((isSetType(type) || isMapType(type)) && getCollectionType(type) === type) ||

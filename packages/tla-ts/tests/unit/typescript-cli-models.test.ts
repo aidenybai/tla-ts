@@ -348,7 +348,6 @@ describe("the CLI with TypeScript files", () => {
       "2024-02-29T12:30:45.678Z",
       "+275760-09-13T00:00:00.000Z",
     ];
-    // The messages Node throws where it calls check with each of inputs.
     const getNodeThrows = (directory: string, inputs: string) =>
       spawnSync(
         process.execPath,
@@ -395,7 +394,9 @@ describe("the CLI with TypeScript files", () => {
       );
       const members = union.split(" | ");
       const inputs = [
-        ...(members.includes("Date") ? dates.map((date) => `new Date(${JSON.stringify(date)})`) : []),
+        ...(members.includes("Date")
+          ? dates.map((date) => `new Date(${JSON.stringify(date)})`)
+          : []),
         ...(members.includes("number") ? ["-3", "-2", "-1", "0", "1", "2", "3"] : []),
         ...(members.includes("string") ? ['""', '"a"', '"b"'] : []),
         ...(members.includes("bigint") ? ["-3n", "-2n", "-1n", "0n", "1n", "2n", "3n"] : []),
