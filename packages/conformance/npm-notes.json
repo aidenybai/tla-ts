@@ -1,5 +1,101 @@
 [
   {
+    "package": "braces",
+    "commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d",
+    "file": "examples/parse.js",
+    "kind": "incomplete",
+    "note": "Every example call is commented out. The standalone check runs no parsing example.",
+    "source": "https://github.com/micromatch/braces/blob/74b2db2938fad48a2ea54a9c8bf27a37a62c350d/examples/parse.js"
+  },
+  {
+    "package": "braces",
+    "commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d",
+    "file": "lib/constants.js",
+    "kind": "incomplete",
+    "note": "The standalone check constructs the exported table. It does not exercise parsing with those constants.",
+    "source": "https://github.com/micromatch/braces/blob/74b2db2938fad48a2ea54a9c8bf27a37a62c350d/lib/constants.js"
+  },
+  {
+    "package": "braces",
+    "commit": "74b2db2938fad48a2ea54a9c8bf27a37a62c350d",
+    "file": "lib/parse.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported parser.",
+    "source": "https://github.com/micromatch/braces/blob/74b2db2938fad48a2ea54a9c8bf27a37a62c350d/lib/parse.js#L331"
+  },
+  {
+    "package": "micromatch",
+    "commit": "8bd704ec0d9894693d35da425d827819916be920",
+    "file": "test/_patterns.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the pattern fixtures. It does not run the tests that consume them.",
+    "source": "https://github.com/micromatch/micromatch/blob/8bd704ec0d9894693d35da425d827819916be920/test/_patterns.js"
+  },
+  {
+    "package": "micromatch",
+    "commit": "8bd704ec0d9894693d35da425d827819916be920",
+    "file": "test/fixtures/patterns.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the pattern fixtures. It does not run the tests that consume them.",
+    "source": "https://github.com/micromatch/micromatch/blob/8bd704ec0d9894693d35da425d827819916be920/test/fixtures/patterns.js"
+  },
+  {
+    "package": "minimatch",
+    "commit": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6",
+    "file": "src/escape.ts",
+    "kind": "incomplete",
+    "note": "The standalone model lists only three strings: empty, a, and b. The first parameter of escape accepts any string.",
+    "source": "https://github.com/isaacs/minimatch/blob/07a8e3dd983528cea7f9d7b47757f0e0edd17bc6/src/escape.ts#L19-L24"
+  },
+  {
+    "package": "minimatch",
+    "commit": "07a8e3dd983528cea7f9d7b47757f0e0edd17bc6",
+    "file": "src/unescape.ts",
+    "kind": "incomplete",
+    "note": "The standalone model lists only three strings: empty, a, and b. The first parameter of unescape accepts any string.",
+    "source": "https://github.com/isaacs/minimatch/blob/07a8e3dd983528cea7f9d7b47757f0e0edd17bc6/src/unescape.ts#L23-L28"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "index.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the entry and its dependencies without calling the exported matcher.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/index.js"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "lib/parse.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported parser.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/lib/parse.js#L1425"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "lib/picomatch.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported matcher or helpers.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/lib/picomatch.js#L361"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "lib/scan.js",
+    "kind": "incomplete",
+    "note": "The standalone check initializes the CommonJS module without calling its exported scanner.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/lib/scan.js#L403"
+  },
+  {
+    "package": "picomatch",
+    "commit": "6bb40679c218cefba5d4e9662408c5fdf699a8bb",
+    "file": "posix.js",
+    "kind": "incomplete",
+    "note": "The standalone check loads the re-exported CommonJS matcher without calling it.",
+    "source": "https://github.com/micromatch/picomatch/blob/6bb40679c218cefba5d4e9662408c5fdf699a8bb/posix.js"
+  },
+  {
     "package": "pump",
     "commit": "714c0a70a8199104bf65a57582009d42f81d8d94",
     "file": "empty.js",
