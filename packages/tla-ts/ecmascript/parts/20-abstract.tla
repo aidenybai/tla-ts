@@ -247,8 +247,19 @@ Get(s, v, k) == GetV(s, v, k, v)
 \* GetV (§7.3.3) on any value, which reads a primitive's property from its prototype.
 GetValueProperty(s, v, k) ==
   IF IsObject(v) THEN GetV(s, v, k, v)
-  ELSE LET o == ToObject(s, v) IN
-       IF IsAbrupt(o) THEN o ELSE GetV(o.s, Val(o), k, v)
+  ELSE IF IsNullish(v) THEN ToObject(s, v)
+  ELSE PrimitiveGet(s, v, k, v)
+\* GetV on a primitive, which reads what its wrapper object would hold without allocating it.
+PrimitiveGet(s, v, k, receiver) ==
+  IF v.type = "string" /\ k = SV("length") THEN Ok(s, IntV(Len(v.value)))
+  ELSE LET d == IF v.type = "string" THEN StringUnitsIndex(v.value, k) ELSE Absent IN
+       IF d # Absent THEN Ok(s, d.value) ELSE GetV(s, Intrinsic(s, PrimitivePrototype(v)), k, receiver)
+PrimitivePrototype(v) ==
+  CASE v.type = "string" -> "StringPrototype"
+    [] v.type = "boolean" -> "BooleanPrototype"
+    [] v.type = "number" -> "NumberPrototype"
+    [] v.type = "bigint" -> "BigIntPrototype"
+    [] v.type = "symbol" -> "SymbolPrototype"
 
 GetMethod(s, v, k) ==
   LET f == GetValueProperty(s, v, k) IN
