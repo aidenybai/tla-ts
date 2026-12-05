@@ -509,6 +509,22 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:4\n");
     });
 
+    it("reads no file beside a broken package.json that only mentions the export", () => {
+      const directory = writePackage({
+        "test/shout.js": 'import { shout as loud } from "../lib.js";\nloud("hi", 2);\n',
+      });
+      mkdirSync(join(directory, "test/broken"));
+      writeFileSync(join(directory, "test/broken/package.json"), "{\n");
+      writeFileSync(
+        join(directory, "test/broken/list.js"),
+        'import { shout } from "../../lib.js";\nexport const shouts = [shout];\n',
+      );
+      expect(runNode(directory, "test/shout.js").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:2\n");
+    });
+
     it("keeps the stop where no call passes only literals", () => {
       const directory = writePackage({
         "test/shout.js": 'import { shout } from "../lib.js";\nshout(process.argv[2] ?? "hi", 2);\n',

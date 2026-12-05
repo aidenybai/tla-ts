@@ -984,7 +984,9 @@ export const frameModel = (
       : `${text.slice(0, MOST_TYPE_CHARACTERS - 3)}...`;
   };
   const getInfinite = (type: ts.Type, reason: string): Infinite => ({
-    message: `${printType(type)} isn't finite: ${reason}`,
+    get message() {
+      return `${printType(type)} isn't finite: ${reason}`;
+    },
   });
   let rung = RUNGS[0];
   let isSampling = true;
@@ -1493,7 +1495,11 @@ export const frameModel = (
     isMethod = false,
   ): Domain | Infinite => {
     if (outer.some((outerType) => isSameExpansion(outerType, type))) {
-      return { message: `${printType(type)} holds itself, so it has no end` };
+      return {
+        get message() {
+          return `${printType(type)} holds itself, so it has no end`;
+        },
+      };
     }
     if (outer.length >= MOST_NESTED_TYPES) {
       return { message: `its type nests more than ${MOST_NESTED_TYPES} types` };
