@@ -93,6 +93,42 @@ const getCallerFile = (file: ts.SourceFile): CallerFile => {
   return { file, calls, imported };
 };
 
+const isCalling = (file: ts.SourceFile, names: ReadonlySet<string>, isDefaultExported: boolean) => {
+  const callees = new Set(names);
+  const calls: ts.CallExpression[] = [];
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node)) calls.push(node);
+    if (ts.isImportClause(node) && node.name !== undefined && isDefaultExported)
+      callees.add(node.name.text);
+    if (ts.isImportEqualsDeclaration(node)) callees.add(node.name.text);
+    if (ts.isImportSpecifier(node) && names.has((node.propertyName ?? node.name).text))
+      callees.add(node.name.text);
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer !== undefined &&
+      isModuleValue(node.initializer)
+    ) {
+      if (ts.isIdentifier(node.name)) callees.add(node.name.text);
+      else if (ts.isObjectBindingPattern(node.name))
+        for (const element of node.name.elements) {
+          const property = element.propertyName ?? element.name;
+          if (
+            ts.isIdentifier(element.name) &&
+            (!(ts.isIdentifier(property) || ts.isStringLiteral(property)) ||
+              names.has(property.text))
+          )
+            callees.add(element.name.text);
+        }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return calls.some((call) => {
+    const name = getCalleeName(call);
+    return name !== undefined && callees.has(name);
+  });
+};
+
 const getLiteral = (checker: ts.TypeChecker, node: ts.Expression): LiteralValue | undefined => {
   const inner = skipCasts(node);
   if (ts.isStringLiteralLike(inner)) return { kind: "primitive", value: inner.text };
@@ -166,6 +202,11 @@ export const createCallSiteFinder = (
   const realPath = system.realpath(path);
   let found: CallerProgram | undefined;
   const load = (): CallerProgram => {
+    const exports = checked.checker.getSymbolAtLocation(checked.sourceFile)?.exports;
+    const isDefaultExported =
+      exports === undefined ||
+      exports.has(ts.InternalSymbolName.Default) ||
+      exports.has(ts.InternalSymbolName.ExportEquals);
     const root = findPackageDirectory(system, path);
     const packageName = root === undefined ? undefined : readPackage(system, root)?.name;
     const base = path.slice(path.lastIndexOf("/") + 1).replace(/\.[cm]?[jt]sx?$/, "");
@@ -177,7 +218,12 @@ export const createCallSiteFinder = (
       const text = system.readFile(caller) ?? "";
       return (
         [...names].some((name) => text.includes(name)) &&
-        (text.includes(base) || (typeof packageName === "string" && text.includes(packageName)))
+        (text.includes(base) || (typeof packageName === "string" && text.includes(packageName))) &&
+        isCalling(
+          ts.createSourceFile(caller, text, ts.ScriptTarget.Latest),
+          names,
+          isDefaultExported,
+        )
       );
     });
     if (callers.length === 0)

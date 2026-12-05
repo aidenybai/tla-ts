@@ -618,6 +618,19 @@ describe("a check on several workers", () => {
     ]).toEqual([one.status, getShown(one.stdout), 2]);
   });
 
+  it("never start where no state waits behind the one the search expands", () => {
+    const checked = spawnSync(
+      process.execPath,
+      [DIST_CLI, "still.ts", "-fp", "1", "-seed", "1", "-noGenerateSpecTE", "-workers", "4"],
+      { cwd: WORKERS, encoding: "utf8", env: { ...process.env, NODE_DEBUG: "worker" } },
+    );
+    expect([
+      checked.status,
+      getShown(checked.stdout).find((line) => line.includes("distinct states found")),
+      checked.stderr.match(/created Worker/g)?.length ?? 0,
+    ]).toEqual([0, "1 states generated, 1 distinct states found, 0 states left on queue.", 1]);
+  });
+
   it("all start when the check launches them, before a worker has paid for its states", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const count = 4;

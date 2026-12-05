@@ -1474,6 +1474,22 @@ describe("the CLI with TypeScript files", () => {
       120_000,
     );
 
+    it("compiles a project's file after a file that another file augments, with -shared", () => {
+      const directory = writeModules(copyFixtures("passing"));
+      writeFileSync(
+        join(directory, "tsconfig.json"),
+        '{"compilerOptions":{"strict":true,"module":"nodenext","allowImportingTsExtensions":true,"noEmit":true}}',
+      );
+      writeFileSync(
+        join(directory, "sizes.ts"),
+        "export const getSize = (box: { readonly size: 0 | 1 }) => box.size;\n",
+      );
+      expect(runNode(directory, "sizes.ts").status).toBe(0);
+      const result = runCli(directory, ["-shared", "a.ts", "b.ts", "sizes.ts"]);
+      expect(getChecks(result.stdout)).toEqual(["pass", "pass", "pass"]);
+      expect(result.status).toBe(0);
+    });
+
     it("reads the run's program for a file whose imports reach the augmentation", () => {
       const directory = writeModules(copyFixtures("passing"));
       const result = runCli(directory, ["a.ts", "c.ts"]);
