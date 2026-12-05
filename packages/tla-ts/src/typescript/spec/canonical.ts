@@ -284,5 +284,7 @@ CanonicalFormOf(s, initial, vs) ==
         !.out = <<>>],
       vs |-> RenameValues(vs, number, r)]
 CanonicalStateOf(s, initial) == CanonicalFormOf(s, initial, <<>>).s
+\* For each key x of the function f, the first key, in the order of f's domain, whose value is f[x].
+FirstKeys(f) == [x \in DOMAIN f |-> CHOOSE y \in DOMAIN f : f[y] = f[x]]
 ====
 `;

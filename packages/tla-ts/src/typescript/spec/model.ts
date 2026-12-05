@@ -598,9 +598,14 @@ interface Guard {
   native: string | undefined;
 }
 
+interface InputKeys {
+  firsts: string;
+  inputs: string;
+}
+
 interface ConvertedTable {
   name: string;
-  inputs: string | undefined;
+  keys: InputKeys | undefined;
 }
 
 interface Converter {
@@ -1885,24 +1890,31 @@ export const planModel = (
     const hasInputs =
       lowered === undefined &&
       holdsExpression(set, (expression) => getConstructed(expression) !== undefined);
-    const convert = define(
-      "ConvertedAtStart",
-      (operatorName) =>
-        `${operatorName}(x) ==\n  LET s == StepStart(${getState(started)}) IN ${hasInputs ? `InputOf(s, ${converter}(s, x))` : `${converter}(s, x)`}`,
+    const convert = define("ConvertedAtStart", (operatorName) =>
+      hasInputs
+        ? `${operatorName}(x) ==\n  LET s == StepStart(${getState(started)}) IN InputOf(s, ${converter}(s, x))`
+        : `${operatorName}(x) == ${converter}(StepStart(${getState(started)}), x)`,
     );
     // TLC evaluates a function constructor's body at each application; TLCEval makes a table.
     const name = define(
       "ConvertedTable",
       (operatorName) => `${operatorName} == TLCEval([x \\in ${domain} |-> ApplyTo(${convert}, x)])`,
     );
+    const firsts = hasInputs
+      ? define("Firsts", (operatorName) => `${operatorName} == TLCEval(FirstKeys(${name}))`)
+      : undefined;
     const table = {
       name,
-      inputs: hasInputs
-        ? define(
-            "Inputs",
-            (operatorName) => `${operatorName} == TLCEval({${name}[x] : x \\in ${domain}})`,
-          )
-        : undefined,
+      keys:
+        firsts === undefined
+          ? undefined
+          : {
+              firsts,
+              inputs: define(
+                "Inputs",
+                (operatorName) => `${operatorName} == TLCEval({${firsts}[x] : x \\in ${domain}})`,
+              ),
+            },
     };
     convertedTables.set(key, table);
     return table;
@@ -1937,20 +1949,20 @@ export const planModel = (
       const innerConverters = addCheckedFunction(name, bounds);
       const domains = bounds.map((bound) => getArgumentDomain(bound.set));
       const table = getConvertedTable(bounds[0].set, innerConverters[0]);
-      const inputs = table.inputs;
+      const keys = table.keys;
       const rest = bounds.slice(1).map((_bound, index) => `v[${index + 2}]`);
       const firstArgument = bounds.length === 1 ? "v" : "v[1]";
       const defineKeyedTable = (call: string) => {
-        if (inputs === undefined) {
+        if (keys === undefined) {
           const calls = defineTable(domains.join(" \\X "), call);
           return { keyed: calls, calls };
         }
         const results = define(
           "Results",
           (operatorName) =>
-            `${operatorName} == TLCEval([v \\in ${[inputs, ...domains.slice(1)].join(" \\X ")} |-> ${call}])`,
+            `${operatorName} == TLCEval([v \\in ${[keys.inputs, ...domains.slice(1)].join(" \\X ")} |-> ${call}])`,
         );
-        const first = `${table.name}[${firstArgument}]`;
+        const first = `${keys.firsts}[${firstArgument}]`;
         return {
           keyed: results,
           calls: defineTable(
@@ -1979,7 +1991,7 @@ export const planModel = (
         (operatorName) =>
           `${operatorName}(a) ==\n  LET ${converted.join("\n      ")}\n  IN ${isShared ? `ConvertedAssumedOf([s |-> e${bounds.length}.s, args |-> ${args}], ${getBinding(name)})` : `AssumedOf(e${bounds.length}.s, ${getBinding(name)}, ${args})`}`,
       );
-      const first = inputs === undefined ? `${table.name}[${firstArgument}]` : firstArgument;
+      const first = `${table.name}[${firstArgument}]`;
       const made = defineKeyedTable(`ApplyTo(${check}, <<${[first, ...rest].join(", ")}>>)`);
       if (isShared) convertingCalls.set(key, made.keyed);
       return made.calls;
