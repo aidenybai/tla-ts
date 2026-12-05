@@ -253,6 +253,20 @@ const getLetNames = (strictness: Strictness, definitions: Definition[]) => {
   return scope;
 };
 
+const getBranchReads = (
+  strictness: Strictness,
+  condition: Set<string>,
+  branches: Expression[],
+): Set<string> => {
+  let common: Set<string> | undefined;
+  for (const branch of branches) {
+    if (common !== undefined && common.isSubsetOf(condition)) return condition;
+    const branchReads = getReads(strictness, branch);
+    common = common === undefined ? branchReads : intersect([common, branchReads]);
+  }
+  return union([condition, common ?? new Set()]);
+};
+
 const getReads = (strictness: Strictness, expression: Expression): Set<string> => {
   const budget = strictness.budget;
   if (budget !== undefined && --budget.remaining < 0) return new Set();
@@ -299,17 +313,19 @@ const getReads = (strictness: Strictness, expression: Expression): Set<string> =
     case "Or":
       return reads(expression.operands[0]);
     case "If":
-      return union([
-        reads(expression.condition),
-        intersect([reads(expression.consequent), reads(expression.alternative)]),
+      return getBranchReads(strictness, reads(expression.condition), [
+        expression.consequent,
+        expression.alternative,
       ]);
     case "Case": {
-      const bodies = expression.arms.map((arm) => reads(arm.body));
-      if (expression.other !== undefined) bodies.push(reads(expression.other));
       const first = expression.arms[0];
-      return first === undefined
-        ? intersect(bodies)
-        : union([reads(first.condition), intersect(bodies)]);
+      const bodies = expression.arms.map((arm) => arm.body);
+      if (expression.other !== undefined) bodies.push(expression.other);
+      return getBranchReads(
+        strictness,
+        first === undefined ? new Set() : reads(first.condition),
+        bodies,
+      );
     }
     case "Let":
       return getReads(getLetNames(strictness, expression.definitions), expression.body);
