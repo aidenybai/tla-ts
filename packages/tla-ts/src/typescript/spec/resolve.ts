@@ -129,13 +129,14 @@ const isRequireCaseDependent = (path: string) => {
 };
 
 const isRequireNotFound = (error: Error, specifier: string, containingFile: string) =>
-  /^(?:\.\.?(?:\/|$)|\/)/.test(specifier) &&
   Object.getPrototypeOf(error) === Error.prototype &&
   Reflect.ownKeys(error).map(String).join() === "stack,message,code,requireStack" &&
   error.message === `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}` &&
-  !isRequireCaseDependent(
-    process.getBuiltinModule("node:path").resolve(containingFile, "..", specifier),
-  );
+  !(/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)
+    ? isRequireCaseDependent(
+        process.getBuiltinModule("node:path").resolve(containingFile, "..", specifier),
+      )
+    : isCaseDependentFailure(specifier, containingFile, undefined));
 
 const isCaseDependentFailure = (specifier: string, containingFile: string, url: unknown) => {
   const nodePath = process.getBuiltinModule("node:path");
@@ -676,7 +677,7 @@ const getPackageManifest = (path: string, system: ProgramSystem): string | undef
   return directory === "/" ? undefined : getPackageManifest(directory, system);
 };
 
-export const isTypelessModule = (path: string, system = getHostSystem()) => {
+const isTypelessModule = (path: string, system = getHostSystem()) => {
   const absolute = system.resolvePath(path);
   return (
     !/\.m[jt]s$/.test(absolute) &&
