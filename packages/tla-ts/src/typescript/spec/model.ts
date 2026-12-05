@@ -112,7 +112,13 @@ DriverCall(s, helper, args) ==
 \* A mount of the React component that name names with the props args, as react-dom/client mounts it.
 MountCall(s, name, args) ==
   LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
-${getClockRuns("ActionCall(t, call.name, call.args)")}
+\* A step's call of a function, mount of a component or firing of an event, which the forks of the host's
+\* clock run once for each way its comparisons go.
+StepCall(s, call) ==
+  CASE call.kind = "mount" -> MountCall(s, call.name, call.args)
+    [] call.kind = "fire" -> NotExited(DriverCall(s, N("${DRIVER.fire}"), call.args))
+    [] OTHER -> ActionCall(s, call.name, call.args)
+${getClockRuns("StepCall(t, call)")}
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -170,12 +176,14 @@ CheckKept(s, t) ==
 IsChanged(s, r) == r.s.written /\ ~CheckKept(s, r.s)
 ChangedStop(name) ==
   Assert(FALSE, "tla-ts can't check " \o UnitsToString(name) \o " as a function that changes nothing: its call changes the program's state")
-\* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
-\* where it returns and the call's result where it throws, whose text ThrownText gives, and
-\* whether it returns and changes what existed.
+\* A call of name that an assumption checks, in each run the host's clock may give: what it throws,
+\* as data rather than a failure, <<>> where every run returns and a run's result where one throws,
+\* whose text ThrownText gives, and whether a run returns and changes what existed.
 AssumedOf(s, name, args) ==
-  LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r)]
+  LET runs == {NotExited(r) : r \in ClockRuns([kind |-> "action", name |-> name, args |-> args], s)}
+      thrown == {r \in runs : r.c.type = "throw"}
+  IN [thrown |-> IF thrown = {} THEN <<>> ELSE <<CHOOSE r \in thrown : TRUE>>,
+      changed |-> \E r \in runs : r.c.type # "throw" /\ IsChanged(s, r)]
 \* AssumedOf of the arguments that c converts, [s, args], with them, which the later checks of
 \* functions of the same parameters' domains call with rather than converting them again.
 ConvertedAssumedOf(c, name) ==
@@ -374,7 +382,7 @@ const getLoweredSteps = (names: string[]) => {
   ];
 };
 
-const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([name |-> name, args |-> args], s)
+const STEP_OF = String.raw`ModelRuns(s, name, args) == ClockRuns([kind |-> "action", name |-> name, args |-> args], s)
 \* The step of an action whose call from s exits the process in state e: s again, where the program
 \* ends.
 ExitStep(s, e) ==
@@ -2029,7 +2037,7 @@ export const planModel = (
     const mount = define(
       "Mount",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN {StepEnd(r.s)}\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)})`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {}`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN UNION {IF r.c.type # "throw" THEN {StepEnd(r.s)}\n            ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)})`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n            ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {} :\n            r \\in ClockRuns([kind |-> "mount", name |-> ${getBinding(name)}, args |-> converted.args], converted.s)}`,
     );
     const calls = callTables.get(name);
     return bounds.length === 0
@@ -2045,7 +2053,7 @@ export const planModel = (
     const fire = define(
       "Fire",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnits(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN ${isStrict ? "Assert(FALSE, ThrownText(r))" : "IF IsFault(r, {}) THEN Assert(FALSE, OutcomeText(r)) ELSE {}"}\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
+        `${operatorName}(a) ==\n  UNION {IF r.c.type = "throw" THEN ${isStrict ? "Assert(FALSE, ThrownText(r))" : "IF IsFault(r, {}) THEN Assert(FALSE, OutcomeText(r)) ELSE {}"}\n         ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} :\n         r \\in ClockRuns([kind |-> "fire", name |-> <<>>, args |-> <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>], StepStart(a[1]))}`,
     );
     const targets = define(
       "Targets",

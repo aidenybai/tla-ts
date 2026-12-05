@@ -30,7 +30,7 @@ IntlSlots == <<"boundFormat", "boundCompare", "segmenter">>
 \* The built-in functions whose data is a value: the cell of a promise's resolving functions or
 \* capability, and the host's: console.createTask's function that runs a task, the getter of a
 \* global's value, and the traps of the proxies that stand for process.hrtime, an AsyncResource, and
-\* a TextEncoder, of the value each one reads, the call of performance.now, of performance, the
+\* a TextEncoder, of the value each one reads, the calls of performance.now, measure and clearMeasures, of performance, the
 \* calls of a replaceable accessor's getter and setter, of the cell that holds its value, the read
 \* of an AbortController's signal, of the signal, and the construct of a MessageChannel and the
 \* reads of its ports, of the object of its ports' methods, and process.getBuiltinModule, of the process.
@@ -38,6 +38,7 @@ ObjectDataBuiltins ==
   {<<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>, <<"Promise", "capabilityExecutor">>,
    <<"Module", "createTask">>, <<"Module", "hostGlobal">>,
    <<"Module", "hrtimeGet">>, <<"Module", "asyncResourceGet">>, <<"Module", "textEncoderGet">>, <<"Module", "performanceNow">>,
+   <<"Module", "performanceMeasure">>, <<"Module", "performanceClearMeasures">>,
    <<"Module", "replaceableGet">>, <<"Module", "replaceableSet">>, <<"Module", "abortControllerGet">>,
    <<"Module", "messageChannelConstruct">>, <<"Module", "messagePortGet">>,
    <<"Intl", "DateTimeFormat.boundFormat">>, <<"Intl", "NumberFormat.boundFormat">>, <<"Intl", "Collator.boundCompare">>, <<"Module", "getBuiltinModule">>}
@@ -45,12 +46,12 @@ ObjectDataBuiltins ==
 AsyncResourceBuiltin == <<"Module", "asyncResource">>
 BuiltinSlots == {"id", "constructor", "data", "realm", "initialName"}
 \* The built-in functions whose data refers to nothing: the host's that stop, and the reads of a
-\* host method's name and length, whose data is a name,
+\* host method's name and length and their descriptors, whose data is a name,
 \* a CommonJS module's require, whose data is its file's number, the reads of process.stdout and
 \* process.stderr, whose data is the stream's name, and the RegExp constructor, whose
 \* data is the strings of its last match, as RegExp.$1 reads.
 NamedBuiltins ==
-  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
+  {<<"Module", "hostStop">>, <<"Module", "hostMethodGet">>, <<"Module", "hostMethodOwn">>, <<"Module", "hostQuietConstructor">>, <<"Module", "require">>,
    <<"Module", "streamGet">>, <<"RegExp", "constructor">>}
 \* The slots of a class's default constructor, a built-in that holds the class's elements.
 DefaultConstructorSlots == BuiltinSlots \cup {"ctorKind", "sourceText", "privateMethods", "fields", "initializers"}
