@@ -464,16 +464,17 @@ const isElided = (path: string, text: string) => {
 const compileTypeScript = (path: string, text: string, system: ProgramSystem) => {
   const options = getProject(path, system)?.options;
   if (options === undefined) return text;
-  const isStrippable =
-    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
-  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
-  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   const isElidable =
     options.verbatimModuleSyntax !== true &&
     /\b(?:import|export)\b/.test(text) &&
     ts.getImpliedNodeFormatForFile(system.resolvePath(path), undefined, system, {
       module: ts.ModuleKind.NodeNext,
     }) !== ts.ModuleKind.CommonJS;
+  if (!isElidable && options.erasableSyntaxOnly === true) return text;
+  const isStrippable =
+    !NON_ERASABLE_WORDS.test(text) || !hasNonErasableSyntax(parseFile(path, text));
+  // tsc rejects such syntax in a project that allows only erasable syntax, and Node's stripping rejects it too.
+  if (!isStrippable && options.erasableSyntaxOnly === true) return text;
   if (isStrippable && !isElidable) return text;
   if (
     options.isolatedModules !== true &&
