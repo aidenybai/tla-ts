@@ -145,6 +145,7 @@ import {
   type SuccessorWorkers,
 } from "./successor-workers";
 import { encodeWorkerModules, encodeWorkerValues } from "./typescript/spec/worker-program";
+import type { PlainRecord } from "./plain-module";
 import {
   enumerateTypedFilter,
   holdsTypedAssumption,
@@ -516,6 +517,10 @@ const searchStates = (
   const programPath = (options.workers ?? 1) > 1 ? options.programPath : undefined;
   const workerModules =
     programPath === undefined ? undefined : encodeWorkerModules(options.preparedModules ?? []);
+  const laidOut = options.preparedModules?.find(
+    (prepared) => prepared.layout !== undefined,
+  )?.module;
+  let plain: PlainRecord | undefined;
   const created = createCheckEnvironment(
     config,
     programPath === undefined
@@ -532,6 +537,9 @@ const searchStates = (
             loadedClasses.set(name, bytes);
             return bytes;
           },
+          onPlainModule: (module, record) => {
+            if (module === laidOut) plain = record();
+          },
         },
     output.print,
   );
@@ -545,7 +553,7 @@ const searchStates = (
       ? launchSuccessorWorkers(
           {
             source: options.source,
-            program: workerModules,
+            program: { ...workerModules, plain },
             config,
             settings: {
               seed: options.seed,

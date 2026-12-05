@@ -1,6 +1,7 @@
 import { TlaError, TlaGraphError } from "../../errors";
 import type { Environment } from "../../evaluate";
 import { decodeGraph, encodeGraph, type EncodedGraph } from "../../graph-codec";
+import type { PlainRecord } from "../../plain-module";
 import type { PreparedModule } from "../../tlc/order";
 import { createStateDecoder, createStateEncoder, type EncodedStates } from "../../transfer";
 import type { Value } from "../../values";
@@ -26,6 +27,7 @@ interface ProgramModule {
 export interface WorkerProgram {
   modules: WorkerModule[];
   graph: EncodedGraph;
+  plain?: PlainRecord;
 }
 
 export interface WorkerValues {
@@ -109,6 +111,7 @@ export const readWorkerProgram = (
         levels: undefined,
         texts: code.laidOut.texts,
         ...code.facts,
+        plain: program.plain,
       });
     }
     if (workerModule.kind === "runtime") {
