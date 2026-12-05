@@ -857,6 +857,7 @@ const STACK_DEFINITIONS = [
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE
+  IF HostFileMapped(pos[1]) THEN Assert(FALSE, "tla-ts can't write a frame as Node does by the source map of its file") ELSE
   IF HostFileLocation(pos[1]) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
   HostFileLocation(pos[1]) \\o <<58>> \\o NumToString(NumFromInt(pos[2])) \\o <<58>> \\o NumToString(NumFromInt(pos[3]))`,
   `CallText(s, frame, location) ==

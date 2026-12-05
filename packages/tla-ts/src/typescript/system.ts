@@ -39,9 +39,13 @@ export interface HostProcess {
   keys: string[];
 }
 
+export type Runner = "node" | "tsx";
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
+  /** The runner that loads the program's modules, which only the host's files may name tsx. */
+  runner: Runner;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;
@@ -97,10 +101,11 @@ const getHostProcess = (): HostProcess => ({
   keys: getProcessKeys(),
 });
 
-export const getHostSystem = (): ProgramSystem => {
+export const getHostSystem = (runner: Runner = "node"): ProgramSystem => {
   const system = ts.sys;
   return {
     isHost: true,
+    runner,
     useCaseSensitiveFileNames: system.useCaseSensitiveFileNames,
     fileExists: system.fileExists,
     directoryExists: system.directoryExists,
@@ -145,6 +150,7 @@ export const createMemorySystem = (
   const resolveFromRoot = (path: string) => joinPath("/", path);
   return {
     isHost: false,
+    runner: "node",
     useCaseSensitiveFileNames: true,
     fileExists: (path) => texts.has(resolveFromRoot(path)),
     directoryExists: (path) => entries.has(resolveFromRoot(path)),
