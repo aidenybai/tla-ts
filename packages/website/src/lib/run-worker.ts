@@ -2,6 +2,7 @@ import { check, formatValue, parseModule, TlaError, type CheckResult, type Value
 import {
   isStackOverflow,
   STACK_OVERFLOW_MESSAGE,
+  TlaDumpLimitError,
   TlaStackLimitError,
   TlaStackOverflowError,
 } from "../../../tla-ts/src/errors";
@@ -35,6 +36,8 @@ export interface RunResult {
 }
 
 const MOST_GRAPH_STATES = 500;
+
+const MOST_GRAPH_LENGTH = 10_000_000;
 
 const MOST_STORED_VALUES = 50_000_000;
 
@@ -117,7 +120,9 @@ const checkRun = async (
   const result = await check({
     ...spec,
     maxStoredValues: MOST_STORED_VALUES,
-    dump: isSearchShown ? { path: "search.dot", dot: true, actionLabels: true } : undefined,
+    dump: isSearchShown
+      ? { path: "search.dot", dot: true, actionLabels: true, maxLength: MOST_GRAPH_LENGTH }
+      : undefined,
     writeFile: (_path, content) =>
       graphs.push(typeof content === "string" ? content : new TextDecoder().decode(content)),
     onProgress: (progress) => {
@@ -131,7 +136,11 @@ const checkRun = async (
     },
   });
   const isGraphOmitted = isSearchShown && result.distinctStates > MOST_GRAPH_STATES;
-  return { result, graphs: isGraphOmitted ? [] : graphs, isGraphOmitted };
+  return {
+    result,
+    graphs: isGraphOmitted ? [] : graphs,
+    omittedPast: isGraphOmitted ? MOST_GRAPH_STATES : undefined,
+  };
 };
 
 const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
@@ -139,8 +148,13 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
   const config = run.spec.config;
   const checked = await checkRun(run.spec, request.isSearchShown === true).catch(
     (error: unknown) => {
-      if (!(error instanceof GraphOmittedError)) throw error;
-      return checkRun(run.spec, false).then((rerun) => ({ ...rerun, isGraphOmitted: true }));
+      if (!(error instanceof GraphOmittedError) && !(error instanceof TlaDumpLimitError)) {
+        throw error;
+      }
+      return checkRun(run.spec, false).then((rerun) => ({
+        ...rerun,
+        omittedPast: error instanceof TlaDumpLimitError ? error.states : MOST_GRAPH_STATES,
+      }));
     },
   );
   const result = checked.result;
@@ -170,11 +184,11 @@ const getCheckResult = async (request: RunRequest): Promise<RunResult> => {
             call === undefined ? initLine : getDefinitionLine(call.replace(/\(.*$/, "")),
           )
         : undefined,
-    graphOmittedPast: checked.isGraphOmitted ? MOST_GRAPH_STATES : undefined,
+    graphOmittedPast: checked.omittedPast,
     notes: [
       ...(lastStep === undefined ||
       variableLine === undefined ||
-      (request.isSearchShown && !checked.isGraphOmitted)
+      (request.isSearchShown && checked.omittedPast === undefined)
         ? []
         : [getNote(variableLine, getStateText(lastStep.state), "neutral")]),
       ...(lastStep === undefined || violatedLine === undefined
