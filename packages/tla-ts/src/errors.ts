@@ -208,6 +208,18 @@ export class TlaStoreLimitError extends TlaError {
   }
 }
 
+export class TlaDumpLimitError extends TlaError {
+  states: number;
+
+  constructor(limit: number, states: number) {
+    super(
+      `tla-ts can't dump a state graph within ${limit} characters: its dump passed them at ${states} states`,
+    );
+    this.name = "TlaDumpLimitError";
+    this.states = states;
+  }
+}
+
 export class TlaUncodedError extends TlaEvaluationError {}
 
 export class TlaHeadedError extends TlaEvaluationError {
