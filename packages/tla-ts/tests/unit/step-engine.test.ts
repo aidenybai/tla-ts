@@ -1182,3 +1182,39 @@ describe("sorts a short array natively", () => {
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(95), "off")));
   });
 });
+
+describe("runs compound assignments natively", () => {
+  const getSource = (most: number, isObjectAdded: boolean) =>
+    `export const step = (n: 0 | 1 | 2) => {
+  let total = n;
+  total += 2;
+  total *= 3;
+  total -= 1;
+  total %= 7;
+  let text = "a";
+  text += n;
+  text += true;
+  const box = { count: n, items: [n, 1] };
+  box.count += 5;
+  box.items[1] <<= 2;
+  let mixed = "x";
+  ${isObjectAdded ? 'mixed += { toString: () => "y" } as unknown as string;' : 'mixed += "y";'}
+  const sum = total + text.length + box.count + box.items[1] + mixed.length;
+  if (sum > ${most}) throw new Error("too much: " + sum);
+  return sum;
+};
+`;
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(23, false), "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["CompoundThen"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(23, false), "off")));
+  });
+
+  it("stops where JS.tla stops on another result, through an object's toString", async () => {
+    const native = await checkModel(getSource(22, true), "differential");
+    expect(native.message).toContain("too much: 23");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(22, true), "off")));
+  });
+});
