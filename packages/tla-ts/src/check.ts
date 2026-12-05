@@ -1825,7 +1825,15 @@ const searchStates = (
       exitCode: EXIT_STATUS.error,
       callStack: undefined,
     };
-    const reportInitialFailure = (error: unknown, state: Value[]) => {
+    const reportInitialFailure = (error: unknown, state?: Value[]) => {
+      // Deviation from TLC: a TypeScript check doesn't rerun Init to print TLC's nested positions, which point into generated modules, and exits as that rerun would.
+      if (environment.runtimeModules.size > 0) {
+        return createFailureResult(
+          error,
+          { trace: [] },
+          { initialState: state, phase: "initial", isReplaySkipped: true },
+        );
+      }
       const replay = captureOutput(replayInit);
       return createFailureResult(error, withTrailingOutput({ trace: [] }, replay.lines), {
         initialState: state,
@@ -1903,11 +1911,7 @@ const searchStates = (
           },
         };
       }
-      const replay = captureOutput(replayInit);
-      return createFailureResult(error, withTrailingOutput({ trace: [] }, replay.lines), {
-        ...replay.result,
-        phase: "initial",
-      });
+      return reportInitialFailure(error);
     }
     if (isOutOfMemory && !outcome) {
       return createResult("error", undefined, { ...tooManyInit, isWithoutStatistics: true });
