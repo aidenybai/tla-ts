@@ -104,6 +104,9 @@ const checkModel = (source: string, mode: Mode, fileName = "spec.ts") => {
 const getEntries = (result: EngineResult, hook: string) =>
   result.entries.find((entry) => entry[0] === hook)?.[1] ?? 0;
 
+const getCallEntries = (result: EngineResult) =>
+  getEntries(result, "ProgramCallCode") + getEntries(result, "AssumedOf");
+
 const getCounts = (result: EngineResult) => [
   result.status,
   result.distinct,
@@ -529,14 +532,15 @@ describe("runs iteration, declarations and operators natively", () => {
 });
 
 describe("compares a run with JS.tla once, where nothing nests it", () => {
-  const source = `export const step = (n: 0 | 1) => [1, 2, 3].reduce((total, value) => total + value * 2 + n, 0);
+  const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
 `;
 
   it("compares the outermost runs only", async () => {
     const native = await checkModel(source, "differential");
-    const compared = getEntries(native, "ProgramCallCode compared");
-    expect(compared).toBeGreaterThan(0);
-    expect(compared).toBeLessThan(getEntries(native, "ProgramCallCode"));
+    expect(getEntries(native, "AssumedOf compared")).toBeGreaterThan(0);
+    expect(getEntries(native, "ProgramCallCode compared")).toBeLessThan(
+      getEntries(native, "ProgramCallCode"),
+    );
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 
@@ -566,7 +570,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource("0bfff1026b!2i1.1"), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(
       getCrossed(native, [
@@ -617,7 +621,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource(1005), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(getCrossed(native, ["ObjectBuiltin", "DefineOwnProperty"])).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1005), "off")));
@@ -704,7 +708,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource(2), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(
       getCrossed(native, [
@@ -744,7 +748,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource(11), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(
       getCrossed(native, ["CopyDataThen", "CopyDataProperties", "CreateUnmappedArgumentsObject"]),
@@ -773,7 +777,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource(24), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(getCrossed(native, ["SpreadIntoArray", "ArrayBuiltin"])).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(24), "off")));
@@ -806,7 +810,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource(13), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.status).toBe("success");
     expect(
       getCrossed(native, ["ClassBuiltin", "ConstructObjectAt", "InitializeInstanceElements"]),
@@ -834,7 +838,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource(846), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.message).toContain("wrong: 914");
     expect(getCrossed(native, ["MathBuiltin"])).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(846), "off")));
@@ -859,7 +863,7 @@ export const step = (n: 0 | 1) => {
 
   it("agrees with JS.tla without crossing into it", async () => {
     const native = await checkModel(getSource(726), "differential");
-    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(getCallEntries(native)).toBeGreaterThan(0);
     expect(native.crossings.filter((entry) => entry[0].endsWith("@ProgramCode"))).toEqual([]);
     expect(getCrossed(native, ["LoopFrom", "Iterate"])).toEqual([]);
     expect(native.message).toContain("wrong: 751");
@@ -1034,5 +1038,55 @@ export const step = (n: 0 | 1) => {
     );
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
+describe("runs a library's checked calls natively", () => {
+  const getSource = (most: number) =>
+    `export const sum = (a: 0 | 1 | 2, b: 0 | 1 | 2) => {
+  const items = [a, b];
+  let total = 0;
+  for (const item of items) total += item;
+  if (total > ${most}) throw new Error("too much: " + total);
+  return total;
+};
+`;
+  const SETTLING = ["RunJobs", "RunTasks", "UnhandledRejection", "BlockBindNames"];
+
+  it("agrees with JS.tla without crossing into it to settle", async () => {
+    const native = await checkModel(getSource(4), "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getCrossed(native, SETTLING)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
+  });
+
+  it("stops where a call throws, as JS.tla does", async () => {
+    const native = await checkModel(getSource(3), "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(native.message).toContain("too much: 4");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
+  });
+});
+
+describe("finds a rejection that nothing handles after a library's checked call", () => {
+  const getSource = (isHandled: boolean) =>
+    `export const settle = (a: 0 | 1, b: 0 | 1) => {
+  const rejected = Promise.reject(new Error("unhandled: " + (a + b)));
+  ${isHandled ? 'rejected.catch(() => "handled");' : ""}
+  return a + b;
+};
+`;
+
+  it("stops with the rejection's reason, as JS.tla does", async () => {
+    const native = await checkModel(getSource(false), "differential");
+    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(native.message).toContain("unhandled: 0");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(false), "off")));
+  });
+
+  it("passes where a handler catches it, as JS.tla does", async () => {
+    const native = await checkModel(getSource(true), "differential");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(true), "off")));
   });
 });

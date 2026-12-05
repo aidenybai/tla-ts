@@ -6,6 +6,7 @@ import {
   createTuple,
   getPageRecord,
   isCanonicalPage,
+  PROMISE_BITS,
   truncatePage,
   updateFunction,
   writePageRecords,
@@ -147,6 +148,12 @@ const getPageLength = (page: Value) =>
 
 const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
+
+const isRejection = (slots: Value) =>
+  getFieldOf(slots, "state") === "rejected" && getFieldOf(slots, "isHandled") !== true;
+
+const isRejectedPromise = (record: Value) =>
+  getFieldOf(record, "class") === "promise" && isRejection(getFieldOf(record, "slots"));
 
 const appendRecords = (page: CanonicalPage, records: Value[]) =>
   records.reduce<Value>(
@@ -373,6 +380,30 @@ export class NativeHeap {
     this.buckets[id] = undefined;
     this.reads[id] = undefined;
     this.keys[id] = undefined;
+  }
+
+  hasUnhandledRejection() {
+    for (let index = 0; index < this.dirtyObjects.length; index++) {
+      const id = this.dirtyObjects[index];
+      if (this.objectClass[id] === "promise" && isRejection(this.slots[id])) return true;
+    }
+    for (let id = 1; id <= this.objectSize; id++) {
+      if (this.isObjectDirty[id] === true) continue;
+      const source = this.objectPages[(id - 1) >> PAGE_BITS];
+      const slot = (id - 1) & (PAGE_SIZE - 1);
+      if (isCanonicalPage(source)) {
+        const bits =
+          (source.edges[PROMISE_BITS + (slot >> 5)] | (source.writtenSlots?.[slot >> 5] ?? 0)) >>>
+          (slot & 31);
+        if (bits === 0) {
+          id = ((id - 1) | 31) + 1;
+          continue;
+        }
+        if ((bits & 1) === 0) continue;
+      }
+      if (isRejectedPromise(getRecordAt(source, slot))) return true;
+    }
+    return false;
   }
 
   getObjectRecord(id: number): Value {
