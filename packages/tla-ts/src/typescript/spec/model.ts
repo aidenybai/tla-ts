@@ -567,7 +567,10 @@ export const planModel = (
     file.statements.some(
       (statement) =>
         (ts.isExportAssignment(statement) && statement.isExportEquals !== true) ||
-        (ts.isFunctionDeclaration(statement) && statement.name === undefined) ||
+        (ts.canHaveModifiers(statement) &&
+          (ts.getModifiers(statement) ?? []).some(
+            (modifier) => modifier.kind === ts.SyntaxKind.DefaultKeyword,
+          )) ||
         (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
         (ts.isExportDeclaration(statement) &&
           statement.moduleSpecifier !== undefined &&

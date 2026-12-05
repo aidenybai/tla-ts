@@ -66,6 +66,35 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
+  it.each([
+    ["a named function", "export default function step() { STEP }", "default"],
+    ["an anonymous class", "export default class {}\nexport function step() { STEP }", "step"],
+    ["a named class", "export default class Box {}\nexport function step() { STEP }", "step"],
+  ])(
+    "explores the states of a module whose default export is %s",
+    (_value, declaration, called) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let count = 0;\n${declaration.replace("STEP", "if (count < 2) count++;")}\nexport const isBounded = () => count <= 1;\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); model.${called}(); model.${called}(); console.log(model.isBounded());`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe("false");
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(12);
+      expect(result.stdout).toContain("isBounded is violated");
+    },
+  );
+
   it("keeps an anonymous default function's name when its module imports itself", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
