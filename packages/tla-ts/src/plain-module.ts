@@ -240,15 +240,16 @@ export const checkPlainModule = (
       return undefined;
     }
     let params = calleeParams;
-    const data = { params: 0, all, nonLeibniz, applied: NO_APPLIED };
+    let allParams = all;
+    let nonLeibnizParams = nonLeibniz;
     let applied = callee.appliedParams === undefined ? calleeParams : calleeApplied;
     let isApplied = callee.appliedParams !== undefined;
     for (let index = 0; index < operands.length; index++) {
       const operand = operands[index];
       if (getWeight(callee, index) === 1) params |= operand.params;
       constrain(operand.params, getMaxLevel(callee, index));
-      data.all |= operand.all;
-      data.nonLeibniz |= operand.nonLeibniz;
+      allParams |= operand.all;
+      nonLeibnizParams |= operand.nonLeibniz;
       const formal = callee.formals[index];
       const isAppliedAt =
         formal === undefined || callee.appliedParams === undefined
@@ -261,17 +262,22 @@ export const checkPlainModule = (
     for (let index = 0; index < ranges.length; index++) {
       const range = ranges[index];
       params |= range.params;
-      data.all |= range.all;
-      data.nonLeibniz |= range.nonLeibniz;
+      allParams |= range.all;
+      nonLeibnizParams |= range.nonLeibniz;
       applied |= range.applied === NO_APPLIED ? range.params : range.applied;
       if (range.applied !== NO_APPLIED) isApplied = true;
     }
-    data.params = params;
-    data.applied = isApplied ? applied : NO_APPLIED;
     if (callee.argConstraints.size > 0 || callee.argParams.size > 0) {
       addArgumentLevels(callee, operands);
     }
-    return data;
+    return params === 0 && allParams === 0 && nonLeibnizParams === 0 && !isApplied
+      ? EMPTY_DATA
+      : {
+          params,
+          all: allParams,
+          nonLeibniz: nonLeibnizParams,
+          applied: isApplied ? applied : NO_APPLIED,
+        };
   };
   const walkEach = (expressions: Expression[], isInExcept: boolean) => {
     const operands: PlainData[] = [];
