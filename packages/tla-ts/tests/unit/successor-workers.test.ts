@@ -14,6 +14,9 @@ import {
 import { getJsTlaRuntime } from "../../src/compile";
 import { parseConfig } from "../../src/config";
 import {
+  CanonicalOut,
+  createCanonicalOut,
+  getCanonicalOutNumbers,
   createPlanLevels,
   createSlotPlan,
   getMadeKey,
@@ -319,6 +322,29 @@ describe("a worker's states", () => {
       true,
       searchTable.objects.length,
     ]);
+  });
+
+  it("keep the walk log of a canonical state, for the canonical forms of its steps", () => {
+    const out = createCanonicalOut(
+      Int32Array.of(5, 3, 20, 7),
+      Int32Array.of(9),
+      Int32Array.of(9, 12),
+    );
+    const state = createRecord([
+      ["objs", createRecord([["size", 25]])],
+      ["out", out],
+    ]);
+    const read = getRoundTrip([[state]]).states[0][0];
+    const readOut =
+      typeof read === "object" && read.kind === "Function" ? read.range[1] : undefined;
+    expect(
+      readOut instanceof CanonicalOut && [
+        [...getCanonicalOutNumbers(readOut)],
+        [...readOut.log.weakMaps],
+        [...readOut.log.weakNodes],
+        readOut.log.state === read,
+      ],
+    ).toEqual([[5, 3, 20, 7], [9], [9, 12], true]);
   });
 
   it("written one by one keep the values that can be written, and what they share", () => {

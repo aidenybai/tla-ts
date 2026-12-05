@@ -26,6 +26,7 @@ import {
   getValueHash,
   isCanonical,
   isCanonicalPage,
+  isElementOf,
   isUnfingerprintableHash,
   isWrittenSlot,
   markCanonical,
@@ -104,6 +105,9 @@ const isModelValue = (value: Value, name: string) =>
 
 const isAbsentOrEmpty = (value: Value) =>
   isModelValue(value, "Absent") || isModelValue(value, "Empty");
+
+const isRecordValue = (value: Value): value is FunctionValue =>
+  typeof value === "object" && value.kind === "Function" && value.functionClass === "record";
 
 const isPlainOf = (
   value: Value,
@@ -939,6 +943,83 @@ const resetHeapWalk = (walk: HeapWalk, size: number) => {
 
 const NULL = createRecord([["type", "null"]]);
 
+interface WalkLog {
+  state: Value | undefined;
+  realm: Realm;
+  objectCount: number;
+  environmentCount: number;
+  weakMaps: Int32Array;
+  weakNodes: Int32Array;
+}
+
+/** A canonical state's empty output, which keeps the log of the walk that made it for its steps. */
+export class CanonicalOut implements FunctionValue {
+  readonly kind = "Function";
+  domain: Value[] = [];
+  range: Value[] = [];
+  hash: number;
+  fingerprint: number;
+  writtenKeys: Value[] | undefined = undefined;
+  functionClass: FunctionValue["functionClass"];
+  shape: number;
+  flags: number;
+  log: WalkLog;
+
+  constructor(empty: FunctionValue, log: WalkLog) {
+    this.hash = empty.hash;
+    this.fingerprint = empty.fingerprint;
+    this.functionClass = empty.functionClass;
+    this.shape = empty.shape;
+    this.flags = empty.flags;
+    this.log = log;
+  }
+}
+
+const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: number) =>
+  record !== undefined &&
+  (record === page.records[slot] || valuesEqual(record, getPageRecord(page, slot)));
+
+/** A canonical output read from another worker, with the log of the walk that made its state. */
+export const createCanonicalOut = (
+  numbers: Int32Array,
+  weakMaps: Int32Array,
+  weakNodes: Int32Array,
+) =>
+  new CanonicalOut(toFiniteFunction(createTuple([])), {
+    state: undefined,
+    realm: { objects: numbers[0], environments: numbers[1] },
+    objectCount: numbers[2],
+    environmentCount: numbers[3],
+    weakMaps,
+    weakNodes,
+  });
+
+export const getCanonicalOutNumbers = (out: CanonicalOut) =>
+  Int32Array.of(
+    out.log.realm.objects,
+    out.log.realm.environments,
+    out.log.objectCount,
+    out.log.environmentCount,
+  );
+
+/** Gives each canonical output read from another worker the state whose steps its log is for. */
+export const attachWalkLogs = (state: Value[]) => {
+  for (const value of state) {
+    if (!isRecordValue(value)) continue;
+    const index = findFieldIndex(value.domain, "out");
+    const out = index === -1 ? undefined : value.range[index];
+    if (out instanceof CanonicalOut && out.log.state === undefined) out.log.state = value;
+  }
+};
+
+const STEP_FIELDS = new Set(["objs", "envs", "envsHeld", "written", "writeMark", "out"]);
+
+const getSlotEdges = (page: CanonicalPage, slot: number) =>
+  page.edges.subarray(page.edges[EDGE_STARTS + slot], page.edges[EDGE_STARTS + slot + 1]);
+
+const areSameEdges = (refs: number[], edges: Int32Array) =>
+  refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
+
 const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean): Value => {
   const isEmptyList = (field: string) => getList(get(state, field)).length === 0;
   if (
@@ -986,10 +1067,115 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     ];
     return page === undefined || isWrittenSlot(page, getSlot(node)) ? undefined : page;
   };
+  const findReusedLog = () => {
+    if (!isIncremental) return undefined;
+    const out = get(state, "out");
+    const fromLog = out instanceof CanonicalOut ? out.log : undefined;
+    const from = fromLog?.state;
+    if (fromLog === undefined || from === undefined)
+      return noteFallback("the start has no walk log");
+    const fromObjs = get(from, "objs");
+    if (
+      fromLog.realm.objects !== realm.objects ||
+      fromLog.realm.environments !== realm.environments ||
+      toFiniteFunction(from).domain.length !== toFiniteFunction(state).domain.length
+    ) {
+      return noteFallback("the realm or the fields differ");
+    }
+    const changedField = toFiniteFunction(state).domain.find(
+      (field) =>
+        !STEP_FIELDS.has(String(field)) &&
+        !valuesEqual(get(state, String(field)), get(from, String(field))),
+    );
+    if (changedField !== undefined) return noteFallback(`the step changed ${String(changedField)}`);
+    const written: number[] = [];
+    const findWritten = (
+      heapPages: Value[],
+      fromPages: Value[],
+      bound: number,
+      sign: number,
+      getRecord: (index: number) => Value,
+      getRefs: (record: Value, refs: number[]) => void,
+    ) => {
+      for (let position = 0; position < fromPages.length; position++) {
+        const page = heapPages[position];
+        const fromPage = fromPages[position];
+        if (page === fromPage) continue;
+        if (!isCanonicalPage(fromPage)) {
+          noteFallback("the start's page isn't canonical");
+          return false;
+        }
+        const isDerived = isCanonicalPage(page) && page.edges === fromPage.edges;
+        const records = isDerived ? undefined : getList(page);
+        if (records !== undefined && records.length < fromPage.records.length) {
+          noteFallback("the step freed what the start held");
+          return false;
+        }
+        for (let slot = 0; slot < fromPage.records.length; slot++) {
+          if (
+            isDerived ? !isWrittenSlot(page, slot) : isSameRecord(records?.[slot], fromPage, slot)
+          ) {
+            continue;
+          }
+          const id = position * PAGE_SIZE + slot + 1;
+          if (sign > 0 ? id <= realm.objects : id <= 0) {
+            noteFallback("the step wrote a realm object");
+            return false;
+          }
+          if (id > bound) continue;
+          const refs: number[] = [];
+          getRefs(getRecord(id), refs);
+          if (!areSameEdges(refs, getSlotEdges(fromPage, slot))) {
+            noteFallback(
+              `the step changed the edges of a ${sign > 0 ? String(get(getRecord(id), "class")) : "environment"}`,
+            );
+            return false;
+          }
+          written.push(sign * id);
+        }
+      }
+      return true;
+    };
+    const path: Path = { steps: [], located: [], count: 0 };
+    const fromObjectPages = getList(get(fromObjs, "pages"));
+    const fromEnvironmentPages = getList(get(get(from, "envs"), "pages"));
+    const isObjectsKept = findWritten(
+      pages,
+      fromObjectPages,
+      realm.objects + fromLog.objectCount,
+      1,
+      getObject,
+      (record, refs) => objectRefs(record, realm, refs, path),
+    );
+    const isEnvironmentsKept =
+      isObjectsKept &&
+      findWritten(
+        environmentPages,
+        fromEnvironmentPages,
+        realm.environments + fromLog.environmentCount,
+        -1,
+        getEnvironment,
+        (record, refs) => environmentRefs(record, realm, refs, path),
+      );
+    return isEnvironmentsKept
+      ? {
+          log: fromLog,
+          written,
+          fromObjectPages,
+          fromEnvironmentPages,
+          getFromObject: createHeapReader(fromObjs),
+          fromObjectSize: getNumber(fromObjs, "size"),
+        }
+      : undefined;
+  };
+  const reused = findReusedLog();
+  let isWeakRegionMoved = false;
+  const objectBound = reused === undefined ? 0 : realm.objects + reused.log.objectCount;
+  const environmentBound =
+    reused === undefined ? 0 : realm.environments + reused.log.environmentCount;
   const changed: number[] = [];
-  for (let position = 0; position < initialPages.length; position++) {
+  for (let position = 0; reused === undefined && position < initialPages.length; position++) {
     const page = initialPages[position];
-
     if (pages[position] === page) continue;
     const high = Math.min((position + 1) * PAGE_SIZE, realm.objects);
     for (let id = position * PAGE_SIZE + 1; id <= high; id++) {
@@ -1006,13 +1192,18 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   let environmentCount = 0;
   const reach = (node: number) => {
     if (node > 0) {
+      if (node <= objectBound) return node;
       if (objectNumbers[node] !== 0) return objectNumbers[node];
       const number = realm.objects + ++objectCount;
       objectNumbers[node] = number;
+      if (reused !== undefined && node <= reused.fromObjectSize && number !== node) {
+        isWeakRegionMoved = true;
+      }
       objectWalk.nodes[number] = node;
       order.push(node);
       return number;
     }
+    if (-node <= environmentBound) return -node;
     if (environmentNumbers[-node] !== 0) return environmentNumbers[-node];
     const number = realm.environments + ++environmentCount;
     environmentNumbers[-node] = number;
@@ -1020,6 +1211,12 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     order.push(node);
     return number;
   };
+  const getObjectNumber = (node: number) =>
+    node > realm.objects && node <= objectBound ? node : objectNumbers[node];
+  const getEnvironmentNumber = (environment: number) =>
+    environment > realm.environments && environment <= environmentBound
+      ? environment
+      : environmentNumbers[environment];
   const reachEdges = (
     walk: HeapWalk,
     number: number,
@@ -1054,10 +1251,13 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
   const walkedLocations = new Map<number, number[] | undefined>();
   const refs: number[] = [];
   const path: Path = { steps: [], located: [], count: 0 };
+  const weakNodes: number[] = [];
+  let isMainWalk = true;
   const walkNode = (node: number, number: number) => {
     const walk = node > 0 ? objectWalk : environmentWalk;
     const page = getPage(node);
     let isWeakMap = false;
+    let isWeak = false;
     let flags = 0;
     if (page === undefined) {
       refs.length = 0;
@@ -1066,6 +1266,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         const object = getObject(node);
         objectRefs(object, realm, refs, path);
         isWeakMap = getString(object, "class") === "weakMap";
+        isWeak = WEAK_CLASSES.has(getString(object, "class"));
       }
       walkedLocations.set(node, sortLocated(path.located));
       path.located.length = 0;
@@ -1082,36 +1283,52 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         page.edges[edgeStart + 1],
       );
       isWeakMap = hasSlotBit(page.edges, WEAK_MAP_BITS, slot);
+      isWeak = node > 0 && hasSlotBit(page.edges, WEAK_CLASS_BITS, slot);
     }
+    if (isWeak && isMainWalk) weakNodes.push(number);
     const isInPlace = (flags & EDGES_UNMOVED) !== 0 && (node > 0 ? node : -node) === number;
     walk.flags[number] = flags | (isInPlace ? IN_PLACE : 0);
     return isWeakMap;
   };
-  for (let environment = 1; environment <= realm.environments; environment++) {
-    environmentWalk.nodes[environment] = -environment;
-    walkNode(-environment, environment);
-  }
-  for (const id of changed) {
-    objectWalk.nodes[id] = id;
-    walkNode(id, id);
-  }
   const roots: number[] = [];
   const rootPath: Path = { steps: [], located: [], count: 0 };
-  const templates = toFiniteFunction(get(state, "templates"));
-  for (const entry of templates.domain
-    .map((key, position) => ({ key: Number(key), value: templates.range[position] }))
-    .sort((left, right) => left.key - right.key))
-    objectRef(entry.value, realm, roots, rootPath);
-  const moduleRefsFirst = roots.length;
-  for (const module of getList(get(state, "modules"))) moduleRefs(module, realm, roots, rootPath);
-  const moduleRefsEnd = roots.length;
-  for (const pair of required.domain
-    .map((file, position) => ({ file: Number(file), entry: required.range[position] }))
-    .sort((left, right) => left.file - right.file))
-    objectRef(get(pair.entry, "module"), realm, roots, rootPath);
-  maybeRef(get(state, "hostHandler"), realm, roots, rootPath);
-  maybeRef(get(state, "hostImport"), realm, roots, rootPath);
-  for (const item of roots) reach(item);
+  let moduleRefsFirst = 0;
+  let moduleRefsEnd = 0;
+  if (reused === undefined) {
+    for (let environment = 1; environment <= realm.environments; environment++) {
+      environmentWalk.nodes[environment] = -environment;
+      walkNode(-environment, environment);
+    }
+    for (const id of changed) {
+      objectWalk.nodes[id] = id;
+      walkNode(id, id);
+    }
+    const templates = toFiniteFunction(get(state, "templates"));
+    for (const entry of templates.domain
+      .map((key, position) => ({ key: Number(key), value: templates.range[position] }))
+      .sort((left, right) => left.key - right.key))
+      objectRef(entry.value, realm, roots, rootPath);
+    moduleRefsFirst = roots.length;
+    for (const module of getList(get(state, "modules"))) moduleRefs(module, realm, roots, rootPath);
+    moduleRefsEnd = roots.length;
+    for (const pair of required.domain
+      .map((file, position) => ({ file: Number(file), entry: required.range[position] }))
+      .sort((left, right) => left.file - right.file))
+      objectRef(get(pair.entry, "module"), realm, roots, rootPath);
+    maybeRef(get(state, "hostHandler"), realm, roots, rootPath);
+    maybeRef(get(state, "hostImport"), realm, roots, rootPath);
+    for (const item of roots) reach(item);
+  } else {
+    objectCount = reused.log.objectCount;
+    environmentCount = reused.log.environmentCount;
+    for (const node of reused.written) {
+      if (node > 0) objectWalk.nodes[node] = node;
+      else environmentWalk.nodes[-node] = node;
+      walkNode(node, node > 0 ? node : -node);
+    }
+    weakMaps.push(...reused.log.weakMaps);
+    weakNodes.push(...reused.log.weakNodes);
+  }
   let head = 0;
   const walkReached = () => {
     for (; head < order.length; head++) {
@@ -1121,11 +1338,26 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     }
   };
   walkReached();
+  isMainWalk = false;
+  const log: WalkLog =
+    reused === undefined
+      ? {
+          state: undefined,
+          realm,
+          objectCount,
+          environmentCount,
+          weakMaps: Int32Array.from(weakMaps, (node) =>
+            node <= realm.objects ? node : objectNumbers[node],
+          ),
+          weakNodes: Int32Array.from(weakNodes),
+        }
+      : { ...reused.log, state: undefined };
   const getWeakKeyNumber = (key: Value) => {
     if (getString(key, "type") !== "object")
       throw createUnkeptError("a weak collection keyed by a symbol");
     const id = getNumber(key, "id");
-    return id <= realm.objects ? id : objectNumbers[id] === 0 ? undefined : objectNumbers[id];
+    const number = getObjectNumber(id);
+    return id <= realm.objects ? id : number === 0 ? undefined : number;
   };
   for (;;) {
     const more: number[] = [];
@@ -1150,7 +1382,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     walkReached();
   }
   const getNew = (node: number) => {
-    const number = node > 0 ? objectNumbers[node] : environmentNumbers[-node];
+    const number = node > 0 ? getObjectNumber(node) : getEnvironmentNumber(-node);
     if (number === 0) throw new TlaEvaluationError("A reference to a dropped node");
     return number;
   };
@@ -1228,13 +1460,22 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         return except(slots, {
           weakMapData: (inner) => {
             const data = toFiniteFunction(inner);
-            return createFunction(
-              data.domain.flatMap((key, position): [Value, Value][] =>
-                getWeakKeyNumber(key) === undefined
-                  ? []
-                  : [[renameValue(key), renameMaybe(data.range[position])]],
-              ),
-            );
+            const domain: Value[] = [];
+            const range: Value[] = [];
+            let isOrderKept = true;
+            for (let position = 0; position < data.domain.length; position++) {
+              const key = data.domain[position];
+              const keyNumber = getWeakKeyNumber(key);
+              if (keyNumber === undefined) continue;
+              if (keyNumber !== getNumber(key, "id")) isOrderKept = false;
+              domain.push(renameValue(key));
+              range.push(renameMaybe(data.range[position]));
+            }
+            return isOrderKept
+              ? createSortedFunction(domain, range)
+              : createFunction(
+                  domain.map((key, position): [Value, Value] => [key, range[position]]),
+                );
           },
         });
       case "weakRef":
@@ -1409,6 +1650,25 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         isKeyUnmoved(key) && renameMaybe(data.range[position]) === data.range[position],
     );
   };
+  const getKeptWeakMap = (node: number) => {
+    if (reused === undefined || isWeakRegionMoved || node > reused.fromObjectSize) return undefined;
+    const record = getObject(node);
+    const fromRecord = reused.getFromObject(node);
+    if (get(record, "class") !== "weakMap" || !isSameBut(fromRecord, record, "weakMapData")) {
+      return undefined;
+    }
+    const data = toFiniteFunction(get(get(record, "slots"), "weakMapData"));
+    const fromData = toFiniteFunction(get(get(fromRecord, "slots"), "weakMapData"));
+    let fromIndex = 0;
+    for (let position = 0; position < data.domain.length; position++) {
+      const key = data.domain[position];
+      if (fromIndex < fromData.domain.length && fromData.domain[fromIndex] === key) {
+        if (fromData.range[fromIndex] !== data.range[position]) return undefined;
+        fromIndex++;
+      } else if (getWeakKeyNumber(key) !== undefined) return undefined;
+    }
+    return fromIndex === fromData.domain.length ? fromRecord : undefined;
+  };
   const rename = (
     node: number,
     number: number,
@@ -1420,6 +1680,20 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     const isInPlace = (node > 0 ? node : -node) === number;
     const slot = getSlot(node);
     const isEveryEdgeUnmoved = (flags & EDGES_UNMOVED) !== 0;
+    const keptWeakMap = page === undefined && node > 0 ? getKeptWeakMap(node) : undefined;
+    if (keptWeakMap !== undefined) {
+      const weakMapHash = getValueHash(keptWeakMap);
+      pushSlot(
+        slots,
+        keptWeakMap,
+        keptWeakMap,
+        undefined,
+        weakMapHash,
+        getFingerprintOf(keptWeakMap, weakMapHash),
+        isInPlace,
+      );
+      return;
+    }
     if (page !== undefined && page.records[slot] === undefined) {
       if (isEveryEdgeUnmoved) return keepSlot(node, page, slots, isInPlace);
       return makeLater(page.sources[slot], page.locations[slot], page.plans[slot], slots);
@@ -1458,7 +1732,19 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       previous.edges[0] === realm.objects && previous.edges[1] === realm.environments;
     for (let slot = 0; slot < count; slot++) {
       const number = first + slot + 1;
-      if (walk.nodes[number] === 0) continue;
+      if (walk.nodes[number] === 0) {
+        const kept = previous.records[slot];
+        if (
+          reused !== undefined &&
+          walk === objectWalk &&
+          kept !== undefined &&
+          hasSlotBit(previous.edges, WEAK_CLASS_BITS, slot) &&
+          !isWeakUnmoved(kept)
+        ) {
+          return false;
+        }
+        continue;
+      }
       if (!isRealmPage || (walk.flags[number] & IN_PLACE) === 0) return false;
       const record = previous.records[slot];
       if (
@@ -1476,11 +1762,23 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     size: number,
     renameRecord: (inner: Value) => FunctionValue,
     pagesBefore: Value[],
+    bound: number,
+    touched: Uint8Array,
   ) =>
     Array.from({ length: Math.ceil(size / PAGE_SIZE) }, (_value, page) => {
       const first = page * PAGE_SIZE;
       const count = Math.min(PAGE_SIZE, size - first);
       const previous = pagesBefore[page];
+      if (
+        reused !== undefined &&
+        first + count <= bound &&
+        touched[page] !== 1 &&
+        isCanonicalPage(previous) &&
+        previous.writtenSlots === undefined &&
+        previous.domain.length === count
+      ) {
+        return previous;
+      }
       const isPrevious =
         isIncremental &&
         isCanonicalPage(previous) &&
@@ -1496,7 +1794,8 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       const locations = new Array<number[] | undefined>(count);
       for (let slot = 0; slot < count; slot++) {
         const number = first + slot + 1;
-        const node = walk.nodes[number] === 0 ? number : walk.nodes[number];
+        const isWalked = walk.nodes[number] !== 0;
+        const node = isWalked ? walk.nodes[number] : walk === objectWalk ? number : -number;
         const nodePage = getPage(node);
         const flags = walk.flags[number];
         const edgeEnd = walk.ends[number];
@@ -1506,12 +1805,35 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
           pageScratch = grown;
         }
         pageScratch[EDGE_STARTS + slot] = pageAt;
-        for (let index = walk.starts[number]; index < edgeEnd; index++) {
-          pageScratch[pageAt++] = walk.renamed[index];
+        const fromPage =
+          reused === undefined || isWalked
+            ? undefined
+            : (walk === objectWalk ? reused.fromObjectPages : reused.fromEnvironmentPages)[page];
+        if (fromPage !== undefined && isCanonicalPage(fromPage)) {
+          const nodeSlot = getSlot(node);
+          const keptFirst = fromPage.edges[EDGE_STARTS + nodeSlot];
+          const keptEnd = fromPage.edges[EDGE_STARTS + nodeSlot + 1];
+          if (pageAt + keptEnd - keptFirst > pageScratch.length) {
+            const grown = new Int32Array(2 * (pageAt + keptEnd - keptFirst));
+            grown.set(pageScratch);
+            pageScratch = grown;
+          }
+          for (let index = keptFirst; index < keptEnd; index++) {
+            pageScratch[pageAt++] = fromPage.edges[index];
+          }
+          rename(node, number, EDGES_UNMOVED, fromPage, renameRecord, slots);
+        } else {
+          for (let index = walk.starts[number]; index < edgeEnd; index++) {
+            pageScratch[pageAt++] = walk.renamed[index];
+          }
+          if (!isWalked) keepSlot(node, nodePage, slots, true);
+          else rename(node, number, flags, nodePage, renameRecord, slots);
         }
-        if (walk.nodes[number] === 0) keepSlot(node, nodePage, slots, true);
-        else rename(node, number, flags, nodePage, renameRecord, slots);
-        locations[slot] = getLocated(node, (flags & BY_RECORD) !== 0, nodePage);
+        locations[slot] = getLocated(
+          node,
+          (flags & BY_RECORD) !== 0,
+          fromPage !== undefined && isCanonicalPage(fromPage) ? fromPage : nodePage,
+        );
         if (walk !== objectWalk) continue;
         if (nodePage === undefined) {
           const objectClass = getString(slots.sources[slot], "class");
@@ -1532,7 +1854,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       for (let slot = count; slot <= PAGE_SIZE; slot++) pageScratch[EDGE_STARTS + slot] = offset;
       if (walk === objectWalk) {
         for (let index = 0; index < weakMaps.length; index++) {
-          const slot = objectNumbers[weakMaps[index]] - 1 - first;
+          const slot = getObjectNumber(weakMaps[index]) - 1 - first;
           if (slot >= 0 && slot < count) setSlotBit(pageScratch, WEAK_MAP_BITS, slot);
         }
       }
@@ -1553,19 +1875,39 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
     });
   const objectSize = realm.objects + objectCount;
   const environmentSize = realm.environments + environmentCount;
-  const madeObjectPages = renameHeap(objectWalk, objectSize, renameObject, pages);
+  const touchedObjectPages = new Uint8Array(Math.ceil(objectSize / PAGE_SIZE));
+  const touchedEnvironmentPages = new Uint8Array(Math.ceil(environmentSize / PAGE_SIZE));
+  if (reused !== undefined) {
+    for (const node of reused.written) {
+      if (node > 0) touchedObjectPages[(node - 1) >> PAGE_BITS] = 1;
+      else touchedEnvironmentPages[(-node - 1) >> PAGE_BITS] = 1;
+    }
+    for (const number of log.weakNodes) {
+      if (!isWeakUnmoved(getObject(number))) touchedObjectPages[(number - 1) >> PAGE_BITS] = 1;
+    }
+  }
+  const madeObjectPages = renameHeap(
+    objectWalk,
+    objectSize,
+    renameObject,
+    pages,
+    objectBound,
+    touchedObjectPages,
+  );
   const madeEnvironmentPages = renameHeap(
     environmentWalk,
     environmentSize,
     renameEnvironmentRecord,
     environmentPages,
+    environmentBound,
+    touchedEnvironmentPages,
   );
   let isEveryModuleRefKept = true;
   for (let index = moduleRefsFirst; isEveryModuleRefKept && index < moduleRefsEnd; index++) {
     const target = roots[index];
     isEveryModuleRefKept = getNew(target) === (target > 0 ? target : -target);
   }
-  return except(state, {
+  const canonical = except(state, {
     objs: () => createHeap(objs, objectSize, madeObjectPages),
     envs: () => createHeap(envs, environmentSize, madeEnvironmentPages),
     envsHeld: () => environmentSize,
@@ -1604,7 +1946,7 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
       const elements = set.elements
         .filter((pair) => {
           const environment = Number(getList(pair)[0]);
-          return environment <= realm.environments || environmentNumbers[environment] !== 0;
+          return environment <= realm.environments || getEnvironmentNumber(environment) !== 0;
         })
         .map((pair) => {
           const innerElements = getList(pair);
@@ -1614,14 +1956,138 @@ const canonicalStateOf = (state: Value, initial: Value, isIncremental: boolean):
         ? set
         : createSet(elements);
     },
-    out: (inner) => toTuple(inner, []),
+    out: () => new CanonicalOut(toFiniteFunction(createTuple([])), log),
   });
+  log.state = canonical;
+  if (isIncremental) canonicalCounts[reused === undefined ? "full" : "reused"]++;
+  return canonical;
 };
 
-let isDifferential = false;
+const isSameBut = (left: Value, right: Value, slotField: string) => {
+  if (!isRecordValue(left) || !isRecordValue(right)) return false;
+  if (left.domain.length !== right.domain.length) return false;
+  for (let index = 0; index < left.domain.length; index++) {
+    if (left.domain[index] !== right.domain[index]) return false;
+    if (left.domain[index] !== "slots") {
+      if (!valuesEqual(left.range[index], right.range[index])) return false;
+      continue;
+    }
+    const leftSlots = left.range[index];
+    const rightSlots = right.range[index];
+    if (!isRecordValue(leftSlots) || !isRecordValue(rightSlots)) return false;
+    if (leftSlots.domain.length !== rightSlots.domain.length) return false;
+    for (let slotIndex = 0; slotIndex < leftSlots.domain.length; slotIndex++) {
+      if (leftSlots.domain[slotIndex] !== rightSlots.domain[slotIndex]) return false;
+      if (leftSlots.domain[slotIndex] === slotField) continue;
+      if (!valuesEqual(leftSlots.range[slotIndex], rightSlots.range[slotIndex])) return false;
+    }
+  }
+  return true;
+};
 
-export const setCanonicalDifferential = (isEnabled: boolean) => {
-  isDifferential = isEnabled;
+/** The model's CheckKept of a step from s to t, or undefined where the TLA+ definition decides. */
+export const isCheckKept = (before: Value, after: Value): boolean | undefined => {
+  if (!isRecordValue(before) || !isRecordValue(after)) return undefined;
+  if (before.domain.length !== after.domain.length) return false;
+  for (let index = 0; index < before.domain.length; index++) {
+    const field = before.domain[index];
+    if (after.domain[index] !== field) return false;
+    if (
+      field === "objs" ||
+      field === "envs" ||
+      field === "envsHeld" ||
+      field === "written" ||
+      field === "out"
+    )
+      continue;
+    if (!valuesEqual(before.range[index], after.range[index])) return false;
+  }
+  const mark = get(before, "writeMark");
+  const objectMark = getNumber(mark, "objects");
+  const isHeapKept = (
+    heap: string,
+    heapMark: number,
+    isRecordKept: (record: Value, kept: Value) => boolean,
+  ) => {
+    const beforeHeap = get(before, heap);
+    const afterHeap = get(after, heap);
+    if (getNumber(afterHeap, "size") < heapMark) return false;
+    const beforePages = getList(get(beforeHeap, "pages"));
+    const afterPages = getList(get(afterHeap, "pages"));
+    for (let position = 0; position * PAGE_SIZE < heapMark; position++) {
+      const beforePage = beforePages[position];
+      const afterPage = afterPages[position];
+      if (beforePage === afterPage) continue;
+      const count = Math.min(PAGE_SIZE, heapMark - position * PAGE_SIZE);
+      const isDerived =
+        isCanonicalPage(beforePage) &&
+        isCanonicalPage(afterPage) &&
+        afterPage.sources === beforePage.sources &&
+        beforePage.writtenSlots === undefined;
+      if (!isDerived && valuesEqual(beforePage, afterPage)) continue;
+      const beforeRecords = isCanonicalPage(beforePage) ? undefined : getList(beforePage);
+      const afterRecords = isCanonicalPage(afterPage) ? undefined : getList(afterPage);
+      for (let slot = 0; slot < count; slot++) {
+        if (isDerived && !isWrittenSlot(afterPage, slot)) continue;
+        const beforeRecord = isCanonicalPage(beforePage)
+          ? getPageRecord(beforePage, slot)
+          : beforeRecords?.[slot];
+        const afterRecord = isCanonicalPage(afterPage)
+          ? getPageRecord(afterPage, slot)
+          : afterRecords?.[slot];
+        if (beforeRecord === undefined || afterRecord === undefined) return false;
+        if (!isRecordKept(beforeRecord, afterRecord)) return false;
+      }
+    }
+    return true;
+  };
+  const isNewKey = (key: Value) =>
+    isRecordValue(key) && get(key, "type") === "object" && getNumber(key, "id") > objectMark;
+  const isWeakKept = (record: Value, kept: Value) => {
+    if (valuesEqual(record, kept)) return true;
+    const objectClass = get(record, "class");
+    if (objectClass === "weakMap") {
+      if (!isSameBut(record, kept, "weakMapData")) return false;
+      const data = toFiniteFunction(get(get(record, "slots"), "weakMapData"));
+      const keptData = toFiniteFunction(get(get(kept, "slots"), "weakMapData"));
+      let position = 0;
+      for (let keptIndex = 0; keptIndex < keptData.domain.length; keptIndex++) {
+        const key = keptData.domain[keptIndex];
+        if (position < data.domain.length && valuesEqual(data.domain[position], key)) {
+          if (!valuesEqual(data.range[position], keptData.range[keptIndex])) return false;
+          position++;
+        } else if (!isNewKey(key)) return false;
+      }
+      return position === data.domain.length;
+    }
+    if (objectClass === "weakSet") {
+      if (!isSameBut(record, kept, "weakSetData")) return false;
+      const data = get(get(record, "slots"), "weakSetData");
+      const keptData = get(get(kept, "slots"), "weakSetData");
+      return (
+        toFiniteSet(data).elements.every((key) => isElementOf(key, keptData)) &&
+        toFiniteSet(keptData).elements.every((key) => isElementOf(key, data) || isNewKey(key))
+      );
+    }
+    return false;
+  };
+  return (
+    isHeapKept("envs", getNumber(mark, "environments"), valuesEqual) &&
+    isHeapKept("objs", objectMark, isWeakKept)
+  );
+};
+
+export const noteFallback = (reason: string) => {
+  canonicalCounts.fallbacks.set(reason, (canonicalCounts.fallbacks.get(reason) ?? 0) + 1);
+  return undefined;
+};
+
+/** How many canonical forms of steps reused the walk of their start, and why the others didn't. */
+export const canonicalCounts = {
+  reused: 0,
+  full: 0,
+  fallbacks: new Map<string, number>(),
+  isDifferential: globalThis.process?.env?.TLA_TS_STEP_ENGINE === "differential",
 };
 
 const areSameIntegers = (left: Int32Array, right: Int32Array) =>
@@ -1654,7 +2120,13 @@ export const JS_TLA_CANONICAL_OPERATORS = [
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
     const canonical = canonicalStateOf(state, initial, true);
-    if (!isDifferential) return canonical;
+    if (!canonicalCounts.isDifferential) return canonical;
+    const total = canonicalCounts.reused + canonicalCounts.full;
+    if (total % 100 === 0) {
+      globalThis.process?.stderr?.write(
+        `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
+      );
+    }
     if (!areSameForms(canonical, canonicalStateOf(state, initial, false))) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",

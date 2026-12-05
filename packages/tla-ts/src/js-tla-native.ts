@@ -1,4 +1,7 @@
 import type { Expression } from "./ast";
+import { TlaEvaluationError } from "./errors";
+import { canonicalCounts, isCheckKept } from "./js-tla-canonical";
+import { createStepEngineOperators, IS_STEP_ENGINE_ON } from "./step-engine";
 import {
   evaluate,
   getLazyArgument,
@@ -273,11 +276,22 @@ const isStringCharacter = (code: number) =>
 export const createJsTlaProgramOperators = (callReplaced: CallReplaced): Builtin[] => {
   const define = createDefine(callReplaced);
   return [
+    ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced) : []),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
       const codes = [...text].map((character) => character.charCodeAt(0));
       return codes.every(isStringCharacter) ? createTuple(codes) : undefined;
+    }),
+    define("CheckKept", 2, (args, context) => {
+      const isKept = isCheckKept(args[0], args[1]);
+      if (isKept === undefined || !canonicalCounts.isDifferential) return isKept;
+      if (callReplaced("CheckKept", args, context) !== isKept) {
+        throw new TlaEvaluationError(
+          "CheckKept's native result differs from its TLA+ definition's",
+        );
+      }
+      return isKept;
     }),
     define("SetToSeq", 1, (args) => {
       const set = args[0];
