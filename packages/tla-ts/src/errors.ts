@@ -601,12 +601,26 @@ export class TlaStrippingError extends TlaTypeScriptError {
   }
 }
 
+export interface TypelessModule {
+  path: string;
+  manifest: string;
+}
+
 export class TlaLinkError extends TlaTypeScriptError {
   stderr: string;
-  constructor(message: string, stderr: string) {
+  typelessModules: readonly TypelessModule[];
+  constructor(message: string, stderr: string, typelessModules: readonly TypelessModule[]) {
     super(message);
     this.name = "TlaLinkError";
     this.stderr = stderr;
+    this.typelessModules = typelessModules;
+  }
+}
+
+export class TlaCommonJsLoadError extends TlaTypeScriptError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaCommonJsLoadError";
   }
 }
 

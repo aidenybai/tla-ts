@@ -13,6 +13,11 @@ import {
   runNodeOnJsx,
 } from "./typescript-cli-harness";
 
+const getWarnedExit = (result: ReturnType<typeof runNode>) =>
+  getExit(result).map((part) =>
+    typeof part === "string" ? part.replace(/^\(node:\d+\) /gm, "(node) ") : part,
+  );
+
 // Node's exit running tsc's output of a project's main.ts, and the CLI's checking main.ts.
 const runTscOutput = (directory: string) => {
   const project = ts.getParsedCommandLineOfConfigFile(
@@ -324,6 +329,14 @@ describe("the CLI with TypeScript files", () => {
         'import "./lib.cjs";\n',
         "./missing.cjs",
         "/missing.cjs",
+      ],
+      ["the entry, by a package's name,", "main.cjs", "", "absent", "absent/lib"],
+      [
+        "a module that the entry requires, by a package's name,",
+        "main.cjs",
+        'require("./lib.cjs");\n',
+        "absent",
+        "@scope/absent",
       ],
     ])(
       "throws Node's error where %s requires a file that isn't there",
@@ -854,10 +867,23 @@ describe("the CLI with TypeScript files", () => {
 
   it.each([
     ["main.js", { "package.json": '{ "type": "commonjs" }\n', "main.js": 'import "./dep.cjs";\n' }],
-    ["main.cjs", { "main.cjs": "export const v = 1;\n" }],
-    ["main.cts", { "main.cts": "const n: number = 1;\nexport { n };\n" }],
-    ["main.mjs", { "main.mjs": 'import "./dep.cjs";\n', "dep.cjs": "await 1;\n" }],
+    ["main.cjs", { "main.cjs": "const v = 1;\n\texport { v };\n" }],
+    ["main.cts", { "main.cts": "const n: number = 1;\nexport const m: number = n;\n" }],
+    ["main.cjs", { "main.cjs": "#!/usr/bin/env node\nconst v = `\n${1}`; export default v;\n" }],
+    ["main.cjs", { "main.cjs": "await 1;\n" }],
   ])(
+    "fails as Node does where it fails to load %s's ES module syntax as CommonJS",
+    (entry, files) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "dep.cjs"), "exports.v = 1;\n");
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const node = runNode(directory, entry);
+      expect(node.stderr).toMatch(/^\(node:\d+\) Warning: Failed to load the ES module: /);
+      expect(getWarnedExit(runCli(directory, [entry]))).toEqual(getWarnedExit(node));
+    },
+  );
+
+  it.each([["main.mjs", { "main.mjs": 'import "./dep.cjs";\n', "dep.cjs": "await 1;\n" }]])(
     "stops where Node warns that it failed to load %s's ES module syntax as CommonJS",
     (entry, files) => {
       const directory = copyFixtures("passing");
@@ -970,10 +996,72 @@ describe("the CLI with TypeScript files", () => {
     },
   );
 
-  it.each([
-    ["main.mjs", { "package.json": "{}\n", "main.mjs": 'import "./dep.js";\n' }],
-    ["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }],
-  ])(
+  describe.each([
+    [
+      "the entry's own package.json",
+      {
+        "package.json": "{}\n",
+        "main.js":
+          'import "./sub/near.js";\nimport { v } from "./dep.js";\nif (v !== 1) throw new Error("v");\n',
+        "sub/near.js": 'import "./far.js";\n',
+      },
+      ["sub/far.js", "dep.js"],
+    ],
+    [
+      "another package.json, once for it, where it loads its first module",
+      {
+        "main.mjs":
+          'import "./a.mjs";\nimport { v } from "./lib/dep.js";\nif (v !== 1) throw new Error("v");\n',
+        "a.mjs": 'import "./lib/first.js";\nimport "./other/far.js";\n',
+        "lib/package.json": "{}\n",
+        "lib/first.js": "export {};\n",
+        "other/package.json": "{}\n",
+      },
+      ["other/far.js", "lib/dep.js"],
+    ],
+  ])("links as Node does where a module of %s names no type", (_value, files, modules) => {
+    const getRun = (missing: string) => {
+      const directory = copyFixtures("passing");
+      const written = Object.entries(files).concat(
+        modules.flatMap((name) => (name === missing ? [] : [[name, "export const v = 1;\n"]])),
+      );
+      for (const [name, text] of written) {
+        mkdirSync(dirname(join(directory, name)), { recursive: true });
+        writeFileSync(join(directory, name), text);
+      }
+      const entry = Object.keys(files).find((name) => name.startsWith("main.")) ?? "";
+      return [getWarnedExit(runNode(directory, entry)), getWarnedExit(runCli(directory, [entry]))];
+    };
+
+    it.each(modules)("fails as Node does where %s isn't there", (missing) => {
+      const [node, cli] = getRun(missing);
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("runs as Node does where every module is there", () => {
+      const [node, cli] = getRun("");
+      expect(node[0]).toBe(0);
+      expect(node[1]).toMatch(/^\(node\) \[MODULE_TYPELESS_PACKAGE_JSON\] Warning: /);
+      expect(cli).toEqual(node);
+    });
+  });
+
+  it.each(["dep.js", "dep/"])(
+    "fails as Node does where an entry of no type imports %s, which isn't there",
+    (specifier) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), "{}\n");
+      mkdirSync(join(directory, "dep"));
+      writeFileSync(join(directory, "dep/index.js"), "export const v = 1;\n");
+      writeFileSync(join(directory, "main.js"), `import { v } from "./${specifier}";\n`);
+      const node = runNode(directory, "main.js");
+      expect(node.stderr).toMatch(/\nError \[ERR_(MODULE_NOT_FOUND|UNSUPPORTED_DIR_IMPORT)\]: /);
+      expect(getWarnedExit(runCli(directory, ["main.js"]))).toEqual(getWarnedExit(node));
+    },
+  );
+
+  it.each([["main.cjs", { "package.json": "{}\n", "main.cjs": 'import("./dep.js");\n' }]])(
     "stops where Node warns that the package.json of a module that %s imports names no type",
     (entry, files) => {
       const directory = copyFixtures("passing");
