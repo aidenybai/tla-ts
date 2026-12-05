@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { cpSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { build } from "vite-plus";
 import { describe, expect, it } from "vite-plus/test";
 import {
   copyFixtures,
@@ -364,6 +365,49 @@ describe("the CLI with TypeScript files", () => {
       const directory = write("main.cjs", source);
       expect(runNode(directory, "main.cjs").status).toBe(0);
       expect(getExit(runCli(directory, ["main.cjs"]))).toEqual([0, ""]);
+    });
+  });
+
+  describe("loads a specifier that a bundler project's tsconfig paths map, as Vite's build with those paths runs it", () => {
+    const getRun = (two: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(join(directory, "src/lib"), { recursive: true });
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "strict": true, "paths": { "@/*": ["./src/*"] } } }\n',
+        "src/lib/two.ts": "export const two: number = 2;\n",
+        "main.ts": `import { two } from "@/lib/two";\nif (two !== ${two}) {\n    throw new Error("two");\n}\n`,
+      };
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      return directory;
+    };
+
+    const runBuild = async (directory: string) => {
+      await build({
+        root: directory,
+        logLevel: "silent",
+        configFile: false,
+        resolve: { tsconfigPaths: true },
+        build: { ssr: "main.ts", outDir: "out" },
+      });
+      return runNode(directory, "out/main.js");
+    };
+
+    it("agrees with Node", async () => {
+      const directory = getRun("2");
+      expect(getExit(await runBuild(directory))).toEqual([0, ""]);
+      expect(getExit(runCli(directory, ["main.ts"]))).toEqual([0, ""]);
+    });
+
+    it("rejects another result", async () => {
+      const directory = getRun("3");
+      const node = await runBuild(directory);
+      const cli = runCli(directory, ["main.ts"]);
+      expect(node.status).toBe(1);
+      expect(node.stderr).toContain("Error: two");
+      expect(cli.status).toBe(1);
+      expect(cli.stderr).toContain("Error: two");
     });
   });
 
