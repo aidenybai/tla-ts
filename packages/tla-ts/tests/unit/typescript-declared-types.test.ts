@@ -43,6 +43,18 @@ export const made = (flag: boolean) => {
 };
 `;
 
+const KEYED = `interface Key<Shape> {
+  readonly Service: Shape;
+  readonly key: string;
+}
+
+const makeRecord = (key: string) => ({ key });
+const makeKey: <Shape>(key: string) => Key<Shape> = makeRecord as any;
+const Clock: Key<number> = makeKey<number>("clock");
+
+export const named = (flag: boolean) => (flag ? Clock.key : READ);
+`;
+
 const writeModel = (source: string) => {
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, "model.ts"), source);
@@ -132,6 +144,26 @@ describe("checking that declared types hold", () => {
     );
   });
 
+  it("finds no error where a value lacks a member that only its type mentions", () => {
+    const directory = writeModel(KEYED.replace("READ", '"none"'));
+    expect(runModel(directory, "[model.named(true), model.named(false)]")).toBe('["clock","none"]');
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.stdout).toContain("No error has been found");
+    expect(result.status).toBe(0);
+  });
+
+  it("stops where a value lacks a member of its declared type that the program reads", () => {
+    const directory = writeModel(KEYED.replace("READ", "String(Clock.Service)"));
+    expect(runModel(directory, "[model.named(true), model.named(false)]")).toBe(
+      '["clock","undefined"]',
+    );
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      `"Clock isn't Key<number>: Clock.Service is undefined, not number (model.ts:8:7)"`,
+    );
+  });
+
   it.each([
     [
       "an object that a typed binding builds in place",
@@ -170,7 +202,7 @@ export const counted = (flag: boolean) => make(flag ? 1 : 2).increment();
   it("names the path to the value inside a nested object that breaks its type", () => {
     const directory = writeModel(`interface Item { value: number; next: Item | undefined }
 const loop = (value: number): Item => ({ value, next: { value: String(value), next: undefined } as unknown as Item });
-export const looped = (flag: boolean) => loop(flag ? 1 : 2).value;
+export const looped = (flag: boolean) => loop(flag ? 1 : 2).next?.value;
 `);
     const result = runCli(directory, ["model.ts"]);
     expect(result.status).toBe(10);

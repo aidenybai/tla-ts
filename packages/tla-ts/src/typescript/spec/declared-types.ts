@@ -174,11 +174,39 @@ export interface EditedEntry {
   edits: readonly SourceEdit[];
 }
 
-export const createDeclaredTypes = (
-  getSourceFile: (path: string) => ts.SourceFile | undefined,
-  checker: ts.TypeChecker,
-  entry: EditedEntry,
-): DeclaredTypes => {
+export interface TypedProgram {
+  getSourceFile: (path: string) => ts.SourceFile | undefined;
+  getSourceFiles: () => readonly ts.SourceFile[];
+  checker: ts.TypeChecker;
+}
+
+const getReadNames = (sourceFiles: readonly ts.SourceFile[]) => {
+  const reads = new Map<string, ts.Node[]>();
+  const addRead = (name: string, node: ts.Node) => {
+    const known = reads.get(name);
+    if (known === undefined) reads.set(name, [node]);
+    else known.push(node);
+  };
+  const collect = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node)) addRead(node.name.text, node.name);
+    if (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression)) {
+      addRead(node.argumentExpression.text, node.argumentExpression);
+    }
+    if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent)) {
+      const key = node.propertyName ?? node.name;
+      if (ts.isIdentifier(key) || ts.isStringLiteral(key)) addRead(key.text, node);
+    }
+    ts.forEachChild(node, collect);
+  };
+  for (const sourceFile of sourceFiles) {
+    if (!sourceFile.isDeclarationFile) collect(sourceFile);
+  }
+  return reads;
+};
+
+export const createDeclaredTypes = (program: TypedProgram, entry: EditedEntry): DeclaredTypes => {
+  const checker = program.checker;
+  const getSourceFile = program.getSourceFile;
   const edits = entry.edits.toSorted((left, right) => left.start - right.start);
   const getSourcePosition = (path: string, position: number) => {
     if (path !== entry.path) return position;
@@ -190,6 +218,26 @@ export const createDeclaredTypes = (
       shift += edit.text.length - (edit.end - edit.start);
     }
     return position - shift;
+  };
+  let reads: Map<string, ts.Node[]> | undefined;
+  const readDeclarations = new Map<string, Set<ts.Declaration>>();
+  const getReadSymbol = (node: ts.Node, name: string) =>
+    ts.isBindingElement(node)
+      ? checker.getPropertyOfType(checker.getTypeAtLocation(node.parent), name)
+      : checker.getSymbolAtLocation(node);
+  const isRead = (property: ts.Symbol) => {
+    reads ??= getReadNames(program.getSourceFiles());
+    const nodes = reads.get(property.name) ?? [];
+    const declarations = property.declarations ?? [];
+    if (declarations.length === 0) return nodes.length > 0;
+    let read = readDeclarations.get(property.name);
+    if (read === undefined) {
+      read = new Set(
+        nodes.flatMap((node) => getReadSymbol(node, property.name)?.declarations ?? []),
+      );
+      readDeclarations.set(property.name, read);
+    }
+    return declarations.some((declaration) => read.has(declaration));
   };
   const descriptors: TypeDescriptor[] = [];
   const described = new Map<ts.Type, number>();
@@ -314,7 +362,7 @@ export const createDeclaredTypes = (
         ? []
         : checker.getPropertiesOfType(type).flatMap((property) => {
             const name = String(property.escapedName);
-            if (name.startsWith("__@") || name.startsWith("__#")) return [];
+            if (name.startsWith("__@") || name.startsWith("__#") || !isRead(property)) return [];
             const propertyType = getInner(checker.getTypeOfSymbol(property));
             return propertyType === 0
               ? []

@@ -2324,6 +2324,7 @@ export const frameModel = (
       : undefined,
     isAugmented: program.isAugmented,
     getSourceFile: program.getSourceFile,
+    getSourceFiles: program.getSourceFiles,
     checker,
     text,
     source: parseModule(text),

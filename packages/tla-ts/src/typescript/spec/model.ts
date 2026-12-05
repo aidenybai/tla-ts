@@ -2319,7 +2319,7 @@ export const planModel = (
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
-    declaredTypes: createDeclaredTypes(today.getSourceFile, today.checker, {
+    declaredTypes: createDeclaredTypes(today, {
       path: fileName,
       edits: [{ start: 0, end: 0, text: prefix }, ...edits],
     }),
