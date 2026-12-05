@@ -1064,6 +1064,13 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("compiles application, EXCEPT and @@ on functions of tuples and of more than 16 integers past a mask", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "KeyedFunctions"))).toEqual({
+      isTierDeclined: false,
+      counts: [11885, 3110, 20],
+    });
+  });
+
   it("compiles RECURSIVE operators that read only their parameters once, and the others where they're applied", async () => {
     expect(await checkOnTier(readFixture(FIXTURES, "SharedRecursions"))).toEqual({
       isTierDeclined: false,
