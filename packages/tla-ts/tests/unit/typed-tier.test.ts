@@ -1268,6 +1268,19 @@ describe("typed tier matches TLC", () => {
     ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
   });
 
+  it("streams the bound of an ASSUME that filters a power set too large to keep as a constant", async () => {
+    const result = await check({
+      source:
+        "---- MODULE AssumedFilter ----\nEXTENDS Naturals, FiniteSets\nK(k, S) == {s \\in SUBSET S : Cardinality(s) = k}\nASSUME \\E t \\in K(2, 1 .. 21) : t = {20, 21}\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+  });
+
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
     const results = await Promise.all(
       [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
