@@ -667,6 +667,10 @@ const getDispatch = (
   );
 };
 
+const isPassed = (object: ts.ObjectLiteralExpression) =>
+  (ts.isCallExpression(object.parent) || ts.isNewExpression(object.parent)) &&
+  (object.parent.arguments ?? []).some((argument) => argument === object);
+
 const getFunctionKey = (node: ts.Node) => {
   if (
     isExported(node) ||
@@ -678,7 +682,8 @@ const getFunctionKey = (node: ts.Node) => {
     ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)
       ? node.name
       : (ts.isFunctionExpression(node) || ts.isArrowFunction(node)) &&
-          (ts.isPropertyAssignment(node.parent) || ts.isVariableDeclaration(node.parent)) &&
+          ((ts.isPropertyAssignment(node.parent) && !isPassed(node.parent.parent)) ||
+            ts.isVariableDeclaration(node.parent)) &&
           node.parent.initializer === node
         ? node.parent.name
         : undefined;

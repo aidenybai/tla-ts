@@ -69,6 +69,7 @@ import {
 import { layOutProgramCode } from "./program-code";
 import { getPatchedUnits, isTlaString } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
+import { DOM_MODEL, DOM_MODULE } from "./react";
 import { NODE_IMPORT } from "./node-import";
 import {
   type FileWarning,
@@ -108,6 +109,7 @@ interface JsTlaSteps {
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
+  hasDomModel?: boolean;
 }
 
 const MOST_CODE_CHARACTERS = 55_000_000;
@@ -1084,7 +1086,7 @@ const loadFiles = (
   source: string,
   fileName: string,
   isModule: boolean,
-  host: Pick<JsTlaSteps, "isTest262Host" | "candidates">,
+  host: Pick<JsTlaSteps, "isTest262Host" | "candidates" | "hasDomModel">,
   names: ParsedNames,
   system: ProgramSystem,
   isPruned: boolean,
@@ -1181,20 +1183,24 @@ const loadFiles = (
     const text =
       builtin !== undefined
         ? builtin.text
-        : original !== undefined
-          ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
-          : getCompiledText(path, path === entry ? source : readFile(path), system);
+        : path === DOM_MODULE
+          ? DOM_MODEL
+          : original !== undefined
+            ? `export * from ${JSON.stringify(original)};\nexport { default } from ${JSON.stringify(original)};\nexport const __esModule = true;\n`
+            : getCompiledText(path, path === entry ? source : readFile(path), system);
     if (path.endsWith(".json")) return { path, text, kind: "json" as const };
     const kind =
       builtin !== undefined
         ? builtin.kind
-        : path !== entry
-          ? getKind(path, text)
-          : isScript
-            ? "script"
-            : system.fileExists(entry)
-              ? getKind(path, text)
-              : "module";
+        : path === DOM_MODULE
+          ? "module"
+          : path !== entry
+            ? getKind(path, text)
+            : isScript
+              ? "script"
+              : system.fileExists(entry)
+                ? getKind(path, text)
+                : "module";
     // Node reads a hashbang as a comment.
     const code = text.replace(/^#!.*/, (line) => " ".repeat(line.length));
     const isInnerModule = kind !== "script" && kind !== "commonjs";
@@ -1299,12 +1305,21 @@ const loadFiles = (
         (specifierEntry) => {
           const literal = requested.get(specifierEntry[0]);
           const builtin =
-            literal !== undefined &&
-            (ts.isCallExpression(literal.parent)
-              ? kind === "commonjs" && !isImportCall(literal.parent)
-              : kind === "module")
-              ? getBuiltinSpecifier(literal, system)
-              : undefined;
+            literal === undefined
+              ? undefined
+              : kind === "module" &&
+                  !ts.isCallExpression(literal.parent) &&
+                  literal.text === DOM_MODULE &&
+                  path === entry &&
+                  host.hasDomModel === true
+                ? DOM_MODULE
+                : (
+                      ts.isCallExpression(literal.parent)
+                        ? kind === "commonjs" && !isImportCall(literal.parent)
+                        : kind === "module"
+                    )
+                  ? getBuiltinSpecifier(literal, system)
+                  : undefined;
           if (builtin !== undefined) {
             if (!numbers.has(builtin)) numbers.set(builtin, numbers.size + 1);
             return [[specifierEntry[0], numbers.get(builtin) ?? 0] as const];

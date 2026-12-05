@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression } from "../../ast";
 import { parseConfig } from "../../config";
+import { parseModule } from "../../parser";
 import { TlaTypeScriptError } from "../../errors";
 import { printDefinition } from "../../printer";
 import {
@@ -18,6 +19,7 @@ import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { frameModel, type ExportCounts, type StateVariable, UNKNOWN_VALUES } from "./frame";
 import { foldNames } from "./library";
 import type { JsTlaRuntime } from "./prepare";
+import { DRIVER, DRIVER_CODE, DRIVER_IMPORT, getReactProject } from "./react";
 import { getModuleFormat } from "./resolve";
 import { getHostSystem } from "../system";
 
@@ -30,6 +32,8 @@ interface JsTlaModel extends JsTlaSpec {
 }
 
 const ENDLESS_STEPS = 20;
+
+const MOST_EVENTS = 10;
 
 interface JsTlaScript {
   isScript: true;
@@ -78,14 +82,35 @@ PathCall(s, path, isNew, args) ==
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
   NotExited(IF IsAbrupt(r) THEN r ELSE ModelSettle(r))
-\* A call of the function that name names, and the jobs and tasks it leaves, which may exit the
-\* process.
-ActionCall(s, name, args) ==
-  LET f == CalledValue(s, name) IN
-  IF IsAbrupt(f) THEN f ELSE
-  LET r == Call(f.s, Val(f), Undefined, args) IN
+\* A call of the function that name names, or, where helper names one of the module's bindings, a
+\* call of the function that it holds with that function and args, and the jobs and tasks it leaves,
+\* which may exit the process.
+HelperCall(s, name, helper, args) ==
+  LET f == CalledValue(s, name)
+      g == IF IsAbrupt(f) \/ helper = <<>> THEN f ELSE BindingValue(f.s, helper)
+  IN IF IsAbrupt(g) THEN g ELSE
+  LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
   IF IsAbrupt(r) THEN r ELSE ModelSettle(r)
+\* A call of the function that name names, or, where it names a React component, a render of it
+\* with the props args, as react-dom/server's renderToString renders it, or, where it names a React
+\* hook, a render of a component that calls it with args.
+ActionCall(s, name, args) ==
+  HelperCall(s, name, CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>, args)
 ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
+TimerStop == Assert(FALSE, "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after")
+\* A call of the driver's function that helper names with args, which stops where the call, or the
+\* jobs and tasks it leaves, start a timer, and the jobs and tasks it leaves.
+DriverCall(s, helper, args) ==
+  LET g == BindingValue(s, helper) IN IF IsAbrupt(g) THEN g ELSE
+  LET r == Call(g.s, Val(g), Undefined, args) IN
+  IF IsAbrupt(r) THEN r ELSE IF Val(r) = True THEN TimerStop ELSE
+  LET t == ModelSettle(r) IN
+  IF IsAbrupt(t) THEN t ELSE
+  LET c == ModelCall(t.s, N("${DRIVER.timed}"), <<>>) IN
+  IF IsAbrupt(c) THEN c ELSE IF Val(c) = True THEN TimerStop ELSE t
+\* A mount of the React component that name names with the props args, as react-dom/client mounts it.
+MountCall(s, name, args) ==
+  LET f == CalledValue(s, name) IN IF IsAbrupt(f) THEN f ELSE NotExited(DriverCall(f.s, N("${DRIVER.mount}"), <<Val(f)>> \o args))
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
@@ -534,6 +559,7 @@ interface ModelPlan {
   reads: string;
   isShareable: boolean;
   isAugmented: boolean;
+  hasDomModel: boolean;
   getSteps: (file: number) => string;
   extensions: readonly string[];
   assumptions: readonly string[];
@@ -593,7 +619,16 @@ export const planModel = (
       unnamed,
     );
   }
-  const today = frameModel(source, fileName, library, runtime.names, setBound, LOCAL_NAMES, system);
+  const today = frameModel(
+    source,
+    fileName,
+    library,
+    runtime.names,
+    setBound,
+    LOCAL_NAMES,
+    system,
+    getReactProject(file, fileName, isCommonJs, system),
+  );
   if (today.isScript) {
     return {
       isScript: true,
@@ -747,8 +782,10 @@ export const planModel = (
     exported.set(name, found);
   }
   const steps: string[] = [];
-  const appended: string[] = [];
-  const entries = new Set<string>();
+  const isMounting = today.components.size > 0;
+  const isDriven = isMounting || today.hooks.size > 0;
+  const appended = isDriven ? [DRIVER_CODE] : [];
+  const entries = new Set(isDriven ? Object.values(DRIVER) : []);
   let count = 0;
   const define = (prefix: string, innerText: (name: string) => string) => {
     count += 1;
@@ -1429,11 +1466,11 @@ export const planModel = (
       ? [{ name: conjunct.args[0].name, domain: conjunct.args[1] }]
       : [],
   );
-  const isStateless = module.variables.length === 0 && actions.length === 0;
+  const isStateless = module.variables.length === 0 && actions.length === 0 && !isMounting;
   const isAsync = /\b(?:async|Promise|then|setTimeout)\b/.test(text);
   const isRenamed = today.variables.some((stateVariable) => bindings.has(stateVariable.name));
   const lowered =
-    isAsync || isModule || isCommonJs || !isLowerable || isRenamed
+    isAsync || isModule || isCommonJs || !isLowerable || isRenamed || isDriven
       ? undefined
       : getLoweredBindings(file, new Set(choices.map((choice) => choice.name)));
   const starts = (lowered === undefined ? [] : file.statements).flatMap((statement, index) => {
@@ -1755,6 +1792,7 @@ export const planModel = (
     domainCounts.set(key, (domainCounts.get(key) ?? 0) + 1);
   }
   const convertingCalls = new Map<string, string>();
+  const callTables = new Map<string, string>();
   const defineCalls = (name: string, bounds: Bound[]) => {
     const defineTable = (domain: string, call: string) =>
       define(
@@ -1828,6 +1866,7 @@ export const planModel = (
         continue;
       }
       const calls = defineCalls(name, bounds);
+      callTables.set(name, calls);
       const faults = isStrict
         ? "t"
         : `{v \\in t : IsFault(${calls}[v].thrown[1], ${getDocumented(name)})}`;
@@ -1847,7 +1886,7 @@ export const planModel = (
       }
       defineAssumed(
         name,
-        isStateless
+        isStateless || today.components.has(name) || today.hooks.has(name)
           ? printed
           : `IF ${changed} THEN ChangedStop(${getBinding(name)}) ELSE ${printed}`,
       );
@@ -1979,6 +2018,60 @@ export const planModel = (
     "InitialSet == ApplyTo(InitialStates, InitialState)",
     `Init == ${variable} \\in InitialSet`,
   ];
+  const getFreeName = (base: string): string =>
+    definitions.has(base) || exported.has(base) || runtime.names.has(base)
+      ? getFreeName(`${base}_`)
+      : base;
+  const mounts = [...today.components].map((name) => {
+    const definition = definitions.get(name);
+    const bounds = getBounds(name, definition?.kind === "Operator" ? definition.body : undefined);
+    addCheckedFunction(name, bounds);
+    const shownName = bindings.get(name) ?? name;
+    const outcome = isStrict ? "CheckText" : "OutcomeText";
+    const mount = define(
+      "Mount",
+      (operatorName) =>
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN {StepEnd(r.s)}\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)})`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE {}\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN {} ELSE {}`,
+    );
+    const calls = callTables.get(name);
+    return bounds.length === 0
+      ? `(IF ${calls}[<<>>].thrown = <<>> THEN UNION {ApplyTo(${mount}, <<s>>) : s \\in InitialSet} ELSE {})`
+      : `UNION {ApplyTo(${mount}, <<s, v>>) : s \\in InitialSet, v \\in {x \\in DOMAIN ${calls} : ${calls}[x].thrown = <<>>}}`;
+  });
+  if (isMounting) {
+    const events = define(
+      "Events",
+      (operatorName) =>
+        `${operatorName}(m) == LET r == Completed(ModelCall(m, ${getUnits(DRIVER.events)}, <<>>)) IN Range(Shown(r.s, Val(r), 0))`,
+    );
+    const fire = define(
+      "Fire",
+      (operatorName) =>
+        `${operatorName}(a) ==\n  LET r == NotExited(DriverCall(StepStart(a[1]), ${getUnits(DRIVER.fire)}, <<Str(StringUnits(a[2])), Str(StringUnits(a[3])), Str(StringUnits(a[4]))>>)) IN\n  IF r.c.type = "throw" THEN ${isStrict ? "Assert(FALSE, ThrownText(r))" : "IF IsFault(r, {}) THEN Assert(FALSE, OutcomeText(r)) ELSE {}"}\n  ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {}`,
+    );
+    const targets = define(
+      "Targets",
+      (operatorName) =>
+        `${operatorName}(kind) == {x[2] : x \\in {y \\in ApplyTo(${events}, ${variable}) : y[1] = kind}}`,
+    );
+    const values = define(
+      "Values",
+      (operatorName) =>
+        `${operatorName}(target) == {x[3] : x \\in {y \\in ApplyTo(${events}, ${variable}) : y[1] = "change" /\\ y[2] = target}}`,
+    );
+    const fired = ["click", "change", "submit"].map((kind) => {
+      const name = getFreeName(kind);
+      steps.push(
+        `${name}(target${kind === "change" ? ", value" : ""}) == ${variable}' \\in ApplyTo(${fire}, <<${variable}, ${JSON.stringify(kind)}, target, ${kind === "change" ? "value" : '""'}>>)`,
+      );
+      return `\\E target \\in ${targets}(${JSON.stringify(kind)})${kind === "change" ? ` : \\E value \\in ${values}(target) : ${name}(target, value)` : ` : ${name}(target)`}`;
+    });
+    for (const definition of parseModule(
+      `---- MODULE Fired ----\n${fired.map((body, index) => `Fired${index} == ${body}`).join("\n")}\n====`,
+    ).definitions) {
+      if (definition.kind === "Operator") checkSteps.push(definition.body);
+    }
+  }
   steps.push(
     ...(isStateless
       ? [
@@ -1986,9 +2079,11 @@ export const planModel = (
           "ModuleRuns == ModelStartState.objs.size > 0",
           "ASSUME ModuleRuns",
         ]
-      : lowered === undefined
-        ? initialSteps
-        : [...loweredInitialSteps, ...initialSteps.slice(2)]),
+      : lowered !== undefined
+        ? [...loweredInitialSteps, ...initialSteps.slice(2)]
+        : isMounting
+          ? [...initialSteps.slice(0, -1), `Init == ${variable} \\in ${mounts.join(" \\cup ")}`]
+          : initialSteps),
   );
   if (next?.kind === "Operator" && rewrittenNext !== undefined) {
     steps.push(
@@ -2010,23 +2105,29 @@ export const planModel = (
   if (spec?.kind === "Operator") {
     steps.push(printText({ ...spec, body: rewriteGuards(spec.body) }));
   }
-  const shown = today.variables.map(
-    (innerVariable) => bindings.get(innerVariable.name) ?? innerVariable.name,
-  );
-  const isSpelled = shown.every((shownName) => /^\w*[A-Za-z]\w*$/.test(shownName));
+  const fields = [
+    ...(isMounting
+      ? [
+          { name: "event", value: "view[1]" },
+          { name: "dom", value: "view[2]" },
+        ]
+      : []),
+    ...today.variables.map((innerVariable) => {
+      const name = bindings.get(innerVariable.name) ?? innerVariable.name;
+      return { name, value: `ShownBinding(s, ${getUnits(name)})` };
+    }),
+  ];
+  const isSpelled = fields.every((field) => /^\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
-      `${name}(m) == LET s == ${getState("m")} IN ${
-        shown.length === 0
+      `${name}(m) == LET s == ${getState("m")}${isMounting ? `\n      r == Completed(ModelCall(s, ${getUnits(DRIVER.view)}, <<>>))\n      view == Shown(r.s, Val(r), 0)\n ` : ""} IN ${
+        fields.length === 0
           ? "[heap |-> s.objs.size]"
           : isSpelled
-            ? `[${shown.map((shownName) => `${shownName} |-> ShownBinding(s, ${getUnits(shownName)})`).join(", ")}]`
-            : shown
-                .map(
-                  (shownName) =>
-                    `(${JSON.stringify(shownName)} :> ShownBinding(s, ${getUnits(shownName)}))`,
-                )
+            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]`
+            : fields
+                .map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)
                 .join(" @@ ")
       }`,
   );
@@ -2084,6 +2185,12 @@ export const planModel = (
       : [`delete (globalThis as { ${INITIAL}?: unknown }).${INITIAL};`]),
     "",
   ].join("\n");
+  const endlessEvents = getFreeName("EndlessEvents");
+  if (isMounting) {
+    steps.push(
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events`)})`,
+    );
+  }
   if (today.endlessCount !== undefined) {
     steps.push(
       `EndlessCount == TLCGet("level") <= ${ENDLESS_STEPS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't check a model whose states never end: an action counts ${today.endlessCount} on at each step, and the check stopped after every state within ${ENDLESS_STEPS} steps`)})`,
@@ -2101,6 +2208,8 @@ export const planModel = (
         : isCommonJs
           ? `ModelContext(s) ==\n  LET f == Val(Get(s, Val(Get(s, s.required[1].module, Str(${getUnits("exports")}))), Str(${getUnits(commonJsExported)}))) IN\n  IF ~IsObject(f) \\/ O(s, f).class # "function" THEN Assert(FALSE, ${JSON.stringify(`tla-ts can't find the module's scope, where module.exports.${commonJsExported} holds no function of it`)})\n  ELSE ModuleContext(O(s, f).slots.env)`
           : "ModelContext(s) == ScriptContext(s)",
+      `RenderedComponents == {${[...today.components].map(getBinding).join(", ")}}`,
+      `RenderedHooks == {${[...today.hooks].map(getBinding).join(", ")}}`,
       MODEL_DEFINITIONS,
       `ModelLoad(s) == ${start}`,
       `ModelStart(s) ==\n  LET started == ModelLoad(s) IN\n  IF IsExiting(started) THEN Assert(FALSE, "tla-ts can't check a model that calls process.exit as it loads") ELSE started`,
@@ -2144,6 +2253,7 @@ export const planModel = (
       ...config.properties.map((name) => `PROPERTY ${name}`),
       ...config.constraints.map((name) => `CONSTRAINT ${name}`),
       ...(today.endlessCount === undefined ? [] : ["CONSTRAINT EndlessCount"]),
+      ...(isMounting ? [`CONSTRAINT ${endlessEvents}`] : []),
       ...symmetric.flatMap((values, set) =>
         values.map(
           (_value, index) =>
@@ -2151,7 +2261,9 @@ export const planModel = (
         ),
       ),
       ...(symmetric.length === 0 ? [] : ["SYMMETRY SymmetricPerms"]),
-      ...(config.checkDeadlock && actions.length > 0 ? [] : ["CHECK_DEADLOCK FALSE"]),
+      ...(config.checkDeadlock && actions.length > 0 && !isMounting
+        ? []
+        : ["CHECK_DEADLOCK FALSE"]),
       "ALIAS ModelAlias",
       "",
     ];
@@ -2192,12 +2304,17 @@ export const planModel = (
   };
   return {
     isScript: false,
-    code: isModule || isCommonJs ? augmented : `"use strict";\n${augmented}`,
+    code: isDriven
+      ? `${DRIVER_IMPORT}${augmented}`
+      : isModule || isCommonJs
+        ? augmented
+        : `"use strict";\n${augmented}`,
     isModule: isModule || isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
     isShareable: isModule && lowered === undefined && choose.length === 0 && appended.length === 0,
     isAugmented: today.isAugmented,
+    hasDomModel: isDriven,
     getSteps: (innerFile: number) =>
       getModelSteps(innerFile, "Completed(ApplyTo(RunProgram, s)).s"),
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
@@ -2254,6 +2371,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
+        hasDomModel: plan.hasDomModel,
       },
       system,
     ),
