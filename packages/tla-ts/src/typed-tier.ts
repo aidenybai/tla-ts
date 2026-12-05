@@ -1355,10 +1355,15 @@ const addConstant = (program: Program, plain: Plain) => {
 };
 
 // TLC streams a lazy set's duplicates, and binds a bound variable again to each.
-const hasStreamedDuplicates = (value: Value): boolean =>
-  typeof value === "object" && value.kind === "FilteredSet" && value.isCached !== true
-    ? hasStreamedDuplicates(value.base)
-    : getStreamedElements(value).length !== getElements(value).length;
+const hasStreamedDuplicates = (value: Value): boolean => {
+  if (typeof value === "object" && value.kind === "FilteredSet" && value.isCached !== true) {
+    return hasStreamedDuplicates(value.base);
+  }
+  if (typeof value === "object" && (value.kind === "Interval" || value.kind === "Subset")) {
+    return false;
+  }
+  return getStreamedElements(value).length !== getElements(value).length;
+};
 
 const getConstantType = (program: Program, value: Value) => {
   const type = getValueType(value, program.plains);

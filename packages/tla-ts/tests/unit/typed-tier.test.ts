@@ -1281,6 +1281,19 @@ describe("typed tier matches TLC", () => {
     ]);
   });
 
+  it("keeps a filter of a power set past -maxSetSize as a constant without listing the power set", async () => {
+    const result = await check({
+      source:
+        "---- MODULE FilteredSubsets ----\nEXTENDS Naturals, FiniteSets\nF == {s \\in SUBSET (1 .. 21) : Cardinality(s) = 2}\nASSUME Cardinality(F) = 210\nVARIABLE x\nInit == x = 0\nNext == UNCHANGED x\n====",
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
+      "success",
+      2,
+      1,
+    ]);
+  });
+
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
     const results = await Promise.all(
       [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
