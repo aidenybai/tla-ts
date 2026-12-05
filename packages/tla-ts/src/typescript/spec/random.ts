@@ -60,13 +60,13 @@ const DEFINITIONS = [
       wy == "host" \\notin DOMAIN y
   IN UnitsDiffer(LeadUnits(x), LeadUnits(y), wx, wy) \\/ UnitsDiffer(TrailUnits(x), TrailUnits(y), wx, wy)`,
   `RandomEqual(x, y) ==
-  CASE x = HostTime \\/ y = HostTime -> HostValueStop(<<x, y>>)
+  CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
     [] x.type # y.type -> FALSE
     [] x = y -> TRUE
     [] x.type = "string" /\\ RandomDistinct(x, y) -> FALSE
     [] OTHER -> ${EQUAL_STOP}`,
   `RandomLooseEqual(x, y) ==
-  CASE x = HostTime \\/ y = HostTime -> HostValueStop(<<x, y>>)
+  CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
     [] x.type = y.type -> RandomEqual(x, y)
     [] IsNullish(x) \\/ IsNullish(y) -> FALSE
     [] OTHER -> HostValueStop(<<x, y>>)`,
@@ -166,8 +166,8 @@ const PATCHES: { name: string; from: string; to: string }[] = [
   },
   {
     name: "RelationalRightThen",
-    from: `IF HostValueIn(<<lv, Val(r)>>) THEN`,
-    to: `IF HostValueIn(<<lv, Val(r)>>) /\\ ~(op = "in" /\\ IsRandomString(lv)) THEN`,
+    from: `IF HostValueIn(<<lv, Val(r)>>) /\\ ~ClockIn(<<lv, Val(r)>>) THEN`,
+    to: `IF HostValueIn(<<lv, Val(r)>>) /\\ ~ClockIn(<<lv, Val(r)>>) /\\ ~(op = "in" /\\ IsRandomString(lv)) THEN`,
   },
   {
     name: "IsStrictlyEqual",

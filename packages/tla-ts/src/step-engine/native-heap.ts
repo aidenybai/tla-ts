@@ -146,6 +146,13 @@ const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
 const getPageLength = (page: Value) =>
   isCanonicalPage(page) ? page.records.length : getList(page).length;
 
+const getNextPage = (index: number, tail: number, ids: number[], cursor: number) =>
+  index + 1 >= tail
+    ? index + 1
+    : cursor < ids.length
+      ? Math.min(tail, (ids[cursor] - 1) >> PAGE_BITS)
+      : tail;
+
 const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
 
@@ -962,8 +969,14 @@ export class NativeHeap {
     ids.sort((left, right) => left - right);
     const pageCount = (size + PAGE_SIZE - 1) >> PAGE_BITS;
     const out: Value[] = pages.slice(0, pageCount);
+    const tail = Math.min(size, baseSize) >> PAGE_BITS;
     let cursor = 0;
-    for (let index = 0; index < pageCount; index++) {
+    let isChanged = false;
+    for (
+      let index = getNextPage(-1, tail, ids, cursor);
+      index < pageCount;
+      index = getNextPage(index, tail, ids, cursor)
+    ) {
       const first = index << PAGE_BITS;
       const length = Math.min(PAGE_SIZE, size - first);
       let page: Value | undefined = index < pages.length ? pages[index] : undefined;
@@ -1002,11 +1015,12 @@ export class NativeHeap {
         else page = createTuple(getList(page).concat(appended));
       }
       if (page === undefined) throw new TlaStepEngineFallback("a page that wasn't made");
+      if (page !== pages[index]) isChanged = true;
       out[index] = page;
     }
-    const isSamePages =
-      out.length === pages.length && out.every((page, index) => page === pages[index]);
     const withSize = updateFunction(heap, ["size"], 0, () => size);
-    return isSamePages ? withSize : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
+    return out.length === pages.length && !isChanged
+      ? withSize
+      : updateFunction(withSize, ["pages"], 0, () => createTuple(out));
   }
 }

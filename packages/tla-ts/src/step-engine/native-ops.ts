@@ -1053,8 +1053,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     "result",
     (left: NativeValue, operator: Value, result: Result) => {
       if (result === ABRUPT) return ABRUPT;
-      if (operator === "===") return isStrictlyEqual(left, result);
-      if (operator === "!==") return !isStrictlyEqual(left, result);
+      if (operator === "===" && !isHostValue(left) && !isHostValue(result)) {
+        return isStrictlyEqual(left, result);
+      }
+      if (operator === "!==" && !isHostValue(left) && !isHostValue(result)) {
+        return !isStrictlyEqual(left, result);
+      }
       return crossing("EqualityRightThen", ["n", "raw", "result"], [left, operator, result]);
     },
   );
