@@ -4,8 +4,7 @@ import { enableCompileCache } from "node:module";
 import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { getErrorCode, getErrorExitCode, TlaHeapLimitError } from "./errors";
-import { listProcessKeys } from "./process-keys";
-import { CHECK_STACK_MB } from "./worker";
+import { CHECK_STACK_MB, listProcessKeys } from "./worker";
 
 const JAVA_TMPDIR_PROPERTY = "-Djava.io.tmpdir=";
 const javaTmpdir = process.argv

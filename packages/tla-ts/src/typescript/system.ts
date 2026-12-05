@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { listProcessKeys } from "../process-keys";
+import { listProcessKeys } from "../worker";
 import { joinPath } from "./common-js";
 
 interface DirectoryEntries {
