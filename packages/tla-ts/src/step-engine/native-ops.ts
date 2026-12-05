@@ -148,6 +148,10 @@ const COLLECTIONS = new Map([
 ]);
 
 const ARRAY_ITERATOR_NEXT = createTuple(["ArrayIterator", "next"]);
+const SYNC_LOOP = createRecord([
+  ["iterationKind", "iterate"],
+  ["iteratorKind", "sync"],
+]);
 const ARRAY_SPECIES = createTuple(["Array", "species"]);
 
 const isSimple = (value: NativeValue) =>
@@ -1713,6 +1717,23 @@ export const createNativePorts = (program: Program): NativePorts => {
         : value;
     },
   );
+  define(
+    "CompoundThen",
+    ["n", "n", "raw", "result"],
+    "result",
+    (reference: NativeValue, old: NativeValue, operator: Value, result: Result) => {
+      if (result === ABRUPT) return ABRUPT;
+      const value = applyBinary(old, operator, result);
+      if (value === NONE) {
+        return crossing(
+          "CompoundThen",
+          ["n", "n", "raw", "result"],
+          [reference, old, operator, result],
+        );
+      }
+      return putValue(reference, value) === ABRUPT ? ABRUPT : value;
+    },
+  );
   define("UnaryThen", ["raw", "result"], "result", (operator: Value, value: Result) => {
     if (value === ABRUPT) return ABRUPT;
     if (operator === "!") return !toBoolean(value);
@@ -2312,7 +2333,11 @@ export const createNativePorts = (program: Program): NativePorts => {
   ): Result | typeof NONE => {
     const first = args.length > 0 ? args[0] : undefined;
     const second = args.length > 1 ? args[1] : undefined;
-    if (method === "constructor") return construct(builtin, args, newTarget);
+    if (method === "constructor") {
+      return builtin === "Array"
+        ? constructArray(args, newTarget)
+        : construct(builtin, args, newTarget);
+    }
     if (builtin === "Symbol" && method === "for" && typeof first === "string") {
       return symbolFor(first);
     }
@@ -2372,6 +2397,18 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (builtin === "ArrayIterator" && method === "next") return arrayIteratorNext(thisValue);
     if (builtin === "Array" && method === "map") return mapArray(thisValue, first, second);
+    if (builtin === "Array" && method === "isArray") {
+      if (!(first instanceof NObj)) return false;
+      const objectClass = heap().getClass(first.id);
+      return objectClass === "proxy" ? NONE : objectClass === "array";
+    }
+    if (builtin === "Array" && (method === "reduce" || method === "reduceRight")) {
+      return reduceArray(method, thisValue, args);
+    }
+    if (builtin === "Array" && method === "sort") return sortArray(thisValue, first);
+    if (builtin === "Array" && method === "from") {
+      return arrayFrom(thisValue, first, second, args.length > 2 ? args[2] : undefined);
+    }
     if (builtin === "Array" && method === "slice") return sliceArray(thisValue, first, second);
     if (builtin === "Reflect" && method === "ownKeys" && first instanceof NObj) {
       const objectClass = heap().getClass(first.id);
@@ -2994,6 +3031,244 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     heap().putOwn(made.id, "length", dataDesc(count, true, false, false));
     return made;
+  };
+  const constructArray = (args: NativeValue[], newTarget: NativeValue): Result | typeof NONE => {
+    if (newTarget !== undefined && newTarget !== intrinsic("Array")) return NONE;
+    const first = args.length > 0 ? args[0] : undefined;
+    if (args.length !== 1 || typeof first !== "number") return createArrayFromList(args);
+    const length = first >>> 0;
+    if (length !== first) return NONE;
+    const made = createArrayFromList([]);
+    heap().putOwn(made.id, "length", dataDesc(length, true, false, false));
+    return made;
+  };
+  const reduceArray = (
+    method: string,
+    target: NativeValue,
+    args: NativeValue[],
+  ): Result | typeof NONE => {
+    const length = getOrdinaryLength(target);
+    const callback = args.length > 0 ? args[0] : undefined;
+    if (length === undefined || !isCallable(callback)) return NONE;
+    const object = toObject(target);
+    const step = method === "reduce" ? 1 : -1;
+    const bound = method === "reduce" ? length : -1;
+    let index = method === "reduce" ? 0 : length - 1;
+    let accumulator: Result = args.length > 1 ? args[1] : undefined;
+    if (args.length < 2) {
+      while (index !== bound && hasOrdinaryProperty(object, String(index)) !== true) {
+        index += step;
+      }
+      if (index === bound) return NONE;
+      accumulator = checkFetched(getV(object, String(index), target));
+      if (accumulator === ABRUPT) return ABRUPT;
+      index += step;
+    }
+    for (; index !== bound; index += step) {
+      const key = String(index);
+      if (hasOrdinaryProperty(object, key) !== true) continue;
+      const value = checkFetched(getV(object, key, target));
+      if (value === ABRUPT) return ABRUPT;
+      accumulator = callFunction(callback, undefined, [accumulator, value, index, target]);
+      if (accumulator === ABRUPT) return ABRUPT;
+    }
+    return accumulator;
+  };
+  const arrayFrom = (
+    constructor: NativeValue,
+    items: NativeValue,
+    mapper: NativeValue,
+    thisArg: NativeValue,
+  ): Result | typeof NONE => {
+    if (mapper !== undefined && !isCallable(mapper)) return NONE;
+    if (constructor !== intrinsic("Array") || !(items instanceof NObj)) return NONE;
+    const method = getChainData(items, iteratorSymbol);
+    if (!isCallable(method)) return NONE;
+    const made = createArrayFromList([]);
+    const iterator = callFunction(method, items, []);
+    if (iterator === ABRUPT) return ABRUPT;
+    if (!(iterator instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+    const next = get(iterator, "next");
+    if (next === ABRUPT) return ABRUPT;
+    const record = createRecord([
+      ["kind", "js"],
+      ["iterator", toTla(iterator)],
+      ["next", toTla(next)],
+      ["done", false],
+    ]);
+    const isArrayIteratorNext =
+      next instanceof NObj &&
+      heap().getClass(next.id) === "builtin" &&
+      valuesEqual(getFieldOf(heap().getSlots(next.id), "id"), ARRAY_ITERATOR_NEXT);
+    let index = 0;
+    for (; ; index++) {
+      let value: NativeValue;
+      if (isArrayIteratorNext) {
+        const resumed = arrayIteratorResume(iterator);
+        if (resumed === ABRUPT) return ABRUPT;
+        if (resumed === NONE) {
+          return crossing(
+            "ArrayFromIterator",
+            ["state", "n", "raw", "n", "n", "raw"],
+            [STATE, made, record, mapper, thisArg, getFieldOf(numberToTla(index), "value")],
+          );
+        }
+        if (resumed.isDone) break;
+        value = resumed.value;
+      } else {
+        const result = callFunction(next, iterator, []);
+        if (result === ABRUPT) return ABRUPT;
+        if (!(result instanceof NObj)) return crossing("ThrowTypeError", ["state"], [STATE]);
+        const done = get(result, "done");
+        if (done === ABRUPT) return ABRUPT;
+        if (toBoolean(done)) break;
+        const found = get(result, "value");
+        if (found === ABRUPT) return ABRUPT;
+        value = found;
+      }
+      const mapped = mapper === undefined ? value : callFunction(mapper, thisArg, [value, index]);
+      const written =
+        mapped === ABRUPT ? ABRUPT : createDataPropertyOrThrow(made, String(index), mapped);
+      if (written === ABRUPT) {
+        return crossing("ForInOfClose", ["raw", "raw", "result"], [SYNC_LOOP, record, ABRUPT]);
+      }
+    }
+    const length = heap().getOwn(made.id, "length");
+    if (length !== undefined && isData(length) && length.value === index && length.writable) {
+      return made;
+    }
+    const written = setV(made, "length", index, made);
+    if (written === ABRUPT) return ABRUPT;
+    return written === false
+      ? crossing("SetFailure", ["state", "n", "n"], [STATE, made, "length"])
+      : made;
+  };
+  const compareElements = (
+    left: NativeValue,
+    right: NativeValue,
+    comparator: NativeValue,
+  ): number | typeof ABRUPT => {
+    if (comparator !== undefined) {
+      const called = callFunction(comparator, undefined, [left, right]);
+      if (called === ABRUPT) return ABRUPT;
+      const order =
+        typeof called === "number" ? called : crossing("ToNumber", ["state", "n"], [STATE, called]);
+      if (order === ABRUPT) return ABRUPT;
+      const number = getNumber(order);
+      return Number.isNaN(number) ? 0 : number;
+    }
+    const leftText = toSortString(left);
+    if (leftText === ABRUPT) return ABRUPT;
+    const rightText = toSortString(right);
+    if (rightText === ABRUPT) return ABRUPT;
+    return leftText < rightText ? -1 : rightText < leftText ? 1 : 0;
+  };
+  const toSortString = (value: NativeValue): string | typeof ABRUPT => {
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      value === null
+    ) {
+      return String(value);
+    }
+    const text = crossing("ToStr", ["state", "n"], [STATE, value]);
+    return text === ABRUPT ? ABRUPT : getString(text);
+  };
+  const isSortedBefore = (
+    left: NativeValue,
+    right: NativeValue,
+    comparator: NativeValue,
+  ): boolean | typeof ABRUPT => {
+    const order = compareElements(left, right, comparator);
+    return order === ABRUPT ? ABRUPT : order < 0;
+  };
+  const insertionSort = (
+    values: NativeValue[],
+    comparator: NativeValue,
+    low: number,
+    start: number,
+    high: number,
+  ): typeof ABRUPT | undefined => {
+    for (let current = start; current < high; current++) {
+      const pivot = values[current];
+      let left = low;
+      let right = current;
+      while (left < right) {
+        const middle = left + Math.floor((right - left) / 2);
+        const isBefore = isSortedBefore(pivot, values[middle], comparator);
+        if (isBefore === ABRUPT) return ABRUPT;
+        if (isBefore) right = middle;
+        else left = middle + 1;
+      }
+      for (let index = current; index > left; index--) values[index] = values[index - 1];
+      values[left] = pivot;
+    }
+    return undefined;
+  };
+  const countRun = (values: NativeValue[], comparator: NativeValue): number | typeof ABRUPT => {
+    if (values.length === 1) return 1;
+    const isDescending = isSortedBefore(values[1], values[0], comparator);
+    if (isDescending === ABRUPT) return ABRUPT;
+    let end = 2;
+    for (; end < values.length; end++) {
+      const isBefore = isSortedBefore(values[end], values[end - 1], comparator);
+      if (isBefore === ABRUPT) return ABRUPT;
+      if (isBefore !== isDescending) break;
+    }
+    if (isDescending) {
+      for (let left = 0, right = end - 1; left < right; left++, right--) {
+        const swapped = values[left];
+        values[left] = values[right];
+        values[right] = swapped;
+      }
+    }
+    return end;
+  };
+  const sortArray = (target: NativeValue, comparator: NativeValue): Result | typeof NONE => {
+    if (comparator !== undefined && !isCallable(comparator)) return NONE;
+    const length = getOrdinaryLength(target);
+    if (length === undefined || length >= 64) return NONE;
+    const object = toObject(target);
+    const items: NativeValue[] = [];
+    for (let index = 0; index < length; index++) {
+      const key = String(index);
+      if (hasOrdinaryProperty(object, key) !== true) continue;
+      const value = checkFetched(getV(object, key, target));
+      if (value === ABRUPT) return ABRUPT;
+      items.push(value);
+    }
+    const sorted = items.filter((item) => item !== undefined);
+    if (sorted.length >= 8) {
+      const run = countRun(sorted, comparator);
+      if (run === ABRUPT || insertionSort(sorted, comparator, 0, run, sorted.length) === ABRUPT) {
+        return ABRUPT;
+      }
+    } else if (insertionSort(sorted, comparator, 0, 1, sorted.length) === ABRUPT) {
+      return ABRUPT;
+    }
+    for (let index = 0; index < items.length; index++) {
+      const key = String(index);
+      const written = setV(object, key, index < sorted.length ? sorted[index] : undefined, object);
+      if (written === ABRUPT) return ABRUPT;
+      if (written === false)
+        return crossing("SetFailure", ["state", "n", "n"], [STATE, object, key]);
+    }
+    for (let index = items.length; index < length; index++) {
+      if (heap().getOwn(object.id, String(index)) === undefined) continue;
+      return crossing(
+        "DeleteIndices",
+        ["state", "n", "raw", "raw", "raw"],
+        [
+          STATE,
+          object,
+          getFieldOf(numberToTla(index), "value"),
+          getFieldOf(numberToTla(length), "value"),
+          1,
+        ],
+      );
+    }
+    return object;
   };
   const constructByDefault = (
     func: NObj,
