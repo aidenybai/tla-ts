@@ -902,3 +902,31 @@ exports.step = function (n) {
     expect(native).toEqual(off);
   });
 });
+
+describe("finds a symbol-keyed property that the same run wrote", () => {
+  const source = `let count = 0;
+const iterate = (iterable: Iterable<number>) => {
+  let total = 0;
+  for (const item of iterable) total += item;
+  return total;
+};
+export const step = (n: 0 | 1) => {
+  const iterable = {
+    *[Symbol.iterator]() {
+      yield n;
+      yield 1;
+    },
+  };
+  count = (count + iterate(iterable)) % 3;
+  return count;
+};
+`;
+
+  it("agrees with JS.tla", async () => {
+    const native = await checkModel(source, "differential");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.crossings.some((entry) => entry[0] === "GetIteratorNamed@ESRuntime")).toBe(false);
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});

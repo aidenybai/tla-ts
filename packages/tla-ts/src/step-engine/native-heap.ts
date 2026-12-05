@@ -175,7 +175,6 @@ export class NativeHeap {
   callers: NFrame | Value = 0;
   isCallersRead = false;
   refs: NObj[] = [];
-  symbols: NSym[] = [];
 
   objectSource: (FunctionValue | undefined)[] = [];
   objectBase: (FunctionValue | undefined)[] = [];
@@ -306,8 +305,9 @@ export class NativeHeap {
   }
 
   getSymbol(id: number) {
-    this.symbols[id] ??= new NSym(id);
-    return this.symbols[id];
+    const symbols = registers.constants.symbols;
+    symbols[id] ??= new NSym(id);
+    return symbols[id];
   }
 
   getField(name: string): Value {

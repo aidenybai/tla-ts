@@ -3,6 +3,7 @@ import { TlaStepEngineFallback } from "../errors";
 import { createTuple, isModelValue, type Value } from "../values";
 import { createShape, type Shape } from "./heap";
 import type { NativeHeap } from "./native-heap";
+import type { NSym } from "./native-values";
 
 export const STATE: unique symbol = Symbol("state");
 
@@ -36,6 +37,7 @@ export interface Constants {
   makeMadeBy: Shape;
   makeArrayIterator: Shape;
   makeSlots: Shape;
+  symbols: NSym[];
 }
 
 export const createConstants = (environment: Environment, getValue: (name: string) => Value) => {
@@ -95,6 +97,7 @@ export const createConstants = (environment: Environment, getValue: (name: strin
       "initializerName",
       "sourceText",
     ]),
+    symbols: [],
   } satisfies Constants;
 };
 
