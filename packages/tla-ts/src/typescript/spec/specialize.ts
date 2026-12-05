@@ -84,6 +84,10 @@ interface LexicalDeclaration {
   fn: ts.FunctionDeclaration | undefined;
 }
 
+export type FileWarning =
+  | { kind: "typeless"; manifest: string; stop: Error }
+  | { kind: "commonjs"; stop: Error };
+
 export interface ProgramFile {
   sourceFile: ts.SourceFile;
   path: string;
@@ -97,8 +101,8 @@ export interface ProgramFile {
   facade?: number;
   // Whether the file has an early error, for which Node throws a SyntaxError where it loads it.
   isRejected?: boolean;
-  // A stop where Node prints a warning that names its process id as it loads the file.
-  warning?: Error;
+  // A warning that names Node's process id, which Node prints as it loads the file.
+  warning?: FileWarning;
   names?: readonly string[];
 }
 
