@@ -6,6 +6,87 @@ import { describe, expect, it } from "vite-plus/test";
 import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
 
 describe("the CLI with TypeScript files", () => {
+  describe.each([
+    ["a declaration", "export default function(value: 0 | 1) { BODY }"],
+    ["an arrow", "export default (value: 0 | 1) => { BODY };"],
+    ["a function expression", "export default (function(value: 0 | 1) { BODY });"],
+  ])("checks an anonymous default export written as %s", (_value, declaration) => {
+    it.each([1, 2])("agrees with Node for a throw on input %s", (thrown) => {
+      const directory = copyFixtures("passing");
+      const source = declaration.replace(
+        "BODY",
+        `if (value === ${thrown}) throw new Error("input"); return value + 1;`,
+      );
+      writeFileSync(join(directory, "model.ts"), source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); console.log(JSON.stringify([0, 1].map((value) => { try { return model.default(value); } catch (error) { return error.message; } })));`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(thrown === 1 ? '[1,"input"]' : "[1,2]");
+      const result = runCli(directory, ["-strictThrows", "model.ts"]);
+      expect(result.status).toBe(thrown === 1 ? 10 : 0);
+      expect(result.stdout).toContain(
+        thrown === 1 ? "default throws: input" : "No error has been found",
+      );
+      expect(result.stdout).not.toContain("can't check any export");
+    });
+  });
+
+  it.each([1, 2])(
+    "explores the states an anonymous default export changes, bounded by %s",
+    (most) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let count = 0;\nexport default function() { if (count < 2) count++; }\nexport const isBounded = () => count <= ${most};\n`,
+      );
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); model.default(); model.default(); console.log(model.isBounded());`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.status).toBe(0);
+      expect(node.stdout.trim()).toBe(String(most === 2));
+      const result = runCli(directory, ["model.ts"]);
+      expect(result.status).toBe(most === 2 ? 0 : 12);
+      expect(result.stdout).toContain(
+        most === 2 ? "3 distinct states found" : "isBounded is violated",
+      );
+      expect(runCli(directory, ["-checkDeadlock", "model.ts"]).status).toBe(most === 2 ? 11 : 12);
+    },
+  );
+
+  it("keeps an anonymous default function's name when its module imports itself", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.ts"),
+      'import call from "./model.ts";\nexport default function(value: 0 | 1) { if (call.name !== "default") throw new Error(call.name); return value; }\n',
+    );
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const model = await import(${JSON.stringify(pathToFileURL(join(directory, "model.ts")).href)}); model.default(0); model.default(1);`,
+      ],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(node.status).toBe(0);
+    const result = runCli(directory, ["-strictThrows", "model.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("No error has been found");
+  });
+
   describe("checks a model whose checks match a RegExp", () => {
     // Whether Node, renaming to "bb" after each check, finds isShort false.
     const isViolatedInNode = (directory: string) =>
@@ -103,7 +184,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("names the kind of each parameter that it can't list the values of", () => {
     const getModel = (check: string) =>
-      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): unknown;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = (value: PromiseLike<number>) => value !== null;\n`;
+      `class Box {\n  size = 1;\n}\ninterface Shape {\n  name: string;\n  area(): number;\n}\ninterface Store {\n  name: string;\n  load(key: object): object;\n}\nconst count = [1, 2].length;\nexport const isSmall = () => ${check};\nexport const identity = <T,>(value: T) => value;\nexport const apply = (transform: (value: number) => number) => transform(count);\nexport const measure = (shape: Shape) => shape.area();\nexport const fetch = (store: Store) => store.load({});\nexport const open = (box: Box) => box.size;\nexport const name = (store: Store | undefined) => store?.name;\nexport const echo = (value: unknown) => value;\nexport const loose = (value) => value;\nexport const either = (value: string | number) => value;\nexport const mixed = (value: bigint | number) => value;\nexport const settle = <T,>(thenable: PromiseLike<T>) => thenable;\n`;
 
     it("agrees with Node", () => {
       const directory = copyFixtures("passing");
@@ -117,7 +198,7 @@ describe("the CLI with TypeScript files", () => {
         "open: its parameter box is an instance of a class",
         "name: its parameter store is a union with an object with methods",
         "loose: its parameter value is any, as an untyped parameter is",
-        "settle: its parameter value is an object with methods",
+        "settle: its parameter thenable is an object with methods",
       ])
         expect(result.stdout).toContain(`tla-ts calls no ${note}, whose values tla-ts can't list`);
       expect(result.stdout).toContain("tla-ts calls identity with T := {0, 1, 2}\n");
@@ -252,7 +333,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("checks no export of a module whose exported functions it calls none of", () => {
     const getModule = (expected: number) =>
-      `export const apply = (f: (value: unknown) => number) => f(0);\nconst total = [1].length;\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
+      `export const apply = (f: (value: unknown) => value is number) => f(0);\nconst total = [1].length;\nif (total !== ${expected}) throw new RangeError("total " + total);\n`;
 
     it("exits with Node's code and stderr where the module throws", () => {
       const directory = copyFixtures("passing");
@@ -269,7 +350,7 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(directory, ["caught.ts"]);
       expect(getExit(result)).toEqual([75, ""]);
       expect(result.stdout).toContain(
-        "tla-ts calls no apply: its parameter f takes values it can't list: (value: unknown) => number isn't finite: a callback's table takes only primitives as its first argument",
+        "tla-ts calls no apply: its parameter f takes values it can't list: (value: unknown) => value is number isn't finite: a callback's table takes only primitives as its first argument",
       );
       expect(result.stdout).toContain(
         "tla-ts can't check any export of caught.ts: it calls no function that it exports, for the reasons above\nFinished in ",

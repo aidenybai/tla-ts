@@ -80,6 +80,8 @@ export const getNodeExit = (message: string) => {
   const text = quoted
     .slice(0, -1)
     .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+  const exited = /^the program exits with code (\d+)$/.exec(text);
+  if (exited !== null) return { code: Number(exited[1]), stderr: "" };
   if (text.startsWith(UNSETTLED_AWAIT_WARNING)) {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }

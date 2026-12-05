@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { check, type CheckOptions } from "../../src";
 import { checkFixture, FIXTURES, getModuleLoader } from "./check-harness";
-import { runCliWith } from "./cli-harness";
+import { createCliHarness } from "./cli-harness";
+
+const cli = createCliHarness();
 
 const readTlcDump = (name: string) => readFileSync(join(FIXTURES, "state-graph", name), "utf8");
 
@@ -238,7 +240,7 @@ describe("check dumps the state graph like TLC's -dump", () => {
   });
 });
 
-const runCli = (args: string[]) => runCliWith("counter", ["Counter.tla", "-fp", "0", ...args]);
+const runCli = (args: string[]) => cli.runCliWith("counter", ["Counter.tla", "-fp", "0", ...args]);
 
 const directories: string[] = [];
 
@@ -295,7 +297,7 @@ describe("the CLI takes TLC's -dump flag", () => {
 
   it("labels the successors in the dot file by what changes with -difftrace", () => {
     const directory = createDirectory();
-    runCliWith("state-graph", [
+    cli.runCliWith("state-graph", [
       "Changes.tla",
       "-fp",
       "0",
@@ -309,7 +311,7 @@ describe("the CLI takes TLC's -dump flag", () => {
 
   it("names the liveness graph after the dot file", () => {
     const directory = createDirectory();
-    runCliWith("state-graph", [
+    cli.runCliWith("state-graph", [
       "LeadsTo.tla",
       "-fp",
       "0",

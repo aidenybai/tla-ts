@@ -48,6 +48,29 @@ describe("the CLI with TypeScript files", () => {
     120_000,
   );
 
+  it("exits with the code of a script's process.exit, which runs no finally, as Node does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "exit.ts"),
+      'try {\n  process.exit(3);\n} finally {\n  throw new Error("finally");\n}\n',
+    );
+    const result = runCli(directory, ["exit.ts"]);
+    expect(getExit(result)).toEqual(getExit(runNode(directory, "exit.ts")));
+    expect(result.status).toBe(3);
+  });
+
+  it("passes a script that calls process.exit(0) in a job before a timer throws, as Node does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "exit.ts"),
+      'void (async () => {\n  await null;\n  process.exit(0);\n})();\nsetTimeout(() => {\n  throw new Error("late");\n}, 0);\n',
+    );
+    expect(runNode(directory, "exit.ts").status).toBe(0);
+    const result = runCli(directory, ["exit.ts"]);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+  });
+
   it("checks a TypeScript file without writing the TLA+ spec and config it compiles to", () => {
     const directory = copyFixtures("passing");
     const files = readdirSync(directory);
@@ -894,7 +917,7 @@ describe("the CLI with TypeScript files", () => {
 
   describe("counts a program's own throw in a step or a check of a model with state as no violation", () => {
     const getModel = (full: string) =>
-      `/** @noDeadlock */\nlet count = 0;\nexport const bump = (by: 0 | 1) => {\n  if (count >= 2) ${full};\n  count += by;\n};\nexport const read = (n: 0 | 1) => {\n  if (n === 1 && count === 2) throw new Error("read " + count);\n  return count;\n};\n`;
+      `export const stop = () => process.exit();\nlet count = 0;\nexport const bump = (by: 0 | 1) => {\n  if (count >= 2) ${full};\n  count += by;\n};\nexport const read = (n: 0 | 1) => {\n  if (n === 1 && count === 2) throw new Error("read " + count);\n  return count;\n};\n`;
     const runInNode = (directory: string) =>
       spawnSync(
         process.execPath,
@@ -974,6 +997,266 @@ describe("the CLI with TypeScript files", () => {
     });
   });
 
+  describe("constructs a value with the exports of a module that the checked file reaches only through another", () => {
+    const writeModules = (read: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "counter.ts"),
+        "export interface Counter {\n  readonly count: number;\n  next(): Counter;\n}\nexport const makeCounter = (count: 0 | 1): Counter => ({ count, next: () => makeCounter(1) });\n",
+      );
+      writeFileSync(
+        join(directory, "label.ts"),
+        'import { makeCounter } from "./counter.ts";\nexport const label = makeCounter(0).count === 0 ? "n" : "m";\n',
+      );
+      writeFileSync(
+        join(directory, "read.ts"),
+        `import type { Counter } from "./counter.ts";\nimport { label } from "./label.ts";\nexport const read = (counter: Counter) => \`\${label}\${${read}.next().count}\`;\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { makeCounter } from "./counter.ts";
+          import { read } from "./read.ts";
+          for (const count of [0, 1]) { try { console.log(read(makeCounter(count))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("counter");
+      expect(runInNode(directory)).toBe("n1\nn1\n");
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls read with Counter := import("./counter.ts").makeCounter(count)',
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules("(counter.count === 1 ? undefined : counter)!");
+      const fault = "TypeError: Cannot read properties of undefined (reading 'next')";
+      expect(runInNode(directory)).toBe(`n1\n${fault}\n`);
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("constructs a value with a call that leaves out an optional parameter whose values tla-ts can't list", () => {
+    const writeModules = (read: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        "export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1, made?: Date): Box => ({ size, read: () => (made === undefined ? size : 0) });\n",
+      );
+      writeFileSync(
+        join(directory, "measure.ts"),
+        `import { makeBox, type Box } from "./box.ts";\nexport const empty = makeBox(0);\nexport const measure = (box: Box) => ${read}[box.read()].toFixed();\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { makeBox } from "./box.ts";
+          import { measure } from "./measure.ts";
+          for (const size of [0, 1]) { try { console.log(measure(makeBox(size))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("[10, 20]");
+      expect(runInNode(directory)).toBe("10\n20\n");
+      const result = runCli(directory, ["measure.ts"]);
+      expect(result.stdout).toContain("tla-ts calls measure with Box := makeBox(size)");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules("[10]");
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      expect(runInNode(directory)).toBe(`10\n${fault}\n`);
+      const result = runCli(directory, ["measure.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("constructs an object with the constructors of a type that extends its type", () => {
+    const writeModules = (read: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "scope.ts"),
+        "export interface Scope {\n  readonly size: number;\n  add(): void;\n}\nexport interface Closeable extends Scope {\n  close(): void;\n}\nexport const makeCloseable = (size: 0 | 1): Closeable => ({ size, add: () => {}, close: () => {} });\n",
+      );
+      writeFileSync(
+        join(directory, "read.ts"),
+        `import { makeCloseable, type Scope } from "./scope.ts";\nexport const opened = makeCloseable(0).size;\nexport const read = (scope: Scope) => ${read}[scope.size].toFixed();\n`,
+      );
+      return directory;
+    };
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { makeCloseable } from "./scope.ts";
+          import { read } from "./read.ts";
+          for (const size of [0, 1]) { try { console.log(read(makeCloseable(size))); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = writeModules("[1, 2]");
+      expect(runInNode(directory)).toBe("1\n2\n");
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.stdout).toContain("tla-ts calls read with Scope := makeCloseable(size)");
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = writeModules("[1]");
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      expect(runInNode(directory)).toBe(`1\n${fault}\n`);
+      const result = runCli(directory, ["read.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("calls a callback of an object as a function that returns one value", () => {
+    const getModule = (values: string) =>
+      `export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1): Box => ({ size, read: () => size });\nexport const apply = (box: Box, f: (box: Box) => 0 | 1) => ${values}[f(box)].toFixed();\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { apply, makeBox } from "./box.ts";
+          for (const value of [0, 1]) { try { console.log(apply(makeBox(0), () => value)); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), getModule("[1, 2]"));
+      expect(runInNode(directory)).toBe("1\n2\n");
+      const result = runCli(directory, ["box.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls apply with Box := makeBox(size); callbacks whose first argument no table keys as constants",
+      );
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), getModule("[1]"));
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      expect(runInNode(directory)).toBe(`1\n${fault}\n`);
+      const result = runCli(directory, ["box.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("stops listing a type whose methods nest new instances of it without end", () => {
+    const chain =
+      "export interface Chain<A> {\n  readonly value: A;\n  then<B>(f: (chain: Chain<A>) => Chain<B>): Chain<B>;\n}\nexport const read = (chain: Chain<0 | 1>) => chain.value;\n";
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "chain.ts"), chain);
+      expect(runNode(directory, "chain.ts").status).toBe(0);
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.stdout).toContain(
+        "tla-ts calls no read: its parameter chain is an object with methods, whose values tla-ts can't list",
+      );
+      expect(result.status).toBe(75);
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "chain.ts"),
+        `${chain}export const first = (values: readonly (0 | 1)[]) => values[0].toFixed();\n`,
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'toFixed')";
+      const thrown = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { first } from "./chain.ts";
+          try { first([]); } catch (error) { console.log(error.constructor.name + ": " + error.message); }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+      expect(thrown).toBe(`${fault}\n`);
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("checks no deadlock of a module, whose exports can always be called again", () => {
+    const getModel = (read: string) =>
+      `const cache = new Map<string, number>();\nexport const measure = (text: "a" | "b") => {\n  const cached = cache.get(text);\n  if (cached !== undefined) return cached${read};\n  cache.set(text, text.length);\n  return text.length;\n};\n`;
+    const runInNode = (directory: string) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          `import { measure } from "./cache.ts";
+          for (const text of ["a", "b", "a", "b"]) { try { console.log(measure(text)); } catch (error) { console.log(error.constructor.name + ": " + error.message); } }`,
+        ],
+        { cwd: directory, encoding: "utf8" },
+      ).stdout;
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "cache.ts"), getModel(""));
+      expect(runInNode(directory)).toBe("1\n1\n1\n1\n");
+      const result = runCli(directory, ["cache.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("5 distinct states found");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      const checked = runCli(directory, ["-checkDeadlock", "cache.ts"]);
+      expect(checked.status).toBe(11);
+      expect(checked.stdout).toContain("Error: Deadlock reached.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "cache.ts"),
+        getModel(" + (undefined as unknown as { size: number }).size"),
+      );
+      const fault = "TypeError: Cannot read properties of undefined (reading 'size')";
+      expect(runInNode(directory)).toBe(`1\n1\n${fault}\n${fault}\n`);
+      const result = runCli(directory, ["cache.ts"]);
+      expect(result.status).not.toBe(0);
+      expect(result.stdout).toContain(`"${fault}"`);
+    });
+  });
+
   describe("checks state variables whose names TLA+ can't spell, as $ and _", () => {
     const getModel = (check: string) =>
       `let b = 0;\nlet $ = 0;\nlet _ = 10;\nexport const bump = () => {\n  if ($ >= 2) return;\n  $ += 1;\n  _ -= 1;\n};\nexport const isKept = () => ${check};\n`;
@@ -982,7 +1265,7 @@ describe("the CLI with TypeScript files", () => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, "names.ts"), getModel("$ + _ === 10 && b === 0"));
       expect(runNode(directory, "names.ts").status).toBe(0);
-      const result = runCli(directory, ["names.ts"]);
+      const result = runCli(directory, ["-checkDeadlock", "names.ts"]);
       expect(result.status).toBe(11);
       expect(result.stdout).toContain("Error: Deadlock reached.");
       expect(result.stdout).toContain("/\\ $ = 2\n/\\ b = 0\n/\\ _ = 8");

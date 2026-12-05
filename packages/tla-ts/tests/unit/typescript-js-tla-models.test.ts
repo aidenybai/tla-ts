@@ -1225,18 +1225,72 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
-  describe("checks an assumption that reads the state in the initial states only", () => {
+  describe("checks a function that reads no state as an invariant", () => {
+    const getSource = (limit: number) => `
+      const LIMIT = ${limit};
+      let count = 0;
+      export const step = () => {
+        count = 1 - count;
+      };
+      export const isPositive = () => LIMIT > 0;
+    `;
+
+    it("holds where the constants satisfy it", async () => {
+      expect(getCounts(await checkModel(getSource(1)))).toEqual(["success", 2, 3]);
+    });
+
+    it("fails in the initial state where they don't", async () => {
+      expect(getCounts(await checkModel(getSource(0)))).toEqual(["invariant-violation", 1, 1]);
+    });
+  });
+
+  describe("checks each chosen initial state with a throw at the top of the module", () => {
+    const getSource = (start: number) => `
+      let value!: 0 | 1;
+      if (value === ${start}) throw new Error("starts at ${start}");
+      export const step = () => {
+        value = 0;
+      };
+    `;
+
+    it("fails where a chosen initial state throws", async () => {
+      expect((await checkModel(getSource(1))).message).toContain('"starts at 1"');
+    });
+
+    it("finds Node's states where none does", async () => {
+      const explored = await exploreInNode(getSource(2), "spec.ts");
+      expect(explored.error).toBeUndefined();
+      expect(getCounts(await checkModel(getSource(2)))).toEqual([
+        explored.status,
+        explored.distinctStates,
+        explored.generatedStates,
+      ]);
+    });
+  });
+
+  it("asks to remove @always from a function without parameters, which an invariant checks", async () => {
+    const result = await checkModel(`
+      let count = 0;
+      export const step = () => {
+        count = 1 - count;
+      };
+      /** @always */
+      export const isBit = () => count <= 1;
+    `);
+    expect(result.message).toContain("Remove @always");
+  });
+
+  describe("checks the initial state with a throw at the top of the module", () => {
     const getSource = (length: number) => `
       interface Box {
         items: number[];
       }
       let state: Box = { items: [] };
+      if (state.items.length !== ${length}) throw new Error("not fresh");
       export const add = (value: 0 | 1) => {
         const list = state.items;
         if (list.length < 2) list.push(value);
       };
-      /** @assume */
-      export const isFresh = () => state.items.length === ${length};
     `;
 
     it("holds where the initial state satisfies it", async () => {
@@ -1244,7 +1298,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
 
     it("fails where the initial state doesn't", async () => {
-      expect(getCounts(await checkModel(getSource(1)))).toEqual(["invariant-violation", 1, 1]);
+      expect((await checkModel(getSource(1))).message).toContain('"not fresh"');
     });
   });
 
@@ -1347,9 +1401,55 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     });
   });
 
+  describe("keeps Intl's objects and the formats they bind in a model's state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-intl-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const getSource = (read: string) =>
+      `const formats = new Map<string, Intl.DateTimeFormat>();\nexport const format = (style: "short" | "long") => {\n  const known = formats.get(style) ?? new Intl.DateTimeFormat("en-US", { dateStyle: style, timeZone: "UTC" });\n  formats.set(style, known);\n  return ${read}.format(0);\n};\n`;
+    // What each call of a fresh import gives in Node, or the error it throws.
+    const getResults = async (read: string) => {
+      const path = join(directory, `format-${read.length}.ts`);
+      writeFileSync(path, getSource(read));
+      const module = await import(pathToFileURL(path).href);
+      return ["short", "long", "short"].map((style) => {
+        try {
+          return module.format(style);
+        } catch (error) {
+          return String(error);
+        }
+      });
+    };
+
+    it("agrees with Node", async () => {
+      expect(await getResults("known")).toEqual(["1/1/70", "January 1, 1970", "1/1/70"]);
+      expect(getCounts(await checkModel(getSource("known")))).toEqual(["success", 5, 11]);
+      expect(getCounts(await checkModel(getSource("known"), "spec.ts", "compared"))).toEqual([
+        "success",
+        5,
+        11,
+      ]);
+    });
+
+    it("rejects another result", async () => {
+      const read = "(formats.size > 1 ? undefined : known)!";
+      const fault = "TypeError: Cannot read properties of undefined (reading 'format')";
+      expect(await getResults(read)).toEqual(["1/1/70", fault, fault]);
+      const result = await checkModel(
+        getSource(read),
+        "spec.ts",
+        "compared",
+        undefined,
+        undefined,
+        false,
+      );
+      expect(result.status).not.toBe("success");
+      expect(result.message).toContain(fault);
+    });
+  });
+
   describe("drops what a step leaves behind and numbers the rest as the heap's graph does", () => {
     const getSource = (bound: number) => `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let items: number[] = [];
       let steps = 0;
       export const add = (item: 1 | 2) => {
@@ -1382,7 +1482,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("tells no array that a step emptied from one never filled", () => {
     const getSource = (pops: string) => `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let q: number[] = [];
       export const push = () => {
         if (q.length > 0) return;
@@ -1476,7 +1576,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
   });
 
   describe("lowers the values an initial state chooses without making them on the heap", () => {
-    const source = `
+    const symmetric = `
       type Key = "a" | "b";
       let slot!: { owner: Key | null; count: 0 | 1 };
       let pair!: [Key, boolean];
@@ -1488,6 +1588,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       };
       export const isPaired = () => pair.length === 2 && slot.count <= 1;
     `;
+    const source = `${symmetric}\nconst first: Key = "a";\n`;
 
     it("gives what lowering the converted objects gives, as TLC counts", async () => {
       const counts = ["deadlock", 864, 891];
@@ -1501,6 +1602,12 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         "(x) == IntV(1 - x)",
       ]);
       expect(result.message).toContain("the lowered converter differs");
+    });
+
+    it("keeps one of each two states that swap the keys, where no step names a key", async () => {
+      const counts = ["deadlock", 432, 891];
+      expect(getCounts(await checkModel(symmetric, "spec.ts", "lowered"))).toEqual(counts);
+      expect(getCounts(await checkModel(symmetric))).toEqual(counts);
     });
   });
 
@@ -1528,10 +1635,9 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("computes a model's initial states once, as a constant", () => {
     const source = `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let count!: 0 | 1 | 2;
-      /** @initially */
-      export const isSmall = () => count <= 1;
+      if (count > 1) process.exit();
       export const step = () => {
         if (count === 0) return;
         count -= 1;
@@ -1550,7 +1656,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
       expect(getCounts(result)).toEqual(["success", 2, 2]);
     });
 
-    it("keeps the initial states that hold each @initially check", async () => {
+    it("keeps the initial states where the module doesn't exit as it loads", async () => {
       const result = await checkModel(source, "spec.ts", "canonical", [
         "InitialHolds(m) ==\n  ",
         "InitialHolds(m) ==\n  TRUE \\/ ",
@@ -1950,7 +2056,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         mark = mark === "a" ? "b" : "a";
       };
 
-      /** @always */
       export const isBounded = () =>
         isDone({ mark: "b", limit: 2, turn: turn + 2, cells: [true] }) === (true as boolean) &&
         !isDone({ cells: cells.map((cell) => !cell), turn: 0, "mark": mark, limit: 1 });
@@ -2101,7 +2206,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         held.values().every((count) => count >= 0 && count <= 1) &&
         held.keys().find(() => true) === 1;
 
-      /** @always */
       export const isOrdered = () =>
         held.values().some(isLaterFull) === (held.get(2) === 1 || held.get(3) === 1) &&
         held.values().some(isFull) === [1, 2, 3].some((slot) => held.get(slot as Slot) === 1);
@@ -2203,7 +2307,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
     it("checks the other functions where a parameter's type has values it can't list", async () => {
       const result = await checkModel(`
         let count = 0;
-        export const run = (step: (value: unknown) => void) => { step(count); count++; };
+        export const run = (step: (value: unknown) => value is number) => { step(count); count++; };
         export const increment = () => { if (count < 2) count++; };
         export const isBounded = () => count <= 2;
       `);
@@ -2281,7 +2385,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
         (seen.size === 0 || !seen.isDisjointFrom(keys)) &&
         seen.symmetricDifference(keys).size + seen.size === 2;
 
-      /** @always */
       export const isShort = () => queue.length <= 2;
     `;
 
@@ -2339,7 +2442,7 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
     const fairness = (tag: string) => `
-      /** @noDeadlock */
+      export const stop = () => process.exit();
       let x: 0 | 1 = 0;
       let y: 0 | 1 = 0;
       ${tag}
@@ -2419,7 +2522,6 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
           (x) => r - 1 <= wt - x && wt <= x * r && hasSolution([x, ...seq], wt - x),
         );
       };
-      /** @assume */
       export const isSolvable = () => hasSolution([], w);
     `;
     it("gives what JS.tla gives in every call, as TLC does", async () => {
@@ -2543,13 +2645,12 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
   });
 
-  describe("checks an assumption of a lowered model in its lowered start state", () => {
+  describe("checks an invariant that reads no state in a lowered model's start state", () => {
     const getSource = (floor: number) => `
       let count = 0;
       export const step = () => {
         count = 1 - count;
       };
-      /** @assume */
       export const isLikeJavaScript = () =>
         Math.trunc(-7 / 2) === -3 && Math.floor(-7 / 2) === ${floor} && \`\${"a"}-\${1}\` === "a-1";
     `;
@@ -2559,7 +2660,7 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
 
     it("rejects another result", async () => {
-      expect((await checkModel(getSource(-3))).status).toBe("assumption-violation");
+      expect((await checkModel(getSource(-3))).status).toBe("invariant-violation");
     });
   });
 
@@ -2586,7 +2687,66 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
     });
   });
 
-  describe("checks the port of SimpleAllocator.tla under its symmetry as tla-ts checks the original", () => {
+  describe("checks a model up to the permutations of a type whose values no step tells apart", () => {
+    it("keeps the symmetry of the resources where the program names a client, as TLC does", async () => {
+      const source = `
+        type Client = "c1" | "c2";
+        type Resource = "r1" | "r2";
+        export const stop = () => process.exit();
+        let held: Resource | undefined = undefined;
+        let by: Client | undefined = undefined;
+        export const take = (client: Client, resource: Resource) => {
+          if (held !== undefined) return;
+          held = resource;
+          by = client === "c1" ? "c1" : client;
+        };
+      `;
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it.each([
+      ["names a value", '"a" | "b"', 'first !== "b"'],
+      ["reads a value's text", '"a" | "bb"', "first.length === 1"],
+      ["compares a value", '"a" | "c"', 'first > "b"'],
+      ["spreads a value", '"a" | "bb"', "[...first].length === 1"],
+      ["formats a value", '"a" | "bb"', "`${first}`.length === 1"],
+      ["calls a function on a value", '"a" | "b"', "Number.parseInt(first, 36) !== 11"],
+    ])(
+      "finds the violation where the program %s, which a symmetry would skip",
+      async (_value, type, condition) => {
+        const source = `
+          type Name = ${type};
+          export const stop = () => process.exit();
+          let first: Name | undefined = undefined;
+          export const pick = (name: Name) => {
+            if (first !== undefined) return;
+            first = name;
+          };
+          export const isFirst = () => first === undefined || ${condition};
+        `;
+        expect((await checkModel(source)).status).toBe("invariant-violation");
+      },
+    );
+
+    it("checks every state of a model with a temporal property, which TLC can't reduce", async () => {
+      const source = `
+        type Name = "a" | "b";
+        export const stop = () => process.exit();
+        let first: Name | undefined = undefined;
+        /** @fair */
+        export const pick = (name: Name) => {
+          if (first !== undefined) return;
+          first = name;
+        };
+        /** @eventually */
+        export const isPicked = () => first !== undefined;
+      `;
+      const result = await checkModel(source);
+      expect([result.status, result.distinct]).toEqual(["success", 3]);
+    });
+  });
+
+  describe("checks the port of SimpleAllocator.tla under the symmetry it finds, as tla-ts checks the original", () => {
     const directory = join(import.meta.dirname, "../fixtures/typescript/simple-allocator");
     const path = join(directory, "simple-allocator.ts");
     const source = readFileSync(path, "utf8");
@@ -2608,40 +2768,190 @@ ASSUME SetToSeq({<<1>>, <<>>, <<0, 1>>}) = PlainSetToSeq({<<1>>, <<>>, <<0, 1>>}
       const result = await checkModel(source.replace(" || !given.isDisjointFrom(taken)", ""), path);
       expect(result.message).toContain('"two clients hold a resource"');
     });
+  });
+
+  describe("ends the program where an action calls process.exit", () => {
+    const getSource = (finish: string) => `
+      let phase: "paying" | "paid" | "failed" = "paying";
+      export const pay = () => {
+        if (phase !== "paying") return;
+        phase = "paid";
+      };
+      export const decline = () => {
+        if (phase !== "paying") return;
+        phase = "failed";
+      };
+      export const finish = () => {
+        if (phase === "paying") return;
+        ${finish}
+      };
+    `;
+
+    it("checks a model that exits in every end state, as @terminating did", async () => {
+      expect(getCounts(await checkModel(getSource("process.exit();")))).toEqual(["success", 3, 5]);
+    });
+
+    it("reports a deadlock where no action exits", async () => {
+      const result = await checkModel(getSource(`if (phase === "paid") process.exit(0);`));
+      expect([...getCounts(result), result.trace]).toEqual([
+        "deadlock",
+        3,
+        4,
+        [{ phase: '"paying"' }, { phase: '"failed"' }],
+      ]);
+    });
+
+    it("runs neither the catch nor the finally of a try", async () => {
+      const source = getSource(`try {
+          process.exit(0);
+        } catch {
+          phase = "paying";
+        } finally {
+          phase = "paying";
+        }`);
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it("runs no code after an async function that exits", async () => {
+      const source = getSource(`void (async () => process.exit(0))();
+        phase = "paying";`);
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it("runs no job after the job that exits", async () => {
+      const source = getSource(`void (async () => {
+          await null;
+          process.exit(0);
+        })();
+        void Promise.resolve().then(() => {
+          phase = "paying";
+        });`);
+      expect(getCounts(await checkModel(source))).toEqual(["success", 3, 5]);
+    });
+
+    it("stops where an action exits with a code other than 0", async () => {
+      const result = await checkModel(getSource(`process.exit(phase === "paid" ? 0 : 1);`));
+      expect(result.message).toContain('"the program exits with code 1"');
+    });
+
+    it("stops where an action changes the state and then exits", async () => {
+      const result = await checkModel(getSource(`phase = "paying";\nprocess.exit(0);`));
+      expect(result.message).toContain(
+        '"tla-ts can\'t model an action that changes the state and then calls process.exit"',
+      );
+    });
+
+    it("stops where a check exits", async () => {
+      const result = await checkModel(`
+        let count = 0;
+        export const step = () => {
+          if (count < 2) count++;
+        };
+        export const isSmall = () => {
+          if (count === 2) process.exit(0);
+          return true;
+        };
+      `);
+      expect(result.message).toContain('"tla-ts can\'t check a function that calls process.exit"');
+    });
+
+    it("skips the starts where the module exits as it loads", async () => {
+      const result = await checkModel(`
+        export const stop = () => process.exit();
+        let count!: 0 | 1 | 2;
+        if (count === 2) process.exit();
+        let other = 0;
+        export const step = () => {
+          if (count === 0) return;
+          count -= 1;
+        };
+      `);
+      expect(getCounts(result)).toEqual(["success", 2, 3]);
+    });
+
+    it("exits where the module loads, before later bindings change the state", async () => {
+      const result = await checkModel(`
+        export const stop = () => process.exit();
+        let count = 0;
+        if (count === 1) process.exit();
+        let moved = (count = 1);
+        export const step = () => {
+          if (count === 1) return;
+          count = 1;
+        };
+      `);
+      expect(getCounts(result)).toEqual(["success", 1, 1]);
+    });
+
+    it("stops where the module exits through a function it hasn't declared yet", async () => {
+      const result = await checkModel(`
+        let count!: 0 | 1;
+        if (isLarge()) process.exit();
+        const isLarge = () => count === 1;
+        export const step = () => {
+          if (count === 1) count = 0;
+        };
+      `);
+      expect(result.message).toContain("\"Cannot access 'isLarge' before initialization\"");
+    });
+
+    it("stops where the module exits with a code other than 0 as it loads", async () => {
+      const result = await checkModel(`
+        let count!: 0 | 1;
+        if (count === 1) process.exit(1);
+        export const step = () => {
+          if (count === 1) count = 0;
+        };
+      `);
+      expect(result.message).toContain('"the program exits with code 1"');
+    });
+
+    it("asks to remove @noDeadlock", async () => {
+      const result = await checkModel(`/** @noDeadlock */\n${getSource("return;")}`);
+      expect(result.message).toContain(
+        "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
+      );
+    });
 
     it.each([
       [
-        "names a value",
-        "if (unsat[c].size",
-        'if (c === "c1" || unsat[c].size',
-        'names the value "c1"',
+        "actionConstraint",
+        "Remove @actionConstraint: return from the action without changing the state where the step can't happen",
       ],
-      [
-        "reads a value's text",
-        "if (unsat[c].size",
-        "if (c.length > 2 || unsat[c].size",
-        "reads a property",
-      ],
-      [
-        "iterates a Set",
-        "  taken = taken.union(given);",
-        "  for (const r of given) taken.add(r);",
-        "iterates",
-      ],
-      ["destructures a Set", "  taken = taken.union(given);", "  const [r] = given;", "iterates"],
-      [
-        "calls a function that reads text",
-        "if (unsat[c].size",
-        "if (Number(c) === 0 || unsat[c].size",
-        "calls a function",
-      ],
-    ])(
-      "stops where the program %s, which tells the values apart",
-      async (_value, from, target, reason) => {
-        const result = await checkModel(source.replace(from, target), path);
-        expect(result.status).toBe("stopped");
-        expect(result.message).toContain(`tla-ts can't check a symmetric model that ${reason}`);
-      },
-    );
+      ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
+      ["view", "Remove @view: tla-ts tells states apart by every variable"],
+    ])("asks to remove @%s", async (tag, message) => {
+      const result = await checkModel(
+        getSource("return;").replace(
+          "export const finish",
+          `/** @${tag} */\nexport const isPaying = () => phase === "paying";\nexport const finish`,
+        ),
+      );
+      expect(result.message).toContain(message);
+    });
+
+    it("asks to remove @initially", async () => {
+      const result = await checkModel(
+        getSource("return;").replace(
+          "export const finish",
+          '/** @initially */\nexport const isPaying = () => phase === "paying";\nexport const finish',
+        ),
+      );
+      expect(result.message).toContain(
+        "Remove @initially: call process.exit() at the top level where the model may not start",
+      );
+    });
+
+    it("asks to remove @terminating", async () => {
+      const result = await checkModel(
+        getSource("return;").replace(
+          "export const finish",
+          '/** @terminating */\nexport const isFinished = () => phase !== "paying";\nexport const finish',
+        ),
+      );
+      expect(result.message).toContain(
+        "Remove @terminating: call process.exit() in an action where the model may stop",
+      );
+    });
   });
 });

@@ -24,6 +24,7 @@ export default defineConfig({
       "parallel-worker": "./src/parallel-worker.ts",
       "prove-worker": "./src/prover/prove-worker.ts",
       "successor-worker": "./src/successor-worker.ts",
+      "typed-tier-worker": "./src/typed-tier-worker.ts",
     },
     format: ["esm", "cjs"],
     hash: false,

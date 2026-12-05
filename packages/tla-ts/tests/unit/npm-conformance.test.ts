@@ -12,7 +12,7 @@ describe("npm source file checking", () => {
   it("passes an explored model", async () => {
     fileSystem.writeFileSync(
       join(directory, "passing.ts"),
-      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count <= 2;\n/** @terminating */\nexport const isDone = () => count === 2;\n",
+      "let count = 0;\nexport const step = () => { if (count < 2) count++; };\nexport const isBounded = () => count <= 2;\nexport const finish = () => { if (count === 2) process.exit(); };\n",
     );
     const result = await checkNpmFile(directory, "passing.ts");
     expect(result.kind).toBe("pass");
@@ -55,6 +55,33 @@ describe("npm source file checking", () => {
     const result = await checkNpmFile(directory, "missing.ts");
     expect(result.kind).toBe("setup-failure");
     expect(result.note).toContain("ERR_MODULE_NOT_FOUND");
+  });
+
+  it.each([
+    ["missing-config-file", "./missing.json", "Cannot read file"],
+    ["missing-config-package", "tla-ts-missing-upstream-tsconfig", "not found"],
+  ])("records %s as a setup failure", async (name, specifier, diagnostic) => {
+    const project = join(directory, name);
+    fileSystem.mkdirSync(project);
+    fileSystem.writeFileSync(
+      join(project, "tsconfig.json"),
+      JSON.stringify({ extends: specifier }),
+    );
+    fileSystem.writeFileSync(join(project, "main.tsx"), "const value = 1;\n");
+    const result = await checkNpmFile(project, "main.tsx");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.note).toContain(diagnostic);
+    expect(result.note).toContain(specifier.replace("./", ""));
+  });
+
+  it("records an unsupported directory import as a setup failure", async () => {
+    const project = join(directory, "directory-import");
+    fileSystem.mkdirSync(project);
+    fileSystem.writeFileSync(join(project, "index.js"), "export const value = 1;\n");
+    fileSystem.writeFileSync(join(project, "main.mjs"), 'import "./";\n');
+    const result = await checkNpmFile(project, "main.mjs");
+    expect(result.kind).toBe("setup-failure");
+    expect(result.stderr).toContain("ERR_UNSUPPORTED_DIR_IMPORT");
   });
 
   it("reports an exported call that throws instead of dropping the input", async () => {

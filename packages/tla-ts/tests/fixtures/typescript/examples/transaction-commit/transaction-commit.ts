@@ -1,5 +1,4 @@
 // A port of TCommit.tla from tlaplus/Examples.
-/** @noDeadlock */
 type RM = "r1" | "r2" | "r3";
 type RMState = "working" | "prepared" | "committed" | "aborted";
 
@@ -33,3 +32,5 @@ export const typeOK = () =>
 
 export const isConsistent = () =>
   !(Object.values(rmState).includes("aborted") && Object.values(rmState).includes("committed"));
+
+export const stop = () => process.exit();

@@ -1197,9 +1197,9 @@ const compileRandomExists = (
       (set, index) => {
         const elements = getQuantifierElements(set, expression.bounds[index].set, version);
         const random = environment.runtime.getRandom();
-        return Array.isArray(elements)
-          ? getRandomSubset(elements.length, set, random, version)
-          : createRandomInterval(elements, random, version);
+        return !Array.isArray(elements) && elements.kind === "Interval"
+          ? createRandomInterval(elements, random, version)
+          : getRandomSubset(getElementCount(elements), set, random, version);
       },
     );
     forEachBoundElement(expression.bounds, orders, scope, (boundScope) => {

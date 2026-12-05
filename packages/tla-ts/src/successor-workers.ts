@@ -120,7 +120,7 @@ interface WorkerThreads {
   receiveMessageOnPort: typeof import("node:worker_threads").receiveMessageOnPort;
 }
 
-const getWorkerThreads = (): WorkerThreads | undefined =>
+export const getWorkerThreads = (): WorkerThreads | undefined =>
   globalThis.process?.getBuiltinModule?.("node:worker_threads");
 
 const getHeapLimitMb = () => {

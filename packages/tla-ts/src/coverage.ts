@@ -26,12 +26,14 @@ import { describeNode } from "./describe-expression";
 import { getJavaHashCode } from "./java-hash";
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import {
+  compareValues,
   createSetOperation,
   drainChargedSet,
   getCardinality,
   getChargedSet,
   getEnumeratedDomainSize,
   getDrawnSet,
+  getLazySubsetCount,
   getStreamedElements,
   getValueNode,
   isChargedMember,
@@ -45,6 +47,7 @@ import {
   someStreamedElement,
   type CostedSetValue,
   type IntervalValue,
+  type LazySubsets,
   type SetOperationValue,
   type SetValue,
   type SubsetValue,
@@ -1690,13 +1693,17 @@ const chargePrintedSize = (coverage: Coverage, set: Value) => {
 export const createChargedEnumerator = (
   coverage: Coverage,
   set: Value,
-  list: Value[] | IntervalValue,
+  list: Value[] | IntervalValue | LazySubsets,
   isNormalized: boolean,
 ) =>
   createEnumerator(
     coverage,
     set,
-    Array.isArray(list) ? list.length : list.high - list.low + 1,
+    Array.isArray(list)
+      ? list.length
+      : list.kind === "LazySubsets"
+        ? getLazySubsetCount(list)
+        : list.high - list.low + 1,
     isNormalized,
   );
 
@@ -1714,7 +1721,7 @@ const chargeBindings = (enumerators: ChargedEnumerator[]) => {
 interface ListedBound {
   kind: "Listed";
   value: Value;
-  elements: Value[] | IntervalValue;
+  elements: Value[] | IntervalValue | LazySubsets;
 }
 
 interface DrainedBound {
@@ -1729,7 +1736,7 @@ export const getChargedBound = (
   coverage: Coverage,
   value: Value,
   isNormalized: boolean,
-  getElements: () => Value[] | IntervalValue,
+  getElements: () => Value[] | IntervalValue | LazySubsets,
 ): ChargedBound => {
   const drained = isNormalized ? drainChargedSet(coverage, value, false) : undefined;
   return drained === undefined
@@ -1998,7 +2005,7 @@ const KIND_ORDER: CoverageKind[] = ["init", "next", "invariant", "constraint", "
 
 const compareRanges = (left: SourceRange | undefined, right: SourceRange | undefined) => {
   if (!left || !right) return left ? 1 : right ? -1 : 0;
-  if (left.module !== right.module) return left.module < right.module ? -1 : 1;
+  if (left.module !== right.module) return compareValues(left.module, right.module);
   return (
     left.start.line - right.start.line ||
     left.start.column - right.start.column ||

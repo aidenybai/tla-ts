@@ -274,6 +274,21 @@ const isBindingName = (node: ts.Identifier) => {
   );
 };
 
+export const isProcessExit = (node: ts.Node) => {
+  const call = ts.isExpressionStatement(node) ? node.expression : node;
+  return (
+    ts.isCallExpression(call) &&
+    ts.isPropertyAccessExpression(call.expression) &&
+    ts.isIdentifier(call.expression.expression) &&
+    call.expression.expression.text === "process" &&
+    call.expression.name.text === "exit" &&
+    (call.arguments.length === 0 ||
+      (call.arguments.length === 1 &&
+        ts.isNumericLiteral(call.arguments[0]) &&
+        call.arguments[0].text === "0"))
+  );
+};
+
 // Whether a file declares process, which process.env then doesn't read Node's.
 export const isProcessDeclared = (file: ts.SourceFile) => {
   const visit = (node: ts.Node): boolean =>

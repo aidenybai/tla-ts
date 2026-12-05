@@ -4797,7 +4797,16 @@ export const specialize = (
                 ],
                 ifThen(apply("IsAbrupt", ["b"]), "b", catchBlock("b.s", "cctx")),
               );
-      steps.push(letStep(["c", ifThen(apply("=", ["r.c.type", string("throw")]), handler, "r")]));
+      steps.push(
+        letStep([
+          "c",
+          ifThen(
+            apply("=", ["r.c.type", string("throw")]),
+            ifThen(apply("IsExiting", ["r.s"]), "r", handler),
+            "r",
+          ),
+        ]),
+      );
     } else steps.push(letStep(["c", "r"]));
     return defineCode(
       "Try",
@@ -4805,10 +4814,14 @@ export const specialize = (
         steps,
         node.finallyBlock === undefined
           ? apply("UpdateEmptyThen", ["Undefined", "c"])
-          : apply("TryFinallyThen", [
-              "c.c",
-              block(node.finallyBlock.statements, scope)("c.s", "ctx"),
-            ]),
+          : ifThen(
+              apply("IsExiting", ["c.s"]),
+              apply("UpdateEmptyThen", ["Undefined", "c"]),
+              apply("TryFinallyThen", [
+                "c.c",
+                block(node.finallyBlock.statements, scope)("c.s", "ctx"),
+              ]),
+            ),
       ),
     );
   };

@@ -107,6 +107,8 @@ interface JsTlaSteps {
   entries: readonly string[];
   reads?: string;
   isTest262Host?: boolean;
+  // Defines Node's process where a script reads it, as a model that runs as a script needs.
+  hasProcess?: boolean;
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
@@ -1587,8 +1589,23 @@ export const compileToJsTla = (
     program.words.has("Promise") ||
     program.words.has("then") ||
     program.identifiers.has("setTimeout");
+  const hostProperties = isModule
+    ? [
+        ...runtime.realm.moduleGlobals.filter((global) => program.words.has(global.name)),
+        ...runtime.realm.builtInProperties.filter(
+          (property) =>
+            program.words.has(property.key) ||
+            (property.owner === "Error" && property.key === "stackTraceLimit"),
+        ),
+      ].flatMap((property) => property.record ?? [])
+    : model.hasProcess !== true || !program.identifiers.has("process")
+      ? []
+      : runtime.realm.moduleGlobals.flatMap((global) =>
+          global.name === "process" && global.record !== undefined ? [global.record] : [],
+        );
   const isIncluded = (gate: JsTlaRuntime["gates"][number]) =>
-    ((isModule || files.length > 1) && MODULE_GROUPS.has(gate.group)) ||
+    ((isModule || files.length > 1 || hostProperties.length > 0) &&
+      MODULE_GROUPS.has(gate.group)) ||
     (isQueuing && gate.group === "86-promise.tla") ||
     (gate.group === "77-json.tla" && files.some((file) => file.kind === "json")) ||
     (isModule && gate.group === "84" && program.words.has("TextEncoder")) ||
@@ -1623,13 +1640,20 @@ export const compileToJsTla = (
           : isQueuing
             ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
             : "RunProgram(s) == Program(s)";
+  const hosted =
+    isModule || hostProperties.length === 0
+      ? run
+      : run.replace(
+          "RunProgram(s) ==",
+          "RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
+        );
   const runProgram =
     model.isTest262Host === true
       ? run.replace(
           "RunProgram(s) ==",
           "RunProgram(start) == LET host == DefineContextHost262(start) IN IF IsAbrupt(host) THEN host ELSE LET s == host.s IN",
         )
-      : run;
+      : `${hosted.replace(/^RunProgram\((\w+)\) == /, "RunProgram($1) == ProgramEnd(")})`;
   const intl = getHostIntl(
     files.map((file) => file.sourceFile),
     runtime.realm.getLocale === undefined ? new Set<string>() : program.words,
@@ -1638,17 +1662,7 @@ export const compileToJsTla = (
     {
       name: "HostProperties",
       arity: 0,
-      text: `HostProperties == <<${(isModule
-        ? [
-            ...runtime.realm.moduleGlobals.filter((global) => program.words.has(global.name)),
-            ...runtime.realm.builtInProperties.filter(
-              (property) =>
-                program.words.has(property.key) ||
-                (property.owner === "Error" && property.key === "stackTraceLimit"),
-            ),
-          ].flatMap((property) => property.record ?? [])
-        : []
-      ).join(", ")}>>`,
+      text: `HostProperties == <<${hostProperties.join(", ")}>>`,
     },
     {
       name: "HostTimeZone",

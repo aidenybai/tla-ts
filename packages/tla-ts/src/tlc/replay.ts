@@ -885,7 +885,7 @@ const visitAssignment = (
     if (isKept) return isKeptProduced;
   }
   if (generator && Array.isArray(elements)) {
-    const order = getRandomOrder(replay, set, elements);
+    const order = getRandomOrder(replay, set, elements.length);
     for (let position = 0; position < order.length; position++) {
       const isKeptProduced = proceed(replay, items, assign(partial, index, order[position]), node);
       if (generator.kept > 0) return isKeptProduced;
@@ -933,10 +933,10 @@ export const getEnabledFailure = (expression: Expression) => {
   return undefined;
 };
 
-const getRandomOrder = (replay: Replay, set: Value, elements: Value[]) => {
+const getRandomOrder = (replay: Replay, set: Value, count: number) => {
   const runtime = replay.environment.runtime;
-  const order = getRandomSubset(elements.length, set, runtime.getRandom(), runtime.version);
-  if (replay.coverage) chargeRandomOrder(replay.coverage, set, elements.length);
+  const order = getRandomSubset(count, set, runtime.getRandom(), runtime.version);
+  if (replay.coverage) chargeRandomOrder(replay.coverage, set, count);
   return order;
 };
 
@@ -1088,9 +1088,9 @@ const visitApplication = (
           mapBoundSets(expression.bounds, (set) => evaluate(set, context)),
         ).map((set, position) => {
           const elements = getQuantifierElements(set, expression.bounds[position].set, version);
-          return Array.isArray(elements)
-            ? getRandomOrder(replay, set, elements)
-            : createRandomInterval(elements, replay.environment.runtime.getRandom(), version);
+          return !Array.isArray(elements) && elements.kind === "Interval"
+            ? createRandomInterval(elements, replay.environment.runtime.getRandom(), version)
+            : getRandomOrder(replay, set, getElementCount(elements));
         });
         let isProduced = false;
         forEachBoundElement(expression.bounds, orders, context.scope, (bound) => {
@@ -1457,7 +1457,7 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
   actions: Action[],
   state: Value[],
   environment: Environment,
-  onState: (state: Value[], action: Action) => void,
+  onState: (state: Value[], action: Action, node: number) => void,
 ) => {
   if (actions.some((action) => LITERAL_KINDS.has(action.expression.kind))) return;
   const coverage = environment.coverage;
@@ -1466,7 +1466,8 @@ export const replaySuccessors = <Action extends ReplayAction & { node?: number }
     const node = action.node ?? -1;
     walkSuccessors(action, node, state, environment, (next) => successors.push(next));
     if (coverage && node !== -1) coverage.primary[node] += successors.length;
-    for (let index = 0; index < successors.length; index++) onState(successors[index], action);
+    for (let index = 0; index < successors.length; index++)
+      onState(successors[index], action, node);
   }
 };
 

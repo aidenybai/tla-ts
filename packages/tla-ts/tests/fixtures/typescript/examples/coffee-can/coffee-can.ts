@@ -5,12 +5,11 @@ type UpTo<N extends number, Counts extends number[] = []> = Counts["length"] ext
 
 const maxBeanCount = 100;
 
-let can: { black: UpTo<typeof maxBeanCount>; white: UpTo<typeof maxBeanCount> };
+let can!: { black: UpTo<typeof maxBeanCount>; white: UpTo<typeof maxBeanCount> };
 
 const beanCount = () => can.black + can.white;
 
-/** @initially */
-export const startsWithBeans = () => beanCount() >= 1 && beanCount() <= maxBeanCount;
+if (beanCount() < 1 || beanCount() > maxBeanCount) process.exit();
 
 /** @fair */
 export const pickSameColorWhite = () => {

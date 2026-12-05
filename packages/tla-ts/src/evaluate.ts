@@ -113,6 +113,7 @@ import {
   createSortedFunction,
   createSortedRecord,
   createNormalizedSet,
+  markSortedSet,
   createWrittenRecord,
   createTuple,
   drainChargedSet,
@@ -125,6 +126,8 @@ import {
   getFunctionDomain,
   getIntervalElements,
   getIntervalSize,
+  getLazySubsetAt,
+  getLazySubsetCount,
   getLazySubsets,
   getStreamedElements,
   getValueNode,
@@ -162,6 +165,7 @@ import {
   markStreamedSet,
   normalizeDeeply,
   setTrace,
+  someSubset,
   stopFirstAttempt,
 } from "./values";
 import type { RandomInterval } from "./tlc/random";
@@ -826,6 +830,7 @@ type BoundElements = ReturnType<typeof getQuantifierElements> | RandomInterval;
 const someElement = (elements: BoundElements, visit: (element: Value) => boolean) => {
   if (Array.isArray(elements)) return elements.some(visit);
   if (elements.kind === "RandomInterval") return elements.some(visit);
+  if (elements.kind === "LazySubsets") return someSubset(elements.base, visit, elements.costNode);
   for (let element = elements.low; element <= elements.high; element++) {
     if (visit(element)) return true;
   }
@@ -833,12 +838,21 @@ const someElement = (elements: BoundElements, visit: (element: Value) => boolean
 };
 
 export const getElementCount = (elements: ReturnType<typeof getQuantifierElements>) =>
-  Array.isArray(elements) ? elements.length : getIntervalSize(elements.low, elements.high);
+  Array.isArray(elements)
+    ? elements.length
+    : elements.kind === "LazySubsets"
+      ? getLazySubsetCount(elements)
+      : getIntervalSize(elements.low, elements.high);
 
 export const getElementAt = (
   elements: ReturnType<typeof getQuantifierElements>,
   position: number,
-): Value => (Array.isArray(elements) ? elements[position] : elements.low + position);
+): Value =>
+  Array.isArray(elements)
+    ? elements[position]
+    : elements.kind === "LazySubsets"
+      ? getLazySubsetAt(elements, position)
+      : elements.low + position;
 
 export const mapBoundSets = <Result>(
   bounds: Bound[],
@@ -4021,6 +4035,7 @@ const compileSetComprehension = (
       const base = set(context);
       if (!isReducibleSet(base)) return filterLazily(base, context, coverage?.current);
       const kept: Value[] = [];
+      markSortedSet(base);
       const elements = base.kind === "Interval" ? base : toFiniteSet(base).elements;
       const size = Array.isArray(elements) ? elements.length : elements.high - elements.low + 1;
       for (let position = 0; position < size; position++) {

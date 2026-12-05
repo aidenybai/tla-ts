@@ -16,6 +16,15 @@ const TEST_PREFIXES = [
   "packages/tla-ts/scripts/",
   "packages/conformance/tests/",
 ];
+const NPM_CORPUS_PATHS = new Set([
+  "packages/conformance/npm-repositories.json",
+  "packages/conformance/npm-notes.json",
+  "packages/conformance/scripts/npm-corpus.ts",
+  "packages/conformance/scripts/npm-conformance.ts",
+  "packages/conformance/scripts/npm-options.ts",
+  "packages/conformance/scripts/npm-report.ts",
+  "packages/conformance/scripts/fetch-npm.ts",
+]);
 const TLA_TS_HOST_PATHS = new Set([
   "packages/conformance/baselines/tla-ts.json",
   "packages/conformance/scripts/tla-ts-backend.ts",
@@ -88,7 +97,11 @@ const getEffects = (path: string): Effects => {
     return { isTesting: false, isConforming: false, isRecording: false };
   if (path === ".github/workflows/conformance-oracles.yml")
     return { isTesting: false, isConforming: false, isRecording: true };
-  if (TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) || RECORDING_SCRIPT.test(path))
+  if (
+    TEST_PREFIXES.some((prefix) => path.startsWith(prefix)) ||
+    NPM_CORPUS_PATHS.has(path) ||
+    RECORDING_SCRIPT.test(path)
+  )
     return { isTesting: true, isConforming: false, isRecording: false };
   if (TLA_TS_HOST_PATHS.has(path))
     return { isTesting: true, isConforming: true, isRecording: false };

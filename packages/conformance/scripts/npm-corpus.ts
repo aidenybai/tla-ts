@@ -87,16 +87,18 @@ export const fetchNpmRepository = async (repository: NpmRepository) => {
       cwd: repository.directory,
     });
   }
-  if (fileSystem.existsSync(join(repository.directory, ".git/index"))) {
-    const revision = await executeFile("git", ["rev-parse", "HEAD"], {
+  const revision = fileSystem.existsSync(join(repository.directory, ".git/index"))
+    ? await executeFile("git", ["rev-parse", "HEAD"], { cwd: repository.directory })
+    : undefined;
+  if (revision?.stdout.trim() !== repository.commit) {
+    await executeFile("git", ["fetch", "--quiet", "--depth", "1", "origin", repository.commit], {
       cwd: repository.directory,
     });
-    if (revision.stdout.trim() === repository.commit) return;
+    await executeFile("git", ["checkout", "--quiet", "--detach", repository.commit], {
+      cwd: repository.directory,
+    });
   }
-  await executeFile("git", ["fetch", "--quiet", "--depth", "1", "origin", repository.commit], {
-    cwd: repository.directory,
-  });
-  await executeFile("git", ["checkout", "--quiet", "--detach", repository.commit], {
+  await executeFile("git", ["submodule", "update", "--init", "--recursive", "--depth", "1"], {
     cwd: repository.directory,
   });
 };
@@ -109,19 +111,38 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
   });
   if (revision.stdout.trim() !== repository.commit)
     throw new TlaConfigError(`Wrong revision for ${repository.packages.join(", ")}`);
-  await executeFile("git", ["diff", "--quiet", "HEAD", "--"], { cwd: repository.directory });
-  const files = await executeFile("git", ["ls-files", "-z"], {
+  const submodules = await executeFile("git", ["submodule", "status", "--recursive"], {
+    cwd: repository.directory,
+  });
+  if (/^[-+U]/m.test(submodules.stdout))
+    throw new TlaConfigError(
+      `Missing or incorrect npm submodule revision. Run \`pnpm --filter @tla-ts/conformance fetch-npm\` first.\n${submodules.stdout.trim()}`,
+    );
+  await executeFile("git", ["diff", "--quiet", "--ignore-submodules=none", "HEAD", "--"], {
+    cwd: repository.directory,
+  });
+  const files = await executeFile("git", ["ls-files", "--recurse-submodules", "-z"], {
     cwd: repository.directory,
     maxBuffer: 64 * 1024 * 1024,
   });
   return files.stdout
     .split("\0")
-    .filter((path) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path) && !/\.d\.[cm]?ts$/.test(path))
+    .filter((path) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path))
     .sort();
 };
 
-export const checkNpmFile = (directory: string, file: string) =>
-  new Promise<FileResult>((resolve, reject) => {
+export const checkNpmFile = (directory: string, file: string) => {
+  if (/\.d\.[cm]?ts$/.test(file))
+    return Promise.resolve<FileResult>({
+      file,
+      kind: "incomplete",
+      exit: null,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      note: "The npm corpus does not verify TypeScript declaration contracts.",
+    });
+  return new Promise<FileResult>((resolve, reject) => {
     const child = spawn(
       process.execPath,
       [
@@ -152,7 +173,12 @@ export const checkNpmFile = (directory: string, file: string) =>
             ? "crash"
             : /tla-ts can't check any export|tla-ts checks \d+ of the \d+ functions/.test(text)
               ? "incomplete"
-              : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND)\b/.test(error)
+              : /\b(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|ERR_UNSUPPORTED_DIR_IMPORT)\b/.test(
+                    error,
+                  ) ||
+                  /^TlaTypeScriptError: (?:[^\n]+:\d+:\d+ )?(?:Cannot read file '.+'\.|File '.+' not found\.)$/m.test(
+                    error,
+                  )
                 ? "setup-failure"
                 : /tla-ts can't/.test(`${text}\n${error}`)
                   ? "unsupported"
@@ -170,3 +196,4 @@ export const checkNpmFile = (directory: string, file: string) =>
       });
     });
   });
+};

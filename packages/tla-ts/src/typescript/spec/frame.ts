@@ -15,9 +15,10 @@ import {
   isPlain,
   skipCasts,
 } from "../context";
+import { isProcessDeclared, isProcessExit } from "../common-js";
 import { createNames } from "../names";
 import { createProgram, type Library } from "../program";
-import type { ProgramSystem } from "../system";
+import { getHostSystem } from "../system";
 
 export interface StateVariable {
   name: string;
@@ -28,21 +29,28 @@ export interface ExportCounts {
   functions: number;
 }
 
+type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
+
 interface Declared {
   name: string;
-  declaration: ts.FunctionDeclaration | ts.VariableDeclaration;
-  identifier: ts.Identifier;
+  declaration: ts.FunctionDeclaration | ts.VariableDeclaration | ts.ExportAssignment;
+  identifier: BindingNode;
 }
 
 interface Exported {
   name: string;
   declaration: ts.Node;
-  identifier: ts.Identifier;
+  identifier: BindingNode;
   node: FunctionNode | ts.SignatureDeclaration;
   body: ts.ConciseBody;
   tags: Map<string, string>;
   signature?: { value: ts.Signature; note: string };
   label?: string;
+}
+
+export interface SymmetricType {
+  name: string;
+  values: string[];
 }
 
 interface Parameter {
@@ -58,10 +66,24 @@ interface Domain {
   isTagged?: boolean;
 }
 
+interface ReachedModule {
+  binding: string;
+  specifier: string;
+}
+
+const getBindingName = (node: BindingNode) => (ts.isIdentifier(node) ? node.text : "*default*");
+
 interface Constructor {
   path: readonly string[];
+  module?: ReachedModule;
   isNew: boolean;
-  parameters: { name: string; type: ts.Type; node: ts.TypeNode | undefined; isRest: boolean }[];
+  parameters: {
+    name: string;
+    type: ts.Type;
+    node: ts.TypeNode | undefined;
+    isRest: boolean;
+    isOptional: boolean;
+  }[];
   returned: ts.Type;
   typeParameters: readonly ts.Type[];
   runner: readonly string[] | undefined;
@@ -91,24 +113,34 @@ const TEMPORAL_TAGS = new Map([
   ["eventuallyAlways", (value: string) => `<>[](${value})`],
 ]);
 
-const PREDICATE_TAGS = new Map([
-  ["constraint", "CONSTRAINTS"],
-  ["actionConstraint", "ACTION_CONSTRAINTS"],
-  ["view", "VIEW"],
-  ["postcondition", "POSTCONDITIONS"],
-  ["assume", "ASSUME"],
-]);
+const PREDICATE_TAGS = new Map([["constraint", "CONSTRAINTS"]]);
 
 const VALUE_TAGS = new Set([
   ...TEMPORAL_TAGS.keys(),
   ...PREDICATE_TAGS.keys(),
-  "initially",
   "always",
   "leadsTo",
-  "terminating",
 ]);
 
-const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "symmetric", "noDeadlock"]);
+const REMOVED_TAGS = new Map([
+  [
+    "initially",
+    "Remove @initially: call process.exit() at the top level where the model may not start",
+  ],
+  ["terminating", "Remove @terminating: call process.exit() in an action where the model may stop"],
+  [
+    "noDeadlock",
+    "Remove @noDeadlock: export an action that only calls process.exit(), so the model may stop in any state",
+  ],
+  [
+    "actionConstraint",
+    "Remove @actionConstraint: return from the action without changing the state where the step can't happen",
+  ],
+  ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
+  ["view", "Remove @view: tla-ts tells states apart by every variable"],
+]);
+
+const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair"]);
 
 const MUTATING_METHODS = new Set([
   "push",
@@ -133,6 +165,8 @@ const MAX_ARRAY_LENGTH = 3;
 const MOST_CONSTRUCTED_DEPTH = 2;
 
 const MOST_PATH_LENGTH = 3;
+
+const MOST_NESTED_TYPES = 24;
 
 export const UNKNOWN_VALUES = [
   { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
@@ -214,6 +248,8 @@ const getTags = (node: ts.Node) =>
   new Map(
     ts.getJSDocTags(node).flatMap((tag): [string, string][] => {
       const name = tag.tagName.text;
+      const removal = REMOVED_TAGS.get(name);
+      if (removal !== undefined) throw new TlaTypeScriptError(removal, tag);
       if (!KNOWN_TAGS.has(name)) {
         if ([...KNOWN_TAGS].some((known) => isOneTypoApart(name, known))) {
           throw new TlaTypeScriptError(`Unknown tag: @${name}`, tag);
@@ -335,52 +371,14 @@ const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "message" 
 const isObjectType = (type: ts.Type): type is ts.ObjectType =>
   (type.flags & ts.TypeFlags.Object) !== 0;
 
+const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
+  isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
+
 const isTypeReference = (type: ts.Type): type is ts.TypeReference =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Reference) !== 0;
 
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
-
-const getRecursionIdentity = (type: ts.Type): object => {
-  if (
-    isObjectType(type) &&
-    (type.objectFlags & (ts.ObjectFlags.ObjectLiteral | ts.ObjectFlags.ArrayLiteral)) === 0
-  ) {
-    if (isTypeReference(type) && type.node !== undefined) return type.node;
-    if (
-      type.symbol !== undefined &&
-      !(type.objectFlags & ts.ObjectFlags.Anonymous && type.symbol.flags & ts.SymbolFlags.Class)
-    ) {
-      return type.symbol;
-    }
-    if (isTypeReference(type) && isTupleTarget(type.target)) return type.target;
-  }
-  return type.flags & ts.TypeFlags.TypeParameter ? type.symbol : type;
-};
-
-const hasMatchingRecursionIdentity = (type: ts.Type, identity: object): boolean =>
-  type.isIntersection()
-    ? type.types.some((member) => hasMatchingRecursionIdentity(member, identity))
-    : getRecursionIdentity(type) === identity;
-
-const getTypeId = (type: ts.Type) => ("id" in type && typeof type.id === "number" ? type.id : 0);
-
-const isDeeplyNestedType = (type: ts.Type, stack: readonly ts.Type[]): boolean => {
-  if (stack.length < 3) return false;
-  if (type.isIntersection()) return type.types.some((member) => isDeeplyNestedType(member, stack));
-  const identity = getRecursionIdentity(type);
-  let count = 0;
-  let lastTypeId = 0;
-  for (const outer of stack) {
-    if (!hasMatchingRecursionIdentity(outer, identity)) continue;
-    if (getTypeId(outer) >= lastTypeId) {
-      count++;
-      if (count >= 3) return true;
-    }
-    lastTypeId = getTypeId(outer);
-  }
-  return false;
-};
 
 interface NodePrinter {
   printNode(hint: ts.EmitHint, node: ts.Node, sourceFile: ts.SourceFile | undefined): string;
@@ -419,7 +417,7 @@ export const frameModel = (
   // The most values that TLC puts in a set, as its -maxSetSize sets it.
   setBound = getSetBound(),
   localNames: ReadonlySet<string> = new Set(),
-  system?: ProgramSystem,
+  system = getHostSystem(),
 ) => {
   const program = createProgram(source, fileName.replaceAll("\\", "/"), library, system);
   const sourceFile = program.sourceFile;
@@ -449,13 +447,23 @@ export const frameModel = (
   const tags = new Map<ts.Node, Map<string, string>>(
     sourceFile.statements.map((statement) => [statement, getTags(statement)]),
   );
-  const symmetric = getSymmetricSets(sourceFile, tags, checker);
+  const symmetric = getSymmetricTypes(sourceFile, checker);
   const declarations = sourceFile.statements.flatMap((statement): Declared[] => {
     if (ts.isFunctionDeclaration(statement) && statement.body !== undefined) {
-      if (statement.name === undefined) {
-        throw new TlaTypeScriptError("Name this function", statement);
-      }
-      return [{ name: statement.name.text, declaration: statement, identifier: statement.name }];
+      return [
+        {
+          name: statement.name?.text ?? "default",
+          declaration: statement,
+          identifier: statement.name ?? statement,
+        },
+      ];
+    }
+    if (
+      ts.isExportAssignment(statement) &&
+      statement.isExportEquals !== true &&
+      getFunction(statement)?.body !== undefined
+    ) {
+      return [{ name: "default", declaration: statement, identifier: statement }];
     }
     if (
       !ts.isVariableStatement(statement) ||
@@ -529,6 +537,10 @@ export const frameModel = (
     );
   };
   const bindings = new Map<string, string>();
+  for (const declared of declarations) {
+    if (!ts.isIdentifier(declared.identifier))
+      bindings.set(declared.name, getBindingName(declared.identifier));
+  }
   const getName = (declared: Declared, kind: string) => {
     if (
       kind === "state variable" &&
@@ -678,6 +690,7 @@ export const frameModel = (
       ? declaration.parent.parent
       : declaration;
     const isExported =
+      ts.isExportAssignment(declaration) ||
       (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Export) !== 0 ||
       (symbol !== undefined && listed.has(symbol));
     if (!isExported) return [];
@@ -1006,6 +1019,20 @@ export const frameModel = (
   const getTarget = (type: ts.Type) => type.aliasSymbol ?? type.getSymbol();
   const getTypeArguments = (type: ts.Type) =>
     type.aliasTypeArguments ?? (isTypeReference(type) ? checker.getTypeArguments(type) : []);
+  const isSameExpansion = (left: ts.Type, right: ts.Type): boolean => {
+    if (left === right) return true;
+    if (left.flags & right.flags & ts.TypeFlags.TypeParameter) {
+      return left.getSymbol() === right.getSymbol();
+    }
+    const leftArguments = getTypeArguments(left);
+    const rightArguments = getTypeArguments(right);
+    return (
+      leftArguments.length > 0 &&
+      leftArguments.length === rightArguments.length &&
+      getTarget(left) === getTarget(right) &&
+      leftArguments.every((argument, index) => isSameExpansion(argument, rightArguments[index]))
+    );
+  };
   const getCandidates = (path: readonly string[], symbol: ts.Symbol): Constructor[] => {
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
@@ -1022,6 +1049,7 @@ export const frameModel = (
           type: checker.getTypeOfSymbol(parameter),
           node: node?.type,
           isRest: node?.dotDotDotToken !== undefined,
+          isOptional: node !== undefined && checker.isOptionalParameter(node),
         };
       }),
       returned: signature.getReturnType(),
@@ -1050,13 +1078,14 @@ export const frameModel = (
           ? []
           : [
               {
-                path: [definition.identifier.text],
+                path: [getBindingName(definition.identifier)],
                 isNew: false,
                 parameters: getParameters(definition).map((parameter) => ({
                   name: parameter.name,
                   type: parameter.type,
                   node: parameter.node.type,
                   isRest: parameter.node.dotDotDotToken !== undefined,
+                  isOptional: checker.isOptionalParameter(parameter.node),
                 })),
                 returned,
                 typeParameters: signature?.getTypeParameters() ?? [],
@@ -1103,8 +1132,56 @@ export const frameModel = (
         ...members,
       ];
     });
-    const groups = [own, ...imported];
-    const runners = groups.flat().filter((constructor) => {
+    // The files that Node loads through the checked file's relative imports, nearest first.
+    const reached: ts.SourceFile[] = [];
+    const visit = (file: ts.SourceFile) => {
+      for (const statement of file.statements) {
+        const specifier =
+          (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly !== true) ||
+          (ts.isExportDeclaration(statement) && !statement.isTypeOnly)
+            ? statement.moduleSpecifier
+            : undefined;
+        const declaration =
+          specifier !== undefined &&
+          ts.isStringLiteral(specifier) &&
+          /^\.\.?\//.test(specifier.text)
+            ? checker.getSymbolAtLocation(specifier)?.valueDeclaration
+            : undefined;
+        if (
+          declaration !== undefined &&
+          ts.isSourceFile(declaration) &&
+          !declaration.isDeclarationFile &&
+          declaration !== sourceFile &&
+          !reached.includes(declaration)
+        ) {
+          reached.push(declaration);
+        }
+      }
+    };
+    visit(sourceFile);
+    for (const file of reached) visit(file);
+    // Node finds a module by its real path, from the real path of the file that imports it.
+    const getPath = (file: ts.SourceFile) =>
+      system.realpath(system.resolvePath(file.fileName)).replaceAll("\\", "/").split("/");
+    const directory = getPath(sourceFile).slice(0, -1);
+    const modules = reached.map((file, index) => {
+      const target = getPath(file);
+      const shared = directory.findIndex((part, position) => target[position] !== part);
+      const common = shared === -1 ? directory.length : shared;
+      const steps = directory.length - common;
+      const module = {
+        binding: `$tlaTsModule${index}`,
+        specifier: `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`,
+      };
+      const symbol = checker.getSymbolAtLocation(file);
+      return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
+        .toSorted((left, right) => getPosition(left) - getPosition(right))
+        .flatMap((member) =>
+          getCandidates([member.name], member).map((constructor) => ({ ...constructor, module })),
+        );
+    });
+    const groups = [own, ...imported, ...modules];
+    const runners = [own, ...imported].flat().filter((constructor) => {
       const parameter = constructor.parameters.at(0);
       return (
         !constructor.isNew &&
@@ -1142,11 +1219,15 @@ export const frameModel = (
     return declaration === undefined ? 0 : declaration.getStart();
   };
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
+    if (getTarget(constructor.returned) !== getTarget(type)) {
+      return constructor.typeParameters.length === 0 &&
+        checker.isTypeAssignableTo(constructor.returned, type)
+        ? new Map<ts.Type, ts.Type>()
+        : undefined;
+    }
     const wanted = getTypeArguments(type);
     const given = getTypeArguments(constructor.returned);
-    if (getTarget(constructor.returned) !== getTarget(type) || given.length !== wanted.length) {
-      return undefined;
-    }
+    if (given.length !== wanted.length) return undefined;
     const declared = (getTarget(type)?.declarations ?? []).flatMap((declaration) =>
       ts.isInterfaceDeclaration(declaration) ||
       ts.isTypeAliasDeclaration(declaration) ||
@@ -1188,6 +1269,7 @@ export const frameModel = (
       const known = constructors.get(field);
       return known === undefined ||
         (known.isNew === constructor.isNew &&
+          known.module?.binding === constructor.module?.binding &&
           known.path.join(".") === constructor.path.join(".") &&
           known.runner?.join(".") === constructor.runner?.join("."))
         ? field
@@ -1212,49 +1294,71 @@ export const frameModel = (
     const getParts = (group: readonly Constructor[]) =>
       group.flatMap((constructor) => {
         const instantiation = getInstantiation(constructor, type);
-        if (
-          instantiation === undefined ||
-          !constructor.path.every((part) => isFieldName(part)) ||
-          constructor.parameters.some(
-            (parameter) => parameter.isRest || parameter.type.flags & ts.TypeFlags.Never,
-          )
-        ) {
+        if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
           return [];
         }
         const previous = new Map(
           [...instantiation.keys()].map((key) => [key, substitutions.get(key)] as const),
         );
         for (const entry of instantiation) substitutions.set(entry[0], entry[1]);
-        const taken = [...assumed];
-        constructing.push(type);
-        const domains = findDomains(
-          constructor.parameters.map((parameter) => parameter.type),
-          [...outer, type],
-          constructor.parameters.map((parameter) => parameter.node),
-        );
-        constructing.pop();
+        const getCalled = (count: number): { constructor: Constructor; domains: Domain[] }[] => {
+          const parameters = constructor.parameters.slice(0, count);
+          const last = parameters.at(-1);
+          const getShorter = () =>
+            last !== undefined && (last.isOptional || last.isRest) ? getCalled(count - 1) : [];
+          if (
+            parameters.some(
+              (parameter) => parameter.isRest || parameter.type.flags & ts.TypeFlags.Never,
+            )
+          ) {
+            return getShorter();
+          }
+          const taken = [...assumed];
+          constructing.push(type);
+          const domains = findDomains(
+            parameters.map((parameter) => parameter.type),
+            [...outer, type],
+            parameters.map((parameter) => parameter.node),
+          );
+          constructing.pop();
+          const shorter =
+            Array.isArray(domains) &&
+            domains.reduce((product, domain) => product * domain.size, 1) > setBound
+              ? getShorter()
+              : [];
+          if (Array.isArray(domains)) {
+            return shorter.length > 0
+              ? shorter
+              : [{ constructor: { ...constructor, parameters }, domains }];
+          }
+          assumed.clear();
+          for (const entry of taken) assumed.add(entry);
+          return getShorter();
+        };
+        const called = getCalled(constructor.parameters.length);
         for (const entry of previous) {
           if (entry[1] === undefined) substitutions.delete(entry[0]);
           else substitutions.set(entry[0], entry[1]);
         }
-        if (Array.isArray(domains)) return [{ constructor, domains }];
-        assumed.clear();
-        for (const entry of taken) assumed.add(entry);
-        return [];
+        return called;
       });
     const getGroupParts = (isRun: boolean) =>
       constructorGroups.reduce<ReturnType<typeof getParts>>(
         (found, group) =>
           found.length > 0
             ? found
-            : getParts(group.filter((constructor) => (constructor.runner !== undefined) === isRun)),
+            : getParts(
+                (group.get(symbol) ?? []).filter(
+                  (constructor) => (constructor.runner !== undefined) === isRun,
+                ),
+              ),
         [],
       );
     const direct = getGroupParts(false);
     const parts = direct.length > 0 ? direct : getGroupParts(true);
     if (parts.length === 0) return undefined;
     const getLabel = (constructor: Constructor) => {
-      const call = `${constructor.isNew ? "new " : ""}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
+      const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
       return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
     };
     assumed.add(
@@ -1303,8 +1407,11 @@ export const frameModel = (
     isHeldOptional = false,
     isMethod = false,
   ): Domain | Infinite => {
-    if (outer.includes(type) || isDeeplyNestedType(type, outer)) {
+    if (outer.some((outerType) => isSameExpansion(outerType, type))) {
       return { message: `${printType(type)} holds itself, so it has no end` };
+    }
+    if (outer.length >= MOST_NESTED_TYPES) {
+      return { message: `its type nests more than ${MOST_NESTED_TYPES} types` };
     }
     const path = [...outer, type];
     const substituted = substitutions.get(type);
@@ -1466,22 +1573,41 @@ export const frameModel = (
     if (callback !== undefined) {
       const first = callback.getParameters().at(0);
       const declaration = first?.valueDeclaration;
-      if (declaration !== undefined && ts.isParameter(declaration) && declaration.dotDotDotToken) {
-        return getInfinite(
-          type,
-          "a callback whose first parameter is a rest parameter has no table",
-        );
-      }
       const keyType = first === undefined ? undefined : checker.getTypeOfSymbol(first);
-      const keys =
-        keyType === undefined ? { text: "{Undefined}", size: 1 } : findSizedDomain(keyType, path);
-      if (isUnlisted(keys)) return keys;
-      const keyKind = keyType === undefined ? "model" : getShape(keyType)?.kind;
-      if (!["model", "boolean", "number", "string"].includes(keyKind ?? "")) {
-        return getInfinite(type, "a callback's table takes only primitives as its first argument");
+      const keys = (() => {
+        if (
+          declaration !== undefined &&
+          ts.isParameter(declaration) &&
+          declaration.dotDotDotToken
+        ) {
+          return getInfinite(
+            type,
+            "a callback whose first parameter is a rest parameter has no table",
+          );
+        }
+        const keyDomain =
+          keyType === undefined ? { text: "{Undefined}", size: 1 } : findSizedDomain(keyType, path);
+        if (isUnlisted(keyDomain)) return keyDomain;
+        const keyKind = keyType === undefined ? "model" : getShape(keyType)?.kind;
+        return ["model", "boolean", "number", "string"].includes(keyKind ?? "")
+          ? keyDomain
+          : getInfinite(type, "a callback's table takes only primitives as its first argument");
+      })();
+      if (isUnlisted(keys) && checker.getTypePredicateOfSignature(callback) !== undefined) {
+        return keys;
       }
       const values = findSizedDomain(callback.getReturnType(), path);
       if (isUnlisted(values)) return values;
+      if (isUnlisted(keys)) {
+        assumed.add(
+          `${isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
+        );
+        const value = names.getFresh("value");
+        return {
+          text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
+          size: values.size,
+        };
+      }
       assumed.add(
         `${isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
       );
@@ -1639,7 +1765,25 @@ export const frameModel = (
   const getReturnType = (definition: Exported) =>
     definition.signature?.value.getReturnType() ??
     checker.getSignatureFromDeclaration(definition.node)?.getReturnType();
-  const constructorGroups = getConstructorGroups();
+  const getBases = (type: ts.Type): ts.Type[] => {
+    const target = isTypeReference(type) ? type.target : type;
+    return isInterfaceType(target)
+      ? checker.getBaseTypes(target).flatMap((base) => [base, ...getBases(base)])
+      : [];
+  };
+  const constructorGroups = getConstructorGroups().map((group) => {
+    const made = new Map<ts.Symbol | undefined, Constructor[]>();
+    for (const constructor of group) {
+      for (const target of new Set(
+        [constructor.returned, ...getBases(constructor.returned)].map(getTarget),
+      )) {
+        const known = made.get(target);
+        if (known === undefined) made.set(target, [constructor]);
+        else known.push(constructor);
+      }
+    }
+    return made;
+  });
   const getGuard = (
     statement: ts.Statement,
     parameters: Parameter[],
@@ -1828,7 +1972,19 @@ export const frameModel = (
     taken.some((entry) => !entry.startsWith("arrays up to length"));
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
+  const isExiting = !isProcessDeclared(sourceFile);
+  const exits = exported.filter((definition) => {
+    const body = definition.body;
+    return (
+      isExiting &&
+      definition.node.parameters.length === 0 &&
+      (ts.isBlock(body)
+        ? body.statements.length === 1 && isProcessExit(body.statements[0])
+        : isProcessExit(body))
+    );
+  });
   const called = exported.filter((definition) => {
+    if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
     const fitting = RUNGS.find((candidate) => {
       rung = candidate;
@@ -1992,10 +2148,16 @@ export const frameModel = (
   };
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
-    const hasPreviousState = tag === "always" || tag === "actionConstraint";
+    const hasPreviousState = tag === "always";
     const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
       throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
+    }
+    if (tag === "always" && node.parameters.length === 0) {
+      throw new TlaTypeScriptError(
+        "Remove @always: tla-ts checks an exported function without parameters in every state",
+        node,
+      );
     }
     if (
       hasPreviousState &&
@@ -2027,23 +2189,13 @@ export const frameModel = (
       list("PROPERTIES", definition.name);
     }
     if (tag === "always") {
-      define(node.parameters.length === 0 ? "[](TRUE)" : "[][TRUE]_vars");
+      define("[][TRUE]_vars");
       list("PROPERTIES", definition.name);
-    }
-    if (tag === "terminating") {
-      define("TRUE");
-      next.push(`${definition.name} /\\ UNCHANGED vars`);
     }
     const section = PREDICATE_TAGS.get(tag);
     if (section !== undefined) {
       define("TRUE");
-      list(
-        section === "ASSUME" &&
-          readsState(definition.declaration, new Set([definition.declaration]))
-          ? "INVARIANTS"
-          : section,
-        definition.name,
-      );
+      list(section, definition.name);
     }
   };
   const unsettled = new Set<string>();
@@ -2081,9 +2233,6 @@ export const frameModel = (
     list("INVARIANTS", definition.name);
   }
   rung = RUNGS[0];
-  if ((sections.get("VIEW") ?? []).length > 1) {
-    throw new TlaTypeScriptError("Tag only one function @view");
-  }
   const endless = findEndlessCount(sourceFile, checker, steps, (target) => {
     const symbol = ts.isIdentifier(target) ? getSymbol(target) : undefined;
     const declaration = symbol?.valueDeclaration;
@@ -2134,9 +2283,7 @@ export const frameModel = (
         ? []
         : [entry[0], ...entry[1].map((name) => `  ${name}`)],
     ),
-    ...([...tags.values()].some((statementTags) => statementTags.has("noDeadlock"))
-      ? ["CHECK_DEADLOCK FALSE"]
-      : []),
+    ...(exits.length > 0 ? ["CHECK_DEADLOCK FALSE"] : []),
   ].join("\n");
   return {
     isScript: called.length === 0,
@@ -2158,7 +2305,7 @@ export const frameModel = (
       exported.flatMap((definition) =>
         definition.signature === undefined
           ? []
-          : [[definition.identifier.text, definition.node] as const],
+          : [[getBindingName(definition.identifier), definition.node] as const],
       ),
     ),
     symmetric,
@@ -2196,39 +2343,14 @@ const SYMMETRIC_OPERATORS = new Set([
   ts.SyntaxKind.CommaToken,
 ]);
 
-const getSymmetricSets = (
+const findAsymmetry = (
   sourceFile: ts.SourceFile,
-  tags: ReadonlyMap<ts.Node, Map<string, string>>,
   checker: ts.TypeChecker,
+  types: readonly SymmetricType[],
+  shouldCheckTypes: boolean,
 ) => {
-  const createSymmetryError = (node: ts.Node, what: string) =>
-    new TlaTypeScriptError(`tla-ts can't check a symmetric model ${what}`, node);
-  const sets = sourceFile.statements.flatMap((statement) => {
-    if (tags.get(statement)?.has("symmetric") !== true) return [];
-    if (!ts.isTypeAliasDeclaration(statement))
-      throw createSymmetryError(statement, "whose tag isn't on a type");
-    const members = ts.isUnionTypeNode(statement.type) ? statement.type.types : [statement.type];
-    const values = members.map((member) => {
-      const isName =
-        ts.isLiteralTypeNode(member) &&
-        ts.isStringLiteral(member.literal) &&
-        /^[A-Za-z_$][\w$]*$/.test(member.literal.text) &&
-        !(member.literal.text in Object.prototype);
-      if (!isName)
-        throw createSymmetryError(
-          member,
-          "whose symmetric type isn't a union of names that no object has",
-        );
-      return member.literal.text;
-    });
-    if (values.length < 2)
-      throw createSymmetryError(statement, "whose symmetric type has one value");
-    return [values];
-  });
-  if (sets.length === 0) return sets;
-  const named = new Set(sets.flat());
-  if (named.size !== sets.flat().length)
-    throw createSymmetryError(sourceFile, "whose symmetric types share a value");
+  const named = new Set(types.flatMap((type) => type.values));
+  const isExiting = !isProcessDeclared(sourceFile);
   const isWide = (type: ts.Type) =>
     (type.isUnion() ? type.types : [type]).some(
       (inner) =>
@@ -2290,10 +2412,10 @@ const getSymmetricSets = (
     const texts = node.properties.map((property) =>
       ts.isPropertyAssignment(property) ? property.initializer.getText() : undefined,
     );
-    return sets.some(
-      (values) =>
-        keys.length === values.length &&
-        values.every((value) => keys.includes(value)) &&
+    return types.some(
+      (type) =>
+        keys.length === type.values.length &&
+        type.values.every((value) => keys.includes(value)) &&
         texts.every((text) => text !== undefined && text === texts[0]),
     );
   };
@@ -2330,86 +2452,102 @@ const getSymmetricSets = (
       ),
     );
   };
-  const visit = (node: ts.Node, isTopLevel: boolean): void => {
-    if (ts.isTypeNode(node) || ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) {
-      return;
-    }
-    if (ts.isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node)) {
-      return;
-    }
+  const visit = (node: ts.Node, isTopLevel: boolean): ts.Node | undefined => {
     if (
-      (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
-      named.has(node.text)
+      ts.isTypeNode(node) ||
+      ts.isTypeAliasDeclaration(node) ||
+      ts.isInterfaceDeclaration(node) ||
+      (ts.isObjectLiteralExpression(node) && isTopLevel && isSymmetricLiteral(node)) ||
+      (isExiting && isProcessExit(node))
     ) {
-      throw createSymmetryError(node, `that names the value "${node.text}" of a symmetric type`);
+      return undefined;
     }
-    if (ts.isIdentifier(node) && named.has(node.text) && isNameOf(node)) {
-      throw createSymmetryError(node, `that names the value "${node.text}" of a symmetric type`);
-    }
-    if (ts.isExpression(node) && isWide(checker.getTypeAtLocation(node))) {
-      throw createSymmetryError(node, "with a value that may be any string");
-    }
-    if (
-      ts.isForInStatement(node) ||
-      ts.isForOfStatement(node) ||
-      ts.isSpreadElement(node) ||
-      ts.isSpreadAssignment(node) ||
-      ts.isArrayBindingPattern(node) ||
-      (ts.isBinaryExpression(node) &&
-        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        ts.isArrayLiteralExpression(node.left)) ||
-      (ts.isYieldExpression(node) && node.asteriskToken !== undefined) ||
-      ts.isTemplateExpression(node) ||
-      ts.isTaggedTemplateExpression(node)
-    ) {
-      throw createSymmetryError(node, "that iterates, spreads, or formats a value");
-    }
-    if (
-      ts.isBinaryExpression(node) &&
-      !SYMMETRIC_OPERATORS.has(node.operatorToken.kind) &&
-      (isStringy(node.left) || isStringy(node.right))
-    ) {
-      throw createSymmetryError(
-        node,
-        "that compares, converts, or joins a value that may be a string",
-      );
-    }
-    if (
-      (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
-      node.operator !== ts.SyntaxKind.ExclamationToken &&
-      isStringy(node.operand)
-    ) {
-      throw createSymmetryError(node, "that converts a value that may be a string");
-    }
-    if (
-      (ts.isPropertyAccessExpression(node) && isStringy(node.expression)) ||
-      (ts.isElementAccessExpression(node) &&
-        isStringy(node.argumentExpression) &&
-        isIndexed(node.expression))
-    ) {
-      throw createSymmetryError(
-        node,
-        "that reads a property of a value by a string that may name it otherwise",
-      );
-    }
-    if (
-      (ts.isCallExpression(node) &&
-        !isModuleFunction(node.expression) &&
-        !isSymmetricMethod(node.expression)) ||
-      (ts.isNewExpression(node) &&
-        !(
-          ts.isIdentifier(node.expression) &&
-          (node.expression.text === "Set" || node.expression.text === "Map")
-        ))
-    ) {
-      throw createSymmetryError(node, "that calls a function that may read an order or a text");
-    }
-    ts.forEachChild(node, (child) =>
-      visit(child, isTopLevel && !ts.isFunctionLike(child) && !ts.isClassLike(child)),
-    );
+    const isAsymmetric =
+      ((ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) &&
+        named.has(node.text)) ||
+      (ts.isIdentifier(node) && named.has(node.text) && isNameOf(node)) ||
+      (shouldCheckTypes &&
+        ((ts.isExpression(node) && isWide(checker.getTypeAtLocation(node))) ||
+          ts.isForInStatement(node) ||
+          ts.isForOfStatement(node) ||
+          ts.isSpreadElement(node) ||
+          ts.isSpreadAssignment(node) ||
+          ts.isArrayBindingPattern(node) ||
+          (ts.isBinaryExpression(node) &&
+            node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+            ts.isArrayLiteralExpression(node.left)) ||
+          (ts.isYieldExpression(node) && node.asteriskToken !== undefined) ||
+          ts.isTemplateExpression(node) ||
+          ts.isTaggedTemplateExpression(node) ||
+          (ts.isBinaryExpression(node) &&
+            !SYMMETRIC_OPERATORS.has(node.operatorToken.kind) &&
+            (isStringy(node.left) || isStringy(node.right))) ||
+          ((ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) &&
+            node.operator !== ts.SyntaxKind.ExclamationToken &&
+            isStringy(node.operand)) ||
+          (ts.isPropertyAccessExpression(node) && isStringy(node.expression)) ||
+          (ts.isElementAccessExpression(node) &&
+            isStringy(node.argumentExpression) &&
+            isIndexed(node.expression)) ||
+          (ts.isCallExpression(node) &&
+            !isModuleFunction(node.expression) &&
+            !isSymmetricMethod(node.expression)) ||
+          (ts.isNewExpression(node) &&
+            !(
+              ts.isIdentifier(node.expression) &&
+              (node.expression.text === "Set" || node.expression.text === "Map")
+            ))));
+    return isAsymmetric
+      ? node
+      : ts.forEachChild(node, (child) =>
+          visit(child, isTopLevel && !ts.isFunctionLike(child) && !ts.isClassLike(child)),
+        );
   };
-  for (const statement of sourceFile.statements) visit(statement, true);
-  return sets;
+  return ts.forEachChild(sourceFile, (statement) => visit(statement, true));
+};
+
+const getUnnamedTypes = (
+  sourceFile: ts.SourceFile,
+  checker: ts.TypeChecker,
+  types: readonly SymmetricType[],
+): readonly SymmetricType[] => {
+  if (types.length === 0) return types;
+  const found = findAsymmetry(sourceFile, checker, types, false);
+  if (found === undefined) {
+    return findAsymmetry(sourceFile, checker, types, true) === undefined ? types : [];
+  }
+  const named = ts.isIdentifier(found) || ts.isStringLiteralLike(found) ? found.text : undefined;
+  return getUnnamedTypes(
+    sourceFile,
+    checker,
+    types.filter((type) => !type.values.some((value) => value === named)),
+  );
+};
+
+const getSymmetricTypes = (sourceFile: ts.SourceFile, checker: ts.TypeChecker) => {
+  const candidates = sourceFile.statements.flatMap((statement): SymmetricType[] => {
+    if (!ts.isTypeAliasDeclaration(statement) || !ts.isUnionTypeNode(statement.type)) return [];
+    const values = statement.type.types.flatMap((member) =>
+      ts.isLiteralTypeNode(member) &&
+      ts.isStringLiteral(member.literal) &&
+      /^[A-Za-z_$][\w$]*$/.test(member.literal.text) &&
+      !(member.literal.text in Object.prototype)
+        ? [member.literal.text]
+        : [],
+    );
+    return new Set(values).size === statement.type.types.length
+      ? [{ name: statement.name.text, values }]
+      : [];
+  });
+  const counts = new Map<string, number>();
+  for (const value of candidates.flatMap((type) => type.values)) {
+    counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return getUnnamedTypes(
+    sourceFile,
+    checker,
+    candidates.filter((type) => type.values.every((value) => counts.get(value) === 1)),
+  );
 };
 
 const getCounted = (

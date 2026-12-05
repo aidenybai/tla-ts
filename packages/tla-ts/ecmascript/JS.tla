@@ -30,6 +30,8 @@ RECURSIVE Ok(_, _)
 RECURSIVE Abrupt(_, _)
 RECURSIVE ThrowValue(_, _)
 RECURSIVE IsAbrupt(_)
+RECURSIVE IsExiting(_)
+RECURSIVE Exited(_)
 RECURSIVE Val(_)
 RECURSIVE UpdateEmpty(_, _)
 RECURSIVE Suspend(_, _, _)
@@ -3376,7 +3378,8 @@ InitialState ==
              canSuspend |-> TRUE,
              waiters |-> <<>>,
              disposables |-> <<>>,
-             out |-> <<>>]
+             out |-> <<>>,
+             exitCode |-> Empty]
   IN AddRealmProperties(s0, RealmProperties)
 NoPrivateEnvironment == [outer |-> Null, names |-> <<>>]
 OneNum == NumFromInt(1)
@@ -5662,6 +5665,10 @@ Ok(s, v) == [s |-> s, c |-> NormalCompletion(v)]
 Abrupt(s, c) == [s |-> s, c |-> c]
 ThrowValue(s, v) == [s |-> s, c |-> ThrowCompletion(v)]
 IsAbrupt(r) == r.c.type # "normal"
+\* Whether the program called process.exit with the exit code s.exitCode, after which no code runs:
+\* a call returns Exited, a try runs neither its catch nor its finally, and no job runs.
+IsExiting(s) == s.exitCode # Empty
+Exited(s) == ThrowValue(s, Undefined)
 Val(r) == r.c.value
 UpdateEmpty(c, v) ==
   IF c.value # Empty THEN c ELSE [c EXCEPT !.value = v]
@@ -6929,19 +6936,23 @@ SetFunctionLength(s, f, length) ==
 \* when it returns.
 CallObject(s, f, this, args) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
-InCallerRealm(caller, r) == [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers]]
+InCallerRealm(caller, r) ==
+  [r EXCEPT !.s = [EnterRealm(r.s, caller.realmId) EXCEPT !.callers = caller.callers],
+            !.c = IF IsExiting(r.s) THEN ThrowCompletion(Undefined) ELSE @]
 \* The active calls of built-in and ECMAScript functions, innermost first, for the caller and
 \* arguments properties of non-strict functions.
 PushCaller(s, f, args) == [s EXCEPT !.callers = [f |-> f, args |-> args, next |-> s.callers]]
 ConstructObject(s, f, args, newTarget) ==
   LET o == O(s, f) IN
-  CASE o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
+  CASE IsExiting(s) -> Exited(s)
+    [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
@@ -8407,11 +8418,11 @@ CaseClauseThen(ctx, rest, v, r) ==
 \* The try statement (§14.15).
 TryBlockThen(ctx, n, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryBlockThen", <<ctx, n>>) ELSE
-  IF Has(n.Catch) /\ r.c.type = "throw" THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
+  IF Has(n.Catch) /\ r.c.type = "throw" /\ ~IsExiting(r.s) THEN TryCatchThen(ctx, n, CatchClauseEvaluation(r.s, ctx, n.Catch, r.c.value))
   ELSE TryCatchThen(ctx, n, r)
 TryCatchThen(ctx, n, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryCatchThen", <<ctx, n>>) ELSE
-  IF ~Has(n.Finally) THEN UpdateEmptyThen(Undefined, r)
+  IF ~Has(n.Finally) \/ IsExiting(r.s) THEN UpdateEmptyThen(Undefined, r)
   ELSE TryFinallyThen(r.c, EvaluateBlock(r.s, ctx, n.Finally.StatementList))
 TryFinallyThen(c, r) ==
   IF IsSuspended(r) THEN Pass(r, "TryFinallyThen", <<c>>) ELSE IF IsAbrupt(r) THEN UpdateEmptyThen(Undefined, r) ELSE Abrupt(r.s, UpdateEmpty(c, Undefined))
@@ -16618,7 +16629,8 @@ AddPromiseReactions(s, promise, onFulfilled, onRejected, cap) ==
 \* Runs the queued jobs in order until none are left (NewPromiseReactionJob §27.2.2.1 and
 \* NewPromiseResolveThenableJob §27.2.2.2), then the timeout jobs of the waits that can time out.
 RunJobs(s) ==
-  IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
+  IF IsExiting(s) THEN Exited(s)
+  ELSE IF s.jobs = <<>> /\ \A i \in DOMAIN s.waiters : s.waiters[i].deadline = Empty THEN Ok(s, Undefined)
   ELSE IF s.jobs = <<>> THEN RunJobs(TimeOutWaiter(s))
   ELSE LET r == RunJob([s EXCEPT !.jobs = Tail(@)], Head(s.jobs)) IN
        IF IsAbrupt(r) THEN r ELSE RunJobs(r.s)

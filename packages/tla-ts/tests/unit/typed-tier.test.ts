@@ -461,6 +461,21 @@ describe("typed tier matches TLC", () => {
     ]);
   });
 
+  it("reports TLC's error ordering a function on an interval with one on model values", async () => {
+    const result = await checkFixture("MixedKeyOrder", true);
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare integer with non-integer\nm1.",
+    ]);
+  });
+
+  it("compiles functions on integer and model value keys that it compares, as TLC compares them", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyMaps"))).toEqual({
+      isTierDeclined: false,
+      counts: [16, 16, 4],
+    });
+  });
+
   it.each([
     [
       "MismatchedFilter",
@@ -685,6 +700,12 @@ describe("typed tier matches TLC", () => {
       expect(getActualProbability(typed.fingerprintDistance ?? 0n)).toBe(probability);
     },
   );
+
+  it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
+    const result = await checkFixture("PackedImages", false);
+    expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);
+    expect(getActualProbability(result.fingerprintDistance ?? 0n)).toBe(9.4e-12);
+  });
 
   it("reports the initial states computed so far, as the interpreter does", async () => {
     const getCounts = async (isTyped: boolean) => {
@@ -1170,6 +1191,82 @@ describe("typed tier matches TLC", () => {
       ).toEqual({ isTierDeclined, counts, message });
     },
   );
+
+  it.each([
+    [
+      "x' = IF \\E r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a = 1 THEN 1 ELSE 2",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = IF \\A r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a > 0 THEN 1 ELSE 2",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = (CHOOSE r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : TRUE).a",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "\\E r \\in [a : 1 .. 1001, b : 1 .. 1000 + x] : r.a = 1 /\\ x' = 1",
+      true,
+      [1, 1, 1],
+      SET_BOUND_FAILURE,
+    ],
+    [
+      "x' = IF \\E r \\in [a : 1 .. 1000, b : 1 .. 1000 + x] : r.a = 1 THEN 1 ELSE 2",
+      false,
+      [2, 2, 2],
+      undefined,
+    ],
+  ])(
+    "builds the set of records in %s before it tries one, as TLC's toSetEnum does up to -maxSetSize",
+    async (step, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE RecordBound ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ ${step}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
+  it.each([
+    ["x = 0 /\\ \\E s \\in SUBSET (1 .. 20) : Cardinality(s) = 20 /\\ x' = 1", [2, 2, 2]],
+    ["x = 0 /\\ x' = IF \\E s \\in SUBSET (1 .. 21) : 21 \\in s THEN 1 ELSE 2", [2, 2, 2]],
+    [
+      "x = 0 /\\ (CHOOSE s \\in SUBSET (1 .. 21) : Cardinality(s) = 2) = {1, 2} /\\ x' = 1",
+      [2, 2, 2],
+    ],
+    [
+      "x < 2 /\\ x' = x + Cardinality(CHOOSE s \\in SUBSET (1 .. 20 + x) : 20 + x \\in s)",
+      [3, 3, 3],
+    ],
+  ])(
+    "walks the subsets of a power set past -maxSetSize in TLC's order without building it: %s",
+    async (step, counts) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE SubsetBound ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == ${step}\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined: false, counts, message: undefined });
+    },
+  );
+
+  it("draws initial states from a power set past -maxSetSize without building it", async () => {
+    expect(
+      await checkOnTier({
+        source:
+          "---- MODULE InitialSubset ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x \\in SUBSET (1 .. 20) /\\ Cardinality(x) = 19\nNext == UNCHANGED x\n====",
+        config: "INIT Init\nNEXT Next",
+      }),
+    ).toEqual({ isTierDeclined: false, counts: [40, 20, 1], message: undefined });
+  });
 
   it("tries each disjunct of a step ENABLED needs once every variable is assigned, as TLC's Tool#enabled does", async () => {
     const results = await Promise.all(
