@@ -78,7 +78,7 @@ const runNative = (
   run: (natives: NativePorts) => Slot | typeof NOT_COMPILED,
 ): Value | undefined => {
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
-  const saved = { ...registers };
+  const saved = { nativeHeap: registers.nativeHeap, constants: registers.constants };
   stepEngine.nativeDepth++;
   try {
     registers.constants = engine.constants;

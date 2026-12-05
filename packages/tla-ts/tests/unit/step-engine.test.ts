@@ -16,6 +16,7 @@ interface EngineResult {
   entries: [string, number][];
   fallbacks: [string, number][];
   crossings: [string, number][];
+  isHeapKept: boolean;
 }
 
 type Mode = "default" | "off" | "on" | "differential" | "differential-nested";
@@ -37,6 +38,7 @@ const createWorker = (mode: Mode) => {
     compileModelToJsTla: model.compileModelToJsTla,
     runtime: prepare.prepareRuntime(workerData.directory),
     counts: engine.counts,
+    registers: engine.registers,
   }));
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
@@ -56,9 +58,10 @@ const createWorker = (mode: Mode) => {
         entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
+        isHeapKept: loaded.registers.nativeHeap !== undefined,
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [] });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, entries: [], fallbacks: [], crossings: [], isHeapKept: false });
     }
   });`,
     {
@@ -125,6 +128,12 @@ export const tick = (n: 0 | 1) => {
     expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
     expect(getCounts(await checkModel(getSource(3), "on"))).toEqual(getCounts(native));
+  });
+
+  it("keeps no native heap once a check ends", async () => {
+    const native = await checkModel(getSource(3), "on");
+    expect(getEntries(native, "ProgramCallCode")).toBeGreaterThan(0);
+    expect(native.isHeapKept).toBe(false);
   });
 
   it("stops where a call throws, as JS.tla does", async () => {
