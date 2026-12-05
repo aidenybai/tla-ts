@@ -86,6 +86,7 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
+import type { DeclaredTypes } from "./declared-types";
 import { getHostIntl } from "./intl";
 import { suspendDefinitions } from "./suspend";
 
@@ -116,6 +117,7 @@ interface JsTlaSteps {
   extensions?: readonly string[];
   assumptions?: readonly string[];
   hasDomModel?: boolean;
+  declaredTypes?: DeclaredTypes;
 }
 
 const MOST_CODE_CHARACTERS = 55_000_000;
@@ -1955,6 +1957,7 @@ export const compileToJsTla = (
         loaded,
         new Set([...runtime.internalKeys, ...model.entries]),
         system.getEnvironmentVariable,
+        model.declaredTypes,
       ),
       typelessModules: [...typeless.values()],
     };

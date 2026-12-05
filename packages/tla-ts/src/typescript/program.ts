@@ -785,6 +785,8 @@ export const createProgram = (
     checker,
     options: program.getCompilerOptions(),
     isAugmented,
+    getSourceFile: (filePath: string) => program.getSourceFile(filePath),
+    getSourceFiles: () => program.getSourceFiles(),
   };
 };
 
