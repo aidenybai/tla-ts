@@ -573,7 +573,8 @@ const DEFINITIONS = [
       hrtime == StoppingProxy(hrtimeTarget.s, hrtimeTarget.v, N("process.hrtime"),
                               <<[trap |-> SV("get"), method |-> "hrtimeGet", data |-> Val(bigint)]>>)
       o == OrdinaryObjectCreate(hrtime.s, Intrinsic(s, "ObjectPrototype"))
-      proxy == StoppingProxy(o.s, Val(o), N("process"), <<[trap |-> SV("get"), method |-> "processGet"]>>)
+      proxy == StoppingProxy(o.s, Val(o), N("process"), <<[trap |-> SV("get"), method |-> "processGet"],
+                                                       [trap |-> SV("has"), method |-> "processHas"]>>)
       withHrtime == CreateDataProperty(proxy.s, Val(o), SV("hrtime"), Val(hrtime))
       load == HostMethod(withHrtime.s, N("getBuiltinModule"), 1, TRUE, N("getBuiltinModule"), "getBuiltinModule", Val(proxy))
       made == CreateDataProperty(load.s, Val(o), SV("getBuiltinModule"), Val(load))
@@ -609,6 +610,8 @@ const DEFINITIONS = [
   `VaryingProcessKeys ==
   {SV("pid"), SV("ppid"), SV("uptime"), SV("memoryUsage"), SV("cpuUsage"), SV("threadCpuUsage"), SV("resourceUsage"),
    SV("availableMemory"), SV("constrainedMemory")}`,
+  `IsUnlistedProcessKey(key) ==
+  HostProcess("known") /\\ IsString(key) /\\ key.value \\notin HostProcess("keys")`,
   `RequireProcess(s) ==
   LET own == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("process")) IN
   IF own = Absent \\/ ~IsAccessorDescriptor(own) \\/ ~IsObject(own.get) \\/ O(s, own.get).class # "builtin"
@@ -1581,8 +1584,11 @@ const HOST_PATCHES = [
          THEN Get(s, Arg(args, 1), Arg(args, 2))
          ELSE IF Arg(args, 2) \\in VaryingProcessKeys
          THEN Assert(FALSE, "tla-ts can't read process." \\o UnitsText(Arg(args, 2).value) \\o ", whose value differs from run to run")
-         ELSE IF HostProcess("known") /\\ IsString(Arg(args, 2)) /\\ Arg(args, 2).value \\notin HostProcess("keys")
+         ELSE IF IsUnlistedProcessKey(Arg(args, 2))
          THEN Get(s, Arg(args, 1), Arg(args, 2))
+         ELSE HostStop(N("process"))
+    [] m = "processHas" ->
+         IF IsUnlistedProcessKey(Arg(args, 2)) THEN HasProperty(s, Arg(args, 1), Arg(args, 2))
          ELSE HostStop(N("process"))
     [] m = "processExit" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
