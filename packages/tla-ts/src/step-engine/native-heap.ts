@@ -656,7 +656,7 @@ export class NativeHeap {
   makeObject(id: number): Value {
     const base = this.objectBase[id];
     const record = base === undefined ? this.buildObject(id) : this.updateObject(id, base);
-    this.objectSource[id] = getFunction(record);
+    this.decodeObject(id, getFunction(record));
     return record;
   }
 
